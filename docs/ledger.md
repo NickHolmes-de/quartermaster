@@ -1,6 +1,6 @@
 # The Ledger
 
-The record of what play earns, what it costs and what it uses (`docs/brief.md` "The Ledger"): the raw events the recorder keeps, how they are stored and how their format changes, the entries, the fuel, the contracts and the sessions derived from them, the runs the entries are grouped into, the running costs, the question for an entry the rules can't place, and the reports' measures. The decision to keep them as JSON lines is ADR 0009. Where the file lives and how it is shared is `docs/app.md` "Where Its Files Live" and "The Ledger's File". The legs and the fuel report are #28's to add here.
+The record of what play earns, what it costs and what it uses (`docs/brief.md` "The Ledger"): the raw events the recorder keeps, how they are stored and how their format changes, the entries, the fuel, the contracts and the sessions derived from them, the runs the entries are grouped into, the running costs, the question for an entry the rules can't place, the legs between stops, and the reports' measures, the fuel between stops among them. The decision to keep them as JSON lines is ADR 0009. Where the file lives and how it is shared is `docs/app.md` "Where Its Files Live" and "The Ledger's File".
 
 ## The Principles
 
@@ -136,12 +136,65 @@ An entry is a change of the balance with its time, its amount and its context. I
 Hydrogen and quantum, each a fraction of the tank, kept in the `at` of every record made while seated, and so at each departure, arrival and refill.
 
 - **Which ship**: a reading belongs to the ship the player is seated in, named by its class (`ship`). Two ships of one class are one ship in the reports, since the instance name that would tell them apart is not kept ("What Is Never Kept"), and a player seldom keeps two of a class.
-- **A departure and an arrival** are a `landing` record: `landed` turns false for a departure and true for an arrival. The flag must hold for 2 s before it counts, since `is_landed` flickers for one frame at touchdown (`docs/telemetry.md` "Quirks seen"). The `landed` of the context is the flag as it has held, so it is left out for the first 2 s after the ship becomes known. The first value after the ship was unknown sets the state and writes no record, since sitting down in a landed ship arrives nowhere. A `landing` record has the time the flag turned, and is written once it has held, so that it can follow records made up to 2 s later. A stop without landing, such as a quantum arrival in space, is a `quantum` record with `arrived`; whether it ends a leg is #28's.
+- **A departure and an arrival** are a `landing` record: `landed` turns false for a departure and true for an arrival. The flag must hold for 2 s before it counts, since `is_landed` flickers for one frame at touchdown (`docs/telemetry.md` "Quirks seen"). The `landed` of the context is the flag as it has held, so it is left out for the first 2 s after the ship becomes known. The first value after the ship was unknown sets the state and writes no record, since sitting down in a landed ship arrives nowhere. A `landing` record has the time the flag turned, and is written once it has held, so that it can follow records made up to 2 s later. A stop without landing, such as a quantum arrival in space, is a `quantum` record with `arrived`, and when it ends a leg is "A Stop".
 - **A refill** is a `fuel` record with `why` `refill`: while landed, a fuel reading rose by 0.02 or more in all, between readings made with the power on, and has not risen for 5 s. It has the time of the last rise and is written once the fuel has settled, so that its context holds the level after the refill and it can follow records made up to 5 s later. A reading that comes back as the power does is no refill. Each fuel is watched on its own, so a refill of both is two records. The debit for it is its own `balance` record.
 - **A reading is not always a reading.** A missing field is 0 in the stream, so:
   - a fuel the stream has not sent with a value above 0 since the player sat down is left out, not 0. On 4.10 the quantum fuel is never sent, so it is always left out;
   - a 0 while the ship's power is off is taken as no reading when derived, since the field may go missing with the power (#42). The raw 0 is still kept, with the power beside it, so that the rule can change.
-- **The stop's name** on 4.10 is what the context has: the `destination` of the jump that arrived, the `jurisdiction`, and the session's `spawn`. The zone notifications name no place. On 5.0 it is the `location`.
+- **The stop's name** is given in "A Stop's Name" under "The Legs".
+
+## The Legs
+
+A leg is travel from one stop to the next, with the fuel of each kind it used, so that the fuel a trip needs is known before it starts (`docs/brief.md` "The Ledger"). Legs are derived at each load from the raw events, like the runs, and never stored (DATA-10).
+
+### A Stop
+
+A stop is where the ship's travel pauses: it has an arrival and a departure, and the fuel at each.
+
+- **A landed stop** runs from a `landing` record with `landed` true to the next with `landed` false, in the same session and ship.
+- **A stop in space** runs from a `quantum` record with `arrived` to the next `quantum` record with `targeted`, when the ship stays: the next target comes 2 minutes or more after the arrival, with no landing between. So a contract done at its location without landing, as in the first data, is a stop.
+- **A waypoint is no stop**: a quantum arrival left by a new target within 2 minutes, with no landing between, as in a jump made in two parts. The leg goes on through it.
+- **An arrival left by landing**: a quantum arrival followed by a landing, before any new target, is no stop either. The leg goes on to the landing, so that a jump to a station and the approach to its pad are one leg and not two.
+- **The fuel used while at a stop**, landed or in space, counts in no leg, so that a fight at a contract's location or a long wait on a pad doesn't swell the legs either side of it.
+- **On 5.0** the same records mark the stops: a landing, or the quantum travel's arrival among the 5.0 states, which #45 is to confirm.
+
+### A Stop's Name
+
+- **On 4.10** the name is the `destination` in the context of the last `quantum` record with `arrived` before the stop's arrival, in the same session: the place the last jump arrived at. The arrival line names no place, so it is the destination of the target the jump was made to. The zones name no place (`docs/game-log.md` "Zones"), and neither the `jurisdiction` (`UEE`) nor the session's `spawn` (`pu`) names a stop, so neither is used.
+- **With no jump arrived** yet in the session, as for the first departure from the hangar the player joined in, the stop has no name (#58).
+- **Landings after one jump** share its name: two outposts reached in normal flight after a jump to their moon are one stop to 4.10 (#58).
+- **On 5.0** the name is the `location` of the stop's arrival: its hierarchy from the system down to the station, city or outpost, without the hangar or pad, so that two pads at one station are one stop. Which level of the hierarchy that is waits on #45 and #51.
+- **A name from the game** is compared as the game writes it, and cleaned of control characters before it is printed (GAME-13).
+
+### How a Leg Is Made
+
+- **It opens** at a stop's departure: its time, its ship, and the fuel in the context of the departure's record (the `landing` record with `landed` false, or the `quantum` record with `targeted`).
+- **It closes** at the next stop's arrival: the `landing` record with `landed` true, or the `quantum` record with `arrived` that turns out to be a stop. A leg's arrival in space is known only once the ship has stayed 2 minutes, so the leg is closed at the next load after that.
+- **Its fuel used**, for each kind, is the fuel at the departure less the fuel at the arrival, as a fraction of the tank. A kind with no reading at either end ("The Ship's Fuel") has no figure for that leg, so on 4.10 a leg has hydrogen only (#42). A fall under 0.02 or a rise under 0.02 is a reading's noise and counts as 0.
+- **Its route** is the name of the stop it left and the name of the stop it reached ("Routes").
+- **The code** is `LedgerLegs`, in `src/Quartermaster/Ledger/`. A leg holds its ship, its two stops with their names, times and fuel, its fuel used by kind, and what spoils it, if anything.
+
+### What Spoils a Leg
+
+A leg is spoiled when its figure would not be the fuel the trip takes. A spoiled leg is kept, with its reason, and left out of every figure, and the report counts the spoiled legs by reason, so that what was not counted is shown. None is split, since the records between a leg's ends hold no fuel reading that would split it truly.
+
+| Reason | When |
+|---|---|
+| Refilled on the way | A `fuel` record within the leg, or a fuel higher at the arrival than at the departure by 0.02 or more, as when another ship refuels it in flight |
+| Cut short | No arrival: the leg is ended by `session.end`, `game.stop`, `app.stop`, `app.start` or `ship.called`, as after a crash, a death or a ship called to a pad. Such a leg has no arrival, so it is kept with its departure only |
+| Not watched | A `telemetry` record with `down` within the leg, since a refill or a change of ship in the gap can't be seen |
+| Ship changed | The ship's class at the arrival is not the class at the departure |
+| As crew | The player's `role` is not `PILOT` at the departure or the arrival, since the ship is someone else's and its use is not the player's flying |
+| Unnamed | Either stop has no name ("A Stop's Name"). Its fuel used is real, so it is listed in the report with no route, and still left out of the routes' figures |
+
+Leaving the seat during a leg, and sitting down again in the same ship, spoils nothing, since only the fuel at the leg's ends is read.
+
+### Routes
+
+- **A route is its two stops, in order**: from the stop left to the stop reached. A leg and its return are two routes, since leaving a planet takes far more fuel than landing on one. The report shows a route's return beside it.
+- **A route is its ends and nothing between**: a leg through a waypoint is the route from its start to its end, the same as the direct leg, so that one jump made in two parts counts with the rest.
+- **A leg from a stop to itself**, as when the player takes off and lands again at one station, or flies between two pads a 4.10 name can't tell apart, is a route like any other.
+- **By ship**: a route's figures are for one ship's class, since each class has its own tanks and drives.
 
 ## A Contract
 
@@ -281,7 +334,7 @@ Spending that is no activity's cost, such as buying armour, and income that is n
 
 ## The Measures
 
-What `quartermaster report` shows, worked out in code from the runs (`CLAUDE.md` "Ground Rules"). The code is `LedgerMeasures.Report`, a plain method that takes the ledger's records and the PC's time zone and gives typed results: each closed run's ship, hours, profit and rate, and for all time and each month the figures by activity, by ship and by contract faction, with the totals kept apart. Runs that are open are in no figure. The console report prints these figures, and the overlay and the LLM's tools take them from the same method.
+What `quartermaster report` shows, worked out in code from the runs and the legs (`CLAUDE.md` "Ground Rules"). The code is `LedgerMeasures.Report`, a plain method that takes the ledger's records and the PC's time zone and gives typed results: each closed run's ship, hours, profit and rate, and for all time and each month the figures by activity, by ship and by contract faction, with the totals kept apart. Runs that are open are in no figure. The console report prints these figures, and the overlay and the LLM's tools take them from the same method.
 
 ### A Run's Hours
 
@@ -309,9 +362,25 @@ The time the player pilots a ship and it is not landed: seated, with `role` `PIL
 - **Beside its runs**: a ship's running costs counted against runs, and those outside runs, so that what a ship costs to keep shows beside what it earns. Each cost also names the runs it counts against, and the report shows a run's total beside its profit.
 - **The code** is `LedgerRunningCosts`, which `LedgerMeasures.Report` calls. The report holds each cost and, for all time and each month, each ship's costs by kind, hours flown and cost per hour flown. A ship with flown time and no costs is in it with a total of 0. A flight across the end of a month is split at it, and a ship that was not flown has no cost per hour.
 
+### Fuel Between Stops
+
+- **By ship and route**, for each kind of fuel: the number of legs, and the fuel used as a share of the tank, as the median and quartiles across the legs flown, as for the runs' rates. With fewer than four legs, each leg's fuel used is shown instead. A route of a single leg is shown, since one leg is still what that trip took.
+- **All legs flown** count, whichever game version they were flown on, waiting on #59.
+- **Beside the routes**: the unnamed legs, each with its ship, time and fuel used, and the spoiled legs counted by reason ("What Spoils a Leg").
+- **The code** is `LedgerLegs.Report`, a plain method that takes the ledger's records and gives typed results: each leg, the figures by ship, route and kind, the unnamed legs and the counts of spoiled ones. The console report prints them, and the overlay and the LLM's tools take them from the same method.
+
+### The Fuel a Leg Usually Takes
+
+The derived reading (`docs/brief.md` "Derived Readings"): before a trip, the fuel the next leg usually takes in this ship, against what is in the tank. A front end shows it later. The overlay or the LLM asks it with what the game shows now: the ship's class, the stop the ship is at, the quantum target's destination, and the fuel in the tank.
+
+- **The query** is `LedgerLegs.Usual`, which takes the ledger's records, the ship, the two stops' names and the fuel of each kind now, and gives, for each kind: the legs it is drawn from, the median fuel used, the most any of them used, and what would be left in the tank after each. The code works out what is left, so that the caller adds nothing up (`CLAUDE.md` "Ground Rules").
+- **From three legs**: with fewer than three legs of that ship and route, it gives the legs it has and no median, so that one odd trip is never said to be usual.
+- **A kind with no reading now**, as the quantum fuel on 4.10, has no figure left in the tank, and its usual use is still given where legs have it.
+- **On 4.10 the stop the ship is at** is named by the last jump's arrival, as a stop is ("A Stop's Name"). With none in the session, there is no reading.
+
 ## Recomputing
 
-A changed rule, a new label or a changed answer recomputes the whole history at the next load, from the raw events and the labels. Nothing derived is stored, so nothing has to be migrated. A label names an entry or a kind of entry, never a run, so that a run the new rule draws differently leaves no label pointing at nothing.
+A changed rule, a new label or a changed answer recomputes the whole history at the next load, from the raw events and the labels. So does a changed rule for the stops, the legs or what spoils one: every leg is derived again from the `landing`, `quantum`, `fuel` and other records, and no leg is ever stored or named by a label. Nothing derived is stored, so nothing has to be migrated. A label names an entry or a kind of entry, never a run, so that a run the new rule draws differently leaves no label pointing at nothing.
 
 ## Crashes and Gaps
 
@@ -348,4 +417,4 @@ One recorded session on 4.10 LIVE (#15): about half an hour, with a contract to 
 What the gaps mean:
 
 - **For the runs**: on 4.10 a contract run is marked only by its reward, so its start is implied, and the running costs come at the next stop, after the reward, so they count against the run whose work ended last ("The Activities", "Running Costs"). A recorded taking waits on #41, and fuel told from ammunition on #43.
-- **For the legs** (#28): on 4.10 a stop is a landing or a quantum arrival, named by the jump's destination, and the fuel is the hydrogen alone, read before the power goes off (#42).
+- **For the legs**: on 4.10 a stop is a landing or a quantum arrival where the ship stays, named by the jump's destination, and the fuel is the hydrogen alone, read before the power goes off (#42). The contract's location, reached and left without landing, is a stop in space ("A Stop"). The first departure of a session has no name (#58).
