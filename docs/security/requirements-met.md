@@ -2,10 +2,44 @@
 
 How each requirement is met: the test, the check, the build's rule, the configuration or the document that shows it, one table per phase. A phase's closing task writes its table, so that a phase closes only with every requirement tagged for it met. A requirement of a later phase met early is recorded in that phase's table, marked with the milestone that met it, and the phase's own close confirms it. The requirements themselves are in their documents, by identifier (`docs/security/README.md` "How a Requirement Is Written"); a test is named by its class.
 
-## `[<phase>]` <Name>
+## `[Ledger]` Phase 1: The Ledger
 
-<Recorded by the phase's close (#<issue>): every requirement the search for its tag finds, all met. The threat model was run again for the phase by #<issue>.>
+Every requirement the search for the tag finds has a row. A row that says "Not met" names the issue that tracks it, so that the phase closes only when each of those is closed or the developer has changed its requirement.
+
+The threat model was walked against what was built. Each driving threat tagged `[Ledger]` has the mitigation it names in place, except where a row below says otherwise: T21 waits on DEV-4, T22 on DEV-5 and DEV-6, T16 on DATA-6 and DATA-7, and T6 on GAME-4. No accepted risk's "Revisit" condition has come true, except R8's for T25 ("a package added to the app itself"), which `System.CommandLine` met and #36 tracks.
 
 | Requirement | How it is met |
 |---|---|
-| <PREFIX>-1 | <the test, check, build rule, configuration or document that shows it> |
+| DEV-1 | This clone's local git config sets the handle and the no-reply address (`CLAUDE.md` "Working Conventions"). The setting holds it, and no check does |
+| DEV-2 | For a commit: `-InstallHook` made `scripts/check-privacy.ps1` the pre-commit hook. For a push it is a step of the developer's routine (`CLAUDE.md` "Build and Test"), and no pre-push hook enforces it |
+| DEV-3 | `scripts/check-secrets.ps1` is a step of the developer's routine before a push (`CLAUDE.md` "Build and Test"). No pre-push hook enforces it |
+| DEV-4 | Not met: the scan can't take a file (#27) |
+| DEV-5 | Not met: no build maps its paths (#52) |
+| DEV-6 | Not met: `scripts/publish.ps1` does not scan the executable (#53) |
+| DEV-7 | `git ls-files` lists no recording, ledger or `Game.log`, and the tests build their data in code (`Frames`, `Descriptors`, `RecorderTests`). `.gitignore` keeps out the build output and `.local/` |
+| DEV-8 | `.claude/settings.json` denies `Read` of the app's folder under the local application data |
+| DEV-9 | `nuget.config` clears every source but nuget.org and maps all packages to it. `Directory.Build.props` turns on lock files (`packages.lock.json` in both projects) and `NuGetAudit` for all packages at `high`, and warnings are errors, so that an advisory fails the build |
+| DEV-10 | `scripts/check-secrets.ps1` pins gitleaks at 8.30.1 and compares the download's SHA-256 before it runs it |
+| DATA-1 | `AppFolder.Path`, built from `Environment.SpecialFolder.LocalApplicationData`, is the one root of the app's files: the ledger, the log, the settings and the definitions cache |
+| DATA-2 | No code sets an access rule: no `DirectorySecurity` or `FileSecurity` is used, so what Windows gives a new folder under the local application data holds. Read in the code, with no test |
+| DATA-3 | `LedgerFileTests.Line_WritesTheFieldsInOrderAndLeavesUnknownOnesOut` and `Line_AContext_WritesOnlyWhatIsKnown` show that a record holds only the fields `docs/ledger.md` names |
+| DATA-4 | `RecorderTests.LinesWithMarkerValues_LeaveNoMarkerInTheAppsLog` feeds a handle, an ID, an address, a shard and a vehicle ID, and asserts that none is in a written record |
+| DATA-5 | Not met in full: a few calls log an exception's message (#54). The `Game.log` half is shown by `RecorderTests.LinesWithMarkerValues_LeaveNoMarkerInTheAppsLog` and a test in `GameLogSourceTests` |
+| DATA-6 | Not met: `AppLog.Error` logs the whole exception, and several calls log `e.Message` (#54) |
+| DATA-7 | Not met: the test feeds `Game.log` lines, and no telemetry frame (#55) |
+| DATA-8 | `LedgerFile.AppendAsync` writes with `Flush(flushToDisk: true)` before it returns |
+| DATA-9 | `LedgerFileTests.ReadAsync_ATornLastRecord_IsSetAsideAndTheRestKept`, `AppendAsync_AfterATornRecord_StartsOnALineOfItsOwn` and `Parse_UnknownKindsFormatsAndGarbage_AreSetAsideAndCounted` |
+| DATA-10 | `LedgerFile` only appends: it has no method that rewrites or removes a record |
+| DATA-11 | `SingleInstance` holds a named mutex, and `LedgerFile.AppendAsync` opens the file with `FileShare.None` (`LedgerFileTests.ReadAsync_AFileAnotherProcessHolds_WaitsForItThenReads`, `AppendAsync_AFileThatStaysBusy_GivesUpAfterFiveSeconds`) |
+| DATA-12 | `Recorder` sets `Game` on each record it writes, and `RecorderTests.TheGameStartsAfterTheApp_WritesGameStartWithTheChannelVersionAndBuild` checks the version |
+| GAME-1 | `WindowsGameProcess` opens the process with `PROCESS_QUERY_LIMITED_INFORMATION` alone. Read in the code, with no test |
+| GAME-2 | The only call on the game's process is that `OpenProcess`; no code reads memory, injects, hooks or installs a driver. Read in the code, with no test |
+| GAME-3 | `GameLogReader` opens `Game.log` read-only, sharing read, write and delete (`GameLogReaderTests.Read_AFileOpenInTheGame_IsReadWhileItIsWritten`), and `TelemetryDefinitions` opens the executable the same way |
+| GAME-4 | Not met as written: `TelemetrySetup.AddTo` appends to the channel's `user.cfg`. It waits on the developer's answer to #38 |
+| GAME-5 | `GrpcClient` builds its address from `127.0.0.1`, and `TelemetryRun` starts the stream only while the game runs (`TelemetryRunTests.ASubscriberWhileTheGameDoesNotRun_StartsNothing`, `TheGameStopping_StopsTheStreamAtOnce`) |
+| GAME-6 | `GrpcFraming.MaxMessageLength` is 4 MiB, and `GrpcFramingTests` checks that a longer message is refused |
+| GAME-7 | Not met: the wait is fixed, and an unexpected exception ends the retries (#56) |
+| GAME-8 | `GameLogReaderTests.Read_ALineLongerThanTheBound_IsDropped` and `Read_ALineThatIsNotValidUtf8_IsDropped` |
+| GAME-9 | `GameLogReaderTests.Read_ALogStartedAfresh_IsReadFromItsStart` and `Read_ALogReplacedByALongerOne_IsReadFromItsStart` |
+| GAME-10 | Not met: an unrecognised line or field is skipped and not counted in the running app (#57) |
+| GAME-13 | `ConsoleText.Clean` replaces every control, line-separator and paragraph-separator character (`ConsoleTextTests`), and `ReportWriter` and `LabelCommand` pass the game's text through it |
