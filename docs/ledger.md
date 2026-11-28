@@ -365,7 +365,8 @@ The time the player pilots a ship and it is not landed: seated, with `role` `PIL
 ### Fuel Between Stops
 
 - **By ship and route**, for each kind of fuel: the number of legs, and the fuel used as a share of the tank, as the median and quartiles across the legs flown, as for the runs' rates. With fewer than four legs, each leg's fuel used is shown instead. A route of a single leg is shown, since one leg is still what that trip took.
-- **All legs flown** count, whichever game version they were flown on, waiting on #59.
+- **All legs flown** count, whichever game version they were flown on, so that a patch never empties the figures (#59). Fuel use seldom changes between patches, and the median corrects itself as new legs come in.
+- **A route whose legs span game versions** is noted in the report, with the versions they were flown on, so that the player sees where a patch may have changed the fuel a trip takes. The version is a record's `game`, without its channel or build: `4.10` and `4.9` differ.
 - **Beside the routes**: the unnamed legs, each with its ship, time and fuel used, and the spoiled legs counted by reason ("What Spoils a Leg").
 - **The code** is `LedgerLegs.Report`, a plain method that takes the ledger's records and gives typed results: each leg, the figures by ship, route and kind, the unnamed legs and the counts of spoiled ones. The console report prints them, and the overlay and the LLM's tools take them from the same method.
 
@@ -374,6 +375,7 @@ The time the player pilots a ship and it is not landed: seated, with `role` `PIL
 The derived reading (`docs/brief.md` "Derived Readings"): before a trip, the fuel the next leg usually takes in this ship, against what is in the tank. A front end shows it later. The overlay or the LLM asks it with what the game shows now: the ship's class, the stop the ship is at, the quantum target's destination, and the fuel in the tank.
 
 - **The query** is `LedgerLegs.Usual`, which takes the ledger's records, the ship, the two stops' names and the fuel of each kind now, and gives, for each kind: the legs it is drawn from, the median fuel used, the most any of them used, and what would be left in the tank after each. The code works out what is left, so that the caller adds nothing up (`CLAUDE.md` "Ground Rules").
+- **All legs count**, whichever game version they were flown on, as in the report ("Fuel Between Stops").
 - **From three legs**: with fewer than three legs of that ship and route, it gives the legs it has and no median, so that one odd trip is never said to be usual.
 - **A kind with no reading now**, as the quantum fuel on 4.10, has no figure left in the tank, and its usual use is still given where legs have it.
 - **On 4.10 the stop the ship is at** is named by the last jump's arrival, as a stop is ("A Stop's Name"). With none in the session, there is no reading.
