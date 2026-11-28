@@ -8,6 +8,9 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <!-- No culture data: the app formats nothing by culture, and the data costs memory. -->
     <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- The calls into Windows are source-generated with LibraryImport, whose generated code is unsafe.
+         The app's own code has no unsafe block. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>

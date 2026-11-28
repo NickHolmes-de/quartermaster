@@ -2,7 +2,15 @@
 
 How the app finds the game's folder and channel, and what its game-state layer holds. The decisions are ADR 0005 (the game found from its running process) and ADR 0003 (the telemetry first, through one game-state layer). The code is in `src/Quartermaster/Game/` and `src/Quartermaster/GameState/`.
 
-Finding the running game, its start and stop, is not yet written here: it is rewritten for this app, which watches the process itself.
+## Finding the Running Game
+
+`GameDetection` learns when the game starts and stops by watching for its process (ADR 0005). It runs on the dispatcher, through a job of the scheduler.
+
+- **Checking**: once `Start()` is called, the job runs at once and then every 5 seconds (`GameDetection.CheckInterval`), so that a game that runs already is found. It asks `IGameProcess.Find()` for the process, which only reads the process list. Nothing else runs while the game is absent (`docs/brief.md` "Runs on Its Own").
+- **When the process appears**: it reads the install from the process's path (`GameInstall.FromExecutable`), sets `IsRunning` and `StartedAt` (the process's start time, or the time the app noticed it), starts the game in the game-state layer, publishes `game_status` as `running` and raises `Changed`.
+- **When the process is gone**: it stops the game in the layer, publishes `not_running` and raises `Changed`.
+- **`Install`** is the running game's folder and channel. It stays as the last one seen after the stop, and when the path cannot be read, so that the parts that need the folder work between runs. It is null until a path has been read. It is held in memory only, until the app has settings.
+- **`IGameProcess`** has one member, `Find()`, so that a test drives the detection with a fake. `WindowsGameProcess` is the real one.
 
 ## Reading the Process
 
