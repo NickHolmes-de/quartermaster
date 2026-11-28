@@ -1,0 +1,217 @@
+using System.Diagnostics;
+using System.Globalization;
+using Quartermaster.Game.Telemetry.Grpc;
+using Quartermaster.Logging;
+
+namespace Quartermaster.Game.Telemetry;
+
+/// <summary>
+/// <c>Quartermaster.exe telemetry-watch [--seconds N] [--port N] [--strings] [&lt;channel folder | exe&gt;]</c>:
+/// connects to the running game's telemetry service, lists the actions it takes, and reads its stream
+/// until the game stops, the seconds given pass or Ctrl+C, then prints each field path a frame held, with its type and how
+/// often it changed (docs/telemetry.md "Watching the Stream"). It is for the developer, and writes to the
+/// console, never to the app's log.
+/// </summary>
+internal static class WatchCommand
+{
+    public const string Name = "telemetry-watch";
+
+    private const string Usage =
+        "Usage: Quartermaster.exe telemetry-watch [--seconds N] [--port N] [--strings] [<channel folder | Bin64 folder | StarCitizen.exe>]";
+
+    /// <summary>
+    /// Exits 0 when frames were read, 1 when none were, and 2 when the arguments are wrong, no game is
+    /// found or its definitions have no stream.
+    /// </summary>
+    public static async Task<int> RunAsync(string[] args)
+    {
+        if (Options.Parse(args) is not { } options)
+        {
+            await Console.Error.WriteLineAsync(Usage);
+            return 2;
+        }
+
+        var install = SchemaCommand.FindInstall(options.Folder);
+        if (install is null)
+        {
+            await Console.Error.WriteLineAsync(options.Folder is { } folder ? $"No game folder: {folder}" : $"The game is not running, so name its folder.\n{Usage}");
+            return 2;
+        }
+
+        using var log = new AppLog(Console.Out, TimeProvider.System, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+        var exe = TelemetryDefinitions.ExecutablePath(install);
+        var build = File.Exists(exe) ? FileVersionInfo.GetVersionInfo(exe).ProductVersion : null;
+        var schema = (await new TelemetryDefinitions(TelemetryDefinitions.DefaultCacheFolder, log).LoadAsync(install, CancellationToken.None)).Schema;
+        if (!TelemetryClient.HasStream(schema))
+        {
+            await Console.Error.WriteLineAsync($"The definitions of {install.Channel} {build} have no {TelemetryClient.StreamMethod}.");
+            return 2;
+        }
+
+        IReadOnlyList<int> ports = options.Port is { } port ? [port] : TelemetryPorts.For(install);
+        Console.WriteLine($"Watching the telemetry of {install.Channel} {build} on port {string.Join(", ", ports)}. Ctrl+C stops.");
+
+        using var stop = new CancellationTokenSource();
+        if (options.Seconds is { } seconds)
+        {
+            stop.CancelAfter(TimeSpan.FromSeconds(seconds));
+        }
+
+        Console.CancelKeyPress += (_, e) =>
+        {
+            e.Cancel = true;
+            stop.Cancel();
+        };
+
+        var tally = new FrameTally();
+        var timer = Stopwatch.StartNew();
+        var actionsListed = false;
+        using var connection = new TelemetryConnection(
+            (_, _) => Task.FromResult(schema),
+            _ => ports,
+            GrpcClient.Loopback,
+            Task.Delay,
+            (_, frame) => Print(tally, FrameFields.Read(schema, TelemetryClient.FrameMessage, frame), frame.Length, timer.Elapsed, options.Strings),
+            log);
+        connection.Answered += (answeredSchema, answeredPort) =>
+        {
+            if (!actionsListed)
+            {
+                actionsListed = true;
+                _ = ListActionsAsync(answeredSchema, answeredPort, stop.Token);
+            }
+        };
+
+        connection.Start(install);
+        await WaitAsync(stop.Token);
+
+        connection.Stop();
+        await connection.Running;
+        var elapsed = timer.Elapsed.TotalSeconds;
+        Console.WriteLine();
+        Console.WriteLine(string.Create(
+            CultureInfo.InvariantCulture,
+            $"{tally.Frames} frames in {elapsed:0} s, {tally.FramesPerSecond ?? 0:0.0} a second while the stream ran, {(tally.Frames == 0 ? 0 : tally.Bytes / tally.Frames)} bytes on average, {tally.LargestFrame} at most"));
+        Console.Write(tally.Summary(options.Strings));
+        return tally.Frames > 0 ? 0 : 1;
+    }
+
+    /// <summary>
+    /// Waits until the stop, or until the game, once seen running, stops, so that a session ends with the
+    /// game and needs no Ctrl+C. It looks for the game's process every 5 s, as the app's check does,
+    /// without touching it (docs/game.md "Reading the Process").
+    /// </summary>
+    private static async Task WaitAsync(CancellationToken stop)
+    {
+        var process = new WindowsGameProcess();
+        var seen = false;
+        try
+        {
+            while (true)
+            {
+                var running = process.Find() is not null;
+                if (seen && !running)
+                {
+                    Console.WriteLine("The game stopped.");
+                    return;
+                }
+
+                seen |= running;
+                await Task.Delay(TimeSpan.FromSeconds(5), stop);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    /// <summary>
+    /// Adds a frame to the tally and prints, with the time, each enum, flag and part of the frame that
+    /// appeared, changed or went missing, so that the session can be followed as it is played.
+    /// </summary>
+    private static void Print(FrameTally tally, List<FieldValue> values, int frameBytes, TimeSpan elapsed, bool withText)
+    {
+        foreach (var (path, kind, value) in tally.Add(values, frameBytes, elapsed))
+        {
+            var shown = kind is FieldKind.Enum or FieldKind.Bool
+                || (kind == FieldKind.Message && !path.Contains('[', StringComparison.Ordinal))
+                || (kind == FieldKind.Text && withText);
+            if (shown)
+            {
+                var time = elapsed.ToString(@"mm\:ss\.f", CultureInfo.InvariantCulture);
+                Console.WriteLine(value is null ? $"{time}  {path} missing" : kind == FieldKind.Message ? $"{time}  {path}" : $"{time}  {path} = {value}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Lists the actions the service takes. When the definitions have no <c>ListTriggerableActions</c>, it
+    /// calls the method anyway and prints the service's answer, so that a build that takes actions its
+    /// definitions do not name shows.
+    /// </summary>
+    private static async Task ListActionsAsync(Protobuf.ProtoSchema schema, int port, CancellationToken cancellationToken)
+    {
+        using var grpc = GrpcClient.Loopback(port);
+        try
+        {
+            var actions = await new TelemetryClient(grpc, schema).ListActionsAsync(cancellationToken);
+            if (actions is null)
+            {
+                Console.WriteLine($"The definitions have no {TelemetryClient.ListActionsMethod}; calling it anyway.");
+                var response = await grpc.UnaryAsync(GrpcClient.MethodPath(TelemetryDefinitions.ServiceName, TelemetryClient.ListActionsMethod), ReadOnlyMemory<byte>.Empty, cancellationToken);
+                Console.WriteLine($"{TelemetryClient.ListActionsMethod} answered OK with {response.Length} bytes.");
+                return;
+            }
+
+            Console.WriteLine($"{actions.Count} actions:");
+            foreach (var group in actions.GroupBy(action => action.Category))
+            {
+                var names = group.Select(action => action.Holdable ? action.Name + " (holdable)" : action.Name);
+                Console.WriteLine($"  {(group.Key.Length == 0 ? "(no category)" : group.Key)}: {string.Join(", ", names)}");
+            }
+        }
+        catch (Exception e) when (e is GrpcException or HttpRequestException or IOException or InvalidDataException)
+        {
+            Console.WriteLine($"{TelemetryClient.ListActionsMethod} failed: {e.Message}");
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private sealed record Options(int? Seconds, int? Port, bool Strings, string? Folder)
+    {
+        public static Options? Parse(string[] args)
+        {
+            int? seconds = null;
+            int? port = null;
+            var strings = false;
+            string? folder = null;
+            for (var i = 0; i < args.Length; i++)
+            {
+                switch (args[i])
+                {
+                    case "--seconds" when i + 1 < args.Length && Number(args[++i]) is { } s:
+                        seconds = s;
+                        break;
+                    case "--port" when i + 1 < args.Length && Number(args[++i]) is { } p and <= 65535:
+                        port = p;
+                        break;
+                    case "--strings":
+                        strings = true;
+                        break;
+                    case var arg when !arg.StartsWith("--", StringComparison.Ordinal) && folder is null:
+                        folder = arg;
+                        break;
+                    default:
+                        return null;
+                }
+            }
+
+            return new Options(seconds, port, strings, folder);
+        }
+
+        private static int? Number(string text) =>
+            int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number > 0 ? number : null;
+    }
+}
