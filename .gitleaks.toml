@@ -1,0 +1,11 @@
+# The secret scan's configuration (scripts/check-secrets.ps1). It extends gitleaks'
+# default rules. The allowlist is empty: an entry is added only for a published test
+# vector (an RFC's) that a rule flags, as a [[allowlists]] table with a
+# `description` that names the vector and why it is not a secret, and a
+# `regexes` or `paths` entry as narrow as the vector. Never to quiet a real
+# secret: that one is replaced.
+
+title = "Quartermaster"
+
+[extend]
+useDefault = true

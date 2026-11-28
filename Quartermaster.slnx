@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Quartermaster/Quartermaster.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Quartermaster.Tests/Quartermaster.Tests.csproj" />
+  </Folder>
+</Solution>

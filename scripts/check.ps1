@@ -1,0 +1,161 @@
+<#
+.SYNOPSIS
+Analyses the scripts, builds the solution and runs its tests, printing only what needs reading.
+
+.DESCRIPTION
+Serves CLAUDE.md "Build and Test" and languages/powershell.md "Build and Test Command".
+Runs PSScriptAnalyzer over the tracked scripts with PSScriptAnalyzerSettings.psd1, then
+builds Quartermaster.slnx, then runs its tests. Prints each finding and each build error or
+warning once, with its path from the repository; each failed test with its message and the
+stack frames in the repository's code; and one summary line per step. A passing run prints
+three lines. Stops at the first step that fails. Changes nothing.
+
+.EXAMPLE
+pwsh scripts/check.ps1
+Analyses, builds and runs every test, Debug.
+
+.EXAMPLE
+pwsh scripts/check.ps1 -Configuration Release
+Analyses, builds and tests Release.
+
+.EXAMPLE
+pwsh scripts/check.ps1 -NoTest
+Analyses and builds only.
+
+.EXAMPLE
+pwsh scripts/check.ps1 -Class '*GreeterTests*'
+Runs the tests of matching classes. xUnit's filters take * at either end only.
+
+.EXAMPLE
+pwsh scripts/check.ps1 -Method '*Greets*'
+Runs the tests of matching methods.
+
+.EXAMPLE
+pwsh scripts/check.ps1 -Full
+Prints every line of a failed test's output.
+
+.NOTES
+Exits 0 when the analyser, the build and every test pass, 1 when one fails, 2 when the
+analyser can't run: missing, or crashing twice on one script.
+#>
+param(
+    # The build configuration.
+    [ValidateSet('Debug', 'Release')]
+    [string] $Configuration = 'Debug',
+
+    # Runs only the tests of classes matching this filter.
+    [string] $Class,
+
+    # Runs only the tests of methods matching this filter.
+    [string] $Method,
+
+    # Builds without running the tests.
+    [switch] $NoTest,
+
+    # Every line of a failed test's output, rather than its message and the repository's frames.
+    [switch] $Full
+)
+
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+$root = Split-Path -Parent $PSScriptRoot
+$rootPrefix = $root.TrimEnd('\') + '\'
+$analyserVersion = '1.25.0'
+$solution = 'Quartermaster.slnx'
+
+function Shorten([string] $line) {
+    $line.Replace($rootPrefix, '') -replace '\s+\[[^\]]+\.csproj[^\]]*\]$', ''
+}
+
+Push-Location $root
+try {
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+
+    if (-not (Get-Module -ListAvailable -Name PSScriptAnalyzer | Where-Object { $_.Version -eq $analyserVersion })) {
+        Write-Host "PSScriptAnalyzer $analyserVersion is missing: Install-PSResource PSScriptAnalyzer -Version $analyserVersion -Scope CurrentUser" -ForegroundColor Red
+        exit 2
+    }
+    Import-Module PSScriptAnalyzer -RequiredVersion $analyserVersion
+
+    $files = @(git ls-files '*.ps1' '*.psm1' '*.psd1')
+    $findings = @()
+    $crashed = @()
+    foreach ($file in $files) {
+        # The analyser itself sometimes crashes on a file it passes on the next run, so a crash
+        # is retried once, said in yellow, and never counted as a finding in the script.
+        $result = $null
+        $failure = $null
+        foreach ($try in 1, 2) {
+            try {
+                $result = @(Invoke-ScriptAnalyzer -Path (Join-Path $root $file) -Settings (Join-Path $root 'PSScriptAnalyzerSettings.psd1') -ErrorAction Stop)
+                $failure = $null
+                break
+            }
+            catch {
+                $failure = $_.Exception.Message
+                if ($try -eq 1) { Write-Host "  ${file}: the analyser crashed, retried: $failure" -ForegroundColor Yellow }
+            }
+        }
+        if ($failure) { $crashed += "${file}: $failure"; continue }
+        $findings += @($result | Select-Object -Property @{ Name = 'File'; Expression = { $file } }, Line, RuleName, Message)
+    }
+    $findings | ForEach-Object { Write-Host "  $($_.File):$($_.Line) $($_.RuleName): $($_.Message)" }
+    $crashed | ForEach-Object { Write-Host "  $_" }
+    if ($crashed.Count -gt 0) {
+        Write-Host ("analysis FAILED: the analyser crashed twice on {0} of {1} scripts, {2} findings in the rest ({3:F0} s)" -f $crashed.Count, $files.Count, $findings.Count, $watch.Elapsed.TotalSeconds) -ForegroundColor Red
+        exit 2
+    }
+    if ($findings.Count -gt 0) {
+        Write-Host ("analysis FAILED: {0} findings in {1} scripts ({2:F0} s)" -f $findings.Count, $files.Count, $watch.Elapsed.TotalSeconds) -ForegroundColor Red
+        exit 1
+    }
+    Write-Host ("analysis ok: {0} scripts ({1:F0} s)" -f $files.Count, $watch.Elapsed.TotalSeconds) -ForegroundColor Green
+
+    $watch.Restart()
+    $output = dotnet build $solution --configuration $Configuration --nologo --verbosity quiet -tl:off 2>&1
+    $exit = $LASTEXITCODE
+    $problems = @($output | ForEach-Object { "$_" } | Where-Object { $_ -match ': (error|warning) [A-Z]+\d+' } | Select-Object -Unique | ForEach-Object { Shorten $_ })
+    $problems | ForEach-Object { Write-Host "  $_" }
+    if ($exit -ne 0) {
+        # A failure with no compiler line (a restore, a locked file): its own words.
+        if ($problems.Count -eq 0) { $output | Select-Object -Last 15 | ForEach-Object { Write-Host "  $(Shorten "$_")" } }
+        Write-Host ("build FAILED: {0} ({1}, {2:F0} s)" -f $solution, $Configuration, $watch.Elapsed.TotalSeconds) -ForegroundColor Red
+        exit 1
+    }
+    Write-Host ("build ok: {0} ({1}, {2:F0} s)" -f $solution, $Configuration, $watch.Elapsed.TotalSeconds) -ForegroundColor Green
+    if ($NoTest) { exit 0 }
+
+    $arguments = [Collections.Generic.List[string]]::new()
+    if ($Class) { $arguments.AddRange([string[]] @('--filter-class', $Class)) }
+    if ($Method) { $arguments.AddRange([string[]] @('--filter-method', $Method)) }
+    $watch.Restart()
+    $output = @(dotnet test --solution $solution --configuration $Configuration --no-build --nologo --verbosity quiet @arguments 2>&1 | ForEach-Object { "$_" })
+    $exit = $LASTEXITCODE
+
+    # Each failed test: its "failed" line, then its indented message and stack. Frames
+    # outside the repository's code are left out.
+    $inFailure = $false
+    foreach ($line in $output) {
+        if ($line -match '^failed ') { $inFailure = $true; Write-Host (Shorten $line) -ForegroundColor Red; continue }
+        if ($line -match '^\S') { $inFailure = $false }
+        if (-not $inFailure) { continue }
+        if (-not $Full -and $line -match '^\s+at ' -and -not $line.Contains($rootPrefix)) { continue }
+        Write-Host "  $(Shorten $line)"
+    }
+
+    $summary = @{}
+    foreach ($line in $output) {
+        if ($line -match '^\s+(total|failed|succeeded|skipped):\s+(\d+)') { $summary[$Matches[1]] = [int] $Matches[2] }
+    }
+    if ($exit -eq 0) {
+        Write-Host ("tests ok: {0} passed, {1} skipped ({2:F0} s)" -f $summary['succeeded'], $summary['skipped'], $watch.Elapsed.TotalSeconds) -ForegroundColor Green
+        exit 0
+    }
+    # A run that failed with no failed test (a crash, a filter that matched nothing) prints its own words.
+    if (-not $summary['failed']) { $output | Where-Object { $_.Trim() } | Select-Object -Last 15 | ForEach-Object { Write-Host "  $(Shorten $_)" } }
+    Write-Host ("tests FAILED: {0} failed, {1} passed (exit {2}, {3:F0} s)" -f $summary['failed'], $summary['succeeded'], $exit, $watch.Elapsed.TotalSeconds) -ForegroundColor Red
+    exit 1
+}
+finally {
+    Pop-Location
+}

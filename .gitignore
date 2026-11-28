@@ -1,0 +1,25 @@
+# Generated output, never edited by hand.
+artifacts/
+
+# Editors and the OS.
+.vscode/*
+!.vscode/settings.json
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Claude Code's machine-local settings.
+.claude/settings.local.json
+
+# Notes that hold local paths and private names, never committed (CLAUDE.md "Neighbouring Repositories").
+.local/
+
+# C# build output, which the SDK puts beside each project.
+[Bb]in/
+[Oo]bj/
+[Tt]est[Rr]esult*/
+
+# Visual Studio's per-machine files.
+.vs/
+*.user
+*.suo

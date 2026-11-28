@@ -1,0 +1,87 @@
+<Project>
+
+  <!-- The language and framework every project shares, so that a .csproj states only what differs. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <!-- "latest" uses only language features the SDK ships as final, so a preview feature that changes breaks nothing. -->
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <!-- Analysis: a warning is fixed when it appears, so warnings are errors. -->
+  <PropertyGroup>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- The newest rule set the SDK ships, rather than the framework-banded default, so that a new rule's warnings are fixed with each SDK update. -->
+    <AnalysisLevel>latest</AnalysisLevel>
+    <AnalysisMode>Recommended</AnalysisMode>
+    <!-- Code-style (IDE) rules given a severity apply in the build too, such as IDE0005 and IDE0130. -->
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <!-- Only the IDE rules given a severity become errors; the rest keep their defaults, not Recommended's. -->
+    <AnalysisModeStyle>Default</AnalysisModeStyle>
+    <!-- The compiler checks every doc comment's cref and paramref, and IDE0005 runs in the build only with it. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- A missing comment (CS1591) or one describing only some parameters (CS1573) is the code style's choice, not an error.
+         A cref to an overloaded method's name (CS0419) means all of them. -->
+    <NoWarn>$(NoWarn);CS1591;CS1573;CS0419</NoWarn>
+  </PropertyGroup>
+
+  <!-- Supply chain: lock files pin every package, and the audit fails the build on a high or critical advisory. -->
+  <PropertyGroup>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <NuGetAudit>true</NuGetAudit>
+    <!-- Transitive packages too. -->
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <NuGetAuditLevel>high</NuGetAuditLevel>
+  </PropertyGroup>
+
+  <!-- The analysers' rules, in one file at the root that applies to every file of every project. -->
+  <ItemGroup>
+    <GlobalAnalyzerConfigFiles Include="$(MSBuildThisFileDirectory)Quartermaster.globalconfig" />
+  </ItemGroup>
+
+  <!-- Test projects are set up here, so that their .csproj holds only its project references and what its tests need beyond this. -->
+  <PropertyGroup Condition="$(MSBuildProjectName.EndsWith('.Tests'))">
+    <IsPackable>false</IsPackable>
+    <!-- xUnit v3 test projects are executables. -->
+    <OutputType>Exe</OutputType>
+    <!-- Test names use underscores (Method_Condition_Result). -->
+    <NoWarn>$(NoWarn);CA1707</NoWarn>
+  </PropertyGroup>
+  <ItemGroup Condition="$(MSBuildProjectName.EndsWith('.Tests'))">
+    <PackageReference Include="xunit.v3" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <!-- Version stamp: the minor version is the milestone being worked towards (CLAUDE.md "Working Conventions"),
+       raised by hand when the next one starts. The SDK appends the git commit to the informational version,
+       e.g. 0.1.0+<sha>, so that a log names the build it came from. -->
+  <PropertyGroup>
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+
+  <!-- A build from a working tree with uncommitted changes to tracked files
+       is marked 0.1.0+<sha>.dirty, so a log never claims a commit it is not. -->
+  <Target Name="MarkUncommittedChanges"
+          AfterTargets="AddSourceRevisionToInformationalVersion"
+          Condition="'$(SourceRevisionId)' != ''">
+    <Exec Command="git status --porcelain --untracked-files=no"
+          WorkingDirectory="$(MSBuildThisFileDirectory)"
+          ConsoleToMSBuild="true"
+          StandardOutputImportance="low"
+          IgnoreExitCode="true"
+          IgnoreStandardErrorWarningFormat="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_UncommittedChanges" />
+    </Exec>
+    <PropertyGroup Condition="'$(_UncommittedChanges)' != ''">
+      <InformationalVersion>$(InformationalVersion).dirty</InformationalVersion>
+    </PropertyGroup>
+  </Target>
+
+  <!-- Publish: the documentation files are for the compiler's checks, so they don't ship with the app. -->
+  <PropertyGroup>
+    <PublishDocumentationFile>false</PublishDocumentationFile>
+    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
+  </PropertyGroup>
+
+</Project>

@@ -1,0 +1,27 @@
+root = true
+
+# Spaces, LF and a final newline in every file.
+[*]
+indent_style = space
+end_of_line = lf
+indent_size = 4
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+# Indent 2 for JSON and YAML.
+[*.{json,yml,yaml}]
+indent_size = 2
+
+# Indent 2 for the MSBuild files.
+[*.{csproj,props,targets,slnx}]
+indent_size = 2
+
+# Two trailing spaces are a line break in Markdown.
+[*.md]
+trim_trailing_whitespace = false
+
+# A type's namespace is its project's root namespace plus its folders,
+# enforced in the build.
+[*.cs]
+dotnet_style_namespace_match_folder = true
+dotnet_diagnostic.IDE0130.severity = error

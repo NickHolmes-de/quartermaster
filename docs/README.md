@@ -1,0 +1,9 @@
+# Quartermaster: The Documents
+
+Read only what a task names or needs.
+
+- [The Brief](brief.md): what the app is for, the test every feature must pass, its phases, what is decided and carried over from the earlier project, its requirements (running on its own, the ledger, derived readings, voice, the LLM's place, personal data), the starting point, and the open points.
+- [Decisions](adr/README.md): the ADRs, one line each.
+- [Security](security/README.md): how a security requirement is written and tagged, the phases, the secret scan, the privacy scan and the starting point, with the threat model and the record of requirements met beside it.
+
+Known shortcomings and open questions are GitHub issues (labels `limitation` and `question`), each naming the document it concerns.

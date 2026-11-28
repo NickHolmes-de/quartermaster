@@ -1,0 +1,68 @@
+# Security
+
+What the project must defend: the developer's privacy, since the repo is public; the player's own data, which it gathers from every session and keeps for years; the player's API keys, from the phase that adds voice; and the game itself, which it may only ever act on at the player's command. These are specified before they are built, so that everything built from the first phase on is built to them, and each phase starts by reading the requirements tagged for it.
+
+These are the `security` extra's rules (`standard/tiers.md` "The Extras"). Its other files are `scripts/check-secrets.ps1` and `.gitleaks.toml`, and its issues take the `area:security` label.
+
+## Documents
+
+Each document is listed here once it is written, with its prefix where it holds requirements.
+
+- [Security](README.md) (this document): how a requirement is written and tagged, the phases, the secret scan, the privacy scan, and the starting point the other documents build on.
+- [Threat Model](threat-model.md) (`T` and `R` identifiers, no requirements): the assets and actors, the threats across each trust boundary, scored and ranked, the driving threats with their mitigations, the accepted risks, and what makes it run again.
+- [Requirements Met](requirements-met.md): how each requirement of a closed phase is met, one table per phase.
+
+## How a Requirement Is Written
+
+A requirement says MUST, SHOULD or MAY, in capitals and only in capitals, as RFC 2119 defines them and RFC 8174 reads them: MUST is absolute, SHOULD may be departed from only for a reason written beside it, MAY is a permission. Lower-case "must" is ordinary English and carries no requirement. Each requirement is one statement that a test, a check or a reading of the system can confirm or refute.
+
+Each requirement has an identifier and a phase tag, in this form:
+
+> **<PREFIX>-1** `[<phase>]` The <component> MUST <do one thing that can be checked>.
+
+- **The identifier** is the document's prefix and a number, never reused once given, even if the requirement is deleted, so that a citation never comes to mean another requirement. Each document's prefix is in its line in "Documents". Other documents, the threat model's mitigations and `requirements-met.md` cite requirements by identifier.
+- **The phase tag** names the phase by whose close the requirement must hold: `[Ledger]`, `[Voice]`, `[FrontEnds]` or `[Public]`, from the table in "The Phases". A requirement holds in its phase and every phase after it. A phase's start finds its own requirements with one search for its tag (`Select-String -SimpleMatch '[Ledger]' -Path docs/security/*.md`), and reads those of earlier phases that it is the first to touch.
+
+A requirement that matters only from a late phase MAY be stated in a sentence, with its tag, rather than specified in full: it is written in full when that phase is planned. A decided page beats an exhaustive one.
+
+## The Phases
+
+The phases are milestones, or markers not yet planned, in the order of work (`CLAUDE.md` "Milestones"). This table is the one list of them.
+
+| Phase | What exists | What it means for security |
+|---|---|---|
+| `[Ledger]` Phase 1: The Ledger | The background app on the developer's PC. It reads the game's telemetry service on `127.0.0.1`, which has no authentication, and tails `Game.log`, writes the ledger to disk, and serves its report on `127.0.0.1` | The player's data at rest on the PC, for years. A local endpoint, which any local process and any web page in a browser can try to reach, so it answers only on loopback and only to what it expects. Telemetry and `Game.log` are input from outside the app, so they are bounded and checked. Nothing reaches the internet |
+| `[Voice]` Phase 2: Voice | Speech in and out, and the LLM, through cloud services; spoken commands carried out in the game | API keys held on the PC. The player's voice and the allow-listed fields leave the PC. The LLM's output drives game actions, and text from the game (contract titles, other players' names on 5.0) reaches the LLM, so its output is untrusted input: it picks only from the game's actions and the ledger's queries, and a destructive action is confirmed by voice |
+| `[FrontEnds]` Phase 3: Front Ends | The Stream Deck plugin, a separate process, talking to the app over a local channel | A second local channel, held to the same rules as the report's endpoint |
+| `[Public]` Publishing | A marker, decided after Phase 1: the app handed to other players | A build others run, so its integrity matters. Their data and their keys are their own, and the app reports nothing about them to anyone |
+
+## The Secret Scan
+
+No secret (a key, token or password) is ever committed. `pwsh scripts/check-secrets.ps1` scans the commits not yet pushed with gitleaks, at the version pinned in the script, downloaded into `artifacts/tools/` and checked by its SHA-256. Its rules are `.gitleaks.toml`: gitleaks' defaults and an allowlist, each entry with its reason. It runs before every push, in the pre-push check where the repo has one. A secret it finds is removed before the push, and a secret that was pushed is replaced, since removing it from history does not unpublish it.
+
+## The Privacy Scan
+
+The repo and its issues are public, so nothing about the developer is published (`CLAUDE.md` "Ground Rules"). `pwsh scripts/check-privacy.ps1` matches a list of patterns against the names and contents of the files in git's index, the identity git would record for a commit, and the commits not yet pushed with their authors, messages and changes. It runs as git's pre-commit hook (`-InstallHook`), and again before every push, since a commit message is written after the hook runs.
+
+- **The patterns are kept outside the repo**, in `quartermaster/privacy-patterns.txt` under the user's roaming application data, since a pattern is itself what it protects. A clone without the file can't be scanned, and the scan says so.
+- **A finding names where it is and the pattern's number**, never the matching text, so that the scan's output can be shown or logged safely.
+- **A detail it finds is removed before the commit or the push.** One that was pushed can't be taken back: history is never rewritten, and a pushed commit may already have been copied, so prevention is the only control.
+
+## The Starting Point
+
+### Principles
+
+Every document of `docs/security/` follows these.
+
+1. **The player's data stays on the PC.** Nothing is collected that no feature uses, and nothing leaves the PC but the fields an allow-list names, so that a sent field is a decision and not a default.
+2. **Loopback only.** Every endpoint the app opens listens on `127.0.0.1` and checks who is calling, since a local port is reachable by every process and every web page on the PC.
+3. **The LLM's output is untrusted input.** It chooses among the game's actions and the ledger's queries, each checked before it runs, never free code or raw keys, so that text injected through the game or a misheard command can do no more than a command could.
+4. **Secrets are kept by Windows**, never in a plain file, a log or the repo, so that copying the app's folder copies no key.
+5. **Nothing touches the game's process**, so that Easy Anti-Cheat has nothing to object to.
+6. **Nothing about the developer is published.** The repo, its issues and its commits are public, so they carry only the handle `NickHolmes-de` and GitHub's no-reply address, and nothing about the developer's PC or game accounts.
+
+### Decisions Already Made
+
+- The ground rules: `CLAUDE.md` "Ground Rules".
+- What is personal data, and where it may go: `docs/brief.md` "Personal Data".
+- Acting only on the player's command, and confirming a destructive action: `docs/brief.md` "Voice".

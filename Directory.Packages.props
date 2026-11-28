@@ -1,0 +1,13 @@
+<Project>
+
+  <!-- Every package's version is set here, once, so that the projects agree. -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The test framework, on Microsoft.Testing.Platform (languages/csharp.md "Tests"). -->
+    <PackageVersion Include="xunit.v3" Version="4.0.3" />
+  </ItemGroup>
+
+</Project>
