@@ -22,7 +22,66 @@ internal static class GameLogParser
             return null;
         }
 
-        return Kind(message) is { } kind ? new GameLogEvent(kind, time) : null;
+        return Kind(message) is { } kind ? new GameLogEvent(kind, time, Text(kind, message)) : null;
+    }
+
+    /// <summary>The longest name kept from a line; a longer one is no place or jurisdiction.</summary>
+    private const int LongestName = 80;
+
+    /// <summary>
+    /// The one value kept from a line of some kinds. Null when the line holds none, or a value that is not what
+    /// it should be, so that nothing odd is kept.
+    /// </summary>
+    private static string? Text(GameLogKind kind, ReadOnlySpan<char> message) => kind switch
+    {
+        GameLogKind.BuildNamed => Build(message),
+        GameLogKind.InGame => Name(Between(message, "Loading screen for ", " : ")),
+        GameLogKind.JurisdictionEntered => Name(Between(message, "Added notification \"Entered ", " Jurisdiction")),
+        GameLogKind.QuantumTargeted => Name(Between(message, "Player has selected point ", " as their destination")),
+        _ => null,
+    };
+
+    /// <summary>The build number of <c>Build(13220821)</c>, when it is only digits.</summary>
+    private static string? Build(ReadOnlySpan<char> message)
+    {
+        var build = Between(message, "Build(", ")");
+        foreach (var character in build)
+        {
+            if (!char.IsAsciiDigit(character))
+            {
+                return null;
+            }
+        }
+
+        return build.IsEmpty ? null : build.ToString();
+    }
+
+    private static string? Name(ReadOnlySpan<char> name)
+    {
+        name = name.Trim();
+        foreach (var character in name)
+        {
+            if (char.IsControl(character))
+            {
+                return null;
+            }
+        }
+
+        return name.IsEmpty || name.Length > LongestName ? null : name.ToString();
+    }
+
+    /// <summary>The text between two markers, or nothing when either is missing.</summary>
+    private static ReadOnlySpan<char> Between(ReadOnlySpan<char> message, string start, string end)
+    {
+        var from = message.IndexOf(start, StringComparison.Ordinal);
+        if (from < 0)
+        {
+            return default;
+        }
+
+        var rest = message[(from + start.Length)..];
+        var to = rest.IndexOf(end, StringComparison.Ordinal);
+        return to < 0 ? default : rest[..to];
     }
 
     /// <summary>
@@ -103,6 +162,16 @@ internal static class GameLogParser
             return GameLogKind.PlayerUnbound;
         }
 
+        if (message.Contains("BackupNameAttachment=\"", StringComparison.Ordinal) && message.Contains("Build(", StringComparison.Ordinal))
+        {
+            return GameLogKind.BuildNamed;
+        }
+
+        if (message.Contains("<SystemQuit> CSystem::Quit invoked", StringComparison.Ordinal))
+        {
+            return GameLogKind.Quit;
+        }
+
         return message.Contains("[CSessionManager::OnClientSpawned] Spawned!", StringComparison.Ordinal) ? GameLogKind.ClientSpawned : null;
     }
 
@@ -144,8 +213,13 @@ internal static class GameLogParser
             return GameLogKind.MonitoredSpaceEntered;
         }
 
-        return message.Contains("Added notification \"Exited Monitored Space", StringComparison.Ordinal)
-            ? GameLogKind.MonitoredSpaceLeft
+        if (message.Contains("Added notification \"Exited Monitored Space", StringComparison.Ordinal))
+        {
+            return GameLogKind.MonitoredSpaceLeft;
+        }
+
+        return message.Contains("Added notification \"Entered ", StringComparison.Ordinal) && message.Contains(" Jurisdiction", StringComparison.Ordinal)
+            ? GameLogKind.JurisdictionEntered
             : null;
     }
 }

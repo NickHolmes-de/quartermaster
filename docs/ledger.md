@@ -33,7 +33,7 @@ A made-up record:
 ```
 
 - **The time** of a record from `Game.log` is its line's time. A record from telemetry takes the time the app read the frame, since 4.10's frames carry no time. Both are the PC's clock, so they agree to well within a second.
-- **The game's version** is the version in `StarCitizen.exe`'s version resource, read from the file the game detection found (never from the process), with the channel: `LIVE 4.10.0.1` in the made-up record. When the file's version can't be read, it is `build <n>` from the first line of `Game.log` (`docs/game-log.md` "The File"), and the channel alone until the recorder reads that line (#46). `game.start` keeps both.
+- **The game's version** is the version in `StarCitizen.exe`'s version resource, read from the file the game detection found (never from the process), with the channel: `LIVE 4.10.0.1` in the made-up record. When the file's version can't be read, it is the channel and `build <n>` from the first line of `Game.log` (`docs/game-log.md` "The File"), as `LIVE build 13220821`, and the channel alone until the recorder reads that line. `game.start` keeps both, so it is written when the first line is read, with the time the game's process was found, or before the next record when the line is not read.
 - **An enum** from the stream is written as the game names it, without its prefix (`SEATED` for `ACTOR_LOCOMOTION_STATE_SEATED`), so that a state the app doesn't name yet is kept and not lost. A state from `Game.log` is the app's own word (`inside`, `outside`).
 - **Numbers**: aUEC as a whole number, a fuel level as a fraction of the tank to three places.
 - **Written by source-generated `System.Text.Json`**, one type per format, holding the own fields of every kind, with no reflection. The loader reads `kind` and `format` first and then the line with that type, so that a kind it doesn't know is set aside without being parsed.
@@ -56,7 +56,7 @@ The kinds, with when the recorder writes each and what it holds besides the fiel
 | Kind | Written when | Its own fields |
 |---|---|---|
 | `game.start` | The game's process appears, once its version is known | `channel`; `version`, the executable's; `build`, the log's |
-| `game.stop` | The game's process is gone | `quit`: true when `<SystemQuit>` came first, false when the game ended without it, most likely a crash; left out until the recorder reads `<SystemQuit>` (#46) |
+| `game.stop` | The game's process is gone | `quit`: true when `<SystemQuit>` came first, false when the game ended without it, most likely a crash |
 | `app.start` | The recorder starts while the game is already running: the app started, or started again after a crash | none |
 | `app.stop` | The app stops while the game runs ("Shutting Down" in `docs/app.md`) | none |
 | `session.start` | The `<Join PU>` line | none: its `time` is the session |

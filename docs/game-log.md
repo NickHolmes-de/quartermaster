@@ -27,6 +27,7 @@ CIG changes what the game logs, so each line below names the build it was last s
   Some lines have no level or tag (`[CSessionManager::OnClientSpawned] Spawned!`). A message with a line break goes on in the next line, with the same timestamp. About 2 % of the lines, in dumps, have no timestamp.
 - **Encoding**: ASCII without a byte-order mark. Lines end in CRLF, a few in LF alone.
 - **Size**: a 23-minute session wrote 1.4 MB in 8,900 lines. Nearly all of them are noise for the app (see "Lines Not to Parse").
+- **The build**: the first line's `Build(<n>)` is the build number, kept by the ledger when it is only digits (`GameLogEvent.Text`).
 - **Matching**: a line is matched by its tag and the fixed text of its message, never by its position or by the team suffix, so that a reordered or extended line still matches.
 
 ## Tailing
@@ -56,7 +57,7 @@ These feed `game_status`, which the process sets to `running` (`docs/game.md` "T
 | `<Join PU> address[…] port[…] shard[…] locationId[…]` | The player joins a server of the universe. A loading screen follows. | `game_status` = `loading` |
 | `Loading screen for <place> : <rules> closed after <s> seconds`, with a place other than `Frontend_Main` | The player is in the universe. The place is where they spawned (`Nyx`, `pu`); the rules say `SC_Frontend` here too, so the place decides. | `game_status` = `in_game` |
 | `<Channel Disconnected> cause=30016 reason="Remote Disconnect - Player requested disconnect"` | The player leaves the server, to the menu or to quit. The menu's loading screen or `<SystemQuit>` follows. | `game_status` = `loading` |
-| `<SystemQuit> CSystem::Quit invoked with - cause=<n>, reason=<text>` | The game quits. The process's stop follows within seconds. | none: the process sets `not_running` |
+| `<SystemQuit> CSystem::Quit invoked with - cause=<n>, reason=<text>` | The game quits. The process's stop follows within seconds. | none: the process sets `not_running`. The ledger keeps it as a session's end and the game's quit |
 
 Samples, from build 13220821:
 
@@ -83,7 +84,7 @@ The game announces each zone the player enters or leaves. Only the `<SHUDEvent_O
 | `Added notification "Leaving Armistice Zone - Caution Advised: "` | The player leaves it. | `armistice` = `outside` |
 | `Added notification "Entered Monitored Space: "` | The player enters monitored space, where crimes are reported. | `monitored_space` = `inside` |
 | `Added notification "Exited Monitored Space: "` | The player leaves it. | `monitored_space` = `outside` |
-| `Added notification "Entered <name> Jurisdiction: "` | The player enters a jurisdiction (`UEE`, `People's Alliance`, `Ungoverned`). | none yet: an event |
+| `Added notification "Entered <name> Jurisdiction: "` | The player enters a jurisdiction (`UEE`, `People's Alliance`, `Ungoverned`). | none: an event, whose name the ledger keeps (`GameLogEvent.Text`) |
 
 Sample, from build 13220821:
 
@@ -119,7 +120,7 @@ Seen in build 13165946, not in the current build, since the session on it had no
 
 | Pattern | Meaning | Signal |
 |---|---|---|
-| `<Player Selected Quantum Target - Local> … \| <ship>_<id>[<id>]\|CSCItemNavigation::OnPlayerSelectedQuantumTarget\|Player has selected point <destination> as their destination` | The player sets a quantum target. | `quantum_drive` = `targeted`; the destination is not kept |
+| `<Player Selected Quantum Target - Local> … \| <ship>_<id>[<id>]\|CSCItemNavigation::OnPlayerSelectedQuantumTarget\|Player has selected point <destination> as their destination` | The player sets a quantum target. | `quantum_drive` = `targeted`; the layer keeps no destination, the ledger does |
 | `<Quantum Drive Arrived - Arrived at Final Destination> … \| <ship>_<id>[<id>]\|CSCItemNavigation::OnQuantumDriveArrived` | The jump ends at its destination. | `quantum_drive` = `idle` |
 
 Samples, from build 13165946:
@@ -179,5 +180,6 @@ These come from telemetry where its stream shows them (`docs/telemetry.md` "What
 The log holds the player's handle, their account and character IDs (GEID), other players' handles, server addresses, session and shard IDs, the PC's name and Windows user, and the times of play (`docs/brief.md` "Personal Data"). So:
 
 - **The app never writes a log line to its own log**, only the event it found, so that the app's log holds no personal data (DATA-5).
+- **The parser keeps one value from a line, and only from these**: the build, the place of a loading screen, a jurisdiction's name and a quantum target's destination. A value with a control character, or longer than 80 characters, is dropped. No ID, address or handle is kept (DATA-4).
 - **Tests use made-up lines** in the shapes above, with made-up times, never lines from a real log (DEV-7).
 - **No log is committed.**

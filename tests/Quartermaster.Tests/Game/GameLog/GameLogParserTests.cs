@@ -10,33 +10,35 @@ public class GameLogParserTests
     private static readonly DateTimeOffset Time = new(2026, 1, 1, 12, 0, 0, 250, TimeSpan.Zero);
 
     /// <summary>Made-up lines in the shapes of docs/game-log.md, with the event each means.</summary>
-    public static TheoryData<string, int> Lines() => new()
+    public static TheoryData<string, int, string?> Lines() => new()
     {
-        { "[CGlobalGameUI::OpenLoadingScreen] Started", (int)GameLogKind.LoadingScreenOpened },
-        { "Loading screen for Frontend_Main : SC_Frontend closed after 1.50 seconds", (int)GameLogKind.MenuReady },
-        { "Loading screen for Nyx : SC_Frontend closed after 30.00 seconds", (int)GameLogKind.InGame },
-        { "Loading screen for pu : SC_Default closed after 12.00 seconds", (int)GameLogKind.InGame },
-        { "[Notice] <Join PU> address[192.0.2.1] port[1000] shard[shard_x] locationId[1] [Team_GameServices][GIM][Matchmaking]", (int)GameLogKind.JoinedServer },
-        { "[Notice] <Channel Disconnected> cause=30016 reason=\"Remote Disconnect - Player requested disconnect\" frame=1 [Team_Network]", (int)GameLogKind.LeftServer },
-        { "[Notice] <SHUDEvent_OnNotification> Added notification \"Entering Armistice Zone - Combat Prohibited: \" [5] to queue.", (int)GameLogKind.ArmisticeEntered },
-        { "[Notice] <SHUDEvent_OnNotification> Added notification \"Leaving Armistice Zone - Caution Advised: \" [5] to queue.", (int)GameLogKind.ArmisticeLeft },
-        { "[Notice] <SHUDEvent_OnNotification> Added notification \"Entered Monitored Space: \" [5] to queue.", (int)GameLogKind.MonitoredSpaceEntered },
-        { "[Notice] <SHUDEvent_OnNotification> Added notification \"Exited Monitored Space: \" [5] to queue.", (int)GameLogKind.MonitoredSpaceLeft },
-        { "[Notice] <CEntityComponentShipListProvider::SetVehicleSpawningInformations> SetVehicleSpawningInformations - VehicleEntityId: [1], LandingArea: someone's", (int)GameLogKind.ShipCalled },
-        { "[Notice] <Player Selected Quantum Target - Local> [ItemNavigation] | NOT AUTH | SHIP_1[1]|CSCItemNavigation::OnPlayerSelectedQuantumTarget|Player has selected point somewhere as their destination", (int)GameLogKind.QuantumTargeted },
-        { "[Notice] <Quantum Drive Arrived - Arrived at Final Destination> [ItemNavigation] | NOT AUTH | SHIP_1[1]|CSCItemNavigation::OnQuantumDriveArrived|Quantum Drive has arrived", (int)GameLogKind.QuantumArrived },
-        { "[Notice] <Recv Unbind Batch Add Player> Unbind Batch Add sent for player in batch 3 [Team_Network]", (int)GameLogKind.PlayerUnbound },
-        { "[CSessionManager::OnClientSpawned] Spawned!", (int)GameLogKind.ClientSpawned },
+        { "[CGlobalGameUI::OpenLoadingScreen] Started", (int)GameLogKind.LoadingScreenOpened, null },
+        { "Loading screen for Frontend_Main : SC_Frontend closed after 1.50 seconds", (int)GameLogKind.MenuReady, null },
+        { "Loading screen for Nyx : SC_Frontend closed after 30.00 seconds", (int)GameLogKind.InGame, "Nyx" },
+        { "Loading screen for pu : SC_Default closed after 12.00 seconds", (int)GameLogKind.InGame, "pu" },
+        { "[Notice] <Join PU> address[192.0.2.1] port[1000] shard[shard_x] locationId[1] [Team_GameServices][GIM][Matchmaking]", (int)GameLogKind.JoinedServer, null },
+        { "[Notice] <Channel Disconnected> cause=30016 reason=\"Remote Disconnect - Player requested disconnect\" frame=1 [Team_Network]", (int)GameLogKind.LeftServer, null },
+        { "[Notice] <SystemQuit> CSystem::Quit invoked with - cause=30016, reason=Quit via console command, exitCode=0", (int)GameLogKind.Quit, null },
+        { "BackupNameAttachment=\" Build(1234567) 01 Jan 26 (13 00 00)\"  -- used by backup system", (int)GameLogKind.BuildNamed, "1234567" },
+        { "[Notice] <SHUDEvent_OnNotification> Added notification \"Entering Armistice Zone - Combat Prohibited: \" [5] to queue.", (int)GameLogKind.ArmisticeEntered, null },
+        { "[Notice] <SHUDEvent_OnNotification> Added notification \"Leaving Armistice Zone - Caution Advised: \" [5] to queue.", (int)GameLogKind.ArmisticeLeft, null },
+        { "[Notice] <SHUDEvent_OnNotification> Added notification \"Entered Monitored Space: \" [5] to queue.", (int)GameLogKind.MonitoredSpaceEntered, null },
+        { "[Notice] <SHUDEvent_OnNotification> Added notification \"Exited Monitored Space: \" [5] to queue.", (int)GameLogKind.MonitoredSpaceLeft, null },
+        { "[Notice] <SHUDEvent_OnNotification> Added notification \"Entered UEE Jurisdiction: \" [5] to queue.", (int)GameLogKind.JurisdictionEntered, "UEE" },
+        { "[Notice] <SHUDEvent_OnNotification> Added notification \"Entered People's Alliance Jurisdiction: \" [5] to queue.", (int)GameLogKind.JurisdictionEntered, "People's Alliance" },
+        { "[Notice] <CEntityComponentShipListProvider::SetVehicleSpawningInformations> SetVehicleSpawningInformations - VehicleEntityId: [1], LandingArea: someone's", (int)GameLogKind.ShipCalled, null },
+        { "[Notice] <Player Selected Quantum Target - Local> [ItemNavigation] | NOT AUTH | SHIP_1[1]|CSCItemNavigation::OnPlayerSelectedQuantumTarget|Player has selected point Somewhere Station as their destination, routing locally", (int)GameLogKind.QuantumTargeted, "Somewhere Station" },
+        { "[Notice] <Quantum Drive Arrived - Arrived at Final Destination> [ItemNavigation] | NOT AUTH | SHIP_1[1]|CSCItemNavigation::OnQuantumDriveArrived|Quantum Drive has arrived", (int)GameLogKind.QuantumArrived, null },
+        { "[Notice] <Recv Unbind Batch Add Player> Unbind Batch Add sent for player in batch 3 [Team_Network]", (int)GameLogKind.PlayerUnbound, null },
+        { "[CSessionManager::OnClientSpawned] Spawned!", (int)GameLogKind.ClientSpawned, null },
     };
 
     /// <summary>Lines that look useful and are not (docs/game-log.md "Lines Not to Parse"), or that must not match.</summary>
     public static TheoryData<string> Ignored() => new()
     {
         "[Notice] <UpdateNotificationItem> Added notification \"Entering Armistice Zone - Combat Prohibited: \" Next",
-        "[Notice] <SHUDEvent_OnNotification> Added notification \"Entered UEE Jurisdiction: \" [5] to queue.",
         "[Notice] <SHUDEvent_OnNotification> Added notification \"Hangar Request Completed: \" [3] to queue.",
         "[Notice] <Channel Disconnected> cause=30010 reason=\"Nub destroyed\" gamerules=\"SC_Frontend\"",
-        "[Notice] <SystemQuit> CSystem::Quit invoked with - cause=30016, reason=Quit via console command, exitCode=0",
         "[Notice] <Local Route Guard - Server Rerouted> something",
         "[Notice] <Adding non kept item [CSCActorCorpseUtils::Foo]> something",
         "Large Hangar [Team_GameServices][ASOP]",
@@ -45,11 +47,28 @@ public class GameLogParserTests
 
     [Theory]
     [MemberData(nameof(Lines))]
-    public void Parse_ALineWorthParsing_GivesItsEventAndTime(string message, int kind)
+    public void Parse_ALineWorthParsing_GivesItsEventTimeAndText(string message, int kind, string? text)
     {
         var parsed = GameLogParser.Parse($"{Stamp} {message}");
 
-        Assert.Equal(new GameLogEvent((GameLogKind)kind, Time), parsed);
+        Assert.Equal(new GameLogEvent((GameLogKind)kind, Time, text), parsed);
+    }
+
+    [Theory]
+    [InlineData("BackupNameAttachment=\" Build(12ab) 01 Jan 26\"")]
+    [InlineData("BackupNameAttachment=\" Build() 01 Jan 26\"")]
+    [InlineData("[Notice] <SHUDEvent_OnNotification> Added notification \"Entered  Jurisdiction: \" [5] to queue.")]
+    [InlineData("[Notice] <Player Selected Quantum Target - Local> x|Player has selected point  as their destination")]
+    public void Parse_AValueThatIsNotWhatItShouldBe_KeepsNoText(string message) =>
+        Assert.Null(GameLogParser.Parse($"{Stamp} {message}")?.Text);
+
+    [Fact]
+    public void Parse_ANameWithAControlCharacterOrTooLong_KeepsNoText()
+    {
+        var tooLong = new string('x', 200);
+
+        Assert.Null(GameLogParser.Parse($"{Stamp} Added notification \"Entered a\u001b[2Jb Jurisdiction: \"")?.Text);
+        Assert.Null(GameLogParser.Parse($"{Stamp} Added notification \"Entered {tooLong} Jurisdiction: \"")?.Text);
     }
 
     [Theory]

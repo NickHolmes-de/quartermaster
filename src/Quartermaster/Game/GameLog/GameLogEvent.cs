@@ -42,9 +42,21 @@ internal enum GameLogKind
 
     /// <summary>The client spawns, the second half of a respawn.</summary>
     ClientSpawned,
+
+    /// <summary>The log's first line, which names the game's build. <see cref="GameLogEvent.Text"/> is the build number.</summary>
+    BuildNamed,
+
+    /// <summary>The game quits.</summary>
+    Quit,
+
+    /// <summary>The player enters a jurisdiction. <see cref="GameLogEvent.Text"/> is its name.</summary>
+    JurisdictionEntered,
 }
 
 /// <summary>
-/// One line worth parsing, with the time the game wrote on it, in UTC.
+/// One line worth parsing, with the time the game wrote on it, in UTC. <paramref name="Text"/> is the one value
+/// the ledger keeps from a line of some kinds (docs/game-log.md "Lines Worth Parsing"): the build, the place of
+/// <see cref="GameLogKind.InGame"/>, a jurisdiction's name, or a quantum target's destination. It is never an ID
+/// or a player's name (DATA-4), and is null for every other line.
 /// </summary>
-internal readonly record struct GameLogEvent(GameLogKind Kind, DateTimeOffset Time);
+internal readonly record struct GameLogEvent(GameLogKind Kind, DateTimeOffset Time, string? Text = null);

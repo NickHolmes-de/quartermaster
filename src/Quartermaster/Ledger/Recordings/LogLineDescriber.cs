@@ -29,6 +29,9 @@ internal static class LogLineDescriber
             GameLogKind.QuantumArrived => $"quantum drive arrived{Ship(text, placeholders)}",
             GameLogKind.PlayerUnbound => "player unbound",
             GameLogKind.ClientSpawned => "client spawned",
+            GameLogKind.BuildNamed => "build named",
+            GameLogKind.Quit => "game quit",
+            GameLogKind.JurisdictionEntered => "entered a jurisdiction",
             _ => kind.ToString(),
         };
     }

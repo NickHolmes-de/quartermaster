@@ -95,6 +95,29 @@ internal sealed class LedgerRecord
     /// <summary><c>session.end</c>: <see cref="SessionEnds"/>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? How { get; init; }
+
+    /// <summary><c>zone</c>: <see cref="Zones"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Zone { get; init; }
+
+    /// <summary><c>quantum</c>: the destination, when the source names it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Destination { get; init; }
+}
+
+/// <summary>The kinds of zone a <c>zone</c> record is about.</summary>
+internal static class Zones
+{
+    public const string Armistice = "armistice";
+    public const string Monitored = "monitored";
+    public const string Jurisdiction = "jurisdiction";
+}
+
+/// <summary>The states a <c>quantum</c> record from <c>Game.log</c> has.</summary>
+internal static class QuantumStates
+{
+    public const string Targeted = "targeted";
+    public const string Arrived = "arrived";
 }
 
 /// <summary>How a session ends, as <c>session.end</c> writes it.</summary>
