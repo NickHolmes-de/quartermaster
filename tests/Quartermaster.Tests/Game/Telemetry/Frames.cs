@@ -62,7 +62,8 @@ internal static class Frames
         bool landed = false,
         bool power = true,
         float? hydrogen = null,
-        float? quantum = null)
+        float? quantum = null,
+        (string Title, string? Giver, int Done, int Total)? contract = null)
     {
         var frame = new ProtoWriter();
         if (ship is not null)
@@ -107,7 +108,19 @@ internal static class Frames
             actor.Int32(4, r);
         }
 
-        return frame.Message(6, new ProtoWriter().Message(2, actor)).ToArray();
+        var actorFrame = new ProtoWriter().Message(2, actor);
+        if (contract is { } tracked)
+        {
+            var message = new ProtoWriter().String(1, tracked.Title);
+            if (tracked.Giver is not null)
+            {
+                message.String(2, tracked.Giver);
+            }
+
+            actorFrame.Message(7, message.Int32(3, tracked.Done).Int32(4, tracked.Total));
+        }
+
+        return frame.Message(6, actorFrame).ToArray();
     }
 
     /// <summary>A frame of a player on foot: no vehicle part, no weapons.</summary>
@@ -287,10 +300,19 @@ internal static class Frames
                     ]),
                 Message("WeaponsSettings", [Field("gimbals_locked", 8, ProtoFieldType.Bool)]),
                 Message(
+                    "TrackedContract",
+                    [
+                        Field("title", 1, ProtoFieldType.String),
+                        Field("giver", 2, ProtoFieldType.String),
+                        Field("objectives_done", 3, ProtoFieldType.UInt32),
+                        Field("objectives_total", 4, ProtoFieldType.UInt32),
+                    ]),
+                Message(
                     "ActorFrame",
                     [
                         Field("vitals", 1, ProtoFieldType.Message, Package + "ActorVitals"),
                         Field("state", 2, ProtoFieldType.Message, Package + "ActorState"),
+                        Field("tracked_contract", 7, ProtoFieldType.Message, Package + "TrackedContract"),
                     ]),
                 Message(
                     "ActorState",

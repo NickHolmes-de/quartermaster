@@ -96,7 +96,7 @@ internal sealed class BackgroundApp : IDisposable
 
         _writer = new LedgerWriter(Path.Combine(folder, LedgerFile.FileName), Task.Delay, log);
         _writer.FailingChanged += () => _tray.SetTooltip(Status().Tooltip);
-        _recorder = new Recorder(_writer, _detection, GameVersion.Read, TimeProvider.System);
+        _recorder = new Recorder(_writer, _detection, GameVersion.Read, TimeProvider.System, _scheduler);
         _gameLog.EventRead += _recorder.LogEvent;
 
 

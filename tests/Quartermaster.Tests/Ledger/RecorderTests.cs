@@ -30,7 +30,7 @@ public sealed class RecorderTests : IDisposable
         _scheduler = new Scheduler(new Dispatcher(log), TimeProvider.System, log);
         _detection = new GameDetection(_scheduler, new GameStateLayer(GameSignals.All, log), _process, _time, log);
         _writer = new LedgerWriter(Path, (_, _) => Task.CompletedTask, log);
-        _recorder = new Recorder(_writer, _detection, _ => _version, _time);
+        _recorder = new Recorder(_writer, _detection, _ => _version, _time, _scheduler);
         _detection.Changed += _recorder.Update;
         _detection.Start();
     }
@@ -378,7 +378,7 @@ public sealed class RecorderTests : IDisposable
         Assert.Equal("SEATED", records[3].At?.Seat);
         Assert.Equal("PILOT", records[3].At?.Role);
         Assert.Equal("AEGS_Example", records[3].At?.Ship);
-        Assert.False(records[3].At?.Landed);
+        Assert.Null(records[3].At?.Landed);
         Assert.True(records[3].At?.Power);
 
         Assert.Equal(124_000, records[4].Value);
@@ -529,6 +529,240 @@ public sealed class RecorderTests : IDisposable
         Assert.True(_writer.IsFailing);
         Assert.DoesNotContain("AEGS_Example", _logText.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("777", _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    private static FrameFacts Ship(bool landed, bool power = true, TrackedContract? contract = null) =>
+        new("SEATED", "PILOT", "AEGS_Example", landed, power, contract);
+
+    /// <summary>Moves the clock to the given second after <see cref="T0"/>.</summary>
+    private void ClockAt(int seconds) => _time.Advance(T0.AddSeconds(seconds) - _time.GetUtcNow());
+
+    [Fact]
+    public async Task TheShipLandsAndStaysLanded_WritesALandingWithTheTimeItBegan()
+    {
+        InSession();
+        _recorder.Facts(Ship(landed: false), T0.AddSeconds(50));
+        ClockAt(53);
+        _recorder.Confirm();
+
+        _recorder.Facts(Ship(landed: true), T0.AddSeconds(100));
+        ClockAt(101);
+        _recorder.Confirm();
+        ClockAt(102);
+        _recorder.Confirm();
+        _recorder.Confirm();
+
+        var landing = Assert.Single(await Written(), record => record.Kind == LedgerKinds.Landing);
+        Assert.Equal(T0.AddSeconds(100), landing.Time);
+        Assert.True(landing.At?.Landed);
+    }
+
+    [Fact]
+    public async Task TheFlickerAtTouchdown_IsNoStop()
+    {
+        InSession();
+        _recorder.Facts(Ship(landed: false), T0.AddSeconds(50));
+        ClockAt(53);
+        _recorder.Confirm();
+
+        _recorder.Facts(Ship(landed: true), T0.AddSeconds(100));
+        _recorder.Facts(Ship(landed: false), T0.AddSeconds(100.06));
+        ClockAt(110);
+        _recorder.Confirm();
+
+        Assert.DoesNotContain(await Written(), record => record.Kind == LedgerKinds.Landing);
+    }
+
+    [Fact]
+    public async Task TheShipTakesOff_WritesALandingForTheDeparture()
+    {
+        InSession();
+        _recorder.Facts(Ship(landed: true), T0.AddSeconds(50));
+        ClockAt(53);
+        _recorder.Confirm();
+
+        _recorder.Facts(Ship(landed: false), T0.AddSeconds(200));
+        ClockAt(203);
+        _recorder.Confirm();
+
+        var landing = Assert.Single(await Written(), record => record.Kind == LedgerKinds.Landing);
+        Assert.Equal(T0.AddSeconds(200), landing.Time);
+        Assert.False(landing.At?.Landed);
+    }
+
+    [Fact]
+    public async Task SittingDownInALandedShip_IsNoArrival()
+    {
+        InSession();
+        _recorder.Facts(Ship(landed: true), T0.AddSeconds(50));
+        ClockAt(60);
+        _recorder.Confirm();
+
+        var records = await Written();
+
+        Assert.DoesNotContain(records, record => record.Kind == LedgerKinds.Landing);
+        _recorder.Balance(new ReadingValue(1, T0.AddSeconds(61)));
+        Assert.True((await Written()).Last(record => record.Kind == LedgerKinds.Balance).At?.Landed);
+    }
+
+    [Fact]
+    public void TheConfirmingJob_IsOnOnlyWhileAStopOrARefillWaits()
+    {
+        InSession();
+        Assert.False(_recorder.IsConfirming);
+
+        _recorder.Facts(Ship(landed: true), T0.AddSeconds(50));
+        Assert.True(_recorder.IsConfirming);
+
+        ClockAt(53);
+        _recorder.Confirm();
+        Assert.False(_recorder.IsConfirming);
+    }
+
+    private void Landed()
+    {
+        _recorder.Facts(Ship(landed: true), T0.AddSeconds(50));
+        ClockAt(53);
+        _recorder.Confirm();
+    }
+
+    [Fact]
+    public async Task AFuelRisesWhileLandedAndSettles_WritesARefillWithTheTimeOfItsLastRise()
+    {
+        InSession();
+        Landed();
+        _recorder.Fuel(GameReadings.HydrogenFuel, new ReadingValue(0.30, T0.AddSeconds(60)));
+        _recorder.Fuel(GameReadings.HydrogenFuel, new ReadingValue(0.33, T0.AddSeconds(61)));
+        _recorder.Fuel(GameReadings.HydrogenFuel, new ReadingValue(0.36, T0.AddSeconds(62)));
+
+        ClockAt(66);
+        _recorder.Confirm();
+        Assert.DoesNotContain(await Written(), record => record.Kind == LedgerKinds.Fuel);
+
+        ClockAt(67);
+        _recorder.Confirm();
+        _recorder.Confirm();
+
+        var refill = Assert.Single(await Written(), record => record.Kind == LedgerKinds.Fuel);
+        Assert.Equal(FuelReasons.Refill, refill.Why);
+        Assert.Equal(T0.AddSeconds(62), refill.Time);
+        Assert.Equal(0.36, refill.At?.Hydrogen);
+    }
+
+    [Fact]
+    public async Task ARiseOfLessThanTwoPercent_IsNoRefill()
+    {
+        InSession();
+        Landed();
+        _recorder.Fuel(GameReadings.HydrogenFuel, new ReadingValue(0.30, T0.AddSeconds(60)));
+        _recorder.Fuel(GameReadings.HydrogenFuel, new ReadingValue(0.31, T0.AddSeconds(61)));
+
+        ClockAt(80);
+        _recorder.Confirm();
+
+        Assert.DoesNotContain(await Written(), record => record.Kind == LedgerKinds.Fuel);
+    }
+
+    [Fact]
+    public async Task ARiseInFlight_IsNoRefill()
+    {
+        InSession();
+        _recorder.Facts(Ship(landed: false), T0.AddSeconds(50));
+        ClockAt(53);
+        _recorder.Confirm();
+        _recorder.Fuel(GameReadings.HydrogenFuel, new ReadingValue(0.30, T0.AddSeconds(60)));
+        _recorder.Fuel(GameReadings.HydrogenFuel, new ReadingValue(0.50, T0.AddSeconds(61)));
+
+        ClockAt(80);
+        _recorder.Confirm();
+
+        Assert.DoesNotContain(await Written(), record => record.Kind == LedgerKinds.Fuel);
+    }
+
+    [Fact]
+    public async Task AReadingThatComesBackWithThePower_IsNoRefill()
+    {
+        InSession();
+        _recorder.Facts(Ship(landed: true, power: false), T0.AddSeconds(50));
+        ClockAt(53);
+        _recorder.Confirm();
+        _recorder.Fuel(GameReadings.HydrogenFuel, new ReadingValue(0, T0.AddSeconds(60)));
+        _recorder.Facts(Ship(landed: true, power: true), T0.AddSeconds(61));
+        _recorder.Fuel(GameReadings.HydrogenFuel, new ReadingValue(0.8, T0.AddSeconds(61)));
+
+        ClockAt(80);
+        _recorder.Confirm();
+
+        Assert.DoesNotContain(await Written(), record => record.Kind == LedgerKinds.Fuel);
+    }
+
+    [Fact]
+    public async Task ARefillOfTheQuantumFuel_IsWrittenToo()
+    {
+        InSession();
+        Landed();
+        _recorder.Fuel(GameReadings.QuantumFuel, new ReadingValue(0.10, T0.AddSeconds(60)));
+        _recorder.Fuel(GameReadings.QuantumFuel, new ReadingValue(0.50, T0.AddSeconds(61)));
+
+        ClockAt(70);
+        _recorder.Confirm();
+
+        var refill = Assert.Single(await Written(), record => record.Kind == LedgerKinds.Fuel);
+        Assert.Equal(0.5, refill.At?.Quantum);
+    }
+
+    [Fact]
+    public async Task ATrackedContract_IsWrittenWhenItAppearsChangesAndGoes()
+    {
+        InSession();
+        var first = new TrackedContract("Made-up delivery", "Made-up Guild", 0, 3);
+        var second = first with { Done = 1 };
+
+        _recorder.Facts(Ship(landed: false, contract: first), T0.AddSeconds(50));
+        _recorder.Facts(Ship(landed: false, contract: first), T0.AddSeconds(51));
+        _recorder.Facts(Ship(landed: false, contract: second), T0.AddSeconds(60));
+        _recorder.Facts(Ship(landed: false), T0.AddSeconds(70));
+
+        var contracts = (await Written()).Where(record => record.Kind == LedgerKinds.Contract).ToList();
+
+        Assert.Equal(
+            [ContractStates.Tracked, ContractStates.Tracked, ContractStates.Untracked],
+            contracts.Select(record => record.State));
+        Assert.All(contracts, record => Assert.Equal(ContractSources.Telemetry, record.Source));
+        Assert.Equal("Made-up delivery", contracts[0].Title);
+        Assert.Equal("Made-up Guild", contracts[0].Issuer);
+        Assert.Equal(0, contracts[0].Objectives?.Done);
+        Assert.Equal(3, contracts[0].Objectives?.Total);
+        Assert.Equal(1, contracts[1].Objectives?.Done);
+        Assert.Equal(1, contracts[2].Objectives?.Done);
+        Assert.Equal("Made-up delivery", contracts[0].At?.Contract?.Title);
+        Assert.Null(contracts[2].At?.Contract);
+    }
+
+    [Fact]
+    public async Task NoTrackedContract_WritesNoContractRecord()
+    {
+        InSession();
+        _recorder.Facts(Ship(landed: false), T0.AddSeconds(50));
+
+        Assert.DoesNotContain(await Written(), record => record.Kind == LedgerKinds.Contract);
+    }
+
+    [Fact]
+    public async Task TheStreamGoesDownWhileAStopWaits_NothingIsWrittenForIt()
+    {
+        InSession();
+        _recorder.TelemetryUp();
+        _recorder.Facts(Ship(landed: false), T0.AddSeconds(50));
+        ClockAt(53);
+        _recorder.Confirm();
+        _recorder.Facts(Ship(landed: true), T0.AddSeconds(100));
+
+        _recorder.TelemetryDown();
+        ClockAt(110);
+        _recorder.Confirm();
+
+        Assert.DoesNotContain(await Written(), record => record.Kind == LedgerKinds.Landing);
     }
 
     [Fact]

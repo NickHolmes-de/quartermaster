@@ -15,7 +15,14 @@ namespace Quartermaster.Game.Telemetry;
 /// <param name="Ship">The ship's class, such as <c>AEGS_Example</c>; never the instance's name (DATA-4).</param>
 /// <param name="Landed">The ship's <c>is_landed</c>, while the ship is sent.</param>
 /// <param name="Power">The ship's powerplants, while the ship is sent.</param>
-internal readonly record struct FrameFacts(string? Seat, string? Role, string? Ship, bool? Landed, bool? Power);
+/// <param name="Contract">The tracked contract, on a build whose stream has one; null for none.</param>
+internal readonly record struct FrameFacts(string? Seat, string? Role, string? Ship, bool? Landed, bool? Power, TrackedContract? Contract = null);
+
+/// <summary>
+/// The contract the player tracks, on 5.0 (docs/ledger.md "A Contract"): its title and giver as the game names
+/// them, and its objectives done and their total, each null where the stream does not send it.
+/// </summary>
+internal sealed record TrackedContract(string Title, string? Issuer, int? Done, int? Total);
 
 /// <summary>
 /// Reads <see cref="FrameFacts"/> from a frame with the running build's schema. Each field is resolved by name
@@ -29,9 +36,11 @@ internal sealed class TelemetryFacts
     private readonly Resolved? _ship;
     private readonly Resolved? _landed;
     private readonly Resolved? _power;
+    private readonly ContractFields? _contract;
 
     public TelemetryFacts(ProtoSchema schema)
     {
+        _contract = ResolveContract(schema);
         _seat = Resolve(schema, "actor.state.locomotion", ProtoFieldType.Enum);
         _role = Resolve(schema, "actor.state.crew_role", ProtoFieldType.Enum);
         _ship = Resolve(schema, "vehicle.state.class_name", ProtoFieldType.String);
@@ -40,7 +49,23 @@ internal sealed class TelemetryFacts
     }
 
     public FrameFacts Decode(ReadOnlySpan<byte> frame) =>
-        new(Name(frame, _seat), Name(frame, _role), Text(frame, _ship), Flag(frame, _landed), Flag(frame, _power));
+        new(Name(frame, _seat), Name(frame, _role), Text(frame, _ship), Flag(frame, _landed), Flag(frame, _power), Contract(frame));
+
+    /// <summary>The tracked contract, or null for none, or for a build that does not send one.</summary>
+    private TrackedContract? Contract(ReadOnlySpan<byte> frame)
+    {
+        if (_contract is not { } field
+            || !TelemetryReadings.Descend(frame, field.Message, out var contract)
+            || Text(contract, field.Title) is not { } title)
+        {
+            return null;
+        }
+
+        return new TrackedContract(title, Text(contract, field.Giver), Count(contract, field.Done), Count(contract, field.Total));
+    }
+
+    private static int? Count(ReadOnlySpan<byte> contract, int? number) =>
+        number is { } field ? (int)Math.Min(Varint(contract, field), int.MaxValue) : null;
 
     /// <summary>An enum's value without the prefix its values share, null for a missing field or the first value.</summary>
     private static string? Name(ReadOnlySpan<byte> frame, Resolved? field)
@@ -60,18 +85,17 @@ internal sealed class TelemetryFacts
         return field.Names?.GetValueOrDefault(value) ?? value.ToString(CultureInfo.InvariantCulture);
     }
 
-    private static string? Text(ReadOnlySpan<byte> frame, Resolved? field)
-    {
-        if (field is null || !TelemetryReadings.Descend(frame, field.Parent, out var parent))
-        {
-            return null;
-        }
+    private static string? Text(ReadOnlySpan<byte> frame, Resolved? field) =>
+        field is not null && TelemetryReadings.Descend(frame, field.Parent, out var parent) ? Text(parent, field.Leaf) : null;
 
+    /// <summary>The string field of a message; null when it is missing or empty. The last occurrence wins.</summary>
+    private static string? Text(ReadOnlySpan<byte> message, int leaf)
+    {
         string? text = null;
-        var reader = new ProtoReader(parent);
+        var reader = new ProtoReader(message);
         while (reader.TryReadTag(out var number, out var wireType))
         {
-            if (number == field.Leaf && wireType == WireType.LengthDelimited)
+            if (number == leaf && wireType == WireType.LengthDelimited)
             {
                 text = reader.ReadString();
             }
@@ -83,6 +107,8 @@ internal sealed class TelemetryFacts
 
         return string.IsNullOrEmpty(text) ? null : text;
     }
+
+    private static string? Text(ReadOnlySpan<byte> message, int? leaf) => leaf is { } number ? Text(message, number) : null;
 
     private static bool? Flag(ReadOnlySpan<byte> frame, Resolved? field) =>
         field is not null && TelemetryReadings.Descend(frame, field.Parent, out var parent) ? Varint(parent, field.Leaf) != 0 : null;
@@ -132,6 +158,35 @@ internal sealed class TelemetryFacts
         return new Resolved([.. fields.SkipLast(1).Select(part => part.Number)], leaf.Number, names);
     }
 
+    /// <summary>
+    /// The tracked contract's fields, found by the names <c>title</c>, <c>giver</c>, <c>objectives_done</c> and
+    /// <c>objectives_total</c> (docs/telemetry.md "What the Stream Holds"). Without a title there is no contract to
+    /// record, so a build that names its fields otherwise records none.
+    /// </summary>
+    private static ContractFields? ResolveContract(ProtoSchema schema)
+    {
+        if (schema.FieldPath(TelemetryClient.FrameMessage, "actor.tracked_contract") is not { Count: 2 } path
+            || path.Any(part => part.Repeated)
+            || path[1] is not { Type: ProtoFieldType.Message, TypeName: { } typeName }
+            || schema.Message(typeName) is not { } message
+            || message.Field("title") is not { Type: ProtoFieldType.String, Repeated: false } title)
+        {
+            return null;
+        }
+
+        return new ContractFields(
+            [path[0].Number, path[1].Number],
+            title.Number,
+            message.Field("giver") is { Type: ProtoFieldType.String, Repeated: false } giver ? giver.Number : null,
+            Number(message, "objectives_done"),
+            Number(message, "objectives_total"));
+    }
+
+    private static int? Number(ProtoMessage message, string name) =>
+        message.Field(name) is { Repeated: false, Type: ProtoFieldType.Int32 or ProtoFieldType.UInt32 or ProtoFieldType.Int64 or ProtoFieldType.UInt64 } field
+            ? field.Number
+            : null;
+
     /// <summary>The prefix the names share, up to and including its last underscore.</summary>
     private static string CommonPrefix(List<string> names)
     {
@@ -159,4 +214,7 @@ internal sealed class TelemetryFacts
 
     /// <summary>A field resolved in a schema: the numbers down to the message that holds it, its own number, and an enum's names.</summary>
     private sealed record Resolved(int[] Parent, int Leaf, Dictionary<int, string>? Names);
+
+    /// <summary>The tracked contract's field numbers: the path to its message, then its fields, the last three where the build has them.</summary>
+    private sealed record ContractFields(int[] Message, int Title, int? Giver, int? Done, int? Total);
 }

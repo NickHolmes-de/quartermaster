@@ -67,6 +67,34 @@ public class TelemetryFactsTests
     }
 
     [Fact]
+    public void Decode_ATrackedContract_GivesItsTitleGiverAndObjectives()
+    {
+        var facts = _facts.Decode(Play(contract: ("Made-up delivery", "Made-up Guild", 1, 3)));
+
+        Assert.Equal(new TrackedContract("Made-up delivery", "Made-up Guild", 1, 3), facts.Contract);
+    }
+
+    [Fact]
+    public void Decode_AContractWithNoGiver_KeepsNoIssuer()
+    {
+        var facts = _facts.Decode(Play(contract: ("Made-up delivery", null, 0, 2)));
+
+        Assert.Equal(new TrackedContract("Made-up delivery", null, 0, 2), facts.Contract);
+    }
+
+    [Fact]
+    public void Decode_NoTrackedContract_IsNull()
+    {
+        Assert.Null(_facts.Decode(Play()).Contract);
+    }
+
+    [Fact]
+    public void Decode_ABuildWhoseContractHasNoTitle_KnowsNoContract()
+    {
+        Assert.Null(new TelemetryFacts(ProtoSchema.Empty).Decode(Play(contract: ("x", "y", 1, 1))).Contract);
+    }
+
+    [Fact]
     public void Decode_ThePlayersBalance_IsAReadingOfTheFrame()
     {
         var readings = new TelemetryReadings(Schema).Decode(Play(balance: 125_000));

@@ -107,6 +107,66 @@ internal sealed class LedgerRecord
     /// <summary><c>quantum</c>: the destination, when the source names it.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Destination { get; init; }
+
+    /// <summary><c>fuel</c>: why it was written, <see cref="FuelReasons"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Why { get; init; }
+
+    /// <summary><c>contract</c>: the contract's title, as the game names it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Title { get; init; }
+
+    /// <summary><c>contract</c>: the faction that issued it, as the game names it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Issuer { get; init; }
+
+    /// <summary><c>contract</c>: the objectives done and their total.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public LedgerObjectives? Objectives { get; init; }
+
+    /// <summary><c>contract</c>: where it came from, <see cref="ContractSources"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Source { get; init; }
+}
+
+/// <summary>A contract's objectives (docs/ledger.md "A Contract"); a count not known is left out.</summary>
+internal sealed class LedgerObjectives
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Done { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Total { get; init; }
+}
+
+/// <summary>The contract a context names: its title and the faction that issued it.</summary>
+internal sealed class LedgerContractRef
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Title { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Issuer { get; init; }
+}
+
+/// <summary>Why a <c>fuel</c> record is written.</summary>
+internal static class FuelReasons
+{
+    public const string Refill = "refill";
+}
+
+/// <summary>The states a <c>contract</c> record has from the stream (docs/ledger.md "A Contract").</summary>
+internal static class ContractStates
+{
+    public const string Tracked = "tracked";
+    public const string Untracked = "untracked";
+}
+
+/// <summary>Where a <c>contract</c> record came from.</summary>
+internal static class ContractSources
+{
+    public const string Log = "log";
+    public const string Telemetry = "telemetry";
 }
 
 /// <summary>The kinds of zone a <c>zone</c> record is about.</summary>
@@ -177,6 +237,10 @@ internal sealed class LedgerContext
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Destination { get; init; }
+
+    /// <summary>On 5.0, the tracked contract: its title and giver.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public LedgerContractRef? Contract { get; init; }
 }
 
 /// <summary>

@@ -2,6 +2,7 @@ using Quartermaster.Game;
 using Quartermaster.Game.GameLog;
 using Quartermaster.Game.Telemetry;
 using Quartermaster.GameState;
+using Quartermaster.Scheduling;
 
 namespace Quartermaster.Ledger;
 
@@ -18,9 +19,30 @@ internal sealed class Recorder
     /// </summary>
     private static readonly TimeSpan SameRun = TimeSpan.FromSeconds(10);
 
+    /// <summary>The name of the job that confirms a stop and a refill once they have held (docs/ledger.md "The Ship's Fuel").</summary>
+    public const string JobName = "Ledger stops";
+
+    /// <summary>How long <c>is_landed</c> must hold before it counts: it flickers for a frame at touchdown.</summary>
+    public static readonly TimeSpan LandedHold = TimeSpan.FromSeconds(2);
+
+    /// <summary>How long a fuel must not rise before a refill is taken as over.</summary>
+    public static readonly TimeSpan RefillSettle = TimeSpan.FromSeconds(5);
+
+    /// <summary>The smallest total rise of a fuel, as a fraction of the tank, that is a refill.</summary>
+    private const double RefillRise = 0.02;
+
+    /// <summary>
+    /// How much of a step a rise may fall short of and still count, since a <c>float</c> that rose by 0.02 is a
+    /// hair less in a double.
+    /// </summary>
+    private const double RiseTolerance = 1e-3;
+
     private const string Inside = "inside";
     private const string Outside = "outside";
 
+    private readonly ScheduledJob _confirm;
+    private readonly FuelWatch _hydrogenWatch = new();
+    private readonly FuelWatch _quantumWatch = new();
     private readonly LedgerWriter _writer;
     private readonly GameDetection _detection;
     private readonly Func<GameInstall?, string?> _versionOf;
@@ -44,6 +66,8 @@ internal sealed class Recorder
     private double? _quantum;
     private bool _hydrogenSeen;
     private bool _quantumSeen;
+    private bool? _landed;
+    private (bool Value, DateTimeOffset Since)? _landedCandidate;
     private DateTimeOffset? _session;
     private bool _inGame;
     private DateTimeOffset? _logSeenUpTo;
@@ -51,8 +75,10 @@ internal sealed class Recorder
     private DateTimeOffset? _openSession;
 
     /// <param name="version">The game's version from its executable, for an install; null when it can't be read.</param>
-    public Recorder(LedgerWriter writer, GameDetection detection, Func<GameInstall?, string?> version, TimeProvider time)
+    /// <param name="scheduler">Runs the job that confirms a stop and a refill, which is on only while one waits to be confirmed.</param>
+    public Recorder(LedgerWriter writer, GameDetection detection, Func<GameInstall?, string?> version, TimeProvider time, Scheduler scheduler)
     {
+        _confirm = scheduler.Add(JobName, TimeSpan.FromSeconds(1), Confirm);
         _writer = writer;
         _detection = detection;
         _versionOf = version;
@@ -202,12 +228,13 @@ internal sealed class Recorder
             _quantumSeen = false;
         }
 
+        var at = Truncate(time);
+        FollowLanded(facts.Landed, at);
         if (_session is null)
         {
             return;
         }
 
-        var at = Truncate(time);
         if (before.Seat != facts.Seat || (before.Ship is null) != (facts.Ship is null))
         {
             Write(LedgerKinds.Seat, at);
@@ -217,7 +244,100 @@ internal sealed class Recorder
         {
             Write(LedgerKinds.Power, at);
         }
+
+        WriteContract(before.Contract, facts.Contract, at);
     }
+
+    /// <summary>
+    /// A tracked contract appears, goes, or has more objectives done (docs/ledger.md "A Contract"). With no ID in the
+    /// stream, its title and giver pair its records.
+    /// </summary>
+    private void WriteContract(TrackedContract? before, TrackedContract? now, DateTimeOffset time)
+    {
+        if (before is not null && (now is null || now.Title != before.Title || now.Issuer != before.Issuer))
+        {
+            WriteContract(ContractStates.Untracked, before, time);
+        }
+
+        if (now is not null && (before is null || before.Title != now.Title || before.Issuer != now.Issuer || before.Done != now.Done))
+        {
+            WriteContract(ContractStates.Tracked, now, time);
+        }
+    }
+
+    private void WriteContract(string state, TrackedContract contract, DateTimeOffset time) =>
+        Write(
+            LedgerKinds.Contract,
+            time,
+            state: state,
+            title: contract.Title,
+            issuer: contract.Issuer,
+            objectives: contract.Done is null && contract.Total is null ? null : new LedgerObjectives { Done = contract.Done, Total = contract.Total },
+            source: ContractSources.Telemetry);
+
+    /// <summary>
+    /// <c>is_landed</c> counts once it has held for <see cref="LandedHold"/>, so that the flicker at touchdown is no
+    /// stop. The first value after the ship was unknown sets the state and is no stop: sitting down in a landed ship
+    /// arrives nowhere.
+    /// </summary>
+    private void FollowLanded(bool? landed, DateTimeOffset time)
+    {
+        if (landed is not { } value)
+        {
+            _landed = null;
+            _landedCandidate = null;
+        }
+        else if (value == _landed)
+        {
+            _landedCandidate = null;
+        }
+        else if (_landedCandidate is not { } candidate || candidate.Value != value)
+        {
+            _landedCandidate = (value, time);
+        }
+
+        Waiting();
+    }
+
+    /// <summary>
+    /// The job: writes a stop that has held for <see cref="LandedHold"/>, and a refill whose fuel has not risen for
+    /// <see cref="RefillSettle"/>, each with the time it began.
+    /// </summary>
+    public void Confirm()
+    {
+        var now = Now();
+        if (_landedCandidate is { } candidate && now - candidate.Since >= LandedHold)
+        {
+            var departed = _landed is not null;
+            _landed = candidate.Value;
+            _landedCandidate = null;
+            if (departed && _session is not null)
+            {
+                Write(LedgerKinds.Landing, Truncate(candidate.Since));
+            }
+        }
+
+        foreach (var watch in new[] { _hydrogenWatch, _quantumWatch })
+        {
+            if (watch.Rising && now - watch.LastRise >= RefillSettle)
+            {
+                watch.Rising = false;
+                if (watch.Latest - watch.From >= RefillRise * (1 - RiseTolerance) && _session is not null)
+                {
+                    Write(LedgerKinds.Fuel, Truncate(watch.LastRise), why: FuelReasons.Refill);
+                }
+            }
+        }
+
+        Waiting();
+    }
+
+    /// <summary>Whether the job is on: only while a stop or a refill waits to be confirmed, so that it costs nothing otherwise.</summary>
+    public bool IsConfirming => _confirm.IsActive;
+
+    /// <summary>Turns the job on or off to match what waits.</summary>
+    private void Waiting() =>
+        _confirm.IsActive = _running && (_landedCandidate is not null || _hydrogenWatch.Rising || _quantumWatch.Rising);
 
     /// <summary>
     /// The balance reading changed, or turned unknown. Every known value is written, so that the ledger holds
@@ -231,19 +351,81 @@ internal sealed class Recorder
         }
     }
 
-    /// <summary>A fuel reading changed (docs/ledger.md "The Ship's Fuel"). It is kept for the context, not written.</summary>
+    /// <summary>
+    /// A fuel reading changed (docs/ledger.md "The Ship's Fuel"). It is kept for the context, and watched for a refill:
+    /// a rise while landed, between two readings made with the power on, since a reading that comes back with the
+    /// power is no refill.
+    /// </summary>
     public void Fuel(string reading, ReadingValue? value)
     {
         var fraction = value is { } known ? Math.Round(known.Number, 3) : (double?)null;
+        FuelWatch watch;
         if (reading == GameReadings.HydrogenFuel)
         {
             _hydrogen = fraction;
             _hydrogenSeen |= fraction > 0;
+            watch = _hydrogenWatch;
         }
         else if (reading == GameReadings.QuantumFuel)
         {
             _quantum = fraction;
             _quantumSeen |= fraction > 0;
+            watch = _quantumWatch;
+        }
+        else
+        {
+            return;
+        }
+
+        if (value is not { } now)
+        {
+            watch.Reset();
+            Waiting();
+            return;
+        }
+
+        var powered = _facts.Power == true;
+        if (_landed != true)
+        {
+            watch.Rising = false;
+        }
+        else if (watch.Previous is { } previous && watch.PreviousPowered && powered && now.Number > previous)
+        {
+            if (!watch.Rising)
+            {
+                watch.Rising = true;
+                watch.From = previous;
+            }
+
+            watch.LastRise = now.Time;
+        }
+
+        watch.Previous = now.Number;
+        watch.PreviousPowered = powered;
+        watch.Latest = now.Number;
+        Waiting();
+    }
+
+    /// <summary>What is known of one fuel's refill: its last reading, and the rise that may be one.</summary>
+    private sealed class FuelWatch
+    {
+        public double? Previous { get; set; }
+
+        public bool PreviousPowered { get; set; }
+
+        public double Latest { get; set; }
+
+        public bool Rising { get; set; }
+
+        public double From { get; set; }
+
+        public DateTimeOffset LastRise { get; set; }
+
+        public void Reset()
+        {
+            Previous = null;
+            PreviousPowered = false;
+            Rising = false;
         }
     }
 
@@ -254,6 +436,11 @@ internal sealed class Recorder
         _quantum = null;
         _hydrogenSeen = false;
         _quantumSeen = false;
+        _landed = null;
+        _landedCandidate = null;
+        _hydrogenWatch.Reset();
+        _quantumWatch.Reset();
+        Waiting();
     }
 
     /// <summary>
@@ -313,7 +500,8 @@ internal sealed class Recorder
             Seat = _facts.Seat,
             Role = _facts.Role,
             Ship = _facts.Ship,
-            Landed = _facts.Landed,
+            Landed = _landed,
+            Contract = _facts.Contract is { } contract ? new LedgerContractRef { Title = contract.Title, Issuer = contract.Issuer } : null,
             Power = _facts.Power,
 
             // A fuel the stream has not sent above 0 since the player sat down is not a reading.
@@ -327,7 +515,7 @@ internal sealed class Recorder
         return context is
         {
             Seat: null, Role: null, Ship: null, Landed: null, Power: null, Hydrogen: null, Quantum: null,
-            Armistice: null, Monitored: null, Jurisdiction: null, Destination: null,
+            Armistice: null, Monitored: null, Jurisdiction: null, Destination: null, Contract: null,
         }
             ? null
             : context;
@@ -453,7 +641,12 @@ internal sealed class Recorder
         string? state = null,
         string? destination = null,
         bool? quit = null,
-        long? balance = null)
+        long? balance = null,
+        string? why = null,
+        string? title = null,
+        string? issuer = null,
+        LedgerObjectives? objectives = null,
+        string? source = null)
     {
         WriteStart();
         _writer.Add(new LedgerRecord
@@ -470,6 +663,11 @@ internal sealed class Recorder
             Destination = destination,
             Quit = quit,
             Value = balance,
+            Why = why,
+            Title = title,
+            Issuer = issuer,
+            Objectives = objectives,
+            Source = source,
         });
     }
 }
