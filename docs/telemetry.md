@@ -269,8 +269,33 @@ Quartermaster telemetry-watch [<folder>] [options]
 - Ctrl+C is left to `telemetry-watch` and not handled by the library, so that the command stops the stream and prints its summary however long that takes.
 - `FrameFields` reads every value of a frame with the schema, as a dotted path with its type. A field the schema lacks shows as `#<number>`, so that a field a build adds shows.
 - `--strings` shows the values of text fields, which may be personal data. Without it only their count is shown.
+- `--record <file>` also writes a capture ("Recording a Session").
 
 What a command prints holds the player's data (see below). To keep it, the player redirects the console to a file they name, outside the repo.
+
+## Recording a Session
+
+So that the ledger's design can be done from real play without a Claude session reading the raw recording, the player records a session and summarises it. The summary is what the design reads.
+
+1. **Switch telemetry on** ("Switching It On"), and start the game.
+2. **Record**: `Quartermaster telemetry-watch --record <capture file> <game folder>`, before or while playing, ending with the game's stop or Ctrl+C. The file must be new, so that none of the player's files is overwritten. The game's own `Game.log` needs nothing: it is copied out of the channel's folder after the session, before the next start moves it to `logbackups`.
+3. **Summarise**: `Quartermaster summarise-session --telemetry <capture file> --log <Game.log copy> [--output <new file>]`. Either input may be left out. Without `--output` it writes to the console. It exits 0 when it wrote, 1 when a file can't be read or holds nothing to summarise, and 2 for no input named or an output that exists.
+
+The capture (`Capture`, `CaptureWriter` and `CaptureContent` in `src/Quartermaster/Game/Telemetry/`) is text: a header, the start time in UTC, then one tab-separated line a change: seconds since the start, the path, and its value, which is left out for a path that went missing. It keeps every enum, flag and part (not a repeated item's part) that changed, the numbers `actor.state.uec_balance`, `…instruments.hydrogen_fuel` and `…instruments.quantum_fuel`, and the text `vehicle.state.class_name`, and nothing else, so that a long session stays small and no name or instance ID is written.
+
+## Summarising a Session
+
+The code is in `src/Quartermaster/Ledger/Recordings/`: `SessionSummary` builds the timeline, `LogLineDescriber` describes a `Game.log` line, and `Placeholders` numbers the stand-ins. It is built on `GameLogParser` for the log's kinds. Times are since the session started, the first join of a server, else the first thing recorded; before it they are negative.
+
+- **Phases** from the log: loading, menu and in game, each with its start and length.
+- **Each change of the balance**, as its signed amount, never the balance. The first value seen is no change. With it: seated or on foot, the ship's class, the armistice and monitored-space state from the log (unknown until the log announces one), the fuels, and the capture's other fields that changed within 2 s either side, to 12.
+- **The ship's fuel**, hydrogen and quantum, as a fraction of the tank, at each zone change and quantum arrival from the log, at the start and end of quantum travel (`vehicle.state.quantum_travel.state`, 5.0), around each balance change, and when a tenth of the tank is crossed. A missing value is 0 while a ship is there, and unknown otherwise.
+- **The log's events** by kind, in the log's wording where it holds no value. Every identifier, name, address and free-text value is a placeholder: `<address-1>`, `<port-1>`, `<shard-1>`, `<location-1>` (a spawn place, a destination, a location ID), `<vehicle-1>`, `<ship-1>` and `<player-1>`. One value gets one number, so that repeats can be told apart. A line whose values can't be found is its kind alone.
+- **A line of no known kind** is only counted, never listed. Lines without a time are counted too.
+- **No `<faction-N>` yet**: the log has no contract line parsed, so there is no faction to replace. It comes with the parser for contract lines (#41).
+- **The ship's class** is shown as the game names it, since a class is a model and not a name the player chose. The ship's instance name is never recorded.
+
+The summary is written to the file the player names and nowhere else. It is still the player's data, since its times are the times of play, so it stays out of the repo until the developer has read it.
 
 ## Personal Data
 
@@ -279,4 +304,4 @@ A frame holds the player's aUEC balance and their ship's instance ID, and the cr
 - The app never writes a frame or a field's value to its own log.
 - `telemetry-watch` prints values to the console only, and keeps nothing. A file it is redirected to is the player's and stays outside the repo.
 - Tests use made-up frames, never ones recorded from a real session.
-- No recording is committed, and neither is a summary of one: it gives each number's range, the aUEC balance included.
+- No recording is committed: not the console's output, and not a capture, which holds the balance. A capture is never sent to an outside service. The summary of a session ("Summarising a Session") holds no balance, identifier, name or address, so a Claude session may read it, but it is not committed either.

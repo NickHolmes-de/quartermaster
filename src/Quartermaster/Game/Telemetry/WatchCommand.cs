@@ -34,15 +34,21 @@ internal static class WatchCommand
             CustomParser = result => Number(result, 1, 65535),
         };
         var strings = new Option<bool>("--strings") { Description = "Show the values of text fields, which may be personal data." };
+        var record = new Option<string?>("--record")
+        {
+            Description = "Also write a capture of the session to this new file, for summarise-session. It holds the balance, which is personal data.",
+            HelpName = "file",
+        };
         var folder = SchemaCommand.FolderArgument();
         var command = new Command(Name, "Read the running game's telemetry stream until the game stops, the seconds pass or Ctrl+C, and sum up its fields.")
         {
             seconds,
             port,
             strings,
+            record,
             folder,
         };
-        command.SetAction((parse, _) => RunAsync(new Options(parse.GetValue(seconds), parse.GetValue(port), parse.GetValue(strings), parse.GetValue(folder))));
+        command.SetAction((parse, _) => RunAsync(new Options(parse.GetValue(seconds), parse.GetValue(port), parse.GetValue(strings), parse.GetValue(record), parse.GetValue(folder))));
         return command;
     }
 
@@ -59,6 +65,21 @@ internal static class WatchCommand
             return AppCommands.WrongArguments;
         }
 
+        CaptureWriter? capture = null;
+        if (options.Record is { } recordPath)
+        {
+            try
+            {
+                capture = new CaptureWriter(recordPath, TimeProvider.System.GetUtcNow());
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+                await Console.Error.WriteLineAsync($"Cannot start the capture, which must be a new file: {e.Message}");
+                return AppCommands.WrongArguments;
+            }
+        }
+
+        using var captureScope = capture;
         using var log = new AppLog(Console.Out, TimeProvider.System, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
         var exe = TelemetryDefinitions.ExecutablePath(install);
         var build = File.Exists(exe) ? FileVersionInfo.GetVersionInfo(exe).ProductVersion : null;
@@ -92,7 +113,7 @@ internal static class WatchCommand
             _ => ports,
             GrpcClient.Loopback,
             Task.Delay,
-            (_, frame) => Print(tally, FrameFields.Read(schema, TelemetryClient.FrameMessage, frame), frame.Length, timer.Elapsed, options.Strings),
+            (_, frame) => Print(tally, FrameFields.Read(schema, TelemetryClient.FrameMessage, frame), frame.Length, timer.Elapsed, options.Strings, capture),
             log);
         connection.Answered += (answeredSchema, answeredPort) =>
         {
@@ -150,10 +171,11 @@ internal static class WatchCommand
     /// Adds a frame to the tally and prints, with the time, each enum, flag and part of the frame that
     /// appeared, changed or went missing, so that the session can be followed as it is played.
     /// </summary>
-    private static void Print(FrameTally tally, List<FieldValue> values, int frameBytes, TimeSpan elapsed, bool withText)
+    private static void Print(FrameTally tally, List<FieldValue> values, int frameBytes, TimeSpan elapsed, bool withText, CaptureWriter? capture)
     {
         foreach (var (path, kind, value) in tally.Add(values, frameBytes, elapsed))
         {
+            capture?.Write(elapsed, path, kind, value);
             var shown = kind is FieldKind.Enum or FieldKind.Bool
                 || (kind == FieldKind.Message && !path.Contains('[', StringComparison.Ordinal))
                 || (kind == FieldKind.Text && withText);
@@ -217,5 +239,5 @@ internal static class WatchCommand
         return null;
     }
 
-    private sealed record Options(int? Seconds, int? Port, bool Strings, string? Folder);
+    private sealed record Options(int? Seconds, int? Port, bool Strings, string? Record, string? Folder);
 }

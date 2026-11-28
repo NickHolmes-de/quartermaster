@@ -1,0 +1,148 @@
+using System.Globalization;
+
+namespace Quartermaster.Game.Telemetry;
+
+/// <summary>
+/// The capture file <c>telemetry-watch --record</c> writes and <c>summarise-session</c> reads
+/// (docs/telemetry.md "Recording a Session"): a header with the time the watch started, then one tab-separated
+/// line per change, <c>seconds, path, value</c>, with no value for a path that went missing. It keeps what the
+/// ledger's design needs and no more: the enums, flags and parts of a frame, the numbers in
+/// <see cref="NumericPaths"/> and the text in <see cref="TextPaths"/>.
+/// </summary>
+internal static class Capture
+{
+    public const string Header = "# quartermaster telemetry capture 1";
+
+    public const string StartedPrefix = "# started ";
+
+    public const string Balance = "actor.state.uec_balance";
+
+    public const string HydrogenFuel = "vehicle.state.flight.instruments.hydrogen_fuel";
+
+    public const string QuantumFuel = "vehicle.state.flight.instruments.quantum_fuel";
+
+    public const string Locomotion = "actor.state.locomotion";
+
+    public const string ClassName = "vehicle.state.class_name";
+
+    public const string QuantumState = "vehicle.state.quantum_travel.state";
+
+    public const string Vehicle = "vehicle";
+
+    /// <summary>The numbers a capture keeps: the balance, and the ship's two fuels.</summary>
+    public static readonly IReadOnlyList<string> NumericPaths = [Balance, HydrogenFuel, QuantumFuel];
+
+    /// <summary>The text a capture keeps: the ship's class, which is no personal data (its instance name is).</summary>
+    public static readonly IReadOnlyList<string> TextPaths = [ClassName];
+
+    /// <summary>Whether a capture keeps a change to this path.</summary>
+    public static bool Keeps(string path, FieldKind kind) => kind switch
+    {
+        FieldKind.Enum or FieldKind.Bool => true,
+        FieldKind.Message => !path.Contains('[', StringComparison.Ordinal),
+        FieldKind.Number => NumericPaths.Contains(path),
+        FieldKind.Text => TextPaths.Contains(path),
+        _ => false,
+    };
+
+    /// <summary>One line of the capture, without the line end.</summary>
+    public static string Line(TimeSpan elapsed, string path, string? value)
+    {
+        var time = elapsed.TotalSeconds.ToString("0.000", CultureInfo.InvariantCulture);
+        return value is null ? $"{time}\t{path}" : $"{time}\t{path}\t{Clean(value)}";
+    }
+
+    private static string Clean(string value) =>
+        value.Contains('\t', StringComparison.Ordinal) || value.Contains('\n', StringComparison.Ordinal) || value.Contains('\r', StringComparison.Ordinal)
+            ? value.Replace('\t', ' ').Replace('\n', ' ').Replace('\r', ' ')
+            : value;
+}
+
+/// <summary>One change in a capture: when, the path, and its new value, or null when it went missing.</summary>
+internal readonly record struct CaptureRecord(TimeSpan Elapsed, string Path, string? Value);
+
+/// <summary>A capture read back: when the watch started, and its changes in order.</summary>
+internal sealed record CaptureContent(DateTimeOffset Started, IReadOnlyList<CaptureRecord> Records, int BadLines)
+{
+    /// <summary>
+    /// Reads a capture's lines. A line that is not a change counts as bad and is skipped, so that a capture
+    /// cut off by a crash still reads. Throws when the header or the start is missing.
+    /// </summary>
+    public static CaptureContent Read(IEnumerable<string> lines)
+    {
+        DateTimeOffset? started = null;
+        var headed = false;
+        var records = new List<CaptureRecord>();
+        var bad = 0;
+        foreach (var line in lines)
+        {
+            if (line.Length == 0)
+            {
+                continue;
+            }
+
+            if (line.StartsWith('#'))
+            {
+                if (line == Capture.Header)
+                {
+                    headed = true;
+                }
+                else if (line.StartsWith(Capture.StartedPrefix, StringComparison.Ordinal)
+                    && DateTimeOffset.TryParse(line[Capture.StartedPrefix.Length..], CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var time))
+                {
+                    started = time;
+                }
+
+                continue;
+            }
+
+            var parts = line.Split('\t');
+            if (parts.Length is 2 or 3
+                && parts[1].Length > 0
+                && double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds)
+                && double.IsFinite(seconds)
+                && seconds >= 0)
+            {
+                records.Add(new CaptureRecord(TimeSpan.FromSeconds(seconds), parts[1], parts.Length == 3 ? parts[2] : null));
+            }
+            else
+            {
+                bad++;
+            }
+        }
+
+        if (!headed)
+        {
+            throw new InvalidDataException("The file is not a telemetry capture: its header is missing.");
+        }
+
+        return started is { } at
+            ? new CaptureContent(at, records, bad)
+            : throw new InvalidDataException("The capture has no start time.");
+    }
+}
+
+/// <summary>Writes a capture, one line per change, flushed at once so that a crash loses nothing written.</summary>
+internal sealed class CaptureWriter : IDisposable
+{
+    private readonly StreamWriter _writer;
+
+    /// <summary>Starts a capture in a new file. Throws <see cref="IOException"/> when the file exists, so that no file of the player's is overwritten.</summary>
+    public CaptureWriter(string path, DateTimeOffset started)
+    {
+        _writer = new StreamWriter(new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read), new System.Text.UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
+        _writer.WriteLine(Capture.Header);
+        _writer.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{Capture.StartedPrefix}{started.ToUniversalTime():yyyy-MM-ddTHH:mm:ss.fffZ}"));
+    }
+
+    /// <summary>Writes a change when the capture keeps its path.</summary>
+    public void Write(TimeSpan elapsed, string path, FieldKind kind, string? value)
+    {
+        if (Capture.Keeps(path, kind))
+        {
+            _writer.WriteLine(Capture.Line(elapsed, path, value));
+        }
+    }
+
+    public void Dispose() => _writer.Dispose();
+}

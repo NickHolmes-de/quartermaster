@@ -29,7 +29,7 @@ internal static class GameLogParser
     /// The time of a line, <c>&lt;2026-01-01T12:00:00.000Z&gt;</c>, and the rest of it. A line with none, as in
     /// a dump, or the second line of a message, has no event.
     /// </summary>
-    private static bool TryTime(ReadOnlySpan<char> line, out DateTimeOffset time, out ReadOnlySpan<char> message)
+    internal static bool TryTime(ReadOnlySpan<char> line, out DateTimeOffset time, out ReadOnlySpan<char> message)
     {
         time = default;
         message = default;

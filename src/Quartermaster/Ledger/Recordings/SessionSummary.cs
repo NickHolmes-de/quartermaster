@@ -1,0 +1,329 @@
+using System.Globalization;
+using System.Text;
+using Quartermaster.Game.GameLog;
+using Quartermaster.Game.Telemetry;
+
+namespace Quartermaster.Ledger.Recordings;
+
+/// <summary>
+/// Sums up a recorded play session as a timeline without personal data (docs/telemetry.md "Summarising a
+/// Session"), from a telemetry capture and a <c>Game.log</c>, so that the ledger's design can be done from it
+/// and never from the raw recording. Times are since the session started: the first join of a server, else the
+/// first thing recorded. A balance is shown only as the amount of each change.
+/// </summary>
+internal sealed class SessionSummary
+{
+    /// <summary>How far around a balance change a telemetry change counts as part of its context.</summary>
+    public static readonly TimeSpan ContextWindow = TimeSpan.FromSeconds(2);
+
+    /// <summary>The most changed fields listed for one balance change.</summary>
+    public const int MaxContextFields = 12;
+
+    private const int FuelSteps = 10;
+
+    private readonly Placeholders _placeholders = new();
+    private readonly List<(DateTimeOffset Time, string Text)> _timeline = [];
+    private readonly List<(DateTimeOffset Time, string Phase)> _phases = [];
+
+    private decimal? _balance;
+    private string? _locomotion;
+    private string? _class;
+    private bool _vehicle;
+    private double? _hydrogen;
+    private double? _quantum;
+    private int? _hydrogenStep;
+    private int? _quantumStep;
+    private string? _quantumState;
+    private string _armistice = "unknown";
+    private string _monitored = "unknown";
+
+    private int _balanceChanges;
+    private int _logEvents;
+    private int _logUnrecognised;
+    private int _logNoTime;
+
+    /// <summary>Builds the summary text. Either source may be null, but not both.</summary>
+    public static string Build(CaptureContent? capture, IEnumerable<string>? logLines)
+    {
+        var summary = new SessionSummary();
+        return summary.Run(capture, logLines);
+    }
+
+    private string Run(CaptureContent? capture, IEnumerable<string>? logLines)
+    {
+        var telemetry = new List<(DateTimeOffset Time, CaptureRecord Record)>();
+        if (capture is not null)
+        {
+            telemetry.AddRange(capture.Records.Select(record => (capture.Started + record.Elapsed, record)));
+        }
+
+        var log = new List<(GameLogEvent Event, string Detail)>();
+        if (logLines is not null)
+        {
+            foreach (var line in logLines)
+            {
+                ReadLogLine(line, log);
+            }
+        }
+
+        if (telemetry.Count == 0 && log.Count == 0)
+        {
+            throw new InvalidDataException("There is nothing to summarise: no telemetry change and no Game.log event.");
+        }
+
+        var candidates = telemetry.Select(item => item.Time).Concat(log.Select(entry => entry.Event.Time)).Min();
+        var start = log.Any(entry => entry.Event.Kind == GameLogKind.JoinedServer)
+            ? log.First(entry => entry.Event.Kind == GameLogKind.JoinedServer).Event.Time
+            : candidates;
+
+        // Telemetry before the log at the same time; OrderBy is stable.
+        var moments = telemetry.Select(item => (item.Time, Index: 0, Item: (object)item.Record))
+            .Concat(log.Select(entry => (entry.Event.Time, Index: 1, Item: (object)entry)))
+            .OrderBy(moment => moment.Time)
+            .ToList();
+        foreach (var (time, _, item) in moments)
+        {
+            if (item is CaptureRecord record)
+            {
+                Apply(record, time, telemetry);
+            }
+            else
+            {
+                var entry = ((GameLogEvent Event, string Detail))item;
+                Apply(entry.Event, entry.Detail, time);
+            }
+        }
+
+        return Render(start, capture, telemetry.Count > 0 ? telemetry[^1].Time : null);
+    }
+
+    private void ReadLogLine(string line, List<(GameLogEvent, string)> events)
+    {
+        if (line.Length > GameLogReader.LongestLine)
+        {
+            return;
+        }
+
+        if (GameLogParser.Parse(line) is { } parsed)
+        {
+            _logEvents++;
+            events.Add((parsed, LogLineDescriber.Describe(parsed.Kind, line, _placeholders)));
+        }
+        else if (GameLogParser.TryTime(line, out _, out _))
+        {
+            _logUnrecognised++;
+        }
+        else
+        {
+            _logNoTime++;
+        }
+    }
+
+    private void Apply(CaptureRecord record, DateTimeOffset time, List<(DateTimeOffset Time, CaptureRecord Record)> all)
+    {
+        switch (record.Path)
+        {
+            case Capture.Balance:
+                var amount = Decimal(record.Value) ?? 0m;
+                if (_balance is { } before && amount != before)
+                {
+                    _balanceChanges++;
+                    var delta = amount - before;
+                    Add(time, $"balance {(delta > 0 ? "+" : "")}{delta.ToString(CultureInfo.InvariantCulture)} aUEC; {Context()}; {Fuel()}{ChangedAround(time, all)}");
+                }
+
+                _balance = amount;
+                break;
+            case Capture.Locomotion:
+                var seat = record.Value is null ? null : Seat(record.Value);
+                if (seat != _locomotion && seat is not null)
+                {
+                    Add(time, $"player {seat}");
+                }
+
+                _locomotion = seat;
+                break;
+            case Capture.Vehicle:
+                _vehicle = record.Value is not null;
+                break;
+            case Capture.ClassName:
+                if (record.Value != _class && record.Value is not null)
+                {
+                    Add(time, $"ship class {record.Value}");
+                }
+
+                _class = record.Value;
+                break;
+            case Capture.HydrogenFuel:
+                _hydrogen = FuelValue(record.Value);
+                Step(time, "hydrogen", _hydrogen, ref _hydrogenStep);
+                break;
+            case Capture.QuantumFuel:
+                _quantum = FuelValue(record.Value);
+                Step(time, "quantum", _quantum, ref _quantumStep);
+                break;
+            case Capture.QuantumState:
+                QuantumTravel(time, record.Value);
+                break;
+        }
+    }
+
+    private void Apply(GameLogEvent logEvent, string detail, DateTimeOffset time)
+    {
+        switch (logEvent.Kind)
+        {
+            case GameLogKind.LoadingScreenOpened or GameLogKind.JoinedServer or GameLogKind.LeftServer:
+                Phase(time, "loading");
+                break;
+            case GameLogKind.MenuReady:
+                Phase(time, "menu");
+                break;
+            case GameLogKind.InGame:
+                Phase(time, "in game");
+                break;
+        }
+
+        switch (logEvent.Kind)
+        {
+            case GameLogKind.ArmisticeEntered:
+                _armistice = "inside";
+                break;
+            case GameLogKind.ArmisticeLeft:
+                _armistice = "outside";
+                break;
+            case GameLogKind.MonitoredSpaceEntered:
+                _monitored = "inside";
+                break;
+            case GameLogKind.MonitoredSpaceLeft:
+                _monitored = "outside";
+                break;
+        }
+
+        var zone = logEvent.Kind is GameLogKind.ArmisticeEntered or GameLogKind.ArmisticeLeft or GameLogKind.MonitoredSpaceEntered or GameLogKind.MonitoredSpaceLeft
+            or GameLogKind.QuantumArrived;
+        Add(time, $"log: {detail}{(zone ? "; " + Fuel() : "")}");
+    }
+
+    private void Phase(DateTimeOffset time, string phase)
+    {
+        if (_phases.Count == 0 || _phases[^1].Phase != phase)
+        {
+            _phases.Add((time, phase));
+        }
+    }
+
+    private void QuantumTravel(DateTimeOffset time, string? state)
+    {
+        var travelling = state is not null && state.EndsWith("TRAVELING", StringComparison.Ordinal);
+        var was = _quantumState is not null && _quantumState.EndsWith("TRAVELING", StringComparison.Ordinal);
+        _quantumState = state;
+        if (travelling != was)
+        {
+            Add(time, $"quantum travel {(travelling ? "started" : "ended")}; {Fuel()}");
+        }
+    }
+
+    private void Step(DateTimeOffset time, string tank, double? value, ref int? step)
+    {
+        int? now = value is { } fuel ? Math.Clamp((int)Math.Floor((fuel * FuelSteps) + 1e-9), 0, FuelSteps) : null;
+        if (now is not null && step is not null && now != step)
+        {
+            Add(time, $"fuel step: {tank} {value:0.00}, a tenth of the tank {(now > step ? "up" : "down")}");
+        }
+
+        step = now;
+    }
+
+    private string Context()
+    {
+        var seat = _locomotion ?? "unknown";
+        return $"{seat}, ship {_class ?? "none"}, armistice zone {_armistice}, monitored space {_monitored}";
+    }
+
+    private string Fuel() =>
+        string.Create(CultureInfo.InvariantCulture, $"fuel hydrogen {Fraction(_hydrogen)}, quantum {Fraction(_quantum)}");
+
+    private static string Fraction(double? value) =>
+        value is { } fuel ? fuel.ToString("0.00", CultureInfo.InvariantCulture) : "unknown";
+
+    /// <summary>The fields that changed around a balance change, other than the balance and the fuel.</summary>
+    private static string ChangedAround(DateTimeOffset time, List<(DateTimeOffset Time, CaptureRecord Record)> all)
+    {
+        var changed = all
+            .Where(item => (item.Time - time).Duration() <= ContextWindow
+                && item.Record.Path is not (Capture.Balance or Capture.HydrogenFuel or Capture.QuantumFuel))
+            .Select(item => item.Record.Value is null ? $"{item.Record.Path} missing" : $"{item.Record.Path}={item.Record.Value}")
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        if (changed.Count == 0)
+        {
+            return "; no other field changed";
+        }
+
+        var shown = string.Join(", ", changed.Take(MaxContextFields));
+        return $"; changed within {ContextWindow.TotalSeconds:0} s: {shown}{(changed.Count > MaxContextFields ? $", and {changed.Count - MaxContextFields} more" : "")}";
+    }
+
+    private void Add(DateTimeOffset time, string text) => _timeline.Add((time, text));
+
+    private static string? Seat(string value) =>
+        value.Contains("SEATED", StringComparison.Ordinal) ? "seated"
+        : value.Contains("ON_FOOT", StringComparison.Ordinal) ? "on foot"
+        : null;
+
+    private static decimal? Decimal(string? value) =>
+        decimal.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) ? number : null;
+
+    /// <summary>A fuel as a fraction, or null for a missing one or one out of range, which the game uses for none.</summary>
+    private double? FuelValue(string? value) =>
+        double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) && double.IsFinite(number) && number < 1e38
+            ? number
+            : _vehicle ? 0 : null;
+
+    private string Render(DateTimeOffset start, CaptureContent? capture, DateTimeOffset? lastTelemetry)
+    {
+        var text = new StringBuilder();
+        var invariant = CultureInfo.InvariantCulture;
+        text.AppendLine("# Session summary");
+        text.AppendLine();
+        text.AppendLine("No personal data: every identifier, name and address is a placeholder, and the balance is shown only as the amount of each change. Times are since the session started.");
+        text.AppendLine();
+        text.AppendLine("## Sources");
+        text.AppendLine();
+        text.AppendLine(capture is null
+            ? "- telemetry: none"
+            : string.Create(invariant, $"- telemetry: {capture.Records.Count} changes over {(lastTelemetry - capture.Started)?.TotalSeconds ?? 0:0} s, {_balanceChanges} of the balance, {capture.BadLines} lines unreadable"));
+        text.AppendLine(string.Create(invariant, $"- Game.log: {_logEvents} events, {_logUnrecognised} lines of no known kind (not listed), {_logNoTime} lines without a time"));
+        text.AppendLine();
+        text.AppendLine("## Phases");
+        text.AppendLine();
+        if (_phases.Count == 0)
+        {
+            text.AppendLine("None: no Game.log.");
+        }
+
+        var end = _timeline.Count > 0 ? _timeline.Max(item => item.Time) : start;
+        for (var i = 0; i < _phases.Count; i++)
+        {
+            var until = i + 1 < _phases.Count ? _phases[i + 1].Time : end;
+            text.AppendLine(string.Create(invariant, $"- {Offset(_phases[i].Time - start)}  {_phases[i].Phase}, {Math.Max(0, (until - _phases[i].Time).TotalSeconds):0} s"));
+        }
+
+        text.AppendLine();
+        text.AppendLine("## Timeline");
+        text.AppendLine();
+        foreach (var (time, line) in _timeline.OrderBy(item => item.Time))
+        {
+            text.AppendLine($"- {Offset(time - start)}  {line}");
+        }
+
+        return text.ToString();
+    }
+
+    /// <summary>A time since the start, <c>+00:12:03.4</c>; before the start it is <c>-</c>.</summary>
+    internal static string Offset(TimeSpan span)
+    {
+        var abs = span.Duration();
+        return string.Create(CultureInfo.InvariantCulture, $"{(span < TimeSpan.Zero ? '-' : '+')}{(int)abs.TotalHours:00}:{abs.Minutes:00}:{abs.Seconds:00}.{abs.Milliseconds / 100}");
+    }
+}
