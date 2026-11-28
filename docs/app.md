@@ -48,7 +48,7 @@ A lost telemetry connection is no change of state: the connection is retried wit
 
 ## The Wiring
 
-The background app's composition root, `BackgroundApp`, builds every part by hand and starts them in order. It does not run on the Generic Host (`Microsoft.Extensions.Hosting`): the app already has its own dispatcher and scheduler, which do what a hosted service would, and the host's packages (dependency injection, configuration, options and logging) would cost working set against the 30 MB target and handle console signals, not the window messages a tray app ends on. So the app keeps `AppLog` ("The App's Log"). This is the recommendation on #35, which is still open.
+The background app's composition root, `BackgroundApp`, builds every part by hand and starts them in order. It does not run on the Generic Host (`Microsoft.Extensions.Hosting`): the app already has its own dispatcher and scheduler, which do what a hosted service would, and the host's packages (dependency injection, configuration, options and logging) would cost working set against the 30 MB target and handle console signals, not the window messages a tray app ends on. So the app keeps `AppLog` ("The App's Log"), as the developer decided on #35.
 
 The parts, from input to the ledger:
 
@@ -100,7 +100,7 @@ The background app writes the ledger while the game runs, and the console comman
 
 ## The App's Log
 
-The background app logs to `quartermaster.log` through `AppLog` (`src/Quartermaster/Logging/AppLog.cs`), which keeps the previous run's and writes the profile folder as `%USERPROFILE%`. Whether it stays `AppLog` or moves to `Microsoft.Extensions.Logging` is #35, and this design takes its recommendation: `AppLog`, since the app is not on the Generic Host ("The Wiring").
+The background app logs to `quartermaster.log` through `AppLog` (`src/Quartermaster/Logging/AppLog.cs`), which keeps the previous run's and writes the profile folder as `%USERPROFILE%`. It stays on `AppLog` rather than `Microsoft.Extensions.Logging` (#35), since the app is not on the Generic Host ("The Wiring"), no package is needed, and it already meets the ground rules.
 
 - **What happened, and no values** (DATA-5): kinds, counts and durations, never an amount, a name, an ID, a location, or a frame or line. An exception that may carry input is logged by its type and the method that raised it (DATA-6). `AppLog.Describe` gives that text, with the method taken from the stack trace's first line up to its parameters, and the same for the exception within it. `AppLog.Error` writes an exception only through it, and no call logs an exception's message.
 - **The console commands log to the console**, as `telemetry-watch` does, and never to `quartermaster.log`, so that a command never rotates the background app's log.
