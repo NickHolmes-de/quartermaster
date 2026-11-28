@@ -6,6 +6,7 @@ using Quartermaster.Ledger;
 using Quartermaster.Logging;
 using Quartermaster.Scheduling;
 using Quartermaster.Tests.Game;
+using Quartermaster.Tests.Game.Telemetry;
 
 namespace Quartermaster.Tests.Ledger;
 
@@ -505,6 +506,45 @@ public sealed class RecorderTests : IDisposable
         _recorder.Balance(new ReadingValue(500, T0));
 
         Assert.Empty(await Written());
+    }
+
+    [Fact]
+    public async Task FramesWithMarkerValues_LeaveNoMarkerInTheAppsLog()
+    {
+        // Wired as the background app wires it: frames into the feed, the feed's facts and the layer's readings into
+        // the recorder, all logging to the same log (DATA-7).
+        var log = new AppLog(_logText, TimeProvider.System, profile: null);
+        var layer = new GameStateLayer(GameSignals.All, log, GameReadings.All);
+        layer.Claim(GameSignals.GameStatus, SignalSource.Game);
+        layer.Publish(GameSignals.GameStatus, GameSignals.Running, SignalSource.Game, _time.GetUtcNow());
+        layer.GameStarted(_time.GetUtcNow());
+        var feed = new TelemetryFeed(action => action(), new TelemetrySignalSource(layer, GameSignals.Effects, log), layer.Readings, _time, _recorder.Facts);
+        using var balance = layer.SubscribeReading(GameReadings.Balance, _recorder.Balance);
+        using var hydrogen = layer.SubscribeReading(GameReadings.HydrogenFuel, value => _recorder.Fuel(GameReadings.HydrogenFuel, value));
+        InSession();
+        _recorder.TelemetryUp();
+
+        var contract = ("MARKER-TITLE", (string?)"MARKER-GIVER", 1, 3);
+        feed.Frame(Frames.Schema, Frames.Play(balance: 7_654_321, ship: "MARKER-SHIP", hydrogen: 0.4321f, contract: contract));
+        _time.Advance(TimeSpan.FromSeconds(1));
+        feed.Frame(Frames.Schema, Frames.Play(balance: 7_654_000, ship: "MARKER-SHIP", landed: true, hydrogen: 0.4321f, contract: contract));
+        _time.Advance(TimeSpan.FromSeconds(10));
+        feed.Frame(Frames.Schema, Frames.Play(locomotion: Frames.OnFoot, role: null, balance: 7_653_000, ship: null));
+        feed.Ended();
+        _recorder.TelemetryDown();
+
+        var records = await Written();
+
+        // The frames reached the ledger, so the markers went through the code the log could be written from.
+        Assert.Contains(records, record => record.Kind == LedgerKinds.Balance && record.Value == 7_654_321);
+        Assert.Contains(records, record => record.At?.Ship == "MARKER-SHIP");
+        var logged = _logText.ToString();
+        Assert.DoesNotContain("MARKER", logged, StringComparison.Ordinal);
+        Assert.DoesNotContain("instance_name_made_up", logged, StringComparison.Ordinal);
+        foreach (var value in new[] { "7654321", "7,654,321", "7654000", "7653000", "0.4321", "0.432" })
+        {
+            Assert.DoesNotContain(value, logged, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
