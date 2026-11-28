@@ -57,8 +57,61 @@ internal sealed class AppLog : IDisposable
         return new AppLog(writer, TimeProvider.System, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
     }
 
+    /// <summary>Writes an error, with the exception as <see cref="Describe"/> gives it (DATA-6).</summary>
     public void Error(string message, Exception? exception = null) =>
-        Write("ERROR", exception is null ? message : $"{message}: {exception}");
+        Write("ERROR", exception is null ? message : $"{message}: {Describe(exception)}");
+
+    /// <summary>
+    /// An exception as the log may hold it (DATA-6): its type and the method that raised it, and the same for the
+    /// exception within it, never its message, its data or a stack trace's file paths, since those may carry input
+    /// from the game. The method is read from the stack trace's first line, up to its parameters.
+    /// </summary>
+    public static string Describe(Exception exception)
+    {
+        var text = new StringBuilder(exception.GetType().Name);
+        if (Thrower(exception) is { } method)
+        {
+            text.Append(" in ").Append(method);
+        }
+
+        if (exception.InnerException is { } inner)
+        {
+            text.Append(" (from ").Append(Describe(inner)).Append(')');
+        }
+
+        return text.ToString();
+    }
+
+    private static string? Thrower(Exception exception)
+    {
+        var trace = exception.StackTrace;
+        if (string.IsNullOrEmpty(trace))
+        {
+            return null;
+        }
+
+        var first = trace.AsSpan().TrimStart();
+        var end = first.IndexOfAny('\r', '\n');
+        if (end >= 0)
+        {
+            first = first[..end];
+        }
+
+        if (first.StartsWith("at ", StringComparison.Ordinal))
+        {
+            first = first[3..];
+        }
+
+        var parameters = first.IndexOf('(');
+        if (parameters >= 0)
+        {
+            first = first[..parameters];
+        }
+
+        // A method's name holds letters, digits and the punctuation of generic and nested types, never a space.
+        var name = first.Trim().ToString();
+        return name.Length == 0 || name.Contains(' ', StringComparison.Ordinal) ? null : name;
+    }
 
     public void Warning(string message) => Write("WARN", message);
 

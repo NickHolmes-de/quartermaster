@@ -18,6 +18,63 @@ public sealed class AppLogTests : IDisposable
         Assert.EndsWith(@"INFO Read %USERPROFILE%\AppData\x.log" + Environment.NewLine, _text.ToString(), StringComparison.Ordinal);
     }
 
+    private static void ThrowWithMarker() =>
+        throw new InvalidDataException("A message with MARKER-VALUE in it") { Data = { ["key"] = "MARKER-DATA" } };
+
+    private static Exception Caught(Action action)
+    {
+        try
+        {
+            action();
+        }
+        catch (Exception e) when (e is InvalidDataException or InvalidOperationException)
+        {
+            return e;
+        }
+
+        throw new InvalidOperationException("Nothing was thrown.");
+    }
+
+    [Fact]
+    public void Error_AnExceptionWithInput_IsWrittenByItsTypeAndMethodOnly()
+    {
+        var log = new AppLog(_text, TimeProvider.System, profile: null);
+
+        log.Error("The stream failed", Caught(ThrowWithMarker));
+
+        var written = _text.ToString();
+        Assert.DoesNotContain("MARKER", written, StringComparison.Ordinal);
+        Assert.DoesNotContain(".cs", written, StringComparison.Ordinal);
+        Assert.Contains("ERROR The stream failed: InvalidDataException in ", written, StringComparison.Ordinal);
+        Assert.Contains(nameof(ThrowWithMarker), written, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Describe_AnInnerException_NamesItsTypeToo()
+    {
+        var outer = Caught(() =>
+        {
+            try
+            {
+                ThrowWithMarker();
+            }
+            catch (InvalidDataException e)
+            {
+                throw new InvalidOperationException("MARKER-OUTER", e);
+            }
+        });
+
+        var text = AppLog.Describe(outer);
+
+        Assert.StartsWith("InvalidOperationException in ", text, StringComparison.Ordinal);
+        Assert.Contains("(from InvalidDataException in ", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("MARKER", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Describe_AnExceptionNeverThrown_IsItsTypeAlone() =>
+        Assert.Equal("IOException", AppLog.Describe(new IOException("MARKER-PATH")));
+
     [Fact]
     public void Debug_OnlyWhenEnabled_IsWritten()
     {

@@ -102,7 +102,7 @@ The background app writes the ledger while the game runs, and the console comman
 
 The background app logs to `quartermaster.log` through `AppLog` (`src/Quartermaster/Logging/AppLog.cs`), which keeps the previous run's and writes the profile folder as `%USERPROFILE%`. Whether it stays `AppLog` or moves to `Microsoft.Extensions.Logging` is #35, and this design takes its recommendation: `AppLog`, since the app is not on the Generic Host ("The Wiring").
 
-- **What happened, and no values** (DATA-5): kinds, counts and durations, never an amount, a name, an ID, a location, or a frame or line. An exception that may carry input is logged by its type and the method that raised it (DATA-6).
+- **What happened, and no values** (DATA-5): kinds, counts and durations, never an amount, a name, an ID, a location, or a frame or line. An exception that may carry input is logged by its type and the method that raised it (DATA-6). `AppLog.Describe` gives that text, with the method taken from the stack trace's first line up to its parameters, and the same for the exception within it. `AppLog.Error` writes an exception only through it, and no call logs an exception's message.
 - **The console commands log to the console**, as `telemetry-watch` does, and never to `quartermaster.log`, so that a command never rotates the background app's log.
 
 ## Shutting Down

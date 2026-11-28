@@ -6,7 +6,7 @@ How each requirement is met: the test, the check, the build's rule, the configur
 
 Every requirement the search for the tag finds has a row. A row that says "Not met" names the issue that tracks it, so that the phase closes only when each of those is closed or the developer has changed its requirement.
 
-The threat model was walked against what was built. Each driving threat tagged `[Ledger]` has the mitigation it names in place, except where a row below says otherwise: T16 waits on DATA-6 and DATA-7, and T6 on GAME-4. No accepted risk's "Revisit" condition has come true, except R8's for T25 ("a package added to the app itself"), which `System.CommandLine` met and #36 tracks.
+The threat model was walked against what was built. Each driving threat tagged `[Ledger]` has the mitigation it names in place, except where a row below says otherwise: T16 waits on DATA-7, and T6 on GAME-4. No accepted risk's "Revisit" condition has come true, except R8's for T25 ("a package added to the app itself"), which `System.CommandLine` met and #36 tracks.
 
 | Requirement | How it is met |
 |---|---|
@@ -24,8 +24,8 @@ The threat model was walked against what was built. Each driving threat tagged `
 | DATA-2 | No code sets an access rule: no `DirectorySecurity` or `FileSecurity` is used, so what Windows gives a new folder under the local application data holds. Read in the code, with no test |
 | DATA-3 | `LedgerFileTests.Line_WritesTheFieldsInOrderAndLeavesUnknownOnesOut` and `Line_AContext_WritesOnlyWhatIsKnown` show that a record holds only the fields `docs/ledger.md` names |
 | DATA-4 | `RecorderTests.LinesWithMarkerValues_LeaveNoMarkerInTheAppsLog` feeds a handle, an ID, an address, a shard and a vehicle ID, and asserts that none is in a written record |
-| DATA-5 | Not met in full: a few calls log an exception's message (#54). The `Game.log` half is shown by `RecorderTests.LinesWithMarkerValues_LeaveNoMarkerInTheAppsLog` and a test in `GameLogSourceTests` |
-| DATA-6 | Not met: `AppLog.Error` logs the whole exception, and several calls log `e.Message` (#54) |
+| DATA-5 | For `Game.log` lines, `RecorderTests.LinesWithMarkerValues_LeaveNoMarkerInTheAppsLog` and a test in `GameLogSourceTests`. An exception's message is never logged (DATA-6). Telemetry frames wait on DATA-7's test (#55) |
+| DATA-6 | `AppLog.Describe` gives an exception's type and the method that raised it, and is the only way the log writes one (`AppLogTests.Error_AnExceptionWithInput_IsWrittenByItsTypeAndMethodOnly`, `Describe_AnInnerException_NamesItsTypeToo`). `TelemetryConnectionTests` checks that the server's status text stays out of the log |
 | DATA-7 | Not met: the test feeds `Game.log` lines, and no telemetry frame (#55) |
 | DATA-8 | `LedgerFile.AppendAsync` writes with `Flush(flushToDisk: true)` before it returns |
 | DATA-9 | `LedgerFileTests.ReadAsync_ATornLastRecord_IsSetAsideAndTheRestKept`, `AppendAsync_AfterATornRecord_StartsOnALineOfItsOwn` and `Parse_UnknownKindsFormatsAndGarbage_AreSetAsideAndCounted` |

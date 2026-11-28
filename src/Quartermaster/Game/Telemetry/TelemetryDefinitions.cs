@@ -75,12 +75,12 @@ internal sealed class TelemetryDefinitions
         }
         catch (IOException e)
         {
-            _log.Warning($"The telemetry definitions can't be read from {exe.FullName}: {e.Message}");
+            _log.Warning($"The telemetry definitions can't be read from {exe.FullName}: {AppLog.Describe(e)}");
             return new TelemetryLoad(ProtoSchema.Empty, TelemetrySource.None, null, timer.Elapsed);
         }
         catch (UnauthorizedAccessException e)
         {
-            _log.Warning($"The telemetry definitions can't be read from {exe.FullName}: {e.Message}");
+            _log.Warning($"The telemetry definitions can't be read from {exe.FullName}: {AppLog.Describe(e)}");
             return new TelemetryLoad(ProtoSchema.Empty, TelemetrySource.None, null, timer.Elapsed);
         }
 
@@ -113,7 +113,7 @@ internal sealed class TelemetryDefinitions
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            _log.Warning($"The cached telemetry definitions can't be read, so the game's are read again: {e.Message}");
+            _log.Warning($"The cached telemetry definitions can't be read, so the game's are read again: {AppLog.Describe(e)}");
             return null;
         }
     }
@@ -143,7 +143,7 @@ internal sealed class TelemetryDefinitions
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            _log.Warning($"The telemetry definitions can't be cached: {e.Message}");
+            _log.Warning($"The telemetry definitions can't be cached: {AppLog.Describe(e)}");
             return false;
         }
     }

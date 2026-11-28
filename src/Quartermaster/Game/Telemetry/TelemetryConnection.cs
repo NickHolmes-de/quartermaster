@@ -187,16 +187,16 @@ internal sealed class TelemetryConnection : IDisposable
         }
         catch (HttpRequestException e) when (!answered)
         {
-            _log.Debug($"The telemetry service does not answer on port {port}: {e.Message}");
+            _log.Debug($"The telemetry service does not answer on port {port}: {AppLog.Describe(e)}");
         }
         catch (Exception e) when (e is HttpRequestException or IOException)
         {
             // The connection broke, as it does when the game quits before the app reports its stop.
-            _log.Info($"The telemetry stream on port {port} broke off after {frames} frames: {e.Message}");
+            _log.Info($"The telemetry stream on port {port} broke off after {frames} frames: {AppLog.Describe(e)}");
         }
         catch (Exception e) when (e is InvalidDataException or GrpcException)
         {
-            _log.Warning($"The telemetry stream on port {port} ended after {frames} frames: {e.Message}");
+            _log.Warning($"The telemetry stream on port {port} ended after {frames} frames: {AppLog.Describe(e)}");
         }
         finally
         {

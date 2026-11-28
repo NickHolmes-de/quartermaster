@@ -111,7 +111,7 @@ internal sealed class GameLogSource
             if (!_warned)
             {
                 _warned = true;
-                _log.Warning($"Game.log can't be read: {e.Message}");
+                _log.Warning($"Game.log can't be read: {AppLog.Describe(e)}");
             }
 
             return;

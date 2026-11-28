@@ -95,7 +95,9 @@ public sealed class TelemetryConnectionTests : IDisposable
         Assert.Equal(2, ended);
         Assert.Equal(["1", "2"], _frames.Select(frame => string.Join(" ", frame)));
         Assert.Contains("ended after 1 frames", Log, StringComparison.Ordinal);
-        Assert.Contains("WARN The telemetry stream on port 50051 ended after 1 frames: Unavailable: shutting down", Log, StringComparison.Ordinal);
+        // The server's text is input from the game, so the log names only the exception's type (DATA-6).
+        Assert.Contains("WARN The telemetry stream on port 50051 ended after 1 frames: GrpcException", Log, StringComparison.Ordinal);
+        Assert.DoesNotContain("shutting down", Log, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -121,7 +123,8 @@ public sealed class TelemetryConnectionTests : IDisposable
         await connection.Running.WaitAsync(Wait, TestContext.Current.CancellationToken);
 
         Assert.Single(_frames);
-        Assert.Contains("INFO The telemetry stream on port 50051 broke off after 1 frames: The request was aborted.", Log, StringComparison.Ordinal);
+        Assert.Contains("INFO The telemetry stream on port 50051 broke off after 1 frames: ", Log, StringComparison.Ordinal);
+        Assert.DoesNotContain("The request was aborted", Log, StringComparison.Ordinal);
         Assert.DoesNotContain("WARN", Log, StringComparison.Ordinal);
     }
 

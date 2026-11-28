@@ -272,7 +272,7 @@ internal sealed class TelemetrySetup
         {
             added = false;
             error = e.Message;
-            _log.Warning($"Telemetry's setup could not add what is missing: {e.Message}");
+            _log.Warning($"Telemetry's setup could not add what is missing: {AppLog.Describe(e)}");
         }
 
         _post(() =>
