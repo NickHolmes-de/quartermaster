@@ -1,0 +1,66 @@
+using Quartermaster.Game;
+using Quartermaster.Game.GameLog;
+using Quartermaster.Game.Telemetry;
+using Quartermaster.GameState;
+using Quartermaster.Ledger;
+
+namespace Quartermaster.App;
+
+/// <summary>
+/// The adapters that translate each source into the recorder's input, a <see cref="GameEvent"/> (ADR 0010,
+/// docs/app.md "The Wiring"). Each maps a source's type to a case and holds no ledger logic, so that a source that
+/// changes, as telemetry will on 5.0, changes only its adapter here.
+/// </summary>
+internal static class LedgerInput
+{
+    /// <summary>The game started or stopped, as the detection says at its <c>Changed</c>.</summary>
+    /// <param name="version">Reads the game's version from its executable; null when it can't be read.</param>
+    public static GameEvent Detection(GameDetection detection, Func<GameInstall?, string?> version) =>
+        detection.IsRunning
+            ? new GameStarted(detection.StartedAt, detection.Install?.Channel, version(detection.Install))
+            : new GameStopped();
+
+    /// <summary>A line of <c>Game.log</c>; null for a kind the recorder does not take.</summary>
+    public static GameEvent? Log(GameLogEvent line) => line.Kind switch
+    {
+        GameLogKind.BuildNamed => new BuildNamed(line.Text),
+        GameLogKind.JoinedServer => new SessionPhase(PhaseKind.Joined, line.Time),
+        GameLogKind.InGame => new SessionPhase(PhaseKind.InGame, line.Time, line.Text),
+        GameLogKind.LeftServer => new SessionPhase(PhaseKind.Left, line.Time),
+        GameLogKind.Quit => new SessionPhase(PhaseKind.Quit, line.Time),
+        GameLogKind.ArmisticeEntered => new ZoneCrossed(ZoneKind.Armistice, Inside: true, line.Time),
+        GameLogKind.ArmisticeLeft => new ZoneCrossed(ZoneKind.Armistice, Inside: false, line.Time),
+        GameLogKind.MonitoredSpaceEntered => new ZoneCrossed(ZoneKind.Monitored, Inside: true, line.Time),
+        GameLogKind.MonitoredSpaceLeft => new ZoneCrossed(ZoneKind.Monitored, Inside: false, line.Time),
+        GameLogKind.JurisdictionEntered => new ZoneCrossed(ZoneKind.Jurisdiction, Inside: true, line.Time, line.Text),
+        GameLogKind.ShipCalled => new ShipCalled(line.Time),
+        GameLogKind.QuantumTargeted => new QuantumJump(Arrived: false, line.Time, line.Text),
+        GameLogKind.QuantumArrived => new QuantumJump(Arrived: true, line.Time),
+        _ => null,
+    };
+
+    /// <summary>
+    /// What a frame says, as the feed passes it on when it changed: the ship's facts, then the tracked contract, so
+    /// that a contract's record has the ship it was tracked in.
+    /// </summary>
+    public static GameEvent[] Frame(FrameFacts facts, DateTimeOffset time) =>
+    [
+        new ShipFacts(facts.Seat, facts.Role, facts.Ship, facts.Landed, facts.Power, time),
+        new ContractTracked(
+            facts.Contract is { } contract ? new ContractFacts(contract.Title, contract.Issuer, contract.Done, contract.Total) : null,
+            time),
+    ];
+
+    /// <summary>
+    /// Subscribes to the layer's balance and fuels, and passes each change on as a case, so that the stream runs while
+    /// the game does. Disposing what it returns ends the subscriptions.
+    /// </summary>
+    public static IDisposable[] SubscribeReadings(GameStateLayer layer, Action<GameEvent> take) =>
+    [
+        layer.SubscribeReading(GameReadings.Balance, value => take(new BalanceRead(Sample(value)))),
+        layer.SubscribeReading(GameReadings.HydrogenFuel, value => take(new FuelRead(FuelKind.Hydrogen, Sample(value)))),
+        layer.SubscribeReading(GameReadings.QuantumFuel, value => take(new FuelRead(FuelKind.Quantum, Sample(value)))),
+    ];
+
+    private static Sample? Sample(ReadingValue? value) => value is null ? null : new Sample(value.Number, value.Time);
+}

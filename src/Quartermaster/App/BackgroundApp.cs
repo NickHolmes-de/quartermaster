@@ -106,9 +106,16 @@ internal sealed class BackgroundApp : IDisposable
 
         _writer = new LedgerWriter(Path.Combine(folder, LedgerFile.FileName), Task.Delay, log);
         _writer.FailingChanged += () => _tray.SetTooltip(Status().Tooltip);
-        _recorder = new Recorder(_writer, _detection, GameVersion.Read, TimeProvider.System, _scheduler);
-        _gameLog.EventRead += _recorder.LogEvent;
-
+        // The recorder takes every source through its own input, each translated by an adapter of LedgerInput
+        // (ADR 0010), so that the ledger knows no source.
+        _recorder = new Recorder(_writer, TimeProvider.System, _scheduler);
+        _gameLog.EventRead += line =>
+        {
+            if (LedgerInput.Log(line) is { } input)
+            {
+                _recorder.Take(input);
+            }
+        };
 
         var definitions = new TelemetryDefinitions(Path.Combine(folder, "cache"), log);
         var feed = new TelemetryFeed(
@@ -116,14 +123,16 @@ internal sealed class BackgroundApp : IDisposable
             new TelemetrySignalSource(layer, GameSignals.Effects, log),
             layer.Readings,
             TimeProvider.System,
-            _recorder.Facts,
+            (facts, time) =>
+            {
+                foreach (var input in LedgerInput.Frame(facts, time))
+                {
+                    _recorder.Take(input);
+                }
+            },
             log);
 
-        // The recorder takes the balance and the fuels as readings of the layer, so that the stream runs while the
-        // game does.
-        _readingSubscriptions.Add(layer.SubscribeReading(GameReadings.Balance, _recorder.Balance));
-        _readingSubscriptions.Add(layer.SubscribeReading(GameReadings.HydrogenFuel, value => _recorder.Fuel(GameReadings.HydrogenFuel, value)));
-        _readingSubscriptions.Add(layer.SubscribeReading(GameReadings.QuantumFuel, value => _recorder.Fuel(GameReadings.QuantumFuel, value)));
+        _readingSubscriptions.AddRange(LedgerInput.SubscribeReadings(layer, _recorder.Take));
         _connection = new TelemetryConnection(
             async (install, token) => (await definitions.LoadAsync(install, token)).Schema,
             TelemetryPorts.For,
@@ -131,11 +140,11 @@ internal sealed class BackgroundApp : IDisposable
             Task.Delay,
             feed.Frame,
             log);
-        _connection.Answered += (_, _) => _dispatcher.Post(_recorder.TelemetryUp);
+        _connection.Answered += (_, _) => _dispatcher.Post(() => _recorder.Take(new StreamChanged(Up: true)));
         _connection.StreamEnded += () =>
         {
             feed.Ended();
-            _dispatcher.Post(_recorder.TelemetryDown);
+            _dispatcher.Post(() => _recorder.Take(new StreamChanged(Up: false)));
         };
 
         // Nothing subscribes to the layer until the recorder exists, so the stream is asked for
@@ -144,7 +153,7 @@ internal sealed class BackgroundApp : IDisposable
 
         _detection.Changed += () =>
         {
-            _recorder.Update();
+            _recorder.Take(LedgerInput.Detection(_detection, GameVersion.Read));
             _gameLog.Update();
             _run.Update();
             _tray.SetTooltip(Status().Tooltip);

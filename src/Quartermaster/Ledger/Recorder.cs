@@ -1,15 +1,11 @@
-using Quartermaster.Game;
-using Quartermaster.Game.GameLog;
-using Quartermaster.Game.Telemetry;
-using Quartermaster.GameState;
 using Quartermaster.Scheduling;
 
 namespace Quartermaster.Ledger;
 
 /// <summary>
 /// Turns what the game does into the ledger's raw records, and queues them for the writer (docs/ledger.md "The
-/// Raw Events"). This part writes the run's lifecycle: the game and the app starting and stopping, and the
-/// session's phases from <c>Game.log</c>. Everything here runs on the dispatcher.
+/// Raw Events"). It takes the game only as <see cref="GameEvent"/>s (ADR 0010), so that it knows no source.
+/// Everything here runs on the dispatcher.
 /// </summary>
 internal sealed class Recorder
 {
@@ -44,8 +40,6 @@ internal sealed class Recorder
     private readonly FuelWatch _hydrogenWatch = new();
     private readonly FuelWatch _quantumWatch = new();
     private readonly LedgerWriter _writer;
-    private readonly GameDetection _detection;
-    private readonly Func<GameInstall?, string?> _versionOf;
     private readonly TimeProvider _time;
     private readonly DateTimeOffset _startedAt;
 
@@ -61,7 +55,8 @@ internal sealed class Recorder
     private string? _jurisdiction;
     private string? _destination;
     private bool _telemetryUp;
-    private FrameFacts _facts;
+    private ShipFacts _facts;
+    private ContractFacts? _contract;
     private double? _hydrogen;
     private double? _quantum;
     private bool _hydrogenSeen;
@@ -74,14 +69,11 @@ internal sealed class Recorder
     private DateTimeOffset? _lastRunStart;
     private DateTimeOffset? _openSession;
 
-    /// <param name="version">The game's version from its executable, for an install; null when it can't be read.</param>
     /// <param name="scheduler">Runs the job that confirms a stop and a refill, which is on only while one waits to be confirmed.</param>
-    public Recorder(LedgerWriter writer, GameDetection detection, Func<GameInstall?, string?> version, TimeProvider time, Scheduler scheduler)
+    public Recorder(LedgerWriter writer, TimeProvider time, Scheduler scheduler)
     {
         _confirm = scheduler.Add(JobName, TimeSpan.FromSeconds(1), Confirm);
         _writer = writer;
-        _detection = detection;
-        _versionOf = version;
         _time = time;
         _startedAt = time.GetUtcNow();
     }
@@ -106,85 +98,160 @@ internal sealed class Recorder
         _openSession = LedgerSessions.Derive(existing) is [.., { IsCutShort: true } cut] ? cut.Start : null;
     }
 
-    /// <summary>The game started or stopped, as <c>GameDetection.Changed</c> raises it.</summary>
-    public void Update()
+    /// <summary>
+    /// Takes one thing the game did. The switch is an expression, not a statement, so that a case the union gains is
+    /// a compile error until it is handled here.
+    /// </summary>
+    public void Take(GameEvent input)
     {
-        if (_detection.IsRunning && !_running)
+        Action take = input switch
         {
-            Started();
-        }
-        else if (!_detection.IsRunning && _running)
-        {
-            Stopped();
-        }
+            GameStarted game => () => Started(game),
+            GameStopped => Stopped,
+            BuildNamed build => () => Build(build),
+            SessionPhase phase => () => Phase(phase),
+            ZoneCrossed zone => () => Zone(zone),
+            QuantumJump jump => () => Jump(jump),
+            ShipCalled call => () => ShipCall(call),
+            ShipFacts facts => () => Facts(facts),
+            ContractTracked contract => () => Contract(contract),
+            StreamChanged stream => stream.Up ? StreamUp : StreamDown,
+            BalanceRead balance => () => Balance(balance),
+            FuelRead fuel => () => Fuel(fuel),
+        };
+        take();
     }
 
-    /// <summary>
-    /// A line of <c>Game.log</c> that says something about the session. A line the ledger has already, from
-    /// before the app started again, is not written twice.
-    /// </summary>
-    public void LogEvent(GameLogEvent line)
+    /// <summary>The log's first line names the build, which <c>game.start</c> waits for.</summary>
+    private void Build(BuildNamed build)
     {
         if (!_running)
         {
             return;
         }
 
-        if (line.Kind == GameLogKind.BuildNamed)
+        _build = build.Build;
+        WriteStart();
+    }
+
+    /// <summary>
+    /// Whether the ledger has a line of the log already, from before the app started again, so that it is not
+    /// written twice. What the log says of the zones, the destination and the quit is followed for every line all
+    /// the same, so that the context is right once the app has caught up.
+    /// </summary>
+    private bool SeenBefore(DateTimeOffset time) => time <= _logSeenUpTo;
+
+    private void Phase(SessionPhase phase)
+    {
+        if (!_running)
         {
-            _build = line.Text;
-            WriteStart();
             return;
         }
 
-        // What the log says of the zones, the destination and the quit is followed for every line, those the
-        // ledger has already included, so that the context is right once the app has caught up.
-        Follow(line);
-        if (line.Time <= _logSeenUpTo)
+        if (phase.Phase == PhaseKind.Joined)
+        {
+            // The zones are unknown at each join until the first notification (docs/ledger.md "The Context").
+            ForgetContext();
+        }
+        else if (phase.Phase == PhaseKind.Quit)
+        {
+            _quit = true;
+        }
+
+        if (SeenBefore(phase.Time))
         {
             return;
         }
 
-        switch (line.Kind)
+        switch (phase.Phase)
         {
-            case GameLogKind.JoinedServer:
-                _session = line.Time;
+            case PhaseKind.Joined:
+                _session = phase.Time;
                 _inGame = false;
-                Write(LedgerKinds.SessionStart, line.Time);
+                Write(LedgerKinds.SessionStart, phase.Time);
                 break;
-            case GameLogKind.InGame when _session is not null && !_inGame:
+            case PhaseKind.InGame when _session is not null && !_inGame:
                 _inGame = true;
-                Write(LedgerKinds.SessionInGame, line.Time, spawn: line.Text);
+                Write(LedgerKinds.SessionInGame, phase.Time, spawn: phase.Spawn);
                 break;
-            case GameLogKind.LeftServer when _session is not null:
-                EndSession(SessionEnds.Left, line.Time);
+            case PhaseKind.Left when _session is not null:
+                EndSession(SessionEnds.Left, phase.Time);
                 break;
-            case GameLogKind.Quit when _session is not null:
-                EndSession(SessionEnds.Quit, line.Time);
-                break;
-            case GameLogKind.ArmisticeEntered or GameLogKind.ArmisticeLeft when _session is not null:
-                Write(LedgerKinds.Zone, line.Time, zone: Zones.Armistice);
-                break;
-            case GameLogKind.MonitoredSpaceEntered or GameLogKind.MonitoredSpaceLeft when _session is not null:
-                Write(LedgerKinds.Zone, line.Time, zone: Zones.Monitored);
-                break;
-            case GameLogKind.JurisdictionEntered when _session is not null:
-                Write(LedgerKinds.Zone, line.Time, zone: Zones.Jurisdiction);
-                break;
-            case GameLogKind.ShipCalled when _session is not null:
-                Write(LedgerKinds.ShipCalled, line.Time);
-                break;
-            case GameLogKind.QuantumTargeted when _session is not null:
-                Write(LedgerKinds.Quantum, line.Time, state: QuantumStates.Targeted, destination: line.Text);
-                break;
-            case GameLogKind.QuantumArrived when _session is not null:
-                Write(LedgerKinds.Quantum, line.Time, state: QuantumStates.Arrived);
+            case PhaseKind.Quit when _session is not null:
+                EndSession(SessionEnds.Quit, phase.Time);
                 break;
         }
     }
 
+    private void Zone(ZoneCrossed zone)
+    {
+        if (!_running)
+        {
+            return;
+        }
+
+        var state = zone.Inside ? Inside : Outside;
+        string name;
+        switch (zone.Zone)
+        {
+            case ZoneKind.Armistice:
+                _armistice = state;
+                name = Zones.Armistice;
+                break;
+            case ZoneKind.Monitored:
+                _monitored = state;
+                name = Zones.Monitored;
+                break;
+            default:
+                _jurisdiction = zone.Jurisdiction;
+                name = Zones.Jurisdiction;
+                break;
+        }
+
+        if (!SeenBefore(zone.Time) && _session is not null)
+        {
+            Write(LedgerKinds.Zone, zone.Time, zone: name);
+        }
+    }
+
+    /// <summary>The destination stands until the next target or the session's end.</summary>
+    private void Jump(QuantumJump jump)
+    {
+        if (!_running)
+        {
+            return;
+        }
+
+        if (!jump.Arrived)
+        {
+            _destination = jump.Destination;
+        }
+
+        if (SeenBefore(jump.Time) || _session is null)
+        {
+            return;
+        }
+
+        if (jump.Arrived)
+        {
+            Write(LedgerKinds.Quantum, jump.Time, state: QuantumStates.Arrived);
+        }
+        else
+        {
+            Write(LedgerKinds.Quantum, jump.Time, state: QuantumStates.Targeted, destination: jump.Destination);
+        }
+    }
+
+    private void ShipCall(ShipCalled call)
+    {
+        if (_running && !SeenBefore(call.Time) && _session is not null)
+        {
+            Write(LedgerKinds.ShipCalled, call.Time);
+        }
+    }
+
     /// <summary>The telemetry stream answers (docs/ledger.md "Crashes and Gaps").</summary>
-    public void TelemetryUp()
+    private void StreamUp()
     {
         if (!_running || _telemetryUp)
         {
@@ -199,7 +266,7 @@ internal sealed class Recorder
     /// The stream has ended: the ship's fields and the fuels are unknown from now, and the first balance after it
     /// answers again is recorded, so that a change made meanwhile is found.
     /// </summary>
-    public void TelemetryDown()
+    private void StreamDown()
     {
         if (!_running || !_telemetryUp)
         {
@@ -212,10 +279,10 @@ internal sealed class Recorder
     }
 
     /// <summary>
-    /// What a frame says, when it differs from the last frame's: the context changes with it, and a change of the
-    /// movement state, of whether a ship is known, or of the ship's power is written.
+    /// What the player and the ship are, when it differs from the last time: the context changes with it, and a
+    /// change of the movement state, of whether a ship is known, or of the ship's power is written.
     /// </summary>
-    public void Facts(FrameFacts facts, DateTimeOffset time)
+    private void Facts(ShipFacts facts)
     {
         if (!_running)
         {
@@ -231,7 +298,7 @@ internal sealed class Recorder
             _quantumSeen = false;
         }
 
-        var at = Truncate(time);
+        var at = Truncate(facts.Time);
         FollowLanded(facts.Landed, at);
         if (_session is null)
         {
@@ -247,15 +314,28 @@ internal sealed class Recorder
         {
             Write(LedgerKinds.Power, at);
         }
+    }
 
-        WriteContract(before.Contract, facts.Contract, at);
+    private void Contract(ContractTracked contract)
+    {
+        if (!_running)
+        {
+            return;
+        }
+
+        var before = _contract;
+        _contract = contract.Contract;
+        if (_session is not null)
+        {
+            WriteContract(before, contract.Contract, Truncate(contract.Time));
+        }
     }
 
     /// <summary>
     /// A tracked contract appears, goes, or has more objectives done (docs/ledger.md "A Contract"). With no ID in the
     /// stream, its title and giver pair its records.
     /// </summary>
-    private void WriteContract(TrackedContract? before, TrackedContract? now, DateTimeOffset time)
+    private void WriteContract(ContractFacts? before, ContractFacts? now, DateTimeOffset time)
     {
         if (before is not null && (now is null || now.Title != before.Title || now.Issuer != before.Issuer))
         {
@@ -268,7 +348,7 @@ internal sealed class Recorder
         }
     }
 
-    private void WriteContract(string state, TrackedContract contract, DateTimeOffset time) =>
+    private void WriteContract(string state, ContractFacts contract, DateTimeOffset time) =>
         Write(
             LedgerKinds.Contract,
             time,
@@ -346,9 +426,9 @@ internal sealed class Recorder
     /// The balance reading changed, or turned unknown. Every known value is written, so that the ledger holds
     /// the balance whole and a change across a gap is found (docs/ledger.md "An Entry").
     /// </summary>
-    public void Balance(ReadingValue? value)
+    private void Balance(BalanceRead balance)
     {
-        if (_running && value is { } known)
+        if (_running && balance.Value is { } known)
         {
             Write(LedgerKinds.Balance, Truncate(known.Time), balance: (long)Math.Round(known.Number));
         }
@@ -359,28 +439,24 @@ internal sealed class Recorder
     /// a rise while landed, between two readings made with the power on, since a reading that comes back with the
     /// power is no refill.
     /// </summary>
-    public void Fuel(string reading, ReadingValue? value)
+    private void Fuel(FuelRead fuel)
     {
-        var fraction = value is { } known ? Math.Round(known.Number, 3) : (double?)null;
+        var fraction = fuel.Value is { } known ? Math.Round(known.Number, 3) : (double?)null;
         FuelWatch watch;
-        if (reading == GameReadings.HydrogenFuel)
+        if (fuel.Fuel == FuelKind.Hydrogen)
         {
             _hydrogen = fraction;
             _hydrogenSeen |= fraction > 0;
             watch = _hydrogenWatch;
         }
-        else if (reading == GameReadings.QuantumFuel)
+        else
         {
             _quantum = fraction;
             _quantumSeen |= fraction > 0;
             watch = _quantumWatch;
         }
-        else
-        {
-            return;
-        }
 
-        if (value is not { } now)
+        if (fuel.Value is not { } now)
         {
             watch.Reset();
             Waiting();
@@ -435,6 +511,7 @@ internal sealed class Recorder
     private void ForgetTelemetry()
     {
         _facts = default;
+        _contract = null;
         _hydrogen = null;
         _quantum = null;
         _hydrogenSeen = false;
@@ -444,42 +521,6 @@ internal sealed class Recorder
         _hydrogenWatch.Reset();
         _quantumWatch.Reset();
         Waiting();
-    }
-
-    /// <summary>
-    /// Keeps the part of the context that the log alone gives (docs/ledger.md "The Context"): the zones are
-    /// unknown at each join until the first notification, and the destination stands until the next target or
-    /// the session's end.
-    /// </summary>
-    private void Follow(GameLogEvent line)
-    {
-        switch (line.Kind)
-        {
-            case GameLogKind.JoinedServer:
-                ForgetContext();
-                break;
-            case GameLogKind.ArmisticeEntered:
-                _armistice = Inside;
-                break;
-            case GameLogKind.ArmisticeLeft:
-                _armistice = Outside;
-                break;
-            case GameLogKind.MonitoredSpaceEntered:
-                _monitored = Inside;
-                break;
-            case GameLogKind.MonitoredSpaceLeft:
-                _monitored = Outside;
-                break;
-            case GameLogKind.JurisdictionEntered:
-                _jurisdiction = line.Text;
-                break;
-            case GameLogKind.QuantumTargeted:
-                _destination = line.Text;
-                break;
-            case GameLogKind.Quit:
-                _quit = true;
-                break;
-        }
     }
 
     private void ForgetContext()
@@ -504,7 +545,7 @@ internal sealed class Recorder
             Role = _facts.Role,
             Ship = _facts.Ship,
             Landed = _landed,
-            Contract = _facts.Contract is { } contract ? new LedgerContractRef { Title = contract.Title, Issuer = contract.Issuer } : null,
+            Contract = _contract is { } contract ?new LedgerContractRef { Title = contract.Title, Issuer = contract.Issuer } : null,
             Power = _facts.Power,
 
             // A fuel the stream has not sent above 0 since the player sat down is not a reading.
@@ -536,19 +577,23 @@ internal sealed class Recorder
         }
     }
 
-    private void Started()
+    private void Started(GameStarted game)
     {
+        if (_running)
+        {
+            return;
+        }
+
         _running = true;
-        var install = _detection.Install;
-        _channel = install?.Channel;
-        _version = _versionOf(install);
+        _channel = game.Channel;
+        _version = game.Version;
         _build = null;
         _quit = false;
         _contextFrom = null;
         _telemetryUp = false;
         ForgetTelemetry();
         ForgetContext();
-        var processStart = _detection.StartedAt ?? Now();
+        var processStart = game.ProcessStart ?? Now();
 
         // The session the app left open belongs to this run of the game only when the app saw the run start.
         var sameRun = _lastRunStart is { } seen && seen >= processStart - SameRun;
@@ -567,16 +612,21 @@ internal sealed class Recorder
         {
             // Held until the log's first line names the build, so that game.start can keep it. Anything
             // else written meanwhile writes it first, so that it stays the first record of the run.
-            _pendingStart = new PendingStart(Now(), install?.Channel, _version);
+            _pendingStart = new PendingStart(Now(), game.Channel, _version);
         }
     }
 
     private void Stopped()
     {
+        if (!_running)
+        {
+            return;
+        }
+
         var now = Now();
 
         // The stream ends with the game, usually a moment after the process is gone.
-        TelemetryDown();
+        StreamDown();
         if (_session is not null)
         {
             EndSession(SessionEnds.GameStopped, now);

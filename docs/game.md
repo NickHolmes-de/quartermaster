@@ -38,6 +38,7 @@ One layer holds what the app knows of the game, whichever source it came from (A
 - **`GameStateLayer`** is called only on the dispatcher, so that it needs no lock. It tells each subscriber of a change, logs and goes on past a subscriber that throws, and says whether anything subscribes to a signal or reading, so that a part runs only while it is needed.
 - **`AssumedState`** is the least trusted source: the state the actions sent imply, from `GameSignals.Effects`. A toggle of a signal that is unknown leaves it unknown. A wrong effect list is found at the start.
 - **`game_status`** has the states `not_running` and `running`, and the phases `loading`, `menu` and `in_game` that `Game.log` gives. `GameSignals.IsRunning` says whether a state means the process runs.
+- **State only**: the layer holds what the game is, not what it did. The ledger's events and named facts, such as a jump or the ship's class, reach the recorder through its own input and never through the layer (ADR 0010, `docs/ledger.md` "What the Recorder Takes From the Game"). The recorder's adapter still subscribes to the layer's balance and fuels, and passes them on as cases of that input.
 - **At the game's start** every other signal goes to its start state, and **at its stop** to unknown. A new ship or a respawn resets the signals in `GameSignals.ShipSignals`.
 
 ## Telemetry

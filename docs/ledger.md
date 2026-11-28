@@ -76,7 +76,7 @@ The kinds, with when the recorder writes each and what it holds besides the fiel
 
 ## The Context
 
-The `at` of every record made within a session: what the player was doing at that moment, from the game-state layer and the recorder's own state. Each field is left out while it is not known.
+The `at` of every record made within a session: what the player was doing at that moment, from the recorder's input ("What the Recorder Takes From the Game") and its own state. The Source column names where in the game each field comes from, before an adapter translates it. Each field is left out while it is not known.
 
 | Field | Source | Used for |
 |---|---|---|
@@ -397,12 +397,26 @@ A changed rule, a new label or a changed answer recomputes the whole history at 
 
 ## What the Recorder Takes From the Game
 
-The recorder (#17) is fed by the game-state layer and the sources (`docs/app.md` "The Wiring"). What it needs that they don't give yet:
+The recorder takes the game only through its own input, `GameEvent`: a C# union of cases in the ledger's own types (ADR 0010). The adapters of `LedgerInput`, in `App`, translate each source into a case (`docs/app.md` "The Wiring"), so that `Ledger` depends on no source, and a source that changes, as telemetry will on 5.0, changes only its adapter.
 
-- **The readings** `quantum_fuel`, added to `docs/telemetry.md`'s table, and `balance` (`actor.state.uec_balance`), published at every change with no limit of 4 a second.
-- **From the stream**, as values and not as the layer's states: the movement state's own name, `crew_role`, `class_name` and `is_landed`; on 5.0, `actor.location`, `actor.tracked_contract` and `vehicle.state.quantum_travel.state`.
-- **From the log**, as events with their line's time: the first line's build, the join, the loading screen's place, the leave and the quit, the ship call, the zone notifications with a jurisdiction's name, and the quantum target with its destination, which the layer's `quantum_drive` signal does not keep.
-- **The executable's version**, read from the file at the game's start.
+| Case | What it says | From |
+|---|---|---|
+| `GameStarted` | The process started: when, the install's channel, and the executable's version | The detection's `Changed`, with the version read from the file |
+| `GameStopped` | The process is gone | The detection's `Changed` |
+| `BuildNamed` | The game's build | The log's first line |
+| `SessionPhase` | The join, the loading screen's place (`InGame`, with the spawn), the leave and the quit, each with its line's time | `Game.log` |
+| `ZoneCrossed` | An armistice zone or monitored space entered or left, or a jurisdiction entered, with its name | The log's zone notifications |
+| `QuantumJump` | A quantum target with its destination, which the layer's `quantum_drive` signal does not keep, or an arrival | `Game.log` |
+| `ShipCalled` | A ship called to a hangar or pad | `Game.log` |
+| `ShipFacts` | The movement state's own name, `crew_role`, `class_name`, `is_landed` and the power, as values and not as the layer's states | Each frame that changed them (`TelemetryFeed`) |
+| `ContractTracked` | The tracked contract, or none | The same frame, on a build that sends one |
+| `StreamChanged` | The stream answered, or ended | `TelemetryConnection` |
+| `BalanceRead`, `FuelRead` | The balance, the hydrogen or the quantum fuel, or that it turned unknown | The layer's readings `balance`, `hydrogen_fuel` and `quantum_fuel`, which the adapter subscribes to |
+
+- **One method**, `Recorder.Take`, with a switch expression over the union, so that a case the union gains is a compile error until the recorder handles it.
+- **A frame's order**: its `ShipFacts` come before its `ContractTracked`, so that a contract's record has the ship it was tracked in.
+- **The balance** is published at every change, with no limit of 4 a second (`docs/telemetry.md` "Readings"), so that the ledger holds it whole.
+- **Not taken yet**, on 5.0 (#51): `actor.location` and `vehicle.state.quantum_travel.state`. Each becomes a case, or a field of one, translated by the telemetry's adapter.
 
 ## What the First Data Showed
 
