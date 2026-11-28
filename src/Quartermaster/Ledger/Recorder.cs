@@ -525,8 +525,7 @@ internal sealed class Recorder
     private DateTimeOffset Now() => Truncate(_time.GetUtcNow());
 
     /// <summary>A time to the millisecond, in UTC, as the ledger holds it.</summary>
-    private static DateTimeOffset Truncate(DateTimeOffset time) =>
-        new(time.UtcTicks - (time.UtcTicks % TimeSpan.TicksPerMillisecond), TimeSpan.Zero);
+    private static DateTimeOffset Truncate(DateTimeOffset time) => LedgerRecord.ToLedgerTime(time);
 
     /// <summary>
     /// Queues a record of a kind, with its own fields, stamped with the game's version, the session and the context

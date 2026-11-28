@@ -164,7 +164,36 @@ internal sealed record LedgerRecord
     /// <summary><c>label</c> for <c>running</c>: <see cref="RunningCosts"/>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Cost { get; init; }
+
+    /// <summary>A time as the ledger holds it: in UTC, to the millisecond.</summary>
+    public static DateTimeOffset ToLedgerTime(DateTimeOffset time) =>
+        new(time.UtcTicks - (time.UtcTicks % TimeSpan.TicksPerMillisecond), TimeSpan.Zero);
+
+    /// <summary>A <c>label</c> record that gives one entry <paramref name="answer"/>, made at <paramref name="time"/> (docs/ledger.md "A Label").</summary>
+    public static LedgerRecord Label(DateTimeOffset time, LabelAnswer answer, LedgerEntry entry) =>
+        Label(time, answer) with { For = LabelFor.Entry, Entry = entry.Time, Amount = entry.Amount };
+
+    /// <summary>A <c>label</c> record that gives a kind of entry <paramref name="answer"/>, made at <paramref name="time"/> (docs/ledger.md "A Label").</summary>
+    public static LedgerRecord Label(DateTimeOffset time, LabelAnswer answer, EntryKind kind) =>
+        Label(time, answer) with { For = LabelFor.Kind, Match = kind.ToMatch() };
+
+    private static LedgerRecord Label(DateTimeOffset time, LabelAnswer answer) => new()
+    {
+        Kind = LedgerKinds.Label,
+        Time = ToLedgerTime(time),
+        Place = answer.Place,
+        Activity = answer.Activity,
+        Part = answer.Part,
+        Cost = answer.Cost,
+    };
 }
+
+/// <summary>Where a player's answer places an entry: the fields a <c>label</c> record gives it.</summary>
+/// <param name="Place">One of <see cref="LabelPlaces"/>.</param>
+/// <param name="Activity">For <c>run</c>: one of <see cref="Activities"/>.</param>
+/// <param name="Part">For <c>run</c>: one of <see cref="RunParts"/>.</param>
+/// <param name="Cost">For <c>running</c>: one of <see cref="RunningCosts"/>.</param>
+internal readonly record struct LabelAnswer(string Place, string? Activity = null, string? Part = null, string? Cost = null);
 
 /// <summary>
 /// The kind of entry a label is for, as docs/ledger.md "The Question" fixes it for the label's format: credit or debit and

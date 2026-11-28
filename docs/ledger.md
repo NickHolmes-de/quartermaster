@@ -324,6 +324,7 @@ A made-up label for a kind:
 {"kind":"label","format":1,"time":"2026-01-02T18:00:00.000Z","for":"kind","match":{"credit":true,"seat":"WALKING","armistice":"inside","monitored":"inside"},"place":"run","activity":"trade","part":"earning"}
 ```
 
+- **Made in the ledger's code**, not the command's: `LedgerRecord.Label` builds the record from the player's answer and the entry or kind, with its time to the millisecond in UTC (`LedgerRecord.ToLedgerTime`, the same the recorder uses). `LedgerStops` groups the running costs of unknown kind into the stops they were charged at, for the command to ask about stop by stop: a charge is of the stop before it when both are of one session and one ship, at most ten minutes apart.
 - **The kind's fields are fixed by the label's format**: a label of format 1 matches on the fields above. A field added to the kind gives `label` its next format, so that an older label still matches the entries it was given for.
 - **A label for an entry no load finds**, by its time and amount, is not applied, and the report counts it.
 

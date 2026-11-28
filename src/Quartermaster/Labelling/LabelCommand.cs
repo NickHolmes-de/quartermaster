@@ -16,9 +16,6 @@ internal static class LabelCommand
 {
     public const string Name = "label";
 
-    /// <summary>The longest time between two running costs for them to be charges of one stop.</summary>
-    private static readonly TimeSpan SameStop = TimeSpan.FromMinutes(10);
-
     public static Command Create()
     {
         var keepOpen = new Option<bool>(ReportCommand.KeepOpen) { Description = "Wait for Enter before the command exits, so that a window opened for it stays." };
@@ -43,7 +40,11 @@ internal static class LabelCommand
     }
 
     /// <summary>What a player can answer, in the order the questions list them.</summary>
-    private sealed record Answer(string Text, string Place, string? Activity = null, string? Part = null, string? Cost = null);
+    private sealed record Answer(string Text, string Place, string? Activity = null, string? Part = null, string? Cost = null)
+    {
+        /// <summary>Where the answer places the entries.</summary>
+        public LabelAnswer Fields => new(Place, Activity, Part, Cost);
+    }
 
     private static readonly Answer[] Credits =
     [
@@ -133,13 +134,18 @@ internal static class LabelCommand
     {
         private bool _quit;
 
+        // The runs, derived once, and again only after an answer is saved, since an answer changes them.
+        private LedgerRunSet? _runs;
+
         public List<LedgerRecord> Records { get; } = [];
 
         public int Saved { get; private set; }
 
+        private LedgerRunSet Runs => _runs ??= LedgerRuns.Derive(Records);
+
         public async Task AskAsync()
         {
-            var set = LedgerRuns.Derive(Records);
+            var set = Runs;
             if (set.Unplaced.Count > 0)
             {
                 // The one with the most entries first.
@@ -202,7 +208,7 @@ internal static class LabelCommand
             var (answer, picked) = await ChooseAsync(entries.Count > 1 ? "What are they?" : "What is it?", [.. answers.Select(answer => answer.Text)]);
             if (answer == Reply.Chosen)
             {
-                await SaveAsync(Label(LabelFor.Kind, answers[picked], kind: kind));
+                await SaveAsync(LedgerRecord.Label(time.GetUtcNow(), answers[picked].Fields, kind));
             }
         }
 
@@ -212,14 +218,14 @@ internal static class LabelCommand
             var (reply, picked) = await ChooseAsync("What is it?", [.. answers.Select(answer => answer.Text)]);
             if (reply == Reply.Chosen)
             {
-                await SaveAsync(Label(LabelFor.Entry, answers[picked], entry: entry));
+                await SaveAsync(LedgerRecord.Label(time.GetUtcNow(), answers[picked].Fields, entry));
             }
 
             return reply == Reply.Quit;
         }
 
         private bool HasUnknownRunningCosts() =>
-            LedgerRuns.Derive(Records).RunningCosts.Any(cost => cost.CostKind == RunningCosts.Unknown);
+            Runs.RunningCosts.Any(cost => cost.CostKind == RunningCosts.Unknown);
 
         /// <summary>
         /// The running costs of unknown kind, by stop and one charge at a time: the charges at a stop look alike to the
@@ -227,26 +233,8 @@ internal static class LabelCommand
         /// </summary>
         private async Task AskRunningCostsAsync()
         {
-            var costs = LedgerRuns.Derive(Records).RunningCosts
-                .Where(cost => cost.CostKind == RunningCosts.Unknown)
-                .OrderBy(cost => cost.Entry.Time)
-                .ToList();
-            var stops = new List<List<PlacedEntry>>();
-            foreach (var cost in costs)
-            {
-                if (stops.Count > 0 && stops[^1][^1] is var last
-                    && last.Entry.Session == cost.Entry.Session
-                    && last.Ship == cost.Ship
-                    && cost.Entry.Time - last.Entry.Time <= SameStop)
-                {
-                    stops[^1].Add(cost);
-                }
-                else
-                {
-                    stops.Add([cost]);
-                }
-            }
-
+            var costs = Runs.RunningCosts.Where(cost => cost.CostKind == RunningCosts.Unknown).ToList();
+            var stops = LedgerStops.Of(costs);
             if (stops.Count == 0)
             {
                 return;
@@ -275,28 +263,10 @@ internal static class LabelCommand
 
                     if (reply == Reply.Chosen)
                     {
-                        await SaveAsync(Label(LabelFor.Entry, RunningKinds[picked], entry: charge.Entry));
+                        await SaveAsync(LedgerRecord.Label(time.GetUtcNow(), RunningKinds[picked].Fields, charge.Entry));
                     }
                 }
             }
-        }
-
-        private LedgerRecord Label(string target, Answer answer, EntryKind? kind = null, LedgerEntry? entry = null)
-        {
-            var now = time.GetUtcNow();
-            return new LedgerRecord
-            {
-                Kind = LedgerKinds.Label,
-                Time = new DateTimeOffset(now.UtcTicks - (now.UtcTicks % TimeSpan.TicksPerMillisecond), TimeSpan.Zero),
-                For = target,
-                Entry = entry?.Time,
-                Amount = entry?.Amount,
-                Match = kind?.ToMatch(),
-                Place = answer.Place,
-                Activity = answer.Activity,
-                Part = answer.Part,
-                Cost = answer.Cost,
-            };
         }
 
         /// <summary>Appends the answer at once (DATA-8, DATA-10), so that it survives the player closing the terminal.</summary>
@@ -304,6 +274,7 @@ internal static class LabelCommand
         {
             await LedgerFile.AppendAsync(path, LedgerFile.Line(label), Task.Delay, cancellationToken);
             Records.Add(label);
+            _runs = null;
             Saved++;
         }
 
