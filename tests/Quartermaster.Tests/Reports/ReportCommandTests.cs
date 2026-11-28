@@ -69,6 +69,46 @@ public sealed class ReportCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task Run_Legs_ArePrintedByShipAndRouteWithTheUnnamedAndSpoiledOnes()
+    {
+        static LedgerContext Seated(bool landed, double hydrogen, string? destination = null) =>
+            new() { Seat = "SEATED", Role = "PILOT", Ship = "AEGS_Example", Landed = landed, Power = true, Hydrogen = hydrogen, Destination = destination };
+        static LedgerRecord Record(string kind, int minutes, LedgerContext? at = null, string? state = null) =>
+            new() { Kind = kind, Time = T0.AddMinutes(minutes), Game = "LIVE 4.10.0.1", Session = T0, At = at, State = state };
+        await Write(
+        [
+            .. Session(),
+
+            // Unnamed: the first departure of the session, from the hangar.
+            Record(LedgerKinds.Landing, 1, Seated(landed: false, 0.9)),
+            Record(LedgerKinds.Quantum, 2, Seated(landed: false, 0.9, "Example\u001b[2J Station"), QuantumStates.Targeted),
+            Record(LedgerKinds.Quantum, 3, Seated(landed: false, 0.9, "Example\u001b[2J Station"), QuantumStates.Arrived),
+            Record(LedgerKinds.Landing, 5, Seated(landed: true, 0.8)),
+
+            // Counted: the station to the outpost, 0.8 less 0.68.
+            Record(LedgerKinds.Landing, 10, Seated(landed: false, 0.8)),
+            Record(LedgerKinds.Quantum, 11, Seated(landed: false, 0.8, "Example Outpost"), QuantumStates.Targeted),
+            Record(LedgerKinds.Quantum, 12, Seated(landed: false, 0.7, "Example Outpost"), QuantumStates.Arrived),
+            Record(LedgerKinds.Landing, 14, Seated(landed: true, 0.68)),
+
+            // Cut short.
+            Record(LedgerKinds.Landing, 20, Seated(landed: false, 0.68)),
+            Record(LedgerKinds.SessionEnd, 25),
+        ]);
+
+        await Run();
+
+        var lines = Lines();
+        var at = Array.IndexOf(lines, "Fuel between stops, as a share of the tank");
+        Assert.True(at > 0);
+        Assert.Equal("  AEGS_Example  Example?[2J Station to Example Outpost  hydrogen  1 leg  legs 12.0%", lines[at + 1]);
+        Assert.Contains("Legs with an unnamed stop, in no route's figure", lines);
+        Assert.Contains("  2026-01-01 12:01  AEGS_Example  unnamed to Example?[2J Station  hydrogen 10.0%", lines);
+        Assert.Contains("Spoiled legs, in no figure: 1 cut short.", lines);
+        Assert.DoesNotContain(_output.ToString(), character => character == '\u001b');
+    }
+
+    [Fact]
     public async Task Run_ALedgerWithOneRun_PrintsItsFiguresByActivityShipAndFaction()
     {
         await Write([.. Session(), Balance(T0, 1_000, InFlight), Balance(T0.AddHours(1), 51_000, InFlight)]);

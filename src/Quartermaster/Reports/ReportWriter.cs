@@ -5,8 +5,9 @@ namespace Quartermaster.Reports;
 
 /// <summary>
 /// Prints the money report as text (docs/app.md "The Console Commands"): aUEC per hour by activity, ship and contract
-/// faction with the runs behind each figure, over all time and each month. The figures are the ones
-/// <see cref="LedgerMeasures"/> worked out; nothing is added up here. Every text that comes from the game goes
+/// faction with the runs behind each figure, over all time and each month, the running costs, and the fuel between
+/// stops. The figures are the ones <see cref="LedgerMeasures"/> and <see cref="LedgerLegs"/> worked out; nothing is
+/// added up here. Every text that comes from the game goes
 /// through <see cref="ConsoleText.Clean"/> (GAME-13).
 /// </summary>
 internal static class ReportWriter
@@ -16,7 +17,8 @@ internal static class ReportWriter
     /// <param name="loaded">What reading the ledger found, for the line on how many records were read and set aside.</param>
     /// <param name="local">The PC's time zone, which the times and the months are in.</param>
     /// <param name="now">The time of the report, for the age of an open run.</param>
-    public static void Write(TextWriter output, MoneyReport report, LedgerLoad loaded, TimeZoneInfo local, DateTimeOffset now)
+    /// <param name="legs">The fuel between stops, which <see cref="LedgerLegs"/> worked out.</param>
+    public static void Write(TextWriter output, MoneyReport report, LegReport legs, LedgerLoad loaded, TimeZoneInfo local, DateTimeOffset now)
     {
         output.WriteLine("Quartermaster report");
         output.WriteLine();
@@ -56,7 +58,82 @@ internal static class ReportWriter
         WriteRuns(output, report, local);
         WriteOpenRuns(output, report, local, now);
         WriteOutsideRuns(output, report);
+        WriteLegs(output, legs, local);
     }
+
+    /// <summary>The fuel between stops by ship and route, then the unnamed legs and the spoiled ones counted by reason.</summary>
+    private static void WriteLegs(TextWriter output, LegReport legs, TimeZoneInfo local)
+    {
+        if (legs.Legs.Count == 0)
+        {
+            return;
+        }
+
+        output.WriteLine();
+        output.WriteLine("Fuel between stops, as a share of the tank");
+        if (legs.Routes.Count == 0)
+        {
+            output.WriteLine("  No leg between two named stops counts yet.");
+        }
+        else
+        {
+            Table(
+                output,
+                "  ",
+                [
+                    .. legs.Routes.SelectMany(route => (route.Kinds.Count == 0 ? new KindFigure?[] { null } : route.Kinds.Cast<KindFigure?>()).Select(kind => new[]
+                    {
+                        ConsoleText.Clean(route.Ship),
+                        $"{ConsoleText.Clean(route.From)} to {ConsoleText.Clean(route.To)}",
+                        kind?.Kind ?? "no fuel reading",
+                        Plural(kind?.Legs ?? route.Legs, "leg", "legs"),
+                        kind is null ? string.Empty : FuelSpread(kind),
+                        route.Versions.Count > 0 ? "flown on " + string.Join(", ", route.Versions) : string.Empty,
+                    })),
+                ]);
+        }
+
+        if (legs.Unnamed.Count > 0)
+        {
+            output.WriteLine();
+            output.WriteLine("Legs with an unnamed stop, in no route's figure");
+            Table(
+                output,
+                "  ",
+                [
+                    .. legs.Unnamed.Select(leg => new[]
+                    {
+                        Local(leg.Departure.Time, local),
+                        ConsoleText.Clean(leg.Ship ?? LedgerMeasures.NoShip),
+                        $"{ConsoleText.Clean(leg.Departure.Name ?? "unnamed")} to {ConsoleText.Clean(leg.Arrival?.Name ?? "unnamed")}",
+                        string.Join(", ", FuelKinds.All.Where(kind => leg.Used(kind) is not null).Select(kind => $"{kind} {Share(leg.Used(kind)!.Value)}")),
+                    }),
+                ]);
+        }
+
+        if (legs.Spoiled.Count > 0)
+        {
+            output.WriteLine();
+            output.WriteLine("Spoiled legs, in no figure: " + string.Join(", ", legs.Spoiled.Select(item => $"{item.Legs.ToString(CultureInfo.InvariantCulture)} {Spoiler(item.Reason)}")) + ".");
+        }
+    }
+
+    private static string FuelSpread(KindFigure kind) =>
+        kind.Spread is { } spread
+            ? $"median {Share(spread.Median)}, quartiles {Share(spread.LowerQuartile)} to {Share(spread.UpperQuartile)}"
+            : "legs " + string.Join(", ", kind.Used.Select(Share));
+
+    private static string Spoiler(LegSpoiler reason) => reason switch
+    {
+        LegSpoiler.RefilledOnTheWay => "refilled on the way",
+        LegSpoiler.CutShort => "cut short",
+        LegSpoiler.NotWatched => "not watched",
+        LegSpoiler.ShipChanged => "with the ship changed",
+        LegSpoiler.AsCrew => "as crew",
+        _ => "unnamed",
+    };
+
+    private static string Share(double fraction) => (fraction * 100).ToString("0.0", CultureInfo.InvariantCulture) + "%";
 
     private static string Records(LedgerLoad loaded) =>
         loaded.SetAside == 0

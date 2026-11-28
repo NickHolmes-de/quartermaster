@@ -59,7 +59,7 @@ internal static class ReportCommand
             return 1;
         }
 
-        ReportWriter.Write(output, LedgerMeasures.Report(loaded.Records, local), loaded, local, time.GetUtcNow());
+        ReportWriter.Write(output, LedgerMeasures.Report(loaded.Records, local), LedgerLegs.Report(loaded.Records), loaded, local, time.GetUtcNow());
         return 0;
     }
 }

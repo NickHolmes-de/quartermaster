@@ -1,0 +1,413 @@
+using System.Globalization;
+
+namespace Quartermaster.Ledger;
+
+/// <summary>The kinds of fuel a leg uses (docs/ledger.md "The Ship's Fuel").</summary>
+internal static class FuelKinds
+{
+    public const string Hydrogen = "hydrogen";
+    public const string Quantum = "quantum";
+
+    public static IReadOnlyList<string> All { get; } = [Hydrogen, Quantum];
+}
+
+/// <summary>What spoils a leg (docs/ledger.md "What Spoils a Leg"), in the order the reasons are checked.</summary>
+internal enum LegSpoiler
+{
+    RefilledOnTheWay,
+    CutShort,
+    NotWatched,
+    ShipChanged,
+    AsCrew,
+    Unnamed,
+}
+
+/// <summary>One end of a leg: a stop's departure or arrival.</summary>
+/// <param name="Name">The stop's name, as the game writes it; null when it has none (docs/ledger.md "A Stop's Name").</param>
+/// <param name="Hydrogen">The hydrogen in the tank, as a fraction; null with no reading.</param>
+/// <param name="Quantum">The quantum fuel in the tank, as a fraction; null with no reading.</param>
+internal sealed record LegEnd(DateTimeOffset Time, string? Name, double? Hydrogen, double? Quantum);
+
+/// <summary>A leg: travel from one stop to the next (docs/ledger.md "How a Leg Is Made").</summary>
+/// <param name="Ship">The ship's class at the departure; null when it was not known.</param>
+/// <param name="Version">The game's version it was flown on, as <c>4.10</c>; null when the record names none.</param>
+/// <param name="Arrival">The next stop's arrival; null for a leg cut short.</param>
+/// <param name="Hydrogen">The hydrogen it used, as a fraction of the tank; null with no reading at either end.</param>
+/// <param name="Quantum">The quantum fuel it used, the same way.</param>
+/// <param name="Spoiled">What spoils it; null for a leg that counts.</param>
+internal sealed record Leg(string? Ship, string? Version, LegEnd Departure, LegEnd? Arrival, double? Hydrogen, double? Quantum, LegSpoiler? Spoiled)
+{
+    /// <summary>The fuel of one kind it used, as a fraction of the tank; null with no reading.</summary>
+    public double? Used(string kind) => kind == FuelKinds.Hydrogen ? Hydrogen : Quantum;
+}
+
+/// <summary>The fuel of one kind a route's legs used, as fractions of the tank.</summary>
+/// <param name="Legs">How many legs have a figure of this kind.</param>
+/// <param name="Used">Each leg's fuel used, smallest first.</param>
+/// <param name="Spread">Their median and quartiles, with at least four legs; with fewer, <paramref name="Used"/> is shown instead.</param>
+internal sealed record KindFigure(string Kind, int Legs, IReadOnlyList<double> Used, Spread? Spread);
+
+/// <summary>The figures of one route in one ship (docs/ledger.md "Routes").</summary>
+/// <param name="Legs">How many legs that count it has.</param>
+/// <param name="Kinds">For each kind of fuel any of its legs has a figure for, hydrogen first.</param>
+/// <param name="Versions">The game's versions its legs were flown on, oldest first, when there are more than one; else empty.</param>
+internal sealed record RouteFigure(string Ship, string From, string To, int Legs, IReadOnlyList<KindFigure> Kinds, IReadOnlyList<string> Versions);
+
+/// <summary>What the fuel report holds (docs/ledger.md "Fuel Between Stops").</summary>
+/// <param name="Legs">Every leg, by its departure.</param>
+/// <param name="Routes">By ship, then each route with its return beside it.</param>
+/// <param name="Unnamed">The legs spoiled only by a stop with no name, listed with their fuel used and in no route's figure.</param>
+/// <param name="Spoiled">How many legs each other reason spoiled, in the order of <see cref="LegSpoiler"/>; a reason that spoiled none is left out.</param>
+internal sealed record LegReport(
+    IReadOnlyList<Leg> Legs,
+    IReadOnlyList<RouteFigure> Routes,
+    IReadOnlyList<Leg> Unnamed,
+    IReadOnlyList<(LegSpoiler Reason, int Legs)> Spoiled);
+
+/// <summary>The fuel of one kind the next leg usually takes (docs/ledger.md "The Fuel a Leg Usually Takes").</summary>
+/// <param name="Used">The fuel used by each leg it is drawn from, smallest first.</param>
+/// <param name="Median">The median of <paramref name="Used"/>, from three legs; else null, so that one odd trip is never said to be usual.</param>
+/// <param name="Most">The most any of the legs used.</param>
+/// <param name="LeftAfterMedian">What the tank would hold after the median; null with no reading now or no median. Below 0 when it would run dry.</param>
+/// <param name="LeftAfterMost">What the tank would hold after the most; null with no reading now.</param>
+internal sealed record UsualFuel(string Kind, IReadOnlyList<double> Used, double? Median, double Most, double? LeftAfterMedian, double? LeftAfterMost);
+
+/// <summary>
+/// Derives the legs between stops from the raw events at each load (DATA-10), and works out the fuel used between
+/// stops, in code (<c>CLAUDE.md</c> "Ground Rules"). These are the ledger's queries, which the console report prints and
+/// the overlay and the LLM's tools call.
+/// </summary>
+internal static class LedgerLegs
+{
+    /// <summary>A quantum arrival left by a new target sooner than this is a waypoint, not a stop.</summary>
+    public static readonly TimeSpan StopInSpace = TimeSpan.FromMinutes(2);
+
+    /// <summary>A change of a fuel reading smaller than this is noise, and counts as 0.</summary>
+    public const double Noise = 0.02;
+
+    /// <summary>With fewer legs than this, each leg's fuel used is shown instead of a spread.</summary>
+    private const int LeastForSpread = 4;
+
+    /// <summary>With fewer legs than this, the usual fuel has no median.</summary>
+    private const int LeastForUsual = 3;
+
+    /// <summary>The fuel report for the ledger's records.</summary>
+    public static LegReport Report(IReadOnlyList<LedgerRecord> records)
+    {
+        var legs = Derive(records);
+        var routes = legs
+            .Where(leg => leg.Spoiled is null)
+            .GroupBy(leg => (Ship: leg.Ship!, From: leg.Departure.Name!, To: leg.Arrival!.Name!))
+            .Select(group => Route(group.Key.Ship, group.Key.From, group.Key.To, [.. group]))
+            .OrderBy(route => route.Ship, StringComparer.Ordinal)
+            .ThenBy(route => Min(route.From, route.To), StringComparer.Ordinal)
+            .ThenBy(route => Max(route.From, route.To), StringComparer.Ordinal)
+            .ThenBy(route => route.From, StringComparer.Ordinal)
+            .ToList();
+        var spoiled = legs
+            .Where(leg => leg.Spoiled is { } reason && reason != LegSpoiler.Unnamed)
+            .GroupBy(leg => leg.Spoiled!.Value)
+            .OrderBy(group => group.Key)
+            .Select(group => (group.Key, group.Count()))
+            .ToList();
+        return new LegReport(legs, routes, [.. legs.Where(leg => leg.Spoiled == LegSpoiler.Unnamed)], spoiled);
+    }
+
+    /// <summary>
+    /// The fuel the leg from <paramref name="from"/> to <paramref name="to"/> usually takes in <paramref name="ship"/>, for
+    /// each kind its legs have a figure for, against the fuel in the tank now. Null when a stop has no name, since then
+    /// there is no reading; empty when no leg of that ship and route counts.
+    /// </summary>
+    public static IReadOnlyList<UsualFuel>? Usual(
+        IReadOnlyList<LedgerRecord> records,
+        string ship,
+        string? from,
+        string? to,
+        double? hydrogenNow,
+        double? quantumNow)
+    {
+        if (from is null || to is null)
+        {
+            return null;
+        }
+
+        var legs = Derive(records)
+            .Where(leg => leg.Spoiled is null
+                && leg.Ship == ship
+                && leg.Departure.Name == from
+                && leg.Arrival!.Name == to)
+            .ToList();
+        var usual = new List<UsualFuel>();
+        foreach (var kind in FuelKinds.All)
+        {
+            var used = legs.Select(leg => leg.Used(kind)).OfType<double>().Order().ToList();
+            if (used.Count == 0)
+            {
+                continue;
+            }
+
+            var now = kind == FuelKinds.Hydrogen ? hydrogenNow : quantumNow;
+            double? median = used.Count >= LeastForUsual ? LedgerMeasures.Quantile(used, 0.5) : null;
+            var most = used[^1];
+            usual.Add(new UsualFuel(kind, used, median, most, now - median, now - most));
+        }
+
+        return usual;
+    }
+
+    /// <summary>
+    /// Every leg in the records, by its departure (docs/ledger.md "How a Leg Is Made"). The records are taken in the
+    /// order of their times, since a <c>landing</c> or <c>fuel</c> record is written seconds after its time.
+    /// </summary>
+    internal static List<Leg> Derive(IReadOnlyList<LedgerRecord> records)
+    {
+        var walk = new Walk();
+        foreach (var record in records.OrderBy(record => record.Time))
+        {
+            walk.Take(record);
+        }
+
+        walk.End();
+        return [.. walk.Legs.OrderBy(leg => leg.Departure.Time)];
+    }
+
+    private static RouteFigure Route(string ship, string from, string to, IReadOnlyList<Leg> legs)
+    {
+        var kinds = new List<KindFigure>();
+        foreach (var kind in FuelKinds.All)
+        {
+            var used = legs.Select(leg => leg.Used(kind)).OfType<double>().Order().ToList();
+            if (used.Count > 0)
+            {
+                kinds.Add(new KindFigure(
+                    kind,
+                    used.Count,
+                    used,
+                    used.Count >= LeastForSpread
+                        ? new Spread(LedgerMeasures.Quantile(used, 0.5), LedgerMeasures.Quantile(used, 0.25), LedgerMeasures.Quantile(used, 0.75))
+                        : null));
+            }
+        }
+
+        var versions = legs.Select(leg => leg.Version).OfType<string>().Distinct(StringComparer.Ordinal).Order(VersionOrder.Instance).ToList();
+        return new RouteFigure(ship, from, to, legs.Count, kinds, versions.Count > 1 ? versions : []);
+    }
+
+    private static string Min(string a, string b) => string.CompareOrdinal(a, b) <= 0 ? a : b;
+
+    private static string Max(string a, string b) => string.CompareOrdinal(a, b) <= 0 ? b : a;
+
+    /// <summary>
+    /// The game's version a record came from, without its channel or build: <c>4.10</c> for <c>LIVE 4.10.0.1</c>. Null
+    /// for a record that names only a build or a channel (docs/ledger.md "Fuel Between Stops").
+    /// </summary>
+    internal static string? VersionOf(string? game)
+    {
+        var parts = game?.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts is not { Length: >= 2 } || !char.IsAsciiDigit(parts[1][0]))
+        {
+            return null;
+        }
+
+        var numbers = parts[1].Split('.');
+        return numbers.Length >= 2 && numbers[0].All(char.IsAsciiDigit) && numbers[1].All(char.IsAsciiDigit) && numbers[1].Length > 0
+            ? $"{numbers[0]}.{numbers[1]}"
+            : null;
+    }
+
+    /// <summary>A fuel reading from a context, or null when it is none: a 0 with the power off is no reading (#42).</summary>
+    private static double? Reading(double? value, bool? power) => value == 0 && power == false ? null : value;
+
+    /// <summary>The fuel used between two readings, with a change under <see cref="Noise"/> as 0.</summary>
+    private static double? UsedBetween(double? departure, double? arrival)
+    {
+        if (departure is not { } left || arrival is not { } reached)
+        {
+            return null;
+        }
+
+        var used = left - reached;
+        return Math.Abs(used) < Noise ? 0 : used;
+    }
+
+    /// <summary>Orders versions by their numbers, so that <c>4.9</c> comes before <c>4.10</c>.</summary>
+    private sealed class VersionOrder : IComparer<string>
+    {
+        public static readonly VersionOrder Instance = new();
+
+        public int Compare(string? x, string? y)
+        {
+            var left = Numbers(x);
+            var right = Numbers(y);
+            for (var i = 0; i < Math.Min(left.Length, right.Length); i++)
+            {
+                if (left[i] != right[i])
+                {
+                    return left[i].CompareTo(right[i]);
+                }
+            }
+
+            return left.Length.CompareTo(right.Length);
+        }
+
+        private static int[] Numbers(string? version) =>
+            [.. (version ?? string.Empty).Split('.', StringSplitOptions.RemoveEmptyEntries).Select(part => int.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 0)];
+    }
+
+    /// <summary>
+    /// The walk through the records in time order: the leg that is open, the quantum arrival that may turn out to be a
+    /// stop in space, and the place the last jump arrived at, which names a stop on 4.10.
+    /// </summary>
+    private sealed class Walk
+    {
+        private OpenLeg? _open;
+        private LedgerRecord? _arrival;
+        private string? _arrivalName;
+        private string? _lastArrived;
+        private DateTimeOffset? _session;
+        private DateTimeOffset? _lastTime;
+
+        public List<Leg> Legs { get; } = [];
+
+        public void Take(LedgerRecord record)
+        {
+            if (record.Session != _session && (record.Session is not null || record.Kind == LedgerKinds.SessionStart))
+            {
+                // A session cut short ended at its last record, so an arrival is held only that long.
+                Break(_lastTime ?? record.Time);
+                _lastArrived = null;
+                _session = record.Session;
+            }
+
+            _lastTime = record.Time;
+            switch (record.Kind)
+            {
+                case LedgerKinds.Landing when record.At?.Landed == true:
+                    // A quantum arrival followed by a landing is no stop: the leg goes on to the landing.
+                    _arrival = null;
+                    if (_open is not null)
+                    {
+                        Close(End(record, _lastArrived), record.At);
+                    }
+
+                    break;
+                case LedgerKinds.Landing when record.At?.Landed == false:
+                    Break(record.Time);
+                    _open = new OpenLeg(record, _lastArrived);
+                    break;
+                case LedgerKinds.Quantum when record.State == QuantumStates.Arrived:
+                    _lastArrived = record.Destination ?? record.At?.Destination;
+                    _arrival = record;
+                    _arrivalName = _lastArrived;
+                    break;
+                case LedgerKinds.Quantum when record.State == QuantumStates.Targeted:
+                    if (_arrival is { } arrival)
+                    {
+                        _arrival = null;
+                        if (record.Time - arrival.Time >= StopInSpace)
+                        {
+                            // The ship stayed: the arrival was a stop in space, and the target is its departure.
+                            if (_open is not null)
+                            {
+                                Close(End(arrival, _arrivalName), arrival.At);
+                            }
+
+                            _open = new OpenLeg(record, _arrivalName);
+                        }
+                    }
+
+                    break;
+                case LedgerKinds.Fuel when record.Why == FuelReasons.Refill && _open is not null:
+                    _open.Refilled ??= record.Time;
+                    break;
+                case LedgerKinds.Telemetry when record.State == TelemetryStates.Down && _open is not null:
+                    _open.Unwatched ??= record.Time;
+                    break;
+                case LedgerKinds.SessionEnd or LedgerKinds.GameStop or LedgerKinds.AppStop or LedgerKinds.AppStart or LedgerKinds.ShipCalled:
+                    Break(record.Time);
+                    break;
+            }
+        }
+
+        /// <summary>The records ran out: an arrival the ship has stayed at since is a stop; a leg still in flight is in none.</summary>
+        public void End()
+        {
+            if (_open is not null && _arrival is { } arrival && _lastTime - arrival.Time >= StopInSpace)
+            {
+                Close(End(arrival, _arrivalName), arrival.At);
+            }
+        }
+
+        /// <summary>
+        /// The leg can't go on: an arrival the ship stayed at until now is its stop, and else the leg is cut short.
+        /// </summary>
+        private void Break(DateTimeOffset time)
+        {
+            if (_open is not null && _arrival is { } arrival && time - arrival.Time >= StopInSpace)
+            {
+                Close(End(arrival, _arrivalName), arrival.At);
+            }
+
+            _arrival = null;
+            if (_open is { } open)
+            {
+                Legs.Add(new Leg(open.Ship, open.Version, open.Departure, null, null, null, LegSpoiler.CutShort));
+                _open = null;
+            }
+        }
+
+        private void Close(LegEnd arrival, LedgerContext? at)
+        {
+            var open = _open!;
+            _open = null;
+            var hydrogen = UsedBetween(open.Departure.Hydrogen, arrival.Hydrogen);
+            var quantum = UsedBetween(open.Departure.Quantum, arrival.Quantum);
+            Legs.Add(new Leg(open.Ship, open.Version, open.Departure, arrival, hydrogen, quantum, Spoiler(open, arrival, at, hydrogen, quantum)));
+        }
+
+        private static LegSpoiler? Spoiler(OpenLeg open, LegEnd arrival, LedgerContext? at, double? hydrogen, double? quantum)
+        {
+            if (open.Refilled <= arrival.Time || hydrogen <= -Noise || quantum <= -Noise)
+            {
+                return LegSpoiler.RefilledOnTheWay;
+            }
+
+            if (open.Unwatched <= arrival.Time)
+            {
+                return LegSpoiler.NotWatched;
+            }
+
+            if (open.Ship is null || at is null || at.Ship != open.Ship)
+            {
+                return LegSpoiler.ShipChanged;
+            }
+
+            if (open.Role != "PILOT" || at.Role != "PILOT")
+            {
+                return LegSpoiler.AsCrew;
+            }
+
+            return open.Departure.Name is null || arrival.Name is null ? LegSpoiler.Unnamed : null;
+        }
+
+        private static LegEnd End(LedgerRecord record, string? name) =>
+            new(record.Time, name, Reading(record.At?.Hydrogen, record.At?.Power), Reading(record.At?.Quantum, record.At?.Power));
+
+        private sealed class OpenLeg(LedgerRecord departure, string? name)
+        {
+            public LegEnd Departure { get; } = End(departure, name);
+
+            public string? Ship { get; } = departure.At?.Ship;
+
+            public string? Role { get; } = departure.At?.Role;
+
+            public string? Version { get; } = VersionOf(departure.Game);
+
+            /// <summary>The first refill since the departure.</summary>
+            public DateTimeOffset? Refilled { get; set; }
+
+            /// <summary>The first time the stream went down since the departure.</summary>
+            public DateTimeOffset? Unwatched { get; set; }
+        }
+    }
+}

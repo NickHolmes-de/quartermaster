@@ -169,14 +169,15 @@ A stop is where the ship's travel pauses: it has an arrival and a departure, and
 ### How a Leg Is Made
 
 - **It opens** at a stop's departure: its time, its ship, and the fuel in the context of the departure's record (the `landing` record with `landed` false, or the `quantum` record with `targeted`).
-- **It closes** at the next stop's arrival: the `landing` record with `landed` true, or the `quantum` record with `arrived` that turns out to be a stop. A leg's arrival in space is known only once the ship has stayed 2 minutes, so the leg is closed at the next load after that.
+- **It closes** at the next stop's arrival: the `landing` record with `landed` true, or the `quantum` record with `arrived` that turns out to be a stop. A leg's arrival in space is known only once the ship has stayed 2 minutes, so the leg is closed at the next load after that. A ship stays until the next target, or until the record that ends the leg ("What Spoils a Leg") or the ledger's last record, so an arrival 2 minutes or more before either is a stop, and the leg is not cut short. A leg with no arrival and nothing ending it yet is still in flight, and is in no figure.
+- **The records are taken by their times**, not their order in the file, since a `landing` or `fuel` record is written seconds after its time.
 - **Its fuel used**, for each kind, is the fuel at the departure less the fuel at the arrival, as a fraction of the tank. A kind with no reading at either end ("The Ship's Fuel") has no figure for that leg, so on 4.10 a leg has hydrogen only (#42). A fall under 0.02 or a rise under 0.02 is a reading's noise and counts as 0.
 - **Its route** is the name of the stop it left and the name of the stop it reached ("Routes").
 - **The code** is `LedgerLegs`, in `src/Quartermaster/Ledger/`. A leg holds its ship, its two stops with their names, times and fuel, its fuel used by kind, and what spoils it, if anything.
 
 ### What Spoils a Leg
 
-A leg is spoiled when its figure would not be the fuel the trip takes. A spoiled leg is kept, with its reason, and left out of every figure, and the report counts the spoiled legs by reason, so that what was not counted is shown. None is split, since the records between a leg's ends hold no fuel reading that would split it truly.
+A leg is spoiled when its figure would not be the fuel the trip takes. A spoiled leg is kept, with its reason, and left out of every figure, and the report counts the spoiled legs by reason, so that what was not counted is shown. None is split, since the records between a leg's ends hold no fuel reading that would split it truly. A leg with several reasons has the first in the table's order, so that it is counted once.
 
 | Reason | When |
 |---|---|
@@ -367,14 +368,15 @@ The time the player pilots a ship and it is not landed: seated, with `role` `PIL
 - **By ship and route**, for each kind of fuel: the number of legs, and the fuel used as a share of the tank, as the median and quartiles across the legs flown, as for the runs' rates. With fewer than four legs, each leg's fuel used is shown instead. A route of a single leg is shown, since one leg is still what that trip took.
 - **All legs flown** count, whichever game version they were flown on, so that a patch never empties the figures (#59). Fuel use seldom changes between patches, and the median corrects itself as new legs come in.
 - **A route whose legs span game versions** is noted in the report, with the versions they were flown on, so that the player sees where a patch may have changed the fuel a trip takes. The version is a record's `game`, without its channel or build: `4.10` and `4.9` differ.
-- **Beside the routes**: the unnamed legs, each with its ship, time and fuel used, and the spoiled legs counted by reason ("What Spoils a Leg").
+- **Beside the routes**: the unnamed legs, each with its ship, time and fuel used, and the other spoiled legs counted by reason ("What Spoils a Leg").
+- **The order**: by ship, and within it each route followed by its return, so that the two are read together.
 - **The code** is `LedgerLegs.Report`, a plain method that takes the ledger's records and gives typed results: each leg, the figures by ship, route and kind, the unnamed legs and the counts of spoiled ones. The console report prints them, and the overlay and the LLM's tools take them from the same method.
 
 ### The Fuel a Leg Usually Takes
 
 The derived reading (`docs/brief.md` "Derived Readings"): before a trip, the fuel the next leg usually takes in this ship, against what is in the tank. A front end shows it later. The overlay or the LLM asks it with what the game shows now: the ship's class, the stop the ship is at, the quantum target's destination, and the fuel in the tank.
 
-- **The query** is `LedgerLegs.Usual`, which takes the ledger's records, the ship, the two stops' names and the fuel of each kind now, and gives, for each kind: the legs it is drawn from, the median fuel used, the most any of them used, and what would be left in the tank after each. The code works out what is left, so that the caller adds nothing up (`CLAUDE.md` "Ground Rules").
+- **The query** is `LedgerLegs.Usual`, which takes the ledger's records, the ship, the two stops' names and the fuel of each kind now, and gives, for each kind: the legs it is drawn from, the median fuel used, the most any of them used, and what would be left in the tank after each, below 0 when the tank would run dry. The code works out what is left, so that the caller adds nothing up (`CLAUDE.md` "Ground Rules"). A stop with no name gives no reading, and a ship and route with no leg that counts gives no kind.
 - **All legs count**, whichever game version they were flown on, as in the report ("Fuel Between Stops").
 - **From three legs**: with fewer than three legs of that ship and route, it gives the legs it has and no median, so that one odd trip is never said to be usual.
 - **A kind with no reading now**, as the quantum fuel on 4.10, has no figure left in the tank, and its usual use is still given where legs have it.
