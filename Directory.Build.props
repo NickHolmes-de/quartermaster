@@ -78,6 +78,12 @@
     </PropertyGroup>
   </Target>
 
+  <!-- DEV-5: the compiler writes every path under the repo's root as /_/, so that no assembly, symbol file or
+       stack trace names the folders of the PC. The build output is under the root too, so it is mapped as well. -->
+  <PropertyGroup>
+    <PathMap>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)'))=/_/</PathMap>
+  </PropertyGroup>
+
   <!-- Publish: the documentation files are for the compiler's checks, so they don't ship with the app. -->
   <PropertyGroup>
     <PublishDocumentationFile>false</PublishDocumentationFile>

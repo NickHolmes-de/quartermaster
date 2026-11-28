@@ -6,7 +6,7 @@ How each requirement is met: the test, the check, the build's rule, the configur
 
 Every requirement the search for the tag finds has a row. A row that says "Not met" names the issue that tracks it, so that the phase closes only when each of those is closed or the developer has changed its requirement.
 
-The threat model was walked against what was built. Each driving threat tagged `[Ledger]` has the mitigation it names in place, except where a row below says otherwise: T21 waits on DEV-4, T22 on DEV-5 and DEV-6, T16 on DATA-6 and DATA-7, and T6 on GAME-4. No accepted risk's "Revisit" condition has come true, except R8's for T25 ("a package added to the app itself"), which `System.CommandLine` met and #36 tracks.
+The threat model was walked against what was built. Each driving threat tagged `[Ledger]` has the mitigation it names in place, except where a row below says otherwise: T21 waits on DEV-4, T22 on DEV-6, T16 on DATA-6 and DATA-7, and T6 on GAME-4. No accepted risk's "Revisit" condition has come true, except R8's for T25 ("a package added to the app itself"), which `System.CommandLine` met and #36 tracks.
 
 | Requirement | How it is met |
 |---|---|
@@ -14,7 +14,7 @@ The threat model was walked against what was built. Each driving threat tagged `
 | DEV-2 | For a commit: `-InstallHook` made `scripts/check-privacy.ps1` the pre-commit hook. For a push it is a step of the developer's routine (`CLAUDE.md` "Build and Test"), and no pre-push hook enforces it |
 | DEV-3 | `scripts/check-secrets.ps1` is a step of the developer's routine before a push (`CLAUDE.md` "Build and Test"). No pre-push hook enforces it |
 | DEV-4 | Not met: the scan can't take a file (#27) |
-| DEV-5 | Not met: no build maps its paths (#52) |
+| DEV-5 | `Directory.Build.props` sets `PathMap`, so that the compiler writes every path under the repo's root, the build output included, as `/_/` |
 | DEV-6 | Not met: `scripts/publish.ps1` does not scan the executable (#53) |
 | DEV-7 | `git ls-files` lists no recording, ledger or `Game.log`, and the tests build their data in code (`Frames`, `Descriptors`, `RecorderTests`). `.gitignore` keeps out the build output and `.local/` |
 | DEV-8 | `.claude/settings.json` denies `Read` of the app's folder under the local application data |
