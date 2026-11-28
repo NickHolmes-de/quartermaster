@@ -38,7 +38,7 @@ The threat model was walked against what was built. Each driving threat tagged `
 | GAME-4 | Not met as written: `TelemetrySetup.AddTo` appends to the channel's `user.cfg`. It waits on the developer's answer to #38 |
 | GAME-5 | `GrpcClient` builds its address from `127.0.0.1`, and `TelemetryRun` starts the stream only while the game runs (`TelemetryRunTests.ASubscriberWhileTheGameDoesNotRun_StartsNothing`, `TheGameStopping_StopsTheStreamAtOnce`) |
 | GAME-6 | `GrpcFraming.MaxMessageLength` is 4 MiB, and `GrpcFramingTests` checks that a longer message is refused |
-| GAME-7 | Not met: the wait is fixed, and an unexpected exception ends the retries (#56) |
+| GAME-7 | `TelemetryConnection.StreamAsync` ends only its stream at any fault, and the wait doubles with each fault in a row up to 2 minutes (`TelemetryConnectionTests.Start_FaultyStreamsInARow_WaitLongerEachTimeUntilOneEndsCleanly`, `Start_AFaultTakingAFrame_EndsOnlyThatStream`, `FaultDelay_DoublesForEachFaultUpToTwoMinutes`) |
 | GAME-8 | `GameLogReaderTests.Read_ALineLongerThanTheBound_IsDropped` and `Read_ALineThatIsNotValidUtf8_IsDropped` |
 | GAME-9 | `GameLogReaderTests.Read_ALogStartedAfresh_IsReadFromItsStart` and `Read_ALogReplacedByALongerOne_IsReadFromItsStart` |
 | GAME-10 | Not met: an unrecognised line or field is skipped and not counted in the running app (#57) |

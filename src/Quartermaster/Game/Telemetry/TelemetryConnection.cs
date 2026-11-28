@@ -9,7 +9,8 @@ namespace Quartermaster.Game.Telemetry;
 /// The connection to the game's telemetry stream, for one game run (docs/telemetry.md "The Connection").
 /// <see cref="Start"/> at the game's start loads the build's schema and calls <c>TelemetryStream</c> on
 /// each port in turn; while no port answers, or after the stream ends, it tries again every
-/// <see cref="RetryDelay"/>. <see cref="Stop"/> at the game's stop ends it. Start and Stop run on the
+/// <see cref="RetryDelay"/>, and after a stream that ended at a fault, after a wait that grows with each fault in a row
+/// (<see cref="FaultDelay"/>). <see cref="Stop"/> at the game's stop ends it. Start and Stop run on the
 /// dispatcher; the connection itself runs off it, and hands each frame to its callback there, so that it
 /// holds no state on the dispatcher.
 /// </summary>
@@ -17,6 +18,9 @@ internal sealed class TelemetryConnection : IDisposable
 {
     /// <summary>The wait before the next try, after no port answered or the stream ended.</summary>
     public static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(5);
+
+    /// <summary>The longest wait after faulty streams in a row (<see cref="FaultDelay"/>).</summary>
+    public static readonly TimeSpan MaxFaultDelay = TimeSpan.FromMinutes(2);
 
     private readonly Func<GameInstall, CancellationToken, Task<ProtoSchema>> _schema;
     private readonly Func<GameInstall, IReadOnlyList<int>> _ports;
@@ -113,19 +117,20 @@ internal sealed class TelemetryConnection : IDisposable
 
             var ports = _ports(install);
             var waiting = false;
+            var faults = 0;
             while (true)
             {
-                var answered = false;
+                var end = StreamEnd.NoAnswer;
                 foreach (var port in ports)
                 {
-                    if (await StreamAsync(schema, port, cancellationToken))
+                    end = await StreamAsync(schema, port, cancellationToken);
+                    if (end != StreamEnd.NoAnswer)
                     {
-                        answered = true;
                         break;
                     }
                 }
 
-                if (answered)
+                if (end != StreamEnd.NoAnswer)
                 {
                     waiting = false;
                 }
@@ -136,7 +141,19 @@ internal sealed class TelemetryConnection : IDisposable
                     _log.Info($"The telemetry service does not answer on port {list}, so it is tried again every {RetryDelay.TotalSeconds:0} s");
                 }
 
-                await _delay(RetryDelay, cancellationToken);
+                faults = end switch
+                {
+                    StreamEnd.Faulted => faults + 1,
+                    StreamEnd.Ended => 0,
+                    _ => faults,
+                };
+                var wait = end == StreamEnd.Faulted ? FaultDelay(faults) : RetryDelay;
+                if (end == StreamEnd.Faulted)
+                {
+                    _log.Info($"The telemetry stream is tried again in {wait.TotalSeconds:0} s, after {faults} faulty streams in a row");
+                }
+
+                await _delay(wait, cancellationToken);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -150,10 +167,27 @@ internal sealed class TelemetryConnection : IDisposable
     }
 
     /// <summary>
-    /// One call of the stream on one port, until it ends; true when the service answered on that port, so
-    /// that the other ports are not tried.
+    /// The wait after <paramref name="faults"/> faulty streams in a row: <see cref="RetryDelay"/> doubled for each, up
+    /// to <see cref="MaxFaultDelay"/>, so that a service that keeps sending what can't be read is not called again and
+    /// again (GAME-7).
     /// </summary>
-    private async Task<bool> StreamAsync(ProtoSchema schema, int port, CancellationToken cancellationToken)
+    internal static TimeSpan FaultDelay(int faults)
+    {
+        var wait = RetryDelay;
+        for (var i = 0; i < faults && wait < MaxFaultDelay; i++)
+        {
+            wait *= 2;
+        }
+
+        return wait < MaxFaultDelay ? wait : MaxFaultDelay;
+    }
+
+    /// <summary>
+    /// One call of the stream on one port, until it ends: whether the service answered on that port, so that the
+    /// other ports are not tried, and whether the stream ended at a fault. A fault ends only this stream, never the
+    /// run (GAME-7).
+    /// </summary>
+    private async Task<StreamEnd> StreamAsync(ProtoSchema schema, int port, CancellationToken cancellationToken)
     {
         using var grpc = _client(port);
         var client = new TelemetryClient(grpc, schema);
@@ -194,9 +228,11 @@ internal sealed class TelemetryConnection : IDisposable
             // The connection broke, as it does when the game quits before the app reports its stop.
             _log.Info($"The telemetry stream on port {port} broke off after {frames} frames: {AppLog.Describe(e)}");
         }
-        catch (Exception e) when (e is InvalidDataException or GrpcException)
+        catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
+            // A refused or unreadable message, a status other than OK, or a fault in the code that took a frame.
             _log.Warning($"The telemetry stream on port {port} ended after {frames} frames: {AppLog.Describe(e)}");
+            return StreamEnd.Faulted;
         }
         finally
         {
@@ -206,6 +242,18 @@ internal sealed class TelemetryConnection : IDisposable
             }
         }
 
-        return answered;
+        return answered ? StreamEnd.Ended : StreamEnd.NoAnswer;
+    }
+
+    private enum StreamEnd
+    {
+        /// <summary>No service answered on the port.</summary>
+        NoAnswer,
+
+        /// <summary>The stream ended or broke off, as when the game quits.</summary>
+        Ended,
+
+        /// <summary>The stream ended at a refused or unreadable message, or another fault.</summary>
+        Faulted,
     }
 }

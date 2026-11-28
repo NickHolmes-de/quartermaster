@@ -18,6 +18,7 @@ public sealed class TelemetryConnectionTests : IDisposable
     private readonly List<int> _ports = [];
     private readonly List<byte[]> _frames = [];
     private readonly List<TimeSpan> _delays = [];
+    private bool _faultOnFirstFrame;
 
     public TelemetryConnectionTests()
     {
@@ -129,6 +130,76 @@ public sealed class TelemetryConnectionTests : IDisposable
     }
 
     [Fact]
+    public async Task Start_FaultyStreamsInARow_WaitLongerEachTimeUntilOneEndsCleanly()
+    {
+        var reconnected = new TaskCompletionSource();
+        var calls = 0;
+        using var connection = Connection(async (_, cancellationToken) =>
+        {
+            switch (Interlocked.Increment(ref calls))
+            {
+                case 1 or 2 or 3 or 5:
+                    return FakeGrpc.Response(FakeGrpc.Body(), status: 13, message: "MARKER-STATUS");
+                case 4:
+                    return FakeGrpc.Response(FakeGrpc.Body([1]));
+                default:
+                    reconnected.TrySetResult();
+                    await Task.Delay(Timeout.Infinite, cancellationToken);
+                    throw new InvalidOperationException();
+            }
+        });
+
+        connection.Start(Live);
+        await reconnected.Task.WaitAsync(Wait, TestContext.Current.CancellationToken);
+        connection.Stop();
+        await connection.Running.WaitAsync(Wait, TestContext.Current.CancellationToken);
+
+        // 10, 20 and 40 s after three faults in a row; the clean end at the fourth resets the wait.
+        Assert.Equal(
+            [TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(40), TelemetryConnection.RetryDelay, TimeSpan.FromSeconds(10)],
+            _delays);
+        Assert.Contains("tried again in 40 s, after 3 faulty streams in a row", Log, StringComparison.Ordinal);
+        Assert.DoesNotContain("MARKER", Log, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Start_AFaultTakingAFrame_EndsOnlyThatStream()
+    {
+        var reconnected = new TaskCompletionSource();
+        var calls = 0;
+        _faultOnFirstFrame = true;
+        using var connection = Connection(async (_, cancellationToken) =>
+        {
+            if (Interlocked.Increment(ref calls) == 1)
+            {
+                return FakeGrpc.Response(FakeGrpc.Body([1], [2]));
+            }
+
+            reconnected.TrySetResult();
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            throw new InvalidOperationException();
+        });
+
+        connection.Start(Live);
+        await reconnected.Task.WaitAsync(Wait, TestContext.Current.CancellationToken);
+        connection.Stop();
+        await connection.Running.WaitAsync(Wait, TestContext.Current.CancellationToken);
+
+        Assert.Equal([TimeSpan.FromSeconds(10)], _delays);
+        Assert.Contains("ended after 1 frames: InvalidOperationException", Log, StringComparison.Ordinal);
+        Assert.DoesNotContain("connection failed", Log, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0, 5)]
+    [InlineData(1, 10)]
+    [InlineData(4, 80)]
+    [InlineData(5, 120)]
+    [InlineData(1000, 120)]
+    public void FaultDelay_DoublesForEachFaultUpToTwoMinutes(int faults, int seconds) =>
+        Assert.Equal(TimeSpan.FromSeconds(seconds), TelemetryConnection.FaultDelay(faults));
+
+    [Fact]
     public async Task Stop_WhileTheStreamWaitsForFrames_EndsTheRun()
     {
         var answered = new TaskCompletionSource<int>();
@@ -205,6 +276,10 @@ public sealed class TelemetryConnectionTests : IDisposable
                 lock (_frames)
                 {
                     _frames.Add(frame);
+                    if (_faultOnFirstFrame && _frames.Count == 1)
+                    {
+                        throw new InvalidOperationException("MARKER-FAULT");
+                    }
                 }
             },
             _log);
