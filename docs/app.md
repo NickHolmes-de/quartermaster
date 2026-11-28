@@ -1,0 +1,128 @@
+# The Background App
+
+How the app runs on its own: one process with a tray icon, started with Windows, that waits for the game and records while it runs (`docs/brief.md` "Runs on Its Own"). It covers the process, its states, how its parts are wired, where its files live, how it shuts down, and the console commands that read what it records. The report is read in the console until the overlay's phase (ADR 0008). The code is in `src/Quartermaster/`. The records themselves, what the recorder subscribes to and what it writes, are `docs/ledger.md`, which #16 writes.
+
+## One Executable, Two Faces
+
+The one executable (ADR 0001) is both the background app and the console commands (ADR 0007). Running it with no command starts the background app. Running it with a command, such as `report`, runs that command and exits.
+
+- **A console program** (`OutputType` `Exe`), so that a command typed in a terminal prints in that terminal and the shell waits for it to end.
+- **Its manifest sets the console allocation policy to `detached`** (`consoleAllocationPolicy` in the application manifest), so that Windows gives it no console when it starts from Explorer or the Run key, and the background app shows no window. A command typed in a terminal still inherits that terminal's console.
+- **This needs Windows 11 24H2** (build 26100) or later. Older Windows ignores the setting, and the background app then opens a console window that stays open while it runs (#39).
+- **The manifest is embedded in the published executable**, with the icon the tray shows, through `ApplicationManifest` and `ApplicationIcon`, which NativeAOT carries into the native image. The publish (#13) checks both are there.
+
+## The Process
+
+- **One instance.** At its start, the background app creates the named mutex `Local\Quartermaster.BackgroundApp`, before it opens its log, so that a second start never rotates the first one's log. If the mutex is already held, the second start exits with code 0 and does nothing else. `Local\` is the player's own session, and the ledger's file has its own guard (DATA-11, "The Ledger's File").
+- **Started with Windows**, through the per-user Run key: the value `Quartermaster` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, holding the executable's full path in quotes.
+  - The first start of the background app writes it, since the brief asks for the app to start with Windows, and the tray menu shows that it did.
+  - The tray menu's "Start with Windows" turns it off and on. The choice is kept in the settings, so that a value the player turned off is never written again.
+  - At each start with the choice on, a value that names another path, after the executable has moved, is written again with the current path.
+  - Turning the app off in Windows' own Startup apps page is the player's choice too: the app never overrides it.
+- **It keeps out of the game's way**: it sets its process to below-normal priority and asks Windows for EcoQoS (`SetProcessInformation` with `ProcessPowerThrottling`), so that it never competes with the game for a core. The working set and CPU are measured against the targets in #23.
+- **Win32 is called through `LibraryImport`**, since WinForms and WPF are not AOT-compatible (ADR 0001): the mutex, the window and its message loop, the tray icon and its menu, the Run key and the process settings.
+
+## The Tray Icon
+
+The tray icon belongs to a hidden top-level window of the app's own, with its own thread and message loop (the UI thread). The window is top-level and not message-only, so that it receives `TaskbarCreated`, which tells it to add the icon again after Explorer restarts, and `WM_QUERYENDSESSION` and `WM_ENDSESSION`, which tell it Windows is shutting down ("Shutting Down").
+
+- **The icon and its tooltip show the state** ("Its States"): waiting for the game, recording, with the game's channel (`LIVE`, `PTU`), or a problem, named. The tooltip holds no value from the game or the ledger.
+- **A problem** is something the player can act on: the ledger can't be written, or telemetry is not switched on. It shows as the icon's problem face and its tooltip, and once as a notification, with no value in it.
+- **The menu**, on a right click:
+  - **Report**: opens the report in a terminal ("The Console Commands").
+  - **Label entries**: opens `quartermaster label` in a terminal.
+  - **Switch on telemetry**, shown only when the setup check finds it off: adds what is missing, on the player's click, never on the app's own (`docs/telemetry.md` "The Setup Check"). This writes the channel's `user.cfg`, which GAME-4 forbids as it stands. It is designed on the recommendation of #38, to allow this one write, and waits on that question.
+  - **Start with Windows**, with a check mark ("The Process").
+  - **Open the data folder**: opens the app's folder in Explorer ("Where Its Files Live").
+  - **Quit**: stops the app as "Shutting Down" says.
+- **The UI thread changes no state.** A click posts its work to the dispatcher, and the dispatcher posts each change of the icon back to the UI thread, so that state stays on the dispatcher alone (`docs/game.md` "The Game-State Layer").
+
+## Its States
+
+- **Idle**, while the game is not running: `GameDetection` checks for the game's process every 5 seconds, and nothing else runs (`docs/game.md` "Finding the Running Game"). The dispatcher, the scheduler and the UI thread each wait until something wakes them.
+- **Recording**, from the game's process appearing to its going: the telemetry stream is read, `Game.log` is tailed, and the recorder writes the ledger throughout. A session, from joining a server to leaving it, is the recorder's concern within this state (`docs/ledger.md`).
+- **Stopping**, from Quit or the end of the Windows session to the process's exit ("Shutting Down"). Nothing new is read, and what was read is written.
+
+A lost telemetry connection is no change of state: the connection is retried with a growing wait while the game runs (GAME-7), and the recorder notes the gap as `docs/ledger.md` says.
+
+## The Wiring
+
+The background app's composition root, `BackgroundApp`, builds every part by hand and starts them in order. It does not run on the Generic Host (`Microsoft.Extensions.Hosting`): the app already has its own dispatcher and scheduler, which do what a hosted service would, and the host's packages (dependency injection, configuration, options and logging) would cost working set against the 30 MB target and handle console signals, not the window messages a tray app ends on. So the app keeps `AppLog` ("The App's Log"). This is the recommendation on #35, which is still open.
+
+The parts, from input to the ledger:
+
+1. **The dispatcher** (`Dispatcher`) runs every work item that touches state, one at a time, on its own loop. **The scheduler** (`Scheduler`) runs the timed jobs on it.
+2. **The detection** (`GameDetection`) is a job of the scheduler. It raises `Changed` at the game's start and stop, and publishes `game_status` into the game-state layer.
+3. **`Game.log`** (`GameLogSource`) is tailed by a job of the scheduler while the game runs, from `GameDetection.Install` and `StartedAt`. Its `Update` is called at each `Changed`.
+4. **The telemetry** runs through `TelemetryRun`, `TelemetryConnection` and `TelemetryFeed` (`docs/telemetry.md` "The Connection", "The Run", "The Feed"). The connection reads frames off the dispatcher and the feed posts only what changed. `TelemetryRun.Update` is called at each `Changed`, and the stream runs while something subscribes, which the recorder does throughout the game's run.
+5. **The game-state layer** (`GameStateLayer`) holds what is known of the game, from each source with its trust (`docs/game.md` "The Game-State Layer").
+6. **The recorder** subscribes to the layer's signals and readings that `docs/ledger.md` names, and is told of the game's start and stop through `Changed`. It turns what changes into the ledger's records on the dispatcher, and keeps them in a queue.
+7. **The ledger's writer** appends the queued records after each batch of the dispatcher (the `afterBatch` of `Dispatcher.RunAsync`), all of a batch in one write, as "The Ledger's File" says. A record leaves the queue only once it is on the disk (DATA-8).
+
+The report is not derived by the background app in Phase 1: the console commands derive it from the file. The derived readings that later phases show are computed by the background app from the same records.
+
+## Where Its Files Live
+
+Every file the app writes is in its folder under the player's local application data, `%LOCALAPPDATA%\Quartermaster`, from `Environment.SpecialFolder.LocalApplicationData` (DATA-1). That folder is neither synced nor backed up by default, and belongs to the player's account alone (T15, T19).
+
+| File | What it is | Written by |
+|---|---|---|
+| `ledger.jsonl` | The ledger: its records, one JSON object a line (`docs/ledger.md`) | The background app and `label` |
+| `quartermaster.log` | The app's log, started afresh at each start | The background app |
+| `quartermaster.1.log` | The previous run's log | The background app, at its start |
+| `settings.json` | The settings | The background app, from the tray menu |
+| `cache\` | The telemetry definitions per channel (`docs/telemetry.md` "The Definitions") | Any part that loads them |
+
+- **The folder is created with `Directory.CreateDirectory`**, and takes the access Windows gives a new folder there. The app sets no access list on it or its files (DATA-2).
+- **The cache moves here.** `TelemetryDefinitions.DefaultCacheFolder` names a folder beside the executable today. It becomes `cache\` in the app's folder, so that the app writes nothing beside its executable.
+- **No file of the app's is in the game's folders** (GAME-4), and the app opens the game's files read-only, sharing read, write and delete (GAME-3).
+- **The project's Claude settings deny reading the folder** (DEV-8): `.claude/settings.json` holds `Read(~/AppData/Local/Quartermaster/**)` among its denied permissions.
+
+## The Ledger's File
+
+The background app writes the ledger while the game runs, and the console commands read it at any time, and `label` appends its answers to it. So the file is opened only for as long as one read or one write takes, by one process at a time.
+
+- **A write** opens the file for appending with no sharing (`FileShare.None`), writes the whole batch, flushes it through to the disk (`Flush(flushToDisk: true)`), and closes it. Only then are the records recorded (DATA-8). No sharing means at most one writer at a time, whichever process it is (DATA-11).
+- **A write starts on a line of its own**: when the file does not end with a line break, as after a crash in the middle of a write, a line break is written first, so that the torn record stays a line apart and the next is whole.
+- **A read** opens the file for reading, sharing read only (`FileShare.Read`), reads it whole into memory, and closes it. A writer can't open it meanwhile, so a read never sees half a write, and an unterminated last line is a torn record, set aside, and counted (DATA-9).
+- **A busy file** is opened again every 50 ms for up to 5 seconds. Years of play load in well under a second (`docs/brief.md` "The Ledger"), so the wait is short. A write that still fails, or fails for another reason, such as a full disk, keeps its records in the queue for the next batch, logs the exception by its type (DATA-6), and shows a problem in the tray. A read that still fails ends the command with exit code 1.
+- **Nothing rewrites a record** (DATA-10). A label is a later record of its own, which `label` appends. No part of the app opens the file for anything but appending and reading.
+
+## The Settings
+
+`settings.json`, read once at the start of each process and written by the background app when the player changes one from the tray menu.
+
+- **What they hold**: whether the app starts with Windows (on unless the player turned it off), whether debug lines are logged (off), and the game's folder, as an override for when Windows refuses the process's path (`docs/game.md` "The Folder and the Channel").
+- **Written with source-generated `System.Text.Json`**, with no reflection, through a temporary file that then replaces the old one, so that a crash leaves the old settings or the new, never half of either.
+- **A file that can't be read** is logged by the exception's type, left as it is, and the defaults are used until the player changes a setting.
+- **No secret is ever a setting** (DATA-15, from Phase 2).
+
+## The App's Log
+
+The background app logs to `quartermaster.log` through `AppLog` (`src/Quartermaster/Logging/AppLog.cs`), which keeps the previous run's and writes the profile folder as `%USERPROFILE%`. Whether it stays `AppLog` or moves to `Microsoft.Extensions.Logging` is #35, and this design takes its recommendation: `AppLog`, since the app is not on the Generic Host ("The Wiring").
+
+- **What happened, and no values** (DATA-5): kinds, counts and durations, never an amount, a name, an ID, a location, or a frame or line. An exception that may carry input is logged by its type and the method that raised it (DATA-6).
+- **The console commands log to the console**, as `telemetry-watch` does, and never to `quartermaster.log`, so that a command never rotates the background app's log.
+
+## Shutting Down
+
+The app ends on Quit, at the end of the Windows session (`WM_ENDSESSION`), and on Ctrl+C or the console closing when it was started from a terminal. Each takes the same path, so that no record already read is lost:
+
+1. **Nothing new is read.** The detection's job stops. `Game.log` is read once more, so that its last lines, such as leaving the server, are not lost, and then its job stops. The telemetry connection is stopped, and the frames it already decoded are posted.
+2. **The recorder is stopped**, and writes what `docs/ledger.md` says a stop writes, so that a session cut short by a shutdown is told apart from one the player left.
+3. **The dispatcher completes**: the items already posted run, and the last batch is written as "The Ledger's File" says.
+4. **The log says the app stopped**, with the count of records written and of any left unwritten, and is closed. Then the tray icon is removed and the process exits.
+
+- **At the end of the Windows session**, Windows ends the process once the handler of `WM_ENDSESSION` returns, so the handler waits for these steps, for up to 5 seconds. A record is written within a batch of being read, so the steps take far less.
+- **A crash, a kill or a power cut** loses at most the records of the batch not yet written, and leaves at most one torn record, which the next read sets aside (DATA-9). Each record written before it is safe (DATA-8).
+- **An exception that reaches the top** is logged by its type and the method that raised it (DATA-6), and the app goes through the same steps before it exits with code 1.
+
+## The Console Commands
+
+The player's commands, beside the developer's `telemetry-schema` and `telemetry-watch` (`docs/telemetry.md` "Watching the Stream"). Each is a `System.CommandLine` command (ADR 0007), runs whether or not the background app runs, and exits with 0 for success, 1 for a failed result, and 2 for wrong arguments.
+
+- **`quartermaster report`** reads the ledger ("The Ledger's File"), derives the runs and the reports from its records, prints them, and exits. It never writes the ledger. Text from the game is cleaned of control characters before it is printed (GAME-13). It says how many records it set aside, and how many entries wait for a label.
+- **`quartermaster label`** reads the ledger, asks about each kind of entry the rules can't place, one kind at a time, and appends each answer as a record of its own as soon as it is given (DATA-10), so that a label survives the player closing the terminal half-way. The question and the answers are `docs/ledger.md`'s.
+- **They read a ledger the background app is writing**: each read is a snapshot of the records written by then, and a write that comes while they read waits until the read is done. So the report is of everything recorded up to the moment it was asked for.
+- **The tray menu opens them in a terminal**: it starts the executable again, with the command and `--keep-open`, in a new console (`CreateProcess` with `CREATE_NEW_CONSOLE`), which Windows opens in the player's default terminal. If the command finds itself without a console, as the `detached` policy may leave it, it asks for one in a new window (`AllocConsoleWithOptions`). `--keep-open` waits for Enter before the command exits, so that the window stays until the player has read it.
+- **They are short-lived processes of their own**, so that the background app opens no endpoint and loads no report code (ADR 0008).

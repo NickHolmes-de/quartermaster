@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(~/AppData/Local/Quartermaster/**)"
+    ]
+  }
+}
