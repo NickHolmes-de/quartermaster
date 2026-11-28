@@ -10,7 +10,7 @@ What the app may do to the game, and how it treats what it reads from it. Nothin
 
 > **GAME-3** `[Ledger]` The app MUST open the game's files (`Game.log`, and the archive the bindings come from) read-only, sharing read, write and delete, so that the game's writes, its log's rotation and a patch are never blocked (T5, T6).
 
-> **GAME-4** `[Ledger]` The app MUST NOT write into the game's installation folder or its user folder (T5, T6).
+> **GAME-4** `[Ledger]` The app MUST NOT write into the game's installation folder or its user folder, with one exception: on the player's command, it MAY append the telemetry lines that are missing to the channel's `user.cfg`, creating the file when it is missing, and MUST NOT change or remove a line already there (T5, T6). `user.cfg` is the player's own file, which the game reads at its start and which is the documented way to switch the service on.
 
 ## The Telemetry
 

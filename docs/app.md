@@ -31,7 +31,7 @@ The tray icon belongs to a hidden top-level window of the app's own, with its ow
 - **The menu**, on a right click:
   - **Report**: opens the report in a terminal ("The Console Commands"): it starts the executable again with `report --keep-open` through the shell, which opens a console in the default terminal.
   - **Label entries**: opens `quartermaster label` in a terminal.
-  - **Switch on telemetry**, shown only when the setup check finds it off: adds what is missing, on the player's click, never on the app's own (`docs/telemetry.md` "The Setup Check"). This writes the channel's `user.cfg`, which GAME-4 forbids as it stands. It is designed on the recommendation of #38, to allow this one write, and waits on that question.
+  - **Switch on telemetry**, shown only when the setup check finds it off: adds what is missing, on the player's click, never on the app's own (`docs/telemetry.md` "The Setup Check"). This appends to the channel's `user.cfg`, the one write into the game's folders that GAME-4 allows (#38).
   - **Start with Windows**, with a check mark ("The Process").
   - **Open the data folder**: opens the app's folder in Explorer ("Where Its Files Live").
   - **Quit**: stops the app as "Shutting Down" says.

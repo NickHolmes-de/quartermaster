@@ -6,7 +6,7 @@ How each requirement is met: the test, the check, the build's rule, the configur
 
 Every requirement the search for the tag finds has a row. A row that says "Not met" names the issue that tracks it, so that the phase closes only when each of those is closed or the developer has changed its requirement.
 
-The threat model was walked against what was built. Each driving threat tagged `[Ledger]` has the mitigation it names in place, except where a row below says otherwise: T6 waits on GAME-4. No accepted risk's "Revisit" condition has come true, except R8's for T25 ("a package added to the app itself"), which `System.CommandLine` met and #36 tracks.
+The threat model was walked against what was built. Each driving threat tagged `[Ledger]` has the mitigation it names in place, except where a row below says otherwise. No accepted risk's "Revisit" condition has come true, except R8's for T25 ("a package added to the app itself"), which `System.CommandLine` met and #36 tracks.
 
 | Requirement | How it is met |
 |---|---|
@@ -35,7 +35,7 @@ The threat model was walked against what was built. Each driving threat tagged `
 | GAME-1 | `WindowsGameProcess` opens the process with `PROCESS_QUERY_LIMITED_INFORMATION` alone. Read in the code, with no test |
 | GAME-2 | The only call on the game's process is that `OpenProcess`; no code reads memory, injects, hooks or installs a driver. Read in the code, with no test |
 | GAME-3 | `GameLogReader` opens `Game.log` read-only, sharing read, write and delete (`GameLogReaderTests.Read_AFileOpenInTheGame_IsReadWhileItIsWritten`), and `TelemetryDefinitions` opens the executable the same way |
-| GAME-4 | Not met as written: `TelemetrySetup.AddTo` appends to the channel's `user.cfg`. It waits on the developer's answer to #38 |
+| GAME-4 | `TelemetrySetup.AddTo` is the app's only write into the game's folders. It opens `user.cfg` only to append (`FileMode.Append`) and keeps every byte already there (`TelemetrySetupTests.AddTo_AUserConfigWithOtherLinesAndComments_KeepsEveryByteAndAddsOnlyWhatIsMissing`, `AddTo_NothingMissing_ChangesNothing`). It runs only from `TelemetrySetup.Add`, which the player's command calls and nothing else does |
 | GAME-5 | `GrpcClient` builds its address from `127.0.0.1`, and `TelemetryRun` starts the stream only while the game runs (`TelemetryRunTests.ASubscriberWhileTheGameDoesNotRun_StartsNothing`, `TheGameStopping_StopsTheStreamAtOnce`) |
 | GAME-6 | `GrpcFraming.MaxMessageLength` is 4 MiB, and `GrpcFramingTests` checks that a longer message is refused |
 | GAME-7 | `TelemetryConnection.StreamAsync` ends only its stream at any fault, and the wait doubles with each fault in a row up to 2 minutes (`TelemetryConnectionTests.Start_FaultyStreamsInARow_WaitLongerEachTimeUntilOneEndsCleanly`, `Start_AFaultTakingAFrame_EndsOnlyThatStream`, `FaultDelay_DoublesForEachFaultUpToTwoMinutes`) |
