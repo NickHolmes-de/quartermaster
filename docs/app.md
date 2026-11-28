@@ -52,13 +52,15 @@ The background app's composition root, `BackgroundApp`, builds every part by han
 
 The parts, from input to the ledger:
 
-1. **The dispatcher** (`Dispatcher`) runs every work item that touches state, one at a time, on its own loop. **The scheduler** (`Scheduler`) runs the timed jobs on it.
+1. **The dispatcher** (`Dispatcher`) runs every work item that touches state, one at a time, on its own loop. **The scheduler** (`Scheduler`) runs the timed jobs on it. **`AppShutdown`** starts both loops, owns the scheduler's cancellation and takes the shutdown's steps ("Shutting Down").
 2. **The detection** (`GameDetection`) is a job of the scheduler. It raises `Changed` at the game's start and stop, and publishes `game_status` into the game-state layer.
 3. **`Game.log`** (`GameLogSource`) is tailed by a job of the scheduler while the game runs, from `GameDetection.Install` and `StartedAt`. Its `Update` is called at each `Changed`.
 4. **The telemetry** runs through `TelemetryRun`, `TelemetryConnection` and `TelemetryFeed` (`docs/telemetry.md` "The Connection", "The Run", "The Feed"). The connection reads frames off the dispatcher and the feed posts only what changed. `TelemetryRun.Update` is called at each `Changed`, and the stream runs while something subscribes, which the recorder's readings adapter does throughout the game's run.
 5. **The game-state layer** (`GameStateLayer`) holds what is known of the game, from each source with its trust (`docs/game.md` "The Game-State Layer").
 6. **The recorder** (`Recorder`) takes everything through its own input, `GameEvent`, one case at a time with `Take` (ADR 0010, `docs/ledger.md` "What the Recorder Takes From the Game"). The adapters of `LedgerInput` translate each source into a case: the detection at each `Changed`, each line of `Game.log` the recorder takes, each frame's facts from the feed, the connection's answer and the stream's end, and the layer's balance and fuels, which the adapter subscribes to. Each maps a source's type to a case and holds no ledger logic, so that a source that changes changes only its adapter. The recorder turns what changes into the ledger's records on the dispatcher, and keeps them in a queue. A job of the scheduler (`Ledger stops`, every second) confirms a stop and a refill once they have held, and is on only while one waits.
 7. **The ledger's writer** appends the queued records after each batch of the dispatcher (the `afterBatch` of `Dispatcher.RunAsync`), all of a batch in one write, as "The Ledger's File" says. A record leaves the queue only once it is on the disk (DATA-8).
+
+Beside the parts, `BackgroundApp` routes the tray's commands, and opens Explorer and the console commands through **`Launcher`**, behind `ILauncher`, so that a test sees what would be started without starting it. `Launcher` builds each process's start info and hands it to the function it was given, the real `Process.Start` in the app.
 
 The report is not derived by the background app in Phase 1: the console commands derive it from the file. The derived readings that later phases show are computed by the background app from the same records.
 
@@ -108,7 +110,7 @@ The background app logs to `quartermaster.log` through `AppLog` (`src/Quartermas
 
 ## Shutting Down
 
-The app ends on Quit, at the end of the Windows session (`WM_ENDSESSION`), and on Ctrl+C or the console closing when it was started from a terminal. Each takes the same path, so that no record already read is lost:
+The app ends on Quit, at the end of the Windows session (`WM_ENDSESSION`), and on Ctrl+C or the console closing when it was started from a terminal. Each takes the same path, `AppShutdown.ShutdownAsync`, whose steps run once however many ways the app ends at once, so that no record already read is lost:
 
 1. **Nothing new is read.** The detection's job stops. `Game.log` is read once more, so that its last lines, such as leaving the server, are not lost, and then its job stops. The telemetry connection is stopped, and the frames it already decoded are posted.
 2. **The recorder is stopped**, and writes what `docs/ledger.md` says a stop writes, so that a session cut short by a shutdown is told apart from one the player left.

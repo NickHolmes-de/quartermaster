@@ -29,9 +29,8 @@ public sealed class BackgroundAppTests : IDisposable
             _process,
             new StartWithWindows(_key, @"C:\App\Quartermaster.exe", _log),
             _tray,
-            _opened.Add,
-            _folder,
-            _commands.Add);
+            new FakeLauncher(_opened, _commands),
+            _folder);
     }
 
     public void Dispose()
@@ -252,6 +251,13 @@ public sealed class BackgroundAppTests : IDisposable
         }
 
         public void Close() => _closed.TrySetResult();
+    }
+
+    private sealed class FakeLauncher(List<string> folders, List<string> commands) : ILauncher
+    {
+        public void OpenFolder(string folder) => folders.Add(folder);
+
+        public void OpenCommand(string command) => commands.Add(command);
     }
 }
 

@@ -1,0 +1,140 @@
+using Quartermaster.Ledger;
+using Quartermaster.Logging;
+using Quartermaster.Scheduling;
+
+namespace Quartermaster.App;
+
+/// <summary>
+/// The background app's loops and their end (docs/app.md "Shutting Down"): runs the dispatcher and the scheduler,
+/// owns the scheduler's cancellation, and takes the shutdown's steps once, whichever way the app ended.
+/// </summary>
+/// <param name="stopReading">The first step, run on the dispatcher: the detection, <c>Game.log</c>, the telemetry
+/// connection and the recorder stop.</param>
+/// <param name="readingStopped">Completes once the telemetry connection has posted the frames it already decoded.</param>
+/// <param name="closeTray">Removes the tray icon, the last step.</param>
+internal sealed class AppShutdown(
+    Dispatcher dispatcher,
+    Scheduler scheduler,
+    LedgerWriter writer,
+    AppLog log,
+    Action stopReading,
+    Func<Task> readingStopped,
+    Action closeTray) : IDisposable
+{
+    private readonly CancellationTokenSource _schedulerStop = new();
+
+    // The dispatcher's loop, once StartLoops has started it, so that a shutdown that began earlier waits for it.
+    private readonly TaskCompletionSource<Task> _dispatcherRun = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly Lock _gate = new();
+
+    private Task? _shutdown;
+    private Task _loops = Task.CompletedTask;
+
+    /// <summary>
+    /// On the dispatcher: set by the shutdown's first step, so that an item posted later, such as the start, can do
+    /// nothing.
+    /// </summary>
+    public bool Stopped { get; private set; }
+
+    /// <summary>Whether a shutdown has begun, on any thread.</summary>
+    public bool HasBegun
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _shutdown is not null;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Starts the dispatcher, which awaits <paramref name="afterBatch"/> after each batch, and the scheduler, each on
+    /// the thread pool.
+    /// </summary>
+    public void StartLoops(Func<CancellationToken, ValueTask> afterBatch)
+    {
+        var dispatcherRun = Task.Run(() => dispatcher.RunAsync(afterBatch, CancellationToken.None));
+        _dispatcherRun.SetResult(dispatcherRun);
+        var schedulerRun = Task.Run(RunSchedulerAsync);
+        _loops = Task.WhenAll(dispatcherRun, schedulerRun);
+    }
+
+    /// <summary>Completes once both loops have ended, after the shutdown.</summary>
+    public Task LoopsEnded => _loops;
+
+    /// <summary>
+    /// Stops the app; the steps run once, and a second call waits for the same ones. A shutdown that begins before
+    /// the loops start waits for them.
+    /// </summary>
+    public Task ShutdownAsync()
+    {
+        lock (_gate)
+        {
+            return _shutdown ??= StepsAsync();
+        }
+    }
+
+    public void Dispose() => _schedulerStop.Dispose();
+
+    private async Task RunSchedulerAsync()
+    {
+        try
+        {
+            await scheduler.RunAsync(_schedulerStop.Token);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private async Task StepsAsync()
+    {
+        // Run past the caller's lock, so that the steps never run under it.
+        await Task.Yield();
+        try
+        {
+            // 1. Nothing new is read, and 2. the recorder stops.
+            await _schedulerStop.CancelAsync();
+            var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            dispatcher.Post(() =>
+            {
+                try
+                {
+                    Stopped = true;
+                    stopReading();
+                }
+                finally
+                {
+                    stopped.SetResult();
+                }
+            });
+            await stopped.Task;
+
+            // The frames the connection already decoded are posted before the dispatcher completes.
+            await readingStopped().WaitAsync(TimeSpan.FromSeconds(2));
+        }
+        catch (Exception e)
+        {
+            log.Error("The app did not stop cleanly", e);
+        }
+        finally
+        {
+            // 3. The dispatcher completes: the items already posted run, and the last batch is written.
+            dispatcher.Complete();
+            try
+            {
+                var run = await _dispatcherRun.Task.WaitAsync(TimeSpan.FromSeconds(4));
+                await run.WaitAsync(TimeSpan.FromSeconds(4));
+            }
+            catch (Exception e) when (e is TimeoutException or OperationCanceledException)
+            {
+                log.Warning("The last records were not written in time");
+            }
+
+            // 4. The log says the app stopped, and the tray icon is removed.
+            log.Info($"The app stopped, with {writer.Written} records written and {writer.Unwritten} left unwritten");
+            closeTray();
+        }
+    }
+}

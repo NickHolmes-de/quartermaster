@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Quartermaster.App.Native;
 using Quartermaster.Game;
@@ -39,36 +38,25 @@ internal sealed class BackgroundApp : IDisposable
     private readonly SettingsStore _store;
     private readonly StartWithWindows _startup;
     private readonly ITray _tray;
-    private readonly Action<string> _openFolder;
-    private readonly Action<string> _openCommand;
+    private readonly ILauncher _launcher;
     private readonly string _folder;
 
     private readonly Dispatcher _dispatcher;
-    private readonly Scheduler _scheduler;
     private readonly GameDetection _detection;
     private readonly GameLogSource _gameLog;
     private readonly TelemetryRun _run;
     private readonly LedgerWriter _writer;
     private readonly Recorder _recorder;
     private readonly TelemetryConnection _connection;
+    private readonly AppShutdown _shutdown;
     private readonly List<IDisposable> _readingSubscriptions = [];
 
-    private readonly CancellationTokenSource _schedulerStop = new();
-
-    // The dispatcher's loop, once RunAsync has started it, so that a shutdown that began earlier waits for it.
-    private readonly TaskCompletionSource<Task> _dispatcherRun = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private readonly Lazy<Task> _shutdown;
-
     private Settings _settings;
-
-    // On the dispatcher: set by the shutdown's first step, so that the start, posted later, does nothing.
-    private bool _stopped;
     private volatile bool _startsWithWindows;
 
     /// <param name="process">Finds the game's process.</param>
+    /// <param name="launcher">Opens Explorer and the console commands for the player.</param>
     /// <param name="folder">The app's folder, whose <c>cache</c> holds the telemetry definitions.</param>
-    /// <param name="openFolder">Opens a folder for the player, as Explorer does.</param>
-    /// <param name="openCommand">Opens one of the executable's console commands in a terminal for the player, as <see cref="OpenInTerminal"/> does; the real one when null.</param>
     public BackgroundApp(
         AppLog log,
         Settings settings,
@@ -76,39 +64,36 @@ internal sealed class BackgroundApp : IDisposable
         IGameProcess process,
         StartWithWindows startup,
         ITray tray,
-        Action<string> openFolder,
-        string folder,
-        Action<string>? openCommand = null)
+        ILauncher launcher,
+        string folder)
     {
-        _openCommand = openCommand ?? OpenInTerminal;
         _log = log;
         _settings = settings;
         _startsWithWindows = settings.StartWithWindows;
         _store = store;
         _startup = startup;
         _tray = tray;
-        _openFolder = openFolder;
+        _launcher = launcher;
         _folder = folder;
-        _shutdown = new Lazy<Task>(ShutdownCoreAsync);
 
         _dispatcher = new Dispatcher(log);
-        _scheduler = new Scheduler(_dispatcher, TimeProvider.System, log);
+        var scheduler = new Scheduler(_dispatcher, TimeProvider.System, log);
         var layer = new GameStateLayer(GameSignals.All, log, GameReadings.All);
 
-        _detection = new GameDetection(_scheduler, layer, process, TimeProvider.System, log);
+        _detection = new GameDetection(scheduler, layer, process, TimeProvider.System, log);
 
         // The folder while the game runs: from its process's path, or else the setting, for when Windows
         // refuses the path. Null while the game is absent, as TelemetryRun expects.
         GameInstall? Install() =>
             _detection.IsRunning ? _detection.Install ?? GameInstall.FromSetting(_settings.GameFolder) : null;
 
-        _gameLog = new GameLogSource(_scheduler, layer, Install, () => _detection.StartedAt, log);
+        _gameLog = new GameLogSource(scheduler, layer, Install, () => _detection.StartedAt, log);
 
         _writer = new LedgerWriter(Path.Combine(folder, LedgerFile.FileName), Task.Delay, log);
         _writer.FailingChanged += () => _tray.SetTooltip(Status().Tooltip);
         // The recorder takes every source through its own input, each translated by an adapter of LedgerInput
         // (ADR 0010), so that the ledger knows no source.
-        _recorder = new Recorder(_writer, TimeProvider.System, _scheduler);
+        _recorder = new Recorder(_writer, TimeProvider.System, scheduler);
         _gameLog.EventRead += line =>
         {
             if (LedgerInput.Log(line) is { } input)
@@ -158,6 +143,21 @@ internal sealed class BackgroundApp : IDisposable
             _run.Update();
             _tray.SetTooltip(Status().Tooltip);
         };
+
+        _shutdown = new AppShutdown(
+            _dispatcher,
+            scheduler,
+            _writer,
+            log,
+            stopReading: () =>
+            {
+                _detection.Stop();
+                _gameLog.Stop();
+                _connection.Stop();
+                _recorder.Stop();
+            },
+            readingStopped: () => _connection.Running,
+            closeTray: _tray.Close);
     }
 
     /// <summary>Whether the tray menu's "Start with Windows" is checked.</summary>
@@ -194,7 +194,7 @@ internal sealed class BackgroundApp : IDisposable
                 () => app!.StartsWithWindows,
                 command => app!.Command(command),
                 () => app!.EndSession());
-            app = new BackgroundApp(log, settings, store, new WindowsGameProcess(), startup, new TrayAdapter(tray), OpenInExplorer, AppFolder.Path);
+            app = new BackgroundApp(log, settings, store, new WindowsGameProcess(), startup, new TrayAdapter(tray), Launcher.ForThisProcess(), AppFolder.Path);
 
             // When the app was started from a terminal: SIGINT is Ctrl+C or Ctrl+Break, SIGHUP the console
             // closing, and SIGTERM logoff or shutdown. Windows ends the process once the handler of the last two
@@ -254,9 +254,7 @@ internal sealed class BackgroundApp : IDisposable
         var exitCode = 0;
 
         // The loops run before the ledger is read, so that a shutdown that begins meanwhile takes its steps.
-        var dispatcher = Task.Run(() => _dispatcher.RunAsync(_writer.WriteAsync, CancellationToken.None));
-        _dispatcherRun.SetResult(dispatcher);
-        var scheduler = Task.Run(() => RunSchedulerAsync());
+        _shutdown.StartLoops(_writer.WriteAsync);
 
         var load = await LoadLedgerAsync();
 
@@ -264,14 +262,14 @@ internal sealed class BackgroundApp : IDisposable
         // shutdown's first step has.
         _dispatcher.Post(() =>
         {
-            if (!_stopped)
+            if (!_shutdown.Stopped)
             {
                 _recorder.Resume(load.Records);
                 _detection.Start();
             }
         });
 
-        if (!_shutdown.IsValueCreated)
+        if (!_shutdown.HasBegun)
         {
             try
             {
@@ -289,8 +287,7 @@ internal sealed class BackgroundApp : IDisposable
         }
 
         await ShutdownAsync();
-        await dispatcher;
-        await scheduler;
+        await _shutdown.LoopsEnded;
         return exitCode;
     }
 
@@ -306,13 +303,13 @@ internal sealed class BackgroundApp : IDisposable
                 _dispatcher.Post(ToggleStartWithWindows);
                 break;
             case TrayCommand.OpenDataFolder:
-                _dispatcher.Post(() => _openFolder(_folder));
+                _dispatcher.Post(() => _launcher.OpenFolder(_folder));
                 break;
             case TrayCommand.Report:
-                _dispatcher.Post(() => _openCommand(Reports.ReportCommand.Name));
+                _dispatcher.Post(() => _launcher.OpenCommand(Reports.ReportCommand.Name));
                 break;
             case TrayCommand.LabelEntries:
-                _dispatcher.Post(() => _openCommand(Labelling.LabelCommand.Name));
+                _dispatcher.Post(() => _launcher.OpenCommand(Labelling.LabelCommand.Name));
                 break;
             case TrayCommand.Quit:
                 _ = ShutdownAsync();
@@ -330,7 +327,7 @@ internal sealed class BackgroundApp : IDisposable
     /// Stops the app, whichever way it ended (docs/app.md "Shutting Down"); the steps run once, and a second
     /// call waits for the same ones.
     /// </summary>
-    public Task ShutdownAsync() => _shutdown.Value;
+    public Task ShutdownAsync() => _shutdown.ShutdownAsync();
 
     public void Dispose()
     {
@@ -340,7 +337,7 @@ internal sealed class BackgroundApp : IDisposable
             subscription.Dispose();
         }
 
-        _schedulerStop.Dispose();
+        _shutdown.Dispose();
     }
 
     private static string Version() =>
@@ -377,92 +374,6 @@ internal sealed class BackgroundApp : IDisposable
         {
             _log.Warning($"The ledger can't be read: {e.GetType().Name}");
             return new LedgerLoad([], 0);
-        }
-    }
-
-    private async Task RunSchedulerAsync()
-    {
-        try
-        {
-            await _scheduler.RunAsync(_schedulerStop.Token);
-        }
-        catch (OperationCanceledException)
-        {
-        }
-    }
-
-    private async Task ShutdownCoreAsync()
-    {
-        try
-        {
-            // 1. Nothing new is read: the detection stops, Game.log is read once more and stops, and the
-            // telemetry connection stops.
-            await _schedulerStop.CancelAsync();
-            var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            _dispatcher.Post(() =>
-            {
-                try
-                {
-                    _stopped = true;
-                    _detection.Stop();
-                    _gameLog.Stop();
-                    _connection.Stop();
-                    _recorder.Stop();
-                }
-                finally
-                {
-                    stopped.SetResult();
-                }
-            });
-            await stopped.Task;
-
-            // The frames the connection already decoded are posted before the dispatcher completes.
-            await _connection.Running.WaitAsync(TimeSpan.FromSeconds(2));
-        }
-        catch (Exception e)
-        {
-            _log.Error("The app did not stop cleanly", e);
-        }
-        finally
-        {
-            // 3. The dispatcher completes: the items already posted run, and the last batch is written.
-            _dispatcher.Complete();
-            try
-            {
-                var run = await _dispatcherRun.Task.WaitAsync(TimeSpan.FromSeconds(4));
-                await run.WaitAsync(TimeSpan.FromSeconds(4));
-            }
-            catch (Exception e) when (e is TimeoutException or OperationCanceledException)
-            {
-                _log.Warning("The last records were not written in time");
-            }
-
-            _log.Info($"The app stopped, with {_writer.Written} records written and {_writer.Unwritten} left unwritten");
-            _tray.Close();
-        }
-    }
-
-    private static void OpenInExplorer(string folder) =>
-        Process.Start(new ProcessStartInfo("explorer.exe", $"\"{folder}\"") { UseShellExecute = false })?.Dispose();
-
-    /// <summary>
-    /// Runs one of the executable's console commands, with <c>--keep-open</c>, in a window of its own, which Windows
-    /// opens in the player's default terminal (docs/app.md "The Console Commands").
-    /// </summary>
-    private static void OpenInTerminal(string command)
-    {
-        if (Environment.ProcessPath is not { } executable)
-        {
-            return;
-        }
-
-        try
-        {
-            Process.Start(new ProcessStartInfo(executable, $"{command} {Reports.ReportCommand.KeepOpen}") { UseShellExecute = true })?.Dispose();
-        }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
-        {
-            // The player asked for a window and none opened; the menu offers it again.
         }
     }
 
