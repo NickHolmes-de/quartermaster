@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-11-28.
+Accepted, 2026-11-28. Its "One game-state layer" point is superseded by 0010.
 
 ## Context
 
