@@ -53,6 +53,10 @@ The game's local telemetry service is read with the code in `Game/Telemetry/` (A
 
 `docs/telemetry.md` has the service, what the stream holds and what the app takes from it.
 
+## `Game.log`
+
+`Game/GameLog/` tails `Game.log` in the channel's folder throughout each run of the game. `GameLogSource` publishes the game's phase, the zones and quantum travel into the layer as the game source, and resets the ship's signals when a ship is called or the player respawns. `docs/game-log.md` has the lines it reads, how it tails the file and what the log does not show.
+
 ## Pressing an Action
 
 `Press` says how a game action is pressed, from the game's activation modes: a tap, a double-tap, a hold, or a hold for a set time. `PressTimings` holds the times. Sending the keys is not carried over in this phase.

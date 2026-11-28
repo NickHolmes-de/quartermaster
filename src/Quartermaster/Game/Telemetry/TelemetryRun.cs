@@ -3,8 +3,8 @@ using Quartermaster.GameState;
 namespace Quartermaster.Game.Telemetry;
 
 /// <summary>
-/// Runs the telemetry stream only while the game runs and something needs it, as the <c>Game.log</c> read does
-/// (docs/telemetry.md "The Run"): a subscriber to a game signal or reading, or, until the service has
+/// Runs the telemetry stream only while the game runs and something needs it (docs/telemetry.md "The Run"):
+/// a subscriber to a game signal or reading, or, until the service has
 /// answered what it needs, a part that needs it to answer. When the last such subscriber goes, the stream
 /// stops after <see cref="Linger"/>, so that a subscriber that is replaced, which goes before the new one
 /// appears, does not stop and connect it again. It runs on the dispatcher.

@@ -1,0 +1,183 @@
+# The Game Log
+
+Which lines of Star Citizen's `Game.log` are reliable enough to use, what each means, and which events the log does not show, so that they wait for telemetry. The app tails the log throughout each run of the game and feeds these lines into the game-state layer ("Tailing", `docs/game.md` "The Game-State Layer"). The ledger takes a session's start and end, from the game's phase, and the zone from it (`docs/brief.md` "The Ledger").
+
+The findings come from the developer's logs on LIVE:
+
+- **A play session on 4.10 (build 13220821)**: loading, joining a server, calling a ship, take-off, landing and leaving the game. It is the main source.
+- **The logs of the builds before it**, for what that session did not do: quantum travel (build 13165946) and dying (builds 12519617 to 12660092).
+
+CIG changes what the game logs, so each line below names the build it was last seen in. A line not seen in the current build is marked as such. The reader has not run on a play session yet (#37).
+
+## The File
+
+- **Where**: `Game.log` in the channel's folder (`docs/game.md` "The Folder and the Channel"), for example `…\StarCitizen\LIVE\Game.log`.
+- **A new log at each start**: when the game starts, it moves the previous log to `logbackups\Game Build(<build>) <dd Mon yy> (<HH mm ss>).log` and writes a new `Game.log`. The new log's first line names the file it will be moved to, with the game's start in local time:
+
+  ```text
+  <2026-01-01T12:00:00.000Z> BackupNameAttachment=" Build(13220821) 01 Jan 26 (13 00 00)"  -- used by backup system
+  ```
+
+- **A line** is a timestamp in UTC with milliseconds, then usually a level and a tag, the message, and the teams that own it:
+
+  ```text
+  <2026-01-01T12:00:45.000Z> [Notice] <Join PU> address[<ip>] port[<port>] shard[<shard>] locationId[<id>] [Team_GameServices][GIM][Matchmaking]
+  ```
+
+  Some lines have no level or tag (`[CSessionManager::OnClientSpawned] Spawned!`). A message with a line break goes on in the next line, with the same timestamp. About 2 % of the lines, in dumps, have no timestamp.
+- **Encoding**: ASCII without a byte-order mark. Lines end in CRLF, a few in LF alone.
+- **Size**: a 23-minute session wrote 1.4 MB in 8,900 lines. Nearly all of them are noise for the app (see "Lines Not to Parse").
+- **Matching**: a line is matched by its tag and the fixed text of its message, never by its position or by the team suffix, so that a reordered or extended line still matches.
+
+## Tailing
+
+The code is in `src/Quartermaster/Game/GameLog/`: `GameLogParser` reads one line, `GameLogReader` the bytes the file gained, and `GameLogSource` feeds the layer.
+
+- **The read is a scheduler job**, `Game.log read`, every second. It is on while the game runs and its folder is known, so that every session is read whole. It reads `Game.log` in the folder of `GameDetection.Install`. `GameLogSource.Update()` is called at each start and stop of the game (the detection's `Changed`).
+- **Only what the file gained**: the reader keeps its offset, and the start of a line whose end is not yet written, which it gives whole at the next read. The file is opened read-only, shared for read, write and delete with the game, so that its writes and its moving of the log are never blocked (GAME-3).
+- **Each value takes the time of its line**, so that a press made between two reads, whose assumed state has a later time, is not overwritten.
+- **A new log**: at each start of the game (`GameDetection.StartedAt`) the reader starts at the file's start again, and a line older than the start belongs to an earlier run, so that the old log, which the game moves only some seconds after it starts, feeds nothing. A file shorter than the offset, or whose first 64 bytes changed, is a new log too, and is read from its start (GAME-9). The first line names the build and the game's start, so that it differs from one log to the next.
+- **Bounds**: a line longer than 1 MiB (`GameLogReader.LongestLine`), or one that is not valid UTF-8, is dropped, since no line worth parsing is near either (GAME-8).
+- **Telemetry first** (ADR 0003): a signal telemetry claims is left to it, so that the log changes no ship signal while the stream shows it. The signals no stream field feeds, `game_status`'s phase, the zones and quantum travel, are the log's alone.
+- **Personal data**: a line is never copied to the app's log. A log that can't be read is one warning, with the error's message, until a read succeeds.
+
+## Lines Worth Parsing
+
+Each entry gives the pattern, a sample with personal data replaced by placeholders and made-up times, what it means and the signal it feeds. Each signal named here is in `GameSignals`.
+
+### The Game's Phase
+
+These feed `game_status`, which the process sets to `running` (`docs/game.md` "The Game-State Layer"). The states from the log are `loading`, `menu` and `in_game`. A join and a leave are `loading` too. A session runs from the join to the leave (`docs/brief.md` "The Ledger").
+
+| Pattern | Meaning | Signal |
+|---|---|---|
+| `[CGlobalGameUI::OpenLoadingScreen] Started` | A loading screen opens: at the start, on joining a server, and on going back to the menu. | `game_status` = `loading` |
+| `Loading screen for Frontend_Main : <rules> closed after <s> seconds` | The main menu is ready. | `game_status` = `menu` |
+| `<Join PU> address[…] port[…] shard[…] locationId[…]` | The player joins a server of the universe. A loading screen follows. | `game_status` = `loading` |
+| `Loading screen for <place> : <rules> closed after <s> seconds`, with a place other than `Frontend_Main` | The player is in the universe. The place is where they spawned (`Nyx`, `pu`); the rules say `SC_Frontend` here too, so the place decides. | `game_status` = `in_game` |
+| `<Channel Disconnected> cause=30016 reason="Remote Disconnect - Player requested disconnect"` | The player leaves the server, to the menu or to quit. The menu's loading screen or `<SystemQuit>` follows. | `game_status` = `loading` |
+| `<SystemQuit> CSystem::Quit invoked with - cause=<n>, reason=<text>` | The game quits. The process's stop follows within seconds. | none: the process sets `not_running` |
+
+Samples, from build 13220821:
+
+```text
+<2026-01-01T12:00:15.000Z> [CGlobalGameUI::OpenLoadingScreen] Started
+<2026-01-01T12:00:17.000Z> Loading screen for Frontend_Main : SC_Frontend closed after 1.50 seconds
+<2026-01-01T12:00:45.000Z> [Notice] <Join PU> address[<ip>] port[<port>] shard[<shard>] locationId[<id>] [Team_GameServices][GIM][Matchmaking]
+<2026-01-01T12:01:25.000Z> Loading screen for Nyx : SC_Frontend closed after 38.00 seconds
+<2026-01-01T12:22:00.000Z> [Notice] <Channel Disconnected> cause=30016 reason="Remote Disconnect - Player requested disconnect" frame=<n> isRemote=1 viewState=eCVS_InGame map="megamap" gamerules="SC_Default" hostType="Replicant" remoteAddr=<ip>:<port> … nickname="<handle>" playerGEID=<geid> … [Team_Network][Network][Gateway][Disconnection]
+<2026-01-01T12:22:00.010Z> [Notice] <SystemQuit> CSystem::Quit invoked with - cause=30016, reason=Quit via console command, exitCode=0, thread id=<n>, main thread id=<n> [Team_Unknown][System]
+```
+
+- **Reliability**: all six were in every full session in the logs, in the same order, and each loading screen that opened also closed. A log that ends without `<SystemQuit>` was most likely a crash; the process's stop covers it.
+- **`Spawned!` is not the moment the player is in game**: in the session, `[CSessionManager::OnClientSpawned] Spawned!` came about 10 seconds before the loading screen closed, while the screen still showed.
+- **The other `<Channel Disconnected>`**, with `cause=30010 reason="Nub destroyed"` and `gamerules="SC_Frontend"`, is the menu's local server closing at the join. It is not a leave.
+
+### Zones
+
+The game announces each zone the player enters or leaves. Only the `<SHUDEvent_OnNotification> Added notification` line counts: `<UpdateNotificationItem>` repeats each notification up to four times as it shows and fades.
+
+| Pattern | Meaning | Signal |
+|---|---|---|
+| `Added notification "Entering Armistice Zone - Combat Prohibited: "` | The player enters an armistice zone, where weapons are locked. | `armistice` = `inside` |
+| `Added notification "Leaving Armistice Zone - Caution Advised: "` | The player leaves it. | `armistice` = `outside` |
+| `Added notification "Entered Monitored Space: "` | The player enters monitored space, where crimes are reported. | `monitored_space` = `inside` |
+| `Added notification "Exited Monitored Space: "` | The player leaves it. | `monitored_space` = `outside` |
+| `Added notification "Entered <name> Jurisdiction: "` | The player enters a jurisdiction (`UEE`, `People's Alliance`, `Ungoverned`). | none yet: an event |
+
+Sample, from build 13220821:
+
+```text
+<2026-01-01T12:04:00.000Z> [Notice] <SHUDEvent_OnNotification> Added notification "Entering Armistice Zone - Combat Prohibited: " [5] to queue. New queue size: 3, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]
+```
+
+- **Unknown until the first notification**: on joining in a hangar, the game announced monitored space but no armistice zone. After a respawn it announced both. So both signals start unknown at each join, and are set by the first notification.
+- **The texts are English**, as the game shows them. A game set to another language may log other texts; this was not tried.
+
+### The Ship
+
+| Pattern | Meaning | Signal |
+|---|---|---|
+| `<CEntityComponentShipListProvider::SetVehicleSpawningInformations> SetVehicleSpawningInformations - VehicleEntityId: [<id>], LandingArea: <handle>'s` | The player calls a ship to a hangar or pad. The landing area's name goes on in the next line. | Each ship signal (`GameSignals.ShipSignals`) to its start state (gear down), as assumed state with the line's time, since the ship is new; the quantum drive to unknown. |
+| `Added notification "Hangar Request Completed: "` | Air traffic control granted a hangar request, for take-off and landing alike. | none: an event |
+| `<Vehicle Control Flow> CVehicleMovementBase::ClearDriver: Local client node [<geid>] releasing control token for '<ship>_<id>' [<id>]` | The player leaves the pilot's seat. | none: see "What the Log Does Not Show" |
+
+Samples, from build 13220821:
+
+```text
+<2026-01-01T12:01:30.000Z> [Notice] <CEntityComponentShipListProvider::SetVehicleSpawningInformations> SetVehicleSpawningInformations - VehicleEntityId: [<id>], LandingArea: <handle>'s
+<2026-01-01T12:01:30.000Z> Large Hangar [Team_GameServices][ASOP]
+<2026-01-01T12:04:30.000Z> [Notice] <SHUDEvent_OnNotification> Added notification "Hangar Request Completed: " [3] to queue. New queue size: 1, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]
+<2026-01-01T12:06:00.000Z> [Notice] <Vehicle Control Flow> CVehicleMovementBase::ClearDriver: Local client node [<geid>] releasing control token for '<ship>_<id>' [<id>] [Team_CGP4][Vehicle]
+```
+
+- **Reliability**: the seat line came in every session in the logs in which the player flew, 37 times in all, for each kind of ship flown. The spawn line came once in the session, as the ship was called.
+
+### Quantum Travel
+
+Seen in build 13165946, not in the current build, since the session on it had no quantum travel.
+
+| Pattern | Meaning | Signal |
+|---|---|---|
+| `<Player Selected Quantum Target - Local> … \| <ship>_<id>[<id>]\|CSCItemNavigation::OnPlayerSelectedQuantumTarget\|Player has selected point <destination> as their destination` | The player sets a quantum target. | `quantum_drive` = `targeted`; the destination is not kept |
+| `<Quantum Drive Arrived - Arrived at Final Destination> … \| <ship>_<id>[<id>]\|CSCItemNavigation::OnQuantumDriveArrived` | The jump ends at its destination. | `quantum_drive` = `idle` |
+
+Samples, from build 13165946:
+
+```text
+<2026-01-01T12:10:00.000Z> [Notice] <Player Selected Quantum Target - Local> [ItemNavigation][CL][<n>] | NOT AUTH | <ship>_<id>[<id>]|CSCItemNavigation::OnPlayerSelectedQuantumTarget|Player has selected point <destination> as their destination, routing locally [Team_CGP4][QuantumTravel]
+<2026-01-01T12:12:20.000Z> [Notice] <Quantum Drive Arrived - Arrived at Final Destination> [ItemNavigation][CL][<n>] | NOT AUTH | <ship>_<id>[<id>]|CSCItemNavigation::OnQuantumDriveArrived|Quantum Drive has arrived at final destination [Team_CGP4][QuantumTravel]
+```
+
+- **Reliability**: every session with a jump had the arrival line. A target is set more often than jumped to (9 targets and 4 arrivals in one session), and one session had 2 arrivals with no target line, so the two lines are not a pair. `<Player Requested Fuel to Quantum Target - Server Routing>` comes with each target and adds nothing.
+- **The start of the jump is not logged**, so the log cannot say that the drive is spooling or travelling. `targeted` means only that a target is set, since a target is set more often than jumped to, and arrival ends it.
+
+### A Respawn, Not Confirmed
+
+Seen in builds 12519617 to 12660092, not in the current build, since the session on it had no death. Whether every such pair was a death is not confirmed (#37).
+
+| Pattern | Meaning | Signal |
+|---|---|---|
+| `<Recv Unbind Batch Add Player> Unbind Batch Add sent for player in batch <n> …`, then `[CSessionManager::OnClientSpawned] Spawned!` within a few seconds, on the same server | The player's body is replaced, most likely at a respawn after a death. | Every ship signal to unknown, since the player is no longer in the ship; a spawn more than 15 s after the unbind (`GameLogSource.RespawnWindow`) is no respawn. |
+
+Samples, from build 12660092:
+
+```text
+<2026-01-01T12:15:00.000Z> [Notice] <Recv Unbind Batch Add Player> Unbind Batch Add sent for player in batch <n> ViewName="Replicant <ip>:<port>" connection={3, 0} node_id=<id> playerGEID=<geid> sessionId="<id>" … [Team_Network][Network][Replication]
+<2026-01-01T12:15:05.000Z> [CSessionManager::OnClientSpawned] Spawned!
+```
+
+- **Counted**: in every log, each unbind was followed by one extra `Spawned!`, and a session that joined once with no unbind had two `Spawned!` (the menu and the join). Corpse lines came before most unbinds, but not all (see "Lines Not to Parse").
+- **The death itself is not logged**: there is no line with the player's death, its cause or its time. The respawn comes when the player chooses it, which can be minutes after the death.
+
+## Lines Not to Parse
+
+Each looks useful and is not:
+
+- **`<UpdateNotificationItem>`**: repeats each notification (`Next`, `StartFade`, `Remove`). The `Added notification` line is the event.
+- **`<Local Route Guard - Server Rerouted>` and `<Failed to get starmap route data!>`**: about 150 a session, logged for every ship that streams in nearby, the player's or not.
+- **`<ATC_Reset_VehiclesBeingStoredCleared>` and `<LandingArea_UnregisterFromExternalSystems_StowingVehicle>`**: logged for every ship and hangar that streams in or out.
+- **`<Update Inventory Location>`**: the player's location as numbers, logged at some moves and not others (once in the 23-minute session, at each jump in another).
+- **`<Adding non kept item [CSCActorCorpseUtils::…]>`**: a corpse's items. It came before most respawns, but also with no respawn after it, and some respawns had none.
+- **`<Player entered carriage>`, `Logged a start of a status effect!`**: about other players.
+- **`<SCItemVehicleLandingGearSystem::OnEngineStateChange()>`**: seen once, as a failure, in all the logs.
+
+## What the Log Does Not Show
+
+These come from telemetry where its stream shows them (`docs/telemetry.md` "What the Stream Holds"), and otherwise stay assumed state:
+
+- **The landing gear**: the session raised and lowered it, and no line shows it.
+- **Power, engines, shields, weapons, lights, doors, flight modes (decoupled, VTOL, cruise)**: no line in any log.
+- **Taking the pilot's seat**: only leaving it is logged, so "is piloting" cannot be a signal.
+- **Quantum travel's spool, start and cancel**: only the target and the arrival are logged.
+- **Take-off and landing**: one notification covers both, and nothing says whether the ship is on the ground.
+- **The death**: only a respawn, and that is not confirmed (#37).
+- **Where the player is, by name**: the log gives location numbers. The spawn place (`Nyx`, `pu`) in the loading-screen line is the only name.
+
+## Personal Data
+
+The log holds the player's handle, their account and character IDs (GEID), other players' handles, server addresses, session and shard IDs, the PC's name and Windows user, and the times of play (`docs/brief.md` "Personal Data"). So:
+
+- **The app never writes a log line to its own log**, only the event it found, so that the app's log holds no personal data (DATA-5).
+- **Tests use made-up lines** in the shapes above, with made-up times, never lines from a real log (DEV-7).
+- **No log is committed.**
