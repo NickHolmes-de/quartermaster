@@ -21,6 +21,7 @@ internal static class AppCommands
             WatchCommand.Create(),
             Ledger.Recordings.SummariseCommand.Create(),
             Reports.ReportCommand.Create(),
+            Labelling.LabelCommand.Create(),
         };
 
         // Running with no command starts the background app (docs/app.md "One Executable, Two Faces").

@@ -253,6 +253,9 @@ internal sealed class BackgroundApp : IDisposable
             case TrayCommand.Report:
                 _dispatcher.Post(() => _openCommand(Reports.ReportCommand.Name));
                 break;
+            case TrayCommand.LabelEntries:
+                _dispatcher.Post(() => _openCommand(Labelling.LabelCommand.Name));
+                break;
             case TrayCommand.Quit:
                 _ = ShutdownAsync();
                 break;

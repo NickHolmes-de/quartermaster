@@ -1,7 +1,5 @@
 using System.CommandLine;
-using System.Text;
 using Quartermaster.App;
-using Quartermaster.App.Native;
 using Quartermaster.Ledger;
 
 namespace Quartermaster.Reports;
@@ -27,11 +25,7 @@ internal static class ReportCommand
         };
         command.SetAction(async (parse, cancellation) =>
         {
-            if (OperatingSystem.IsWindows())
-            {
-                EnsureConsole();
-            }
-
+            ConsoleWindow.Ensure();
             var exit = await RunAsync(Path.Combine(AppFolder.Path, LedgerFile.FileName), Console.Out, Console.Error, TimeProvider.System, TimeZoneInfo.Local, cancellation);
             if (parse.GetValue(keepOpen))
             {
@@ -67,23 +61,5 @@ internal static class ReportCommand
 
         ReportWriter.Write(output, LedgerMeasures.Report(loaded.Records, local), loaded, local, time.GetUtcNow());
         return 0;
-    }
-
-    /// <summary>
-    /// Opens a console window when the process has none, as when the manifest's detached policy gave it none or the
-    /// tray started it, and points the standard streams at it. Nothing has been written to the console before.
-    /// </summary>
-    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-    private static void EnsureConsole()
-    {
-        if (NativeMethods.GetConsoleWindow() != 0 || !NativeMethods.AllocConsole())
-        {
-            return;
-        }
-
-        var utf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
-        Console.SetOut(new StreamWriter(Console.OpenStandardOutput(), utf8) { AutoFlush = true });
-        Console.SetError(new StreamWriter(Console.OpenStandardError(), utf8) { AutoFlush = true });
-        Console.SetIn(new StreamReader(Console.OpenStandardInput(), utf8));
     }
 }

@@ -148,6 +148,21 @@ public sealed class BackgroundAppTests : IDisposable
     }
 
     [Fact]
+    public async Task Command_LabelEntries_OpensTheLabelCommandInATerminal()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        _app.Command(TrayCommand.LabelEntries);
+        await Eventually(() => _commands.Count == 1);
+
+        Assert.Equal("label", _commands[0]);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
     public async Task RunAsync_TheTrayFails_ExitsWith1AndStops()
     {
         _tray.FailToRun = true;

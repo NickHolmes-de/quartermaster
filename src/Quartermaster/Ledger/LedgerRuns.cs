@@ -16,6 +16,24 @@ internal enum EntryPlace
     Unplaced,
 }
 
+/// <summary>
+/// A kind of entry (docs/ledger.md "The Question"): the entries alike in credit or debit and these fields of their
+/// context, a field left out being part of the kind as unknown. The ship, the amount, the time and the place's names
+/// are not, so that one answer covers a kind wherever and in whichever ship it comes.
+/// </summary>
+internal readonly record struct EntryKind(bool Credit, string? Seat, string? Role, bool? Landed, string? Armistice, string? Monitored, string? Mode)
+{
+    public static EntryKind Of(LedgerEntry entry) =>
+        new(entry.IsCredit, entry.Context?.Seat, entry.Context?.Role, entry.Context?.Landed, entry.Context?.Armistice, entry.Context?.Monitored, entry.Context?.Mode);
+
+    public static EntryKind Of(LedgerMatch match) =>
+        new(match.Credit, match.Seat, match.Role, match.Landed, match.Armistice, match.Monitored, match.Mode);
+
+    /// <summary>The fields a <c>label</c> record for the kind holds.</summary>
+    public LedgerMatch ToMatch() =>
+        new() { Credit = Credit, Seat = Seat, Role = Role, Landed = Landed, Armistice = Armistice, Monitored = Monitored, Mode = Mode };
+}
+
 /// <summary>An entry and where it stands.</summary>
 /// <param name="Activity">For an entry in a run, its activity (<see cref="Activities"/>).</param>
 /// <param name="Part">For an entry in a run, its part (<see cref="RunParts"/>).</param>
@@ -88,7 +106,7 @@ internal static class LedgerRuns
         var entries = LedgerEntries.Derive(records);
         var marks = ContractMarks(records);
         var entryLabels = new Dictionary<(DateTimeOffset Time, long Amount), LedgerRecord>();
-        var kindLabels = new Dictionary<(bool, string?, string?, bool?, string?, string?, string?), LedgerRecord>();
+        var kindLabels = new Dictionary<EntryKind, LedgerRecord>();
         foreach (var label in records.Where(record => record.Kind == LedgerKinds.Label))
         {
             // The newest answer wins: a later label for the same kind or entry replaces the earlier.
@@ -98,7 +116,7 @@ internal static class LedgerRuns
             }
             else if (label is { For: LabelFor.Kind, Match: { } match })
             {
-                kindLabels[(match.Credit, match.Seat, match.Role, match.Landed, match.Armistice, match.Monitored, match.Mode)] = label;
+                kindLabels[EntryKind.Of(match)] = label;
             }
         }
 
@@ -125,7 +143,7 @@ internal static class LedgerRuns
 
             var placed = FromLabel(entryLabel, entry)
                 ?? FromRules(entry, marks)
-                ?? FromLabel(kindLabels.GetValueOrDefault(KindKey(entry)), entry)
+                ?? FromLabel(kindLabels.GetValueOrDefault(EntryKind.Of(entry)), entry)
                 ?? new PlacedEntry(entry, EntryPlace.Unplaced);
             switch (placed.Place)
             {
@@ -147,9 +165,6 @@ internal static class LedgerRuns
         var sessions = LedgerSessions.Derive(records).ToDictionary(session => session.Start);
         return new LedgerRunSet(Group(inRuns, marks, sessions), running, apart, unplaced, unwatched, entryLabels.Count - found);
     }
-
-    private static (bool, string?, string?, bool?, string?, string?, string?) KindKey(LedgerEntry entry) =>
-        (entry.IsCredit, entry.Context?.Seat, entry.Context?.Role, entry.Context?.Landed, entry.Context?.Armistice, entry.Context?.Monitored, entry.Context?.Mode);
 
     /// <summary>The place a label gives, or null for no label or one that places nothing.</summary>
     private static PlacedEntry? FromLabel(LedgerRecord? label, LedgerEntry entry)
