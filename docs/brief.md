@@ -1,6 +1,6 @@
 # Quartermaster: Brief
 
-A companion app for Star Citizen, written by the developer for their own use first. It records what happens in play, works out what it means, and tells the player what the game does not: what earned money over weeks of play, how long the fuel lasts at this burn, and how this run compares with the last ten. The player talks to it, and it answers and acts on their command. It reads the game's local telemetry service and `Game.log`, never the game's process. A Stream Deck is one optional front end.
+A companion app for Star Citizen, written by the developer for their own use first. It records what happens in play, works out what it means, and tells the player what the game does not: what earned money over weeks of play, what each ship costs to run, how much fuel a route takes, how long the fuel lasts at this burn, and how this run compares with the last ten. The player talks to it, and it answers and acts on their command. It reads the game's local telemetry service and `Game.log`, never the game's process. A Stream Deck is one optional front end.
 
 ## The Test for a Feature
 
@@ -8,7 +8,7 @@ A feature shows or says something the game does not, or saves the player a step 
 
 ## Phases
 
-- **Phase 1: the ledger.** Every session recorded, every change of the player's balance kept with what was happening at the time, and a report of what earned money per hour, by activity and ship. On 4.10 LIVE first, richer on 5.0.
+- **Phase 1: the ledger.** Every session recorded: each change of the player's balance, each ship's fuel at its stops, and the contracts taken, each kept with what was happening at the time. From that record, reports of what earned money per hour (by activity, ship and the faction that issued a contract), what each ship costs to run over time (refuelling, rearming and repairing), and how much fuel each ship uses between locations. Each report goes as far as the game's data allows. On 4.10 LIVE first, richer on 5.0.
 - **Phase 2: voice.** Spoken commands that the app carries out, spoken questions about the ledger, and spoken callouts and debriefs.
 - **Phase 3: front ends.** The Stream Deck, showing derived readings and the voice controls.
 - **Publishing**, to other players, is decided after Phase 1, once the developer judges the ledger worth it.
@@ -35,12 +35,24 @@ Carried over from the earlier project, a Stream Deck plugin for the game kept in
 
 ### The Ledger
 
+The record of what play earns, what it costs and what it uses.
+
+- **Record wide from the start**: the recorder keeps every field a planned report needs from the first session, even where the report waits for better data, since what was never recorded cannot be recomputed.
 - **Each change of the balance** (`actor.state.uec_balance`) is an entry: its time, the amount, and the context: the session, seated or on foot, the ship's class, the zone from `Game.log`, and on 5.0 the operator mode, the location and the tracked contract.
+- **Each ship's fuel**, hydrogen and quantum, is kept at each departure, arrival and refill, with the ship and where it was: the zone from `Game.log`, and on 5.0 the location. Stops and refills are enough to work out a leg's fuel, and keep the record small.
+- **Each contract** is kept as it is taken and as it ends, with the faction that issued it wherever the game names it, so that its reward and costs can be credited to that faction.
 - **The raw events are kept, append-only, and the reports are derived from them**, so that a better attribution rule can recompute the whole history.
 - **A session** runs from joining a server to leaving it, from `Game.log`'s phases.
 - **A run** groups entries into one activity: a trade's purchase with its sale, a contract's costs with its reward, a mining trip's costs with the later sale of its refined ore, which can be sessions later. Rules do the grouping. An entry the rules cannot place is asked about once, and the answer is remembered, so that the player labels each kind of entry once.
-- **The measure is aUEC per hour**, with its spread across runs, by activity and by ship, so that a slow, large profit and a fast, small one compare fairly.
+- **A ship's running costs** are what it costs to refuel, rearm and repair it. Each is kept against the ship, and also counts against the run it falls in, so that a run's profit is net of what it cost the ship.
+- **A leg** is travel from one stop to the next, with the fuel of each kind it used. A stop is what the data can name: a zone on 4.10, a location on 5.0.
 - **Spending that is no activity's cost**, such as buying armour, is kept apart from the runs.
+
+The reports:
+
+- **aUEC per hour**, with its spread across runs, by activity, by ship, and for contracts by the faction that issued them, so that a slow, large profit and a fast, small one compare fairly.
+- **Each ship's running costs over time**, by kind (fuel, ammunition, repair), and per hour flown, so that what a ship costs to keep shows beside what it earns.
+- **Fuel used between stops**, by ship and route, with its spread across the legs flown, so that the fuel a trip needs is known before it starts.
 
 ### Derived Readings
 
@@ -48,6 +60,7 @@ Values the game does not show, for the front ends and for speech:
 
 - This session's aUEC per hour, the current run's profit or loss, the last sale's result.
 - Minutes of hydrogen fuel left at the current burn rate, and seconds of boost left.
+- The fuel a leg usually takes in this ship, from the legs flown before, against what is in the tank.
 - Others are added when a front end needs one, each passing the test above.
 
 ### Voice
@@ -90,13 +103,13 @@ The earlier project is frozen, and stays as the reference.
 
 Each needs a decision before the work that depends on it. Recommendations in brackets.
 
-- **Storage of the ledger**: an append-only file of JSON lines with source-generated `System.Text.Json`, or SQLite. [JSON lines, with no package: a session adds a few hundred entries, so years of play load in well under a second. Revisit if it ever hurts.]
+- **Storage of the ledger**: an append-only file of JSON lines with source-generated `System.Text.Json`, or SQLite. [JSON lines, with no package: a session adds a few hundred records, with fuel kept at stops and refills rather than at every change, so years of play load in well under a second. Revisit if it ever hurts.]
 - **The report's window**: a local web page the app serves on `127.0.0.1`, a native Windows window, or the console. [The local web page, so that no UI framework is added.]
 - **Speech-to-text**: a local model (Whisper, through `whisper.cpp`) or a cloud API. [Local, on the CPU: push-to-talk clips are short, and the game has the GPU. Measure its latency and load first.]
 - **Text-to-speech for dynamic text**: a cloud voice or a local model (Piper, Kokoro). [Cloud, since the LLM is already a cloud call and the voice is better. Prerecorded clips for everything fixed.]
 - **The LLM**: Claude through the Anthropic API, with the model for each job chosen by measuring. Whether the Anthropic C# SDK builds clean under NativeAOT is not known. [Check the SDK under NativeAOT first. If it warns, keep the LLM calls in a small helper process, so that the main app stays AOT-clean.]
-- **The fields sent to the LLM**: [the ship, the activity, the derived readings and the ledger's figures. Never the handle, the account or character IDs, the server or the shard.]
+- **The fields sent to the LLM**: [the ship, the activity, the derived readings and the ledger's figures, with the factions and stops those figures name. Never the handle, the account or character IDs, the server or the shard.]
 - **Actions on 4.10 LIVE**, which takes none through telemetry: [scan codes from the player's bindings, as the earlier project sends them.]
 - **CIG's terms** for actions sent by voice: [read the current terms before Phase 2. The design already acts only on the player's command.]
 - **The name**: [check for a clash with an existing Star Citizen tool before publishing.]
-- **The first data**: [one recorded play session of one money-making activity, with `telemetry-watch` and `Game.log`, to see whether every balance change has a log line or context that explains it, before the ledger's rules are written.]
+- **The first data**: [one recorded play session, with `telemetry-watch` and `Game.log`, of a contract that takes the ship between locations and ends with a refuel, rearm or repair. It shows, before the ledger's rules are written, whether every balance change has a log line or context that explains it, whether a contract's faction is named anywhere, whether a stop can be told from the data, and whether the fuel can be read at each stop.]

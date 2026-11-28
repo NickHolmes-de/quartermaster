@@ -27,7 +27,7 @@ Ranked, the first the most important.
 1. **The developer's privacy**: the repo, its issues and its commits are public, and what is published there is copied and can't be taken back. A name, a path holding the user's name, the PC's name or a game account's name ties the developer to everything the repo holds.
 2. **The game account's standing**: the player's account, with its ships and years of play. A sanction from Easy Anti-Cheat or under CIG's terms costs everything the account holds, and pointing at the code is no appeal.
 3. **The PC the app runs on**: the app runs as the player, so a flaw that runs someone else's code in it, or in the developer's build, reaches every file the player has.
-4. **The player's ledger and data at rest**: years of sessions, with balances, ships and zones, and on 5.0 locations and contracts. Its loss costs history that no recompute brings back; its disclosure says when and how the player plays.
+4. **The player's ledger and data at rest**: years of sessions, with balances, ships, fuel, contracts and their factions, and the zones travelled between, and on 5.0 locations. Its loss costs history that no recompute brings back; its disclosure says when, where and how the player plays.
 5. **The API keys**, from `[Voice]`: each spends the player's money with a cloud service, and is worth taking for that.
 
 ## Actors
