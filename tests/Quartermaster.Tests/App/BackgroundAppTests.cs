@@ -130,6 +130,44 @@ public sealed class BackgroundAppTests : IDisposable
     }
 
     [Fact]
+    public async Task Command_StartWithWindows_TheRunKeyRefused_LeavesTheMarkAndTheSetting()
+    {
+        _key.RefuseWrites = true;
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        _app.Command(TrayCommand.StartWithWindows);
+        await Eventually(() => _logText.ToString().Contains("Start with Windows was left as it was, since the Run key can't be changed", StringComparison.Ordinal));
+
+        Assert.False(_app.StartsWithWindows);
+        Assert.Null(_key.Value);
+        Assert.False(File.Exists(Path.Combine(_folder, SettingsStore.FileName)));
+        Assert.DoesNotContain("Quartermaster.exe", _logText.ToString(), StringComparison.Ordinal);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Command_StartWithWindows_TheSettingsCantBeWritten_PutsTheRunKeyBack()
+    {
+        // A folder where the file goes, so that the file can't replace it.
+        Directory.CreateDirectory(Path.Combine(_folder, SettingsStore.FileName));
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        _app.Command(TrayCommand.StartWithWindows);
+        await Eventually(() => _logText.ToString().Contains("Start with Windows was left as it was, since the settings can't be written", StringComparison.Ordinal));
+
+        Assert.False(_app.StartsWithWindows);
+        Assert.Null(_key.Value);
+        Assert.DoesNotContain("Quartermaster.exe", _logText.ToString(), StringComparison.Ordinal);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
     public async Task Command_OpenDataFolder_OpensTheAppsFolder()
     {
         var run = _app.RunAsync();
@@ -265,9 +303,28 @@ internal sealed class FakeRunKey : IRunKey
 {
     public string? Value { get; set; }
 
+    /// <summary>Whether a write to the key is refused, as Windows refuses one it does not allow.</summary>
+    public bool RefuseWrites { get; set; }
+
     public string? Get(string name) => Value;
 
-    public void Set(string name, string value) => Value = value;
+    public void Set(string name, string value)
+    {
+        Refuse();
+        Value = value;
+    }
 
-    public void Remove(string name) => Value = null;
+    public void Remove(string name)
+    {
+        Refuse();
+        Value = null;
+    }
+
+    private void Refuse()
+    {
+        if (RefuseWrites)
+        {
+            throw new UnauthorizedAccessException("refused");
+        }
+    }
 }

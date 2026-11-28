@@ -32,7 +32,7 @@ The tray icon belongs to a hidden top-level window of the app's own, with its ow
   - **Report**: opens the report in a terminal ("The Console Commands"): it starts the executable again with `report --keep-open` through the shell, which opens a console in the default terminal.
   - **Label entries**: opens `quartermaster label` in a terminal.
   - **Switch on telemetry**, shown only when the setup check finds it off: adds what is missing, on the player's click, never on the app's own (`docs/telemetry.md` "The Setup Check"). This appends to the channel's `user.cfg`, the one write into the game's folders that GAME-4 allows (#38).
-  - **Start with Windows**, with a check mark ("The Process").
+  - **Start with Windows**, with a check mark ("The Process"). A click writes the Run key first, then the settings. The check mark and the setting change only when both are written. If the Run key can't be changed, nothing changes. If the settings can't be written, the Run key is put back, so that the file and the key never disagree. Either failure is logged without the path or the key's value, and the menu offers the change again, since the tray has no way to say it.
   - **Open the data folder**: opens the app's folder in Explorer ("Where Its Files Live").
   - **Quit**: stops the app as "Shutting Down" says.
   - **A status line**, greyed out, first in the menu, repeats the tooltip.

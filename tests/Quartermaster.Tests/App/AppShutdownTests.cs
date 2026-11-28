@@ -69,18 +69,19 @@ public sealed class AppShutdownTests : IDisposable
     }
 
     [Fact]
-    public async Task ShutdownAsync_BeforeTheLoopsStart_WaitsForThemAndStopsAnItemPostedLater()
+    public async Task ShutdownAsync_BeforeTheLoopsStart_WaitsForThem()
     {
+        bool? stoppedBefore = null;
+        _dispatcher.Post(() => stoppedBefore = _shutdown.Stopped);
         var shutdown = _shutdown.ShutdownAsync();
         Assert.True(_shutdown.HasBegun);
-        var ranAfter = false;
-        _dispatcher.Post(() => ranAfter = !_shutdown.Stopped);
+        Assert.False(shutdown.IsCompleted);
 
         _shutdown.StartLoops(_ => ValueTask.CompletedTask);
         await shutdown.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
         // The item was posted before the first step, so it ran before Stopped was set.
-        Assert.True(ranAfter);
+        Assert.False(stoppedBefore);
         Assert.Equal(["stop reading", "reading stopped", "tray closed"], Steps());
     }
 

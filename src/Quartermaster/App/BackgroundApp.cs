@@ -350,12 +350,31 @@ internal sealed class BackgroundApp : IDisposable
         _writer.IsFailing ? AppStatus.LedgerProblem :
         _detection.IsRunning ? new AppStatus(AppState.Recording, _detection.Install?.Channel) : AppStatus.Idle;
 
+    /// <summary>
+    /// Turns "Start with Windows" over (docs/app.md "The Tray Icon"). The Run key is written first, and the setting
+    /// and the check mark change only once both it and the settings' file are written; a file that can't be written
+    /// puts the Run key back, so that the two never disagree. A failure is logged without the path or the key's
+    /// value, since the tray has no way to say it.
+    /// </summary>
     private void ToggleStartWithWindows()
     {
-        _settings = _settings with { StartWithWindows = !_settings.StartWithWindows };
-        _store.Save(_settings);
-        _startup.Apply(_settings.StartWithWindows);
-        _startsWithWindows = _settings.StartWithWindows;
+        var wanted = !_settings.StartWithWindows;
+        if (!_startup.Apply(wanted))
+        {
+            _log.Warning("Start with Windows was left as it was, since the Run key can't be changed");
+            return;
+        }
+
+        var changed = _settings with { StartWithWindows = wanted };
+        if (!_store.Save(changed))
+        {
+            _startup.Apply(!wanted);
+            _log.Warning("Start with Windows was left as it was, since the settings can't be written");
+            return;
+        }
+
+        _settings = changed;
+        _startsWithWindows = wanted;
     }
 
     /// <summary>
