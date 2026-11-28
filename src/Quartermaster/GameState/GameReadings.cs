@@ -1,0 +1,62 @@
+namespace Quartermaster.GameState;
+
+/// <summary>
+/// The readings, written by hand beside <see cref="GameSignals"/>. The fields
+/// telemetry takes them from are in <c>TelemetryReadings.Table</c>.
+/// </summary>
+internal static class GameReadings
+{
+    /// <summary>A share from 0 to 1, as a fraction.</summary>
+    public const string Fraction = "fraction";
+
+    public const string MetresPerSecond = "m/s";
+
+    public const string Metres = "m";
+
+    public const string BeatsPerMinute = "bpm";
+
+    public const string Count = "count";
+
+    public const string HydrogenFuel = "hydrogen_fuel";
+
+    public const string BoostReserves = "boost_reserves";
+
+    public const string Speed = "speed";
+
+    public const string RadarAltitude = "radar_altitude";
+
+    public const string Health = "health";
+
+    public const string Oxygen = "oxygen";
+
+    public const string Hunger = "hunger";
+
+    public const string Thirst = "thirst";
+
+    public const string HeartRate = "heart_rate";
+
+    public const string Decoys = "decoys";
+
+    public const string Noise = "noise";
+
+    public const string Hull = "hull";
+
+    public const string Shields = "shields";
+
+    public static IReadOnlyList<Reading> All { get; } =
+    [
+        new(HydrogenFuel, Fraction, 0.01),
+        new(BoostReserves, Fraction, 0.01),
+        new(Speed, MetresPerSecond, 1),
+        new(RadarAltitude, Metres, 1),
+        new(Health, Fraction, 0.01),
+        new(Oxygen, Fraction, 0.01),
+        new(Hunger, Fraction, 0.01),
+        new(Thirst, Fraction, 0.01),
+        new(HeartRate, BeatsPerMinute, 1),
+        new(Decoys, Count, 1),
+        new(Noise, Count, 1),
+        new(Hull, Fraction, 0.01),
+        new(Shields, Fraction, 0.01),
+    ];
+}
