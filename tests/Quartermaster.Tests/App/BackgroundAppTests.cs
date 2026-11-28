@@ -1,5 +1,4 @@
 using Quartermaster.App;
-using Quartermaster.App.Native;
 using Quartermaster.Game;
 using Quartermaster.Logging;
 using Quartermaster.Tests.Game;
@@ -101,7 +100,7 @@ public sealed class BackgroundAppTests : IDisposable
         var run = _app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
-        _app.Command(TrayCommand.Quit);
+        Commands.Quit();
 
         Assert.Equal(0, await run.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
         Assert.True(_tray.Closed);
@@ -112,16 +111,16 @@ public sealed class BackgroundAppTests : IDisposable
     {
         var run = _app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
-        Assert.False(_app.StartsWithWindows);
+        Assert.False(Commands.StartsWithWindows);
 
-        _app.Command(TrayCommand.StartWithWindows);
-        await Eventually(() => _app.StartsWithWindows);
+        Commands.ToggleStartWithWindows();
+        await Eventually(() => Commands.StartsWithWindows);
 
         Assert.Equal("\"C:\\App\\Quartermaster.exe\"", _key.Value);
         Assert.Contains("\"startWithWindows\": true", await File.ReadAllTextAsync(Path.Combine(_folder, SettingsStore.FileName), TestContext.Current.CancellationToken), StringComparison.Ordinal);
 
-        _app.Command(TrayCommand.StartWithWindows);
-        await Eventually(() => !_app.StartsWithWindows);
+        Commands.ToggleStartWithWindows();
+        await Eventually(() => !Commands.StartsWithWindows);
 
         Assert.Null(_key.Value);
 
@@ -136,10 +135,10 @@ public sealed class BackgroundAppTests : IDisposable
         var run = _app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
-        _app.Command(TrayCommand.StartWithWindows);
+        Commands.ToggleStartWithWindows();
         await Eventually(() => _logText.ToString().Contains("Start with Windows was left as it was, since the Run key can't be changed", StringComparison.Ordinal));
 
-        Assert.False(_app.StartsWithWindows);
+        Assert.False(Commands.StartsWithWindows);
         Assert.Null(_key.Value);
         Assert.False(File.Exists(Path.Combine(_folder, SettingsStore.FileName)));
         Assert.DoesNotContain("Quartermaster.exe", _logText.ToString(), StringComparison.Ordinal);
@@ -156,10 +155,10 @@ public sealed class BackgroundAppTests : IDisposable
         var run = _app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
-        _app.Command(TrayCommand.StartWithWindows);
+        Commands.ToggleStartWithWindows();
         await Eventually(() => _logText.ToString().Contains("Start with Windows was left as it was, since the settings can't be written", StringComparison.Ordinal));
 
-        Assert.False(_app.StartsWithWindows);
+        Assert.False(Commands.StartsWithWindows);
         Assert.Null(_key.Value);
         Assert.DoesNotContain("Quartermaster.exe", _logText.ToString(), StringComparison.Ordinal);
 
@@ -173,7 +172,7 @@ public sealed class BackgroundAppTests : IDisposable
         var run = _app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
-        _app.Command(TrayCommand.OpenDataFolder);
+        Commands.OpenDataFolder();
         await Eventually(() => _opened.Count == 1);
 
         Assert.Equal(_folder, _opened[0]);
@@ -188,7 +187,7 @@ public sealed class BackgroundAppTests : IDisposable
         var run = _app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
-        _app.Command(TrayCommand.Report);
+        Commands.OpenReport();
         await Eventually(() => _commands.Count == 1);
 
         Assert.Equal("report", _commands[0]);
@@ -203,7 +202,7 @@ public sealed class BackgroundAppTests : IDisposable
         var run = _app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
-        _app.Command(TrayCommand.LabelEntries);
+        Commands.OpenLabelling();
         await Eventually(() => _commands.Count == 1);
 
         Assert.Equal("label", _commands[0]);
@@ -223,6 +222,9 @@ public sealed class BackgroundAppTests : IDisposable
         Assert.Contains("The tray icon failed", _logText.ToString(), StringComparison.Ordinal);
         Assert.Contains("The app stopped", _logText.ToString(), StringComparison.Ordinal);
     }
+
+    /// <summary>The app's commands, as the tray was given them when it started.</summary>
+    private IAppCommands Commands => _tray.Commands ?? throw new InvalidOperationException("The tray has not started.");
 
     private int Count(string text)
     {
@@ -257,6 +259,8 @@ public sealed class BackgroundAppTests : IDisposable
 
         public bool FailToRun { get; set; }
 
+        public IAppCommands? Commands { get; private set; }
+
         public IReadOnlyList<string> Tooltips
         {
             get
@@ -268,13 +272,14 @@ public sealed class BackgroundAppTests : IDisposable
             }
         }
 
-        public void Run(string tooltip)
+        public void Run(string tooltip, IAppCommands commands)
         {
             if (FailToRun)
             {
                 throw new InvalidOperationException("No window.");
             }
 
+            Commands = commands;
             SetTooltip(tooltip);
             _started.SetResult();
             _closed.Task.Wait();

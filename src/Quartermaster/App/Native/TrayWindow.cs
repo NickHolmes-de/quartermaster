@@ -5,28 +5,15 @@ using Quartermaster.Logging;
 
 namespace Quartermaster.App.Native;
 
-/// <summary>What the player chose in the tray menu.</summary>
-internal enum TrayCommand
-{
-    /// <summary>Not a command: the menu was closed without a choice.</summary>
-    None = 0,
-
-    StartWithWindows = 1,
-    OpenDataFolder = 2,
-    Quit = 3,
-    Report = 4,
-    LabelEntries = 5,
-}
-
 /// <summary>
 /// The tray icon and its menu, on a hidden top-level window of the app's own with its own message loop
 /// (docs/app.md "The Tray Icon"). The window is top-level, not message-only, so that it receives
 /// <c>TaskbarCreated</c>, which tells it to add the icon again after Explorer restarts, and
 /// <c>WM_QUERYENDSESSION</c> and <c>WM_ENDSESSION</c>. <see cref="Run"/> blocks on the thread that calls it, the
-/// UI thread. It changes no state of the app: a click is handed to <c>command</c>, which posts it to the
+/// UI thread. It changes no state of the app: a click is handed to the app's commands, which post it to the
 /// dispatcher, and <see cref="SetTooltip"/> and <see cref="Close"/> may be called from any thread.
 /// </summary>
-internal sealed class TrayWindow
+internal sealed class TrayWindow(AppLog log) : ITray
 {
     private const string ClassName = "Quartermaster.TrayWindow";
     private const uint IconId = 1;
@@ -34,38 +21,42 @@ internal sealed class TrayWindow
     private const uint TooltipMessage = NativeMethods.WM_APP + 2;
     private const uint StatusItemId = 100;
 
-    private readonly AppLog _log;
-    private readonly Func<bool> _startsWithWindows;
-    private readonly Action<TrayCommand> _command;
-    private readonly Action _endSession;
-
-    // Kept in a field so that the delegate the window class points to is never collected.
-    private readonly NativeMethods.WindowProc _procedure;
+    private readonly AppLog _log = log;
 
     private string _tooltip = string.Empty;
     private nint _window;
     private int _closing;
     private uint _taskbarCreated;
 
-    /// <param name="startsWithWindows">Whether the menu's "Start with Windows" has its check mark.</param>
-    /// <param name="command">Takes the player's choice; it runs on the UI thread, so it only hands the work on.</param>
-    /// <param name="endSession">Runs when Windows ends the session, and returns once the app has stopped, since Windows ends the process then.</param>
-    public TrayWindow(AppLog log, Func<bool> startsWithWindows, Action<TrayCommand> command, Action endSession)
+    // Kept in a field so that the delegate the window class points to is never collected.
+    private NativeMethods.WindowProc? _procedure;
+
+    // Set by Run, before the window exists, so that the window procedure never sees it unset.
+    private IAppCommands? _commands;
+
+    /// <summary>The menu's items, by the id the menu returns.</summary>
+    private enum MenuItem
     {
-        _log = log;
-        _startsWithWindows = startsWithWindows;
-        _command = command;
-        _endSession = endSession;
-        _procedure = WindowProcedure;
+        /// <summary>Not an item: the menu was closed without a choice.</summary>
+        None = 0,
+
+        StartWithWindows = 1,
+        OpenDataFolder = 2,
+        Quit = 3,
+        Report = 4,
+        LabelEntries = 5,
     }
 
     /// <summary>
-    /// Creates the window and the icon, and runs the message loop until the window is closed.
+    /// Creates the window and the icon, and runs the message loop until the window is closed. The player's choices
+    /// go to <paramref name="commands"/>, on the UI thread.
     /// </summary>
     /// <exception cref="Win32Exception">The window class or the window can't be created.</exception>
-    public void Run(string tooltip)
+    public void Run(string tooltip, IAppCommands commands)
     {
         _tooltip = tooltip;
+        _commands = commands;
+        _procedure = WindowProcedure;
         var instance = NativeMethods.GetModuleHandle(null);
         var className = Marshal.StringToHGlobalUni(ClassName);
         try
@@ -165,7 +156,7 @@ internal sealed class TrayWindow
                 case NativeMethods.WM_ENDSESSION:
                     if (wParam != 0)
                     {
-                        _endSession();
+                        _commands?.EndSession();
                     }
 
                     return 0;
@@ -209,6 +200,11 @@ internal sealed class TrayWindow
 
     private void ShowMenu(nint window)
     {
+        if (_commands is not { } commands)
+        {
+            return;
+        }
+
         var menu = NativeMethods.CreatePopupMenu();
         if (menu == 0)
         {
@@ -219,13 +215,13 @@ internal sealed class TrayWindow
         {
             NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING | NativeMethods.MF_GRAYED | NativeMethods.MF_DISABLED, StatusItemId, _tooltip);
             NativeMethods.AppendMenu(menu, NativeMethods.MF_SEPARATOR, 0, null);
-            NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, (nuint)TrayCommand.Report, "Report");
-            NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, (nuint)TrayCommand.LabelEntries, "Label entries");
-            var check = _startsWithWindows() ? NativeMethods.MF_CHECKED : 0;
-            NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING | check, (nuint)TrayCommand.StartWithWindows, "Start with Windows");
-            NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, (nuint)TrayCommand.OpenDataFolder, "Open the data folder");
+            NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, (nuint)MenuItem.Report, "Report");
+            NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, (nuint)MenuItem.LabelEntries, "Label entries");
+            var check = commands.StartsWithWindows ? NativeMethods.MF_CHECKED : 0;
+            NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING | check, (nuint)MenuItem.StartWithWindows, "Start with Windows");
+            NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, (nuint)MenuItem.OpenDataFolder, "Open the data folder");
             NativeMethods.AppendMenu(menu, NativeMethods.MF_SEPARATOR, 0, null);
-            NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, (nuint)TrayCommand.Quit, "Quit");
+            NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, (nuint)MenuItem.Quit, "Quit");
 
             NativeMethods.GetCursorPos(out var point);
             // The menu closes when the player clicks elsewhere only if its window is in the foreground.
@@ -239,9 +235,23 @@ internal sealed class TrayWindow
                 window,
                 0);
             NativeMethods.PostMessage(window, NativeMethods.WM_NULL, 0, 0);
-            if (chosen != 0)
+            switch ((MenuItem)chosen)
             {
-                _command((TrayCommand)chosen);
+                case MenuItem.StartWithWindows:
+                    commands.ToggleStartWithWindows();
+                    break;
+                case MenuItem.OpenDataFolder:
+                    commands.OpenDataFolder();
+                    break;
+                case MenuItem.Report:
+                    commands.OpenReport();
+                    break;
+                case MenuItem.LabelEntries:
+                    commands.OpenLabelling();
+                    break;
+                case MenuItem.Quit:
+                    commands.Quit();
+                    break;
             }
         }
         finally

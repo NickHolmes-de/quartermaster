@@ -16,8 +16,11 @@ namespace Quartermaster.App;
 /// </summary>
 internal interface ITray
 {
-    /// <summary>Shows the icon and runs until <see cref="Close"/>, on the thread that calls it.</summary>
-    void Run(string tooltip);
+    /// <summary>
+    /// Shows the icon and runs until <see cref="Close"/>, on the thread that calls it, handing the player's choices to
+    /// <paramref name="commands"/>.
+    /// </summary>
+    void Run(string tooltip, IAppCommands commands);
 
     /// <summary>Shows a new tooltip; any thread.</summary>
     void SetTooltip(string text);
@@ -32,7 +35,7 @@ internal interface ITray
 /// starts, it tails <c>Game.log</c> and connects to the telemetry; when the game exits, it stops both. The
 /// recorder turns what happens into the ledger's records and the writer appends them after each batch of the dispatcher.
 /// </summary>
-internal sealed class BackgroundApp : IDisposable
+internal sealed class BackgroundApp : IAppCommands, IDisposable
 {
     private readonly AppLog _log;
     private readonly SettingsStore _store;
@@ -160,7 +163,7 @@ internal sealed class BackgroundApp : IDisposable
             closeTray: _tray.Close);
     }
 
-    /// <summary>Whether the tray menu's "Start with Windows" is checked.</summary>
+    /// <inheritdoc/>
     public bool StartsWithWindows => _startsWithWindows;
 
     /// <summary>
@@ -188,13 +191,9 @@ internal sealed class BackgroundApp : IDisposable
             var startup = new StartWithWindows(new RegistryRunKey(), Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "Quartermaster.exe"), log);
             startup.Apply(settings.StartWithWindows);
 
-            BackgroundApp? app = null;
-            var tray = new TrayWindow(
-                log,
-                () => app!.StartsWithWindows,
-                command => app!.Command(command),
-                () => app!.EndSession());
-            app = new BackgroundApp(log, settings, store, new WindowsGameProcess(), startup, new TrayAdapter(tray), Launcher.ForThisProcess(), AppFolder.Path);
+            // The tray is built first and gets the app's commands when it runs, so that neither needs the other to
+            // exist when it is built.
+            var app = new BackgroundApp(log, settings, store, new WindowsGameProcess(), startup, new TrayWindow(log), Launcher.ForThisProcess(), AppFolder.Path);
 
             // When the app was started from a terminal: SIGINT is Ctrl+C or Ctrl+Break, SIGHUP the console
             // closing, and SIGTERM logoff or shutdown. Windows ends the process once the handler of the last two
@@ -274,7 +273,7 @@ internal sealed class BackgroundApp : IDisposable
             try
             {
                 await Task.Factory.StartNew(
-                    () => _tray.Run(AppStatus.Idle.Tooltip),
+                    () => _tray.Run(AppStatus.Idle.Tooltip, this),
                     CancellationToken.None,
                     TaskCreationOptions.LongRunning,
                     TaskScheduler.Default);
@@ -291,36 +290,22 @@ internal sealed class BackgroundApp : IDisposable
         return exitCode;
     }
 
-    /// <summary>
-    /// A choice from the tray menu, called on the UI thread: the work is posted to the dispatcher, so that
-    /// state stays there.
-    /// </summary>
-    public void Command(TrayCommand command)
-    {
-        switch (command)
-        {
-            case TrayCommand.StartWithWindows:
-                _dispatcher.Post(ToggleStartWithWindows);
-                break;
-            case TrayCommand.OpenDataFolder:
-                _dispatcher.Post(() => _launcher.OpenFolder(_folder));
-                break;
-            case TrayCommand.Report:
-                _dispatcher.Post(() => _launcher.OpenCommand(Reports.ReportCommand.Name));
-                break;
-            case TrayCommand.LabelEntries:
-                _dispatcher.Post(() => _launcher.OpenCommand(Labelling.LabelCommand.Name));
-                break;
-            case TrayCommand.Quit:
-                _ = ShutdownAsync();
-                break;
-        }
-    }
+    /// <inheritdoc/>
+    public void ToggleStartWithWindows() => _dispatcher.Post(ChangeStartWithWindows);
 
-    /// <summary>
-    /// Windows is ending the session or closing the console: shuts down and waits for it, for up to 5 seconds,
-    /// since Windows ends the process once this returns.
-    /// </summary>
+    /// <inheritdoc/>
+    public void OpenDataFolder() => _dispatcher.Post(() => _launcher.OpenFolder(_folder));
+
+    /// <inheritdoc/>
+    public void OpenReport() => _dispatcher.Post(() => _launcher.OpenCommand(Reports.ReportCommand.Name));
+
+    /// <inheritdoc/>
+    public void OpenLabelling() => _dispatcher.Post(() => _launcher.OpenCommand(Labelling.LabelCommand.Name));
+
+    /// <inheritdoc/>
+    public void Quit() => _ = ShutdownAsync();
+
+    /// <inheritdoc/>
     public void EndSession() => ShutdownAsync().Wait(TimeSpan.FromSeconds(5));
 
     /// <summary>
@@ -356,7 +341,7 @@ internal sealed class BackgroundApp : IDisposable
     /// puts the Run key back, so that the two never disagree. A failure is logged without the path or the key's
     /// value, since the tray has no way to say it.
     /// </summary>
-    private void ToggleStartWithWindows()
+    private void ChangeStartWithWindows()
     {
         var wanted = !_settings.StartWithWindows;
         if (!_startup.Apply(wanted))
@@ -394,15 +379,5 @@ internal sealed class BackgroundApp : IDisposable
             _log.Warning($"The ledger can't be read: {e.GetType().Name}");
             return new LedgerLoad([], 0);
         }
-    }
-
-    /// <summary>The window, as the app sees it.</summary>
-    private sealed class TrayAdapter(TrayWindow window) : ITray
-    {
-        public void Run(string tooltip) => window.Run(tooltip);
-
-        public void SetTooltip(string text) => window.SetTooltip(text);
-
-        public void Close() => window.Close();
     }
 }

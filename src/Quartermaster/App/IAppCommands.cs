@@ -1,0 +1,33 @@
+namespace Quartermaster.App;
+
+/// <summary>
+/// What a front end asks of the background app (docs/app.md "The Wiring"): the tray's menu today, and the overlay
+/// later, so that it names commands, not menu items. Each may be called on a front end's own thread: the work is
+/// posted to the dispatcher, so that state stays there.
+/// </summary>
+internal interface IAppCommands
+{
+    /// <summary>Whether the app starts with Windows, as the setting last written says.</summary>
+    bool StartsWithWindows { get; }
+
+    /// <summary>Turns starting with Windows over.</summary>
+    void ToggleStartWithWindows();
+
+    /// <summary>Opens the app's data folder for the player.</summary>
+    void OpenDataFolder();
+
+    /// <summary>Opens the report in a terminal.</summary>
+    void OpenReport();
+
+    /// <summary>Opens the labelling of entries in a terminal.</summary>
+    void OpenLabelling();
+
+    /// <summary>Stops the app, without waiting for it.</summary>
+    void Quit();
+
+    /// <summary>
+    /// Windows is ending the session or closing the console: stops the app and returns once it has stopped, for up to
+    /// 5 seconds, since Windows ends the process once this returns.
+    /// </summary>
+    void EndSession();
+}
