@@ -64,3 +64,7 @@ The order of work, by title, the current one first. A milestone's scope is its d
 - Phase 2: Voice
 - Phase 3: The Overlay
 - Phase 4: Front Ends
+
+Outside the order, besides Backlog Grooming:
+
+- Star Citizen 5.0: started when a 5.0 build, PTU or LIVE, first starts the telemetry service, and done in whichever phase is current then, so that it takes that phase's version.
