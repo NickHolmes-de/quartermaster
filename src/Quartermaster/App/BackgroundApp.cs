@@ -39,6 +39,7 @@ internal sealed class BackgroundApp : IDisposable
     private readonly StartWithWindows _startup;
     private readonly ITray _tray;
     private readonly Action<string> _openFolder;
+    private readonly Action<string> _openCommand;
     private readonly string _folder;
 
     private readonly Dispatcher _dispatcher;
@@ -61,6 +62,7 @@ internal sealed class BackgroundApp : IDisposable
     /// <param name="process">Finds the game's process.</param>
     /// <param name="folder">The app's folder, whose <c>cache</c> holds the telemetry definitions.</param>
     /// <param name="openFolder">Opens a folder for the player, as Explorer does.</param>
+    /// <param name="openCommand">Opens one of the executable's console commands in a terminal for the player, as <see cref="OpenInTerminal"/> does; the real one when null.</param>
     public BackgroundApp(
         AppLog log,
         Settings settings,
@@ -69,8 +71,10 @@ internal sealed class BackgroundApp : IDisposable
         StartWithWindows startup,
         ITray tray,
         Action<string> openFolder,
-        string folder)
+        string folder,
+        Action<string>? openCommand = null)
     {
+        _openCommand = openCommand ?? OpenInTerminal;
         _log = log;
         _settings = settings;
         _startsWithWindows = settings.StartWithWindows;
@@ -246,6 +250,9 @@ internal sealed class BackgroundApp : IDisposable
             case TrayCommand.OpenDataFolder:
                 _dispatcher.Post(() => _openFolder(_folder));
                 break;
+            case TrayCommand.Report:
+                _dispatcher.Post(() => _openCommand(Reports.ReportCommand.Name));
+                break;
             case TrayCommand.Quit:
                 _ = ShutdownAsync();
                 break;
@@ -377,6 +384,27 @@ internal sealed class BackgroundApp : IDisposable
 
     private static void OpenInExplorer(string folder) =>
         Process.Start(new ProcessStartInfo("explorer.exe", $"\"{folder}\"") { UseShellExecute = false })?.Dispose();
+
+    /// <summary>
+    /// Runs one of the executable's console commands, with <c>--keep-open</c>, in a window of its own, which Windows
+    /// opens in the player's default terminal (docs/app.md "The Console Commands").
+    /// </summary>
+    private static void OpenInTerminal(string command)
+    {
+        if (Environment.ProcessPath is not { } executable)
+        {
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo(executable, $"{command} {Reports.ReportCommand.KeepOpen}") { UseShellExecute = true })?.Dispose();
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            // The player asked for a window and none opened; the menu offers it again.
+        }
+    }
 
     /// <summary>The window, as the app sees it.</summary>
     private sealed class TrayAdapter(TrayWindow window) : ITray

@@ -37,12 +37,20 @@ internal sealed record PeriodFigures(
 /// <param name="ApartSpent">The total of spending kept apart from the runs, as a positive number.</param>
 /// <param name="ApartReceived">The total of income kept apart.</param>
 /// <param name="RunningCostsOutsideRuns">The running costs that fall between runs and count against none, as a positive number.</param>
+/// <param name="OpenRuns">The runs with costs and no earning yet, in no figure.</param>
+/// <param name="Unplaced">How many entries wait for the player's label.</param>
+/// <param name="Unwatched">The changes made while the app was not watching.</param>
+/// <param name="LabelsNotFound">How many labels for one entry match no entry.</param>
 internal sealed record MoneyReport(
     IReadOnlyList<RunFigure> Runs,
     IReadOnlyList<PeriodFigures> Periods,
     long ApartSpent,
     long ApartReceived,
-    double RunningCostsOutsideRuns);
+    double RunningCostsOutsideRuns,
+    IReadOnlyList<LedgerRun> OpenRuns,
+    int Unplaced,
+    IReadOnlyList<LedgerEntry> Unwatched,
+    int LabelsNotFound);
 
 /// <summary>
 /// Works out the money figures from the runs, in code (<c>CLAUDE.md</c> "Ground Rules"): aUEC per hour by activity,
@@ -100,7 +108,11 @@ internal static class LedgerMeasures
             periods,
             -set.Apart.Where(entry => entry.Entry.Amount < 0).Sum(entry => entry.Entry.Amount),
             set.Apart.Where(entry => entry.Entry.Amount > 0).Sum(entry => entry.Entry.Amount),
-            outside);
+            outside,
+            [.. set.Runs.Where(run => !run.IsClosed)],
+            set.Unplaced.Count,
+            set.Unwatched,
+            set.LabelsNotFound);
     }
 
     /// <summary>The month of a run's last earning, or for a run with none the end of its work, in the PC's local time.</summary>

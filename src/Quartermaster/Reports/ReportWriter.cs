@@ -1,0 +1,217 @@
+using System.Globalization;
+using Quartermaster.Ledger;
+
+namespace Quartermaster.Reports;
+
+/// <summary>
+/// Prints the money report as text (docs/app.md "The Console Commands"): aUEC per hour by activity, ship and contract
+/// faction with the runs behind each figure, over all time and each month. The figures are the ones
+/// <see cref="LedgerMeasures"/> worked out; nothing is added up here. Every text that comes from the game goes
+/// through <see cref="ConsoleText.Clean"/> (GAME-13).
+/// </summary>
+internal static class ReportWriter
+{
+    private const string Gap = "  ";
+
+    /// <param name="loaded">What reading the ledger found, for the line on how many records were read and set aside.</param>
+    /// <param name="local">The PC's time zone, which the times and the months are in.</param>
+    /// <param name="now">The time of the report, for the age of an open run.</param>
+    public static void Write(TextWriter output, MoneyReport report, LedgerLoad loaded, TimeZoneInfo local, DateTimeOffset now)
+    {
+        output.WriteLine("Quartermaster report");
+        output.WriteLine();
+        output.WriteLine(Records(loaded));
+        if (report.Unplaced > 0)
+        {
+            output.WriteLine(Plural(report.Unplaced, "entry waits", "entries wait") + " for a label: run `quartermaster label` to answer.");
+        }
+
+        if (report.Unwatched.Count > 0)
+        {
+            output.WriteLine(
+                $"{Plural(report.Unwatched.Count, "change was", "changes were")} made while the app was not recording, {Signed(report.Unwatched.Sum(entry => entry.Amount))} aUEC in all. They are in no run.");
+        }
+
+        if (report.LabelsNotFound > 0)
+        {
+            output.WriteLine($"{Plural(report.LabelsNotFound, "label matches", "labels match")} no entry, and {(report.LabelsNotFound == 1 ? "is" : "are")} not applied.");
+        }
+
+        if (report.Runs.Count == 0)
+        {
+            output.WriteLine();
+            output.WriteLine("No run has closed yet, so there is no aUEC per hour to show.");
+        }
+
+        foreach (var period in report.Periods.Where(period => period.Period == LedgerMeasures.AllTime || report.Runs.Count > 0))
+        {
+            WritePeriod(output, period);
+        }
+
+        WriteRuns(output, report, local);
+        WriteOpenRuns(output, report, local, now);
+        WriteOutsideRuns(output, report);
+    }
+
+    private static string Records(LedgerLoad loaded) =>
+        loaded.SetAside == 0
+            ? $"Read {Plural(loaded.Records.Count, "record", "records")}."
+            : $"Read {Plural(loaded.Records.Count, "record", "records")}; {loaded.SetAside.ToString(CultureInfo.InvariantCulture)} could not be read and {(loaded.SetAside == 1 ? "was" : "were")} set aside.";
+
+    private static void WritePeriod(TextWriter output, PeriodFigures period)
+    {
+        if (period.ByActivity.Count == 0)
+        {
+            return;
+        }
+
+        output.WriteLine();
+        output.WriteLine(period.Period == LedgerMeasures.AllTime ? "aUEC per hour, all time" : $"aUEC per hour, {period.Period}");
+        WriteGroups(output, "By activity", period.ByActivity);
+        WriteGroups(output, "By ship", period.ByShip);
+        WriteGroups(output, "By contract faction", period.ByFaction);
+    }
+
+    private static void WriteGroups(TextWriter output, string title, IReadOnlyList<GroupFigure> groups)
+    {
+        if (groups.Count == 0)
+        {
+            return;
+        }
+
+        output.WriteLine($"  {title}");
+        Table(
+            output,
+            "    ",
+            [
+                .. groups.Select(group => new[]
+                {
+                    ConsoleText.Clean(group.Name),
+                    Plural(group.Runs, "run", "runs"),
+                    Hours(group.Hours),
+                    $"{Signed(group.Profit)} aUEC",
+                    group.Rate is { } rate ? $"{Whole(rate)} aUEC/h" : "no rate",
+                    Spread(group),
+                }),
+            ]);
+    }
+
+    private static string Spread(GroupFigure group)
+    {
+        if (group.Spread is { } spread)
+        {
+            return $"median {Whole(spread.Median)}, quartiles {Whole(spread.LowerQuartile)} to {Whole(spread.UpperQuartile)}";
+        }
+
+        return group.RunRates.Count == 0 ? string.Empty : "runs " + string.Join(", ", group.RunRates.Select(Whole));
+    }
+
+    private static void WriteRuns(TextWriter output, MoneyReport report, TimeZoneInfo local)
+    {
+        if (report.Runs.Count == 0)
+        {
+            return;
+        }
+
+        output.WriteLine();
+        output.WriteLine("The runs behind these figures");
+        Table(
+            output,
+            "  ",
+            [
+                .. report.Runs.Select(figure => new[]
+                {
+                    Local(figure.Run.Start, local),
+                    figure.Run.Activity,
+                    ConsoleText.Clean(figure.Ship ?? LedgerMeasures.NoShip),
+                    figure.Run.Activity == Activities.Contract ? ConsoleText.Clean(figure.Run.Issuer ?? LedgerMeasures.FactionUnknown) : string.Empty,
+                    ConsoleText.Clean(figure.Run.Title),
+                    Hours(figure.Hours),
+                    $"{Signed(figure.Profit)} aUEC",
+                    figure.RunningCosts > 0 ? $"after {Whole(figure.RunningCosts)} running costs" : string.Empty,
+                    figure.Rate is { } rate ? $"{Whole(rate)} aUEC/h" : "no rate",
+                }),
+            ]);
+    }
+
+    private static void WriteOpenRuns(TextWriter output, MoneyReport report, TimeZoneInfo local, DateTimeOffset now)
+    {
+        if (report.OpenRuns.Count == 0)
+        {
+            return;
+        }
+
+        output.WriteLine();
+        output.WriteLine("Open runs, with costs and no earning yet, in no figure");
+        Table(
+            output,
+            "  ",
+            [
+                .. report.OpenRuns.Select(run => new[]
+                {
+                    Local(run.Entries[0].Entry.Time, local),
+                    run.Activity,
+                    ConsoleText.Clean(run.Title),
+                    $"{Whole(run.Costs)} aUEC of costs so far",
+                    $"{Hours((now - run.Entries[0].Entry.Time).TotalHours)} old",
+                }),
+            ]);
+    }
+
+    private static void WriteOutsideRuns(TextWriter output, MoneyReport report)
+    {
+        if (report.ApartSpent == 0 && report.ApartReceived == 0 && report.RunningCostsOutsideRuns == 0)
+        {
+            return;
+        }
+
+        output.WriteLine();
+        if (report.RunningCostsOutsideRuns > 0)
+        {
+            output.WriteLine($"Running costs outside runs: {Whole(report.RunningCostsOutsideRuns)} aUEC.");
+        }
+
+        if (report.ApartSpent != 0 || report.ApartReceived != 0)
+        {
+            output.WriteLine($"Kept apart from the runs: {Whole(report.ApartSpent)} aUEC spent, {Whole(report.ApartReceived)} aUEC received.");
+        }
+    }
+
+    private static string Local(DateTimeOffset time, TimeZoneInfo local) =>
+        TimeZoneInfo.ConvertTime(time, local).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+
+    private static string Hours(double hours) => hours.ToString("0.0", CultureInfo.InvariantCulture) + " h";
+
+    private static string Whole(double value) => value.ToString("#,##0", CultureInfo.InvariantCulture);
+
+    private static string Signed(double value) => value.ToString("+#,##0;-#,##0;0", CultureInfo.InvariantCulture);
+
+    private static string Plural(int count, string one, string many) =>
+        $"{count.ToString(CultureInfo.InvariantCulture)} {(count == 1 ? one : many)}";
+
+    /// <summary>
+    /// Rows of cells in columns, each padded to its widest cell. A column with nothing in it, as the faction of a trade, is
+    /// left out, so that it leaves no gap.
+    /// </summary>
+    private static void Table(TextWriter output, string indent, IReadOnlyList<string[]> rows)
+    {
+        var widths = new int[rows.Max(row => row.Length)];
+        foreach (var row in rows)
+        {
+            for (var column = 0; column < row.Length; column++)
+            {
+                widths[column] = Math.Max(widths[column], row[column].Length);
+            }
+        }
+
+        foreach (var row in rows)
+        {
+            var line = string.Join(
+                Gap,
+                row.Select((cell, column) => (Cell: cell, Column: column))
+                    .Where(item => widths[item.Column] > 0)
+                    .Select(item => item.Cell.PadRight(widths[item.Column])));
+            output.WriteLine(indent + line.TrimEnd());
+        }
+    }
+}

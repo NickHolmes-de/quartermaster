@@ -14,6 +14,7 @@ internal enum TrayCommand
     StartWithWindows = 1,
     OpenDataFolder = 2,
     Quit = 3,
+    Report = 4,
 }
 
 /// <summary>
@@ -207,6 +208,7 @@ internal sealed class TrayWindow
         {
             NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING | NativeMethods.MF_GRAYED | NativeMethods.MF_DISABLED, StatusItemId, _tooltip);
             NativeMethods.AppendMenu(menu, NativeMethods.MF_SEPARATOR, 0, null);
+            NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, (nuint)TrayCommand.Report, "Report");
             var check = _startsWithWindows() ? NativeMethods.MF_CHECKED : 0;
             NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING | check, (nuint)TrayCommand.StartWithWindows, "Start with Windows");
             NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, (nuint)TrayCommand.OpenDataFolder, "Open the data folder");

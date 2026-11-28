@@ -14,6 +14,7 @@ public sealed class BackgroundAppTests : IDisposable
     private readonly FakeTray _tray = new();
     private readonly FakeRunKey _key = new();
     private readonly List<string> _opened = [];
+    private readonly List<string> _commands = [];
     private readonly AppLog _log;
     private readonly BackgroundApp _app;
 
@@ -29,7 +30,8 @@ public sealed class BackgroundAppTests : IDisposable
             new StartWithWindows(_key, @"C:\App\Quartermaster.exe", _log),
             _tray,
             _opened.Add,
-            _folder);
+            _folder,
+            _commands.Add);
     }
 
     public void Dispose()
@@ -125,6 +127,21 @@ public sealed class BackgroundAppTests : IDisposable
         await Eventually(() => _opened.Count == 1);
 
         Assert.Equal(_folder, _opened[0]);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Command_Report_OpensTheReportInATerminal()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        _app.Command(TrayCommand.Report);
+        await Eventually(() => _commands.Count == 1);
+
+        Assert.Equal("report", _commands[0]);
 
         await _app.ShutdownAsync();
         await run;
