@@ -202,6 +202,36 @@ public sealed class RecorderTests : IDisposable
     }
 
     [Fact]
+    public async Task ARestart_DoesNotWriteTheLogsZoneQuantumOrShipRecordsAgain()
+    {
+        var run = T0.AddMinutes(-10);
+        var session = run.AddSeconds(30);
+        var before = new[]
+        {
+            new LedgerRecord { Kind = LedgerKinds.GameStart, Time = run.AddSeconds(3), Game = "LIVE 4.10.0.1" },
+            new LedgerRecord { Kind = LedgerKinds.SessionStart, Time = session, Session = session },
+            new LedgerRecord { Kind = LedgerKinds.ShipCalled, Time = run.AddSeconds(40), Session = session },
+            new LedgerRecord { Kind = LedgerKinds.Zone, Time = run.AddSeconds(50), Session = session, Zone = Zones.Armistice },
+            new LedgerRecord { Kind = LedgerKinds.Quantum, Time = run.AddSeconds(55), Session = session, State = QuantumStates.Targeted },
+            new LedgerRecord { Kind = LedgerKinds.AppStop, Time = run.AddSeconds(60), Session = session },
+        };
+        _recorder.Resume(before);
+        GameStarts(processStarted: run);
+
+        // The log is read again from its start.
+        _recorder.LogEvent(new GameLogEvent(GameLogKind.JoinedServer, session));
+        _recorder.LogEvent(new GameLogEvent(GameLogKind.ShipCalled, run.AddSeconds(40)));
+        _recorder.LogEvent(new GameLogEvent(GameLogKind.ArmisticeEntered, run.AddSeconds(50)));
+        _recorder.LogEvent(new GameLogEvent(GameLogKind.QuantumTargeted, run.AddSeconds(55), "Example Station"));
+        _recorder.LogEvent(new GameLogEvent(GameLogKind.ArmisticeLeft, run.AddSeconds(500)));
+
+        var records = await Written();
+
+        Assert.Equal([LedgerKinds.AppStart, LedgerKinds.Zone], records.Select(record => record.Kind));
+        Assert.Equal(run.AddSeconds(500), records[1].Time);
+    }
+
+    [Fact]
     public async Task ASessionOfAnEarlierRun_IsNotTakenUpByAnotherRun()
     {
         var before = new[]

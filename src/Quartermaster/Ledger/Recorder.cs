@@ -93,8 +93,11 @@ internal sealed class Recorder
     /// </summary>
     public void Resume(IReadOnlyList<LedgerRecord> existing)
     {
+        // Only the kinds the log writes: a telemetry record can be newer than a log line not yet read when the
+        // app stopped, which would then be skipped.
         _logSeenUpTo = existing
-            .Where(record => record.Kind is LedgerKinds.SessionStart or LedgerKinds.SessionInGame or LedgerKinds.SessionEnd)
+            .Where(record => record.Kind is LedgerKinds.SessionStart or LedgerKinds.SessionInGame or LedgerKinds.SessionEnd
+                or LedgerKinds.Zone or LedgerKinds.Quantum or LedgerKinds.ShipCalled)
             .Select(record => (DateTimeOffset?)record.Time)
             .Max();
 
