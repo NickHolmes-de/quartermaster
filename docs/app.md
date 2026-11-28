@@ -118,6 +118,15 @@ The app ends on Quit, at the end of the Windows session (`WM_ENDSESSION`), and o
 - **A crash, a kill or a power cut** loses at most the records of the batch not yet written, and leaves at most one torn record, which the next read sets aside (DATA-9). Each record written before it is safe (DATA-8).
 - **An exception that reaches the top** is logged by its type and the method that raised it (DATA-6), and the app goes through the same steps before it exits with code 1.
 
+## Measuring
+
+The targets are the brief's ("Runs on Its Own"), without voice: under 30 MB working set, and under 0.5 % of one core while recording. `pwsh scripts/measure.ps1` measures them on the published app (`pwsh scripts/publish.ps1` first), so that it is the executable the player runs that is measured, and not a debug build.
+
+- **While recording**: start the published app, play with it running, and run `pwsh scripts/measure.ps1 -Minutes 30` in another terminal. It samples the app's working set every 5 seconds (`-IntervalSeconds`), and takes its processor time at the first sample and the last. It reports the peak and the average working set, and the CPU as a share of one core over the whole time. The game's running and the stream's answering are what make it recording.
+- **Idle**: with the game not running, the same command measures the app idle. `-Launch` starts the published app, waits 5 seconds so that its start-up is not counted, measures, and stops it, so that the idle app is measured with nothing else to set up.
+- **The output** is one line, with no process id, path or name, so that it can be pasted into an issue (`CLAUDE.md` "Ground Rules"). It exits 0 when both targets are met, 1 when one is missed, and 2 when the app can't be measured.
+- **A target missed** is filed as a `bug`, with the line the script printed.
+
 ## The Console Commands
 
 The player's commands, beside the developer's `telemetry-schema` and `telemetry-watch` (`docs/telemetry.md` "Watching the Stream"). Each is a `System.CommandLine` command (ADR 0007), runs whether or not the background app runs, and exits with 0 for success, 1 for a failed result, and 2 for wrong arguments.
