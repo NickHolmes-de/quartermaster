@@ -1,6 +1,6 @@
 using System.CommandLine;
 
-namespace Quartermaster.Ledger.Recordings;
+namespace Quartermaster.Recordings;
 
 /// <summary>
 /// <c>Quartermaster.exe summarise-session [--telemetry file] [--log file] [--output file]</c>: sums up a

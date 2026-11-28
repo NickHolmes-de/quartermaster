@@ -1,7 +1,7 @@
 using Quartermaster.Game.Telemetry;
-using Quartermaster.Ledger.Recordings;
+using Quartermaster.Recordings;
 
-namespace Quartermaster.Tests.Ledger.Recordings;
+namespace Quartermaster.Tests.Recordings;
 
 public sealed class SummariseCommandTests : IDisposable
 {

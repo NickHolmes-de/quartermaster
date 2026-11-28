@@ -3,7 +3,7 @@ using System.Text;
 using Quartermaster.Game.GameLog;
 using Quartermaster.Game.Telemetry;
 
-namespace Quartermaster.Ledger.Recordings;
+namespace Quartermaster.Recordings;
 
 /// <summary>
 /// Sums up a recorded play session as a timeline without personal data (docs/telemetry.md "Summarising a

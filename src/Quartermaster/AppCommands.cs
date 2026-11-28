@@ -19,7 +19,7 @@ internal static class AppCommands
         {
             SchemaCommand.Create(),
             WatchCommand.Create(),
-            Ledger.Recordings.SummariseCommand.Create(),
+            Recordings.SummariseCommand.Create(),
             Reports.ReportCommand.Create(),
             Labelling.LabelCommand.Create(),
         };

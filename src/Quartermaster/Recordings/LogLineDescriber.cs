@@ -1,7 +1,7 @@
 using System.Globalization;
 using Quartermaster.Game.GameLog;
 
-namespace Quartermaster.Ledger.Recordings;
+namespace Quartermaster.Recordings;
 
 /// <summary>
 /// Says what a <c>Game.log</c> line of a known kind says, in the line's own wording where that holds no value

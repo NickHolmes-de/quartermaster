@@ -1,7 +1,7 @@
 using Quartermaster.Game.Telemetry;
-using Quartermaster.Ledger.Recordings;
+using Quartermaster.Recordings;
 
-namespace Quartermaster.Tests.Ledger.Recordings;
+namespace Quartermaster.Tests.Recordings;
 
 /// <summary>The recordings are made up, in the shapes of docs/telemetry.md and docs/game-log.md.</summary>
 public class SessionSummaryTests

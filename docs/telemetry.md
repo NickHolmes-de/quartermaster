@@ -290,7 +290,7 @@ The capture (`Capture`, `CaptureWriter` and `CaptureContent` in `src/Quartermast
 
 ## Summarising a Session
 
-The code is in `src/Quartermaster/Ledger/Recordings/`: `SessionSummary` builds the timeline, `LogLineDescriber` describes a `Game.log` line, and `Placeholders` numbers the stand-ins. It is built on `GameLogParser` for the log's kinds. Times are since the session started, the first join of a server, else the first thing recorded; before it they are negative.
+The code is in `src/Quartermaster/Recordings/`, apart from the ledger, which knows no source: `SessionSummary` builds the timeline, `LogLineDescriber` describes a `Game.log` line, and `Placeholders` numbers the stand-ins. It is built on `GameLogParser` for the log's kinds. Times are since the session started, the first join of a server, else the first thing recorded; before it they are negative.
 
 - **Phases** from the log: loading, menu and in game, each with its start and length.
 - **Each change of the balance**, as its signed amount, never the balance. The first value seen is no change, and nor is the first after a missing one, which clears what the next is compared with. With it: seated or on foot, the ship's class, the armistice and monitored-space state from the log (unknown until the log announces one), the fuels, and the capture's other fields that changed within 2 s either side, to 12.

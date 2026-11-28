@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace Quartermaster.Ledger.Recordings;
+namespace Quartermaster.Recordings;
 
 /// <summary>
 /// Stands in for each value a summary must not show, as <c>&lt;kind-N&gt;</c>. The same value of a kind gets
