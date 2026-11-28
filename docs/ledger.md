@@ -232,7 +232,7 @@ What it costs to refuel, rearm and repair a ship: fuel, ammunition and repair, i
 - **Told apart** from other spending by the rules ("The Rules") or by the player's label. On 4.10 the kind is not in the data (#43), so a running cost placed by the rules has the kind unknown until the player names it ("The Question"). The report shows unknown as a kind of its own.
 - **Kept against the ship** in its context. A running cost paid on foot goes to the last ship the player piloted in that session, and with none to "no ship".
 - **Counted against the run it falls in**, so that a run's profit is net of what it cost the ship:
-  - the runs at work at its time, shared equally between them when there are several. This waits on #49;
+  - the runs at work at its time, shared equally between them when there are several, as time two runs share is ("A Run's Hours", #49);
   - else the run whose work ended last, when the cost is paid at the first stop after that end: while landed at the next landing, before the next departure, in the same session. So the rearm and refuel at the return from a contract count against it, as in the first data;
   - else it falls between runs: it is kept against the ship only, and shown in the report as running costs outside runs.
 
@@ -287,7 +287,7 @@ What `quartermaster report` shows, worked out in code from the runs (`CLAUDE.md`
 
 - **A run's hours** are the session time over its work, from its start to the end of its work ("The Activities"). Only the time within sessions counts, from `session.in_game` to `session.end` or a cut-short session's last record. So a run that spans sessions counts the hours played and not the days between.
 - **Gaps** in a session while the stream was down count, since the player was still playing.
-- **Time two runs share** is shared equally between the runs at work then, so that each minute counts once. This waits on #49.
+- **Time two runs share** is shared equally between the runs at work then, so that each minute counts once (#49). Two contracts done together in an hour, each paying 10,000 aUEC, show 20,000 aUEC an hour each, which is what the hour earned. A mining run that shares time with a contract gets half of it, which its work span keeps small, since the span leaves out the wait for the refinery.
 - **Time in no run's work** counts in no run.
 
 ### Hours Flown
