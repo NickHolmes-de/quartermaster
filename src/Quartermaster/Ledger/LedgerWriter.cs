@@ -1,0 +1,79 @@
+using Quartermaster.Logging;
+
+namespace Quartermaster.Ledger;
+
+/// <summary>
+/// Queues the records the recorder makes and appends them to the ledger after each batch of the dispatcher, all
+/// of a batch in one write (docs/app.md "The Ledger's File"). A record leaves the queue only once it is on the
+/// disk (DATA-8), so that a write that fails leaves its records for the next batch. <see cref="Add"/> and
+/// <see cref="WriteAsync"/> are called only on the dispatcher's loop, so that the queue needs no lock.
+/// </summary>
+internal sealed class LedgerWriter(string path, Func<TimeSpan, CancellationToken, Task> delay, AppLog log)
+{
+    private readonly List<LedgerRecord> _queue = [];
+    private bool _failing;
+
+    /// <summary>The records on the disk, since the app started.</summary>
+    public int Written { get; private set; }
+
+    /// <summary>The records still in the queue.</summary>
+    public int Unwritten => _queue.Count;
+
+    /// <summary>Whether the last write failed, so that the tray can show a problem.</summary>
+    public bool IsFailing => _failing;
+
+    /// <summary>Raised when <see cref="IsFailing"/> changes.</summary>
+    public event Action? FailingChanged;
+
+    public void Add(LedgerRecord record) => _queue.Add(record);
+
+    /// <summary>
+    /// Appends the queued records. A failure other than a busy file that stays busy is logged by the exception's
+    /// type (DATA-6), once for each run of failures, and the records stay queued.
+    /// </summary>
+    public async ValueTask WriteAsync(CancellationToken cancellationToken)
+    {
+        if (_queue.Count == 0)
+        {
+            return;
+        }
+
+        var count = _queue.Count;
+        var bytes = new List<byte>();
+        foreach (var record in _queue)
+        {
+            bytes.AddRange(LedgerFile.Line(record));
+        }
+
+        try
+        {
+            await LedgerFile.AppendAsync(path, bytes.ToArray(), delay, cancellationToken);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            if (!_failing)
+            {
+                log.Warning($"The ledger can't be written, so {count} records wait: {e.GetType().Name}");
+            }
+
+            SetFailing(true);
+            return;
+        }
+
+        _queue.RemoveRange(0, count);
+        Written += count;
+        log.Debug($"Recorded {count} records");
+        SetFailing(false);
+    }
+
+    private void SetFailing(bool failing)
+    {
+        if (_failing == failing)
+        {
+            return;
+        }
+
+        _failing = failing;
+        FailingChanged?.Invoke();
+    }
+}

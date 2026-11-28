@@ -1,0 +1,202 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Quartermaster.Ledger;
+
+/// <summary>
+/// The kinds of record the ledger holds, by name (docs/ledger.md "The Raw Events").
+/// </summary>
+internal static class LedgerKinds
+{
+    public const string GameStart = "game.start";
+    public const string GameStop = "game.stop";
+    public const string AppStart = "app.start";
+    public const string AppStop = "app.stop";
+    public const string SessionStart = "session.start";
+    public const string SessionInGame = "session.in_game";
+    public const string SessionEnd = "session.end";
+    public const string Telemetry = "telemetry";
+    public const string Balance = "balance";
+    public const string Seat = "seat";
+    public const string ShipCalled = "ship.called";
+    public const string Landing = "landing";
+    public const string Power = "power";
+    public const string Fuel = "fuel";
+    public const string Zone = "zone";
+    public const string Quantum = "quantum";
+    public const string Contract = "contract";
+    public const string Label = "label";
+
+    /// <summary>The kinds the loader knows; a record of any other kind is set aside.</summary>
+    public static IReadOnlySet<string> All { get; } = new HashSet<string>(StringComparer.Ordinal)
+    {
+        GameStart, GameStop, AppStart, AppStop, SessionStart, SessionInGame, SessionEnd, Telemetry, Balance, Seat,
+        ShipCalled, Landing, Power, Fuel, Zone, Quantum, Contract, Label,
+    };
+}
+
+/// <summary>
+/// One record of the ledger in its first format: the fields every record has, first and in this order, then the
+/// fields of the kinds. A field the recorder doesn't know is null and never written, so that "not known" is
+/// never mistaken for 0, false or empty (docs/ledger.md "The Principles"). A field added to a kind keeps the
+/// format, and an older record reads it as null (docs/ledger.md "How the Format Changes").
+/// </summary>
+internal sealed class LedgerRecord
+{
+    /// <summary>The format <see cref="LedgerRecord"/> reads and the writer writes.</summary>
+    public const int CurrentFormat = 1;
+
+    /// <summary>What the record is: one of <see cref="LedgerKinds"/>.</summary>
+    public required string Kind { get; init; }
+
+    public int Format { get; init; } = CurrentFormat;
+
+    /// <summary>When it happened, in UTC, to the millisecond.</summary>
+    [JsonConverter(typeof(LedgerTimeConverter))]
+    public required DateTimeOffset Time { get; init; }
+
+    /// <summary>The game's version it came from, as <c>&lt;channel&gt; &lt;version&gt;</c> (DATA-12).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Game { get; init; }
+
+    /// <summary>The session it belongs to: the time of the session's join. Null outside a session.</summary>
+    [JsonConverter(typeof(LedgerNullableTimeConverter))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTimeOffset? Session { get; init; }
+
+    /// <summary>The context at that moment. Null outside a session.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public LedgerContext? At { get; init; }
+
+    /// <summary><c>game.start</c>: the channel.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Channel { get; init; }
+
+    /// <summary><c>game.start</c>: the executable's version.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Version { get; init; }
+
+    /// <summary><c>game.start</c>: the log's build.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Build { get; init; }
+
+    /// <summary><c>game.stop</c>: true when <c>&lt;SystemQuit&gt;</c> came first, false for a game that ended without it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Quit { get; init; }
+
+    /// <summary><c>telemetry</c>: <c>up</c> or <c>down</c>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? State { get; init; }
+
+    /// <summary><c>session.in_game</c>: the place the loading screen named.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Spawn { get; init; }
+
+    /// <summary><c>session.end</c>: <see cref="SessionEnds"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? How { get; init; }
+}
+
+/// <summary>How a session ends, as <c>session.end</c> writes it.</summary>
+internal static class SessionEnds
+{
+    public const string Left = "left";
+    public const string Quit = "quit";
+    public const string GameStopped = "game_stopped";
+}
+
+/// <summary>
+/// The context of a record made within a session (docs/ledger.md "The Context"). Each field is left out while it
+/// is not known.
+/// </summary>
+internal sealed class LedgerContext
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Seat { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Role { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Ship { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Landed { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Power { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? Hydrogen { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? Quantum { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Armistice { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Monitored { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Jurisdiction { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Destination { get; init; }
+}
+
+/// <summary>
+/// The first two fields of a record, read before the rest so that a kind or format the loader doesn't know is set
+/// aside without being parsed (docs/ledger.md "The File").
+/// </summary>
+internal sealed class LedgerHeader
+{
+    public string? Kind { get; init; }
+
+    public int? Format { get; init; }
+}
+
+/// <summary>
+/// The ledger's JSON, generated at build time so that no reflection is needed under NativeAOT (ADR 0009).
+/// </summary>
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+[JsonSerializable(typeof(LedgerRecord))]
+[JsonSerializable(typeof(LedgerHeader))]
+internal sealed partial class LedgerJsonContext : JsonSerializerContext;
+
+/// <summary>Writes and reads a time as <c>2026-01-01T12:00:45.000Z</c>.</summary>
+internal sealed class LedgerTimeConverter : JsonConverter<DateTimeOffset>
+{
+    private const string Format = "yyyy-MM-dd'T'HH:mm:ss.fff'Z'";
+
+    public override DateTimeOffset Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+        DateTimeOffset.ParseExact(
+            reader.GetString() ?? throw new JsonException("A time is missing."),
+            Format,
+            System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal);
+
+    public override void Write(Utf8JsonWriter writer, DateTimeOffset value, JsonSerializerOptions options) =>
+        writer.WriteStringValue(value.UtcDateTime.ToString(Format, System.Globalization.CultureInfo.InvariantCulture));
+}
+
+/// <summary>The same for a time that may be left out.</summary>
+internal sealed class LedgerNullableTimeConverter : JsonConverter<DateTimeOffset?>
+{
+    private readonly LedgerTimeConverter _inner = new();
+
+    public override DateTimeOffset? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+        reader.TokenType == JsonTokenType.Null ? null : _inner.Read(ref reader, typeToConvert, options);
+
+    public override void Write(Utf8JsonWriter writer, DateTimeOffset? value, JsonSerializerOptions options)
+    {
+        if (value is { } time)
+        {
+            _inner.Write(writer, time, options);
+        }
+        else
+        {
+            writer.WriteNullValue();
+        }
+    }
+}

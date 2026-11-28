@@ -53,6 +53,12 @@ internal sealed class GameLogSource
         Update();
     }
 
+    /// <summary>
+    /// Raised for each line worth parsing that belongs to the running game, with the line's time, so that the recorder
+    /// can write what it says.
+    /// </summary>
+    public event Action<GameLogEvent>? EventRead;
+
     /// <summary>Whether the job is on.</summary>
     public bool IsReading => _job.IsActive;
 
@@ -122,6 +128,7 @@ internal sealed class GameLogSource
         }
 
         var time = found.Time;
+        EventRead?.Invoke(found);
         switch (found.Kind)
         {
             case GameLogKind.LoadingScreenOpened or GameLogKind.LeftServer:

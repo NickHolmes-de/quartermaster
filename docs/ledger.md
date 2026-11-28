@@ -33,10 +33,10 @@ A made-up record:
 ```
 
 - **The time** of a record from `Game.log` is its line's time. A record from telemetry takes the time the app read the frame, since 4.10's frames carry no time. Both are the PC's clock, so they agree to well within a second.
-- **The game's version** is the version in `StarCitizen.exe`'s version resource, read from the file the game detection found (never from the process), with the channel: `LIVE 4.10.0.1` in the made-up record. When the file's version can't be read, it is `build <n>` from the first line of `Game.log` (`docs/game-log.md` "The File"). `game.start` keeps both.
+- **The game's version** is the version in `StarCitizen.exe`'s version resource, read from the file the game detection found (never from the process), with the channel: `LIVE 4.10.0.1` in the made-up record. When the file's version can't be read, it is `build <n>` from the first line of `Game.log` (`docs/game-log.md` "The File"), and the channel alone until the recorder reads that line (#46). `game.start` keeps both.
 - **An enum** from the stream is written as the game names it, without its prefix (`SEATED` for `ACTOR_LOCOMOTION_STATE_SEATED`), so that a state the app doesn't name yet is kept and not lost. A state from `Game.log` is the app's own word (`inside`, `outside`).
 - **Numbers**: aUEC as a whole number, a fuel level as a fraction of the tank to three places.
-- **Written by source-generated `System.Text.Json`**, one type per kind and format, with no reflection. The loader reads `kind` and `format` first and then the line with that type, so that a kind it doesn't know is set aside without being parsed.
+- **Written by source-generated `System.Text.Json`**, one type per format, holding the own fields of every kind, with no reflection. The loader reads `kind` and `format` first and then the line with that type, so that a kind it doesn't know is set aside without being parsed.
 - **Size**: about 400 bytes a record and under 200 records a session, so a year of daily play is a few tens of megabytes, which loads in well under a second.
 
 ## How the Format Changes
@@ -56,7 +56,7 @@ The kinds, with when the recorder writes each and what it holds besides the fiel
 | Kind | Written when | Its own fields |
 |---|---|---|
 | `game.start` | The game's process appears, once its version is known | `channel`; `version`, the executable's; `build`, the log's |
-| `game.stop` | The game's process is gone | `quit`: true when `<SystemQuit>` came first, false when the game ended without it, most likely a crash |
+| `game.stop` | The game's process is gone | `quit`: true when `<SystemQuit>` came first, false when the game ended without it, most likely a crash; left out until the recorder reads `<SystemQuit>` (#46) |
 | `app.start` | The recorder starts while the game is already running: the app started, or started again after a crash | none |
 | `app.stop` | The app stops while the game runs ("Shutting Down" in `docs/app.md`) | none |
 | `session.start` | The `<Join PU>` line | none: its `time` is the session |
@@ -165,7 +165,7 @@ A contract is kept as it is taken and as it ends, with the faction that issued i
 ## Crashes and Gaps
 
 - **The app or the PC stops** without writing its last batch: at most that batch is lost, and at most one torn record, which the next load sets aside (DATA-9; `docs/app.md` "Shutting Down"). The session it was in has no end and is cut short when derived.
-- **The app starts again while the game runs**: it writes `app.start`. The log is read again from its start (`docs/game-log.md` "Tailing"), so at its start the recorder reads the ledger once, and keeps the newest session and the time of the newest record from the log in it. A log line at or before that time is not written again, so nothing is doubled. A line after it but before `app.start`, lost in the crash, is written without its `at`.
+- **The app starts again while the game runs**: it writes `app.start`. The log is read again from its start (`docs/game-log.md` "Tailing"), so at its start the recorder reads the ledger once, and keeps the newest session and the time of the newest session record in it. A session the ledger left open is taken up again when its `game.start` is within 10 seconds of the running game's process start, so that it belongs to this run. A log line at or before that time is not written again, so nothing is doubled. A line after it but before `app.start`, lost in the crash, is written without its `at`.
 - **The game crashes**: `<SystemQuit>` never comes, so the game's stop writes `session.end` with `game_stopped` and `game.stop` with `quit` false.
 - **The app stops while the game runs**, by Quit or the end of the Windows session: it writes `app.stop`, so that a session cut short by a shutdown is told apart from one the player left.
 - **The telemetry connection is lost**: `telemetry` with `down`, and `up` when it answers again (GAME-7). Meanwhile the ship's fields are unknown and left out. The first balance after `up` is recorded, and a change across the gap is an unwatched entry ("An Entry").

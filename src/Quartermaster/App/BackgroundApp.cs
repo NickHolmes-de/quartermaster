@@ -5,6 +5,7 @@ using Quartermaster.Game.GameLog;
 using Quartermaster.Game.Telemetry;
 using Quartermaster.Game.Telemetry.Grpc;
 using Quartermaster.GameState;
+using Quartermaster.Ledger;
 using Quartermaster.Logging;
 using Quartermaster.Scheduling;
 
@@ -29,7 +30,7 @@ internal interface ITray
 /// The background app's composition root (docs/app.md "The Wiring"): builds every part by hand and starts them
 /// in order. While the game is not running, only the detection's check runs, every 5 seconds. When the game
 /// starts, it tails <c>Game.log</c> and connects to the telemetry; when the game exits, it stops both. The
-/// recorder and the ledger's writer come with later tasks.
+/// recorder turns what happens into the ledger's records and the writer appends them after each batch of the dispatcher.
 /// </summary>
 internal sealed class BackgroundApp : IDisposable
 {
@@ -45,9 +46,12 @@ internal sealed class BackgroundApp : IDisposable
     private readonly GameDetection _detection;
     private readonly GameLogSource _gameLog;
     private readonly TelemetryRun _run;
+    private readonly LedgerWriter _writer;
+    private readonly Recorder _recorder;
     private readonly TelemetryConnection _connection;
 
     private readonly CancellationTokenSource _schedulerStop = new();
+    private volatile Task? _dispatcherRun;
     private readonly Lazy<Task> _shutdown;
 
     private Settings _settings;
@@ -89,6 +93,12 @@ internal sealed class BackgroundApp : IDisposable
 
         _gameLog = new GameLogSource(_scheduler, layer, Install, () => _detection.StartedAt, log);
 
+        _writer = new LedgerWriter(Path.Combine(folder, LedgerFile.FileName), Task.Delay, log);
+        _writer.FailingChanged += () => _tray.SetTooltip(Status().Tooltip);
+        _recorder = new Recorder(_writer, _detection, GameVersion.Read, TimeProvider.System);
+        _gameLog.EventRead += _recorder.LogEvent;
+
+
         var definitions = new TelemetryDefinitions(Path.Combine(folder, "cache"), log);
         var feed = new TelemetryFeed(
             _dispatcher.Post,
@@ -110,6 +120,7 @@ internal sealed class BackgroundApp : IDisposable
 
         _detection.Changed += () =>
         {
+            _recorder.Update();
             _gameLog.Update();
             _run.Update();
             _tray.SetTooltip(Status().Tooltip);
@@ -182,7 +193,10 @@ internal sealed class BackgroundApp : IDisposable
     public async Task<int> RunAsync()
     {
         var exitCode = 0;
-        var dispatcher = Task.Run(() => _dispatcher.RunAsync(_ => ValueTask.CompletedTask, CancellationToken.None));
+        var load = await LoadLedgerAsync();
+        _dispatcher.Post(() => _recorder.Resume(load.Records));
+        var dispatcher = Task.Run(() => _dispatcher.RunAsync(_writer.WriteAsync, CancellationToken.None));
+        _dispatcherRun = dispatcher;
         var scheduler = Task.Run(() => RunSchedulerAsync());
         _dispatcher.Post(_detection.Start);
         try
@@ -250,6 +264,7 @@ internal sealed class BackgroundApp : IDisposable
             .FirstOrDefault()?.InformationalVersion ?? "unknown version";
 
     private AppStatus Status() =>
+        _writer.IsFailing ? AppStatus.LedgerProblem :
         _detection.IsRunning ? new AppStatus(AppState.Recording, _detection.Install?.Channel) : AppStatus.Idle;
 
     private void ToggleStartWithWindows()
@@ -258,6 +273,25 @@ internal sealed class BackgroundApp : IDisposable
         _store.Save(_settings);
         _startup.Apply(_settings.StartWithWindows);
         _startsWithWindows = _settings.StartWithWindows;
+    }
+
+    /// <summary>
+    /// Reads the ledger once at the start, so that the recorder knows what it holds and the log says how many records were
+    /// set aside (DATA-9). A ledger that can't be read is an empty one for the recorder, which only appends.
+    /// </summary>
+    private async Task<LedgerLoad> LoadLedgerAsync()
+    {
+        try
+        {
+            var load = await LedgerFile.ReadAsync(Path.Combine(_folder, LedgerFile.FileName), Task.Delay, CancellationToken.None);
+            _log.Info($"The ledger holds {load.Records.Count} records, and {load.SetAside} were set aside");
+            return load;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            _log.Warning($"The ledger can't be read: {e.GetType().Name}");
+            return new LedgerLoad([], 0);
+        }
     }
 
     private async Task RunSchedulerAsync()
@@ -286,6 +320,7 @@ internal sealed class BackgroundApp : IDisposable
                     _detection.Stop();
                     _gameLog.Stop();
                     _connection.Stop();
+                    _recorder.Stop();
                 }
                 finally
                 {
@@ -303,9 +338,21 @@ internal sealed class BackgroundApp : IDisposable
         }
         finally
         {
-            // 3. The dispatcher completes: the items already posted run.
+            // 3. The dispatcher completes: the items already posted run, and the last batch is written.
             _dispatcher.Complete();
-            _log.Info("The app stopped");
+            if (_dispatcherRun is { } run)
+            {
+                try
+                {
+                    await run.WaitAsync(TimeSpan.FromSeconds(4));
+                }
+                catch (Exception e) when (e is TimeoutException or OperationCanceledException)
+                {
+                    _log.Warning("The last records were not written in time");
+                }
+            }
+
+            _log.Info($"The app stopped, with {_writer.Written} records written and {_writer.Unwritten} left unwritten");
             _tray.Close();
         }
     }
