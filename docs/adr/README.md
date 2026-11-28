@@ -6,3 +6,7 @@ ADRs are append-only. A changed decision gets a new ADR that supersedes the old 
 |---|---|---|
 | [0001](0001-use-csharp-and-dotnet.md) | Write the project in C# on .NET, built with one pinned SDK. | Accepted |
 | [0002](0002-plan-work-in-github-milestones-and-issues.md) | Plan work as GitHub milestones and issues, sized for one session each. | Accepted |
+| [0003](0003-build-on-the-games-local-telemetry-first.md) | Build on the game's local telemetry first, with `Game.log` and assumed state for what it lacks, through one game-state layer. | Accepted |
+| [0004](0004-speak-grpc-without-a-package.md) | Speak gRPC with .NET's own `HttpClient` and a small protobuf reader, with the schema read from the game's executable. | Accepted |
+| [0005](0005-find-the-game-from-its-running-process.md) | Watch for the game's process and find its folder and channel from its path. | Accepted |
+| [0006](0006-extract-the-default-bindings-from-the-game-archive.md) | Extract the default bindings from the game's archive with a tool in the repo, for sending actions as scan codes. | Accepted |
