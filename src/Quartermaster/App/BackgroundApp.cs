@@ -54,10 +54,15 @@ internal sealed class BackgroundApp : IDisposable
     private readonly List<IDisposable> _readingSubscriptions = [];
 
     private readonly CancellationTokenSource _schedulerStop = new();
-    private volatile Task? _dispatcherRun;
+
+    // The dispatcher's loop, once RunAsync has started it, so that a shutdown that began earlier waits for it.
+    private readonly TaskCompletionSource<Task> _dispatcherRun = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Lazy<Task> _shutdown;
 
     private Settings _settings;
+
+    // On the dispatcher: set by the shutdown's first step, so that the start, posted later, does nothing.
+    private bool _stopped;
     private volatile bool _startsWithWindows;
 
     /// <param name="process">Finds the game's process.</param>
@@ -211,29 +216,46 @@ internal sealed class BackgroundApp : IDisposable
 
     /// <summary>
     /// Runs the app until it is shut down: starts the loops and the detection, and keeps the tray icon on
-    /// its own thread. Returns 0, or 1 when something failed that ended the app.
+    /// its own thread. Returns 0, or 1 when something failed that ended the app. A shutdown that begins before the
+    /// tray icon exists ends it all the same: the start is skipped, and the tray is not started.
     /// </summary>
     public async Task<int> RunAsync()
     {
         var exitCode = 0;
-        var load = await LoadLedgerAsync();
-        _dispatcher.Post(() => _recorder.Resume(load.Records));
+
+        // The loops run before the ledger is read, so that a shutdown that begins meanwhile takes its steps.
         var dispatcher = Task.Run(() => _dispatcher.RunAsync(_writer.WriteAsync, CancellationToken.None));
-        _dispatcherRun = dispatcher;
+        _dispatcherRun.SetResult(dispatcher);
         var scheduler = Task.Run(() => RunSchedulerAsync());
-        _dispatcher.Post(_detection.Start);
-        try
+
+        var load = await LoadLedgerAsync();
+
+        // One item, so that the recorder resumes before the detection starts, and neither runs once the
+        // shutdown's first step has.
+        _dispatcher.Post(() =>
         {
-            await Task.Factory.StartNew(
-                () => _tray.Run(AppStatus.Idle.Tooltip),
-                CancellationToken.None,
-                TaskCreationOptions.LongRunning,
-                TaskScheduler.Default);
-        }
-        catch (Exception e)
+            if (!_stopped)
+            {
+                _recorder.Resume(load.Records);
+                _detection.Start();
+            }
+        });
+
+        if (!_shutdown.IsValueCreated)
         {
-            _log.Error("The tray icon failed", e);
-            exitCode = 1;
+            try
+            {
+                await Task.Factory.StartNew(
+                    () => _tray.Run(AppStatus.Idle.Tooltip),
+                    CancellationToken.None,
+                    TaskCreationOptions.LongRunning,
+                    TaskScheduler.Default);
+            }
+            catch (Exception e)
+            {
+                _log.Error("The tray icon failed", e);
+                exitCode = 1;
+            }
         }
 
         await ShutdownAsync();
@@ -351,6 +373,7 @@ internal sealed class BackgroundApp : IDisposable
             {
                 try
                 {
+                    _stopped = true;
                     _detection.Stop();
                     _gameLog.Stop();
                     _connection.Stop();
@@ -374,16 +397,14 @@ internal sealed class BackgroundApp : IDisposable
         {
             // 3. The dispatcher completes: the items already posted run, and the last batch is written.
             _dispatcher.Complete();
-            if (_dispatcherRun is { } run)
+            try
             {
-                try
-                {
-                    await run.WaitAsync(TimeSpan.FromSeconds(4));
-                }
-                catch (Exception e) when (e is TimeoutException or OperationCanceledException)
-                {
-                    _log.Warning("The last records were not written in time");
-                }
+                var run = await _dispatcherRun.Task.WaitAsync(TimeSpan.FromSeconds(4));
+                await run.WaitAsync(TimeSpan.FromSeconds(4));
+            }
+            catch (Exception e) when (e is TimeoutException or OperationCanceledException)
+            {
+                _log.Warning("The last records were not written in time");
             }
 
             _log.Info($"The app stopped, with {_writer.Written} records written and {_writer.Unwritten} left unwritten");

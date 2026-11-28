@@ -84,6 +84,19 @@ public sealed class BackgroundAppTests : IDisposable
     }
 
     [Fact]
+    public async Task RunAsync_AShutdownBeganBefore_EndsWithoutStartingTheTrayOrTheDetection()
+    {
+        var shutdown = _app.ShutdownAsync();
+
+        Assert.Equal(0, await _app.RunAsync().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        await shutdown.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.False(_tray.Started.IsCompleted);
+        Assert.Equal(0, _process.Calls);
+        Assert.Equal(1, Count("The app stopped"));
+    }
+
+    [Fact]
     public async Task Command_Quit_StopsTheApp()
     {
         var run = _app.RunAsync();

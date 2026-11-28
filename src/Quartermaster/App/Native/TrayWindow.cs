@@ -44,6 +44,7 @@ internal sealed class TrayWindow
 
     private string _tooltip = string.Empty;
     private nint _window;
+    private int _closing;
     private uint _taskbarCreated;
 
     /// <param name="startsWithWindows">Whether the menu's "Start with Windows" has its check mark.</param>
@@ -88,7 +89,14 @@ internal sealed class TrayWindow
                 throw new Win32Exception(Marshal.GetLastPInvokeError());
             }
 
-            Volatile.Write(ref _window, window);
+            // Both the window and the flag are exchanged, each a full fence, so that a Close on another thread
+            // either sees the window or is seen here.
+            Interlocked.Exchange(ref _window, window);
+            if (Volatile.Read(ref _closing) != 0)
+            {
+                NativeMethods.PostMessage(window, NativeMethods.WM_CLOSE, 0, 0);
+            }
+
             Notify(NativeMethods.NIM_ADD);
             while (NativeMethods.GetMessage(out var message, 0, 0, 0) > 0)
             {
@@ -116,10 +124,12 @@ internal sealed class TrayWindow
     }
 
     /// <summary>
-    /// Closes the window, which removes the icon and ends <see cref="Run"/>.
+    /// Closes the window, which removes the icon and ends <see cref="Run"/>. Called before the window exists, it is
+    /// kept, and <see cref="Run"/> closes the window as soon as it has created it.
     /// </summary>
     public void Close()
     {
+        Interlocked.Exchange(ref _closing, 1);
         var window = Volatile.Read(ref _window);
         if (window != 0)
         {
