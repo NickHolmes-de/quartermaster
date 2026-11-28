@@ -14,9 +14,18 @@ holds one regular expression per line; a blank line or one starting with # is sk
 finding is printed as where it is and the number of the pattern that matched, never the
 matching text, so that the output repeats nothing it protects.
 
+With -Path it scans only the files given: each one's name (not its folder, which may be
+the user's own) and its contents. The contents are read as UTF-8 lines and, so that a
+path embedded in a binary such as the published executable is found too, as single-byte
+and as UTF-16 text. A finding names the file by its position among those given.
+
 .EXAMPLE
 pwsh scripts/check-privacy.ps1
 Scans the index, the identity and the commits not yet pushed.
+
+.EXAMPLE
+pwsh scripts/check-privacy.ps1 -Path body.md
+Scans one file, such as an issue body before it is posted (DEV-4).
 
 .EXAMPLE
 pwsh scripts/check-privacy.ps1 -InstallHook
@@ -25,11 +34,15 @@ Makes the scan git's pre-commit hook in this clone.
 .NOTES
 Exits 0 when nothing is found, 1 on a finding or a hook it would not overwrite, 2 when it can't run.
 #>
+# Named parameters only, so that a second file given after -Path is never taken for the patterns file.
+[CmdletBinding(PositionalBinding = $false)]
 param(
     # The patterns file, instead of quartermaster/privacy-patterns.txt in the user's roaming application data.
     [string] $PatternFile = (Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'quartermaster' 'privacy-patterns.txt'),
     # Installs the scan as git's pre-commit hook in this clone, then exits.
-    [switch] $InstallHook
+    [switch] $InstallHook,
+    # Scans only these files, their names and contents, instead of the index and the commits.
+    [string[]] $Path
 )
 
 $ErrorActionPreference = 'Stop'
@@ -62,6 +75,34 @@ function Find([string] $where, [string[]] $lines) {
     for ($i = 0; $i -lt $regexes.Count; $i++) {
         if (@($lines | Where-Object { $regexes[$i].IsMatch($_) }).Count -gt 0) { $findings.Add("${where}: pattern $($i + 1)") }
     }
+}
+
+if ($Path) {
+    for ($n = 0; $n -lt $Path.Count; $n++) {
+        $where = "given file $($n + 1)"
+        if (-not (Test-Path -LiteralPath $Path[$n] -PathType Leaf)) { Write-Host "No file at $where" -ForegroundColor Red; exit 2 }
+        Find "the name of $where" @(Split-Path -Leaf $Path[$n])
+        $bytes = [IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $Path[$n]).ProviderPath)
+        $lines = [Text.Encoding]::UTF8.GetString($bytes) -split "`r?`n"
+        $texts = @(
+            [Text.Encoding]::Latin1.GetString($bytes),
+            [Text.Encoding]::Unicode.GetString($bytes),
+            $(if ($bytes.Length -gt 1) { [Text.Encoding]::Unicode.GetString($bytes, 1, $bytes.Length - 1) } else { '' }))
+        for ($i = 0; $i -lt $regexes.Count; $i++) {
+            $line = 0
+            while ($line -lt $lines.Count -and -not $regexes[$i].IsMatch($lines[$line])) { $line++ }
+            if ($line -lt $lines.Count) { $findings.Add("${where}:$($line + 1): pattern $($i + 1)") }
+            elseif (@($texts | Where-Object { $regexes[$i].IsMatch($_) }).Count -gt 0) { $findings.Add("$where (as bytes): pattern $($i + 1)") }
+        }
+    }
+    $scanned = "$($Path.Count) given files, $($patterns.Count) patterns"
+    if ($findings.Count -gt 0) {
+        $findings | ForEach-Object { Write-Host $_ -ForegroundColor Red }
+        Write-Host "privacy FAILED: $($findings.Count) findings ($scanned)" -ForegroundColor Red
+        exit 1
+    }
+    Write-Host "privacy ok: $scanned" -ForegroundColor Green
+    exit 0
 }
 
 # The files in the index: their names by position, so that a name is never printed, and their contents with git grep.

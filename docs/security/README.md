@@ -49,6 +49,7 @@ No secret (a key, token or password) is ever committed. `pwsh scripts/check-secr
 
 The repo and its issues are public, so nothing about the developer is published (`CLAUDE.md` "Ground Rules"). `pwsh scripts/check-privacy.ps1` matches a list of patterns against the names and contents of the files in git's index, the identity git would record for a commit, and the commits not yet pushed with their authors, messages and changes. It runs as git's pre-commit hook (`-InstallHook`), and again before every push, since a commit message is written after the hook runs.
 
+- **A file given with `-Path`** is scanned instead, by its name (not its folder, which may hold the user's name) and its contents. The contents are read as UTF-8 lines, and as single-byte and UTF-16 text so that a path inside a binary is found. It scans an issue body or comment before it is posted (DEV-4), and `scripts/publish.ps1` scans the executable with it (DEV-6).
 - **The patterns are kept outside the repo**, in `quartermaster/privacy-patterns.txt` under the user's roaming application data, since a pattern is itself what it protects. A clone without the file can't be scanned, and the scan says so.
 - **A finding names where it is and the pattern's number**, never the matching text, so that the scan's output can be shown or logged safely.
 - **A detail it finds is removed before the commit or the push.** One that was pushed can't be taken back: history is never rewritten, and a pushed commit may already have been copied, so prevention is the only control.

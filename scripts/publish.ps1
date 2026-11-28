@@ -9,7 +9,9 @@ empties first so that nothing of an earlier publish stays. The version is the on
 stamps: <Version> and the commit, with .dirty after it for uncommitted changes to tracked files. The
 documentation files stay out of the output (Directory.Build.props), and so do the symbols, so that the
 output is the one executable. Fails on any warning, the AOT and trim ones included, since a warning there
-means the executable may not run. Prints one summary line when it passes. Changes only the output folder.
+means the executable may not run. Then scans the executable with check-privacy.ps1 -Path, and fails when the
+scan finds a detail of the developer's or can't run, so that a published executable is one that passed it
+(DEV-6). Prints one summary line when it passes. Changes only the output folder.
 
 .EXAMPLE
 pwsh scripts/publish.ps1
@@ -20,7 +22,8 @@ pwsh scripts/publish.ps1 -Output C:\Temp\quartermaster
 Publishes to another folder, which is emptied first.
 
 .NOTES
-Exits 0 when the executable was published without a warning, 1 when the publish failed or warned, 2 when the
+Exits 0 when the executable was published without a warning and passed the privacy scan, 1 when the publish
+failed or warned or the scan found something or could not run, 2 when the
 C++ build tools NativeAOT links with are missing ("Desktop development with C++" in Visual Studio's installer).
 #>
 param(
@@ -77,6 +80,14 @@ try {
     $exe = Join-Path $folder 'Quartermaster.exe'
     if (-not (Test-Path $exe)) {
         Write-Host "publish FAILED: $exe was not produced" -ForegroundColor Red
+        exit 1
+    }
+    # DEV-6: the executable is scanned for the developer's details before it can be shared, so that a path the
+    # build's PathMap misses (DEV-5) is still caught.
+    $scan = @(& pwsh -NoProfile -File (Join-Path $PSScriptRoot 'check-privacy.ps1') -Path $exe 2>&1 | ForEach-Object { "$_" })
+    if ($LASTEXITCODE -ne 0) {
+        $scan | ForEach-Object { Write-Host "  $_" }
+        Write-Host "publish FAILED: the executable did not pass the privacy scan, so it must not be shared" -ForegroundColor Red
         exit 1
     }
     $version = (Get-Item $exe).VersionInfo.ProductVersion
