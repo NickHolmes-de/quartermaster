@@ -124,11 +124,13 @@ internal sealed class SessionSummary
         switch (record.Path)
         {
             case Capture.Balance:
-                var amount = Decimal(record.Value) ?? 0m;
-                if (_balance is { } before && amount != before)
+                // A missing value clears the baseline, so that the next value only sets it again and the whole
+                // balance is never shown as a change.
+                var amount = Decimal(record.Value);
+                if (_balance is { } before && amount is { } now && now != before)
                 {
                     _balanceChanges++;
-                    var delta = amount - before;
+                    var delta = now - before;
                     Add(time, $"balance {(delta > 0 ? "+" : "")}{delta.ToString(CultureInfo.InvariantCulture)} aUEC; {Context()}; {Fuel()}{ChangedAround(time, all)}");
                 }
 

@@ -57,6 +57,22 @@ public class SessionSummaryTests
     }
 
     [Fact]
+    public void Build_AMissingBalance_ClearsTheBaselineAndNeverShowsTheBalance()
+    {
+        var capture = Capture(
+            (1, "actor.state.uec_balance", "123456"),
+            (2, "actor.state.uec_balance", null),
+            (3, "actor.state.uec_balance", "123456"),
+            (4, "actor.state.uec_balance", "123556"));
+
+        var text = SessionSummary.Build(capture, null);
+
+        Assert.DoesNotContain("123456", text, StringComparison.Ordinal);
+        Assert.Contains("balance +100 aUEC", text, StringComparison.Ordinal);
+        Assert.Contains("1 of the balance", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Build_ABalanceChange_ShowsSeatShipZoneFuelAndFieldsChangedAround()
     {
         var capture = Capture(
