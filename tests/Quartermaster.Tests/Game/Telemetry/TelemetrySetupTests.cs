@@ -278,6 +278,25 @@ public sealed class TelemetrySetupTests : IDisposable
         Assert.Equal(TelemetryStatus.Off, setup.State);
     }
 
+    [Fact]
+    public async Task Add_ThatThrowsUnexpectedly_ComesBackFromAddingAndSaysWhy()
+    {
+        _environment.SetThrows = new ArgumentException("Unexpected.");
+        var setup = Setup();
+
+        setup.Add();
+        await RunPostedAsync();
+
+        Assert.False(setup.IsAdding);
+        Assert.NotNull(setup.AddError);
+
+        _environment.SetThrows = null;
+        setup.Add();
+        Assert.True(setup.IsAdding);
+        await RunPostedAsync();
+        Assert.False(setup.IsAdding);
+    }
+
     private TelemetrySetup Setup() => new(() => _current, _environment, () => _shown, Post, _log);
 
     private void Post(Action action)
@@ -316,10 +335,18 @@ internal sealed class FakeUserEnvironment : IUserEnvironment
 
     public int Sets { get; set; }
 
+    /// <summary>Thrown from <see cref="Set"/> when given, as an unexpected failure of the write.</summary>
+    public Exception? SetThrows { get; set; }
+
     public string? Get(string name) => _variables.GetValueOrDefault(name);
 
     public void Set(string name, string value)
     {
+        if (SetThrows is { } exception)
+        {
+            throw exception;
+        }
+
         Sets++;
         _variables[name] = value;
     }

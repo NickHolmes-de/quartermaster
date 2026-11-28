@@ -260,9 +260,13 @@ internal sealed class TelemetrySetup
         }
     }
 
+    /// <summary>
+    /// Adds off the dispatcher, and always comes back to it, whatever is thrown, so that the setup never stays
+    /// adding. An exception is logged by its type (DATA-6) and shown as the error; nothing awaits this task.
+    /// </summary>
     private async Task AddAsync(GameInstall install)
     {
-        bool added;
+        var added = false;
         string? error = null;
         try
         {
@@ -270,17 +274,23 @@ internal sealed class TelemetrySetup
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or SecurityException)
         {
-            added = false;
             error = e.Message;
             _log.Warning($"Telemetry's setup could not add what is missing: {AppLog.Describe(e)}");
         }
-
-        _post(() =>
+        catch (Exception e)
         {
-            IsAdding = false;
-            AddError = error;
-            RestartNeeded |= added;
-            Check();
-        });
+            error = e.Message;
+            _log.Error("Telemetry's setup failed to add what is missing", e);
+        }
+        finally
+        {
+            _post(() =>
+            {
+                IsAdding = false;
+                AddError = error;
+                RestartNeeded |= added;
+                Check();
+            });
+        }
     }
 }

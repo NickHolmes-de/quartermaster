@@ -46,7 +46,7 @@ The app checks whether telemetry is switched on, and adds what is missing on the
   - **Every other line stays as it was**: the lines are appended, so that every byte of the file is kept. They take the file's line ends (CRLF when it has none) and its encoding from its byte order mark, and start on a new line when the file does not end with one.
   - **The variable** is set with `Environment.SetEnvironmentVariable` for the user, which writes `HKCU\Environment` and broadcasts `WM_SETTINGCHANGE`, as `setx` does. The broadcast can wait on a window that does not answer, so the adding runs off the dispatcher, and posts its result back.
   - **Afterwards** `RestartNeeded` is true until the game next starts, since the game reads these only at its start.
-  - **A failure**, such as a `user.cfg` that can't be written, is kept in `AddError` with its reason, and is a `WARN` line in the log. The log has each change it made, with no path or value.
+  - **A failure**, such as a `user.cfg` that can't be written, is kept in `AddError` with its reason, and is a `WARN` line in the log. An unexpected exception is kept the same way, and is an `ERROR` line with its type and the method that raised it (DATA-6). Either way the adding posts its result back from a `finally`, so that the setup never stays adding. The log has each change it made, with no path or value.
 - **Answering**: the service has answered once the stream's call has, since the game started (`TelemetryConnection.Answered`); it no longer has at the game's stop.
 - **The state** (`TelemetryStatus`): answering when the service has answered, whatever the check found, since 4.10 LIVE answers with the variable alone; else switched on when nothing is missing; else neither. Unknown while no folder is known.
 
