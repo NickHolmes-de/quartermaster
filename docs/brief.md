@@ -42,6 +42,7 @@ The record of what play earns, what it costs and what it uses.
 - **Each ship's fuel**, hydrogen and quantum, is kept at each departure, arrival and refill, with the ship and where it was: the zone from `Game.log`, and on 5.0 the location. Stops and refills are enough to work out a leg's fuel, and keep the record small.
 - **Each contract** is kept as it is taken and as it ends, with the faction that issued it wherever the game names it, so that its reward and costs can be credited to that faction.
 - **The raw events are kept, append-only, and the reports are derived from them**, so that a better attribution rule can recompute the whole history.
+- **On disk, the events are one append-only file of JSON lines**, written with source-generated `System.Text.Json`, and loaded whole to derive the reports. This needs no package, stays AOT-clean and is readable in any editor. A session adds a few hundred records, with fuel kept at stops and refills rather than at every change, so years of play load in well under a second. A torn last line after a crash is detected and set aside. SQLite is reconsidered only if loading ever takes noticeable time.
 - **A session** runs from joining a server to leaving it, from `Game.log`'s phases.
 - **A run** groups entries into one activity: a trade's purchase with its sale, a contract's costs with its reward, a mining trip's costs with the later sale of its refined ore, which can be sessions later. Rules do the grouping. An entry the rules cannot place is asked about once, and the answer is remembered, so that the player labels each kind of entry once.
 - **A ship's running costs** are what it costs to refuel, rearm and repair it. Each is kept against the ship, and also counts against the run it falls in, so that a run's profit is net of what it cost the ship.
@@ -103,7 +104,6 @@ The earlier project is frozen, and stays as the reference.
 
 Each needs a decision before the work that depends on it. Recommendations in brackets.
 
-- **Storage of the ledger**: an append-only file of JSON lines with source-generated `System.Text.Json`, or SQLite. [JSON lines, with no package: a session adds a few hundred records, with fuel kept at stops and refills rather than at every change, so years of play load in well under a second. Revisit if it ever hurts.]
 - **The report's window**: a local web page the app serves on `127.0.0.1`, a native Windows window, or the console. [The local web page, so that no UI framework is added.]
 - **Speech-to-text**: a local model (Whisper, through `whisper.cpp`) or a cloud API. [Local, on the CPU: push-to-talk clips are short, and the game has the GPU. Measure its latency and load first.]
 - **Text-to-speech for dynamic text**: a cloud voice or a local model (Piper, Kokoro). [Cloud, since the LLM is already a cloud call and the voice is better. Prerecorded clips for everything fixed.]
