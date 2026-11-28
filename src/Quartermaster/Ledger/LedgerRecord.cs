@@ -41,7 +41,7 @@ internal static class LedgerKinds
 /// never mistaken for 0, false or empty (docs/ledger.md "The Principles"). A field added to a kind keeps the
 /// format, and an older record reads it as null (docs/ledger.md "How the Format Changes").
 /// </summary>
-internal sealed class LedgerRecord
+internal sealed record LedgerRecord
 {
     /// <summary>The format <see cref="LedgerRecord"/> reads and the writer writes.</summary>
     public const int CurrentFormat = 1;
@@ -249,7 +249,7 @@ internal sealed class LedgerObjectives
 }
 
 /// <summary>The contract a context names: its title and the faction that issued it.</summary>
-internal sealed class LedgerContractRef
+internal sealed record LedgerContractRef
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Title { get; init; }
@@ -312,8 +312,11 @@ internal static class SessionEnds
 /// The context of a record made within a session (docs/ledger.md "The Context"). Each field is left out while it
 /// is not known.
 /// </summary>
-internal sealed class LedgerContext
+internal sealed record LedgerContext
 {
+    /// <summary>A context with nothing known, which a record leaves out.</summary>
+    public static LedgerContext Empty { get; } = new();
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Seat { get; init; }
 

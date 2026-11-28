@@ -95,7 +95,7 @@ The `at` of every record made within a session: what the player was doing at tha
 
 - **Telemetry first** (ADR 0003): where both the stream and the log give a field, as `armistice` on 5.0, the stream's value is taken while it is sent.
 - **The ship's fields** (`ship`, `role`, `landed`, `power`, the fuels) are left out while the player is on foot, since the stream doesn't show the ship then (`docs/telemetry.md` "What the Stream Does Not Show").
-- **The zones** are unknown at each join until the first notification (`docs/game-log.md` "Zones"), and are then kept until the session ends.
+- **The zones** are unknown at each join until the first notification (`docs/game-log.md` "Zones"), and are then kept until the session ends. The recorder's `LogContext` holds them and the destination.
 - **A record from the log read again** after the app started mid-run, with a line's time before `app.start`, has no `at`, since the context at that time was not seen ("Crashes and Gaps").
 
 ## What Is Never Kept
@@ -142,6 +142,7 @@ Hydrogen and quantum, each a fraction of the tank, kept in the `at` of every rec
   - a fuel the stream has not sent with a value above 0 since the player sat down is left out, not 0. On 4.10 the quantum fuel is never sent, so it is always left out;
   - a 0 while the ship's power is off is taken as no reading when derived, since the field may go missing with the power (#42). The raw 0 is still kept, with the power beside it, so that the rule can change.
 - **The stop's name** is given in "A Stop's Name" under "The Legs".
+- **In the code**, `LandingDebounce` holds the flag and `RefillWatch` each fuel's refill ("What the Recorder Takes From the Game").
 
 ## The Legs
 
@@ -413,7 +414,12 @@ The recorder takes the game only through its own input, `GameEvent`: a C# union 
 | `StreamChanged` | The stream answered, or ended | `TelemetryConnection` |
 | `BalanceRead`, `FuelRead` | The balance, the hydrogen or the quantum fuel, or that it turned unknown | The layer's readings `balance`, `hydrogen_fuel` and `quantum_fuel`, which the adapter subscribes to |
 
-- **One method**, `Recorder.Take`, with a switch expression over the union, so that a case the union gains is a compile error until the recorder handles it.
+- **One method**, `Recorder.Take`, with a switch expression over the union, so that a case the union gains is a compile error until the recorder handles it. Every case but `GameStarted` is ignored while the game is not running.
+- **The recorder's parts**: `Recorder` holds the run and the session and stamps each record with the game's version, the session and its context. It hands the rest to a part each, none of which knows a clock or the scheduler, so that each is tested on its own:
+  - `LogContext`: the zones and the destination from the log ("The Context").
+  - `LandingDebounce`: `is_landed` as it has held, and the stops it confirms ("The Ship's Fuel").
+  - `RefillWatch`, one for each fuel: the rises that are refills ("The Ship's Fuel").
+- **The job** `Ledger stops` asks the debounce and the refill watches to confirm, once a second, and is on only while one of them waits.
 - **A frame's order**: its `ShipFacts` come before its `ContractTracked`, so that a contract's record has the ship it was tracked in.
 - **The balance** is published at every change, with no limit of 4 a second (`docs/telemetry.md` "Readings"), so that the ledger holds it whole.
 - **Not taken yet**, on 5.0 (#51): `actor.location` and `vehicle.state.quantum_travel.state`. Each becomes a case, or a field of one, translated by the telemetry's adapter.

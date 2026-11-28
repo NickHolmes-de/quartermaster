@@ -4,7 +4,9 @@ namespace Quartermaster.Ledger;
 
 /// <summary>
 /// Turns what the game does into the ledger's raw records, and queues them for the writer (docs/ledger.md "The
-/// Raw Events"). It takes the game only as <see cref="GameEvent"/>s (ADR 0010), so that it knows no source.
+/// Raw Events"). It takes the game only as <see cref="GameEvent"/>s (ADR 0010), so that it knows no source. It holds
+/// the run and the session, and hands the rest to its parts: <see cref="LogContext"/> for the zones and the
+/// destination, <see cref="LandingDebounce"/> for the stops, and a <see cref="RefillWatch"/> for each fuel.
 /// Everything here runs on the dispatcher.
 /// </summary>
 internal sealed class Recorder
@@ -18,27 +20,11 @@ internal sealed class Recorder
     /// <summary>The name of the job that confirms a stop and a refill once they have held (docs/ledger.md "The Ship's Fuel").</summary>
     public const string JobName = "Ledger stops";
 
-    /// <summary>How long <c>is_landed</c> must hold before it counts: it flickers for a frame at touchdown.</summary>
-    public static readonly TimeSpan LandedHold = TimeSpan.FromSeconds(2);
-
-    /// <summary>How long a fuel must not rise before a refill is taken as over.</summary>
-    public static readonly TimeSpan RefillSettle = TimeSpan.FromSeconds(5);
-
-    /// <summary>The smallest total rise of a fuel, as a fraction of the tank, that is a refill.</summary>
-    private const double RefillRise = 0.02;
-
-    /// <summary>
-    /// How much of a step a rise may fall short of and still count, since a <c>float</c> that rose by 0.02 is a
-    /// hair less in a double.
-    /// </summary>
-    private const double RiseTolerance = 1e-3;
-
-    private const string Inside = "inside";
-    private const string Outside = "outside";
-
     private readonly ScheduledJob _confirm;
-    private readonly FuelWatch _hydrogenWatch = new();
-    private readonly FuelWatch _quantumWatch = new();
+    private readonly LogContext _log = new();
+    private readonly LandingDebounce _landing = new();
+    private readonly FuelLevel _hydrogen = new();
+    private readonly FuelLevel _quantum = new();
     private readonly LedgerWriter _writer;
     private readonly TimeProvider _time;
     private readonly DateTimeOffset _startedAt;
@@ -50,19 +36,9 @@ internal sealed class Recorder
     private bool _quit;
     private PendingStart? _pendingStart;
     private DateTimeOffset? _contextFrom;
-    private string? _armistice;
-    private string? _monitored;
-    private string? _jurisdiction;
-    private string? _destination;
     private bool _telemetryUp;
     private ShipFacts _facts;
     private ContractFacts? _contract;
-    private double? _hydrogen;
-    private double? _quantum;
-    private bool _hydrogenSeen;
-    private bool _quantumSeen;
-    private bool? _landed;
-    private (bool Value, DateTimeOffset Since)? _landedCandidate;
     private DateTimeOffset? _session;
     private bool _inGame;
     private DateTimeOffset? _logSeenUpTo;
@@ -99,11 +75,17 @@ internal sealed class Recorder
     }
 
     /// <summary>
-    /// Takes one thing the game did. The switch is an expression, not a statement, so that a case the union gains is
-    /// a compile error until it is handled here.
+    /// Takes one thing the game did, and hands it to the part that owns it. Every input but the game's start is
+    /// ignored while the game is not running. The switch is an expression, not a statement, so that a case the
+    /// union gains is a compile error until it is handled here.
     /// </summary>
     public void Take(GameEvent input)
     {
+        if (!_running && input is not GameStarted)
+        {
+            return;
+        }
+
         Action take = input switch
         {
             GameStarted game => () => Started(game),
@@ -125,11 +107,6 @@ internal sealed class Recorder
     /// <summary>The log's first line names the build, which <c>game.start</c> waits for.</summary>
     private void Build(BuildNamed build)
     {
-        if (!_running)
-        {
-            return;
-        }
-
         _build = build.Build;
         WriteStart();
     }
@@ -143,15 +120,10 @@ internal sealed class Recorder
 
     private void Phase(SessionPhase phase)
     {
-        if (!_running)
-        {
-            return;
-        }
-
         if (phase.Phase == PhaseKind.Joined)
         {
             // The zones are unknown at each join until the first notification (docs/ledger.md "The Context").
-            ForgetContext();
+            _log.Forget();
         }
         else if (phase.Phase == PhaseKind.Quit)
         {
@@ -168,11 +140,11 @@ internal sealed class Recorder
             case PhaseKind.Joined:
                 _session = phase.Time;
                 _inGame = false;
-                Write(LedgerKinds.SessionStart, phase.Time);
+                Write(new() { Kind = LedgerKinds.SessionStart, Time = phase.Time });
                 break;
             case PhaseKind.InGame when _session is not null && !_inGame:
                 _inGame = true;
-                Write(LedgerKinds.SessionInGame, phase.Time, spawn: phase.Spawn);
+                Write(new() { Kind = LedgerKinds.SessionInGame, Time = phase.Time, Spawn = phase.Spawn });
                 break;
             case PhaseKind.Left when _session is not null:
                 EndSession(SessionEnds.Left, phase.Time);
@@ -185,81 +157,45 @@ internal sealed class Recorder
 
     private void Zone(ZoneCrossed zone)
     {
-        if (!_running)
-        {
-            return;
-        }
-
-        var state = zone.Inside ? Inside : Outside;
-        string name;
-        switch (zone.Zone)
-        {
-            case ZoneKind.Armistice:
-                _armistice = state;
-                name = Zones.Armistice;
-                break;
-            case ZoneKind.Monitored:
-                _monitored = state;
-                name = Zones.Monitored;
-                break;
-            default:
-                _jurisdiction = zone.Jurisdiction;
-                name = Zones.Jurisdiction;
-                break;
-        }
-
+        var name = _log.Cross(zone);
         if (!SeenBefore(zone.Time) && _session is not null)
         {
-            Write(LedgerKinds.Zone, zone.Time, zone: name);
+            Write(new() { Kind = LedgerKinds.Zone, Time = zone.Time, Zone = name });
         }
     }
 
     /// <summary>The destination stands until the next target or the session's end.</summary>
     private void Jump(QuantumJump jump)
     {
-        if (!_running)
-        {
-            return;
-        }
-
-        if (!jump.Arrived)
-        {
-            _destination = jump.Destination;
-        }
-
+        _log.Follow(jump);
         if (SeenBefore(jump.Time) || _session is null)
         {
             return;
         }
 
-        if (jump.Arrived)
-        {
-            Write(LedgerKinds.Quantum, jump.Time, state: QuantumStates.Arrived);
-        }
-        else
-        {
-            Write(LedgerKinds.Quantum, jump.Time, state: QuantumStates.Targeted, destination: jump.Destination);
-        }
+        Write(jump.Arrived
+            ? new() { Kind = LedgerKinds.Quantum, Time = jump.Time, State = QuantumStates.Arrived }
+            : new() { Kind = LedgerKinds.Quantum, Time = jump.Time, State = QuantumStates.Targeted, Destination = jump.Destination });
     }
 
     private void ShipCall(ShipCalled call)
     {
-        if (_running && !SeenBefore(call.Time) && _session is not null)
+        if (!SeenBefore(call.Time) && _session is not null)
         {
-            Write(LedgerKinds.ShipCalled, call.Time);
+            Write(new() { Kind = LedgerKinds.ShipCalled, Time = call.Time });
         }
     }
 
     /// <summary>The telemetry stream answers (docs/ledger.md "Crashes and Gaps").</summary>
     private void StreamUp()
     {
-        if (!_running || _telemetryUp)
+        if (_telemetryUp)
         {
             return;
         }
 
         _telemetryUp = true;
-        Write(LedgerKinds.Telemetry, Now(), state: TelemetryStates.Up);
+        Write(new() { Kind = LedgerKinds.Telemetry, Time = Now(), State = TelemetryStates.Up });
     }
 
     /// <summary>
@@ -268,14 +204,14 @@ internal sealed class Recorder
     /// </summary>
     private void StreamDown()
     {
-        if (!_running || !_telemetryUp)
+        if (!_telemetryUp)
         {
             return;
         }
 
         _telemetryUp = false;
         ForgetTelemetry();
-        Write(LedgerKinds.Telemetry, Now(), state: TelemetryStates.Down);
+        Write(new() { Kind = LedgerKinds.Telemetry, Time = Now(), State = TelemetryStates.Down });
     }
 
     /// <summary>
@@ -284,22 +220,18 @@ internal sealed class Recorder
     /// </summary>
     private void Facts(ShipFacts facts)
     {
-        if (!_running)
-        {
-            return;
-        }
-
         var before = _facts;
         _facts = facts;
         if (facts.Ship is null)
         {
             // The ship is gone, so its fuel is read afresh the next time the player sits down.
-            _hydrogenSeen = false;
-            _quantumSeen = false;
+            _hydrogen.Unseat();
+            _quantum.Unseat();
         }
 
         var at = Truncate(facts.Time);
-        FollowLanded(facts.Landed, at);
+        _landing.Observe(facts.Landed, at);
+        Waiting();
         if (_session is null)
         {
             return;
@@ -307,22 +239,17 @@ internal sealed class Recorder
 
         if (before.Seat != facts.Seat || (before.Ship is null) != (facts.Ship is null))
         {
-            Write(LedgerKinds.Seat, at);
+            Write(new() { Kind = LedgerKinds.Seat, Time = at });
         }
 
         if (before.Power is { } was && facts.Power is { } now && was != now)
         {
-            Write(LedgerKinds.Power, at);
+            Write(new() { Kind = LedgerKinds.Power, Time = at });
         }
     }
 
     private void Contract(ContractTracked contract)
     {
-        if (!_running)
-        {
-            return;
-        }
-
         var before = _contract;
         _contract = contract.Contract;
         if (_session is not null)
@@ -349,66 +276,34 @@ internal sealed class Recorder
     }
 
     private void WriteContract(string state, ContractFacts contract, DateTimeOffset time) =>
-        Write(
-            LedgerKinds.Contract,
-            time,
-            state: state,
-            title: contract.Title,
-            issuer: contract.Issuer,
-            objectives: contract.Done is null && contract.Total is null ? null : new LedgerObjectives { Done = contract.Done, Total = contract.Total },
-            source: ContractSources.Telemetry);
+        Write(new()
+        {
+            Kind = LedgerKinds.Contract,
+            Time = time,
+            State = state,
+            Title = contract.Title,
+            Issuer = contract.Issuer,
+            Objectives = contract.Done is null && contract.Total is null ? null : new LedgerObjectives { Done = contract.Done, Total = contract.Total },
+            Source = ContractSources.Telemetry,
+        });
 
     /// <summary>
-    /// <c>is_landed</c> counts once it has held for <see cref="LandedHold"/>, so that the flicker at touchdown is no
-    /// stop. The first value after the ship was unknown sets the state and is no stop: sitting down in a landed ship
-    /// arrives nowhere.
-    /// </summary>
-    private void FollowLanded(bool? landed, DateTimeOffset time)
-    {
-        if (landed is not { } value)
-        {
-            _landed = null;
-            _landedCandidate = null;
-        }
-        else if (value == _landed)
-        {
-            _landedCandidate = null;
-        }
-        else if (_landedCandidate is not { } candidate || candidate.Value != value)
-        {
-            _landedCandidate = (value, time);
-        }
-
-        Waiting();
-    }
-
-    /// <summary>
-    /// The job: writes a stop that has held for <see cref="LandedHold"/>, and a refill whose fuel has not risen for
-    /// <see cref="RefillSettle"/>, each with the time it began.
+    /// The job: writes a stop that has held for <see cref="LandingDebounce.Hold"/>, and a refill whose fuel has not
+    /// risen for <see cref="RefillWatch.Settle"/>, each with the time it began.
     /// </summary>
     public void Confirm()
     {
         var now = Now();
-        if (_landedCandidate is { } candidate && now - candidate.Since >= LandedHold)
+        if (_landing.Confirm(now) is { } landing && _session is not null)
         {
-            var departed = _landed is not null;
-            _landed = candidate.Value;
-            _landedCandidate = null;
-            if (departed && _session is not null)
-            {
-                Write(LedgerKinds.Landing, Truncate(candidate.Since));
-            }
+            Write(new() { Kind = LedgerKinds.Landing, Time = Truncate(landing) });
         }
 
-        foreach (var watch in new[] { _hydrogenWatch, _quantumWatch })
+        foreach (var fuel in new[] { _hydrogen, _quantum })
         {
-            if (watch.Rising && now - watch.LastRise >= RefillSettle)
+            if (fuel.Refill.Confirm(now) is { } refill && _session is not null)
             {
-                watch.Rising = false;
-                if (watch.Latest - watch.From >= RefillRise * (1 - RiseTolerance) && _session is not null)
-                {
-                    Write(LedgerKinds.Fuel, Truncate(watch.LastRise), why: FuelReasons.Refill);
-                }
+                Write(new() { Kind = LedgerKinds.Fuel, Time = Truncate(refill), Why = FuelReasons.Refill });
             }
         }
 
@@ -420,7 +315,7 @@ internal sealed class Recorder
 
     /// <summary>Turns the job on or off to match what waits.</summary>
     private void Waiting() =>
-        _confirm.IsActive = _running && (_landedCandidate is not null || _hydrogenWatch.Rising || _quantumWatch.Rising);
+        _confirm.IsActive = _running && (_landing.IsWaiting || _hydrogen.Refill.IsWaiting || _quantum.Refill.IsWaiting);
 
     /// <summary>
     /// The balance reading changed, or turned unknown. Every known value is written, so that the ledger holds
@@ -428,83 +323,57 @@ internal sealed class Recorder
     /// </summary>
     private void Balance(BalanceRead balance)
     {
-        if (_running && balance.Value is { } known)
+        if (balance.Value is { } known)
         {
-            Write(LedgerKinds.Balance, Truncate(known.Time), balance: (long)Math.Round(known.Number));
+            Write(new() { Kind = LedgerKinds.Balance, Time = Truncate(known.Time), Value = (long)Math.Round(known.Number) });
         }
     }
 
     /// <summary>
-    /// A fuel reading changed (docs/ledger.md "The Ship's Fuel"). It is kept for the context, and watched for a refill:
-    /// a rise while landed, between two readings made with the power on, since a reading that comes back with the
-    /// power is no refill.
+    /// A fuel reading changed (docs/ledger.md "The Ship's Fuel"). It is kept for the context, and watched for a
+    /// refill.
     /// </summary>
-    private void Fuel(FuelRead fuel)
+    private void Fuel(FuelRead reading)
     {
-        var fraction = fuel.Value is { } known ? Math.Round(known.Number, 3) : (double?)null;
-        FuelWatch watch;
-        if (fuel.Fuel == FuelKind.Hydrogen)
+        var fuel = reading.Fuel switch
         {
-            _hydrogen = fraction;
-            _hydrogenSeen |= fraction > 0;
-            watch = _hydrogenWatch;
-        }
-        else
-        {
-            _quantum = fraction;
-            _quantumSeen |= fraction > 0;
-            watch = _quantumWatch;
-        }
-
-        if (fuel.Value is not { } now)
-        {
-            watch.Reset();
-            Waiting();
-            return;
-        }
-
-        var powered = _facts.Power == true;
-        if (_landed != true)
-        {
-            watch.Rising = false;
-        }
-        else if (watch.Previous is { } previous && watch.PreviousPowered && powered && now.Number > previous)
-        {
-            if (!watch.Rising)
-            {
-                watch.Rising = true;
-                watch.From = previous;
-            }
-
-            watch.LastRise = now.Time;
-        }
-
-        watch.Previous = now.Number;
-        watch.PreviousPowered = powered;
-        watch.Latest = now.Number;
+            FuelKind.Hydrogen => _hydrogen,
+            FuelKind.Quantum => _quantum,
+            _ => throw new ArgumentOutOfRangeException(nameof(reading), reading.Fuel, "Not a fuel the recorder knows."),
+        };
+        fuel.Read(reading.Value);
+        fuel.Refill.Observe(reading.Value, _landing.Landed == true, _facts.Power == true);
         Waiting();
     }
 
-    /// <summary>What is known of one fuel's refill: its last reading, and the rise that may be one.</summary>
-    private sealed class FuelWatch
+    /// <summary>
+    /// One fuel's level for the context, and its refill watch. A fuel the stream has not sent above 0 since the
+    /// player sat down is not a reading.
+    /// </summary>
+    private sealed class FuelLevel
     {
-        public double? Previous { get; set; }
+        private double? _level;
+        private bool _seen;
 
-        public bool PreviousPowered { get; set; }
+        public RefillWatch Refill { get; } = new();
 
-        public double Latest { get; set; }
+        /// <summary>The level, to 3 places, for the context; null while it is not a reading.</summary>
+        public double? Context => _seen ? _level : null;
 
-        public bool Rising { get; set; }
-
-        public double From { get; set; }
-
-        public DateTimeOffset LastRise { get; set; }
-
-        public void Reset()
+        public void Read(Sample? value)
         {
-            Previous = null;
-            PreviousPowered = false;
-            Rising = false;
+            _level = value is { } known ? Math.Round(known.Number, 3) : null;
+            _seen |= _level > 0;
+        }
+
+        /// <summary>The player left the ship, so the next one's fuel is read afresh.</summary>
+        public void Unseat() => _seen = false;
+
+        public void Forget()
+        {
+            _level = null;
+            _seen = false;
+            Refill.Reset();
         }
     }
 
@@ -512,23 +381,10 @@ internal sealed class Recorder
     {
         _facts = default;
         _contract = null;
-        _hydrogen = null;
-        _quantum = null;
-        _hydrogenSeen = false;
-        _quantumSeen = false;
-        _landed = null;
-        _landedCandidate = null;
-        _hydrogenWatch.Reset();
-        _quantumWatch.Reset();
+        _hydrogen.Forget();
+        _quantum.Forget();
+        _landing.Reset();
         Waiting();
-    }
-
-    private void ForgetContext()
-    {
-        _armistice = null;
-        _monitored = null;
-        _jurisdiction = null;
-        _destination = null;
     }
 
     private LedgerContext? Context(DateTimeOffset time)
@@ -544,25 +400,17 @@ internal sealed class Recorder
             Seat = _facts.Seat,
             Role = _facts.Role,
             Ship = _facts.Ship,
-            Landed = _landed,
-            Contract = _contract is { } contract ?new LedgerContractRef { Title = contract.Title, Issuer = contract.Issuer } : null,
+            Landed = _landing.Landed,
+            Contract = _contract is { } contract ? new LedgerContractRef { Title = contract.Title, Issuer = contract.Issuer } : null,
             Power = _facts.Power,
-
-            // A fuel the stream has not sent above 0 since the player sat down is not a reading.
-            Hydrogen = _hydrogenSeen ? _hydrogen : null,
-            Quantum = _quantumSeen ? _quantum : null,
-            Armistice = _armistice,
-            Monitored = _monitored,
-            Jurisdiction = _jurisdiction,
-            Destination = _destination,
+            Hydrogen = _hydrogen.Context,
+            Quantum = _quantum.Context,
+            Armistice = _log.Armistice,
+            Monitored = _log.Monitored,
+            Jurisdiction = _log.Jurisdiction,
+            Destination = _log.Destination,
         };
-        return context is
-        {
-            Seat: null, Role: null, Ship: null, Landed: null, Power: null, Hydrogen: null, Quantum: null,
-            Armistice: null, Monitored: null, Jurisdiction: null, Destination: null, Contract: null,
-        }
-            ? null
-            : context;
+        return context == LedgerContext.Empty ? null : context;
     }
 
     /// <summary>
@@ -573,7 +421,7 @@ internal sealed class Recorder
     {
         if (_running)
         {
-            Write(LedgerKinds.AppStop, Now());
+            Write(new() { Kind = LedgerKinds.AppStop, Time = Now() });
         }
     }
 
@@ -592,7 +440,7 @@ internal sealed class Recorder
         _contextFrom = null;
         _telemetryUp = false;
         ForgetTelemetry();
-        ForgetContext();
+        _log.Forget();
         var processStart = game.ProcessStart ?? Now();
 
         // The session the app left open belongs to this run of the game only when the app saw the run start.
@@ -603,7 +451,7 @@ internal sealed class Recorder
         if (processStart < _startedAt)
         {
             var now = Now();
-            Write(LedgerKinds.AppStart, now);
+            Write(new() { Kind = LedgerKinds.AppStart, Time = now });
 
             // The log is read again from its start, so lines before this one were not seen as they happened.
             _contextFrom = now;
@@ -618,11 +466,6 @@ internal sealed class Recorder
 
     private void Stopped()
     {
-        if (!_running)
-        {
-            return;
-        }
-
         var now = Now();
 
         // The stream ends with the game, usually a moment after the process is gone.
@@ -632,7 +475,7 @@ internal sealed class Recorder
             EndSession(SessionEnds.GameStopped, now);
         }
 
-        Write(LedgerKinds.GameStop, now, quit: _quit);
+        Write(new() { Kind = LedgerKinds.GameStop, Time = now, Quit = _quit });
         _running = false;
         ForgetTelemetry();
         _channel = null;
@@ -643,10 +486,10 @@ internal sealed class Recorder
 
     private void EndSession(string how, DateTimeOffset time)
     {
-        Write(LedgerKinds.SessionEnd, time, how: how);
+        Write(new() { Kind = LedgerKinds.SessionEnd, Time = time, How = how });
         _session = null;
         _inGame = false;
-        ForgetContext();
+        _log.Forget();
     }
 
     /// <summary>
@@ -685,42 +528,13 @@ internal sealed class Recorder
     private static DateTimeOffset Truncate(DateTimeOffset time) =>
         new(time.UtcTicks - (time.UtcTicks % TimeSpan.TicksPerMillisecond), TimeSpan.Zero);
 
-    private void Write(
-        string kind,
-        DateTimeOffset time,
-        string? how = null,
-        string? spawn = null,
-        string? zone = null,
-        string? state = null,
-        string? destination = null,
-        bool? quit = null,
-        long? balance = null,
-        string? why = null,
-        string? title = null,
-        string? issuer = null,
-        LedgerObjectives? objectives = null,
-        string? source = null)
+    /// <summary>
+    /// Queues a record of a kind, with its own fields, stamped with the game's version, the session and the context
+    /// at its time. A held <c>game.start</c> is written first, so that it stays the first record of the run.
+    /// </summary>
+    private void Write(LedgerRecord record)
     {
         WriteStart();
-        _writer.Add(new LedgerRecord
-        {
-            Kind = kind,
-            Time = time,
-            Game = Game,
-            Session = _session,
-            At = Context(time),
-            How = how,
-            Spawn = spawn,
-            Zone = zone,
-            State = state,
-            Destination = destination,
-            Quit = quit,
-            Value = balance,
-            Why = why,
-            Title = title,
-            Issuer = issuer,
-            Objectives = objectives,
-            Source = source,
-        });
+        _writer.Add(record with { Game = Game, Session = _session, At = Context(record.Time) });
     }
 }
