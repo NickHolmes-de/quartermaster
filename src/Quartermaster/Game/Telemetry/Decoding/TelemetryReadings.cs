@@ -75,7 +75,7 @@ internal sealed class TelemetryReadings
 
     private static double? Read(ReadOnlySpan<byte> frame, Resolved field)
     {
-        if (!Descend(frame, field.Parent, out var parent))
+        if (!MessageNavigator.Descend(frame, field.Parent, out var parent))
         {
             return null;
         }
@@ -83,12 +83,12 @@ internal sealed class TelemetryReadings
         switch (field.Shape)
         {
             case ReadingShape.Number:
-                return Scalar(parent, field.Leaf, field.LeafType);
+                return MessageNavigator.Scalar(parent, field.Leaf, field.LeafType);
             case ReadingShape.Gauge:
                 {
-                    var gauge = Last(parent, field.Leaf);
-                    var max = Known(Scalar(gauge, field.Max, field.ValueType));
-                    var current = Known(Scalar(gauge, field.Current, field.ValueType));
+                    var gauge = MessageNavigator.Last(parent, field.Leaf);
+                    var max = Known(MessageNavigator.Scalar(gauge, field.Max, field.ValueType));
+                    var current = Known(MessageNavigator.Scalar(gauge, field.Current, field.ValueType));
                     return max is > 0 && current is { } now ? now / max : null;
                 }
 
@@ -111,106 +111,14 @@ internal sealed class TelemetryReadings
             }
 
             var item = reader.ReadBytes();
-            var type = Scalar(item, field.ItemTypeField, ProtoFieldType.Enum);
+            var type = MessageNavigator.Scalar(item, field.ItemTypeField, ProtoFieldType.Enum);
             if (type == field.ItemType)
             {
-                amount = Scalar(item, field.Amount, field.ValueType) ?? 0;
+                amount = MessageNavigator.Scalar(item, field.Amount, field.ValueType) ?? 0;
             }
         }
 
         return amount;
-    }
-
-    /// <summary>
-    /// The message inside the frame at the path of field numbers, which is empty when a field after the part is
-    /// missing; false when the first field, the part, is missing.
-    /// </summary>
-    internal static bool Descend(ReadOnlySpan<byte> data, int[] numbers, out ReadOnlySpan<byte> inner)
-    {
-        for (var depth = 0; depth < numbers.Length; depth++)
-        {
-            var found = Last(data, numbers[depth], out var next);
-            if (!found)
-            {
-                inner = default;
-                return depth > 0;
-            }
-
-            data = next;
-        }
-
-        inner = data;
-        return true;
-    }
-
-    private static ReadOnlySpan<byte> Last(ReadOnlySpan<byte> data, int number) =>
-        Last(data, number, out var inner) ? inner : default;
-
-    /// <summary>The last occurrence of a message field, since a protobuf reader takes the last.</summary>
-    internal static bool Last(ReadOnlySpan<byte> data, int number, out ReadOnlySpan<byte> inner)
-    {
-        var found = false;
-        inner = default;
-        var reader = new ProtoReader(data);
-        while (reader.TryReadTag(out var tag, out var wireType))
-        {
-            if (tag == number && wireType == WireType.LengthDelimited)
-            {
-                inner = reader.ReadBytes();
-                found = true;
-            }
-            else
-            {
-                reader.Skip(wireType);
-            }
-        }
-
-        return found;
-    }
-
-    /// <summary>The number in a field of a message, 0 when the field is missing; the last occurrence wins.</summary>
-    private static double? Scalar(ReadOnlySpan<byte> data, int number, ProtoFieldType type)
-    {
-        double? value = 0;
-        var reader = new ProtoReader(data);
-        while (reader.TryReadTag(out var tag, out var wireType))
-        {
-            if (tag != number)
-            {
-                reader.Skip(wireType);
-                continue;
-            }
-
-            switch (type, wireType)
-            {
-                case (ProtoFieldType.Float, WireType.Fixed32):
-                    value = reader.ReadFloat();
-                    break;
-                case (ProtoFieldType.Double, WireType.Fixed64):
-                    value = reader.ReadDouble();
-                    break;
-                case (ProtoFieldType.Int32 or ProtoFieldType.Enum, WireType.Varint):
-                    value = reader.ReadInt32();
-                    break;
-                case (ProtoFieldType.Int64, WireType.Varint):
-                    value = reader.ReadInt64();
-                    break;
-                case (ProtoFieldType.UInt32 or ProtoFieldType.UInt64 or ProtoFieldType.Bool, WireType.Varint):
-                    value = reader.ReadVarint();
-                    break;
-                case (ProtoFieldType.SInt32, WireType.Varint):
-                    value = reader.ReadSInt32();
-                    break;
-                case (ProtoFieldType.SInt64, WireType.Varint):
-                    value = reader.ReadSInt64();
-                    break;
-                default:
-                    reader.Skip(wireType);
-                    break;
-            }
-        }
-
-        return value;
     }
 
     private static Resolved? Resolve(ProtoSchema schema, ReadingField field)

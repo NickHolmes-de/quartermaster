@@ -87,8 +87,10 @@ internal sealed class TelemetrySignals
         var states = new Dictionary<string, TelemetryState>(_fields.Count, StringComparer.Ordinal);
         foreach (var field in _fields)
         {
-            if (TryRead(frame, field.Numbers, out var value))
+            // The part missing leaves the signal out; a field missing further in, or the value itself, reads as 0.
+            if (MessageNavigator.Descend(frame, field.Parent, out var parent))
             {
+                var value = MessageNavigator.Varint(parent, field.Leaf);
                 states[field.Signal] = field.States.TryGetValue(value, out var state)
                     ? state
                     : new TelemetryState(null, value.ToString(CultureInfo.InvariantCulture));
@@ -96,48 +98,6 @@ internal sealed class TelemetrySignals
         }
 
         return states;
-    }
-
-    /// <summary>
-    /// The varint at the path of field numbers; false when the first field, the part, is missing. A field
-    /// missing further in, or the value itself, reads as 0. The last of repeated occurrences wins.
-    /// </summary>
-    private static bool TryRead(ReadOnlySpan<byte> data, int[] numbers, out ulong value)
-    {
-        value = 0;
-        for (var depth = 0; depth < numbers.Length; depth++)
-        {
-            var last = depth == numbers.Length - 1;
-            var found = false;
-            ReadOnlySpan<byte> inner = default;
-            var reader = new ProtoReader(data);
-            while (reader.TryReadTag(out var number, out var wireType))
-            {
-                if (number == numbers[depth] && last && wireType == WireType.Varint)
-                {
-                    value = reader.ReadVarint();
-                    found = true;
-                }
-                else if (number == numbers[depth] && !last && wireType == WireType.LengthDelimited)
-                {
-                    inner = reader.ReadBytes();
-                    found = true;
-                }
-                else
-                {
-                    reader.Skip(wireType);
-                }
-            }
-
-            if (!found)
-            {
-                return depth > 0;
-            }
-
-            data = inner;
-        }
-
-        return true;
     }
 
     private static Resolved? Resolve(ProtoSchema schema, TelemetryField field)
@@ -173,7 +133,7 @@ internal sealed class TelemetrySignals
             return null;
         }
 
-        return new Resolved(field.Signal, [.. path.Select(part => part.Number)], states);
+        return new Resolved(field.Signal, [.. path.SkipLast(1).Select(part => part.Number)], leaf.Number, states);
     }
 
     private static Dictionary<string, string> Deployment(string deployed, string retracted) => new()
@@ -186,8 +146,11 @@ internal sealed class TelemetrySignals
 
     private static Dictionary<string, string> Flag(string set, string missing) => new() { [Set] = set, [Missing] = missing };
 
-    /// <summary>A field of the table resolved in a schema: its field numbers, and the state of each value.</summary>
-    private sealed record Resolved(string Signal, int[] Numbers, Dictionary<ulong, TelemetryState> States);
+    /// <summary>
+    /// A field of the table resolved in a schema: the numbers down to the message that holds it, its own number, and
+    /// the state of each value.
+    /// </summary>
+    private sealed record Resolved(string Signal, int[] Parent, int Leaf, Dictionary<ulong, TelemetryState> States);
 }
 
 /// <summary>One signal's field in the stream.</summary>

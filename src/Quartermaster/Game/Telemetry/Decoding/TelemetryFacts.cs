@@ -55,8 +55,8 @@ internal sealed class TelemetryFacts
     private TrackedContract? Contract(ReadOnlySpan<byte> frame)
     {
         if (_contract is not { } field
-            || !TelemetryReadings.Descend(frame, field.Message, out var contract)
-            || Text(contract, field.Title) is not { } title)
+            || !MessageNavigator.Descend(frame, field.Message, out var contract)
+            || MessageNavigator.Text(contract, field.Title) is not { } title)
         {
             return null;
         }
@@ -65,17 +65,17 @@ internal sealed class TelemetryFacts
     }
 
     private static int? Count(ReadOnlySpan<byte> contract, int? number) =>
-        number is { } field ? (int)Math.Min(Varint(contract, field), int.MaxValue) : null;
+        number is { } field ? (int)Math.Min(MessageNavigator.Varint(contract, field), int.MaxValue) : null;
 
     /// <summary>An enum's value without the prefix its values share, null for a missing field or the first value.</summary>
     private static string? Name(ReadOnlySpan<byte> frame, Resolved? field)
     {
-        if (field is null || !TelemetryReadings.Descend(frame, field.Parent, out var parent))
+        if (field is null || !MessageNavigator.Descend(frame, field.Parent, out var parent))
         {
             return null;
         }
 
-        var number = Varint(parent, field.Leaf);
+        var number = MessageNavigator.Varint(parent, field.Leaf);
         if (number == 0)
         {
             return null;
@@ -86,52 +86,12 @@ internal sealed class TelemetryFacts
     }
 
     private static string? Text(ReadOnlySpan<byte> frame, Resolved? field) =>
-        field is not null && TelemetryReadings.Descend(frame, field.Parent, out var parent) ? Text(parent, field.Leaf) : null;
+        field is not null && MessageNavigator.Descend(frame, field.Parent, out var parent) ? MessageNavigator.Text(parent, field.Leaf) : null;
 
-    /// <summary>The string field of a message; null when it is missing or empty. The last occurrence wins.</summary>
-    private static string? Text(ReadOnlySpan<byte> message, int leaf)
-    {
-        string? text = null;
-        var reader = new ProtoReader(message);
-        while (reader.TryReadTag(out var number, out var wireType))
-        {
-            if (number == leaf && wireType == WireType.LengthDelimited)
-            {
-                text = reader.ReadString();
-            }
-            else
-            {
-                reader.Skip(wireType);
-            }
-        }
-
-        return string.IsNullOrEmpty(text) ? null : text;
-    }
-
-    private static string? Text(ReadOnlySpan<byte> message, int? leaf) => leaf is { } number ? Text(message, number) : null;
+    private static string? Text(ReadOnlySpan<byte> message, int? leaf) => leaf is { } number ? MessageNavigator.Text(message, number) : null;
 
     private static bool? Flag(ReadOnlySpan<byte> frame, Resolved? field) =>
-        field is not null && TelemetryReadings.Descend(frame, field.Parent, out var parent) ? Varint(parent, field.Leaf) != 0 : null;
-
-    /// <summary>The varint field of a message, 0 when it is missing; the last occurrence wins.</summary>
-    private static ulong Varint(ReadOnlySpan<byte> data, int number)
-    {
-        ulong value = 0;
-        var reader = new ProtoReader(data);
-        while (reader.TryReadTag(out var tag, out var wireType))
-        {
-            if (tag == number && wireType == WireType.Varint)
-            {
-                value = reader.ReadVarint();
-            }
-            else
-            {
-                reader.Skip(wireType);
-            }
-        }
-
-        return value;
-    }
+        field is not null && MessageNavigator.Descend(frame, field.Parent, out var parent) ? MessageNavigator.Varint(parent, field.Leaf) != 0 : null;
 
     private static Resolved? Resolve(ProtoSchema schema, string path, ProtoFieldType type)
     {
