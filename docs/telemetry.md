@@ -1,0 +1,262 @@
+# The Game's Telemetry
+
+Star Citizen's local telemetry service: how it is switched on, what it streams, the actions it takes, and how its definitions are found. CIG has not documented it. Players found it, and what is known comes from their projects, chiefly 7Hills Link's notes (`docs/TELEMETRY.md` in `TheBanjolorian/7hills-link`), tested against LIVE and PTU in November 2026. The app builds on it under ADR 0003, and speaks to it under ADR 0004. The definitions have been read out of LIVE and PTU executables ("The Definitions"). The stream was read on 4.10 LIVE 4.10.201.48085, over a ten-minute session on foot, seated in a ship, flying and landing. What it showed is marked "seen on LIVE".
+
+## Status by Build
+
+| Build | Stream | Actions |
+|---|---|---|
+| 4.10.3 LIVE, as others found it | Yes | No |
+| 4.10 LIVE 4.10.201.48085, seen on LIVE | Yes, 17 frames a second | No: `ListTriggerableActions` answers `UNIMPLEMENTED` |
+| 5.0 PTU, up to 5.0.202.35026 | Yes | Yes |
+| 5.0 PTU 5.0.202.35026 | No: the service does not start | No |
+| 5.0 PTU 5.0.202.46035 | Not tried | Not tried; its definitions have them |
+
+The API is still in 5.0.202.35026's files, so it is expected back. Any patch can change or remove it, so this table is checked after each one.
+
+## Switching It On
+
+Two things, both read only when the game starts, so the RSI Launcher is quit fully (tray icon, then Quit) and the game started again:
+
+- **Lines in `user.cfg`** in the channel's folder (`StarCitizen\LIVE\user.cfg`, created if missing). Each channel has its own file.
+
+  ```text
+  grpc.client.server.enabled = 1
+  grpc.client.server.port = 50051
+  server.game.telemetry.enabled = 1
+  server.game.telemetry.trigger.actions.enabled = 1
+  ```
+
+  The last line is needed only for actions.
+- **The environment variable** `GRPC_CLIENT_SERVER_ENABLED=true` for the Windows user (`setx GRPC_CLIENT_SERVER_ENABLED true`). On 4.10 LIVE this alone starts the server.
+
+**The port**: 4.10 LIVE ignores `grpc.client.server.port` and listens on **2942**. Seen on LIVE: with 50051 in `user.cfg`, nothing answered on 50051, and 2942 answered. So the app tries the port in `user.cfg` first, then 2942. The server listens on `127.0.0.1` only, with no authentication.
+
+**When it answers**: seen on LIVE, with both the lines and the variable set, neither port answered until about a minute after the game's process started. Then the service answered and sent its first frame at once, so the server seems to start only when the player is loaded in.
+
+## The Setup Check
+
+The app checks whether telemetry is switched on, and adds what is missing on the player's click, never on its own (ADR 0003). The code is `TelemetrySetup`, `UserConfig` and `UserEnvironment` in `src/Quartermaster/Game/Telemetry/`. Whatever shows the result to the player is a front end, which this phase does not have yet.
+
+- **What it reads**: the `user.cfg` of the channel found (`docs/game.md` "The Folder and the Channel"), and the user's `GRPC_CLIENT_SERVER_ENABLED` in `HKCU\Environment`.
+- **Its folder** is the game detection's `Install` (`docs/game.md` "Finding the Running Game"), passed as a function, so that the check always reads the folder last seen.
+- **A line is in effect** when the setting's last line gives it its value, as the game takes a setting's last line: a later `= 0` turns it off. The port is in effect whatever valid port it names, since 4.10 LIVE listens on 2942 anyway. A comment (`;`, `#`, `--`) is no line, a name matches whatever its case, and a value ends at a space, a tab or a `;`. The variable is in effect when it is `true`, whatever its case.
+- **When it runs**: `Check()` reads one small file and one registry value, so it runs on the dispatcher. `GameChanged(running)` is called at the game's start and stop (the detection's `Changed`), and checks again only while something shows the setup.
+- **Adding**: `Add()` appends the missing lines to the end of `user.cfg`, creating it when it is missing, then sets the variable for the user when it is not `true`.
+  - **Every other line stays as it was**: the lines are appended, so that every byte of the file is kept. They take the file's line ends (CRLF when it has none) and its encoding from its byte order mark, and start on a new line when the file does not end with one.
+  - **The variable** is set with `Environment.SetEnvironmentVariable` for the user, which writes `HKCU\Environment` and broadcasts `WM_SETTINGCHANGE`, as `setx` does. The broadcast can wait on a window that does not answer, so the adding runs off the dispatcher, and posts its result back.
+  - **Afterwards** `RestartNeeded` is true until the game next starts, since the game reads these only at its start.
+  - **A failure**, such as a `user.cfg` that can't be written, is kept in `AddError` with its reason, and is a `WARN` line in the log. The log has each change it made, with no path or value.
+- **Answering**: the service has answered once the stream's call has, since the game started (`TelemetryConnection.Answered`); it no longer has at the game's stop.
+- **The state** (`TelemetryStatus`): answering when the service has answered, whatever the check found, since 4.10 LIVE answers with the variable alone; else switched on when nothing is missing; else neither. Unknown while no folder is known.
+
+## The Service
+
+`sc.game.telemetry.v1.GameTelemetryService`, gRPC over HTTP/2 without TLS. Server reflection is off.
+
+| Method | Kind | What it does |
+|---|---|---|
+| `TelemetryStream` | server streaming | Sends `TelemetryStreamResponse` frames, about 17 a second, once the player is loaded in |
+| `ListTriggerableActions` | unary | Lists the actions the build takes: `action_name`, `category`, `holdable` |
+| `TriggerGameAction` | unary | Runs one action: `action_name`, and `hold_ms` for an action that can be held |
+
+On 4.10 LIVE the definitions have only `TelemetryStream`, and the service answers `ListTriggerableActions` with `UNIMPLEMENTED`, so it takes no actions.
+
+A frame has the parts `actor`, `vehicle`, `weapons`, `events`, `turret` and `force_feedback`, and on 5.0 also `header` (a sequence number and the game's time) and `game`. Seen on LIVE: 16.95 frames a second, 284 bytes on average and 665 at most; `turret` and `force_feedback` were never sent; no field was missing from the definitions.
+
+## The Connection
+
+The app's client is its own, with no package (ADR 0004). The code is in `src/Quartermaster/Game/Telemetry/`: `Grpc/` holds the gRPC layer, and `TelemetryClient`, `TelemetryPorts` and `TelemetryConnection` build on it.
+
+- **The transport**: `GrpcClient` posts to `http://127.0.0.1:<port>/<service>/<method>` with HTTP/2 over plain TCP (`RequestVersionExact`), `content-type: application/grpc` and `te: trailers`. A request and each response carry gRPC's 5-byte prefix: a compression flag, always 0, and the length, big-endian (`GrpcFraming`). A compressed message, a body that ends inside a message, and a message over 4 MB are errors.
+- **The answer**: the status is `grpc-status` in the trailers, or in the headers when the server sends no body, with `grpc-message` percent-decoded (`GrpcStatus`). A status other than OK, a missing one and an HTTP status other than 200 throw `GrpcException`. A server that is not there throws `HttpRequestException`. The connection waits at most 2 s.
+- **The methods**: `TelemetryClient` calls `TelemetryStream` and `ListTriggerableActions` with empty requests, the latter only when the build's definitions have it, decoding its `actions` by field name. `TriggerGameAction` gets `action_name`, and `hold_ms` for a hold, each field found by name, and its reply's `status` is named by its enum value, without `TRIGGER_GAME_ACTION_STATUS_`. The reply's `message` is not read, so that none of the game's text reaches the log.
+- **Answered** (`TelemetryConnection.Answered`) gives the build's schema and the port each time the stream answers.
+- **The ports**: the last valid `grpc.client.server.port` in the channel's `user.cfg`, then 2942 (`TelemetryPorts`), read as "The Setup Check" reads a line.
+- **Its life**: `Start(install)` runs it for one install, and `Stop()` ends it; `TelemetryRun` calls them ("The Run"). It loads the build's definitions; without a stream in them it logs that once and does nothing more. Otherwise it calls the stream on each port in turn, and the first that answers is used. While none answers, or after the stream ends, it tries again every 5 s.
+- **Its thread**: it runs off the dispatcher, and holds no state there. It hands each frame, with the build's schema, to `TelemetryFeed` ("The Feed"), and says when a call that answered has ended (`StreamEnded`).
+- **The app's log** has each change and no value: the service not answering (once, until it answers), answering on a port, the first frame, and the end of the stream with the number of frames and the reason. A connection that breaks off is `INFO`, since it does when the game quits, about 2 s before the app reports its stop. A bad answer or a broken frame is `WARN`.
+
+## The Run
+
+`TelemetryRun` runs on the dispatcher, and starts and stops the connection so that the stream is read only while it is needed (`docs/brief.md` "Runs on Its Own").
+
+- **It runs the stream** while the game runs (the install is known) and something needs it: a subscriber to a signal other than `game_status`, which the process gives, or to a reading, or a part that needs the service to answer once, for the list of actions or to show that it answers.
+- **It stops the stream** when the game stops, at once, and when the last subscriber that needs it has gone, after `Linger` (5 s), so that a subscriber that is replaced does not stop and connect it again.
+- **It looks again** at each change of the layer's subscriptions (`GameStateLayer.SubscriptionsChanged`), and whenever `Update()` is called. The app calls it when the game detection raises `Changed`, since that changes the install, and when the list of actions becomes known.
+
+## The Feed
+
+`TelemetryFeed` decodes the stream's frames off the dispatcher and posts to it only what changed, so that 17 frames a second cost it nothing while nothing shown changes. The connection calls it from its own thread, and a lock keeps a run that is stopping apart from the next.
+
+- **A new schema** (a new build or a new run) makes new decoders, and forgets the last frame and what the gate published.
+- **The signals** are decoded with `TelemetrySignals`, and posted when any signal's state differs from the last frame's. The first frame is always posted.
+- **The readings** are decoded with `TelemetryReadings`, and the `ReadingGate` lets through only those that changed enough ("Readings").
+- **The posted work** calls `TelemetrySignalSource`, which publishes into the game-state layer as the most trusted source (`docs/game.md` "The Game-State Layer"). It is the only one that sets readings.
+- **`Ended()`** is called when a call that answered has ended. It releases the signals and turns the readings unknown.
+
+## What the Stream Holds
+
+Paths are the protobuf field names. "Seen on LIVE" is a session on 4.10.201.48085; the rest is what others saw. A part marked 5.0 is in the 5.0 definitions only, not in 4.10 LIVE's.
+
+**A field at its default is left out.** protobuf (proto3) sends no false flag, no 0, no empty string and no enum at its first value. So inside a part that is sent, a missing field means its default, never "unknown": a power flag goes missing when the system is off, `is_landed` is there only while landed, and `boost.engaged` only while boosting. A missing part, such as `vehicle` on foot, means the part has nothing to report.
+
+**The player**, in every frame:
+
+- Movement state: `actor.state.locomotion`. Seen on LIVE: `ON_FOOT` and `SEATED`. Seat and crew role, only while seated: `actor.state.seat_name`, `.crew_role` (`PILOT` seen).
+- aUEC balance: `actor.state.uec_balance`.
+- Vitals, each a `Gauge` of `current` and `max`: `actor.vitals.health`, `.oxygen`, `.hunger`, `.thirst`, `.body_temperature`. Seen on LIVE: health, hunger and thirst out of 100, oxygen out of 1, body temperature 36.5 out of 100. Hunger and thirst fall slowly, and change in almost every frame. Also, each a plain `float`: `.heart_rate` in beats a minute (59 to 113 seen), `.pressure` (1 seen) and `.gravity` (about 1). `.intoxication_level` was not seen, so it was 0.
+- Surroundings: `actor.environment.external_temperature` (°C), `.breathable_atmosphere`. `.ambient_radiation_rate` was not seen, so it was 0.
+
+**The ship**, only while seated. Seen on LIVE: the `vehicle` part came about 6 s after `locomotion` turned `SEATED`, and went in the same frame as the event of leaving the seat.
+
+- Identity: `vehicle.state.name` (unique per ship instance, the same for its whole crew), `.class_name`, `.type` (`VEHICLE_TYPE_SPACESHIP` seen). `.manufacturer` was not seen.
+- Lights: `vehicle.state.lights_enabled`. Not seen on LIVE, which means off, since a true flag would be sent.
+- Hull health (overall only), 5.0: `vehicle.state.health`.
+- Master mode and quantum spool, 5.0: `vehicle.state.master_mode.mode` (navigation, SCM, stealth), `.spooled`.
+- Shields, 5.0: `vehicle.state.shields.level`, `.faces[]`.
+- Power, one flag per system: `vehicle.state.power.powerplants`, `engines`, `weapons`, `coolers`, `life_support`, `sensors`, `shield_generators`, `shield_emitters`, `gravity_generators`. Seen on LIVE: each but `gravity_generators`. The flags went missing (off) when the ship powered down, and the two shield flags when only the shields went off.
+- Warning lights: `vehicle.state.annunciators.*`, with the keys `pwr`, `wpn`, `thr`, `shld`, `cool`, `qdrv`, `radr`, `prox`, `hit`, `misl`. Each is `NOMINAL` or `OFF`, or `MINOR_ON` or `MAJOR_ON` when lit; all four were seen on LIVE. The definitions also have `MINOR_FLASHING` and `MAJOR_FLASHING`, not seen. `prox` changed most, 16 times in ten minutes of flight.
+- Gear, VTOL, landed: `vehicle.state.flight.state.gear`, `.vtol`, `.is_landed`. Gear and VTOL are `DEPLOYED` or `RETRACTED`, and `DEPLOYING` or `RETRACTING` while moving; all four were seen on LIVE. The gear took about 4 s to move, VTOL about 3 s.
+- Instruments: `vehicle.state.flight.instruments.speed` (0 to 388 seen), `.altitude`, `.radar_altitude`, `.heading` (0 to 360), `.vertical_speed_indicator`, `.atmospheric_density` (0.00005 to 1.2 seen), `.g_meter` (a `Gauge`: `current`, and `max` as the peak), `.hydrogen_fuel` (0.98 seen, a fraction of full), `.quantum_fuel`, and `.boost` (`engaged`, `output` and `reserves`, a fraction of full).
+- IFCS settings, each an `Availability` of `enabled` and `active`, seen on LIVE: `ifcs_coupled`, `ifcs_esp`, `ifcs_gravity_compensation`, `ifcs_g_safe`, `ifcs_cruise_mode`, `ifcs_speed_limiter`, `ifcs_proximity_assist`, `ifcs_proximity_assist_landing`, `ifcs_stability`, `ifcs_core`, `ifcs_wind_compensation` and `ifcs_command_behaviour`. `ifcs_g_safe.active` went false while boosting and while the ship was powered down, and `ifcs_esp.active` while powered down. Whether `ifcs_coupled`, `ifcs_g_safe` and `ifcs_proximity_assist` follow their toggles was not tried (#33).
+- IFCS flags, seen on LIVE: `advanced_hud_enabled_scm`, `advanced_hud_enabled_nav`, `course_prediction`, `ifcs_spacebreak_enables_boost`, `ifcs_g_safe_disabled_by_boost`. Others also saw `advanced_hud_labels` and `flight_light_amplification`.
+
+**Weapons**, while seated: the gimbal lock (`weapons.settings.gimbals_locked`), each weapon's `name`, `is_powered`, `ready_to_fire` and `contained_in_preset` (`weapons.weapons[]`, six in the ship seen on LIVE), and the countermeasures with their `type` (`DECOY`, `NOISE`) and `amount` (`weapons.countermeasures[]`). The active group (`weapons.preset_index`, `.preset_name`) was not seen, so it was the first group.
+
+**Events**: `events.events[].type`. The definitions name the events spawn, death, entering a seat, leaving a seat, respawn and being downed. Seen on LIVE: entering and leaving a seat, each in one frame only, so an event is lost with the frame it was in.
+
+**Added in the 5.0 definitions**, not yet seen in a stream:
+
+- Quantum travel: `vehicle.state.quantum_travel.state` (off, idle, aligning, traveling, cooldown), `.spool_ratio`, `.calibration_ratio`, `.destination`, `.eta_seconds`, `.remaining_distance_m`.
+- The player: `actor.operator_mode` (flight, combat, turret, missile, scanning, mining, quantum navigation, refuel, salvage), `actor.crime_stat`, `actor.player_name`, and the tracked contract (`actor.tracked_contract`: its title, giver, current objective, objectives done and total, end time).
+- The game: `game.state`, `game.menu_open`, `game.game_mode`, and `game.debug`, with the frame rate and frame times, the GPU time, video memory, the network's ping and loss, the server's frame rate and the shard.
+
+**Quirks seen**:
+
+- In space, altitude is `FLT_MAX` (about 3.4e38), meaning no altitude. Seen on LIVE: `altitude` read `FLT_MAX` for the whole session, landed too. `radar_altitude` read the height above the ground (0.08 landed), and `FLT_MAX` out of its range.
+- Quantum fuel has read 0 so far: seen on LIVE too, as it was never sent.
+- While the ship is still, G-load can read 0 and heading 360. Seen on LIVE: `g_meter.current` and `vertical_speed_indicator` went missing, that is 0, at rest.
+- `external_temperature` read -273.15 at times on LIVE, absolute zero, which seems to mean no reading.
+- A few fields flickered for one frame on LIVE: `crew_role` went missing for one frame just after entering the seat, `is_landed` for one frame at touchdown, and `ready_to_fire` for one frame in flight.
+- A pressure drop while not in EVA is a sign of decompression.
+
+## What the Stream Does Not Show
+
+So these stay with `Game.log` or assumed state:
+
+- The player's position or location. The 5.0 definitions add `actor.location` (`hierarchy[]`, `jurisdiction`, `armistice_zone`).
+- Doors: the definitions, 4.10 LIVE's included, have `vehicle.state.doors` (`open_state`, `lock_state`). Seen on LIVE: it was never sent, though a door was opened and closed.
+- Fuses, and individual components' damage.
+- Other players, targets, and what other crew members do. Only its effect on the ship shows.
+- The ship while the player is on foot.
+- The game's phase before the player is loaded in: the stream starts only then, and on LIVE the service did not answer before. The 5.0 definitions add `game.state` (front end, loading, in game) and `game.menu_open`, so a 5.0 stream may start earlier.
+
+## What the App Takes From It
+
+The signals and readings the stream feeds. The layer that holds them is in `docs/game.md` "The Game-State Layer". The code is `TelemetrySignals` and `TelemetryReadings`, each reading a frame with the running build's schema, from the path of each field. Each field is resolved by name once, so that a field the build lacks is never claimed. Both hold no state, so that any thread may decode with them.
+
+### Signals
+
+| Signal | Field | States |
+|---|---|---|
+| `landing_gear` | `vehicle.state.flight.state.gear` | `DEPLOYED` `down`, `RETRACTED` `up`, `DEPLOYING` `deploying`, `RETRACTING` `retracting` |
+| `vtol` | `vehicle.state.flight.state.vtol` | `DEPLOYED` `on`, `RETRACTED` `off`, `DEPLOYING` `deploying`, `RETRACTING` `retracting` |
+| `power` | `vehicle.state.power.powerplants` | set `on`, missing `off` |
+| `power_shields` | `vehicle.state.power.shield_generators` | set `on`, missing `off` |
+| `power_thrusters` | `vehicle.state.power.engines` | set `on`, missing `off`; once confirmed (#33) |
+| `power_weapons` | `vehicle.state.power.weapons` | set `on`, missing `off`; once confirmed (#33) |
+| `lights` | `vehicle.state.lights_enabled` | set `on`, missing `off`; once confirmed (#33) |
+| `gimbals` | `weapons.settings.gimbals_locked` | set `locked`, missing `unlocked`; once confirmed (#33) |
+| `decoupled` | `vehicle.state.flight.settings.ifcs_coupled.active` | missing `on`, set `off`; once confirmed (#33) |
+| `master_mode` | `vehicle.state.master_mode.mode`, 5.0 | navigation `nav`, SCM `scm` |
+| `seat` | `actor.state.locomotion` | `ON_FOOT` `on_foot`, `SEATED` `seated` |
+| `operator_mode` | `actor.operator_mode`, 5.0 | each mode to the state of the same name: flight, combat `guns`, missile, turret, scanning `scan`, mining, quantum navigation `quantum`, refuel, salvage |
+| `warning_<key>` | `vehicle.state.annunciators.<key>` | `OFF` `off`, `NOMINAL` `nominal`, `MINOR_ON` and `MINOR_FLASHING` `minor`, `MAJOR_ON` and `MAJOR_FLASHING` `major` |
+
+- **An enum's values** are named in the table by the end of their names: the definitions write `VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED` for `DEPLOYED`, and `ACTOR_OPERATOR_MODE_COMBAT` for combat. A missing enum is its first value, `…_UNSPECIFIED`, which the table does not name.
+- **"Once confirmed"**: the field is in the stream, but it was not seen to follow its toggle on LIVE. Until #33 confirms it, the signal stays with assumed state, so that a field that does not follow its toggle never overrides an action sent.
+- **A missing field** inside a part that is sent is its default ("What the Stream Holds"), so `power` is `off` when `powerplants` is missing from a `vehicle` part that is there.
+- **A value the table does not name**, such as master mode's stealth or a value a patch adds, releases the signal, logged once, so that the other sources show it.
+- **A field the build lacks** is never claimed: `master_mode` stays with assumed state on 4.10 LIVE.
+- **The seat**: the ship's signals are claimed from the first frame with a `vehicle` part, about 6 s after the player sits down, so that assumed state shows them until then.
+- **Leaving the seat**: in the frame the `vehicle` part goes, telemetry releases the ship's signals, and each signal with actions passes its last state to assumed state, with that frame's time. A moving state passes the state it moves to. The warnings, which no action sets, turn unknown. The next seat corrects every one of them.
+- **The stream's end** releases every signal, as on leaving the seat. While the game is not running, every signal turns unknown instead.
+
+### Readings
+
+| Reading | Field | Unit and step |
+|---|---|---|
+| `hydrogen_fuel` | `vehicle.state.flight.instruments.hydrogen_fuel` | fraction, 0.01 |
+| `boost_reserves` | `vehicle.state.flight.instruments.boost.reserves` | fraction, 0.01 |
+| `speed` | `vehicle.state.flight.instruments.speed` | m/s, 1 |
+| `radar_altitude` | `vehicle.state.flight.instruments.radar_altitude` | m, 1 |
+| `health`, `oxygen`, `hunger`, `thirst` | `actor.vitals.<name>`, `current` over `max` | fraction, 0.01 |
+| `heart_rate` | `actor.vitals.heart_rate` | bpm, 1 |
+| `decoys`, `noise` | `weapons.countermeasures[]`, `amount` of the item whose `type` is `DECOY` or `NOISE` | count, 1 |
+| `hull`, 5.0 | `vehicle.state.health` | fraction, 0.01 |
+| `shields`, 5.0 | `vehicle.state.shields.level` | fraction, 0.01 |
+
+- **The types**, read from the 4.10 LIVE and 5.0 PTU definitions: the instruments, `boost.reserves`, `vehicle.state.health`, `shields.level` and `heart_rate` are `float`s. Another vital is a `Gauge` of two `float`s, `current` and `max`, and the reading is `current` over `max`. A countermeasure is an item with an enum `type` and a `uint32` `amount`.
+- **Unknown** when the part it is in is not sent: the ship's and the weapons' readings on foot, so that a stale number never shows. `FLT_MAX` (any value of 1e38 or more) is unknown too, so `radar_altitude` out of its range is.
+- **A missing field** inside a part that is sent is 0, as for the signals.
+- **A `Gauge` with a `max` of 0** is unknown, not a division by 0. So is a vital whose `Gauge` is missing, which has no `max` either.
+- **A countermeasure** is the `amount` of the last item of its type, and 0 while the weapons are sent with no item of that type, since a ship without that countermeasure has none.
+- **A build without a field** has no such reading: `hull` and `shields` are in the 5.0 definitions only.
+- **Published** by `ReadingGate`: a step or more from the value last published, at most 4 times a second (timed by the frames' times, so that no clock is needed), and at once when it turns known or unknown. A float that moved by one step counts as one, though it is a hair less in a double (0.51 less 0.50).
+- **Left out**: `altitude`, which read `FLT_MAX` throughout on LIVE; `quantum_fuel`, which was never sent; `heading`, the G-meter and the vertical speed, which nothing needs yet. A reading is added when something needs it.
+
+## Actions
+
+`ListTriggerableActions` gives the list for the running build. On 4.10 LIVE 4.10.201.48085 it answers `UNIMPLEMENTED`, with `server.game.telemetry.trigger.actions.enabled = 1` in `user.cfg`, so LIVE takes no actions. On the PTU in November 2026 it had 112 actions:
+
+- **Lights and player**: `v_lights`, `v_lights_on`, `v_lights_off`, `mobiglas`, `toggle_flashlight`, `v_starmap`, `visor_wipe`.
+- **Emotes** (34): `emote_` and agree, angry, atease, attention, blah, bored, bow, burp, cheer, chicken, clap, come, cry, dance, disagree, failure, flex, flirt, gasp, gloat, greet, laugh, launch, point, rude, salute, sit, sleep, smell, taunt, threaten, wait, wave, whistle.
+- **Seat and operator modes**: `v_eject`, `v_emergency_exit`, `v_enter_remote_turret_1` to `_3`, `v_light_amplification_on`, `_off`, `_toggle`, `v_operator_mode_cycle_forward`, `_back`, and `v_set_` with `flight`, `guns`, `scan`, `quantum`, `mining`, `salvage`, `refuel` and `_mode`.
+- **Ship**: `v_flightready`, `v_open_all_doors`, `v_close_all_doors`, `v_toggle_all_doors`, `v_lock_all_doors`, `v_unlock_all_doors`, `v_toggle_all_doorlocks`, `v_lock_all_ports`, `v_unlock_all_ports`, `v_toggle_all_portlocks`, `v_self_destruct`, `v_toggle_docking_request`.
+- **Flight**: `v_atc_request`, `v_deploy_landing_system`, `v_retract_landing_system`, `v_toggle_landing_system`, `v_vtol_on`, `_off`, `_toggle`, `v_flight_advanced_hud_on`, `_off`, `_toggle`, `v_ifcs_gsafe_on`, `_off`, `v_ifcs_toggle_gforce_safety`, `v_ifcs_proximity_assist_on`, `_off`, `_toggle`, `v_ifcs_vector_decoupling_on`, `_off`, `_toggle`, `v_ifcs_toggle_esp`, `v_ifcs_reset_gmeter_max`, `v_master_mode_set_nav`, `v_master_mode_set_scm`, `v_master_mode_cycle`, `v_transform_deploy`, `v_transform_retract`, `v_transform_cycle`.
+- **Power**: `v_power_set_on`, `_off`, `v_power_toggle`, and the same for `shields`, `thrusters` and `weapons` (`v_power_set_shields_on`, `v_power_toggle_shields` and so on).
+- **Other**: `v_toggle_qdrive_engagement`, `v_target_hail`, and `v_invoke_ping`, the only action that can be held (`hold_ms`).
+
+Most come as on and off as well as a toggle, so a caller can send the state it wants instead of a toggle.
+
+**The game's answer** is in the reply's `status`. The gRPC call succeeds even when the game refuses:
+
+| Status | Meaning |
+|---|---|
+| `OK` | Taken. For gear and VTOL the ship was seen to react; for the rest it means only that the game took it. |
+| `FILTERED` | Taken but blocked now. Seen once, for `v_vtol_off`. |
+| `MAP_INACTIVE` | The action's control group is not active: on-foot actions while seated, ship actions on foot. |
+| `FAILED` | Tried and failed. Every door and port action failed in testing. |
+| `UNKNOWN_ACTION`, `RATE_LIMITED`, `HOLD_NOT_ALLOWED` | In the 5.0 definitions, not yet seen. Their names suggest an action the build does not have, too many calls, and `hold_ms` on an action that can't be held. |
+
+- Ship actions need a seat that controls the ship. Player actions need the player on foot.
+- A refused action is not sent again as scan codes (ADR 0003).
+
+`TelemetryClient` can list and run actions. Sending them is not carried over in this phase, so nothing calls it: the app acts in the game only on the player's command, which is Phase 2.
+
+## The Definitions
+
+The game packs its protobuf `FileDescriptorProto`s inside `StarCitizen.exe`, two files under `sc/game/telemetry/v1/`: `types.proto` with the frame's parts, and `api.proto` with the service, its requests and its responses. The app finds them (ADR 0004). The code is `DescriptorSearch` and `TelemetryDefinitions` in `src/Quartermaster/Game/Telemetry/`, with the wire reader and writer and the descriptor decoder in its `Protobuf/` folder.
+
+1. **The search** reads the exe in 4 MB chunks, so that it costs a buffer and not the exe's size in memory. It looks for `sc/game/telemetry/v1/` preceded by the name field's tag (`0x0A`) and the name's length. A descriptor starts at that tag. The same name as a plain string, or as an import inside the other descriptor, has other bytes before it.
+2. **The end**: a descriptor carries no length of its own. So the search reads the file's fields for as long as they are fields a `FileDescriptorProto` has, in ascending order as `protoc` writes them, and takes the longest run that decodes. In both builds each descriptor ends with `syntax = "proto3"`, followed by zero bytes.
+3. **The schema** is the decoded files: messages, enums and services by full name, and fields by name and by number. The app resolves each field it uses by name, as a dotted path from `TelemetryStreamResponse`, such as `vehicle.state.flight.state.gear`. A message or field the build lacks is missing, not an error, so that its signal falls back to the other sources (ADR 0003). An exe with no descriptors gives an empty schema, in which everything is missing.
+4. **The cache** is a `FileDescriptorSet` in the app's `cache` folder, one per channel: `telemetry-<channel>-<size>-<last-write ticks>.protoset`. A patch changes the exe's size or time, so the name misses and the exe is read again. The channel's older file is then deleted. A cache that does not decode is read past, with a warning. The load runs off the dispatcher (`LoadAsync`). The cache file is what `grpcurl -protoset` takes, for trying the service by hand.
+
+**Checked** with the NativeAOT build:
+
+| Build | Files | Messages, enums | Methods |
+|---|---|---|---|
+| 4.10 LIVE 4.10.201.48085 | `types.proto`, `api.proto` | 28, 9 | `TelemetryStream` |
+| 5.0 PTU 5.0.202.46035 | `types.proto`, `api.proto` | 47, 14 | `TelemetryStream`, `TriggerGameAction`, `ListTriggerableActions` |
+
+The search of either exe took under 30 ms with the exe in Windows' file cache, as it is right after the launcher patched it, and a first start after a patch costs under 0.1 s. Reading the cache takes about 5 ms.
+
+## Personal Data
+
+A frame holds the player's aUEC balance and their ship's instance ID, and the crew role and seat. In the 5.0 definitions it also holds the player's name, location, crime stat, tracked contract and shard. So, as with `Game.log` (`docs/brief.md` "Personal Data"):
+
+- The app never writes a frame or a field's value to its own log.
+- Tests use made-up frames, never ones recorded from a real session.
+- No recording is committed, and neither is a summary of one: it gives each number's range, the aUEC balance included.
