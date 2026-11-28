@@ -1,6 +1,6 @@
 # The Ledger
 
-The record of what play earns, what it costs and what it uses (`docs/brief.md` "The Ledger"): the raw events the recorder keeps, how they are stored and how their format changes, and the entries, the fuel, the contracts and the sessions derived from them. The decision to keep them as JSON lines is ADR 0009. Where the file lives and how it is shared is `docs/app.md` "Where Its Files Live" and "The Ledger's File". The rules that group entries into runs, the running costs and the reports' measures are #18's to add here, and the legs and the fuel report #28's.
+The record of what play earns, what it costs and what it uses (`docs/brief.md` "The Ledger"): the raw events the recorder keeps, how they are stored and how their format changes, the entries, the fuel, the contracts and the sessions derived from them, the runs the entries are grouped into, the running costs, the question for an entry the rules can't place, and the reports' measures. The decision to keep them as JSON lines is ADR 0009. Where the file lives and how it is shared is `docs/app.md` "Where Its Files Live" and "The Ledger's File". The legs and the fuel report are #28's to add here.
 
 ## The Principles
 
@@ -22,7 +22,7 @@ Every record has these fields, first and in this order, so that a line reads wel
 | `kind` | What the record is ("The Raw Events"). |
 | `format` | The format of this kind of record, from 1 ("How the Format Changes"). |
 | `time` | When it happened, in UTC with milliseconds (`2026-01-01T12:00:45.000Z`). |
-| `game` | The game's version it came from (DATA-12), as `<channel> <version>`. |
+| `game` | The game's version it came from (DATA-12), as `<channel> <version>`. Left out of a `label`, which comes from the player ("A Label"). |
 | `session` | The session it belongs to: the time of the session's join ("A Session"). Left out outside a session. |
 | `at` | The context at that moment ("The Context"). Left out outside a session. |
 
@@ -72,7 +72,7 @@ The kinds, with when the recorder writes each and what it holds besides the fiel
 | `zone` | A zone notification from the log | `zone`: `armistice`, `monitored` or `jurisdiction` |
 | `quantum` | A quantum target is set or reached (the log); on 5.0, each change of the quantum travel's state | `state`: `targeted`, `arrived`, or the 5.0 state; `destination` when the source names it |
 | `contract` | A contract is taken, tracked or ended ("A Contract") | see "A Contract" |
-| `label` | The player answers a question in `quartermaster label` | #18 designs them |
+| `label` | The player answers a question in `quartermaster label` | see "A Label" |
 
 ## The Context
 
@@ -81,7 +81,7 @@ The `at` of every record made within a session: what the player was doing at tha
 | Field | Source | Used for |
 |---|---|---|
 | `seat` | `actor.state.locomotion`, as the game names it | An entry's context, seated or on foot; which ship a reading belongs to |
-| `role` | `actor.state.crew_role`, while seated | Telling the player's piloting from crewing another's ship, for the runs and running costs (#18) |
+| `role` | `actor.state.crew_role`, while seated | Telling the player's piloting from crewing another's ship: the rules, a kind of entry, and hours flown ("The Runs", "The Measures") |
 | `ship` | `vehicle.state.class_name`, while the `vehicle` part is sent | By ship: aUEC per hour, running costs, legs |
 | `landed` | `vehicle.state.flight.state.is_landed`, held for 2 s | Stops: departures and arrivals |
 | `power` | `vehicle.state.power.powerplants` | Whether a fuel reading is one ("The Ship's Fuel") |
@@ -124,7 +124,7 @@ A session runs from joining a server to leaving it, from `Game.log`'s phases (`d
 An entry is a change of the balance with its time, its amount and its context. It is derived from two `balance` records in a row, never stored.
 
 - **The amount** is the later value less the earlier one. The time and the context are the later record's.
-- **The context** on 4.10: the session, seated or on foot, the ship's class and role, landed or not, and the zones. On 5.0 it adds the operator mode, the location and the tracked contract. Every field of `at` is there for the run rules (#18).
+- **The context** on 4.10: the session, seated or on foot, the ship's class and role, landed or not, and the zones. On 5.0 it adds the operator mode, the location and the tracked contract. It is what the rules and a kind of entry are read from ("The Runs", "The Question").
 - **A watched entry** comes from two records within one stream's run: no `telemetry` down, `app.stop`, `app.start` or game stop between them. Only these count in the runs and the per-hour figures.
 - **An unwatched entry** spans a gap: the balance changed while the app was not watching. Its time is the span from the earlier record to the later, and it has no context. It is shown in the report as a change made while not recorded, and placed in no run, since nothing says what it was for.
 - **The first balance in the ledger** is no entry, only the start.
@@ -160,7 +160,154 @@ A contract is kept as it is taken and as it ends, with the faction that issued i
 - **From `Game.log`**, on 4.10 and later: the lines that carry a contract are not known yet (#41), so on 4.10 no `contract` record is written until a parser for them is added. The record is what that parser fills.
 - **From the stream**, on 5.0: `actor.tracked_contract` gives the tracked contract only. A record is written when it appears (`tracked`), when its objectives done change, and when it goes (`untracked`). With no ID in the stream, its title and giver pair its records. A contract that goes with all its objectives done is taken as completed when derived.
 - **An issuer** is kept as the game writes it. Nothing maps it to a faction of the app's own, so that a name the game changes is not lost.
-- **With no issuer named**, a contract run's faction is unknown in the report (#44).
+- **With no issuer named**, a contract run's faction is unknown in the report ("A Contract's Faction", #44).
+
+## The Runs
+
+A run groups the entries of one activity, so that what it earned is set against what it cost. Runs are derived at each load, from the entries, the `contract` records and the labels, and never stored (DATA-10). Every watched entry has one place:
+
+- **in a run**, as its earning or as one of its activity's costs;
+- **a ship's running cost** ("Running Costs"), kept against the ship and counted against the run it falls in;
+- **kept apart** ("Kept Apart"), as no activity's;
+- **unplaced**, waiting for the player's answer ("The Question").
+
+An unwatched entry has no place: it is shown as a change made while not recorded ("An Entry").
+
+### The Activities
+
+| Activity | Its earnings | Its costs | Its start | Its work ends |
+|---|---|---|---|---|
+| `contract` | The reward | A cost the contract asks for | Its `taken` or `tracked` record; else implied | Its reward, or its `failed`, `abandoned` or `ended` record |
+| `trade` | A sale | A purchase of cargo | Its first purchase | Its last sale |
+| `mining` | A sale of ore | A purchase for mining, and the refinery's fee | On 5.0 the first record with `mode` mining; else implied | The refinery's fee, or with none its last sale |
+| `salvage` | A sale of salvage | A purchase for salvage | On 5.0 the first record with `mode` salvage; else implied | Its last sale |
+
+- **An implied start** is the later of the session's `session.in_game` and the end of the work of the run before it in that session, of any activity, in the session of the run's first entry. On 4.10 no source marks a contract's taking (#41) or the start of mining or salvage, so their hours run from there. Work done in an earlier session than the run's first entry is not seen.
+- **The refinery's wait is not work**: a mining run's work ends at the refinery's fee, so that the hours the ore waits are not counted as mining.
+- **A `mode` from 5.0** is taken as the game names it. Which of its values mean mining and salvage is #45's to confirm.
+
+### How a Run Is Made
+
+- **A contract** is a run of its own. With `contract` records, its earnings and costs are the entries the rules give that contract (paired by its ID, or by title and issuer). Without them, on 4.10, each reward ends a contract run, and a contract cost goes to the next reward's run in the same session.
+- **Trade, mining and salvage** take their activity's entries in order, across sessions: a run takes costs, then earnings, and the first cost after an earning opens the next run of that activity. So a mining trip's costs go with the sale of its refined ore, sessions later. Runs of different activities can be at work at the same time.
+- **A run is closed**, and counts in the measures, once it has an earning, or, for a contract, once it has ended. An earning that comes later, before the next run of its activity opens, joins it, and the figures follow at the next load.
+- **An open run**, with costs and no earning yet, is shown with its costs so far and its age, and is in no measure.
+- **The run's ship** is the ship the player piloted longest during its work ("Hours Flown"). A run with no piloting is under "no ship" in the report.
+
+### How an Entry Is Placed
+
+Each watched entry is placed by the first of these that applies:
+
+1. A label for this entry ("The Question").
+2. The rules ("The Rules").
+3. A label for its kind.
+4. Otherwise it is unplaced.
+
+A label for one entry comes first, so that the player can place an entry the rules or its kind would put elsewhere. The rules come before a label for a kind, so that a broad answer never overrides what the data shows.
+
+### The Rules
+
+The rules place only what the context shows. They are built from the first data ("What the First Data Showed"). Everything else is the player's to answer.
+
+| Rule | Places | As |
+|---|---|---|
+| A credit while seated as `PILOT`, not landed | The entry | A contract's reward. On 4.10 the reward came in flight, and nothing else pays in flight |
+| A debit while seated as `PILOT`, landed, inside an armistice zone | The entry | A running cost of that ship. Its kind is fuel when `mode` is refuel (5.0), and otherwise unknown (#43) |
+| A credit within 10 s after a contract's `completed` record, or after it goes `untracked` with all its objectives done (5.0) | The entry | That contract's reward, ahead of the first rule |
+
+## A Contract's Faction
+
+A contract run is credited to the `issuer` of its `contract` records, as the game names it ("A Contract").
+
+- **With no issuer named**, as for every contract on 4.10 (#44), its faction is unknown. The report shows such runs as "faction unknown", in the by-faction figures as a row of their own. They count in the activity's and the ship's figures as any other run.
+- **The player is not asked** for a contract's faction, so that labelling stays to one answer per kind of entry and every faction shown is the game's own name. This waits on #50. A faction from a later source fills the history then, since the reward and its context are kept.
+
+## Running Costs
+
+What it costs to refuel, rearm and repair a ship: fuel, ammunition and repair, its kinds.
+
+- **Told apart** from other spending by the rules ("The Rules") or by the player's label. On 4.10 the kind is not in the data (#43), so a running cost placed by the rules has the kind unknown until the player names it ("The Question"). The report shows unknown as a kind of its own.
+- **Kept against the ship** in its context. A running cost paid on foot goes to the last ship the player piloted in that session, and with none to "no ship".
+- **Counted against the run it falls in**, so that a run's profit is net of what it cost the ship:
+  - the runs at work at its time, shared equally between them when there are several. This waits on #49;
+  - else the run whose work ended last, when the cost is paid at the first stop after that end: while landed at the next landing, before the next departure, in the same session. So the rearm and refuel at the return from a contract count against it, as in the first data;
+  - else it falls between runs: it is kept against the ship only, and shown in the report as running costs outside runs.
+
+## The Question
+
+An entry the rules can't place is asked about by `quartermaster label` (`docs/app.md` "The Console Commands"), once for each kind of entry. The answer is a `label` record, which the loader applies as a rule.
+
+- **A kind of entry** is the entries alike in these fields of their context: credit or debit, `seat`, `role`, `landed`, `armistice`, `monitored`, and on 5.0 `mode`. A field left out is part of the kind as unknown. The ship, the amount, the time and the place's names are not, so that one answer covers a kind wherever and in whichever ship it comes.
+- **What is asked**: the kinds with unplaced entries, the one with the most first. For each, the kind in words ("a debit, on foot, inside an armistice zone"), and its entries, each with its local time, its amount, the ship and the stop's name ("The Ship's Fuel"). Text from the game is cleaned of control characters before it is printed (GAME-13).
+- **First: are these all one thing?** Yes gives one answer for the kind. No asks about each entry in turn, and each answer is for that entry only, so that a kind that mixes things, such as a cargo purchase and a suit of armour bought at one terminal on 4.10, is not given one answer. A kind answered entry by entry is asked about again when a new entry of it comes.
+- **The answers**, for a credit: the earning of an activity, or income kept apart. For a debit: a cost of an activity, the refinery's fee for mining, a running cost with its kind (fuel, ammunition, repair or unknown), or spending kept apart. Skipping leaves the entries unplaced.
+- **Then the running costs of unknown kind**, after the unplaced entries: by stop, each charge in turn, answered for that entry only, since the charges at a stop are one kind to the context (#43). These may be skipped, and stay unknown.
+- **The newest answer wins**: a later label for the same kind or the same entry, further down the file, replaces the earlier one. So the player changes an answer by answering again, and nothing is rewritten (DATA-10).
+- **It applies to the past and the future alike**, since the runs are derived at each load: a label for a kind places every entry of that kind, recorded before it and after.
+
+### A Label
+
+A `label` record holds one answer. It has no `game`, `session` or `at`, since it comes from the player and not from the game. Its own fields:
+
+| Field | What it holds |
+|---|---|
+| `for` | `kind` or `entry` |
+| `entry` | For `entry`: the entry's time, the `time` of its later `balance` record |
+| `amount` | For `entry`: the entry's amount, so that a label is never applied to another entry |
+| `match` | For `kind`: the kind's fields as the entries' context has them, `credit` true or false, and each field left out where it is unknown |
+| `place` | `run`, `running` or `apart` |
+| `activity` | For `run`: `contract`, `trade`, `mining` or `salvage` |
+| `part` | For `run`: `earning`, `cost`, or for mining `refining` |
+| `cost` | For `running`: `fuel`, `ammunition`, `repair` or `unknown` |
+
+A made-up label for a kind:
+
+```json
+{"kind":"label","format":1,"time":"2026-01-02T18:00:00.000Z","for":"kind","match":{"credit":true,"seat":"WALKING","armistice":"inside","monitored":"inside"},"place":"run","activity":"trade","part":"earning"}
+```
+
+- **The kind's fields are fixed by the label's format**: a label of format 1 matches on the fields above. A field added to the kind gives `label` its next format, so that an older label still matches the entries it was given for.
+- **A label for an entry no load finds**, by its time and amount, is not applied, and the report counts it.
+
+## Kept Apart
+
+Spending that is no activity's cost, such as buying armour, and income that is no activity's earning, such as money from another player. An entry is kept apart only by the player's label, since nothing in the context says so.
+
+- **It is in no run** and no per-hour figure, and is no running cost.
+- **The report shows its totals**, spent and received, over the same periods as the running costs ("Running Costs Over Time").
+
+## The Measures
+
+What `quartermaster report` shows, worked out in code from the runs (`CLAUDE.md` "Ground Rules").
+
+### A Run's Hours
+
+- **A run's hours** are the session time over its work, from its start to the end of its work ("The Activities"). Only the time within sessions counts, from `session.in_game` to `session.end` or a cut-short session's last record. So a run that spans sessions counts the hours played and not the days between.
+- **Gaps** in a session while the stream was down count, since the player was still playing.
+- **Time two runs share** is shared equally between the runs at work then, so that each minute counts once. This waits on #49.
+- **Time in no run's work** counts in no run.
+
+### Hours Flown
+
+The time the player pilots a ship and it is not landed: seated, with `role` `PILOT`, the ship's class known and `landed` false. Time while the stream is down is not counted, since the ship is not known then.
+
+### aUEC per Hour
+
+- **A run's profit** is its earnings, less its costs and the running costs counted against it.
+- **A run's rate** is its profit over its hours. A run of less than a minute's work has no rate of its own, and still counts in the pooled rate.
+- **By activity, by ship and by contract faction**: for each group, the pooled rate (the profit of its runs over their hours, so that a long run weighs more than a short one), the number of runs, and the spread.
+- **The spread** is the runs' rates as their median and quartiles, so that a few odd runs don't skew it as a standard deviation would. With fewer than four runs, each run's rate is shown instead.
+- **Over time**: all time, and each calendar month in the PC's local time, a run in the month of its last earning.
+
+### Running Costs Over Time
+
+- **For each ship**, by kind (fuel, ammunition, repair, unknown), all time and each calendar month in the PC's local time, a cost in the month it was paid.
+- **Per hour flown**: a ship's running costs over its hours flown in the same period.
+- **Beside its runs**: a ship's running costs counted against runs, and those outside runs, so that what a ship costs to keep shows beside what it earns.
+
+## Recomputing
+
+A changed rule, a new label or a changed answer recomputes the whole history at the next load, from the raw events and the labels. Nothing derived is stored, so nothing has to be migrated. A label names an entry or a kind of entry, never a run, so that a run the new rule draws differently leaves no label pointing at nothing.
 
 ## Crashes and Gaps
 
@@ -196,5 +343,5 @@ One recorded session on 4.10 LIVE (#15): about half an hour, with a contract to 
 
 What the gaps mean:
 
-- **For the runs** (#18): on 4.10 a contract run is marked only by its reward, and the running costs come at the next stop, after the reward. The rules that pair a contract's costs with its reward can't rely on a recorded taking until #41, nor tell fuel from ammunition until #43.
+- **For the runs**: on 4.10 a contract run is marked only by its reward, so its start is implied, and the running costs come at the next stop, after the reward, so they count against the run whose work ended last ("The Activities", "Running Costs"). A recorded taking waits on #41, and fuel told from ammunition on #43.
 - **For the legs** (#28): on 4.10 a stop is a landing or a quantum arrival, named by the jump's destination, and the fuel is the hydrogen alone, read before the power goes off (#42).
