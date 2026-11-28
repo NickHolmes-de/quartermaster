@@ -1,4 +1,4 @@
-namespace Quartermaster.Game.Telemetry;
+namespace Quartermaster.Game.Telemetry.Setup;
 
 /// <summary>
 /// The Windows user's environment variables, which a program started afterwards inherits, so that tests can

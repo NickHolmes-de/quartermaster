@@ -1,6 +1,6 @@
 using Quartermaster.Game;
 using Quartermaster.Game.GameLog;
-using Quartermaster.Game.Telemetry;
+using Quartermaster.Game.Telemetry.Decoding;
 using Quartermaster.GameState;
 using Quartermaster.Ledger;
 

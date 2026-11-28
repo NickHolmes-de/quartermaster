@@ -1,6 +1,6 @@
 using System.CommandLine;
 using System.CommandLine.Invocation;
-using Quartermaster.Game.Telemetry;
+using Quartermaster.Game.Telemetry.Commands;
 
 namespace Quartermaster;
 

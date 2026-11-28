@@ -49,7 +49,15 @@ One layer holds what the app knows of the game, whichever source it came from (A
 
 ## Telemetry
 
-The game's local telemetry service is read with the code in `Game/Telemetry/` (ADR 0004):
+The game's local telemetry service is read with the code in `Game/Telemetry/` (ADR 0004), sorted into folders by job, each its own namespace:
+
+- **The top folder** holds the connection's lifecycle: `TelemetryClient`, `TelemetryConnection`, `TelemetryRun`, `TelemetryPorts`, `TelemetryDefinitions` and `DescriptorSearch`. `Grpc/` and `Protobuf/` hold the wire beneath them.
+- **`Decoding/`** holds what reads each frame: `TelemetryFeed`, `TelemetrySignals`, `TelemetryReadings`, `TelemetryFacts`, `ReadingGate` and `UnrecognisedFields`.
+- **`Layer/`** holds the glue into the game-state layer, `TelemetrySignalSource`.
+- **`Setup/`** holds the check and the switch-on: `TelemetrySetup`, `UserConfig` and `UserEnvironment`.
+- **`Commands/`** holds the developer's commands and what only they use: `SchemaCommand`, `WatchCommand`, `Capture`, `FrameTally` and `FrameFields`.
+
+The parts:
 
 - **`TelemetryDefinitions`** reads the service's schema out of the game's executable with `DescriptorSearch`, and caches it per channel, named with the executable's size and last-write time, so that the executable is read again only after a patch. Without a schema, the signals fall back to the other sources.
 - **`TelemetryClient`** calls the service: the list of actions, the stream of frames, and `TriggerGameAction`. A response is decoded by the field names of the schema, so that a renumbered field still reads.

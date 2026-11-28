@@ -1,7 +1,8 @@
+using Quartermaster.Game.Telemetry.Decoding;
 using Quartermaster.GameState;
 using Quartermaster.Logging;
 
-namespace Quartermaster.Game.Telemetry;
+namespace Quartermaster.Game.Telemetry.Layer;
 
 /// <summary>
 /// The most trusted source of the game-state layer: the signals the telemetry stream reports, each claimed

@@ -1,8 +1,9 @@
+using Quartermaster.Game.Telemetry.Layer;
 using Quartermaster.Game.Telemetry.Protobuf;
 using Quartermaster.GameState;
 using Quartermaster.Logging;
 
-namespace Quartermaster.Game.Telemetry;
+namespace Quartermaster.Game.Telemetry.Decoding;
 
 /// <summary>
 /// Decodes the stream's frames off the dispatcher, and posts to it only a frame that changes a signal or
@@ -76,7 +77,7 @@ internal sealed class TelemetryFeed
                 return;
             }
 
-            _unrecognised += FrameFields.Unrecognised(schema, TelemetryClient.FrameMessage, frame);
+            _unrecognised += UnrecognisedFields.Count(schema, TelemetryClient.FrameMessage, frame);
             states = decoders.Signals.Decode(frame);
             readings = _gate.Filter(decoders.Readings.Decode(frame), time);
             signalsChanged = _last is null || !Same(_last, states);

@@ -1,6 +1,6 @@
-using Quartermaster.Game.Telemetry;
+using Quartermaster.Game.Telemetry.Commands;
 
-namespace Quartermaster.Tests.Game.Telemetry;
+namespace Quartermaster.Tests.Game.Telemetry.Commands;
 
 public class FrameTallyTests
 {

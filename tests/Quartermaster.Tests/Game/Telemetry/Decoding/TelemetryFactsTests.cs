@@ -1,8 +1,8 @@
-using Quartermaster.Game.Telemetry;
+using Quartermaster.Game.Telemetry.Decoding;
 using Quartermaster.Game.Telemetry.Protobuf;
 using static Quartermaster.Tests.Game.Telemetry.Frames;
 
-namespace Quartermaster.Tests.Game.Telemetry;
+namespace Quartermaster.Tests.Game.Telemetry.Decoding;
 
 /// <summary>The frames are made up.</summary>
 public class TelemetryFactsTests

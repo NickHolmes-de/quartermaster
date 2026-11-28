@@ -1,9 +1,9 @@
-using Quartermaster.Game.Telemetry;
+using Quartermaster.Game.Telemetry.Decoding;
 using Quartermaster.Game.Telemetry.Protobuf;
 using Quartermaster.GameState;
 using static Quartermaster.Tests.Game.Telemetry.Frames;
 
-namespace Quartermaster.Tests.Game.Telemetry;
+namespace Quartermaster.Tests.Game.Telemetry.Decoding;
 
 public class TelemetryReadingsTests
 {

@@ -1,5 +1,6 @@
 using Quartermaster.Game;
 using Quartermaster.Game.Telemetry;
+using Quartermaster.Game.Telemetry.Setup;
 
 namespace Quartermaster.Tests.Game.Telemetry;
 

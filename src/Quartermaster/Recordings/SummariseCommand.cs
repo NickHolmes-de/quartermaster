@@ -79,6 +79,6 @@ internal static class SummariseCommand
         return 0;
     }
 
-    private static Game.Telemetry.CaptureContent CaptureContentFromFile(string path) =>
-        Game.Telemetry.CaptureContent.Read(File.ReadLines(path));
+    private static Game.Telemetry.Commands.CaptureContent CaptureContentFromFile(string path) =>
+        Game.Telemetry.Commands.CaptureContent.Read(File.ReadLines(path));
 }

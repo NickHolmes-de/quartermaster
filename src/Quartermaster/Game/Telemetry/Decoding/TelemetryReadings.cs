@@ -1,7 +1,7 @@
 using Quartermaster.Game.Telemetry.Protobuf;
 using Quartermaster.GameState;
 
-namespace Quartermaster.Game.Telemetry;
+namespace Quartermaster.Game.Telemetry.Decoding;
 
 /// <summary>
 /// The readings a frame feeds, read with the running build's schema. Each field

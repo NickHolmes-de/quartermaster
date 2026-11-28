@@ -1,7 +1,8 @@
 using System.Globalization;
+using Quartermaster.Game.Telemetry.Decoding;
 using Quartermaster.Game.Telemetry.Protobuf;
 
-namespace Quartermaster.Game.Telemetry;
+namespace Quartermaster.Game.Telemetry.Commands;
 
 /// <summary>
 /// Every value a message holds, as a dotted path of field names with its type and its value as text, read
@@ -19,47 +20,6 @@ internal static class FrameFields
         var values = new List<FieldValue>();
         Walk(schema, schema.Message(messageFullName), data, "", values, 0);
         return values;
-    }
-
-    /// <summary>
-    /// How many fields of a message the schema does not recognise: a field number its message lacks, or a wire type
-    /// other than its type's, at any depth (GAME-10). The decoders skip such a field; this counts it, without reading
-    /// any value, so that a patch that changes the stream shows as a count.
-    /// </summary>
-    public static int Unrecognised(ProtoSchema schema, string messageFullName, ReadOnlySpan<byte> data) =>
-        Count(schema, schema.Message(messageFullName), data, 0);
-
-    private static int Count(ProtoSchema schema, ProtoMessage? message, ReadOnlySpan<byte> data, int depth)
-    {
-        if (depth > MaxDepth)
-        {
-            throw new InvalidDataException($"Messages nest deeper than {MaxDepth}.");
-        }
-
-        var count = 0;
-        var reader = new ProtoReader(data);
-        while (reader.TryReadTag(out var number, out var wireType))
-        {
-            var field = message?.Field(number);
-            if (field is not null && field.Type == ProtoFieldType.Message && wireType == WireType.LengthDelimited)
-            {
-                count += Count(schema, field.TypeName is { } typeName ? schema.Message(typeName) : null, reader.ReadBytes(), depth + 1);
-                continue;
-            }
-
-            var known = field is not null
-                && wireType is not (WireType.StartGroup or WireType.EndGroup)
-                && (wireType == ExpectedWireType(field.Type)
-                    || (field.Repeated && wireType == WireType.LengthDelimited && ExpectedWireType(field.Type) is WireType.Varint or WireType.Fixed32 or WireType.Fixed64));
-            if (!known)
-            {
-                count++;
-            }
-
-            reader.Skip(wireType);
-        }
-
-        return count;
     }
 
     private static void Walk(ProtoSchema schema, ProtoMessage? message, ReadOnlySpan<byte> data, string prefix, List<FieldValue> values, int depth)
@@ -120,14 +80,7 @@ internal static class FrameFields
         return field is { Repeated: true } || index > 0 ? string.Create(CultureInfo.InvariantCulture, $"{path}[{index}]") : path;
     }
 
-    private static WireType? ExpectedWireType(ProtoFieldType type) => type switch
-    {
-        ProtoFieldType.Double or ProtoFieldType.Fixed64 or ProtoFieldType.SFixed64 => WireType.Fixed64,
-        ProtoFieldType.Float or ProtoFieldType.Fixed32 or ProtoFieldType.SFixed32 => WireType.Fixed32,
-        ProtoFieldType.String or ProtoFieldType.Bytes or ProtoFieldType.Message => WireType.LengthDelimited,
-        ProtoFieldType.Group or ProtoFieldType.Unknown => null,
-        _ => WireType.Varint,
-    };
+    private static WireType? ExpectedWireType(ProtoFieldType type) => UnrecognisedFields.ExpectedWireType(type);
 
     private static (string Text, FieldKind Kind) Scalar(ref ProtoReader reader, ProtoField field, ProtoSchema schema)
     {

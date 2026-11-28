@@ -1,9 +1,10 @@
-using Quartermaster.Game.Telemetry;
+using Quartermaster.Game.Telemetry.Decoding;
+using Quartermaster.Game.Telemetry.Layer;
 using Quartermaster.GameState;
 using Quartermaster.Logging;
 using static Quartermaster.Tests.Game.Telemetry.Frames;
 
-namespace Quartermaster.Tests.Game.Telemetry;
+namespace Quartermaster.Tests.Game.Telemetry.Layer;
 
 public sealed class TelemetrySignalSourceTests : IDisposable
 {

@@ -1,6 +1,6 @@
 using Quartermaster.GameState;
 
-namespace Quartermaster.Game.Telemetry;
+namespace Quartermaster.Game.Telemetry.Decoding;
 
 /// <summary>
 /// Decides which of a frame's readings are worth posting to the dispatcher, so that 17 frames a second cost

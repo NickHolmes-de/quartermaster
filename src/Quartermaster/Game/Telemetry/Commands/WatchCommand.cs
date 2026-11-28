@@ -5,7 +5,7 @@ using System.Globalization;
 using Quartermaster.Game.Telemetry.Grpc;
 using Quartermaster.Logging;
 
-namespace Quartermaster.Game.Telemetry;
+namespace Quartermaster.Game.Telemetry.Commands;
 
 /// <summary>
 /// <c>Quartermaster.exe telemetry-watch [--seconds N] [--port N] [--strings] [&lt;channel folder | exe&gt;]</c>:

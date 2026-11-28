@@ -36,7 +36,7 @@ Two things, both read only when the game starts, so the RSI Launcher is quit ful
 
 ## The Setup Check
 
-The app checks whether telemetry is switched on, and adds what is missing on the player's click, never on its own (ADR 0003). The code is `TelemetrySetup`, `UserConfig` and `UserEnvironment` in `src/Quartermaster/Game/Telemetry/`. Whatever shows the result to the player is a front end, which this phase does not have yet.
+The app checks whether telemetry is switched on, and adds what is missing on the player's click, never on its own (ADR 0003). The code is `TelemetrySetup`, `UserConfig` and `UserEnvironment` in `src/Quartermaster/Game/Telemetry/Setup/`. Whatever shows the result to the player is a front end, which this phase does not have yet.
 
 - **What it reads**: the `user.cfg` of the channel found (`docs/game.md` "The Folder and the Channel"), and the user's `GRPC_CLIENT_SERVER_ENABLED` in `HKCU\Environment`.
 - **Its folder** is the game detection's `Install` (`docs/game.md` "Finding the Running Game"), passed as a function, so that the check always reads the folder last seen.
@@ -94,7 +94,7 @@ The app's client is its own, with no package (ADR 0004). The code is in `src/Qua
 - **The readings** are decoded with `TelemetryReadings`, and the `ReadingGate` lets through only those that changed enough ("Readings").
 - **The facts** are decoded with `TelemetryFacts`: what the signals and readings do not give, for the ledger's context. They are the movement state (`actor.state.locomotion`) and the crew role (`actor.state.crew_role`) under the game's own names without the enum's prefix (`SEATED`, `PILOT`; the first value, which means missing, is unknown, and a value the schema lacks is its number), the ship's class (`vehicle.state.class_name`, never the instance's `name`), and the ship's `is_landed` and `powerplants`, which are false when missing inside a `vehicle` part and unknown without one. On 5.0 the tracked contract is a fact too, found by the field names `title`, `giver`, `objectives_done` and `objectives_total` in `actor.tracked_contract`, which are the docs' wording and not yet seen in a stream (#45). A frame whose facts differ from the last frame's, and the first, is posted.
 - **The posted work** calls the facts' callback first, so that a record written for a reading of the same frame has the context of that frame, then `TelemetrySignalSource`, which publishes into the game-state layer as the most trusted source (`docs/game.md` "The Game-State Layer"). It is the only one that sets readings.
-- **What is not recognised** (GAME-10): each frame's fields that the build's definitions don't name, or whose wire type isn't their type's, at any depth, are counted with `FrameFields.Unrecognised` without reading their values. The decoders skip them.
+- **What is not recognised** (GAME-10): each frame's fields that the build's definitions don't name, or whose wire type isn't their type's, at any depth, are counted with `UnrecognisedFields.Count` (`Decoding/`) without reading their values. The decoders skip them.
 - **`Ended()`** is called when a call that answered has ended. It releases the signals and turns the readings unknown. It writes the stream's number of frames and of fields not recognised to the app's log, as counts only, and starts the counts afresh.
 
 ## What the Stream Holds
@@ -260,7 +260,7 @@ The search of either exe took under 30 ms with the exe in Windows' file cache, a
 
 ## Watching the Stream
 
-Two commands of the executable are for the developer. They write to the console, never to the app's log. The code is `SchemaCommand`, `WatchCommand`, `FrameFields` and `FrameTally` in `src/Quartermaster/Game/Telemetry/`, with the root command in `AppCommands` (ADR 0007). `Quartermaster.exe --help` lists the commands, and `--help` after a command gives its usage:
+Two commands of the executable are for the developer. They write to the console, never to the app's log. The code is `SchemaCommand`, `WatchCommand`, `FrameFields` and `FrameTally` in `src/Quartermaster/Game/Telemetry/Commands/`, with the root command in `AppCommands` (ADR 0007). `Quartermaster.exe --help` lists the commands, and `--help` after a command gives its usage:
 
 ```text
 Quartermaster telemetry-schema [<folder>] [options]
@@ -286,7 +286,7 @@ So that the ledger's design can be done from real play without a Claude session 
 2. **Record**: `Quartermaster telemetry-watch --record <capture file> <game folder>`, before or while playing, ending with the game's stop or Ctrl+C. The file must be new, so that none of the player's files is overwritten. The game's own `Game.log` needs nothing: it is copied out of the channel's folder after the session, before the next start moves it to `logbackups`.
 3. **Summarise**: `Quartermaster summarise-session --telemetry <capture file> --log <Game.log copy> [--output <new file>]`. Either input may be left out. Without `--output` it writes to the console. It exits 0 when it wrote, 1 when a file can't be read or holds nothing to summarise, and 2 for no input named or an output that exists.
 
-The capture (`Capture`, `CaptureWriter` and `CaptureContent` in `src/Quartermaster/Game/Telemetry/`) is text: a header, the start time in UTC, then one tab-separated line a change: seconds since the start, the path, and its value, which is left out for a path that went missing. It keeps every enum, flag and part (not a repeated item's part) that changed, the numbers `actor.state.uec_balance`, `…instruments.hydrogen_fuel` and `…instruments.quantum_fuel`, and the text `vehicle.state.class_name`, and nothing else, so that a long session stays small and no name or instance ID is written.
+The capture (`Capture`, `CaptureWriter` and `CaptureContent` in `src/Quartermaster/Game/Telemetry/Commands/`) is text: a header, the start time in UTC, then one tab-separated line a change: seconds since the start, the path, and its value, which is left out for a path that went missing. It keeps every enum, flag and part (not a repeated item's part) that changed, the numbers `actor.state.uec_balance`, `…instruments.hydrogen_fuel` and `…instruments.quantum_fuel`, and the text `vehicle.state.class_name`, and nothing else, so that a long session stays small and no name or instance ID is written.
 
 ## Summarising a Session
 

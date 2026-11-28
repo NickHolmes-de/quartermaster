@@ -1,9 +1,10 @@
 using System.Text;
 using Quartermaster.Game;
 using Quartermaster.Game.Telemetry;
+using Quartermaster.Game.Telemetry.Setup;
 using Quartermaster.Logging;
 
-namespace Quartermaster.Tests.Game.Telemetry;
+namespace Quartermaster.Tests.Game.Telemetry.Setup;
 
 public sealed class TelemetrySetupTests : IDisposable
 {

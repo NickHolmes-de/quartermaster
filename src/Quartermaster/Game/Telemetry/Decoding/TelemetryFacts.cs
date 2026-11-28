@@ -1,7 +1,7 @@
 using System.Globalization;
 using Quartermaster.Game.Telemetry.Protobuf;
 
-namespace Quartermaster.Game.Telemetry;
+namespace Quartermaster.Game.Telemetry.Decoding;
 
 /// <summary>
 /// What a frame says that the signals and readings do not: the movement state and the crew role under the names

@@ -4,7 +4,7 @@ using System.Globalization;
 using Quartermaster.Game.Telemetry.Protobuf;
 using Quartermaster.Logging;
 
-namespace Quartermaster.Game.Telemetry;
+namespace Quartermaster.Game.Telemetry.Commands;
 
 /// <summary>
 /// <c>Quartermaster.exe telemetry-schema [--fields] [&lt;channel folder | exe&gt;]</c>: reads the telemetry

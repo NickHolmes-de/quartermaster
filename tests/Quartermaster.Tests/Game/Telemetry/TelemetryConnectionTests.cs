@@ -216,6 +216,23 @@ public sealed class TelemetryConnectionTests : IDisposable
     }
 
     [Fact]
+    public async Task Stop_WhileTheStreamWaitsForFrames_IsNoFaultOfTheStream()
+    {
+        var answered = new TaskCompletionSource<int>();
+        using var connection = Connection((_, _) => Task.FromResult(FakeGrpc.Response(new EndlessStream())));
+        connection.Answered += (_, port) => answered.TrySetResult(port);
+
+        connection.Start(Live);
+        await answered.Task.WaitAsync(Wait, TestContext.Current.CancellationToken);
+        connection.Stop();
+        await connection.Running.WaitAsync(Wait, TestContext.Current.CancellationToken);
+
+        // The stop's cancellation passes the last filter, which takes only a fault, and ends the run.
+        Assert.DoesNotContain("ended after", Log, StringComparison.Ordinal);
+        Assert.Contains("The telemetry connection stopped", Log, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Start_ABuildWithoutTheStream_CallsNothing()
     {
         using var connection = Connection((_, _) => throw new InvalidOperationException("No call was expected."), ProtoSchema.Empty);

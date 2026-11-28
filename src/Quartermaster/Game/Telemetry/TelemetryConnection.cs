@@ -228,9 +228,11 @@ internal sealed class TelemetryConnection : IDisposable
             // The connection broke, as it does when the game quits before the app reports its stop.
             _log.Info($"The telemetry stream on port {port} broke off after {frames} frames: {AppLog.Describe(e)}");
         }
-        catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        catch (Exception e) when (e is not OperationCanceledException)
         {
-            // A refused or unreadable message, a status other than OK, or a fault in the code that took a frame.
+            // A refused or unreadable message, a status other than OK, or a fault in the code that took a frame. A
+            // cancellation that reaches here is the run's stop, since the first catch took the others, so that it goes on
+            // to end the run.
             _log.Warning($"The telemetry stream on port {port} ended after {frames} frames: {AppLog.Describe(e)}");
             return StreamEnd.Faulted;
         }

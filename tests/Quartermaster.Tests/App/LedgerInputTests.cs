@@ -1,7 +1,8 @@
 using Quartermaster.App;
 using Quartermaster.Game;
 using Quartermaster.Game.GameLog;
-using Quartermaster.Game.Telemetry;
+using Quartermaster.Game.Telemetry.Decoding;
+using Quartermaster.Game.Telemetry.Layer;
 using Quartermaster.GameState;
 using Quartermaster.Ledger;
 using Quartermaster.Logging;

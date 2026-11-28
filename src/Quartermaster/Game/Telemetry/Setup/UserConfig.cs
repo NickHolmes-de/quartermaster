@@ -1,4 +1,4 @@
-namespace Quartermaster.Game.Telemetry;
+namespace Quartermaster.Game.Telemetry.Setup;
 
 /// <summary>
 /// Reads the settings of a channel's <c>user.cfg</c>, one <c>name = value</c> per line (docs/telemetry.md

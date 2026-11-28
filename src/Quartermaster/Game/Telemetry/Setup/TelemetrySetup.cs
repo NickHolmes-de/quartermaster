@@ -2,7 +2,7 @@ using System.Security;
 using System.Text;
 using Quartermaster.Logging;
 
-namespace Quartermaster.Game.Telemetry;
+namespace Quartermaster.Game.Telemetry.Setup;
 
 /// <summary>What the app shows of telemetry (docs/telemetry.md "The Setup Check").</summary>
 internal enum TelemetryStatus

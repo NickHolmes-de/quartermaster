@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace Quartermaster.Game.Telemetry;
+namespace Quartermaster.Game.Telemetry.Commands;
 
 /// <summary>
 /// The capture file <c>telemetry-watch --record</c> writes and <c>summarise-session</c> reads
