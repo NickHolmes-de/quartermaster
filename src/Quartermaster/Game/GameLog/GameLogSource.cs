@@ -38,6 +38,7 @@ internal sealed class GameLogSource
     private readonly Func<DateTimeOffset?> _startedAt;
     private readonly AppLog _log;
     private readonly GameLogReader _reader = new();
+    private readonly List<string> _lines = [];
     private readonly ScheduledJob _job;
 
     private DateTimeOffset? _since;
@@ -125,7 +126,9 @@ internal sealed class GameLogSource
 
     /// <summary>
     /// The job: reads what the log gained and publishes what its lines say. A log that is not there yet, as
-    /// at the game's first seconds, gives nothing.
+    /// at the game's first seconds, gives nothing. The lines are collected first and handed out after the read,
+    /// so that only the file's I/O is a failure to read it, and a subscriber that fails can't stop the read
+    /// part-way through what the file gained.
     /// </summary>
     internal void Read()
     {
@@ -134,9 +137,11 @@ internal sealed class GameLogSource
             return;
         }
 
+        _lines.Clear();
         try
         {
-            _reader.Read(Path.Combine(install.Folder, FileName), line => Handle(line, since));
+            _reader.Read(Path.Combine(install.Folder, FileName), _lines.Add);
+            _warned = false;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -145,11 +150,15 @@ internal sealed class GameLogSource
                 _warned = true;
                 _log.Warning($"Game.log can't be read: {AppLog.Describe(e)}");
             }
-
-            return;
         }
 
-        _warned = false;
+        // A read that failed part-way has moved the offset past the lines it gave, so that they go out too.
+        foreach (var line in _lines)
+        {
+            Handle(line, since);
+        }
+
+        _lines.Clear();
     }
 
     private void Handle(string line, DateTimeOffset since)
@@ -163,8 +172,44 @@ internal sealed class GameLogSource
             return;
         }
 
+        Raise(found);
+        try
+        {
+            Feed(found);
+        }
+        catch (Exception e)
+        {
+            _log.Error("Feeding a Game.log event to the game-state layer failed", e);
+        }
+    }
+
+    /// <summary>
+    /// Hands the event to each subscriber in turn, so that one that fails is logged and the others, and the next
+    /// line, still get theirs.
+    /// </summary>
+    private void Raise(GameLogEvent found)
+    {
+        if (EventRead is not { } handlers)
+        {
+            return;
+        }
+
+        foreach (var handler in handlers.GetInvocationList())
+        {
+            try
+            {
+                ((Action<GameLogEvent>)handler)(found);
+            }
+            catch (Exception e)
+            {
+                _log.Error("A subscriber to Game.log's events failed", e);
+            }
+        }
+    }
+
+    private void Feed(GameLogEvent found)
+    {
         var time = found.Time;
-        EventRead?.Invoke(found);
         switch (found.Kind)
         {
             case GameLogKind.LoadingScreenOpened or GameLogKind.LeftServer:

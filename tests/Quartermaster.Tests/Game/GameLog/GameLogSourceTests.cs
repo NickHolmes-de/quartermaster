@@ -306,6 +306,55 @@ public sealed class GameLogSourceTests : IDisposable
     }
 
     [Fact]
+    public void Read_ASubscriberThatThrows_StillGetsEveryLineOnce()
+    {
+        var seen = new List<GameLogKind>();
+        _source.EventRead += found =>
+        {
+            seen.Add(found.Kind);
+            if (seen.Count == 1)
+            {
+                throw new IOException("a subscriber's own failure");
+            }
+        };
+        Write(
+            At(1, "[CGlobalGameUI::OpenLoadingScreen] Started"),
+            At(2, "Loading screen for Frontend_Main : SC_Frontend closed after 1.50 seconds"),
+            At(3, "Loading screen for Nyx : SC_Frontend closed after 30.00 seconds"));
+
+        _source.Read();
+        _source.Read();
+
+        Assert.Equal([GameLogKind.LoadingScreenOpened, GameLogKind.MenuReady, GameLogKind.InGame], seen);
+        Assert.Equal(GameSignals.InGame, Shown(GameSignals.GameStatus));
+        var logged = _logText.ToString();
+        Assert.Contains("A subscriber to Game.log's events failed: IOException", logged, StringComparison.Ordinal);
+        Assert.DoesNotContain("can't be read", logged, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Read_ALayerSubscriberThatThrows_LeavesTheNextLines()
+    {
+        var seen = new List<GameLogKind>();
+        _source.EventRead += found => seen.Add(found.Kind);
+        _layer.Subscribe(GameSignals.QuantumDrive, value =>
+        {
+            if (value is not null)
+            {
+                throw new InvalidOperationException("a failure");
+            }
+        });
+        Write(
+            At(1, "[Notice] <Player Selected Quantum Target - Local> [ItemNavigation] | NOT AUTH | SHIP_1[1]|x|Player has selected point somewhere as their destination"),
+            At(2, "[CGlobalGameUI::OpenLoadingScreen] Started"));
+
+        _source.Read();
+
+        Assert.Equal([GameLogKind.QuantumTargeted, GameLogKind.LoadingScreenOpened], seen);
+        Assert.Equal(GameSignals.Loading, Shown(GameSignals.GameStatus));
+    }
+
+    [Fact]
     public void Read_NeverCopiesALineToTheAppsLog()
     {
         Write(At(1, "[Notice] <Join PU> address[192.0.2.77] port[1] shard[MarkerShard] locationId[1] nickname=\"MarkerHandle\""));
