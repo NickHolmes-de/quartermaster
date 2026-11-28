@@ -17,19 +17,31 @@ internal sealed class TelemetryFeed
     private readonly ReadingGate _gate;
     private readonly Lock _lock = new();
 
+    private readonly Action<FrameFacts, DateTimeOffset>? _facts;
+
     private ProtoSchema? _schema;
     private TelemetrySignals? _signals;
     private TelemetryReadings? _readings;
+    private TelemetryFacts? _factsDecoder;
     private Dictionary<string, TelemetryState>? _last;
+    private FrameFacts? _lastFacts;
 
     /// <param name="post">Runs work on the dispatcher, as <c>Dispatcher.Post</c> does.</param>
     /// <param name="readings">The readings the layer holds, whose steps the gate applies.</param>
-    public TelemetryFeed(Action<Action> post, TelemetrySignalSource source, IEnumerable<Reading> readings, TimeProvider time)
+    /// <param name="facts">Called on the dispatcher, before the signals and readings of the same frame are applied, with
+    /// the facts of a frame that differ from the last frame's, and with the first frame's.</param>
+    public TelemetryFeed(
+        Action<Action> post,
+        TelemetrySignalSource source,
+        IEnumerable<Reading> readings,
+        TimeProvider time,
+        Action<FrameFacts, DateTimeOffset>? facts = null)
     {
         _post = post;
         _source = source;
         _gate = new ReadingGate(readings);
         _time = time;
+        _facts = facts;
     }
 
     /// <summary>Takes one frame, a <c>TelemetryStreamResponse</c> of the build whose schema is given.</summary>
@@ -39,6 +51,7 @@ internal sealed class TelemetryFeed
         Dictionary<string, TelemetryState> states;
         Dictionary<string, double?> readings;
         bool signalsChanged;
+        FrameFacts? facts = null;
         lock (_lock)
         {
             if (!ReferenceEquals(schema, _schema))
@@ -46,7 +59,9 @@ internal sealed class TelemetryFeed
                 _schema = schema;
                 _signals = new TelemetrySignals(schema);
                 _readings = new TelemetryReadings(schema);
+                _factsDecoder = new TelemetryFacts(schema);
                 _last = null;
+                _lastFacts = null;
                 _gate.Reset();
             }
 
@@ -57,15 +72,30 @@ internal sealed class TelemetryFeed
             {
                 _last = states;
             }
+
+            if (_facts is not null)
+            {
+                var decoded = _factsDecoder!.Decode(frame);
+                if (_lastFacts != decoded)
+                {
+                    _lastFacts = decoded;
+                    facts = decoded;
+                }
+            }
         }
 
-        if (!signalsChanged && readings.Count == 0)
+        if (!signalsChanged && readings.Count == 0 && facts is null)
         {
             return;
         }
 
         _post(() =>
         {
+            if (facts is { } changed)
+            {
+                _facts!(changed, time);
+            }
+
             if (signalsChanged)
             {
                 _source.Apply(states, time);
@@ -84,6 +114,7 @@ internal sealed class TelemetryFeed
         lock (_lock)
         {
             _last = null;
+            _lastFacts = null;
             _gate.Reset();
         }
 

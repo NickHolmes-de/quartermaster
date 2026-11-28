@@ -92,7 +92,8 @@ The app's client is its own, with no package (ADR 0004). The code is in `src/Qua
 - **A new schema** (a new build or a new run) makes new decoders, and forgets the last frame and what the gate published.
 - **The signals** are decoded with `TelemetrySignals`, and posted when any signal's state differs from the last frame's. The first frame is always posted.
 - **The readings** are decoded with `TelemetryReadings`, and the `ReadingGate` lets through only those that changed enough ("Readings").
-- **The posted work** calls `TelemetrySignalSource`, which publishes into the game-state layer as the most trusted source (`docs/game.md` "The Game-State Layer"). It is the only one that sets readings.
+- **The facts** are decoded with `TelemetryFacts`: what the signals and readings do not give, for the ledger's context. They are the movement state (`actor.state.locomotion`) and the crew role (`actor.state.crew_role`) under the game's own names without the enum's prefix (`SEATED`, `PILOT`; the first value, which means missing, is unknown, and a value the schema lacks is its number), the ship's class (`vehicle.state.class_name`, never the instance's `name`), and the ship's `is_landed` and `powerplants`, which are false when missing inside a `vehicle` part and unknown without one. A frame whose facts differ from the last frame's, and the first, is posted.
+- **The posted work** calls the facts' callback first, so that a record written for a reading of the same frame has the context of that frame, then `TelemetrySignalSource`, which publishes into the game-state layer as the most trusted source (`docs/game.md` "The Game-State Layer"). It is the only one that sets readings.
 - **`Ended()`** is called when a call that answered has ended. It releases the signals and turns the readings unknown.
 
 ## What the Stream Holds
@@ -188,6 +189,8 @@ The signals and readings the stream feeds. The layer that holds them is in `docs
 | Reading | Field | Unit and step |
 |---|---|---|
 | `hydrogen_fuel` | `vehicle.state.flight.instruments.hydrogen_fuel` | fraction, 0.01 |
+| `quantum_fuel` | `vehicle.state.flight.instruments.quantum_fuel` | fraction, 0.01 |
+| `balance` | `actor.state.uec_balance` | aUEC, every change |
 | `boost_reserves` | `vehicle.state.flight.instruments.boost.reserves` | fraction, 0.01 |
 | `speed` | `vehicle.state.flight.instruments.speed` | m/s, 1 |
 | `radar_altitude` | `vehicle.state.flight.instruments.radar_altitude` | m, 1 |
@@ -203,8 +206,9 @@ The signals and readings the stream feeds. The layer that holds them is in `docs
 - **A `Gauge` with a `max` of 0** is unknown, not a division by 0. So is a vital whose `Gauge` is missing, which has no `max` either.
 - **A countermeasure** is the `amount` of the last item of its type, and 0 while the weapons are sent with no item of that type, since a ship without that countermeasure has none.
 - **A build without a field** has no such reading: `hull` and `shields` are in the 5.0 definitions only.
-- **Published** by `ReadingGate`: a step or more from the value last published, at most 4 times a second (timed by the frames' times, so that no clock is needed), and at once when it turns known or unknown. A float that moved by one step counts as one, though it is a hair less in a double (0.51 less 0.50).
-- **Left out**: `altitude`, which read `FLT_MAX` throughout on LIVE; `quantum_fuel`, which was never sent; `heading`, the G-meter and the vertical speed, which nothing needs yet. A reading is added when something needs it.
+- **Published** by `ReadingGate`: a step or more from the value last published, at most 4 times a second (timed by the frames' times, so that no clock is needed), and at once when it turns known or unknown. A float that moved by one step counts as one, though it is a hair less in a double (0.51 less 0.50). The `balance` is published at every change, with no step and no limit of 4 a second, since the ledger keeps it whole (`docs/ledger.md` "An Entry").
+- **`quantum_fuel`** was never sent on 4.10 LIVE, so it reads 0 while the ship is sent. The ledger leaves a fuel out until it has been above 0 since the player sat down (`docs/ledger.md` "The Ship's Fuel").
+- **Left out**: `altitude`, which read `FLT_MAX` throughout on LIVE; `heading`, the G-meter and the vertical speed, which nothing needs yet. A reading is added when something needs it.
 
 ## Actions
 

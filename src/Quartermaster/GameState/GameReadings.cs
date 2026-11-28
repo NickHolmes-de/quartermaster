@@ -17,7 +17,14 @@ internal static class GameReadings
 
     public const string Count = "count";
 
+    /// <summary>The player's money, in aUEC.</summary>
+    public const string Auec = "aUEC";
+
     public const string HydrogenFuel = "hydrogen_fuel";
+
+    public const string QuantumFuel = "quantum_fuel";
+
+    public const string Balance = "balance";
 
     public const string BoostReserves = "boost_reserves";
 
@@ -46,6 +53,8 @@ internal static class GameReadings
     public static IReadOnlyList<Reading> All { get; } =
     [
         new(HydrogenFuel, Fraction, 0.01),
+        new(QuantumFuel, Fraction, 0.01),
+        new(Balance, Auec, 1, everyChange: true),
         new(BoostReserves, Fraction, 0.01),
         new(Speed, MetresPerSecond, 1),
         new(RadarAltitude, Metres, 1),

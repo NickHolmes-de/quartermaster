@@ -1,5 +1,7 @@
 using Quartermaster.Game;
 using Quartermaster.Game.GameLog;
+using Quartermaster.Game.Telemetry;
+using Quartermaster.GameState;
 
 namespace Quartermaster.Ledger;
 
@@ -36,6 +38,12 @@ internal sealed class Recorder
     private string? _monitored;
     private string? _jurisdiction;
     private string? _destination;
+    private bool _telemetryUp;
+    private FrameFacts _facts;
+    private double? _hydrogen;
+    private double? _quantum;
+    private bool _hydrogenSeen;
+    private bool _quantumSeen;
     private DateTimeOffset? _session;
     private bool _inGame;
     private DateTimeOffset? _logSeenUpTo;
@@ -146,6 +154,108 @@ internal sealed class Recorder
         }
     }
 
+    /// <summary>The telemetry stream answers (docs/ledger.md "Crashes and Gaps").</summary>
+    public void TelemetryUp()
+    {
+        if (!_running || _telemetryUp)
+        {
+            return;
+        }
+
+        _telemetryUp = true;
+        Write(LedgerKinds.Telemetry, Now(), state: TelemetryStates.Up);
+    }
+
+    /// <summary>
+    /// The stream has ended: the ship's fields and the fuels are unknown from now, and the first balance after it
+    /// answers again is recorded, so that a change made meanwhile is found.
+    /// </summary>
+    public void TelemetryDown()
+    {
+        if (!_running || !_telemetryUp)
+        {
+            return;
+        }
+
+        _telemetryUp = false;
+        ForgetTelemetry();
+        Write(LedgerKinds.Telemetry, Now(), state: TelemetryStates.Down);
+    }
+
+    /// <summary>
+    /// What a frame says, when it differs from the last frame's: the context changes with it, and a change of the
+    /// movement state, of whether a ship is known, or of the ship's power is written.
+    /// </summary>
+    public void Facts(FrameFacts facts, DateTimeOffset time)
+    {
+        if (!_running)
+        {
+            return;
+        }
+
+        var before = _facts;
+        _facts = facts;
+        if (facts.Ship is null)
+        {
+            // The ship is gone, so its fuel is read afresh the next time the player sits down.
+            _hydrogenSeen = false;
+            _quantumSeen = false;
+        }
+
+        if (_session is null)
+        {
+            return;
+        }
+
+        var at = Truncate(time);
+        if (before.Seat != facts.Seat || (before.Ship is null) != (facts.Ship is null))
+        {
+            Write(LedgerKinds.Seat, at);
+        }
+
+        if (before.Power is { } was && facts.Power is { } now && was != now)
+        {
+            Write(LedgerKinds.Power, at);
+        }
+    }
+
+    /// <summary>
+    /// The balance reading changed, or turned unknown. Every known value is written, so that the ledger holds
+    /// the balance whole and a change across a gap is found (docs/ledger.md "An Entry").
+    /// </summary>
+    public void Balance(ReadingValue? value)
+    {
+        if (_running && value is { } known)
+        {
+            Write(LedgerKinds.Balance, Truncate(known.Time), balance: (long)Math.Round(known.Number));
+        }
+    }
+
+    /// <summary>A fuel reading changed (docs/ledger.md "The Ship's Fuel"). It is kept for the context, not written.</summary>
+    public void Fuel(string reading, ReadingValue? value)
+    {
+        var fraction = value is { } known ? Math.Round(known.Number, 3) : (double?)null;
+        if (reading == GameReadings.HydrogenFuel)
+        {
+            _hydrogen = fraction;
+            _hydrogenSeen |= fraction > 0;
+        }
+        else if (reading == GameReadings.QuantumFuel)
+        {
+            _quantum = fraction;
+            _quantumSeen |= fraction > 0;
+        }
+    }
+
+    private void ForgetTelemetry()
+    {
+        _facts = default;
+        _hydrogen = null;
+        _quantum = null;
+        _hydrogenSeen = false;
+        _quantumSeen = false;
+    }
+
     /// <summary>
     /// Keeps the part of the context that the log alone gives (docs/ledger.md "The Context"): the zones are
     /// unknown at each join until the first notification, and the destination stands until the next target or
@@ -198,18 +308,29 @@ internal sealed class Recorder
             return null;
         }
 
-        if (_armistice is null && _monitored is null && _jurisdiction is null && _destination is null)
+        var context = new LedgerContext
         {
-            return null;
-        }
+            Seat = _facts.Seat,
+            Role = _facts.Role,
+            Ship = _facts.Ship,
+            Landed = _facts.Landed,
+            Power = _facts.Power,
 
-        return new LedgerContext
-        {
+            // A fuel the stream has not sent above 0 since the player sat down is not a reading.
+            Hydrogen = _hydrogenSeen ? _hydrogen : null,
+            Quantum = _quantumSeen ? _quantum : null,
             Armistice = _armistice,
             Monitored = _monitored,
             Jurisdiction = _jurisdiction,
             Destination = _destination,
         };
+        return context is
+        {
+            Seat: null, Role: null, Ship: null, Landed: null, Power: null, Hydrogen: null, Quantum: null,
+            Armistice: null, Monitored: null, Jurisdiction: null, Destination: null,
+        }
+            ? null
+            : context;
     }
 
     /// <summary>
@@ -233,6 +354,8 @@ internal sealed class Recorder
         _build = null;
         _quit = false;
         _contextFrom = null;
+        _telemetryUp = false;
+        ForgetTelemetry();
         ForgetContext();
         var processStart = _detection.StartedAt ?? Now();
 
@@ -260,6 +383,9 @@ internal sealed class Recorder
     private void Stopped()
     {
         var now = Now();
+
+        // The stream ends with the game, usually a moment after the process is gone.
+        TelemetryDown();
         if (_session is not null)
         {
             EndSession(SessionEnds.GameStopped, now);
@@ -267,6 +393,7 @@ internal sealed class Recorder
 
         Write(LedgerKinds.GameStop, now, quit: _quit);
         _running = false;
+        ForgetTelemetry();
         _channel = null;
         _version = null;
         _build = null;
@@ -311,11 +438,11 @@ internal sealed class Recorder
 
     private readonly record struct PendingStart(DateTimeOffset Time, string? Channel, string? Version);
 
-    private DateTimeOffset Now()
-    {
-        var now = _time.GetUtcNow();
-        return new DateTimeOffset(now.Ticks - (now.Ticks % TimeSpan.TicksPerMillisecond), TimeSpan.Zero);
-    }
+    private DateTimeOffset Now() => Truncate(_time.GetUtcNow());
+
+    /// <summary>A time to the millisecond, in UTC, as the ledger holds it.</summary>
+    private static DateTimeOffset Truncate(DateTimeOffset time) =>
+        new(time.UtcTicks - (time.UtcTicks % TimeSpan.TicksPerMillisecond), TimeSpan.Zero);
 
     private void Write(
         string kind,
@@ -325,7 +452,8 @@ internal sealed class Recorder
         string? zone = null,
         string? state = null,
         string? destination = null,
-        bool? quit = null)
+        bool? quit = null,
+        long? balance = null)
     {
         WriteStart();
         _writer.Add(new LedgerRecord
@@ -341,6 +469,7 @@ internal sealed class Recorder
             State = state,
             Destination = destination,
             Quit = quit,
+            Value = balance,
         });
     }
 }

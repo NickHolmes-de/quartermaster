@@ -100,6 +100,10 @@ internal sealed class LedgerRecord
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Zone { get; init; }
 
+    /// <summary><c>balance</c>: the balance in aUEC.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? Value { get; init; }
+
     /// <summary><c>quantum</c>: the destination, when the source names it.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Destination { get; init; }
@@ -111,6 +115,13 @@ internal static class Zones
     public const string Armistice = "armistice";
     public const string Monitored = "monitored";
     public const string Jurisdiction = "jurisdiction";
+}
+
+/// <summary>The states a <c>telemetry</c> record has.</summary>
+internal static class TelemetryStates
+{
+    public const string Up = "up";
+    public const string Down = "down";
 }
 
 /// <summary>The states a <c>quantum</c> record from <c>Game.log</c> has.</summary>

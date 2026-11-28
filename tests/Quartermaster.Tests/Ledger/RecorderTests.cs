@@ -1,5 +1,6 @@
 using Quartermaster.Game;
 using Quartermaster.Game.GameLog;
+using Quartermaster.Game.Telemetry;
 using Quartermaster.GameState;
 using Quartermaster.Ledger;
 using Quartermaster.Logging;
@@ -349,6 +350,188 @@ public sealed class RecorderTests : IDisposable
     }
 
     [Fact]
+    public async Task ASessionWithTelemetry_WritesTheBalanceSeatAndPowerWithTheirContext()
+    {
+        InSession();
+
+        _recorder.TelemetryUp();
+        _recorder.Facts(new FrameFacts("ON_FOOT", null, null, null, null), T0.AddSeconds(41));
+        _recorder.Balance(new ReadingValue(125_000, T0.AddSeconds(42)));
+        _recorder.Facts(new FrameFacts("SEATED", "PILOT", "AEGS_Example", false, true), T0.AddSeconds(50));
+        _recorder.Fuel(GameReadings.HydrogenFuel, new ReadingValue(0.72349, T0.AddSeconds(50)));
+        _recorder.Balance(new ReadingValue(124_000, T0.AddSeconds(51)));
+        _recorder.Facts(new FrameFacts("SEATED", "PILOT", "AEGS_Example", false, false), T0.AddSeconds(60));
+
+        var records = (await Written()).Skip(2).ToList();
+
+        Assert.Equal(
+            [LedgerKinds.Telemetry, LedgerKinds.Seat, LedgerKinds.Balance, LedgerKinds.Seat, LedgerKinds.Balance, LedgerKinds.Power],
+            records.Select(record => record.Kind));
+        Assert.Equal(TelemetryStates.Up, records[0].State);
+        Assert.Equal("ON_FOOT", records[1].At?.Seat);
+        Assert.Null(records[1].At?.Ship);
+
+        Assert.Equal(125_000, records[2].Value);
+        Assert.Equal(T0.AddSeconds(42), records[2].Time);
+        Assert.Equal("ON_FOOT", records[2].At?.Seat);
+
+        Assert.Equal("SEATED", records[3].At?.Seat);
+        Assert.Equal("PILOT", records[3].At?.Role);
+        Assert.Equal("AEGS_Example", records[3].At?.Ship);
+        Assert.False(records[3].At?.Landed);
+        Assert.True(records[3].At?.Power);
+
+        Assert.Equal(124_000, records[4].Value);
+        Assert.Equal(0.723, records[4].At?.Hydrogen);
+        Assert.Null(records[4].At?.Quantum);
+
+        Assert.Equal(T0.AddSeconds(60), records[5].Time);
+        Assert.False(records[5].At?.Power);
+        Assert.All(records, record => Assert.Equal(T0.AddSeconds(30), record.Session));
+    }
+
+    [Fact]
+    public async Task AFuelThatHasNotBeenAboveZeroSinceTheSeat_IsLeftOutNotZero()
+    {
+        InSession();
+        _recorder.Facts(new FrameFacts("SEATED", "PILOT", "AEGS_Example", false, true), T0.AddSeconds(50));
+        _recorder.Fuel(GameReadings.HydrogenFuel, new ReadingValue(0, T0.AddSeconds(50)));
+        _recorder.Fuel(GameReadings.QuantumFuel, new ReadingValue(0, T0.AddSeconds(50)));
+        _recorder.Balance(new ReadingValue(1, T0.AddSeconds(51)));
+
+        // The hydrogen is read above 0, and later goes to 0 with the power off: that 0 is kept.
+        _recorder.Fuel(GameReadings.HydrogenFuel, new ReadingValue(0.5, T0.AddSeconds(52)));
+        _recorder.Fuel(GameReadings.HydrogenFuel, new ReadingValue(0, T0.AddSeconds(53)));
+        _recorder.Balance(new ReadingValue(2, T0.AddSeconds(54)));
+
+        var balances = (await Written()).Where(record => record.Kind == LedgerKinds.Balance).ToList();
+
+        Assert.Null(balances[0].At?.Hydrogen);
+        Assert.Null(balances[0].At?.Quantum);
+        Assert.Equal(0, balances[1].At?.Hydrogen);
+        Assert.Null(balances[1].At?.Quantum);
+    }
+
+    [Fact]
+    public async Task TheShipGoes_TheFuelIsReadAfreshAtTheNextSeat()
+    {
+        InSession();
+        _recorder.Facts(new FrameFacts("SEATED", "PILOT", "AEGS_Example", false, true), T0.AddSeconds(50));
+        _recorder.Fuel(GameReadings.HydrogenFuel, new ReadingValue(0.5, T0.AddSeconds(50)));
+        _recorder.Facts(new FrameFacts("ON_FOOT", null, null, null, null), T0.AddSeconds(60));
+        _recorder.Fuel(GameReadings.HydrogenFuel, null);
+        _recorder.Facts(new FrameFacts("SEATED", "PILOT", "AEGS_Example", false, true), T0.AddSeconds(70));
+        _recorder.Fuel(GameReadings.HydrogenFuel, new ReadingValue(0, T0.AddSeconds(70)));
+        _recorder.Balance(new ReadingValue(1, T0.AddSeconds(71)));
+
+        var balance = (await Written()).Single(record => record.Kind == LedgerKinds.Balance);
+
+        Assert.Null(balance.At?.Hydrogen);
+    }
+
+    [Fact]
+    public async Task TheStreamGoesDown_TheShipsFieldsAreUnknownAndTheFirstBalanceAfterItIsWrittenAgain()
+    {
+        InSession();
+        _recorder.TelemetryUp();
+        _recorder.Facts(new FrameFacts("SEATED", "PILOT", "AEGS_Example", false, true), T0.AddSeconds(50));
+        _recorder.Balance(new ReadingValue(1000, T0.AddSeconds(51)));
+
+        _recorder.TelemetryDown();
+        _recorder.Balance(null);
+        _recorder.TelemetryUp();
+        _recorder.Balance(new ReadingValue(1000, T0.AddSeconds(80)));
+
+        var records = (await Written()).Skip(2).ToList();
+
+        Assert.Equal(
+            [LedgerKinds.Telemetry, LedgerKinds.Seat, LedgerKinds.Balance, LedgerKinds.Telemetry, LedgerKinds.Telemetry, LedgerKinds.Balance],
+            records.Select(record => record.Kind));
+        Assert.Equal(TelemetryStates.Down, records[3].State);
+        Assert.Null(records[3].At?.Seat);
+        Assert.Null(records[3].At?.Ship);
+        Assert.Equal(1000, records[5].Value);
+        Assert.Null(records[5].At?.Ship);
+    }
+
+    [Fact]
+    public async Task TheStreamAnswersAgainWithNothingChanged_WritesNoSecondUp()
+    {
+        InSession();
+
+        _recorder.TelemetryUp();
+        _recorder.TelemetryUp();
+        _recorder.TelemetryDown();
+        _recorder.TelemetryDown();
+
+        var states = (await Written()).Where(record => record.Kind == LedgerKinds.Telemetry).Select(record => record.State);
+        Assert.Equal([TelemetryStates.Up, TelemetryStates.Down], states);
+    }
+
+    [Fact]
+    public async Task TheGameStopsWithTheStreamUp_WritesDownBeforeTheEnd()
+    {
+        InSession();
+        _recorder.TelemetryUp();
+
+        _process.Game = null;
+        _time.Advance(TimeSpan.FromMinutes(5));
+        _scheduler.RunDue(_time.GetUtcNow());
+
+        var kinds = (await Written()).Skip(2).Select(record => record.Kind);
+        Assert.Equal([LedgerKinds.Telemetry, LedgerKinds.Telemetry, LedgerKinds.SessionEnd, LedgerKinds.GameStop], kinds);
+    }
+
+    [Fact]
+    public async Task ABalanceOutsideASession_IsWrittenWithNoSessionAndNoContext()
+    {
+        GameStarts(processStarted: T0.AddSeconds(2));
+        _recorder.Facts(new FrameFacts("ON_FOOT", null, null, null, null), T0.AddSeconds(10));
+
+        _recorder.Balance(new ReadingValue(500, T0.AddSeconds(11)));
+
+        var records = await Written();
+        var balance = records.Single(record => record.Kind == LedgerKinds.Balance);
+        Assert.Null(balance.Session);
+        Assert.Null(balance.At);
+        Assert.DoesNotContain(records, record => record.Kind == LedgerKinds.Seat);
+    }
+
+    [Fact]
+    public async Task FactsWithNoGameRunning_WriteNothing()
+    {
+        _recorder.TelemetryUp();
+        _recorder.Facts(new FrameFacts("SEATED", null, null, null, null), T0);
+        _recorder.Balance(new ReadingValue(500, T0));
+
+        Assert.Empty(await Written());
+    }
+
+    [Fact]
+    public async Task TheTelemetryRecordsThemselves_CarryNoMarker()
+    {
+        InSession();
+        _recorder.Facts(new FrameFacts("SEATED", "PILOT", "AEGS_Example", false, true), T0.AddSeconds(50));
+        _recorder.Balance(new ReadingValue(777_777, T0.AddSeconds(51)));
+        Directory.Delete(_folder, recursive: true);
+        await File.WriteAllTextAsync(_folder, "a file where the folder should be", TestContext.Current.CancellationToken);
+
+        try
+        {
+            await _writer.WriteAsync(TestContext.Current.CancellationToken);
+        }
+        finally
+        {
+            File.Delete(_folder);
+            Directory.CreateDirectory(_folder);
+        }
+
+        Assert.True(_writer.IsFailing);
+        Assert.DoesNotContain("AEGS_Example", _logText.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("777", _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task TheLog_NamesNoValue()
     {
         _writer.Add(new LedgerRecord { Kind = LedgerKinds.Balance, Time = T0, Game = "MARKER-GAME", At = new LedgerContext { Ship = "MARKER-SHIP" } });
@@ -375,6 +558,15 @@ public sealed class RecorderTests : IDisposable
     {
         var stamp = T0.AddSeconds(seconds).UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", System.Globalization.CultureInfo.InvariantCulture);
         _recorder.LogEvent(GameLogParser.Parse($"<{stamp}> {message}") ?? throw new InvalidOperationException("A made-up line was not parsed."));
+    }
+
+    /// <summary>The game runs, its build is named and a session has begun at 30 s; the manual clock reads 40 s.</summary>
+    private void InSession()
+    {
+        GameStarts(processStarted: T0.AddSeconds(2));
+        NamesBuild();
+        Feed(30, "<Join PU> a");
+        _time.Advance(TimeSpan.FromSeconds(35));
     }
 
     private void NamesBuild() =>

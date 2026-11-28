@@ -151,6 +151,52 @@ public sealed class TelemetryFeedTests : IDisposable
         Assert.Equal(100, _layer.Read(GameReadings.Speed)!.Number);
     }
 
+    [Fact]
+    public void Frame_TheFacts_AreGivenForTheFirstFrameAndForEachChange()
+    {
+        var facts = new List<(FrameFacts Facts, DateTimeOffset Time)>();
+        var feed = new TelemetryFeed(_posted.Add, new TelemetrySignalSource(_layer, GameSignals.Effects, _log), GameReadings.All, _time, (changed, time) => facts.Add((changed, time)));
+
+        feed.Frame(Schema, Play(landed: false));
+        feed.Frame(Schema, Play(landed: false));
+        _time.Advance(TimeSpan.FromSeconds(1));
+        feed.Frame(Schema, Play(landed: true));
+        RunPosted();
+
+        Assert.Equal(2, facts.Count);
+        Assert.Equal(false, facts[0].Facts.Landed);
+        Assert.Equal(true, facts[1].Facts.Landed);
+        Assert.Equal(_time.GetUtcNow(), facts[1].Time);
+    }
+
+    [Fact]
+    public void Frame_AChangeOfFactsAlone_IsPostedBeforeTheReadingsOfTheSameFrame()
+    {
+        var order = new List<string>();
+        var feed = new TelemetryFeed(_posted.Add, new TelemetrySignalSource(_layer, GameSignals.Effects, _log), GameReadings.All, _time, (_, _) => order.Add("facts"));
+        using var subscription = _layer.SubscribeReading(GameReadings.Balance, value => order.Add(value is null ? "unknown" : "balance"));
+        order.Clear();
+
+        feed.Frame(Schema, Play(balance: 500));
+        RunPosted();
+
+        Assert.Equal(["facts", "balance"], order);
+    }
+
+    [Fact]
+    public void Ended_TheFactsAreGivenAgainForTheNextFrame()
+    {
+        var facts = new List<FrameFacts>();
+        var feed = new TelemetryFeed(_posted.Add, new TelemetrySignalSource(_layer, GameSignals.Effects, _log), GameReadings.All, _time, (changed, _) => facts.Add(changed));
+
+        feed.Frame(Schema, Play());
+        feed.Ended();
+        feed.Frame(Schema, Play());
+        RunPosted();
+
+        Assert.Equal(2, facts.Count);
+    }
+
     private static byte[] WithSpeed(float speed) =>
         new ProtoWriter()
             .Message(3, new ProtoWriter().Message(2, new ProtoWriter().Message(8, new ProtoWriter().Message(3, new ProtoWriter().Float(1, speed)))))

@@ -6,7 +6,8 @@ namespace Quartermaster.Game.Telemetry;
 /// Decides which of a frame's readings are worth posting to the dispatcher, so that 17 frames a second cost
 /// the dispatcher almost nothing (docs/telemetry.md "The Feed"). A reading is published only when
 /// it moves by its step or more from the value last published, and at most 4 times a second, timed by the
-/// frames' times, so that no clock is needed. It turns known or unknown at once, since a number that is gone
+/// frames' times, so that no clock is needed. A reading that counts every change (the balance) is published at
+/// each one, with no limit. It turns known or unknown at once, since a number that is gone
 /// must never stay shown. The feed calls it from the connection's thread, under its lock.
 /// </summary>
 internal sealed class ReadingGate
@@ -21,11 +22,14 @@ internal sealed class ReadingGate
     private const double StepTolerance = 1e-3;
 
     private readonly Dictionary<string, double> _steps;
+    private readonly HashSet<string> _everyChange;
     private readonly Dictionary<string, (double? Value, DateTimeOffset Time)> _published = new(StringComparer.Ordinal);
 
     public ReadingGate(IEnumerable<Reading> readings)
     {
-        _steps = readings.ToDictionary(reading => reading.Id, reading => reading.Step, StringComparer.Ordinal);
+        var all = readings.ToList();
+        _steps = all.ToDictionary(reading => reading.Id, reading => reading.Step, StringComparer.Ordinal);
+        _everyChange = all.Where(reading => reading.EveryChange).Select(reading => reading.Id).ToHashSet(StringComparer.Ordinal);
     }
 
     /// <summary>
@@ -59,6 +63,11 @@ internal sealed class ReadingGate
         if (last is not { } before || value is not { } now)
         {
             return last != value;
+        }
+
+        if (_everyChange.Contains(id))
+        {
+            return now != before;
         }
 
         return since >= MinInterval

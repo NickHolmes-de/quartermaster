@@ -49,6 +49,7 @@ internal sealed class BackgroundApp : IDisposable
     private readonly LedgerWriter _writer;
     private readonly Recorder _recorder;
     private readonly TelemetryConnection _connection;
+    private readonly List<IDisposable> _readingSubscriptions = [];
 
     private readonly CancellationTokenSource _schedulerStop = new();
     private volatile Task? _dispatcherRun;
@@ -104,7 +105,14 @@ internal sealed class BackgroundApp : IDisposable
             _dispatcher.Post,
             new TelemetrySignalSource(layer, GameSignals.Effects, log),
             layer.Readings,
-            TimeProvider.System);
+            TimeProvider.System,
+            _recorder.Facts);
+
+        // The recorder takes the balance and the fuels as readings of the layer, so that the stream runs while the
+        // game does.
+        _readingSubscriptions.Add(layer.SubscribeReading(GameReadings.Balance, _recorder.Balance));
+        _readingSubscriptions.Add(layer.SubscribeReading(GameReadings.HydrogenFuel, value => _recorder.Fuel(GameReadings.HydrogenFuel, value)));
+        _readingSubscriptions.Add(layer.SubscribeReading(GameReadings.QuantumFuel, value => _recorder.Fuel(GameReadings.QuantumFuel, value)));
         _connection = new TelemetryConnection(
             async (install, token) => (await definitions.LoadAsync(install, token)).Schema,
             TelemetryPorts.For,
@@ -112,7 +120,12 @@ internal sealed class BackgroundApp : IDisposable
             Task.Delay,
             feed.Frame,
             log);
-        _connection.StreamEnded += feed.Ended;
+        _connection.Answered += (_, _) => _dispatcher.Post(_recorder.TelemetryUp);
+        _connection.StreamEnded += () =>
+        {
+            feed.Ended();
+            _dispatcher.Post(_recorder.TelemetryDown);
+        };
 
         // Nothing subscribes to the layer until the recorder exists, so the stream is asked for
         // outright while the game runs.
@@ -254,6 +267,11 @@ internal sealed class BackgroundApp : IDisposable
     public void Dispose()
     {
         _connection.Dispose();
+        foreach (var subscription in _readingSubscriptions)
+        {
+            subscription.Dispose();
+        }
+
         _schedulerStop.Dispose();
     }
 

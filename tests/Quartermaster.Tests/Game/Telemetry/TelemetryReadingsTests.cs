@@ -22,7 +22,7 @@ public class TelemetryReadingsTests
     {
         Assert.Equal(
             [
-                GameReadings.HydrogenFuel, GameReadings.BoostReserves, GameReadings.Speed, GameReadings.RadarAltitude,
+                GameReadings.HydrogenFuel, GameReadings.QuantumFuel, GameReadings.Balance, GameReadings.BoostReserves, GameReadings.Speed, GameReadings.RadarAltitude,
                 GameReadings.Health, GameReadings.Oxygen, GameReadings.Hunger, GameReadings.Thirst,
                 GameReadings.HeartRate, GameReadings.Decoys, GameReadings.Noise,
             ],

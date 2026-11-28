@@ -45,6 +45,16 @@ public class ReadingGateTests
     }
 
     [Fact]
+    public void Filter_TheBalance_IsPublishedAtEveryChangeWithNoLimitOfFourASecond()
+    {
+        Filter(0, (GameReadings.Balance, 1000));
+
+        Assert.Equal(1001, Assert.Single(Filter(10, (GameReadings.Balance, 1001))).Value);
+        Assert.Equal(1000, Assert.Single(Filter(20, (GameReadings.Balance, 1000))).Value);
+        Assert.Empty(Filter(30, (GameReadings.Balance, 1000)));
+    }
+
+    [Fact]
     public void Filter_AFractionByOnePercent_IsPublishedWhateverTheFloatsRounding()
     {
         Filter(0, (GameReadings.HydrogenFuel, 0.5));

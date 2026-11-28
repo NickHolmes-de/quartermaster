@@ -22,6 +22,8 @@ internal static class Frames
     public const int Eva = 2;
     public const int Seated = 3;
 
+    public const int Pilot = 1;
+
     public const int Decoy = 1;
     public const int Noise = 2;
 
@@ -46,6 +48,67 @@ internal static class Frames
         int? prox = Nominal,
         int? pwr = Nominal) =>
         Frame(Seated, Vehicle(gear, vtol, power, shields, engines, prox, pwr), new ProtoWriter().Message(1, new ProtoWriter().Bool(8, true)));
+
+    /// <summary>
+    /// A frame with the fields the ledger keeps, all made up: the movement state, the crew role, the balance, and,
+    /// with a ship, its class, landed flag, power and fuels. A null or false field is left out, as the game leaves
+    /// out a field at its default. With <paramref name="ship"/> null there is no vehicle part.
+    /// </summary>
+    public static byte[] Play(
+        int locomotion = Seated,
+        int? role = Pilot,
+        long? balance = null,
+        string? ship = "AEGS_Example",
+        bool landed = false,
+        bool power = true,
+        float? hydrogen = null,
+        float? quantum = null)
+    {
+        var frame = new ProtoWriter();
+        if (ship is not null)
+        {
+            var instruments = new ProtoWriter();
+            if (hydrogen is { } h)
+            {
+                instruments.Float(2, h);
+            }
+
+            if (quantum is { } q)
+            {
+                instruments.Float(3, q);
+            }
+
+            var flightState = new ProtoWriter();
+            if (landed)
+            {
+                flightState.Bool(4, true);
+            }
+
+            var state = new ProtoWriter()
+                .String(1, "instance_name_made_up")
+                .String(3, ship)
+                .Message(8, new ProtoWriter().Message(1, flightState).Message(3, instruments));
+            if (power)
+            {
+                state.Message(9, new ProtoWriter().Bool(1, true));
+            }
+
+            frame.Message(3, new ProtoWriter().Message(2, state));
+        }
+
+        var actor = new ProtoWriter().Int32(1, locomotion);
+        if (balance is { } b)
+        {
+            actor.Varint(2, unchecked((ulong)b));
+        }
+
+        if (role is { } r)
+        {
+            actor.Int32(4, r);
+        }
+
+        return frame.Message(6, new ProtoWriter().Message(2, actor)).ToArray();
+    }
 
     /// <summary>A frame of a player on foot: no vehicle part, no weapons.</summary>
     public static byte[] OnFootFrame(int locomotion = OnFoot) => Frame(locomotion, vehicle: null, weapons: null);
@@ -134,6 +197,7 @@ internal static class Frames
                     "VehicleState",
                     [
                         Field("name", 1, ProtoFieldType.String),
+                        Field("class_name", 3, ProtoFieldType.String),
                         Field("lights_enabled", 5, ProtoFieldType.Bool),
                         Field("annunciators", 7, ProtoFieldType.Message, Package + "VehicleAnnunciator"),
                         Field("flight", 8, ProtoFieldType.Message, Package + "VehicleFlight"),
@@ -172,12 +236,14 @@ internal static class Frames
                     [
                         Field("gear", 2, ProtoFieldType.Enum, Package + "VehicleComponentDeploymentState"),
                         Field("vtol", 3, ProtoFieldType.Enum, Package + "VehicleComponentDeploymentState"),
+                        Field("is_landed", 4, ProtoFieldType.Bool),
                     ]),
                 Message(
                     "VehicleFlightInstruments",
                     [
                         Field("speed", 1, ProtoFieldType.Float),
                         Field("hydrogen_fuel", 2, ProtoFieldType.Float),
+                        Field("quantum_fuel", 3, ProtoFieldType.Float),
                         Field("boost", 5, ProtoFieldType.Message, Package + "VehicleThrusterBoost"),
                         Field("radar_altitude", 7, ProtoFieldType.Float),
                     ]),
@@ -230,7 +296,9 @@ internal static class Frames
                     "ActorState",
                     [
                         Field("locomotion", 1, ProtoFieldType.Enum, Package + "ActorLocomotionState"),
+                        Field("uec_balance", 2, ProtoFieldType.Int64),
                         Field("seat_name", 3, ProtoFieldType.String),
+                        Field("crew_role", 4, ProtoFieldType.Enum, Package + "ActorCrewRole"),
                     ]),
             ],
             enums:
@@ -248,6 +316,11 @@ internal static class Frames
                     ("ACTOR_LOCOMOTION_STATE_ON_FOOT", OnFoot),
                     ("ACTOR_LOCOMOTION_STATE_EVA", Eva),
                     ("ACTOR_LOCOMOTION_STATE_SEATED", Seated)),
+                Enum(
+                    "ActorCrewRole",
+                    ("ACTOR_CREW_ROLE_UNSPECIFIED", 0),
+                    ("ACTOR_CREW_ROLE_PILOT", Pilot),
+                    ("ACTOR_CREW_ROLE_GUNNER", 2)),
             ],
             services:
             [

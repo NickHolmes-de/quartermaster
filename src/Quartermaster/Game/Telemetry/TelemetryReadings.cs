@@ -35,6 +35,8 @@ internal sealed class TelemetryReadings
     public static IReadOnlyList<ReadingField> Table { get; } =
     [
         new(GameReadings.HydrogenFuel, "vehicle.state.flight.instruments.hydrogen_fuel"),
+        new(GameReadings.QuantumFuel, "vehicle.state.flight.instruments.quantum_fuel"),
+        new(GameReadings.Balance, "actor.state.uec_balance"),
         new(GameReadings.BoostReserves, "vehicle.state.flight.instruments.boost.reserves"),
         new(GameReadings.Speed, "vehicle.state.flight.instruments.speed"),
         new(GameReadings.RadarAltitude, "vehicle.state.flight.instruments.radar_altitude"),
@@ -123,7 +125,7 @@ internal sealed class TelemetryReadings
     /// The message inside the frame at the path of field numbers, which is empty when a field after the part is
     /// missing; false when the first field, the part, is missing.
     /// </summary>
-    private static bool Descend(ReadOnlySpan<byte> data, int[] numbers, out ReadOnlySpan<byte> inner)
+    internal static bool Descend(ReadOnlySpan<byte> data, int[] numbers, out ReadOnlySpan<byte> inner)
     {
         for (var depth = 0; depth < numbers.Length; depth++)
         {
@@ -145,7 +147,7 @@ internal sealed class TelemetryReadings
         Last(data, number, out var inner) ? inner : default;
 
     /// <summary>The last occurrence of a message field, since a protobuf reader takes the last.</summary>
-    private static bool Last(ReadOnlySpan<byte> data, int number, out ReadOnlySpan<byte> inner)
+    internal static bool Last(ReadOnlySpan<byte> data, int number, out ReadOnlySpan<byte> inner)
     {
         var found = false;
         inner = default;
