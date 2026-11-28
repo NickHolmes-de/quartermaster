@@ -109,6 +109,37 @@ public sealed class ReportCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task Run_ARouteFlownOnTwoVersions_NamesThemWithNoControlCharacterFromTheGameField()
+    {
+        static LedgerContext Seated(bool landed, double hydrogen, string? destination = null) =>
+            new() { Seat = "SEATED", Role = "PILOT", Ship = "AEGS_Example", Landed = landed, Power = true, Hydrogen = hydrogen, Destination = destination };
+        static LedgerRecord Record(string kind, int minutes, LedgerContext? at = null, string? state = null, string game = "LIVE 4.9.0.1") =>
+            new() { Kind = kind, Time = T0.AddMinutes(minutes), Game = game, Session = T0, At = at, State = state };
+        IEnumerable<LedgerRecord> Leg(int minutes, double hydrogen, string to, string game) =>
+        [
+            Record(LedgerKinds.Landing, minutes, Seated(landed: false, hydrogen), game: game),
+            Record(LedgerKinds.Quantum, minutes + 1, Seated(landed: false, hydrogen, to), QuantumStates.Targeted, game),
+            Record(LedgerKinds.Quantum, minutes + 2, Seated(landed: false, hydrogen, to), QuantumStates.Arrived, game),
+            Record(LedgerKinds.Landing, minutes + 4, Seated(landed: true, hydrogen - 0.1), game: game),
+        ];
+
+        await Write(
+        [
+            .. Session(),
+            .. Leg(1, 0.9, "Example Station", "LIVE 4.9.0.1"),
+            .. Leg(10, 0.8, "Example Outpost", "LIVE 4.9.0.1"),
+            .. Leg(20, 0.7, "Example Station", "LIVE 4.9.0.1"),
+            .. Leg(30, 0.6, "Example Outpost", "LIVE\u001b[2J 4.10.0.1"),
+            Record(LedgerKinds.SessionEnd, 40),
+        ]);
+
+        await Run();
+
+        Assert.Contains(Lines(), line => line.StartsWith("  AEGS_Example  Example Station to Example Outpost", StringComparison.Ordinal) && line.EndsWith("flown on 4.9, 4.10", StringComparison.Ordinal));
+        Assert.DoesNotContain(_output.ToString(), character => character == '\u001b');
+    }
+
+    [Fact]
     public async Task Run_ALedgerWithOneRun_PrintsItsFiguresByActivityShipAndFaction()
     {
         await Write([.. Session(), Balance(T0, 1_000, InFlight), Balance(T0.AddHours(1), 51_000, InFlight)]);

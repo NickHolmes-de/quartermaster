@@ -88,7 +88,7 @@ internal static class ReportWriter
                         kind?.Kind ?? "no fuel reading",
                         Plural(kind?.Legs ?? route.Legs, "leg", "legs"),
                         kind is null ? string.Empty : FuelSpread(kind),
-                        route.Versions.Count > 0 ? "flown on " + string.Join(", ", route.Versions) : string.Empty,
+                        route.Versions.Count > 0 ? "flown on " + string.Join(", ", route.Versions.Select(ConsoleText.Clean)) : string.Empty,
                     })),
                 ]);
         }
