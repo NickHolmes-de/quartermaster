@@ -1,6 +1,6 @@
 # Quartermaster Project Guidance
 
-A companion app for Star Citizen, written in C# and published as one NativeAOT executable that runs in the background. It records every session from the game's local telemetry service and `Game.log`, keeps each change of the player's balance, each ship's fuel at its stops and the contracts taken, with what was happening at the time, and reports what earned money per hour (by activity, ship and the faction behind a contract), what each ship costs to run over time, and how much fuel it uses between locations. Later phases add voice, both ways: spoken commands it carries out, questions about the ledger, and callouts and debriefs. An LLM handles what is a language problem and nothing else. Front ends, the Stream Deck first, show derived readings. Phase 1 is for the developer's own use. The brief is `docs/brief.md`.
+A companion app for Star Citizen, written in C# and published as one NativeAOT executable that runs in the background. It records every session from the game's local telemetry service and `Game.log`, keeps each change of the player's balance, each ship's fuel at its stops and the contracts taken, with what was happening at the time, and reports what earned money per hour (by activity, ship and the faction behind a contract), what each ship costs to run over time, and how much fuel it uses between locations. Later phases add voice, both ways: spoken commands it carries out, questions about the ledger, and callouts and debriefs. An LLM handles what is a language problem and nothing else. Phase 1 reads the report in the console; then an overlay, a window of its own over the game and never inside it, gives the report a window and shows derived readings, as the Stream Deck does after it. Phase 1 is for the developer's own use. The brief is `docs/brief.md`.
 
 ## Ground Rules
 
@@ -49,7 +49,7 @@ A companion app for Star Citizen, written in C# and published as one NativeAOT e
   - `area:game`: the game's telemetry, `Game.log`, the game-state layer, finding the game, and sending actions.
   - `area:ledger`: recording play (balance changes, fuel, contracts), grouping it into runs and legs, and the reports.
   - `area:voice`: speech in and out, spoken commands, and the LLM.
-  - `area:app`: the background app, its tray icon, the report page, and front ends such as the Stream Deck.
+  - `area:app`: the background app, its tray icon, the console report, and front ends: the overlay and its report window, and the Stream Deck.
   - `area:security`: the security requirements, the threat model and the secret and privacy scans (`docs/security/`).
   - `area:docs`: the documents.
 
@@ -59,4 +59,5 @@ The order of work, by title, the current one first. A milestone's scope is its d
 
 - Phase 1: The Ledger (current)
 - Phase 2: Voice
-- Phase 3: Front Ends
+- Phase 3: The Overlay
+- Phase 4: Front Ends

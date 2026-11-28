@@ -1,6 +1,6 @@
 # Quartermaster: Brief
 
-A companion app for Star Citizen, written by the developer for their own use first. It records what happens in play, works out what it means, and tells the player what the game does not: what earned money over weeks of play, what each ship costs to run, how much fuel a route takes, how long the fuel lasts at this burn, and how this run compares with the last ten. The player talks to it, and it answers and acts on their command. It reads the game's local telemetry service and `Game.log`, never the game's process. A Stream Deck is one optional front end.
+A companion app for Star Citizen, written by the developer for their own use first. It records what happens in play, works out what it means, and tells the player what the game does not: what earned money over weeks of play, what each ship costs to run, how much fuel a route takes, how long the fuel lasts at this burn, and how this run compares with the last ten. The player talks to it, and it answers and acts on their command. It reads the game's local telemetry service and `Game.log`, never the game's process. An overlay over the game and a Stream Deck are optional front ends.
 
 ## The Test for a Feature
 
@@ -8,9 +8,10 @@ A feature shows or says something the game does not, or saves the player a step 
 
 ## Phases
 
-- **Phase 1: the ledger.** Every session recorded: each change of the player's balance, each ship's fuel at its stops, and the contracts taken, each kept with what was happening at the time. From that record, reports of what earned money per hour (by activity, ship and the faction that issued a contract), what each ship costs to run over time (refuelling, rearming and repairing), and how much fuel each ship uses between locations. Each report goes as far as the game's data allows. On 4.10 LIVE first, richer on 5.0.
+- **Phase 1: the ledger.** Every session recorded: each change of the player's balance, each ship's fuel at its stops, and the contracts taken, each kept with what was happening at the time. From that record, reports of what earned money per hour (by activity, ship and the faction that issued a contract), what each ship costs to run over time (refuelling, rearming and repairing), and how much fuel each ship uses between locations. Each report goes as far as the game's data allows, and is read in the console. On 4.10 LIVE first, richer on 5.0.
 - **Phase 2: voice.** Spoken commands that the app carries out, spoken questions about the ledger, and spoken callouts and debriefs.
-- **Phase 3: front ends.** The Stream Deck, showing derived readings and the voice controls.
+- **Phase 3: the overlay.** The app's own window: the report, read away from play, and derived readings drawn over the game in a window of its own, never inside the game.
+- **Phase 4: front ends.** The Stream Deck, showing derived readings and the voice controls.
 - **Publishing**, to other players, is decided after Phase 1, once the developer judges the ledger worth it.
 
 ## Decided
@@ -31,7 +32,7 @@ Carried over from the earlier project, a Stream Deck plugin for the game kept in
 - **A background app** with a tray icon, started with Windows. It works whether or not a front end is connected, so that no session goes unrecorded.
 - **While the game is not running**, it checks for the game's process every 5 seconds and does nothing else.
 - **While the game runs**, it reads the telemetry stream and tails `Game.log` throughout, since the ledger needs every session. The stream is about 5 KB a second.
-- **Targets to measure against**, without voice: under 30 MB working set, and under 0.5 % of one core while recording. Voice's models, if local, load only while voice is on, and are measured on their own.
+- **Targets to measure against**, without voice: under 30 MB working set, and under 0.5 % of one core while recording. Voice's models, if local, load only while voice is on, and the overlay's process runs only while it is shown. Each is measured on its own.
 
 ### The Ledger
 
@@ -55,6 +56,8 @@ The reports:
 - **Each ship's running costs over time**, by kind (fuel, ammunition, repair), and per hour flown, so that what a ship costs to keep shows beside what it earns.
 - **Fuel used between stops**, by ship and route, with its spread across the legs flown, so that the fuel a trip needs is known before it starts.
 
+**In Phase 1 the reports are read in the console.** `quartermaster report` prints them, and `quartermaster label` asks about each kind of entry the rules cannot place. The tray menu opens the report in a terminal. So Phase 1 opens no endpoint and adds no UI framework. The overlay's phase gives the report a window.
+
 ### Derived Readings
 
 Values the game does not show, for the front ends and for speech:
@@ -63,6 +66,16 @@ Values the game does not show, for the front ends and for speech:
 - Minutes of hydrogen fuel left at the current burn rate, and seconds of boost left.
 - The fuel a leg usually takes in this ship, from the legs flown before, against what is in the tank.
 - Others are added when a front end needs one, each passing the test above.
+
+### The Overlay
+
+From Phase 3, the app has a window of its own, with two faces:
+
+- **The report window**: a normal window, read away from play, which replaces the console's report. The entries the rules cannot place are labelled here, since all input is taken here: clicking an overlay would take the focus from the game.
+- **The overlay**: derived readings over the game, in a window that is transparent, always on top, lets every click through and never takes the focus. It shows over the game in borderless windowed mode only, since nothing draws over an exclusive-fullscreen game.
+- **Never drawn inside the game**: nothing goes into the game's process, its window or its frames, since drawing into its frames means loading code into its process (`CLAUDE.md` "Ground Rules").
+- **Its own process**, running only while the overlay or the report window is shown, so that the background app keeps its targets. It takes its readings from the background app over a local channel that only the player's own processes can reach.
+- **It shows only what passes the test**, so that the overlay never repeats the HUD.
 
 ### Voice
 
@@ -104,12 +117,13 @@ The earlier project is frozen, and stays as the reference.
 
 Each needs a decision before the work that depends on it. Recommendations in brackets.
 
-- **The report's window**: a local web page the app serves on `127.0.0.1`, a native Windows window, or the console. [The local web page, so that no UI framework is added.]
 - **Speech-to-text**: a local model (Whisper, through `whisper.cpp`) or a cloud API. [Local, on the CPU: push-to-talk clips are short, and the game has the GPU. Measure its latency and load first.]
 - **Text-to-speech for dynamic text**: a cloud voice or a local model (Piper, Kokoro). [Cloud, since the LLM is already a cloud call and the voice is better. Prerecorded clips for everything fixed.]
 - **The LLM**: Claude through the Anthropic API, with the model for each job chosen by measuring. Whether the Anthropic C# SDK builds clean under NativeAOT is not known. [Check the SDK under NativeAOT first. If it warns, keep the LLM calls in a small helper process, so that the main app stays AOT-clean.]
 - **The fields sent to the LLM**: [the ship, the activity, the derived readings and the ledger's figures, with the factions and stops those figures name. Never the handle, the account or character IDs, the server or the shard.]
 - **Actions on 4.10 LIVE**, which takes none through telemetry: [scan codes from the player's bindings, as the earlier project sends them.]
 - **CIG's terms** for actions sent by voice: [read the current terms before Phase 2. The design already acts only on the player's command.]
+- **The overlay's rendering**: the developer's own Vulkan engine, whose UI and text libraries it would reuse, or Direct2D and DirectWrite called directly. The engine is in a private repo, which `.local/sources.md` names so that this repo does not. It is not known to build under NativeAOT, it would have to be published to be used from this public repo, and a Vulkan device costs memory. [Check the engine's libraries under NativeAOT, and measure a window's working set, first. If both pass, move the engine to a public repo of its own and use it from there. Otherwise, Direct2D.]
+- **Easy Anti-Cheat and the overlay**: a transparent window kept on top of the game touches nothing of the game, but it is also the shape cheats' overlays take. [Read CIG's and Easy Anti-Cheat's published stance before Phase 3. Keep the report window usable on its own, on a second monitor, so that the overlay can be turned off without losing the report.]
 - **The name**: [check for a clash with an existing Star Citizen tool before publishing.]
 - **The first data**: [one recorded play session, with `telemetry-watch` and `Game.log`, of a contract that takes the ship between locations and ends with a refuel, rearm or repair. It shows, before the ledger's rules are written, whether every balance change has a log line or context that explains it, whether a contract's faction is named anywhere, whether a stop can be told from the data, and whether the fuel can be read at each stop.]

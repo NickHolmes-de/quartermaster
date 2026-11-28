@@ -37,10 +37,9 @@ Ranked, the first the most important.
 | **The developer's own mistakes** | None: the developer is the only insider, and their likeliest harm is an accident | A path or a name pasted into an issue or a sample, a frame logged while debugging, a recording left in the working copy or read into a Claude session, a file opened without sharing, a package added in a hurry | T5, T8, T16, T17, T18, T21, T22, T23, T32 | `[Ledger]` |
 | **Readers of the public repo** | Anything they can use: who the developer is, a key to spend | Reading and scraping the repo, its history and its issues; bots that harvest committed secrets within minutes | T21, T22, T24 | `[Ledger]` |
 | **The game, through its updates and its text** | None: it changes as it pleases, and carries text that other players chose | A patch that changes the telemetry or the log's lines; other players' names, and on 5.0 contract titles, in what the app reads | T2, T3, T4, T7, T12 | `[Ledger]` |
-| **Easy Anti-Cheat and CIG's terms** | The game's integrity: they judge a tool by what it does to the game | Detecting handles to the game's process, injection and synthetic input; sanctions under the terms | T6, T7 | `[Ledger]` |
-| **Web pages in the player's browser** | The player's data, or a way into the app | DNS rebinding, cross-site requests, scanning the ports of `127.0.0.1` | T9, T13, T14, T30 | `[Ledger]` |
-| **Other local processes and users** | Whatever the app holds; most are not after it at all | Connecting to `127.0.0.1`, reading files, answering as the telemetry service; malware running as the player | T1, T11, T19, T20, T27, T30 | `[Ledger]` |
-| **Others on the network** | Whatever an open port gives them | Reaching an endpoint bound beyond loopback, on a home network, a VPN or public Wi-Fi | T10 | `[Ledger]` |
+| **Easy Anti-Cheat and CIG's terms** | The game's integrity: they judge a tool by what it does to the game | Detecting handles to the game's process, injection and synthetic input; flagging windows drawn over the game; sanctions under the terms | T6, T7, T34 | `[Ledger]` |
+| **Web pages in the player's browser** | The player's data, or a way into the app | DNS rebinding, cross-site requests, scanning the ports of `127.0.0.1` | T30 | `[FrontEnds]` |
+| **Other local processes and users** | Whatever the app holds; most are not after it at all | Connecting to a local channel, reading files, answering as the telemetry service; malware running as the player | T1, T19, T20, T27, T30, T33 | `[Ledger]` |
 | **Sync and backup tools** | None: they copy whatever lies in the folders they manage | OneDrive's backup of Documents and Desktop, a roaming profile, a cloud backup | T15 | `[Ledger]` |
 | **The supply chain** | Reaching many machines through one dependency | A poisoned or typo-squatted package, a tampered download of a tool, a tampered build handed to players | T25, T31 | `[Ledger]` |
 | **Cloud services** | Their own: they keep and use what they are sent | Retention, training on what is sent, a breach of their own, a bill | T26, T28, T29 | `[Voice]` |
@@ -78,18 +77,13 @@ The app finds the game by its running process. From `[Voice]` it sends actions t
 | T7 | **An action is sent without the player's command**: a misheard phrase, the LLM's own choice, or text from the game (another player's name, a contract's title) that steers the LLM into a destructive action | E, T | 3 | 5 | 15 | `[Voice]` | Driving in `[Voice]`: only on a command, the LLM's choice checked against the game's actions, a destructive action confirmed by voice (GAME-11) |
 | T8 | **Scan codes reach another window**, when the game is not in front | T | 3 | 2 | 6 | `[Voice]` | Sent only while the game's window has the focus (GAME-12) |
 
-### B4: The Report Page and the Rest of the PC
+### B4: The Console Report and the Terminal
 
-The app serves its report on `127.0.0.1`, which every process of every user on the PC, and every web page in a browser, can try to reach. From #22 the page also takes the player's label for an entry the rules cannot place.
+The report is printed in the console, and the player labels an entry the rules cannot place there (`docs/brief.md` "The Ledger"). The app opens no endpoint in `[Ledger]`. What it prints holds text from the game. The numbers T9 to T11, T13 and T14 are retired.
 
 | ID | Threat | STRIDE | L | I | S | From | Mitigation |
 |---|---|---|---|---|---|---|---|
-| T9 | **A web page reads the report through DNS rebinding**: its name is made to resolve to `127.0.0.1`, and its script reads the report as its own origin | I | 3 | 3 | 9 | `[Ledger]` | The Host header checked (LOCAL-2); a secret drawn at each start (LOCAL-3); no cross-origin reading allowed (LOCAL-5) |
-| T10 | **The endpoint is reachable from the network**, bound to every address or another interface, so the home network, a VPN or public Wi-Fi reads the ledger | I | 3 | 3 | 9 | `[Ledger]` | Only `127.0.0.1` (LOCAL-1) |
-| T11 | **Another Windows user on the PC, or a sandboxed process, reaches the endpoint**, since loopback is shared by every session, and reads the report | S, I | 2 | 3 | 6 | `[Ledger]` | The secret, which only the player's tray menu holds (LOCAL-3) |
-| T12 | **Text from the game renders as markup**: a player's name or a contract's title carries a script, which reads the report and sends it out | T, I, E | 2 | 3 | 6 | `[Ledger]` | Every value encoded (LOCAL-6); no script allowed, and nothing loaded from another origin (LOCAL-7) |
-| T13 | **A web page sends a label through the page's form** (cross-site request forgery), or frames the page to trick a click, and entries are misplaced | T | 2 | 2 | 4 | `[Ledger]` | Changes only by a POST from the page's own origin, carrying the secret (LOCAL-4); the page never framed (LOCAL-7) |
-| T14 | **Requests stall the endpoint or the recording**: many, large or slow | D | 2 | 2 | 4 | `[Ledger]` | Bounded requests (LOCAL-8); served apart from the recording (LOCAL-9) |
+| T12 | **Text from the game steers the terminal**: a location, a contract's title or a player's name carries escape sequences or bidirectional controls, which move the cursor, rewrite what the report shows, set the clipboard or reorder a figure | T | 2 | 2 | 4 | `[Ledger]` | Every control character replaced before it is printed (GAME-13) |
 
 ### B5: The App and Its Files
 
@@ -144,6 +138,15 @@ From `[Public]`: the app handed to other players.
 | T31 | **A tampered build is handed to players**, replaced where it is downloaded or passed on as the app | T | 2 | 5 | 10 | `[Public]` | Driving in `[Public]`: release builds made from a tag and published with their hash (DEV-11) |
 | T32 | **The app reports something about its player**: a crash report, an update check or analytics that carries their data | I | 2 | 4 | 8 | `[Public]` | Nothing sent but to the services the player set up (DATA-16) |
 
+### B10: The Overlay, the App and the Game's Screen
+
+From `[Overlay]`: the overlay's process takes its readings from the background app over a local channel, and draws them in a transparent window kept on top of the game.
+
+| ID | Threat | STRIDE | L | I | S | From | Mitigation |
+|---|---|---|---|---|---|---|---|
+| T33 | **Another process reads the readings through the overlay's channel**, or answers as the app and shows the player made-up ones | S, I | 2 | 3 | 6 | `[Overlay]` | Reachable only by the player's own processes, readings out only (LOCAL-11) |
+| T34 | **Easy Anti-Cheat takes the overlay for a cheat's**: a transparent window kept on top of the game is the shape of a cheat's overlay, though it touches nothing of the game | E | 2 | 5 | 10 | `[Overlay]` | Driving in `[Overlay]`: nothing drawn into the game, every click let through, never the focus (GAME-14); the published stance read before the phase (#32) |
+
 ## The Driving Threats
 
 Ranked by score, the highest first, and among equal scores the higher impact first. A threat ranked above its score says why.
@@ -164,6 +167,7 @@ The driving threats of later phases, written in full when their phase is planned
 - **T26** (12) `[Voice]`: a field beyond the allow-list sent out. DATA-13.
 - **T27** (12) `[Voice]`: an API key taken. DATA-15.
 - **T31** (10) `[Public]`: a tampered build handed to players. DEV-11.
+- **T34** (10) `[Overlay]`: the overlay taken for a cheat's by Easy Anti-Cheat. GAME-14.
 
 ## Accepted Risks
 
@@ -178,7 +182,7 @@ What remains of a driving threat after its mitigation, and the low threats as th
 | R5 | A Claude session reads the player's data despite the deny rule: through a shell command, or a file the developer pastes (T23) | The developer works with Claude in this repo; with nothing raw in the working copy and the deny rule in place, reading the data is a decision, not a default | A recording, the ledger or a `Game.log` line found in a session or a commit |
 | R6 | CIG or Easy Anti-Cheat decides that reading the telemetry service or `Game.log` is objectionable (T6) | The service and the log are the game's own, and the app does nothing else to the game; the decision is CIG's, and out of the app's reach | A notice from CIG or Easy Anti-Cheat, a change in CIG's terms, or Phase 2's start, which reads the terms before sending actions (`docs/brief.md` "Open Points") |
 | R7 | The ledger lost with the disk (T18) | A copy off the PC would break DATA-1; a backup is the player's choice | A loss of the ledger, or the app published to other players |
-| R8 | The low threats as they stand, with the mitigations their rows give: T2, T3, T4, T5, T9, T10, T11, T12, T13, T14, T19, T25 | Each scores below 12, with no impact of 5 but T25, whose likelihood is 1 while the app has one test package and every new one is the developer's decision | A phase's start, which scores them again; for T25, a package added to the app itself |
+| R8 | The low threats as they stand, with the mitigations their rows give: T2, T3, T4, T5, T12, T19, T25 | Each scores below 12, with no impact of 5 but T25, whose likelihood is 1 while the app has one test package and every new one is the developer's decision | A phase's start, which scores them again; for T25, a package added to the app itself |
 
 ## Running It Again
 

@@ -11,7 +11,7 @@ Each document is listed here once it is written, with its prefix where it holds 
 - [Security](README.md) (this document): how a requirement is written and tagged, the phases, the secret scan, the privacy scan, and the starting point the other documents build on.
 - [Threat Model](threat-model.md) (`T` and `R` identifiers, no requirements): the assets and actors, the threats across each trust boundary, scored and ranked, the driving threats with their mitigations, the accepted risks, and what makes it run again.
 - [The Player's Data](player-data.md) (`DATA`): where the app keeps its files, what the ledger keeps, what its log may hold, the ledger's integrity, and what may leave the PC.
-- [Local Endpoints](local-endpoints.md) (`LOCAL`): who can reach an endpoint on `127.0.0.1`, what the report page serves, and how an endpoint holds up; later, the Stream Deck plugin's channel.
+- [Local Endpoints](local-endpoints.md) (`LOCAL`): the local channels the app opens, from `[Overlay]` the overlay's and from `[FrontEnds]` the Stream Deck plugin's, and who may reach them.
 - [The Game](the-game.md) (`GAME`): what the app may do to the game's process and files, how it bounds the telemetry and `Game.log`, and, later, acting in the game.
 - [Development](development.md) (`DEV`): the privacy and secret scans' place in the work, keeping the developer's paths out of the build and the player's data out of the working copy, and the build's inputs.
 - [Requirements Met](requirements-met.md): how each requirement of a closed phase is met, one table per phase.
@@ -25,7 +25,7 @@ Each requirement has an identifier and a phase tag, in this form:
 > **<PREFIX>-1** `[<phase>]` The <component> MUST <do one thing that can be checked>.
 
 - **The identifier** is the document's prefix and a number, never reused once given, even if the requirement is deleted, so that a citation never comes to mean another requirement. Each document's prefix is in its line in "Documents". Other documents, the threat model's mitigations and `requirements-met.md` cite requirements by identifier.
-- **The phase tag** names the phase by whose close the requirement must hold: `[Ledger]`, `[Voice]`, `[FrontEnds]` or `[Public]`, from the table in "The Phases". A requirement holds in its phase and every phase after it. A phase's start finds its own requirements with one search for its tag (`Select-String -SimpleMatch '[Ledger]' -Path docs/security/*.md`), and reads those of earlier phases that it is the first to touch.
+- **The phase tag** names the phase by whose close the requirement must hold: `[Ledger]`, `[Voice]`, `[Overlay]`, `[FrontEnds]` or `[Public]`, from the table in "The Phases". A requirement holds in its phase and every phase after it. A phase's start finds its own requirements with one search for its tag (`Select-String -SimpleMatch '[Ledger]' -Path docs/security/*.md`), and reads those of earlier phases that it is the first to touch.
 
 A requirement that matters only from a late phase MAY be stated in a sentence, with its tag, rather than specified in full: it is written in full when that phase is planned. A decided page beats an exhaustive one.
 
@@ -35,9 +35,10 @@ The phases are milestones, or markers not yet planned, in the order of work (`CL
 
 | Phase | What exists | What it means for security |
 |---|---|---|
-| `[Ledger]` Phase 1: The Ledger | The background app on the developer's PC. It reads the game's telemetry service on `127.0.0.1`, which has no authentication, and tails `Game.log`, writes the ledger to disk, and serves its report on `127.0.0.1` | The player's data at rest on the PC, for years. A local endpoint, which any local process and any web page in a browser can try to reach, so it answers only on loopback and only to what it expects. Telemetry and `Game.log` are input from outside the app, so they are bounded and checked. Nothing reaches the internet |
+| `[Ledger]` Phase 1: The Ledger | The background app on the developer's PC. It reads the game's telemetry service on `127.0.0.1`, which has no authentication, and tails `Game.log`, writes the ledger to disk, and prints its report in the console | The player's data at rest on the PC, for years. Telemetry and `Game.log` are input from outside the app, so they are bounded and checked, and text from them is printed only once it can't steer the terminal. The app opens no endpoint. Nothing reaches the internet |
 | `[Voice]` Phase 2: Voice | Speech in and out, and the LLM, through cloud services; spoken commands carried out in the game | API keys held on the PC. The player's voice and the allow-listed fields leave the PC. The LLM's output drives game actions, and text from the game (contract titles, other players' names on 5.0) reaches the LLM, so its output is untrusted input: it picks only from the game's actions and the ledger's queries, and a destructive action is confirmed by voice |
-| `[FrontEnds]` Phase 3: Front Ends | The Stream Deck plugin, a separate process, talking to the app over a local channel | A second local channel, held to the same rules as the report's endpoint |
+| `[Overlay]` Phase 3: The Overlay | The overlay's process: the report window, and derived readings in a transparent window kept on top of the game, fed by the background app over a local channel | The first local channel, reachable only by the player's own processes. A window over the game, which must stay clear of Easy Anti-Cheat by touching nothing of the game |
+| `[FrontEnds]` Phase 4: Front Ends | The Stream Deck plugin, a separate process, talking to the app over a local channel | A second local channel, held to the same rules as the overlay's, and one that takes commands |
 | `[Public]` Publishing | A marker, decided after Phase 1: the app handed to other players | A build others run, so its integrity matters. Their data and their keys are their own, and the app reports nothing about them to anyone |
 
 ## The Secret Scan
@@ -59,7 +60,7 @@ The repo and its issues are public, so nothing about the developer is published 
 Every document of `docs/security/` follows these.
 
 1. **The player's data stays on the PC.** Nothing is collected that no feature uses, and nothing leaves the PC but the fields an allow-list names, so that a sent field is a decision and not a default.
-2. **Loopback only.** Every endpoint the app opens listens on `127.0.0.1` and checks who is calling, since a local port is reachable by every process and every web page on the PC.
+2. **Local channels, for the player alone.** Every channel the app opens is reachable only from the PC, by the player's own processes, and checks who is calling, since a port on `127.0.0.1` is reachable by every process of every user and every web page on the PC.
 3. **The LLM's output is untrusted input.** It chooses among the game's actions and the ledger's queries, each checked before it runs, never free code or raw keys, so that text injected through the game or a misheard command can do no more than a command could.
 4. **Secrets are kept by Windows**, never in a plain file, a log or the repo, so that copying the app's folder copies no key.
 5. **Nothing touches the game's process**, so that Easy Anti-Cheat has nothing to object to.
