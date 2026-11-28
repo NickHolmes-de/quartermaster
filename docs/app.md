@@ -119,7 +119,10 @@ The app ends on Quit, at the end of the Windows session (`WM_ENDSESSION`), and o
 - **From a terminal**, the console's signals are handled with `PosixSignalRegistration`, since `Console.CancelKeyPress` sees only Ctrl+C and Ctrl+Break. SIGINT (Ctrl+C, Ctrl+Break) starts the steps. SIGHUP (the console closing) and SIGTERM (logoff or shutdown) wait for them, for up to 5 seconds, since Windows ends the process once their handler returns.
 - **A shutdown at any moment ends the app**, even one before the tray icon exists, such as Ctrl+C while a large ledger is read. The dispatcher runs before the ledger is read, so that the steps can run. The recorder's resume and the detection's start are one item, which does nothing once the first step has run. The tray is not started once a shutdown has begun, and a close that comes before its window exists is kept, and closes the window as soon as it is created.
 - **A crash, a kill or a power cut** loses at most the records of the batch not yet written, and leaves at most one torn record, which the next read sets aside (DATA-9). Each record written before it is safe (DATA-8).
-- **An exception that reaches the top** is logged by its type and the method that raised it (DATA-6), and the app goes through the same steps before it exits with code 1.
+- **An exception is logged by its type and the method that raised it** (DATA-6), wherever it ends up:
+  - **On the dispatcher**, an item or a batch's write that throws is logged and the loop goes on, so that later items still run. A write to the ledger that fails in any way keeps its records and shows the ledger's problem in the tray ("The Ledger's File").
+  - **At the top of a thread**, it is logged through `AppDomain.UnhandledException`, whose handler waits for the steps, for up to 5 seconds, before the runtime ends the process.
+  - **In a task nothing awaits**, it is logged through `TaskScheduler.UnobservedTaskException`, and the app goes on.
 
 ## Measuring
 

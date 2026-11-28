@@ -198,12 +198,33 @@ internal sealed class BackgroundApp : IDisposable
             using var hangUp = PosixSignalRegistration.Create(PosixSignal.SIGHUP, _ => app.EndSession());
             using var terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, _ => app.EndSession());
 
+            // An exception that reaches the top of a thread is logged (DATA-6), and the steps run before the
+            // runtime ends the process. One in a task nothing awaited is logged, and the app goes on.
+            UnhandledExceptionEventHandler unhandled = (_, e) =>
+            {
+                if (e.ExceptionObject is Exception exception)
+                {
+                    log.Error("An exception reached the top", exception);
+                }
+
+                app.EndSession();
+            };
+            EventHandler<UnobservedTaskExceptionEventArgs> unobserved = (_, e) =>
+            {
+                log.Error("An exception in a task was never observed", e.Exception);
+                e.SetObserved();
+            };
+            AppDomain.CurrentDomain.UnhandledException += unhandled;
+            TaskScheduler.UnobservedTaskException += unobserved;
+
             try
             {
                 return await app.RunAsync();
             }
             finally
             {
+                AppDomain.CurrentDomain.UnhandledException -= unhandled;
+                TaskScheduler.UnobservedTaskException -= unobserved;
                 app.Dispose();
             }
         }

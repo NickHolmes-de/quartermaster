@@ -25,7 +25,7 @@ internal sealed class Dispatcher(AppLog log)
     /// <summary>
     /// Runs the items in the order posted until <see cref="Complete"/>. After each batch of items that were
     /// waiting, it awaits <paramref name="afterBatch"/>, which sends what they queued, so that only this loop
-    /// writes to its output. An item that throws is logged, and the loop goes on.
+    /// writes to its output. An item or an <paramref name="afterBatch"/> that throws is logged, and the loop goes on.
     /// </summary>
     public async Task RunAsync(Func<CancellationToken, ValueTask> afterBatch, CancellationToken cancellationToken)
     {
@@ -43,7 +43,18 @@ internal sealed class Dispatcher(AppLog log)
                 }
             }
 
-            await afterBatch(cancellationToken);
+            try
+            {
+                await afterBatch(cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception e)
+            {
+                log.Error("A batch's output failed", e);
+            }
         }
     }
 }

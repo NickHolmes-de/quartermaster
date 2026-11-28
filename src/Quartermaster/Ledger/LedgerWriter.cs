@@ -28,8 +28,9 @@ internal sealed class LedgerWriter(string path, Func<TimeSpan, CancellationToken
     public void Add(LedgerRecord record) => _queue.Add(record);
 
     /// <summary>
-    /// Appends the queued records. A failure other than a busy file that stays busy is logged by the exception's
-    /// type (DATA-6), once for each run of failures, and the records stay queued.
+    /// Appends the queued records. A failure, a busy file that stays busy included, is logged by the exception's
+    /// type (DATA-6), once for each run of failures, and the records stay queued. Any exception but a cancellation
+    /// is such a failure, so that the tray shows the problem.
     /// </summary>
     public async ValueTask WriteAsync(CancellationToken cancellationToken)
     {
@@ -54,6 +55,17 @@ internal sealed class LedgerWriter(string path, Func<TimeSpan, CancellationToken
             if (!_failing)
             {
                 log.Warning($"The ledger can't be written, so {count} records wait: {e.GetType().Name}");
+            }
+
+            SetFailing(true);
+            return;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            // Unexpected, so logged with the method that raised it (DATA-6), and shown as the same problem.
+            if (!_failing)
+            {
+                log.Error($"The ledger can't be written, so {count} records wait", e);
             }
 
             SetFailing(true);
