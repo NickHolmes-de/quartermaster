@@ -1,6 +1,6 @@
 # The Background App
 
-How the app runs on its own: one process with a tray icon, started with Windows, that waits for the game and records while it runs (`docs/brief.md` "Runs on Its Own"). It covers the process, its states, how its parts are wired, where its files live, how it shuts down, and the console commands that read what it records. The report is read in the console until the overlay's phase (ADR 0008). The code is in `src/Quartermaster/`. The records themselves, what the recorder subscribes to and what it writes, are `docs/ledger.md`, which #16 writes.
+How the app runs on its own: one process with a tray icon, started with Windows, that waits for the game and records while it runs (`docs/brief.md` "Runs on Its Own"). It covers the process, its states, how its parts are wired, where its files live, how it shuts down, and the console commands that read what it records. The report is read in the console until the overlay's phase (ADR 0008). The code is in `src/Quartermaster/`. The records themselves, what the recorder subscribes to and what it writes, are `docs/ledger.md`.
 
 ## One Executable, Two Faces
 
