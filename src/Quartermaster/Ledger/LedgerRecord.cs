@@ -127,6 +127,115 @@ internal sealed class LedgerRecord
     /// <summary><c>contract</c>: where it came from, <see cref="ContractSources"/>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Source { get; init; }
+
+    /// <summary><c>contract</c>: the contract's ID where the source gives one, only to pair its records.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Contract { get; init; }
+
+    /// <summary><c>label</c>: what the answer is for, <see cref="LabelFor"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? For { get; init; }
+
+    /// <summary><c>label</c> for an entry: the entry's time, the <c>time</c> of its later <c>balance</c> record.</summary>
+    [JsonConverter(typeof(LedgerNullableTimeConverter))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTimeOffset? Entry { get; init; }
+
+    /// <summary><c>label</c> for an entry: its amount, so that a label is never applied to another entry.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? Amount { get; init; }
+
+    /// <summary><c>label</c> for a kind of entry: the fields of the kind.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public LedgerMatch? Match { get; init; }
+
+    /// <summary><c>label</c>: <see cref="LabelPlaces"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Place { get; init; }
+
+    /// <summary><c>label</c> for <c>run</c>: <see cref="Activities"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Activity { get; init; }
+
+    /// <summary><c>label</c> for <c>run</c>: <see cref="RunParts"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Part { get; init; }
+
+    /// <summary><c>label</c> for <c>running</c>: <see cref="RunningCosts"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Cost { get; init; }
+}
+
+/// <summary>
+/// The kind of entry a label is for, as docs/ledger.md "The Question" fixes it for the label's format: credit or debit and
+/// these fields of the context, each left out where it is unknown.
+/// </summary>
+internal sealed class LedgerMatch
+{
+    public bool Credit { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Seat { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Role { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Landed { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Armistice { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Monitored { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Mode { get; init; }
+}
+
+/// <summary>What a <c>label</c> is for.</summary>
+internal static class LabelFor
+{
+    public const string Kind = "kind";
+    public const string Entry = "entry";
+}
+
+/// <summary>Where a <c>label</c> places an entry.</summary>
+internal static class LabelPlaces
+{
+    public const string Run = "run";
+    public const string Running = "running";
+    public const string Apart = "apart";
+}
+
+/// <summary>The activities a run is of (docs/ledger.md "The Activities").</summary>
+internal static class Activities
+{
+    public const string Contract = "contract";
+    public const string Trade = "trade";
+    public const string Mining = "mining";
+    public const string Salvage = "salvage";
+
+    public static IReadOnlyList<string> All { get; } = [Contract, Trade, Mining, Salvage];
+}
+
+/// <summary>The part an entry has in a run.</summary>
+internal static class RunParts
+{
+    public const string Earning = "earning";
+    public const string Cost = "cost";
+
+    /// <summary>The refinery's fee, for mining.</summary>
+    public const string Refining = "refining";
+}
+
+/// <summary>The kinds of running cost (docs/ledger.md "Running Costs").</summary>
+internal static class RunningCosts
+{
+    public const string Fuel = "fuel";
+    public const string Ammunition = "ammunition";
+    public const string Repair = "repair";
+    public const string Unknown = "unknown";
 }
 
 /// <summary>A contract's objectives (docs/ledger.md "A Contract"); a count not known is left out.</summary>
@@ -237,6 +346,10 @@ internal sealed class LedgerContext
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Destination { get; init; }
+
+    /// <summary>On 5.0, the operator mode as the game names it. The recorder does not write it yet (#51).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Mode { get; init; }
 
     /// <summary>On 5.0, the tracked contract: its title and giver.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

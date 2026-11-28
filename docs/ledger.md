@@ -193,6 +193,9 @@ An unwatched entry has no place: it is shown as a change made while not recorded
 - **A run is closed**, and counts in the measures, once it has an earning, or, for a contract, once it has ended. An earning that comes later, before the next run of its activity opens, joins it, and the figures follow at the next load.
 - **An open run**, with costs and no earning yet, is shown with its costs so far and its age, and is in no measure.
 - **The run's ship** is the ship the player piloted longest during its work ("Hours Flown"). A run with no piloting is under "no ship" in the report.
+- **The code** is `LedgerEntries` (the entries) and `LedgerRuns` (their places and the runs), in `src/Quartermaster/Ledger/`. A run holds its entries, its start (and whether it is implied), the end of its work and whether it is closed. Its ship, its hours and the running costs counted against it are the measures' ("The Measures", "Running Costs").
+- **A contract's costs** that name a contract in their context go to that contract's reward, and those that name none to the next reward of the session. A contract that ended with no reward takes its own costs and is closed by its `failed`, `abandoned` or `ended` record, and what no reward or end has taken is an open run.
+- **The start from a `mode`** (5.0) is not used while the recorder writes no `mode` (#51), so every start of mining and salvage is implied.
 
 ### How an Entry Is Placed
 
