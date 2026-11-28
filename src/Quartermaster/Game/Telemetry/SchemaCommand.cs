@@ -1,3 +1,4 @@
+using System.CommandLine;
 using System.Diagnostics;
 using System.Globalization;
 using Quartermaster.Game.Telemetry.Protobuf;
@@ -6,7 +7,7 @@ using Quartermaster.Logging;
 namespace Quartermaster.Game.Telemetry;
 
 /// <summary>
-/// <c>Quartermaster.exe telemetry-schema [&lt;channel folder | exe&gt;]</c>: reads the telemetry
+/// <c>Quartermaster.exe telemetry-schema [--fields] [&lt;channel folder | exe&gt;]</c>: reads the telemetry
 /// definitions out of the game's exe, or from the cache, and prints the service, its methods and how long
 /// it took (docs/telemetry.md "The Definitions"). It is for the developer, and logs to the console, never
 /// to the app's log.
@@ -15,30 +16,57 @@ internal static class SchemaCommand
 {
     public const string Name = "telemetry-schema";
 
-    private const string FieldsOption = "--fields";
-
-    private const string Usage =
-        "Usage: Quartermaster.exe telemetry-schema [--fields] [<channel folder | Bin64 folder | StarCitizen.exe>]";
+    /// <summary>The command, with its option and argument, for the root command (ADR 0007).</summary>
+    public static Command Create()
+    {
+        var fields = new Option<bool>("--fields") { Description = "Also print every message and enum." };
+        var folder = FolderArgument();
+        var command = new Command(Name, "Read the telemetry definitions out of the game's exe, or from the cache, and print the service and its methods.")
+        {
+            fields,
+            folder,
+        };
+        command.SetAction((parse, _) => RunAsync(parse.GetValue(fields), parse.GetValue(folder)));
+        return command;
+    }
 
     /// <summary>
-    /// Exits 0 when the service was found, 1 when it was not, and 2 when the arguments are wrong or no
-    /// game is found. With <c>--fields</c> it also prints every message and enum.
+    /// The game folder both commands take, as the override does; with none, the running game's. A token
+    /// that starts with a dash is an option the command does not have, which the library would otherwise
+    /// take as the folder.
     /// </summary>
-    public static async Task<int> RunAsync(string[] args)
+    internal static Argument<string?> FolderArgument()
     {
-        var withFields = args.Length > 0 && args[0] == FieldsOption;
-        var rest = withFields ? args[1..] : args;
-        if (rest.Length > 1 || rest.Any(arg => arg.StartsWith("--", StringComparison.Ordinal)))
+        var folder = new Argument<string?>("folder")
         {
-            await Console.Error.WriteLineAsync(Usage);
-            return 2;
-        }
+            Arity = ArgumentArity.ZeroOrOne,
+            Description = "The game's channel folder, its Bin64 folder or its StarCitizen.exe. The running game when left out.",
+        };
+        folder.Validators.Add(result =>
+        {
+            if (result.Tokens is [{ Value: var text }] && text.StartsWith('-'))
+            {
+                result.AddError($"Unrecognized option '{text}'.");
+            }
+        });
+        return folder;
+    }
 
-        var install = FindInstall(rest.Length == 1 ? rest[0] : null);
+    /// <summary>The error for a game that is not found, in the folder named or running.</summary>
+    internal static string NoGame(string? folder) =>
+        folder is not null ? $"No game folder: {folder}" : "The game is not running, so name its folder. --help shows how.";
+
+    /// <summary>
+    /// Exits 0 when the service was found, 1 when it was not, and 2 when no game is found. With
+    /// <paramref name="withFields"/> it also prints every message and enum.
+    /// </summary>
+    private static async Task<int> RunAsync(bool withFields, string? folder)
+    {
+        var install = FindInstall(folder);
         if (install is null)
         {
-            await Console.Error.WriteLineAsync(rest.Length == 1 ? $"No game folder: {rest[0]}" : $"The game is not running, so name its folder.\n{Usage}");
-            return 2;
+            await Console.Error.WriteLineAsync(NoGame(folder));
+            return AppCommands.WrongArguments;
         }
 
         using var log = new AppLog(Console.Out, TimeProvider.System, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile))

@@ -6,6 +6,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- The executable's commands, options and arguments (ADR 0007). -->
+    <PackageVersion Include="System.CommandLine" Version="3.0.0" />
     <!-- The test framework, on Microsoft.Testing.Platform (languages/csharp.md "Tests"). -->
     <PackageVersion Include="xunit.v3" Version="4.0.3" />
   </ItemGroup>

@@ -255,11 +255,18 @@ The search of either exe took under 30 ms with the exe in Windows' file cache, a
 
 ## Watching the Stream
 
-Two commands of the executable are for the developer. They write to the console, never to the app's log. The code is `SchemaCommand`, `WatchCommand`, `FrameFields` and `FrameTally` in `src/Quartermaster/Game/Telemetry/`.
+Two commands of the executable are for the developer. They write to the console, never to the app's log. The code is `SchemaCommand`, `WatchCommand`, `FrameFields` and `FrameTally` in `src/Quartermaster/Game/Telemetry/`, with the root command in `AppCommands` (ADR 0007). `Quartermaster.exe --help` lists the commands, and `--help` after a command gives its usage:
 
-- `Quartermaster.exe telemetry-schema [--fields] [<channel folder | Bin64 folder | StarCitizen.exe>]` reads the definitions, from the cache or the exe, and prints the files, the service, its methods and how long the load took. `--fields` also prints every message and enum. It exits 0 when the service was found, 1 when not, 2 for wrong arguments or no game.
-- `Quartermaster.exe telemetry-watch [--seconds N] [--port N] [--strings] [<folder or exe>]` connects to the running game, lists the actions the service takes and reads the stream until the game stops, the seconds pass or Ctrl+C. While it runs it prints each enum, flag and part of a frame that appeared, changed or went missing, with the time. At the end it prints the frame count and rate, and one line per field path: its type, in how many frames it was present, how often it changed and the values it took (a number's range). It exits 0 when frames were read, 1 when none were, 2 for wrong arguments, no game or definitions without a stream.
-- With no folder, both find the running game. With one, they take it as the override does.
+```text
+Quartermaster telemetry-schema [<folder>] [options]
+Quartermaster telemetry-watch [<folder>] [options]
+```
+
+- `telemetry-schema [--fields] [<folder>]` reads the definitions, from the cache or the exe, and prints the files, the service, its methods and how long the load took. `--fields` also prints every message and enum. It exits 0 when the service was found, 1 when not, 2 for wrong arguments or no game.
+- `telemetry-watch [--seconds <N>] [--port <N>] [--strings] [<folder>]` connects to the running game, lists the actions the service takes and reads the stream until the game stops, the seconds pass or Ctrl+C. While it runs it prints each enum, flag and part of a frame that appeared, changed or went missing, with the time. At the end it prints the frame count and rate, and one line per field path: its type, in how many frames it was present, how often it changed and the values it took (a number's range). It exits 0 when frames were read, 1 when none were, 2 for wrong arguments, no game or definitions without a stream.
+- The folder is the game's channel folder, its `Bin64` folder or its `StarCitizen.exe`. With none, both find the running game. With one, they take it as the override does.
+- Wrong arguments print the library's error and the command's help. The app turns the library's exit code 1 for them into 2, so that 1 stays a failed result. A token that starts with a dash is never taken as the folder, and `--seconds` and `--port` take digits only, `--port` up to 65535.
+- Ctrl+C is left to `telemetry-watch` and not handled by the library, so that the command stops the stream and prints its summary however long that takes.
 - `FrameFields` reads every value of a frame with the schema, as a dotted path with its type. A field the schema lacks shows as `#<number>`, so that a field a build adds shows.
 - `--strings` shows the values of text fields, which may be personal data. Without it only their count is shown.
 

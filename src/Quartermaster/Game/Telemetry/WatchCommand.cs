@@ -1,3 +1,5 @@
+using System.CommandLine;
+using System.CommandLine.Parsing;
 using System.Diagnostics;
 using System.Globalization;
 using Quartermaster.Game.Telemetry.Grpc;
@@ -16,26 +18,45 @@ internal static class WatchCommand
 {
     public const string Name = "telemetry-watch";
 
-    private const string Usage =
-        "Usage: Quartermaster.exe telemetry-watch [--seconds N] [--port N] [--strings] [<channel folder | Bin64 folder | StarCitizen.exe>]";
+    /// <summary>The command, with its options and argument, for the root command (ADR 0007).</summary>
+    public static Command Create()
+    {
+        var seconds = new Option<int?>("--seconds")
+        {
+            Description = "Stop after this many seconds.",
+            HelpName = "N",
+            CustomParser = result => Number(result, 1, int.MaxValue),
+        };
+        var port = new Option<int?>("--port")
+        {
+            Description = "Connect on this port only, in place of the channel's.",
+            HelpName = "N",
+            CustomParser = result => Number(result, 1, 65535),
+        };
+        var strings = new Option<bool>("--strings") { Description = "Show the values of text fields, which may be personal data." };
+        var folder = SchemaCommand.FolderArgument();
+        var command = new Command(Name, "Read the running game's telemetry stream until the game stops, the seconds pass or Ctrl+C, and sum up its fields.")
+        {
+            seconds,
+            port,
+            strings,
+            folder,
+        };
+        command.SetAction((parse, _) => RunAsync(new Options(parse.GetValue(seconds), parse.GetValue(port), parse.GetValue(strings), parse.GetValue(folder))));
+        return command;
+    }
 
     /// <summary>
-    /// Exits 0 when frames were read, 1 when none were, and 2 when the arguments are wrong, no game is
-    /// found or its definitions have no stream.
+    /// Exits 0 when frames were read, 1 when none were, and 2 when no game is found or its definitions
+    /// have no stream.
     /// </summary>
-    public static async Task<int> RunAsync(string[] args)
+    private static async Task<int> RunAsync(Options options)
     {
-        if (Options.Parse(args) is not { } options)
-        {
-            await Console.Error.WriteLineAsync(Usage);
-            return 2;
-        }
-
         var install = SchemaCommand.FindInstall(options.Folder);
         if (install is null)
         {
-            await Console.Error.WriteLineAsync(options.Folder is { } folder ? $"No game folder: {folder}" : $"The game is not running, so name its folder.\n{Usage}");
-            return 2;
+            await Console.Error.WriteLineAsync(SchemaCommand.NoGame(options.Folder));
+            return AppCommands.WrongArguments;
         }
 
         using var log = new AppLog(Console.Out, TimeProvider.System, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
@@ -45,7 +66,7 @@ internal static class WatchCommand
         if (!TelemetryClient.HasStream(schema))
         {
             await Console.Error.WriteLineAsync($"The definitions of {install.Channel} {build} have no {TelemetryClient.StreamMethod}.");
-            return 2;
+            return AppCommands.WrongArguments;
         }
 
         IReadOnlyList<int> ports = options.Port is { } port ? [port] : TelemetryPorts.For(install);
@@ -179,39 +200,22 @@ internal static class WatchCommand
         }
     }
 
-    private sealed record Options(int? Seconds, int? Port, bool Strings, string? Folder)
+    /// <summary>
+    /// An option's number: digits only, from <paramref name="minimum"/> to <paramref name="maximum"/>, or
+    /// else a parse error.
+    /// </summary>
+    private static int? Number(ArgumentResult result, int minimum, int maximum)
     {
-        public static Options? Parse(string[] args)
+        var text = result.Tokens.Count == 1 ? result.Tokens[0].Value : "";
+        if (int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number >= minimum && number <= maximum)
         {
-            int? seconds = null;
-            int? port = null;
-            var strings = false;
-            string? folder = null;
-            for (var i = 0; i < args.Length; i++)
-            {
-                switch (args[i])
-                {
-                    case "--seconds" when i + 1 < args.Length && Number(args[++i]) is { } s:
-                        seconds = s;
-                        break;
-                    case "--port" when i + 1 < args.Length && Number(args[++i]) is { } p and <= 65535:
-                        port = p;
-                        break;
-                    case "--strings":
-                        strings = true;
-                        break;
-                    case var arg when !arg.StartsWith("--", StringComparison.Ordinal) && folder is null:
-                        folder = arg;
-                        break;
-                    default:
-                        return null;
-                }
-            }
-
-            return new Options(seconds, port, strings, folder);
+            return number;
         }
 
-        private static int? Number(string text) =>
-            int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number > 0 ? number : null;
+        var option = (result.Parent as OptionResult)?.Option.Name;
+        result.AddError(string.Create(CultureInfo.InvariantCulture, $"{option} takes a number from {minimum} to {maximum}, not '{text}'."));
+        return null;
     }
+
+    private sealed record Options(int? Seconds, int? Port, bool Strings, string? Folder);
 }

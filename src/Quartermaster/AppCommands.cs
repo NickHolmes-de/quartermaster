@@ -1,0 +1,58 @@
+using System.CommandLine;
+using System.CommandLine.Invocation;
+using Quartermaster.Game.Telemetry;
+
+namespace Quartermaster;
+
+/// <summary>
+/// The executable's command line (ADR 0007): a root command, which will start the background app, and the
+/// developer's commands under it. Usage, <c>--help</c> and the parse errors come from System.CommandLine.
+/// </summary>
+internal static class AppCommands
+{
+    /// <summary>The exit code for wrong arguments, as every command uses it.</summary>
+    public const int WrongArguments = 2;
+
+    public static RootCommand Create()
+    {
+        var root = new RootCommand("Quartermaster, a companion app for Star Citizen.")
+        {
+            SchemaCommand.Create(),
+            WatchCommand.Create(),
+        };
+
+        // Running with no command will start the background app.
+        root.SetAction(_ => Console.WriteLine("Quartermaster"));
+        return root;
+    }
+
+    /// <summary>
+    /// Parses the arguments and runs the command they name. A parse error is printed in the library's
+    /// wording, with the command's help, and exits 2 rather than the library's 1, so that the commands keep
+    /// their exit codes.
+    /// </summary>
+    /// <param name="output">Where help goes; the console when null.</param>
+    /// <param name="error">Where parse errors go; the console when null.</param>
+    public static async Task<int> InvokeAsync(string[] args, TextWriter? output = null, TextWriter? error = null)
+    {
+        var parse = Create().Parse(args);
+        var configuration = new InvocationConfiguration
+        {
+            // No Ctrl+C handling by the library: telemetry-watch handles it itself, so that it stops
+            // cleanly and prints its summary however long that takes.
+            ProcessTerminationTimeout = null,
+        };
+        if (output is not null)
+        {
+            configuration.Output = output;
+        }
+
+        if (error is not null)
+        {
+            configuration.Error = error;
+        }
+
+        var exitCode = await parse.InvokeAsync(configuration);
+        return parse.Action is ParseErrorAction ? WrongArguments : exitCode;
+    }
+}

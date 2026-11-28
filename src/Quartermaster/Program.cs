@@ -1,17 +1,5 @@
-using Quartermaster.Game.Telemetry;
+using Quartermaster;
 
-// "telemetry-schema" reads the telemetry definitions out of the game's exe (docs/telemetry.md "The Definitions").
-if (args is [SchemaCommand.Name, .. var schemaArguments])
-{
-    return await SchemaCommand.RunAsync(schemaArguments);
-}
-
-// "telemetry-watch" reads the game's telemetry stream and sums up its fields (docs/telemetry.md "Watching the Stream").
-if (args is [WatchCommand.Name, .. var watchArguments])
-{
-    return await WatchCommand.RunAsync(watchArguments);
-}
-
-// Running with no command will start the background app.
-Console.WriteLine("Quartermaster");
-return 0;
+// The commands are in AppCommands: telemetry-schema and telemetry-watch for the developer
+// (docs/telemetry.md "Watching the Stream"), and with no command, the background app.
+return await AppCommands.InvokeAsync(args);
