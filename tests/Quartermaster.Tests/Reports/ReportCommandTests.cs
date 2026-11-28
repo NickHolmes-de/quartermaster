@@ -45,6 +45,30 @@ public sealed class ReportCommandTests : IDisposable
     private string[] Lines() => _output.ToString().ReplaceLineEndings("\n").Split('\n');
 
     [Fact]
+    public async Task Run_ARunningCost_IsPrintedByShipAndKindWithTheHoursFlown()
+    {
+        var onThePad = new LedgerContext { Seat = "SEATED", Role = "PILOT", Ship = "AEGS_Example", Landed = true, Armistice = "inside", Mode = "REFUEL" };
+        await Write(
+        [
+            .. Session(),
+            Balance(T0, 1_000, InFlight),
+            Balance(T0.AddHours(1), 51_000, InFlight),
+            new LedgerRecord { Kind = LedgerKinds.Landing, Time = T0.AddHours(1), Session = T0, At = onThePad },
+            Balance(T0.AddHours(1).AddMinutes(1), 50_400, onThePad),
+        ]);
+
+        var exit = await Run();
+
+        Assert.Equal(0, exit);
+        var lines = Lines();
+        var at = Array.IndexOf(lines, "Running costs by ship, all time");
+        Assert.True(at > 0);
+        Assert.Equal("  AEGS_Example  600 aUEC  fuel 600  1.0 h flown  600 aUEC/h flown  600 against runs", lines[at + 1]);
+        Assert.Contains("Running costs by ship, 2026-01", lines);
+        Assert.Contains("  2026-01-01 12:00  contract  AEGS_Example  faction unknown  1.0 h  +49,400 aUEC  after 600 running costs  49,400 aUEC/h", lines);
+    }
+
+    [Fact]
     public async Task Run_ALedgerWithOneRun_PrintsItsFiguresByActivityShipAndFaction()
     {
         await Write([.. Session(), Balance(T0, 1_000, InFlight), Balance(T0.AddHours(1), 51_000, InFlight)]);

@@ -1,0 +1,135 @@
+using System.Globalization;
+
+namespace Quartermaster.Ledger;
+
+/// <summary>An amount spent on one kind of running cost.</summary>
+/// <param name="Kind">One of <see cref="RunningCosts"/>.</param>
+/// <param name="Amount">In aUEC, as a positive number.</param>
+internal sealed record KindCost(string Kind, double Amount);
+
+/// <summary>One running cost with the run or runs it counts against (docs/ledger.md "Running Costs").</summary>
+/// <param name="Ship">The ship it is kept against; <see cref="LedgerMeasures.NoShip"/> for none.</param>
+/// <param name="Kind">One of <see cref="RunningCosts"/>.</param>
+/// <param name="Amount">In aUEC, as a positive number.</param>
+/// <param name="Runs">The runs it counts against, the amount shared equally between them; empty for a cost outside the runs.</param>
+internal sealed record RunningCostFigure(DateTimeOffset Time, string Ship, string Kind, double Amount, IReadOnlyList<LedgerRun> Runs);
+
+/// <summary>One ship's running costs in one period.</summary>
+/// <param name="ByKind">Each kind with a cost, in the order fuel, ammunition, repair, unknown.</param>
+/// <param name="Total">All its running costs, in aUEC.</param>
+/// <param name="AgainstRuns">The part of the total that counts against a run.</param>
+/// <param name="OutsideRuns">The part of the total that counts against none.</param>
+/// <param name="HoursFlown">The time it was piloted and not landed (docs/ledger.md "Hours Flown").</param>
+/// <param name="PerHourFlown">The total over the hours flown; null when it was not flown.</param>
+internal sealed record ShipCosts(
+    string Ship,
+    IReadOnlyList<KindCost> ByKind,
+    double Total,
+    double AgainstRuns,
+    double OutsideRuns,
+    double HoursFlown,
+    double? PerHourFlown);
+
+/// <summary>The ships' running costs over one period.</summary>
+/// <param name="Period"><see cref="LedgerMeasures.AllTime"/>, or a calendar month in the PC's local time, <c>2026-01</c>.</param>
+/// <param name="Ships">Each ship with a cost or flown time in it, by name.</param>
+internal sealed record CostPeriod(string Period, IReadOnlyList<ShipCosts> Ships);
+
+/// <summary>
+/// Works out each ship's running costs over time (docs/ledger.md "Running Costs Over Time"), from the costs the runs
+/// placed and the time the ships were flown.
+/// </summary>
+internal static class LedgerRunningCosts
+{
+    private static readonly string[] KindOrder = [RunningCosts.Fuel, RunningCosts.Ammunition, RunningCosts.Repair, RunningCosts.Unknown];
+
+    /// <param name="costs">The running costs the runs placed.</param>
+    /// <param name="runs">The closed runs, which a cost counts against.</param>
+    /// <param name="piloted">The time each ship was piloted and not landed.</param>
+    /// <param name="local">Says which calendar months the costs and the flown time fall in.</param>
+    public static (List<RunningCostFigure> Costs, List<CostPeriod> Periods) Work(
+        IReadOnlyList<PlacedEntry> costs,
+        IReadOnlyList<LedgerRun> runs,
+        IReadOnlyList<LedgerRecord> records,
+        IReadOnlyList<(DateTimeOffset From, DateTimeOffset To, string Ship)> piloted,
+        TimeZoneInfo local)
+    {
+        var figures = costs
+            .Select(cost => new RunningCostFigure(
+                cost.Entry.Time,
+                cost.Ship ?? LedgerMeasures.NoShip,
+                cost.CostKind ?? RunningCosts.Unknown,
+                -(double)cost.Entry.Amount,
+                [.. LedgerMeasures.RunsAt(cost, runs, records).Select(index => runs[index])]))
+            .ToList();
+
+        var flown = new List<(string Month, string Ship, double Hours)>();
+        foreach (var (from, to, ship) in piloted)
+        {
+            foreach (var (month, hours) in Months(from, to, local))
+            {
+                flown.Add((month, ship, hours));
+            }
+        }
+
+        var periods = new List<CostPeriod> { Period(LedgerMeasures.AllTime, figures, flown) };
+        var months = figures.Select(figure => Month(figure.Time, local)).Concat(flown.Select(item => item.Month)).Distinct().Order(StringComparer.Ordinal);
+        foreach (var month in months)
+        {
+            periods.Add(Period(
+                month,
+                [.. figures.Where(figure => Month(figure.Time, local) == month)],
+                [.. flown.Where(item => item.Month == month)]));
+        }
+
+        return (figures, periods);
+    }
+
+    private static CostPeriod Period(
+        string period,
+        IReadOnlyList<RunningCostFigure> figures,
+        IReadOnlyList<(string Month, string Ship, double Hours)> flown)
+    {
+        var ships = figures.Select(figure => figure.Ship).Concat(flown.Select(item => item.Ship)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
+        return new CostPeriod(
+            period,
+            [
+                .. ships.Select(ship =>
+                {
+                    var own = figures.Where(figure => figure.Ship == ship).ToList();
+                    var total = own.Sum(figure => figure.Amount);
+                    var hours = flown.Where(item => item.Ship == ship).Sum(item => item.Hours);
+                    return new ShipCosts(
+                        ship,
+                        [
+                            .. KindOrder
+                                .Select(kind => new KindCost(kind, own.Where(figure => figure.Kind == kind).Sum(figure => figure.Amount)))
+                                .Where(kind => kind.Amount > 0),
+                        ],
+                        total,
+                        own.Where(figure => figure.Runs.Count > 0).Sum(figure => figure.Amount),
+                        own.Where(figure => figure.Runs.Count == 0).Sum(figure => figure.Amount),
+                        hours,
+                        hours > 0 ? total / hours : null);
+                }),
+            ]);
+    }
+
+    private static string Month(DateTimeOffset time, TimeZoneInfo local) =>
+        TimeZoneInfo.ConvertTime(time, local).ToString("yyyy-MM", CultureInfo.InvariantCulture);
+
+    /// <summary>The span cut at the calendar months of the PC's local time, with the hours in each.</summary>
+    private static IEnumerable<(string Month, double Hours)> Months(DateTimeOffset from, DateTimeOffset to, TimeZoneInfo local)
+    {
+        var at = from;
+        while (at < to)
+        {
+            var month = TimeZoneInfo.ConvertTime(at, local);
+            var next = new DateTime(month.Year, month.Month, 1).AddMonths(1);
+            var end = new DateTimeOffset(next, local.GetUtcOffset(next));
+            var stop = end < to ? end : to;
+            yield return (Month(at, local), (stop - at).TotalHours);
+            at = stop;
+        }
+    }
+}

@@ -38,6 +38,8 @@ internal sealed record PeriodFigures(
 /// <param name="ApartReceived">The total of income kept apart.</param>
 /// <param name="RunningCostsOutsideRuns">The running costs that fall between runs and count against none, as a positive number.</param>
 /// <param name="OpenRuns">The runs with costs and no earning yet, in no figure.</param>
+/// <param name="RunningCostFigures">Each running cost with the runs it counts against.</param>
+/// <param name="CostPeriods">Each ship's running costs by kind, all time and each month, with its hours flown.</param>
 /// <param name="Unplaced">How many entries wait for the player's label.</param>
 /// <param name="Unwatched">The changes made while the app was not watching.</param>
 /// <param name="LabelsNotFound">How many labels for one entry match no entry.</param>
@@ -48,6 +50,8 @@ internal sealed record MoneyReport(
     long ApartReceived,
     double RunningCostsOutsideRuns,
     IReadOnlyList<LedgerRun> OpenRuns,
+    IReadOnlyList<RunningCostFigure> RunningCostFigures,
+    IReadOnlyList<CostPeriod> CostPeriods,
     int Unplaced,
     IReadOnlyList<LedgerEntry> Unwatched,
     int LabelsNotFound);
@@ -103,6 +107,8 @@ internal static class LedgerMeasures
             periods.Add(Period(month.Key, [.. month]));
         }
 
+        var (costFigures, costPeriods) = LedgerRunningCosts.Work(set.RunningCosts, closed, records, piloted, local);
+
         return new MoneyReport(
             figures,
             periods,
@@ -110,6 +116,8 @@ internal static class LedgerMeasures
             set.Apart.Where(entry => entry.Entry.Amount > 0).Sum(entry => entry.Entry.Amount),
             outside,
             [.. set.Runs.Where(run => !run.IsClosed)],
+            costFigures,
+            costPeriods,
             set.Unplaced.Count,
             set.Unwatched,
             set.LabelsNotFound);
@@ -263,14 +271,8 @@ internal static class LedgerMeasures
         outside = 0;
         foreach (var cost in costs)
         {
-            var time = cost.Entry.Time;
             var amount = (double)-cost.Entry.Amount;
-            var at = Enumerable.Range(0, runs.Count).Where(index => runs[index].Start <= time && time <= runs[index].WorkEnd!.Value).ToList();
-            if (at.Count == 0 && AfterTheLastRun(cost, runs, records) is { } last)
-            {
-                at = [last];
-            }
-
+            var at = RunsAt(cost, runs, records);
             if (at.Count == 0)
             {
                 outside += amount;
@@ -284,6 +286,22 @@ internal static class LedgerMeasures
         }
 
         return against;
+    }
+
+    /// <summary>
+    /// The runs a running cost counts against, by index in <paramref name="runs"/>: those at work at its time, else the
+    /// run whose work ended last when it is paid at the first stop after that; none when it counts against no run.
+    /// </summary>
+    internal static List<int> RunsAt(PlacedEntry cost, IReadOnlyList<LedgerRun> runs, IReadOnlyList<LedgerRecord> records)
+    {
+        var time = cost.Entry.Time;
+        var at = Enumerable.Range(0, runs.Count).Where(index => runs[index].Start <= time && time <= runs[index].WorkEnd!.Value).ToList();
+        if (at.Count == 0 && AfterTheLastRun(cost, runs, records) is { } last)
+        {
+            at = [last];
+        }
+
+        return at;
     }
 
     /// <summary>The run whose work ended last before the cost, when the cost is paid in the first stop after it.</summary>

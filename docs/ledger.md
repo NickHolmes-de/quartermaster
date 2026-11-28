@@ -306,7 +306,8 @@ The time the player pilots a ship and it is not landed: seated, with `role` `PIL
 
 - **For each ship**, by kind (fuel, ammunition, repair, unknown), all time and each calendar month in the PC's local time, a cost in the month it was paid.
 - **Per hour flown**: a ship's running costs over its hours flown in the same period.
-- **Beside its runs**: a ship's running costs counted against runs, and those outside runs, so that what a ship costs to keep shows beside what it earns.
+- **Beside its runs**: a ship's running costs counted against runs, and those outside runs, so that what a ship costs to keep shows beside what it earns. Each cost also names the runs it counts against, and the report shows a run's total beside its profit.
+- **The code** is `LedgerRunningCosts`, which `LedgerMeasures.Report` calls. The report holds each cost and, for all time and each month, each ship's costs by kind, hours flown and cost per hour flown. A ship with flown time and no costs is in it with a total of 0. A flight across the end of a month is split at it, and a ship that was not flown has no cost per hour.
 
 ## Recomputing
 

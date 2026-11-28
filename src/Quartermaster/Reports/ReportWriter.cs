@@ -48,6 +48,11 @@ internal static class ReportWriter
             WritePeriod(output, period);
         }
 
+        foreach (var period in report.CostPeriods)
+        {
+            WriteCosts(output, period);
+        }
+
         WriteRuns(output, report, local);
         WriteOpenRuns(output, report, local, now);
         WriteOutsideRuns(output, report);
@@ -92,6 +97,32 @@ internal static class ReportWriter
                     $"{Signed(group.Profit)} aUEC",
                     group.Rate is { } rate ? $"{Whole(rate)} aUEC/h" : "no rate",
                     Spread(group),
+                }),
+            ]);
+    }
+
+    private static void WriteCosts(TextWriter output, CostPeriod period)
+    {
+        if (period.Ships.Count == 0 || period.Ships.All(ship => ship.Total == 0))
+        {
+            return;
+        }
+
+        output.WriteLine();
+        output.WriteLine(period.Period == LedgerMeasures.AllTime ? "Running costs by ship, all time" : $"Running costs by ship, {period.Period}");
+        Table(
+            output,
+            "  ",
+            [
+                .. period.Ships.Select(ship => new[]
+                {
+                    ConsoleText.Clean(ship.Ship),
+                    $"{Whole(ship.Total)} aUEC",
+                    string.Join(", ", ship.ByKind.Select(kind => $"{kind.Kind} {Whole(kind.Amount)}")),
+                    Hours(ship.HoursFlown) + " flown",
+                    ship.PerHourFlown is { } rate ? $"{Whole(rate)} aUEC/h flown" : "no hours flown",
+                    ship.AgainstRuns > 0 ? $"{Whole(ship.AgainstRuns)} against runs" : string.Empty,
+                    ship.OutsideRuns > 0 ? $"{Whole(ship.OutsideRuns)} outside runs" : string.Empty,
                 }),
             ]);
     }
