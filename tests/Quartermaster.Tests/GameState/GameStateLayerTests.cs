@@ -156,15 +156,105 @@ public class GameStateLayerTests
     }
 
     [Fact]
-    public void Forget_SetsTheSignalToUnknown()
+    public void Forget_TheOnlySource_SetsTheSignalToUnknown()
+    {
+        _layer.Publish(Gear, "down", SignalSource.Game, Start);
+        _layer.Subscribe(Gear, _told.Add);
+
+        _layer.Forget(Gear, SignalSource.Game);
+
+        Assert.Null(_told[^1]);
+    }
+
+    [Fact]
+    public void Forget_OneSource_ShowsTheOtherSourcesValue()
+    {
+        _layer.Publish(Gear, "up", SignalSource.Assumed, Start);
+        _layer.Publish(Gear, "down", SignalSource.Game, Start.AddSeconds(1));
+
+        _layer.Forget(Gear, SignalSource.Game);
+
+        Assert.Equal(new SignalValue("up", SignalSource.Assumed, Start), _layer.Value(Gear));
+    }
+
+    [Fact]
+    public void Forget_ALessTrustedSourceOfAClaimedSignal_LeavesTheClaimantShown()
+    {
+        _layer.Claim(Gear, SignalSource.Telemetry);
+        _layer.Publish(Gear, "down", SignalSource.Telemetry, Start);
+        _layer.Publish(Gear, "up", SignalSource.Game, Start);
+
+        _layer.Forget(Gear, SignalSource.Game);
+        _layer.Release(Gear, SignalSource.Telemetry);
+
+        Assert.Null(_layer.Value(Gear));
+    }
+
+    [Fact]
+    public void ResetToStart_SetsTheStartStateAsAssumed()
+    {
+        _layer.Publish(Gear, "up", SignalSource.Game, Start);
+
+        _layer.ResetToStart([Gear], Start.AddSeconds(1));
+
+        Assert.Equal(new SignalValue("down", SignalSource.Assumed, Start.AddSeconds(1)), _layer.Value(Gear));
+    }
+
+    [Fact]
+    public void ResetToStart_ASignalWithoutAStartState_SetsItToUnknown()
+    {
+        var layer = new GameStateLayer(
+            [new Signal("seat", ["on_foot", "seated"], startState: null)],
+            new AppLog(TextWriter.Null, TimeProvider.System, profile: null));
+        layer.Publish("seat", "seated", SignalSource.Game, Start);
+
+        layer.ResetToStart(["seat"], Start.AddSeconds(1));
+
+        Assert.Null(layer.Value("seat"));
+    }
+
+    [Fact]
+    public void ResetToStart_AValueNewerThanTheReset_LeavesItShown()
+    {
+        _layer.Publish(Gear, "up", SignalSource.Assumed, Start.AddSeconds(2));
+
+        _layer.ResetToStart([Gear], Start.AddSeconds(1));
+
+        Assert.Equal(new SignalValue("up", SignalSource.Assumed, Start.AddSeconds(2)), _layer.Value(Gear));
+    }
+
+    [Fact]
+    public void ResetToStart_AClaimedSignal_LeavesItToTheClaimant()
+    {
+        _layer.Claim(Gear, SignalSource.Telemetry);
+        _layer.Publish(Gear, "up", SignalSource.Telemetry, Start);
+
+        _layer.ResetToStart([Gear], Start.AddSeconds(1));
+        _layer.Release(Gear, SignalSource.Telemetry);
+
+        Assert.Null(_layer.Value(Gear));
+    }
+
+    [Fact]
+    public void ResetToUnknown_ClearsEverySource()
     {
         _layer.Publish(Gear, "up", SignalSource.Assumed, Start);
         _layer.Publish(Gear, "down", SignalSource.Game, Start);
         _layer.Subscribe(Gear, _told.Add);
 
-        _layer.Forget(Gear);
+        _layer.ResetToUnknown([Gear], Start.AddSeconds(1));
 
         Assert.Null(_told[^1]);
+    }
+
+    [Fact]
+    public void ResetToUnknown_AValueNewerThanTheReset_LeavesItShown()
+    {
+        _layer.Publish(Gear, "up", SignalSource.Assumed, Start.AddSeconds(2));
+
+        _layer.ResetToUnknown([Gear], Start.AddSeconds(1));
+
+        Assert.Equal("up", _layer.Value(Gear)?.State);
     }
 
     [Fact]
@@ -207,5 +297,19 @@ public class GameStateLayerTests
 
         Assert.Null(_told[^1]);
         Assert.Equal("stopped", _layer.Value(Status)?.State);
+    }
+
+    [Fact]
+    public void GameStopped_AClaimedSignal_KeepsOnlyTheClaimantsValue()
+    {
+        _layer.Publish(Gear, "up", SignalSource.Assumed, Start);
+        _layer.Claim(Gear, SignalSource.Telemetry);
+        _layer.Publish(Gear, "down", SignalSource.Telemetry, Start);
+
+        _layer.GameStopped();
+        Assert.Equal("down", _layer.Value(Gear)?.State);
+        _layer.Release(Gear, SignalSource.Telemetry);
+
+        Assert.Null(_layer.Value(Gear));
     }
 }

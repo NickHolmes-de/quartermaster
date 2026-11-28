@@ -116,8 +116,9 @@ internal sealed class TelemetrySignalSource
 
     /// <summary>
     /// Releases a claimed signal. One with actions passes its last state to assumed state, a moving state the
-    /// state it moves to, so that it is shown as assumed; the others turn unknown. While the game is not
-    /// running, every signal turns unknown, as at the game's stop.
+    /// state it moves to, so that it is shown as assumed; the others show what the other sources hold, which is
+    /// unknown unless <c>Game.log</c> set them. While the game is not running, the signal turns unknown, as at the
+    /// game's stop.
     /// </summary>
     private void HandOver(string id, DateTimeOffset time)
     {
@@ -125,8 +126,8 @@ internal sealed class TelemetrySignalSource
         _claimed.Remove(id);
         if (!GameSignals.IsRunning(_layer.Value(GameSignals.GameStatus)?.State))
         {
-            _layer.Forget(id);
             _layer.Release(id, SignalSource.Telemetry);
+            _layer.ResetToUnknown([id], time);
             return;
         }
 

@@ -145,15 +145,29 @@ internal sealed class GameStateLayer
     }
 
     /// <summary>
-    /// Forgets every source's value of the signal, so that it is unknown until a source sets it, as at the
-    /// game's stop.
+    /// Forgets <paramref name="source"/>'s value of the signal, so that the newest value of the other sources is
+    /// shown, or unknown when there is none. A claimant's value is shown still unless the source forgotten is the
+    /// claimant.
     /// </summary>
-    public void Forget(string id)
+    public void Forget(string id, SignalSource source)
     {
         var entry = Find(id);
-        entry.Values.Clear();
+        entry.Values.Remove(source);
         Update(entry);
     }
+
+    /// <summary>
+    /// Sets each of the signals to its start state, as assumed state, or to unknown when it has none, as for a ship
+    /// just called. A signal a source claims is left to it, and one whose shown value is newer than
+    /// <paramref name="asOf"/> is left as it is, so that a press made after the event stays shown.
+    /// </summary>
+    public void ResetToStart(IEnumerable<string> ids, DateTimeOffset asOf) => Reset(ids, asOf, toStartState: true);
+
+    /// <summary>
+    /// Sets each of the signals to unknown, as after a respawn, with the same exceptions as
+    /// <see cref="ResetToStart"/>.
+    /// </summary>
+    public void ResetToUnknown(IEnumerable<string> ids, DateTimeOffset asOf) => Reset(ids, asOf, toStartState: false);
 
     /// <summary>Whether anything subscribes to the signal now.</summary>
     public bool IsSubscribed(string id) => Find(id).Subscriptions.Count > 0;
@@ -176,13 +190,18 @@ internal sealed class GameStateLayer
     }
 
     /// <summary>
-    /// Sets every signal no source claims to unknown.
+    /// Sets every signal no source claims to unknown. A claimed signal keeps only its claimants' values, so that
+    /// it turns unknown, and not to a value from before the stop, when its claimant releases it.
     /// </summary>
     public void GameStopped()
     {
-        foreach (var entry in _entries.Values.Where(entry => entry.Claims.Count == 0))
+        foreach (var entry in _entries.Values)
         {
-            entry.Values.Clear();
+            foreach (var source in entry.Values.Keys.Where(source => !entry.Claims.Contains(source)).ToArray())
+            {
+                entry.Values.Remove(source);
+            }
+
             Update(entry);
         }
     }
@@ -213,6 +232,33 @@ internal sealed class GameStateLayer
         _entries.TryGetValue(id, out var entry)
             ? entry
             : throw new ArgumentException($"{id} is not a signal.", nameof(id));
+
+    /// <summary>
+    /// The rule of <see cref="ResetToStart"/> and <see cref="ResetToUnknown"/>, kept here so that no source
+    /// compares a shown value's time with its own.
+    /// </summary>
+    private void Reset(IEnumerable<string> ids, DateTimeOffset asOf, bool toStartState)
+    {
+        foreach (var id in ids)
+        {
+            var entry = Find(id);
+            if (entry.Claims.Count > 0 || entry.Shown is { } shown && shown.Time > asOf)
+            {
+                continue;
+            }
+
+            if (toStartState && entry.Signal.StartState is { } start)
+            {
+                entry.Values[SignalSource.Assumed] = new SignalValue(start, SignalSource.Assumed, asOf);
+            }
+            else
+            {
+                entry.Values.Clear();
+            }
+
+            Update(entry);
+        }
+    }
 
     /// <summary>
     /// Chooses the value shown again, and tells each subscriber if it differs from what they were last told. A

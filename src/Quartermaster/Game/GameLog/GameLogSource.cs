@@ -263,8 +263,10 @@ internal sealed class GameLogSource
     }
 
     /// <summary>
-    /// Sets <c>game_status</c>, which the process claims for the game source, so that the log's phase is
-    /// shown until the process says the game stopped.
+    /// Sets <c>game_status</c> in the one <see cref="SignalSource.Game"/> slot it shares with
+    /// <c>GameDetection</c>. That is safe because the process claims the signal for the game source: the newest of
+    /// the two is shown, a phase from the log while the game runs, and the process's <c>not_running</c> at its
+    /// stop, which comes after every line of the run.
     /// </summary>
     private void Status(string state, DateTimeOffset time) =>
         _layer.Publish(GameSignals.GameStatus, state, SignalSource.Game, time);
@@ -277,36 +279,22 @@ internal sealed class GameLogSource
         }
     }
 
-    private void Forget(string id)
-    {
-        if (!_layer.IsClaimed(id))
-        {
-            _layer.Forget(id);
-        }
-    }
+    private void Forget(string id) => _layer.Forget(id, SignalSource.Game);
 
     /// <summary>
     /// A new ship, or a respawn, leaves the ship's signals as they were: each goes to its start state, as assumed
     /// state, for a ship just called, or to unknown after a respawn, since the player is no longer in the ship.
-    /// A signal telemetry claims is left to it, and one a press set after the line is left as the press set it.
+    /// The layer leaves a signal telemetry claims to it, and one a press set after the line as the press set it.
     /// </summary>
     private void ResetShip(DateTimeOffset time, bool toStartState)
     {
-        foreach (var id in GameSignals.ShipSignals)
+        if (toStartState)
         {
-            if (_layer.IsClaimed(id) || _layer.Value(id) is { } shown && shown.Time > time)
-            {
-                continue;
-            }
-
-            if (toStartState && _layer.Signal(id).StartState is { } start)
-            {
-                _layer.Publish(id, start, SignalSource.Assumed, time);
-            }
-            else
-            {
-                _layer.Forget(id);
-            }
+            _layer.ResetToStart(GameSignals.ShipSignals, time);
+        }
+        else
+        {
+            _layer.ResetToUnknown(GameSignals.ShipSignals, time);
         }
     }
 }
