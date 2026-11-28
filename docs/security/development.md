@@ -1,0 +1,41 @@
+# Development
+
+What keeps the developer's details, the player's data and secrets out of the public repo, and what keeps the build's inputs and outputs honest. Requirements are written as `docs/security/README.md` "How a Requirement Is Written" says; this document's prefix is `DEV`. The scans themselves are `docs/security/README.md` "The Secret Scan" and "The Privacy Scan". The threats these answer are T21 to T23 and T25 and, from later phases, T24 and T31, in `docs/security/threat-model.md`.
+
+## Nothing About the Developer
+
+The repo, its commits and its issues are public, and what is pushed or posted can't be taken back, so prevention is the only control (T21, T22).
+
+> **DEV-1** `[Ledger]` Every commit MUST be authored and committed as `NickHolmes-de` with GitHub's no-reply address.
+
+> **DEV-2** `[Ledger]` The privacy scan (`scripts/check-privacy.ps1`) MUST pass before every commit, as git's pre-commit hook, and before every push.
+
+> **DEV-3** `[Ledger]` The secret scan (`scripts/check-secrets.ps1`) MUST pass before every push.
+
+> **DEV-4** `[Ledger]` Every issue body and comment MUST pass the privacy scan, from the file it is written to, before it is posted.
+
+> **DEV-5** `[Ledger]` Every build MUST map its source and output paths to a root that names nothing of the PC, so that the executable and its symbols carry no path of the developer's.
+
+> **DEV-6** `[Ledger]` The published executable MUST pass the privacy scan before it is shared or published.
+
+## Nothing of the Player's
+
+A Claude session is an outside service, and a commit is public, so the player's data is never where either can reach it (T23).
+
+> **DEV-7** `[Ledger]` The working copy MUST hold no recording, ledger or copy of `Game.log` but made-up ones, ignored or not; tests and documents use made-up data only.
+
+> **DEV-8** `[Ledger]` The project's Claude settings (`.claude/settings.json`) MUST deny reading the app's data folder.
+
+## The Build's Inputs
+
+Every input to a build is pinned and checked, so that nothing changes under it unseen (T25).
+
+> **DEV-9** `[Ledger]` Every package MUST come from nuget.org alone, through package source mapping (`nuget.config`), pinned by a lock file, with NuGet's audit failing the restore on a high or critical advisory (`Directory.Build.props`).
+
+> **DEV-10** `[Ledger]` A tool a script downloads MUST be pinned to a version and checked against its SHA-256 before it runs.
+
+## The Build Others Run
+
+Written in full when publishing is planned.
+
+> **DEV-11** `[Public]` A release build MUST be made from a tag, and published with its SHA-256 where its download is not, so that a tampered copy is told apart (T31).
