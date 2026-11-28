@@ -43,7 +43,7 @@ internal sealed class Launcher(string? executable, Func<ProcessStartInfo, IDispo
 
         try
         {
-            start(new ProcessStartInfo(executable, $"{command} {Reports.ReportCommand.KeepOpen}") { UseShellExecute = true })?.Dispose();
+            start(new ProcessStartInfo(executable, $"{command} {ConsoleCommands.ConsoleSession.KeepOpenName}") { UseShellExecute = true })?.Dispose();
         }
         catch (Exception e) when (e is Win32Exception or InvalidOperationException)
         {

@@ -1,6 +1,7 @@
 using System.CommandLine;
 using System.Globalization;
 using Quartermaster.App;
+using Quartermaster.ConsoleCommands;
 using Quartermaster.Ledger;
 using Quartermaster.Reports;
 
@@ -18,24 +19,14 @@ internal static class LabelCommand
 
     public static Command Create()
     {
-        var keepOpen = new Option<bool>(ReportCommand.KeepOpen) { Description = "Wait for Enter before the command exits, so that a window opened for it stays." };
+        var session = new ConsoleSession();
         var command = new Command(Name, "Answer what each kind of entry the app can't place is, so that the report places it. Each kind is asked about once.")
         {
-            keepOpen,
+            session.KeepOpen,
         };
-        command.SetAction(async (parse, cancellation) =>
-        {
-            ConsoleWindow.Ensure();
-            var exit = await RunAsync(Path.Combine(AppFolder.Path, LedgerFile.FileName), Console.In, Console.Out, Console.Error, TimeProvider.System, TimeZoneInfo.Local, cancellation);
-            if (parse.GetValue(keepOpen))
-            {
-                Console.Out.WriteLine();
-                Console.Out.WriteLine("Press Enter to close this window.");
-                Console.In.ReadLine();
-            }
-
-            return exit;
-        });
+        command.SetAction((parse, cancellation) => session.RunAsync(
+            parse,
+            () => RunAsync(Path.Combine(AppFolder.Path, LedgerFile.FileName), Console.In, Console.Out, Console.Error, TimeProvider.System, TimeZoneInfo.Local, cancellation)));
         return command;
     }
 

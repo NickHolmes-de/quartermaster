@@ -1,5 +1,6 @@
 using System.CommandLine;
 using Quartermaster.App;
+using Quartermaster.ConsoleCommands;
 using Quartermaster.Ledger;
 
 namespace Quartermaster.Reports;
@@ -13,29 +14,16 @@ internal static class ReportCommand
 {
     public const string Name = "report";
 
-    /// <summary>The option the tray menu passes, so that the window stays until the player has read it.</summary>
-    public const string KeepOpen = "--keep-open";
-
     public static Command Create()
     {
-        var keepOpen = new Option<bool>(KeepOpen) { Description = "Wait for Enter before the command exits, so that a window opened for it stays." };
+        var session = new ConsoleSession();
         var command = new Command(Name, "Print what play earned per hour, by activity, ship and contract faction, with the runs behind each figure.")
         {
-            keepOpen,
+            session.KeepOpen,
         };
-        command.SetAction(async (parse, cancellation) =>
-        {
-            ConsoleWindow.Ensure();
-            var exit = await RunAsync(Path.Combine(AppFolder.Path, LedgerFile.FileName), Console.Out, Console.Error, TimeProvider.System, TimeZoneInfo.Local, cancellation);
-            if (parse.GetValue(keepOpen))
-            {
-                Console.Out.WriteLine();
-                Console.Out.WriteLine("Press Enter to close this window.");
-                Console.In.ReadLine();
-            }
-
-            return exit;
-        });
+        command.SetAction((parse, cancellation) => session.RunAsync(
+            parse,
+            () => RunAsync(Path.Combine(AppFolder.Path, LedgerFile.FileName), Console.Out, Console.Error, TimeProvider.System, TimeZoneInfo.Local, cancellation)));
         return command;
     }
 
