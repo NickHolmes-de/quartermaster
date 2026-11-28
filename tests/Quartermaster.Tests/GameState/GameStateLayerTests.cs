@@ -273,6 +273,94 @@ public class GameStateLayerTests
     }
 
     [Fact]
+    public void Subscribe_AFirstCallbackThatThrows_LeavesNoSubscription()
+    {
+        var raised = 0;
+        _layer.SubscriptionsChanged += () => raised++;
+
+        Assert.Throws<InvalidOperationException>(() => _layer.Subscribe(Gear, _ => throw new InvalidOperationException("broken key")));
+
+        Assert.False(_layer.IsSubscribed(Gear));
+        Assert.Equal(0, raised);
+    }
+
+    [Fact]
+    public void SubscribeReading_AFirstCallbackThatThrows_LeavesNoSubscription()
+    {
+        var layer = new GameStateLayer([], new AppLog(TextWriter.Null, TimeProvider.System, profile: null), [new Reading("speed", "m/s", 1)]);
+
+        Assert.Throws<InvalidOperationException>(() => layer.SubscribeReading("speed", _ => throw new InvalidOperationException("broken key")));
+
+        Assert.False(layer.IsReadingSubscribed("speed"));
+    }
+
+    [Fact]
+    public void Publish_FromACallback_ReachesEverySubscriberAfterTheValueBeforeIt()
+    {
+        _layer.Subscribe(Gear, value =>
+        {
+            if (value?.State == "up")
+            {
+                _layer.Publish(Gear, "down", SignalSource.Game, Start.AddSeconds(1));
+            }
+        });
+        _layer.Subscribe(Gear, _told.Add);
+
+        _layer.Publish(Gear, "up", SignalSource.Game, Start);
+
+        Assert.Equal(
+            [null, new SignalValue("up", SignalSource.Game, Start), new SignalValue("down", SignalSource.Game, Start.AddSeconds(1))],
+            _told);
+    }
+
+    [Fact]
+    public void Subscribe_AFirstCallbackThatPublishes_TellsTheSubscriberInOrder()
+    {
+        _layer.Subscribe(Gear, value =>
+        {
+            _told.Add(value);
+            if (value is null)
+            {
+                _layer.Publish(Gear, "up", SignalSource.Game, Start);
+            }
+        });
+
+        Assert.Equal([null, new SignalValue("up", SignalSource.Game, Start)], _told);
+    }
+
+#if DEBUG
+    [Fact]
+    public async Task Publish_FromAnotherThreadWhileOneIsInTheLayer_FailsTheDebugCheck()
+    {
+        using var inside = new ManualResetEventSlim();
+        using var leave = new ManualResetEventSlim();
+        _layer.Subscribe(Gear, value =>
+        {
+            if (value is not null)
+            {
+                inside.Set();
+                leave.Wait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+            }
+        });
+        var first = Task.Run(() => _layer.Publish(Gear, "up", SignalSource.Game, Start), TestContext.Current.CancellationToken);
+        Assert.True(inside.Wait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+
+        try
+        {
+            Assert.Throws<InvalidOperationException>(() => _layer.Publish(Gear, "down", SignalSource.Game, Start));
+            Assert.Throws<InvalidOperationException>(() => _layer.Value(Gear));
+        }
+        finally
+        {
+            leave.Set();
+        }
+
+        await first;
+        Assert.Equal("up", _layer.Value(Gear)?.State);
+    }
+#endif
+
+    [Fact]
     public void GameStarted_SetsTheStartStatesAsAssumedAndLeavesAClaimedSignal()
     {
         _layer.Claim(Status, SignalSource.Game);
