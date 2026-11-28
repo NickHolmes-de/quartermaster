@@ -32,10 +32,17 @@ internal sealed class GameLogReader
     private bool _dropping;
 
     /// <summary>
+    /// How many lines were dropped as longer than <see cref="LongestLine"/> or not valid UTF-8 since the last
+    /// <see cref="Reset"/> (GAME-8, GAME-10).
+    /// </summary>
+    public long Dropped { get; private set; }
+
+    /// <summary>
     /// Forgets what was read, so that the next read starts at the file's start: for a new run of the game.
     /// </summary>
     public void Reset()
     {
+        Dropped = 0;
         _offset = 0;
         _headLength = 0;
         _carry.ResetWrittenCount();
@@ -154,6 +161,10 @@ internal sealed class GameLogReader
             {
                 line(text);
             }
+        }
+        else
+        {
+            Dropped++;
         }
 
         _carry.ResetWrittenCount();

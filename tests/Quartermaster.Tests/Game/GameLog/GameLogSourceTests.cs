@@ -274,6 +274,38 @@ public sealed class GameLogSourceTests : IDisposable
     }
 
     [Fact]
+    public void Stop_LogsHowManyLinesWereOfNoKnownKindAsCountsOnly()
+    {
+        Write(
+            At(1, "[CGlobalGameUI::OpenLoadingScreen] Started"),
+            At(2, "<MarkerKind> a line of no known kind with MarkerValue"),
+            At(3, "<MarkerKind> another"),
+            "a line without a time, MarkerText");
+        _source.Read();
+
+        Assert.Equal(new GameLogCounts(4, 1, 2, 1, 0), _source.Counts);
+        _source.Stop();
+
+        var logged = _logText.ToString();
+        Assert.Contains("Game.log gave 4 lines: 1 events, 2 lines of no known kind, 1 without a time, and 0 dropped", logged, StringComparison.Ordinal);
+        Assert.DoesNotContain("Marker", logged, StringComparison.Ordinal);
+        Assert.Equal(new GameLogCounts(0, 0, 0, 0, 0), _source.Counts);
+    }
+
+    [Fact]
+    public void Update_ANewRunOfTheGame_LogsTheLastRunsCountsAndStartsAfresh()
+    {
+        Write(At(1, "<Other> no known kind"));
+        _source.Read();
+
+        _startedAt = Start.AddHours(1);
+        _source.Update();
+
+        Assert.Contains("Game.log gave 1 lines: 0 events, 1 lines of no known kind", _logText.ToString(), StringComparison.Ordinal);
+        Assert.Equal(new GameLogCounts(0, 0, 0, 0, 0), _source.Counts);
+    }
+
+    [Fact]
     public void Read_NeverCopiesALineToTheAppsLog()
     {
         Write(At(1, "[Notice] <Join PU> address[192.0.2.77] port[1] shard[MarkerShard] locationId[1] nickname=\"MarkerHandle\""));
@@ -297,5 +329,5 @@ public sealed class GameLogSourceTests : IDisposable
 
     private string? Shown(string id) => _layer.Value(id)?.State;
 
-    private void Write(string line) => File.AppendAllText(LogPath, line + "\r\n");
+    private void Write(params string[] lines) => File.AppendAllText(LogPath, string.Concat(lines.Select(line => line + "\r\n")));
 }

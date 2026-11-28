@@ -1,5 +1,6 @@
 using Quartermaster.Game.Telemetry.Protobuf;
 using Quartermaster.GameState;
+using Quartermaster.Logging;
 
 namespace Quartermaster.Game.Telemetry;
 
@@ -18,6 +19,7 @@ internal sealed class TelemetryFeed
     private readonly Lock _lock = new();
 
     private readonly Action<FrameFacts, DateTimeOffset>? _facts;
+    private readonly AppLog? _log;
 
     private ProtoSchema? _schema;
     private TelemetrySignals? _signals;
@@ -25,6 +27,8 @@ internal sealed class TelemetryFeed
     private TelemetryFacts? _factsDecoder;
     private Dictionary<string, TelemetryState>? _last;
     private FrameFacts? _lastFacts;
+    private long _frames;
+    private long _unrecognised;
 
     /// <param name="post">Runs work on the dispatcher, as <c>Dispatcher.Post</c> does.</param>
     /// <param name="readings">The readings the layer holds, whose steps the gate applies.</param>
@@ -35,8 +39,10 @@ internal sealed class TelemetryFeed
         TelemetrySignalSource source,
         IEnumerable<Reading> readings,
         TimeProvider time,
-        Action<FrameFacts, DateTimeOffset>? facts = null)
+        Action<FrameFacts, DateTimeOffset>? facts = null,
+        AppLog? log = null)
     {
+        _log = log;
         _post = post;
         _source = source;
         _gate = new ReadingGate(readings);
@@ -65,6 +71,8 @@ internal sealed class TelemetryFeed
                 _gate.Reset();
             }
 
+            _frames++;
+            _unrecognised += FrameFields.Unrecognised(schema, TelemetryClient.FrameMessage, frame);
             states = _signals!.Decode(frame);
             readings = _gate.Filter(_readings!.Decode(frame), time);
             signalsChanged = _last is null || !Same(_last, states);
@@ -108,14 +116,43 @@ internal sealed class TelemetryFeed
         });
     }
 
-    /// <summary>The stream stopped: its signals are released, and its readings turn unknown.</summary>
+    /// <summary>
+    /// How many fields of this stream's frames so far the build's definitions do not recognise, and which the
+    /// decoders skipped (GAME-10).
+    /// </summary>
+    public long Unrecognised
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _unrecognised;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The stream stopped: its signals are released, and its readings turn unknown. The log gets how many frames it
+    /// sent and how many of their fields were not recognised, as counts only (GAME-10, DATA-5).
+    /// </summary>
     public void Ended()
     {
+        long frames;
+        long unrecognised;
         lock (_lock)
         {
             _last = null;
             _lastFacts = null;
             _gate.Reset();
+            frames = _frames;
+            unrecognised = _unrecognised;
+            _frames = 0;
+            _unrecognised = 0;
+        }
+
+        if (frames > 0)
+        {
+            _log?.Info($"The telemetry stream's {frames} frames held {unrecognised} fields the build's definitions do not recognise, which were skipped");
         }
 
         var time = _time.GetUtcNow();

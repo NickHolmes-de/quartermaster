@@ -110,7 +110,8 @@ internal sealed class BackgroundApp : IDisposable
             new TelemetrySignalSource(layer, GameSignals.Effects, log),
             layer.Readings,
             TimeProvider.System,
-            _recorder.Facts);
+            _recorder.Facts,
+            log);
 
         // The recorder takes the balance and the fuels as readings of the layer, so that the stream runs while the
         // game does.

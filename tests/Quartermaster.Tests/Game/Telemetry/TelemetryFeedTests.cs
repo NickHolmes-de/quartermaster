@@ -28,6 +28,24 @@ public sealed class TelemetryFeedTests : IDisposable
     public void Dispose() => _log.Dispose();
 
     [Fact]
+    public void Ended_LogsTheFramesAndTheFieldsNotRecognisedAsCountsOnly()
+    {
+        using var text = new StringWriter();
+        using var log = new AppLog(text, TimeProvider.System, profile: null);
+        var feed = new TelemetryFeed(_posted.Add, new TelemetrySignalSource(_layer, GameSignals.Effects, _log), GameReadings.All, _time, log: log);
+        var withUnknownField = new ProtoWriter().Bytes(99, "MARKER-VALUE"u8.ToArray()).ToArray();
+
+        feed.Frame(Schema, InSeat());
+        feed.Frame(Schema, [.. InSeat(), .. withUnknownField]);
+
+        Assert.Equal(1, feed.Unrecognised);
+        feed.Ended();
+        Assert.Equal(0, feed.Unrecognised);
+        Assert.Contains("The telemetry stream's 2 frames held 1 fields the build's definitions do not recognise", text.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("MARKER", text.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Frame_AnUnchangedFrame_PostsNothing()
     {
         _feed.Frame(Schema, InSeat());

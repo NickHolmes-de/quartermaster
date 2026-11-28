@@ -123,6 +123,17 @@ public sealed class GameLogReaderTests : IDisposable
         Assert.Equal(["first", "last"], Read());
     }
 
+    [Fact]
+    public void Dropped_CountsEachDroppedLineUntilTheReset()
+    {
+        File.WriteAllBytes(_path, [.. "first\r\n"u8, 0xFF, (byte)'\n', .. Enumerable.Repeat((byte)'x', GameLogReader.LongestLine + 1), (byte)'\n', .. "last\n"u8]);
+
+        Assert.Equal(["first", "last"], Read());
+        Assert.Equal(2, _reader.Dropped);
+        _reader.Reset();
+        Assert.Equal(0, _reader.Dropped);
+    }
+
     private List<string> Read()
     {
         List<string> lines = [];

@@ -4,6 +4,14 @@ using Quartermaster.Scheduling;
 
 namespace Quartermaster.Game.GameLog;
 
+/// <summary>The lines of one run of the game's log, by what was made of them (GAME-10).</summary>
+/// <param name="Lines">The lines read whole, each counted once more as an event, of no known kind, or without a time.</param>
+/// <param name="Events">Lines of a known kind.</param>
+/// <param name="Unrecognised">Lines with a time and of no known kind, which were skipped.</param>
+/// <param name="NoTime">Lines without a time, which were skipped.</param>
+/// <param name="Dropped">Lines dropped by the reader as too long or not valid UTF-8, which are not in <paramref name="Lines"/>.</param>
+internal readonly record struct GameLogCounts(long Lines, long Events, long Unrecognised, long NoTime, long Dropped);
+
 /// <summary>
 /// Tails <c>Game.log</c> and feeds the lines of docs/game-log.md into the game-state layer as a source more
 /// trusted than assumed state (docs/game-log.md "Tailing", docs/game.md "The Game-State Layer"). The read is a
@@ -35,6 +43,8 @@ internal sealed class GameLogSource
     private DateTimeOffset? _since;
     private DateTimeOffset? _unboundAt;
     private bool _warned;
+    private GameLogCounts _counts = new(0, 0, 0, 0, 0);
+    private long _droppedLogged;
 
     /// <param name="install">The game's folder; null when none is known.</param>
     /// <param name="startedAt">When the running game started; null while it is absent. A line before it is of an earlier run.</param>
@@ -72,8 +82,10 @@ internal sealed class GameLogSource
         var started = _startedAt();
         if (started != _since)
         {
+            LogCounts();
             _since = started;
             _reader.Reset();
+            _droppedLogged = 0;
             _unboundAt = null;
             _warned = false;
         }
@@ -89,6 +101,26 @@ internal sealed class GameLogSource
     {
         Read();
         _job.IsActive = false;
+        LogCounts();
+    }
+
+    /// <summary>How many lines of this run of the game's log were read, by what was made of them (GAME-10).</summary>
+    public GameLogCounts Counts => _counts with { Dropped = _reader.Dropped - _droppedLogged };
+
+    /// <summary>
+    /// Writes the counts of the run's lines to the app's log, as counts only (DATA-5), and starts them afresh, so that a
+    /// patch that changes the log shows as lines of no known kind rather than as silence.
+    /// </summary>
+    private void LogCounts()
+    {
+        var counts = Counts;
+        if (counts.Lines + counts.Dropped > 0)
+        {
+            _log.Info($"Game.log gave {counts.Lines} lines: {counts.Events} events, {counts.Unrecognised} lines of no known kind, {counts.NoTime} without a time, and {counts.Dropped} dropped as too long or not UTF-8");
+        }
+
+        _counts = new GameLogCounts(0, 0, 0, 0, 0);
+        _droppedLogged = _reader.Dropped;
     }
 
     /// <summary>
@@ -122,7 +154,11 @@ internal sealed class GameLogSource
 
     private void Handle(string line, DateTimeOffset since)
     {
-        if (GameLogParser.Parse(line) is not { } found || found.Time < since)
+        var parsed = GameLogParser.Parse(line);
+        _counts = parsed is not null ? _counts with { Lines = _counts.Lines + 1, Events = _counts.Events + 1 }
+            : GameLogParser.TryTime(line, out _, out _) ? _counts with { Lines = _counts.Lines + 1, Unrecognised = _counts.Unrecognised + 1 }
+            : _counts with { Lines = _counts.Lines + 1, NoTime = _counts.NoTime + 1 };
+        if (parsed is not { } found || found.Time < since)
         {
             return;
         }
