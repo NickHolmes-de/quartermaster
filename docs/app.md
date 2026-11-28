@@ -116,6 +116,7 @@ The app ends on Quit, at the end of the Windows session (`WM_ENDSESSION`), and o
 4. **The log says the app stopped**, with the count of records written and of any left unwritten, and is closed. Then the tray icon is removed and the process exits.
 
 - **At the end of the Windows session**, Windows ends the process once the handler of `WM_ENDSESSION` returns, so the handler waits for these steps, for up to 5 seconds. A record is written within a batch of being read, so the steps take far less.
+- **From a terminal**, the console's signals are handled with `PosixSignalRegistration`, since `Console.CancelKeyPress` sees only Ctrl+C and Ctrl+Break. SIGINT (Ctrl+C, Ctrl+Break) starts the steps. SIGHUP (the console closing) and SIGTERM (logoff or shutdown) wait for them, for up to 5 seconds, since Windows ends the process once their handler returns.
 - **A crash, a kill or a power cut** loses at most the records of the batch not yet written, and leaves at most one torn record, which the next read sets aside (DATA-9). Each record written before it is safe (DATA-8).
 - **An exception that reaches the top** is logged by its type and the method that raised it (DATA-6), and the app goes through the same steps before it exits with code 1.
 

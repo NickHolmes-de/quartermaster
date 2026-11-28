@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Quartermaster.App.Native;
 using Quartermaster.Game;
 using Quartermaster.Game.GameLog;
@@ -181,12 +182,16 @@ internal sealed class BackgroundApp : IDisposable
                 () => app!.EndSession());
             app = new BackgroundApp(log, settings, store, new WindowsGameProcess(), startup, new TrayAdapter(tray), OpenInExplorer, AppFolder.Path);
 
-            // Ctrl+C or the console closing, when the app was started from a terminal.
-            Console.CancelKeyPress += (_, e) =>
+            // When the app was started from a terminal: SIGINT is Ctrl+C or Ctrl+Break, SIGHUP the console
+            // closing, and SIGTERM logoff or shutdown. Windows ends the process once the handler of the last two
+            // returns, so that they wait for the steps, as the end of the Windows session does.
+            using var interrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, context =>
             {
-                e.Cancel = true;
+                context.Cancel = true;
                 _ = app.ShutdownAsync();
-            };
+            });
+            using var hangUp = PosixSignalRegistration.Create(PosixSignal.SIGHUP, _ => app.EndSession());
+            using var terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, _ => app.EndSession());
 
             try
             {
@@ -264,8 +269,8 @@ internal sealed class BackgroundApp : IDisposable
     }
 
     /// <summary>
-    /// Windows is ending the session: shuts down and waits for it, for up to 5 seconds, since Windows ends the
-    /// process once this returns.
+    /// Windows is ending the session or closing the console: shuts down and waits for it, for up to 5 seconds,
+    /// since Windows ends the process once this returns.
     /// </summary>
     public void EndSession() => ShutdownAsync().Wait(TimeSpan.FromSeconds(5));
 
