@@ -61,6 +61,12 @@ public class TelemetryFactsTests
     }
 
     [Fact]
+    public void Decode_AnEnumWithTwoNamesForANumber_TakesTheFirst()
+    {
+        Assert.Equal("SEATED", new TelemetryFacts(SchemaWithAlias).Decode(Play()).Seat);
+    }
+
+    [Fact]
     public void Decode_ABuildWithoutTheFields_KnowsNothing()
     {
         Assert.Equal(default, new TelemetryFacts(ProtoSchema.Empty).Decode(Play()));

@@ -34,6 +34,9 @@ internal static class Frames
     /// <summary>The same schema with the fields only the 5.0 definitions have: the hull's health and the shields' level.</summary>
     public static ProtoSchema Schema50 { get; } = BuildSchema(withHull: true);
 
+    /// <summary>The same schema with a second name for the seated state's number, as an enum with <c>allow_alias</c> has.</summary>
+    public static ProtoSchema SchemaWithAlias { get; } = BuildSchema(withHull: false, aliased: true);
+
     /// <summary>
     /// A frame of a seated player, by default with the gear down, VTOL off, power and shields on, the
     /// gimbals locked and the warnings nominal. A null deployment or warning is left out, as the game leaves
@@ -190,7 +193,7 @@ internal static class Frames
         return state.Message(9, powerState);
     }
 
-    private static ProtoSchema BuildSchema(bool withHull)
+    private static ProtoSchema BuildSchema(bool withHull, bool aliased = false)
     {
         var file = FileDescriptor(
             "sc/game/telemetry/v1/api.proto",
@@ -334,10 +337,13 @@ internal static class Frames
                     ("VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTING", 4)),
                 Enum(
                     "ActorLocomotionState",
-                    ("ACTOR_LOCOMOTION_STATE_UNSPECIFIED", 0),
-                    ("ACTOR_LOCOMOTION_STATE_ON_FOOT", OnFoot),
-                    ("ACTOR_LOCOMOTION_STATE_EVA", Eva),
-                    ("ACTOR_LOCOMOTION_STATE_SEATED", Seated)),
+                    [
+                        ("ACTOR_LOCOMOTION_STATE_UNSPECIFIED", 0),
+                        ("ACTOR_LOCOMOTION_STATE_ON_FOOT", OnFoot),
+                        ("ACTOR_LOCOMOTION_STATE_EVA", Eva),
+                        ("ACTOR_LOCOMOTION_STATE_SEATED", Seated),
+                        .. aliased ? [("ACTOR_LOCOMOTION_STATE_SITTING", Seated)] : Array.Empty<(string, int)>(),
+                    ]),
                 Enum(
                     "ActorCrewRole",
                     ("ACTOR_CREW_ROLE_UNSPECIFIED", 0),

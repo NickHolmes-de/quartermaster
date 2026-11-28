@@ -22,9 +22,10 @@ internal sealed class TelemetryFeed
     private readonly AppLog? _log;
 
     private ProtoSchema? _schema;
-    private TelemetrySignals? _signals;
-    private TelemetryReadings? _readings;
-    private TelemetryFacts? _factsDecoder;
+
+    // The decoders of _schema, published with it once all are built; null when they could not be, so that the
+    // build's frames are skipped rather than decoded with the previous build's decoders.
+    private Decoders? _decoders;
     private Dictionary<string, TelemetryState>? _last;
     private FrameFacts? _lastFacts;
     private long _frames;
@@ -62,19 +63,22 @@ internal sealed class TelemetryFeed
         {
             if (!ReferenceEquals(schema, _schema))
             {
+                _decoders = Build(schema);
                 _schema = schema;
-                _signals = new TelemetrySignals(schema);
-                _readings = new TelemetryReadings(schema);
-                _factsDecoder = new TelemetryFacts(schema);
                 _last = null;
                 _lastFacts = null;
                 _gate.Reset();
             }
 
             _frames++;
+            if (_decoders is not { } decoders)
+            {
+                return;
+            }
+
             _unrecognised += FrameFields.Unrecognised(schema, TelemetryClient.FrameMessage, frame);
-            states = _signals!.Decode(frame);
-            readings = _gate.Filter(_readings!.Decode(frame), time);
+            states = decoders.Signals.Decode(frame);
+            readings = _gate.Filter(decoders.Readings.Decode(frame), time);
             signalsChanged = _last is null || !Same(_last, states);
             if (signalsChanged)
             {
@@ -83,7 +87,7 @@ internal sealed class TelemetryFeed
 
             if (_facts is not null)
             {
-                var decoded = _factsDecoder!.Decode(frame);
+                var decoded = decoders.Facts.Decode(frame);
                 if (_lastFacts != decoded)
                 {
                     _lastFacts = decoded;
@@ -158,6 +162,26 @@ internal sealed class TelemetryFeed
         var time = _time.GetUtcNow();
         _post(() => _source.Ended(time));
     }
+
+    /// <summary>
+    /// The build's decoders, or null when one can't be built from its schema: the build's telemetry is then degraded,
+    /// with no signal, reading or fact from it, and the log says so once, by the exception's type (DATA-6).
+    /// </summary>
+    private Decoders? Build(ProtoSchema schema)
+    {
+        try
+        {
+            return new Decoders(new TelemetrySignals(schema), new TelemetryReadings(schema), new TelemetryFacts(schema));
+        }
+        catch (Exception e)
+        {
+            _log?.Error("The telemetry definitions can't be decoded, so the build's frames are skipped", e);
+            return null;
+        }
+    }
+
+    /// <summary>The decoders built from one schema.</summary>
+    private sealed record Decoders(TelemetrySignals Signals, TelemetryReadings Readings, TelemetryFacts Facts);
 
     /// <summary>Whether two frames give every signal the same state; an unnamed value equals any other.</summary>
     private static bool Same(Dictionary<string, TelemetryState> a, Dictionary<string, TelemetryState> b) =>

@@ -151,8 +151,13 @@ internal sealed class TelemetryFacts
                 return null;
             }
 
+            // An enum with allow_alias holds a number more than once: the first name is the one taken.
             var prefix = CommonPrefix(values.Values.Select(value => value.Name).ToList());
-            names = values.Values.ToDictionary(value => value.Number, value => value.Name[prefix.Length..]);
+            names = [];
+            foreach (var value in values.Values)
+            {
+                names.TryAdd(value.Number, value.Name[prefix.Length..]);
+            }
         }
 
         return new Resolved([.. fields.SkipLast(1).Select(part => part.Number)], leaf.Number, names);
