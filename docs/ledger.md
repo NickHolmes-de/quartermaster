@@ -223,7 +223,7 @@ The rules place only what the context shows. They are built from the first data 
 A contract run is credited to the `issuer` of its `contract` records, as the game names it ("A Contract").
 
 - **With no issuer named**, as for every contract on 4.10 (#44), its faction is unknown. The report shows such runs as "faction unknown", in the by-faction figures as a row of their own. They count in the activity's and the ship's figures as any other run.
-- **The player is not asked** for a contract's faction, so that labelling stays to one answer per kind of entry and every faction shown is the game's own name. This waits on #50. A faction from a later source fills the history then, since the reward and its context are kept.
+- **The player is not asked** for a contract's faction, so that labelling stays to one answer per kind of entry and every faction shown is the game's own name (#50). A faction from a later source fills the history then, since the reward and its context are kept.
 
 ## Running Costs
 
