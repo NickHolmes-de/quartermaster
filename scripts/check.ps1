@@ -23,11 +23,11 @@ pwsh scripts/check.ps1 -NoTest
 Analyses and builds only.
 
 .EXAMPLE
-pwsh scripts/check.ps1 -Class '*GreeterTests*'
+pwsh scripts/check.ps1 -Class '*SchedulerTests*'
 Runs the tests of matching classes. xUnit's filters take * at either end only.
 
 .EXAMPLE
-pwsh scripts/check.ps1 -Method '*Greets*'
+pwsh scripts/check.ps1 -Method '*RunDue*'
 Runs the tests of matching methods.
 
 .EXAMPLE

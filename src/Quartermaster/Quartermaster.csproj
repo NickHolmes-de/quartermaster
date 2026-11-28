@@ -2,6 +2,16 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <!-- One native executable (ADR 0001). PublishAot also runs the AOT and trim analysers in every build,
+         so that a warning shows before a publish. -->
+    <PublishAot>true</PublishAot>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <!-- No culture data: the app formats nothing by culture, and the data costs memory. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Quartermaster.Tests" />
+  </ItemGroup>
 
 </Project>
