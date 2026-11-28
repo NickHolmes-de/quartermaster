@@ -58,6 +58,11 @@ internal sealed class GameDetection
     /// </summary>
     public void Start() => _job.IsActive = true;
 
+    /// <summary>
+    /// Stops the checks, as at the app's shutdown. The game's state stays as it was.
+    /// </summary>
+    public void Stop() => _job.IsActive = false;
+
     private void Check()
     {
         var game = _process.Find();

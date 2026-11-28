@@ -21,8 +21,8 @@ internal static class AppCommands
             WatchCommand.Create(),
         };
 
-        // Running with no command will start the background app.
-        root.SetAction(_ => Console.WriteLine("Quartermaster"));
+        // Running with no command starts the background app (docs/app.md "One Executable, Two Faces").
+        root.SetAction((_, _) => OperatingSystem.IsWindows() ? App.BackgroundApp.StartAsync() : Task.FromResult(1));
         return root;
     }
 

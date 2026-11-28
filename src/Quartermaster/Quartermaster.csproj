@@ -11,6 +11,8 @@
     <!-- The calls into Windows are source-generated with LibraryImport, whose generated code is unsafe.
          The app's own code has no unsafe block. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- No console when the app starts from Explorer or the Run key (docs/app.md "One Executable, Two Faces"). -->
+    <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
 
   <ItemGroup>

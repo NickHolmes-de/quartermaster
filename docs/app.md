@@ -26,7 +26,7 @@ The one executable (ADR 0001) is both the background app and the console command
 
 The tray icon belongs to a hidden top-level window of the app's own, with its own thread and message loop (the UI thread). The window is top-level and not message-only, so that it receives `TaskbarCreated`, which tells it to add the icon again after Explorer restarts, and `WM_QUERYENDSESSION` and `WM_ENDSESSION`, which tell it Windows is shutting down ("Shutting Down").
 
-- **The icon and its tooltip show the state** ("Its States"): waiting for the game, recording, with the game's channel (`LIVE`, `PTU`), or a problem, named. The tooltip holds no value from the game or the ledger.
+- **The icon and its tooltip show the state** ("Its States"): waiting for the game, recording, with the game's channel (`LIVE`, `PTU`), or a problem, named. The tooltip holds no value from the game or the ledger. Until the app has an icon of its own (#40), the icon is the system's and only the tooltip shows the state.
 - **A problem** is something the player can act on: the ledger can't be written, or telemetry is not switched on. It shows as the icon's problem face and its tooltip, and once as a notification, with no value in it.
 - **The menu**, on a right click:
   - **Report**: opens the report in a terminal ("The Console Commands").
@@ -35,6 +35,7 @@ The tray icon belongs to a hidden top-level window of the app's own, with its ow
   - **Start with Windows**, with a check mark ("The Process").
   - **Open the data folder**: opens the app's folder in Explorer ("Where Its Files Live").
   - **Quit**: stops the app as "Shutting Down" says.
+  - **A status line**, greyed out, first in the menu, repeats the tooltip.
 - **The UI thread changes no state.** A click posts its work to the dispatcher, and the dispatcher posts each change of the icon back to the UI thread, so that state stays on the dispatcher alone (`docs/game.md` "The Game-State Layer").
 
 ## Its States
@@ -74,7 +75,7 @@ Every file the app writes is in its folder under the player's local application 
 | `cache\` | The telemetry definitions per channel (`docs/telemetry.md` "The Definitions") | Any part that loads them |
 
 - **The folder is created with `Directory.CreateDirectory`**, and takes the access Windows gives a new folder there. The app sets no access list on it or its files (DATA-2).
-- **The cache moves here.** `TelemetryDefinitions.DefaultCacheFolder` names a folder beside the executable today. It becomes `cache\` in the app's folder, so that the app writes nothing beside its executable.
+- **The cache is here.** `TelemetryDefinitions.DefaultCacheFolder` is `cache\` in the app's folder, so that the app writes nothing beside its executable.
 - **No file of the app's is in the game's folders** (GAME-4), and the app opens the game's files read-only, sharing read, write and delete (GAME-3).
 - **The project's Claude settings deny reading the folder** (DEV-8): `.claude/settings.json` holds `Read(~/AppData/Local/Quartermaster/**)` among its denied permissions.
 

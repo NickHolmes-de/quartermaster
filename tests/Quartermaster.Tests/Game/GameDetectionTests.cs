@@ -108,6 +108,21 @@ public sealed class GameDetectionTests : IDisposable
     }
 
     [Fact]
+    public void Stop_ChecksNoMore()
+    {
+        _process.Game = Running(Live);
+        _detection.Start();
+        _scheduler.RunDue(Start);
+
+        _detection.Stop();
+        _process.Game = null;
+        var next = _scheduler.RunDue(Start.AddSeconds(5));
+
+        Assert.Null(next);
+        Assert.True(_detection.IsRunning);
+    }
+
+    [Fact]
     public void Check_AfterTheStop_TheLastInstallStays()
     {
         _process.Game = Running(Ptu);

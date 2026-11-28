@@ -43,6 +43,17 @@ public sealed class GameLogSourceTests : IDisposable
     public void IsReading_WhileTheGameRuns_IsOn() => Assert.True(_source.IsReading);
 
     [Fact]
+    public void Stop_ReadsTheLogOnceMoreAndTurnsTheJobOff()
+    {
+        Write(At(1, "[CGlobalGameUI::OpenLoadingScreen] Started"));
+
+        _source.Stop();
+
+        Assert.Equal(GameSignals.Loading, Shown(GameSignals.GameStatus));
+        Assert.False(_source.IsReading);
+    }
+
+    [Fact]
     public void IsReading_TheGameIsAbsent_IsOff()
     {
         _startedAt = null;

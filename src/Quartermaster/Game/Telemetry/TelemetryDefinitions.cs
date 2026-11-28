@@ -32,7 +32,7 @@ internal sealed class TelemetryDefinitions
     }
 
     /// <summary>The cache folder in the app's data folder.</summary>
-    public static string DefaultCacheFolder => Path.Combine(AppContext.BaseDirectory, "cache");
+    public static string DefaultCacheFolder => Path.Combine(App.AppFolder.Path, "cache");
 
     /// <summary>The path of the install's executable.</summary>
     public static string ExecutablePath(GameInstall install) =>

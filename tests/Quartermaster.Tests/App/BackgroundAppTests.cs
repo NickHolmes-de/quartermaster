@@ -1,0 +1,222 @@
+using Quartermaster.App;
+using Quartermaster.App.Native;
+using Quartermaster.Game;
+using Quartermaster.Logging;
+using Quartermaster.Tests.Game;
+
+namespace Quartermaster.Tests.App;
+
+public sealed class BackgroundAppTests : IDisposable
+{
+    private readonly StringWriter _logText = new();
+    private readonly string _folder = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+    private readonly FakeGameProcess _process = new();
+    private readonly FakeTray _tray = new();
+    private readonly FakeRunKey _key = new();
+    private readonly List<string> _opened = [];
+    private readonly AppLog _log;
+    private readonly BackgroundApp _app;
+
+    public BackgroundAppTests()
+    {
+        _log = new AppLog(_logText, TimeProvider.System, profile: null);
+        var settings = new Settings { StartWithWindows = false };
+        _app = new BackgroundApp(
+            _log,
+            settings,
+            new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log),
+            _process,
+            new StartWithWindows(_key, @"C:\App\Quartermaster.exe", _log),
+            _tray,
+            _opened.Add,
+            _folder);
+    }
+
+    public void Dispose()
+    {
+        _app.Dispose();
+        _logText.Dispose();
+        if (Directory.Exists(_folder))
+        {
+            Directory.Delete(_folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RunAsync_WithNoGame_IdlesWithTheWaitingTooltip()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await Eventually(() => _process.Calls >= 1);
+
+        Assert.Equal("Quartermaster: waiting for the game", _tray.Tooltips[^1]);
+
+        await _app.ShutdownAsync();
+        Assert.Equal(0, await run.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task RunAsync_TheGameStarts_ShowsItsChannelAndGoesOnAfterShutdown()
+    {
+        _process.Game = new RunningGame(@"C:\Games\StarCitizen\PTU\Bin64\StarCitizen.exe", null);
+
+        var run = _app.RunAsync();
+        await Eventually(() => _tray.Tooltips.Contains("Quartermaster: recording (PTU)"));
+
+        await _app.ShutdownAsync();
+        Assert.Equal(0, await run.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        Assert.True(_tray.Closed);
+        Assert.Contains("The app stopped", _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ShutdownAsync_CalledTwice_StopsOnce()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        await Task.WhenAll(_app.ShutdownAsync(), _app.ShutdownAsync());
+        await run.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, Count("The app stopped"));
+    }
+
+    [Fact]
+    public async Task Command_Quit_StopsTheApp()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        _app.Command(TrayCommand.Quit);
+
+        Assert.Equal(0, await run.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        Assert.True(_tray.Closed);
+    }
+
+    [Fact]
+    public async Task Command_StartWithWindows_TogglesTheSettingTheKeyAndTheFile()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.False(_app.StartsWithWindows);
+
+        _app.Command(TrayCommand.StartWithWindows);
+        await Eventually(() => _app.StartsWithWindows);
+
+        Assert.Equal("\"C:\\App\\Quartermaster.exe\"", _key.Value);
+        Assert.Contains("\"startWithWindows\": true", await File.ReadAllTextAsync(Path.Combine(_folder, SettingsStore.FileName), TestContext.Current.CancellationToken), StringComparison.Ordinal);
+
+        _app.Command(TrayCommand.StartWithWindows);
+        await Eventually(() => !_app.StartsWithWindows);
+
+        Assert.Null(_key.Value);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Command_OpenDataFolder_OpensTheAppsFolder()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        _app.Command(TrayCommand.OpenDataFolder);
+        await Eventually(() => _opened.Count == 1);
+
+        Assert.Equal(_folder, _opened[0]);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task RunAsync_TheTrayFails_ExitsWith1AndStops()
+    {
+        _tray.FailToRun = true;
+
+        var exitCode = await _app.RunAsync().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("The tray icon failed", _logText.ToString(), StringComparison.Ordinal);
+        Assert.Contains("The app stopped", _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    private int Count(string text)
+    {
+        var count = 0;
+        for (var at = _logText.ToString().IndexOf(text, StringComparison.Ordinal); at >= 0; at = _logText.ToString().IndexOf(text, at + 1, StringComparison.Ordinal))
+        {
+            count++;
+        }
+
+        return count;
+    }
+
+    private static async Task Eventually(Func<bool> condition)
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+        while (!condition())
+        {
+            Assert.True(DateTime.UtcNow < deadline, "The condition was not met in 10 seconds.");
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+        }
+    }
+
+    private sealed class FakeTray : ITray
+    {
+        private readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly List<string> _tooltips = [];
+
+        public Task Started => _started.Task;
+
+        public bool Closed => _closed.Task.IsCompleted;
+
+        public bool FailToRun { get; set; }
+
+        public IReadOnlyList<string> Tooltips
+        {
+            get
+            {
+                lock (_tooltips)
+                {
+                    return [.. _tooltips];
+                }
+            }
+        }
+
+        public void Run(string tooltip)
+        {
+            if (FailToRun)
+            {
+                throw new InvalidOperationException("No window.");
+            }
+
+            SetTooltip(tooltip);
+            _started.SetResult();
+            _closed.Task.Wait();
+        }
+
+        public void SetTooltip(string text)
+        {
+            lock (_tooltips)
+            {
+                _tooltips.Add(text);
+            }
+        }
+
+        public void Close() => _closed.TrySetResult();
+    }
+}
+
+internal sealed class FakeRunKey : IRunKey
+{
+    public string? Value { get; set; }
+
+    public string? Get(string name) => Value;
+
+    public void Set(string name, string value) => Value = value;
+
+    public void Remove(string name) => Value = null;
+}

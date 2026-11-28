@@ -1,0 +1,238 @@
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using Quartermaster.Logging;
+
+namespace Quartermaster.App.Native;
+
+/// <summary>What the player chose in the tray menu.</summary>
+internal enum TrayCommand
+{
+    /// <summary>Not a command: the menu was closed without a choice.</summary>
+    None = 0,
+
+    StartWithWindows = 1,
+    OpenDataFolder = 2,
+    Quit = 3,
+}
+
+/// <summary>
+/// The tray icon and its menu, on a hidden top-level window of the app's own with its own message loop
+/// (docs/app.md "The Tray Icon"). The window is top-level, not message-only, so that it receives
+/// <c>TaskbarCreated</c>, which tells it to add the icon again after Explorer restarts, and
+/// <c>WM_QUERYENDSESSION</c> and <c>WM_ENDSESSION</c>. <see cref="Run"/> blocks on the thread that calls it, the
+/// UI thread. It changes no state of the app: a click is handed to <c>command</c>, which posts it to the
+/// dispatcher, and <see cref="SetTooltip"/> and <see cref="Close"/> may be called from any thread.
+/// </summary>
+internal sealed class TrayWindow
+{
+    private const string ClassName = "Quartermaster.TrayWindow";
+    private const uint IconId = 1;
+    private const uint CallbackMessage = NativeMethods.WM_APP + 1;
+    private const uint TooltipMessage = NativeMethods.WM_APP + 2;
+    private const uint StatusItemId = 100;
+
+    private readonly AppLog _log;
+    private readonly Func<bool> _startsWithWindows;
+    private readonly Action<TrayCommand> _command;
+    private readonly Action _endSession;
+
+    // Kept in a field so that the delegate the window class points to is never collected.
+    private readonly NativeMethods.WindowProc _procedure;
+
+    private string _tooltip = string.Empty;
+    private nint _window;
+    private uint _taskbarCreated;
+
+    /// <param name="startsWithWindows">Whether the menu's "Start with Windows" has its check mark.</param>
+    /// <param name="command">Takes the player's choice; it runs on the UI thread, so it only hands the work on.</param>
+    /// <param name="endSession">Runs when Windows ends the session, and returns once the app has stopped, since Windows ends the process then.</param>
+    public TrayWindow(AppLog log, Func<bool> startsWithWindows, Action<TrayCommand> command, Action endSession)
+    {
+        _log = log;
+        _startsWithWindows = startsWithWindows;
+        _command = command;
+        _endSession = endSession;
+        _procedure = WindowProcedure;
+    }
+
+    /// <summary>
+    /// Creates the window and the icon, and runs the message loop until the window is closed.
+    /// </summary>
+    /// <exception cref="Win32Exception">The window class or the window can't be created.</exception>
+    public void Run(string tooltip)
+    {
+        _tooltip = tooltip;
+        var instance = NativeMethods.GetModuleHandle(null);
+        var className = Marshal.StringToHGlobalUni(ClassName);
+        try
+        {
+            var windowClass = new NativeMethods.WindowClass
+            {
+                Size = (uint)Unsafe.SizeOf<NativeMethods.WindowClass>(),
+                Procedure = Marshal.GetFunctionPointerForDelegate(_procedure),
+                Instance = instance,
+                ClassName = className,
+            };
+            if (NativeMethods.RegisterClass(in windowClass) == 0)
+            {
+                throw new Win32Exception(Marshal.GetLastPInvokeError());
+            }
+
+            _taskbarCreated = NativeMethods.RegisterWindowMessage("TaskbarCreated");
+            var window = NativeMethods.CreateWindow(0, className, "Quartermaster", 0, 0, 0, 0, 0, 0, 0, instance, 0);
+            if (window == 0)
+            {
+                throw new Win32Exception(Marshal.GetLastPInvokeError());
+            }
+
+            Volatile.Write(ref _window, window);
+            Notify(NativeMethods.NIM_ADD);
+            while (NativeMethods.GetMessage(out var message, 0, 0, 0) > 0)
+            {
+                NativeMethods.DispatchMessage(in message);
+            }
+        }
+        finally
+        {
+            Volatile.Write(ref _window, 0);
+            Marshal.FreeHGlobal(className);
+        }
+    }
+
+    /// <summary>
+    /// Shows <paramref name="text"/> as the icon's tooltip, and as the menu's first line.
+    /// </summary>
+    public void SetTooltip(string text)
+    {
+        _tooltip = text;
+        var window = Volatile.Read(ref _window);
+        if (window != 0)
+        {
+            NativeMethods.PostMessage(window, TooltipMessage, 0, 0);
+        }
+    }
+
+    /// <summary>
+    /// Closes the window, which removes the icon and ends <see cref="Run"/>.
+    /// </summary>
+    public void Close()
+    {
+        var window = Volatile.Read(ref _window);
+        if (window != 0)
+        {
+            NativeMethods.PostMessage(window, NativeMethods.WM_CLOSE, 0, 0);
+        }
+    }
+
+    private nint WindowProcedure(nint window, uint message, nuint wParam, nint lParam)
+    {
+        // An exception must never cross into Windows.
+        try
+        {
+            if (message == _taskbarCreated && _taskbarCreated != 0)
+            {
+                Notify(NativeMethods.NIM_ADD);
+                return 0;
+            }
+
+            switch (message)
+            {
+                case CallbackMessage:
+                    if ((uint)(lParam & 0xFFFF) is NativeMethods.WM_RBUTTONUP or NativeMethods.WM_LBUTTONUP)
+                    {
+                        ShowMenu(window);
+                    }
+
+                    return 0;
+                case TooltipMessage:
+                    Notify(NativeMethods.NIM_MODIFY);
+                    return 0;
+                case NativeMethods.WM_QUERYENDSESSION:
+                    return 1;
+                case NativeMethods.WM_ENDSESSION:
+                    if (wParam != 0)
+                    {
+                        _endSession();
+                    }
+
+                    return 0;
+                case NativeMethods.WM_CLOSE:
+                    NativeMethods.DestroyWindow(window);
+                    return 0;
+                case NativeMethods.WM_DESTROY:
+                    Notify(NativeMethods.NIM_DELETE);
+                    NativeMethods.PostQuitMessage(0);
+                    return 0;
+                default:
+                    return NativeMethods.DefWindowProc(window, message, wParam, lParam);
+            }
+        }
+        catch (Exception e)
+        {
+            _log.Error("The tray window failed", e);
+            return 0;
+        }
+    }
+
+    private void Notify(uint action)
+    {
+        var data = new NativeMethods.NotifyIconData
+        {
+            Size = (uint)Unsafe.SizeOf<NativeMethods.NotifyIconData>(),
+            Window = Volatile.Read(ref _window),
+            Id = IconId,
+            Flags = NativeMethods.NIF_MESSAGE | NativeMethods.NIF_ICON | NativeMethods.NIF_TIP,
+            CallbackMessage = CallbackMessage,
+            Icon = NativeMethods.LoadIcon(0, NativeMethods.IDI_APPLICATION),
+        };
+        NativeMethods.SetTip(ref data, _tooltip);
+        if (!NativeMethods.ShellNotifyIcon(action, ref data) && action == NativeMethods.NIM_ADD)
+        {
+            // Explorer may not have its tray yet, as at the start of a Windows session. It then sends
+            // TaskbarCreated, which adds the icon again.
+            _log.Debug("The tray icon could not be added");
+        }
+    }
+
+    private void ShowMenu(nint window)
+    {
+        var menu = NativeMethods.CreatePopupMenu();
+        if (menu == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING | NativeMethods.MF_GRAYED | NativeMethods.MF_DISABLED, StatusItemId, _tooltip);
+            NativeMethods.AppendMenu(menu, NativeMethods.MF_SEPARATOR, 0, null);
+            var check = _startsWithWindows() ? NativeMethods.MF_CHECKED : 0;
+            NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING | check, (nuint)TrayCommand.StartWithWindows, "Start with Windows");
+            NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, (nuint)TrayCommand.OpenDataFolder, "Open the data folder");
+            NativeMethods.AppendMenu(menu, NativeMethods.MF_SEPARATOR, 0, null);
+            NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, (nuint)TrayCommand.Quit, "Quit");
+
+            NativeMethods.GetCursorPos(out var point);
+            // The menu closes when the player clicks elsewhere only if its window is in the foreground.
+            NativeMethods.SetForegroundWindow(window);
+            var chosen = NativeMethods.TrackPopupMenu(
+                menu,
+                NativeMethods.TPM_RIGHTBUTTON | NativeMethods.TPM_RETURNCMD,
+                point.X,
+                point.Y,
+                0,
+                window,
+                0);
+            NativeMethods.PostMessage(window, NativeMethods.WM_NULL, 0, 0);
+            if (chosen != 0)
+            {
+                _command((TrayCommand)chosen);
+            }
+        }
+        finally
+        {
+            NativeMethods.DestroyMenu(menu);
+        }
+    }
+}

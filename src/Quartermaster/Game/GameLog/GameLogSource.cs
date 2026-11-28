@@ -76,6 +76,16 @@ internal sealed class GameLogSource
     }
 
     /// <summary>
+    /// Reads the log once more, so that its last lines are not lost, and turns the job off, as at the app's
+    /// shutdown (docs/app.md "Shutting Down").
+    /// </summary>
+    public void Stop()
+    {
+        Read();
+        _job.IsActive = false;
+    }
+
+    /// <summary>
     /// The job: reads what the log gained and publishes what its lines say. A log that is not there yet, as
     /// at the game's first seconds, gives nothing.
     /// </summary>
