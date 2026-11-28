@@ -113,6 +113,22 @@ public class LedgerRunsTests
     }
 
     [Fact]
+    public void Runs_ASessionWrittenTwice_StillGivesTheRun()
+    {
+        // A batch appended again after a write that failed part-way: the session is there twice, end and all.
+        var end = new LedgerRecord { Kind = LedgerKinds.SessionEnd, Time = At(20), Session = T0, How = SessionEnds.Left };
+        var set = LedgerRuns.Derive(
+        [
+            .. Session(), end,
+            .. Session(), end,
+            Balance(At(1), 1000, InFlight),
+            Balance(At(10), 51_000, InFlight),
+        ]);
+
+        Assert.Equal(50_000, Assert.Single(set.Runs).Earnings);
+    }
+
+    [Fact]
     public void Rules_ACreditInFlight_IsAContractsReward()
     {
         var set = LedgerRuns.Derive([.. Session(), Balance(At(1), 1000, InFlight), Balance(At(10), 51_000, InFlight)]);

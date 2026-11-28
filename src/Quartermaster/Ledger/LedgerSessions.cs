@@ -38,6 +38,9 @@ internal static class LedgerSessions
         {
             switch (record.Kind)
             {
+                case LedgerKinds.SessionStart when open is not null && record.Time == open.Start:
+                    // A repeat of the open session's start, as a write that failed part-way can leave.
+                    continue;
                 case LedgerKinds.SessionStart:
                     // A session still open when another starts never saw its end.
                     Close(ref open, sessions, how: null, at: null);

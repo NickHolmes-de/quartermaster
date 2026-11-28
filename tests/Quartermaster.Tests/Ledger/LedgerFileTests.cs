@@ -18,6 +18,51 @@ public sealed class LedgerFileTests : IDisposable
         new() { Kind = kind, Time = time, Game = "LIVE 4.10.0.1", Session = session, How = how, State = state };
 
     [Fact]
+    public async Task AppendTo_AWriteThatFailsPartWay_LeavesTheFileAsItWas()
+    {
+        var before = LedgerFile.Line(Record(LedgerKinds.SessionStart, T0, T0));
+        using var stream = new FailingStream(failAfter: before.Length + 10);
+        stream.Write(before);
+
+        var batch = LedgerFile.Line(Record(LedgerKinds.SessionInGame, T0.AddSeconds(20), T0))
+            .Concat(LedgerFile.Line(Record(LedgerKinds.SessionEnd, T0.AddSeconds(600), T0, how: "left")))
+            .ToArray();
+        await Assert.ThrowsAsync<IOException>(() => LedgerFile.AppendToAsync(stream, batch, CancellationToken.None));
+
+        Assert.Equal(before, stream.ToArray());
+    }
+
+    /// <summary>A stream whose writes fail once it holds <c>failAfter</c> bytes, as a full disk does, after taking what fits.</summary>
+    private sealed class FailingStream(int failAfter) : MemoryStream
+    {
+        public override void Write(byte[] buffer, int offset, int count) => Write(buffer.AsSpan(offset, count));
+
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            var room = (int)Math.Max(0, failAfter - Position);
+            // The array overload: a subclass's span write would call back into this class's.
+            var fits = buffer[..Math.Min(room, buffer.Length)].ToArray();
+            base.Write(fits, 0, fits.Length);
+            if (buffer.Length > room)
+            {
+                throw new IOException("There is not enough space on the disk.");
+            }
+        }
+
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            Write(buffer.Span);
+            return ValueTask.CompletedTask;
+        }
+
+        public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        {
+            Write(buffer.AsSpan(offset, count));
+            return Task.CompletedTask;
+        }
+    }
+
+    [Fact]
     public void Line_WritesTheFieldsInOrderAndLeavesUnknownOnesOut()
     {
         var line = Encoding.UTF8.GetString(LedgerFile.Line(Record(LedgerKinds.SessionEnd, T0.AddMilliseconds(5), T0, how: "left")));

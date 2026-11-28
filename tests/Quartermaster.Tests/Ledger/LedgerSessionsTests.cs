@@ -37,6 +37,24 @@ public sealed class LedgerSessionsTests
     }
 
     [Fact]
+    public void Derive_ARepeatedStart_IsTheSameSession()
+    {
+        var s = At(0);
+
+        var session = Assert.Single(LedgerSessions.Derive(
+        [
+            Rec(LedgerKinds.SessionStart, 0, s),
+            Rec(LedgerKinds.SessionInGame, 20, s),
+            Rec(LedgerKinds.SessionStart, 0, s),
+            Rec(LedgerKinds.SessionInGame, 20, s),
+            Rec(LedgerKinds.SessionEnd, 600, s, how: SessionEnds.Left),
+        ]));
+
+        Assert.Equal(At(20), session.InGame);
+        Assert.Equal(SessionEnds.Left, session.How);
+    }
+
+    [Fact]
     public void Derive_ASessionWithNoEnd_IsCutShortAtItsLastRecord()
     {
         var s = At(0);

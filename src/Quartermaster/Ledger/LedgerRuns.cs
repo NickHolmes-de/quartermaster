@@ -162,7 +162,14 @@ internal static class LedgerRuns
             }
         }
 
-        var sessions = LedgerSessions.Derive(records).ToDictionary(session => session.Start);
+        // A session that is there twice with the same start keeps its first, so that a repeated record never stops
+        // the report.
+        var sessions = new Dictionary<DateTimeOffset, LedgerSession>();
+        foreach (var session in LedgerSessions.Derive(records))
+        {
+            sessions.TryAdd(session.Start, session);
+        }
+
         return new LedgerRunSet(Group(inRuns, marks, sessions), running, apart, unplaced, unwatched, entryLabels.Count - found);
     }
 

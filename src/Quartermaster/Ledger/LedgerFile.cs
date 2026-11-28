@@ -63,7 +63,8 @@ internal static class LedgerFile
     /// Appends <paramref name="bytes"/>, whole lines, in one write that is flushed through to the disk before it
     /// returns (DATA-8). The file is opened sharing nothing, so that at most one process writes (DATA-11). A file
     /// that does not end with a line break, as after a crash in the middle of a write, gets one first, so that
-    /// the torn record stays a line apart and the next is whole.
+    /// the torn record stays a line apart and the next is whole. A write that fails sets the file back to its
+    /// length before it, so that the lines that did reach it are not there twice once the batch is written again.
     /// </summary>
     public static Task AppendAsync(string path, ReadOnlyMemory<byte> bytes, Func<TimeSpan, CancellationToken, Task> delay, CancellationToken cancellationToken)
     {
@@ -72,22 +73,73 @@ internal static class LedgerFile
             async () =>
             {
                 await using var stream = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-                if (stream.Length > 0)
-                {
-                    stream.Seek(-1, SeekOrigin.End);
-                    if (stream.ReadByte() != '\n')
-                    {
-                        await stream.WriteAsync("\n"u8.ToArray(), cancellationToken);
-                    }
-                }
-
-                stream.Seek(0, SeekOrigin.End);
-                await stream.WriteAsync(bytes, cancellationToken);
-                stream.Flush(flushToDisk: true);
+                await AppendToAsync(stream, bytes, cancellationToken);
                 return 0;
             },
             delay,
             cancellationToken);
+    }
+
+    /// <summary>
+    /// Appends to an open stream of the file, and sets it back to its length before the write when the write
+    /// fails.
+    /// </summary>
+    internal static async Task AppendToAsync(Stream stream, ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken)
+    {
+        var length = stream.Length;
+        try
+        {
+            await WriteAsync(stream, bytes, cancellationToken);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or OperationCanceledException)
+        {
+            TrySetLength(stream, length);
+            throw;
+        }
+    }
+
+    /// <summary>The append itself, with the line break a torn last record needs first.</summary>
+    private static async Task WriteAsync(Stream stream, ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken)
+    {
+        if (stream.Length > 0)
+        {
+            stream.Seek(-1, SeekOrigin.End);
+            if (stream.ReadByte() != '\n')
+            {
+                await stream.WriteAsync("\n"u8.ToArray(), cancellationToken);
+            }
+        }
+
+        stream.Seek(0, SeekOrigin.End);
+        await stream.WriteAsync(bytes, cancellationToken);
+        if (stream is FileStream file)
+        {
+            file.Flush(flushToDisk: true);
+        }
+        else
+        {
+            await stream.FlushAsync(cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// Sets the file back to <paramref name="length"/>. A disk that fails this too leaves the lines that reached it,
+    /// which the derivations take as repeats (docs/app.md "The Ledger's File").
+    /// </summary>
+    private static void TrySetLength(Stream stream, long length)
+    {
+        try
+        {
+            stream.SetLength(length);
+            if (stream is FileStream file)
+            {
+                file.Flush(flushToDisk: true);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // The original failure is the one rethrown.
+        }
     }
 
     /// <summary>One record as the line the file holds, with its line break.</summary>
