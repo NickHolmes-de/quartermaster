@@ -371,7 +371,7 @@ The time the player pilots a ship and it is not landed: seated, with `role` `PIL
 - **For each ship**, by kind (fuel, ammunition, repair, unknown), all time and each calendar month in the PC's local time, a cost in the month it was paid.
 - **Per hour flown**: a ship's running costs over its hours flown in the same period.
 - **Beside its runs**: a ship's running costs counted against runs, and those outside runs, so that what a ship costs to keep shows beside what it earns. Each cost also names the runs it counts against, and the report shows a run's total beside its profit.
-- **The code** is `LedgerRunningCosts`, which `LedgerMeasures.Report` calls. The report holds each cost and, for all time and each month, each ship's costs by kind, hours flown and cost per hour flown. A ship with flown time and no costs is in it with a total of 0. A flight across the end of a month is split at it, and a ship that was not flown has no cost per hour.
+- **The code** is `LedgerRunningCosts`, which `LedgerMeasures.Report` calls. The runs each cost counts against are worked out once, by `LedgerMeasures.RunsAt`, and shared by the runs' profit and the ships' costs. The report holds each cost and, for all time and each month, each ship's costs by kind, hours flown and cost per hour flown. A ship with flown time and no costs is in it with a total of 0. A flight across the end of a month is split at it, and a ship that was not flown has no cost per hour.
 
 ### Fuel Between Stops
 
@@ -395,6 +395,8 @@ The derived reading (`docs/brief.md` "Derived Readings"): before a trip, the fue
 ## Recomputing
 
 A changed rule, a new label or a changed answer recomputes the whole history at the next load, from the raw events and the labels. So does a changed rule for the stops, the legs or what spoils one: every leg is derived again from the `landing`, `quantum`, `fuel` and other records, and no leg is ever stored or named by a label. Nothing derived is stored, so nothing has to be migrated. A label names an entry or a kind of entry, never a run, so that a run the new rule draws differently leaves no label pointing at nothing.
+
+- **It stays cheap as the ledger grows**: every derivation is linear or close to it in the ledger's size, a walk over the records in time order or a binary search, never a scan of every record or run for each one. So the runs, the hours and the running costs are worked out in passes that keep the runs at work as they go, the landings are indexed by session, and the contract marks are kept sorted. `LedgerScaleTests` runs a ledger of a few thousand records through the report.
 
 ## Crashes and Gaps
 

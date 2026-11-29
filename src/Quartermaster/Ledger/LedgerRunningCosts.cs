@@ -45,22 +45,23 @@ internal static class LedgerRunningCosts
 
     /// <param name="costs">The running costs the runs placed.</param>
     /// <param name="runs">The closed runs, which a cost counts against.</param>
+    /// <param name="runsAt">For each cost, the runs it counts against, from <see cref="LedgerMeasures.RunsAt"/>.</param>
     /// <param name="piloted">The time each ship was piloted and not landed.</param>
     /// <param name="local">Says which calendar months the costs and the flown time fall in.</param>
     public static (List<RunningCostFigure> Costs, List<CostPeriod> Periods) Work(
         IReadOnlyList<RunningCostOf> costs,
         IReadOnlyList<LedgerRun> runs,
-        IReadOnlyList<LedgerRecord> records,
+        IReadOnlyList<IReadOnlyList<int>> runsAt,
         IReadOnlyList<(DateTimeOffset From, DateTimeOffset To, string Ship)> piloted,
         TimeZoneInfo local)
     {
         var figures = costs
-            .Select(cost => new RunningCostFigure(
+            .Select((cost, index) => new RunningCostFigure(
                 cost.Entry.Time,
                 cost.Ship ?? LedgerMeasures.NoShip,
                 cost.Kind,
                 -cost.Entry.Amount,
-                [.. LedgerMeasures.RunsAt(cost, runs, records).Select(index => runs[index])]))
+                [.. runsAt[index].Select(run => runs[run])]))
             .ToList();
 
         var flown = new List<(string Month, string Ship, double Hours)>();

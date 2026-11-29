@@ -117,6 +117,7 @@ internal static class LedgerRuns
     {
         var entries = LedgerEntries.Derive(records);
         var marks = ContractMarks(records);
+        var completions = marks.Where(mark => mark.IsCompletion).OrderBy(mark => mark.Time).ToList();
         var entryLabels = new Dictionary<(DateTimeOffset Time, long Amount), LedgerRecord>();
         var kindLabels = new Dictionary<EntryKind, LedgerRecord>();
         foreach (var label in records.Where(record => record.Kind == LedgerKinds.Label))
@@ -154,7 +155,7 @@ internal static class LedgerRuns
             }
 
             var placed = FromLabel(entryLabel, entry)
-                ?? FromRules(entry, marks)
+                ?? FromRules(entry, completions)
                 ?? FromLabel(kindLabels.GetValueOrDefault(EntryKind.Of(entry)), entry)
                 ?? new NotPlaced(entry);
             switch (placed)
@@ -212,13 +213,12 @@ internal static class LedgerRuns
     /// The rules, which place only what the context shows (docs/ledger.md "The Rules"): a credit just after a
     /// contract's completion, a credit in flight, and a debit while landed in an armistice zone.
     /// </summary>
-    private static Placement? FromRules(LedgerEntry entry, IReadOnlyList<Mark> marks)
+    /// <param name="completions">The marks that complete a contract, in time order.</param>
+    private static Placement? FromRules(LedgerEntry entry, IReadOnlyList<Mark> completions)
     {
         if (entry.IsCredit)
         {
-            var completed = marks.LastOrDefault(mark =>
-                mark.IsCompletion && entry.Time >= mark.Time && entry.Time - mark.Time <= RewardWindow);
-            if (completed is not null)
+            if (LastAtOrBefore(completions, entry.Time) is { } completed && entry.Time - completed.Time <= RewardWindow)
             {
                 return new InRun(entry, Activities.Contract, RunParts.Earning, completed.Key);
             }
@@ -231,6 +231,27 @@ internal static class LedgerRuns
         return entry.Context is { IsPilotSeated: true, Landed: true, Armistice: ZoneStates.Inside } context
             ? (Placement?)RunningCost(entry, string.Equals(context.Mode, Modes.Refuel, StringComparison.OrdinalIgnoreCase) ? RunningCosts.Fuel : RunningCosts.Unknown)
             : null;
+    }
+
+    /// <summary>The last mark at <paramref name="time"/> or before, by binary search over marks in time order.</summary>
+    private static Mark? LastAtOrBefore(IReadOnlyList<Mark> marks, DateTimeOffset time)
+    {
+        var low = 0;
+        var high = marks.Count;
+        while (low < high)
+        {
+            var middle = (low + high) / 2;
+            if (marks[middle].Time <= time)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+
+        return low > 0 ? marks[low - 1] : null;
     }
 
     /// <summary>A running cost is kept against the ship in its context, or on foot the last ship piloted in the session.</summary>
@@ -286,29 +307,37 @@ internal static class LedgerRuns
         {
             // A run takes costs, then earnings, and the first cost after an earning opens the next run of its activity.
             Draft? current = null;
+            var hasEarning = false;
             foreach (var entry in placed.Where(entry => entry.Activity == activity).OrderBy(entry => entry.Entry.Time))
             {
                 var isEarning = entry.Part == RunParts.Earning;
-                if (current is null || (!isEarning && current.Entries.Any(held => held.Part == RunParts.Earning)))
+                if (current is null || (!isEarning && hasEarning))
                 {
                     current = new Draft(activity, null);
                     drafts.Add(current);
+                    hasEarning = false;
                 }
 
                 current.Entries.Add(entry);
+                hasEarning |= isEarning;
             }
         }
 
         var ended = drafts.Select(draft => (Draft: draft, WorkEnd: WorkEnd(draft))).ToList();
+        var ends = ended
+            .Where(item => item.WorkEnd is not null)
+            .Select(item => (End: item.WorkEnd!.Value, First: item.Draft.Entries[0].Entry))
+            .OrderBy(item => item.End)
+            .ToList();
+        var marksOf = marks.GroupBy(mark => mark.Key).ToDictionary(group => group.Key, group => group.ToList());
         var runs = new List<LedgerRun>();
         foreach (var (draft, workEnd) in ended.OrderBy(item => item.Draft.Entries[0].Entry.Time))
         {
             var first = draft.Entries[0].Entry;
-            var recorded = draft.Contract is { } key
-                ? marks.Where(mark => mark.Key == key && mark.IsStart && mark.Time <= first.Time).Select(mark => (DateTimeOffset?)mark.Time).LastOrDefault()
-                : null;
-            var start = recorded is { } taken ? Min(taken, first.Time) : ImpliedStart(first, ended, sessions);
-            var named = draft.Contract is { } id ? marks.FirstOrDefault(mark => mark.Key == id && mark.Title is not null) : null;
+            var own = draft.Contract is { } key && marksOf.TryGetValue(key, out var found) ? found : [];
+            var recorded = own.Where(mark => mark.IsStart && mark.Time <= first.Time).Select(mark => (DateTimeOffset?)mark.Time).LastOrDefault();
+            var start = recorded is { } taken ? Min(taken, first.Time) : ImpliedStart(first, ends, sessions);
+            var named = own.FirstOrDefault(mark => mark.Title is not null);
             var context = draft.Entries.Select(entry => entry.Entry.Context?.Contract).FirstOrDefault(contract => contract?.Title is not null);
             runs.Add(new LedgerRun(
                 draft.Activity,
@@ -375,7 +404,7 @@ internal static class LedgerRuns
                 continue;
             }
 
-            costs.RemoveAll(own.Contains);
+            costs.RemoveAll(entry => entry.Entry.Time <= end.Time);
             var draft = new Draft(Activities.Contract, end.Key) { EndedAt = end.Time };
             draft.Entries.AddRange(own);
             drafts.Add(draft);
@@ -422,9 +451,11 @@ internal static class LedgerRuns
     /// The later of the session's loading screen closing and the end of the work of the run before it in that session,
     /// of any activity. Work done in an earlier session than the run's first entry is not seen.
     /// </summary>
+    /// <param name="ends">Each run's end of work with its first entry, by the end, so that the last end before the run is
+    /// found by one binary search.</param>
     private static DateTimeOffset ImpliedStart(
         LedgerEntry first,
-        IReadOnlyList<(Draft Draft, DateTimeOffset? WorkEnd)> all,
+        List<(DateTimeOffset End, LedgerEntry First)> ends,
         IReadOnlyDictionary<DateTimeOffset, LedgerSession> sessions)
     {
         if (first.Session is not { } sessionStart)
@@ -433,12 +464,32 @@ internal static class LedgerRuns
         }
 
         var start = sessions.TryGetValue(sessionStart, out var session) && session.InGame is { } inGame ? inGame : sessionStart;
-        foreach (var (draft, workEnd) in all)
+
+        // The latest end at the first entry or before, of a run other than this one.
+        var low = 0;
+        var high = ends.Count;
+        while (low < high)
         {
-            if (workEnd is { } end && end <= first.Time && end >= sessionStart && !ReferenceEquals(draft.Entries[0].Entry, first) && end > start)
+            var middle = (low + high) / 2;
+            if (ends[middle].End <= first.Time)
             {
-                start = end;
+                low = middle + 1;
             }
+            else
+            {
+                high = middle;
+            }
+        }
+
+        var before = low - 1;
+        while (before >= 0 && ReferenceEquals(ends[before].First, first))
+        {
+            before--;
+        }
+
+        if (before >= 0 && ends[before].End >= sessionStart && ends[before].End > start)
+        {
+            start = ends[before].End;
         }
 
         return Min(start, first.Time);
