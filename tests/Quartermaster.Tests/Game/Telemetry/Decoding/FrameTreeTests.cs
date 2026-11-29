@@ -1,5 +1,5 @@
+using Quartermaster.ConsoleCommands.Telemetry;
 using Quartermaster.Game.Telemetry;
-using Quartermaster.Game.Telemetry.Commands;
 using Quartermaster.Game.Telemetry.Decoding;
 using Quartermaster.Game.Telemetry.Protobuf;
 using Quartermaster.GameState;

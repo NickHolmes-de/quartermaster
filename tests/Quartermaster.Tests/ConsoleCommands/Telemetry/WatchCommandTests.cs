@@ -1,6 +1,6 @@
-using Quartermaster.Game.Telemetry.Commands;
+using Quartermaster.ConsoleCommands.Telemetry;
 
-namespace Quartermaster.Tests.Game.Telemetry.Commands;
+namespace Quartermaster.Tests.ConsoleCommands.Telemetry;
 
 public class WatchCommandTests
 {

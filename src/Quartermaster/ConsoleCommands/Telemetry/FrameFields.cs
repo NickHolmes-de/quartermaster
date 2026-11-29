@@ -1,8 +1,9 @@
 using System.Globalization;
+using Quartermaster.Game.Telemetry;
 using Quartermaster.Game.Telemetry.Decoding;
 using Quartermaster.Game.Telemetry.Protobuf;
 
-namespace Quartermaster.Game.Telemetry.Commands;
+namespace Quartermaster.ConsoleCommands.Telemetry;
 
 /// <summary>
 /// Every value a message holds, as a dotted path of field names with its type and its value as text, read
@@ -139,14 +140,3 @@ internal static class FrameFields
 /// <param name="Type">Its type, such as <c>float</c> or <c>enum GearState</c>.</param>
 /// <param name="Value">Its value as text: an enum's value name, <c>present</c> for a message.</param>
 internal readonly record struct FieldValue(string Path, string Type, string Value, FieldKind Kind);
-
-/// <summary>What a value is, for how it is summed up.</summary>
-internal enum FieldKind
-{
-    Message,
-    Enum,
-    Bool,
-    Number,
-    Text,
-    Unknown,
-}

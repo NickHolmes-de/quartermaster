@@ -1,6 +1,6 @@
-using Quartermaster.Game.Telemetry.Commands;
+using Quartermaster.Game.Telemetry;
 
-namespace Quartermaster.Tests.Game.Telemetry.Commands;
+namespace Quartermaster.Tests.Game.Telemetry;
 
 public sealed class CaptureTests : IDisposable
 {

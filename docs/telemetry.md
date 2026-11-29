@@ -272,7 +272,7 @@ The search of either exe took under 30 ms with the exe in Windows' file cache, a
 
 ## Watching the Stream
 
-Two commands of the executable are for the developer. They write to the console, never to the app's log. The code is `SchemaCommand`, `WatchCommand`, `FrameFields` and `FrameTally` in `src/Quartermaster/Game/Telemetry/Commands/`, with the root command in `AppCommands` (ADR 0007). `Quartermaster.exe --help` lists the commands, and `--help` after a command gives its usage:
+Two commands of the executable are for the developer. They write to the console, never to the app's log. The code is `SchemaCommand`, `WatchCommand`, `FrameFields` and `FrameTally` in `src/Quartermaster/ConsoleCommands/Telemetry/`, with the root command in `AppCommands` (ADR 0007). `Quartermaster.exe --help` lists the commands, and `--help` after a command gives its usage:
 
 ```text
 Quartermaster telemetry-schema [<folder>] [options]
@@ -298,7 +298,7 @@ So that the ledger's design can be done from real play without a Claude session 
 2. **Record**: `Quartermaster telemetry-watch --record <capture file> <game folder>`, before or while playing, ending with the game's stop or Ctrl+C. The file must be new, so that none of the player's files is overwritten. The game's own `Game.log` needs nothing: it is copied out of the channel's folder after the session, before the next start moves it to `logbackups`.
 3. **Summarise**: `Quartermaster summarise-session --telemetry <capture file> --log <Game.log copy> [--output <new file>]`. Either input may be left out. Without `--output` it writes to the console. It exits 0 when it wrote, 1 when a file can't be read or holds nothing to summarise, and 2 for no input named or an output that exists.
 
-The capture (`Capture`, `CaptureWriter` and `CaptureContent` in `src/Quartermaster/Game/Telemetry/Commands/`) is text: a header, the start time in UTC, then one tab-separated line a change: seconds since the start, the path, and its value, which is left out for a path that went missing. It keeps every enum, flag and part (not a repeated item's part) that changed, the numbers `actor.state.uec_balance`, `…instruments.hydrogen_fuel` and `…instruments.quantum_fuel`, and the text `vehicle.state.class_name`, and nothing else, so that a long session stays small and no name or instance ID is written.
+The capture (`Capture`, `CaptureWriter` and `CaptureContent` in `src/Quartermaster/Game/Telemetry/`) is text: a header, the start time in UTC, then one tab-separated line a change: seconds since the start, the path, and its value, which is left out for a path that went missing. It keeps every enum, flag and part (not a repeated item's part) that changed, the numbers `actor.state.uec_balance`, `…instruments.hydrogen_fuel` and `…instruments.quantum_fuel`, and the text `vehicle.state.class_name`, and nothing else, so that a long session stays small and no name or instance ID is written.
 
 ## Summarising a Session
 

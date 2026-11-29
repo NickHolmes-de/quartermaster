@@ -53,11 +53,11 @@ One layer holds what the app knows of the game, whichever source it came from (A
 
 The game's local telemetry service is read with the code in `Game/Telemetry/` (ADR 0004), sorted into folders by job, each its own namespace:
 
-- **The top folder** holds the connection's lifecycle: `TelemetryClient`, `TelemetryConnection`, `TelemetryRun`, `TelemetryPorts`, `TelemetryDefinitions` and `DescriptorSearch`. `Grpc/` and `Protobuf/` hold the wire beneath them.
+- **The top folder** holds the connection's lifecycle: `TelemetryClient`, `TelemetryConnection`, `TelemetryRun`, `TelemetryPorts`, `TelemetryDefinitions` and `DescriptorSearch`. `Grpc/` and `Protobuf/` hold the wire beneath them. It also holds the capture's file format, `Capture` with `FieldKind`, so that `Recordings` reads a capture from the telemetry code and not from a command (`docs/telemetry.md` "Recording a Session").
 - **`Decoding/`** holds what reads each frame: `TelemetryFeed`, `FrameDecoders`, `FrameTree`, `TelemetrySignals`, `TelemetryReadings`, `TelemetryFacts`, `ReadingGate` and `UnrecognisedFields`. The three decoders register the field numbers they resolved from the schema in one **`FrameTree`**: a node per message on a path, from the part down, with the leaves read on it (`Varint`, `Scalar` of a given type, `Text`) and, for a count, a `Pick` from a repeated message's items. One walk of a frame fills its `FrameValues`, from which each decoder reads its slots (`docs/telemetry.md` "The Feed"). `FrameDecoders` holds one schema's tree, decoders, gate and buffers, and decodes a frame into what changed. `TelemetryReadings` holds each reading's shape as a union, `Shape(NumberField, GaugeField, CountField)` (`docs/telemetry.md` "Readings"). Each decoder's `Decode(frame)` walks a frame alone, for a caller that has one frame, such as a test.
 - **`Layer/`** holds the glue into the game-state layer, `TelemetrySignalSource`. It takes a frame's signals as a dictionary by name, and its readings as their names with the changes by index (`ReadingChange`), and joins the two on the dispatcher, so that the feed's thread never makes a dictionary of readings.
 - **`Setup/`** holds the check and the switch-on: `TelemetrySetup`, `UserConfig` and `UserEnvironment`.
-- **`Commands/`** holds the developer's commands and what only they use: `SchemaCommand`, `WatchCommand`, `Capture`, `FrameTally` and `FrameFields`.
+- **No command is here**: the developer's `schema` and `watch` commands, with `FrameTally` and `FrameFields`, are console commands, in `src/Quartermaster/ConsoleCommands/Telemetry/`, so that nothing under `Game/` uses `System.CommandLine` or the console (ADR 0011).
 
 The parts:
 

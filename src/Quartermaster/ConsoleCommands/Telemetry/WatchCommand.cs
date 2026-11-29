@@ -2,10 +2,13 @@ using System.CommandLine;
 using System.CommandLine.Parsing;
 using System.Diagnostics;
 using System.Globalization;
+using Quartermaster.Game;
+using Quartermaster.Game.Telemetry;
 using Quartermaster.Game.Telemetry.Grpc;
+using Quartermaster.Game.Telemetry.Protobuf;
 using Quartermaster.Logging;
 
-namespace Quartermaster.Game.Telemetry.Commands;
+namespace Quartermaster.ConsoleCommands.Telemetry;
 
 /// <summary>
 /// <c>Quartermaster.exe telemetry-watch [--seconds N] [--port N] [--strings] [&lt;channel folder | exe&gt;]</c>:
@@ -188,7 +191,7 @@ internal static class WatchCommand
     /// calls the method anyway and prints the service's answer, so that a build that takes actions its
     /// definitions do not name shows.
     /// </summary>
-    private static async Task ListActionsAsync(Protobuf.ProtoSchema schema, int port, CancellationToken cancellationToken)
+    private static async Task ListActionsAsync(ProtoSchema schema, int port, CancellationToken cancellationToken)
     {
         using var grpc = GrpcClient.Loopback(port);
         try

@@ -1,4 +1,4 @@
-using Quartermaster.Game.Telemetry.Commands;
+using Quartermaster.Game.Telemetry;
 using Quartermaster.Recordings;
 
 namespace Quartermaster.Tests.Recordings;

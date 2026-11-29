@@ -1,7 +1,8 @@
 using System.Globalization;
 using System.Text;
+using Quartermaster.Game.Telemetry;
 
-namespace Quartermaster.Game.Telemetry.Commands;
+namespace Quartermaster.ConsoleCommands.Telemetry;
 
 /// <summary>
 /// Sums up the frames of a stream, path by path: its type, in how many frames it was present, how often it

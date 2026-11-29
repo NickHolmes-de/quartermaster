@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Quartermaster.Game.GameLog;
-using Quartermaster.Game.Telemetry.Commands;
+using Quartermaster.Game.Telemetry;
 
 namespace Quartermaster.Recordings;
 

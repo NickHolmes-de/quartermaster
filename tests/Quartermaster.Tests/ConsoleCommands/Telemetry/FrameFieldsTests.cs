@@ -1,9 +1,9 @@
+using Quartermaster.ConsoleCommands.Telemetry;
 using Quartermaster.Game.Telemetry;
-using Quartermaster.Game.Telemetry.Commands;
 using Quartermaster.Game.Telemetry.Protobuf;
 using static Quartermaster.Tests.Game.Telemetry.Protobuf.Descriptors;
 
-namespace Quartermaster.Tests.Game.Telemetry.Commands;
+namespace Quartermaster.Tests.ConsoleCommands.Telemetry;
 
 public class FrameFieldsTests
 {
