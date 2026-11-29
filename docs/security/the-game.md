@@ -17,7 +17,7 @@ What they allow: nothing named. Nothing in them approves a tool, and the one exc
 What it means for the app:
 
 - **Reading the game** (Phase 1): the app reads only what the game writes for the player (`Game.log`) or serves on the player's own PC once they switch it on (the telemetry), reads the telemetry definitions and the default bindings out of the game's files as data, and never reads its memory (GAME-2) or changes its files (GAME-4). Whether that needs CIG's approval is #150, with the recommendation to go on for the developer's own use and ask CIG in writing before publishing.
-- **Sending actions** (Phase 2): spoken commands send key presses, which the ban on macro software may cover. Whether to send them is #149, with the recommendation to go on, with each spoken command sending only the presses of the one game action it names: never a sequence the app times, never repeated without a new command, never on the app's own judgement (GAME-11). #130 writes that limit as a requirement, and #139 and #143 wait on #149.
+- **Sending actions** (Phase 2): spoken commands send key presses, which the ban on macro software may cover. The developer decided on #149 to go on, for their own use, with each command mapped one to one to a game action (GAME-15), so that the app never plays many inputs for one, which is what "macro" most plausibly means. One utterance may hold several commands, as "deploy the gear and enable VTOL" holds two, each carried out as its own.
 - **Callouts, debriefs and answers** only speak to the player and send nothing to the game, so the terms do not bear on them.
 - **Before publishing**, CIG's support is asked in writing about both, since other players would carry the risk.
 
@@ -68,3 +68,5 @@ Written in full when Phase 2 is planned.
 > **GAME-11** `[Voice]` The app MUST send an action only on the player's command, an action the LLM chose only once the code has checked it against the game's actions, and a destructive action only once the player has confirmed it by voice (T7).
 
 > **GAME-12** `[Voice]` The app MUST send scan codes only while the game's window has the focus (T8).
+
+> **GAME-15** `[Voice]` Each command the player speaks MUST map to exactly one game action, sent as the presses of that action's binding and nothing more: never a sequence of actions the app times, never repeated without a new command, never on the app's own judgement. An utterance MAY hold several commands, and each is then carried out as its own, in the order spoken (T6, #149).
