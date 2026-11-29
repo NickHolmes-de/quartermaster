@@ -86,6 +86,7 @@ From Phase 3, the app has a window of its own, with two faces:
 - **One command, one action**: each command maps to exactly one game action, so that the app never plays many inputs for one, which CIG's ban on macro software most plausibly means (GAME-15). One utterance may hold several commands, such as "deploy the gear and enable VTOL", each carried out as its own.
 - **Destructive actions** (eject, self-destruct, and the like) are confirmed by voice before they are sent.
 - **Speaking**: fixed callouts are prerecorded clips, so that they play at once. Dynamic text, such as an answer or a debrief, goes through text-to-speech.
+- **Text-to-speech runs on the PC** (ADR 0015): Kokoro v1.0 with its `bf_isabella` voice, through sherpa-onnx, loaded around each answer, so that a player needs no account or key beyond the LLM's. The fixed clips are made by the same voice, so that callouts and answers sound alike. A lexicon of the game's words is kept beside Kokoro's, since a word in neither would be dropped, and numbers are written out in words before they are spoken.
 - **Quiet by default**: rules decide when it speaks, not the LLM, so that it does not chatter.
 
 ### The LLM's Place
@@ -119,7 +120,6 @@ The earlier project is frozen, and stays as the reference.
 
 Each needs a decision before the work that depends on it. Recommendations in brackets.
 
-- **Text-to-speech for dynamic text**: proposed in ADR 0015, which replaces ADR 0014's cloud voice, since a player would need an account and a key of its own. Kokoro v1.0's `bf_isabella` voice on the PC, through sherpa-onnx, loaded around each answer, with a lexicon of the game's words and the fixed clips made by the same voice. [Accept ADR 0015.]
 - **The LLM**: Claude through the Anthropic API. How the app calls it is decided (ADR 0012): with `HttpClient` and source-generated `System.Text.Json` in the main app, as ADR 0004 does for gRPC, without the Anthropic C# SDK, which fails under NativeAOT. The model for each job is still open. [Choose it by measuring once the calls are built, from the models ADR 0012 lists (#135).]
 - **The fields sent to the LLM**: [the ship, the activity, the derived readings and the ledger's figures, with the factions and stops those figures name. Never the handle, the account or character IDs, the server or the shard.]
 - **Actions on 4.10 LIVE**, which takes none through telemetry: [scan codes from the player's bindings, as the earlier project sends them.]

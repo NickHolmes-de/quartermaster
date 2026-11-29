@@ -2,7 +2,7 @@
 
 How the app calls cloud services from `[Voice]`: where a request goes, which services may be chosen, the bounds on how many requests it makes and how long it waits, and how it treats what comes back. Requirements are written as `docs/security/README.md` "How a Requirement Is Written" says; this document's prefix is `CLOUD`. What a request may carry is `docs/security/player-data.md` "What Leaves the PC", and acting on the LLM's choice is `docs/security/the-game.md` "Acting in the Game". The threats these answer are T26, T29, T35, T38, T40 and T41, in `docs/security/threat-model.md`.
 
-The services are speech-to-text, the LLM and text-to-speech, each called with a key the player holds (`docs/security/player-data.md` "The Keys"). Speech-to-text runs on the PC (ADR 0013), and text-to-speech is proposed to run there too (ADR 0015); a requirement here holds only for the services that are cloud ones, so that what it says of speech-to-text holds only if a cloud one is ever chosen. An **exchange** is all the requests made for one utterance of the player's, or for one debrief.
+The services are speech-to-text, the LLM and text-to-speech, each called with a key the player holds (`docs/security/player-data.md` "The Keys"). Speech-to-text runs on the PC (ADR 0013), and so does text-to-speech (ADR 0015); a requirement here holds only for the services that are cloud ones, so that what it says of speech-to-text holds only if a cloud one is ever chosen. An **exchange** is all the requests made for one utterance of the player's, or for one debrief.
 
 ## Where a Request Goes
 
