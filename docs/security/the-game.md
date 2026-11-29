@@ -63,7 +63,7 @@ Written in full when Phase 3 is planned.
 
 ## Acting in the Game
 
-The app acts only on a command the player spoke, and the LLM's choice of an action is untrusted input, checked before it is carried out (`docs/security/README.md` "Principles"). `docs/voice.md` designs these: the fixed phrases, the confirmation and its time-out (#134), and the LLM's tools (#135).
+The app acts only on a command the player spoke, and the LLM's choice of an action is untrusted input, checked before it is carried out (`docs/security/README.md` "Principles"). `docs/voice.md` designs these: the fixed phrases, the confirmation and its time-out, and the LLM's tools ("The Game's Actions as Tools").
 
 > **GAME-11** `[Voice]` The app MUST send an action only in answer to a command the player spoke while holding push-to-talk; an action the LLM chose only once the code has found it among the actions that request offered; and a destructive action only once the player has confirmed it by a fixed confirmation phrase, recognised on the PC in a new push-to-talk utterance within the time-out `docs/voice.md` names, never by the LLM's judgement (T7).
 

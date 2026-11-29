@@ -26,7 +26,7 @@ What a cloud service costs, and how long the player waits, are bounded in the co
 
 > **CLOUD-8** `[Voice]` When the player sets a key, the app MUST tell them to set a monthly spending limit at its service, since only the service can enforce a cap on the bill (T27, T29). The bounds above keep the app's own requests in check; the service's limit also bounds a key that was taken.
 
-Together, CLOUD-5 to CLOUD-7 bound the worst hour at 60 speech-to-text requests, 240 requests to the LLM of at most 1,024 output tokens each, and 60 answers spoken. The LLM's design (#135) states that hour's cost from the models' prices and the largest request it builds, so that the bound is a sum the player can read.
+Together, CLOUD-5 to CLOUD-7 bound the worst hour at 60 speech-to-text requests, 240 requests to the LLM of at most 1,024 output tokens each, and 60 answers spoken. `docs/voice.md` "The Cost of the Worst Hour" states that hour's cost from the models' prices and the largest request the app builds, so that the bound is a sum the player can read.
 
 ## What Comes Back
 

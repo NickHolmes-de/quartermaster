@@ -60,7 +60,7 @@ From `[Voice]`, the app hears the player while push-to-talk is held, and turns w
 
 Nothing leaves the PC in `[Ledger]`. From `[Voice]`, what is sent to a cloud service is a decision written in the code, not a default (T26). Where the requests go and how they are bounded is `docs/security/cloud-services.md`.
 
-> **DATA-13** `[Voice]` What goes to a cloud service MUST be only the player's words, or their audio, for the utterance they spoke, and the fields an allow-list names in one place in the code. The list MUST NOT name the player's handle, their account or character IDs, a server's or shard's address, or another player's name (T26). `docs/voice.md` names its fields (#135).
+> **DATA-13** `[Voice]` What goes to a cloud service MUST be only the player's words, or their audio, for the utterance they spoke, and the fields an allow-list names in one place in the code. The list MUST NOT name the player's handle, their account or character IDs, a server's or shard's address, or another player's name (T26). `docs/voice.md` "The Allow-List" names its fields.
 
 > **DATA-17** `[Voice]` A test MUST build every kind of cloud request from made-up input carrying marker values in every field the allow-list does not name, and fail if any marker appears in a request (T26).
 
