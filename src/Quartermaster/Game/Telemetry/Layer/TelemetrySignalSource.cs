@@ -86,12 +86,14 @@ internal sealed class TelemetrySignalSource
 
     /// <summary>
     /// Takes the readings the gate let through, received at <paramref name="time"/>: each is set to its number,
-    /// or to unknown when it is null (docs/game.md "The Game-State Layer").
+    /// or to unknown when it is null (docs/game.md "The Game-State Layer"). A change names its reading by its index
+    /// in <paramref name="names"/>, the build's readings, which are joined to the values here, on the dispatcher.
     /// </summary>
-    public void ApplyReadings(IReadOnlyDictionary<string, double?> readings, DateTimeOffset time)
+    public void ApplyReadings(IReadOnlyList<string> names, ReadOnlySpan<ReadingChange> changes, DateTimeOffset time)
     {
-        foreach (var (id, value) in readings)
+        foreach (var (index, value) in changes)
         {
+            var id = names[index];
             _layer.PublishReading(id, value, time);
             _readingsSet.Add(id);
         }

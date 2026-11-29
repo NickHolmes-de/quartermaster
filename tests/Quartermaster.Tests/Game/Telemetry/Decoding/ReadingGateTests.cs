@@ -7,7 +7,9 @@ public class ReadingGateTests
 {
     private static readonly DateTimeOffset Start = new(2026, 11, 27, 12, 0, 0, TimeSpan.Zero);
 
-    private readonly ReadingGate _gate = new(GameReadings.All);
+    private static readonly string[] Names = [.. GameReadings.All.Select(reading => reading.Id)];
+
+    private readonly ReadingGate _gate = new(GameReadings.All, Names);
 
     [Fact]
     public void Filter_TheFirstValue_IsPublished()
@@ -140,6 +142,17 @@ public class ReadingGateTests
         Assert.Single(Filter(20, (GameReadings.Speed, 100)));
     }
 
-    private Dictionary<string, double?> Filter(int milliseconds, params (string Id, double? Value)[] readings) =>
-        _gate.Filter(readings.ToDictionary(reading => reading.Id, reading => reading.Value), Start.AddMilliseconds(milliseconds));
+    /// <summary>A frame of the readings given, every other reading unknown, and what the gate let through, by name.</summary>
+    private Dictionary<string, double?> Filter(int milliseconds, params (string Id, double? Value)[] readings)
+    {
+        var values = new double?[Names.Length];
+        foreach (var (id, value) in readings)
+        {
+            values[Array.IndexOf(Names, id)] = value;
+        }
+
+        var changes = new ReadingChange[Names.Length];
+        var count = _gate.Filter(values, changes, Start.AddMilliseconds(milliseconds));
+        return changes.Take(count).ToDictionary(change => Names[change.Index], change => change.Value);
+    }
 }

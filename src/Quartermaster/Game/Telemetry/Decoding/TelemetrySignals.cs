@@ -7,24 +7,37 @@ namespace Quartermaster.Game.Telemetry.Decoding;
 /// <summary>
 /// The signals a frame feeds, read with the running build's schema (docs/telemetry.md "What the App
 /// Takes From It"). Each field is resolved by name once, when the decoder is made, so that a field the build
-/// lacks is never claimed. It holds no state, so that any thread may decode with it.
+/// lacks is never claimed. Its fields are registered in a <see cref="FrameTree"/>, so that one walk of a frame
+/// feeds it with the other decoders, and it reads their values from the walk (docs/telemetry.md "The Feed").
 /// </summary>
 internal sealed class TelemetrySignals
 {
     private const string Set = "true";
     private const string Missing = "false";
 
+    private readonly FrameTree _tree;
     private readonly List<Resolved> _fields = [];
+    private readonly string[] _names;
 
+    /// <summary>A decoder with a tree of its own, which walks a frame for it alone.</summary>
     public TelemetrySignals(ProtoSchema schema)
+        : this(schema, new FrameTree(schema))
     {
+    }
+
+    /// <summary>A decoder whose fields are registered in <paramref name="tree"/>, which is not yet walked.</summary>
+    public TelemetrySignals(ProtoSchema schema, FrameTree tree)
+    {
+        _tree = tree;
         foreach (var field in Table.Where(field => field.Confirmed))
         {
-            if (Resolve(schema, field) is { } resolved)
+            if (Resolve(schema, tree, field) is { } resolved)
             {
                 _fields.Add(resolved);
             }
         }
+
+        _names = [.. _fields.Select(resolved => resolved.Signal)];
     }
 
     /// <summary>
@@ -75,32 +88,59 @@ internal sealed class TelemetrySignals
             })),
     ];
 
-    /// <summary>The signals this build's stream feeds.</summary>
-    public IEnumerable<string> Signals => _fields.Select(resolved => resolved.Signal);
+    /// <summary>The signals this build's stream feeds, in the order <see cref="Read"/> gives their states.</summary>
+    public IReadOnlyList<string> Signals => _names;
 
     /// <summary>
-    /// The state of each signal whose part the frame sends. A signal whose part is not sent, such as the
+    /// The state of each signal whose part a frame sends, walked alone. A signal whose part is not sent, such as the
     /// ship's on foot, is left out; a field missing inside a part that is sent is its default.
     /// </summary>
     public Dictionary<string, TelemetryState> Decode(ReadOnlySpan<byte> frame)
     {
-        var states = new Dictionary<string, TelemetryState>(_fields.Count, StringComparer.Ordinal);
-        foreach (var field in _fields)
+        var states = new TelemetryState?[_names.Length];
+        Read(_tree.Walk(frame), states);
+        return ByName(states);
+    }
+
+    /// <summary>
+    /// Writes each signal's state into <paramref name="states"/>, indexed like <see cref="Signals"/>: null for a signal
+    /// whose part the frame does not send.
+    /// </summary>
+    public void Read(FrameValues values, Span<TelemetryState?> states)
+    {
+        for (var i = 0; i < _fields.Count; i++)
         {
             // The part missing leaves the signal out; a field missing further in, or the value itself, reads as 0.
-            if (frame.TryDescend(field.Parent, out var parent))
+            var field = _fields[i];
+            if (!values.Sent(field.Node))
             {
-                var value = parent.LastVarint(field.Leaf);
-                states[field.Signal] = field.States.TryGetValue(value, out var state)
-                    ? state
-                    : new TelemetryState(null, value.ToString(CultureInfo.InvariantCulture));
+                states[i] = null;
+                continue;
+            }
+
+            var value = values.Varint(field.Slot);
+            states[i] = field.States.TryGetValue(value, out var state)
+                ? state
+                : new TelemetryState(null, value.ToString(CultureInfo.InvariantCulture));
+        }
+    }
+
+    /// <summary>The states <see cref="Read"/> gave, by signal, without the signals left out: what the source takes.</summary>
+    public Dictionary<string, TelemetryState> ByName(ReadOnlySpan<TelemetryState?> states)
+    {
+        var byName = new Dictionary<string, TelemetryState>(_names.Length, StringComparer.Ordinal);
+        for (var i = 0; i < _names.Length; i++)
+        {
+            if (states[i] is { } state)
+            {
+                byName[_names[i]] = state;
             }
         }
 
-        return states;
+        return byName;
     }
 
-    private static Resolved? Resolve(ProtoSchema schema, TelemetryField field)
+    private static Resolved? Resolve(ProtoSchema schema, FrameTree tree, TelemetryField field)
     {
         if (schema.FieldPath(TelemetryClient.FrameMessage, field.Path) is not { Count: > 1 } path
             || path.Any(part => part.Repeated))
@@ -133,7 +173,8 @@ internal sealed class TelemetrySignals
             return null;
         }
 
-        return new Resolved(field.Signal, [.. path.SkipLast(1).Select(part => part.Number)], leaf.Number, states);
+        var node = tree.Node([.. path.SkipLast(1).Select(part => part.Number)]);
+        return new Resolved(field.Signal, node, tree.Varint(node, leaf.Number), states);
     }
 
     private static Dictionary<string, string> Deployment(string deployed, string retracted) => new()
@@ -147,10 +188,10 @@ internal sealed class TelemetrySignals
     private static Dictionary<string, string> Flag(string set, string missing) => new() { [Set] = set, [Missing] = missing };
 
     /// <summary>
-    /// A field of the table resolved in a schema: the numbers down to the message that holds it, its own number, and
+    /// A field of the table resolved in a schema: the tree's node of the message that holds it, its varint's slot, and
     /// the state of each value.
     /// </summary>
-    private sealed record Resolved(string Signal, int[] Parent, int Leaf, Dictionary<ulong, TelemetryState> States);
+    private sealed record Resolved(string Signal, int Node, int Slot, Dictionary<ulong, TelemetryState> States);
 }
 
 /// <summary>One signal's field in the stream.</summary>

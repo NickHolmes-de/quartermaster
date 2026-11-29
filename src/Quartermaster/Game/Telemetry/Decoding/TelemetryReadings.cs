@@ -5,25 +5,38 @@ namespace Quartermaster.Game.Telemetry.Decoding;
 
 /// <summary>
 /// The readings a frame feeds, read with the running build's schema. Each field
-/// is resolved by name once, when the decoder is made, so that a field the build lacks is never read. It holds
-/// no state, so that any thread may decode with it.
+/// is resolved by name once, when the decoder is made, so that a field the build lacks is never read. Its fields
+/// are registered in a <see cref="FrameTree"/>, so that one walk of a frame feeds it with the other decoders, and
+/// it reads their values from the walk (docs/telemetry.md "The Feed").
 /// </summary>
 internal sealed class TelemetryReadings
 {
     /// <summary>A value at or above this, in either direction, is the game's <c>FLT_MAX</c>: no reading.</summary>
     private const double NoReading = 1e38;
 
+    private readonly FrameTree _tree;
     private readonly List<Resolved> _fields = [];
+    private readonly string[] _names;
 
+    /// <summary>A decoder with a tree of its own, which walks a frame for it alone.</summary>
     public TelemetryReadings(ProtoSchema schema)
+        : this(schema, new FrameTree(schema))
     {
+    }
+
+    /// <summary>A decoder whose fields are registered in <paramref name="tree"/>, which is not yet walked.</summary>
+    public TelemetryReadings(ProtoSchema schema, FrameTree tree)
+    {
+        _tree = tree;
         foreach (var field in Table)
         {
-            if (Resolve(schema, field) is { } resolved)
+            if (Resolve(schema, tree, field) is { } resolved)
             {
                 _fields.Add(resolved);
             }
         }
+
+        _names = [.. _fields.Select(resolved => resolved.Reading)];
     }
 
     /// <summary>
@@ -51,76 +64,63 @@ internal sealed class TelemetryReadings
         new(GameReadings.Shields, "vehicle.state.shields.level"),
     ];
 
-    /// <summary>The readings this build's stream feeds.</summary>
-    public IEnumerable<string> Readings => _fields.Select(resolved => resolved.Reading);
+    /// <summary>The readings this build's stream feeds, in the order <see cref="Read"/> gives their values.</summary>
+    public IReadOnlyList<string> Readings => _names;
 
     /// <summary>
-    /// The value of each reading this build feeds, or null when it is unknown: the part it is in is not sent, a
-    /// <c>Gauge</c> has a <c>max</c> of 0, or the game gave <c>FLT_MAX</c>. A field missing inside a part that is
-    /// sent is 0.
+    /// The value of each reading this build feeds, in a frame walked alone, or null when it is unknown: the part it
+    /// is in is not sent, a <c>Gauge</c> has a <c>max</c> of 0, or the game gave <c>FLT_MAX</c>. A field missing
+    /// inside a part that is sent is 0.
     /// </summary>
     public Dictionary<string, double?> Decode(ReadOnlySpan<byte> frame)
     {
-        var values = new Dictionary<string, double?>(_fields.Count, StringComparer.Ordinal);
-        foreach (var field in _fields)
+        var read = new double?[_names.Length];
+        Read(_tree.Walk(frame), read);
+        var byName = new Dictionary<string, double?>(_names.Length, StringComparer.Ordinal);
+        for (var i = 0; i < _names.Length; i++)
         {
-            values[field.Reading] = Known(Read(frame, field));
+            byName[_names[i]] = read[i];
         }
 
-        return values;
+        return byName;
+    }
+
+    /// <summary>Writes each reading's value, as <see cref="Decode"/> gives it, into <paramref name="readings"/>, indexed like <see cref="Readings"/>.</summary>
+    public void Read(FrameValues values, Span<double?> readings)
+    {
+        for (var i = 0; i < _fields.Count; i++)
+        {
+            readings[i] = Known(Read(values, _fields[i]));
+        }
     }
 
     private static double? Known(double? value) =>
         value is { } number && double.IsFinite(number) && Math.Abs(number) < NoReading ? number : null;
 
-    private static double? Read(ReadOnlySpan<byte> frame, Resolved field)
+    private static double? Read(FrameValues values, Resolved field)
     {
-        if (!frame.TryDescend(field.Parent, out var parent))
+        if (!values.Sent(field.Node))
         {
             return null;
         }
 
         return field.Shape switch
         {
-            NumberField number => parent.LastScalar(number.Leaf, number.Type),
-            GaugeField gauge => Gauge(parent.LastMessage(gauge.Leaf), gauge),
-            CountField count => Count(parent, count),
+            NumberField number => values.Scalar(number.Slot),
+            GaugeField gauge => Gauge(values, gauge),
+            CountField count => values.Scalar(count.Slot),
         };
     }
 
     /// <summary>A gauge's <c>current</c> over its <c>max</c>; null when the max is not above 0 or either is unknown.</summary>
-    private static double? Gauge(ReadOnlySpan<byte> gauge, GaugeField field)
+    private static double? Gauge(FrameValues values, GaugeField field)
     {
-        var max = Known(gauge.LastScalar(field.Max, field.ValueType));
-        var current = Known(gauge.LastScalar(field.Current, field.ValueType));
+        var max = Known(values.Scalar(field.Max));
+        var current = Known(values.Scalar(field.Current));
         return max is > 0 && current is { } now ? now / max : null;
     }
 
-    /// <summary>The amount of the last item of the repeated field whose type is the one asked for; 0 for none.</summary>
-    private static double Count(ReadOnlySpan<byte> parent, CountField field)
-    {
-        double amount = 0;
-        var reader = new ProtoReader(parent);
-        while (reader.TryReadTag(out var number, out var wireType))
-        {
-            if (number != field.Leaf || wireType != WireType.LengthDelimited)
-            {
-                reader.Skip(wireType);
-                continue;
-            }
-
-            var item = reader.ReadBytes();
-            var type = item.LastScalar(field.ItemTypeField, ProtoFieldType.Enum);
-            if (type == field.ItemType)
-            {
-                amount = item.LastScalar(field.Amount, field.AmountType) ?? 0;
-            }
-        }
-
-        return amount;
-    }
-
-    private static Resolved? Resolve(ProtoSchema schema, ReadingField field)
+    private static Resolved? Resolve(ProtoSchema schema, FrameTree tree, ReadingField field)
     {
         if (schema.FieldPath(TelemetryClient.FrameMessage, field.Path) is not { Count: > 1 } path
             || path.SkipLast(1).Any(part => part.Repeated))
@@ -132,18 +132,20 @@ internal sealed class TelemetryReadings
         int[] parent = [.. path.SkipLast(1).Select(part => part.Number)];
         Shape? shape = field.Shape switch
         {
-            ReadingShape.Number => ResolveNumber(leaf),
-            ReadingShape.Gauge => ResolveGauge(schema, leaf),
-            ReadingShape.Count => ResolveCount(schema, leaf, field.ItemType),
+            ReadingShape.Number => ResolveNumber(tree, parent, leaf),
+            ReadingShape.Gauge => ResolveGauge(schema, tree, parent, leaf),
+            ReadingShape.Count => ResolveCount(schema, tree, parent, leaf, field.ItemType),
             _ => throw new ArgumentOutOfRangeException(nameof(field), field.Shape, "A reading's shape the table does not know."),
         };
-        return shape is { } resolved ? new Resolved(field.Reading, parent, resolved) : null;
+        return shape is { } resolved ? new Resolved(field.Reading, tree.Node(parent), resolved) : null;
     }
 
-    private static NumberField? ResolveNumber(ProtoField leaf) =>
-        IsNumber(leaf.Type) && !leaf.Repeated ? new NumberField(leaf.Number, leaf.Type) : null;
+    // Each registers its fields in the tree only once the schema has them all, so that a field the build lacks costs
+    // the walk nothing.
+    private static NumberField? ResolveNumber(FrameTree tree, int[] parent, ProtoField leaf) =>
+        IsNumber(leaf.Type) && !leaf.Repeated ? new NumberField(tree.Scalar(tree.Node(parent), leaf.Number, leaf.Type)) : null;
 
-    private static GaugeField? ResolveGauge(ProtoSchema schema, ProtoField leaf)
+    private static GaugeField? ResolveGauge(ProtoSchema schema, FrameTree tree, int[] parent, ProtoField leaf)
     {
         if (leaf.Repeated
             || leaf.Type != ProtoFieldType.Message
@@ -156,10 +158,11 @@ internal sealed class TelemetryReadings
             return null;
         }
 
-        return new GaugeField(leaf.Number, current.Number, max.Number, current.Type);
+        var node = tree.Child(tree.Node(parent), leaf.Number);
+        return new GaugeField(tree.Scalar(node, current.Number, current.Type), tree.Scalar(node, max.Number, max.Type));
     }
 
-    private static CountField? ResolveCount(ProtoSchema schema, ProtoField leaf, string? wanted)
+    private static CountField? ResolveCount(ProtoSchema schema, FrameTree tree, int[] parent, ProtoField leaf, string? wanted)
     {
         if (wanted is null
             || !leaf.Repeated
@@ -174,7 +177,9 @@ internal sealed class TelemetryReadings
             return null;
         }
 
-        return new CountField(leaf.Number, type.Number, itemType.Number, amount.Number, amount.Type);
+        var items = tree.Child(tree.Node(parent), leaf.Number);
+        var typeSlot = tree.Scalar(items, type.Number, ProtoFieldType.Enum);
+        return new CountField(tree.Pick(items, typeSlot, itemType.Number, tree.Scalar(items, amount.Number, amount.Type)));
     }
 
     /// <summary>A number field of a message by name; null when it is missing, repeated or not a number.</summary>
@@ -185,25 +190,25 @@ internal sealed class TelemetryReadings
         type is ProtoFieldType.Float or ProtoFieldType.Double or ProtoFieldType.Int32 or ProtoFieldType.Int64
             or ProtoFieldType.UInt32 or ProtoFieldType.UInt64 or ProtoFieldType.SInt32 or ProtoFieldType.SInt64;
 
-    /// <summary>A reading's field resolved in a schema, as field numbers.</summary>
-    /// <param name="Parent">The numbers of the fields down to the message that holds the leaf.</param>
-    /// <param name="Shape">How the leaf is read, with only the field numbers its shape needs.</param>
-    private sealed record Resolved(string Reading, int[] Parent, Shape Shape);
+    /// <summary>A reading's field resolved in a schema, as slots of the tree.</summary>
+    /// <param name="Node">The tree's node of the message that holds the leaf, whose part must be sent.</param>
+    /// <param name="Shape">How the leaf is read, with only the slots its shape needs.</param>
+    private sealed record Resolved(string Reading, int Node, Shape Shape);
 
-    /// <summary>A resolved reading's shape: one of three, so that a fourth is a compile error in <see cref="Read"/>.</summary>
+    /// <summary>A resolved reading's shape: one of three, so that a fourth is a compile error in <see cref="Read(FrameValues, Resolved)"/>.</summary>
     private union Shape(NumberField, GaugeField, CountField);
 
-    /// <summary>The leaf is the number.</summary>
-    private sealed record NumberField(int Leaf, ProtoFieldType Type);
+    /// <summary>The leaf is the number, in its scalar slot.</summary>
+    private sealed record NumberField(int Slot);
 
-    /// <summary>The leaf is a <c>Gauge</c>, read as its <c>current</c> over its <c>max</c>, both of <paramref name="ValueType"/>.</summary>
-    private sealed record GaugeField(int Leaf, int Current, int Max, ProtoFieldType ValueType);
+    /// <summary>The leaf is a <c>Gauge</c>, read as its <c>current</c> over its <c>max</c>, each in its scalar slot.</summary>
+    private sealed record GaugeField(int Current, int Max);
 
     /// <summary>
-    /// The leaf is a repeated message: the number is the <c>amount</c> of the last item whose <c>type</c> field,
-    /// <paramref name="ItemTypeField"/>, is <paramref name="ItemType"/>.
+    /// The leaf is a repeated message: the number is the <c>amount</c> of the last item whose <c>type</c> is the one
+    /// asked for, which the tree picks into its slot as each item ends.
     /// </summary>
-    private sealed record CountField(int Leaf, int ItemTypeField, int ItemType, int Amount, ProtoFieldType AmountType);
+    private sealed record CountField(int Slot);
 }
 
 /// <summary>How a reading's field is read.</summary>

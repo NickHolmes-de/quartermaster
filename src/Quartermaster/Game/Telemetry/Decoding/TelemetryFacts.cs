@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using Quartermaster.Game.Telemetry.Protobuf;
 
 namespace Quartermaster.Game.Telemetry.Decoding;
@@ -20,17 +21,20 @@ internal readonly record struct FrameFacts(string? Seat, string? Role, string? S
 
 /// <summary>
 /// The contract the player tracks, on 5.0 (docs/ledger.md "A Contract"): its title and giver as the game names
-/// them, and its objectives done and their total, each null where the stream does not send it.
+/// them, and its objectives done and their total, each null where the stream does not send it. It is a value, so
+/// that a frame's facts cost no allocation.
 /// </summary>
-internal sealed record TrackedContract(string Title, string? Issuer, int? Done, int? Total);
+internal readonly record struct TrackedContract(string Title, string? Issuer, int? Done, int? Total);
 
 /// <summary>
 /// Reads <see cref="FrameFacts"/> from a frame with the running build's schema. Each field is resolved by name
-/// once, so that a field the build lacks is simply not known. It holds no state, so that any thread may decode
-/// with it.
+/// once, so that a field the build lacks is simply not known. Its fields are registered in a <see cref="FrameTree"/>,
+/// so that one walk of a frame feeds it with the other decoders. It keeps the last strings it made, so that a text
+/// whose bytes are the last frame's is not made again; so it is called by one thread at a time, as the tree is.
 /// </summary>
 internal sealed class TelemetryFacts
 {
+    private readonly FrameTree _tree;
     private readonly Resolved? _seat;
     private readonly Resolved? _role;
     private readonly Resolved? _ship;
@@ -38,44 +42,67 @@ internal sealed class TelemetryFacts
     private readonly Resolved? _power;
     private readonly ContractFields? _contract;
 
+    private readonly LastText _shipText = new();
+    private readonly LastText _titleText = new();
+    private readonly LastText _giverText = new();
+
+    /// <summary>A decoder with a tree of its own, which walks a frame for it alone.</summary>
     public TelemetryFacts(ProtoSchema schema)
+        : this(schema, new FrameTree(schema))
     {
-        _contract = ResolveContract(schema);
-        _seat = Resolve(schema, "actor.state.locomotion", ProtoFieldType.Enum);
-        _role = Resolve(schema, "actor.state.crew_role", ProtoFieldType.Enum);
-        _ship = Resolve(schema, "vehicle.state.class_name", ProtoFieldType.String);
-        _landed = Resolve(schema, "vehicle.state.flight.state.is_landed", ProtoFieldType.Bool);
-        _power = Resolve(schema, "vehicle.state.power.powerplants", ProtoFieldType.Bool);
     }
 
-    public FrameFacts Decode(ReadOnlySpan<byte> frame) =>
-        new(Name(frame, _seat), Name(frame, _role), Text(frame, _ship), Flag(frame, _landed), Flag(frame, _power), Contract(frame));
+    /// <summary>A decoder whose fields are registered in <paramref name="tree"/>, which is not yet walked.</summary>
+    public TelemetryFacts(ProtoSchema schema, FrameTree tree)
+    {
+        _tree = tree;
+        _contract = ResolveContract(schema, tree);
+        _seat = Resolve(schema, tree, "actor.state.locomotion", ProtoFieldType.Enum);
+        _role = Resolve(schema, tree, "actor.state.crew_role", ProtoFieldType.Enum);
+        _ship = Resolve(schema, tree, "vehicle.state.class_name", ProtoFieldType.String);
+        _landed = Resolve(schema, tree, "vehicle.state.flight.state.is_landed", ProtoFieldType.Bool);
+        _power = Resolve(schema, tree, "vehicle.state.power.powerplants", ProtoFieldType.Bool);
+    }
+
+    /// <summary>The facts of a frame walked alone.</summary>
+    public FrameFacts Decode(ReadOnlySpan<byte> frame) => Read(_tree.Walk(frame), frame);
+
+    /// <summary>The facts of <paramref name="frame"/>, from the values its walk found.</summary>
+    public FrameFacts Read(FrameValues values, ReadOnlySpan<byte> frame) =>
+        new(
+            Name(values, _seat),
+            Name(values, _role),
+            Text(values, frame, _ship, _shipText),
+            Flag(values, _landed),
+            Flag(values, _power),
+            Contract(values, frame));
 
     /// <summary>The tracked contract, or null for none, or for a build that does not send one.</summary>
-    private TrackedContract? Contract(ReadOnlySpan<byte> frame)
+    private TrackedContract? Contract(FrameValues values, ReadOnlySpan<byte> frame)
     {
         if (_contract is not { } field
-            || !frame.TryDescend(field.Message, out var contract)
-            || contract.LastText(field.Title) is not { } title)
+            || !values.Sent(field.Node)
+            || _titleText.Of(values.Text(field.Title, frame)) is not { } title)
         {
             return null;
         }
 
-        return new TrackedContract(title, Text(contract, field.Giver), Count(contract, field.Done), Count(contract, field.Total));
+        var giver = field.Giver is { } slot ? _giverText.Of(values.Text(slot, frame)) : null;
+        return new TrackedContract(title, giver, Count(values, field.Done), Count(values, field.Total));
     }
 
-    private static int? Count(ReadOnlySpan<byte> contract, int? number) =>
-        number is { } field ? (int)Math.Min(contract.LastVarint(field), int.MaxValue) : null;
+    private static int? Count(FrameValues values, int? slot) =>
+        slot is { } varint ? (int)Math.Min(values.Varint(varint), int.MaxValue) : null;
 
     /// <summary>An enum's value without the prefix its values share, null for a missing field or the first value.</summary>
-    private static string? Name(ReadOnlySpan<byte> frame, Resolved? field)
+    private static string? Name(FrameValues values, Resolved? field)
     {
-        if (field is null || !frame.TryDescend(field.Parent, out var parent))
+        if (field is null || !values.Sent(field.Node))
         {
             return null;
         }
 
-        var number = parent.LastVarint(field.Leaf);
+        var number = values.Varint(field.Slot);
         if (number == 0)
         {
             return null;
@@ -85,15 +112,13 @@ internal sealed class TelemetryFacts
         return field.Names?.GetValueOrDefault(value) ?? value.ToString(CultureInfo.InvariantCulture);
     }
 
-    private static string? Text(ReadOnlySpan<byte> frame, Resolved? field) =>
-        field is not null && frame.TryDescend(field.Parent, out var parent) ? parent.LastText(field.Leaf) : null;
+    private static string? Text(FrameValues values, ReadOnlySpan<byte> frame, Resolved? field, LastText last) =>
+        field is not null && values.Sent(field.Node) ? last.Of(values.Text(field.Slot, frame)) : null;
 
-    private static string? Text(ReadOnlySpan<byte> message, int? leaf) => leaf is { } number ? message.LastText(number) : null;
+    private static bool? Flag(FrameValues values, Resolved? field) =>
+        field is not null && values.Sent(field.Node) ? values.Varint(field.Slot) != 0 : null;
 
-    private static bool? Flag(ReadOnlySpan<byte> frame, Resolved? field) =>
-        field is not null && frame.TryDescend(field.Parent, out var parent) ? parent.LastVarint(field.Leaf) != 0 : null;
-
-    private static Resolved? Resolve(ProtoSchema schema, string path, ProtoFieldType type)
+    private static Resolved? Resolve(ProtoSchema schema, FrameTree tree, string path, ProtoFieldType type)
     {
         if (schema.FieldPath(TelemetryClient.FrameMessage, path) is not { Count: > 1 } fields
             || fields.Any(part => part.Repeated)
@@ -120,7 +145,9 @@ internal sealed class TelemetryFacts
             }
         }
 
-        return new Resolved([.. fields.SkipLast(1).Select(part => part.Number)], leaf.Number, names);
+        var node = tree.Node([.. fields.SkipLast(1).Select(part => part.Number)]);
+        var slot = type == ProtoFieldType.String ? tree.Text(node, leaf.Number) : tree.Varint(node, leaf.Number);
+        return new Resolved(node, slot, names);
     }
 
     /// <summary>
@@ -128,7 +155,7 @@ internal sealed class TelemetryFacts
     /// <c>objectives_total</c> (docs/telemetry.md "What the Stream Holds"). Without a title there is no contract to
     /// record, so a build that names its fields otherwise records none.
     /// </summary>
-    private static ContractFields? ResolveContract(ProtoSchema schema)
+    private static ContractFields? ResolveContract(ProtoSchema schema, FrameTree tree)
     {
         if (schema.FieldPath(TelemetryClient.FrameMessage, "actor.tracked_contract") is not { Count: 2 } path
             || path.Any(part => part.Repeated)
@@ -139,12 +166,13 @@ internal sealed class TelemetryFacts
             return null;
         }
 
+        var node = tree.Node([path[0].Number, path[1].Number]);
         return new ContractFields(
-            [path[0].Number, path[1].Number],
-            title.Number,
-            message.Field("giver") is { Type: ProtoFieldType.String, Repeated: false } giver ? giver.Number : null,
-            Number(message, "objectives_done"),
-            Number(message, "objectives_total"));
+            node,
+            tree.Text(node, title.Number),
+            message.Field("giver") is { Type: ProtoFieldType.String, Repeated: false } giver ? tree.Text(node, giver.Number) : null,
+            Number(message, "objectives_done") is { } done ? tree.Varint(node, done) : null,
+            Number(message, "objectives_total") is { } total ? tree.Varint(node, total) : null);
     }
 
     private static int? Number(ProtoMessage message, string name) =>
@@ -177,9 +205,33 @@ internal sealed class TelemetryFacts
         return cut < 0 || length == 0 ? "" : first[..(cut + 1)];
     }
 
-    /// <summary>A field resolved in a schema: the numbers down to the message that holds it, its own number, and an enum's names.</summary>
-    private sealed record Resolved(int[] Parent, int Leaf, Dictionary<int, string>? Names);
+    /// <summary>A field resolved in a schema: the tree's node of the message that holds it, its slot, and an enum's names.</summary>
+    private sealed record Resolved(int Node, int Slot, Dictionary<int, string>? Names);
 
-    /// <summary>The tracked contract's field numbers: the path to its message, then its fields, the last three where the build has them.</summary>
-    private sealed record ContractFields(int[] Message, int Title, int? Giver, int? Done, int? Total);
+    /// <summary>The tracked contract's node and slots: its title, then the others where the build has them.</summary>
+    private sealed record ContractFields(int Node, int Title, int? Giver, int? Done, int? Total);
+
+    /// <summary>The last string one text field made, and its bytes, so that the same bytes give the same string.</summary>
+    private sealed class LastText
+    {
+        private byte[] _bytes = [];
+        private string? _text;
+
+        /// <summary>The text of these UTF-8 bytes; null when there are none, as for a string left at its default.</summary>
+        public string? Of(ReadOnlySpan<byte> utf8)
+        {
+            if (utf8.IsEmpty)
+            {
+                return null;
+            }
+
+            if (_text is null || !utf8.SequenceEqual(_bytes))
+            {
+                _bytes = utf8.ToArray();
+                _text = Encoding.UTF8.GetString(utf8);
+            }
+
+            return _text;
+        }
+    }
 }

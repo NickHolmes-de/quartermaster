@@ -16,7 +16,7 @@ internal sealed class TelemetryFeed
     private readonly Action<Action> _post;
     private readonly TelemetrySignalSource _source;
     private readonly TimeProvider _time;
-    private readonly ReadingGate _gate;
+    private readonly List<Reading> _readings;
     private readonly Lock _lock = new();
 
     private readonly Action<FrameFacts, DateTimeOffset>? _facts;
@@ -26,9 +26,7 @@ internal sealed class TelemetryFeed
 
     // The decoders of _schema, published with it once all are built; null when they could not be, so that the
     // build's frames are skipped rather than decoded with the previous build's decoders.
-    private Decoders? _decoders;
-    private Dictionary<string, TelemetryState>? _last;
-    private FrameFacts? _lastFacts;
+    private FrameDecoders? _decoders;
     private long _frames;
     private long _unrecognised;
 
@@ -47,7 +45,7 @@ internal sealed class TelemetryFeed
         _log = log;
         _post = post;
         _source = source;
-        _gate = new ReadingGate(readings);
+        _readings = [.. readings];
         _time = time;
         _facts = facts;
     }
@@ -59,19 +57,14 @@ internal sealed class TelemetryFeed
     public void Frame(ProtoSchema schema, ReadOnlySpan<byte> frame)
     {
         var time = _time.GetUtcNow();
-        Dictionary<string, TelemetryState> states;
-        Dictionary<string, double?> readings;
-        bool signalsChanged;
-        FrameFacts? facts = null;
+        FrameChanges changes;
+        IReadOnlyList<string> names;
         lock (_lock)
         {
             if (!ReferenceEquals(schema, _schema))
             {
                 _decoders = Build(schema);
                 _schema = schema;
-                _last = null;
-                _lastFacts = null;
-                _gate.Reset();
             }
 
             _frames++;
@@ -80,48 +73,15 @@ internal sealed class TelemetryFeed
                 return;
             }
 
-            _unrecognised += UnrecognisedFields.Count(schema, TelemetryClient.FrameMessage, frame);
-            states = decoders.Signals.Decode(frame);
-            readings = _gate.Filter(decoders.Readings.Decode(frame), time);
-            signalsChanged = _last is null || !Same(_last, states);
-            if (signalsChanged)
-            {
-                _last = states;
-            }
-
-            if (_facts is not null)
-            {
-                var decoded = decoders.Facts.Decode(frame);
-                if (_lastFacts != decoded)
-                {
-                    _lastFacts = decoded;
-                    facts = decoded;
-                }
-            }
+            changes = decoders.Decode(frame, time, _facts is not null);
+            names = decoders.Readings.Readings;
+            _unrecognised += changes.Unrecognised;
         }
 
-        if (!signalsChanged && readings.Count == 0 && facts is null)
+        if (!changes.None)
         {
-            return;
+            Post(changes, names, time);
         }
-
-        _post(() =>
-        {
-            if (facts is { } changed)
-            {
-                _facts!(changed, time);
-            }
-
-            if (signalsChanged)
-            {
-                _source.Apply(states, time);
-            }
-
-            if (readings.Count > 0)
-            {
-                _source.ApplyReadings(readings, time);
-            }
-        });
     }
 
     /// <summary>
@@ -149,9 +109,7 @@ internal sealed class TelemetryFeed
         long unrecognised;
         lock (_lock)
         {
-            _last = null;
-            _lastFacts = null;
-            _gate.Reset();
+            _decoders?.Forget();
             frames = _frames;
             unrecognised = _unrecognised;
             _frames = 0;
@@ -168,14 +126,37 @@ internal sealed class TelemetryFeed
     }
 
     /// <summary>
+    /// Posts what a frame changed. It is a method of its own, so that what the posted work captures is made only for
+    /// a frame that posts: the facts' callback first, then the signals, then the readings.
+    /// </summary>
+    private void Post(FrameChanges changes, IReadOnlyList<string> names, DateTimeOffset time) =>
+        _post(() =>
+        {
+            if (changes.Facts is { } facts)
+            {
+                _facts!(facts, time);
+            }
+
+            if (changes.Signals is { } states)
+            {
+                _source.Apply(states, time);
+            }
+
+            if (changes.Readings is { } readings)
+            {
+                _source.ApplyReadings(names, readings, time);
+            }
+        });
+
+    /// <summary>
     /// The build's decoders, or null when one can't be built from its schema: the build's telemetry is then degraded,
     /// with no signal, reading or fact from it, and the log says so once, by the exception's type (DATA-6).
     /// </summary>
-    private Decoders? Build(ProtoSchema schema)
+    private FrameDecoders? Build(ProtoSchema schema)
     {
         try
         {
-            return new Decoders(new TelemetrySignals(schema), new TelemetryReadings(schema), new TelemetryFacts(schema));
+            return new FrameDecoders(schema, _readings);
         }
         catch (Exception e)
         {
@@ -183,11 +164,4 @@ internal sealed class TelemetryFeed
             return null;
         }
     }
-
-    /// <summary>The decoders built from one schema.</summary>
-    private sealed record Decoders(TelemetrySignals Signals, TelemetryReadings Readings, TelemetryFacts Facts);
-
-    /// <summary>Whether two frames give every signal the same state; an unnamed value equals any other.</summary>
-    private static bool Same(Dictionary<string, TelemetryState> a, Dictionary<string, TelemetryState> b) =>
-        a.Count == b.Count && a.All(pair => b.TryGetValue(pair.Key, out var other) && other.State == pair.Value.State);
 }
