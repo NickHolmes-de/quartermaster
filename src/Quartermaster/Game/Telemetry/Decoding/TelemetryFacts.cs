@@ -55,8 +55,8 @@ internal sealed class TelemetryFacts
     private TrackedContract? Contract(ReadOnlySpan<byte> frame)
     {
         if (_contract is not { } field
-            || !MessageNavigator.Descend(frame, field.Message, out var contract)
-            || MessageNavigator.Text(contract, field.Title) is not { } title)
+            || !frame.TryDescend(field.Message, out var contract)
+            || contract.LastText(field.Title) is not { } title)
         {
             return null;
         }
@@ -65,17 +65,17 @@ internal sealed class TelemetryFacts
     }
 
     private static int? Count(ReadOnlySpan<byte> contract, int? number) =>
-        number is { } field ? (int)Math.Min(MessageNavigator.Varint(contract, field), int.MaxValue) : null;
+        number is { } field ? (int)Math.Min(contract.LastVarint(field), int.MaxValue) : null;
 
     /// <summary>An enum's value without the prefix its values share, null for a missing field or the first value.</summary>
     private static string? Name(ReadOnlySpan<byte> frame, Resolved? field)
     {
-        if (field is null || !MessageNavigator.Descend(frame, field.Parent, out var parent))
+        if (field is null || !frame.TryDescend(field.Parent, out var parent))
         {
             return null;
         }
 
-        var number = MessageNavigator.Varint(parent, field.Leaf);
+        var number = parent.LastVarint(field.Leaf);
         if (number == 0)
         {
             return null;
@@ -86,12 +86,12 @@ internal sealed class TelemetryFacts
     }
 
     private static string? Text(ReadOnlySpan<byte> frame, Resolved? field) =>
-        field is not null && MessageNavigator.Descend(frame, field.Parent, out var parent) ? MessageNavigator.Text(parent, field.Leaf) : null;
+        field is not null && frame.TryDescend(field.Parent, out var parent) ? parent.LastText(field.Leaf) : null;
 
-    private static string? Text(ReadOnlySpan<byte> message, int? leaf) => leaf is { } number ? MessageNavigator.Text(message, number) : null;
+    private static string? Text(ReadOnlySpan<byte> message, int? leaf) => leaf is { } number ? message.LastText(number) : null;
 
     private static bool? Flag(ReadOnlySpan<byte> frame, Resolved? field) =>
-        field is not null && MessageNavigator.Descend(frame, field.Parent, out var parent) ? MessageNavigator.Varint(parent, field.Leaf) != 0 : null;
+        field is not null && frame.TryDescend(field.Parent, out var parent) ? parent.LastVarint(field.Leaf) != 0 : null;
 
     private static Resolved? Resolve(ProtoSchema schema, string path, ProtoFieldType type)
     {

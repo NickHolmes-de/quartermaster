@@ -75,30 +75,29 @@ internal sealed class TelemetryReadings
 
     private static double? Read(ReadOnlySpan<byte> frame, Resolved field)
     {
-        if (!MessageNavigator.Descend(frame, field.Parent, out var parent))
+        if (!frame.TryDescend(field.Parent, out var parent))
         {
             return null;
         }
 
-        switch (field.Shape)
+        return field.Shape switch
         {
-            case ReadingShape.Number:
-                return MessageNavigator.Scalar(parent, field.Leaf, field.LeafType);
-            case ReadingShape.Gauge:
-                {
-                    var gauge = MessageNavigator.Last(parent, field.Leaf);
-                    var max = Known(MessageNavigator.Scalar(gauge, field.Max, field.ValueType));
-                    var current = Known(MessageNavigator.Scalar(gauge, field.Current, field.ValueType));
-                    return max is > 0 && current is { } now ? now / max : null;
-                }
+            NumberField number => parent.LastScalar(number.Leaf, number.Type),
+            GaugeField gauge => Gauge(parent.LastMessage(gauge.Leaf), gauge),
+            CountField count => Count(parent, count),
+        };
+    }
 
-            default:
-                return Count(parent, field);
-        }
+    /// <summary>A gauge's <c>current</c> over its <c>max</c>; null when the max is not above 0 or either is unknown.</summary>
+    private static double? Gauge(ReadOnlySpan<byte> gauge, GaugeField field)
+    {
+        var max = Known(gauge.LastScalar(field.Max, field.ValueType));
+        var current = Known(gauge.LastScalar(field.Current, field.ValueType));
+        return max is > 0 && current is { } now ? now / max : null;
     }
 
     /// <summary>The amount of the last item of the repeated field whose type is the one asked for; 0 for none.</summary>
-    private static double Count(ReadOnlySpan<byte> parent, Resolved field)
+    private static double Count(ReadOnlySpan<byte> parent, CountField field)
     {
         double amount = 0;
         var reader = new ProtoReader(parent);
@@ -111,10 +110,10 @@ internal sealed class TelemetryReadings
             }
 
             var item = reader.ReadBytes();
-            var type = MessageNavigator.Scalar(item, field.ItemTypeField, ProtoFieldType.Enum);
+            var type = item.LastScalar(field.ItemTypeField, ProtoFieldType.Enum);
             if (type == field.ItemType)
             {
-                amount = MessageNavigator.Scalar(item, field.Amount, field.ValueType) ?? 0;
+                amount = item.LastScalar(field.Amount, field.AmountType) ?? 0;
             }
         }
 
@@ -131,54 +130,51 @@ internal sealed class TelemetryReadings
 
         var leaf = path[^1];
         int[] parent = [.. path.SkipLast(1).Select(part => part.Number)];
-        switch (field.Shape)
+        Shape? shape = field.Shape switch
         {
-            case ReadingShape.Number:
-                return IsNumber(leaf.Type) && !leaf.Repeated
-                    ? new Resolved(field.Reading, field.Shape, parent, leaf.Number, leaf.Type)
-                    : null;
-            case ReadingShape.Gauge:
-                {
-                    if (leaf.Repeated
-                        || leaf.Type != ProtoFieldType.Message
-                        || leaf.TypeName is not { } name
-                        || schema.Message(name) is not { } gauge
-                        || Number(gauge, "current") is not { } current
-                        || Number(gauge, "max") is not { } max
-                        || current.Type != max.Type)
-                    {
-                        return null;
-                    }
+            ReadingShape.Number => ResolveNumber(leaf),
+            ReadingShape.Gauge => ResolveGauge(schema, leaf),
+            ReadingShape.Count => ResolveCount(schema, leaf, field.ItemType),
+            _ => throw new ArgumentOutOfRangeException(nameof(field), field.Shape, "A reading's shape the table does not know."),
+        };
+        return shape is { } resolved ? new Resolved(field.Reading, parent, resolved) : null;
+    }
 
-                    return new Resolved(field.Reading, field.Shape, parent, leaf.Number, leaf.Type, current.Number, max.Number, current.Type);
-                }
+    private static NumberField? ResolveNumber(ProtoField leaf) =>
+        IsNumber(leaf.Type) && !leaf.Repeated ? new NumberField(leaf.Number, leaf.Type) : null;
 
-            default:
-                {
-                    if (!leaf.Repeated
-                        || leaf.Type != ProtoFieldType.Message
-                        || leaf.TypeName is not { } name
-                        || schema.Message(name) is not { } item
-                        || item.Field("type") is not { Type: ProtoFieldType.Enum, Repeated: false, TypeName: { } enumName } type
-                        || schema.Enum(enumName) is not { } itemTypes
-                        || itemTypes.Values.FirstOrDefault(value => value.Name == field.ItemType || value.Name.EndsWith("_" + field.ItemType, StringComparison.Ordinal)) is not { Name: not null } itemType
-                        || Number(item, "amount") is not { } amount)
-                    {
-                        return null;
-                    }
-
-                    return new Resolved(
-                        field.Reading,
-                        field.Shape,
-                        parent,
-                        leaf.Number,
-                        leaf.Type,
-                        Max: amount.Number,
-                        ValueType: amount.Type,
-                        ItemTypeField: type.Number,
-                        ItemType: itemType.Number);
-                }
+    private static GaugeField? ResolveGauge(ProtoSchema schema, ProtoField leaf)
+    {
+        if (leaf.Repeated
+            || leaf.Type != ProtoFieldType.Message
+            || leaf.TypeName is not { } name
+            || schema.Message(name) is not { } gauge
+            || Number(gauge, "current") is not { } current
+            || Number(gauge, "max") is not { } max
+            || current.Type != max.Type)
+        {
+            return null;
         }
+
+        return new GaugeField(leaf.Number, current.Number, max.Number, current.Type);
+    }
+
+    private static CountField? ResolveCount(ProtoSchema schema, ProtoField leaf, string? wanted)
+    {
+        if (wanted is null
+            || !leaf.Repeated
+            || leaf.Type != ProtoFieldType.Message
+            || leaf.TypeName is not { } name
+            || schema.Message(name) is not { } item
+            || item.Field("type") is not { Type: ProtoFieldType.Enum, Repeated: false, TypeName: { } enumName } type
+            || schema.Enum(enumName) is not { } itemTypes
+            || itemTypes.Values.FirstOrDefault(value => value.Name == wanted || value.Name.EndsWith("_" + wanted, StringComparison.Ordinal)) is not { Name: not null } itemType
+            || Number(item, "amount") is not { } amount)
+        {
+            return null;
+        }
+
+        return new CountField(leaf.Number, type.Number, itemType.Number, amount.Number, amount.Type);
     }
 
     /// <summary>A number field of a message by name; null when it is missing, repeated or not a number.</summary>
@@ -191,24 +187,23 @@ internal sealed class TelemetryReadings
 
     /// <summary>A reading's field resolved in a schema, as field numbers.</summary>
     /// <param name="Parent">The numbers of the fields down to the message that holds the leaf.</param>
-    /// <param name="Leaf">The leaf's number: the value, the <c>Gauge</c>, or the repeated field.</param>
-    /// <param name="Current">For a gauge, its <c>current</c> field's number.</param>
-    /// <param name="Max">For a gauge, its <c>max</c>; for a count, its <c>amount</c>.</param>
-    /// <param name="ValueType">The type of the gauge's fields or of the amount.</param>
-    private sealed record Resolved(
-        string Reading,
-        ReadingShape Shape,
-        int[] Parent,
-        int Leaf,
-        ProtoFieldType LeafType,
-        int Current = 0,
-        int Max = 0,
-        ProtoFieldType ValueType = ProtoFieldType.Unknown,
-        int ItemTypeField = 0,
-        int ItemType = 0)
-    {
-        public int Amount => Max;
-    }
+    /// <param name="Shape">How the leaf is read, with only the field numbers its shape needs.</param>
+    private sealed record Resolved(string Reading, int[] Parent, Shape Shape);
+
+    /// <summary>A resolved reading's shape: one of three, so that a fourth is a compile error in <see cref="Read"/>.</summary>
+    private union Shape(NumberField, GaugeField, CountField);
+
+    /// <summary>The leaf is the number.</summary>
+    private sealed record NumberField(int Leaf, ProtoFieldType Type);
+
+    /// <summary>The leaf is a <c>Gauge</c>, read as its <c>current</c> over its <c>max</c>, both of <paramref name="ValueType"/>.</summary>
+    private sealed record GaugeField(int Leaf, int Current, int Max, ProtoFieldType ValueType);
+
+    /// <summary>
+    /// The leaf is a repeated message: the number is the <c>amount</c> of the last item whose <c>type</c> field,
+    /// <paramref name="ItemTypeField"/>, is <paramref name="ItemType"/>.
+    /// </summary>
+    private sealed record CountField(int Leaf, int ItemTypeField, int ItemType, int Amount, ProtoFieldType AmountType);
 }
 
 /// <summary>How a reading's field is read.</summary>

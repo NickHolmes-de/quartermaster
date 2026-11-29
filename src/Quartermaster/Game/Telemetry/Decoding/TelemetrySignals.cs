@@ -88,9 +88,9 @@ internal sealed class TelemetrySignals
         foreach (var field in _fields)
         {
             // The part missing leaves the signal out; a field missing further in, or the value itself, reads as 0.
-            if (MessageNavigator.Descend(frame, field.Parent, out var parent))
+            if (frame.TryDescend(field.Parent, out var parent))
             {
-                var value = MessageNavigator.Varint(parent, field.Leaf);
+                var value = parent.LastVarint(field.Leaf);
                 states[field.Signal] = field.States.TryGetValue(value, out var state)
                     ? state
                     : new TelemetryState(null, value.ToString(CultureInfo.InvariantCulture));

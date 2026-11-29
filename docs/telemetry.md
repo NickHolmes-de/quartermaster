@@ -201,6 +201,7 @@ The signals and readings the stream feeds. The layer that holds them is in `docs
 | `hull`, 5.0 | `vehicle.state.health` | fraction, 0.01 |
 | `shields`, 5.0 | `vehicle.state.shields.level` | fraction, 0.01 |
 
+- **Three shapes**: a field is a number, a `Gauge` or a count. `TelemetryReadings` resolves each field into one case of the union `Shape(NumberField, GaugeField, CountField)`, each case holding only the field numbers its shape needs, and reads it with an exhaustive `switch`, so that a fourth shape is a compile error rather than read as one of the three.
 - **The types**, read from the 4.10 LIVE and 5.0 PTU definitions: the instruments, `boost.reserves`, `vehicle.state.health`, `shields.level` and `heart_rate` are `float`s. Another vital is a `Gauge` of two `float`s, `current` and `max`, and the reading is `current` over `max`. A countermeasure is an item with an enum `type` and a `uint32` `amount`.
 - **Unknown** when the part it is in is not sent: the ship's and the weapons' readings on foot, so that a stale number never shows. `FLT_MAX` (any value of 1e38 or more) is unknown too, so `radar_altitude` out of its range is.
 - **A missing field** inside a part that is sent is 0, as for the signals.

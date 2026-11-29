@@ -10,8 +10,8 @@ namespace Quartermaster.Game.Telemetry;
 /// </summary>
 internal static class DescriptorSearch
 {
-    /// <summary>The folder the telemetry service's <c>.proto</c> files are in.</summary>
-    public const string FolderPrefix = "sc/game/telemetry/v1/";
+    /// <summary>The folder the telemetry service's <c>.proto</c> files are in, as the UTF-8 bytes it is searched for.</summary>
+    public static ReadOnlySpan<byte> FolderPrefix => "sc/game/telemetry/v1/"u8;
 
     /// <summary>How much is read at a time.</summary>
     internal const int DefaultChunkSize = 4 << 20;
@@ -22,8 +22,10 @@ internal static class DescriptorSearch
     private const byte NameTag = 0x0A; // Field 1, the file's name, length-delimited.
     private const int MaxNameLength = 0x7F; // So that the name's length is one byte.
 
-    private static readonly byte[] Prefix = Encoding.ASCII.GetBytes(FolderPrefix);
-    private static readonly byte[] ProtoExtension = Encoding.ASCII.GetBytes(".proto");
+    /// <summary>The folder as a string, for a decoded file's name.</summary>
+    private static readonly string FolderName = Encoding.UTF8.GetString(FolderPrefix);
+
+    private static ReadOnlySpan<byte> ProtoExtension => ".proto"u8;
 
     /// <summary>
     /// The descriptors found, each still encoded, one per file name, in the order first found. A
@@ -85,7 +87,7 @@ internal static class DescriptorSearch
             var from = 0;
             while (from < length)
             {
-                var hit = span[from..].IndexOf(Prefix);
+                var hit = span[from..].IndexOf(FolderPrefix);
                 if (hit < 0)
                 {
                     break;
@@ -150,7 +152,7 @@ internal static class DescriptorSearch
             try
             {
                 var file = DescriptorDecoder.DecodeFile(bytes);
-                return file.Name.StartsWith(FolderPrefix, StringComparison.Ordinal) ? (file.Name, bytes.ToArray()) : null;
+                return file.Name.StartsWith(FolderName, StringComparison.Ordinal) ? (file.Name, bytes.ToArray()) : null;
             }
             catch (InvalidDataException)
             {
