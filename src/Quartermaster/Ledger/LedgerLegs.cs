@@ -28,15 +28,82 @@ internal enum LegSpoiler
 /// <param name="Quantum">The quantum fuel in the tank, as a fraction; null with no reading.</param>
 internal sealed record LegEnd(DateTimeOffset Time, string? Name, double? Hydrogen, double? Quantum);
 
-/// <summary>A leg: travel from one stop to the next (docs/ledger.md "How a Leg Is Made").</summary>
+/// <summary>A leg that counts: one ship, piloted, between two named stops, watched and not refilled on the way.</summary>
+/// <param name="Ship">The ship's class.</param>
+/// <param name="From">The departure's stop.</param>
+/// <param name="To">The arrival's stop.</param>
+/// <param name="Version">The game's version it was flown on, as <c>4.10</c>; null when the record names none.</param>
+/// <param name="Hydrogen">The hydrogen it used, as a fraction of the tank; null with no reading at either end.</param>
+/// <param name="Quantum">The quantum fuel it used, the same way.</param>
+internal sealed record CountedLeg(string Ship, string From, string To, string? Version, LegEnd Departure, LegEnd Arrival, double? Hydrogen, double? Quantum)
+{
+    /// <summary>The fuel of one kind it used, as a fraction of the tank; null with no reading.</summary>
+    public double? Used(string kind) => kind == FuelKinds.Hydrogen ? Hydrogen : Quantum;
+}
+
+/// <summary>A leg that is in no route's figure, for <paramref name="Reason"/>.</summary>
 /// <param name="Ship">The ship's class at the departure; null when it was not known.</param>
 /// <param name="Version">The game's version it was flown on, as <c>4.10</c>; null when the record names none.</param>
 /// <param name="Arrival">The next stop's arrival; null for a leg cut short.</param>
 /// <param name="Hydrogen">The hydrogen it used, as a fraction of the tank; null with no reading at either end.</param>
 /// <param name="Quantum">The quantum fuel it used, the same way.</param>
-/// <param name="Spoiled">What spoils it; null for a leg that counts.</param>
-internal sealed record Leg(string? Ship, string? Version, LegEnd Departure, LegEnd? Arrival, double? Hydrogen, double? Quantum, LegSpoiler? Spoiled)
+internal sealed record SpoiledLeg(LegSpoiler Reason, string? Ship, string? Version, LegEnd Departure, LegEnd? Arrival, double? Hydrogen, double? Quantum)
 {
+    /// <summary>The fuel of one kind it used, as a fraction of the tank; null with no reading.</summary>
+    public double? Used(string kind) => kind == FuelKinds.Hydrogen ? Hydrogen : Quantum;
+}
+
+/// <summary>A leg: travel from one stop to the next (docs/ledger.md "How a Leg Is Made"), that counts or is spoiled.</summary>
+internal union Leg(CountedLeg, SpoiledLeg)
+{
+    /// <summary>The ship's class at the departure; null when it was not known.</summary>
+    public string? Ship => this switch
+    {
+        CountedLeg counted => counted.Ship,
+        SpoiledLeg spoiled => spoiled.Ship,
+    };
+
+    /// <summary>The game's version it was flown on, as <c>4.10</c>; null when the record names none.</summary>
+    public string? Version => this switch
+    {
+        CountedLeg counted => counted.Version,
+        SpoiledLeg spoiled => spoiled.Version,
+    };
+
+    public LegEnd Departure => this switch
+    {
+        CountedLeg counted => counted.Departure,
+        SpoiledLeg spoiled => spoiled.Departure,
+    };
+
+    /// <summary>The next stop's arrival; null for a leg cut short.</summary>
+    public LegEnd? Arrival => this switch
+    {
+        CountedLeg counted => counted.Arrival,
+        SpoiledLeg spoiled => spoiled.Arrival,
+    };
+
+    /// <summary>The hydrogen it used, as a fraction of the tank; null with no reading at either end.</summary>
+    public double? Hydrogen => this switch
+    {
+        CountedLeg counted => counted.Hydrogen,
+        SpoiledLeg spoiled => spoiled.Hydrogen,
+    };
+
+    /// <summary>The quantum fuel it used, the same way.</summary>
+    public double? Quantum => this switch
+    {
+        CountedLeg counted => counted.Quantum,
+        SpoiledLeg spoiled => spoiled.Quantum,
+    };
+
+    /// <summary>What spoils it; null for a leg that counts.</summary>
+    public LegSpoiler? Spoiled => this switch
+    {
+        CountedLeg => null,
+        SpoiledLeg spoiled => spoiled.Reason,
+    };
+
     /// <summary>The fuel of one kind it used, as a fraction of the tank; null with no reading.</summary>
     public double? Used(string kind) => kind == FuelKinds.Hydrogen ? Hydrogen : Quantum;
 }
@@ -61,7 +128,7 @@ internal sealed record RouteFigure(string Ship, string From, string To, int Legs
 internal sealed record LegReport(
     IReadOnlyList<Leg> Legs,
     IReadOnlyList<RouteFigure> Routes,
-    IReadOnlyList<Leg> Unnamed,
+    IReadOnlyList<SpoiledLeg> Unnamed,
     IReadOnlyList<(LegSpoiler Reason, int Legs)> Spoiled);
 
 /// <summary>The fuel of one kind the next leg usually takes (docs/ledger.md "The Fuel a Leg Usually Takes").</summary>
@@ -95,22 +162,43 @@ internal static class LedgerLegs
     public static LegReport Report(IReadOnlyList<LedgerRecord> records)
     {
         var legs = Derive(records);
-        var routes = legs
-            .Where(leg => leg.Spoiled is null)
-            .GroupBy(leg => (Ship: leg.Ship!, From: leg.Departure.Name!, To: leg.Arrival!.Name!))
+        var routes = Counted(legs)
+            .GroupBy(leg => (leg.Ship, leg.From, leg.To))
             .Select(group => Route(group.Key.Ship, group.Key.From, group.Key.To, [.. group]))
             .OrderBy(route => route.Ship, StringComparer.Ordinal)
             .ThenBy(route => Min(route.From, route.To), StringComparer.Ordinal)
             .ThenBy(route => Max(route.From, route.To), StringComparer.Ordinal)
             .ThenBy(route => route.From, StringComparer.Ordinal)
             .ToList();
-        var spoiled = legs
-            .Where(leg => leg.Spoiled is { } reason && reason != LegSpoiler.Unnamed)
-            .GroupBy(leg => leg.Spoiled!.Value)
+        var spoiled = Spoiled(legs)
+            .Where(leg => leg.Reason != LegSpoiler.Unnamed)
+            .GroupBy(leg => leg.Reason)
             .OrderBy(group => group.Key)
             .Select(group => (group.Key, group.Count()))
             .ToList();
-        return new LegReport(legs, routes, [.. legs.Where(leg => leg.Spoiled == LegSpoiler.Unnamed)], spoiled);
+        return new LegReport(legs, routes, [.. Spoiled(legs).Where(leg => leg.Reason == LegSpoiler.Unnamed)], spoiled);
+    }
+
+    private static IEnumerable<CountedLeg> Counted(IEnumerable<Leg> legs)
+    {
+        foreach (var leg in legs)
+        {
+            if (leg is CountedLeg counted)
+            {
+                yield return counted;
+            }
+        }
+    }
+
+    private static IEnumerable<SpoiledLeg> Spoiled(IEnumerable<Leg> legs)
+    {
+        foreach (var leg in legs)
+        {
+            if (leg is SpoiledLeg spoiled)
+            {
+                yield return spoiled;
+            }
+        }
     }
 
     /// <summary>
@@ -131,11 +219,8 @@ internal static class LedgerLegs
             return null;
         }
 
-        var legs = Derive(records)
-            .Where(leg => leg.Spoiled is null
-                && leg.Ship == ship
-                && leg.Departure.Name == from
-                && leg.Arrival!.Name == to)
+        var legs = Counted(Derive(records))
+            .Where(leg => leg.Ship == ship && leg.From == from && leg.To == to)
             .ToList();
         var usual = new List<UsualFuel>();
         foreach (var kind in FuelKinds.All)
@@ -171,7 +256,8 @@ internal static class LedgerLegs
         return [.. walk.Legs.OrderBy(leg => leg.Departure.Time)];
     }
 
-    private static RouteFigure Route(string ship, string from, string to, IReadOnlyList<Leg> legs)
+
+    private static RouteFigure Route(string ship, string from, string to, IReadOnlyList<CountedLeg> legs)
     {
         var kinds = new List<KindFigure>();
         foreach (var kind in FuelKinds.All)
@@ -351,7 +437,7 @@ internal static class LedgerLegs
             _arrival = null;
             if (_open is { } open)
             {
-                Legs.Add(new Leg(open.Ship, open.Version, open.Departure, null, null, null, LegSpoiler.CutShort));
+                Legs.Add(new SpoiledLeg(LegSpoiler.CutShort, open.Ship, open.Version, open.Departure, null, null, null));
                 _open = null;
             }
         }
@@ -362,32 +448,37 @@ internal static class LedgerLegs
             _open = null;
             var hydrogen = UsedBetween(open.Departure.Hydrogen, arrival.Hydrogen);
             var quantum = UsedBetween(open.Departure.Quantum, arrival.Quantum);
-            Legs.Add(new Leg(open.Ship, open.Version, open.Departure, arrival, hydrogen, quantum, Spoiler(open, arrival, at, hydrogen, quantum)));
+            Legs.Add(Finish(open, arrival, at, hydrogen, quantum));
         }
 
-        private static LegSpoiler? Spoiler(OpenLeg open, LegEnd arrival, LedgerContext? at, double? hydrogen, double? quantum)
+        /// <summary>The leg, spoiled by the first reason that holds, in the order of <see cref="LegSpoiler"/>, else counted.</summary>
+        private static Leg Finish(OpenLeg open, LegEnd arrival, LedgerContext? at, double? hydrogen, double? quantum)
         {
+            SpoiledLeg Spoiled(LegSpoiler reason) => new(reason, open.Ship, open.Version, open.Departure, arrival, hydrogen, quantum);
+
             if (open.Refilled <= arrival.Time || hydrogen <= -Noise || quantum <= -Noise)
             {
-                return LegSpoiler.RefilledOnTheWay;
+                return Spoiled(LegSpoiler.RefilledOnTheWay);
             }
 
             if (open.Unwatched <= arrival.Time)
             {
-                return LegSpoiler.NotWatched;
+                return Spoiled(LegSpoiler.NotWatched);
             }
 
-            if (open.Ship is null || at is null || at.Ship != open.Ship)
+            if (open.Ship is not { } ship || at is null || at.Ship != ship)
             {
-                return LegSpoiler.ShipChanged;
+                return Spoiled(LegSpoiler.ShipChanged);
             }
 
             if (open.Role != "PILOT" || at.Role != "PILOT")
             {
-                return LegSpoiler.AsCrew;
+                return Spoiled(LegSpoiler.AsCrew);
             }
 
-            return open.Departure.Name is null || arrival.Name is null ? LegSpoiler.Unnamed : null;
+            return open.Departure.Name is { } from && arrival.Name is { } to
+                ? new CountedLeg(ship, from, to, open.Version, open.Departure, arrival, hydrogen, quantum)
+                : Spoiled(LegSpoiler.Unnamed);
         }
 
         private static LegEnd End(LedgerRecord record, string? name) =>

@@ -230,7 +230,7 @@ public sealed class LabelCommandTests : IDisposable
         Assert.Equal(4, costs.Count);
         Assert.Equal(
             [RunningCosts.Fuel, RunningCosts.Repair, RunningCosts.Unknown, RunningCosts.Ammunition],
-            costs.OrderBy(cost => cost.Entry.Time).Select(cost => cost.CostKind));
+            costs.OrderBy(cost => cost.Entry.Time).Select(cost => cost.Kind));
     }
 
     [Fact]

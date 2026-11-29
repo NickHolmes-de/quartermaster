@@ -13,9 +13,9 @@ internal static class LedgerStops
     /// The costs by stop, in time order: a charge belongs to the stop of the one before it when both are of one
     /// session and one ship, and it came at most <see cref="SameStop"/> after it.
     /// </summary>
-    public static IReadOnlyList<IReadOnlyList<PlacedEntry>> Of(IEnumerable<PlacedEntry> costs)
+    public static IReadOnlyList<IReadOnlyList<RunningCostOf>> Of(IEnumerable<RunningCostOf> costs)
     {
-        var stops = new List<List<PlacedEntry>>();
+        var stops = new List<List<RunningCostOf>>();
         foreach (var cost in costs.OrderBy(cost => cost.Entry.Time))
         {
             if (stops.Count > 0 && stops[^1][^1] is var last

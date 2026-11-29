@@ -1,19 +1,32 @@
 namespace Quartermaster.Ledger;
 
-/// <summary>Where an entry stands (docs/ledger.md "The Runs").</summary>
-internal enum EntryPlace
+/// <summary>An entry in a run, as its earning or as one of its activity's costs.</summary>
+/// <param name="Activity">Its activity (<see cref="Activities"/>).</param>
+/// <param name="Part">Its part (<see cref="RunParts"/>).</param>
+/// <param name="Contract">For an entry of a contract, which one, where the records say.</param>
+internal sealed record InRun(LedgerEntry Entry, string Activity, string Part, string? Contract = null);
+
+/// <summary>A ship's running cost, kept against the ship.</summary>
+/// <param name="Kind">Its kind (<see cref="RunningCosts"/>).</param>
+/// <param name="Ship">The ship it is kept against; null for no ship.</param>
+internal sealed record RunningCostOf(LedgerEntry Entry, string Kind, string? Ship);
+
+/// <summary>An entry of no activity: spending or income kept apart.</summary>
+internal sealed record KeptApart(LedgerEntry Entry);
+
+/// <summary>An entry no rule or label places, so it waits for the player's answer.</summary>
+internal sealed record NotPlaced(LedgerEntry Entry);
+
+/// <summary>An entry and where it stands (docs/ledger.md "How an Entry Is Placed"): each place with only its own fields.</summary>
+internal union Placement(InRun, RunningCostOf, KeptApart, NotPlaced)
 {
-    /// <summary>In a run, as its earning or as one of its activity's costs.</summary>
-    Run,
-
-    /// <summary>A ship's running cost, kept against the ship.</summary>
-    RunningCost,
-
-    /// <summary>No activity's: spending or income kept apart.</summary>
-    Apart,
-
-    /// <summary>No rule or label places it, so it waits for the player's answer.</summary>
-    Unplaced,
+    public LedgerEntry Entry => this switch
+    {
+        InRun run => run.Entry,
+        RunningCostOf cost => cost.Entry,
+        KeptApart apart => apart.Entry,
+        NotPlaced unplaced => unplaced.Entry,
+    };
 }
 
 /// <summary>
@@ -34,21 +47,6 @@ internal readonly record struct EntryKind(bool Credit, string? Seat, string? Rol
         new() { Credit = Credit, Seat = Seat, Role = Role, Landed = Landed, Armistice = Armistice, Monitored = Monitored, Mode = Mode };
 }
 
-/// <summary>An entry and where it stands.</summary>
-/// <param name="Activity">For an entry in a run, its activity (<see cref="Activities"/>).</param>
-/// <param name="Part">For an entry in a run, its part (<see cref="RunParts"/>).</param>
-/// <param name="CostKind">For a running cost, its kind (<see cref="RunningCosts"/>).</param>
-/// <param name="Ship">For a running cost, the ship it is kept against; null for no ship.</param>
-/// <param name="Contract">For an entry of a contract, which one, where the records say.</param>
-internal sealed record PlacedEntry(
-    LedgerEntry Entry,
-    EntryPlace Place,
-    string? Activity = null,
-    string? Part = null,
-    string? CostKind = null,
-    string? Ship = null,
-    string? Contract = null);
-
 /// <summary>A run: the entries of one activity, so that what it earned is set against what it cost.</summary>
 /// <param name="Start">When its work began: a contract's taking or tracking, else implied (docs/ledger.md "The Activities").</param>
 /// <param name="StartIsImplied">Whether <paramref name="Start"/> is implied and not recorded.</param>
@@ -60,7 +58,7 @@ internal sealed record PlacedEntry(
 /// <param name="Issuer">The faction that issued the contract, where the records name it.</param>
 internal sealed record LedgerRun(
     string Activity,
-    IReadOnlyList<PlacedEntry> Entries,
+    IReadOnlyList<InRun> Entries,
     DateTimeOffset Start,
     bool StartIsImplied,
     DateTimeOffset? WorkEnd,
@@ -86,9 +84,9 @@ internal sealed record LedgerRun(
 /// <param name="LabelsNotFound">How many labels for one entry match no entry, by its time and amount.</param>
 internal sealed record LedgerRunSet(
     IReadOnlyList<LedgerRun> Runs,
-    IReadOnlyList<PlacedEntry> RunningCosts,
-    IReadOnlyList<PlacedEntry> Apart,
-    IReadOnlyList<PlacedEntry> Unplaced,
+    IReadOnlyList<RunningCostOf> RunningCosts,
+    IReadOnlyList<KeptApart> Apart,
+    IReadOnlyList<NotPlaced> Unplaced,
     IReadOnlyList<LedgerEntry> Unwatched,
     int LabelsNotFound);
 
@@ -120,10 +118,10 @@ internal static class LedgerRuns
             }
         }
 
-        var inRuns = new List<PlacedEntry>();
-        var running = new List<PlacedEntry>();
-        var apart = new List<PlacedEntry>();
-        var unplaced = new List<PlacedEntry>();
+        var inRuns = new List<InRun>();
+        var running = new List<RunningCostOf>();
+        var apart = new List<KeptApart>();
+        var unplaced = new List<NotPlaced>();
         var unwatched = new List<LedgerEntry>();
         var found = 0;
         foreach (var entry in entries)
@@ -144,20 +142,20 @@ internal static class LedgerRuns
             var placed = FromLabel(entryLabel, entry)
                 ?? FromRules(entry, marks)
                 ?? FromLabel(kindLabels.GetValueOrDefault(EntryKind.Of(entry)), entry)
-                ?? new PlacedEntry(entry, EntryPlace.Unplaced);
-            switch (placed.Place)
+                ?? new NotPlaced(entry);
+            switch (placed)
             {
-                case EntryPlace.Run:
-                    inRuns.Add(placed);
+                case InRun run:
+                    inRuns.Add(run);
                     break;
-                case EntryPlace.RunningCost:
-                    running.Add(placed);
+                case RunningCostOf cost:
+                    running.Add(cost);
                     break;
-                case EntryPlace.Apart:
-                    apart.Add(placed);
+                case KeptApart kept:
+                    apart.Add(kept);
                     break;
-                default:
-                    unplaced.Add(placed);
+                case NotPlaced waiting:
+                    unplaced.Add(waiting);
                     break;
             }
         }
@@ -174,7 +172,7 @@ internal static class LedgerRuns
     }
 
     /// <summary>The place a label gives, or null for no label or one that places nothing.</summary>
-    private static PlacedEntry? FromLabel(LedgerRecord? label, LedgerEntry entry)
+    private static Placement? FromLabel(LedgerRecord? label, LedgerEntry entry)
     {
         switch (label?.Place)
         {
@@ -186,11 +184,11 @@ internal static class LedgerRuns
                     RunParts.Cost or RunParts.Refining => RunParts.Cost,
                     _ => null,
                 };
-                return part is null ? null : new PlacedEntry(entry, EntryPlace.Run, activity, part, Contract: ContractOf(entry));
+                return part is null ? null : (Placement?)new InRun(entry, activity, part, ContractOf(entry));
             case LabelPlaces.Running:
                 return RunningCost(entry, label.Cost is RunningCosts.Fuel or RunningCosts.Ammunition or RunningCosts.Repair ? label.Cost : RunningCosts.Unknown);
             case LabelPlaces.Apart:
-                return new PlacedEntry(entry, EntryPlace.Apart);
+                return new KeptApart(entry);
             default:
                 return null;
         }
@@ -200,7 +198,7 @@ internal static class LedgerRuns
     /// The rules, which place only what the context shows (docs/ledger.md "The Rules"): a credit just after a
     /// contract's completion, a credit in flight, and a debit while landed in an armistice zone.
     /// </summary>
-    private static PlacedEntry? FromRules(LedgerEntry entry, IReadOnlyList<Mark> marks)
+    private static Placement? FromRules(LedgerEntry entry, IReadOnlyList<Mark> marks)
     {
         if (entry.IsCredit)
         {
@@ -208,22 +206,22 @@ internal static class LedgerRuns
                 mark.IsCompletion && entry.Time >= mark.Time && entry.Time - mark.Time <= RewardWindow);
             if (completed is not null)
             {
-                return new PlacedEntry(entry, EntryPlace.Run, Activities.Contract, RunParts.Earning, Contract: completed.Identity);
+                return new InRun(entry, Activities.Contract, RunParts.Earning, completed.Identity);
             }
 
             return entry.Context is { Seat: "SEATED", Role: "PILOT", Landed: false }
-                ? new PlacedEntry(entry, EntryPlace.Run, Activities.Contract, RunParts.Earning, Contract: ContractOf(entry))
+                ? (Placement?)new InRun(entry, Activities.Contract, RunParts.Earning, ContractOf(entry))
                 : null;
         }
 
         return entry.Context is { Seat: "SEATED", Role: "PILOT", Landed: true, Armistice: "inside" } context
-            ? RunningCost(entry, string.Equals(context.Mode, "REFUEL", StringComparison.OrdinalIgnoreCase) ? RunningCosts.Fuel : RunningCosts.Unknown)
+            ? (Placement?)RunningCost(entry, string.Equals(context.Mode, "REFUEL", StringComparison.OrdinalIgnoreCase) ? RunningCosts.Fuel : RunningCosts.Unknown)
             : null;
     }
 
     /// <summary>A running cost is kept against the ship in its context, or on foot the last ship piloted in the session.</summary>
-    private static PlacedEntry RunningCost(LedgerEntry entry, string kind) =>
-        new(entry, EntryPlace.RunningCost, CostKind: kind, Ship: entry.Context?.Ship ?? entry.PilotedShip);
+    private static RunningCostOf RunningCost(LedgerEntry entry, string kind) =>
+        new(entry, kind, entry.Context?.Ship ?? entry.PilotedShip);
 
     private static string? ContractOf(LedgerEntry entry) =>
         entry.Context?.Contract is { Title: { } title } contract ? Identity(null, title, contract.Issuer) : null;
@@ -264,13 +262,13 @@ internal static class LedgerRuns
 
         public string? Contract { get; } = contract;
 
-        public List<PlacedEntry> Entries { get; } = [];
+        public List<InRun> Entries { get; } = [];
 
         /// <summary>When a contract ended without a reward.</summary>
         public DateTimeOffset? EndedAt { get; set; }
     }
 
-    private static List<LedgerRun> Group(IReadOnlyList<PlacedEntry> placed, IReadOnlyList<Mark> marks, IReadOnlyDictionary<DateTimeOffset, LedgerSession> sessions)
+    private static List<LedgerRun> Group(IReadOnlyList<InRun> placed, IReadOnlyList<Mark> marks, IReadOnlyDictionary<DateTimeOffset, LedgerSession> sessions)
     {
         var drafts = ContractDrafts(placed.Where(entry => entry.Activity == Activities.Contract), marks);
         foreach (var activity in new[] { Activities.Trade, Activities.Mining, Activities.Salvage })
@@ -321,11 +319,11 @@ internal static class LedgerRuns
     /// A contract's reward takes the costs of its contract, and those no contract names that came before it in
     /// its session. A contract that ended with no reward takes its own costs. What is left is an open run.
     /// </summary>
-    private static List<Draft> ContractDrafts(IEnumerable<PlacedEntry> entries, IReadOnlyList<Mark> marks)
+    private static List<Draft> ContractDrafts(IEnumerable<InRun> entries, IReadOnlyList<Mark> marks)
     {
         var drafts = new List<Draft>();
-        var byContract = new Dictionary<string, List<PlacedEntry>>(StringComparer.Ordinal);
-        var bySession = new Dictionary<DateTimeOffset, List<PlacedEntry>>();
+        var byContract = new Dictionary<string, List<InRun>>(StringComparer.Ordinal);
+        var bySession = new Dictionary<DateTimeOffset, List<InRun>>();
         foreach (var entry in entries.OrderBy(entry => entry.Entry.Time))
         {
             if (entry.Part != RunParts.Earning)

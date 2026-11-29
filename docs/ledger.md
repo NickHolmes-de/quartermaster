@@ -174,7 +174,7 @@ A stop is where the ship's travel pauses: it has an arrival and a departure, and
 - **The records are taken by their times**, not their order in the file, since a `landing` or `fuel` record is written seconds after its time.
 - **Its fuel used**, for each kind, is the fuel at the departure less the fuel at the arrival, as a fraction of the tank. A kind with no reading at either end ("The Ship's Fuel") has no figure for that leg, so on 4.10 a leg has hydrogen only (#42). A fall under 0.02 or a rise under 0.02 is a reading's noise and counts as 0.
 - **Its route** is the name of the stop it left and the name of the stop it reached ("Routes").
-- **The code** is `LedgerLegs`, in `src/Quartermaster/Ledger/`. A leg holds its ship, its two stops with their names, times and fuel, its fuel used by kind, and what spoils it, if anything.
+- **The code** is `LedgerLegs`, in `src/Quartermaster/Ledger/`. A leg is the C# union `Leg(CountedLeg, SpoiledLeg)`, so that a leg that counts always has its ship and both stops' names, and a new kind of leg is a compile error until it is handled. Each case holds the ship, the two stops with their times and fuel, and the fuel used by kind; a `CountedLeg` holds the stops' names as its route, and a `SpoiledLeg` holds its reason, with no arrival for a leg cut short. The legs are derived from the records, which stay flat ("How the Format Changes").
 
 ### What Spoils a Leg
 
@@ -262,6 +262,8 @@ Each watched entry is placed by the first of these that applies:
 4. Otherwise it is unplaced.
 
 A label for one entry comes first, so that the player can place an entry the rules or its kind would put elsewhere. The rules come before a label for a kind, so that a broad answer never overrides what the data shows.
+
+- **The code**: an entry's place is the C# union `Placement(InRun, RunningCostOf, KeptApart, NotPlaced)`, one case for each place in "The Runs", each holding the entry and only its own fields: an entry in a run its activity, its part and its contract, a running cost its kind and its ship. `LedgerRuns` sorts the placed entries with a switch over the union, so that a new place is a compile error until it is handled, and the run set's lists are typed by their case. The places are derived from the records, which stay flat ("How the Format Changes").
 
 ### The Rules
 

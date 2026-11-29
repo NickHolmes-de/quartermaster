@@ -48,7 +48,7 @@ internal static class LedgerRunningCosts
     /// <param name="piloted">The time each ship was piloted and not landed.</param>
     /// <param name="local">Says which calendar months the costs and the flown time fall in.</param>
     public static (List<RunningCostFigure> Costs, List<CostPeriod> Periods) Work(
-        IReadOnlyList<PlacedEntry> costs,
+        IReadOnlyList<RunningCostOf> costs,
         IReadOnlyList<LedgerRun> runs,
         IReadOnlyList<LedgerRecord> records,
         IReadOnlyList<(DateTimeOffset From, DateTimeOffset To, string Ship)> piloted,
@@ -58,7 +58,7 @@ internal static class LedgerRunningCosts
             .Select(cost => new RunningCostFigure(
                 cost.Entry.Time,
                 cost.Ship ?? LedgerMeasures.NoShip,
-                cost.CostKind ?? RunningCosts.Unknown,
+                cost.Kind,
                 -(double)cost.Entry.Amount,
                 [.. LedgerMeasures.RunsAt(cost, runs, records).Select(index => runs[index])]))
             .ToList();

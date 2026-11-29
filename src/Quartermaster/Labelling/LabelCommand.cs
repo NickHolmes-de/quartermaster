@@ -216,7 +216,7 @@ internal static class LabelCommand
         }
 
         private bool HasUnknownRunningCosts() =>
-            Runs.RunningCosts.Any(cost => cost.CostKind == RunningCosts.Unknown);
+            Runs.RunningCosts.Any(cost => cost.Kind == RunningCosts.Unknown);
 
         /// <summary>
         /// The running costs of unknown kind, by stop and one charge at a time: the charges at a stop look alike to the
@@ -224,7 +224,7 @@ internal static class LabelCommand
         /// </summary>
         private async Task AskRunningCostsAsync()
         {
-            var costs = Runs.RunningCosts.Where(cost => cost.CostKind == RunningCosts.Unknown).ToList();
+            var costs = Runs.RunningCosts.Where(cost => cost.Kind == RunningCosts.Unknown).ToList();
             var stops = LedgerStops.Of(costs);
             if (stops.Count == 0)
             {

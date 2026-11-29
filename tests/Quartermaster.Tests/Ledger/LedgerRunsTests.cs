@@ -163,8 +163,8 @@ public class LedgerRunsTests
         var set = LedgerRuns.Derive([.. Session(), Balance(At(1), 10_000, OnThePad), Balance(At(2), 9_400, OnThePad)]);
 
         var cost = Assert.Single(set.RunningCosts);
-        Assert.Equal(EntryPlace.RunningCost, cost.Place);
-        Assert.Equal(RunningCosts.Unknown, cost.CostKind);
+        Assert.IsType<RunningCostOf>(cost);
+        Assert.Equal(RunningCosts.Unknown, cost.Kind);
         Assert.Equal("AEGS_Example", cost.Ship);
         Assert.Equal(-600, cost.Entry.Amount);
         Assert.Empty(set.Runs);
@@ -177,7 +177,7 @@ public class LedgerRunsTests
 
         var set = LedgerRuns.Derive([.. Session(), Balance(At(1), 10_000, refuel), Balance(At(2), 9_000, refuel)]);
 
-        Assert.Equal(RunningCosts.Fuel, Assert.Single(set.RunningCosts).CostKind);
+        Assert.Equal(RunningCosts.Fuel, Assert.Single(set.RunningCosts).Kind);
     }
 
     [Fact]
@@ -186,7 +186,7 @@ public class LedgerRunsTests
         var set = LedgerRuns.Derive([.. Session(), Balance(At(1), 10_000, InFlight), Balance(At(2), 9_000, InFlight), Balance(At(3), 8_000, OnFoot)]);
 
         Assert.Equal(2, set.Unplaced.Count);
-        Assert.All(set.Unplaced, placed => Assert.Equal(EntryPlace.Unplaced, placed.Place));
+        Assert.All(set.Unplaced, placed => Assert.IsType<NotPlaced>(placed));
     }
 
     [Fact]
@@ -449,7 +449,7 @@ public class LedgerRunsTests
         ]);
 
         Assert.Empty(set.Runs);
-        Assert.Equal(EntryPlace.Apart, Assert.Single(set.Apart).Place);
+        Assert.IsType<KeptApart>(Assert.Single(set.Apart));
     }
 
     [Fact]
@@ -496,7 +496,7 @@ public class LedgerRunsTests
         ]);
 
         Assert.Empty(set.Apart);
-        Assert.Equal(RunningCosts.Repair, Assert.Single(set.RunningCosts).CostKind);
+        Assert.Equal(RunningCosts.Repair, Assert.Single(set.RunningCosts).Kind);
     }
 
     [Fact]
@@ -512,7 +512,7 @@ public class LedgerRunsTests
 
         var cost = Assert.Single(set.RunningCosts);
         Assert.Equal("AEGS_Example", cost.Ship);
-        Assert.Equal(RunningCosts.Ammunition, cost.CostKind);
+        Assert.Equal(RunningCosts.Ammunition, cost.Kind);
     }
 
     [Fact]

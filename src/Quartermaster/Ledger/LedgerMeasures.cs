@@ -262,7 +262,7 @@ internal static class LedgerMeasures
     /// <paramref name="runs"/>, in aUEC as a positive number.
     /// </summary>
     internal static Dictionary<int, double> RunningCostsAgainst(
-        IReadOnlyList<PlacedEntry> costs,
+        IReadOnlyList<RunningCostOf> costs,
         IReadOnlyList<LedgerRun> runs,
         IReadOnlyList<LedgerRecord> records,
         out double outside)
@@ -292,7 +292,7 @@ internal static class LedgerMeasures
     /// The runs a running cost counts against, by index in <paramref name="runs"/>: those at work at its time, else the
     /// run whose work ended last when it is paid at the first stop after that; none when it counts against no run.
     /// </summary>
-    internal static List<int> RunsAt(PlacedEntry cost, IReadOnlyList<LedgerRun> runs, IReadOnlyList<LedgerRecord> records)
+    internal static List<int> RunsAt(RunningCostOf cost, IReadOnlyList<LedgerRun> runs, IReadOnlyList<LedgerRecord> records)
     {
         var time = cost.Entry.Time;
         var at = Enumerable.Range(0, runs.Count).Where(index => runs[index].Start <= time && time <= runs[index].WorkEnd!.Value).ToList();
@@ -305,7 +305,7 @@ internal static class LedgerMeasures
     }
 
     /// <summary>The run whose work ended last before the cost, when the cost is paid in the first stop after it.</summary>
-    private static int? AfterTheLastRun(PlacedEntry cost, IReadOnlyList<LedgerRun> runs, IReadOnlyList<LedgerRecord> records)
+    private static int? AfterTheLastRun(RunningCostOf cost, IReadOnlyList<LedgerRun> runs, IReadOnlyList<LedgerRecord> records)
     {
         var time = cost.Entry.Time;
         int? last = null;

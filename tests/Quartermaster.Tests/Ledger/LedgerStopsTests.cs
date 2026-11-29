@@ -44,10 +44,10 @@ public class LedgerStopsTests
         Assert.Empty(LedgerStops.Of([]));
     }
 
-    private static PlacedEntry Cost(int minutes, string ship = "Prospector", DateTimeOffset? session = null)
+    private static RunningCostOf Cost(int minutes, string ship = "Prospector", DateTimeOffset? session = null)
     {
         var time = Session.AddMinutes(minutes);
         var entry = new LedgerEntry(time, time.AddSeconds(-5), -100, IsWatched: true, session ?? Session, null, null);
-        return new PlacedEntry(entry, EntryPlace.RunningCost, CostKind: RunningCosts.Unknown, Ship: ship);
+        return new RunningCostOf(entry, RunningCosts.Unknown, ship);
     }
 }
