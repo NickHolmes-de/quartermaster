@@ -6,7 +6,7 @@ How each requirement is met: the test, the check, the build's rule, the configur
 
 Every requirement the search for the tag finds has a row. A row that says "Not met" names the issue that tracks it, so that the phase closes only when each of those is closed or the developer has changed its requirement.
 
-The threat model was walked against what was built. Each driving threat tagged `[Ledger]` has the mitigation it names in place, except where a row below says otherwise. No accepted risk's "Revisit" condition has come true, except R8's for T25 ("a package added to the app itself"), which `System.CommandLine` met and #36 tracks.
+The threat model was walked against what was built. Each driving threat tagged `[Ledger]` has the mitigation it names in place, except where a row below says otherwise. No accepted risk's "Revisit" condition has come true.
 
 | Requirement | How it is met |
 |---|---|
