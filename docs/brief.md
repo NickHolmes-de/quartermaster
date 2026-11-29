@@ -119,7 +119,7 @@ The earlier project is frozen, and stays as the reference.
 
 Each needs a decision before the work that depends on it. Recommendations in brackets.
 
-- **Text-to-speech for dynamic text**: a cloud voice or a local model (Piper, Kokoro). [Cloud, since the LLM is already a cloud call and the voice is better. Prerecorded clips for everything fixed.]
+- **Text-to-speech for dynamic text**: proposed in ADR 0014. A neural voice of Azure AI Speech, one streamed request for each answer, with the fixed clips made once by the same voice and no local model. The developer judged the local models (Piper, Kokoro) not good enough. ElevenLabs and Amazon Polly train on what they are sent by default (CLOUD-2), and OpenAI's speech endpoint shuts down in January 2027. Azure takes only SSML, so CLOUD-11 would change to allow one fixed envelope around escaped text. [Accept ADR 0014. If CLOUD-11 is to stay as it is, use Google's Chirp 3 HD instead.]
 - **The LLM**: Claude through the Anthropic API. How the app calls it is decided (ADR 0012): with `HttpClient` and source-generated `System.Text.Json` in the main app, as ADR 0004 does for gRPC, without the Anthropic C# SDK, which fails under NativeAOT. The model for each job is still open. [Choose it by measuring once the calls are built, from the models ADR 0012 lists (#135).]
 - **The fields sent to the LLM**: [the ship, the activity, the derived readings and the ledger's figures, with the factions and stops those figures name. Never the handle, the account or character IDs, the server or the shard.]
 - **Actions on 4.10 LIVE**, which takes none through telemetry: [scan codes from the player's bindings, as the earlier project sends them.]
