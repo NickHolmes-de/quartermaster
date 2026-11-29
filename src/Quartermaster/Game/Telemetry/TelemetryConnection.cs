@@ -72,15 +72,17 @@ internal sealed class TelemetryConnection : IDisposable
     public event Action? StreamEnded;
 
     /// <summary>The current run, or the last one; it completes once the run has stopped.</summary>
-    public Task Running { get; private set; } = Task.CompletedTask;
+    public Task Running => _running;
+
+    private Task<RunEnd> _running = Task.FromResult(RunEnd.Stopped);
 
     /// <summary>
-    /// Starts a run for the install, unless one runs for it already. A run for another install is
-    /// stopped first.
+    /// Starts a run for the install, unless one runs for it already or ended because the build has no stream. A run
+    /// for the same install that ended at a failure is started again, and a run for another install is stopped first.
     /// </summary>
     public void Start(GameInstall install)
     {
-        if (_run is not null && _install == install)
+        if (_run is not null && _install == install && !(_running.IsCompleted && _running.Result == RunEnd.Failed))
         {
             return;
         }
@@ -91,7 +93,7 @@ internal sealed class TelemetryConnection : IDisposable
         _install = install;
         // The token is taken here, since Stop may dispose the source before the run begins.
         var token = run.Token;
-        Running = Task.Run(() => RunAsync(install, token), CancellationToken.None);
+        _running = Task.Run(() => RunAsync(install, token), CancellationToken.None);
     }
 
     /// <summary>Stops the run, if one runs; <see cref="Running"/> completes once it has.</summary>
@@ -110,7 +112,7 @@ internal sealed class TelemetryConnection : IDisposable
 
     public void Dispose() => Stop();
 
-    private async Task RunAsync(GameInstall install, CancellationToken cancellationToken)
+    private async Task<RunEnd> RunAsync(GameInstall install, CancellationToken cancellationToken)
     {
         try
         {
@@ -118,7 +120,7 @@ internal sealed class TelemetryConnection : IDisposable
             if (!TelemetryClient.HasStream(schema))
             {
                 _log.Info($"The game ({install.Channel}) has no telemetry stream in its definitions, so telemetry is not used");
-                return;
+                return RunEnd.NoStream;
             }
 
             var ports = _ports(install);
@@ -165,10 +167,12 @@ internal sealed class TelemetryConnection : IDisposable
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             _log.Debug("The telemetry connection stopped");
+            return RunEnd.Stopped;
         }
         catch (Exception e)
         {
             _log.Error("The telemetry connection failed", e);
+            return RunEnd.Failed;
         }
     }
 
@@ -246,11 +250,40 @@ internal sealed class TelemetryConnection : IDisposable
         {
             if (answered)
             {
-                StreamEnded?.Invoke();
+                RaiseStreamEnded();
             }
         }
 
         return answered ? StreamEnd.Ended : StreamEnd.NoAnswer;
+    }
+
+    /// <summary>
+    /// Raises <see cref="StreamEnded"/>; a subscriber that throws is logged by the exception's type (DATA-6), and the
+    /// run goes on, as the game-state layer's subscriptions do, so that one part's fault does not end the stream.
+    /// </summary>
+    private void RaiseStreamEnded()
+    {
+        try
+        {
+            StreamEnded?.Invoke();
+        }
+        catch (Exception e)
+        {
+            _log.Error("A subscriber to the end of the telemetry stream failed", e);
+        }
+    }
+
+    /// <summary>How a run ended, so that <see cref="Start"/> starts again only a run that failed.</summary>
+    private enum RunEnd
+    {
+        /// <summary>It was stopped, or none ran.</summary>
+        Stopped,
+
+        /// <summary>The build's definitions have no stream, which holds for as long as the build is installed.</summary>
+        NoStream,
+
+        /// <summary>It ended at a failure outside a stream, such as loading the definitions.</summary>
+        Failed,
     }
 
     private enum StreamEnd

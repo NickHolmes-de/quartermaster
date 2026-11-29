@@ -99,11 +99,7 @@ internal static class WatchCommand
             stop.CancelAfter(TimeSpan.FromSeconds(seconds));
         }
 
-        Console.CancelKeyPress += (_, e) =>
-        {
-            e.Cancel = true;
-            stop.Cancel();
-        };
+        using var ctrlC = new CtrlC(stop, handler => Console.CancelKeyPress += handler, handler => Console.CancelKeyPress -= handler);
 
         var tally = new FrameTally();
         var timer = Stopwatch.StartNew();
@@ -237,6 +233,31 @@ internal static class WatchCommand
         var option = (result.Parent as OptionResult)?.Option.Name;
         result.AddError(string.Create(CultureInfo.InvariantCulture, $"{option} takes a number from {minimum} to {maximum}, not '{text}'."));
         return null;
+    }
+
+    /// <summary>
+    /// Cancels the stop at Ctrl+C until disposed, when its handler is removed, so that a later Ctrl+C does not cancel
+    /// a source that is disposed. It is declared after the source, so that it is disposed first.
+    /// </summary>
+    internal sealed class CtrlC : IDisposable
+    {
+        private readonly ConsoleCancelEventHandler _handler;
+        private readonly Action<ConsoleCancelEventHandler> _remove;
+
+        /// <param name="add">Adds the handler, as <c>Console.CancelKeyPress +=</c> does.</param>
+        /// <param name="remove">Removes it, as <c>Console.CancelKeyPress -=</c> does.</param>
+        public CtrlC(CancellationTokenSource stop, Action<ConsoleCancelEventHandler> add, Action<ConsoleCancelEventHandler> remove)
+        {
+            _handler = (_, e) =>
+            {
+                e.Cancel = true;
+                stop.Cancel();
+            };
+            _remove = remove;
+            add(_handler);
+        }
+
+        public void Dispose() => _remove(_handler);
     }
 
     private sealed record Options(int? Seconds, int? Port, bool Strings, string? Record, string? Folder);

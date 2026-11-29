@@ -258,6 +258,85 @@ public sealed class TelemetryConnectionTests : IDisposable
         await run.WaitAsync(Wait, TestContext.Current.CancellationToken);
     }
 
+    [Fact]
+    public async Task Start_TheSameInstallAfterTheRunFailed_StartsANewRun()
+    {
+        var loads = 0;
+        using var connection = new TelemetryConnection(
+            (_, _) => Interlocked.Increment(ref loads) == 1
+                ? throw new IOException("MARKER-LOAD")
+                : Task.FromResult(ProtoSchema.Empty),
+            _ => [50051],
+            _ => throw new InvalidOperationException("No call was expected."),
+            (_, _) => Task.CompletedTask,
+            (_, _) => { },
+            _log);
+
+        connection.Start(Live);
+        var failed = connection.Running;
+        await failed.WaitAsync(Wait, TestContext.Current.CancellationToken);
+        connection.Start(Live);
+        await connection.Running.WaitAsync(Wait, TestContext.Current.CancellationToken);
+
+        Assert.NotSame(failed, connection.Running);
+        Assert.Equal(2, loads);
+        Assert.Contains("The telemetry connection failed: IOException", Log, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Start_TheSameInstallAfterABuildWithoutTheStream_KeepsTheEndedRun()
+    {
+        var loads = 0;
+        using var connection = new TelemetryConnection(
+            (_, _) =>
+            {
+                Interlocked.Increment(ref loads);
+                return Task.FromResult(ProtoSchema.Empty);
+            },
+            _ => [50051],
+            _ => throw new InvalidOperationException("No call was expected."),
+            (_, _) => Task.CompletedTask,
+            (_, _) => { },
+            _log);
+
+        connection.Start(Live);
+        var ended = connection.Running;
+        await ended.WaitAsync(Wait, TestContext.Current.CancellationToken);
+        connection.Start(Live);
+
+        // The build has no stream for as long as it is installed, so it is not loaded and logged again.
+        Assert.Same(ended, connection.Running);
+        Assert.Equal(1, loads);
+    }
+
+    [Fact]
+    public async Task Start_AStreamEndedSubscriberThrowing_IsLoggedAndTheRunGoesOn()
+    {
+        var reconnected = new TaskCompletionSource();
+        var calls = 0;
+        using var connection = Connection(async (_, cancellationToken) =>
+        {
+            if (Interlocked.Increment(ref calls) == 1)
+            {
+                return FakeGrpc.Response(FakeGrpc.Body([1]));
+            }
+
+            reconnected.TrySetResult();
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            throw new InvalidOperationException();
+        });
+        connection.StreamEnded += () => throw new InvalidOperationException("MARKER-SUBSCRIBER");
+
+        connection.Start(Live);
+        await reconnected.Task.WaitAsync(Wait, TestContext.Current.CancellationToken);
+        connection.Stop();
+        await connection.Running.WaitAsync(Wait, TestContext.Current.CancellationToken);
+
+        Assert.Contains("ERROR A subscriber to the end of the telemetry stream failed: InvalidOperationException", Log, StringComparison.Ordinal);
+        Assert.DoesNotContain("connection failed", Log, StringComparison.Ordinal);
+        Assert.DoesNotContain("MARKER", Log, StringComparison.Ordinal);
+    }
+
     private string Log => _logText.ToString();
 
     /// <summary>
