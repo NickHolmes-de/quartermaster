@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text;
 using System.Text.Json;
 
@@ -39,10 +40,11 @@ internal static class LedgerFile
             bytes = await WithRetryAsync(
                 async () =>
                 {
+                    // Sharing read only, no one appends while it is read, so its length holds.
                     await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-                    using var copy = new MemoryStream();
-                    await stream.CopyToAsync(copy, cancellationToken);
-                    return copy.ToArray();
+                    var whole = new byte[stream.Length];
+                    await stream.ReadExactlyAsync(whole, cancellationToken);
+                    return whole;
                 },
                 delay,
                 cancellationToken);
@@ -106,7 +108,7 @@ internal static class LedgerFile
             stream.Seek(-1, SeekOrigin.End);
             if (stream.ReadByte() != '\n')
             {
-                await stream.WriteAsync("\n"u8.ToArray(), cancellationToken);
+                stream.Write(Newline);
             }
         }
 
@@ -142,14 +144,28 @@ internal static class LedgerFile
         }
     }
 
+    /// <summary>The line break that ends every line.</summary>
+    private static ReadOnlySpan<byte> Newline => "\n"u8;
+
     /// <summary>One record as the line the file holds, with its line break.</summary>
     public static byte[] Line(LedgerRecord record)
     {
-        var json = JsonSerializer.SerializeToUtf8Bytes(record, LedgerJsonContext.Default.LedgerRecord);
-        var line = new byte[json.Length + 1];
-        json.CopyTo(line, 0);
-        line[^1] = (byte)'\n';
-        return line;
+        var buffer = new ArrayBufferWriter<byte>();
+        using var json = new Utf8JsonWriter(buffer);
+        WriteLine(buffer, json, record);
+        return buffer.WrittenSpan.ToArray();
+    }
+
+    /// <summary>
+    /// Writes one record and its line break to <paramref name="buffer"/>, through <paramref name="json"/>, a writer
+    /// over that buffer, so that a batch of records is built in one buffer with no copy of each.
+    /// </summary>
+    public static void WriteLine(ArrayBufferWriter<byte> buffer, Utf8JsonWriter json, LedgerRecord record)
+    {
+        JsonSerializer.Serialize(json, record, LedgerJsonContext.Default.LedgerRecord);
+        json.Flush();
+        json.Reset();
+        buffer.Write(Newline);
     }
 
     /// <summary>The records in the bytes of a file, in time order, and the number of lines set aside.</summary>

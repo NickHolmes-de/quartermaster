@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Text.Json;
 using Quartermaster.Logging;
 
 namespace Quartermaster.Ledger;
@@ -52,15 +54,18 @@ internal sealed class LedgerWriter(string path, Func<TimeSpan, CancellationToken
         }
 
         var count = _queue.Count;
-        var bytes = new List<byte>();
-        foreach (var record in _queue)
+        var bytes = new ArrayBufferWriter<byte>();
+        using (var json = new Utf8JsonWriter(bytes))
         {
-            bytes.AddRange(LedgerFile.Line(record));
+            foreach (var record in _queue)
+            {
+                LedgerFile.WriteLine(bytes, json, record);
+            }
         }
 
         try
         {
-            await LedgerFile.AppendAsync(path, bytes.ToArray(), delay, cancellationToken);
+            await LedgerFile.AppendAsync(path, bytes.WrittenMemory, delay, cancellationToken);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
