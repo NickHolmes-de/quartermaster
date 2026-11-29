@@ -11,7 +11,7 @@ namespace Quartermaster.Ledger;
 /// <param name="Session">The later record's session.</param>
 /// <param name="Context">The later record's context; none for an unwatched entry, since nothing says what it was for.</param>
 /// <param name="PilotedShip">The ship the player last piloted in the session, as of the later record, for a cost paid on foot.</param>
-internal sealed record LedgerEntry(
+public sealed record LedgerEntry(
     DateTimeOffset Time,
     DateTimeOffset From,
     long Amount,

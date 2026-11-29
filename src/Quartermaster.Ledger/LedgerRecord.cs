@@ -41,7 +41,7 @@ internal static class LedgerKinds
 /// never mistaken for 0, false or empty (docs/ledger.md "The Principles"). A field added to a kind keeps the
 /// format, and an older record reads it as null (docs/ledger.md "How the Format Changes").
 /// </summary>
-internal sealed record LedgerRecord
+public sealed record LedgerRecord
 {
     /// <summary>The format <see cref="LedgerRecord"/> reads and the writer writes.</summary>
     public const int CurrentFormat = 1;
@@ -193,13 +193,13 @@ internal sealed record LedgerRecord
 /// <param name="Activity">For <c>run</c>: one of <see cref="Activities"/>.</param>
 /// <param name="Part">For <c>run</c>: one of <see cref="RunParts"/>.</param>
 /// <param name="Cost">For <c>running</c>: one of <see cref="RunningCosts"/>.</param>
-internal readonly record struct LabelAnswer(string Place, string? Activity = null, string? Part = null, string? Cost = null);
+public readonly record struct LabelAnswer(string Place, string? Activity = null, string? Part = null, string? Cost = null);
 
 /// <summary>
 /// The kind of entry a label is for, as docs/ledger.md "The Question" fixes it for the label's format: credit or debit and
 /// these fields of the context, each left out where it is unknown.
 /// </summary>
-internal sealed class LedgerMatch
+public sealed class LedgerMatch
 {
     public bool Credit { get; init; }
 
@@ -230,7 +230,7 @@ internal static class LabelFor
 }
 
 /// <summary>Where a <c>label</c> places an entry.</summary>
-internal static class LabelPlaces
+public static class LabelPlaces
 {
     public const string Run = "run";
     public const string Running = "running";
@@ -238,7 +238,7 @@ internal static class LabelPlaces
 }
 
 /// <summary>The activities a run is of (docs/ledger.md "The Activities").</summary>
-internal static class Activities
+public static class Activities
 {
     public const string Contract = "contract";
     public const string Trade = "trade";
@@ -249,7 +249,7 @@ internal static class Activities
 }
 
 /// <summary>The part an entry has in a run.</summary>
-internal static class RunParts
+public static class RunParts
 {
     public const string Earning = "earning";
     public const string Cost = "cost";
@@ -259,7 +259,7 @@ internal static class RunParts
 }
 
 /// <summary>The kinds of running cost (docs/ledger.md "Running Costs").</summary>
-internal static class RunningCosts
+public static class RunningCosts
 {
     public const string Fuel = "fuel";
     public const string Ammunition = "ammunition";
@@ -268,7 +268,7 @@ internal static class RunningCosts
 }
 
 /// <summary>A contract's objectives (docs/ledger.md "A Contract"); a count not known is left out.</summary>
-internal sealed class LedgerObjectives
+public sealed class LedgerObjectives
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? Done { get; init; }
@@ -278,7 +278,7 @@ internal sealed class LedgerObjectives
 }
 
 /// <summary>The contract a context names: its title and the faction that issued it.</summary>
-internal sealed record LedgerContractRef
+public sealed record LedgerContractRef
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Title { get; init; }
@@ -377,7 +377,7 @@ internal static class SessionEnds
 /// The context of a record made within a session (docs/ledger.md "The Context"). Each field is left out while it
 /// is not known.
 /// </summary>
-internal sealed record LedgerContext
+public sealed record LedgerContext
 {
     /// <summary>A context with nothing known, which a record leaves out.</summary>
     public static LedgerContext Empty { get; } = new();

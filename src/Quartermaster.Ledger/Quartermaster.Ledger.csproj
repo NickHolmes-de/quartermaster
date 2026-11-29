@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The ledger: its input, the recorder, the file and its source-generated JSON, and what is derived from the
+       records (ADR 0010, ADR 0011, docs/app.md "The Projects"). It never references a source of the game's, so that the
+       report window of Phase 3 can reference it without them. -->
+  <PropertyGroup>
+    <!-- The project is named after its namespace, so that the move changed no namespace. -->
+    <RootNamespace>Quartermaster.Ledger</RootNamespace>
+    <!-- The AOT and trim analysers run on it, as PublishAot runs them on the executable, so that the ledger file's
+         JSON context stays source-generated (ADR 0009). -->
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+
+  <!-- Only the tests see its internals, never another project of the app's, so that the boundary holds. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="Quartermaster.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Quartermaster.Core\Quartermaster.Core.csproj" />
+  </ItemGroup>
+
+</Project>

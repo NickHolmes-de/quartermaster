@@ -9,7 +9,7 @@ namespace Quartermaster.Ledger;
 /// destination, <see cref="LandingDebounce"/> for the stops, and a <see cref="RefillWatch"/> for each fuel.
 /// Everything here runs on the dispatcher.
 /// </summary>
-internal sealed class Recorder
+public sealed class Recorder
 {
     /// <summary>
     /// How far before the game's process started a <c>game.start</c> may be written, for the app to still take it

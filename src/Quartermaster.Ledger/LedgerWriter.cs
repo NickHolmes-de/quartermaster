@@ -10,7 +10,7 @@ namespace Quartermaster.Ledger;
 /// disk (DATA-8), so that a write that fails leaves its records for the next batch. <see cref="Add"/> and
 /// <see cref="WriteAsync"/> are called only on the dispatcher's loop, so that the queue needs no lock.
 /// </summary>
-internal sealed class LedgerWriter(string path, Func<TimeSpan, CancellationToken, Task> delay, AppLog log)
+public sealed class LedgerWriter(string path, Func<TimeSpan, CancellationToken, Task> delay, AppLog log)
 {
     private readonly List<LedgerRecord> _queue = [];
 

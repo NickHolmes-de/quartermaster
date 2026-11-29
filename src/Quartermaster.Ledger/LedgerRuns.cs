@@ -4,7 +4,7 @@ namespace Quartermaster.Ledger;
 /// <param name="Activity">Its activity (<see cref="Activities"/>).</param>
 /// <param name="Part">Its part (<see cref="RunParts"/>).</param>
 /// <param name="Contract">For an entry of a contract, which one, where the records say.</param>
-internal sealed record InRun(LedgerEntry Entry, string Activity, string Part, ContractKey? Contract = null);
+public sealed record InRun(LedgerEntry Entry, string Activity, string Part, ContractKey? Contract = null);
 
 /// <summary>
 /// What pairs the records of one contract (docs/ledger.md "A Contract"): its ID where the source gives one, else its
@@ -13,7 +13,7 @@ internal sealed record InRun(LedgerEntry Entry, string Activity, string Part, Co
 /// <param name="Id">The contract's ID; null when the source gives none.</param>
 /// <param name="Title">With no ID, its title; null otherwise.</param>
 /// <param name="Issuer">With no ID, its issuer, where named; null otherwise.</param>
-internal readonly record struct ContractKey(string? Id, string? Title, string? Issuer)
+public readonly record struct ContractKey(string? Id, string? Title, string? Issuer)
 {
     /// <summary>The key of a contract with <paramref name="id"/>, or with none, <paramref name="title"/> and <paramref name="issuer"/>.</summary>
     public static ContractKey Of(string? id, string title, string? issuer) =>
@@ -23,16 +23,16 @@ internal readonly record struct ContractKey(string? Id, string? Title, string? I
 /// <summary>A ship's running cost, kept against the ship.</summary>
 /// <param name="Kind">Its kind (<see cref="RunningCosts"/>).</param>
 /// <param name="Ship">The ship it is kept against; null for no ship.</param>
-internal sealed record RunningCostOf(LedgerEntry Entry, string Kind, string? Ship);
+public sealed record RunningCostOf(LedgerEntry Entry, string Kind, string? Ship);
 
 /// <summary>An entry of no activity: spending or income kept apart.</summary>
-internal sealed record KeptApart(LedgerEntry Entry);
+public sealed record KeptApart(LedgerEntry Entry);
 
 /// <summary>An entry no rule or label places, so it waits for the player's answer.</summary>
-internal sealed record NotPlaced(LedgerEntry Entry);
+public sealed record NotPlaced(LedgerEntry Entry);
 
 /// <summary>An entry and where it stands (docs/ledger.md "How an Entry Is Placed"): each place with only its own fields.</summary>
-internal union Placement(InRun, RunningCostOf, KeptApart, NotPlaced)
+public union Placement(InRun, RunningCostOf, KeptApart, NotPlaced)
 {
     public LedgerEntry Entry => this switch
     {
@@ -48,7 +48,7 @@ internal union Placement(InRun, RunningCostOf, KeptApart, NotPlaced)
 /// context, a field left out being part of the kind as unknown. The ship, the amount, the time and the place's names
 /// are not, so that one answer covers a kind wherever and in whichever ship it comes.
 /// </summary>
-internal readonly record struct EntryKind(bool Credit, string? Seat, string? Role, bool? Landed, string? Armistice, string? Monitored, string? Mode)
+public readonly record struct EntryKind(bool Credit, string? Seat, string? Role, bool? Landed, string? Armistice, string? Monitored, string? Mode)
 {
     public static EntryKind Of(LedgerEntry entry) =>
         new(entry.IsCredit, entry.Context?.Seat, entry.Context?.Role, entry.Context?.Landed, entry.Context?.Armistice, entry.Context?.Monitored, entry.Context?.Mode);
@@ -70,7 +70,7 @@ internal readonly record struct EntryKind(bool Credit, string? Seat, string? Rol
 /// <param name="Contract">For a contract run, the contract's key, where the records name it.</param>
 /// <param name="Title">The contract's title, where the records name it.</param>
 /// <param name="Issuer">The faction that issued the contract, where the records name it.</param>
-internal sealed record LedgerRun(
+public sealed record LedgerRun(
     string Activity,
     IReadOnlyList<InRun> Entries,
     DateTimeOffset Start,
@@ -96,7 +96,7 @@ internal sealed record LedgerRun(
 /// <param name="Unplaced">The entries no rule or label places.</param>
 /// <param name="Unwatched">The changes made while the app was not watching.</param>
 /// <param name="LabelsNotFound">How many labels for one entry match no entry, by its time and amount.</param>
-internal sealed record LedgerRunSet(
+public sealed record LedgerRunSet(
     IReadOnlyList<LedgerRun> Runs,
     IReadOnlyList<RunningCostOf> RunningCosts,
     IReadOnlyList<KeptApart> Apart,
@@ -108,7 +108,7 @@ internal sealed record LedgerRunSet(
 /// Groups the ledger's entries into runs by the rules of docs/ledger.md "The Runs". It is derived at each load from
 /// the raw records and the labels, so that a changed rule or a new label recomputes the whole history (DATA-10).
 /// </summary>
-internal static class LedgerRuns
+public static class LedgerRuns
 {
     /// <summary>A reward within this long after a contract's completion is that contract's.</summary>
     public static readonly TimeSpan RewardWindow = TimeSpan.FromSeconds(10);

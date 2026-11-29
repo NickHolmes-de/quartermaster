@@ -34,6 +34,12 @@
         "dependencies": {
           "Quartermaster.Core": "[0.1.0, )"
         }
+      },
+      "quartermaster.ledger": {
+        "type": "Project",
+        "dependencies": {
+          "Quartermaster.Core": "[0.1.0, )"
+        }
       }
     },
     "net11.0/win-x64": {

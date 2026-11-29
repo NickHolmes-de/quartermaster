@@ -8,10 +8,10 @@ namespace Quartermaster.Ledger;
 /// <param name="Profit">Its earnings, less its costs and the running costs counted against it, in aUEC.</param>
 /// <param name="RunningCosts">The running costs counted against it, in aUEC.</param>
 /// <param name="Rate">aUEC per hour; null for a run of less than a minute's work.</param>
-internal sealed record RunFigure(LedgerRun Run, string? Ship, double Hours, long Profit, long RunningCosts, double? Rate);
+public sealed record RunFigure(LedgerRun Run, string? Ship, double Hours, long Profit, long RunningCosts, double? Rate);
 
 /// <summary>The median and the quartiles of the runs' rates.</summary>
-internal sealed record Spread(double Median, double LowerQuartile, double UpperQuartile);
+public sealed record Spread(double Median, double LowerQuartile, double UpperQuartile);
 
 /// <summary>The figures of one group of runs: an activity, a ship or a faction.</summary>
 /// <param name="Name">The group; <see cref="LedgerMeasures.NoShip"/> and <see cref="LedgerMeasures.FactionUnknown"/> for the runs with none.</param>
@@ -21,11 +21,11 @@ internal sealed record Spread(double Median, double LowerQuartile, double UpperQ
 /// <param name="Rate">The pooled rate, the profit over the hours, so that a long run weighs more than a short one; null with no hours.</param>
 /// <param name="RunRates">The rate of each run that has one.</param>
 /// <param name="Spread">Their median and quartiles, with at least four runs; with fewer, <paramref name="RunRates"/> is shown instead.</param>
-internal sealed record GroupFigure(string Name, int Runs, long Profit, double Hours, double? Rate, IReadOnlyList<double> RunRates, Spread? Spread);
+public sealed record GroupFigure(string Name, int Runs, long Profit, double Hours, double? Rate, IReadOnlyList<double> RunRates, Spread? Spread);
 
 /// <summary>The figures of one period, in three cuts.</summary>
 /// <param name="Period"><see cref="LedgerMeasures.AllTime"/>, or a calendar month in the PC's local time, <c>2026-01</c>.</param>
-internal sealed record PeriodFigures(
+public sealed record PeriodFigures(
     string Period,
     IReadOnlyList<GroupFigure> ByActivity,
     IReadOnlyList<GroupFigure> ByShip,
@@ -43,7 +43,7 @@ internal sealed record PeriodFigures(
 /// <param name="Unplaced">How many entries wait for the player's label.</param>
 /// <param name="Unwatched">The changes made while the app was not watching.</param>
 /// <param name="LabelsNotFound">How many labels for one entry match no entry.</param>
-internal sealed record MoneyReport(
+public sealed record MoneyReport(
     IReadOnlyList<RunFigure> Runs,
     IReadOnlyList<PeriodFigures> Periods,
     long ApartSpent,
@@ -61,7 +61,7 @@ internal sealed record MoneyReport(
 /// ship and contract faction, each run's profit net of the running costs counted against it, and its hours. These are
 /// the ledger's queries, which the console report prints and later phases call.
 /// </summary>
-internal static class LedgerMeasures
+public static class LedgerMeasures
 {
     public const string AllTime = "all";
     public const string NoShip = "no ship";

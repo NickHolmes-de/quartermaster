@@ -3,7 +3,7 @@ using System.Globalization;
 namespace Quartermaster.Ledger;
 
 /// <summary>The kinds of fuel a leg uses (docs/ledger.md "The Ship's Fuel").</summary>
-internal static class FuelKinds
+public static class FuelKinds
 {
     public const string Hydrogen = "hydrogen";
     public const string Quantum = "quantum";
@@ -12,7 +12,7 @@ internal static class FuelKinds
 }
 
 /// <summary>What spoils a leg (docs/ledger.md "What Spoils a Leg"), in the order the reasons are checked.</summary>
-internal enum LegSpoiler
+public enum LegSpoiler
 {
     RefilledOnTheWay,
     CutShort,
@@ -26,7 +26,7 @@ internal enum LegSpoiler
 /// <param name="Name">The stop's name, as the game writes it; null when it has none (docs/ledger.md "A Stop's Name").</param>
 /// <param name="Hydrogen">The hydrogen in the tank, as a fraction; null with no reading.</param>
 /// <param name="Quantum">The quantum fuel in the tank, as a fraction; null with no reading.</param>
-internal sealed record LegEnd(DateTimeOffset Time, string? Name, double? Hydrogen, double? Quantum);
+public sealed record LegEnd(DateTimeOffset Time, string? Name, double? Hydrogen, double? Quantum);
 
 /// <summary>A leg that counts: one ship, piloted, between two named stops, watched and not refilled on the way.</summary>
 /// <param name="Ship">The ship's class.</param>
@@ -35,7 +35,7 @@ internal sealed record LegEnd(DateTimeOffset Time, string? Name, double? Hydroge
 /// <param name="Version">The game's version it was flown on, as <c>4.10</c>; null when the record names none.</param>
 /// <param name="Hydrogen">The hydrogen it used, as a fraction of the tank; null with no reading at either end.</param>
 /// <param name="Quantum">The quantum fuel it used, the same way.</param>
-internal sealed record CountedLeg(string Ship, string From, string To, string? Version, LegEnd Departure, LegEnd Arrival, double? Hydrogen, double? Quantum)
+public sealed record CountedLeg(string Ship, string From, string To, string? Version, LegEnd Departure, LegEnd Arrival, double? Hydrogen, double? Quantum)
 {
     /// <summary>The fuel of one kind it used, as a fraction of the tank; null with no reading.</summary>
     public double? Used(string kind) => kind == FuelKinds.Hydrogen ? Hydrogen : Quantum;
@@ -47,14 +47,14 @@ internal sealed record CountedLeg(string Ship, string From, string To, string? V
 /// <param name="Arrival">The next stop's arrival; null for a leg cut short.</param>
 /// <param name="Hydrogen">The hydrogen it used, as a fraction of the tank; null with no reading at either end.</param>
 /// <param name="Quantum">The quantum fuel it used, the same way.</param>
-internal sealed record SpoiledLeg(LegSpoiler Reason, string? Ship, string? Version, LegEnd Departure, LegEnd? Arrival, double? Hydrogen, double? Quantum)
+public sealed record SpoiledLeg(LegSpoiler Reason, string? Ship, string? Version, LegEnd Departure, LegEnd? Arrival, double? Hydrogen, double? Quantum)
 {
     /// <summary>The fuel of one kind it used, as a fraction of the tank; null with no reading.</summary>
     public double? Used(string kind) => kind == FuelKinds.Hydrogen ? Hydrogen : Quantum;
 }
 
 /// <summary>A leg: travel from one stop to the next (docs/ledger.md "How a Leg Is Made"), that counts or is spoiled.</summary>
-internal union Leg(CountedLeg, SpoiledLeg)
+public union Leg(CountedLeg, SpoiledLeg)
 {
     /// <summary>The ship's class at the departure; null when it was not known.</summary>
     public string? Ship => this switch
@@ -112,20 +112,20 @@ internal union Leg(CountedLeg, SpoiledLeg)
 /// <param name="Legs">How many legs have a figure of this kind.</param>
 /// <param name="Used">Each leg's fuel used, smallest first.</param>
 /// <param name="Spread">Their median and quartiles, with at least four legs; with fewer, <paramref name="Used"/> is shown instead.</param>
-internal sealed record KindFigure(string Kind, int Legs, IReadOnlyList<double> Used, Spread? Spread);
+public sealed record KindFigure(string Kind, int Legs, IReadOnlyList<double> Used, Spread? Spread);
 
 /// <summary>The figures of one route in one ship (docs/ledger.md "Routes").</summary>
 /// <param name="Legs">How many legs that count it has.</param>
 /// <param name="Kinds">For each kind of fuel any of its legs has a figure for, hydrogen first.</param>
 /// <param name="Versions">The game's versions its legs were flown on, oldest first, when there are more than one; else empty.</param>
-internal sealed record RouteFigure(string Ship, string From, string To, int Legs, IReadOnlyList<KindFigure> Kinds, IReadOnlyList<string> Versions);
+public sealed record RouteFigure(string Ship, string From, string To, int Legs, IReadOnlyList<KindFigure> Kinds, IReadOnlyList<string> Versions);
 
 /// <summary>What the fuel report holds (docs/ledger.md "Fuel Between Stops").</summary>
 /// <param name="Legs">Every leg, by its departure.</param>
 /// <param name="Routes">By ship, then each route with its return beside it.</param>
 /// <param name="Unnamed">The legs spoiled only by a stop with no name, listed with their fuel used and in no route's figure.</param>
 /// <param name="Spoiled">How many legs each other reason spoiled, in the order of <see cref="LegSpoiler"/>; a reason that spoiled none is left out.</param>
-internal sealed record LegReport(
+public sealed record LegReport(
     IReadOnlyList<Leg> Legs,
     IReadOnlyList<RouteFigure> Routes,
     IReadOnlyList<SpoiledLeg> Unnamed,
@@ -144,7 +144,7 @@ internal sealed record UsualFuel(string Kind, IReadOnlyList<double> Used, double
 /// stops, in code (<c>CLAUDE.md</c> "Ground Rules"). These are the ledger's queries, which the console report prints and
 /// the overlay and the LLM's tools call.
 /// </summary>
-internal static class LedgerLegs
+public static class LedgerLegs
 {
     /// <summary>A quantum arrival left by a new target sooner than this is a waypoint, not a stop.</summary>
     public static readonly TimeSpan StopInSpace = TimeSpan.FromMinutes(2);
@@ -206,7 +206,7 @@ internal static class LedgerLegs
     /// each kind its legs have a figure for, against the fuel in the tank now. Null when a stop has no name, since then
     /// there is no reading; empty when no leg of that ship and route counts.
     /// </summary>
-    public static IReadOnlyList<UsualFuel>? Usual(
+    internal static IReadOnlyList<UsualFuel>? Usual(
         IReadOnlyList<LedgerRecord> records,
         string ship,
         string? from,

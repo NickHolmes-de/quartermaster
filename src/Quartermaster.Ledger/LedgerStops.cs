@@ -4,7 +4,7 @@ namespace Quartermaster.Ledger;
 /// Groups running costs into the stops they were charged at (docs/ledger.md "The Question"), so that the label
 /// command asks about them stop by stop: the charges at a stop look alike to the context.
 /// </summary>
-internal static class LedgerStops
+public static class LedgerStops
 {
     /// <summary>The longest time between two running costs for them to be charges of one stop.</summary>
     public static readonly TimeSpan SameStop = TimeSpan.FromMinutes(10);

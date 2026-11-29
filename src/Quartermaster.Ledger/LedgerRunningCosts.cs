@@ -5,14 +5,14 @@ namespace Quartermaster.Ledger;
 /// <summary>An amount spent on one kind of running cost.</summary>
 /// <param name="Kind">One of <see cref="RunningCosts"/>.</param>
 /// <param name="Amount">In aUEC, as a positive number.</param>
-internal sealed record KindCost(string Kind, long Amount);
+public sealed record KindCost(string Kind, long Amount);
 
 /// <summary>One running cost with the run or runs it counts against (docs/ledger.md "Running Costs").</summary>
 /// <param name="Ship">The ship it is kept against; <see cref="LedgerMeasures.NoShip"/> for none.</param>
 /// <param name="Kind">One of <see cref="RunningCosts"/>.</param>
 /// <param name="Amount">In aUEC, as a positive number.</param>
 /// <param name="Runs">The runs it counts against, the amount shared equally between them in whole aUEC (<see cref="LedgerMeasures.Share"/>); empty for a cost outside the runs.</param>
-internal sealed record RunningCostFigure(DateTimeOffset Time, string Ship, string Kind, long Amount, IReadOnlyList<LedgerRun> Runs);
+public sealed record RunningCostFigure(DateTimeOffset Time, string Ship, string Kind, long Amount, IReadOnlyList<LedgerRun> Runs);
 
 /// <summary>One ship's running costs in one period.</summary>
 /// <param name="ByKind">Each kind with a cost, in the order fuel, ammunition, repair, unknown.</param>
@@ -21,7 +21,7 @@ internal sealed record RunningCostFigure(DateTimeOffset Time, string Ship, strin
 /// <param name="OutsideRuns">The part of the total that counts against none.</param>
 /// <param name="HoursFlown">The time it was piloted and not landed (docs/ledger.md "Hours Flown").</param>
 /// <param name="PerHourFlown">The total over the hours flown; null when it was not flown.</param>
-internal sealed record ShipCosts(
+public sealed record ShipCosts(
     string Ship,
     IReadOnlyList<KindCost> ByKind,
     long Total,
@@ -33,7 +33,7 @@ internal sealed record ShipCosts(
 /// <summary>The ships' running costs over one period.</summary>
 /// <param name="Period"><see cref="LedgerMeasures.AllTime"/>, or a calendar month in the PC's local time, <c>2026-01</c>.</param>
 /// <param name="Ships">Each ship with a cost or flown time in it, by name.</param>
-internal sealed record CostPeriod(string Period, IReadOnlyList<ShipCosts> Ships);
+public sealed record CostPeriod(string Period, IReadOnlyList<ShipCosts> Ships);
 
 /// <summary>
 /// Works out each ship's running costs over time (docs/ledger.md "Running Costs Over Time"), from the costs the runs
