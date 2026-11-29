@@ -38,7 +38,8 @@ internal sealed class GameLogSource
     private readonly Func<DateTimeOffset?> _startedAt;
     private readonly AppLog _log;
     private readonly GameLogReader _reader = new();
-    private readonly List<string> _lines = [];
+    private readonly List<GameLogEvent> _events = [];
+    private readonly GameLogReader.LineHandler _take;
     private readonly ScheduledJob _job;
 
     private DateTimeOffset? _since;
@@ -60,6 +61,7 @@ internal sealed class GameLogSource
         _install = install;
         _startedAt = startedAt;
         _log = log;
+        _take = Take;
         _job = scheduler.Add(JobName, TimeSpan.FromSeconds(1), Read);
         Update();
     }
@@ -126,9 +128,10 @@ internal sealed class GameLogSource
 
     /// <summary>
     /// The job: reads what the log gained and publishes what its lines say. A log that is not there yet, as
-    /// at the game's first seconds, gives nothing. The lines are collected first and handed out after the read,
-    /// so that only the file's I/O is a failure to read it, and a subscriber that fails can't stop the read
-    /// part-way through what the file gained.
+    /// at the game's first seconds, gives nothing. Each line is parsed and counted as the reader gives it, and
+    /// only its event is kept, so that a line that matches nothing costs no allocation. The events are handed
+    /// out after the read, so that only the file's I/O is a failure to read it, and a subscriber that fails
+    /// can't stop the read part-way through what the file gained.
     /// </summary>
     internal void Read()
     {
@@ -137,10 +140,10 @@ internal sealed class GameLogSource
             return;
         }
 
-        _lines.Clear();
+        _events.Clear();
         try
         {
-            _reader.Read(Path.Combine(install.Folder, FileName), _lines.Add);
+            _reader.Read(Path.Combine(install.Folder, FileName), _take);
             _warned = false;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -153,21 +156,35 @@ internal sealed class GameLogSource
         }
 
         // A read that failed part-way has moved the offset past the lines it gave, so that they go out too.
-        foreach (var line in _lines)
+        foreach (var found in _events)
         {
-            Handle(line, since);
+            Handle(found, since);
         }
 
-        _lines.Clear();
+        _events.Clear();
     }
 
-    private void Handle(string line, DateTimeOffset since)
+    /// <summary>Counts a line by what it is, and keeps its event.</summary>
+    private void Take(ReadOnlySpan<char> line)
     {
-        var parsed = GameLogParser.Parse(line);
-        _counts = parsed is not null ? _counts with { Lines = _counts.Lines + 1, Events = _counts.Events + 1 }
-            : GameLogParser.TryTime(line, out _, out _) ? _counts with { Lines = _counts.Lines + 1, Unrecognised = _counts.Unrecognised + 1 }
-            : _counts with { Lines = _counts.Lines + 1, NoTime = _counts.NoTime + 1 };
-        if (parsed is not { } found || found.Time < since)
+        switch (GameLogParser.Parse(line, out var found))
+        {
+            case ParsedLine.Event:
+                _counts = _counts with { Lines = _counts.Lines + 1, Events = _counts.Events + 1 };
+                _events.Add(found);
+                break;
+            case ParsedLine.Unrecognised:
+                _counts = _counts with { Lines = _counts.Lines + 1, Unrecognised = _counts.Unrecognised + 1 };
+                break;
+            case ParsedLine.NoTime:
+                _counts = _counts with { Lines = _counts.Lines + 1, NoTime = _counts.NoTime + 1 };
+                break;
+        }
+    }
+
+    private void Handle(GameLogEvent found, DateTimeOffset since)
+    {
+        if (found.Time < since)
         {
             return;
         }

@@ -104,18 +104,18 @@ internal sealed class SessionSummary
             return;
         }
 
-        if (GameLogParser.Parse(line) is { } parsed)
+        switch (GameLogParser.Parse(line, out var parsed))
         {
-            _logEvents++;
-            events.Add((parsed, LogLineDescriber.Describe(parsed.Kind, line, _placeholders)));
-        }
-        else if (GameLogParser.TryTime(line, out _, out _))
-        {
-            _logUnrecognised++;
-        }
-        else
-        {
-            _logNoTime++;
+            case ParsedLine.Event:
+                _logEvents++;
+                events.Add((parsed, LogLineDescriber.Describe(parsed.Kind, line, _placeholders)));
+                break;
+            case ParsedLine.Unrecognised:
+                _logUnrecognised++;
+                break;
+            case ParsedLine.NoTime:
+                _logNoTime++;
+                break;
         }
     }
 

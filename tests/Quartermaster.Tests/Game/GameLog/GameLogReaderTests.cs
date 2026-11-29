@@ -108,6 +108,29 @@ public sealed class GameLogReaderTests : IDisposable
     }
 
     [Fact]
+    public void Read_AfterALongLine_GivesItsBufferBack()
+    {
+        File.WriteAllText(_path, new string('x', 500_000) + "\r\nnext\r\n");
+        var smallest = _reader.BufferLength;
+
+        Assert.Equal(2, Read().Count);
+        Assert.Equal(smallest, _reader.BufferLength);
+    }
+
+    [Fact]
+    public void Read_ALongLineNotYetEnded_IsKeptAcrossReads()
+    {
+        var longLine = new string('x', 200_000);
+        File.WriteAllText(_path, longLine);
+
+        Assert.Empty(Read());
+
+        File.AppendAllText(_path, "y\r\n");
+
+        Assert.Equal([longLine + "y"], Read());
+    }
+
+    [Fact]
     public void Read_ALineLongerThanTheBound_IsDropped()
     {
         File.WriteAllText(_path, new string('x', GameLogReader.LongestLine + 1) + "\r\nnext\r\n");
@@ -137,7 +160,7 @@ public sealed class GameLogReaderTests : IDisposable
     private List<string> Read()
     {
         List<string> lines = [];
-        _reader.Read(_path, lines.Add);
+        _reader.Read(_path, line => lines.Add(line.ToString()));
         return lines;
     }
 }

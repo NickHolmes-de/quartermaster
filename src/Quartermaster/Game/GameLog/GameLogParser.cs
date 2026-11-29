@@ -1,6 +1,20 @@
+using System.Buffers;
 using System.Globalization;
 
 namespace Quartermaster.Game.GameLog;
+
+/// <summary>What <see cref="GameLogParser.Parse(ReadOnlySpan{char}, out GameLogEvent)"/> made of a line.</summary>
+internal enum ParsedLine
+{
+    /// <summary>A line worth parsing, with its event.</summary>
+    Event,
+
+    /// <summary>A line with a time, or the shape of one, that matches nothing.</summary>
+    Unrecognised,
+
+    /// <summary>A line without a time, as in a dump or the second line of a message.</summary>
+    NoTime,
+}
 
 /// <summary>
 /// Reads one line of <c>Game.log</c> (docs/game-log.md "Lines Worth Parsing"). A line is matched by its tag and
@@ -12,17 +26,62 @@ internal static class GameLogParser
 {
     private const string Menu = "Frontend_Main";
 
+    private const string LoadingScreenFor = "Loading screen for ";
+
     /// <summary>
-    /// The event a line says, or null for a line that is of no use or has no time.
+    /// The first marker each kind is matched by, so that one pass over a line rejects nearly all of them before
+    /// any kind is tried.
     /// </summary>
-    public static GameLogEvent? Parse(ReadOnlySpan<char> line)
+    private static readonly SearchValues<string> Markers = SearchValues.Create(
+        [
+            "[CGlobalGameUI::OpenLoadingScreen] Started",
+            LoadingScreenFor,
+            "<Join PU>",
+            "<Channel Disconnected>",
+            "<SHUDEvent_OnNotification> Added notification \"",
+            "<CEntityComponentShipListProvider::SetVehicleSpawningInformations>",
+            "<Player Selected Quantum Target - Local>",
+            "<Quantum Drive Arrived - Arrived at Final Destination>",
+            "<Recv Unbind Batch Add Player>",
+            "BackupNameAttachment=\"",
+            "<SystemQuit> CSystem::Quit invoked",
+            "[CSessionManager::OnClientSpawned] Spawned!",
+        ],
+        StringComparison.Ordinal);
+
+    /// <summary>The time's formats: UTC, with milliseconds as the game writes it, or without.</summary>
+    private static readonly string[] TimeFormats = ["yyyy-MM-dd'T'HH:mm:ss.FFFFFFFK", "yyyy-MM-dd'T'HH:mm:ssK"];
+
+    /// <summary>The event a line says, or null for a line that is of no use or has no time.</summary>
+    public static GameLogEvent? Parse(ReadOnlySpan<char> line) =>
+        Parse(line, out var found) == ParsedLine.Event ? found : (GameLogEvent?)null;
+
+    /// <summary>
+    /// What a line is, and its event when it has one. Only a line of the shape <c>&lt;…&gt;</c> at its start is
+    /// looked at further, and its time is parsed only after a kind matched, so that a line that matches nothing
+    /// costs one pass over it and no parse. So a line whose time is not a time, and that matches nothing, is
+    /// <see cref="ParsedLine.Unrecognised"/>; one that matches is <see cref="ParsedLine.NoTime"/>.
+    /// </summary>
+    public static ParsedLine Parse(ReadOnlySpan<char> line, out GameLogEvent found)
     {
-        if (!TryTime(line, out var time, out var message))
+        found = default;
+        if (!TrySplit(line, out var stamp, out var message))
         {
-            return null;
+            return ParsedLine.NoTime;
         }
 
-        return Kind(message) is { } kind ? Event(kind, time, message) : (GameLogEvent?)null;
+        if (message.IndexOfAny(Markers) < 0 || Kind(message) is not { } kind)
+        {
+            return ParsedLine.Unrecognised;
+        }
+
+        if (!DateTimeOffset.TryParseExact(stamp, TimeFormats, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var time))
+        {
+            return ParsedLine.NoTime;
+        }
+
+        found = Event(kind, time, message);
+        return ParsedLine.Event;
     }
 
     /// <summary>The longest name kept from a line; a longer one is no place or jurisdiction.</summary>
@@ -85,12 +144,12 @@ internal static class GameLogParser
     }
 
     /// <summary>
-    /// The time of a line, <c>&lt;2026-01-01T12:00:00.000Z&gt;</c>, and the rest of it. A line with none, as in
-    /// a dump, or the second line of a message, has no event.
+    /// Splits a line into its time, <c>&lt;2026-01-01T12:00:00.000Z&gt;</c> without the brackets, and the rest of
+    /// it, by shape only: the time is not parsed here.
     /// </summary>
-    internal static bool TryTime(ReadOnlySpan<char> line, out DateTimeOffset time, out ReadOnlySpan<char> message)
+    private static bool TrySplit(ReadOnlySpan<char> line, out ReadOnlySpan<char> stamp, out ReadOnlySpan<char> message)
     {
-        time = default;
+        stamp = default;
         message = default;
         if (line.Length < 3 || line[0] != '<')
         {
@@ -98,16 +157,12 @@ internal static class GameLogParser
         }
 
         var end = line.IndexOf('>');
-        if (end < 0 || end > 40)
+        if (end is < 2 or > 40)
         {
             return false;
         }
 
-        if (!DateTimeOffset.TryParse(line[1..end], CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out time))
-        {
-            return false;
-        }
-
+        stamp = line[1..end];
         message = line[(end + 1)..];
         return true;
     }
@@ -181,7 +236,7 @@ internal static class GameLogParser
     /// </summary>
     private static GameLogKind LoadingScreenClosed(ReadOnlySpan<char> message)
     {
-        var start = message.IndexOf("Loading screen for ", StringComparison.Ordinal) + "Loading screen for ".Length;
+        var start = message.IndexOf(LoadingScreenFor, StringComparison.Ordinal) + LoadingScreenFor.Length;
         var place = message[start..];
         var space = place.IndexOf(' ');
         if (space >= 0)

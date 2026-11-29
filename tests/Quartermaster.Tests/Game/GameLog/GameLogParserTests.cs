@@ -95,7 +95,26 @@ public class GameLogParserTests
     [InlineData("<not a time> [CSessionManager::OnClientSpawned] Spawned!")]
     [InlineData("<2026-01-01T12:00:00.250Z")]
     [InlineData("")]
-    public void Parse_ALineWithNoTime_GivesNothing(string line) => Assert.Null(GameLogParser.Parse(line));
+    public void Parse_ALineWithNoTime_GivesNothing(string line)
+    {
+        Assert.Null(GameLogParser.Parse(line));
+        Assert.Equal(ParsedLine.NoTime, GameLogParser.Parse(line, out _));
+    }
+
+    [Fact]
+    public void Parse_ALineOfNoKnownKind_IsUnrecognisedWithoutParsingItsTime()
+    {
+        // Its time is not a time, so that a parse would have made it a line without one.
+        Assert.Equal(ParsedLine.Unrecognised, GameLogParser.Parse("<not a time> [Notice] <Something Else> of no known kind", out _));
+        Assert.Equal(ParsedLine.Unrecognised, GameLogParser.Parse($"{Stamp} [Notice] <Something Else> of no known kind", out _));
+    }
+
+    [Fact]
+    public void Parse_ALineWorthParsing_IsAnEvent()
+    {
+        Assert.Equal(ParsedLine.Event, GameLogParser.Parse($"{Stamp} [CSessionManager::OnClientSpawned] Spawned!", out var found));
+        Assert.Equal((GameLogKind.ClientSpawned, Time), (found.Kind, found.Time));
+    }
 
     [Fact]
     public void Parse_AMessageThatCamePastItsTeamSuffix_StillMatches()

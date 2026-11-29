@@ -1,6 +1,6 @@
 using System.Buffers;
-using System.Text;
 using System.Text.Unicode;
+using Microsoft.Win32.SafeHandles;
 
 namespace Quartermaster.Game.GameLog;
 
@@ -9,10 +9,17 @@ namespace Quartermaster.Game.GameLog;
 /// offset it has read to, and the start of a line whose end is not yet written, so that a line the game is still
 /// writing is read whole at the next read. A file shorter than the offset, or whose first bytes changed, is a log
 /// started afresh, read from its start. A line longer than <see cref="LongestLine"/>, or not valid UTF-8, is
-/// dropped. The file is opened read-only, shared with the game, which writes, moves and replaces it.
+/// dropped. The file is opened read-only, shared with the game, which writes, moves and replaces it, and read by
+/// position. Each line is handed on as a span decoded into a reused buffer, so that a line costs no allocation.
 /// </summary>
 internal sealed class GameLogReader
 {
+    /// <summary>
+    /// Takes one line, without its line end. The span is valid only during the call, since the buffer behind it is
+    /// reused for the next line.
+    /// </summary>
+    public delegate void LineHandler(ReadOnlySpan<char> line);
+
     /// <summary>The longest line kept whole; a longer one is dropped, since no line worth parsing is near it.</summary>
     public const int LongestLine = 1024 * 1024;
 
@@ -26,7 +33,14 @@ internal sealed class GameLogReader
 
     private readonly byte[] _chunk = new byte[ChunkSize];
     private readonly byte[] _head = new byte[HeadSize];
-    private readonly ArrayBufferWriter<byte> _carry = new();
+
+    /// <summary>The start of a line whose end is in a later chunk or not yet written; it grows for a long line, and shrinks back after.</summary>
+    private byte[] _carry = new byte[ChunkSize];
+    private int _carryLength;
+
+    /// <summary>The line decoded; it grows for a long line, and shrinks back after.</summary>
+    private char[] _chars = new char[ChunkSize];
+
     private long _offset;
     private int _headLength;
     private bool _dropping;
@@ -37,6 +51,9 @@ internal sealed class GameLogReader
     /// </summary>
     public long Dropped { get; private set; }
 
+    /// <summary>The length of the larger of the carry and the decoding buffer; for tests of their shrinking back.</summary>
+    internal int BufferLength => Math.Max(_chars.Length, _carry.Length);
+
     /// <summary>
     /// Forgets what was read, so that the next read starts at the file's start: for a new run of the game.
     /// </summary>
@@ -45,7 +62,7 @@ internal sealed class GameLogReader
         Dropped = 0;
         _offset = 0;
         _headLength = 0;
-        _carry.ResetWrittenCount();
+        _carryLength = 0;
         _dropping = false;
     }
 
@@ -54,12 +71,12 @@ internal sealed class GameLogReader
     /// A file that is not there yet gives none.
     /// </summary>
     /// <exception cref="IOException">The file can't be read.</exception>
-    public void Read(string path, Action<string> line)
+    public void Read(string path, LineHandler line)
     {
-        FileStream stream;
+        SafeFileHandle handle;
         try
         {
-            stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 1, FileOptions.SequentialScan);
+            handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, FileOptions.SequentialScan);
         }
         catch (FileNotFoundException)
         {
@@ -70,18 +87,17 @@ internal sealed class GameLogReader
             return;
         }
 
-        using (stream)
+        using (handle)
         {
-            var end = stream.Length;
-            if (end < _offset || !SameHead(stream))
+            var end = RandomAccess.GetLength(handle);
+            if (end < _offset || !SameHead(handle))
             {
                 Reset();
             }
 
-            stream.Seek(_offset, SeekOrigin.Begin);
             while (_offset < end)
             {
-                var count = stream.Read(_chunk, 0, (int)Math.Min(ChunkSize, end - _offset));
+                var count = RandomAccess.Read(handle, _chunk.AsSpan(0, (int)Math.Min(ChunkSize, end - _offset)), _offset);
                 if (count == 0)
                 {
                     break;
@@ -92,10 +108,12 @@ internal sealed class GameLogReader
                 Split(_chunk.AsSpan(0, count), line);
             }
         }
+
+        ShrinkBack();
     }
 
     /// <summary>Whether the file still starts with the bytes it started with at the last read.</summary>
-    private bool SameHead(FileStream stream)
+    private bool SameHead(SafeFileHandle handle)
     {
         if (_headLength == 0)
         {
@@ -104,9 +122,7 @@ internal sealed class GameLogReader
 
         Span<byte> now = stackalloc byte[HeadSize];
         now = now[.._headLength];
-        stream.Seek(0, SeekOrigin.Begin);
-        stream.ReadExactly(now);
-        return now.SequenceEqual(_head.AsSpan(0, _headLength));
+        return RandomAccess.Read(handle, now, 0) == _headLength && now.SequenceEqual(_head.AsSpan(0, _headLength));
     }
 
     /// <summary>
@@ -123,7 +139,11 @@ internal sealed class GameLogReader
         }
     }
 
-    private void Split(ReadOnlySpan<byte> bytes, Action<string> line)
+    /// <summary>
+    /// Hands on each line the chunk ends, in one scan of its bytes. A line wholly in the chunk is decoded from it
+    /// directly; only a line begun in an earlier chunk, or not ended in this one, goes through the carry.
+    /// </summary>
+    private void Split(ReadOnlySpan<byte> bytes, LineHandler line)
     {
         while (bytes.Length > 0)
         {
@@ -134,40 +154,88 @@ internal sealed class GameLogReader
                 return;
             }
 
-            Carry(bytes[..newline]);
-            Emit(line);
+            if (_carryLength == 0 && !_dropping)
+            {
+                Emit(bytes[..newline], line);
+            }
+            else
+            {
+                Carry(bytes[..newline]);
+                Emit(_carry.AsSpan(0, _carryLength), line);
+            }
+
             bytes = bytes[(newline + 1)..];
         }
     }
 
     private void Carry(ReadOnlySpan<byte> bytes)
     {
-        if (_dropping || _carry.WrittenCount + bytes.Length > LongestLine)
+        if (_dropping || _carryLength + bytes.Length > LongestLine)
         {
             _dropping = true;
-            _carry.ResetWrittenCount();
+            _carryLength = 0;
             return;
         }
 
-        _carry.Write(bytes);
+        var needed = _carryLength + bytes.Length;
+        if (needed > _carry.Length)
+        {
+            var larger = new byte[Math.Min(LongestLine, Math.Max(needed, _carry.Length * 2))];
+            _carry.AsSpan(0, _carryLength).CopyTo(larger);
+            _carry = larger;
+        }
+
+        bytes.CopyTo(_carry.AsSpan(_carryLength));
+        _carryLength = needed;
     }
 
-    private void Emit(Action<string> line)
+    /// <summary>
+    /// Decodes a whole line, validating it in the same pass, and hands it on without its trailing <c>\r</c>s; a
+    /// line being dropped, or not valid UTF-8, is counted instead, and an empty one is skipped.
+    /// </summary>
+    private void Emit(ReadOnlySpan<byte> bytes, LineHandler line)
     {
-        if (!_dropping && Utf8.IsValid(_carry.WrittenSpan))
-        {
-            var text = Encoding.UTF8.GetString(_carry.WrittenSpan).TrimEnd('\r');
-            if (text.Length > 0)
-            {
-                line(text);
-            }
-        }
-        else
+        if (_dropping)
         {
             Dropped++;
         }
+        else
+        {
+            bytes = bytes.TrimEnd((byte)'\r');
 
-        _carry.ResetWrittenCount();
+            // UTF-8 never takes fewer bytes than UTF-16 takes chars.
+            if (bytes.Length > _chars.Length)
+            {
+                _chars = new char[Math.Min(LongestLine, Math.Max(bytes.Length, _chars.Length * 2))];
+            }
+
+            if (Utf8.ToUtf16(bytes, _chars, out _, out var written, replaceInvalidSequences: false) != OperationStatus.Done)
+            {
+                Dropped++;
+            }
+            else if (written > 0)
+            {
+                line(_chars.AsSpan(0, written));
+            }
+        }
+
+        _carryLength = 0;
         _dropping = false;
+    }
+
+    /// <summary>Gives back the memory a very long line took, keeping what is carried to the next read.</summary>
+    private void ShrinkBack()
+    {
+        if (_chars.Length > ChunkSize)
+        {
+            _chars = new char[ChunkSize];
+        }
+
+        if (_carry.Length > ChunkSize && _carryLength <= ChunkSize)
+        {
+            var smaller = new byte[ChunkSize];
+            _carry.AsSpan(0, _carryLength).CopyTo(smaller);
+            _carry = smaller;
+        }
     }
 }
