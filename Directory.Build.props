@@ -9,6 +9,12 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <!-- The app's projects build for the one runtime the executable ships for (ADR 0001), so that a build and a publish
+       restore each library alike and its lock file does not change between them. -->
+  <PropertyGroup Condition="!$(MSBuildProjectName.EndsWith('.Tests'))">
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+  </PropertyGroup>
+
   <!-- Analysis: a warning is fixed when it appears, so warnings are errors. -->
   <PropertyGroup>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
