@@ -303,16 +303,23 @@ internal static class ReportWriter
 
     /// <summary>
     /// Rows of cells in columns, each padded to its widest cell. A column with nothing in it, as the faction of a trade, is
-    /// left out, so that it leaves no gap.
+    /// left out, so that it leaves no gap. No rows print nothing. A cell's width is its text elements, so that a
+    /// combining character does not count as a column of its own; an East Asian wide character still counts as one
+    /// (docs/app.md "The Console Commands").
     /// </summary>
-    private static void Table(TextWriter output, string indent, IReadOnlyList<string[]> rows)
+    internal static void Table(TextWriter output, string indent, IReadOnlyList<string[]> rows)
     {
+        if (rows.Count == 0)
+        {
+            return;
+        }
+
         var widths = new int[rows.Max(row => row.Length)];
         foreach (var row in rows)
         {
             for (var column = 0; column < row.Length; column++)
             {
-                widths[column] = Math.Max(widths[column], row[column].Length);
+                widths[column] = Math.Max(widths[column], Width(row[column]));
             }
         }
 
@@ -322,8 +329,11 @@ internal static class ReportWriter
                 Gap,
                 row.Select((cell, column) => (Cell: cell, Column: column))
                     .Where(item => widths[item.Column] > 0)
-                    .Select(item => item.Cell.PadRight(widths[item.Column])));
+                    .Select(item => item.Cell + new string(' ', widths[item.Column] - Width(item.Cell))));
             output.WriteLine(indent + line.TrimEnd());
         }
     }
+
+    /// <summary>The columns a cell takes: its text elements.</summary>
+    private static int Width(string cell) => new StringInfo(cell).LengthInTextElements;
 }

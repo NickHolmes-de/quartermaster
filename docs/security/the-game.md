@@ -34,7 +34,7 @@ What the app may do to the game, and how it treats what it reads from it. Nothin
 
 Locations, contract titles, factions and, on 5.0, other players' names come from the game, and some of that text was chosen by other players.
 
-> **GAME-13** `[Ledger]` The console report MUST replace every control character (Unicode category Cc, which holds the escape character, and the bidirectional controls) in text from the game before it writes it, so that the text can't move the cursor, rewrite the screen, set the clipboard or reorder what is shown (T12).
+> **GAME-13** `[Ledger]` The console report MUST replace every control character (Unicode category Cc: U+0000 to U+001F and U+007F to U+009F, which hold the escape character and the C1 controls), the line and paragraph separators (U+2028, U+2029), the bidirectional controls (U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069) and the invisible format characters (U+200B to U+200D, U+2060 to U+2064, U+FFF9 to U+FFFB) in text from the game before it writes it, so that the text can't move the cursor, rewrite the screen, set the clipboard, or hide or reorder what is shown (T12). None of these belongs in a location, a title or a faction.
 
 ## The Overlay
 

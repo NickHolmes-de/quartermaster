@@ -31,11 +31,68 @@ public class ConsoleTextTests
     [InlineData(0x061C)]
     [InlineData(0x2028)]
     [InlineData(0x2029)]
+    [InlineData(0x200B)]
+    [InlineData(0x200C)]
+    [InlineData(0x200D)]
+    [InlineData(0x2060)]
+    [InlineData(0x2062)]
+    [InlineData(0x2064)]
+    [InlineData(0xFFF9)]
+    [InlineData(0xFFFA)]
+    [InlineData(0xFFFB)]
+    [InlineData(0x0000)]
+    [InlineData(0x001F)]
+    [InlineData(0x007F)]
+    [InlineData(0x009F)]
     public void Clean_ReplacesABidirectionalControlAndASeparator(int codePoint)
     {
         var text = "a" + char.ConvertFromUtf32(codePoint) + "b";
 
         Assert.Equal("a?b", ConsoleText.Clean(text));
+    }
+
+    /// <summary>The neighbours of each range cleaned, which stay as they are.</summary>
+    [Theory]
+    [InlineData(0x0020)]
+    [InlineData(0x00A0)]
+    [InlineData(0x200A)]
+    [InlineData(0x2010)]
+    [InlineData(0x2065)]
+    [InlineData(0xFFF8)]
+    [InlineData(0xFFFC)]
+    public void Clean_KeepsTheCharactersBesideTheRanges(int codePoint)
+    {
+        var text = "a" + char.ConvertFromUtf32(codePoint) + "b";
+
+        Assert.Equal(text, ConsoleText.Clean(text));
+    }
+
+    [Fact]
+    public void Clean_TextWithNothingToClean_IsReturnedAsItIs()
+    {
+        var text = new string([.. "Nyx Levski é ü"]);
+
+        Assert.Same(text, ConsoleText.Clean(text));
+    }
+
+    /// <summary>The class's source is printable ASCII and line breaks only, so that a reviewer sees every character it cleans.</summary>
+    [Fact]
+    public void Source_HoldsNoLiteralInvisibleCharacter()
+    {
+        var source = File.ReadAllText(Path.Combine(Root(), "src", "Quartermaster", "Reports", "ConsoleText.cs"));
+
+        Assert.DoesNotContain(source, character => character > '~' || (character < ' ' && character is not ('\r' or '\n')));
+    }
+
+    private static string Root()
+    {
+        var folder = new DirectoryInfo(AppContext.BaseDirectory);
+        while (folder is not null && !File.Exists(Path.Combine(folder.FullName, "Quartermaster.slnx")))
+        {
+            folder = folder.Parent;
+        }
+
+        return folder?.FullName ?? throw new DirectoryNotFoundException("The repo's root is not above the tests.");
     }
 
     [Fact]
