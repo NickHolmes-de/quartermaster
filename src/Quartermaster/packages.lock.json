@@ -26,19 +26,19 @@
       "quartermaster.game.gamelog": {
         "type": "Project",
         "dependencies": {
-          "Quartermaster.Core": "[0.1.0, )"
+          "Quartermaster.Core": "[0.2.0, )"
         }
       },
       "quartermaster.game.telemetry": {
         "type": "Project",
         "dependencies": {
-          "Quartermaster.Core": "[0.1.0, )"
+          "Quartermaster.Core": "[0.2.0, )"
         }
       },
       "quartermaster.ledger": {
         "type": "Project",
         "dependencies": {
-          "Quartermaster.Core": "[0.1.0, )"
+          "Quartermaster.Core": "[0.2.0, )"
         }
       }
     },

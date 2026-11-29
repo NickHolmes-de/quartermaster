@@ -39,7 +39,7 @@ The phases are milestones, or markers not yet planned, in the order of work (`CL
 | `[Voice]` Phase 2: Voice | Speech in and out, and the LLM, through cloud services; spoken commands carried out in the game | API keys held on the PC. The player's voice and the allow-listed fields leave the PC. The LLM's output drives game actions, and text from the game (contract titles, other players' names on 5.0) reaches the LLM, so its output is untrusted input: it picks only from the game's actions and the ledger's queries, and a destructive action is confirmed by voice |
 | `[Overlay]` Phase 3: The Overlay | The overlay's process: the report window, and derived readings in a transparent window kept on top of the game, fed by the background app over a local channel | The first local channel, reachable only by the player's own processes. A window over the game, which must stay clear of Easy Anti-Cheat by touching nothing of the game |
 | `[FrontEnds]` Phase 4: Front Ends | The Stream Deck plugin, a separate process, talking to the app over a local channel | A second local channel, held to the same rules as the overlay's, and one that takes commands |
-| `[Public]` Publishing | A marker, decided after Phase 1: the app handed to other players | A build others run, so its integrity matters. Their data and their keys are their own, and the app reports nothing about them to anyone |
+| `[Public]` Publishing | A marker, decided once the developer trusts the report (#25): the app handed to other players | A build others run, so its integrity matters. Their data and their keys are their own, and the app reports nothing about them to anyone |
 
 ## The Secret Scan
 

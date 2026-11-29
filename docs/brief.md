@@ -12,7 +12,7 @@ A feature shows or says something the game does not, or saves the player a step 
 - **Phase 2: voice.** Spoken commands that the app carries out, spoken questions about the ledger, and spoken callouts and debriefs.
 - **Phase 3: the overlay.** The app's own window: the report, read away from play, and derived readings drawn over the game in a window of its own, never inside the game.
 - **Phase 4: front ends.** The Stream Deck, showing derived readings and the voice controls.
-- **Publishing**, to other players, is decided after Phase 1, once the developer judges the ledger worth it.
+- **Publishing**, to other players, is decided once the developer has checked the report against their own sessions (#25) and judges the ledger worth it.
 
 ## Decided
 
