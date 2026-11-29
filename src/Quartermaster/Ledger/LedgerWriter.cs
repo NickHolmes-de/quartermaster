@@ -11,7 +11,6 @@ namespace Quartermaster.Ledger;
 internal sealed class LedgerWriter(string path, Func<TimeSpan, CancellationToken, Task> delay, AppLog log)
 {
     private readonly List<LedgerRecord> _queue = [];
-    private bool _failing;
 
     /// <summary>The records on the disk, since the app started.</summary>
     public int Written { get; private set; }
@@ -19,8 +18,21 @@ internal sealed class LedgerWriter(string path, Func<TimeSpan, CancellationToken
     /// <summary>The records still in the queue.</summary>
     public int Unwritten => _queue.Count;
 
-    /// <summary>Whether the last write failed, so that the tray can show a problem.</summary>
-    public bool IsFailing => _failing;
+    /// <summary>Whether the last write failed, so that the tray can show a problem. Setting it raises <see cref="FailingChanged"/> when it changes.</summary>
+    public bool IsFailing
+    {
+        get;
+        private set
+        {
+            if (field == value)
+            {
+                return;
+            }
+
+            field = value;
+            FailingChanged?.Invoke();
+        }
+    }
 
     /// <summary>Raised when <see cref="IsFailing"/> changes.</summary>
     public event Action? FailingChanged;
@@ -52,40 +64,29 @@ internal sealed class LedgerWriter(string path, Func<TimeSpan, CancellationToken
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            if (!_failing)
+            if (!IsFailing)
             {
                 log.Warning($"The ledger can't be written, so {count} records wait: {e.GetType().Name}");
             }
 
-            SetFailing(true);
+            IsFailing = true;
             return;
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
             // Unexpected, so logged with the method that raised it (DATA-6), and shown as the same problem.
-            if (!_failing)
+            if (!IsFailing)
             {
                 log.Error($"The ledger can't be written, so {count} records wait", e);
             }
 
-            SetFailing(true);
+            IsFailing = true;
             return;
         }
 
         _queue.RemoveRange(0, count);
         Written += count;
         log.Debug($"Recorded {count} records");
-        SetFailing(false);
-    }
-
-    private void SetFailing(bool failing)
-    {
-        if (_failing == failing)
-        {
-            return;
-        }
-
-        _failing = failing;
-        FailingChanged?.Invoke();
+        IsFailing = false;
     }
 }

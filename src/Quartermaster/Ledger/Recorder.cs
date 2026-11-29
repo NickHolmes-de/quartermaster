@@ -299,7 +299,7 @@ internal sealed class Recorder
             Write(new() { Kind = LedgerKinds.Landing, Time = Truncate(landing) });
         }
 
-        foreach (var fuel in new[] { _hydrogen, _quantum })
+        foreach (var fuel in (ReadOnlySpan<FuelLevel>)[_hydrogen, _quantum])
         {
             if (fuel.Refill.Confirm(now) is { } refill && _session is not null)
             {

@@ -57,7 +57,7 @@ internal sealed class SessionSummary
             telemetry.AddRange(capture.Records.Select(record => (capture.Started + record.Elapsed, record)));
         }
 
-        var log = new List<(GameLogEvent Event, string Detail)>();
+        var log = new List<LoggedLine>();
         if (logLines is not null)
         {
             foreach (var line in logLines)
@@ -77,27 +77,27 @@ internal sealed class SessionSummary
             : candidates;
 
         // Telemetry before the log at the same time; OrderBy is stable.
-        var moments = telemetry.Select(item => (item.Time, Index: 0, Item: (object)item.Record))
-            .Concat(log.Select(entry => (entry.Event.Time, Index: 1, Item: (object)entry)))
+        var moments = telemetry.Select(item => (item.Time, Item: (Moment)item.Record))
+            .Concat(log.Select(entry => (entry.Event.Time, Item: (Moment)entry)))
             .OrderBy(moment => moment.Time)
             .ToList();
-        foreach (var (time, _, item) in moments)
+        foreach (var (time, item) in moments)
         {
-            if (item is CaptureRecord record)
+            switch (item)
             {
-                Apply(record, time, telemetry);
-            }
-            else
-            {
-                var entry = ((GameLogEvent Event, string Detail))item;
-                Apply(entry.Event, entry.Detail, time);
+                case CaptureRecord record:
+                    Apply(record, time, telemetry);
+                    break;
+                case LoggedLine entry:
+                    Apply(entry.Event, entry.Detail, time);
+                    break;
             }
         }
 
         return Render(start, capture, telemetry.Count > 0 ? telemetry[^1].Time : null);
     }
 
-    private void ReadLogLine(string line, List<(GameLogEvent, string)> events)
+    private void ReadLogLine(string line, List<LoggedLine> events)
     {
         if (line.Length > GameLogReader.LongestLine)
         {
@@ -108,7 +108,7 @@ internal sealed class SessionSummary
         {
             case ParsedLine.Event:
                 _logEvents++;
-                events.Add((parsed, LogLineDescriber.Describe(parsed.Kind, line, _placeholders)));
+                events.Add(new LoggedLine(parsed, LogLineDescriber.Describe(parsed.Kind, line, _placeholders)));
                 break;
             case ParsedLine.Unrecognised:
                 _logUnrecognised++;
@@ -321,6 +321,12 @@ internal sealed class SessionSummary
 
         return text.ToString();
     }
+
+    /// <summary>A recognised line of the log, with its description without personal data.</summary>
+    private sealed record LoggedLine(GameLogEvent Event, string Detail);
+
+    /// <summary>One moment of the merged timeline: a telemetry change or a line of the log.</summary>
+    private union Moment(CaptureRecord, LoggedLine);
 
     /// <summary>A time since the start, <c>+00:12:03.4</c>; before the start it is <c>-</c>.</summary>
     internal static string Offset(TimeSpan span)
