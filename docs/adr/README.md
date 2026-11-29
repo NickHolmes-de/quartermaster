@@ -14,3 +14,4 @@ ADRs are append-only. A changed decision gets a new ADR that supersedes the old 
 | [0008](0008-read-the-report-in-the-console-until-the-overlay.md) | Read the report in the console in Phase 1, and from Phase 3 in a window of the app's own beside an overlay, in a process of its own. | Accepted |
 | [0009](0009-keep-the-ledger-as-an-append-only-file-of-json-lines.md) | Keep the ledger as one append-only file of JSON lines, written with source-generated `System.Text.Json` and loaded whole. | Accepted |
 | [0010](0010-feed-the-recorder-through-a-ledger-owned-input.md) | Feed the recorder through a union of game events that `Ledger` defines, translated from each source by adapters in `App`. | Accepted |
+| [0011](0011-split-the-code-into-assemblies-by-layer.md) | Split the code into projects by layer (`Core`, telemetry, `Game.log`, the ledger and the executable), each depending only on those below it, linked into the one executable. | Proposed |
