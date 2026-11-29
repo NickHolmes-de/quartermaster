@@ -120,6 +120,17 @@ public class ProtoReaderTests
         });
     }
 
+    [Theory]
+    [InlineData((byte)0x02)]
+    [InlineData((byte)0x7F)]
+    public void ReadVarint_ATenthByteAboveOne_ThrowsSinceItOverflows(byte last)
+    {
+        // The tenth byte holds bit 63 alone; anything above 1 runs past 64 bits.
+        byte[] bytes = [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, last];
+
+        Assert.Throws<InvalidDataException>(() => new ProtoReader(bytes).ReadVarint());
+    }
+
     [Fact]
     public void ReadVarint_MoreThanTenBytes_Throws()
     {

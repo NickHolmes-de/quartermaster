@@ -44,7 +44,8 @@ internal sealed class GrpcClient : IDisposable
     /// <summary>Calls a unary method and gives its response, copied out of the reader's buffer, since the caller keeps it.</summary>
     public async Task<byte[]> UnaryAsync(Uri method, ReadOnlyMemory<byte> request, CancellationToken cancellationToken)
     {
-        using var response = await SendAsync(method, request, cancellationToken);
+        using var sent = Request(method, request);
+        using var response = await SendAsync(sent, cancellationToken);
         await using var body = await response.Content.ReadAsStreamAsync(cancellationToken);
         var reader = new GrpcFrameReader(body);
         var message = (await reader.ReadAsync(cancellationToken))?.ToArray();
@@ -70,7 +71,9 @@ internal sealed class GrpcClient : IDisposable
         Action? answered,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        using var response = await SendAsync(method, request, cancellationToken);
+        // The request is kept until the stream ends, with the response it belongs to, so that its lifetime is plain.
+        using var sent = Request(method, request);
+        using var response = await SendAsync(sent, cancellationToken);
         answered?.Invoke();
         await using var body = await response.Content.ReadAsStreamAsync(cancellationToken);
         var reader = new GrpcFrameReader(body);
@@ -84,9 +87,9 @@ internal sealed class GrpcClient : IDisposable
 
     public void Dispose() => _http.Dispose();
 
-    private async Task<HttpResponseMessage> SendAsync(Uri method, ReadOnlyMemory<byte> request, CancellationToken cancellationToken)
+    private static HttpRequestMessage Request(Uri method, ReadOnlyMemory<byte> request)
     {
-        using var message = new HttpRequestMessage(HttpMethod.Post, method)
+        var message = new HttpRequestMessage(HttpMethod.Post, method)
         {
             Version = HttpVersion.Version20,
             VersionPolicy = HttpVersionPolicy.RequestVersionExact,
@@ -94,7 +97,11 @@ internal sealed class GrpcClient : IDisposable
         };
         message.Content.Headers.ContentType = new MediaTypeHeaderValue(ContentType);
         message.Headers.TE.Add(new TransferCodingWithQualityHeaderValue("trailers"));
+        return message;
+    }
 
+    private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage message, CancellationToken cancellationToken)
+    {
         var response = await _http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         if (response.StatusCode != HttpStatusCode.OK)
         {

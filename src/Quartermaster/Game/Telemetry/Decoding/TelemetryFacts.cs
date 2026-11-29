@@ -137,7 +137,7 @@ internal sealed class TelemetryFacts
             }
 
             // An enum with allow_alias holds a number more than once: the first name is the one taken.
-            var prefix = CommonPrefix(values.Values.Select(value => value.Name).ToList());
+            var prefix = EnumNames.CommonPrefix([.. values.Values.Select(value => value.Name)]);
             names = [];
             foreach (var value in values.Values)
             {
@@ -179,31 +179,6 @@ internal sealed class TelemetryFacts
         message.Field(name) is { Repeated: false, Type: ProtoFieldType.Int32 or ProtoFieldType.UInt32 or ProtoFieldType.Int64 or ProtoFieldType.UInt64 } field
             ? field.Number
             : null;
-
-    /// <summary>The prefix the names share, up to and including its last underscore.</summary>
-    private static string CommonPrefix(List<string> names)
-    {
-        if (names.Count < 2)
-        {
-            return "";
-        }
-
-        var first = names[0];
-        var length = first.Length;
-        foreach (var name in names)
-        {
-            var same = 0;
-            while (same < length && same < name.Length && name[same] == first[same])
-            {
-                same++;
-            }
-
-            length = same;
-        }
-
-        var cut = first.LastIndexOf('_', Math.Max(length - 1, 0));
-        return cut < 0 || length == 0 ? "" : first[..(cut + 1)];
-    }
 
     /// <summary>A field resolved in a schema: the tree's node of the message that holds it, its slot, and an enum's names.</summary>
     private sealed record Resolved(int Node, int Slot, Dictionary<int, string>? Names);

@@ -63,6 +63,26 @@ public class GrpcClientTests
     }
 
     [Fact]
+    public async Task ServerStreamAsync_FramesAfterTheHeaders_KeepTheRequestUntilTheStreamEnds()
+    {
+        HttpRequestMessage? sent = null;
+        var handler = new RecordingHandler(request => sent = request, FakeGrpc.Body([1], [2]));
+        using var client = new GrpcClient(handler, FakeGrpc.Address);
+        var frames = new List<string>();
+        var disposedWhileStreaming = new List<bool>();
+
+        await foreach (var frame in client.ServerStreamAsync(Method, new byte[] { 8, 1 }, null, CancellationToken.None))
+        {
+            frames.Add(string.Join(" ", frame.ToArray()));
+            disposedWhileStreaming.Add(RequestDisposed(sent!));
+        }
+
+        Assert.Equal(["1", "2"], frames);
+        Assert.Equal([false, false], disposedWhileStreaming);
+        Assert.True(RequestDisposed(sent!));
+    }
+
+    [Fact]
     public async Task UnaryAsync_AMessageThenOk_GivesTheMessage()
     {
         var handler = new FakeGrpcHandler((_, _) => Task.FromResult(FakeGrpc.Response(FakeGrpc.Body([4, 5]))));
@@ -108,5 +128,29 @@ public class GrpcClientTests
         var error = await Assert.ThrowsAsync<GrpcException>(() => client.UnaryAsync(Method, ReadOnlyMemory<byte>.Empty, CancellationToken.None));
 
         Assert.Contains("404", error.Status.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>Whether the request was disposed, which disposes its content.</summary>
+    private static bool RequestDisposed(HttpRequestMessage request)
+    {
+        try
+        {
+            request.Content!.ReadAsStream().Dispose();
+            return false;
+        }
+        catch (ObjectDisposedException)
+        {
+            return true;
+        }
+    }
+
+    /// <summary>A handler that keeps the request it is sent and answers with a body and OK.</summary>
+    private sealed class RecordingHandler(Action<HttpRequestMessage> sent, byte[] body) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            sent(request);
+            return Task.FromResult(FakeGrpc.Response(body));
+        }
     }
 }

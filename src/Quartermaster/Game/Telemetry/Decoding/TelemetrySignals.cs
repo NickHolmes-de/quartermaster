@@ -27,9 +27,20 @@ internal sealed class TelemetrySignals
 
     /// <summary>A decoder whose fields are registered in <paramref name="tree"/>, which is not yet walked.</summary>
     public TelemetrySignals(ProtoSchema schema, FrameTree tree)
+        : this(schema, tree, Table)
+    {
+    }
+
+    /// <summary>A decoder of the fields of <paramref name="table"/> in place of <see cref="Table"/>, with a tree of its own.</summary>
+    internal TelemetrySignals(ProtoSchema schema, IReadOnlyList<TelemetryField> table)
+        : this(schema, new FrameTree(schema), table)
+    {
+    }
+
+    private TelemetrySignals(ProtoSchema schema, FrameTree tree, IReadOnlyList<TelemetryField> table)
     {
         _tree = tree;
-        foreach (var field in Table.Where(field => field.Confirmed))
+        foreach (var field in table.Where(field => field.Confirmed))
         {
             if (Resolve(schema, tree, field) is { } resolved)
             {
@@ -42,8 +53,8 @@ internal sealed class TelemetrySignals
 
     /// <summary>
     /// The table of "What the App Takes From It": each signal, the path of its field from
-    /// <c>TelemetryStreamResponse</c>, and the state of each value. An enum's value is named by the end of its
-    /// name (<c>DEPLOYED</c> for <c>VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED</c>), a flag's by
+    /// <c>TelemetryStreamResponse</c>, and the state of each value. An enum's value is named by its whole name after the
+    /// prefix the enum's names share (<c>DEPLOYED</c> for <c>VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED</c>), a flag's by
     /// <c>true</c> (set) and <c>false</c> (missing).
     /// </summary>
     public static IReadOnlyList<TelemetryField> Table { get; } =
@@ -159,13 +170,12 @@ internal sealed class TelemetrySignals
         }
         else if (leaf.Type == ProtoFieldType.Enum && leaf.TypeName is { } typeName && schema.Enum(typeName) is { } values)
         {
+            // A value is matched by its whole name after the prefix the enum's names share, never by how it ends, so that
+            // two names that end alike (MINOR_ON and ON) can't both match and the table's order decides nothing.
+            var prefix = EnumNames.CommonPrefix([.. values.Values.Select(value => value.Name)]);
             foreach (var (name, number) in values.Values)
             {
-                var state = field.States
-                    .Where(pair => name == pair.Key || name.EndsWith("_" + pair.Key, StringComparison.Ordinal))
-                    .Select(pair => pair.Value)
-                    .FirstOrDefault();
-                states[unchecked((ulong)(long)number)] = new TelemetryState(state, name);
+                states[unchecked((ulong)(long)number)] = new TelemetryState(field.States.GetValueOrDefault(name[prefix.Length..]), name);
             }
         }
         else

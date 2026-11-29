@@ -86,6 +86,20 @@ public class TelemetrySignalsTests
         Assert.Equal(new TelemetryState(null, "9"), state);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Decode_TwoNamesThatEndAlike_MatchesTheValueByItsWholeName(bool shorterFirst)
+    {
+        // ACTOR_LOCOMOTION_STATE_ON_FOOT ends in both _FOOT and _ON_FOOT; the table's order must not decide.
+        var states = shorterFirst
+            ? new Dictionary<string, string> { ["FOOT"] = "foot", ["ON_FOOT"] = "on_foot" }
+            : new Dictionary<string, string> { ["ON_FOOT"] = "on_foot", ["FOOT"] = "foot" };
+        var signals = new TelemetrySignals(Schema, [new TelemetryField(GameSignals.Seat, "actor.state.locomotion", states)]);
+
+        Assert.Equal("on_foot", signals.Decode(OnFootFrame())[GameSignals.Seat].State);
+    }
+
     [Fact]
     public void Decode_ASchemaWithoutTheFields_GivesNothing()
     {

@@ -60,7 +60,10 @@ internal ref struct ProtoReader
         return true;
     }
 
-    /// <summary>Reads a varint of up to ten bytes.</summary>
+    /// <summary>
+    /// Reads a varint of up to ten bytes. The tenth holds only bit 63, so one above 1 overflows 64 bits and throws, so
+    /// that a corrupt frame is never read as a wrong number.
+    /// </summary>
     public ulong ReadVarint()
     {
         ulong value = 0;
@@ -73,13 +76,14 @@ internal ref struct ProtoReader
 
             var b = _data[Position++];
             value |= (ulong)(b & 0x7F) << (7 * i);
-            if (b < 0x80)
+            if (b < 0x80 && (i < MaxVarintBytes - 1 || b <= 1))
             {
                 return value;
             }
         }
 
-        throw new InvalidDataException($"A varint before byte {Position} is longer than ten bytes.");
+        // The tenth byte went on to an eleventh, or held more than bit 63.
+        throw new InvalidDataException($"A varint before byte {Position} is longer than ten bytes or overflows 64 bits.");
     }
 
     /// <summary>Reads an <c>int32</c> or an enum, which a negative value writes as ten bytes.</summary>
