@@ -1,6 +1,6 @@
 # Development
 
-What keeps the developer's details, the player's data and secrets out of the public repo, and what keeps the build's inputs and outputs honest. Requirements are written as `docs/security/README.md` "How a Requirement Is Written" says; this document's prefix is `DEV`. The scans themselves are `docs/security/README.md` "The Secret Scan" and "The Privacy Scan". The threats these answer are T21 to T23 and T25 and, from later phases, T24 and T31, in `docs/security/threat-model.md`.
+What keeps the developer's details, the player's data and secrets out of the public repo, and what keeps the build's inputs and outputs honest. Requirements are written as `docs/security/README.md` "How a Requirement Is Written" says; this document's prefix is `DEV`. The scans themselves are `docs/security/README.md` "The Secret Scan" and "The Privacy Scan". The threats these answer are T21 to T23 and T25, from `[Voice]` T24, and from `[Public]` T31, in `docs/security/threat-model.md`.
 
 ## Nothing About the Developer
 
@@ -26,6 +26,8 @@ A Claude session is an outside service, and a commit is public, so the player's 
 
 > **DEV-8** `[Ledger]` The project's Claude settings (`.claude/settings.json`) MUST deny reading the app's data folder.
 
+> **DEV-12** `[Voice]` The working copy MUST hold no recording of a person's voice, ignored or not: clips recorded to measure speech-to-text are kept outside the repo, and tests use synthesised audio or none (T23). A published voice names its speaker as a name does.
+
 ## The Build's Inputs
 
 Every input to a build is pinned and checked, so that nothing changes under it unseen (T25).
@@ -33,6 +35,14 @@ Every input to a build is pinned and checked, so that nothing changes under it u
 > **DEV-9** `[Ledger]` Every package MUST come from nuget.org alone, through package source mapping (`nuget.config`), pinned by a lock file, with NuGet's audit failing the restore on a high or critical advisory (`Directory.Build.props`).
 
 > **DEV-10** `[Ledger]` A tool a script downloads MUST be pinned to a version and checked against its SHA-256 before it runs.
+
+> **DEV-13** `[Voice]` A native library or a model file the app loads, such as a local speech model, MUST be pinned to a version and checked against its SHA-256 before the app first loads it, since native code parses it with the player's rights (T25).
+
+## Secrets
+
+The keys are kept by Windows (DATA-15), so the secret scan is the check that one never reached a commit (T24).
+
+> **DEV-14** `[Voice]` The secret scan MUST find a key of each cloud service the app calls, which is checked when the service is chosen by scanning a made-up key of its shape in a throwaway repo outside the working copy, and a rule added to `.gitleaks.toml` where gitleaks' defaults miss it (T24).
 
 ## The Build Others Run
 

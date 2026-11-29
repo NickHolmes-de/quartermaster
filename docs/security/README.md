@@ -10,10 +10,11 @@ Each document is listed here once it is written, with its prefix where it holds 
 
 - [Security](README.md) (this document): how a requirement is written and tagged, the phases, the secret scan, the privacy scan, and the starting point the other documents build on.
 - [Threat Model](threat-model.md) (`T` and `R` identifiers, no requirements): the assets and actors, the threats across each trust boundary, scored and ranked, the driving threats with their mitigations, the accepted risks, and what makes it run again.
-- [The Player's Data](player-data.md) (`DATA`): where the app keeps its files, what the ledger keeps, what its log may hold, the ledger's integrity, and what may leave the PC.
+- [The Player's Data](player-data.md) (`DATA`): where the app keeps its files, what the ledger keeps, what its log may hold, the ledger's integrity, the player's voice and words, what may leave the PC, and the API keys.
 - [Local Endpoints](local-endpoints.md) (`LOCAL`): the local channels the app opens, from `[Overlay]` the overlay's and from `[FrontEnds]` the Stream Deck plugin's, and who may reach them.
-- [The Game](the-game.md) (`GAME`): what the app may do to the game's process and files, how it bounds the telemetry and `Game.log`, and, later, acting in the game.
-- [Development](development.md) (`DEV`): the privacy and secret scans' place in the work, keeping the developer's paths out of the build and the player's data out of the working copy, and the build's inputs.
+- [The Game](the-game.md) (`GAME`): what the app may do to the game's process and files, what CIG's terms say, how it bounds the telemetry and `Game.log`, and acting in the game on a spoken command.
+- [Cloud Services](cloud-services.md) (`CLOUD`): from `[Voice]`, where a request to a cloud service goes, which services may be chosen, the bounds on requests, and how a response and the LLM's answer are treated.
+- [Development](development.md) (`DEV`): the privacy and secret scans' place in the work, keeping the developer's paths out of the build and the player's data and voice out of the working copy, the build's inputs, and the secret scan's reach.
 - [Requirements Met](requirements-met.md): how each requirement of a closed phase is met, one table per phase.
 
 ## How a Requirement Is Written

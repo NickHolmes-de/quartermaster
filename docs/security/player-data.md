@@ -1,6 +1,6 @@
 # The Player's Data
 
-Where the player's data is kept, what of it is kept, what the app's log may hold, how the ledger survives a crash, and what may leave the PC. Requirements are written as `docs/security/README.md` "How a Requirement Is Written" says; this document's prefix is `DATA`. What is personal data is `docs/brief.md` "Personal Data". The threats these answer are T3, T15 to T19 and, from `[Voice]`, T24 and T26 to T28 and T32, in `docs/security/threat-model.md`.
+Where the player's data is kept, what of it is kept, what the app's log may hold, how the ledger survives a crash, and what may leave the PC. Requirements are written as `docs/security/README.md` "How a Requirement Is Written" says; this document's prefix is `DATA`. What is personal data is `docs/brief.md` "Personal Data". The threats these answer are T3, T15 to T19, from `[Voice]` T24, T26 to T28, T36, T37 and T39, and from `[Public]` T32, in `docs/security/threat-model.md`.
 
 ## Where It Is Kept
 
@@ -42,14 +42,34 @@ The raw events are the ledger's truth, and every report is derived from them (`d
 
 > **DATA-12** `[Ledger]` Each raw event MUST name the game version it came from.
 
+## The Player's Voice and Words
+
+From `[Voice]`, the app hears the player while push-to-talk is held, and turns what they say into text. Both are the player's, and are kept no longer than the exchange they are for (T28, T36, T37, T39).
+
+> **DATA-14** `[Voice]` The app MUST open the microphone only while the push-to-talk button is held, MUST close it at the button's release or after 15 seconds, whichever comes first, and MUST send no audio captured at any other time (T28). A command takes a few seconds to say, and the limit keeps a stuck button or a missed release from leaving the microphone open.
+
+> **DATA-18** `[Voice]` The player's voice MUST be held only in memory, never written to a file, a temporary one included, and MUST be released once its text is recognised or its exchange ends (T36).
+
+> **DATA-19** `[Voice]` What the player said, the requests sent to a cloud service and the answers they return MUST NOT be kept beyond their exchange: not in the ledger, the app's log or a file. The log names what happened (an utterance recognised, a phrase matched, an action sent, a limit reached), never what was said or answered (T37).
+
+> **DATA-20** `[Voice]` A test MUST feed made-up utterances and answers carrying marker values through the speech, LLM and action paths, and fail if any marker appears in the log (T37).
+
+> **DATA-21** `[Voice]` The push-to-talk reader MUST keep only whether the chosen button is held, MUST NOT keep, log or pass on any other key or button, except the one pressed while the player picks the button, and MUST NOT install a low-level keyboard or mouse hook (T39). Raw Input and the HID API read a device without one, and a low-level hook is what keyloggers use and what security tools flag.
+
 ## What Leaves the PC
 
-Nothing leaves the PC in `[Ledger]`. These are written in full when their phase is planned.
+Nothing leaves the PC in `[Ledger]`. From `[Voice]`, what is sent to a cloud service is a decision written in the code, not a default (T26). Where the requests go and how they are bounded is `docs/security/cloud-services.md`.
 
-> **DATA-13** `[Voice]` What goes to a cloud service MUST be only the fields an allow-list in the code names (T26).
+> **DATA-13** `[Voice]` What goes to a cloud service MUST be only the player's words, or their audio, for the utterance they spoke, and the fields an allow-list names in one place in the code. The list MUST NOT name the player's handle, their account or character IDs, a server's or shard's address, or another player's name (T26). `docs/voice.md` names its fields (#135).
 
-> **DATA-14** `[Voice]` The app MUST capture and send the player's voice only while the push-to-talk button is held (T28).
-
-> **DATA-15** `[Voice]` An API key MUST be kept by Windows (the Credential Manager), never in a file, the settings, the log or the repo (T24, T27).
+> **DATA-17** `[Voice]` A test MUST build every kind of cloud request from made-up input carrying marker values in every field the allow-list does not name, and fail if any marker appears in a request (T26).
 
 > **DATA-16** `[Public]` The app MUST send nothing about its player to anyone but the services the player set up: no crash reports, analytics or update checks that carry their data (T32).
+
+## The Keys
+
+From `[Voice]`, each cloud service is called with a key the player holds, which spends their money (T24, T27).
+
+> **DATA-15** `[Voice]` An API key MUST be kept by Windows' Credential Manager, as a generic credential persisted on this PC alone (`CRED_PERSIST_LOCAL_MACHINE`, so that a roaming profile does not carry it), read only when a request needs it, and never written to a file, the settings, the log, an exception's message or the repo (T24, T27).
+
+> **DATA-22** `[Voice]` The command that sets a key MUST read it from the console without echoing it, never from a command-line argument, an environment variable or a file, so that no key is kept in the shell's history, which PowerShell keeps under the roaming profile (T24, T27).

@@ -1,6 +1,6 @@
 # The Game
 
-What the app may do to the game, what CIG's terms say about it, and how it treats what it reads from it. Nothing touches the game's process, so that Easy Anti-Cheat has nothing to object to (`CLAUDE.md` "Ground Rules"), and the telemetry and `Game.log` are input from outside the app, which a patch can change at any time, so they are bounded and checked. Requirements are written as `docs/security/README.md` "How a Requirement Is Written" says; this document's prefix is `GAME`. The threats these answer are T1 to T6 and T12, from `[Voice]` T7 and T8, and from `[Overlay]` T34, in `docs/security/threat-model.md`.
+What the app may do to the game, what CIG's terms say about it, and how it treats what it reads from it. Nothing touches the game's process, so that Easy Anti-Cheat has nothing to object to (`CLAUDE.md` "Ground Rules"), and the telemetry and `Game.log` are input from outside the app, which a patch can change at any time, so they are bounded and checked. Requirements are written as `docs/security/README.md` "How a Requirement Is Written" says; this document's prefix is `GAME`. The threats these answer are T1 to T6 and T12, from `[Voice]` T7, T8 and T41, and from `[Overlay]` T34, in `docs/security/threat-model.md`.
 
 ## CIG's Terms
 
@@ -63,10 +63,14 @@ Written in full when Phase 3 is planned.
 
 ## Acting in the Game
 
-Written in full when Phase 2 is planned.
+The app acts only on a command the player spoke, and the LLM's choice of an action is untrusted input, checked before it is carried out (`docs/security/README.md` "Principles"). `docs/voice.md` designs these: the fixed phrases, the confirmation and its time-out (#134), and the LLM's tools (#135).
 
-> **GAME-11** `[Voice]` The app MUST send an action only on the player's command, an action the LLM chose only once the code has checked it against the game's actions, and a destructive action only once the player has confirmed it by voice (T7).
+> **GAME-11** `[Voice]` The app MUST send an action only in answer to a command the player spoke while holding push-to-talk; an action the LLM chose only once the code has found it among the actions that request offered; and a destructive action only once the player has confirmed it by a fixed confirmation phrase, recognised on the PC in a new push-to-talk utterance within the time-out `docs/voice.md` names, never by the LLM's judgement (T7).
 
-> **GAME-12** `[Voice]` The app MUST send scan codes only while the game's window has the focus (T8).
+> **GAME-12** `[Voice]` The app MUST send an action's scan codes only while the game's window is the foreground window, checked before the action's first press; an action whose check fails MUST NOT be sent, and the player is told; and every key the app presses MUST be released, even when the focus moves during the action (T8).
 
-> **GAME-15** `[Voice]` Each command the player speaks MUST map to exactly one game action, sent as the presses of that action's binding and nothing more: never a sequence of actions the app times, never repeated without a new command, never on the app's own judgement. An utterance MAY hold several commands, and each is then carried out as its own, in the order spoken (T6, #149).
+> **GAME-15** `[Voice]` Each command the player speaks MUST map to exactly one game action, sent as the presses of that action's binding and nothing more: never a sequence of actions the app times, never repeated without a new command, never on the app's own judgement. An utterance MAY hold several commands, and each is then carried out as its own, in the order spoken (T6, T41, #149).
+
+> **GAME-16** `[Voice]` An action the LLM chose MUST NOT be carried out from an exchange that any text from the game has entered (a location, a contract's title, a faction, a player's name), whether through its prompt or through a query's result, so that text other players chose can never steer an action (T7). An exchange that needs the ledger answers the player and sends nothing to the game.
+
+> **GAME-17** `[Voice]` One utterance MUST lead to at most three actions, however many the LLM chooses; the rest are not sent, and the player is told (T41). "Deploy the gear and enable VTOL" holds two, and three leaves room, while more in one breath is the sequence GAME-15 forbids.

@@ -9,6 +9,6 @@ Read only what a task names or needs.
 - [The Game's Telemetry](telemetry.md): how the game's local telemetry service is switched on, what it streams, the actions it takes, how its definitions are found, and which signals and readings the app takes from it, and how to record a session and summarise it without personal data.
 - [The Game Log](game-log.md): the lines of `Game.log` the app reads and what each means, how it tails the file, the lines not to parse, what the log does not show, and the personal data it holds.
 - [Decisions](adr/README.md): the ADRs, one line each.
-- [Security](security/README.md): how a security requirement is written and tagged, the phases, the secret scan, the privacy scan and the starting point, with the threat model, the requirements documents (the player's data, local endpoints, the game, development) and the record of requirements met beside it.
+- [Security](security/README.md): how a security requirement is written and tagged, the phases, the secret scan, the privacy scan and the starting point, with the threat model, the requirements documents (the player's data, local endpoints, the game, cloud services, development) and the record of requirements met beside it.
 
 Known shortcomings and open questions are GitHub issues (labels `limitation` and `question`), each naming the document it concerns.
