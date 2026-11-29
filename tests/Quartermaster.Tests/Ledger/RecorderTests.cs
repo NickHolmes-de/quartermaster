@@ -851,9 +851,12 @@ public sealed class RecorderTests : IDisposable
         Take(new GameStopped());
     }
 
+    /// <summary>The records in the order the recorder wrote them, which the load would put in time order.</summary>
     private async Task<IReadOnlyList<LedgerRecord>> Written()
     {
         await _writer.WriteAsync(TestContext.Current.CancellationToken);
-        return (await LedgerFile.ReadAsync(Path, (_, _) => Task.CompletedTask, TestContext.Current.CancellationToken)).Records;
+        return File.Exists(Path)
+            ? LedgerFile.ParseAsWritten(await File.ReadAllBytesAsync(Path, TestContext.Current.CancellationToken)).Records
+            : [];
     }
 }

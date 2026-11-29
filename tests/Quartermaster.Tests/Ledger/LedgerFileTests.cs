@@ -162,6 +162,48 @@ public sealed class LedgerFileTests : IDisposable
     }
 
     [Fact]
+    public void Parse_LandingsWrittenAfterLaterRecords_AreTakenInTimeOrder()
+    {
+        static LedgerRecord Flying(string kind, double minutes, bool landed, double hydrogen) => new()
+        {
+            Kind = kind,
+            Time = T0.AddMinutes(minutes),
+            Game = "LIVE 4.10.0.1",
+            Session = T0,
+            At = new LedgerContext { Seat = "SEATED", Role = "PILOT", Ship = "AEGS_Example", Landed = landed, Power = true, Hydrogen = hydrogen },
+        };
+
+        // Each landing is written once it has held, after a record with a later time.
+        var bytes = Concat(
+            Record(LedgerKinds.SessionStart, T0, T0),
+            Flying(LedgerKinds.Landing, 2, landed: true, 0.9),
+            Flying(LedgerKinds.Power, 10, landed: false, 0.85),
+            Flying(LedgerKinds.Landing, 5, landed: false, 0.9),
+            Record(LedgerKinds.SessionEnd, T0.AddMinutes(21), T0, how: "left"),
+            Flying(LedgerKinds.Landing, 20, landed: true, 0.7));
+
+        var records = LedgerFile.Parse(bytes).Records;
+
+        Assert.Equal(records.OrderBy(record => record.Time).Select(record => record.Time), records.Select(record => record.Time));
+        Assert.Equal([(T0.AddMinutes(5), T0.AddMinutes(20), "AEGS_Example")], LedgerMeasures.PilotedTime(records));
+        var leg = Assert.Single(LedgerLegs.Derive(records));
+        Assert.Equal((T0.AddMinutes(5), T0.AddMinutes(20)), (leg.Departure.Time, leg.Arrival?.Time));
+    }
+
+    [Fact]
+    public void Parse_RecordsOfOneTime_KeepTheOrderWritten()
+    {
+        var bytes = Concat(
+            Record(LedgerKinds.AppStart, T0.AddSeconds(1)),
+            Record(LedgerKinds.SessionStart, T0, T0),
+            Record(LedgerKinds.SessionInGame, T0, T0));
+
+        var records = LedgerFile.Parse(bytes).Records;
+
+        Assert.Equal([LedgerKinds.SessionStart, LedgerKinds.SessionInGame, LedgerKinds.AppStart], records.Select(record => record.Kind));
+    }
+
+    [Fact]
     public async Task ReadAsync_AFileAnotherProcessHolds_WaitsForItThenReads()
     {
         await File.WriteAllBytesAsync(Path, LedgerFile.Line(Record(LedgerKinds.AppStart, T0)), TestContext.Current.CancellationToken);

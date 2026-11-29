@@ -15,6 +15,9 @@ The record of what play earns, what it costs and what it uses (`docs/brief.md` "
 
 `ledger.jsonl` in the app's folder: one JSON object a line, in UTF-8, each line ending with a line break. It is only appended to and read whole (ADR 0009, `docs/app.md` "The Ledger's File").
 
+- **The order written** is the file's order, and not quite the order of time: a `landing` or `fuel` record is written seconds after its time, once it has been confirmed ("The Ship's Fuel"). The file stays as it was written.
+- **The load puts the records in time order**, once, with records of one time in the order written (`LedgerFile.Parse`), so that every derivation walks them in the same order and none sorts them again.
+
 Every record has these fields, first and in this order, so that a line reads well in an editor:
 
 | Field | What it holds |
@@ -171,7 +174,6 @@ A stop is where the ship's travel pauses: it has an arrival and a departure, and
 
 - **It opens** at a stop's departure: its time, its ship, and the fuel in the context of the departure's record (the `landing` record with `landed` false, or the `quantum` record with `targeted`).
 - **It closes** at the next stop's arrival: the `landing` record with `landed` true, or the `quantum` record with `arrived` that turns out to be a stop. A leg's arrival in space is known only once the ship has stayed 2 minutes, so the leg is closed at the next load after that. A ship stays until the next target, or until the record that ends the leg ("What Spoils a Leg") or the ledger's last record, so an arrival 2 minutes or more before either is a stop, and the leg is not cut short. A leg with no arrival and nothing ending it yet is still in flight, and is in no figure.
-- **The records are taken by their times**, not their order in the file, since a `landing` or `fuel` record is written seconds after its time.
 - **Its fuel used**, for each kind, is the fuel at the departure less the fuel at the arrival, as a fraction of the tank. A kind with no reading at either end ("The Ship's Fuel") has no figure for that leg, so on 4.10 a leg has hydrogen only (#42). A fall under 0.02 or a rise under 0.02 is a reading's noise and counts as 0.
 - **Its route** is the name of the stop it left and the name of the stop it reached ("Routes").
 - **The code** is `LedgerLegs`, in `src/Quartermaster/Ledger/`. A leg is the C# union `Leg(CountedLeg, SpoiledLeg)`, so that a leg that counts always has its ship and both stops' names, and a new kind of leg is a compile error until it is handled. Each case holds the ship, the two stops with their times and fuel, and the fuel used by kind; a `CountedLeg` holds the stops' names as its route, and a `SpoiledLeg` holds its reason, with no arrival for a leg cut short. The legs are derived from the records, which stay flat ("How the Format Changes").

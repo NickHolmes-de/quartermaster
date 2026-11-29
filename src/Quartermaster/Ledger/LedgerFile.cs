@@ -152,8 +152,15 @@ internal static class LedgerFile
         return line;
     }
 
-    /// <summary>The records in the bytes of a file, and the number of lines set aside.</summary>
+    /// <summary>The records in the bytes of a file, in time order, and the number of lines set aside.</summary>
     internal static LedgerLoad Parse(ReadOnlySpan<byte> bytes)
+    {
+        var load = ParseAsWritten(bytes);
+        return load with { Records = InTimeOrder(load.Records) };
+    }
+
+    /// <summary>The records in the bytes of a file, in the order written, and the number of lines set aside.</summary>
+    internal static LedgerLoad ParseAsWritten(ReadOnlySpan<byte> bytes)
     {
         var records = new List<LedgerRecord>();
         var setAside = 0;
@@ -186,6 +193,25 @@ internal static class LedgerFile
         }
 
         return new LedgerLoad(records, setAside);
+    }
+
+    /// <summary>
+    /// The records by their times, with those of one time in the order written, so that every derivation walks them
+    /// in the same order. A <c>landing</c> or <c>fuel</c> record is written seconds after its time, so the file is
+    /// not in time order (docs/ledger.md "The File").
+    /// </summary>
+    private static IReadOnlyList<LedgerRecord> InTimeOrder(IReadOnlyList<LedgerRecord> records)
+    {
+        for (var i = 1; i < records.Count; i++)
+        {
+            if (records[i].Time < records[i - 1].Time)
+            {
+                // OrderBy is stable.
+                return [.. records.OrderBy(record => record.Time)];
+            }
+        }
+
+        return records;
     }
 
     private static LedgerRecord? ParseLine(ReadOnlySpan<byte> line)

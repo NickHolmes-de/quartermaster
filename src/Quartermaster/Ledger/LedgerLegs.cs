@@ -241,13 +241,13 @@ internal static class LedgerLegs
     }
 
     /// <summary>
-    /// Every leg in the records, by its departure (docs/ledger.md "How a Leg Is Made"). The records are taken in the
-    /// order of their times, since a <c>landing</c> or <c>fuel</c> record is written seconds after its time.
+    /// Every leg in the records, by its departure (docs/ledger.md "How a Leg Is Made"). The records are in time order,
+    /// as the load gives them.
     /// </summary>
     internal static List<Leg> Derive(IReadOnlyList<LedgerRecord> records)
     {
         var walk = new Walk();
-        foreach (var record in records.OrderBy(record => record.Time))
+        foreach (var record in records)
         {
             walk.Take(record);
         }
