@@ -23,6 +23,7 @@ internal static class AppCommands
             Reports.ReportCommand.Create(),
             Labelling.LabelCommand.Create(),
             ConsoleCommands.SendCommand.Create(),
+            ConsoleCommands.VoiceCommand.Create(),
         };
 
         // Running with no command starts the background app (docs/app.md "One Executable, Two Faces").

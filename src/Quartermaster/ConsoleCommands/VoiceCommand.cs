@@ -1,0 +1,174 @@
+using System.CommandLine;
+using Quartermaster.App;
+using Quartermaster.Game;
+using Quartermaster.Game.Bindings;
+using Quartermaster.Game.Input;
+using Quartermaster.Logging;
+using Quartermaster.Voice.Buttons;
+using Quartermaster.Voice.Native;
+
+namespace Quartermaster.ConsoleCommands;
+
+/// <summary>
+/// <c>Quartermaster.exe voice pick|clear private|shared [--keep-open]</c>: picks a push-to-talk button with one
+/// press, or forgets it (docs/voice.md "Picking a Button"). The button's name is shown only here, never logged.
+/// The choice takes effect at voice's next switch-on.
+/// </summary>
+internal static class VoiceCommand
+{
+    public const string Name = "voice";
+
+    /// <summary>The command the tray menu opens to pick the buttons.</summary>
+    public const string PickPrivate = "voice pick private";
+
+    /// <summary>How long the pick waits for a press.</summary>
+    public static readonly TimeSpan Wait = TimeSpan.FromSeconds(10);
+
+    public static Command Create()
+    {
+        var session = new ConsoleSession();
+        var pickMode = ModeArgument();
+        var pick = new Command("pick", "Pick a push-to-talk button: press the key or the controller's button within 10 seconds.")
+        {
+            pickMode,
+            session.KeepOpen,
+        };
+        pick.SetAction((parse, cancellation) => session.RunAsync(parse, async () =>
+        {
+            using var log = ConsoleLog();
+            return await PickAsync(
+                Mode(parse.GetValue(pickMode)!),
+                new RawInputButtons(log),
+                new SettingsStore(Path.Combine(AppFolder.Path, SettingsStore.FileName), log),
+                PlayerBindings(log),
+                Console.In,
+                Console.Out,
+                cancellation);
+        }));
+
+        var clearMode = ModeArgument();
+        var clear = new Command("clear", "Forget a push-to-talk button.")
+        {
+            clearMode,
+            session.KeepOpen,
+        };
+        clear.SetAction((parse, _) => session.RunAsync(parse, () =>
+        {
+            using var log = ConsoleLog();
+            return Task.FromResult(Clear(Mode(parse.GetValue(clearMode)!), new SettingsStore(Path.Combine(AppFolder.Path, SettingsStore.FileName), log), Console.Out));
+        }));
+
+        return new Command(Name, "Pick or forget the push-to-talk buttons.") { pick, clear };
+    }
+
+    /// <summary>
+    /// Waits for one press and keeps it as the mode's button. Refuses the other mode's button and the chat's mute key,
+    /// and warns when the key is bound in the game. After the private button, offers the shared one. Exits 0 when a
+    /// button was picked, and 1 when none was.
+    /// </summary>
+    internal static async Task<int> PickAsync(
+        PushToTalkMode mode,
+        IButtonPicker picker,
+        SettingsStore store,
+        Func<ActionBindings> bindings,
+        TextReader input,
+        TextWriter output,
+        CancellationToken cancellation)
+    {
+        var exit = await PickOneAsync(mode, picker, store, bindings, output, cancellation);
+        if (exit != 0 || mode != PushToTalkMode.Private)
+        {
+            return exit;
+        }
+
+        output.WriteLine();
+        output.Write("Pick a shared push-to-talk button too, which leaves the voice chat open? [y/N] ");
+        return input.ReadLine()?.Trim() is "y" or "Y" or "yes"
+            ? await PickOneAsync(PushToTalkMode.Shared, picker, store, bindings, output, cancellation)
+            : 0;
+    }
+
+    /// <summary>Forgets the mode's button. Exits 0, or 1 when the settings can't be written.</summary>
+    internal static int Clear(PushToTalkMode mode, SettingsStore store, TextWriter output)
+    {
+        if (store.Update(settings => settings.WithButton(mode, null)) is null)
+        {
+            output.WriteLine("The settings can't be written.");
+            return 1;
+        }
+
+        output.WriteLine($"The {Text(mode)} push-to-talk button is forgotten. It takes effect when voice is next switched on.");
+        return 0;
+    }
+
+    private static async Task<int> PickOneAsync(
+        PushToTalkMode mode,
+        IButtonPicker picker,
+        SettingsStore store,
+        Func<ActionBindings> bindings,
+        TextWriter output,
+        CancellationToken cancellation)
+    {
+        output.WriteLine($"Press the {Text(mode)} push-to-talk button, a key or a game controller's button, within 10 seconds.");
+        if (await picker.PickAsync(Wait, cancellation) is not { } picked)
+        {
+            output.WriteLine("Nothing was pressed, so no button was picked.");
+            return 1;
+        }
+
+        var settings = store.Load();
+        var other = mode == PushToTalkMode.Private ? PushToTalkMode.Shared : PushToTalkMode.Private;
+        if (settings.Button(other) is { } otherButton && otherButton.SameButtonAs(picked.Button))
+        {
+            output.WriteLine($"{picked.Name} is the {Text(other)} button already, so it can't be both. Pick another.");
+            return 1;
+        }
+
+        if (picked.Button.Kind == ButtonKind.Key)
+        {
+            if (GameKeys.Of(settings.MuteKey) is { } mute && mute.Code == picked.Button.ScanCode && mute.IsExtended == picked.Button.Extended)
+            {
+                output.WriteLine($"{picked.Name} is the voice chat's mute key, so it can't be a push-to-talk button. Pick another.");
+                return 1;
+            }
+
+            if (GameKeys.BoundTo(bindings(), picked.Button.ScanCode, picked.Button.Extended) is { } bound)
+            {
+                var action = bound.Action.DisplayName is { Length: > 0 } shown ? shown : $"{bound.Action.ActionMap}/{bound.Action.Name}";
+                output.WriteLine($"Note: {picked.Name} is bound in the game to {action}, so the game sees the press too.");
+            }
+        }
+
+        if (store.Update(current => current.WithButton(mode, picked.Button)) is null)
+        {
+            output.WriteLine("The settings can't be written, so no button was picked.");
+            return 1;
+        }
+
+        output.WriteLine($"{picked.Name} is the {Text(mode)} push-to-talk button. It takes effect when voice is next switched on.");
+        return 0;
+    }
+
+    private static Argument<string> ModeArgument()
+    {
+        var mode = new Argument<string>("mode") { Description = "private, which mutes the voice chat while it is held, or shared, which leaves it open." };
+        mode.AcceptOnlyFromAmong("private", "shared");
+        return mode;
+    }
+
+    private static PushToTalkMode Mode(string text) => text == "shared" ? PushToTalkMode.Shared : PushToTalkMode.Private;
+
+    private static string Text(PushToTalkMode mode) => mode == PushToTalkMode.Private ? "private" : "shared";
+
+    /// <summary>A log to the console, as the other commands keep, never to the app's log.</summary>
+    private static AppLog ConsoleLog() =>
+        new(Console.Error, TimeProvider.System, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+
+    /// <summary>The player's bindings while the game runs, and the defaults while it does not.</summary>
+    private static Func<ActionBindings> PlayerBindings(AppLog log)
+    {
+        var install = new WindowsGameProcess().Find()?.ExecutablePath is { } path ? GameInstall.FromExecutable(path) : null;
+        var store = new BindingStore(() => install, DefaultActions.All, log);
+        return () => store.Current;
+    }
+}

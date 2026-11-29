@@ -46,6 +46,8 @@ internal sealed class TrayWindow(AppLog log) : ITray
         Quit = 3,
         Report = 4,
         LabelEntries = 5,
+        Voice = 6,
+        PickButtons = 7,
     }
 
     /// <summary>
@@ -226,10 +228,20 @@ internal sealed class TrayWindow(AppLog log) : ITray
 
         try
         {
-            NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING | NativeMethods.MF_GRAYED | NativeMethods.MF_DISABLED, StatusItemId, _tooltip);
+            // The tooltip's lines, the app's state and voice's, each a status line of its own.
+            foreach (var line in _tooltip.Split('\n'))
+            {
+                NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING | NativeMethods.MF_GRAYED | NativeMethods.MF_DISABLED, StatusItemId, line);
+            }
+
             NativeMethods.AppendMenu(menu, NativeMethods.MF_SEPARATOR, 0, null);
             NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, (nuint)MenuItem.Report, "Report");
             NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, (nuint)MenuItem.LabelEntries, "Label entries");
+            NativeMethods.AppendMenu(menu, NativeMethods.MF_SEPARATOR, 0, null);
+            var voice = commands.VoiceIsOn ? NativeMethods.MF_CHECKED : 0;
+            NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING | voice, (nuint)MenuItem.Voice, "Voice");
+            NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, (nuint)MenuItem.PickButtons, "Pick push-to-talk buttons");
+            NativeMethods.AppendMenu(menu, NativeMethods.MF_SEPARATOR, 0, null);
             var check = commands.StartsWithWindows ? NativeMethods.MF_CHECKED : 0;
             NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING | check, (nuint)MenuItem.StartWithWindows, "Start with Windows");
             NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, (nuint)MenuItem.OpenDataFolder, "Open the data folder");
@@ -261,6 +273,12 @@ internal sealed class TrayWindow(AppLog log) : ITray
                     break;
                 case MenuItem.LabelEntries:
                     commands.OpenLabelling();
+                    break;
+                case MenuItem.Voice:
+                    commands.ToggleVoice();
+                    break;
+                case MenuItem.PickButtons:
+                    commands.OpenButtonPicking();
                     break;
                 case MenuItem.Quit:
                     commands.Quit();

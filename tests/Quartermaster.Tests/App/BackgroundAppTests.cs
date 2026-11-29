@@ -2,6 +2,8 @@ using Quartermaster.App;
 using Quartermaster.Game;
 using Quartermaster.Logging;
 using Quartermaster.Tests.Game;
+using Quartermaster.Tests.Voice;
+using Quartermaster.Voice.Buttons;
 
 namespace Quartermaster.Tests.App;
 
@@ -14,6 +16,7 @@ public sealed class BackgroundAppTests : IDisposable
     private readonly FakeRunKey _key = new();
     private readonly List<string> _opened = [];
     private readonly List<string> _commands = [];
+    private readonly FakeButtonReader _reader = new();
     private readonly AppLog _log;
     private readonly BackgroundApp _app;
 
@@ -29,7 +32,8 @@ public sealed class BackgroundAppTests : IDisposable
             new StartWithWindows(_key, @"C:\App\Quartermaster.exe", _log),
             _tray,
             new FakeLauncher(_opened, _commands),
-            _folder);
+            _folder,
+            new VoiceParts(_reader, new FakeMicrophone(), new FakeGameKeyboard()));
     }
 
     public void Dispose()
@@ -49,7 +53,7 @@ public sealed class BackgroundAppTests : IDisposable
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         await Eventually(() => _process.Calls >= 1);
 
-        Assert.Equal("Quartermaster: waiting for the game", _tray.Tooltips[^1]);
+        Assert.Equal("Quartermaster: waiting for the game\nVoice off", _tray.Tooltips[^1]);
 
         await _app.ShutdownAsync();
         Assert.Equal(0, await run.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
@@ -61,7 +65,7 @@ public sealed class BackgroundAppTests : IDisposable
         _process.Game = new RunningGame(@"C:\Games\StarCitizen\PTU\Bin64\StarCitizen.exe", null);
 
         var run = _app.RunAsync();
-        await Eventually(() => _tray.Tooltips.Contains("Quartermaster: recording (PTU)"));
+        await Eventually(() => _tray.Tooltips.Contains("Quartermaster: recording (PTU)\nVoice off"));
 
         await _app.ShutdownAsync();
         Assert.Equal(0, await run.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
@@ -206,6 +210,67 @@ public sealed class BackgroundAppTests : IDisposable
         await Eventually(() => _commands.Count == 1);
 
         Assert.Equal("label", _commands[0]);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Command_Voice_NoButtonPicked_StaysOffAndSaysWhy()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Commands.ToggleVoice();
+        await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice: no push-to-talk button is picked", StringComparison.Ordinal));
+
+        Assert.False(Commands.VoiceIsOn);
+        Assert.False(_reader.Reading);
+        Assert.False(File.Exists(Path.Combine(_folder, SettingsStore.FileName)));
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Command_Voice_AButtonPicked_SwitchesOnAndOffAndKeepsTheSetting()
+    {
+        // A button the console command picked while the app ran, which the switch-on reads again.
+        var store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
+        store.Save(new Settings { StartWithWindows = false, SharedButton = PushToTalkButton.Key(0x1D, extended: true) });
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Commands.ToggleVoice();
+        await Eventually(() => store.Load().Voice);
+
+        Assert.True(Commands.VoiceIsOn);
+
+        Assert.True(_reader.Reading);
+        Assert.NotNull(_reader.Buttons?.Shared);
+        Assert.EndsWith("\nVoice on", _tray.Tooltips[^1], StringComparison.Ordinal);
+
+        Commands.ToggleVoice();
+        await Eventually(() => !store.Load().Voice);
+
+        Assert.False(Commands.VoiceIsOn);
+        Assert.False(_reader.Reading);
+        Assert.NotNull(store.Load().SharedButton);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Command_PickButtons_OpensThePickInATerminal()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Commands.OpenButtonPicking();
+        await Eventually(() => _commands.Count == 1);
+
+        Assert.Equal("voice pick private", _commands[0]);
 
         await _app.ShutdownAsync();
         await run;

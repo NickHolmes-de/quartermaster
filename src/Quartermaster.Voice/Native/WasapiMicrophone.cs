@@ -1,0 +1,301 @@
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
+using Quartermaster.Voice.Audio;
+
+namespace Quartermaster.Voice.Native;
+
+/// <summary>
+/// The microphone through WASAPI in shared mode, on Windows' default communications capture device, with Windows
+/// converting to 16 kHz mono 16-bit (docs/voice.md "The Audio"). The COM calls are source-generated, which is
+/// AOT-clean. Each <see cref="Open"/> creates and starts a client on a thread of its own, and disposing it stops and
+/// releases the client, so that the microphone is not held open between presses. Nothing is written to a file.
+/// </summary>
+public sealed partial class WasapiMicrophone : IMicrophone
+{
+    private const int EAccessDenied = unchecked((int)0x80070005);
+    private const uint AutoConvertPcm = 0x80000000;
+    private const uint SrcDefaultQuality = 0x08000000;
+    private const uint BufferSilent = 0x2;
+    private const int Capture = 1;
+    private const int Communications = 2;
+    private const uint ClsctxAll = 0x17;
+
+    /// <summary>The client's buffer: 200 ms, in units of 100 ns.</summary>
+    private const long BufferDuration = 2_000_000;
+
+    private static readonly TimeSpan Poll = TimeSpan.FromMilliseconds(10);
+    private static readonly TimeSpan OpenWait = TimeSpan.FromSeconds(5);
+
+    private static readonly Guid EnumeratorClass = new("BCDE0395-E52F-467C-8E3D-C4579291692E");
+    private static readonly Guid EnumeratorInterface = new("A95664D2-9614-4F35-A746-DE8DB63617E6");
+    private static readonly Guid AudioClientInterface = new("1CB9AD4C-DBFA-4C32-B178-C2F568A703B2");
+    private static readonly Guid CaptureClientInterface = new("C8ADBD64-E71E-48A0-A4DE-185C395CD317");
+
+    private static readonly StrategyBasedComWrappers Wrappers = new();
+
+    /// <inheritdoc/>
+    public IDisposable Open(SamplesHandler samples)
+    {
+        var capture = new CaptureThread(samples);
+        capture.Start();
+        return capture;
+    }
+
+    private static T Wrap<T>(nint pointer)
+    {
+        try
+        {
+            return (T)Wrappers.GetOrCreateObjectForComInstance(pointer, CreateObjectFlags.UniqueInstance);
+        }
+        finally
+        {
+            Marshal.Release(pointer);
+        }
+    }
+
+    private static void Release(object? com)
+    {
+        if (com is ComObject comObject)
+        {
+            comObject.FinalRelease();
+        }
+    }
+
+    private static void Check(int result)
+    {
+        if (result < 0)
+        {
+            throw new MicrophoneException(result, denied: result == EAccessDenied);
+        }
+    }
+
+    [LibraryImport("ole32.dll")]
+    private static partial int CoInitializeEx(nint reserved, uint model);
+
+    [LibraryImport("ole32.dll")]
+    private static partial void CoUninitialize();
+
+    [LibraryImport("ole32.dll")]
+    private static partial int CoCreateInstance(in Guid classId, nint outer, uint context, in Guid interfaceId, out nint instance);
+
+    /// <summary>The capture of one press, on a thread of its own from the client's creation to its release.</summary>
+    private sealed class CaptureThread(SamplesHandler samples) : IDisposable
+    {
+        private readonly ManualResetEventSlim _started = new();
+        private readonly ManualResetEventSlim _stop = new();
+        private Thread? _thread;
+        private MicrophoneException? _failure;
+
+        public void Start()
+        {
+            _thread = new Thread(Run) { IsBackground = true, Name = "Microphone" };
+            _thread.Start();
+            if (!_started.Wait(OpenWait))
+            {
+                _stop.Set();
+                throw new MicrophoneException(unchecked((int)0x800705B4), denied: false);
+            }
+
+            if (_failure is { } failure)
+            {
+                _thread.Join();
+                throw failure;
+            }
+        }
+
+        public void Dispose()
+        {
+            _stop.Set();
+            _thread?.Join();
+            _started.Dispose();
+            _stop.Dispose();
+        }
+
+        private void Run()
+        {
+            // The thread joins the multithreaded apartment, so that the client may be called from it alone.
+            var initialised = CoInitializeEx(0, 0) >= 0;
+            IMMDeviceEnumerator? enumerator = null;
+            IMMDevice? device = null;
+            IAudioClient? client = null;
+            IAudioCaptureClient? capture = null;
+            var running = false;
+            try
+            {
+                Check(CoCreateInstance(EnumeratorClass, 0, ClsctxAll, EnumeratorInterface, out var enumeratorPointer));
+                enumerator = Wrap<IMMDeviceEnumerator>(enumeratorPointer);
+                Check(enumerator.GetDefaultAudioEndpoint(Capture, Communications, out var devicePointer));
+                device = Wrap<IMMDevice>(devicePointer);
+                Check(device.Activate(AudioClientInterface, ClsctxAll, 0, out var clientPointer));
+                client = Wrap<IAudioClient>(clientPointer);
+
+                var format = new WaveFormat
+                {
+                    FormatTag = 1,
+                    Channels = 1,
+                    SamplesPerSecond = ClipBuffer.SampleRate,
+                    AverageBytesPerSecond = ClipBuffer.SampleRate * 2,
+                    BlockAlign = 2,
+                    BitsPerSample = 16,
+                    Size = 0,
+                };
+                Check(client.Initialize(0, AutoConvertPcm | SrcDefaultQuality, BufferDuration, 0, in format, 0));
+                Check(client.GetService(CaptureClientInterface, out var capturePointer));
+                capture = Wrap<IAudioCaptureClient>(capturePointer);
+                Check(client.Start());
+                running = true;
+            }
+            catch (MicrophoneException e)
+            {
+                _failure = e;
+            }
+            catch (COMException e)
+            {
+                _failure = new MicrophoneException(e.HResult, denied: e.HResult == EAccessDenied);
+            }
+
+            _started.Set();
+            try
+            {
+                if (running && capture is not null)
+                {
+                    Read(capture);
+                }
+            }
+            finally
+            {
+                if (running)
+                {
+                    client?.Stop();
+                }
+
+                Release(capture);
+                Release(client);
+                Release(device);
+                Release(enumerator);
+                if (initialised)
+                {
+                    CoUninitialize();
+                }
+            }
+        }
+
+        /// <summary>Reads the client's packets until the capture is stopped, each one's samples copied and handed on.</summary>
+        private void Read(IAudioCaptureClient capture)
+        {
+            var copy = new short[ClipBuffer.SampleRate];
+            while (!_stop.Wait(Poll))
+            {
+                while (capture.GetNextPacketSize(out var packet) >= 0 && packet > 0)
+                {
+                    if (capture.GetBuffer(out var data, out var frames, out var flags, out _, out _) < 0)
+                    {
+                        return;
+                    }
+
+                    var count = (int)Math.Min(frames, (uint)copy.Length);
+                    if ((flags & BufferSilent) != 0)
+                    {
+                        Array.Clear(copy, 0, count);
+                    }
+                    else
+                    {
+                        Marshal.Copy(data, copy, 0, count);
+                    }
+
+                    capture.ReleaseBuffer(frames);
+                    samples(copy.AsSpan(0, count));
+                }
+            }
+
+            Array.Clear(copy);
+        }
+    }
+
+    /// <summary><c>WAVEFORMATEX</c>.</summary>
+    [StructLayout(LayoutKind.Sequential, Pack = 2)]
+    internal struct WaveFormat
+    {
+        public ushort FormatTag;
+        public ushort Channels;
+        public uint SamplesPerSecond;
+        public uint AverageBytesPerSecond;
+        public ushort BlockAlign;
+        public ushort BitsPerSample;
+        public ushort Size;
+    }
+
+    [GeneratedComInterface]
+    [Guid("A95664D2-9614-4F35-A746-DE8DB63617E6")]
+    internal partial interface IMMDeviceEnumerator
+    {
+        [PreserveSig]
+        int EnumAudioEndpoints(int dataFlow, uint stateMask, out nint devices);
+
+        [PreserveSig]
+        int GetDefaultAudioEndpoint(int dataFlow, int role, out nint device);
+    }
+
+    [GeneratedComInterface]
+    [Guid("D666063F-1587-4E43-81F1-B948E807363F")]
+    internal partial interface IMMDevice
+    {
+        [PreserveSig]
+        int Activate(in Guid interfaceId, uint context, nint parameters, out nint instance);
+    }
+
+    [GeneratedComInterface]
+    [Guid("1CB9AD4C-DBFA-4C32-B178-C2F568A703B2")]
+    internal partial interface IAudioClient
+    {
+        [PreserveSig]
+        int Initialize(int shareMode, uint streamFlags, long bufferDuration, long periodicity, in WaveFormat format, nint sessionGuid);
+
+        [PreserveSig]
+        int GetBufferSize(out uint frames);
+
+        [PreserveSig]
+        int GetStreamLatency(out long latency);
+
+        [PreserveSig]
+        int GetCurrentPadding(out uint frames);
+
+        [PreserveSig]
+        int IsFormatSupported(int shareMode, nint format, out nint closest);
+
+        [PreserveSig]
+        int GetMixFormat(out nint format);
+
+        [PreserveSig]
+        int GetDevicePeriod(out long defaultPeriod, out long minimumPeriod);
+
+        [PreserveSig]
+        int Start();
+
+        [PreserveSig]
+        int Stop();
+
+        [PreserveSig]
+        int Reset();
+
+        [PreserveSig]
+        int SetEventHandle(nint handle);
+
+        [PreserveSig]
+        int GetService(in Guid interfaceId, out nint service);
+    }
+
+    [GeneratedComInterface]
+    [Guid("C8ADBD64-E71E-48A0-A4DE-185C395CD317")]
+    internal partial interface IAudioCaptureClient
+    {
+        [PreserveSig]
+        int GetBuffer(out nint data, out uint frames, out uint flags, out ulong devicePosition, out ulong counterPosition);
+
+        [PreserveSig]
+        int ReleaseBuffer(uint frames);
+
+        [PreserveSig]
+        int GetNextPacketSize(out uint frames);
+    }
+}

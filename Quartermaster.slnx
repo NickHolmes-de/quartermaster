@@ -5,6 +5,7 @@
     <Project Path="src/Quartermaster.Game.Telemetry/Quartermaster.Game.Telemetry.csproj" />
     <Project Path="src/Quartermaster.Game.GameLog/Quartermaster.Game.GameLog.csproj" />
     <Project Path="src/Quartermaster.Ledger/Quartermaster.Ledger.csproj" />
+    <Project Path="src/Quartermaster.Voice/Quartermaster.Voice.csproj" />
     <Project Path="src/Quartermaster.DefaultBindings/Quartermaster.DefaultBindings.csproj" />
   </Folder>
   <Folder Name="/tests/">

@@ -40,6 +40,12 @@
         "dependencies": {
           "Quartermaster.Core": "[0.2.0, )"
         }
+      },
+      "quartermaster.voice": {
+        "type": "Project",
+        "dependencies": {
+          "Quartermaster.Core": "[0.2.0, )"
+        }
       }
     },
     "net11.0/win-x64": {

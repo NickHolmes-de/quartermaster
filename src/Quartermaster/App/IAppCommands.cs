@@ -13,6 +13,15 @@ internal interface IAppCommands
     /// <summary>Turns starting with Windows over.</summary>
     void ToggleStartWithWindows();
 
+    /// <summary>Whether voice is on, so that the menu's "Voice" shows its check mark.</summary>
+    bool VoiceIsOn { get; }
+
+    /// <summary>Switches voice on or off.</summary>
+    void ToggleVoice();
+
+    /// <summary>Opens the picking of the push-to-talk buttons in a terminal.</summary>
+    void OpenButtonPicking();
+
     /// <summary>Opens the app's data folder for the player.</summary>
     void OpenDataFolder();
 

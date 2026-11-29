@@ -1,7 +1,9 @@
 using System.Runtime.InteropServices;
 using Quartermaster.App.Native;
 using Quartermaster.Game;
+using Quartermaster.Game.Bindings;
 using Quartermaster.Game.GameLog;
+using Quartermaster.Game.Input;
 using Quartermaster.Game.Telemetry;
 using Quartermaster.Game.Telemetry.Decoding;
 using Quartermaster.Game.Telemetry.Grpc;
@@ -10,6 +12,8 @@ using Quartermaster.GameState;
 using Quartermaster.Ledger;
 using Quartermaster.Logging;
 using Quartermaster.Scheduling;
+using Quartermaster.Voice;
+using Quartermaster.Voice.Native;
 
 namespace Quartermaster.App;
 
@@ -55,6 +59,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private readonly TelemetryConnection _connection;
     private readonly AppShutdown _shutdown;
     private readonly List<IDisposable> _readingSubscriptions = [];
+    private readonly PushToTalk _pushToTalk;
+    private readonly SettingsChatMute _mute;
 
     private Settings _settings;
     private volatile bool _startsWithWindows;
@@ -62,6 +68,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     /// <param name="process">Finds the game's process.</param>
     /// <param name="launcher">Opens Explorer and the console commands for the player.</param>
     /// <param name="folder">The app's folder, whose <c>cache</c> holds the telemetry definitions.</param>
+    /// <param name="voice">The devices voice reads and sends to.</param>
     public BackgroundApp(
         AppLog log,
         Settings settings,
@@ -70,7 +77,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         StartWithWindows startup,
         ITray tray,
         ILauncher launcher,
-        string folder)
+        string folder,
+        VoiceParts voice)
     {
         _log = log;
         _settings = settings;
@@ -95,7 +103,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _gameLog = new GameLogSource(scheduler, layer, Install, () => _detection.StartedAt, log);
 
         _writer = new LedgerWriter(Path.Combine(folder, LedgerFile.FileName), Task.Delay, log);
-        _writer.FailingChanged += () => _tray.SetTooltip(Status().Tooltip);
+        _writer.FailingChanged += () => _tray.SetTooltip(Tooltip());
         // The recorder takes every source through its own input, each translated by an adapter of LedgerInput
         // (ADR 0010), so that the ledger knows no source.
         _recorder = new Recorder(_writer, TimeProvider.System, scheduler);
@@ -146,8 +154,16 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             _recorder.Take(LedgerInput.Detection(_detection, GameVersion.Read));
             _gameLog.Update();
             _run.Update();
-            _tray.SetTooltip(Status().Tooltip);
+            _tray.SetTooltip(Tooltip());
         };
+
+        // Voice: the mute key is checked against the player's bindings, from the game's folder while it runs and the
+        // defaults while it does not. Until the speech-to-text comes (#138), a clip goes nowhere, and its buffer is
+        // cleared.
+        var bindings = new BindingStore(Install, DefaultActions.All, log);
+        _mute = new SettingsChatMute(voice.Keyboard, () => bindings.Current);
+        _pushToTalk = new PushToTalk(voice.Reader, voice.Microphone, _mute, _ => { }, TimeProvider.System, log);
+        _pushToTalk.StatusChanged += () => _tray.SetTooltip(Tooltip());
 
         _shutdown = new AppShutdown(
             _dispatcher,
@@ -160,6 +176,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                 _gameLog.Stop();
                 _connection.Stop();
                 _recorder.Stop();
+                _pushToTalk.SwitchOff();
             },
             readingStopped: () => _connection.Running,
             closeTray: _tray.Close);
@@ -167,6 +184,9 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
     /// <inheritdoc/>
     public bool StartsWithWindows => _startsWithWindows;
+
+    /// <inheritdoc/>
+    public bool VoiceIsOn => _pushToTalk.Status.IsOn;
 
     /// <summary>
     /// The executable's background app: takes the one-instance guard, opens the log, reads the settings, and
@@ -195,7 +215,16 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
             // The tray is built first and gets the app's commands when it runs, so that neither needs the other to
             // exist when it is built.
-            var app = new BackgroundApp(log, settings, store, new WindowsGameProcess(log), startup, new TrayWindow(log), Launcher.ForThisProcess(), AppFolder.Path);
+            var app = new BackgroundApp(
+                log,
+                settings,
+                store,
+                new WindowsGameProcess(log),
+                startup,
+                new TrayWindow(log),
+                Launcher.ForThisProcess(),
+                AppFolder.Path,
+                new VoiceParts(new RawInputButtons(log), new WasapiMicrophone(), new WindowsGameKeyboard()));
 
             // When the app was started from a terminal: SIGINT is Ctrl+C or Ctrl+Break, SIGHUP the console
             // closing, and SIGTERM logoff or shutdown. Windows ends the process once the handler of the last two
@@ -267,6 +296,10 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             {
                 _recorder.Resume(load.Records);
                 _detection.Start();
+                if (_settings.Voice)
+                {
+                    SwitchVoiceOn();
+                }
             }
         });
 
@@ -275,7 +308,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             try
             {
                 await Task.Factory.StartNew(
-                    () => _tray.Run(((AppStatus)new Idle()).Tooltip, this),
+                    () => _tray.Run(Tooltip(), this),
                     CancellationToken.None,
                     TaskCreationOptions.LongRunning,
                     TaskScheduler.Default);
@@ -294,6 +327,12 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
     /// <inheritdoc/>
     public void ToggleStartWithWindows() => _dispatcher.Post(ChangeStartWithWindows);
+
+    /// <inheritdoc/>
+    public void ToggleVoice() => _dispatcher.Post(ChangeVoice);
+
+    /// <inheritdoc/>
+    public void OpenButtonPicking() => _dispatcher.Post(() => _launcher.OpenCommand(ConsoleCommands.VoiceCommand.PickPrivate));
 
     /// <inheritdoc/>
     public void OpenDataFolder() => _dispatcher.Post(() => _launcher.OpenFolder(_folder));
@@ -318,6 +357,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
     public void Dispose()
     {
+        _pushToTalk.Dispose();
         _connection.Dispose();
         foreach (var subscription in _readingSubscriptions)
         {
@@ -329,6 +369,49 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
     /// <summary>The informational version the build stamped, <c>0.2.0+&lt;sha&gt;</c>, read from a generated constant, not an attribute.</summary>
     private static string Version() => BuildVersion.Informational;
+
+    /// <summary>The tooltip: the app's state, and voice's on a second line (docs/voice.md "The App's States").</summary>
+    private string Tooltip() => $"{Status().Tooltip}\n{_pushToTalk.Status.Text}";
+
+    /// <summary>
+    /// Switches voice on, reading the settings again so that a button picked meanwhile takes effect (docs/voice.md
+    /// "Switching Voice On and Off"). False when it was left off, as with no button picked.
+    /// </summary>
+    private bool SwitchVoiceOn()
+    {
+        _settings = _store.Load();
+        _mute.Use(_settings.MuteKey);
+        return _pushToTalk.SwitchOn(_settings.Buttons);
+    }
+
+    /// <summary>
+    /// Turns voice over from the tray. The setting is written only when voice switched as asked, so that voice left
+    /// off for want of a button stays off at the next start too. A setting that can't be written is logged.
+    /// </summary>
+    private void ChangeVoice()
+    {
+        var wanted = !_pushToTalk.Status.IsOn;
+        if (wanted)
+        {
+            if (!SwitchVoiceOn())
+            {
+                return;
+            }
+        }
+        else
+        {
+            _pushToTalk.SwitchOff();
+        }
+
+        if (_store.Update(settings => settings with { Voice = wanted }) is { } changed)
+        {
+            _settings = changed;
+        }
+        else
+        {
+            _log.Warning("The voice setting was not kept, since the settings can't be written");
+        }
+    }
 
     private AppStatus Status() =>
         _writer.IsFailing ? new LedgerProblem() :
@@ -349,8 +432,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             return;
         }
 
-        var changed = _settings with { StartWithWindows = wanted };
-        if (!_store.Save(changed))
+        if (_store.Update(settings => settings with { StartWithWindows = wanted }) is not { } changed)
         {
             _startup.Apply(!wanted);
             _log.Warning("Start with Windows was left as it was, since the settings can't be written");

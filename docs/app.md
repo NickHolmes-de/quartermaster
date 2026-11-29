@@ -26,16 +26,17 @@ The one executable (ADR 0001) is both the background app and the console command
 
 The tray icon belongs to a hidden top-level window of the app's own, with its own thread and message loop (the UI thread). The window is top-level and not message-only, so that it receives `TaskbarCreated`, which tells it to add the icon again after Explorer restarts, and `WM_QUERYENDSESSION` and `WM_ENDSESSION`, which tell it Windows is shutting down ("Shutting Down").
 
-- **The icon and its tooltip show the state** ("Its States"): waiting for the game, recording, with the game's channel (`LIVE`, `PTU`), or a problem, named. The tooltip holds no value from the game or the ledger. Until the app has an icon of its own (#40), the icon is the system's and only the tooltip shows the state.
+- **The icon and its tooltip show the state** ("Its States"): waiting for the game, recording, with the game's channel (`LIVE`, `PTU`), or a problem, named, and voice's state on a second line (`docs/voice.md` "The App's States"). The tooltip holds no value from the game or the ledger. Until the app has an icon of its own (#40), the icon is the system's and only the tooltip shows the state.
 - **A problem** is something the player can act on: the ledger can't be written, or telemetry is not switched on. It shows as the icon's problem face and its tooltip, and once as a notification, with no value in it.
 - **The menu**, on a right click:
   - **Report**: opens the report in a terminal ("The Console Commands"): it starts the executable again with `report --keep-open` through the shell, which opens a console in the default terminal.
   - **Label entries**: opens `quartermaster label` in a terminal.
   - **Switch on telemetry**, shown only when the setup check finds it off: adds what is missing, on the player's click, never on the app's own (`docs/telemetry.md` "The Setup Check"). This appends to the channel's `user.cfg`, the one write into the game's folders that GAME-4 allows (#38).
+  - **Voice**, with a check mark, and **Pick push-to-talk buttons**, which opens `quartermaster voice pick private` in a terminal (`docs/voice.md` "The App's States").
   - **Start with Windows**, with a check mark ("The Process"). A click writes the Run key first, then the settings. The check mark and the setting change only when both are written. If the Run key can't be changed, nothing changes. If the settings can't be written, the Run key is put back, so that the file and the key never disagree. Either failure is logged without the path or the key's value, and the menu offers the change again, since the tray has no way to say it.
   - **Open the data folder**: opens the app's folder in Explorer ("Where Its Files Live").
   - **Quit**: stops the app as "Shutting Down" says.
-  - **A status line**, greyed out, first in the menu, repeats the tooltip.
+  - **The status lines**, greyed out, first in the menu, repeat the tooltip's two lines: the app's state and voice's.
 - **The UI thread changes no state.** A click posts its work to the dispatcher, and the dispatcher posts each change of the icon back to the UI thread, so that state stays on the dispatcher alone (`docs/game.md` "The Game-State Layer"). The tooltip's text is set from any thread and read on the UI thread, so it is `volatile`. A message that can't be posted to the window is logged with the last error's code.
 
 ## Its States
@@ -63,9 +64,11 @@ The parts, from input to the ledger:
 6. **The recorder** (`Recorder`) takes everything through its own input, `GameEvent`, one case at a time with `Take` (ADR 0010, `docs/ledger.md` "What the Recorder Takes From the Game"). The adapters of `LedgerInput` translate each source into a case: the detection at each `Changed`, each line of `Game.log` the recorder takes, each frame's facts from the feed, the connection's answer and the stream's end, and the layer's balance and fuels, which the adapter subscribes to. Each maps a source's type to a case and holds no ledger logic, so that a source that changes changes only its adapter. The recorder turns what changes into the ledger's records on the dispatcher, and keeps them in a queue. A job of the scheduler (`Ledger stops`, every second) confirms a stop and a refill once they have held, and is on only while one waits.
 7. **The ledger's writer** appends the queued records after each batch of the dispatcher (the `afterBatch` of `Dispatcher.RunAsync`), all of a batch in one write, as "The Ledger's File" says. A record leaves the queue only once it is on the disk (DATA-8).
 
-**The front ends call the app through `IAppCommands`**, which `BackgroundApp` implements: whether the app starts with Windows, turning that over, opening the data folder, the report or the labelling, quitting, and the end of the Windows session. It names commands, not menu items, so that the overlay (Phase 3) calls the same interface as the tray. Each command posts its work to the dispatcher, so that a front end's own thread changes no state. The tray (`TrayWindow`, which implements `ITray`) is built before the app with nothing but the log, and is handed the commands when the app runs it (`ITray.Run(tooltip, commands)`), so that neither has to exist for the other to be built. A test drives the app through the commands a fake tray was handed.
+**The front ends call the app through `IAppCommands`**, which `BackgroundApp` implements: whether the app starts with Windows, turning that over, whether voice is on, turning it over, opening the data folder, the report, the labelling or the picking of the push-to-talk buttons, quitting, and the end of the Windows session. It names commands, not menu items, so that the overlay (Phase 3) calls the same interface as the tray. Each command posts its work to the dispatcher, so that a front end's own thread changes no state. The tray (`TrayWindow`, which implements `ITray`) is built before the app with nothing but the log, and is handed the commands when the app runs it (`ITray.Run(tooltip, commands)`), so that neither has to exist for the other to be built. A test drives the app through the commands a fake tray was handed.
 
 Beside the parts, `BackgroundApp` opens Explorer and the console commands through **`Launcher`**, behind `ILauncher`, so that a test sees what would be started without starting it. `Launcher` builds each process's start info and hands it to the function it was given, the real `Process.Start` in the app.
+
+**Voice** is `PushToTalk` (`docs/voice.md`), which `BackgroundApp` builds with the devices it is handed (`VoiceParts`), switches on at the start when the setting says so and from the tray, and switches off in the shutdown's first step, so that the chat's mute key is never left down. Its state changes the tooltip's second line.
 
 The report is not derived by the background app in Phase 1: the console commands derive it from the file. The derived readings that later phases show are computed by the background app: from the game-state layer, as the hydrogen at this burn (`HydrogenEndurance`), or from the same records, as the fuel a leg usually takes (`docs/voice.md` "The Callouts").
 
@@ -79,12 +82,13 @@ The code is split into projects by layer, each referencing only those below it, 
 | `Quartermaster.Game.Telemetry` | `src/Quartermaster.Game.Telemetry/` | the telemetry code (`docs/telemetry.md`), with the capture's format and without its commands | `Quartermaster.Core` |
 | `Quartermaster.Game.GameLog` | `src/Quartermaster.Game.GameLog/` | the `Game.log` code (`docs/game-log.md`) | `Quartermaster.Core` |
 | `Quartermaster.Ledger` | `src/Quartermaster.Ledger/` | the ledger (`docs/ledger.md`): its input, the recorder, the file with its source-generated JSON, and what is derived from the records | `Quartermaster.Core` |
+| `Quartermaster.Voice` | `src/Quartermaster.Voice/` | voice (`docs/voice.md` "Where the Code Lives"): push-to-talk, the buttons' reading with Raw Input, and the microphone's capture with WASAPI | `Quartermaster.Core` |
 | `Quartermaster` | `src/Quartermaster/` | the executable: `App` with the adapters and the wiring, the console commands (the telemetry ones included), `Reports`, `Labelling` and `Recordings` | all of the above |
 | `Quartermaster.DefaultBindings` | `src/Quartermaster.DefaultBindings/` | the developer's tool that extracts the default bindings from the game's archive (ADR 0006, `docs/bindings.md` "The Tool"), a JIT executable that is not shipped | nothing; no project of the app's references it |
 | `Quartermaster.Tests` | `tests/Quartermaster.Tests/` | every test, in folders that mirror the code's, the tool's in `DefaultBindings/` | every project |
 
 - **Each project is named after its namespace**, so that a type kept its namespace when it moved: `Quartermaster.Game.Telemetry`'s, `Quartermaster.Game.GameLog`'s and `Quartermaster.Ledger`'s root namespaces are their names.
-- **No sideways references**: the telemetry, `Game.log` and ledger projects never reference each other, so that a source can change without touching another, and the ledger knows no source (ADR 0010). The adapters in `App` join them, and the Phase 3 report window can reference `Quartermaster.Ledger` without the game's sources. `Quartermaster.Core` holds several layers, so its root namespace is `Quartermaster`, and its folders name the rest.
+- **No sideways references**: the telemetry, `Game.log`, ledger and voice projects never reference each other, so that a source can change without touching another, and the ledger knows no source (ADR 0010). The adapters in `App` join them, and the Phase 3 report window can reference `Quartermaster.Ledger` without the game's sources. `Quartermaster.Core` holds several layers, so its root namespace is `Quartermaster`, and its folders name the rest.
 - **Only what another project calls is `public`**; the rest is `internal`. `InternalsVisibleTo` names only `Quartermaster.Tests`, so that no project of the app's reaches into another. `scripts/check.ps1` fails on any other, in a project file or as an attribute in the code, so that the rule can't drift.
 - **A library sets `IsAotCompatible`**, so that the AOT and trim analysers run on it as `PublishAot` runs them on the executable. Only the executable publishes.
 - **The settings the projects share** are in `Directory.Build.props`, and the packages in `Directory.Packages.props`.
@@ -98,7 +102,7 @@ Every file the app writes is in its folder under the player's local application 
 | `ledger.jsonl` | The ledger: its records, one JSON object a line (`docs/ledger.md`) | The background app and `label` |
 | `quartermaster.log` | The app's log, started afresh at each start | The background app |
 | `quartermaster.1.log` | The previous run's log | The background app, at its start |
-| `settings.json` | The settings | The background app, from the tray menu |
+| `settings.json` | The settings | The background app, from the tray menu, and `voice pick` and `voice clear` |
 | `cache\` | The telemetry definitions per channel (`docs/telemetry.md` "The Definitions") | Any part that loads them |
 | `clips\` | The prerecorded clips, with `clips.txt` naming each one's words and voice (`docs/voice.md` "The Clips") | `quartermaster voice clips` |
 
@@ -120,9 +124,10 @@ The background app writes the ledger while the game runs, and the console comman
 
 ## The Settings
 
-`settings.json`, read once at the start of each process and written by the background app when the player changes one from the tray menu.
+`settings.json`, read at the start of each process and again when voice is switched on, and written by the background app when the player changes one from the tray menu, and by `voice pick` and `voice clear`.
 
-- **What they hold**: whether the app starts with Windows (on unless the player turned it off), whether debug lines are logged (off), and the game's folder, as an override for when Windows refuses the process's path (`docs/game.md` "The Folder and the Channel").
+- **What they hold**: whether the app starts with Windows (on unless the player turned it off), whether debug lines are logged (off), the game's folder, as an override for when Windows refuses the process's path (`docs/game.md` "The Folder and the Channel"), and for voice whether it is on (`voice`, off), the push-to-talk buttons (`privateButton`, `sharedButton`) and the chat's mute key (`muteKey`, `f13`), as `docs/voice.md` "Picking a Button" says.
+- **Each write reads the file again and changes only its own setting** (`SettingsStore.Update`), so that the background app and a console command never overwrite each other's change.
 - **Written with source-generated `System.Text.Json`**, with no reflection, through a temporary file that is flushed to disk (`Flush(flushToDisk: true)`) and then replaces the old one, so that a crash or a power cut leaves the old settings or the new, never half of either.
 - **A file that can't be read** is logged by the exception's type, left as it is, and the defaults are used until the player changes a setting.
 - **No secret is ever a setting** (DATA-15, from Phase 2).
@@ -177,6 +182,7 @@ The player's commands, beside the developer's `telemetry-schema` and `telemetry-
   - **A kind answered whole** stores one `label` for the kind. **Answered entry by entry** it stores one for each entry, by its time and amount, and a new entry of the kind is asked about again, since only the entries answered are placed.
   - **After the unplaced entries**, the running costs of unknown kind are asked by stop, the charges within 10 minutes of each other in one session and ship, each answered for itself. A skipped charge stays unknown and is asked about again the next time.
   - **It appends only**: the file is opened for the one write, which waits while the background app writes (`LedgerFile.AppendAsync`), and no raw event is touched (DATA-10, DATA-11).
+- **`quartermaster voice pick private|shared`** and **`quartermaster voice clear private|shared`** pick a push-to-talk button with one press, or forget it, as `docs/voice.md` "Picking a Button" says. The code is `VoiceCommand` in `src/Quartermaster/ConsoleCommands/`.
 - **They read a ledger the background app is writing**: each read is a snapshot of the records written by then, and a write that comes while they read waits until the read is done. So the report is of everything recorded up to the moment it was asked for.
 - **The tray menu opens them in a terminal**: it starts the executable again, with the command and `--keep-open`, through the shell, which opens a new console in the player's default terminal (`Launcher`, "The Wiring").
 - **Their console is `ConsoleSession`'s**, in `src/Quartermaster/ConsoleCommands/`, which both commands run through, so that neither borrows from the other or from the tray's interop:

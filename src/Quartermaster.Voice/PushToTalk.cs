@@ -1,0 +1,389 @@
+using System.Globalization;
+using Quartermaster.Logging;
+using Quartermaster.Voice.Audio;
+using Quartermaster.Voice.Buttons;
+
+namespace Quartermaster.Voice;
+
+/// <summary>
+/// Voice switched on and off, and the push-to-talk presses while it is on (docs/voice.md "Switching Voice On and
+/// Off", "Push-to-Talk", "The Audio"). The microphone is open only while a picked button is held, for at most 15
+/// seconds (DATA-14); the samples go into one buffer in memory (DATA-18), and a clip long enough is handed to
+/// <c>recognise</c> on a worker thread, after which the buffer is cleared. Nothing of voice is loaded or runs while
+/// it is off. The log names a press's mode and a clip's length, never a key, a button or a sample (DATA-21).
+/// </summary>
+/// <remarks>
+/// The reader's events arrive on its thread, the samples on the capture's, the limit on a timer's, and switching on
+/// and off on the dispatcher, so that one lock guards the state. The capture is disposed outside it, since its thread
+/// may be waiting on the lock with samples.
+/// </remarks>
+public sealed class PushToTalk : IDisposable
+{
+    /// <summary>A clip shorter than this is a button touched by mistake, and is dropped.</summary>
+    public static readonly TimeSpan Shortest = TimeSpan.FromSeconds(0.3);
+
+    private readonly IButtonReader _reader;
+    private readonly IMicrophone _microphone;
+    private readonly IChatMute _mute;
+    private readonly Action<ReadOnlyMemory<float>> _recognise;
+    private readonly TimeProvider _time;
+    private readonly AppLog _log;
+    private readonly Lock _gate = new();
+
+    private VoiceStatus _status = new VoiceOff();
+    private ClipBuffer? _buffer;
+
+    // The mode whose button is held, the only one listened to until it is released; null while none is.
+    private PushToTalkMode? _held;
+
+    // The press being captured: its mode, its capture, its limit, and when it began and its first sample came.
+    private PushToTalkMode? _capturing;
+    private IDisposable? _capture;
+    private ITimer? _limit;
+    private long _pressedAt;
+    private long _firstSampleAt;
+
+    // Whether the last clip is still with the speech-to-text, which holds the buffer until it is done.
+    private bool _recognising;
+
+    // Whether a press is being ended outside the lock, so that a new press can't put the mute key down before the
+    // ending one lets it up.
+    private bool _ending;
+
+    // The modes whose button's device is missing, and the problem the last press had, if any.
+    private readonly HashSet<PushToTalkMode> _missing = [];
+    private VoiceStatus? _pressProblem;
+
+    /// <param name="recognise">Takes a clip on a worker thread; the samples are valid only until it returns.</param>
+    public PushToTalk(IButtonReader reader, IMicrophone microphone, IChatMute mute, Action<ReadOnlyMemory<float>> recognise, TimeProvider time, AppLog log)
+    {
+        _reader = reader;
+        _microphone = microphone;
+        _mute = mute;
+        _recognise = recognise;
+        _time = time;
+        _log = log;
+    }
+
+    /// <summary>Raised on any thread when <see cref="Status"/> changes.</summary>
+    public event Action? StatusChanged;
+
+    public VoiceStatus Status
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _status;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Switches voice on with the buttons picked: allocates the buffer and starts reading the buttons. With no button
+    /// picked, voice is left off and the status says why. False when it is left off.
+    /// </summary>
+    public bool SwitchOn(PushToTalkButtons buttons)
+    {
+        ArgumentNullException.ThrowIfNull(buttons);
+        lock (_gate)
+        {
+            if (_status.IsOn)
+            {
+                return true;
+            }
+
+            if (!buttons.Picked().Any())
+            {
+                _log.Info("Voice was left off, since no push-to-talk button is picked");
+                SetStatus(new NoButtonPicked());
+                return false;
+            }
+
+            _buffer = new ClipBuffer();
+            _missing.Clear();
+            _pressProblem = null;
+            _held = null;
+            SetStatus(new VoiceOn());
+        }
+
+        try
+        {
+            _reader.Start(buttons, Changed);
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            _log.Error("Voice was left off, since the push-to-talk buttons can't be read", e);
+            lock (_gate)
+            {
+                _buffer = null;
+                SetStatus(new VoiceOff());
+            }
+
+            return false;
+        }
+
+        _log.Info("Voice switched on");
+        return true;
+    }
+
+    /// <summary>
+    /// Switches voice off: ends a press, letting the mute key up, stops reading the buttons, and frees the buffer.
+    /// </summary>
+    public void SwitchOff()
+    {
+        bool wasOn;
+        lock (_gate)
+        {
+            wasOn = _status.IsOn;
+            SetStatus(new VoiceOff());
+        }
+
+        if (!wasOn)
+        {
+            return;
+        }
+
+        _reader.StopReading();
+        End(cut: false, dropped: true);
+        lock (_gate)
+        {
+            _held = null;
+            _buffer?.Clear();
+            _buffer = null;
+        }
+
+        _log.Info("Voice switched off");
+    }
+
+    public void Dispose() => SwitchOff();
+
+    private void Changed(ButtonEvent change)
+    {
+        switch (change.Kind)
+        {
+            case ButtonEventKind.Pressed:
+                Press(change.Mode);
+                break;
+            case ButtonEventKind.Released:
+                Release(change.Mode);
+                break;
+            case ButtonEventKind.DeviceMissing:
+                lock (_gate)
+                {
+                    _missing.Add(change.Mode);
+                    _log.Info("A push-to-talk button's device is missing");
+                    SetStatus(OnStatus());
+                }
+
+                break;
+            case ButtonEventKind.DeviceBack:
+                lock (_gate)
+                {
+                    _missing.Remove(change.Mode);
+                    _log.Info("A push-to-talk button's device is back");
+                    SetStatus(OnStatus());
+                }
+
+                break;
+        }
+    }
+
+    private void Press(PushToTalkMode mode)
+    {
+        lock (_gate)
+        {
+            if (!_status.IsOn || _held is not null)
+            {
+                return;
+            }
+
+            _held = mode;
+            if (_recognising || _ending || _buffer is not { } buffer)
+            {
+                _log.Info("A press was ignored, since the last clip is still being recognised");
+                return;
+            }
+
+            // The mute key goes down before the microphone opens, so that the chat never hears the command's start.
+            if (mode == PushToTalkMode.Private)
+            {
+                var outcome = _mute.Down();
+                if (outcome != MuteOutcome.Sent)
+                {
+                    _log.Info(outcome == MuteOutcome.BoundInGame
+                        ? "A private press opened no microphone, since the mute key is bound in the game"
+                        : "A private press opened no microphone, since the mute key was refused");
+                    PressProblem(outcome == MuteOutcome.BoundInGame ? new MuteKeyBound() : new MuteKeyRefused());
+                    return;
+                }
+            }
+
+            _log.Info(mode == PushToTalkMode.Private ? "A private press, with the mute key sent" : "A shared press");
+            buffer.Clear();
+            _pressedAt = _time.GetTimestamp();
+            _firstSampleAt = 0;
+            try
+            {
+                _capture = _microphone.Open(Samples);
+            }
+            catch (MicrophoneException e)
+            {
+                _log.Warning(string.Create(CultureInfo.InvariantCulture, $"The microphone failed: error 0x{e.HResult:X8}"));
+                if (mode == PushToTalkMode.Private)
+                {
+                    _mute.Up();
+                }
+
+                PressProblem(e.Denied ? new MicrophoneDenied() : new MicrophoneUnavailable());
+                return;
+            }
+
+            _capturing = mode;
+            _limit = _time.CreateTimer(_ => End(cut: true, dropped: false), null, ClipBuffer.Limit, Timeout.InfiniteTimeSpan);
+            PressProblem(null);
+        }
+    }
+
+    private void Release(PushToTalkMode mode)
+    {
+        lock (_gate)
+        {
+            if (_held != mode)
+            {
+                return;
+            }
+
+            _held = null;
+        }
+
+        End(cut: false, dropped: false);
+    }
+
+    private void Samples(ReadOnlySpan<short> samples)
+    {
+        lock (_gate)
+        {
+            if (_capturing is null || _buffer is not { } buffer || samples.IsEmpty)
+            {
+                return;
+            }
+
+            if (_firstSampleAt == 0)
+            {
+                _firstSampleAt = _time.GetTimestamp();
+            }
+
+            buffer.Append(samples);
+        }
+    }
+
+    /// <summary>
+    /// Ends the press being captured, if one is: closes the microphone, then lets the mute key up, so that the chat
+    /// never hears the command's end. A clip cut at the limit, one too short, or one ended by voice switching off is
+    /// dropped; any other is handed to the speech-to-text.
+    /// </summary>
+    private void End(bool cut, bool dropped)
+    {
+        PushToTalkMode mode;
+        IDisposable? capture;
+        lock (_gate)
+        {
+            if (_capturing is not { } capturing)
+            {
+                return;
+            }
+
+            mode = capturing;
+            capture = _capture;
+            _capturing = null;
+            _capture = null;
+            _limit?.Dispose();
+            _limit = null;
+            _ending = true;
+        }
+
+        capture?.Dispose();
+        if (mode == PushToTalkMode.Private)
+        {
+            _mute.Up();
+        }
+
+        lock (_gate)
+        {
+            _ending = false;
+            if (_buffer is not { } buffer)
+            {
+                return;
+            }
+
+            var length = (long)buffer.Length.TotalMilliseconds;
+            if (dropped)
+            {
+                buffer.Clear();
+            }
+            else if (cut)
+            {
+                _log.Info("A clip was cut at 15 s and dropped as too long");
+                buffer.Clear();
+            }
+            else if (buffer.Length < Shortest)
+            {
+                _log.Info(string.Create(CultureInfo.InvariantCulture, $"A clip of {length} ms was dropped as too short"));
+                buffer.Clear();
+            }
+            else
+            {
+                var firstSample = (long)_time.GetElapsedTime(_pressedAt, _firstSampleAt).TotalMilliseconds;
+                _log.Info(string.Create(CultureInfo.InvariantCulture, $"A clip of {length} ms, its first sample {firstSample} ms after the press"));
+                _recognising = true;
+                var clip = buffer.Clip;
+                _ = Task.Run(() => Recognise(buffer, clip));
+            }
+        }
+    }
+
+    private void Recognise(ClipBuffer buffer, ReadOnlyMemory<float> clip)
+    {
+        try
+        {
+            _recognise(clip);
+        }
+        catch (Exception e)
+        {
+            _log.Error("Recognising a clip failed", e);
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                buffer.Clear();
+                _recognising = false;
+            }
+        }
+    }
+
+    private void PressProblem(VoiceStatus? problem)
+    {
+        _pressProblem = problem;
+        SetStatus(OnStatus());
+    }
+
+    /// <summary>The status while voice is on: a missing device before the last press's problem.</summary>
+    private VoiceStatus OnStatus() =>
+        !_status.IsOn ? _status :
+        _missing.Count > 0 ? new ButtonDeviceMissing() :
+        _pressProblem ?? new VoiceOn();
+
+    private void SetStatus(VoiceStatus status)
+    {
+        // Each case's text is its own, so that the same text is the same status.
+        if (string.Equals(status.Text, _status.Text, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _status = status;
+        StatusChanged?.Invoke();
+    }
+}

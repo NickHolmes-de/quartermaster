@@ -36,6 +36,18 @@ internal sealed class SettingsStore(string path, AppLog log)
     }
 
     /// <summary>
+    /// Reads the file again, changes only the setting <paramref name="change"/> is for, and writes it, so that a change
+    /// the background app or a console command made meanwhile is kept (docs/voice.md "Picking a Button"). The
+    /// settings as written; null when they can't be written.
+    /// </summary>
+    public Settings? Update(Func<Settings, Settings> change)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        var changed = change(Load());
+        return Save(changed) ? changed : null;
+    }
+
+    /// <summary>
     /// Writes the settings through a temporary file that then replaces the old one, so that a crash leaves the
     /// old settings or the new, never half of either. The temporary file is flushed to disk before the move, as the
     /// ledger's file is, so that a power cut can't leave the move done and the bytes not yet written. False, logged by

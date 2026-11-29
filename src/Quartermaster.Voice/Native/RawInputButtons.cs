@@ -1,0 +1,160 @@
+using System.Globalization;
+using Quartermaster.Logging;
+using Quartermaster.Voice.Buttons;
+
+namespace Quartermaster.Voice.Native;
+
+/// <summary>
+/// Reads the push-to-talk buttons with Raw Input while voice is on, and waits for the press that picks one
+/// (docs/voice.md "Reading the Button", "Picking a Button"). What Raw Input reports goes through a
+/// <see cref="ButtonMatcher"/>, so that any key or button but a picked one is dropped at once (DATA-21).
+/// </summary>
+public sealed class RawInputButtons(AppLog log) : IButtonReader, IButtonPicker
+{
+    private readonly Lock _gate = new();
+    private RawInputWindow? _window;
+    private RawInputData? _data;
+
+    /// <inheritdoc/>
+    /// <exception cref="System.ComponentModel.Win32Exception">The window can't be created or registered.</exception>
+    public void Start(PushToTalkButtons buttons, Action<ButtonEvent> changed)
+    {
+        ArgumentNullException.ThrowIfNull(changed);
+        var matcher = new ButtonMatcher(buttons);
+        var data = new RawInputData();
+
+        void Raise(IReadOnlyList<ButtonEvent> events)
+        {
+            foreach (var change in events)
+            {
+                changed(change);
+            }
+        }
+
+        void Input(nint rawInput)
+        {
+            try
+            {
+                switch (data.Header(rawInput))
+                {
+                    case (RawInputMethods.RIM_TYPEKEYBOARD, _) when data.Key() is var (scanCode, extended, down):
+                        Raise(matcher.Key(scanCode, extended, down));
+                        break;
+                    case (RawInputMethods.RIM_TYPEHID, var device) when matcher.Watches(device):
+                        Raise(matcher.Report(device, data.HeldButtons(device)));
+                        break;
+                }
+            }
+            finally
+            {
+                data.Forget();
+            }
+        }
+
+        void DevicesChanged()
+        {
+            data.Refresh();
+            Raise(matcher.Devices(data.Controllers));
+        }
+
+        var window = new RawInputWindow(matcher.WatchesKeys, matcher.WatchesControllers, Input, DevicesChanged, log);
+        lock (_gate)
+        {
+            _window = window;
+            _data = data;
+        }
+
+        // The controllers present at the start are known before the first report, so that a button whose device is
+        // missing says so at once.
+        if (matcher.WatchesControllers)
+        {
+            data.Refresh();
+            Raise(matcher.Devices(data.Controllers));
+        }
+
+        window.Start();
+    }
+
+    /// <inheritdoc/>
+    public void StopReading()
+    {
+        RawInputWindow? window;
+        RawInputData? data;
+        lock (_gate)
+        {
+            (window, data, _window, _data) = (_window, _data, null, null);
+        }
+
+        window?.Dispose();
+        data?.Dispose();
+    }
+
+    /// <inheritdoc/>
+    public async Task<PickedButton?> PickAsync(TimeSpan wait, CancellationToken cancellation)
+    {
+        var picked = new TaskCompletionSource<PickedButton?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var data = new RawInputData();
+        var heldBefore = new Dictionary<nint, ushort[]>();
+
+        void Input(nint rawInput)
+        {
+            try
+            {
+                switch (data.Header(rawInput))
+                {
+                    case (RawInputMethods.RIM_TYPEKEYBOARD, _) when data.Key() is (var scanCode, var extended, true):
+                        picked.TrySetResult(new PickedButton(PushToTalkButton.Key(scanCode, extended), KeyName(scanCode, extended)));
+                        break;
+                    case (RawInputMethods.RIM_TYPEHID, var device):
+                        var held = data.HeldButtons(device);
+                        var before = heldBefore.GetValueOrDefault(device, []);
+                        heldBefore[device] = held;
+                        if (held.FirstOrDefault(usage => !before.Contains(usage)) is var usage and > 0
+                            && data.Controllers.FirstOrDefault(c => c.Handle == device) is { Handle: not 0 } controller)
+                        {
+                            picked.TrySetResult(new PickedButton(
+                                PushToTalkButton.Controller(controller.VendorId, controller.ProductId, controller.Path, usage),
+                                ControllerName(controller, usage)));
+                        }
+
+                        break;
+                }
+            }
+            finally
+            {
+                data.Forget();
+            }
+        }
+
+        data.Refresh();
+        using var window = new RawInputWindow(keyboard: true, controllers: true, Input, data.Refresh, log);
+        window.Start();
+        try
+        {
+            return await picked.Task.WaitAsync(wait, cancellation);
+        }
+        catch (TimeoutException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The key's name as Windows gives it, such as "Right Ctrl".</summary>
+    private static string KeyName(ushort scanCode, bool extended)
+    {
+        var text = new char[64];
+        var length = RawInputMethods.GetKeyNameText((scanCode << 16) | (extended ? 1 << 24 : 0), text, text.Length);
+        return length > 0
+            ? new string(text, 0, length)
+            : string.Create(CultureInfo.InvariantCulture, $"the key with scan code {(extended ? "E0 " : string.Empty)}{scanCode:X2}");
+    }
+
+    /// <summary>"button 5 on a controller 1234:ABCD", with the product's name where Windows gives one.</summary>
+    private static string ControllerName(ControllerDevice controller, ushort usage)
+    {
+        var model = string.Create(CultureInfo.InvariantCulture, $"{controller.VendorId:X4}:{controller.ProductId:X4}");
+        return RawInputData.ProductName(controller.Path) is { } product
+            ? string.Create(CultureInfo.InvariantCulture, $"button {usage} on {product} ({model})")
+            : string.Create(CultureInfo.InvariantCulture, $"button {usage} on a controller {model}");
+    }
+}
