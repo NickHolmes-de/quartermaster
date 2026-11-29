@@ -23,6 +23,10 @@
     <PackageReference Include="System.CommandLine" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\Quartermaster.Core\Quartermaster.Core.csproj" />
+  </ItemGroup>
+
   <!-- The informational version as a constant, BuildVersion.Informational, written after the SDK has stamped it with
        the commit and Directory.Build.props with .dirty, so that the app reads its version without reflection
        (docs/app.md "The App's Log"). -->

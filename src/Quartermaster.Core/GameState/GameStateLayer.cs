@@ -9,7 +9,7 @@ namespace Quartermaster.GameState;
 /// being told, as by a subscriber that publishes, waits until they have all been told, so that each sees a signal's
 /// values in the order they were shown.
 /// </summary>
-internal sealed class GameStateLayer
+public sealed class GameStateLayer
 {
     // Ordered, since Signals and Readings promise the order given.
     private readonly OrderedDictionary<string, Entry> _entries = new(StringComparer.Ordinal);

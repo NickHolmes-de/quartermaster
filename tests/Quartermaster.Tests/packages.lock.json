@@ -132,8 +132,12 @@
       "quartermaster": {
         "type": "Project",
         "dependencies": {
+          "Quartermaster.Core": "[0.1.0, )",
           "System.CommandLine": "[3.0.0, )"
         }
+      },
+      "quartermaster.core": {
+        "type": "Project"
       },
       "System.CommandLine": {
         "type": "CentralTransitive",

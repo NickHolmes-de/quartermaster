@@ -7,7 +7,7 @@ namespace Quartermaster.Scheduling;
 /// The one loop that runs every work item touching state, one at a time, so that no state
 /// needs a lock. Any thread may post to it.
 /// </summary>
-internal sealed class Dispatcher(AppLog log)
+public sealed class Dispatcher(AppLog log)
 {
     private readonly Channel<Action> _items = Channel.CreateUnbounded<Action>(
         new UnboundedChannelOptions { SingleReader = true });

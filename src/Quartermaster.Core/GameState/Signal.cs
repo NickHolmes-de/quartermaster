@@ -5,7 +5,7 @@ namespace Quartermaster.GameState;
 /// its state at the game's start, the state counted as on, and the
 /// moving states it passes through on the way to a resting state.
 /// </summary>
-internal sealed class Signal
+public sealed class Signal
 {
     private readonly IReadOnlyDictionary<string, string> _movesTo;
 

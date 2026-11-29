@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Quartermaster\Quartermaster.csproj" />
+    <ProjectReference Include="..\..\src\Quartermaster.Core\Quartermaster.Core.csproj" />
   </ItemGroup>
 
 </Project>

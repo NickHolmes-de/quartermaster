@@ -7,7 +7,7 @@ namespace Quartermaster.Logging;
 /// The app's log: one file, written from any thread, so that an error is caught even before the
 /// rest of the app is up. It holds what happened and no values.
 /// </summary>
-internal sealed class AppLog : IDisposable
+public sealed class AppLog : IDisposable
 {
     /// <summary>The log's file name; the previous run's is <c>quartermaster.1.log</c>.</summary>
     public const string FileName = "quartermaster.log";

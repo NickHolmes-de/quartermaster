@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The layer every other project builds on: logging, scheduling, the game-state layer, and finding the game
+       and pressing its keys, without its sources (ADR 0011, docs/app.md "The Projects"). -->
+  <PropertyGroup>
+    <!-- The root namespace is the executable's, so that the namespaces stay as they were before the split. -->
+    <RootNamespace>Quartermaster</RootNamespace>
+    <!-- The AOT and trim analysers run on it, as PublishAot runs them on the executable. -->
+    <IsAotCompatible>true</IsAotCompatible>
+    <!-- The calls into Windows are source-generated with LibraryImport, whose generated code is unsafe.
+         The project's own code has no unsafe block. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <!-- Only the tests see its internals, never another project of the app's, so that the boundary holds. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="Quartermaster.Tests" />
+  </ItemGroup>
+
+</Project>

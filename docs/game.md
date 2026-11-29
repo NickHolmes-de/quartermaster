@@ -1,6 +1,6 @@
 # The Game
 
-How the app finds the game's folder and channel, and what its game-state layer holds. The decisions are ADR 0005 (the game found from its running process) and ADR 0003 (the telemetry first, through one game-state layer). The code is in `src/Quartermaster/Game/` and `src/Quartermaster/GameState/`.
+How the app finds the game's folder and channel, and what its game-state layer holds. The decisions are ADR 0005 (the game found from its running process) and ADR 0003 (the telemetry first, through one game-state layer). The code that finds the game and the game-state layer is in `src/Quartermaster.Core/` (`Game/` and `GameState/`), and the sources that feed it are in `src/Quartermaster/Game/` (`docs/app.md` "The Projects").
 
 ## Finding the Running Game
 

@@ -10,7 +10,7 @@ namespace Quartermaster.Game;
 /// Finds <c>StarCitizen.exe</c> among the processes, and reads its path and start time on a handle opened
 /// for limited query only, which reads none of the game's memory (ADR 0005, CLAUDE.md "Ground Rules").
 /// </summary>
-internal sealed partial class WindowsGameProcess : IGameProcess
+public sealed partial class WindowsGameProcess : IGameProcess
 {
     /// <summary><c>ERROR_INSUFFICIENT_BUFFER</c>: the buffer can't hold the path.</summary>
     internal const int ErrorInsufficientBuffer = 122;

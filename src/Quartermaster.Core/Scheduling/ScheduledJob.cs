@@ -4,7 +4,7 @@ namespace Quartermaster.Scheduling;
 /// One periodic job of the scheduler, which runs only while it is active, so that an idle job costs nothing.
 /// Its state is changed only on the dispatcher.
 /// </summary>
-internal sealed class ScheduledJob
+public sealed class ScheduledJob
 {
     private readonly Scheduler _scheduler;
     private bool _active;

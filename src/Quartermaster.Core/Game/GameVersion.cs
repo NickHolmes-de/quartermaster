@@ -6,7 +6,7 @@ namespace Quartermaster.Game;
 /// The game's version, from the version resource of its executable in the file the detection found, never from
 /// the process (docs/ledger.md "The File").
 /// </summary>
-internal static class GameVersion
+public static class GameVersion
 {
     /// <summary>The version of <c>Bin64\StarCitizen.exe</c> in the install; null when it can't be read.</summary>
     public static string? Read(GameInstall? install)

@@ -7,7 +7,7 @@ namespace Quartermaster.Scheduling;
 /// The one loop that runs every periodic job. It sleeps until the
 /// next active job is due, and with no active job it does not wake at all. The jobs run on the dispatcher.
 /// </summary>
-internal sealed class Scheduler(Dispatcher dispatcher, TimeProvider time, AppLog log)
+public sealed class Scheduler(Dispatcher dispatcher, TimeProvider time, AppLog log)
 {
     private readonly List<ScheduledJob> _jobs = [];
 

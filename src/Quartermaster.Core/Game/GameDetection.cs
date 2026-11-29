@@ -11,7 +11,7 @@ namespace Quartermaster.Game;
 /// which it claims, and starts and stops the game in the game-state layer. Everything here runs on the
 /// dispatcher.
 /// </summary>
-internal sealed class GameDetection
+public sealed class GameDetection
 {
     /// <summary>
     /// The time between checks for the game's process.

@@ -7,7 +7,7 @@ namespace Quartermaster.Game;
 /// </summary>
 /// <param name="Folder">The channel's folder, such as <c>C:\Program Files\Roberts Space Industries\StarCitizen\LIVE</c>.</param>
 /// <param name="Channel">The channel, the folder's name in capitals: <c>LIVE</c>, <c>PTU</c>, <c>TECH-PREVIEW</c>.</param>
-internal sealed record GameInstall(string Folder, string Channel)
+public sealed record GameInstall(string Folder, string Channel)
 {
     /// <summary>
     /// The game's executable, as Windows names its process.

@@ -4,7 +4,7 @@ namespace Quartermaster.GameState;
 /// A trust slot of a signal, from least to most trusted. It is a slot, not an origin: the layer keeps one value
 /// in each, and a source may write a slot other than its own.
 /// </summary>
-internal enum SignalSource
+public enum SignalSource
 {
     /// <summary>
     /// What the actions the input queue sent imply, and the slot a source writes when it falls back to a start

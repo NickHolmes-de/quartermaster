@@ -4,7 +4,7 @@ namespace Quartermaster.GameState;
 /// The readings, written by hand beside <see cref="GameSignals"/>. The fields
 /// telemetry takes them from are in <c>TelemetryReadings.Table</c>.
 /// </summary>
-internal static class GameReadings
+public static class GameReadings
 {
     /// <summary>A share from 0 to 1, as a fraction.</summary>
     public const string Fraction = "fraction";

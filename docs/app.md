@@ -1,6 +1,6 @@
 # The Background App
 
-How the app runs on its own: one process with a tray icon, started with Windows, that waits for the game and records while it runs (`docs/brief.md` "Runs on Its Own"). It covers the process, its states, how its parts are wired, where its files live, how it shuts down, and the console commands that read what it records. The report is read in the console until the overlay's phase (ADR 0008). The code is in `src/Quartermaster/`. The records themselves, what the recorder subscribes to and what it writes, are `docs/ledger.md`.
+How the app runs on its own: one process with a tray icon, started with Windows, that waits for the game and records while it runs (`docs/brief.md` "Runs on Its Own"). It covers the process, its states, how its parts are wired, where its files live, how it shuts down, and the console commands that read what it records. The report is read in the console until the overlay's phase (ADR 0008). The code is in `src/Quartermaster/`, on the layers beneath it in the other projects ("The Projects"). The records themselves, what the recorder subscribes to and what it writes, are `docs/ledger.md`.
 
 ## One Executable, Two Faces
 
@@ -69,6 +69,21 @@ Beside the parts, `BackgroundApp` opens Explorer and the console commands throug
 
 The report is not derived by the background app in Phase 1: the console commands derive it from the file. The derived readings that later phases show are computed by the background app from the same records.
 
+## The Projects
+
+The code is split into projects by layer, each referencing only those below it, and all linked into the one native executable (ADR 0011). A `using` that crosses a layer is then a build error, not a matter of care.
+
+| Project | Folder | Holds | References |
+| --- | --- | --- | --- |
+| `Quartermaster.Core` | `src/Quartermaster.Core/` | `Logging`, `Scheduling`, `GameState`, and `Game` without its sources: finding the game (`GameDetection`, `WindowsGameProcess`), `GameInstall`, `GameVersion` and `Input` | nothing |
+| `Quartermaster` | `src/Quartermaster/` | the executable: `App` with the adapters and the wiring, the console commands, `Reports`, `Labelling`, `Recordings`, and for now the telemetry code, the `Game.log` code and the ledger | `Quartermaster.Core` |
+| `Quartermaster.Tests` | `tests/Quartermaster.Tests/` | every test, in folders that mirror the code's | every project |
+
+- **The namespaces don't follow the projects**: `Quartermaster.Core`'s root namespace is `Quartermaster`, so that a type kept its namespace when it moved.
+- **Only what another project calls is `public`**; the rest is `internal`. `InternalsVisibleTo` names only `Quartermaster.Tests`, so that no project of the app's reaches into another.
+- **A library sets `IsAotCompatible`**, so that the AOT and trim analysers run on it as `PublishAot` runs them on the executable. Only the executable publishes.
+- **The settings the projects share** are in `Directory.Build.props`, and the packages in `Directory.Packages.props`.
+
 ## Where Its Files Live
 
 Every file the app writes is in its folder under the player's local application data, `%LOCALAPPDATA%\Quartermaster`, from `Environment.SpecialFolder.LocalApplicationData` (DATA-1). That folder is neither synced nor backed up by default, and belongs to the player's account alone (T15, T19).
@@ -108,7 +123,7 @@ The background app writes the ledger while the game runs, and the console comman
 
 ## The App's Log
 
-The background app logs to `quartermaster.log` through `AppLog` (`src/Quartermaster/Logging/AppLog.cs`), which keeps the previous run's and writes the profile folder as `%USERPROFILE%`. It stays on `AppLog` rather than `Microsoft.Extensions.Logging` (#35), since the app is not on the Generic Host ("The Wiring"), no package is needed, and it already meets the ground rules.
+The background app logs to `quartermaster.log` through `AppLog` (`src/Quartermaster.Core/Logging/AppLog.cs`), which keeps the previous run's and writes the profile folder as `%USERPROFILE%`. It stays on `AppLog` rather than `Microsoft.Extensions.Logging` (#35), since the app is not on the Generic Host ("The Wiring"), no package is needed, and it already meets the ground rules.
 
 - **What happened, and no values** (DATA-5): kinds, counts and durations, never an amount, a name, an ID, a location, or a frame or line. An exception that may carry input is logged by its type and the method that raised it (DATA-6). `AppLog.Describe` gives that text, with the method taken from the stack trace's first line up to its parameters, and the same for the exception within it. `AppLog.Error` writes an exception only through it, and no call logs an exception's message.
 - **The first line names the version**, `0.1.0+<sha>`, with `.dirty` for a build from uncommitted changes, as `Directory.Build.props` stamps it. The app reads it from `BuildVersion.Informational`, a constant the project's `WriteBuildVersion` target generates after the SDK has stamped the informational version, so that nothing reads an attribute at run time. A test checks the constant against the assembly's informational version.

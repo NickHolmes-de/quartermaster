@@ -5,7 +5,7 @@ namespace Quartermaster.GameState;
 /// which action toggles what. The action names are the game's, as
 /// <c>actionmaps.xml</c> writes them.
 /// </summary>
-internal static class GameSignals
+public static class GameSignals
 {
     /// <summary>
     /// Whether the game runs, from its process, which claims it (docs/game.md "The Game's Status").
