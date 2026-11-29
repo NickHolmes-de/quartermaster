@@ -5,10 +5,12 @@ Analyses the scripts, builds the solution and runs its tests, printing only what
 .DESCRIPTION
 Serves CLAUDE.md "Build and Test" and languages/powershell.md "Build and Test Command".
 Runs PSScriptAnalyzer over the tracked scripts with PSScriptAnalyzerSettings.psd1, then
-builds Quartermaster.slnx, then runs its tests. Prints each finding and each build error or
-warning once, with its path from the repository; each failed test with its message and the
-stack frames in the repository's code; and one summary line per step. A passing run prints
-three lines. Stops at the first step that fails. Changes nothing.
+checks that every InternalsVisibleTo, in a project file or the code, names only
+Quartermaster.Tests (ADR 0011), then builds Quartermaster.slnx, then runs its tests. Prints
+each finding, each wrong InternalsVisibleTo and each build error or warning once, with its
+path from the repository; each failed test with its message and the stack frames in the
+repository's code; and one summary line per step. A passing run prints four lines. Stops at
+the first step that fails. Changes nothing.
 
 .EXAMPLE
 pwsh scripts/check.ps1
@@ -35,7 +37,7 @@ pwsh scripts/check.ps1 -Full
 Prints every line of a failed test's output.
 
 .NOTES
-Exits 0 when the analyser, the build and every test pass, 1 when one fails, 2 when the
+Exits 0 when the analyser, the boundaries, the build and every test pass, 1 when one fails, 2 when the
 analyser can't run: missing, or crashing twice on one script.
 #>
 param(
@@ -62,6 +64,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $rootPrefix = $root.TrimEnd('\') + '\'
 $analyserVersion = '1.25.0'
 $solution = 'Quartermaster.slnx'
+$testProject = 'Quartermaster.Tests'
 
 function Shorten([string] $line) {
     $line.Replace($rootPrefix, '') -replace '\s+\[[^\]]+\.csproj[^\]]*\]$', ''
@@ -110,6 +113,28 @@ try {
         exit 1
     }
     Write-Host ("analysis ok: {0} scripts ({1:F0} s)" -f $files.Count, $watch.Elapsed.TotalSeconds) -ForegroundColor Green
+
+    # The boundaries between the app's projects (ADR 0011): InternalsVisibleTo names only the test project, in a
+    # project file or as an assembly attribute in the code, so that no project of the app's reaches into another.
+    $watch.Restart()
+    $projects = @(git ls-files '*.csproj')
+    $grants = @()
+    foreach ($project in $projects) {
+        $xml = [xml] (Get-Content -Raw (Join-Path $root $project))
+        foreach ($item in $xml.SelectNodes('//InternalsVisibleTo')) {
+            $grants += [pscustomobject] @{ Where = $project; Friend = $item.GetAttribute('Include') }
+        }
+    }
+    foreach ($hit in @(git ls-files '*.cs' | ForEach-Object { Join-Path $root $_ } | Select-String -Pattern 'InternalsVisibleTo\s*\(\s*"([^"]*)"')) {
+        $grants += [pscustomobject] @{ Where = "$(Shorten $hit.Path):$($hit.LineNumber)"; Friend = $hit.Matches[0].Groups[1].Value }
+    }
+    $wrong = @($grants | Where-Object { $_.Friend -ne $testProject })
+    $wrong | ForEach-Object { Write-Host "  $($_.Where): InternalsVisibleTo $($_.Friend), which is not $testProject" }
+    if ($wrong.Count -gt 0) {
+        Write-Host ("boundaries FAILED: {0} InternalsVisibleTo naming a project other than {1} ({2:F0} s)" -f $wrong.Count, $testProject, $watch.Elapsed.TotalSeconds) -ForegroundColor Red
+        exit 1
+    }
+    Write-Host ("boundaries ok: {0} projects, InternalsVisibleTo only to {1} ({2:F0} s)" -f $projects.Count, $testProject, $watch.Elapsed.TotalSeconds) -ForegroundColor Green
 
     $watch.Restart()
     $output = dotnet build $solution --configuration $Configuration --nologo --verbosity quiet -tl:off 2>&1
