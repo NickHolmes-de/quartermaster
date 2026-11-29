@@ -51,7 +51,15 @@ public class GameLogParserTests
     {
         var parsed = GameLogParser.Parse($"{Stamp} {message}");
 
-        Assert.Equal(new GameLogEvent((GameLogKind)kind, Time, text), parsed);
+        Assert.NotNull(parsed);
+        Assert.Equal(((GameLogKind)kind, Time, text), (parsed.Value.Kind, parsed.Value.Time, GameLogLines.Value(parsed.Value)));
+    }
+
+    [Fact]
+    public void Parse_AKindThatCarriesAValue_IsItsOwnCase()
+    {
+        Assert.IsType<JurisdictionEnteredLine>(GameLogParser.Parse($"{Stamp} {Notification}\"Entered UEE Jurisdiction: \" [5] to queue.")?.Value);
+        Assert.IsType<MarkerLine>(GameLogParser.Parse($"{Stamp} [CSessionManager::OnClientSpawned] Spawned!")?.Value);
     }
 
     [Theory]
@@ -60,16 +68,22 @@ public class GameLogParserTests
     [InlineData("[Notice] <SHUDEvent_OnNotification> Added notification \"Entered  Jurisdiction: \" [5] to queue.")]
     [InlineData("[Notice] <Player Selected Quantum Target - Local> x|Player has selected point  as their destination")]
     public void Parse_AValueThatIsNotWhatItShouldBe_KeepsNoText(string message) =>
-        Assert.Null(GameLogParser.Parse($"{Stamp} {message}")?.Text);
+        Assert.Null(ValueOf($"{Stamp} {message}"));
 
     [Fact]
     public void Parse_ANameWithAControlCharacterOrTooLong_KeepsNoText()
     {
         var tooLong = new string('x', 200);
 
-        Assert.Null(GameLogParser.Parse($"{Stamp} Added notification \"Entered a\u001b[2Jb Jurisdiction: \"")?.Text);
-        Assert.Null(GameLogParser.Parse($"{Stamp} Added notification \"Entered {tooLong} Jurisdiction: \"")?.Text);
+        // Each is a jurisdiction line, so that the name is what is rejected and not the line.
+        Assert.Equal(GameLogKind.JurisdictionEntered, GameLogParser.Parse($"{Stamp} {Notification}\"Entered a\u001b[2Jb Jurisdiction: \"")?.Kind);
+        Assert.Null(ValueOf($"{Stamp} {Notification}\"Entered a\u001b[2Jb Jurisdiction: \""));
+        Assert.Null(ValueOf($"{Stamp} {Notification}\"Entered {tooLong} Jurisdiction: \""));
     }
+
+    private const string Notification = "[Notice] <SHUDEvent_OnNotification> Added notification ";
+
+    private static string? ValueOf(string line) => GameLogParser.Parse(line) is { } parsed ? GameLogLines.Value(parsed) : null;
 
     [Theory]
     [MemberData(nameof(Ignored))]

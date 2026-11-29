@@ -1,36 +1,22 @@
 namespace Quartermaster.Game.Input;
 
-/// <summary>
-/// How a game action is pressed.
-/// </summary>
-internal enum PressType
-{
-    /// <summary>Down and up at once.</summary>
-    Tap,
+/// <summary>Down and up at once.</summary>
+internal sealed record Tap;
 
-    /// <summary>Two taps in quick succession.</summary>
-    DoubleTap,
+/// <summary>Two taps in quick succession.</summary>
+internal sealed record DoubleTap;
 
-    /// <summary>Down while the key is held, up when it is let go.</summary>
-    Hold,
+/// <summary>Down while the key is held, up when it is let go.</summary>
+internal sealed record Hold;
 
-    /// <summary>Down for a set time, then up.</summary>
-    HoldFor,
-}
+/// <summary>Down for <paramref name="Time"/>, then up.</summary>
+internal sealed record HoldFor(TimeSpan Time);
 
 /// <summary>
-/// A press type, with the time a <see cref="PressType.HoldFor"/> holds the key down.
+/// How a game action is pressed: one of four, and only a <see cref="HoldFor"/> has a hold time.
 /// </summary>
-internal readonly record struct Press(PressType Type, TimeSpan HoldTime)
+internal union Press(Tap, DoubleTap, Hold, HoldFor)
 {
-    public static Press Tap { get; } = new(PressType.Tap, TimeSpan.Zero);
-
-    public static Press DoubleTap { get; } = new(PressType.DoubleTap, TimeSpan.Zero);
-
-    public static Press Hold { get; } = new(PressType.Hold, TimeSpan.Zero);
-
-    public static Press HoldFor(TimeSpan time) => new(PressType.HoldFor, time);
-
     /// <summary>
     /// The press that suits the game's activation mode, as the default press type: a double-tap for
     /// the double-tap modes, a hold for the hold modes, a hold past the threshold for the delayed modes, and
@@ -38,11 +24,11 @@ internal readonly record struct Press(PressType Type, TimeSpan HoldTime)
     /// </summary>
     public static Press For(string activationMode) => activationMode switch
     {
-        "double_tap" or "double_tap_nonblocking" => DoubleTap,
-        "hold" or "hold_no_retrigger" or "hold_toggle" or "all" => Hold,
+        "double_tap" or "double_tap_nonblocking" => new DoubleTap(),
+        "hold" or "hold_no_retrigger" or "hold_toggle" or "all" => new Hold(),
         _ when PressTimings.DelayedThresholds.TryGetValue(activationMode, out var threshold) =>
-            HoldFor(threshold + PressTimings.DelayMargin),
-        _ => Tap,
+            new HoldFor(threshold + PressTimings.DelayMargin),
+        _ => new Tap(),
     };
 }
 

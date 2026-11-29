@@ -43,20 +43,71 @@ internal enum GameLogKind
     /// <summary>The client spawns, the second half of a respawn.</summary>
     ClientSpawned,
 
-    /// <summary>The log's first line, which names the game's build. <see cref="GameLogEvent.Text"/> is the build number.</summary>
+    /// <summary>The log's first line, which names the game's build, as <see cref="BuildNamedLine"/>.</summary>
     BuildNamed,
 
     /// <summary>The game quits.</summary>
     Quit,
 
-    /// <summary>The player enters a jurisdiction. <see cref="GameLogEvent.Text"/> is its name.</summary>
+    /// <summary>The player enters a jurisdiction, as <see cref="JurisdictionEnteredLine"/>.</summary>
     JurisdictionEntered,
 }
 
 /// <summary>
-/// One line worth parsing, with the time the game wrote on it, in UTC. <paramref name="Text"/> is the one value
-/// the ledger keeps from a line of some kinds (docs/game-log.md "Lines Worth Parsing"): the build, the place of
-/// <see cref="GameLogKind.InGame"/>, a jurisdiction's name, or a quantum target's destination. It is never an ID
-/// or a player's name (DATA-4), and is null for every other line.
+/// One line worth parsing, with the time the game wrote on it, in UTC. The four kinds that carry a value the ledger
+/// keeps (docs/game-log.md "Lines Worth Parsing") are a case each, naming their value; every other kind is a
+/// <see cref="MarkerLine"/>, which carries none. A value is never an ID or a player's name (DATA-4).
 /// </summary>
-internal readonly record struct GameLogEvent(GameLogKind Kind, DateTimeOffset Time, string? Text = null);
+internal union GameLogEvent(MarkerLine, BuildNamedLine, InGameLine, JurisdictionEnteredLine, QuantumTargetedLine)
+{
+    /// <summary>What the line says.</summary>
+    public GameLogKind Kind => this switch
+    {
+        MarkerLine marker => marker.Kind,
+        BuildNamedLine => GameLogKind.BuildNamed,
+        InGameLine => GameLogKind.InGame,
+        JurisdictionEnteredLine => GameLogKind.JurisdictionEntered,
+        QuantumTargetedLine => GameLogKind.QuantumTargeted,
+    };
+
+    /// <summary>The time the game wrote on the line, in UTC.</summary>
+    public DateTimeOffset Time => this switch
+    {
+        MarkerLine marker => marker.Time,
+        BuildNamedLine build => build.Time,
+        InGameLine inGame => inGame.Time,
+        JurisdictionEnteredLine jurisdiction => jurisdiction.Time,
+        QuantumTargetedLine target => target.Time,
+    };
+}
+
+/// <summary>A line of a kind that carries no value.</summary>
+internal sealed record MarkerLine
+{
+    public MarkerLine(GameLogKind kind, DateTimeOffset time)
+    {
+        if (kind is GameLogKind.BuildNamed or GameLogKind.InGame or GameLogKind.JurisdictionEntered or GameLogKind.QuantumTargeted)
+        {
+            throw new ArgumentOutOfRangeException(nameof(kind), kind, "A kind that carries a value has a case of its own.");
+        }
+
+        Kind = kind;
+        Time = time;
+    }
+
+    public GameLogKind Kind { get; }
+
+    public DateTimeOffset Time { get; }
+}
+
+/// <summary>The log's first line. <paramref name="Build"/> is the build number, null when it is not only digits.</summary>
+internal sealed record BuildNamedLine(DateTimeOffset Time, string? Build);
+
+/// <summary>The player is in the universe. <paramref name="Place"/> is the loading screen's place, null when it is no name.</summary>
+internal sealed record InGameLine(DateTimeOffset Time, string? Place);
+
+/// <summary>The player enters a jurisdiction. <paramref name="Jurisdiction"/> is its name, null when it is no name.</summary>
+internal sealed record JurisdictionEnteredLine(DateTimeOffset Time, string? Jurisdiction);
+
+/// <summary>The player sets a quantum target. <paramref name="Destination"/> is its name, null when it is no name.</summary>
+internal sealed record QuantumTargetedLine(DateTimeOffset Time, string? Destination);

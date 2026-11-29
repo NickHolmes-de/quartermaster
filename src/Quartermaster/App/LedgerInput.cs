@@ -21,20 +21,25 @@ internal static class LedgerInput
             : new GameStopped();
 
     /// <summary>A line of <c>Game.log</c>; null for a kind the recorder does not take.</summary>
-    public static GameEvent? Log(GameLogEvent line) => line.Kind switch
+    public static GameEvent? Log(GameLogEvent line) => line switch
     {
-        GameLogKind.BuildNamed => new BuildNamed(line.Text),
+        BuildNamedLine build => new BuildNamed(build.Build),
+        InGameLine inGame => new SessionPhase(PhaseKind.InGame, inGame.Time, inGame.Place),
+        JurisdictionEnteredLine jurisdiction => new ZoneCrossed(ZoneKind.Jurisdiction, Inside: true, jurisdiction.Time, jurisdiction.Jurisdiction),
+        QuantumTargetedLine target => new QuantumJump(Arrived: false, target.Time, target.Destination),
+        MarkerLine marker => Marker(marker),
+    };
+
+    private static GameEvent? Marker(MarkerLine line) => line.Kind switch
+    {
         GameLogKind.JoinedServer => new SessionPhase(PhaseKind.Joined, line.Time),
-        GameLogKind.InGame => new SessionPhase(PhaseKind.InGame, line.Time, line.Text),
         GameLogKind.LeftServer => new SessionPhase(PhaseKind.Left, line.Time),
         GameLogKind.Quit => new SessionPhase(PhaseKind.Quit, line.Time),
         GameLogKind.ArmisticeEntered => new ZoneCrossed(ZoneKind.Armistice, Inside: true, line.Time),
         GameLogKind.ArmisticeLeft => new ZoneCrossed(ZoneKind.Armistice, Inside: false, line.Time),
         GameLogKind.MonitoredSpaceEntered => new ZoneCrossed(ZoneKind.Monitored, Inside: true, line.Time),
         GameLogKind.MonitoredSpaceLeft => new ZoneCrossed(ZoneKind.Monitored, Inside: false, line.Time),
-        GameLogKind.JurisdictionEntered => new ZoneCrossed(ZoneKind.Jurisdiction, Inside: true, line.Time, line.Text),
         GameLogKind.ShipCalled => new ShipCalled(line.Time),
-        GameLogKind.QuantumTargeted => new QuantumJump(Arrived: false, line.Time, line.Text),
         GameLogKind.QuantumArrived => new QuantumJump(Arrived: true, line.Time),
         _ => null,
     };

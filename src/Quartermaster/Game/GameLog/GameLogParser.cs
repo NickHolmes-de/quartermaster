@@ -22,23 +22,23 @@ internal static class GameLogParser
             return null;
         }
 
-        return Kind(message) is { } kind ? new GameLogEvent(kind, time, Text(kind, message)) : null;
+        return Kind(message) is { } kind ? Event(kind, time, message) : (GameLogEvent?)null;
     }
 
     /// <summary>The longest name kept from a line; a longer one is no place or jurisdiction.</summary>
     private const int LongestName = 80;
 
     /// <summary>
-    /// The one value kept from a line of some kinds. Null when the line holds none, or a value that is not what
-    /// it should be, so that nothing odd is kept.
+    /// The line's event, with the one value kept from a line of some kinds. A value is null when the line holds
+    /// none, or one that is not what it should be, so that nothing odd is kept.
     /// </summary>
-    private static string? Text(GameLogKind kind, ReadOnlySpan<char> message) => kind switch
+    private static GameLogEvent Event(GameLogKind kind, DateTimeOffset time, ReadOnlySpan<char> message) => kind switch
     {
-        GameLogKind.BuildNamed => Build(message),
-        GameLogKind.InGame => Name(Between(message, "Loading screen for ", " : ")),
-        GameLogKind.JurisdictionEntered => Name(Between(message, "Added notification \"Entered ", " Jurisdiction")),
-        GameLogKind.QuantumTargeted => Name(Between(message, "Player has selected point ", " as their destination")),
-        _ => null,
+        GameLogKind.BuildNamed => new BuildNamedLine(time, Build(message)),
+        GameLogKind.InGame => new InGameLine(time, Name(Between(message, "Loading screen for ", " : "))),
+        GameLogKind.JurisdictionEntered => new JurisdictionEnteredLine(time, Name(Between(message, "Added notification \"Entered ", " Jurisdiction"))),
+        GameLogKind.QuantumTargeted => new QuantumTargetedLine(time, Name(Between(message, "Player has selected point ", " as their destination"))),
+        _ => new MarkerLine(kind, time),
     };
 
     /// <summary>The build number of <c>Build(13220821)</c>, when it is only digits.</summary>

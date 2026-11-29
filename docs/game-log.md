@@ -27,12 +27,14 @@ CIG changes what the game logs, so each line below names the build it was last s
   Some lines have no level or tag (`[CSessionManager::OnClientSpawned] Spawned!`). A message with a line break goes on in the next line, with the same timestamp. About 2 % of the lines, in dumps, have no timestamp.
 - **Encoding**: ASCII without a byte-order mark. Lines end in CRLF, a few in LF alone.
 - **Size**: a 23-minute session wrote 1.4 MB in 8,900 lines. Nearly all of them are noise for the app (see "Lines Not to Parse").
-- **The build**: the first line's `Build(<n>)` is the build number, kept by the ledger when it is only digits (`GameLogEvent.Text`).
+- **The build**: the first line's `Build(<n>)` is the build number, kept by the ledger when it is only digits (`BuildNamedLine.Build`).
 - **Matching**: a line is matched by its tag and the fixed text of its message, never by its position or by the team suffix, so that a reordered or extended line still matches.
 
 ## Tailing
 
 The code is in `src/Quartermaster/Game/GameLog/`: `GameLogParser` reads one line, `GameLogReader` the bytes the file gained, and `GameLogSource` feeds the layer.
+
+- **An event** (`GameLogEvent`) is a union of five cases, each with the line's time. The four kinds that carry a value the ledger keeps have a case each, naming it: `BuildNamedLine.Build`, `InGameLine.Place`, `JurisdictionEnteredLine.Jurisdiction` and `QuantumTargetedLine.Destination`, each null when the line's value is not what it should be. Every other kind is a `MarkerLine`, which carries only its `GameLogKind`, so that no kind holds a value it has no use for. `Kind` and `Time` read the same from any case.
 
 - **The read is a scheduler job**, `Game.log read`, every second. It is on while the game runs and its folder is known, so that every session is read whole. It reads `Game.log` in the folder of `GameDetection.Install`. `GameLogSource.Update()` is called at each start and stop of the game (the detection's `Changed`).
 - **Only what the file gained**: the reader keeps its offset, and the start of a line whose end is not yet written, which it gives whole at the next read. The file is opened read-only, shared for read, write and delete with the game, so that its writes and its moving of the log are never blocked (GAME-3).
@@ -86,7 +88,7 @@ The game announces each zone the player enters or leaves. Only the `<SHUDEvent_O
 | `Added notification "Leaving Armistice Zone - Caution Advised: "` | The player leaves it. | `armistice` = `outside` |
 | `Added notification "Entered Monitored Space: "` | The player enters monitored space, where crimes are reported. | `monitored_space` = `inside` |
 | `Added notification "Exited Monitored Space: "` | The player leaves it. | `monitored_space` = `outside` |
-| `Added notification "Entered <name> Jurisdiction: "` | The player enters a jurisdiction (`UEE`, `People's Alliance`, `Ungoverned`). | none: an event, whose name the ledger keeps (`GameLogEvent.Text`) |
+| `Added notification "Entered <name> Jurisdiction: "` | The player enters a jurisdiction (`UEE`, `People's Alliance`, `Ungoverned`). | none: an event, whose name the ledger keeps (`JurisdictionEnteredLine.Jurisdiction`) |
 
 Sample, from build 13220821:
 

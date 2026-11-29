@@ -9,6 +9,7 @@ using Quartermaster.Logging;
 using Quartermaster.Scheduling;
 using Quartermaster.Tests.Game;
 using Quartermaster.Tests.Game.Telemetry;
+using static Quartermaster.Tests.Game.GameLog.GameLogLines;
 
 namespace Quartermaster.Tests.App;
 
@@ -65,19 +66,19 @@ public sealed class LedgerInputTests : IDisposable
         var at = T0.AddSeconds(30);
         var expected = new (GameLogEvent Line, object Input)[]
         {
-            (new(GameLogKind.BuildNamed, at, "1234567"), new BuildNamed("1234567")),
-            (new(GameLogKind.JoinedServer, at), new SessionPhase(PhaseKind.Joined, at)),
-            (new(GameLogKind.InGame, at, "Nyx"), new SessionPhase(PhaseKind.InGame, at, "Nyx")),
-            (new(GameLogKind.LeftServer, at), new SessionPhase(PhaseKind.Left, at)),
-            (new(GameLogKind.Quit, at), new SessionPhase(PhaseKind.Quit, at)),
-            (new(GameLogKind.ArmisticeEntered, at), new ZoneCrossed(ZoneKind.Armistice, Inside: true, at)),
-            (new(GameLogKind.ArmisticeLeft, at), new ZoneCrossed(ZoneKind.Armistice, Inside: false, at)),
-            (new(GameLogKind.MonitoredSpaceEntered, at), new ZoneCrossed(ZoneKind.Monitored, Inside: true, at)),
-            (new(GameLogKind.MonitoredSpaceLeft, at), new ZoneCrossed(ZoneKind.Monitored, Inside: false, at)),
-            (new(GameLogKind.JurisdictionEntered, at, "UEE"), new ZoneCrossed(ZoneKind.Jurisdiction, Inside: true, at, "UEE")),
-            (new(GameLogKind.ShipCalled, at), new ShipCalled(at)),
-            (new(GameLogKind.QuantumTargeted, at, "Example Station"), new QuantumJump(Arrived: false, at, "Example Station")),
-            (new(GameLogKind.QuantumArrived, at), new QuantumJump(Arrived: true, at)),
+            (Line(GameLogKind.BuildNamed, at, "1234567"), new BuildNamed("1234567")),
+            (Line(GameLogKind.JoinedServer, at), new SessionPhase(PhaseKind.Joined, at)),
+            (Line(GameLogKind.InGame, at, "Nyx"), new SessionPhase(PhaseKind.InGame, at, "Nyx")),
+            (Line(GameLogKind.LeftServer, at), new SessionPhase(PhaseKind.Left, at)),
+            (Line(GameLogKind.Quit, at), new SessionPhase(PhaseKind.Quit, at)),
+            (Line(GameLogKind.ArmisticeEntered, at), new ZoneCrossed(ZoneKind.Armistice, Inside: true, at)),
+            (Line(GameLogKind.ArmisticeLeft, at), new ZoneCrossed(ZoneKind.Armistice, Inside: false, at)),
+            (Line(GameLogKind.MonitoredSpaceEntered, at), new ZoneCrossed(ZoneKind.Monitored, Inside: true, at)),
+            (Line(GameLogKind.MonitoredSpaceLeft, at), new ZoneCrossed(ZoneKind.Monitored, Inside: false, at)),
+            (Line(GameLogKind.JurisdictionEntered, at, "UEE"), new ZoneCrossed(ZoneKind.Jurisdiction, Inside: true, at, "UEE")),
+            (Line(GameLogKind.ShipCalled, at), new ShipCalled(at)),
+            (Line(GameLogKind.QuantumTargeted, at, "Example Station"), new QuantumJump(Arrived: false, at, "Example Station")),
+            (Line(GameLogKind.QuantumArrived, at), new QuantumJump(Arrived: true, at)),
         };
 
         foreach (var (line, input) in expected)
@@ -93,7 +94,7 @@ public sealed class LedgerInputTests : IDisposable
     [InlineData(GameLogKind.ClientSpawned)]
     internal void Log_AKindTheRecorderDoesNotTake_IsNothing(GameLogKind kind)
     {
-        Assert.Null(LedgerInput.Log(new GameLogEvent(kind, T0)));
+        Assert.Null(LedgerInput.Log(Line(kind, T0)));
     }
 
     [Fact]

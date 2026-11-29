@@ -11,8 +11,9 @@ namespace Quartermaster.GameState;
 /// </summary>
 internal sealed class GameStateLayer
 {
-    private readonly Dictionary<string, Entry> _entries;
-    private readonly Dictionary<string, ReadingEntry> _readings;
+    // Ordered, since Signals and Readings promise the order given.
+    private readonly OrderedDictionary<string, Entry> _entries = new(StringComparer.Ordinal);
+    private readonly OrderedDictionary<string, ReadingEntry> _readings = new(StringComparer.Ordinal);
     private readonly AppLog _log;
 
     /// <summary>The changes made while subscribers are being told, run in order once the round ends.</summary>
@@ -27,8 +28,16 @@ internal sealed class GameStateLayer
     /// <param name="readings">The numbers beside the signals; none when omitted.</param>
     public GameStateLayer(IEnumerable<Signal> signals, AppLog log, IEnumerable<Reading>? readings = null)
     {
-        _entries = signals.ToDictionary(signal => signal.Id, signal => new Entry(signal));
-        _readings = (readings ?? []).ToDictionary(reading => reading.Id, reading => new ReadingEntry(reading));
+        foreach (var signal in signals)
+        {
+            _entries.Add(signal.Id, new Entry(signal));
+        }
+
+        foreach (var reading in readings ?? [])
+        {
+            _readings.Add(reading.Id, new ReadingEntry(reading));
+        }
+
         _log = log;
     }
 
