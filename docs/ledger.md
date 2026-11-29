@@ -291,7 +291,7 @@ What it costs to refuel, rearm and repair a ship: fuel, ammunition and repair, i
 - **Told apart** from other spending by the rules ("The Rules") or by the player's label. On 4.10 the kind is not in the data (#43), so a running cost placed by the rules has the kind unknown until the player names it ("The Question"). The report shows unknown as a kind of its own.
 - **Kept against the ship** in its context. A running cost paid on foot goes to the last ship the player piloted in that session, and with none to "no ship".
 - **Counted against the run it falls in**, so that a run's profit is net of what it cost the ship:
-  - the runs at work at its time, shared equally between them when there are several, as time two runs share is ("A Run's Hours", #49);
+  - the runs at work at its time, shared equally between them when there are several, as time two runs share is ("A Run's Hours", #49). The shares are whole aUEC: each run takes the whole part of the equal share, and the aUEC left over go one each to the first runs in time order, so that 100 aUEC over three runs is 34, 33 and 33, the shares add back to the cost exactly, and the split is the same at every load (`LedgerMeasures.Share`);
   - else the run whose work ended last, when the cost is paid at the first stop after that end: while landed at the next landing, before the next departure, in the same session. So the rearm and refuel at the return from a contract count against it, as in the first data;
   - else it falls between runs: it is kept against the ship only, and shown in the report as running costs outside runs.
 
@@ -357,6 +357,7 @@ The time the player pilots a ship and it is not landed: seated, with `role` `PIL
 ### aUEC per Hour
 
 - **A run's profit** is its earnings, less its costs and the running costs counted against it.
+- **Amounts are whole aUEC**: a profit, a running cost and every total of them, so that the parts of a total add back to it exactly. Only a rate, an amount over hours, is fractional, and the report rounds it to whole aUEC an hour.
 - **A run's rate** is its profit over its hours. A run of less than a minute's work has no rate of its own, and still counts in the pooled rate.
 - **By activity, by ship and by contract faction**: for each group, the pooled rate (the profit of its runs over their hours, so that a long run weighs more than a short one), the number of runs, and the spread.
 - **The spread** is the runs' rates as their median and quartiles, so that a few odd runs don't skew it as a standard deviation would. With fewer than four runs, each run's rate is shown instead.

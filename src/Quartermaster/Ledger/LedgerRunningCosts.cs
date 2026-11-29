@@ -5,14 +5,14 @@ namespace Quartermaster.Ledger;
 /// <summary>An amount spent on one kind of running cost.</summary>
 /// <param name="Kind">One of <see cref="RunningCosts"/>.</param>
 /// <param name="Amount">In aUEC, as a positive number.</param>
-internal sealed record KindCost(string Kind, double Amount);
+internal sealed record KindCost(string Kind, long Amount);
 
 /// <summary>One running cost with the run or runs it counts against (docs/ledger.md "Running Costs").</summary>
 /// <param name="Ship">The ship it is kept against; <see cref="LedgerMeasures.NoShip"/> for none.</param>
 /// <param name="Kind">One of <see cref="RunningCosts"/>.</param>
 /// <param name="Amount">In aUEC, as a positive number.</param>
-/// <param name="Runs">The runs it counts against, the amount shared equally between them; empty for a cost outside the runs.</param>
-internal sealed record RunningCostFigure(DateTimeOffset Time, string Ship, string Kind, double Amount, IReadOnlyList<LedgerRun> Runs);
+/// <param name="Runs">The runs it counts against, the amount shared equally between them in whole aUEC (<see cref="LedgerMeasures.Share"/>); empty for a cost outside the runs.</param>
+internal sealed record RunningCostFigure(DateTimeOffset Time, string Ship, string Kind, long Amount, IReadOnlyList<LedgerRun> Runs);
 
 /// <summary>One ship's running costs in one period.</summary>
 /// <param name="ByKind">Each kind with a cost, in the order fuel, ammunition, repair, unknown.</param>
@@ -24,9 +24,9 @@ internal sealed record RunningCostFigure(DateTimeOffset Time, string Ship, strin
 internal sealed record ShipCosts(
     string Ship,
     IReadOnlyList<KindCost> ByKind,
-    double Total,
-    double AgainstRuns,
-    double OutsideRuns,
+    long Total,
+    long AgainstRuns,
+    long OutsideRuns,
     double HoursFlown,
     double? PerHourFlown);
 
@@ -59,7 +59,7 @@ internal static class LedgerRunningCosts
                 cost.Entry.Time,
                 cost.Ship ?? LedgerMeasures.NoShip,
                 cost.Kind,
-                -(double)cost.Entry.Amount,
+                -cost.Entry.Amount,
                 [.. LedgerMeasures.RunsAt(cost, runs, records).Select(index => runs[index])]))
             .ToList();
 

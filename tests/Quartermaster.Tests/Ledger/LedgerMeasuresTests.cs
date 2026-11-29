@@ -46,7 +46,7 @@ public class LedgerMeasuresTests
         var all = report.Periods[0];
         Assert.Equal(LedgerMeasures.AllTime, all.Period);
         var activity = Assert.Single(all.ByActivity);
-        Assert.Equal((Activities.Contract, 1, 50_000d, 1d, 50_000d), (activity.Name, activity.Runs, activity.Profit, activity.Hours, activity.Rate));
+        Assert.Equal((Activities.Contract, 1, 50_000L, 1d, (double?)50_000d), (activity.Name, activity.Runs, activity.Profit, activity.Hours, activity.Rate));
         Assert.Equal([50_000d], activity.RunRates);
         Assert.Null(activity.Spread);
     }
@@ -113,8 +113,44 @@ public class LedgerMeasuresTests
 
         // The 1,000 paid at ten minutes falls in both runs: 500 each. Each run's reward is its 10,000 and 30,000 less that.
         Assert.Equal(2, report.Runs.Count);
-        Assert.Equal([500d, 500d], report.Runs.Select(run => run.RunningCosts));
-        Assert.Equal([10_000d - 500, 30_000d - 500], report.Runs.Select(run => run.Profit));
+        Assert.Equal([500L, 500L], report.Runs.Select(run => run.RunningCosts));
+        Assert.Equal([10_000L - 500, 30_000L - 500], report.Runs.Select(run => run.Profit));
+    }
+
+    [Fact]
+    public void Report_ARunningCostThreeRunsShare_IsSplitInWholeAuecThatAddBackToIt()
+    {
+        var report = Report(
+        [
+            .. Session(T0),
+            Mark(T0, ContractStates.Tracked, "First"),
+            Mark(T0, ContractStates.Tracked, "Second"),
+            Mark(T0, ContractStates.Tracked, "Third"),
+            Balance(T0, 100_000, OnFoot),
+            Balance(At(10), 99_900, OnThePad),
+            Mark(At(30), "completed", "First"),
+            Balance(At(30), 109_900, OnFoot),
+            Mark(At(40), "completed", "Second"),
+            Balance(At(40), 119_900, OnFoot),
+            Mark(At(60), "completed", "Third"),
+            Balance(At(60), 129_900, OnFoot),
+            Landing(At(65), landed: true),
+            Balance(At(66), 129_850, OnThePad),
+        ]);
+
+        // The 100 paid at ten minutes falls in all three runs: 33 each, and the aUEC left over to the first.
+        Assert.Equal([34L, 33L, 33L + 50], report.Runs.Select(run => run.RunningCosts));
+        var ship = Assert.Single(report.CostPeriods[0].Ships);
+        Assert.Equal(150, ship.Total);
+        Assert.Equal(ship.Total, ship.AgainstRuns + ship.OutsideRuns);
+        Assert.Equal(ship.Total, report.Runs.Sum(run => run.RunningCosts) + report.RunningCostsOutsideRuns);
+    }
+
+    [Fact]
+    public void Share_ARemainder_GoesOneEachToTheFirst()
+    {
+        Assert.Equal([34L, 33L, 33L], Enumerable.Range(0, 3).Select(position => LedgerMeasures.Share(100, 3, position)));
+        Assert.Equal([3L, 3L, 2L, 2L], Enumerable.Range(0, 4).Select(position => LedgerMeasures.Share(10, 4, position)));
     }
 
     [Fact]

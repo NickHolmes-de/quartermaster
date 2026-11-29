@@ -290,9 +290,13 @@ internal static class ReportWriter
 
     private static string Hours(double hours) => hours.ToString("0.0", CultureInfo.InvariantCulture) + " h";
 
+    /// <summary>An amount, in whole aUEC.</summary>
+    private static string Whole(long value) => value.ToString("#,##0", CultureInfo.InvariantCulture);
+
+    /// <summary>A rate, rounded to whole aUEC.</summary>
     private static string Whole(double value) => value.ToString("#,##0", CultureInfo.InvariantCulture);
 
-    private static string Signed(double value) => value.ToString("+#,##0;-#,##0;0", CultureInfo.InvariantCulture);
+    private static string Signed(long value) => value.ToString("+#,##0;-#,##0;0", CultureInfo.InvariantCulture);
 
     private static string Plural(int count, string one, string many) =>
         $"{count.ToString(CultureInfo.InvariantCulture)} {(count == 1 ? one : many)}";

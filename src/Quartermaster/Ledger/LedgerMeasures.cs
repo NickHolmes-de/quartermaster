@@ -8,7 +8,7 @@ namespace Quartermaster.Ledger;
 /// <param name="Profit">Its earnings, less its costs and the running costs counted against it, in aUEC.</param>
 /// <param name="RunningCosts">The running costs counted against it, in aUEC.</param>
 /// <param name="Rate">aUEC per hour; null for a run of less than a minute's work.</param>
-internal sealed record RunFigure(LedgerRun Run, string? Ship, double Hours, double Profit, double RunningCosts, double? Rate);
+internal sealed record RunFigure(LedgerRun Run, string? Ship, double Hours, long Profit, long RunningCosts, double? Rate);
 
 /// <summary>The median and the quartiles of the runs' rates.</summary>
 internal sealed record Spread(double Median, double LowerQuartile, double UpperQuartile);
@@ -21,7 +21,7 @@ internal sealed record Spread(double Median, double LowerQuartile, double UpperQ
 /// <param name="Rate">The pooled rate, the profit over the hours, so that a long run weighs more than a short one; null with no hours.</param>
 /// <param name="RunRates">The rate of each run that has one.</param>
 /// <param name="Spread">Their median and quartiles, with at least four runs; with fewer, <paramref name="RunRates"/> is shown instead.</param>
-internal sealed record GroupFigure(string Name, int Runs, double Profit, double Hours, double? Rate, IReadOnlyList<double> RunRates, Spread? Spread);
+internal sealed record GroupFigure(string Name, int Runs, long Profit, double Hours, double? Rate, IReadOnlyList<double> RunRates, Spread? Spread);
 
 /// <summary>The figures of one period, in three cuts.</summary>
 /// <param name="Period"><see cref="LedgerMeasures.AllTime"/>, or a calendar month in the PC's local time, <c>2026-01</c>.</param>
@@ -48,7 +48,7 @@ internal sealed record MoneyReport(
     IReadOnlyList<PeriodFigures> Periods,
     long ApartSpent,
     long ApartReceived,
-    double RunningCostsOutsideRuns,
+    long RunningCostsOutsideRuns,
     IReadOnlyList<LedgerRun> OpenRuns,
     IReadOnlyList<RunningCostFigure> RunningCostFigures,
     IReadOnlyList<CostPeriod> CostPeriods,
@@ -257,21 +257,21 @@ internal static class LedgerMeasures
 
     /// <summary>
     /// Counts each running cost against a run (docs/ledger.md "Running Costs"): the runs at work at its time, sharing it
-    /// equally; else the run whose work ended last, when it is paid at the first stop after that end, landed and
+    /// in whole aUEC; else the run whose work ended last, when it is paid at the first stop after that end, landed and
     /// before the next departure, in the same session; else it counts against none. The map is by index in
     /// <paramref name="runs"/>, in aUEC as a positive number.
     /// </summary>
-    internal static Dictionary<int, double> RunningCostsAgainst(
+    internal static Dictionary<int, long> RunningCostsAgainst(
         IReadOnlyList<RunningCostOf> costs,
         IReadOnlyList<LedgerRun> runs,
         IReadOnlyList<LedgerRecord> records,
-        out double outside)
+        out long outside)
     {
-        var against = new Dictionary<int, double>();
+        var against = new Dictionary<int, long>();
         outside = 0;
         foreach (var cost in costs)
         {
-            var amount = (double)-cost.Entry.Amount;
+            var amount = -cost.Entry.Amount;
             var at = RunsAt(cost, runs, records);
             if (at.Count == 0)
             {
@@ -279,14 +279,22 @@ internal static class LedgerMeasures
                 continue;
             }
 
-            foreach (var index in at)
+            for (var position = 0; position < at.Count; position++)
             {
-                against[index] = against.GetValueOrDefault(index) + (amount / at.Count);
+                against[at[position]] = against.GetValueOrDefault(at[position]) + Share(amount, at.Count, position);
             }
         }
 
         return against;
     }
+
+    /// <summary>
+    /// The share of <paramref name="total"/> aUEC that the run at <paramref name="position"/> of <paramref name="count"/>
+    /// runs, in time order, takes: each takes the whole part of an equal share, and the remainder goes one aUEC each to
+    /// the first, so that the shares are whole, add back to the total exactly, and are the same at every load.
+    /// </summary>
+    internal static long Share(long total, int count, int position) =>
+        (total / count) + (position < total % count ? 1 : 0);
 
     /// <summary>
     /// The runs a running cost counts against, by index in <paramref name="runs"/>: those at work at its time, else the
