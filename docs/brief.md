@@ -118,7 +118,7 @@ The earlier project is frozen, and stays as the reference.
 
 Each needs a decision before the work that depends on it. Recommendations in brackets.
 
-- **Speech-to-text**: a local model (Whisper, through `whisper.cpp`) or a cloud API. [Local, on the CPU: push-to-talk clips are short, and the game has the GPU. Measure its latency and load first.]
+- **Speech-to-text**: a local model or a cloud API. Measured and proposed in ADR 0013: `whisper.cpp` on the CPU, in the app's process, with the `base.en` model, which turned every made-up command and question into the right text in about a quarter of a second beside the game, the fixed phrases matched on its text in code. [Accept ADR 0013.]
 - **Text-to-speech for dynamic text**: a cloud voice or a local model (Piper, Kokoro). [Cloud, since the LLM is already a cloud call and the voice is better. Prerecorded clips for everything fixed.]
 - **The LLM**: Claude through the Anthropic API. How the app calls it is decided (ADR 0012): with `HttpClient` and source-generated `System.Text.Json` in the main app, as ADR 0004 does for gRPC, without the Anthropic C# SDK, which fails under NativeAOT. The model for each job is still open. [Choose it by measuring once the calls are built, from the models ADR 0012 lists (#135).]
 - **The fields sent to the LLM**: [the ship, the activity, the derived readings and the ledger's figures, with the factions and stops those figures name. Never the handle, the account or character IDs, the server or the shard.]
