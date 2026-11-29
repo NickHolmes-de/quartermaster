@@ -211,7 +211,7 @@ internal static class LedgerMeasures
         (string Ship, DateTimeOffset Since)? current = null;
         foreach (var record in records)
         {
-            var ship = record is { Session: not null, At: { Seat: "SEATED", Role: "PILOT", Landed: false, Ship: { } flown } }
+            var ship = record is { Session: not null, At: { IsPilotSeated: true, Landed: false, Ship: { } flown } }
                 && record.Kind is not (LedgerKinds.AppStop or LedgerKinds.SessionEnd or LedgerKinds.GameStop)
                 ? flown
                 : null;

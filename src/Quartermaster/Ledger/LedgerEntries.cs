@@ -46,7 +46,7 @@ internal static class LedgerEntries
                 gap = true;
             }
 
-            if (record is { Session: { } session, At: { Role: "PILOT", Ship: { } ship } })
+            if (record is { Session: { } session, At: { Role: CrewRoles.Pilot, Ship: { } ship } })
             {
                 piloted[session] = ship;
             }

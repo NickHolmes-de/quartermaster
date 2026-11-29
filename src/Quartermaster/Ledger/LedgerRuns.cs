@@ -4,7 +4,21 @@ namespace Quartermaster.Ledger;
 /// <param name="Activity">Its activity (<see cref="Activities"/>).</param>
 /// <param name="Part">Its part (<see cref="RunParts"/>).</param>
 /// <param name="Contract">For an entry of a contract, which one, where the records say.</param>
-internal sealed record InRun(LedgerEntry Entry, string Activity, string Part, string? Contract = null);
+internal sealed record InRun(LedgerEntry Entry, string Activity, string Part, ContractKey? Contract = null);
+
+/// <summary>
+/// What pairs the records of one contract (docs/ledger.md "A Contract"): its ID where the source gives one, else its
+/// title and issuer. Two keys are one contract when they are equal, so that the rule is in one place.
+/// </summary>
+/// <param name="Id">The contract's ID; null when the source gives none.</param>
+/// <param name="Title">With no ID, its title; null otherwise.</param>
+/// <param name="Issuer">With no ID, its issuer, where named; null otherwise.</param>
+internal readonly record struct ContractKey(string? Id, string? Title, string? Issuer)
+{
+    /// <summary>The key of a contract with <paramref name="id"/>, or with none, <paramref name="title"/> and <paramref name="issuer"/>.</summary>
+    public static ContractKey Of(string? id, string title, string? issuer) =>
+        id is not null ? new(id, null, null) : new(null, title, issuer);
+}
 
 /// <summary>A ship's running cost, kept against the ship.</summary>
 /// <param name="Kind">Its kind (<see cref="RunningCosts"/>).</param>
@@ -53,7 +67,7 @@ internal readonly record struct EntryKind(bool Credit, string? Seat, string? Rol
 /// <param name="WorkEnd">When its work ended; null for a run that has not ended.</param>
 /// <param name="IsClosed">Whether it counts in the measures: it has an earning, or, for a contract, it has ended.</param>
 /// <param name="Session">The session of its first entry.</param>
-/// <param name="Contract">For a contract run, the contract's identity, where the records name it.</param>
+/// <param name="Contract">For a contract run, the contract's key, where the records name it.</param>
 /// <param name="Title">The contract's title, where the records name it.</param>
 /// <param name="Issuer">The faction that issued the contract, where the records name it.</param>
 internal sealed record LedgerRun(
@@ -64,7 +78,7 @@ internal sealed record LedgerRun(
     DateTimeOffset? WorkEnd,
     bool IsClosed,
     DateTimeOffset? Session,
-    string? Contract,
+    ContractKey? Contract,
     string? Title,
     string? Issuer)
 {
@@ -206,16 +220,16 @@ internal static class LedgerRuns
                 mark.IsCompletion && entry.Time >= mark.Time && entry.Time - mark.Time <= RewardWindow);
             if (completed is not null)
             {
-                return new InRun(entry, Activities.Contract, RunParts.Earning, completed.Identity);
+                return new InRun(entry, Activities.Contract, RunParts.Earning, completed.Key);
             }
 
-            return entry.Context is { Seat: "SEATED", Role: "PILOT", Landed: false }
+            return entry.Context is { IsPilotSeated: true, Landed: false }
                 ? (Placement?)new InRun(entry, Activities.Contract, RunParts.Earning, ContractOf(entry))
                 : null;
         }
 
-        return entry.Context is { Seat: "SEATED", Role: "PILOT", Landed: true, Armistice: "inside" } context
-            ? (Placement?)RunningCost(entry, string.Equals(context.Mode, "REFUEL", StringComparison.OrdinalIgnoreCase) ? RunningCosts.Fuel : RunningCosts.Unknown)
+        return entry.Context is { IsPilotSeated: true, Landed: true, Armistice: ZoneStates.Inside } context
+            ? (Placement?)RunningCost(entry, string.Equals(context.Mode, Modes.Refuel, StringComparison.OrdinalIgnoreCase) ? RunningCosts.Fuel : RunningCosts.Unknown)
             : null;
     }
 
@@ -223,11 +237,8 @@ internal static class LedgerRuns
     private static RunningCostOf RunningCost(LedgerEntry entry, string kind) =>
         new(entry, kind, entry.Context?.Ship ?? entry.PilotedShip);
 
-    private static string? ContractOf(LedgerEntry entry) =>
-        entry.Context?.Contract is { Title: { } title } contract ? Identity(null, title, contract.Issuer) : null;
-
-    /// <summary>A contract's ID where the source gives one, else its title and giver, which pair its records.</summary>
-    private static string Identity(string? id, string title, string? issuer) => id ?? $"{title}\n{issuer}";
+    private static ContractKey? ContractOf(LedgerEntry entry) =>
+        entry.Context?.Contract is { Title: { } title } contract ? ContractKey.Of(null, title, contract.Issuer) : null;
 
     private static List<Mark> ContractMarks(IReadOnlyList<LedgerRecord> records) =>
         [
@@ -236,31 +247,31 @@ internal static class LedgerRuns
                 .Select(record => new Mark(
                     record.Time,
                     record.State!,
-                    Identity(record.Contract, record.Title ?? string.Empty, record.Issuer),
+                    ContractKey.Of(record.Contract, record.Title ?? string.Empty, record.Issuer),
                     record.Title,
                     record.Issuer,
                     record.Objectives?.Done,
                     record.Objectives?.Total)),
         ];
 
-    /// <summary>One <c>contract</c> record, with the identity that pairs it with the others.</summary>
-    private sealed record Mark(DateTimeOffset Time, string State, string Identity, string? Title, string? Issuer, int? Done, int? Total)
+    /// <summary>One <c>contract</c> record, with the key that pairs it with the others.</summary>
+    private sealed record Mark(DateTimeOffset Time, string State, ContractKey Key, string? Title, string? Issuer, int? Done, int? Total)
     {
         /// <summary>The contract's work is done: completed, or untracked with all its objectives done.</summary>
         public bool IsCompletion =>
-            State == "completed" || (State == ContractStates.Untracked && Done is { } done && Total is { } total && total > 0 && done >= total);
+            State == ContractStates.Completed || (State == ContractStates.Untracked && Done is { } done && Total is { } total && total > 0 && done >= total);
 
-        public bool IsStart => State is "taken" or ContractStates.Tracked;
+        public bool IsStart => State is ContractStates.Taken or ContractStates.Tracked;
 
-        public bool IsEnd => State is "failed" or "abandoned" or "ended";
+        public bool IsEnd => State is ContractStates.Failed or ContractStates.Abandoned or ContractStates.Ended;
     }
 
     /// <summary>A run being made.</summary>
-    private sealed class Draft(string activity, string? contract)
+    private sealed class Draft(string activity, ContractKey? contract)
     {
         public string Activity { get; } = activity;
 
-        public string? Contract { get; } = contract;
+        public ContractKey? Contract { get; } = contract;
 
         public List<InRun> Entries { get; } = [];
 
@@ -293,11 +304,11 @@ internal static class LedgerRuns
         foreach (var (draft, workEnd) in ended.OrderBy(item => item.Draft.Entries[0].Entry.Time))
         {
             var first = draft.Entries[0].Entry;
-            var recorded = draft.Contract is { } identity
-                ? marks.Where(mark => mark.Identity == identity && mark.IsStart && mark.Time <= first.Time).Select(mark => (DateTimeOffset?)mark.Time).LastOrDefault()
+            var recorded = draft.Contract is { } key
+                ? marks.Where(mark => mark.Key == key && mark.IsStart && mark.Time <= first.Time).Select(mark => (DateTimeOffset?)mark.Time).LastOrDefault()
                 : null;
             var start = recorded is { } taken ? Min(taken, first.Time) : ImpliedStart(first, ended, sessions);
-            var named = draft.Contract is { } id ? marks.FirstOrDefault(mark => mark.Identity == id && mark.Title is not null) : null;
+            var named = draft.Contract is { } id ? marks.FirstOrDefault(mark => mark.Key == id && mark.Title is not null) : null;
             var context = draft.Entries.Select(entry => entry.Entry.Context?.Contract).FirstOrDefault(contract => contract?.Title is not null);
             runs.Add(new LedgerRun(
                 draft.Activity,
@@ -322,7 +333,7 @@ internal static class LedgerRuns
     private static List<Draft> ContractDrafts(IEnumerable<InRun> entries, IReadOnlyList<Mark> marks)
     {
         var drafts = new List<Draft>();
-        var byContract = new Dictionary<string, List<InRun>>(StringComparer.Ordinal);
+        var byContract = new Dictionary<ContractKey, List<InRun>>();
         var bySession = new Dictionary<DateTimeOffset, List<InRun>>();
         foreach (var entry in entries.OrderBy(entry => entry.Entry.Time))
         {
@@ -353,7 +364,7 @@ internal static class LedgerRuns
 
         foreach (var end in marks.Where(mark => mark.IsEnd).OrderBy(mark => mark.Time))
         {
-            if (!byContract.TryGetValue(end.Identity, out var costs))
+            if (!byContract.TryGetValue(end.Key, out var costs))
             {
                 continue;
             }
@@ -365,7 +376,7 @@ internal static class LedgerRuns
             }
 
             costs.RemoveAll(own.Contains);
-            var draft = new Draft(Activities.Contract, end.Identity) { EndedAt = end.Time };
+            var draft = new Draft(Activities.Contract, end.Key) { EndedAt = end.Time };
             draft.Entries.AddRange(own);
             drafts.Add(draft);
         }

@@ -293,11 +293,47 @@ internal static class FuelReasons
     public const string Refill = "refill";
 }
 
-/// <summary>The states a <c>contract</c> record has from the stream (docs/ledger.md "A Contract").</summary>
+/// <summary>The states a <c>contract</c> record has (docs/ledger.md "A Contract").</summary>
 internal static class ContractStates
 {
+    public const string Taken = "taken";
+    public const string Completed = "completed";
+    public const string Failed = "failed";
+    public const string Abandoned = "abandoned";
+
+    /// <summary>An end of no known kind.</summary>
+    public const string Ended = "ended";
+
+    /// <summary>From the stream, on 5.0.</summary>
     public const string Tracked = "tracked";
+
+    /// <summary>From the stream, on 5.0.</summary>
     public const string Untracked = "untracked";
+}
+
+/// <summary>The movement states of a context's <c>seat</c> that the rules read, as the game names them.</summary>
+internal static class Seats
+{
+    public const string Seated = "SEATED";
+}
+
+/// <summary>The crew roles of a context's <c>role</c> that the rules read, as the game names them.</summary>
+internal static class CrewRoles
+{
+    public const string Pilot = "PILOT";
+}
+
+/// <summary>A context's <c>armistice</c> and <c>monitored</c>, the app's own words.</summary>
+internal static class ZoneStates
+{
+    public const string Inside = "inside";
+    public const string Outside = "outside";
+}
+
+/// <summary>The operator modes of a context's <c>mode</c> (5.0) that the rules read, as the game names them.</summary>
+internal static class Modes
+{
+    public const string Refuel = "REFUEL";
 }
 
 /// <summary>Where a <c>contract</c> record came from.</summary>
@@ -386,6 +422,10 @@ internal sealed record LedgerContext
     /// <summary>On 5.0, the tracked contract: its title and giver.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public LedgerContractRef? Contract { get; init; }
+
+    /// <summary>Whether the player sits in the ship as its pilot. Worked out from the fields, never written.</summary>
+    [JsonIgnore]
+    public bool IsPilotSeated => Seat == Seats.Seated && Role == CrewRoles.Pilot;
 }
 
 /// <summary>

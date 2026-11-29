@@ -7,9 +7,6 @@ namespace Quartermaster.Ledger;
 /// </summary>
 internal sealed class LogContext
 {
-    private const string Inside = "inside";
-    private const string Outside = "outside";
-
     /// <summary><c>inside</c> or <c>outside</c> an armistice zone; null while not known.</summary>
     public string? Armistice { get; private set; }
 
@@ -25,7 +22,7 @@ internal sealed class LogContext
     /// <summary>Follows a zone crossed, and returns the zone as the <c>zone</c> record names it (<see cref="Zones"/>).</summary>
     public string Cross(ZoneCrossed zone)
     {
-        var state = zone.Inside ? Inside : Outside;
+        var state = zone.Inside ? ZoneStates.Inside : ZoneStates.Outside;
         switch (zone.Zone)
         {
             case ZoneKind.Armistice:

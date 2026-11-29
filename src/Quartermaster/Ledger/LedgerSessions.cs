@@ -62,7 +62,7 @@ internal static class LedgerSessions
                     open.InGame ??= record.Time;
                     break;
                 case LedgerKinds.AppStop:
-                case LedgerKinds.Telemetry when record.State == "down":
+                case LedgerKinds.Telemetry when record.State == TelemetryStates.Down:
                     open.LostAt ??= record.Time;
                     break;
                 case LedgerKinds.AppStart:
@@ -71,7 +71,7 @@ internal static class LedgerSessions
                     open.Gaps.Add(new Unwatched(open.LostAt ?? open.Last, record.Time));
                     open.LostAt = null;
                     break;
-                case LedgerKinds.Telemetry when record.State == "up" && open.LostAt is { } lost:
+                case LedgerKinds.Telemetry when record.State == TelemetryStates.Up && open.LostAt is { } lost:
                     open.Gaps.Add(new Unwatched(lost, record.Time));
                     open.LostAt = null;
                     break;

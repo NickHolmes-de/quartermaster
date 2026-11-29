@@ -471,7 +471,7 @@ internal static class LedgerLegs
                 return Spoiled(LegSpoiler.ShipChanged);
             }
 
-            if (open.Role != "PILOT" || at.Role != "PILOT")
+            if (open.Role != CrewRoles.Pilot || at.Role != CrewRoles.Pilot)
             {
                 return Spoiled(LegSpoiler.AsCrew);
             }

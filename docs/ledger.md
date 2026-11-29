@@ -99,6 +99,7 @@ The `at` of every record made within a session: what the player was doing at tha
 - **Telemetry first** (ADR 0003): where both the stream and the log give a field, as `armistice` on 5.0, the stream's value is taken while it is sent.
 - **The ship's fields** (`ship`, `role`, `landed`, `power`, the fuels) are left out while the player is on foot, since the stream doesn't show the ship then (`docs/telemetry.md` "What the Stream Does Not Show").
 - **The zones** are unknown at each join until the first notification (`docs/game-log.md` "Zones"), and are then kept until the session ends. The recorder's `LogContext` holds them and the destination.
+- **The values the rules read** are named once, in `LedgerRecord.cs`: `Seats` (`SEATED`), `CrewRoles` (`PILOT`), `ZoneStates` (`inside`, `outside`) and `Modes` (`REFUEL`), beside `TelemetryStates` and `ContractStates`, so that a name the game changes is changed in one place. `LedgerContext.IsPilotSeated`, seated as `PILOT`, is worked out from the fields and never written.
 - **A record from the log read again** after the app started mid-run, with a line's time before `app.start`, has no `at`, since the context at that time was not seen ("Crashes and Gaps").
 
 ## What Is Never Kept
@@ -216,6 +217,8 @@ A contract is kept as it is taken and as it ends, with the faction that issued i
 
 - **From `Game.log`**, on 4.10 and later: the lines that carry a contract are not known yet (#41), so on 4.10 no `contract` record is written until a parser for them is added. The record is what that parser fills.
 - **From the stream**, on 5.0: `actor.tracked_contract` gives the tracked contract only. A record is written when it appears (`tracked`), when its objectives done change, and when it goes (`untracked`). With no ID in the stream, its title and giver pair its records. The app looks for the fields `title`, `giver`, `objectives_done` and `objectives_total` by those names, which are not yet seen in a 5.0 stream (#45): a build that names them otherwise gives no `contract` record. The context's `contract` is the tracked contract's title and giver. A contract that goes with all its objectives done is taken as completed when derived.
+- **The states** are `ContractStates` in the code.
+- **Its key**: a contract's records are paired by its ID where the source gives one, else by its title and issuer. In the code that rule is `ContractKey`, and every place that pairs contracts goes through it. A cost from the stream, keyed by title, and a completion from the log, keyed by ID, would not pair; that waits on #41.
 - **An issuer** is kept as the game writes it. Nothing maps it to a faction of the app's own, so that a name the game changes is not lost.
 - **With no issuer named**, a contract run's faction is unknown in the report ("A Contract's Faction", #44).
 
