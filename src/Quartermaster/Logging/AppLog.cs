@@ -19,7 +19,6 @@ internal sealed class AppLog : IDisposable
     private readonly TimeProvider _time;
     private readonly string? _profile;
     private readonly Lock _lock = new();
-    private volatile bool _debugEnabled;
 
     /// <param name="profile">The player's profile folder, written as <c>%USERPROFILE%</c>; null or empty for none.</param>
     public AppLog(TextWriter writer, TimeProvider time, string? profile)
@@ -30,12 +29,13 @@ internal sealed class AppLog : IDisposable
     }
 
     /// <summary>
-    /// Whether debug lines are written, as the settings say.
+    /// Whether debug lines are written, as the settings say. It is read and written with volatile semantics, so that a
+    /// change on one thread is seen on the others.
     /// </summary>
     public bool DebugEnabled
     {
-        get => _debugEnabled;
-        set => _debugEnabled = value;
+        get => Volatile.Read(ref field);
+        set => Volatile.Write(ref field, value);
     }
 
     /// <summary>
@@ -119,7 +119,7 @@ internal sealed class AppLog : IDisposable
 
     public void Debug(string message)
     {
-        if (_debugEnabled)
+        if (DebugEnabled)
         {
             Write("DEBUG", message);
         }

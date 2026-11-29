@@ -199,9 +199,6 @@ internal static partial class NativeMethods
         Span<ushort> tip = data.Tip;
         tip.Clear();
         var length = Math.Min(text.Length, TipLength - 1);
-        for (var i = 0; i < length; i++)
-        {
-            tip[i] = text[i];
-        }
+        MemoryMarshal.Cast<char, ushort>(text.AsSpan(0, length)).CopyTo(tip);
     }
 }

@@ -67,13 +67,17 @@ internal static class LabelCommand
         new("repair", LabelPlaces.Running, Cost: RunningCosts.Repair),
     ];
 
+    /// <summary>The player chose the choice at <paramref name="Index"/>, from 0.</summary>
+    private sealed record Chosen(int Index);
+
+    /// <summary>The player skipped the question.</summary>
+    private sealed record Skipped;
+
+    /// <summary>The player stopped, or the input ended.</summary>
+    private sealed record Quit;
+
     /// <summary>The player's reply to a question.</summary>
-    private enum Reply
-    {
-        Chosen,
-        Skip,
-        Quit,
-    }
+    private union Reply(Chosen, Skipped, Quit);
 
     /// <summary>
     /// Asks about each kind of unplaced entry, then about the running costs of unknown kind. Exits 0 when it was
@@ -175,8 +179,7 @@ internal static class LabelCommand
             var answers = kind.Credit ? Credits : Debits;
             if (entries.Count > 1)
             {
-                var (reply, choice) = await ChooseAsync("Are these all one thing?", ["yes", "no, ask about each"]);
-                if (reply != Reply.Chosen)
+                if (await ChooseAsync("Are these all one thing?", ["yes", "no, ask about each"]) is not Chosen { Index: var choice })
                 {
                     return;
                 }
@@ -196,23 +199,26 @@ internal static class LabelCommand
                 }
             }
 
-            var (answer, picked) = await ChooseAsync(entries.Count > 1 ? "What are they?" : "What is it?", [.. answers.Select(answer => answer.Text)]);
-            if (answer == Reply.Chosen)
+            if (await ChooseAsync(entries.Count > 1 ? "What are they?" : "What is it?", [.. answers.Select(answer => answer.Text)]) is Chosen chosen)
             {
-                await SaveAsync(LedgerRecord.Label(time.GetUtcNow(), answers[picked].Fields, kind));
+                await SaveAsync(LedgerRecord.Label(time.GetUtcNow(), answers[chosen.Index].Fields, kind));
             }
         }
 
         /// <summary>Asks about one entry; true when the player chose to stop.</summary>
         private async Task<bool> AskEntryAsync(LedgerEntry entry, Answer[] answers)
         {
-            var (reply, picked) = await ChooseAsync("What is it?", [.. answers.Select(answer => answer.Text)]);
-            if (reply == Reply.Chosen)
+            var reply = await ChooseAsync("What is it?", [.. answers.Select(answer => answer.Text)]);
+            if (reply is Chosen chosen)
             {
-                await SaveAsync(LedgerRecord.Label(time.GetUtcNow(), answers[picked].Fields, entry));
+                await SaveAsync(LedgerRecord.Label(time.GetUtcNow(), answers[chosen.Index].Fields, entry));
             }
 
-            return reply == Reply.Quit;
+            return reply switch
+            {
+                Quit => true,
+                Chosen or Skipped => false,
+            };
         }
 
         private bool HasUnknownRunningCosts() =>
@@ -246,15 +252,15 @@ internal static class LabelCommand
                 foreach (var charge in stop)
                 {
                     output.WriteLine($"  {Describe(charge.Entry)}");
-                    var (reply, picked) = await ChooseAsync("What was it for?", [.. RunningKinds.Select(kind => kind.Text)]);
-                    if (reply == Reply.Quit)
+                    switch (await ChooseAsync("What was it for?", [.. RunningKinds.Select(kind => kind.Text)]))
                     {
-                        return;
-                    }
-
-                    if (reply == Reply.Chosen)
-                    {
-                        await SaveAsync(LedgerRecord.Label(time.GetUtcNow(), RunningKinds[picked].Fields, charge.Entry));
+                        case Quit:
+                            return;
+                        case Chosen chosen:
+                            await SaveAsync(LedgerRecord.Label(time.GetUtcNow(), RunningKinds[chosen.Index].Fields, charge.Entry));
+                            break;
+                        case Skipped:
+                            break;
                     }
                 }
             }
@@ -270,7 +276,7 @@ internal static class LabelCommand
         }
 
         /// <summary>Lists the choices and reads one. An end of input is a stop.</summary>
-        private async Task<(Reply Reply, int Choice)> ChooseAsync(string question, IReadOnlyList<string> choices)
+        private async Task<Reply> ChooseAsync(string question, IReadOnlyList<string> choices)
         {
             output.WriteLine($"  {question}");
             for (var index = 0; index < choices.Count; index++)
@@ -286,17 +292,17 @@ internal static class LabelCommand
                 if (line is null || string.Equals(line, "q", StringComparison.OrdinalIgnoreCase))
                 {
                     _quit = true;
-                    return (Reply.Quit, -1);
+                    return new Quit();
                 }
 
                 if (string.Equals(line, "s", StringComparison.OrdinalIgnoreCase))
                 {
-                    return (Reply.Skip, -1);
+                    return new Skipped();
                 }
 
                 if (int.TryParse(line, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number >= 1 && number <= choices.Count)
                 {
-                    return (Reply.Chosen, number - 1);
+                    return new Chosen(number - 1);
                 }
 
                 output.WriteLine($"  Type a number from 1 to {choices.Count.ToString(CultureInfo.InvariantCulture)}, `s` to skip or `q` to stop.");

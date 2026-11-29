@@ -46,9 +46,9 @@ public sealed class AppPartsTests : IDisposable
     [Fact]
     public void Tooltip_ByState_NamesTheStateAndTheChannel()
     {
-        Assert.Equal("Quartermaster: waiting for the game", AppStatus.Idle.Tooltip);
-        Assert.Equal("Quartermaster: recording (LIVE)", new AppStatus(AppState.Recording, "LIVE").Tooltip);
-        Assert.Equal("Quartermaster: recording", new AppStatus(AppState.Recording).Tooltip);
+        Assert.Equal("Quartermaster: waiting for the game", ((AppStatus)new Idle()).Tooltip);
+        Assert.Equal("Quartermaster: recording (LIVE)", ((AppStatus)new Recording("LIVE")).Tooltip);
+        Assert.Equal("Quartermaster: recording", ((AppStatus)new Recording()).Tooltip);
     }
 
     [Fact]

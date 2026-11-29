@@ -46,6 +46,8 @@ The tray icon belongs to a hidden top-level window of the app's own, with its ow
 
 A lost telemetry connection is no change of state: the connection is retried with a growing wait while the game runs (GAME-7), and the recorder notes the gap as `docs/ledger.md` says.
 
+What the tray's tooltip shows of the state is `AppStatus`, the C# union `AppStatus(Idle, Recording, LedgerProblem)`, worked out by `BackgroundApp` at each change: a ledger that can't be written ("The Tray Icon") before the game running, before idle. Only `Recording` holds the game's channel, so that an idle status with a channel can't be made, and the tooltip's text is a switch over the cases, so that a new one is a compile error until it has a text.
+
 ## The Wiring
 
 The background app's composition root, `BackgroundApp`, builds every part by hand and starts them in order. It does not run on the Generic Host (`Microsoft.Extensions.Hosting`): the app already has its own dispatcher and scheduler, which do what a hosted service would, and the host's packages (dependency injection, configuration, options and logging) would cost working set against the 30 MB target and handle console signals, not the window messages a tray app ends on. So the app keeps `AppLog` ("The App's Log"), as the developer decided on #35.

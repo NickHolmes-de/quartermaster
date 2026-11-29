@@ -275,7 +275,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             try
             {
                 await Task.Factory.StartNew(
-                    () => _tray.Run(AppStatus.Idle.Tooltip, this),
+                    () => _tray.Run(((AppStatus)new Idle()).Tooltip, this),
                     CancellationToken.None,
                     TaskCreationOptions.LongRunning,
                     TaskScheduler.Default);
@@ -334,8 +334,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             .FirstOrDefault()?.InformationalVersion ?? "unknown version";
 
     private AppStatus Status() =>
-        _writer.IsFailing ? AppStatus.LedgerProblem :
-        _detection.IsRunning ? new AppStatus(AppState.Recording, _detection.Install?.Channel) : AppStatus.Idle;
+        _writer.IsFailing ? new LedgerProblem() :
+        _detection.IsRunning ? new Recording(_detection.Install?.Channel) : new Idle();
 
     /// <summary>
     /// Turns "Start with Windows" over (docs/app.md "The Tray Icon"). The Run key is written first, and the setting
