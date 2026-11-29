@@ -9,6 +9,7 @@ How the app finds the game's folder and channel, and what its game-state layer h
 - **Checking**: once `Start()` is called, the job runs at once and then every 5 seconds (`GameDetection.CheckInterval`), so that a game that runs already is found. It asks `IGameProcess.Find()` for the process, which only reads the process list. Nothing else runs while the game is absent (`docs/brief.md` "Runs on Its Own").
 - **When the process appears**: it reads the install from the process's path (`GameInstall.FromExecutable`), sets `IsRunning` and `StartedAt` (the process's start time, or the time the app noticed it), starts the game in the game-state layer, publishes `game_status` as `running` and raises `Changed`.
 - **When the process is gone**: it stops the game in the layer, publishes `not_running` and raises `Changed`.
+- **A relaunch**: each check compares the process's start time with `StartedAt`. A process that started later is a new run, as when the game crashed and was started again within one interval, so the process was never seen absent. It is a stop followed by a start, each raising `Changed`, so that the recorder ends the old session before the new one begins. A process whose start time is unknown is never taken for a relaunch.
 - **`Install`** is the running game's folder and channel. It stays as the last one seen after the stop, and when the path cannot be read, so that the parts that need the folder work between runs. It is null until a path has been read. It is held in memory only, until the app has settings.
 - **`IGameProcess`** has one member, `Find()`, so that a test drives the detection with a fake. `WindowsGameProcess` is the real one.
 
@@ -18,7 +19,8 @@ The check never touches the game's memory (ADR 0005), so that Easy Anti-Cheat ha
 
 - `Process.GetProcessesByName` lists the processes from the system's snapshot, which opens no handle to any of them.
 - `OpenProcess` asks only for `PROCESS_QUERY_LIMITED_INFORMATION`. On that handle, `QueryFullProcessImageName` gives the path and `GetProcessTimes` the start time. The calls are source-generated with `LibraryImport`, so that they need no reflection under NativeAOT.
-- When Windows refuses the handle, the game still counts as running and its path is unknown.
+- **The path's buffer** starts at 1024 characters. When `QueryFullProcessImageName` fails with `ERROR_INSUFFICIENT_BUFFER`, the buffer is doubled and the call repeated, up to Windows' longest path of 32,768 characters, so that a long install path still finds the game.
+- When Windows refuses the handle, or the path can't be read, the game still counts as running and its path is unknown. The app's log has the call and its error's code, never the path (DATA-6), once until the code changes or a read succeeds, since the check runs every 5 s.
 
 ## The Folder and the Channel
 

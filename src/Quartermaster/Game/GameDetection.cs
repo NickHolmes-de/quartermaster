@@ -70,6 +70,13 @@ internal sealed class GameDetection
         {
             Started(game);
         }
+        else if (game is { StartTime: { } started } && IsRunning && started > StartedAt)
+        {
+            // A process that started after the one seen: the game was relaunched between two checks, as after a
+            // crash, so that the old run ends before the new one starts.
+            Stopped();
+            Started(game);
+        }
         else if (game is null && IsRunning)
         {
             Stopped();

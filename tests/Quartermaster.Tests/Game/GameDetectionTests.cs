@@ -165,6 +165,43 @@ public sealed class GameDetectionTests : IDisposable
         Assert.Contains("The game's path is not", _logText.ToString(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Check_ARelaunchWithinOneInterval_IsAStopThenAStart()
+    {
+        var first = DateTimeOffset.UtcNow.AddMinutes(-30);
+        _process.Game = new RunningGame($@"{Live}\Bin64\StarCitizen.exe", first);
+        _detection.Start();
+        _scheduler.RunDue(Start);
+        var seen = new List<(bool Running, DateTimeOffset? StartedAt)>();
+        _detection.Changed += () => seen.Add((_detection.IsRunning, _detection.StartedAt));
+
+        // The game crashed and was started again between two checks, so the process was never seen absent.
+        var second = first.AddMinutes(29);
+        _process.Game = new RunningGame($@"{Live}\Bin64\StarCitizen.exe", second);
+        _scheduler.RunDue(Start.AddSeconds(5));
+
+        Assert.Equal([(false, null), (true, second)], seen);
+        Assert.Equal(second, _detection.StartedAt);
+        Assert.Contains("The game stopped", _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Check_TheSameProcessAgain_ChangesNothing()
+    {
+        var started = DateTimeOffset.UtcNow.AddMinutes(-30);
+        _process.Game = new RunningGame($@"{Live}\Bin64\StarCitizen.exe", started);
+        _detection.Start();
+        _scheduler.RunDue(Start);
+        var changes = 0;
+        _detection.Changed += () => changes++;
+
+        _process.Game = new RunningGame($@"{Live}\Bin64\StarCitizen.exe", started);
+        _scheduler.RunDue(Start.AddSeconds(5));
+
+        Assert.Equal(0, changes);
+        Assert.Equal(started, _detection.StartedAt);
+    }
+
     internal static RunningGame Running(string folder) =>
         new($@"{folder}\Bin64\StarCitizen.exe", DateTimeOffset.UtcNow.AddSeconds(-1));
 

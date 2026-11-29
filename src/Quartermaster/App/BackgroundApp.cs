@@ -195,7 +195,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
             // The tray is built first and gets the app's commands when it runs, so that neither needs the other to
             // exist when it is built.
-            var app = new BackgroundApp(log, settings, store, new WindowsGameProcess(), startup, new TrayWindow(log), Launcher.ForThisProcess(), AppFolder.Path);
+            var app = new BackgroundApp(log, settings, store, new WindowsGameProcess(log), startup, new TrayWindow(log), Launcher.ForThisProcess(), AppFolder.Path);
 
             // When the app was started from a terminal: SIGINT is Ctrl+C or Ctrl+Break, SIGHUP the console
             // closing, and SIGTERM logoff or shutdown. Windows ends the process once the handler of the last two
