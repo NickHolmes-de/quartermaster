@@ -46,8 +46,9 @@ internal sealed class GameLogReader
     private bool _dropping;
 
     /// <summary>
-    /// How many lines were dropped as longer than <see cref="LongestLine"/> or not valid UTF-8 since the last
-    /// <see cref="Reset"/> (GAME-8, GAME-10).
+    /// How many lines were dropped as longer than <see cref="LongestLine"/> or not valid UTF-8 over the reader's life
+    /// (GAME-8, GAME-10). Neither <see cref="Reset"/> nor a new log resets it, so that it only grows, and a part that
+    /// counts per run takes the difference.
     /// </summary>
     public long Dropped { get; private set; }
 
@@ -55,11 +56,11 @@ internal sealed class GameLogReader
     internal int BufferLength => Math.Max(_chars.Length, _carry.Length);
 
     /// <summary>
-    /// Forgets what was read, so that the next read starts at the file's start: for a new run of the game.
+    /// Forgets where it had read to, so that the next read starts at the file's start: for a new run of the game. The
+    /// count of dropped lines stays.
     /// </summary>
     public void Reset()
     {
-        Dropped = 0;
         _offset = 0;
         _headLength = 0;
         _carryLength = 0;
@@ -107,6 +108,20 @@ internal sealed class GameLogReader
                 _offset += count;
                 Split(_chunk.AsSpan(0, count), line);
             }
+        }
+
+        ShrinkBack();
+    }
+
+    /// <summary>
+    /// Hands on a final line that has no line end, as at the app's stop, since the game wrote it. While tailing, such
+    /// a line is kept for the next read instead, since it may still be half written.
+    /// </summary>
+    public void Flush(LineHandler line)
+    {
+        if (_carryLength > 0 || _dropping)
+        {
+            Emit(_carry.AsSpan(0, _carryLength), line);
         }
 
         ShrinkBack();

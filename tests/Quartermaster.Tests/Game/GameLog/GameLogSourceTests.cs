@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using Quartermaster.Game;
 using Quartermaster.Game.GameLog;
 using Quartermaster.GameState;
@@ -51,6 +52,44 @@ public sealed class GameLogSourceTests : IDisposable
 
         Assert.Equal(GameSignals.Loading, Shown(GameSignals.GameStatus));
         Assert.False(_source.IsReading);
+    }
+
+    [Fact]
+    public void Stop_AFinalLineWithoutALineEnd_IsHandedOut()
+    {
+        File.AppendAllText(LogPath, At(1, "[CGlobalGameUI::OpenLoadingScreen] Started"));
+        _source.Read();
+        Assert.Equal(GameSignals.Running, Shown(GameSignals.GameStatus));
+
+        _source.Stop();
+
+        Assert.Equal(GameSignals.Loading, Shown(GameSignals.GameStatus));
+    }
+
+    [Fact]
+    public void Counts_ANewLogTheReaderFinds_KeepTheDropped()
+    {
+        File.WriteAllBytes(LogPath, [.. Encoding.UTF8.GetBytes(At(1, "<Other> a line long enough to be the head") + "\r\n"), 0xFF, (byte)'\n']);
+        _source.Read();
+        Assert.Equal(1, _source.Counts.Dropped);
+
+        // The game writes a new log in the same run, which the reader finds by its changed head.
+        File.WriteAllText(LogPath, At(2, "<Other> new") + "\r\n");
+        _source.Read();
+
+        Assert.Equal(1, _source.Counts.Dropped);
+    }
+
+    [Fact]
+    public void Counts_ANewLogAfterTheStop_AreNeverNegative()
+    {
+        File.WriteAllBytes(LogPath, [.. Encoding.UTF8.GetBytes(At(1, "<Other> a line long enough to be the head") + "\r\n"), 0xFF, (byte)'\n']);
+        _source.Stop();
+
+        File.WriteAllText(LogPath, At(2, "<Other> new") + "\r\n");
+        _source.Read();
+
+        Assert.Equal(0, _source.Counts.Dropped);
     }
 
     [Fact]

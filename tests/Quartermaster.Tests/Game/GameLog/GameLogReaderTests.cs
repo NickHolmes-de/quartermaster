@@ -147,14 +147,51 @@ public sealed class GameLogReaderTests : IDisposable
     }
 
     [Fact]
-    public void Dropped_CountsEachDroppedLineUntilTheReset()
+    public void Dropped_CountsEachDroppedLineOverTheReadersLife()
     {
         File.WriteAllBytes(_path, [.. "first\r\n"u8, 0xFF, (byte)'\n', .. Enumerable.Repeat((byte)'x', GameLogReader.LongestLine + 1), (byte)'\n', .. "last\n"u8]);
 
         Assert.Equal(["first", "last"], Read());
         Assert.Equal(2, _reader.Dropped);
         _reader.Reset();
-        Assert.Equal(0, _reader.Dropped);
+        Assert.Equal(2, _reader.Dropped);
+    }
+
+    [Fact]
+    public void Dropped_ANewLogTheReaderFinds_KeepsTheCount()
+    {
+        File.WriteAllBytes(_path, [.. "an old line that is long enough\r\n"u8, 0xFF, (byte)'\n']);
+        Read();
+
+        File.WriteAllText(_path, "new\r\n");
+
+        Assert.Equal(["new"], Read());
+        Assert.Equal(1, _reader.Dropped);
+    }
+
+    [Fact]
+    public void Flush_AFinalLineWithoutALineEnd_GivesIt()
+    {
+        File.WriteAllText(_path, "first\r\nlast");
+        Assert.Equal(["first"], Read());
+
+        List<string> lines = [];
+        _reader.Flush(line => lines.Add(line.ToString()));
+
+        Assert.Equal(["last"], lines);
+        Assert.Empty(Read());
+    }
+
+    [Fact]
+    public void Flush_NothingCarried_GivesNothing()
+    {
+        File.WriteAllText(_path, "first\r\n");
+        Read();
+
+        List<string> lines = [];
+        _reader.Flush(line => lines.Add(line.ToString()));
+
+        Assert.Empty(lines);
     }
 
     private List<string> Read()

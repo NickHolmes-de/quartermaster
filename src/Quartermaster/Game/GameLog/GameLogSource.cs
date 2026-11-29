@@ -88,7 +88,6 @@ internal sealed class GameLogSource
             LogCounts();
             _since = started;
             _reader.Reset();
-            _droppedLogged = 0;
             _unboundAt = null;
             _warned = false;
         }
@@ -97,12 +96,12 @@ internal sealed class GameLogSource
     }
 
     /// <summary>
-    /// Reads the log once more, so that its last lines are not lost, and turns the job off, as at the app's
-    /// shutdown (docs/app.md "Shutting Down").
+    /// Reads the log once more, so that its last lines are not lost, a final one without a line end included, and
+    /// turns the job off, as at the app's shutdown (docs/app.md "Shutting Down").
     /// </summary>
     public void Stop()
     {
-        Read();
+        Read(final: true);
         _job.IsActive = false;
         LogCounts();
     }
@@ -133,7 +132,10 @@ internal sealed class GameLogSource
     /// out after the read, so that only the file's I/O is a failure to read it, and a subscriber that fails
     /// can't stop the read part-way through what the file gained.
     /// </summary>
-    internal void Read()
+    internal void Read() => Read(final: false);
+
+    /// <param name="final">Whether a last line without a line end is handed out too, as at the stop.</param>
+    private void Read(bool final)
     {
         if (_since is not { } since || _install() is not { } install)
         {
@@ -153,6 +155,11 @@ internal sealed class GameLogSource
                 _warned = true;
                 _log.Warning($"Game.log can't be read: {AppLog.Describe(e)}");
             }
+        }
+
+        if (final)
+        {
+            _reader.Flush(_take);
         }
 
         // A read that failed part-way has moved the offset past the lines it gave, so that they go out too.
