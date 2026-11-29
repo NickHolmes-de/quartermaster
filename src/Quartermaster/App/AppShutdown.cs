@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Quartermaster.Ledger;
 using Quartermaster.Logging;
 using Quartermaster.Scheduling;
@@ -12,6 +13,7 @@ namespace Quartermaster.App;
 /// connection and the recorder stop.</param>
 /// <param name="readingStopped">Completes once the telemetry connection has posted the frames it already decoded.</param>
 /// <param name="closeTray">Removes the tray icon, the last step.</param>
+/// <param name="deadline">The time the steps may take, all together; <see cref="Deadline"/> unless a test gives another.</param>
 internal sealed class AppShutdown(
     Dispatcher dispatcher,
     Scheduler scheduler,
@@ -19,8 +21,24 @@ internal sealed class AppShutdown(
     AppLog log,
     Action stopReading,
     Func<Task> readingStopped,
-    Action closeTray) : IDisposable
+    Action closeTray,
+    TimeSpan? deadline = null) : IDisposable
 {
+    /// <summary>
+    /// How long Windows waits for the handler of <c>WM_ENDSESSION</c>, and of the console's signals, to return before
+    /// it ends the process, as far as the app counts on it.
+    /// </summary>
+    public static readonly TimeSpan EndSessionWait = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// The one deadline for the whole shutdown, inside <see cref="EndSessionWait"/>, with room for the last log line
+    /// and the tray icon's removal. Each step waits only for the time left, so that a quick first step leaves the
+    /// ledger's write more time.
+    /// </summary>
+    public static readonly TimeSpan Deadline = TimeSpan.FromSeconds(4.5);
+
+    private readonly TimeSpan _deadline = deadline ?? Deadline;
+
     private readonly CancellationTokenSource _schedulerStop = new();
 
     // The dispatcher's loop, once StartLoops has started it, so that a shutdown that began earlier waits for it.
@@ -92,6 +110,7 @@ internal sealed class AppShutdown(
     {
         // Run past the caller's lock, so that the steps never run under it.
         await Task.Yield();
+        var started = Stopwatch.GetTimestamp();
         try
         {
             // 1. Nothing new is read, and 2. the recorder stops.
@@ -109,10 +128,10 @@ internal sealed class AppShutdown(
                     stopped.SetResult();
                 }
             });
-            await stopped.Task;
+            await stopped.Task.WaitAsync(Left(started));
 
             // The frames the connection already decoded are posted before the dispatcher completes.
-            await readingStopped().WaitAsync(TimeSpan.FromSeconds(2));
+            await readingStopped().WaitAsync(Left(started));
         }
         catch (Exception e)
         {
@@ -124,8 +143,8 @@ internal sealed class AppShutdown(
             dispatcher.Complete();
             try
             {
-                var run = await _dispatcherRun.Task.WaitAsync(TimeSpan.FromSeconds(4));
-                await run.WaitAsync(TimeSpan.FromSeconds(4));
+                var run = await _dispatcherRun.Task.WaitAsync(Left(started));
+                await run.WaitAsync(Left(started));
             }
             catch (Exception e) when (e is TimeoutException or OperationCanceledException)
             {
@@ -136,5 +155,12 @@ internal sealed class AppShutdown(
             log.Info($"The app stopped, with {writer.Written} records written and {writer.Unwritten} left unwritten");
             closeTray();
         }
+    }
+
+    /// <summary>The time left of the deadline since <paramref name="started"/>; none once it has passed.</summary>
+    private TimeSpan Left(long started)
+    {
+        var left = _deadline - Stopwatch.GetElapsedTime(started);
+        return left > TimeSpan.Zero ? left : TimeSpan.Zero;
     }
 }

@@ -308,7 +308,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     public void Quit() => _ = ShutdownAsync();
 
     /// <inheritdoc/>
-    public void EndSession() => ShutdownAsync().Wait(TimeSpan.FromSeconds(5));
+    public void EndSession() => ShutdownAsync().Wait(AppShutdown.EndSessionWait);
 
     /// <summary>
     /// Stops the app, whichever way it ended (docs/app.md "Shutting Down"); the steps run once, and a second

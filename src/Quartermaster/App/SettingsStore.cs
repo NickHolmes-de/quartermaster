@@ -37,7 +37,9 @@ internal sealed class SettingsStore(string path, AppLog log)
 
     /// <summary>
     /// Writes the settings through a temporary file that then replaces the old one, so that a crash leaves the
-    /// old settings or the new, never half of either. False, logged by the exception's type, when it can't.
+    /// old settings or the new, never half of either. The temporary file is flushed to disk before the move, as the
+    /// ledger's file is, so that a power cut can't leave the move done and the bytes not yet written. False, logged by
+    /// the exception's type, when it can't.
     /// </summary>
     public bool Save(Settings settings)
     {
@@ -45,7 +47,12 @@ internal sealed class SettingsStore(string path, AppLog log)
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(temporary, JsonSerializer.Serialize(settings, SettingsJsonContext.Default.Settings));
+            using (var file = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                JsonSerializer.Serialize(file, settings, SettingsJsonContext.Default.Settings);
+                file.Flush(flushToDisk: true);
+            }
+
             File.Move(temporary, path, overwrite: true);
             return true;
         }

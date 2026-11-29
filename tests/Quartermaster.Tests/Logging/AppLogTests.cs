@@ -18,6 +18,18 @@ public sealed class AppLogTests : IDisposable
         Assert.EndsWith(@"INFO Read %USERPROFILE%\AppData\x.log" + Environment.NewLine, _text.ToString(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Info_AfterDispose_IsANoOp()
+    {
+        var log = new AppLog(_text, TimeProvider.System, profile: null);
+        log.Info("before");
+        log.Dispose();
+
+        // A thread that logs late, as the telemetry connection may while the app shuts down, must not throw.
+        log.Info("after");
+        log.Error("after", new InvalidOperationException());
+    }
+
     private static void ThrowWithMarker() =>
         throw new InvalidDataException("A message with MARKER-VALUE in it") { Data = { ["key"] = "MARKER-DATA" } };
 

@@ -20,6 +20,9 @@ internal sealed class AppLog : IDisposable
     private readonly string? _profile;
     private readonly Lock _lock = new();
 
+    /// <summary>Set under the lock by <see cref="Dispose"/>, after which a line is dropped.</summary>
+    private bool _closed;
+
     /// <param name="profile">The player's profile folder, written as <c>%USERPROFILE%</c>; null or empty for none.</param>
     public AppLog(TextWriter writer, TimeProvider time, string? profile)
     {
@@ -125,7 +128,23 @@ internal sealed class AppLog : IDisposable
         }
     }
 
-    public void Dispose() => _writer.Dispose();
+    /// <summary>
+    /// Closes the log. A line written after it is dropped, so that a thread that logs late, such as the telemetry
+    /// connection's while the app shuts down, never throws.
+    /// </summary>
+    public void Dispose()
+    {
+        lock (_lock)
+        {
+            if (_closed)
+            {
+                return;
+            }
+
+            _closed = true;
+            _writer.Dispose();
+        }
+    }
 
     private void Write(string level, string message)
     {
@@ -137,7 +156,10 @@ internal sealed class AppLog : IDisposable
         var time = _time.GetUtcNow().ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
         lock (_lock)
         {
-            _writer.WriteLine($"{time} {level} {message}");
+            if (!_closed)
+            {
+                _writer.WriteLine($"{time} {level} {message}");
+            }
         }
     }
 }

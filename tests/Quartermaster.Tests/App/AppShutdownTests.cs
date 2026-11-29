@@ -115,6 +115,42 @@ public sealed class AppShutdownTests : IDisposable
     }
 
     [Fact]
+    public async Task ShutdownAsync_StepsThatHang_EndWithinOneDeadline()
+    {
+        var deadline = TimeSpan.FromSeconds(1);
+        var never = new TaskCompletionSource();
+        var readingStops = false;
+        var shutdown = new AppShutdown(
+            _dispatcher,
+            new Scheduler(_dispatcher, TimeProvider.System, _log),
+            new LedgerWriter(Path.Combine(_folder, LedgerFile.FileName), Task.Delay, _log),
+            _log,
+            () =>
+            {
+                Volatile.Write(ref readingStops, true);
+                Step("stop reading");
+            },
+            () => never.Task,
+            () => Step("tray closed"),
+            deadline);
+        // The last batch's write never ends, as a ledger on a disk that hangs, and the connection never stops.
+        shutdown.StartLoops(_ => Volatile.Read(ref readingStops) ? new ValueTask(never.Task) : ValueTask.CompletedTask);
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+
+        await shutdown.ShutdownAsync().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        shutdown.Dispose();
+
+        // Each step waits only for the time left, so that the whole fits inside the one deadline, with room to spare.
+        Assert.InRange(timer.Elapsed, deadline, deadline + TimeSpan.FromSeconds(1));
+        Assert.Equal(["stop reading", "tray closed"], Steps());
+        Assert.Contains("The last records were not written in time", _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Deadline_FitsInsideTheEndOfTheSessionsWait() =>
+        Assert.True(AppShutdown.Deadline < AppShutdown.EndSessionWait);
+
+    [Fact]
     public void HasBegun_BeforeAShutdown_IsFalse()
     {
         Assert.False(_shutdown.HasBegun);

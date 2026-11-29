@@ -101,7 +101,7 @@ The background app writes the ledger while the game runs, and the console comman
 `settings.json`, read once at the start of each process and written by the background app when the player changes one from the tray menu.
 
 - **What they hold**: whether the app starts with Windows (on unless the player turned it off), whether debug lines are logged (off), and the game's folder, as an override for when Windows refuses the process's path (`docs/game.md` "The Folder and the Channel").
-- **Written with source-generated `System.Text.Json`**, with no reflection, through a temporary file that then replaces the old one, so that a crash leaves the old settings or the new, never half of either.
+- **Written with source-generated `System.Text.Json`**, with no reflection, through a temporary file that is flushed to disk (`Flush(flushToDisk: true)`) and then replaces the old one, so that a crash or a power cut leaves the old settings or the new, never half of either.
 - **A file that can't be read** is logged by the exception's type, left as it is, and the defaults are used until the player changes a setting.
 - **No secret is ever a setting** (DATA-15, from Phase 2).
 
@@ -110,6 +110,7 @@ The background app writes the ledger while the game runs, and the console comman
 The background app logs to `quartermaster.log` through `AppLog` (`src/Quartermaster/Logging/AppLog.cs`), which keeps the previous run's and writes the profile folder as `%USERPROFILE%`. It stays on `AppLog` rather than `Microsoft.Extensions.Logging` (#35), since the app is not on the Generic Host ("The Wiring"), no package is needed, and it already meets the ground rules.
 
 - **What happened, and no values** (DATA-5): kinds, counts and durations, never an amount, a name, an ID, a location, or a frame or line. An exception that may carry input is logged by its type and the method that raised it (DATA-6). `AppLog.Describe` gives that text, with the method taken from the stack trace's first line up to its parameters, and the same for the exception within it. `AppLog.Error` writes an exception only through it, and no call logs an exception's message.
+- **A line after the log is closed** is dropped: `Dispose` sets a flag under the writer's lock, and a later line does nothing, so that a thread that logs late, such as the telemetry connection's while the app shuts down, never throws.
 - **The console commands log to the console**, as `telemetry-watch` does, and never to `quartermaster.log`, so that a command never rotates the background app's log.
 
 ## Shutting Down
@@ -121,7 +122,8 @@ The app ends on Quit, at the end of the Windows session (`WM_ENDSESSION`), and o
 3. **The dispatcher completes**: the items already posted run, and the last batch is written as "The Ledger's File" says.
 4. **The log says the app stopped**, with the count of records written and of any left unwritten, and is closed. Then the tray icon is removed and the process exits.
 
-- **At the end of the Windows session**, Windows ends the process once the handler of `WM_ENDSESSION` returns, so the handler waits for these steps, for up to 5 seconds. A record is written within a batch of being read, so the steps take far less.
+- **One deadline**: the steps share one deadline of 4.5 s (`AppShutdown.Deadline`), counted from the shutdown's start, and each waits only for the time left of it: the first step, the connection's posting of its frames, and the dispatcher's last batch. So a quick first step leaves the ledger's write more time, and steps that hang can't add up past what Windows waits. Once it has passed, the log says the last records were not written in time, and step 4 still runs.
+- **At the end of the Windows session**, Windows ends the process once the handler of `WM_ENDSESSION` returns, so the handler waits for these steps, for up to 5 seconds (`AppShutdown.EndSessionWait`). The deadline is inside it, with room for the last log line and the tray icon's removal. A record is written within a batch of being read, so the steps take far less.
 - **From a terminal**, the console's signals are handled with `PosixSignalRegistration`, since `Console.CancelKeyPress` sees only Ctrl+C and Ctrl+Break. SIGINT (Ctrl+C, Ctrl+Break) starts the steps. SIGHUP (the console closing) and SIGTERM (logoff or shutdown) wait for them, for up to 5 seconds, since Windows ends the process once their handler returns.
 - **A shutdown at any moment ends the app**, even one before the tray icon exists, such as Ctrl+C while a large ledger is read. The dispatcher runs before the ledger is read, so that the steps can run. The recorder's resume and the detection's start are one item, which does nothing once the first step has run. The tray is not started once a shutdown has begun, and a close that comes before its window exists is kept, and closes the window as soon as it is created.
 - **A crash, a kill or a power cut** loses at most the records of the batch not yet written, and leaves at most one torn record, which the next read sets aside (DATA-9). Each record written before it is safe (DATA-8).
