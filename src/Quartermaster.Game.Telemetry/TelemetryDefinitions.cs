@@ -11,7 +11,7 @@ namespace Quartermaster.Game.Telemetry;
 /// named with the exe's size and last-write time, so that the exe is read again only after a patch, and
 /// so that <c>grpcurl -protoset</c> takes the file as it is.
 /// </summary>
-internal sealed class TelemetryDefinitions
+public sealed class TelemetryDefinitions
 {
     /// <summary>The service's package.</summary>
     public const string Package = "sc.game.telemetry.v1";
@@ -31,9 +31,6 @@ internal sealed class TelemetryDefinitions
         _log = log;
     }
 
-    /// <summary>The cache folder in the app's data folder.</summary>
-    public static string DefaultCacheFolder => Path.Combine(App.AppFolder.Path, "cache");
-
     /// <summary>The path of the install's executable.</summary>
     public static string ExecutablePath(GameInstall install) =>
         Path.Combine(install.Folder, "Bin64", GameInstall.ExecutableName);
@@ -50,7 +47,7 @@ internal sealed class TelemetryDefinitions
     /// that is missing or holds no descriptor gives an empty schema, in which every field is missing, so
     /// that telemetry's signals fall back to the other sources (ADR 0003).
     /// </summary>
-    public TelemetryLoad Load(GameInstall install, CancellationToken cancellationToken)
+    internal TelemetryLoad Load(GameInstall install, CancellationToken cancellationToken)
     {
         var timer = Stopwatch.StartNew();
         var exe = new FileInfo(ExecutablePath(install));
@@ -150,7 +147,7 @@ internal sealed class TelemetryDefinitions
 }
 
 /// <summary>Where a schema came from.</summary>
-internal enum TelemetrySource
+public enum TelemetrySource
 {
     /// <summary>Nowhere: the exe is missing or can't be read.</summary>
     None,
@@ -164,4 +161,4 @@ internal enum TelemetrySource
 
 /// <summary>A loaded schema, with where it came from, the cache file that holds it, and how long it took.</summary>
 /// <param name="CachePath">The cache file; null when none was read or written.</param>
-internal sealed record TelemetryLoad(ProtoSchema Schema, TelemetrySource Source, string? CachePath, TimeSpan Elapsed);
+public sealed record TelemetryLoad(ProtoSchema Schema, TelemetrySource Source, string? CachePath, TimeSpan Elapsed);

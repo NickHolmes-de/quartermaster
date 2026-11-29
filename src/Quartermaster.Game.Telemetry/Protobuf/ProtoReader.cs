@@ -8,7 +8,7 @@ namespace Quartermaster.Game.Telemetry.Protobuf;
 /// (ADR 0004). A caller reads each tag, reads the fields it knows, and skips the rest, so that a field a
 /// patch adds costs nothing. Malformed input throws <see cref="InvalidDataException"/>.
 /// </summary>
-internal ref struct ProtoReader
+public ref struct ProtoReader
 {
     /// <summary>The largest field number protobuf allows, 2^29 - 1.</summary>
     public const int MaxFieldNumber = (1 << 29) - 1;

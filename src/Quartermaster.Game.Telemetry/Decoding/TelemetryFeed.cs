@@ -11,7 +11,7 @@ namespace Quartermaster.Game.Telemetry.Decoding;
 /// subscriber shows changes (docs/telemetry.md "The Feed"). The connection calls it from its own thread; a lock keeps a
 /// run that is stopping apart from the next.
 /// </summary>
-internal sealed class TelemetryFeed
+public sealed class TelemetryFeed
 {
     private readonly Action<Action> _post;
     private readonly TelemetrySignalSource _source;

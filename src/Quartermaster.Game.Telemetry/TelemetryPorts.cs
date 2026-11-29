@@ -7,7 +7,7 @@ namespace Quartermaster.Game.Telemetry;
 /// The ports the telemetry service may listen on: the one in the channel's <c>user.cfg</c> first, then
 /// 2942, which 4.10 LIVE takes whatever <c>user.cfg</c> says (docs/telemetry.md "Switching It On").
 /// </summary>
-internal static class TelemetryPorts
+public static class TelemetryPorts
 {
     /// <summary>The port 4.10 LIVE listens on.</summary>
     public const int Default = 2942;

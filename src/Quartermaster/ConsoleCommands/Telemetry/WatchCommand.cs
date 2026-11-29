@@ -2,6 +2,7 @@ using System.CommandLine;
 using System.CommandLine.Parsing;
 using System.Diagnostics;
 using System.Globalization;
+using Quartermaster.App;
 using Quartermaster.Game;
 using Quartermaster.Game.Telemetry;
 using Quartermaster.Game.Telemetry.Grpc;
@@ -86,7 +87,7 @@ internal static class WatchCommand
         using var log = new AppLog(Console.Out, TimeProvider.System, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
         var exe = TelemetryDefinitions.ExecutablePath(install);
         var build = File.Exists(exe) ? FileVersionInfo.GetVersionInfo(exe).ProductVersion : null;
-        var schema = (await new TelemetryDefinitions(TelemetryDefinitions.DefaultCacheFolder, log).LoadAsync(install, CancellationToken.None)).Schema;
+        var schema = (await new TelemetryDefinitions(AppFolder.Cache, log).LoadAsync(install, CancellationToken.None)).Schema;
         if (!TelemetryClient.HasStream(schema))
         {
             await Console.Error.WriteLineAsync($"The definitions of {install.Channel} {build} have no {TelemetryClient.StreamMethod}.");

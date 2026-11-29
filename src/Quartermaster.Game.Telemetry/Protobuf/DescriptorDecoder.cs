@@ -111,7 +111,7 @@ internal static class DescriptorDecoder
 
         var scope = package.Length == 0 ? "" : package + ".";
         var messages = new List<ProtoMessage>();
-        var enums = new List<ProtoEnum>();
+        var enums = new List<ProtoEnumType>();
         foreach (var bytes in messageData)
         {
             DecodeMessage(bytes, scope, messages, enums);
@@ -206,7 +206,7 @@ internal static class DescriptorDecoder
     };
 
     /// <summary>Decodes a message, and its nested messages and enums, into the lists, by full name.</summary>
-    private static void DecodeMessage(ReadOnlySpan<byte> data, string scope, List<ProtoMessage> messages, List<ProtoEnum> enums)
+    private static void DecodeMessage(ReadOnlySpan<byte> data, string scope, List<ProtoMessage> messages, List<ProtoEnumType> enums)
     {
         var reader = new ProtoReader(data);
         string? name = null;
@@ -290,7 +290,7 @@ internal static class DescriptorDecoder
         return new ProtoField(Required(name, "A field"), fieldNumber.Value, type, repeated, typeName);
     }
 
-    private static ProtoEnum DecodeEnum(ReadOnlySpan<byte> data, string scope)
+    private static ProtoEnumType DecodeEnum(ReadOnlySpan<byte> data, string scope)
     {
         var reader = new ProtoReader(data);
         string? name = null;
@@ -311,7 +311,7 @@ internal static class DescriptorDecoder
             }
         }
 
-        return new ProtoEnum(scope + Required(name, "An enum"), values);
+        return new ProtoEnumType(scope + Required(name, "An enum"), values);
     }
 
     private static (string Name, int Number) DecodeEnumValue(ReadOnlySpan<byte> data)

@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/Quartermaster/Quartermaster.csproj" />
     <Project Path="src/Quartermaster.Core/Quartermaster.Core.csproj" />
+    <Project Path="src/Quartermaster.Game.Telemetry/Quartermaster.Game.Telemetry.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Quartermaster.Tests/Quartermaster.Tests.csproj" />

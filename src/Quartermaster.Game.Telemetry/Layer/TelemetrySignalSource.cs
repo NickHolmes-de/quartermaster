@@ -10,7 +10,7 @@ namespace Quartermaster.Game.Telemetry.Layer;
 /// Takes From It"). It is called only on the dispatcher, with the frames <see cref="TelemetryFeed"/> found
 /// changed.
 /// </summary>
-internal sealed class TelemetrySignalSource
+public sealed class TelemetrySignalSource
 {
     private readonly GameStateLayer _layer;
     private readonly HashSet<string> _withActions;
@@ -42,7 +42,7 @@ internal sealed class TelemetrySignalSource
     /// published when it changed; one with a value the table does not name is released; a claimed signal the
     /// frame does not report, since its part went, is released and handed to assumed state.
     /// </summary>
-    public void Apply(IReadOnlyDictionary<string, TelemetryState> states, DateTimeOffset time)
+    internal void Apply(IReadOnlyDictionary<string, TelemetryState> states, DateTimeOffset time)
     {
         foreach (var (id, value) in states)
         {
@@ -89,7 +89,7 @@ internal sealed class TelemetrySignalSource
     /// or to unknown when it is null (docs/game.md "The Game-State Layer"). A change names its reading by its index
     /// in <paramref name="names"/>, the build's readings, which are joined to the values here, on the dispatcher.
     /// </summary>
-    public void ApplyReadings(IReadOnlyList<string> names, ReadOnlySpan<ReadingChange> changes, DateTimeOffset time)
+    internal void ApplyReadings(IReadOnlyList<string> names, ReadOnlySpan<ReadingChange> changes, DateTimeOffset time)
     {
         foreach (var (index, value) in changes)
         {

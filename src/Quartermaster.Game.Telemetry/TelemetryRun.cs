@@ -9,7 +9,7 @@ namespace Quartermaster.Game.Telemetry;
 /// stops after <see cref="Linger"/>, so that a subscriber that is replaced, which goes before the new one
 /// appears, does not stop and connect it again. It runs on the dispatcher.
 /// </summary>
-internal sealed class TelemetryRun
+public sealed class TelemetryRun
 {
     /// <summary>How long the stream runs on after the last subscriber that needs it has gone.</summary>
     public static readonly TimeSpan Linger = TimeSpan.FromSeconds(5);

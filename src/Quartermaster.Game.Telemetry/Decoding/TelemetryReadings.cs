@@ -148,7 +148,7 @@ internal sealed class TelemetryReadings
     private static GaugeField? ResolveGauge(ProtoSchema schema, FrameTree tree, int[] parent, ProtoField leaf)
     {
         if (leaf.Repeated
-            || leaf.Type != ProtoFieldType.Message
+            || leaf.Type != ProtoFieldType.TypeMessage
             || leaf.TypeName is not { } name
             || schema.Message(name) is not { } gauge
             || Number(gauge, "current") is not { } current
@@ -166,10 +166,10 @@ internal sealed class TelemetryReadings
     {
         if (wanted is null
             || !leaf.Repeated
-            || leaf.Type != ProtoFieldType.Message
+            || leaf.Type != ProtoFieldType.TypeMessage
             || leaf.TypeName is not { } name
             || schema.Message(name) is not { } item
-            || item.Field("type") is not { Type: ProtoFieldType.Enum, Repeated: false, TypeName: { } enumName } type
+            || item.Field("type") is not { Type: ProtoFieldType.TypeEnum, Repeated: false, TypeName: { } enumName } type
             || schema.Enum(enumName) is not { } itemTypes
             || itemTypes.Values.FirstOrDefault(value => value.Name == wanted || value.Name.EndsWith("_" + wanted, StringComparison.Ordinal)) is not { Name: not null } itemType
             || Number(item, "amount") is not { } amount)
@@ -178,7 +178,7 @@ internal sealed class TelemetryReadings
         }
 
         var items = tree.Child(tree.Node(parent), leaf.Number);
-        var typeSlot = tree.Scalar(items, type.Number, ProtoFieldType.Enum);
+        var typeSlot = tree.Scalar(items, type.Number, ProtoFieldType.TypeEnum);
         return new CountField(tree.Pick(items, typeSlot, itemType.Number, tree.Scalar(items, amount.Number, amount.Type)));
     }
 
@@ -187,8 +187,8 @@ internal sealed class TelemetryReadings
         message.Field(name) is { Repeated: false } field && IsNumber(field.Type) ? field : null;
 
     private static bool IsNumber(ProtoFieldType type) =>
-        type is ProtoFieldType.Float or ProtoFieldType.Double or ProtoFieldType.Int32 or ProtoFieldType.Int64
-            or ProtoFieldType.UInt32 or ProtoFieldType.UInt64 or ProtoFieldType.SInt32 or ProtoFieldType.SInt64;
+        type is ProtoFieldType.TypeFloat or ProtoFieldType.TypeDouble or ProtoFieldType.TypeInt32 or ProtoFieldType.TypeInt64
+            or ProtoFieldType.TypeUInt32 or ProtoFieldType.TypeUInt64 or ProtoFieldType.TypeSInt32 or ProtoFieldType.TypeSInt64;
 
     /// <summary>A reading's field resolved in a schema, as slots of the tree.</summary>
     /// <param name="Node">The tree's node of the message that holds the leaf, whose part must be sent.</param>

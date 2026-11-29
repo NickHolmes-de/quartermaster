@@ -1,6 +1,6 @@
 # The Game
 
-How the app finds the game's folder and channel, and what its game-state layer holds. The decisions are ADR 0005 (the game found from its running process) and ADR 0003 (the telemetry first, through one game-state layer). The code that finds the game and the game-state layer is in `src/Quartermaster.Core/` (`Game/` and `GameState/`), and the sources that feed it are in `src/Quartermaster/Game/` (`docs/app.md` "The Projects").
+How the app finds the game's folder and channel, and what its game-state layer holds. The decisions are ADR 0005 (the game found from its running process) and ADR 0003 (the telemetry first, through one game-state layer). The code that finds the game and the game-state layer is in `src/Quartermaster.Core/` (`Game/` and `GameState/`), the telemetry that feeds it in `src/Quartermaster.Game.Telemetry/`, and `Game.log`'s code in `src/Quartermaster/Game/GameLog/` (`docs/app.md` "The Projects").
 
 ## Finding the Running Game
 
@@ -51,7 +51,7 @@ One layer holds what the app knows of the game, whichever source it came from (A
 
 ## Telemetry
 
-The game's local telemetry service is read with the code in `Game/Telemetry/` (ADR 0004), sorted into folders by job, each its own namespace:
+The game's local telemetry service is read with the code in `src/Quartermaster.Game.Telemetry/` (ADR 0004), a project of its own that references only `Quartermaster.Core` (`docs/app.md` "The Projects"), sorted into folders by job, each its own namespace under `Quartermaster.Game.Telemetry`:
 
 - **The top folder** holds the connection's lifecycle: `TelemetryClient`, `TelemetryConnection`, `TelemetryRun`, `TelemetryPorts`, `TelemetryDefinitions` and `DescriptorSearch`. `Grpc/` and `Protobuf/` hold the wire beneath them. It also holds the capture's file format, `Capture` with `FieldKind`, so that `Recordings` reads a capture from the telemetry code and not from a command (`docs/telemetry.md` "Recording a Session").
 - **`Decoding/`** holds what reads each frame: `TelemetryFeed`, `FrameDecoders`, `FrameTree`, `TelemetrySignals`, `TelemetryReadings`, `TelemetryFacts`, `ReadingGate` and `UnrecognisedFields`. The three decoders register the field numbers they resolved from the schema in one **`FrameTree`**: a node per message on a path, from the part down, with the leaves read on it (`Varint`, `Scalar` of a given type, `Text`) and, for a count, a `Pick` from a repeated message's items. One walk of a frame fills its `FrameValues`, from which each decoder reads its slots (`docs/telemetry.md` "The Feed"). `FrameDecoders` holds one schema's tree, decoders, gate and buffers, and decodes a frame into what changed. `TelemetryReadings` holds each reading's shape as a union, `Shape(NumberField, GaugeField, CountField)` (`docs/telemetry.md` "Readings"). Each decoder's `Decode(frame)` walks a frame alone, for a caller that has one frame, such as a test.

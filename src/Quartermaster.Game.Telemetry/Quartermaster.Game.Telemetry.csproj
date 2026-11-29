@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The game's telemetry: the connection, the wire beneath it, the decoding of frames, the glue into the game-state
+       layer, the switch-on and the capture's format, without any command (ADR 0011, docs/app.md "The Projects"). -->
+  <PropertyGroup>
+    <!-- The project is named after its namespace, so that the move changed no namespace. -->
+    <RootNamespace>Quartermaster.Game.Telemetry</RootNamespace>
+    <!-- The AOT and trim analysers run on it, as PublishAot runs them on the executable. -->
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+
+  <!-- Only the tests see its internals, never another project of the app's, so that the boundary holds. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="Quartermaster.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Quartermaster.Core\Quartermaster.Core.csproj" />
+  </ItemGroup>
+
+</Project>

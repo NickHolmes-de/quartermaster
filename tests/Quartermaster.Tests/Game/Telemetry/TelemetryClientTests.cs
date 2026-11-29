@@ -112,15 +112,15 @@ public class TelemetryClientTests
                 Message(
                     "TriggerableAction",
                     [
-                        Field("action_name", 1, ProtoFieldType.String),
-                        Field("category", 2, ProtoFieldType.String),
-                        Field("holdable", 3, ProtoFieldType.Bool),
+                        Field("action_name", 1, ProtoFieldType.TypeString),
+                        Field("category", 2, ProtoFieldType.TypeString),
+                        Field("holdable", 3, ProtoFieldType.TypeBool),
                     ]),
-                Message("ListTriggerableActionsResponse", [Field("actions", 1, ProtoFieldType.Message, $".{Package}.TriggerableAction", repeated: true)]),
-                Message("TriggerGameActionRequest", [Field("action_name", 1, ProtoFieldType.String), Field("hold_ms", 2, ProtoFieldType.UInt32)]),
+                Message("ListTriggerableActionsResponse", [Field("actions", 1, ProtoFieldType.TypeMessage, $".{Package}.TriggerableAction", repeated: true)]),
+                Message("TriggerGameActionRequest", [Field("action_name", 1, ProtoFieldType.TypeString), Field("hold_ms", 2, ProtoFieldType.TypeUInt32)]),
                 Message(
                     "TriggerGameActionResponse",
-                    [Field("status", 1, ProtoFieldType.Enum, $".{Package}.TriggerGameActionStatus"), Field("message", 2, ProtoFieldType.String)]),
+                    [Field("status", 1, ProtoFieldType.TypeEnum, $".{Package}.TriggerGameActionStatus"), Field("message", 2, ProtoFieldType.TypeString)]),
             ],
             enums:
             [

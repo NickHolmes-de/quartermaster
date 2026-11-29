@@ -14,7 +14,7 @@ namespace Quartermaster.Game.Telemetry;
 /// dispatcher; the connection itself runs off it, and hands each frame to its callback there, so that it
 /// holds no state on the dispatcher.
 /// </summary>
-internal sealed class TelemetryConnection : IDisposable
+public sealed class TelemetryConnection : IDisposable
 {
     /// <summary>
     /// Takes one frame, with the schema of its build. The frame is a span of the stream's reused buffer, valid only

@@ -17,14 +17,14 @@ namespace Quartermaster.Game.Telemetry.Decoding;
 /// <param name="Landed">The ship's <c>is_landed</c>, while the ship is sent.</param>
 /// <param name="Power">The ship's powerplants, while the ship is sent.</param>
 /// <param name="Contract">The tracked contract, on a build whose stream has one; null for none.</param>
-internal readonly record struct FrameFacts(string? Seat, string? Role, string? Ship, bool? Landed, bool? Power, TrackedContract? Contract = null);
+public readonly record struct FrameFacts(string? Seat, string? Role, string? Ship, bool? Landed, bool? Power, TrackedContract? Contract = null);
 
 /// <summary>
 /// The contract the player tracks, on 5.0 (docs/ledger.md "A Contract"): its title and giver as the game names
 /// them, and its objectives done and their total, each null where the stream does not send it. It is a value, so
 /// that a frame's facts cost no allocation.
 /// </summary>
-internal readonly record struct TrackedContract(string Title, string? Issuer, int? Done, int? Total);
+public readonly record struct TrackedContract(string Title, string? Issuer, int? Done, int? Total);
 
 /// <summary>
 /// Reads <see cref="FrameFacts"/> from a frame with the running build's schema. Each field is resolved by name
@@ -57,11 +57,11 @@ internal sealed class TelemetryFacts
     {
         _tree = tree;
         _contract = ResolveContract(schema, tree);
-        _seat = Resolve(schema, tree, "actor.state.locomotion", ProtoFieldType.Enum);
-        _role = Resolve(schema, tree, "actor.state.crew_role", ProtoFieldType.Enum);
-        _ship = Resolve(schema, tree, "vehicle.state.class_name", ProtoFieldType.String);
-        _landed = Resolve(schema, tree, "vehicle.state.flight.state.is_landed", ProtoFieldType.Bool);
-        _power = Resolve(schema, tree, "vehicle.state.power.powerplants", ProtoFieldType.Bool);
+        _seat = Resolve(schema, tree, "actor.state.locomotion", ProtoFieldType.TypeEnum);
+        _role = Resolve(schema, tree, "actor.state.crew_role", ProtoFieldType.TypeEnum);
+        _ship = Resolve(schema, tree, "vehicle.state.class_name", ProtoFieldType.TypeString);
+        _landed = Resolve(schema, tree, "vehicle.state.flight.state.is_landed", ProtoFieldType.TypeBool);
+        _power = Resolve(schema, tree, "vehicle.state.power.powerplants", ProtoFieldType.TypeBool);
     }
 
     /// <summary>The facts of a frame walked alone.</summary>
@@ -129,7 +129,7 @@ internal sealed class TelemetryFacts
         }
 
         Dictionary<int, string>? names = null;
-        if (type == ProtoFieldType.Enum)
+        if (type == ProtoFieldType.TypeEnum)
         {
             if (leaf.TypeName is not { } typeName || schema.Enum(typeName) is not { } values)
             {
@@ -146,7 +146,7 @@ internal sealed class TelemetryFacts
         }
 
         var node = tree.Node([.. fields.SkipLast(1).Select(part => part.Number)]);
-        var slot = type == ProtoFieldType.String ? tree.Text(node, leaf.Number) : tree.Varint(node, leaf.Number);
+        var slot = type == ProtoFieldType.TypeString ? tree.Text(node, leaf.Number) : tree.Varint(node, leaf.Number);
         return new Resolved(node, slot, names);
     }
 
@@ -159,9 +159,9 @@ internal sealed class TelemetryFacts
     {
         if (schema.FieldPath(TelemetryClient.FrameMessage, "actor.tracked_contract") is not { Count: 2 } path
             || path.Any(part => part.Repeated)
-            || path[1] is not { Type: ProtoFieldType.Message, TypeName: { } typeName }
+            || path[1] is not { Type: ProtoFieldType.TypeMessage, TypeName: { } typeName }
             || schema.Message(typeName) is not { } message
-            || message.Field("title") is not { Type: ProtoFieldType.String, Repeated: false } title)
+            || message.Field("title") is not { Type: ProtoFieldType.TypeString, Repeated: false } title)
         {
             return null;
         }
@@ -170,13 +170,13 @@ internal sealed class TelemetryFacts
         return new ContractFields(
             node,
             tree.Text(node, title.Number),
-            message.Field("giver") is { Type: ProtoFieldType.String, Repeated: false } giver ? tree.Text(node, giver.Number) : null,
+            message.Field("giver") is { Type: ProtoFieldType.TypeString, Repeated: false } giver ? tree.Text(node, giver.Number) : null,
             Number(message, "objectives_done") is { } done ? tree.Varint(node, done) : null,
             Number(message, "objectives_total") is { } total ? tree.Varint(node, total) : null);
     }
 
     private static int? Number(ProtoMessage message, string name) =>
-        message.Field(name) is { Repeated: false, Type: ProtoFieldType.Int32 or ProtoFieldType.UInt32 or ProtoFieldType.Int64 or ProtoFieldType.UInt64 } field
+        message.Field(name) is { Repeated: false, Type: ProtoFieldType.TypeInt32 or ProtoFieldType.TypeUInt32 or ProtoFieldType.TypeInt64 or ProtoFieldType.TypeUInt64 } field
             ? field.Number
             : null;
 

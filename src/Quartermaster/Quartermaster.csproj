@@ -25,6 +25,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Quartermaster.Core\Quartermaster.Core.csproj" />
+    <ProjectReference Include="..\Quartermaster.Game.Telemetry\Quartermaster.Game.Telemetry.csproj" />
   </ItemGroup>
 
   <!-- The informational version as a constant, BuildVersion.Informational, written after the SDK has stamped it with

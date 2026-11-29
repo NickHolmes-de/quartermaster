@@ -9,7 +9,7 @@ namespace Quartermaster.Game.Telemetry;
 /// ledger's design needs and no more: the enums, flags and parts of a frame, the numbers in
 /// <see cref="NumericPaths"/> and the text in <see cref="TextPaths"/>.
 /// </summary>
-internal static class Capture
+public static class Capture
 {
     public const string Header = "# quartermaster telemetry capture 1";
 
@@ -59,10 +59,10 @@ internal static class Capture
 }
 
 /// <summary>One change in a capture: when, the path, and its new value, or null when it went missing.</summary>
-internal readonly record struct CaptureRecord(TimeSpan Elapsed, string Path, string? Value);
+public readonly record struct CaptureRecord(TimeSpan Elapsed, string Path, string? Value);
 
 /// <summary>A capture read back: when the watch started, and its changes in order.</summary>
-internal sealed record CaptureContent(DateTimeOffset Started, IReadOnlyList<CaptureRecord> Records, int BadLines)
+public sealed record CaptureContent(DateTimeOffset Started, IReadOnlyList<CaptureRecord> Records, int BadLines)
 {
     /// <summary>
     /// Reads a capture's lines. A line that is not a change counts as bad and is skipped, so that a capture
@@ -123,7 +123,7 @@ internal sealed record CaptureContent(DateTimeOffset Started, IReadOnlyList<Capt
 }
 
 /// <summary>Writes a capture, one line per change, flushed at once so that a crash loses nothing written.</summary>
-internal sealed class CaptureWriter : IDisposable
+public sealed class CaptureWriter : IDisposable
 {
     private readonly StreamWriter _writer;
 

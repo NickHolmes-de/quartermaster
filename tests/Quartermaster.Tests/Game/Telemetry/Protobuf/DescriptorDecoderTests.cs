@@ -42,7 +42,7 @@ public class DescriptorDecoderTests
         var file = DescriptorDecoder.DecodeFile(types);
 
         var gear = file.Messages[0].Field("gear");
-        Assert.Equal(new ProtoField("gear", 2, ProtoFieldType.Enum, false, "sc.game.telemetry.v1.VehicleState.Deployment"), gear);
+        Assert.Equal(new ProtoField("gear", 2, ProtoFieldType.TypeEnum, false, "sc.game.telemetry.v1.VehicleState.Deployment"), gear);
         var weapons = file.Messages[1].Field("weapons");
         Assert.True(weapons?.Repeated);
         Assert.Equal(file.Messages[0].Field(7), file.Messages[0].Field("speed"));
@@ -74,7 +74,7 @@ public class DescriptorDecoderTests
     [Fact]
     public void DecodeFile_AFieldWithNoNumber_Throws()
     {
-        var field = new ProtoWriter().String(1, "gear").Varint(5, (ulong)ProtoFieldType.Enum);
+        var field = new ProtoWriter().String(1, "gear").Varint(5, (ulong)ProtoFieldType.TypeEnum);
         var bytes = FileDescriptor("x.proto", "p", messages: [new ProtoWriter().String(1, "M").Message(2, field)]);
 
         Assert.Throws<InvalidDataException>(() => DescriptorDecoder.DecodeFile(bytes));

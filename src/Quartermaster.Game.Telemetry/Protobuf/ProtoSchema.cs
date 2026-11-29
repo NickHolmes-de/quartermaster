@@ -6,10 +6,10 @@ namespace Quartermaster.Game.Telemetry.Protobuf;
 /// service the files lack is missing, given as null, never an error, so that a patch that removes one
 /// costs only the signal that needed it (ADR 0003, ADR 0004).
 /// </summary>
-internal sealed class ProtoSchema
+public sealed class ProtoSchema
 {
     private readonly Dictionary<string, ProtoMessage> _messages = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, ProtoEnum> _enums = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ProtoEnumType> _enums = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ProtoService> _services = new(StringComparer.Ordinal);
 
     public ProtoSchema(IEnumerable<ProtoFile> files)
@@ -47,7 +47,7 @@ internal sealed class ProtoSchema
     public ProtoMessage? Message(string fullName) => _messages.GetValueOrDefault(fullName);
 
     /// <summary>The enum of that full name; null when missing.</summary>
-    public ProtoEnum? Enum(string fullName) => _enums.GetValueOrDefault(fullName);
+    public ProtoEnumType? Enum(string fullName) => _enums.GetValueOrDefault(fullName);
 
     /// <summary>The service of that full name; null when missing.</summary>
     public ProtoService? Service(string fullName) => _services.GetValueOrDefault(fullName);
@@ -71,7 +71,7 @@ internal sealed class ProtoSchema
             }
 
             fields.Add(field);
-            message = field.Type == ProtoFieldType.Message && field.TypeName is { } typeName ? Message(typeName) : null;
+            message = field.Type == ProtoFieldType.TypeMessage &&field.TypeName is { } typeName ? Message(typeName) : null;
         }
 
         return fields;
@@ -82,16 +82,16 @@ internal sealed class ProtoSchema
 /// <param name="Name">Its path, such as <c>sc/game/telemetry/v1/api.proto</c>.</param>
 /// <param name="Package">Its package, such as <c>sc.game.telemetry.v1</c>; empty when it has none.</param>
 /// <param name="Dependencies">The paths of the files it imports.</param>
-internal sealed record ProtoFile(
+public sealed record ProtoFile(
     string Name,
     string Package,
     IReadOnlyList<string> Dependencies,
     IReadOnlyList<ProtoMessage> Messages,
-    IReadOnlyList<ProtoEnum> Enums,
+    IReadOnlyList<ProtoEnumType> Enums,
     IReadOnlyList<ProtoService> Services);
 
 /// <summary>A message type and its fields.</summary>
-internal sealed class ProtoMessage
+public sealed class ProtoMessage
 {
     private readonly Dictionary<string, ProtoField> _byName = new(StringComparer.Ordinal);
     private readonly Dictionary<int, ProtoField> _byNumber = [];
@@ -125,39 +125,57 @@ internal sealed class ProtoMessage
 /// <param name="Number">Its field number on the wire.</param>
 /// <param name="Repeated">Whether it is a list, maps included.</param>
 /// <param name="TypeName">For a message or enum field, the full name of its type, without the leading dot.</param>
-internal sealed record ProtoField(string Name, int Number, ProtoFieldType Type, bool Repeated, string? TypeName);
+public sealed record ProtoField(string Name, int Number, ProtoFieldType Type, bool Repeated, string? TypeName);
 
-/// <summary>A field's type, numbered as <c>FieldDescriptorProto.Type</c> numbers them.</summary>
-internal enum ProtoFieldType
+/// <summary>
+/// A field's type, named and numbered as <c>FieldDescriptorProto.Type</c> names and numbers them (<c>TYPE_DOUBLE</c> is
+/// <see cref="TypeDouble"/>), so that no member is named after a .NET type (CA1720). <see cref="ProtoFieldTypes.Keyword"/>
+/// gives the type as a <c>.proto</c> file writes it.
+/// </summary>
+public enum ProtoFieldType
 {
+    /// <summary>A number the decoder does not know.</summary>
     Unknown = 0,
-    Double = 1,
-    Float = 2,
-    Int64 = 3,
-    UInt64 = 4,
-    Int32 = 5,
-    Fixed64 = 6,
-    Fixed32 = 7,
-    Bool = 8,
-    String = 9,
-    Group = 10,
-    Message = 11,
-    Bytes = 12,
-    UInt32 = 13,
-    Enum = 14,
-    SFixed32 = 15,
-    SFixed64 = 16,
-    SInt32 = 17,
-    SInt64 = 18,
+    TypeDouble = 1,
+    TypeFloat = 2,
+    TypeInt64 = 3,
+    TypeUInt64 = 4,
+    TypeInt32 = 5,
+    TypeFixed64 = 6,
+    TypeFixed32 = 7,
+    TypeBool = 8,
+    TypeString = 9,
+    TypeGroup = 10,
+    TypeMessage = 11,
+    TypeBytes = 12,
+    TypeUInt32 = 13,
+    TypeEnum = 14,
+    TypeSFixed32 = 15,
+    TypeSFixed64 = 16,
+    TypeSInt32 = 17,
+    TypeSInt64 = 18,
+}
+
+/// <summary>What a <see cref="ProtoFieldType"/> is called.</summary>
+public static class ProtoFieldTypes
+{
+    private const string Prefix = "Type";
+
+    /// <summary>The type as a <c>.proto</c> file writes it, such as <c>double</c> or <c>sfixed32</c>; <c>unknown</c> for one the decoder does not know.</summary>
+    public static string Keyword(ProtoFieldType type)
+    {
+        var name = type.ToString();
+        return (name.StartsWith(Prefix, StringComparison.Ordinal) ? name[Prefix.Length..] : name).ToLowerInvariant();
+    }
 }
 
 /// <summary>An enum type and its values.</summary>
-internal sealed class ProtoEnum
+public sealed class ProtoEnumType
 {
     private readonly Dictionary<int, string> _names = [];
     private readonly Dictionary<string, int> _numbers = new(StringComparer.Ordinal);
 
-    public ProtoEnum(string fullName, IEnumerable<(string Name, int Number)> values)
+    public ProtoEnumType(string fullName, IEnumerable<(string Name, int Number)> values)
     {
         FullName = fullName;
         Values = [.. values];
@@ -183,11 +201,11 @@ internal sealed class ProtoEnum
 
 /// <summary>A gRPC service and its methods.</summary>
 /// <param name="FullName">Its full name, such as <c>sc.game.telemetry.v1.GameTelemetryService</c>.</param>
-internal sealed record ProtoService(string FullName, IReadOnlyList<ProtoMethod> Methods)
+public sealed record ProtoService(string FullName, IReadOnlyList<ProtoMethod> Methods)
 {
     /// <summary>The method of that name; null when missing.</summary>
     public ProtoMethod? Method(string name) => Methods.FirstOrDefault(method => method.Name == name);
 }
 
 /// <summary>A method of a service, with the full names of its request and response messages.</summary>
-internal sealed record ProtoMethod(string Name, string InputType, string OutputType, bool ClientStreaming, bool ServerStreaming);
+public sealed record ProtoMethod(string Name, string InputType, string OutputType, bool ClientStreaming, bool ServerStreaming);

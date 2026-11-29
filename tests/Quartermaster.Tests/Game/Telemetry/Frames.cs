@@ -204,30 +204,30 @@ internal static class Frames
                 Message(
                     "TelemetryStreamResponse",
                     [
-                        Field("vehicle", 3, ProtoFieldType.Message, Package + "VehicleFrame"),
-                        Field("weapons", 4, ProtoFieldType.Message, Package + "WeaponsFrame"),
-                        Field("actor", 6, ProtoFieldType.Message, Package + "ActorFrame"),
+                        Field("vehicle", 3, ProtoFieldType.TypeMessage, Package + "VehicleFrame"),
+                        Field("weapons", 4, ProtoFieldType.TypeMessage, Package + "WeaponsFrame"),
+                        Field("actor", 6, ProtoFieldType.TypeMessage, Package + "ActorFrame"),
                     ]),
-                Message("VehicleFrame", [Field("state", 2, ProtoFieldType.Message, Package + "VehicleState")]),
+                Message("VehicleFrame", [Field("state", 2, ProtoFieldType.TypeMessage, Package + "VehicleState")]),
                 Message(
                     "VehicleState",
                     [
-                        Field("name", 1, ProtoFieldType.String),
-                        Field("class_name", 3, ProtoFieldType.String),
-                        Field("lights_enabled", 5, ProtoFieldType.Bool),
-                        Field("annunciators", 7, ProtoFieldType.Message, Package + "VehicleAnnunciator"),
-                        Field("flight", 8, ProtoFieldType.Message, Package + "VehicleFlight"),
-                        Field("power", 9, ProtoFieldType.Message, Package + "VehiclePowerState"),
+                        Field("name", 1, ProtoFieldType.TypeString),
+                        Field("class_name", 3, ProtoFieldType.TypeString),
+                        Field("lights_enabled", 5, ProtoFieldType.TypeBool),
+                        Field("annunciators", 7, ProtoFieldType.TypeMessage, Package + "VehicleAnnunciator"),
+                        Field("flight", 8, ProtoFieldType.TypeMessage, Package + "VehicleFlight"),
+                        Field("power", 9, ProtoFieldType.TypeMessage, Package + "VehiclePowerState"),
                         .. withHull
-                            ? [Field("shields", 10, ProtoFieldType.Message, Package + "VehicleShields"), Field("health", 11, ProtoFieldType.Float)]
+                            ? [Field("shields", 10, ProtoFieldType.TypeMessage, Package + "VehicleShields"), Field("health", 11, ProtoFieldType.TypeFloat)]
                             : Array.Empty<ProtoWriter>(),
                     ]),
-                Message("VehicleShields", [Field("level", 1, ProtoFieldType.Float), Field("faces", 2, ProtoFieldType.Float, repeated: true)]),
+                Message("VehicleShields", [Field("level", 1, ProtoFieldType.TypeFloat), Field("faces", 2, ProtoFieldType.TypeFloat, repeated: true)]),
                 Message(
                     "VehicleAnnunciator",
                     [
-                        Field("pwr", 1, ProtoFieldType.Enum, Package + "VehicleAnnunciator.AnnunciatorState"),
-                        Field("prox", 8, ProtoFieldType.Enum, Package + "VehicleAnnunciator.AnnunciatorState"),
+                        Field("pwr", 1, ProtoFieldType.TypeEnum, Package + "VehicleAnnunciator.AnnunciatorState"),
+                        Field("prox", 8, ProtoFieldType.TypeEnum, Package + "VehicleAnnunciator.AnnunciatorState"),
                     ],
                     enums:
                     [
@@ -244,44 +244,44 @@ internal static class Frames
                 Message(
                     "VehicleFlight",
                     [
-                        Field("state", 1, ProtoFieldType.Message, Package + "VehicleFlightState"),
-                        Field("instruments", 3, ProtoFieldType.Message, Package + "VehicleFlightInstruments"),
+                        Field("state", 1, ProtoFieldType.TypeMessage, Package + "VehicleFlightState"),
+                        Field("instruments", 3, ProtoFieldType.TypeMessage, Package + "VehicleFlightInstruments"),
                     ]),
                 Message(
                     "VehicleFlightState",
                     [
-                        Field("gear", 2, ProtoFieldType.Enum, Package + "VehicleComponentDeploymentState"),
-                        Field("vtol", 3, ProtoFieldType.Enum, Package + "VehicleComponentDeploymentState"),
-                        Field("is_landed", 4, ProtoFieldType.Bool),
+                        Field("gear", 2, ProtoFieldType.TypeEnum, Package + "VehicleComponentDeploymentState"),
+                        Field("vtol", 3, ProtoFieldType.TypeEnum, Package + "VehicleComponentDeploymentState"),
+                        Field("is_landed", 4, ProtoFieldType.TypeBool),
                     ]),
                 Message(
                     "VehicleFlightInstruments",
                     [
-                        Field("speed", 1, ProtoFieldType.Float),
-                        Field("hydrogen_fuel", 2, ProtoFieldType.Float),
-                        Field("quantum_fuel", 3, ProtoFieldType.Float),
-                        Field("boost", 5, ProtoFieldType.Message, Package + "VehicleThrusterBoost"),
-                        Field("radar_altitude", 7, ProtoFieldType.Float),
+                        Field("speed", 1, ProtoFieldType.TypeFloat),
+                        Field("hydrogen_fuel", 2, ProtoFieldType.TypeFloat),
+                        Field("quantum_fuel", 3, ProtoFieldType.TypeFloat),
+                        Field("boost", 5, ProtoFieldType.TypeMessage, Package + "VehicleThrusterBoost"),
+                        Field("radar_altitude", 7, ProtoFieldType.TypeFloat),
                     ]),
-                Message("VehicleThrusterBoost", [Field("engaged", 1, ProtoFieldType.Bool), Field("reserves", 3, ProtoFieldType.Float)]),
+                Message("VehicleThrusterBoost", [Field("engaged", 1, ProtoFieldType.TypeBool), Field("reserves", 3, ProtoFieldType.TypeFloat)]),
                 Message(
                     "VehiclePowerState",
                     [
-                        Field("powerplants", 1, ProtoFieldType.Bool),
-                        Field("engines", 2, ProtoFieldType.Bool),
-                        Field("shield_generators", 8, ProtoFieldType.Bool),
+                        Field("powerplants", 1, ProtoFieldType.TypeBool),
+                        Field("engines", 2, ProtoFieldType.TypeBool),
+                        Field("shield_generators", 8, ProtoFieldType.TypeBool),
                     ]),
                 Message(
                     "WeaponsFrame",
                     [
-                        Field("settings", 1, ProtoFieldType.Message, Package + "WeaponsSettings"),
-                        Field("countermeasures", 5, ProtoFieldType.Message, Package + "Countermeasures", repeated: true),
+                        Field("settings", 1, ProtoFieldType.TypeMessage, Package + "WeaponsSettings"),
+                        Field("countermeasures", 5, ProtoFieldType.TypeMessage, Package + "Countermeasures", repeated: true),
                     ]),
                 Message(
                     "Countermeasures",
                     [
-                        Field("type", 1, ProtoFieldType.Enum, Package + "Countermeasures.CountermeasureType"),
-                        Field("amount", 2, ProtoFieldType.UInt32),
+                        Field("type", 1, ProtoFieldType.TypeEnum, Package + "Countermeasures.CountermeasureType"),
+                        Field("amount", 2, ProtoFieldType.TypeUInt32),
                     ],
                     enums:
                     [
@@ -291,39 +291,39 @@ internal static class Frames
                             ("COUNTERMEASURE_TYPE_DECOY", Decoy),
                             ("COUNTERMEASURE_TYPE_NOISE", Noise)),
                     ]),
-                Message("Gauge", [Field("current", 1, ProtoFieldType.Float), Field("max", 2, ProtoFieldType.Float)]),
+                Message("Gauge", [Field("current", 1, ProtoFieldType.TypeFloat), Field("max", 2, ProtoFieldType.TypeFloat)]),
                 Message(
                     "ActorVitals",
                     [
-                        Field("health", 1, ProtoFieldType.Message, Package + "Gauge"),
-                        Field("oxygen", 2, ProtoFieldType.Message, Package + "Gauge"),
-                        Field("hunger", 3, ProtoFieldType.Message, Package + "Gauge"),
-                        Field("thirst", 4, ProtoFieldType.Message, Package + "Gauge"),
-                        Field("heart_rate", 7, ProtoFieldType.Float),
+                        Field("health", 1, ProtoFieldType.TypeMessage, Package + "Gauge"),
+                        Field("oxygen", 2, ProtoFieldType.TypeMessage, Package + "Gauge"),
+                        Field("hunger", 3, ProtoFieldType.TypeMessage, Package + "Gauge"),
+                        Field("thirst", 4, ProtoFieldType.TypeMessage, Package + "Gauge"),
+                        Field("heart_rate", 7, ProtoFieldType.TypeFloat),
                     ]),
-                Message("WeaponsSettings", [Field("gimbals_locked", 8, ProtoFieldType.Bool)]),
+                Message("WeaponsSettings", [Field("gimbals_locked", 8, ProtoFieldType.TypeBool)]),
                 Message(
                     "TrackedContract",
                     [
-                        Field("title", 1, ProtoFieldType.String),
-                        Field("giver", 2, ProtoFieldType.String),
-                        Field("objectives_done", 3, ProtoFieldType.UInt32),
-                        Field("objectives_total", 4, ProtoFieldType.UInt32),
+                        Field("title", 1, ProtoFieldType.TypeString),
+                        Field("giver", 2, ProtoFieldType.TypeString),
+                        Field("objectives_done", 3, ProtoFieldType.TypeUInt32),
+                        Field("objectives_total", 4, ProtoFieldType.TypeUInt32),
                     ]),
                 Message(
                     "ActorFrame",
                     [
-                        Field("vitals", 1, ProtoFieldType.Message, Package + "ActorVitals"),
-                        Field("state", 2, ProtoFieldType.Message, Package + "ActorState"),
-                        Field("tracked_contract", 7, ProtoFieldType.Message, Package + "TrackedContract"),
+                        Field("vitals", 1, ProtoFieldType.TypeMessage, Package + "ActorVitals"),
+                        Field("state", 2, ProtoFieldType.TypeMessage, Package + "ActorState"),
+                        Field("tracked_contract", 7, ProtoFieldType.TypeMessage, Package + "TrackedContract"),
                     ]),
                 Message(
                     "ActorState",
                     [
-                        Field("locomotion", 1, ProtoFieldType.Enum, Package + "ActorLocomotionState"),
-                        Field("uec_balance", 2, ProtoFieldType.Int64),
-                        Field("seat_name", 3, ProtoFieldType.String),
-                        Field("crew_role", 4, ProtoFieldType.Enum, Package + "ActorCrewRole"),
+                        Field("locomotion", 1, ProtoFieldType.TypeEnum, Package + "ActorLocomotionState"),
+                        Field("uec_balance", 2, ProtoFieldType.TypeInt64),
+                        Field("seat_name", 3, ProtoFieldType.TypeString),
+                        Field("crew_role", 4, ProtoFieldType.TypeEnum, Package + "ActorCrewRole"),
                     ]),
             ],
             enums:

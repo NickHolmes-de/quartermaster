@@ -44,7 +44,7 @@ internal static class FrameFields
                 continue;
             }
 
-            if (field.Type == ProtoFieldType.Message && wireType == WireType.LengthDelimited)
+            if (field.Type == ProtoFieldType.TypeMessage && wireType == WireType.LengthDelimited)
             {
                 var itemPath = Indexed(path, number, field, counts);
                 var bytes = reader.ReadBytes();
@@ -88,21 +88,21 @@ internal static class FrameFields
         var invariant = CultureInfo.InvariantCulture;
         return field.Type switch
         {
-            ProtoFieldType.Double => (reader.ReadDouble().ToString("R", invariant), FieldKind.Number),
-            ProtoFieldType.Float => (reader.ReadFloat().ToString("R", invariant), FieldKind.Number),
-            ProtoFieldType.Int64 => (reader.ReadInt64().ToString(invariant), FieldKind.Number),
-            ProtoFieldType.UInt64 => (reader.ReadVarint().ToString(invariant), FieldKind.Number),
-            ProtoFieldType.Int32 => (reader.ReadInt32().ToString(invariant), FieldKind.Number),
-            ProtoFieldType.UInt32 => (reader.ReadUInt32().ToString(invariant), FieldKind.Number),
-            ProtoFieldType.SInt32 => (reader.ReadSInt32().ToString(invariant), FieldKind.Number),
-            ProtoFieldType.SInt64 => (reader.ReadSInt64().ToString(invariant), FieldKind.Number),
-            ProtoFieldType.Fixed32 => (reader.ReadFixed32().ToString(invariant), FieldKind.Number),
-            ProtoFieldType.Fixed64 => (reader.ReadFixed64().ToString(invariant), FieldKind.Number),
-            ProtoFieldType.SFixed32 => (unchecked((int)reader.ReadFixed32()).ToString(invariant), FieldKind.Number),
-            ProtoFieldType.SFixed64 => (unchecked((long)reader.ReadFixed64()).ToString(invariant), FieldKind.Number),
-            ProtoFieldType.Bool => (reader.ReadBool() ? "true" : "false", FieldKind.Bool),
-            ProtoFieldType.Enum => EnumText(reader.ReadInt32(), field, schema),
-            ProtoFieldType.String => (reader.ReadString(), FieldKind.Text),
+            ProtoFieldType.TypeDouble => (reader.ReadDouble().ToString("R", invariant), FieldKind.Number),
+            ProtoFieldType.TypeFloat => (reader.ReadFloat().ToString("R", invariant), FieldKind.Number),
+            ProtoFieldType.TypeInt64 => (reader.ReadInt64().ToString(invariant), FieldKind.Number),
+            ProtoFieldType.TypeUInt64 => (reader.ReadVarint().ToString(invariant), FieldKind.Number),
+            ProtoFieldType.TypeInt32 => (reader.ReadInt32().ToString(invariant), FieldKind.Number),
+            ProtoFieldType.TypeUInt32 => (reader.ReadUInt32().ToString(invariant), FieldKind.Number),
+            ProtoFieldType.TypeSInt32 => (reader.ReadSInt32().ToString(invariant), FieldKind.Number),
+            ProtoFieldType.TypeSInt64 => (reader.ReadSInt64().ToString(invariant), FieldKind.Number),
+            ProtoFieldType.TypeFixed32 => (reader.ReadFixed32().ToString(invariant), FieldKind.Number),
+            ProtoFieldType.TypeFixed64 => (reader.ReadFixed64().ToString(invariant), FieldKind.Number),
+            ProtoFieldType.TypeSFixed32 => (unchecked((int)reader.ReadFixed32()).ToString(invariant), FieldKind.Number),
+            ProtoFieldType.TypeSFixed64 => (unchecked((long)reader.ReadFixed64()).ToString(invariant), FieldKind.Number),
+            ProtoFieldType.TypeBool => (reader.ReadBool() ? "true" : "false", FieldKind.Bool),
+            ProtoFieldType.TypeEnum => EnumText(reader.ReadInt32(), field, schema),
+            ProtoFieldType.TypeString => (reader.ReadString(), FieldKind.Text),
             _ => (string.Create(invariant, $"{reader.ReadBytes().Length} bytes"), FieldKind.Text),
         };
     }
@@ -129,7 +129,7 @@ internal static class FrameFields
     }
 
     private static string TypeText(ProtoField field) =>
-        field.Type is ProtoFieldType.Enum or ProtoFieldType.Message ? $"{field.Type.ToString().ToLowerInvariant()} {ShortName(field.TypeName)}" : field.Type.ToString().ToLowerInvariant();
+        field.Type is ProtoFieldType.TypeEnum or ProtoFieldType.TypeMessage ? $"{ProtoFieldTypes.Keyword(field.Type)} {ShortName(field.TypeName)}" : ProtoFieldTypes.Keyword(field.Type);
 
     private static string ShortName(string? typeName) =>
         typeName is null ? "?" : typeName[(typeName.LastIndexOf('.') + 1)..];

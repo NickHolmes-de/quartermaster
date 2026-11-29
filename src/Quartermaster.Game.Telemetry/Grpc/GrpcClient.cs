@@ -11,7 +11,7 @@ namespace Quartermaster.Game.Telemetry.Grpc;
 /// that does not answer throws <see cref="HttpRequestException"/>; one that answers with a status other
 /// than OK throws <see cref="GrpcException"/>; a broken frame throws <see cref="InvalidDataException"/>.
 /// </summary>
-internal sealed class GrpcClient : IDisposable
+public sealed class GrpcClient : IDisposable
 {
     /// <summary>How long a connection to the loopback address may take before the server counts as not answering.</summary>
     public static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(2);

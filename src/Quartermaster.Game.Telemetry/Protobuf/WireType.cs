@@ -3,7 +3,7 @@ namespace Quartermaster.Game.Telemetry.Protobuf;
 /// <summary>
 /// The protobuf wire types, the low three bits of a field's tag.
 /// </summary>
-internal enum WireType
+public enum WireType
 {
     /// <summary>A varint: integers, booleans and enums.</summary>
     Varint = 0,

@@ -93,7 +93,7 @@ internal sealed class FrameTree
     {
         var item = Open(items);
         var slot = _scalarTypes.Count;
-        _scalarTypes.Add(ProtoFieldType.Double);
+        _scalarTypes.Add(ProtoFieldType.TypeDouble);
         item.Picks.Add(new PickRule(type, wanted, amount, slot));
         _nodes[item.Parent].Scalars.Add(slot);
         return slot;
@@ -187,7 +187,7 @@ internal sealed class FrameTree
         {
             values.FieldsRead++;
             var field = message?.Field(number);
-            if (field is { Type: ProtoFieldType.Message } && wireType == WireType.LengthDelimited)
+            if (field is { Type: ProtoFieldType.TypeMessage } && wireType == WireType.LengthDelimited)
             {
                 var inner = reader.ReadBytes();
                 var start = offset + reader.Position - inner.Length;
@@ -391,13 +391,13 @@ internal sealed class FrameValues
     {
         double? value = (_scalarTypes[slot], wireType) switch
         {
-            (ProtoFieldType.Float, WireType.Fixed32) => BitConverter.Int32BitsToSingle(unchecked((int)raw)),
-            (ProtoFieldType.Double, WireType.Fixed64) => BitConverter.Int64BitsToDouble(unchecked((long)raw)),
-            (ProtoFieldType.Int32 or ProtoFieldType.Enum, WireType.Varint) => unchecked((int)raw),
-            (ProtoFieldType.Int64, WireType.Varint) => unchecked((long)raw),
-            (ProtoFieldType.UInt32 or ProtoFieldType.UInt64 or ProtoFieldType.Bool, WireType.Varint) => raw,
-            (ProtoFieldType.SInt32, WireType.Varint) => ZigZag32(unchecked((uint)raw)),
-            (ProtoFieldType.SInt64, WireType.Varint) => unchecked((long)(raw >> 1) ^ -(long)(raw & 1)),
+            (ProtoFieldType.TypeFloat, WireType.Fixed32) => BitConverter.Int32BitsToSingle(unchecked((int)raw)),
+            (ProtoFieldType.TypeDouble, WireType.Fixed64) => BitConverter.Int64BitsToDouble(unchecked((long)raw)),
+            (ProtoFieldType.TypeInt32 or ProtoFieldType.TypeEnum, WireType.Varint) => unchecked((int)raw),
+            (ProtoFieldType.TypeInt64, WireType.Varint) => unchecked((long)raw),
+            (ProtoFieldType.TypeUInt32 or ProtoFieldType.TypeUInt64 or ProtoFieldType.TypeBool, WireType.Varint) => raw,
+            (ProtoFieldType.TypeSInt32, WireType.Varint) => ZigZag32(unchecked((uint)raw)),
+            (ProtoFieldType.TypeSInt64, WireType.Varint) => unchecked((long)(raw >> 1) ^ -(long)(raw & 1)),
             _ => null,
         };
 

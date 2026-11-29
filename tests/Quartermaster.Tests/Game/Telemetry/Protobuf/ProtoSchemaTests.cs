@@ -7,6 +7,15 @@ public class ProtoSchemaTests
 {
     private const string Response = "sc.game.telemetry.v1.TelemetryStreamResponse";
 
+    [Theory]
+    [InlineData(ProtoFieldType.TypeDouble, "double")]
+    [InlineData(ProtoFieldType.TypeUInt64, "uint64")]
+    [InlineData(ProtoFieldType.TypeSFixed32, "sfixed32")]
+    [InlineData(ProtoFieldType.TypeMessage, "message")]
+    [InlineData(ProtoFieldType.Unknown, "unknown")]
+    public void Keyword_AType_IsAsAProtoFileWritesIt(ProtoFieldType type, string keyword) =>
+        Assert.Equal(keyword, ProtoFieldTypes.Keyword(type));
+
     [Fact]
     public void FieldPath_APathThroughMessages_GivesEachField()
     {
@@ -37,7 +46,7 @@ public class ProtoSchemaTests
     [Fact]
     public void FieldPath_AFieldWhoseTypeIsMissing_EndsThere()
     {
-        var file = FileDescriptor("a.proto", "p", messages: [Message("M", [Field("other", 1, ProtoFieldType.Message, ".q.Gone")])]);
+        var file = FileDescriptor("a.proto", "p", messages: [Message("M", [Field("other", 1, ProtoFieldType.TypeMessage, ".q.Gone")])]);
         var schema = new ProtoSchema([DescriptorDecoder.DecodeFile(file)]);
 
         Assert.NotNull(schema.FieldPath("p.M", "other"));

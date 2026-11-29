@@ -9,7 +9,7 @@ namespace Quartermaster.Game.Telemetry;
 /// running build. The requests are empty messages; a response is decoded
 /// by the field names of the schema, so that a renumbered field still reads (ADR 0004).
 /// </summary>
-internal sealed class TelemetryClient
+public sealed class TelemetryClient
 {
     public const string StreamMethod = "TelemetryStream";
     public const string ListActionsMethod = "ListTriggerableActions";
@@ -66,7 +66,7 @@ internal sealed class TelemetryClient
     /// <c>hold_ms</c> when <paramref name="hold"/> is given, in whole milliseconds.
     /// </summary>
     /// <exception cref="InvalidOperationException">The schema has no <c>TriggerGameAction</c>.</exception>
-    public async Task<TriggerAnswer> TriggerAsync(string action, TimeSpan? hold, CancellationToken cancellationToken)
+    internal async Task<TriggerAnswer> TriggerAsync(string action, TimeSpan? hold, CancellationToken cancellationToken)
     {
         if (Method(_schema, TriggerMethod) is not { } method)
         {
@@ -191,7 +191,7 @@ internal sealed class TelemetryClient
 /// <summary>An action the service takes, as <c>ListTriggerableActions</c> lists it.</summary>
 /// <param name="Name">The action's name, as in <c>actionmaps.xml</c>.</param>
 /// <param name="Holdable">Whether it takes <c>hold_ms</c>.</param>
-internal sealed record TriggerableAction(string Name, string Category, bool Holdable);
+public sealed record TriggerableAction(string Name, string Category, bool Holdable);
 
 /// <summary>The game's answer to <c>TriggerGameAction</c>.</summary>
 /// <param name="Name">The status's name, such as <c>MAP_INACTIVE</c>, for the log.</param>

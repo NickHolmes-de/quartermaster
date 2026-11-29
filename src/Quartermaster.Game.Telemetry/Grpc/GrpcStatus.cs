@@ -8,7 +8,7 @@ namespace Quartermaster.Game.Telemetry.Grpc;
 /// its headers when the server sent no body (gRPC's "trailers-only" response).
 /// </summary>
 /// <param name="Message">The server's text, percent-decoded; empty when it sent none.</param>
-internal readonly record struct GrpcStatus(GrpcStatusCode Code, string Message)
+public readonly record struct GrpcStatus(GrpcStatusCode Code, string Message)
 {
     public const string StatusHeader = "grpc-status";
     public const string MessageHeader = "grpc-message";
@@ -41,7 +41,7 @@ internal readonly record struct GrpcStatus(GrpcStatusCode Code, string Message)
 }
 
 /// <summary>gRPC's status codes, numbered as on the wire.</summary>
-internal enum GrpcStatusCode
+public enum GrpcStatusCode
 {
     Ok = 0,
     Cancelled = 1,
@@ -63,7 +63,7 @@ internal enum GrpcStatusCode
 }
 
 /// <summary>A call that the server answered with a status other than OK, or with no gRPC response at all.</summary>
-internal sealed class GrpcException : Exception
+public sealed class GrpcException : Exception
 {
     public GrpcException()
         : this(new GrpcStatus(GrpcStatusCode.Unknown, ""))

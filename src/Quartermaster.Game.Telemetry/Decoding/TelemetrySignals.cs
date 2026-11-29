@@ -161,14 +161,14 @@ internal sealed class TelemetrySignals
 
         var leaf = path[^1];
         var states = new Dictionary<ulong, TelemetryState>();
-        if (leaf.Type == ProtoFieldType.Bool
+        if (leaf.Type == ProtoFieldType.TypeBool
             && field.States.TryGetValue(Set, out var set)
             && field.States.TryGetValue(Missing, out var missing))
         {
             states[0] = new TelemetryState(missing, Missing);
             states[1] = new TelemetryState(set, Set);
         }
-        else if (leaf.Type == ProtoFieldType.Enum && leaf.TypeName is { } typeName && schema.Enum(typeName) is { } values)
+        else if (leaf.Type == ProtoFieldType.TypeEnum && leaf.TypeName is { } typeName && schema.Enum(typeName) is { } values)
         {
             // A value is matched by its whole name after the prefix the enum's names share, never by how it ends, so that
             // two names that end alike (MINOR_ON and ON) can't both match and the table's order decides nothing.

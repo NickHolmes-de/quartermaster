@@ -1,6 +1,7 @@
 using System.CommandLine;
 using System.Diagnostics;
 using System.Globalization;
+using Quartermaster.App;
 using Quartermaster.Game;
 using Quartermaster.Game.Telemetry;
 using Quartermaster.Game.Telemetry.Protobuf;
@@ -79,7 +80,7 @@ internal static class SchemaCommand
         var build = File.Exists(exe) ? FileVersionInfo.GetVersionInfo(exe).ProductVersion : null;
         log.Info($"Reading the telemetry definitions of {install.Channel} {build}");
 
-        var load = await new TelemetryDefinitions(TelemetryDefinitions.DefaultCacheFolder, log).LoadAsync(install, CancellationToken.None);
+        var load = await new TelemetryDefinitions(AppFolder.Cache, log).LoadAsync(install, CancellationToken.None);
         var milliseconds = load.Elapsed.TotalMilliseconds.ToString("0", CultureInfo.InvariantCulture);
         Console.WriteLine($"From: {load.Source}, in {milliseconds} ms");
         foreach (var file in load.Schema.Files)
@@ -135,7 +136,7 @@ internal static class SchemaCommand
             Console.WriteLine($"  message {message.FullName}");
             foreach (var field in message.Fields)
             {
-                var type = field.TypeName ?? field.Type.ToString().ToLowerInvariant();
+                var type = field.TypeName ?? ProtoFieldTypes.Keyword(field.Type);
                 Console.WriteLine($"    {field.Name} = {field.Number} {(field.Repeated ? "repeated " : "")}{type}");
             }
         }

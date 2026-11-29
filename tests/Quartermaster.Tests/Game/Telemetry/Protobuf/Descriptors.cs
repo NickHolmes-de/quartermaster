@@ -133,15 +133,15 @@ internal static class Descriptors
                 Message(
                     "VehicleState",
                     [
-                        Field("name", 1, ProtoFieldType.String),
-                        Field("gear", gearNumber, ProtoFieldType.Enum, ".sc.game.telemetry.v1.VehicleState.Deployment"),
-                        Field("speed", 7, ProtoFieldType.Float),
+                        Field("name", 1, ProtoFieldType.TypeString),
+                        Field("gear", gearNumber, ProtoFieldType.TypeEnum, ".sc.game.telemetry.v1.VehicleState.Deployment"),
+                        Field("speed", 7, ProtoFieldType.TypeFloat),
                     ],
                     enums: [Enum("Deployment", ("DEPLOYMENT_UNSPECIFIED", 0), ("DEPLOYMENT_RETRACTED", 1), ("DEPLOYMENT_DEPLOYED", 3))]),
                 Message(
                     "WeaponsFrame",
-                    [Field("weapons", 4, ProtoFieldType.Message, ".sc.game.telemetry.v1.WeaponsFrame.Weapon", repeated: true)],
-                    nested: [Message("Weapon", [Field("is_powered", 2, ProtoFieldType.Bool)])]),
+                    [Field("weapons", 4, ProtoFieldType.TypeMessage, ".sc.game.telemetry.v1.WeaponsFrame.Weapon", repeated: true)],
+                    nested: [Message("Weapon", [Field("is_powered", 2, ProtoFieldType.TypeBool)])]),
             ]);
         var api = FileDescriptor(
             "sc/game/telemetry/v1/api.proto",
@@ -153,10 +153,10 @@ internal static class Descriptors
                 Message(
                     "TelemetryStreamResponse",
                     [
-                        Field("vehicle", 3, ProtoFieldType.Message, ".sc.game.telemetry.v1.VehicleState"),
-                        Field("weapons", 4, ProtoFieldType.Message, ".sc.game.telemetry.v1.WeaponsFrame"),
+                        Field("vehicle", 3, ProtoFieldType.TypeMessage, ".sc.game.telemetry.v1.VehicleState"),
+                        Field("weapons", 4, ProtoFieldType.TypeMessage, ".sc.game.telemetry.v1.WeaponsFrame"),
                     ]),
-                Message("TriggerGameActionRequest", [Field("action_name", 1, ProtoFieldType.String), Field("hold_ms", 2, ProtoFieldType.UInt32)]),
+                Message("TriggerGameActionRequest", [Field("action_name", 1, ProtoFieldType.TypeString), Field("hold_ms", 2, ProtoFieldType.TypeUInt32)]),
             ],
             services:
             [

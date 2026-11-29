@@ -107,7 +107,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             }
         };
 
-        var definitions = new TelemetryDefinitions(Path.Combine(folder, "cache"), log);
+        var definitions = new TelemetryDefinitions(Path.Combine(folder, AppFolder.CacheName), log);
         var feed = new TelemetryFeed(
             _dispatcher.Post,
             new TelemetrySignalSource(layer, GameSignals.Effects, log),
