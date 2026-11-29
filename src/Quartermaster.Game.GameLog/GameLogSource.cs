@@ -20,7 +20,7 @@ internal readonly record struct GameLogCounts(long Lines, long Events, long Unre
 /// against the presses in between. A signal that telemetry claims is left to it. Everything here runs on the
 /// dispatcher.
 /// </summary>
-internal sealed class GameLogSource
+public sealed class GameLogSource
 {
     public const string JobName = "Game.log read";
 
@@ -107,7 +107,7 @@ internal sealed class GameLogSource
     }
 
     /// <summary>How many lines of this run of the game's log were read, by what was made of them (GAME-10).</summary>
-    public GameLogCounts Counts => _counts with { Dropped = _reader.Dropped - _droppedLogged };
+    internal GameLogCounts Counts => _counts with { Dropped = _reader.Dropped - _droppedLogged };
 
     /// <summary>
     /// Writes the counts of the run's lines to the app's log, as counts only (DATA-5), and starts them afresh, so that a

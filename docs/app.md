@@ -77,10 +77,11 @@ The code is split into projects by layer, each referencing only those below it, 
 | --- | --- | --- | --- |
 | `Quartermaster.Core` | `src/Quartermaster.Core/` | `Logging`, `Scheduling`, `GameState`, and `Game` without its sources: finding the game (`GameDetection`, `WindowsGameProcess`), `GameInstall`, `GameVersion` and `Input` | nothing |
 | `Quartermaster.Game.Telemetry` | `src/Quartermaster.Game.Telemetry/` | the telemetry code (`docs/telemetry.md`), with the capture's format and without its commands | `Quartermaster.Core` |
-| `Quartermaster` | `src/Quartermaster/` | the executable: `App` with the adapters and the wiring, the console commands (the telemetry ones included), `Reports`, `Labelling`, `Recordings`, and for now the `Game.log` code and the ledger | all of the above |
+| `Quartermaster.Game.GameLog` | `src/Quartermaster.Game.GameLog/` | the `Game.log` code (`docs/game-log.md`) | `Quartermaster.Core` |
+| `Quartermaster` | `src/Quartermaster/` | the executable: `App` with the adapters and the wiring, the console commands (the telemetry ones included), `Reports`, `Labelling`, `Recordings`, and for now the ledger | all of the above |
 | `Quartermaster.Tests` | `tests/Quartermaster.Tests/` | every test, in folders that mirror the code's | every project |
 
-- **Each project is named after its namespace**, so that a type kept its namespace when it moved: `Quartermaster.Game.Telemetry`'s root namespace is its name. `Quartermaster.Core` holds several layers, so its root namespace is `Quartermaster`, and its folders name the rest.
+- **Each project is named after its namespace**, so that a type kept its namespace when it moved: `Quartermaster.Game.Telemetry`'s and `Quartermaster.Game.GameLog`'s root namespaces are their names, and neither references the other. `Quartermaster.Core` holds several layers, so its root namespace is `Quartermaster`, and its folders name the rest.
 - **Only what another project calls is `public`**; the rest is `internal`. `InternalsVisibleTo` names only `Quartermaster.Tests`, so that no project of the app's reaches into another.
 - **A library sets `IsAotCompatible`**, so that the AOT and trim analysers run on it as `PublishAot` runs them on the executable. Only the executable publishes.
 - **The settings the projects share** are in `Directory.Build.props`, and the packages in `Directory.Packages.props`.

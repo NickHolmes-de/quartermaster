@@ -133,12 +133,19 @@
         "type": "Project",
         "dependencies": {
           "Quartermaster.Core": "[0.1.0, )",
+          "Quartermaster.Game.GameLog": "[0.1.0, )",
           "Quartermaster.Game.Telemetry": "[0.1.0, )",
           "System.CommandLine": "[3.0.0, )"
         }
       },
       "quartermaster.core": {
         "type": "Project"
+      },
+      "quartermaster.game.gamelog": {
+        "type": "Project",
+        "dependencies": {
+          "Quartermaster.Core": "[0.1.0, )"
+        }
       },
       "quartermaster.game.telemetry": {
         "type": "Project",

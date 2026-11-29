@@ -1,6 +1,6 @@
 # The Game
 
-How the app finds the game's folder and channel, and what its game-state layer holds. The decisions are ADR 0005 (the game found from its running process) and ADR 0003 (the telemetry first, through one game-state layer). The code that finds the game and the game-state layer is in `src/Quartermaster.Core/` (`Game/` and `GameState/`), the telemetry that feeds it in `src/Quartermaster.Game.Telemetry/`, and `Game.log`'s code in `src/Quartermaster/Game/GameLog/` (`docs/app.md` "The Projects").
+How the app finds the game's folder and channel, and what its game-state layer holds. The decisions are ADR 0005 (the game found from its running process) and ADR 0003 (the telemetry first, through one game-state layer). The code that finds the game and the game-state layer is in `src/Quartermaster.Core/` (`Game/` and `GameState/`), the telemetry that feeds it in `src/Quartermaster.Game.Telemetry/`, and `Game.log`'s code in `src/Quartermaster.Game.GameLog/` (`docs/app.md` "The Projects").
 
 ## Finding the Running Game
 
@@ -73,7 +73,7 @@ The parts:
 
 ## `Game.log`
 
-`Game/GameLog/` tails `Game.log` in the channel's folder throughout each run of the game. `GameLogSource` publishes the game's phase, the zones and quantum travel into the layer as the game source, and resets the ship's signals when a ship is called or the player respawns. `docs/game-log.md` has the lines it reads, how it tails the file and what the log does not show.
+`src/Quartermaster.Game.GameLog/` tails `Game.log` in the channel's folder throughout each run of the game. `GameLogSource` publishes the game's phase, the zones and quantum travel into the layer as the game source, and resets the ship's signals when a ship is called or the player respawns. `docs/game-log.md` has the lines it reads, how it tails the file and what the log does not show.
 
 ## Pressing an Action
 

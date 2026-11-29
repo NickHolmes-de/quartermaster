@@ -12,7 +12,7 @@ namespace Quartermaster.Game.GameLog;
 /// dropped. The file is opened read-only, shared with the game, which writes, moves and replaces it, and read by
 /// position. Each line is handed on as a span decoded into a reused buffer, so that a line costs no allocation.
 /// </summary>
-internal sealed class GameLogReader
+public sealed class GameLogReader
 {
     /// <summary>
     /// Takes one line, without its line end. The span is valid only during the call, since the buffer behind it is

@@ -4,6 +4,7 @@
     <ProjectReference Include="..\..\src\Quartermaster\Quartermaster.csproj" />
     <ProjectReference Include="..\..\src\Quartermaster.Core\Quartermaster.Core.csproj" />
     <ProjectReference Include="..\..\src\Quartermaster.Game.Telemetry\Quartermaster.Game.Telemetry.csproj" />
+    <ProjectReference Include="..\..\src\Quartermaster.Game.GameLog\Quartermaster.Game.GameLog.csproj" />
   </ItemGroup>
 
 </Project>

@@ -4,7 +4,7 @@ using System.Globalization;
 namespace Quartermaster.Game.GameLog;
 
 /// <summary>What <see cref="GameLogParser.Parse(ReadOnlySpan{char}, out GameLogEvent)"/> made of a line.</summary>
-internal enum ParsedLine
+public enum ParsedLine
 {
     /// <summary>A line worth parsing, with its event.</summary>
     Event,
@@ -22,7 +22,7 @@ internal enum ParsedLine
 /// It gives nothing for the other lines, which are nearly all of them, and never keeps or logs a line, since a
 /// line holds personal data.
 /// </summary>
-internal static class GameLogParser
+public static class GameLogParser
 {
     private const string Menu = "Frontend_Main";
 

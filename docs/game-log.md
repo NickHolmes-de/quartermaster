@@ -32,7 +32,7 @@ CIG changes what the game logs, so each line below names the build it was last s
 
 ## Tailing
 
-The code is in `src/Quartermaster/Game/GameLog/`: `GameLogParser` reads one line, `GameLogReader` the bytes the file gained, and `GameLogSource` feeds the layer.
+The code is in `src/Quartermaster.Game.GameLog/`, a project of its own that references only `Quartermaster.Core`, never the telemetry (`docs/app.md` "The Projects"): `GameLogParser` reads one line, `GameLogReader` the bytes the file gained, and `GameLogSource` feeds the layer.
 
 - **An event** (`GameLogEvent`) is a union of five cases, each with the line's time. The four kinds that carry a value the ledger keeps have a case each, naming it: `BuildNamedLine.Build`, `InGameLine.Place`, `JurisdictionEnteredLine.Jurisdiction` and `QuantumTargetedLine.Destination`, each null when the line's value is not what it should be. Every other kind is a `MarkerLine`, which carries only its `GameLogKind`, so that no kind holds a value it has no use for. `Kind` and `Time` read the same from any case.
 

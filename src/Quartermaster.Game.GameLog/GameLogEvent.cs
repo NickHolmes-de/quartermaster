@@ -3,7 +3,7 @@ namespace Quartermaster.Game.GameLog;
 /// <summary>
 /// What a line of <c>Game.log</c> says, among the lines worth parsing (docs/game-log.md "Lines Worth Parsing").
 /// </summary>
-internal enum GameLogKind
+public enum GameLogKind
 {
     /// <summary>A loading screen opens.</summary>
     LoadingScreenOpened,
@@ -58,7 +58,7 @@ internal enum GameLogKind
 /// keeps (docs/game-log.md "Lines Worth Parsing") are a case each, naming their value; every other kind is a
 /// <see cref="MarkerLine"/>, which carries none. A value is never an ID or a player's name (DATA-4).
 /// </summary>
-internal union GameLogEvent(MarkerLine, BuildNamedLine, InGameLine, JurisdictionEnteredLine, QuantumTargetedLine)
+public union GameLogEvent(MarkerLine, BuildNamedLine, InGameLine, JurisdictionEnteredLine, QuantumTargetedLine)
 {
     /// <summary>What the line says.</summary>
     public GameLogKind Kind => this switch
@@ -82,7 +82,7 @@ internal union GameLogEvent(MarkerLine, BuildNamedLine, InGameLine, Jurisdiction
 }
 
 /// <summary>A line of a kind that carries no value.</summary>
-internal sealed record MarkerLine
+public sealed record MarkerLine
 {
     public MarkerLine(GameLogKind kind, DateTimeOffset time)
     {
@@ -101,13 +101,13 @@ internal sealed record MarkerLine
 }
 
 /// <summary>The log's first line. <paramref name="Build"/> is the build number, null when it is not only digits.</summary>
-internal sealed record BuildNamedLine(DateTimeOffset Time, string? Build);
+public sealed record BuildNamedLine(DateTimeOffset Time, string? Build);
 
 /// <summary>The player is in the universe. <paramref name="Place"/> is the loading screen's place, null when it is no name.</summary>
-internal sealed record InGameLine(DateTimeOffset Time, string? Place);
+public sealed record InGameLine(DateTimeOffset Time, string? Place);
 
 /// <summary>The player enters a jurisdiction. <paramref name="Jurisdiction"/> is its name, null when it is no name.</summary>
-internal sealed record JurisdictionEnteredLine(DateTimeOffset Time, string? Jurisdiction);
+public sealed record JurisdictionEnteredLine(DateTimeOffset Time, string? Jurisdiction);
 
 /// <summary>The player sets a quantum target. <paramref name="Destination"/> is its name, null when it is no name.</summary>
-internal sealed record QuantumTargetedLine(DateTimeOffset Time, string? Destination);
+public sealed record QuantumTargetedLine(DateTimeOffset Time, string? Destination);
