@@ -36,11 +36,12 @@ The tray icon belongs to a hidden top-level window of the app's own, with its ow
   - **Open the data folder**: opens the app's folder in Explorer ("Where Its Files Live").
   - **Quit**: stops the app as "Shutting Down" says.
   - **A status line**, greyed out, first in the menu, repeats the tooltip.
-- **The UI thread changes no state.** A click posts its work to the dispatcher, and the dispatcher posts each change of the icon back to the UI thread, so that state stays on the dispatcher alone (`docs/game.md` "The Game-State Layer").
+- **The UI thread changes no state.** A click posts its work to the dispatcher, and the dispatcher posts each change of the icon back to the UI thread, so that state stays on the dispatcher alone (`docs/game.md` "The Game-State Layer"). The tooltip's text is set from any thread and read on the UI thread, so it is `volatile`. A message that can't be posted to the window is logged with the last error's code.
 
 ## Its States
 
 - **Idle**, while the game is not running: `GameDetection` checks for the game's process every 5 seconds, and nothing else runs (`docs/game.md` "Finding the Running Game"). The dispatcher, the scheduler and the UI thread each wait until something wakes them.
+- **After the PC wakes from sleep**, the scheduler's wait ends on its own timer, and nothing makes the jobs due at once: no job waits longer than the detection's 5 seconds (`Game.log` and the recorder's confirmation run every second), so each runs within that of the wake.
 - **Recording**, from the game's process appearing to its going: the telemetry stream is read, `Game.log` is tailed, and the recorder writes the ledger throughout. A session, from joining a server to leaving it, is the recorder's concern within this state (`docs/ledger.md`).
 - **Stopping**, from Quit or the end of the Windows session to the process's exit ("Shutting Down"). Nothing new is read, and what was read is written.
 
@@ -110,6 +111,7 @@ The background app writes the ledger while the game runs, and the console comman
 The background app logs to `quartermaster.log` through `AppLog` (`src/Quartermaster/Logging/AppLog.cs`), which keeps the previous run's and writes the profile folder as `%USERPROFILE%`. It stays on `AppLog` rather than `Microsoft.Extensions.Logging` (#35), since the app is not on the Generic Host ("The Wiring"), no package is needed, and it already meets the ground rules.
 
 - **What happened, and no values** (DATA-5): kinds, counts and durations, never an amount, a name, an ID, a location, or a frame or line. An exception that may carry input is logged by its type and the method that raised it (DATA-6). `AppLog.Describe` gives that text, with the method taken from the stack trace's first line up to its parameters, and the same for the exception within it. `AppLog.Error` writes an exception only through it, and no call logs an exception's message.
+- **The first line names the version**, `0.1.0+<sha>`, with `.dirty` for a build from uncommitted changes, as `Directory.Build.props` stamps it. The app reads it from `BuildVersion.Informational`, a constant the project's `WriteBuildVersion` target generates after the SDK has stamped the informational version, so that nothing reads an attribute at run time. A test checks the constant against the assembly's informational version.
 - **A line after the log is closed** is dropped: `Dispose` sets a flag under the writer's lock, and a later line does nothing, so that a thread that logs late, such as the telemetry connection's while the app shuts down, never throws.
 - **The console commands log to the console**, as `telemetry-watch` does, and never to `quartermaster.log`, so that a command never rotates the background app's log.
 

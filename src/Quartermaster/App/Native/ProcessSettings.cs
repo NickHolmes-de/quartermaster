@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 using Quartermaster.Logging;
@@ -45,7 +46,7 @@ internal static partial class ProcessSettings
             ControlMask = PowerThrottlingExecutionSpeed,
             StateMask = PowerThrottlingExecutionSpeed,
         };
-        if (!SetProcessInformation(process.SafeHandle, ProcessPowerThrottling, in state, (uint)Marshal.SizeOf<PowerThrottlingState>()))
+        if (!SetProcessInformation(process.SafeHandle, ProcessPowerThrottling, in state, (uint)Unsafe.SizeOf<PowerThrottlingState>()))
         {
             log.Warning($"EcoQoS can't be asked for: error {Marshal.GetLastPInvokeError()}");
         }

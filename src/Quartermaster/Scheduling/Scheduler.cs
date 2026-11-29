@@ -26,19 +26,6 @@ internal sealed class Scheduler(Dispatcher dispatcher, TimeProvider time, AppLog
     }
 
     /// <summary>
-    /// Makes every active job due at once, as after the PC wakes from sleep.
-    /// </summary>
-    public void RunActiveNow()
-    {
-        foreach (var job in _jobs)
-        {
-            job.NextDue = null;
-        }
-
-        Wake();
-    }
-
-    /// <summary>
     /// Runs each active job that is due at <paramref name="now"/>, and returns when the next active job is due,
     /// or null when no job is active. A job that throws is logged, and the others still run.
     /// </summary>

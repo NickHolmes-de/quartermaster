@@ -73,18 +73,6 @@ public class SchedulerTests
     }
 
     [Fact]
-    public void RunActiveNow_AfterAJobRan_RunsItAtOnce()
-    {
-        Add("stats", 10).IsActive = true;
-        _scheduler.RunDue(Start);
-
-        _scheduler.RunActiveNow();
-        _scheduler.RunDue(Start.AddSeconds(1));
-
-        Assert.Equal(["stats", "stats"], _ran);
-    }
-
-    [Fact]
     public void RunDue_AJobThatThrows_StillRunsTheOthers()
     {
         _scheduler.Add("broken", TimeSpan.FromSeconds(1), () => throw new InvalidOperationException("The job fails.")).IsActive = true;

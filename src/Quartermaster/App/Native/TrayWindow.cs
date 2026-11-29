@@ -23,7 +23,8 @@ internal sealed class TrayWindow(AppLog log) : ITray
 
     private readonly AppLog _log = log;
 
-    private string _tooltip = string.Empty;
+    // Written by SetTooltip on any thread and read on the UI thread, so that the UI thread sees the newest text.
+    private volatile string _tooltip = string.Empty;
     private nint _window;
     private int _closing;
     private uint _taskbarCreated;
@@ -85,7 +86,7 @@ internal sealed class TrayWindow(AppLog log) : ITray
             Interlocked.Exchange(ref _window, window);
             if (Volatile.Read(ref _closing) != 0)
             {
-                NativeMethods.PostMessage(window, NativeMethods.WM_CLOSE, 0, 0);
+                Post(window, NativeMethods.WM_CLOSE);
             }
 
             Notify(NativeMethods.NIM_ADD);
@@ -110,7 +111,7 @@ internal sealed class TrayWindow(AppLog log) : ITray
         var window = Volatile.Read(ref _window);
         if (window != 0)
         {
-            NativeMethods.PostMessage(window, TooltipMessage, 0, 0);
+            Post(window, TooltipMessage);
         }
     }
 
@@ -124,7 +125,19 @@ internal sealed class TrayWindow(AppLog log) : ITray
         var window = Volatile.Read(ref _window);
         if (window != 0)
         {
-            NativeMethods.PostMessage(window, NativeMethods.WM_CLOSE, 0, 0);
+            Post(window, NativeMethods.WM_CLOSE);
+        }
+    }
+
+    /// <summary>
+    /// Posts a message to the window; a failure is logged with the last error's code, so that a lost tooltip or close
+    /// shows in the log.
+    /// </summary>
+    private void Post(nint window, uint message)
+    {
+        if (!NativeMethods.PostMessage(window, message, 0, 0))
+        {
+            _log.Warning($"A message to the tray window could not be posted: error {Marshal.GetLastPInvokeError()}");
         }
     }
 
@@ -234,7 +247,7 @@ internal sealed class TrayWindow(AppLog log) : ITray
                 0,
                 window,
                 0);
-            NativeMethods.PostMessage(window, NativeMethods.WM_NULL, 0, 0);
+            Post(window, NativeMethods.WM_NULL);
             switch ((MenuItem)chosen)
             {
                 case MenuItem.StartWithWindows:

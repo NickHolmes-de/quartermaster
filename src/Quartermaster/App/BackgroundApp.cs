@@ -327,11 +327,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _shutdown.Dispose();
     }
 
-    private static string Version() =>
-        typeof(BackgroundApp).Assembly
-            .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), inherit: false)
-            .OfType<System.Reflection.AssemblyInformationalVersionAttribute>()
-            .FirstOrDefault()?.InformationalVersion ?? "unknown version";
+    /// <summary>The informational version the build stamped, <c>0.1.0+&lt;sha&gt;</c>, read from a generated constant, not an attribute.</summary>
+    private static string Version() => BuildVersion.Informational;
 
     private AppStatus Status() =>
         _writer.IsFailing ? new LedgerProblem() :
