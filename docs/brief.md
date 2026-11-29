@@ -81,6 +81,7 @@ From Phase 3, the app has a window of its own, with two faces:
 
 - **Push-to-talk**, on a button the player picks: a HOTAS button, a key, or a Stream Deck key. The app reads the device itself, as voice-command tools do, never the game.
 - **Commands**: a fixed list of phrases for common and urgent commands, recognised locally, so that they are instant and work offline. Every other phrasing goes to the LLM, whose tools are the game's actions and the ledger's queries.
+- **Speech-to-text runs on the PC** (ADR 0013): `whisper.cpp` on the CPU, in the background app's process, with the `base.en` model and a prompt of the game's words, so that the GPU is left to the game and the player's voice never leaves the PC. Beside the game it turned every made-up command and question into the right text in about a quarter of a second. The fixed phrases are matched on its text in code.
 - **It acts only on the player's command**, never on its own judgement, so that it stays a voice-command tool and not automation.
 - **One command, one action**: each command maps to exactly one game action, so that the app never plays many inputs for one, which CIG's ban on macro software most plausibly means (GAME-15). One utterance may hold several commands, such as "deploy the gear and enable VTOL", each carried out as its own.
 - **Destructive actions** (eject, self-destruct, and the like) are confirmed by voice before they are sent.
@@ -118,7 +119,6 @@ The earlier project is frozen, and stays as the reference.
 
 Each needs a decision before the work that depends on it. Recommendations in brackets.
 
-- **Speech-to-text**: a local model or a cloud API. Measured and proposed in ADR 0013: `whisper.cpp` on the CPU, in the app's process, with the `base.en` model, which turned every made-up command and question into the right text in about a quarter of a second beside the game, the fixed phrases matched on its text in code. [Accept ADR 0013.]
 - **Text-to-speech for dynamic text**: a cloud voice or a local model (Piper, Kokoro). [Cloud, since the LLM is already a cloud call and the voice is better. Prerecorded clips for everything fixed.]
 - **The LLM**: Claude through the Anthropic API. How the app calls it is decided (ADR 0012): with `HttpClient` and source-generated `System.Text.Json` in the main app, as ADR 0004 does for gRPC, without the Anthropic C# SDK, which fails under NativeAOT. The model for each job is still open. [Choose it by measuring once the calls are built, from the models ADR 0012 lists (#135).]
 - **The fields sent to the LLM**: [the ship, the activity, the derived readings and the ledger's figures, with the factions and stops those figures name. Never the handle, the account or character IDs, the server or the shard.]
