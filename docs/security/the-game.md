@@ -1,6 +1,25 @@
 # The Game
 
-What the app may do to the game, and how it treats what it reads from it. Nothing touches the game's process, so that Easy Anti-Cheat has nothing to object to (`CLAUDE.md` "Ground Rules"), and the telemetry and `Game.log` are input from outside the app, which a patch can change at any time, so they are bounded and checked. Requirements are written as `docs/security/README.md` "How a Requirement Is Written" says; this document's prefix is `GAME`. The threats these answer are T1 to T6 and T12, from `[Voice]` T7 and T8, and from `[Overlay]` T34, in `docs/security/threat-model.md`.
+What the app may do to the game, what CIG's terms say about it, and how it treats what it reads from it. Nothing touches the game's process, so that Easy Anti-Cheat has nothing to object to (`CLAUDE.md` "Ground Rules"), and the telemetry and `Game.log` are input from outside the app, which a patch can change at any time, so they are bounded and checked. Requirements are written as `docs/security/README.md` "How a Requirement Is Written" says; this document's prefix is `GAME`. The threats these answer are T1 to T6 and T12, from `[Voice]` T7 and T8, and from `[Overlay]` T34, in `docs/security/threat-model.md`.
+
+## CIG's Terms
+
+What CIG's published terms say about a tool like this app, as read on 29 November 2026 from the Terms of Service ("last updated and effective as of October 30, 2026", `robertsspaceindustries.com/tos`) and the EULA ("International 1.0", February 2015, `robertsspaceindustries.com/eula`). CIG has published no statement on voice-command tools, on tools that read `Game.log`, or on the local telemetry service, which it has not documented (`docs/telemetry.md`). A patch to either document is a reason to read them again.
+
+What they forbid that bears on the app:
+
+- **Macro and automation software.** The Terms of Service, Section IV, forbid using "“auto” software programs, “macro” software programs or other “cheat utility” software", and "automated measures like “bots”". The EULA, Section I, forbids "automation software (bots), hacks, mods or any other unauthorized third party software designed to modify the Game experience and/or give you an advantage over other players". Neither defines a macro.
+- **Collecting information from the game.** The EULA, Section I, forbids "any unauthorized third party software that intercepts, “mines”, or otherwise collects information from or through the Game", naming software that reads the game's memory as its example, "provided, however, that RSII may, at its sole and absolute discretion, allow the use of certain third party user interfaces".
+- **Unapproved tools and reverse engineering.** Both forbid any connection "using programs or tools not expressly approved", and reverse engineering, decompiling or disassembling the game. The EULA forbids modifying the game client's files "in any way not expressly authorized".
+
+What they allow: nothing named. Nothing in them approves a tool, and the one exception, "certain third party user interfaces", is at CIG's discretion, with no list. Voice-command tools and `Game.log` readers are in wide use, with profiles for them shared on CIG's own Community Hub and no action from CIG that is known. That is tolerance, not approval.
+
+What it means for the app:
+
+- **Reading the game** (Phase 1): the app reads only what the game writes for the player (`Game.log`) or serves on the player's own PC once they switch it on (the telemetry), reads the telemetry definitions and the default bindings out of the game's files as data, and never reads its memory (GAME-2) or changes its files (GAME-4). Whether that needs CIG's approval is #150, with the recommendation to go on for the developer's own use and ask CIG in writing before publishing.
+- **Sending actions** (Phase 2): spoken commands send key presses, which the ban on macro software may cover. Whether to send them is #149, with the recommendation to go on, with each spoken command sending only the presses of the one game action it names: never a sequence the app times, never repeated without a new command, never on the app's own judgement (GAME-11). #130 writes that limit as a requirement, and #139 and #143 wait on #149.
+- **Callouts, debriefs and answers** only speak to the player and send nothing to the game, so the terms do not bear on them.
+- **Before publishing**, CIG's support is asked in writing about both, since other players would carry the risk.
 
 ## Nothing Touches the Game
 

@@ -12,7 +12,7 @@ A feature shows or says something the game does not, or saves the player a step 
 - **Phase 2: voice.** Spoken commands that the app carries out, spoken questions about the ledger, and spoken callouts and debriefs.
 - **Phase 3: the overlay.** The app's own window: the report, read away from play, and derived readings drawn over the game in a window of its own, never inside the game.
 - **Phase 4: front ends.** The Stream Deck, showing derived readings and the voice controls.
-- **Publishing**, to other players, is decided once the developer has checked the report against their own sessions (#25) and judges the ledger worth it.
+- **Publishing**, to other players, is decided once the developer has checked the report against their own sessions (#25) and judges the ledger worth it, and after CIG's support has been asked about the app in writing (#149, #150).
 
 ## Decided
 
@@ -122,7 +122,7 @@ Each needs a decision before the work that depends on it. Recommendations in bra
 - **The LLM**: Claude through the Anthropic API, with the model for each job chosen by measuring. Whether the Anthropic C# SDK builds clean under NativeAOT is not known. [Check the SDK under NativeAOT first. If it warns, keep the LLM calls in a small helper process, so that the main app stays AOT-clean.]
 - **The fields sent to the LLM**: [the ship, the activity, the derived readings and the ledger's figures, with the factions and stops those figures name. Never the handle, the account or character IDs, the server or the shard.]
 - **Actions on 4.10 LIVE**, which takes none through telemetry: [scan codes from the player's bindings, as the earlier project sends them.]
-- **CIG's terms** for actions sent by voice: [read the current terms before Phase 2. The design already acts only on the player's command.]
+- **CIG's terms**: the Terms of Service forbid "macro" software, and the EULA forbids unauthorised software that collects information from the game, with neither defining what it covers and CIG approving no tool by name (`docs/security/the-game.md` "CIG's Terms"). Sending actions on a spoken command is #149, and reading the telemetry, `Game.log` and the game's files is #150. [Go on for the developer's own use, each spoken command sending only the presses of the one action it names; ask CIG's support in writing about both before publishing.]
 - **The overlay's rendering**: the developer's own Vulkan engine, whose UI and text libraries it would reuse, or Direct2D and DirectWrite called directly. The engine is in a private repo, which `.local/sources.md` names so that this repo does not. It is not known to build under NativeAOT, it would have to be published to be used from this public repo, and a Vulkan device costs memory. [Check the engine's libraries under NativeAOT, and measure a window's working set, first. If both pass, move the engine to a public repo of its own and use it from there. Otherwise, Direct2D.]
 - **Easy Anti-Cheat and the overlay**: a transparent window kept on top of the game touches nothing of the game, but it is also the shape cheats' overlays take. [Read CIG's and Easy Anti-Cheat's published stance before Phase 3. Keep the report window usable on its own, on a second monitor, so that the overlay can be turned off without losing the report.]
 - **The name**: [check for a clash with an existing Star Citizen tool before publishing.]
