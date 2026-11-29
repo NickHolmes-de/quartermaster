@@ -67,7 +67,7 @@ The parts, from input to the ledger:
 
 Beside the parts, `BackgroundApp` opens Explorer and the console commands through **`Launcher`**, behind `ILauncher`, so that a test sees what would be started without starting it. `Launcher` builds each process's start info and hands it to the function it was given, the real `Process.Start` in the app.
 
-The report is not derived by the background app in Phase 1: the console commands derive it from the file. The derived readings that later phases show are computed by the background app from the same records.
+The report is not derived by the background app in Phase 1: the console commands derive it from the file. The derived readings that later phases show are computed by the background app: from the game-state layer, as the hydrogen at this burn (`HydrogenEndurance`), or from the same records, as the fuel a leg usually takes (`docs/voice.md` "The Callouts").
 
 ## The Projects
 
@@ -100,6 +100,7 @@ Every file the app writes is in its folder under the player's local application 
 | `quartermaster.1.log` | The previous run's log | The background app, at its start |
 | `settings.json` | The settings | The background app, from the tray menu |
 | `cache\` | The telemetry definitions per channel (`docs/telemetry.md` "The Definitions") | Any part that loads them |
+| `clips\` | The prerecorded clips, with `clips.txt` naming each one's words and voice (`docs/voice.md` "The Clips") | `quartermaster voice clips` |
 
 - **The folder is created with `Directory.CreateDirectory`**, and takes the access Windows gives a new folder there. The app sets no access list on it or its files (DATA-2).
 - **The cache is here.** `AppFolder.Cache` is `cache\` in the app's folder, so that the app writes nothing beside its executable. The executable hands it to `TelemetryDefinitions`, so that the telemetry code knows no folder of the app's.

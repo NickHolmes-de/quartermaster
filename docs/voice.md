@@ -1,15 +1,13 @@
 # Voice
 
-How the player speaks to the app and how a spoken command is carried out in the game (`docs/brief.md` "Voice"). It covers switching voice on and off, push-to-talk and its two modes, the audio, the fixed phrases and how they are matched, carrying out a command, confirming a destructive one, the LLM (its tools, what it may be sent, its limits, the keys and what works without it), what the player hears back, and what voice adds to the tray and the log. Every example here is made up.
+How the player speaks to the app, how a spoken command is carried out in the game, and what the app says (`docs/brief.md` "Voice"). It covers switching voice on and off, push-to-talk and its two modes, the audio, the fixed phrases and how they are matched, carrying out a command, confirming a destructive one, the LLM (its tools, what it may be sent, its limits, the keys and what works without it), what the player hears back, when the app speaks unasked, the callouts, the clips, the debriefs, and what voice adds to the tray and the log. Every example here is made up.
 
 Decided elsewhere:
 
 - **Speech-to-text** is `whisper.cpp` on the CPU, in the background app's process (ADR 0013).
 - **Text-to-speech** is Kokoro through sherpa-onnx (ADR 0015).
 - **The LLM is called** through Anthropic's Messages API with `HttpClient` and source-generated JSON (ADR 0012).
-- **The callouts, the debriefs and when the app speaks** are #136's design. This document names only the clips a command and the LLM need ("What the Player Hears").
-
-The work is #137 (the button and the audio), #138 (the fixed phrases), #139 (carrying out a command), #140 (the keys), #142 (questions about the ledger) and #143 (commands the LLM chooses).
+The work is #137 (the button and the audio), #138 (the fixed phrases), #139 (carrying out a command), #140 (the keys), #141 (speaking dynamic text), #142 (questions about the ledger), #143 (commands the LLM chooses), #144 (the callouts and the clips) and #145 (the debriefs).
 
 ## Switching Voice On and Off
 
@@ -62,7 +60,7 @@ The buttons are read with Raw Input (`RegisterRawInputDevices`), called through 
 - **It waits up to 10 seconds for one press**, on any keyboard or game controller, with the same Raw Input reading as above. The first key or button that goes down is the one picked. That press is the one input the app may keep besides the picked button (DATA-21).
 - **It names what it heard** for the player to check, such as "Right Ctrl" or "button 5 on a controller 1234:ABCD", with the device's product name where Windows gives one (`HidD_GetProductString`, on a handle opened with no access rights). The name is shown only in the console, never logged.
 - **It refuses** a mouse button and the other mode's button. **It warns** when the key is bound in the game after the merge (`docs/bindings.md` "The Merge"), naming the action, since the game sees the press too. A controller button's use in the game can't be checked, since the app reads only keyboard bindings.
-- **The choice is kept in the settings** (`docs/app.md` "The Settings"): per mode, the kind (key or controller), and for a key its scan code and `E0` flag, for a controller its vendor and product ID, the device's interface path and the button's usage. The mute key and whether voice is on are kept there too.
+- **The choice is kept in the settings** (`docs/app.md` "The Settings"): per mode, the kind (key or controller), and for a key its scan code and `E0` flag, for a controller its vendor and product ID, the device's interface path and the button's usage. The mute key, whether voice is on, and whether the callouts and the debriefs are on ("Silencing") are kept there too.
 - **Both the command and the background app write the settings**, so each write reads the file again and changes only the setting it is for, through the temporary file `docs/app.md` describes, so that neither overwrites the other's change.
 - **`quartermaster voice clear private`** forgets a button.
 
@@ -124,7 +122,7 @@ The fixed phrases are matched in the app's code on the model's text (ADR 0013):
 - **Each part drops "please" at either end and a leading "now"**, and must then equal a phrase or a variant word for word. There is no fuzzy matching, so that a near miss is never the wrong action.
 - **All or nothing**: when every part matches, the parts are the utterance's commands, in the order spoken. When any part matches nothing, the whole text is handed to the LLM ("The LLM"), since a part that is not a command may make the utterance a question ("what does deploy landing gear cost"). Until #142 is built, the player hears the "not understood" clip, and whenever the LLM is not available, the clip "Offline" names.
 - **At most three commands** are carried out from one utterance (GAME-17). Of more, the first three are carried out and the player hears the "too many" clip for the rest.
-- **The confirmation phrases** ("Destructive Actions") are matched the same way, but only as a whole utterance of their own.
+- **The confirmation phrases** ("Destructive Actions") and **the app's own phrases** ("The App's Own Phrases") are matched the same way, but only as a whole utterance of their own.
 - **A clip with no speech**, whose text is empty or only the model's noise markers (such as `[BLANK_AUDIO]`), is dropped, and nothing is said.
 
 ## Carrying Out a Command
@@ -160,7 +158,7 @@ The LLM handles what is a language problem and nothing else (`docs/brief.md` "Th
 
 - **An utterance that matches no fixed phrase** ("Matching"), whether it turns out to be a command ("put the wheels down") or a question ("what did mining make this month"). The code can't tell the two apart before the LLM has read it, so one exchange serves both.
 - **Never for a fixed phrase, a confirmation or a callout**, so that what is urgent never waits on a round trip of seconds. A confirmation is matched on the PC alone ("Destructive Actions"), and an utterance that is only "confirm" never reaches the LLM.
-- **The debriefs** are #136's design, and use the ledger's queries below.
+- **A debrief**, in one request of its own with no tools ("The Debriefs"), built from the same methods as the ledger's queries below.
 - **Each exchange starts fresh**: nothing of an earlier one is sent, since nothing of it is kept (DATA-19). So "and last month?" on its own is not understood, and the player asks the whole question again.
 
 ### One Exchange
@@ -222,11 +220,12 @@ What may leave the PC for the LLM (DATA-13), in one place in the code: the recor
 | The ship | the queries | The ship's class, as the ledger keeps it (`docs/ledger.md` "The Ship's Fuel") |
 | The faction | `earnings`, `recent_runs` | A contract's `issuer`, as the game names it |
 | The stops | `fuel_routes`, `usual_fuel` | A stop's name, as the ledger derives it (`docs/ledger.md` "A Stop's Name") |
-| The figures | the queries | The rounded figures the tools above return: counts of runs and legs, aUEC, hours, rates, spreads, fuel shares, and the game versions a route spans |
+| The figures | the queries, the debriefs | The rounded figures the tools above and the debriefs return: counts of runs and legs, aUEC, hours, rates, spreads, fuel shares, a run's place among the last ten, and the game versions a route spans |
 | A run's date | `recent_runs` | The local date its work ended, without the time |
+| A session's length | a session's debrief | Its hours in the universe, rounded to one decimal place, without its start, its end or its name |
 | The tool's own words | the results | A result's reason or note, from a fixed set in the code ("no target", "fewer than three legs") |
 
-Never sent, though the ledger or the game-state layer holds them: the balance, an entry's time or amount, a session or its times, a contract's ID or title, the context's zones, seat and role, the game's channel or build, and everything DATA-4 keeps out of the ledger (the handle, the account and character IDs, a server or shard, another player's name). A field is added only by a commit that adds it to this table and to the records together.
+Never sent, though the ledger or the game-state layer holds them: the balance, an entry's time or amount, a session's name or its start and end, a contract's ID or title, the context's zones, seat and role, the game's channel or build, and everything DATA-4 keeps out of the ledger (the handle, the account and character IDs, a server or shard, another player's name). A field is added only by a commit that adds it to this table and to the records together.
 
 ### Text From the Game
 
@@ -238,7 +237,7 @@ A faction and a stop's name come from the game, and on 5.0 some of that text is 
 
 ### Checking the Answer
 
-- **Each sentence is checked before it is spoken** (CLOUD-10): every number in it, in digits or in words, must be one that a query of the exchange returned, as returned, or that the player said. A number in words counts as the number it names, so that "twelve thousand" can't slip past, and the system prompt asks for digits, copied as the tools give them, so that the check seldom has words to read.
+- **Each sentence is checked before it is spoken** (CLOUD-10): every number in it, in digits or in words, must be one that a query of the exchange returned, as returned, or that the player said. Each name the exchange's results sent is taken out of the sentence first, so that a digit in a stop's name is not read as a figure. A number in words counts as the number it names, so that "twelve thousand" can't slip past, and the system prompt asks for digits, copied as the tools give them, so that the check seldom has words to read.
 - **The first sentence that fails** ends the answer: what was spoken stays spoken, and the player hears the "couldn't check" clip instead of the rest.
 - **The text is spoken as plain text** (CLOUD-11), with the characters GAME-13 replaces taken out, through #141.
 - **An answer that would run long** is cut by the output cap (CLOUD-6), and the system prompt asks for one to three sentences, since it is heard in flight.
@@ -277,7 +276,7 @@ One constant per job in `Quartermaster.Voice`, so that measuring changes it in o
 
 - **An exchange**, command or question: **Claude Haiku 5.5**, the fastest, since the player waits on it, and the first request must pick a command or a query from the player's words alone.
 - **A question's later rounds** stay on Haiku 5.5 unless measuring shows it picking the wrong queries or wording the figures wrongly; then the rounds after the first move to Claude Sonnet 5.5, and the worst hour is the second row above.
-- **A debrief**: Claude Sonnet 5.5, as ADR 0012 suggests, since no one waits on it mid-flight (#136).
+- **A debrief**: Claude Sonnet 5.5, as ADR 0012 suggests, since no one waits on it mid-flight ("The Debriefs").
 
 How each choice is measured, once its calls are built:
 
@@ -300,13 +299,13 @@ The key is the player's Anthropic API key, which spends their money (DATA-15, DA
 
 Without a key, without a network, or with the API failing, the LLM is not there, and everything else still works (`docs/brief.md` "The LLM's Place"):
 
-- **Still working**: the fixed phrases, the confirmations, carrying out a command, the prerecorded clips, recording the ledger and the console report.
-- **Not working**: a phrasing no fixed phrase matches, a question about the ledger, and the debriefs.
+- **Still working**: the fixed phrases, the confirmations, carrying out a command, the prerecorded clips, the callouts, the debriefs in their plainer fallback ("Without the LLM"), recording the ledger and the console report.
+- **Not working**: a phrasing no fixed phrase matches, and a question about the ledger.
 - **What the player hears**, for an utterance the LLM would have had: "No key for answers." without a key, and "No answer came." when a request fails, once for each utterance, since the player asked. Nothing checks the network beforehand: a request that can't connect fails at once.
 
 ## What the Player Hears
 
-Quiet by default (`docs/brief.md` "Voice"): a command that was sent gets a short tone, since the game shows the result, and a command that was not sent gets a spoken clip saying why. The clips are prerecorded in the Kokoro voice (ADR 0015), so that they play at once. The wording below is the recommendation; #136 may refine it with the other callouts.
+Quiet by default (`docs/brief.md` "Voice"): a command that was sent gets a short tone, since the game shows the result, and a command that was not sent gets a spoken clip saying why. The clips are prerecorded in the Kokoro voice (ADR 0015), so that they play at once ("The Clips"). The callouts' clips are in "The Callouts", and the app's own phrases' in "The App's Own Phrases".
 
 | When | What plays |
 |---|---|
@@ -330,16 +329,157 @@ Quiet by default (`docs/brief.md` "Voice"): a command that was sent gets a short
 - **They play only to the player**, on Windows' default playback device, never to the chat (#151).
 - **Until the clips exist** (#141, #144), #139 plays a Windows system sound for a refusal and none for success, and the log records which clip it stands in for.
 
+## When the App Speaks Unasked
+
+What the app says without being asked: the callouts and the debriefs. Rules in the code decide each one, never the LLM, so that it does not chatter (`docs/brief.md` "Voice"). Silence means nothing needs saying.
+
+### The Rules
+
+- **One voice at a time.** Everything the app says goes through one queue, `Speaker`, in this order of priority: what answers the player's own utterance (the clips above and an answer), then a callout, then a debrief. A callout waits for the end of an answer, and plays between two sentences of a debrief, which then goes on.
+- **Nothing plays while a push-to-talk button is held**, so that the microphone never hears the app. A press stops whatever is playing at once. A callout cut short is not played again, since the player heard its start. A debrief cut short is dropped, and "debrief" asks for it again ("The App's Own Phrases"). So a tap of either button, too short to be a command, silences the app for that moment.
+- **Each callout is checked again just before it plays**, and dropped if its condition no longer holds, as when the ship has refuelled while an answer played. A callout that has waited 30 seconds is dropped, since it speaks of a moment that has passed.
+- **At most one callout in 30 seconds**, whichever it is, besides each callout's own limit ("The Callouts"), so that two readings crossing their thresholds together are not heard back to back. The later one waits, within its 30 seconds.
+- **Only while the game runs** and the player is in the universe, for a callout. A debrief needs only voice on, so that a session's end is debriefed once the game has gone.
+- **The rules are a plain class**, `Callouts` in `Quartermaster.Voice`, fed the readings and the ledger's events as cases of its own input union, with the time, and returning what is due. So a test drives each rule with made-up readings and a made-up clock, with no game, ledger or audio.
+
+### Silencing
+
+- **Voice off** silences everything: nothing of voice is loaded or runs ("Switching Voice On and Off").
+- **The tray menu's "Callouts" and "Debriefs" items**, each with a check mark, under "Voice", switch each on and off. They are on when voice is first switched on, and kept in the settings, so that the choice lasts.
+- **"Mute callouts"**, spoken, silences both until "callouts on", or until the session ends. It is held in memory only, so that a mute forgotten in one session does not silence the next. The tray's items are the lasting setting.
+- **A press** stops what is playing ("The Rules").
+
+### The App's Own Phrases
+
+Commands to the app, not to the game. They are matched as the fixed phrases are ("Matching"), but only as a whole utterance of their own, as the confirmations are, so that they never mix with a game's command. Nothing is sent to the game, and none reaches the LLM.
+
+| Phrase | Variants | What it does |
+|---|---|---|
+| mute callouts | quiet, be quiet | Silences the callouts and the debriefs until "callouts on" or the session's end. Plays "Callouts muted." |
+| callouts on | unmute callouts | Ends the mute. Plays "Callouts on." |
+| debrief | debrief me, debrief run | The debrief of the last run closed this session, or of the session so far with none ("The Debriefs") |
+| debrief session | session debrief | The debrief of the session so far |
+
+They are kept in a table of their own beside the phrase table, so that a test checks that no phrase or variant of one is also in the other, once normalised.
+
+## The Callouts
+
+Each callout speaks a derived reading (`docs/brief.md` "Derived Readings") at a moment it matters, and passes the test for a feature: it says what the game does not show. The game shows the hydrogen as a share of the tank, but not how long it lasts at this burn, nor what the next trip usually takes.
+
+### Hydrogen at This Burn
+
+| | |
+|---|---|
+| **The reading** | The minutes of hydrogen left at the current burn: the hydrogen now over its fall per minute |
+| **Computed** | `HydrogenEndurance`, in `src/Quartermaster.Core/GameState/`, from the game-state layer's `hydrogen_fuel` and the ship's facts (`docs/telemetry.md` "Readings"), so that the overlay and the Stream Deck take the same reading later |
+| **Triggers** | The minutes left fall below 10, then 5, then 2, and stay below for 15 seconds |
+| **Plays** | "Hydrogen for ten minutes at this burn.", and the same for five and two |
+| **Repeats** | Each threshold once, until the minutes left rise above one and a half times it, or the tank is refilled, or the player lands |
+| **Only while** | Seated as `PILOT`, not landed, with a reading |
+
+- **The fall** is measured over the last 3 minutes of flight, from the times the reading crossed its steps. The reading moves in steps of 0.01 of the tank, so the fall is the drop between the first and the last step crossed in the window, over the time between them. With fewer than two steps crossed, or less than 60 seconds between them, there is no reading, since the burn is too slow to measure or the flight has just begun. A slow burn then says nothing, which is right: its fuel lasts.
+- **It starts again** at a landing, a refill (a rise of 0.02 or more), a change of ship, the stream going down, or leaving the seat, so that a rate from another moment is never used.
+- **The 15 seconds** keep a burst of boost from calling, since a few seconds at full burn would cross a threshold and come straight back.
+- **The thresholds are fixed**, so that the number is part of the clip ("The Clips").
+
+### Fuel for the Trip
+
+| | |
+|---|---|
+| **The reading** | The fuel the next leg usually takes in this ship, against what is in the tank |
+| **Computed** | `LedgerLegs.Usual` (`docs/ledger.md` "The Fuel a Leg Usually Takes"), run by the executable on the dispatcher with the ship, the stop, the target's destination and the fuel now from the game-state layer, as the `usual_fuel` tool is ("The Ledger's Queries as Tools") |
+| **Triggers** | A quantum target is set while at a named stop, and the route has three legs or more in this ship |
+| **Plays** | "Not enough hydrogen for this trip." when the tank would run dry on a usual leg (what is left after the median is below 0). "Hydrogen is tight for this trip." when only the leg that used the most would run it dry. Nothing when both leave fuel. On 5.0, the same for the quantum fuel |
+| **Repeats** | Once for each destination targeted, and again only for a target set after a refill or 10 minutes later |
+| **Only while** | Seated as `PILOT`, at a stop |
+
+- **Quiet when the fuel is enough**, so that it speaks only to warn. "Will I make it" asks the figures of the LLM through `usual_fuel`, and a debrief can name them.
+- **The kinds without a reading now**, as the quantum fuel on 4.10, give no callout.
+
+### What Is Not a Callout
+
+- **Seconds of boost left**, a derived reading for the overlay: the boost bar is on the HUD where the player's eyes are, and in the few seconds a boost lasts a spoken callout would come too late. It fails the test as a callout.
+- **The hydrogen or quantum fuel as a share**, the countermeasures, the shields and the hull: the HUD shows each.
+- **A run's result**: the debrief at a run's end says it ("The Debriefs").
+- **A callout is added** only with its table here, its reason against the test, and its reading's place in the code.
+
+## The Clips
+
+Every fixed thing the app says is a prerecorded clip, so that it plays at once (ADR 0015).
+
+- **The list is in the code**, `ClipTable` in `Quartermaster.Voice`: for each clip its name (`hydrogen_ten_minutes`) and its words. It holds every clip of "What the Player Hears", the callouts and the app's own phrases. A test checks that each clip played has a row.
+- **`quartermaster voice clips`**, a console command, makes them with the Kokoro voice of ADR 0015, as 24 kHz mono 16-bit WAV files in `clips\` in the app's folder (`docs/app.md` "Where Its Files Live"), one a clip, named by the clip's name. It writes `clips\clips.txt` beside them: each clip's name and the SHA-256 of its words, the voice and the model's hash. So a clip whose words or voice changed is made again, and the rest are kept.
+- **They stay out of the repo**, since any copy of the app can make them again, and the voice's model is placed by hand.
+- **Checked at switch-on**: a clip missing, or whose line in `clips.txt` doesn't match the table, is a note on voice's tray line ("Voice on: clips missing"), and a Windows system sound stands in for it, so that a refusal is still heard. Voice still works.
+- **The acknowledgement tone** is not a clip of the voice: the code makes it, a short sine tone, so that it needs no file.
+- **A number in a clip is part of its words.** Each callout's number is one of a fixed few, its thresholds, so that each is a clip of its own ("Hydrogen for five minutes at this burn."). No clip is joined from clips of single numbers, since words recorded apart and joined sound broken. A figure that varies is spoken through text-to-speech, in a debrief or an answer, where its words are written out by the code (ADR 0015).
+- **Played** through WASAPI in shared mode, on Windows' default playback device, with the same source-generated COM interop as the capture ("The Audio"). A clip is loaded from its file when it is first played, and kept in memory while voice is on: about 50 clips of 2 seconds at 24 kHz is under 5 MB.
+
+## The Debriefs
+
+A debrief tells the player, in a few sentences, what a run or a session earned and how it compares, from figures the code worked out (`CLAUDE.md` "Ground Rules"). The LLM words it, Claude Sonnet 5.5 ("The Models"), and the code checks every number before it is spoken.
+
+### When One Is Given
+
+| Debrief | When | Length |
+|---|---|---|
+| A run's | A run closes ("How a Run Is Made" in `docs/ledger.md`), once 2 minutes have passed with no other entry of its run | At most two sentences, about 10 seconds |
+| A session's | The session ends as `left` or `quit`, and closed at least one run | At most four sentences, about 30 seconds |
+| On request | "debrief" or "debrief session" ("The App's Own Phrases") | As the debrief asked for |
+
+- **The 2 minutes** let a trade sold at several terminals, or a reward and the entries just after it, be one debrief and not several. An entry of the run within them starts the 2 minutes again.
+- **A run is debriefed once.** An earning that joins a run after its debrief ("An earning that comes later") gives none, so that a run is not told twice.
+- **A session that ends as `game_stopped`**, as after a crash, gets none, since the player is most likely starting the game again. "Debrief session" in the next session covers only that one.
+- **A run's debrief due while another debrief plays** waits for it to end.
+- **The executable notices a run's close** from the recorder's records: after each credit, it schedules a check 2 minutes later, which loads the records and derives the runs (`LedgerRuns`), and gives a debrief for the newest run closed in this session after the last one debriefed.
+
+### What It Covers
+
+The code builds the debrief's figures from the ledger's methods, as the queries of "The Ledger's Queries as Tools" are built, with the same rounding and bounds. They are not tools the LLM can call: the code runs them before the request.
+
+| Debrief | Figures |
+|---|---|
+| A run's | The run's activity, ship and faction, its profit, its hours, its rate and the running costs counted against it, as `recent_runs` gives a run. Then how it compares: its place by rate among the last ten closed runs of its activity, itself included ("3rd of 10"), and their median rate, worked out by the code. With fewer than four such runs, no comparison |
+| A session's | The session's length in the universe, in hours; its closed runs, as `recent_runs` gives them, up to five, the most profitable first, with the count of the rest; their total profit; that profit over the session's length, as the session's rate; its running costs paid; the legs it flew; and from `ledger_status` the runs still open and the entries waiting for a label |
+
+- **The session's rate** is the profit of the runs closed in it over its hours in the universe, so that time between runs counts. It is the derived reading "this session's aUEC per hour" (`docs/brief.md` "Derived Readings"), worked out in `LedgerMeasures`.
+- **The comparison is worked out by the code**, its place and the median, so that "your third best of the last ten" is a figure the app computed.
+
+### How It Is Worded
+
+- **One request**, with a system prompt of its own, today's date and the debrief's figures, and no tools, so that nothing a debrief returns can act in the game (GAME-16). It counts as an exchange against the hourly bound (CLOUD-7), and keeps the other limits of "The Limits", with `max_tokens` of 200 for a run's debrief and 400 for a session's.
+- **The system prompt** asks for the length of the table above, the figures copied as given, plain spoken English, no lists, and nothing that is not in the figures.
+- **Checked whole before any of it is spoken**, since no one waits on it: every number must be one of the figures sent, as for an answer ("Checking the Answer"), and the sentences must be no more than the debrief's length. A debrief that fails either is replaced by the fallback below, so that a debrief is never cut part-way.
+- **Spoken through text-to-speech** (#141), loaded with the request, as for an answer (ADR 0015).
+
+### Without the LLM
+
+With no key, no network, the API failing, the hourly bound reached, or a debrief that fails its check, the debrief is the fallback: a template in the code for each debrief, filled with the same figures and spoken through text-to-speech. So a debrief works offline, in plainer words.
+
+- **A run's**, made up: "Contract run done. Profit 12,400 aUEC in 0.6 hours, 20,700 an hour, 3rd of your last 10."
+- **A session's**, made up: "Session over: 2.5 hours, 4 runs, profit 51,000 aUEC, 20,400 an hour. 1 run still open."
+- **A part with no figure is left out**, as the comparison with fewer than four runs.
+
+## Text From the Game Spoken
+
+A faction, a stop's name and a ship's class come from the game, in an answer, a debrief and its fallback (`docs/security/the-game.md` "Text From the Game").
+
+- **Cleaned before it is spoken**: the characters GAME-13 replaces are taken out, as `ConsoleText.Clean` does for the report, and a value longer than 64 characters is cut there (CLOUD-11).
+- **A ship's class is spoken as a name**: its underscores made spaces, and a leading maker's code of four capitals dropped, so that `DRAK_Cutlass_Black` is "Cutlass Black". Where the class has no such code, it is spoken as it is, cleaned.
+- **A word in neither lexicon is spelled out** and counted in the log without its text (ADR 0015), so that a name is never dropped silently.
+- **A number in a name** is spoken as part of the name, and is not checked as a figure: the check of an answer's or a debrief's numbers first takes out each name the exchange sent, so that a stop named with a digit doesn't fail it ("Checking the Answer").
+- **Spoken as plain text** (CLOUD-11), with nothing that could change how it is spoken.
+
 ## The App's States
 
 Voice is independent of recording, so it is shown beside the app's state (`docs/app.md` "Its States"), not as a case of it.
 
 - **`VoiceStatus`**, a union of `Off`, `On` and `Problem`, with the problem's reason as a case of its own, so that a new reason is a compile error until it has a text, as `AppStatus` is. `BackgroundApp` works it out at each change.
 - **The reasons**: the model or a DLL missing or failing its check, no button picked, a picked button's device missing, the microphone denied or unavailable, and the mute key refused or bound in the game.
-- **The LLM's state is a note on that line, not a reason**: no key, or a key refused ("The Keys"), since voice works without the LLM.
+- **The LLM's state is a note on that line, not a reason**: no key, or a key refused ("The Keys"), since voice works without the LLM. So are clips missing ("The Clips"), since a system sound stands in for them.
 - **The tooltip and the menu's status line** add a second line: "Voice on", "Voice off", or the problem, named, such as "Voice: microphone access is off in Windows' settings".
 - **A problem** shows once as a notification, as the app's problems do, with no value in it. A problem that comes from the player's own choice, voice off, shows none.
-- **The menu** gains "Voice", with its check mark, and "Pick push-to-talk buttons", which opens `quartermaster voice pick private` in a terminal; the command then offers the shared one.
+- **The menu** gains "Voice", with its check mark; under it "Callouts" and "Debriefs", each with its check mark ("Silencing"); and "Pick push-to-talk buttons", which opens `quartermaster voice pick private` in a terminal; the command then offers the shared one.
 
 ## The App's Log
 
@@ -351,11 +491,13 @@ What happened, never what was said or answered (DATA-5, DATA-19):
 - **Recognition**: the time from the release to the text, and from the release to the commands, so that #146 can measure them; the count of parts; each command matched, by the phrase table's name for it (`deploy_landing_gear`); or that the text matched nothing and was handed on.
 - **Carrying out**: each command sent, or not sent and why; a confirmation asked, given, cancelled or timed out; the limit of three reached.
 - **The LLM**: an exchange started, or refused by the hourly bound or for want of a key; for each request, its model, its time, its input and output token counts from the response's `usage`, and its HTTP status or the kind of failure; each tool called, by its name only, and each action refused and why; how the exchange ended (actions sent, answered, an answer cut by the number check, timed out, failed).
-- **Never** the text, a part of it, a token, the prompt, a tool's parameters or result, the answer, or the audio. The test of DATA-20 feeds made-up utterances with marker words through matching and carrying out, and fails if a marker reaches the log.
+- **Speaking unasked**: each callout played, by its clip's name, or dropped and why (waited too long, its condition gone, a press); each debrief given, by its kind, whether it was the LLM's or the fallback and why; the mute and its end; a clip missing, by its name; and the count of words spelled out.
+- **Never** the text, a part of it, a token, the prompt, a tool's parameters or result, the answer, a debrief's figures or words, a reading's value, or the audio. The test of DATA-20 feeds made-up utterances with marker words through matching and carrying out, and fails if a marker reaches the log.
 
 ## Where the Code Lives
 
 - **`Quartermaster.Voice`**, a new project in `src/Quartermaster.Voice/` that references only `Quartermaster.Core`, holds push-to-talk, the capture, the speech-to-text's interop, the phrase table and the matching, so that voice's native interop stays out of the ledger and the game's sources (ADR 0011). #137 adds it to `docs/app.md` "The Projects".
 - **The LLM's part is in `Quartermaster.Voice` too**: the client of ADR 0012, the loop of an exchange, the limits, the allow-list's records, the tools' schemas and the check of an answer's numbers. None of it needs the ledger.
-- **The executable joins it** to the input queue, the ledger and the tray, in `App`, as it joins the other layers: a matched command, or an action the LLM chose that passed its checks, goes to the dispatcher, which queues its press, and the ledger's queries are run there, from `LedgerMeasures` and `LedgerLegs`, into the allow-list's records.
+- **What the app says is in `Quartermaster.Voice` too**: `Speaker` and its queue, the playback, `ClipTable`, the rules of `Callouts`, the debriefs' prompts and fallback templates, and the spoken form of a ship's class. `HydrogenEndurance` is in `Quartermaster.Core`, beside the game-state layer it reads, so that every front end takes the same reading.
+- **The executable joins it** to the input queue, the ledger and the tray, in `App`, as it joins the other layers: a matched command, or an action the LLM chose that passed its checks, goes to the dispatcher, which queues its press, and the ledger's queries are run there, from `LedgerMeasures` and `LedgerLegs`, into the allow-list's records. So are the ledger's figures for the callouts and the debriefs, which reach `Callouts` as cases of its own input, so that `Quartermaster.Voice` needs no reference to the ledger.
 - **The tests** stand the devices, the microphone, the speech-to-text, the LLM, the Credential Manager and the input queue behind interfaces, so that no test needs a device, a model, a key, the network or the game. The LLM's tests answer with made-up responses (ADR 0012).
