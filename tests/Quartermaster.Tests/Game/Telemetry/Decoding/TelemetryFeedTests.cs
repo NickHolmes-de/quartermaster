@@ -107,6 +107,19 @@ public sealed class TelemetryFeedTests : IDisposable
     }
 
     [Fact]
+    public void Frame_ItsBufferWrittenOverBeforeThePostRuns_StillPostsWhatTheFrameSaid()
+    {
+        // The stream's next read writes over the buffer before the dispatcher runs what was posted.
+        var buffer = WithSpeed(130);
+        _feed.Frame(Schema, buffer);
+        buffer.AsSpan().Fill(0xFF);
+
+        RunPosted();
+
+        Assert.Equal(130, _layer.Read(GameReadings.Speed)?.Number);
+    }
+
+    [Fact]
     public void Frame_AReadingThatMovesLessThanAStep_PostsNothing()
     {
         _feed.Frame(Schema, WithSpeed(100));

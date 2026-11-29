@@ -36,7 +36,7 @@ public class GrpcClientTests
 
         await foreach (var frame in client.ServerStreamAsync(Method, ReadOnlyMemory<byte>.Empty, () => seen.Add("answered"), CancellationToken.None))
         {
-            seen.Add(string.Join(" ", frame));
+            seen.Add(string.Join(" ", frame.ToArray()));
         }
 
         Assert.Equal(["answered", "1", "2 3"], seen);

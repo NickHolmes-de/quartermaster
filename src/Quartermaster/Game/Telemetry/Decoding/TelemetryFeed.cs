@@ -52,8 +52,11 @@ internal sealed class TelemetryFeed
         _facts = facts;
     }
 
-    /// <summary>Takes one frame, a <c>TelemetryStreamResponse</c> of the build whose schema is given.</summary>
-    public void Frame(ProtoSchema schema, byte[] frame)
+    /// <summary>
+    /// Takes one frame, a <c>TelemetryStreamResponse</c> of the build whose schema is given. The frame is decoded
+    /// before this returns, and only what was decoded is posted, so that the stream's buffer may be reused at once.
+    /// </summary>
+    public void Frame(ProtoSchema schema, ReadOnlySpan<byte> frame)
     {
         var time = _time.GetUtcNow();
         Dictionary<string, TelemetryState> states;

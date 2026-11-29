@@ -292,7 +292,7 @@ public sealed class TelemetryConnectionTests : IDisposable
             {
                 lock (_frames)
                 {
-                    _frames.Add(frame);
+                    _frames.Add(frame.ToArray());
                     if (_faultOnFirstFrame && _frames.Count == 1)
                     {
                         throw new InvalidOperationException("MARKER-FAULT");

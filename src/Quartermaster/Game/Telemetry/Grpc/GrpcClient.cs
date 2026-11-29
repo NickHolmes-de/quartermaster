@@ -41,13 +41,13 @@ internal sealed class GrpcClient : IDisposable
     /// <summary>The path of a method: <c>&lt;service&gt;/&lt;method&gt;</c>, relative to the address.</summary>
     public static Uri MethodPath(string service, string method) => new($"{service}/{method}", UriKind.Relative);
 
-    /// <summary>Calls a unary method and gives its response.</summary>
+    /// <summary>Calls a unary method and gives its response, copied out of the reader's buffer, since the caller keeps it.</summary>
     public async Task<byte[]> UnaryAsync(Uri method, ReadOnlyMemory<byte> request, CancellationToken cancellationToken)
     {
         using var response = await SendAsync(method, request, cancellationToken);
         await using var body = await response.Content.ReadAsStreamAsync(cancellationToken);
         var reader = new GrpcFrameReader(body);
-        var message = await reader.ReadAsync(cancellationToken);
+        var message = (await reader.ReadAsync(cancellationToken))?.ToArray();
         // Read to the end, so that the trailers arrive.
         while (await reader.ReadAsync(cancellationToken) is not null)
         {
@@ -59,11 +59,12 @@ internal sealed class GrpcClient : IDisposable
 
     /// <summary>
     /// Calls a server-streaming method and gives each response as it arrives. The enumeration ends when the
-    /// server ends the stream with OK.
+    /// server ends the stream with OK. Each response is in one reused buffer, valid only until the enumeration
+    /// moves on, so that a stream of frames costs no allocation per frame.
     /// </summary>
     /// <param name="answered">Called when the server's headers arrive, before the first response, so that
     /// a server that answers but sends nothing yet is told apart from one that is not there.</param>
-    public async IAsyncEnumerable<byte[]> ServerStreamAsync(
+    public async IAsyncEnumerable<ReadOnlyMemory<byte>> ServerStreamAsync(
         Uri method,
         ReadOnlyMemory<byte> request,
         Action? answered,

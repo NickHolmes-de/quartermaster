@@ -16,6 +16,12 @@ namespace Quartermaster.Game.Telemetry;
 /// </summary>
 internal sealed class TelemetryConnection : IDisposable
 {
+    /// <summary>
+    /// Takes one frame, with the schema of its build. The frame is a span of the stream's reused buffer, valid only
+    /// during the call, so that a frame costs no allocation; a span can't be kept past it.
+    /// </summary>
+    public delegate void FrameHandler(ProtoSchema schema, ReadOnlySpan<byte> frame);
+
     /// <summary>The wait before the next try, after no port answered or the stream ended.</summary>
     public static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(5);
 
@@ -26,7 +32,7 @@ internal sealed class TelemetryConnection : IDisposable
     private readonly Func<GameInstall, IReadOnlyList<int>> _ports;
     private readonly Func<int, GrpcClient> _client;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
-    private readonly Action<ProtoSchema, byte[]> _frame;
+    private readonly FrameHandler _frame;
     private readonly AppLog _log;
 
     private CancellationTokenSource? _run;
@@ -42,7 +48,7 @@ internal sealed class TelemetryConnection : IDisposable
         Func<GameInstall, IReadOnlyList<int>> ports,
         Func<int, GrpcClient> client,
         Func<TimeSpan, CancellationToken, Task> delay,
-        Action<ProtoSchema, byte[]> frame,
+        FrameHandler frame,
         AppLog log)
     {
         _schema = schema;
@@ -209,7 +215,7 @@ internal sealed class TelemetryConnection : IDisposable
                     _log.Info("The telemetry stream sends frames");
                 }
 
-                _frame(schema, frame);
+                _frame(schema, frame.Span);
             }
 
             _log.Info($"The telemetry stream ended after {frames} frames");

@@ -29,22 +29,29 @@ internal static class GrpcFraming
 }
 
 /// <summary>
-/// Reads gRPC messages from a response body, one at a time. A body that ends inside a message, a
-/// compressed message and one longer than <see cref="GrpcFraming.MaxMessageLength"/> throw
-/// <see cref="InvalidDataException"/>.
+/// Reads gRPC messages from a response body, one at a time, each into one buffer the reader reuses, so that a
+/// stream of frames costs no allocation per frame. A body that ends inside a message, a compressed message and
+/// one longer than <see cref="GrpcFraming.MaxMessageLength"/> throw <see cref="InvalidDataException"/>.
 /// </summary>
 internal sealed class GrpcFrameReader
 {
+    /// <summary>The buffer's first size; it grows to the longest message read.</summary>
+    private const int InitialSize = 16 * 1024;
+
     private readonly Stream _body;
     private readonly byte[] _prefix = new byte[GrpcFraming.PrefixLength];
+    private byte[] _buffer = new byte[InitialSize];
 
     public GrpcFrameReader(Stream body)
     {
         _body = body;
     }
 
-    /// <summary>The next message; null when the body ends between messages.</summary>
-    public async Task<byte[]?> ReadAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// The next message; null when the body ends between messages. It is valid only until the next read, which
+    /// writes the next message over it, so that a caller that keeps a message copies it.
+    /// </summary>
+    public async ValueTask<ReadOnlyMemory<byte>?> ReadAsync(CancellationToken cancellationToken)
     {
         var read = await _body.ReadAtLeastAsync(_prefix, _prefix.Length, throwOnEndOfStream: false, cancellationToken);
         if (read == 0)
@@ -68,7 +75,12 @@ internal sealed class GrpcFrameReader
             throw new InvalidDataException($"A message of {length} bytes is longer than {GrpcFraming.MaxMessageLength}.");
         }
 
-        var message = new byte[length];
+        if (length > _buffer.Length)
+        {
+            _buffer = new byte[Math.Min(GrpcFraming.MaxMessageLength, Math.Max(length, (long)_buffer.Length * 2))];
+        }
+
+        var message = _buffer.AsMemory(0, (int)length);
         read = await _body.ReadAtLeastAsync(message, message.Length, throwOnEndOfStream: false, cancellationToken);
         if (read < message.Length)
         {

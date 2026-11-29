@@ -37,9 +37,12 @@ internal sealed class TelemetryClient
     public static bool HasActions(ProtoSchema schema) =>
         Method(schema, ListActionsMethod) is not null && Method(schema, TriggerMethod) is not null;
 
-    /// <summary>The frames, each a <c>TelemetryStreamResponse</c>, as the game sends them.</summary>
+    /// <summary>
+    /// The frames, each a <c>TelemetryStreamResponse</c>, as the game sends them, each valid only until the
+    /// enumeration moves on (<see cref="GrpcClient.ServerStreamAsync"/>).
+    /// </summary>
     /// <param name="answered">Called when the service answers, before its first frame.</param>
-    public IAsyncEnumerable<byte[]> StreamAsync(Action? answered, CancellationToken cancellationToken) =>
+    public IAsyncEnumerable<ReadOnlyMemory<byte>> StreamAsync(Action? answered, CancellationToken cancellationToken) =>
         _grpc.ServerStreamAsync(GrpcClient.MethodPath(TelemetryDefinitions.ServiceName, StreamMethod), ReadOnlyMemory<byte>.Empty, answered, cancellationToken);
 
     /// <summary>

@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text;
 using Quartermaster.Game.Telemetry.Protobuf;
 
@@ -40,24 +41,34 @@ internal static class DescriptorSearch
     {
         var names = new List<string>();
         var found = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-        foreach (var start in Candidates(exe, chunkSize, cancellationToken))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (Measure(exe, start) is not { } descriptor)
-            {
-                continue;
-            }
 
-            var (name, bytes) = descriptor;
-            if (!found.TryGetValue(name, out var earlier))
+        // One window for every candidate, rented, so that a patch's many candidates don't each cost up to 1 MB.
+        var window = ArrayPool<byte>.Shared.Rent(MaxDescriptorSize);
+        try
+        {
+            foreach (var start in Candidates(exe, chunkSize, cancellationToken))
             {
-                names.Add(name);
-                found[name] = bytes;
+                cancellationToken.ThrowIfCancellationRequested();
+                if (Measure(exe, start, window) is not { } descriptor)
+                {
+                    continue;
+                }
+
+                var (name, bytes) = descriptor;
+                if (!found.TryGetValue(name, out var earlier))
+                {
+                    names.Add(name);
+                    found[name] = bytes;
+                }
+                else if (bytes.Length > earlier.Length)
+                {
+                    found[name] = bytes;
+                }
             }
-            else if (bytes.Length > earlier.Length)
-            {
-                found[name] = bytes;
-            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(window);
         }
 
         return names.Select(name => found[name]).ToList();
@@ -136,11 +147,12 @@ internal static class DescriptorSearch
 
     /// <summary>
     /// The descriptor that starts at the offset: the longest run of a file's fields that decodes as a
-    /// whole, since a descriptor carries no length of its own. Null when none does.
+    /// whole, since a descriptor carries no length of its own. Null when none does. The bytes are read into
+    /// <paramref name="buffer"/>, of at least <see cref="MaxDescriptorSize"/>, and the descriptor found is copied out.
     /// </summary>
-    private static (string Name, byte[] Bytes)? Measure(Stream exe, long start)
+    private static (string Name, byte[] Bytes)? Measure(Stream exe, long start, byte[] buffer)
     {
-        var window = new byte[(int)Math.Min(MaxDescriptorSize, exe.Length - start)];
+        var window = buffer.AsSpan(0, (int)Math.Min(MaxDescriptorSize, exe.Length - start));
         exe.Position = start;
         exe.ReadExactly(window);
 
@@ -148,7 +160,7 @@ internal static class DescriptorSearch
         var ends = DescriptorDecoder.FileFieldEnds(window);
         for (var i = ends.Count - 1; i >= 0; i--)
         {
-            var bytes = window.AsSpan(0, ends[i]);
+            var bytes = window[..ends[i]];
             try
             {
                 var file = DescriptorDecoder.DecodeFile(bytes);
