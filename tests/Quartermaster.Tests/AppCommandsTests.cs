@@ -8,6 +8,10 @@ public class AppCommandsTests
     [InlineData("telemetry-schema", "--fields", @"C:\Games\LIVE")]
     [InlineData("telemetry-schema", @"C:\Games\LIVE", "--fields")]
     [InlineData("telemetry-schema")]
+    [InlineData("send", "spaceship_movement/v_toggle_landing_system", "tap")]
+    [InlineData("send", "spaceship_movement/v_toggle_landing_system", "double-tap")]
+    [InlineData("send", "spaceship_movement/v_toggle_landing_system", "hold-for=500")]
+    [InlineData("send", "spaceship_movement/v_afterburner", "hold=1200")]
     public void Parse_ArgumentsACommandTakes_HasNoError(params string[] args)
     {
         var parse = AppCommands.Create().Parse(args);
@@ -25,6 +29,15 @@ public class AppCommandsTests
     [InlineData("telemetry-schema", "one", "two")]
     [InlineData("telemetry-schema", "--nope")]
     [InlineData("telemetry-report")]
+    [InlineData("send")]
+    [InlineData("send", "spaceship_movement/v_toggle_landing_system")]
+    [InlineData("send", "v_toggle_landing_system", "tap")]
+    [InlineData("send", "spaceship_movement/", "tap")]
+    [InlineData("send", "/v_toggle_landing_system", "tap")]
+    [InlineData("send", "a/b/c", "tap")]
+    [InlineData("send", "spaceship_movement/v_toggle_landing_system", "hold")]
+    [InlineData("send", "spaceship_movement/v_toggle_landing_system", "hold-for=-5")]
+    [InlineData("send", "spaceship_movement/v_toggle_landing_system", "press")]
     public async Task InvokeAsync_WrongArguments_PrintsTheErrorAndExits2(params string[] args)
     {
         using var output = new StringWriter();

@@ -1,0 +1,48 @@
+<ActionMaps>
+ <ActionProfiles version="1" optionsVersion="2" rebindVersion="2" profileName="default">
+  <deviceoptions name="Sample Stick  {00000000-0000-0000-0000-000000000001}">
+   <option input="x" deadzone="0"/>
+  </deviceoptions>
+  <options type="keyboard" instance="1" Product="Keyboard  {00000000-0000-0000-0000-000000000002}"/>
+  <options type="joystick" instance="1" Product="Sample Stick  {00000000-0000-0000-0000-000000000001}">
+   <mining invert="1"/>
+  </options>
+  <modifiers />
+  <actionmap name="spaceship_general">
+   <action name="v_flightready">
+    <rebind input="kb1_ "/>
+    <rebind input="js1_ "/>
+   </action>
+  </actionmap>
+  <actionmap name="spaceship_view">
+   <action name="v_view_cycle_fwd">
+    <rebind input="js1_button7"/>
+   </action>
+  </actionmap>
+  <actionmap name="spaceship_movement">
+   <action name="v_toggle_landing_system">
+    <rebind input="kb1_m"/>
+    <rebind input="js1_ "/>
+   </action>
+   <action name="v_not_in_the_table">
+    <rebind input="kb1_p"/>
+   </action>
+  </actionmap>
+  <actionmap name="spaceship_mining">
+   <action name="v_toggle_mining_laser_type">
+    <rebind input="kb1_lshift+lctrl+m"/>
+    <rebind input="js1_button1"/>
+   </action>
+  </actionmap>
+  <actionmap name="spaceship_weapons">
+   <action name="v_weapon_staggered_fire_toggle">
+    <rebind input="kb1_lalt+s" activationMode="hold"/>
+   </action>
+  </actionmap>
+  <actionmap name="spaceship_power">
+   <action name="v_power_throttle_max">
+    <rebind input="js1_ " activationMode="press"/>
+   </action>
+  </actionmap>
+ </ActionProfiles>
+</ActionMaps>

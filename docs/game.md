@@ -1,6 +1,6 @@
 # The Game
 
-How the app finds the game's folder and channel, and what its game-state layer holds. The decisions are ADR 0005 (the game found from its running process) and ADR 0003 (the telemetry first, through one game-state layer). The code that finds the game and the game-state layer is in `src/Quartermaster.Core/` (`Game/` and `GameState/`), the telemetry that feeds it in `src/Quartermaster.Game.Telemetry/`, and `Game.log`'s code in `src/Quartermaster.Game.GameLog/` (`docs/app.md` "The Projects").
+How the app finds the game's folder and channel, and what its game-state layer holds. The decisions are ADR 0005 (the game found from its running process) and ADR 0003 (the telemetry first, through one game-state layer). The code that finds the game, the game-state layer, and the bindings and input code are in `src/Quartermaster.Core/` (`Game/` and `GameState/`), the telemetry that feeds it in `src/Quartermaster.Game.Telemetry/`, and `Game.log`'s code in `src/Quartermaster.Game.GameLog/` (`docs/app.md` "The Projects").
 
 ## Finding the Running Game
 
@@ -77,4 +77,4 @@ The parts:
 
 ## Pressing an Action
 
-`Press` says how a game action is pressed, from the game's activation modes. It is a union, `Press(Tap, DoubleTap, Hold, HoldFor)`, so that only `HoldFor` has a hold time and a tap can't carry one. `PressTimings` holds the times. Sending the keys is not carried over in this phase.
+`Press` says how a game action is pressed, from the game's activation modes. It is a union, `Press(Tap, DoubleTap, Hold, HoldFor)`, so that only `HoldFor` has a hold time and a tap can't carry one. `PressTimings` holds the times. The bindings, and the input queue that sends an action through the telemetry service or as scan codes, are in `docs/bindings.md`.

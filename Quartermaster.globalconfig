@@ -46,8 +46,9 @@ dotnet_naming_rule.static_readonly_fields_pascal_case.style = pascal_case
 dotnet_naming_rule.static_readonly_fields_pascal_case.severity = suggestion
 
 # Analysers turned off
-# CA1710: a type's name says what it is for, not what it derives from.
+# CA1710 and CA1711: a type's name says what it is for, not what it derives from, so InputQueue may end in Queue.
 dotnet_diagnostic.CA1710.severity = none
+dotnet_diagnostic.CA1711.severity = none
 
 # Dead code, as warnings so that warnings-as-errors fails the build.
 # They catch for members and parameters what the compiler catches for fields and locals (CS0414, CS0168).

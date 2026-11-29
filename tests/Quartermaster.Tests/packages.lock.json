@@ -142,6 +142,9 @@
       "quartermaster.core": {
         "type": "Project"
       },
+      "quartermaster.defaultbindings": {
+        "type": "Project"
+      },
       "quartermaster.game.gamelog": {
         "type": "Project",
         "dependencies": {

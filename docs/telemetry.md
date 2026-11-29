@@ -248,7 +248,7 @@ Most come as on and off as well as a toggle, so a caller can send the state it w
 - Ship actions need a seat that controls the ship. Player actions need the player on foot.
 - A refused action is not sent again as scan codes (ADR 0003).
 
-`TelemetryClient` can list and run actions. Sending them is not carried over in this phase, so nothing calls it: the app acts in the game only on the player's command, which is Phase 2.
+`TelemetryClient` lists and runs the actions, and `TelemetryActions` keeps the list for a game run, through which the input queue sends an action the service takes (`docs/bindings.md` "Sending"). The background app does not create either yet: it acts in the game only on the player's spoken command (`docs/brief.md` "Voice").
 
 ## The Definitions
 

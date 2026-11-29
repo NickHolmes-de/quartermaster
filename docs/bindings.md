@@ -1,0 +1,194 @@
+# The Bindings
+
+Where the app's key bindings come from, and how it sends a game action. The game's defaults are extracted from its `Data.p4k` by a tool in the repo, into a table the app compiles in (ADR 0006). The app reads the player's own `actionmaps.xml` and merges it over them, so that each action resolves to the key the player uses. The input queue sends an action through the telemetry service where the service takes it, and otherwise sends the key as scan codes, with the timings the game's activation modes expect, and only while the game has the focus.
+
+The bindings and the input code are in `src/Quartermaster.Core/` (`Game/Bindings/` and `Game/Input/`), and the list of actions the telemetry service takes in `src/Quartermaster.Game.Telemetry/` (`TelemetryActions`), so that the input code knows no source (ADR 0011, `docs/app.md` "The Projects"). Nothing in the background app sends an action yet: only the developer's `send` command does ("Trying a Press"), until spoken commands use the queue (`docs/brief.md` "Voice").
+
+## The Tool
+
+- **`src/Quartermaster.DefaultBindings`**, a console tool, run by `pwsh scripts/extract-default-bindings.ps1`. It reads a channel's `Data.p4k` and writes `src/Quartermaster.Core/Game/Bindings/DefaultActions.g.cs`. It prints one line:
+
+  ```text
+  Wrote 1104 actions from LIVE, sc-alpha-4.10.0, 4.10.201.48085 to src\Quartermaster.Core\Game\Bindings\DefaultActions.g.cs (0.4 s)
+  ```
+
+- **The channel** is LIVE in the default install folder, or the folder `-GameFolder` names, the one that holds `Data.p4k`. `-TableFile` writes the table elsewhere, so that a run can be compared with the committed table without changing it.
+- **It only reads the game's folder**: the archive is opened for reading, shared with a running game, and a table path inside the game's folder is refused.
+- **It reads two entries**, not the archive: one pass over the archive's directory until both are found, then each entry's bytes. On the LIVE archive (161 GB, 1,399,137 entries) a run takes under a second.
+- **The decoder is .NET's own** `ZstandardStream` (`System.IO.Compression`), so that the repo adds no package for it.
+- **It is not shipped.** It is an ordinary JIT executable, no project of the app's references it, and it shares no code with the app, so that the executable holds no archive code. The one thing it shares is the table's shape: the namespace and the `DefaultAction` record it writes against. Its tests are in `tests/Quartermaster.Tests/DefaultBindings/`, in the one test project (ADR 0011), which references it.
+
+The tool's folders:
+
+- **`Archive/`**: the archive's directory and entries (`P4kArchive`), and CryXmlB, the engine's binary XML (`CryXml`).
+- **`Profile/`**: the actions of the default profile (`DefaultProfile`) and the English text that names them (`Labels`).
+- **`Table/`**: the C# source of the table (`TableWriter`).
+- **`Extraction.cs`** runs the command: it finds the two entries, reads the profile and the text, and writes the table. **`Program.cs`** takes the channel's folder and the table's path, and prints one line or the error.
+
+## The Archive
+
+`Data.p4k` is a ZIP64 archive with CIG's own extra fields (`P4kArchive` in `Archive/`):
+
+- **The directory** is found from the end: the end-of-directory record, the ZIP64 locator before it, and the ZIP64 record it points to. The game's archive has bytes after the end-of-directory record that its comment length does not cover, so the search looks back 128 KiB.
+- **An entry gives its sizes and offset in the ZIP64 extra field** (`0x0001`) where its header holds `0xFFFFFFFF`, as in the game's archive. Its local header is padded with a large extra field (3,968 bytes for the first entry), which the reader skips.
+- **Compression**: method 100 is ZStandard (1,268,228 entries in LIVE 4.10), 0 is stored (130,909). The reader also takes 8, deflate.
+- **Encryption**: the tool takes a non-zero first value in CIG's field `0x5002` as encrypted, and refuses to read such an entry. 25 entries in LIVE 4.10 have one; neither entry the tool reads does.
+
+The entries it reads:
+
+- **`Data\Libs\Config\defaultProfile.xml`**, the default profile, stored as **CryXmlB**, the engine's binary XML (`CryXml` in `Archive/`): a header, then tables of nodes, children, attributes and null-terminated strings. Each node names its parent, which comes before it, so the child table is not read. A text XML file is read as it is.
+- **`Data\Localization\english\global.ini`**, the English text, `key=value` lines (`Labels` in `Profile/`). A key may carry a suffix after a comma (`ASD_01,P=01`). If the archive lacks it, the table is written without display names, and the tool says so.
+
+## The Default Profile
+
+`defaultProfile.xml` holds action maps (`spaceship_movement`), each holding actions (`DefaultProfile` in `Profile/`):
+
+- **The keyboard binding** is the action's `keyboard` attribute (`keyboard="n"`), or a child `<keyboard input="q"/>`, or the first of a child's `<inputdata input="enter"/>`. A blank one is no binding.
+- **The profile writes bindings without the device**, and a modifier where it likes (`u+lshift`, `lalt+n`). The tool adds the keyboard's device prefix, `kb1_`, as `actionmaps.xml` writes it, and keeps the rest as the profile has it, so that the app's one parser reads both. The parser must therefore take a modifier on either side of the key. Some keyboard bindings are mouse inputs (`lalt+mwheel_up`, `mouse2`).
+- **The activation mode** is the keyboard child's `activationMode`, or the action's: how the game expects the input (`tap`, `press`, `hold`, `double_tap`, `delayed_press` and more, defined in the profile's `ActivationModes`). An action that names none may set `onPress` and `onRelease` itself, which the table leaves out.
+- **The display name** is the action's `UILabel`, a reference into the English text (`@ui_CIToggleLandingSystem`, "Landing System (Toggle)").
+- **The category** is the action map's `UILabel`, the heading the game's key-bindings screen shows (`Flight - Movement`), or the map's name when it has none.
+- **Every action is kept**, also those with no keyboard binding or no display name (axes, gamepad-only and hidden actions), as ADR 0006 says. LIVE 4.10 has 1,104 actions in 50 action maps; 519 have a keyboard default and 351 no display name. An action name may appear in more than one map (`mobiglas` in three), so an action is known by its map and name together (`ActionId`).
+
+## The Table
+
+- **`DefaultActions.All`** in `src/Quartermaster.Core/Game/Bindings/DefaultActions.g.cs`, a list of `DefaultAction` records in the profile's order: action map, name, binding, activation mode, category and display name.
+
+  ```csharp
+  new("spaceship_movement", "v_toggle_landing_system", "kb1_n", "tap", "Flight - Movement", "Landing System (Toggle)"),
+  ```
+
+- **It is C# source**, so that the app reads it with no file, no parser and no reflection under NativeAOT. The list is built at its first use.
+- **Its header names the build it came from** (from the channel's `build_manifest.id`) and the count, so that a diff of the file shows what a patch changed.
+- **It is committed**, and never edited by hand. The `.g.cs` name keeps the analysers off it, as generated code.
+- **`DefaultAction`**, the record, is hand-written beside it; the tool writes only the list.
+- **A test checks that every action `GameSignals.Effects` names is in the table**, so that an action that changes a signal can be sent.
+
+## The Player's Bindings
+
+The game writes the bindings the player changed, and only those, to `<channel>\user\client\0\Profiles\default\actionmaps.xml` (`ActionMapsFile` in `Game/Bindings/`). The channel's folder is `GameDetection.Install` (`docs/game.md` "The Folder and the Channel"), so it is known before the game starts.
+
+```xml
+<actionmap name="spaceship_movement">
+ <action name="v_toggle_landing_system">
+  <rebind input="kb1_m"/>
+  <rebind input="js1_ "/>
+ </action>
+</actionmap>
+```
+
+- **An action holds one `rebind` per device**, its input prefixed by the device and its instance: `kb1_` the keyboard, `js1_` a stick, `mo1_` the mouse, `gp1_` a gamepad. The app reads only the keyboard's, the first one when there are more.
+- **A blank input**, `kb1_ `, is a binding the player cleared: the action is unbound on the keyboard, whatever its default.
+- **An action rebound only on another device** keeps its keyboard default.
+- **A `rebind` may name an `activationMode`** (`activationMode="press"`), the player's choice of how the game expects it pressed.
+- **The rest of the file** (device options, joystick inversion, the profile's header) is not read. It names the player's devices, so the log never quotes the file: it gives the count of keyboard bindings read, and the action and text of a binding that can't be read.
+- **The file is read shared** with the game, which may write it while the app reads, and with a streaming XML reader, which needs no reflection under NativeAOT.
+
+Measured under JIT on a LIVE profile of 18 KB with 69 keyboard bindings, a read and merge takes about 1 ms. The first one takes about 12 ms, since it also builds the table and compiles the code.
+
+## The Binding Text
+
+One parser, `KeyBinding.Parse` in `Game/Bindings/`, reads both the table's defaults and the player's file, since both write a binding as the game does: `kb1_lalt+n`.
+
+- **The device prefix** is `kb`, the instance's digits and `_`. Any other device, an empty text and a blank one give no binding.
+- **The rest is parts joined by `+`**: one key, and modifiers on either side of it (`lalt+n`, `u+lshift`, `lshift+lctrl+m`). The modifiers are `lshift`, `rshift`, `lctrl`, `rctrl`, `lalt` and `ralt` (`ModifierKeys`).
+- **A binding of modifiers only** (`kb1_lshift`, which the game binds to sprint and more) is bound to its last one.
+- **The key is the game's name for it**, in lower case, since the profile writes some in capitals (`K`): `n`, `np_5`, `f6`, `apostrophe`. Some keyboard bindings are mouse inputs (`mouse2`, `mwheel_up`). Which name is which scan code is in "Sending".
+- **A text that names two keys** can't be read. The merge logs it as a warning, and the action is unbound.
+
+## The Merge
+
+`ActionBindings.Merge` makes one `BoundAction` for each action of the table, in its order, known by its action map and name together:
+
+- **The player's keyboard binding**, where the player's file has one, a cleared one included (`IsRebound`). Its activation mode is the player's, or else the default's.
+- **The default**, where the file has none for the action.
+- **A binding of an action the table lacks** is ignored, since the app offers only the table's actions. That happens when a patch adds an action and the table is not yet extracted again ("When to Run It Again").
+
+On that LIVE profile, every one of the 69 keyboard bindings is of an action in the table, and 476 of the 1,104 actions are bound on the keyboard after the merge.
+
+## Reading Again
+
+`BindingStore` holds the merged bindings, and `BindingStore.Current` gives them at each use, as the input queue sends a press. It takes the folder from a function, `GameDetection.Install` in the app.
+
+- **At each use it checks the file's last-write time and the channel's folder**, and reads the file again when either has changed, so that a rebinding in game takes effect at the next press. A check costs about 16 µs. Nothing watches the file, so that nothing runs while no action is sent (`docs/brief.md` "Runs on Its Own").
+- **No folder known, or no file** (a player who changed nothing), gives the defaults alone.
+- **A file that can't be read**, such as one the game is writing, is logged as a warning and keeps the bindings read before. It is tried again at the next use.
+- **It may be used from any thread**, the input queue's and the dispatcher's, behind one lock.
+
+## Sending
+
+`InputQueue` in `Game/Input/` sends every game action, one press at a time, in the order of the presses, with its waits on its own loop (`RunAsync`), off the dispatcher. A caller queues a press with `Send` (a tap, a double-tap, a hold for a set time) or `Hold` and its `Release` (a hold while the caller holds it). Each takes a callback, run on the dispatcher, that says whether the press was sent, so that the caller can tell the player.
+
+**Two ways to send** (ADR 0003). At each press the queue asks the game's telemetry service (`IActionService`, which `TelemetryActions` implements; `docs/telemetry.md` "Actions") whether it takes the action now, by the action's name:
+
+- **The service takes it**: the queue runs it with `TriggerGameAction`, so that it needs no binding, no focus and no timing. The press type does not matter, since the service runs the action and presses no key: a tap, a double-tap and a hold for a set time each run it once. Only an action that can be held gets a time (`hold_ms`): a hold for a set time gives its time, and a hold while the caller holds it is run at the release, with the time it was held, since the service takes a hold only with its length. A hold of any other action is run at its down, and its release does nothing.
+- **Otherwise**, and while the service does not answer, is switched off, or the build has none, it sends scan codes, as the rest of this section and the next describe. 4.10 LIVE takes no actions, so there every action goes as scan codes.
+- **The game's answer**: `OK` and `FILTERED` count as sent. `MAP_INACTIVE`, `FAILED`, any other status, and a call that fails or takes over 2 s, are not, and the log has a warning with the status. Such an action is not sent again as scan codes, so that one press never acts twice.
+
+**The service's list** (`TelemetryActions`, in `src/Quartermaster.Game.Telemetry/`) is read with `ListTriggerableActions` the first time the service answers after the game's start (`Answered`), on the port that answered, and kept until its stop (`Reset`). A build whose definitions lack the methods, or a service that answers `UNIMPLEMENTED`, gives an empty list, known as such, without an error. A call that fails leaves the list unknown, so that the next answer reads it. `Changed` is raised, off the dispatcher, when the list becomes known or is forgotten. The list is one snapshot, replaced whole, since it is read off the dispatcher and the queue runs on its own loop.
+
+For scan codes:
+
+- **At each press it takes the action's binding** from `BindingStore.Current`, so that a rebinding takes effect at the next press.
+- **It sends scan codes**: `SendInput` with the scan-code flag and no virtual key, through `WindowsGameKeyboard` (`IGameKeyboard`, so that the tests stand in for Windows). A scan code is the key's position, not its character, so that what is sent does not depend on the layout Windows has.
+- **`ScanCodes`** gives the scan code of set 1 for each name the game uses (`n`, `np_5`, `pgdn`). A key with the `E0` prefix (`rctrl`, `ralt`, `np_enter`, `np_divide`, the arrows and the block above them) is sent with the extended-key flag. A test checks that every key the table binds has one.
+- **What can't be sent**: mouse inputs (`mouse2`, `mwheel_up`, `maxis_z`), head tracking (`hmd_yaw`), `pause`, whose `E1` prefix a scan code can't give, and `]`. The table binds the last two only to hidden actions (`debug_pause`, `toggle_trackview`). Such a press is not sent.
+- **The modifiers** go down first, shift, then ctrl, then alt, 20 ms before the key, so that the game sees them held, and go up after the key, in reverse.
+
+## Press Types
+
+`Press` says how an action is pressed, a union of `Tap`, `DoubleTap`, `Hold` and `HoldFor` (`docs/game.md` "Pressing an Action"). The steps of each, built by `InputSequence` and covered by its tests without sending (`lalt+n` here):
+
+| Press | Steps |
+|---|---|
+| Tap | `lalt` down, 20 ms, `n` down, 50 ms, `n` up, `lalt` up |
+| Double-tap | `lalt` down, 20 ms, `n` down, 50 ms, `n` up, 50 ms, `n` down, 50 ms, `n` up, `lalt` up |
+| Hold for a set time | `lalt` down, 20 ms, `n` down, the time, `n` up, `lalt` up |
+| Hold | at the down: `lalt` down, 20 ms, `n` down; at the release: `n` up, `lalt` up |
+
+- **A double-tap holds the modifiers through both taps**, so that the game sees the same binding twice.
+- **A hold's down and its release are two presses of the queue**, so that a press of another action runs between them, not after the release. While a hold's modifier is down, that press is sent with it held.
+- **`Press.For`** gives the press that suits an action's activation mode: a double-tap for `double_tap` and `double_tap_nonblocking`, a hold for `hold`, `hold_no_retrigger`, `hold_toggle` and `all`, a hold past the threshold for the delayed modes, and a tap for the rest.
+
+## Timings
+
+The game's activation modes (`ActivationModes` in its default profile, LIVE 4.10) say how long it expects a key down:
+
+- **`tap`** acts at the release, if it comes within 0.25 s (`releaseTriggerThreshold`); `tap_quicker` and `press_quicker` within 0.15 s. So a tap holds the key 50 ms, within the shortest of them, and long enough for a frame to see it.
+- **The delayed modes** act once the key has been down for their threshold (`pressTriggerThreshold`): `delayed_press` and `delayed_hold` 0.25 s, `delayed_press_quicker` and `delayed_hold_no_retrigger` 0.15 s, `delayed_press_medium` 0.5 s, `delayed_press_long` and `delayed_hold_long` 1.5 s. Their press is a hold for the threshold and 100 ms more.
+- **`double_tap`** counts two presses (`multiTap="2"`). The profile gives no time within which the second must come, so the 50 ms gap keeps the whole double-tap within 0.2 s.
+- **`smart_toggle`** acts at a press and, held past 0.25 s, again at the release: a tap toggles it.
+
+The timings are `PressTimings` in `Game/Input/Press.cs`.
+
+## Focus
+
+These are the queue's part of GAME-12 (`docs/security/the-game.md`); telling the player is the caller's:
+
+- **Before each step that puts a key down**, the queue checks that the game has the focus: the foreground window's process is a `StarCitizen.exe` of the process list, a snapshot that opens no handle to the game (CLAUDE.md "Ground Rules"). So a press never types into another window.
+- **A step of key ups only is always sent**, whatever has the focus, so that no key stays down in the game.
+- **A step that can't be sent ends the press**: the game lacks the focus, or Windows refuses the input (as it does when the game runs as administrator and the app does not). The keys the press put down are let go, the log has a warning naming the action and the reason, and the caller's callback says it was not sent. So do an action not in the table, an action with no keyboard binding, and a key that can't be sent.
+- **A press that was sent** is reported, on the dispatcher, with the time of its last step, to the function the queue was given (`AssumedState.ActionSent` in the app), then to the caller. A hold is reported at its down. An action sent through the telemetry service is reported the same way, once the game has taken it, so a hold the service holds is reported at its release.
+- **The focus check is for scan codes only**: an action sent through the telemetry service needs no focus.
+
+## Trying a Press
+
+`quartermaster send` (`SendCommand` in `src/Quartermaster/ConsoleCommands/`) sends one game action, five seconds after it starts, so that a binding can be tried in game without any other front end:
+
+```powershell
+pwsh scripts/publish.ps1
+& artifacts/publish/Quartermaster.exe send spaceship_movement/v_toggle_landing_system tap
+```
+
+- **The action** is its action map and name, as the table has them.
+- **The press** is `tap`, `double-tap`, `hold-for=<ms>` (a hold for a set time) or `hold=<ms>` (a hold and its release after that time).
+- **Switch to the game** in the five seconds; otherwise the press is not sent, since the game lacks the focus.
+- **The bindings** are the player's when the game runs, and the defaults otherwise.
+- **It sends scan codes only**, never through the telemetry service, since it tries a binding.
+- **It logs to the console**, debug lines and the steps sent included, never to the app's log. It exits 0 when the press was sent, 1 when it was not, and 2 when the arguments are wrong.
+
+## When to Run It Again
+
+- **After a patch that changes bindings**, or at each major patch, since a patch note rarely says so. Run the script, build, read the table's diff, and commit it with the patch named. Until then, the player's bindings of actions the patch added are ignored ("The Merge").
+- **For another channel** (PTU), pass its folder. The committed table is LIVE's, since that is what the app is played with.
+- **A patch may break the tool**, since the archive's format is undocumented (ADR 0006). The tests cover the shapes the tool reads, on an archive and a CryXmlB file the tests write, so that a break shows as which step failed.

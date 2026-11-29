@@ -1,3 +1,4 @@
+using Quartermaster.Game.Input;
 using Quartermaster.Game.Telemetry;
 using Quartermaster.Game.Telemetry.Grpc;
 using Quartermaster.Game.Telemetry.Protobuf;

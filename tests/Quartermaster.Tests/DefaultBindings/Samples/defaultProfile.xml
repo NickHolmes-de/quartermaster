@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A cut-down defaultProfile.xml, in the shapes the game's own takes (docs/bindings.md "The Default Profile"). -->
+<profile version="1" optionsVersion="2" rebindVersion="2">
+  <platforms>
+    <PC keyboard="1" mouse="1" gamepad="1" joystick="1" />
+  </platforms>
+  <ActivationModes>
+    <ActivationMode name="tap" onPress="0" onHold="0" onRelease="1" multiTap="1" />
+  </ActivationModes>
+  <actionmap name="seat_general" version="1" UILabel="@ui_CGSeatGeneral" UICategory="@ui_CCSeatGeneral">
+    <action name="v_emergency_exit" activationMode="tap" keyboard="u+lshift" joystick=" " UILabel="@ui_CIEmergencyExit" />
+    <action name="v_toggle_mining_mode" activationMode="press" keyboard=" " gamepad=" " UILabel="@ui_CIMiningMode" />
+  </actionmap>
+  <actionmap name="spaceship_movement" version="18" UILabel="@ui_CGSpaceFlightMovement" UICategory="@ui_CCSpaceFlight">
+    <action name="v_toggle_landing_system" activationMode="tap" keyboard="n" UILabel="@ui_CIToggleLandingSystem">
+      <states>
+        <state name="retracted" UILabel="@ui_CIToggleLandingSystem_Deploy" />
+      </states>
+    </action>
+    <action name="v_pitch" gamepad="thumbry" joystick="y" UILabel="@ui_CIPitch" />
+  </actionmap>
+  <actionmap name="prone" version="1" UILabel="@ui_CGFPSMovement">
+    <action name="prone_rollleft" joystick=" " UILabel="@ui_CIFPSProneRollLeft">
+      <keyboard activationMode="double_tap" input="q" />
+      <gamepad activationMode="tap" input="shoulderl+thumbl_left" />
+    </action>
+  </actionmap>
+  <actionmap name="ui_textfield" version="1">
+    <action name="ui_textfield_enter" onPress="1" onRelease="1">
+      <keyboard>
+        <inputdata input="enter" />
+        <inputdata input="np_enter" />
+      </keyboard>
+    </action>
+    <action name="ui_textfield_quote" keyboard="apostrophe" UILabel="@ui_NotInTheText" />
+  </actionmap>
+</profile>

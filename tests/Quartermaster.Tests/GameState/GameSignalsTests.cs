@@ -1,9 +1,18 @@
+using Quartermaster.Game.Bindings;
 using Quartermaster.GameState;
 
 namespace Quartermaster.Tests.GameState;
 
 public class GameSignalsTests
 {
+    [Fact]
+    public void Effects_NameOnlyActionsOfTheTable()
+    {
+        var names = DefaultActions.All.Select(action => action.Name).ToHashSet();
+
+        Assert.All(GameSignals.Effects, effect => Assert.Contains(effect.Action, names));
+    }
+
     [Fact]
     public void Effects_NameEachActionOnce() =>
         Assert.Equal(GameSignals.Effects.Count, GameSignals.Effects.Select(effect => effect.Action).Distinct().Count());

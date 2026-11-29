@@ -6,6 +6,15 @@
     <ProjectReference Include="..\..\src\Quartermaster.Game.Telemetry\Quartermaster.Game.Telemetry.csproj" />
     <ProjectReference Include="..\..\src\Quartermaster.Game.GameLog\Quartermaster.Game.GameLog.csproj" />
     <ProjectReference Include="..\..\src\Quartermaster.Ledger\Quartermaster.Ledger.csproj" />
+    <!-- The extraction tool of ADR 0006, which no project of the app's references. -->
+    <ProjectReference Include="..\..\src\Quartermaster.DefaultBindings\Quartermaster.DefaultBindings.csproj" />
+  </ItemGroup>
+
+  <!-- The sample files the tests read from their output folder: the player's bindings, and the default profile
+       and English text the extraction tool reads. -->
+  <ItemGroup>
+    <None Include="Game\Bindings\Samples\**" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="DefaultBindings\Samples\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

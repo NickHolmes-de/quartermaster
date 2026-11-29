@@ -1,21 +1,21 @@
 namespace Quartermaster.Game.Input;
 
 /// <summary>Down and up at once.</summary>
-internal sealed record Tap;
+public sealed record Tap;
 
 /// <summary>Two taps in quick succession.</summary>
-internal sealed record DoubleTap;
+public sealed record DoubleTap;
 
 /// <summary>Down while the key is held, up when it is let go.</summary>
-internal sealed record Hold;
+public sealed record Hold;
 
 /// <summary>Down for <paramref name="Time"/>, then up.</summary>
-internal sealed record HoldFor(TimeSpan Time);
+public sealed record HoldFor(TimeSpan Time);
 
 /// <summary>
 /// How a game action is pressed: one of four, and only a <see cref="HoldFor"/> has a hold time.
 /// </summary>
-internal union Press(Tap, DoubleTap, Hold, HoldFor)
+public union Press(Tap, DoubleTap, Hold, HoldFor)
 {
     /// <summary>
     /// The press that suits the game's activation mode, as the default press type: a double-tap for

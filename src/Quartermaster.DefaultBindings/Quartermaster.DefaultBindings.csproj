@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The extraction tool of ADR 0006, run by scripts/extract-default-bindings.ps1 on the developer's PC
+       (docs/bindings.md "The Tool"). It is not shipped, so it is an ordinary JIT executable, and no project of
+       the app's references it: the executable holds no archive code. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- The project is named after its namespace. -->
+    <RootNamespace>Quartermaster.DefaultBindings</RootNamespace>
+    <!-- No culture data: the tool formats nothing by culture. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <!-- Only the tests see its internals (ADR 0011). -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="Quartermaster.Tests" />
+  </ItemGroup>
+
+</Project>

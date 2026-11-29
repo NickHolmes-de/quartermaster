@@ -1,0 +1,11 @@
+<ActionMaps>
+ <ActionProfiles version="1" optionsVersion="2" rebindVersion="2" profileName="default">
+  <options type="keyboard" instance="1" Product="Keyboard  {00000000-0000-0000-0000-000000000002}"/>
+  <modifiers />
+  <actionmap name="spaceship_movement">
+   <action name="v_toggle_landing_system">
+    <rebind input="kb1_ralt+l"/>
+   </action>
+  </actionmap>
+ </ActionProfiles>
+</ActionMaps>

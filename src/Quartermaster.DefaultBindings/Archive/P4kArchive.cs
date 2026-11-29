@@ -1,0 +1,258 @@
+using System.Buffers.Binary;
+using System.IO.Compression;
+using System.Text;
+
+namespace Quartermaster.DefaultBindings.Archive;
+
+/// <summary>
+/// Reads files out of the game's <c>Data.p4k</c>, a ZIP64 archive whose entries are mostly ZStandard-compressed,
+/// one entry at a time, so that the tool never unpacks the whole archive (ADR 0006, docs/bindings.md "The Archive").
+/// It opens the archive for reading only.
+/// </summary>
+internal sealed class P4kArchive : IDisposable
+{
+    private const uint EndOfDirectorySignature = 0x06054B50;
+    private const uint Zip64LocatorSignature = 0x07064B50;
+    private const uint Zip64EndOfDirectorySignature = 0x06064B50;
+    private const uint DirectoryEntrySignature = 0x02014B50;
+    private const uint LocalHeaderSignature = 0x04034B50;
+    private const ushort Zip64ExtraField = 0x0001;
+    private const ushort EncryptionExtraField = 0x5002;
+    private const int DirectoryEntryLength = 46;
+    private const int LocalHeaderLength = 30;
+    private const int EndOfDirectoryLength = 22;
+    private const int Zip64LocatorLength = 20;
+    private const int Zip64EndOfDirectoryLength = 56;
+
+    // The end-of-directory record is followed by its comment, at most 64 KiB, and the game's archive has a few
+    // bytes more after it, so the search looks a little further back than the format needs.
+    private const int EndSearchLength = 128 * 1024;
+
+    private readonly FileStream _file;
+    private readonly long _directoryOffset;
+    private readonly long _directoryLength;
+
+    private P4kArchive(FileStream file, long directoryOffset, long directoryLength, long entryCount)
+    {
+        _file = file;
+        _directoryOffset = directoryOffset;
+        _directoryLength = directoryLength;
+        EntryCount = entryCount;
+    }
+
+    /// <summary>
+    /// The number of entries the archive's directory holds.
+    /// </summary>
+    public long EntryCount { get; }
+
+    /// <summary>
+    /// Opens the archive at <paramref name="path"/> for reading, sharing it with a game that has it open.
+    /// </summary>
+    /// <exception cref="InvalidDataException">The file is not a ZIP64 archive.</exception>
+    public static P4kArchive Open(string path)
+    {
+        var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.RandomAccess);
+        try
+        {
+            var (offset, length, count) = ReadEndOfDirectory(file);
+            return new P4kArchive(file, offset, length, count);
+        }
+        catch
+        {
+            file.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Every entry in the archive's directory, in its order, read as the caller goes, so that a search that
+    /// stops early reads no further.
+    /// </summary>
+    public IEnumerable<P4kEntry> ReadDirectory()
+    {
+        // A stream of its own over the same file, so that reading an entry meanwhile moves nothing here.
+        using var file = new FileStream(_file.Name, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 20, FileOptions.SequentialScan);
+        file.Position = _directoryOffset;
+        var end = _directoryOffset + _directoryLength;
+        var header = new byte[DirectoryEntryLength];
+        var variable = new byte[1024];
+        while (file.Position < end)
+        {
+            file.ReadExactly(header);
+            if (BinaryPrimitives.ReadUInt32LittleEndian(header) != DirectoryEntrySignature)
+            {
+                throw new InvalidDataException($"No directory entry at offset {file.Position - DirectoryEntryLength}");
+            }
+
+            var nameLength = BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(28));
+            var extraLength = BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(30));
+            var commentLength = BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(32));
+            var length = nameLength + extraLength + commentLength;
+            if (variable.Length < length)
+            {
+                variable = new byte[length];
+            }
+
+            file.ReadExactly(variable, 0, length);
+            yield return ReadEntry(header, variable.AsSpan(0, nameLength), variable.AsSpan(nameLength, extraLength));
+        }
+    }
+
+    /// <summary>
+    /// The entries whose names are among <paramref name="names"/>, compared without case, found in one pass
+    /// over the directory that stops once each is found.
+    /// </summary>
+    public IReadOnlyDictionary<string, P4kEntry> Find(IReadOnlyCollection<string> names)
+    {
+        var wanted = new HashSet<string>(names, StringComparer.OrdinalIgnoreCase);
+        var found = new Dictionary<string, P4kEntry>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in ReadDirectory())
+        {
+            if (wanted.Remove(entry.Name))
+            {
+                found[entry.Name] = entry;
+                if (wanted.Count == 0)
+                {
+                    break;
+                }
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>
+    /// The decompressed bytes of <paramref name="entry"/>.
+    /// </summary>
+    /// <exception cref="NotSupportedException">The entry is encrypted, or compressed by a method the tool does not read.</exception>
+    public byte[] Read(P4kEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        if (entry.IsEncrypted)
+        {
+            throw new NotSupportedException($"{entry.Name} is encrypted, which the tool does not read");
+        }
+
+        var local = new byte[LocalHeaderLength];
+        _file.Position = entry.LocalHeaderOffset;
+        _file.ReadExactly(local);
+        if (BinaryPrimitives.ReadUInt32LittleEndian(local) != LocalHeaderSignature)
+        {
+            throw new InvalidDataException($"No local header for {entry.Name} at offset {entry.LocalHeaderOffset}");
+        }
+
+        // The local header's own name and extra field, which the game pads, come before the data.
+        var skip = BinaryPrimitives.ReadUInt16LittleEndian(local.AsSpan(26)) + BinaryPrimitives.ReadUInt16LittleEndian(local.AsSpan(28));
+        _file.Position = entry.LocalHeaderOffset + LocalHeaderLength + skip;
+        var compressed = new byte[entry.CompressedSize];
+        _file.ReadExactly(compressed);
+
+        if (entry.Method == 0)
+        {
+            return compressed;
+        }
+
+        using var input = new MemoryStream(compressed);
+        using Stream decoder = entry.Method switch
+        {
+            8 => new DeflateStream(input, CompressionMode.Decompress),
+            100 => new ZstandardStream(input, CompressionMode.Decompress),
+            _ => throw new NotSupportedException($"{entry.Name} is compressed by method {entry.Method}, which the tool does not read"),
+        };
+        var data = new byte[entry.Size];
+        decoder.ReadExactly(data);
+        return data;
+    }
+
+    /// <inheritdoc/>
+    public void Dispose() => _file.Dispose();
+
+    private static (long Offset, long Length, long Count) ReadEndOfDirectory(FileStream file)
+    {
+        var searchLength = (int)Math.Min(file.Length, EndSearchLength);
+        var tail = new byte[searchLength];
+        file.Position = file.Length - searchLength;
+        file.ReadExactly(tail);
+
+        var end = LastIndexOf(tail, EndOfDirectorySignature, searchLength - EndOfDirectoryLength);
+        if (end < 0)
+        {
+            throw new InvalidDataException("No end-of-directory record: not a ZIP archive");
+        }
+
+        var locator = end - Zip64LocatorLength;
+        if (locator < 0 || BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(locator)) != Zip64LocatorSignature)
+        {
+            throw new InvalidDataException("No ZIP64 locator before the end-of-directory record: not a ZIP64 archive");
+        }
+
+        var record = new byte[Zip64EndOfDirectoryLength];
+        file.Position = BinaryPrimitives.ReadInt64LittleEndian(tail.AsSpan(locator + 8));
+        file.ReadExactly(record);
+        if (BinaryPrimitives.ReadUInt32LittleEndian(record) != Zip64EndOfDirectorySignature)
+        {
+            throw new InvalidDataException("No ZIP64 end-of-directory record where its locator points");
+        }
+
+        var count = BinaryPrimitives.ReadInt64LittleEndian(record.AsSpan(32));
+        var length = BinaryPrimitives.ReadInt64LittleEndian(record.AsSpan(40));
+        var offset = BinaryPrimitives.ReadInt64LittleEndian(record.AsSpan(48));
+        return (offset, length, count);
+    }
+
+    private static int LastIndexOf(byte[] data, uint signature, int start)
+    {
+        for (var i = start; i >= 0; i--)
+        {
+            if (BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(i)) == signature)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    private static P4kEntry ReadEntry(ReadOnlySpan<byte> header, ReadOnlySpan<byte> name, ReadOnlySpan<byte> extra)
+    {
+        long compressedSize = BinaryPrimitives.ReadUInt32LittleEndian(header[20..]);
+        long size = BinaryPrimitives.ReadUInt32LittleEndian(header[24..]);
+        long offset = BinaryPrimitives.ReadUInt32LittleEndian(header[42..]);
+        var encrypted = false;
+
+        while (extra.Length >= 4)
+        {
+            var id = BinaryPrimitives.ReadUInt16LittleEndian(extra);
+            var length = Math.Min(BinaryPrimitives.ReadUInt16LittleEndian(extra[2..]), extra.Length - 4);
+            var data = extra.Slice(4, length);
+            if (id == Zip64ExtraField)
+            {
+                // The ZIP64 field holds, in this order, only the values the header marks as 0xFFFFFFFF.
+                size = TakeZip64Value(size, ref data);
+                compressedSize = TakeZip64Value(compressedSize, ref data);
+                offset = TakeZip64Value(offset, ref data);
+            }
+            else if (id == EncryptionExtraField && data.Length >= 2)
+            {
+                encrypted = BinaryPrimitives.ReadUInt16LittleEndian(data) != 0;
+            }
+
+            extra = extra[(4 + length)..];
+        }
+
+        var method = BinaryPrimitives.ReadUInt16LittleEndian(header[10..]);
+        return new P4kEntry(Encoding.UTF8.GetString(name), method, compressedSize, size, offset, encrypted);
+    }
+
+    private static long TakeZip64Value(long value, ref ReadOnlySpan<byte> data)
+    {
+        if (value != uint.MaxValue || data.Length < 8)
+        {
+            return value;
+        }
+
+        var wide = BinaryPrimitives.ReadInt64LittleEndian(data);
+        data = data[8..];
+        return wide;
+    }
+}
