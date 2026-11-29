@@ -36,11 +36,12 @@ Each mode has a button of its own, so that the player chooses at each press who 
 
 The app holds down a key the chat binds to push-to-mute, sent with `SendInput` as a scan code, so that nothing touches the chat's process, as nothing touches the game's.
 
-- **The key is F13 by default**, which few keyboards have and the game binds to nothing (no action in the table binds `f13` to `f24`). The key is sent to whatever window has the focus, which during play is the game, so it must be one the game ignores. The player may pick another of F13 to F24 in the settings.
+- **The key is F13 by default**, and the player may pick another of F13 to F24. The key is sent to whatever window has the focus, which during play is the game, so it must be one the game does nothing with. No keyboard has these keys, so no default binding uses them. But the game knows them, and a player may have bound them, as Stream Deck and HOTAS software often map their buttons to F13 to F24 for that very reason.
+- **So the key is checked against the player's bindings** (`BindingStore.Current`, `docs/bindings.md` "The Merge") at each private press. A key bound to any action is not sent, and the press is refused as a mute that fails is (below), since holding it would act in the game. `quartermaster voice mute-key` names the action it is bound to, and offers the next free key of F13 to F24.
 - **The mute key goes down at the button's press, before the microphone opens, and up after it closes**, so that the chat never hears the start or the end of the command.
 - **Its up is always sent**: at the button's release, at the 15-second limit, when voice is switched off, and at shutdown, so that the chat is never left muted.
 - **Setting it up in Discord**: Discord's settings, "Keybinds", "Add a Keybind", the action "Push to Mute", then "Record Keybind". F13 can't be pressed by hand, so `quartermaster voice mute-key --send` sends it once, five seconds after it starts, while Discord records. `quartermaster voice mute-key --test` holds it for five seconds, so that the player sees Discord's mute icon come on. Other chats with a push-to-mute key are set up the same way.
-- **A mute that fails**: the app can't see whether the chat muted, since it never reads the chat's process. What it can see is `SendInput` refusing the key, as it does when the chat runs as administrator and the app does not. Then the private press opens no microphone, the player hears the refusal clip ("What the Player Hears"), and the tray shows the problem. So a private command is never captured while the chat may hear it. A key the chat simply ignores is what `--test` is for.
+- **A mute that fails**: the app can't see whether the chat muted, since it never reads the chat's process. What it can see is the key bound in the game (above), and `SendInput` refusing the key, as it does when the chat runs as administrator and the app does not. Then the private press opens no microphone, the player hears the refusal clip ("What the Player Hears"), and the tray shows the problem. So a private command is never captured while the chat may hear it. A key the chat simply ignores is what `--test` is for.
 
 ### Reading the Button
 
@@ -177,7 +178,7 @@ Quiet by default (`docs/brief.md` "Voice"): a command that was sent gets a short
 Voice is independent of recording, so it is shown beside the app's state (`docs/app.md` "Its States"), not as a case of it.
 
 - **`VoiceStatus`**, a union of `Off`, `On` and `Problem`, with the problem's reason as a case of its own, so that a new reason is a compile error until it has a text, as `AppStatus` is. `BackgroundApp` works it out at each change.
-- **The reasons**: the model or a DLL missing or failing its check, no button picked, a picked button's device missing, the microphone denied or unavailable, and the mute key refused.
+- **The reasons**: the model or a DLL missing or failing its check, no button picked, a picked button's device missing, the microphone denied or unavailable, and the mute key refused or bound in the game.
 - **The tooltip and the menu's status line** add a second line: "Voice on", "Voice off", or the problem, named, such as "Voice: microphone access is off in Windows' settings".
 - **A problem** shows once as a notification, as the app's problems do, with no value in it. A problem that comes from the player's own choice, voice off, shows none.
 - **The menu** gains "Voice", with its check mark, and "Pick push-to-talk buttons", which opens `quartermaster voice pick private` in a terminal; the command then offers the shared one.
