@@ -10,8 +10,9 @@ namespace Quartermaster.App;
 /// owns the scheduler's cancellation, and takes the shutdown's steps once, whichever way the app ended.
 /// </summary>
 /// <param name="stopReading">The first step, run on the dispatcher: the detection, <c>Game.log</c>, the telemetry
-/// connection and the recorder stop.</param>
+/// connection and voice stop.</param>
 /// <param name="readingStopped">Completes once the telemetry connection has posted the frames it already decoded.</param>
+/// <param name="stopRecording">The second step, run on the dispatcher after those frames: the recorder stops.</param>
 /// <param name="closeTray">Removes the tray icon, the last step.</param>
 /// <param name="deadline">The time the steps may take, all together; <see cref="Deadline"/> unless a test gives another.</param>
 internal sealed class AppShutdown(
@@ -21,6 +22,7 @@ internal sealed class AppShutdown(
     AppLog log,
     Action stopReading,
     Func<Task> readingStopped,
+    Action stopRecording,
     Action closeTray,
     TimeSpan? deadline = null) : IDisposable
 {
@@ -49,8 +51,10 @@ internal sealed class AppShutdown(
     private Task _loops = Task.CompletedTask;
 
     /// <summary>
-    /// On the dispatcher: set by the shutdown's first step, so that an item posted later can do nothing. An item that
-    /// may be posted before that step, such as the app's start, checks <see cref="HasBegun"/> instead.
+    /// On the dispatcher: set by the shutdown's first step, so that an item the tray, a timer, the watcher or an
+    /// utterance posts later does nothing. The frames and lines read before that step are not checked, since the
+    /// recorder takes them before it stops. An item that may be posted before that step, such as the app's start,
+    /// checks <see cref="HasBegun"/> instead.
     /// </summary>
     public bool Stopped { get; private set; }
 
@@ -113,7 +117,7 @@ internal sealed class AppShutdown(
         var started = Stopwatch.GetTimestamp();
         try
         {
-            // 1. Nothing new is read, and 2. the recorder stops.
+            // 1. Nothing new is read.
             await _schedulerStop.CancelAsync();
             var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             dispatcher.Post(() =>
@@ -130,7 +134,7 @@ internal sealed class AppShutdown(
             });
             await stopped.Task.WaitAsync(Left(started));
 
-            // The frames the connection already decoded are posted before the dispatcher completes.
+            // The frames the connection already decoded are posted before the recorder stops.
             await readingStopped().WaitAsync(Left(started));
         }
         catch (Exception e)
@@ -139,6 +143,10 @@ internal sealed class AppShutdown(
         }
         finally
         {
+            // 2. The recorder stops, in an item after those frames, whether or not the steps before it did; the
+            // dispatcher runs it before it completes.
+            dispatcher.Post(stopRecording);
+
             // 3. The dispatcher completes: the items already posted run, and the last batch is written.
             dispatcher.Complete();
             try

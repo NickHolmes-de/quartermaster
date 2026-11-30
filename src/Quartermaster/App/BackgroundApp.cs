@@ -238,7 +238,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _commands = new CommandRunner(
             new GameCommands(_queue, () => bindings.Current, () => _detection.IsRunning),
             Reply,
-            _dispatcher.Post,
+            PostUnlessStopped,
             TimeProvider.System,
             log,
             Ask,
@@ -258,7 +258,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             new ReadingQueries(_dispatcher.Post, () => new HydrogenNow(_ship, _pilot, _landed, _hydrogen.Now, _hydrogen.MinutesLeft(DateTimeOffset.UtcNow))),
             budget,
             _speaker.Say,
-            phrases => _dispatcher.Post(() => _commands.Heard(new HeardCommands(phrases))),
+            phrases => PostUnlessStopped(() => _commands.Heard(new HeardCommands(phrases))),
             TimeProvider.System,
             log);
         _answers.KeyRefusedChanged += () => _tray.SetTooltip(Tooltip());
@@ -276,7 +276,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
         // The debriefs: the rules decide when one is due, the code works out its figures, and the LLM or the fallback
         // words them (docs/voice.md "The Debriefs").
-        _debriefWaits = new DebriefWaits(TimeProvider.System, _dispatcher.Post, () => DebriefsWanted, log);
+        _debriefWaits = new DebriefWaits(TimeProvider.System, PostUnlessStopped, () => DebriefsWanted, log);
         _debriefs = new DebriefTriggers(
             ledgerRecords,
             new Debriefs(voice.Llm, voice.Keys, budget, _speaker.Say, TimeProvider.System, log),
@@ -289,7 +289,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                 _debriefWaits.SessionEnded(() => GiveDebrief(debriefs => debriefs.SessionEndedAsync()));
             }
         };
-        var recogniser = new Recogniser(voice.Speech, utterance => _dispatcher.Post(() => _commands.Heard(utterance)), TimeProvider.System, log);
+        var recogniser = new Recogniser(voice.Speech, utterance => PostUnlessStopped(() => _commands.Heard(utterance)), TimeProvider.System, log);
         _pushToTalk = new PushToTalk(voice.Reader, voice.Microphone, _mute, recogniser, TimeProvider.System, log);
         _pushToTalk.StatusChanged += () => _tray.SetTooltip(Tooltip());
         _pushToTalk.Held += _speaker.Hold;
@@ -311,7 +311,6 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                 _detection.Stop();
                 _gameLog.Stop();
                 _connection.Stop();
-                _recorder.Stop();
                 _pushToTalk.SwitchOff();
                 _debriefWaits.Cancel();
                 _speaker.Stop();
@@ -320,6 +319,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                 _collections.Stop();
             },
             readingStopped: () => _connection.Running,
+            stopRecording: _recorder.Stop,
             closeTray: _tray.Close);
 
         // The store of places is read again when its file changes, so that an update made while the app runs takes effect
@@ -503,16 +503,16 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     }
 
     /// <inheritdoc/>
-    public void ToggleStartWithWindows() => _dispatcher.Post(ChangeStartWithWindows);
+    public void ToggleStartWithWindows() => PostUnlessStopped(ChangeStartWithWindows);
 
     /// <inheritdoc/>
-    public void ToggleVoice() => _dispatcher.Post(ChangeVoice);
+    public void ToggleVoice() => PostUnlessStopped(ChangeVoice);
 
     /// <inheritdoc/>
     public bool CalloutsOn => _settings.Callouts;
 
     /// <inheritdoc/>
-    public void ToggleCallouts() => _dispatcher.Post(() =>
+    public void ToggleCallouts() => PostUnlessStopped(() =>
     {
         if (_store.Update(settings => settings with { Callouts = !settings.Callouts }) is { } changed)
         {
@@ -530,7 +530,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     public bool DebriefsOn => _settings.Debriefs;
 
     /// <inheritdoc/>
-    public void ToggleDebriefs() => _dispatcher.Post(() =>
+    public void ToggleDebriefs() => PostUnlessStopped(() =>
     {
         if (_store.Update(settings => settings with { Debriefs = !settings.Debriefs }) is { } changed)
         {
@@ -544,16 +544,16 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     });
 
     /// <inheritdoc/>
-    public void OpenButtonPicking() => _dispatcher.Post(() => _launcher.OpenCommand(ConsoleCommands.VoiceCommand.PickPrivate));
+    public void OpenButtonPicking() => PostUnlessStopped(() => _launcher.OpenCommand(ConsoleCommands.VoiceCommand.PickPrivate));
 
     /// <inheritdoc/>
-    public void OpenSetup() => _dispatcher.Post(() => _launcher.OpenCommand(ConsoleCommands.SetupCommand.Name));
+    public void OpenSetup() => PostUnlessStopped(() => _launcher.OpenCommand(ConsoleCommands.SetupCommand.Name));
 
     /// <inheritdoc/>
     public bool PlacesNeedUpdate => _placesNeedUpdate;
 
     /// <inheritdoc/>
-    public void OpenPlacesUpdate() => _dispatcher.Post(() =>
+    public void OpenPlacesUpdate() => PostUnlessStopped(() =>
     {
         var install = _detection.Install ?? GameInstall.FromSetting(_settings.GameFolder);
         _launcher.OpenCommand(install is null
@@ -562,13 +562,25 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     });
 
     /// <inheritdoc/>
-    public void OpenDataFolder() => _dispatcher.Post(() => _launcher.OpenFolder(_folder));
+    public void OpenDataFolder() => PostUnlessStopped(() => _launcher.OpenFolder(_folder));
 
     /// <inheritdoc/>
-    public void OpenReport() => _dispatcher.Post(() => _launcher.OpenCommand(Reports.ReportCommand.Name));
+    public void OpenReport() => PostUnlessStopped(() => _launcher.OpenCommand(Reports.ReportCommand.Name));
 
     /// <inheritdoc/>
-    public void OpenLabelling() => _dispatcher.Post(() => _launcher.OpenCommand(Labelling.LabelCommand.Name));
+    public void OpenLabelling() => PostUnlessStopped(() => _launcher.OpenCommand(Labelling.LabelCommand.Name));
+
+    /// <summary>
+    /// Posts an item the tray, a timer, the watcher or an utterance asks for, which does nothing once the shutdown's
+    /// first step has run (docs/app.md "Shutting Down"), so that nothing is switched on or carried out during it.
+    /// </summary>
+    private void PostUnlessStopped(Action action) => _dispatcher.Post(() =>
+    {
+        if (!_shutdown.Stopped)
+        {
+            action();
+        }
+    });
 
     /// <inheritdoc/>
     public void Quit() => _ = ShutdownAsync();
@@ -774,7 +786,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                 var kinds = TripKinds(await records(CancellationToken.None), ship, stop, target, now, StopNames.KeysThrough(() => _places.Index));
                 if (kinds.Count > 0)
                 {
-                    _dispatcher.Post(() => Callout(new TripFuel(time, target, kinds)));
+                    PostUnlessStopped(() => Callout(new TripFuel(time, target, kinds)));
                 }
             }
             catch (Exception e)
@@ -933,11 +945,11 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         {
             var places = Directory.CreateDirectory(Path.Combine(folder, PlaceStoreFile.FolderName)).FullName;
             var watcher = new FileSystemWatcher(places, "*.json") { NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName };
-            FileSystemEventHandler changed = (_, _) => _dispatcher.Post(() => PlacesChanged(_places.Refresh()));
+            FileSystemEventHandler changed = (_, _) => PostUnlessStopped(() => PlacesChanged(_places.Refresh()));
             watcher.Changed += changed;
             watcher.Created += changed;
             watcher.Deleted += changed;
-            watcher.Renamed += (_, _) => _dispatcher.Post(() => PlacesChanged(_places.Refresh()));
+            watcher.Renamed += (_, _) => PostUnlessStopped(() => PlacesChanged(_places.Refresh()));
             watcher.EnableRaisingEvents = true;
             return watcher;
         }

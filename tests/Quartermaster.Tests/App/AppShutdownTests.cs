@@ -29,9 +29,12 @@ public sealed class AppShutdownTests : IDisposable
             () => Step("stop reading"),
             () =>
             {
+                // The connection posts the frames it already decoded before it says it has stopped.
                 Step("reading stopped");
+                _dispatcher.Post(() => Step("last frame"));
                 return _readingStopped.Task;
             },
+            () => Step("stop recording"),
             () => Step("tray closed"));
         _readingStopped.SetResult();
     }
@@ -54,7 +57,7 @@ public sealed class AppShutdownTests : IDisposable
         await _shutdown.ShutdownAsync().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         await _shutdown.LoopsEnded.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
-        Assert.Equal(["stop reading", "reading stopped", "tray closed"], Steps());
+        Assert.Equal(["stop reading", "reading stopped", "last frame", "stop recording", "tray closed"], Steps());
         Assert.Contains("The app stopped, with 0 records written and 0 left unwritten", _logText.ToString(), StringComparison.Ordinal);
     }
 
@@ -65,7 +68,7 @@ public sealed class AppShutdownTests : IDisposable
 
         await Task.WhenAll(_shutdown.ShutdownAsync(), _shutdown.ShutdownAsync()).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
-        Assert.Equal(["stop reading", "reading stopped", "tray closed"], Steps());
+        Assert.Equal(["stop reading", "reading stopped", "last frame", "stop recording", "tray closed"], Steps());
     }
 
     [Fact]
@@ -82,7 +85,7 @@ public sealed class AppShutdownTests : IDisposable
 
         // The item was posted before the first step, so it ran before Stopped was set.
         Assert.False(stoppedBefore);
-        Assert.Equal(["stop reading", "reading stopped", "tray closed"], Steps());
+        Assert.Equal(["stop reading", "reading stopped", "last frame", "stop recording", "tray closed"], Steps());
     }
 
     [Fact]
@@ -104,6 +107,7 @@ public sealed class AppShutdownTests : IDisposable
             _log,
             () => throw new InvalidOperationException("stuck"),
             () => Task.CompletedTask,
+            () => Step("stop recording"),
             () => Step("tray closed"));
         shutdown.StartLoops(_ => ValueTask.CompletedTask);
 
@@ -111,7 +115,7 @@ public sealed class AppShutdownTests : IDisposable
         shutdown.Dispose();
 
         Assert.Contains("A work item failed", _logText.ToString(), StringComparison.Ordinal);
-        Assert.Equal(["tray closed"], Steps());
+        Assert.Equal(["stop recording", "tray closed"], Steps());
     }
 
     [Fact]
@@ -131,6 +135,7 @@ public sealed class AppShutdownTests : IDisposable
                 Step("stop reading");
             },
             () => never.Task,
+            () => Step("stop recording"),
             () => Step("tray closed"),
             deadline);
         // The last batch's write never ends, as a ledger on a disk that hangs, and the connection never stops.

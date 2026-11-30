@@ -165,6 +165,23 @@ public sealed class RecorderTests : IDisposable
     }
 
     [Fact]
+    public async Task TheAppStops_InputAfterIt_IsNotTaken()
+    {
+        GameStarts(processStarted: At(2));
+        Take(Phase(PhaseKind.Joined, 30));
+        Take(new StreamChanged(Up: true));
+
+        _recorder.Stop();
+        Take(new StreamChanged(Up: false));
+        Take(Phase(PhaseKind.Left, 40));
+        _recorder.Stop();
+
+        var records = await Written();
+        Assert.Equal(LedgerKinds.AppStop, records[^1].Kind);
+        Assert.Single(records, record => record.Kind == LedgerKinds.AppStop);
+    }
+
+    [Fact]
     public async Task TheAppStops_WithNoGame_WritesNothing()
     {
         _recorder.Stop();

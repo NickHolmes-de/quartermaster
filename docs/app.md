@@ -157,8 +157,8 @@ The background app logs to `quartermaster.log` through `AppLog` (`src/Quartermas
 
 The app ends on Quit, at the end of the Windows session (`WM_ENDSESSION`), and on Ctrl+C or the console closing when it was started from a terminal. Each takes the same path, `AppShutdown.ShutdownAsync`, whose steps run once however many ways the app ends at once, so that no record already read is lost:
 
-1. **Nothing new is read.** The detection's job stops. `Game.log` is read once more, so that its last lines, such as leaving the server, are not lost, and then its job stops. The telemetry connection is stopped, and the frames it already decoded are posted.
-2. **The recorder is stopped**, and writes what `docs/ledger.md` says a stop writes, so that a session cut short by a shutdown is told apart from one the player left.
+1. **Nothing new is read.** The detection's job stops. `Game.log` is read once more, so that its last lines, such as leaving the server, are not lost, and then its job stops. The telemetry connection is stopped, and the frames it already decoded are posted, with the stream's end. Voice is switched off, and the debriefs' waits end. From this step on, an item the tray, a timer, the store of places' watcher or an utterance posts does nothing (`AppShutdown.Stopped`), so that nothing is switched on or carried out during the shutdown.
+2. **The recorder is stopped**, in an item posted after those frames, so that it takes them first, and writes what `docs/ledger.md` says a stop writes, so that a session cut short by a shutdown is told apart from one the player left. It takes nothing after that. This step runs even when the first failed or ran out of time.
 3. **The dispatcher completes**: the items already posted run, and the last batch is written as "The Ledger's File" says.
 4. **The log says the app stopped**, with the count of records written and of any left unwritten, and is closed. Then the tray icon is removed and the process exits.
 

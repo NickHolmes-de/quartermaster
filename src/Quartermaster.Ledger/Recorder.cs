@@ -30,6 +30,9 @@ public sealed class Recorder
     private readonly DateTimeOffset _startedAt;
 
     private bool _running;
+
+    // Whether the app has stopped the recorder, after which nothing more is taken.
+    private bool _stopped;
     private string? _channel;
     private string? _version;
     private string? _build;
@@ -76,12 +79,13 @@ public sealed class Recorder
 
     /// <summary>
     /// Takes one thing the game did, and hands it to the part that owns it. Every input but the game's start is
-    /// ignored while the game is not running. The switch is an expression, not a statement, so that a case the
-    /// union gains is a compile error until it is handled here.
+    /// ignored while the game is not running, and every input once the app has stopped the recorder, so that nothing
+    /// follows <c>app.stop</c>. The switch is an expression, not a statement, so that a case the union gains is a
+    /// compile error until it is handled here.
     /// </summary>
     public void Take(GameEvent input)
     {
-        if (!_running && input is not GameStarted)
+        if (_stopped || (!_running && input is not GameStarted))
         {
             return;
         }
@@ -415,14 +419,16 @@ public sealed class Recorder
 
     /// <summary>
     /// The app stops, by Quit or the end of the Windows session: while the game runs it writes <c>app.stop</c>,
-    /// so that a session cut short by a shutdown is told apart from one the player left.
+    /// so that a session cut short by a shutdown is told apart from one the player left. Nothing is taken after it.
     /// </summary>
     public void Stop()
     {
-        if (_running)
+        if (_running && !_stopped)
         {
             Write(new() { Kind = LedgerKinds.AppStop, Time = Now() });
         }
+
+        _stopped = true;
     }
 
     private void Started(GameStarted game)
