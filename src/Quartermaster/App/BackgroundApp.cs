@@ -255,6 +255,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             voice.Keys,
             new LedgerQueries(ledgerRecords, TimeZoneInfo.Local, TimeProvider.System, () => _trip.Now, StopNames.Through(() => _places.Index), () => _places.Index),
             new PlaceQueries(() => _places.Index, () => _places.Note == PlacesStatus.PatchNote, () => _trip.Now.Stop),
+            new ReadingQueries(_dispatcher.Post, () => new HydrogenNow(_ship, _pilot, _landed, _hydrogen.Now, _hydrogen.MinutesLeft(DateTimeOffset.UtcNow))),
             budget,
             _speaker.Say,
             phrases => _dispatcher.Post(() => _commands.Heard(new HeardCommands(phrases))),

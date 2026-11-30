@@ -43,6 +43,8 @@ public sealed record FuelRoutesCall(string Id, bool CurrentShip) : ToolCall(Id, 
 
 public sealed record UsualFuelCall(string Id) : ToolCall(Id, LlmTools.UsualFuel);
 
+public sealed record HydrogenCall(string Id) : ToolCall(Id, LlmTools.HydrogenAtThisBurn);
+
 /// <param name="Place">The name as the player said it, at most 64 characters, matched against the store of places alone.</param>
 public sealed record LastVisitCall(string Id, string Place) : ToolCall(Id, LlmTools.LastVisit);
 
@@ -83,6 +85,7 @@ public static partial class LlmTools
     public const string WhereIs = "where_is";
     public const string NearestService = "nearest_service";
     public const string Distance = "distance";
+    public const string HydrogenAtThisBurn = "hydrogen_at_this_burn";
 
     /// <summary>The most runs <c>recent_runs</c> gives.</summary>
     public const int MostRecentRuns = 5;
@@ -171,11 +174,20 @@ public static partial class LlmTools
     private static string PlaceName(string description) =>
         $$"""{"type": "string", "minLength": 1, "maxLength": {{LongestPlace}}, "description": "{{description}}"}""";
 
-    /// <summary>Every tool, as each request of an exchange lists them: the ledger's queries, the places' and the game's actions.</summary>
-    public static IReadOnlyList<ToolDefinition> All { get; } = [.. Ledger, .. Places, GameActionTool];
+    /// <summary>The game's readings now (docs/voice.md "The Game's Readings as Tools"), each taking no parameter.</summary>
+    public static IReadOnlyList<ToolDefinition> Readings { get; } =
+    [
+        new(
+            HydrogenAtThisBurn,
+            "How long the hydrogen in the ship the player sits in lasts at the current burn, as measured over the last minutes of flight, and the share of the tank it holds now; or why there is no reading.",
+            """{"type": "object", "properties": {}, "additionalProperties": false}"""),
+    ];
 
-    /// <summary>The queries, of the ledger and of the places: every tool but the game's actions.</summary>
-    public static IReadOnlyList<ToolDefinition> Queries { get; } = [.. Ledger, .. Places];
+    /// <summary>Every tool, as each request of an exchange lists them: the ledger's queries, the places', the game's readings and its actions.</summary>
+    public static IReadOnlyList<ToolDefinition> All { get; } = [.. Ledger, .. Places, .. Readings, GameActionTool];
+
+    /// <summary>The queries, of the ledger, the places and the game's readings: every tool but the game's actions.</summary>
+    public static IReadOnlyList<ToolDefinition> Queries { get; } = [.. Ledger, .. Places, .. Readings];
 
     [GeneratedRegex("^(all|this_month|last_month|[0-9]{4}-(0[1-9]|1[0-2]))$", RegexOptions.CultureInvariant)]
     private static partial Regex PeriodValue();
@@ -201,6 +213,7 @@ public static partial class LlmTools
             WhereIs => ["place"],
             NearestService => ["service", "near"],
             Distance => ["from", "to"],
+            HydrogenAtThisBurn => [],
             _ => null,
         };
         if (parameters is null)
@@ -225,6 +238,7 @@ public static partial class LlmTools
                 _ => Refused(id, name),
             },
             UsualFuel => new UsualFuelCall(id),
+            HydrogenAtThisBurn => new HydrogenCall(id),
             LastVisit => PlaceOf(input, "place") is { } visited ? new LastVisitCall(id, visited) : Refused(id, name),
             GameAction => PhraseTable.Commands.FirstOrDefault(c => c.Name == String(input, "action")) is { } phrase
                 ? new GameActionCall(id, phrase)

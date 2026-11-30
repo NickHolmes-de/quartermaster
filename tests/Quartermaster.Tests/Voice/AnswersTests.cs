@@ -11,6 +11,7 @@ public sealed class AnswersTests : IDisposable
     private readonly FakeKeyStore _keys = new() { Keys = { ["anthropic"] = "sk-ant-api03-MARKERkey000000000000" } };
     private readonly FakeLedgerQueries _ledger = new();
     private readonly FakePlaceQueries _places = new();
+    private readonly FakeGameReadings _readings = new();
     private readonly TimerTime _time = new();
     private readonly List<Saying> _said = [];
     private readonly StringWriter _logText = new();
@@ -18,7 +19,7 @@ public sealed class AnswersTests : IDisposable
     private readonly Answers _answers;
 
     public AnswersTests() =>
-        _answers = new Answers(_llm, _keys, _ledger, _places, new ExchangeBudget(TimeProvider.System), Say, _carried.Add, _time, new AppLog(_logText, TimeProvider.System, profile: null));
+        _answers = new Answers(_llm, _keys, _ledger, _places, _readings, new ExchangeBudget(TimeProvider.System), Say, _carried.Add, _time, new AppLog(_logText, TimeProvider.System, profile: null));
 
     public void Dispose() => _logText.Dispose();
 
@@ -105,6 +106,21 @@ public sealed class AnswersTests : IDisposable
         Assert.Equal(["Lorville is about 32 million km from Orison."], Texts());
         var result = Assert.IsType<ToolResultBlock>(Assert.Single(_llm.Requests[1].Messages[^1].Content));
         Assert.Contains("\"from_place\":{\"place\":\"Lorville\"", result.Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Ask_HowLongCanIFly_CallsHydrogenAtThisBurn_AndAFigureItDidNotGiveIsCut()
+    {
+        _llm.Call(("hydrogen_at_this_burn", "{}"));
+        _llm.Answer("At this burn your hydrogen lasts about 23 minutes, with 40% in the tank. That is 46 minutes less than full.");
+
+        await _answers.AskAsync("how long can I fly at this burn", TestContext.Current.CancellationToken);
+
+        Assert.Equal(["hydrogen_at_this_burn"], _readings.Calls);
+        Assert.Equal(["At this burn your hydrogen lasts about 23 minutes, with 40% in the tank."], Texts());
+        Assert.Equal("couldnt_check", Assert.IsType<ClipSaying>(_said[^1]).Clip);
+        var result = Assert.IsType<ToolResultBlock>(Assert.Single(_llm.Requests[1].Messages[^1].Content));
+        Assert.Contains("\"lasts\":\"23 minutes\"", result.Content, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -257,7 +273,7 @@ public sealed class AnswersTests : IDisposable
             Assert.True(budget.TryStart());
         }
 
-        var answers = new Answers(_llm, _keys, _ledger, _places, budget, Say, _carried.Add, _time, new AppLog(_logText, TimeProvider.System, profile: null));
+        var answers = new Answers(_llm, _keys, _ledger, _places, _readings, budget, Say, _carried.Add, _time, new AppLog(_logText, TimeProvider.System, profile: null));
 
         await answers.AskAsync("what did I make", TestContext.Current.CancellationToken);
 

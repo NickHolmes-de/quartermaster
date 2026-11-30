@@ -118,6 +118,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
             keys,
             ledger,
             ledger,
+            ledger,
             budget,
             saying =>
             {
@@ -169,13 +170,19 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
 }
 
 /// <summary>
-/// A made-up ledger and store of places for the measuring, whose figures and positions are fixed and invented, so that
-/// no player's data reaches the API while the questions are measured. The places are answered by the app's own
+/// A made-up ledger, store of places and game reading for the measuring, whose figures and positions are fixed and
+/// invented, so that no player's data reaches the API while the questions are measured. The places are answered by the app's own
 /// <see cref="PlaceQueries"/>, with the player at Everus Harbor, so that a misspelt name is matched as in the app. It
 /// keeps the tools called, in order.
 /// </summary>
-internal sealed class MadeUpLedger : ILedgerQueries, IPlaceQueries
+internal sealed class MadeUpLedger : ILedgerQueries, IPlaceQueries, IGameReadings
 {
+    public Task<EnduranceResult> HydrogenAsync(CancellationToken cancellation)
+    {
+        Call(LlmTools.HydrogenAtThisBurn);
+        return Task.FromResult(ReadingQueries.Result(new HydrogenNow("DRAK_Cutlass_Black", Pilot: true, Landed: false, InTank: 0.4, MinutesLeft: 23.4)));
+    }
+
     /// <summary>The entity name of the made-up stop the player is at.</summary>
     private const string Stop = "MadeUp_Everus_Harbor";
 

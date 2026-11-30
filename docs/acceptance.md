@@ -53,25 +53,26 @@ Start the app, switch voice on from the tray, start the game, and sit as the pil
 37. **The memory while recording** [#166] `yours`: once the hour is up, `measure.ps1`'s line says the memory is flat and gives the collections an hour; keep the line for `docs/app.md` "Measuring". ☐
 38. **Where a place is** [#175] `log`: after a quantum jump to a station or a city, "where is Shepherd's Rest" names it, what it is on and its system, and its distance from where you are, said as "about". The distance against the starmap's is `yours`. ☐
 39. **The nearest repair** [#175] `log`: still there, "where's the nearest repair" names up to three places with Vehicle Services, the closest first. That the first named does repair, refuel and rearm a ship at its pad is `yours`: fly there and look (`docs/locations.md` "What Is Kept"). ☐
-40. **Run the script**: `pwsh scripts/check-acceptance.ps1`, and keep its output. ☐
+40. **How long at this burn** [#184] `log`: flying as pilot with a steady burn for a minute or more, "how long can I fly at this burn" gives a time and the share in the tank; landed, it says you are landed. That the time is near the hydrogen callouts' is `yours`. ☐
+41. **Run the script**: `pwsh scripts/check-acceptance.ps1`, and keep its output. ☐
 
 ## Part 3: With the Game Closed
 
 Quit the game; leave the app running with voice on.
 
-41. **No game** [#139] `log`: a command is refused with "The game isn't running.". ☐
-42. **The load idle** [#146] `yours`: with the app idle, `pwsh scripts/measure.ps1 -Minutes 5 -WithVoice` gives its working set with both models loaded (about 720 MB, ADR 0017) and a CPU under 0.5 % of one core. ☐
-43. **This month** [#142] `log`: "what did I make this month" is answered aloud in one to three sentences. The figures against `quartermaster report` are `yours`. ☐
-44. **The last run** [#142] `log`: "what was my last run" names its activity, ship and profit. The figures against the report are `yours`. ☐
-45. **What the log keeps** [#142] `log`: the log names the tools called and each request's time and tokens. That it holds nothing of the question or the answer is `yours`: read the log. ☐
-46. **Debriefs asked for** [#145] `log`: "debrief" and "debrief session" each give one. ☐
-47. **Offline** [#142, #145] `log`: with the network off, a question gets "No answer came.", and "debrief" gives the plainer fallback. Switch the network on again. ☐
-48. **No key** [#140, #142] `log`: `quartermaster key remove anthropic`, then switch voice off and on: the tray's voice line says answers are off, and a question gets "No key for answers.". Set the key again with `quartermaster key set anthropic`. ☐
-49. **No speaking voice** [#141] `log`: move `kokoro\` out of the app's folder, switch voice off and on: the tray's voice line says "no speaking voice", and the clips still play (say "eject", then "cancel"). Move `kokoro\` back, and switch voice off and on. ☐
-50. **Voice off** [#144, #146] `yours`: ask a question, then switch voice off and run `pwsh scripts/measure.ps1`: it meets the CPU target, and misses the working set only by what #163 names. ☐
-51. **The store of places** [#174] `yours`: with voice on, move `places\LIVE.json` out of the app's folder: the tray shows "Places: not built yet" on a line of its own, and its menu offers "Update places". Do step 52 now, then choose it: a terminal runs `quartermaster places update`, and once it has written the store the note and the menu item go. After the next patch, at the game's first start, the tray shows "Places: update after the patch" until the update has run. Delete the store moved out. ☐
-52. **No place data** [#175] `yours`: still with the store moved out, "where is Lorville" is answered that there is no place data. ☐
-53. **The distance between two places** [#182] `log`: with the store back, "how far is Orbituary from Shepherd's Rest" names both and says they are both at Bloom, with no distance; "how far is Lorville from Orison" gives a distance said as "about". ☐
-54. **The nearest to a named place** [#182] `log`: "where's the nearest refinery to Port Tressler" names up to three places with a refinery, the closest to Port Tressler first, near the starmap's. ☐
-55. **The last visit** [#183] `log`: "when was I last at <a place you have jumped to>" gives the date and the days since, and the ship. The date against your memory or `quartermaster report`'s legs is `yours`. ☐
-56. **Run the script**: `pwsh scripts/check-acceptance.ps1`, and paste its output, and Part 2's, into the session with Claude. ☐
+42. **No game** [#139] `log`: a command is refused with "The game isn't running.". ☐
+43. **The load idle** [#146] `yours`: with the app idle, `pwsh scripts/measure.ps1 -Minutes 5 -WithVoice` gives its working set with both models loaded (about 720 MB, ADR 0017) and a CPU under 0.5 % of one core. ☐
+44. **This month** [#142] `log`: "what did I make this month" is answered aloud in one to three sentences. The figures against `quartermaster report` are `yours`. ☐
+45. **The last run** [#142] `log`: "what was my last run" names its activity, ship and profit. The figures against the report are `yours`. ☐
+46. **What the log keeps** [#142] `log`: the log names the tools called and each request's time and tokens. That it holds nothing of the question or the answer is `yours`: read the log. ☐
+47. **Debriefs asked for** [#145] `log`: "debrief" and "debrief session" each give one. ☐
+48. **Offline** [#142, #145] `log`: with the network off, a question gets "No answer came.", and "debrief" gives the plainer fallback. Switch the network on again. ☐
+49. **No key** [#140, #142] `log`: `quartermaster key remove anthropic`, then switch voice off and on: the tray's voice line says answers are off, and a question gets "No key for answers.". Set the key again with `quartermaster key set anthropic`. ☐
+50. **No speaking voice** [#141] `log`: move `kokoro\` out of the app's folder, switch voice off and on: the tray's voice line says "no speaking voice", and the clips still play (say "eject", then "cancel"). Move `kokoro\` back, and switch voice off and on. ☐
+51. **Voice off** [#144, #146] `yours`: ask a question, then switch voice off and run `pwsh scripts/measure.ps1`: it meets the CPU target, and misses the working set only by what #163 names. ☐
+52. **The store of places** [#174] `yours`: with voice on, move `places\LIVE.json` out of the app's folder: the tray shows "Places: not built yet" on a line of its own, and its menu offers "Update places". Do step 53 now, then choose it: a terminal runs `quartermaster places update`, and once it has written the store the note and the menu item go. After the next patch, at the game's first start, the tray shows "Places: update after the patch" until the update has run. Delete the store moved out. ☐
+53. **No place data** [#175] `yours`: still with the store moved out, "where is Lorville" is answered that there is no place data. ☐
+54. **The distance between two places** [#182] `log`: with the store back, "how far is Orbituary from Shepherd's Rest" names both and says they are both at Bloom, with no distance; "how far is Lorville from Orison" gives a distance said as "about". ☐
+55. **The nearest to a named place** [#182] `log`: "where's the nearest refinery to Port Tressler" names up to three places with a refinery, the closest to Port Tressler first, near the starmap's. ☐
+56. **The last visit** [#183] `log`: "when was I last at <a place you have jumped to>" gives the date and the days since, and the ship. The date against your memory or `quartermaster report`'s legs is `yours`. ☐
+57. **Run the script**: `pwsh scripts/check-acceptance.ps1`, and paste its output, and Part 2's, into the session with Claude. ☐

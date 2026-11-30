@@ -50,6 +50,17 @@ public interface IPlaceQueries
 }
 
 /// <summary>
+/// What the game shows now, as the LLM's tools read it (docs/voice.md "The Game's Readings as Tools"): filled by the
+/// executable from the same readings the callouts take, so that <c>Quartermaster.Voice</c> needs no reference to the
+/// game-state layer and a test stands in for it.
+/// </summary>
+public interface IGameReadings
+{
+    /// <summary>How long the hydrogen lasts at the current burn, read at the moment asked.</summary>
+    Task<EnduranceResult> HydrogenAsync(CancellationToken cancellation);
+}
+
+/// <summary>
 /// The hourly bound on exchanges with cloud services (CLOUD-7): at most 60 start in any 60 minutes. The start times are
 /// kept in memory only, and an exchange counts once it starts, whether it ends in an answer or not.
 /// </summary>

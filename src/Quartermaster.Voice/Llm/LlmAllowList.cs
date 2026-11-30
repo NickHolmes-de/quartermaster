@@ -202,6 +202,13 @@ public sealed record DistanceResult(PlaceResult? FromPlace, PlaceResult? ToPlace
 /// </summary>
 public sealed record LastVisitResult(string? Place, string? System, string? Date, string? DaysAgo, string? Ship, string? Visits, string? Note);
 
+/// <summary>
+/// What <c>hydrogen_at_this_burn</c> returns: the ship the player sits in, the hydrogen in the tank as a share, and
+/// how long it lasts at the current burn, rounded as it is to be spoken (<see cref="Figures.Duration"/>). Or a note:
+/// "no ship seated", "not flying as pilot", "landed" or "no reading at this burn".
+/// </summary>
+public sealed record EnduranceResult(string? Ship, string? InTank, string? Lasts, string? Note);
+
 /// <summary>A tool's input the code refused, so that no query ran: the reason from a fixed set in the code.</summary>
 public sealed record ToolError(string Error);
 
@@ -220,6 +227,7 @@ public sealed record ToolError(string Error);
 [JsonSerializable(typeof(NearestServiceResult))]
 [JsonSerializable(typeof(DistanceResult))]
 [JsonSerializable(typeof(LastVisitResult))]
+[JsonSerializable(typeof(EnduranceResult))]
 [JsonSerializable(typeof(ToolError))]
 [JsonSerializable(typeof(RunDebriefFigures))]
 [JsonSerializable(typeof(SessionDebriefFigures))]

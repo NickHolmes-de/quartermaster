@@ -47,6 +47,20 @@ internal sealed class FakeLlmClient : ILlmClient
     });
 }
 
+/// <summary>Stands in for the game's readings: a made-up result, each call kept.</summary>
+internal sealed class FakeGameReadings : IGameReadings
+{
+    public List<string> Calls { get; } = [];
+
+    public EnduranceResult Hydrogen { get; set; } = new("Cutlass Black", "40%", "23 minutes", null);
+
+    public Task<EnduranceResult> HydrogenAsync(CancellationToken cancellation)
+    {
+        Calls.Add("hydrogen_at_this_burn");
+        return Task.FromResult(Hydrogen);
+    }
+}
+
 /// <summary>Stands in for the store of places' queries: made-up results, each call kept.</summary>
 internal sealed class FakePlaceQueries : IPlaceQueries
 {
