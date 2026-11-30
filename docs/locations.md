@@ -22,9 +22,9 @@ This is the design of #167, from a probe of LIVE 4.10 (`sc-alpha-4.10.0`, 4.10.2
 
 ## The DataForge Database
 
-`Game2.dcb` is CIG's binary database of records (`Quartermaster.GameData`, #171). Version 8, as LIVE 4.10 has it:
+`Game2.dcb` is CIG's binary database of records (`DataForgeDatabase` in `Quartermaster.GameData`'s `DataForge/`). It reads a database from its bytes, and gives the records of a struct, an instance's fields by name, references resolved to records, and the strings of both tables. Version 8, as LIVE 4.10 has it:
 
-- **The header**: an `int32` 0, the version (`int32` 8), 8 bytes, then 25 `int32` counts. In order:
+- **The header**: an `int32` 0, the version (`int32` 8), 8 bytes, then 26 `int32` counts, 120 bytes in all. In order:
   - struct definitions, property definitions, enum definitions, data mappings and records
   - the values: booleans, `int8`, `int16`, `int32`, `int64`, `uint8`, `uint16`, `uint32`, `uint64`, singles, doubles, GUIDs, strings, locales, enums, strong pointers, weak pointers, references and enum options
   - the first string table's length, and the second's.
