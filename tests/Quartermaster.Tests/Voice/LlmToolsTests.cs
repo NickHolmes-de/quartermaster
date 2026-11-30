@@ -171,7 +171,6 @@ public sealed class NumberCheckTests
 
     public NumberCheckTests()
     {
-        _check.AllowSaid("what did mining make this month");
         _check.AllowResult("""{"groups": [{"activity": "mining", "profit": "41,000", "hours": "2.5", "rate": "16,400"}], "total_runs": "3", "faction": "Area18 Guard"}""");
     }
 
@@ -252,7 +251,7 @@ public sealed class NumberCheckTests
         Assert.Equal([-12m, -3_400m, -1_230m], NumberCheck.Numbers("-12%, −3,400 and -1,230 aUEC"));
         Assert.Equal([-12m, -3_400m], NumberCheck.Numbers("minus 12%, then negative 3,400"));
         Assert.Equal([-12m, -1m], NumberCheck.Numbers("minus twelve percent, Negative one"));
-        Assert.Equal([2026m, 11m, 28m, 2m], NumberCheck.Numbers("on 2026-11-28 at tier-2"));
+        Assert.Equal([2m], NumberCheck.Numbers("on 2026-11-28 at tier-2"));
         Assert.Equal([12m, 5m], NumberCheck.Numbers("12 - 5"));
         Assert.Equal([0m], NumberCheck.Numbers("-0%"));
     }
@@ -267,6 +266,23 @@ public sealed class NumberCheckTests
         Assert.False(check.Passes("A profit of 3,400 aUEC."));
         Assert.True(check.Passes("You'd have -12% left, so the tank would run dry."));
         Assert.True(check.Passes("That leaves minus 12 percent, a loss of minus three thousand four hundred."));
+    }
+
+    [Fact]
+    public void ReadsADateAsOneFigure_AllowedOnlyWhereTodayACallOrAResultGaveIt()
+    {
+        var check = new NumberCheck();
+        check.AllowToday(new DateOnly(2026, 11, 30));
+        check.AllowInputs(new RunningCostsCall("id", new LedgerPeriod("2026-10")));
+        check.AllowInputs(new RecentRunsCall("id", 3, null));
+        check.AllowResult("""{"date": "2026-11-28", "period": "this_month (2026-11)"}""");
+
+        Assert.True(check.Passes("Today is 2026-11-30, in 2026-11."));
+        Assert.True(check.Passes("In 2026-10, over 3 runs, and on 2026-11-28."));
+        Assert.False(check.Passes("On 2026-11-29."));
+        Assert.False(check.Passes("On the 30th."));
+        Assert.False(check.Passes("You made 28 aUEC."));
+        Assert.False(check.Passes("On 2026-09."));
     }
 
     [Fact]

@@ -238,6 +238,13 @@ internal sealed class TimerTime : TimeProvider
 
     public void Advance(TimeSpan by) => _ticks += by.Ticks;
 
+    /// <summary>The time of day the clock gives, in UTC as its local time; the PC's own when not set.</summary>
+    public DateTimeOffset? Now { get; set; }
+
+    public override DateTimeOffset GetUtcNow() => Now ?? base.GetUtcNow();
+
+    public override TimeZoneInfo LocalTimeZone => Now is null ? base.LocalTimeZone : TimeZoneInfo.Utc;
+
     /// <summary>When the last timer created was due.</summary>
     public TimeSpan LastDue { get; private set; }
 

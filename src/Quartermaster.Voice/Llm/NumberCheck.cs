@@ -6,7 +6,9 @@ namespace Quartermaster.Voice.Llm;
 
 /// <summary>
 /// The check of an answer's numbers (CLOUD-10, docs/voice.md "Checking the Answer"): every number in a sentence, in
-/// digits or in words, must be one that a query of the exchange returned, as returned, or that the player said. Each
+/// digits or in words, must be one that a query of the exchange returned, as returned, or a checked input of a call
+/// (a count, a period's month). A date or month in the tools' form is one figure, allowed only where it is today's,
+/// a month a tool was called with, or one a result holds. What the player said counts for nothing. Each
 /// name the results sent is taken out of the sentence first, so that a digit in a stop's name is not read as a
 /// figure. A number's sign is part of it, so that "12% left" fails where the tool said -12%, a tank running dry. A
 /// lone "one" is not read as a number, since it is so often a pronoun ("the best one"); every other word of a number
@@ -54,6 +56,7 @@ public sealed partial class NumberCheck
     };
 
     private readonly HashSet<decimal> _allowed = [];
+    private readonly HashSet<string> _allowedDates = new(StringComparer.Ordinal);
     private readonly List<string> _names = [];
 
     /// <summary>
@@ -67,11 +70,55 @@ public sealed partial class NumberCheck
     [GeneratedRegex(@"[a-z]+", RegexOptions.CultureInvariant)]
     private static partial Regex Word();
 
-    /// <summary>Allows the numbers the player said.</summary>
-    public void AllowSaid(string words)
+    /// <summary>
+    /// A date as the tools give it, <c>YYYY-MM-DD</c>, or a month, <c>YYYY-MM</c>, standing alone: no digit or hyphen
+    /// just before it, and no digit or hyphenated digit just after it. It is read as one figure, not as numbers.
+    /// </summary>
+    [GeneratedRegex(@"(?<![\d-])\d{4}-\d{2}(?:-\d{2})?(?!\d|-\d)", RegexOptions.CultureInvariant)]
+    private static partial Regex DateOrMonth();
+
+    /// <summary>Allows today's date and its month, as the opening of the exchange gives them.</summary>
+    public void AllowToday(DateOnly today)
     {
-        ArgumentNullException.ThrowIfNull(words);
-        foreach (var number in Numbers(words))
+        _allowedDates.Add(today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        _allowedDates.Add(today.ToString("yyyy-MM", CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>
+    /// Allows the checked inputs of a call <see cref="LlmTools.Parse"/> accepted: a count as its number, and a period's
+    /// month as that month. Nothing else the call holds is allowed.
+    /// </summary>
+    public void AllowInputs(ToolCall call)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+        var period = call switch
+        {
+            EarningsCall earnings => earnings.Period,
+            RunningCostsCall costs => costs.Period,
+            EarningsByPlaceCall places => places.Period,
+            CostsByStopCall stops => stops.Period,
+            _ => null,
+        };
+        if (period is not null && DateOrMonth().IsMatch(period.Value))
+        {
+            _allowedDates.Add(period.Value);
+        }
+
+        if (call is RecentRunsCall recent)
+        {
+            _allowed.Add(recent.Count);
+        }
+    }
+
+    /// <summary>The numbers and dates of a string a result holds.</summary>
+    private void AllowText(string text)
+    {
+        foreach (Match date in DateOrMonth().Matches(text))
+        {
+            _allowedDates.Add(date.Value);
+        }
+
+        foreach (var number in Numbers(text))
         {
             _allowed.Add(number);
         }
@@ -95,15 +142,17 @@ public sealed partial class NumberCheck
             text = text.Replace(name, " ", StringComparison.OrdinalIgnoreCase);
         }
 
-        return Numbers(text).All(_allowed.Contains);
+        return DateOrMonth().Matches(text).All(d => _allowedDates.Contains(d.Value)) && Numbers(text).All(_allowed.Contains);
     }
 
     /// <summary>
     /// Every number in the text, with its sign, so that 12 and -12 are different numbers: in digits, with or without
     /// commas, and runs of number words. A minus sign, or "minus" or "negative" just before a number, makes it negative.
+    /// A date or a month in the tools' form is not among them: it is one figure, checked on its own.
     /// </summary>
     internal static List<decimal> Numbers(string text)
     {
+        text = DateOrMonth().Replace(text, " ");
         var numbers = new List<decimal>();
         foreach (Match match in Digits().Matches(text))
         {
@@ -224,7 +273,7 @@ public sealed partial class NumberCheck
                 }
                 else
                 {
-                    AllowSaid(value);
+                    AllowText(value);
                 }
 
                 break;

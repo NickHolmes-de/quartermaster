@@ -132,11 +132,11 @@ public sealed class Answers(
 
     private async Task<string> RunAsync(string words, CancellationToken cancellation)
     {
+        // CLOUD-10: neither the player's words nor the opening allow a number; only today's date and month do, whole.
         var check = new NumberCheck();
-        check.AllowSaid(words);
         var today = DateOnly.FromDateTime(time.GetLocalNow().DateTime);
+        check.AllowToday(today);
         var opening = string.Create(CultureInfo.InvariantCulture, $"Today is {today:yyyy-MM-dd}, in the month {today:yyyy-MM}. The player said: {words}");
-        check.AllowSaid(opening);
         var messages = new List<LlmMessage> { new("user", [new TextBlock(opening)]) };
         var queried = false;
         var onItsOwn = false;
@@ -179,6 +179,7 @@ public sealed class Answers(
                 var (json, refused) = await RunToolAsync(call, cancellation).ConfigureAwait(false);
                 if (!refused)
                 {
+                    check.AllowInputs(call);
                     check.AllowResult(json);
                     queried = true;
                 }

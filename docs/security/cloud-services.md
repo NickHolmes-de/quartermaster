@@ -34,7 +34,7 @@ What the LLM returns is untrusted input (`docs/security/README.md` "Principles")
 
 > **CLOUD-9** `[Voice]` The app MUST refuse a cloud response larger than a bound it names, set well above the largest it expects, and a refused or unreadable response MUST end only its exchange, never the app (T40).
 
-> **CLOUD-10** `[Voice]` Every number in an answer the LLM writes, in digits or in words, MUST be one that a query of that exchange returned or that the player said; an answer with any other number MUST NOT be spoken, and the player hears a fixed clip saying it could not be checked instead (T38). So the queries return their figures as they are to be spoken, rounded and with their units, and the LLM never works out a number the app reports (`CLAUDE.md` "Ground Rules").
+> **CLOUD-10** `[Voice]` Every number in an answer the LLM writes, in digits or in words, MUST be one that a query of that exchange returned, or a checked input of a call of that exchange (a count, a period's month); a date MUST be checked as one figure, and passes only as today's date or month, a month a call was made with, or one a query returned. What the player said MUST NOT allow a number. An answer with any other number MUST NOT be spoken, and the player hears a fixed clip saying it could not be checked instead (T38). So the queries return their figures as they are to be spoken, rounded and with their units, and the LLM never works out a number the app reports (`CLAUDE.md` "Ground Rules").
 
 > **CLOUD-11** `[Voice]` Text sent to text-to-speech MUST be sent as plain text, never inside markup such as SSML, with the characters GAME-13 replaces replaced, so that text from the game can't change what is spoken or how (T38).
 

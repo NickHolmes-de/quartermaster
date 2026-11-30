@@ -212,6 +212,58 @@ public sealed class AnswersTests : IDisposable
     }
 
     [Fact]
+    public async Task Ask_ANumberOnlyThePlayerSaid_IsCut()
+    {
+        _llm.Call(("earnings", """{"period": "this_month", "by": "activity"}"""));
+        _llm.Answer("Yes, you made 50,000 aUEC.");
+
+        await _answers.AskAsync("did I make 50,000 this month", TestContext.Current.CancellationToken);
+
+        Assert.Empty(Texts());
+        Assert.Equal("couldnt_check", Assert.IsType<ClipSaying>(_said[^1]).Clip);
+    }
+
+    [Fact]
+    public async Task Ask_TheCountACallWasMadeWith_Passes()
+    {
+        _llm.Call(("recent_runs", """{"count": 4, "activity": "any"}"""));
+        _llm.Answer("Of your last 4 runs, only one closed: 12,400 aUEC.");
+
+        await _answers.AskAsync("what did my last four runs make", TestContext.Current.CancellationToken);
+
+        Assert.Equal(["Of your last 4 runs, only one closed: 12,400 aUEC."], Texts());
+    }
+
+    [Fact]
+    public async Task Ask_TheMonthACallWasMadeWith_Passes()
+    {
+        _llm.Call(("earnings", """{"period": "2026-10", "by": "activity"}"""));
+        _llm.Answer("In 2026-10 mining made 41,000 aUEC.");
+
+        await _answers.AskAsync("what did mining make in October", TestContext.Current.CancellationToken);
+
+        Assert.Equal(["In 2026-10 mining made 41,000 aUEC."], Texts());
+    }
+
+    [Theory]
+    [InlineData("Today, 2026-11-30, you made 12,400 aUEC.", true)]
+    [InlineData("In 2026-11 you made 12,400 aUEC.", true)]
+    [InlineData("Your run on 2026-11-28 made 12,400.", true)]
+    [InlineData("Your run on 2026-11-29 made 12,400.", false)]
+    [InlineData("You made 30 aUEC.", false)]
+    [InlineData("Your run on the 28th made 12,400.", false)]
+    public async Task Ask_OnTheThirtieth_AllowsTodaysDateOnlyWhole(string answer, bool passes)
+    {
+        _time.Now = new DateTimeOffset(2026, 11, 30, 12, 0, 0, TimeSpan.Zero);
+        _llm.Call(("recent_runs", """{"count": 1, "activity": "any"}"""));
+        _llm.Answer(answer);
+
+        await _answers.AskAsync("what did I make today", TestContext.Current.CancellationToken);
+
+        Assert.Equal(passes ? [answer] : [], Texts());
+    }
+
+    [Fact]
     public async Task Ask_TheNearestNearANamedPlace_PassesTheNameOn()
     {
         _llm.Call(("nearest", """{"services": ["refinery"], "near": "Lorville"}"""));
