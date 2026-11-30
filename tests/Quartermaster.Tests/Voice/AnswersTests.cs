@@ -108,6 +108,18 @@ public sealed class AnswersTests : IDisposable
     }
 
     [Fact]
+    public async Task Ask_WhenWasILastAtAPlace_CallsLastVisit_AndSpeaksItsDate()
+    {
+        _llm.Call(("last_visit", """{"place": "Lorville"}"""));
+        _llm.Answer("You were last at Lorville 3 days ago, on 2026-11-27, in the Cutlass Black.");
+
+        await _answers.AskAsync("when was I last at Lorville", TestContext.Current.CancellationToken);
+
+        Assert.Equal(["last_visit Lorville"], _ledger.Calls);
+        Assert.Equal(["You were last at Lorville 3 days ago, on 2026-11-27, in the Cutlass Black."], Texts());
+    }
+
+    [Fact]
     public async Task Ask_TheNearestNearANamedPlace_PassesTheNameOn()
     {
         _llm.Call(("nearest_service", """{"service": "refinery", "near": "Lorville"}"""));

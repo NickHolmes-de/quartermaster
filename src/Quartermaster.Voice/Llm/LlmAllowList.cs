@@ -195,6 +195,13 @@ public sealed record NearestServiceResult(string Service, string? PlayerAt, IRea
 /// </summary>
 public sealed record DistanceResult(PlaceResult? FromPlace, PlaceResult? ToPlace, string? Distance, string? AlsoAt, IReadOnlyList<string>? Notes);
 
+/// <summary>
+/// What <c>last_visit</c> returns: the place found, as the store names it, with its system, then the local date of the
+/// last arrival at it or at a place under it, without the time, the days since, the ship, and how many visits there
+/// were. Or a note: "no such place", "never visited" or "no place data".
+/// </summary>
+public sealed record LastVisitResult(string? Place, string? System, string? Date, string? DaysAgo, string? Ship, string? Visits, string? Note);
+
 /// <summary>A tool's input the code refused, so that no query ran: the reason from a fixed set in the code.</summary>
 public sealed record ToolError(string Error);
 
@@ -212,6 +219,7 @@ public sealed record ToolError(string Error);
 [JsonSerializable(typeof(WhereIsResult))]
 [JsonSerializable(typeof(NearestServiceResult))]
 [JsonSerializable(typeof(DistanceResult))]
+[JsonSerializable(typeof(LastVisitResult))]
 [JsonSerializable(typeof(ToolError))]
 [JsonSerializable(typeof(RunDebriefFigures))]
 [JsonSerializable(typeof(SessionDebriefFigures))]

@@ -312,6 +312,15 @@ internal sealed class MadeUpLedger : ILedgerQueries, IPlaceQueries
             null));
     }
 
+    public Task<LastVisitResult> LastVisitAsync(string place, CancellationToken cancellation)
+    {
+        Call(LlmTools.LastVisit);
+        var found = _places.WhereIs(place).Places;
+        return Task.FromResult(found.Count == 0
+            ? new LastVisitResult(null, null, null, null, null, null, PlaceQueries.NoSuchPlaceNote)
+            : new LastVisitResult(found[0].Place, found[0].System, "2026-11-27", "3", "Cutlass Black", "5", null));
+    }
+
     private void Call(string tool)
     {
         lock (_called)

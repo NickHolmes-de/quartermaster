@@ -21,6 +21,13 @@ public interface ILedgerQueries
 
     /// <summary>The fuel the next leg usually takes, for the ship, stop, target and fuel the game shows now.</summary>
     Task<UsualFuelResult> UsualFuelAsync(CancellationToken cancellation);
+
+    /// <summary>
+    /// The player's last visit to the place <paramref name="place"/> names, found in the store of places alone, and to
+    /// every place under it; the ledger is searched only for the store's entity names for them, never for the text.
+    /// </summary>
+    /// <param name="place">The name as the player said it, at most 64 characters; used for the match alone.</param>
+    Task<LastVisitResult> LastVisitAsync(string place, CancellationToken cancellation);
 }
 
 /// <summary>

@@ -73,4 +73,5 @@ Quit the game; leave the app running with voice on.
 52. **No place data** [#175] `yours`: still with the store moved out, "where is Lorville" is answered that there is no place data. ☐
 53. **The distance between two places** [#182] `log`: with the store back, "how far is Orbituary from Shepherd's Rest" names both and says they are both at Bloom, with no distance; "how far is Lorville from Orison" gives a distance said as "about". ☐
 54. **The nearest to a named place** [#182] `log`: "where's the nearest refinery to Port Tressler" names up to three places with a refinery, the closest to Port Tressler first, near the starmap's. ☐
-55. **Run the script**: `pwsh scripts/check-acceptance.ps1`, and paste its output, and Part 2's, into the session with Claude. ☐
+55. **The last visit** [#183] `log`: "when was I last at <a place you have jumped to>" gives the date and the days since, and the ship. The date against your memory or `quartermaster report`'s legs is `yours`. ☐
+56. **Run the script**: `pwsh scripts/check-acceptance.ps1`, and paste its output, and Part 2's, into the session with Claude. ☐

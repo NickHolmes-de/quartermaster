@@ -173,7 +173,7 @@ The LLM passes the name as the player said it, and the code finds it (#169):
   - It is a library with `IsAotCompatible`, since the command that runs it ships in the executable.
   - It references `Quartermaster.Places` for the store it writes.
   - The JIT bindings tool references it too, instead of keeping its own copy.
-- **`Quartermaster.Places`** (`src/Quartermaster.Places/`): the store's records (`PlaceStore`, `Place`), its file (`PlaceStoreFile`) and the queries (`PlaceIndex`: finding by name, a place's description, the place an entity name stands for, the nearest with a service, and one place as seen from another, `Between`), with `Services` and `Distances`. It references only `Quartermaster.Core`, and holds no archive code, so that what runs all day reads only the store.
+- **`Quartermaster.Places`** (`src/Quartermaster.Places/`): the store's records (`PlaceStore`, `Place`), its file (`PlaceStoreFile`) and the queries (`PlaceIndex`: finding by name, a place's description, the place an entity name stands for, the nearest with a service, one place as seen from another, `Between`, and a place with every place under it, `Within`), with `Services` and `Distances`. It references only `Quartermaster.Core`, and holds no archive code, so that what runs all day reads only the store.
 - **The executable** holds `PlacesCommand` (#173), and joins the store to voice's tools (`PlaceQueries`) and to the tray (`PlacesStatus`) in `App`. `Quartermaster.Voice` sees the store through `IPlaceQueries`, as it sees the ledger through `ILedgerQueries`.
 - **The tests** build made-up archives, databases, containers and stores, never from the game's bytes (DEV-7).
 

@@ -20,6 +20,7 @@ public sealed class LlmToolsTests
     [InlineData("nearest_service", """{"service": "armour"}""", "NearestServiceCall")]
     [InlineData("nearest_service", """{"service": "refinery", "near": "Port Tressler"}""", "NearestServiceCall")]
     [InlineData("distance", """{"from": "Orbituary", "to": "Shepherd's Rest"}""", "DistanceCall")]
+    [InlineData("last_visit", """{"place": "Lorville"}""", "LastVisitCall")]
     public void Parse_AnInputTheSchemaAllows_IsItsCall(string name, string input, string call) =>
         Assert.Equal(call, LlmTools.Parse("toolu_1", name, Json(input)).GetType().Name);
 
@@ -48,6 +49,8 @@ public sealed class LlmToolsTests
     [InlineData("nearest_service", """{"service": "refinery", "near": ""}""")]
     [InlineData("nearest_service", """{"service": "refinery", "near": 3}""")]
     [InlineData("distance", """{"from": "Orbituary"}""")]
+    [InlineData("last_visit", "{}")]
+    [InlineData("last_visit", """{"place": "Lorville", "period": "all"}""")]
     [InlineData("distance", """{"from": "Orbituary", "to": " "}""")]
     [InlineData("distance", """{"from": "Orbituary", "to": "Lorville", "via": "Area18"}""")]
     public void Parse_AnInputTheSchemaRefuses_RunsNoQuery(string name, string input) =>

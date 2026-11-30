@@ -35,7 +35,6 @@ question | earnings | which ship makes me the most money
 question | earnings | what does Crusader pay me per hour
 question | earnings | how is my contract work doing overall
 question | earnings | what's my best activity this month
-question | earnings | which faction pays the best
 question | earnings | how many runs did I do last month
 question | recent_runs | what was my last run
 question | recent_runs | how did my last mining trip go
@@ -57,6 +56,7 @@ question | fuel_routes | how much fuel does the run to Lorville usually take
 question | fuel_routes | what does Everus Harbor to Lorville cost in hydrogen
 question | fuel_routes | which of my routes burns the most fuel
 question | earnings+running_costs | what did the Cutlass make after its running costs this month
+question | last_visit | when was I last at Lorville
 # Questions about places, against the made-up store, with the player at Everus Harbor.
 question | where_is | where is Lorville
 question | nearest_service | where's the nearest repair

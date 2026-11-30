@@ -131,4 +131,10 @@ internal sealed class FakeLedgerQueries : ILedgerQueries
         Calls.Add("usual_fuel");
         return Task.FromResult(Usual);
     }
+
+    public Task<LastVisitResult> LastVisitAsync(string place, CancellationToken cancellation)
+    {
+        Calls.Add($"last_visit {place}");
+        return Task.FromResult(new LastVisitResult("Lorville", "Stanton", "2026-11-27", "3", "Cutlass Black", "5", null));
+    }
 }

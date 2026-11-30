@@ -346,7 +346,7 @@ Spending that is no activity's cost, such as buying armour, and income that is n
 
 ## The Measures
 
-What `quartermaster report` shows, and what the LLM's tools ask of the ledger, worked out in code from the runs and the legs (`CLAUDE.md` "Ground Rules"). The last five below, from "The Stop at a Time", are specified for tools still to be built (#183, #189, #190, #191). The code is `LedgerMeasures.Report`, a plain method that takes the ledger's records and the PC's time zone and gives typed results: each closed run's ship, hours, profit and rate, and for all time and each month the figures by activity, by ship and by contract faction, with the totals kept apart. Runs that are open are in no figure. The console report prints these figures, and the overlay and the LLM's tools take them from the same method.
+What `quartermaster report` shows, and what the LLM's tools ask of the ledger, worked out in code from the runs and the legs (`CLAUDE.md` "Ground Rules"). "Visits" serves `last_visit`; "The Stop at a Time" and the three after "Visits" are specified for tools still to be built (#189, #190, #191). The code is `LedgerMeasures.Report`, a plain method that takes the ledger's records and the PC's time zone and gives typed results: each closed run's ship, hours, profit and rate, and for all time and each month the figures by activity, by ship and by contract faction, with the totals kept apart. Runs that are open are in no figure. The console report prints these figures, and the overlay and the LLM's tools take them from the same method.
 
 ### A Run's Hours
 
@@ -401,11 +401,11 @@ What the measures below take as where something happened: on 4.10, the stop in e
 
 ### Visits
 
-Specified for `last_visit` (#183).
+What `last_visit` asks (`docs/voice.md` "The Ledger's Queries as Tools").
 
 - **A visit** is a stop's arrival ("A Stop"): the landing or the quantum arrival that begins it, with the stop's name and the ship. A leg that was spoiled still arrives, so its arrival is a visit; a leg cut short has none.
 - **The query** is `LedgerLegs.Visits`, which takes the records and a set of raw stop names (the entity names the store gives a place and every place under it), and gives the count of visits to any of them and the last one's time and ship. The names are compared as the game writes them, case ignored, as the store's entity names are.
-- **The caller** turns the time into the PC's local date and the days since, and gives no time of day (`docs/voice.md` "The Allow-List").
+- **The caller**, `LedgerQueries.LastVisitAsync`, finds the place in the store, gathers the entity names of it and of every place under it (`PlaceIndex.Within`), and turns the time into the PC's local date and the days since, with no time of day (`docs/voice.md` "The Allow-List").
 
 ### Running Costs by Stop
 

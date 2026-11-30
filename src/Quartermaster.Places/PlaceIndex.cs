@@ -112,6 +112,16 @@ public sealed class PlaceIndex
     }
 
     /// <summary>
+    /// <paramref name="place"/> and every place whose parents include it, at any depth, so that an outpost on a moon of
+    /// a planet is the planet's too (docs/locations.md "What Is On or Around a Place").
+    /// </summary>
+    public IEnumerable<Place> Within(Place place)
+    {
+        ArgumentNullException.ThrowIfNull(place);
+        return _byKey.Values.Where(p => Chain(p).Contains(place));
+    }
+
+    /// <summary>
     /// The system <paramref name="place"/> is in: the nearest of it and its parents that is a system, else the
     /// nearest that is a star; null when neither is among them.
     /// </summary>

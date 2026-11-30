@@ -43,6 +43,9 @@ public sealed record FuelRoutesCall(string Id, bool CurrentShip) : ToolCall(Id, 
 
 public sealed record UsualFuelCall(string Id) : ToolCall(Id, LlmTools.UsualFuel);
 
+/// <param name="Place">The name as the player said it, at most 64 characters, matched against the store of places alone.</param>
+public sealed record LastVisitCall(string Id, string Place) : ToolCall(Id, LlmTools.LastVisit);
+
 /// <param name="Place">The name as the player said it, at most 64 characters, matched against the store of places alone (#169).</param>
 public sealed record WhereIsCall(string Id, string Place) : ToolCall(Id, LlmTools.WhereIs);
 
@@ -75,6 +78,7 @@ public static partial class LlmTools
     public const string LedgerStatus = "ledger_status";
     public const string FuelRoutes = "fuel_routes";
     public const string UsualFuel = "usual_fuel";
+    public const string LastVisit = "last_visit";
     public const string GameAction = "game_action";
     public const string WhereIs = "where_is";
     public const string NearestService = "nearest_service";
@@ -127,6 +131,10 @@ public static partial class LlmTools
             UsualFuel,
             "Whether the ship the player sits in has the fuel for the trip from the stop it is at to the quantum target set now: for hydrogen and quantum fuel, the legs of that route it has flown, the median and the most a leg used, what is in the tank now, and what would be left after each, below 0% when the tank would run dry; or the reason there is no reading. The game gives the ship, the stop and the target, so it takes no parameter.",
             """{"type": "object", "properties": {}, "additionalProperties": false}"""),
+        new(
+            LastVisit,
+            "When the player last arrived at a place, or at any place on or around it: the place found, its system, the date of the last visit, the days since, the ship, and how many visits the ledger holds.",
+            $$$"""{"type": "object", "properties": {"place": {{{PlaceName("the place's name as the player said it")}}}}, "required": ["place"], "additionalProperties": false}"""),
     ];
 
     /// <summary>
@@ -188,6 +196,7 @@ public static partial class LlmTools
             LedgerStatus => [],
             FuelRoutes => ["ship"],
             UsualFuel => [],
+            LastVisit => ["place"],
             GameAction => ["action"],
             WhereIs => ["place"],
             NearestService => ["service", "near"],
@@ -216,6 +225,7 @@ public static partial class LlmTools
                 _ => Refused(id, name),
             },
             UsualFuel => new UsualFuelCall(id),
+            LastVisit => PlaceOf(input, "place") is { } visited ? new LastVisitCall(id, visited) : Refused(id, name),
             GameAction => PhraseTable.Commands.FirstOrDefault(c => c.Name == String(input, "action")) is { } phrase
                 ? new GameActionCall(id, phrase)
                 : new RefusedCall(id, name, "not one of the game's actions"),

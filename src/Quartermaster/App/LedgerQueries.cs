@@ -1,5 +1,6 @@
 using System.Globalization;
 using Quartermaster.Ledger;
+using Quartermaster.Places;
 using Quartermaster.Voice.Llm;
 using Quartermaster.Voice.Speaking;
 
@@ -17,14 +18,19 @@ namespace Quartermaster.App;
 /// A stop's name as it is sent: the store of places' name for it (<see cref="StopNames"/>); null sends it as the ledger
 /// keeps it. The legs are worked out from the raw names, and only the result is named.
 /// </param>
+/// <param name="places">The store of places now, which <c>last_visit</c> finds a place in; null, or one giving none, for no store.</param>
 internal sealed class LedgerQueries(
     Func<CancellationToken, Task<IReadOnlyList<LedgerRecord>>> load,
     TimeZoneInfo local,
     TimeProvider time,
     Func<TripNow> trip,
-    Func<string, string>? stopName = null) : ILedgerQueries
+    Func<string, string>? stopName = null,
+    Func<PlaceIndex?>? places = null) : ILedgerQueries
 {
+    public const string NeverVisitedNote = "never visited";
+
     private readonly Func<string, string> _stopName = stopName ?? (stop => stop);
+    private readonly Func<PlaceIndex?> _places = places ?? (() => null);
 
     public const string NoRunNote = "no run in this period";
     public const string NoCostNote = "no running cost in this period";
@@ -155,6 +161,40 @@ internal sealed class LedgerQueries(
         var kinds = usual.Select(u => Kind(u, u.Kind == FuelKinds.Hydrogen ? now.Hydrogen : now.Quantum)).ToList();
         var note = usual.Count == 0 ? NoRouteLegNote : usual.All(u => u.Median is null) ? FewLegsNote : null;
         return new UsualFuelResult(name, from, to, kinds, note);
+    }
+
+    public async Task<LastVisitResult> LastVisitAsync(string place, CancellationToken cancellation)
+    {
+        ArgumentNullException.ThrowIfNull(place);
+        if (_places() is not { } store)
+        {
+            return new LastVisitResult(null, null, null, null, null, null, PlaceQueries.NoPlaceDataNote);
+        }
+
+        if (store.Find(place) is not [var found, ..])
+        {
+            return new LastVisitResult(null, null, null, null, null, null, PlaceQueries.NoSuchPlaceNote);
+        }
+
+        // The ledger is searched only for the store's entity names, of the place and of every place under it.
+        var name = SpokenText.Name(found.Name);
+        var system = store.SystemOf(found) is { } inSystem ? SpokenText.Name(inSystem.Name) : null;
+        var visits = LedgerLegs.Visits(await LoadAsync(cancellation), store.Within(found).SelectMany(p => p.EntityNames));
+        if (visits is null)
+        {
+            return new LastVisitResult(name, system, null, null, null, Figures.Count(0), NeverVisitedNote);
+        }
+
+        var date = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(visits.Last, local).DateTime);
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(time.GetUtcNow(), local).DateTime);
+        return new LastVisitResult(
+            name,
+            system,
+            date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            Figures.Count(today.DayNumber - date.DayNumber),
+            visits.Ship is { } ship ? SpokenText.ShipName(ship) : null,
+            Figures.Count(visits.Visits),
+            null);
     }
 
     /// <summary>A spoiled leg's reason, as the tool gives it: from a fixed set in the code.</summary>

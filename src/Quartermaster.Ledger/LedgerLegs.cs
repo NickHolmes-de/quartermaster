@@ -131,6 +131,10 @@ public sealed record LegReport(
     IReadOnlyList<SpoiledLeg> Unnamed,
     IReadOnlyList<(LegSpoiler Reason, int Legs)> Spoiled);
 
+/// <summary>The visits to a place (docs/ledger.md "Visits"): how many, and the last one's arrival and ship.</summary>
+/// <param name="Ship">The ship's class the last visit was made in; null when not known.</param>
+public sealed record VisitFigure(int Visits, DateTimeOffset Last, string? Ship);
+
 /// <summary>The fuel of one kind the next leg usually takes (docs/ledger.md "The Fuel a Leg Usually Takes").</summary>
 /// <param name="Used">The fuel used by each leg it is drawn from, smallest first.</param>
 /// <param name="Median">The median of <paramref name="Used"/>, from three legs; else null, so that one odd trip is never said to be usual.</param>
@@ -238,6 +242,21 @@ public static class LedgerLegs
         }
 
         return usual;
+    }
+
+    /// <summary>
+    /// The player's visits to any of the stops named <paramref name="names"/>, compared as the game writes them with case
+    /// ignored (docs/ledger.md "Visits"): each a leg's arrival, counted or spoiled, so that a leg cut short, which has
+    /// none, is no visit. Null when there is none.
+    /// </summary>
+    public static VisitFigure? Visits(IReadOnlyList<LedgerRecord> records, IEnumerable<string> names)
+    {
+        var wanted = new HashSet<string>(names, StringComparer.OrdinalIgnoreCase);
+        var arrivals = Derive(records)
+            .Where(leg => leg.Arrival is { Name: { } name } && wanted.Contains(name))
+            .OrderBy(leg => leg.Arrival!.Time)
+            .ToList();
+        return arrivals.Count == 0 ? null : new VisitFigure(arrivals.Count, arrivals[^1].Arrival!.Time, arrivals[^1].Ship);
     }
 
     /// <summary>
