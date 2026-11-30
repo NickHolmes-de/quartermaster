@@ -33,6 +33,27 @@ public sealed class PlaceQueriesTests
     }
 
     [Fact]
+    public void WhereIs_GivesTheFirstPlacesOwnDescription_AndNoOtherTool()
+    {
+        var store = TestPlaces.Store();
+        _index = new PlaceIndex(store with
+        {
+            Places = [.. store.Places.Select(p => p.Name == "Corvid Gateway" ? p with { Description = "A gate‮ station, 40 years old." } : p)],
+        });
+
+        var places = Queries.WhereIs("Corvid Gateway").Places;
+
+        Assert.Equal("A gate station, 40 years old.", places[0].Description);
+        Assert.Null(places[1].Description);
+        Assert.All(Queries.NearestService(Services.VehicleServices).Places, p => Assert.Null(p.Description));
+        Assert.Null(Queries.Distance("Corvid Gateway", "Halden Point").FromPlace?.Description);
+    }
+
+    [Fact]
+    public void Description_ALongOne_IsCutAtThreeHundred() =>
+        Assert.Equal(PlaceQueries.MostDescription, PlaceQueries.Description(TestPlaces.Store().Places[0] with { Description = new string('x', 400) })!.Length);
+
+    [Fact]
     public void WhereIs_APlaceOnTheSameBody_GivesNoDistance_OnlyTheBody()
     {
         var place = Assert.Single(Queries.WhereIs("Kesh Gateway").Places);

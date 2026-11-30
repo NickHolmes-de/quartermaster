@@ -168,6 +168,10 @@ public sealed record UsualFuelResult(string? Ship, string? From, string? To, IRe
 /// <param name="At">What it is on or at, unless that is its system.</param>
 /// <param name="Distance">Kilometres to two significant figures: <c>1,200 km</c>.</param>
 /// <param name="AlsoAt">The planet or moon both places are on or around, given instead of a distance.</param>
+/// <param name="Description">
+/// The place's own description from the starmap, cleaned and at most 300 characters: given only on <c>where_is</c>'s
+/// first place, and read by the number check for no figure.
+/// </param>
 public sealed record PlaceResult(
     string Place,
     string Kind,
@@ -175,7 +179,8 @@ public sealed record PlaceResult(
     string? System,
     IReadOnlyList<string> Services,
     string? Distance,
-    string? AlsoAt);
+    string? AlsoAt,
+    string? Description = null);
 
 /// <summary>What <c>where_is</c> returns: up to three places that match, the closest match first, and its notes.</summary>
 /// <param name="PlayerAt">The place the player is at, as the store names it, when known.</param>

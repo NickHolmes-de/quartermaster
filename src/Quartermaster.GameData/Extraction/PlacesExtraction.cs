@@ -102,6 +102,7 @@ public static partial class PlacesExtraction
         var unknownKinds = new SortedSet<string>(StringComparer.Ordinal);
         var unknownServices = new SortedSet<string>(StringComparer.Ordinal);
         var places = new List<Place>();
+        var descriptions = new List<string?>();
         foreach (var record in starMap)
         {
             var instance = record.Instance;
@@ -144,6 +145,14 @@ public static partial class PlacesExtraction
                 walker.Positions.TryGetValue(record.Id, out var position) ? position : null,
                 services,
                 walker.Entities.TryGetValue(record.Id, out var entities) ? entities : []));
+            descriptions.Add(instance.HasField("description") ? names.Resolve(instance.GetString("description")) : null);
+        }
+
+        // A description is kept only when it is the place's own: a text fewer than 3 places share.
+        var kept = PlaceDescriptions.Keep(descriptions);
+        for (var i = 0; i < places.Count; i++)
+        {
+            places[i] = places[i] with { Description = kept[i] };
         }
 
         var store = new PlaceStore(PlaceStore.CurrentFormat, channel, manifest.Branch, manifest.Version, manifest.Build, builtAt, places);

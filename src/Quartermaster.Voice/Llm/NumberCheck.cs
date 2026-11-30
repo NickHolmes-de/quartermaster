@@ -16,6 +16,12 @@ public sealed partial class NumberCheck
     /// <summary>The fields whose values are names from the game, taken out before a sentence is checked.</summary>
     public static IReadOnlyList<string> NameFields { get; } = ["faction", "ship", "stop", "from", "to", "place", "at", "system", "also_at", "player_at"];
 
+    /// <summary>
+    /// The fields read for nothing: a place's description, whose figures are the game's text and never one the code
+    /// worked out, so that a figure taken from it fails the check (docs/voice.md "The Places as Tools").
+    /// </summary>
+    public static IReadOnlyList<string> SkippedFields { get; } = ["description"];
+
     private static readonly Dictionary<string, long> Units = new(StringComparer.Ordinal)
     {
         ["zero"] = 0, ["one"] = 1, ["two"] = 2, ["three"] = 3, ["four"] = 4, ["five"] = 5, ["six"] = 6, ["seven"] = 7,
@@ -166,6 +172,11 @@ public sealed partial class NumberCheck
                 break;
             case JsonValueKind.String:
                 var value = element.GetString() ?? string.Empty;
+                if (field is not null && SkippedFields.Contains(field, StringComparer.Ordinal))
+                {
+                    break;
+                }
+
                 if (field is not null && NameFields.Contains(field, StringComparer.Ordinal))
                 {
                     if (value.Length > 0)

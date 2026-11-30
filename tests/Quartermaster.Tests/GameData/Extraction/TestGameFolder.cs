@@ -28,7 +28,7 @@ internal static class TestGameFolder
     {
         var files = new List<TestArchive.File>
         {
-            new(@"Data\Localization\english\global.ini", Encoding.UTF8.GetBytes("﻿Sun_Name=Ostrin\r\nKesh_Name=Kesh\r\nRest_Name,P=Miller's Rest\r\nOdd_Name=Odd Spot\r\nTemplate_Name=Template\r\n")),
+            new(@"Data\Localization\english\global.ini", Encoding.UTF8.GetBytes("﻿Sun_Name=Ostrin\r\nKesh_Name=Kesh\r\nRest_Name,P=Miller's Rest\r\nOdd_Name=Odd Spot\r\nTemplate_Name=Template\r\nKesh_Desc=A wet world.\\nKnown for <EM4>rain</EM4> and ~mission(Contractor|Name) storms, 40 days a year.\r\nShared_Desc=A place in the system.\r\n")),
             new(@"Data\ObjectContainers\PU\system\ostrin\ostrinsystem.socpak", Container("ostrinsystem", $"""
                 <Child name="Data/ObjectContainers/PU/system/ostrin/star.socpak" pos="0,0,0" starMapRecord="{Star}" entityName="Ostrin_Star" />
                 <Child name="Data/ObjectContainers/PU/loc/kesh.socpak" external="1" pos="1000,0,0" rot="0.70710678118654752,0,0,0.70710678118654752" starMapRecord="{Planet}" entityName="Kesh_Planet">
@@ -81,7 +81,8 @@ internal static class TestGameFolder
             new Field("type", ReferenceType),
             new Field("parent", ReferenceType),
             new Field("amenities", ReferenceType, IsArray: true),
-            new Field("hideInStarmap", BooleanType));
+            new Field("hideInStarmap", BooleanType),
+            new Field("description", LocaleType));
 
         Guid Type(string name) => dataForge.Record($"StarMapObjectType.{name}", type, dataForge.Instance(type, name));
         Guid Amenity(string name) => dataForge.Record($"StarMapAmenityTypeEntry.{name.Replace(' ', '_')}", amenity, dataForge.Instance(amenity, name));
@@ -93,17 +94,18 @@ internal static class TestGameFolder
         var buyRent = Amenity("Buy and Rent Vehicles");
         var hats = Amenity("Sell Hats");
 
-        void Place(string key, Guid id, string name, Guid kind, Guid parent, Guid[] amenities, bool hidden = false) =>
+        void Place(string key, Guid id, string name, Guid kind, Guid parent, Guid[] amenities, bool hidden = false, string description = "") =>
             dataForge.Record(
                 $"StarMapObject.{key}",
                 place,
-                dataForge.Instance(place, name, new Ref(kind), new Ref(parent), amenities.Select(a => (object?)new Ref(a)).ToArray(), hidden),
+                dataForge.Instance(place, name, new Ref(kind), new Ref(parent), amenities.Select(a => (object?)new Ref(a)).ToArray(), hidden, description),
                 id);
 
-        Place("Ostrin", Star, "@Sun_Name", star, Guid.Empty, []);
-        Place("Kesh", Planet, "@Kesh_Name", planet, Star, []);
-        Place("Rest", Outpost, "@Rest_Name", outpost, Planet, [services, buyRent, hats, Guid.Empty]);
-        Place("Odd", Hidden, "@Odd_Name", weird, Star, [], hidden: true);
+        // Kesh's description is its own; the other three share one, a template that none keeps.
+        Place("Ostrin", Star, "@Sun_Name", star, Guid.Empty, [], description: "@Shared_Desc");
+        Place("Kesh", Planet, "@Kesh_Name", planet, Star, [], description: "@Kesh_Desc");
+        Place("Rest", Outpost, "@Rest_Name", outpost, Planet, [services, buyRent, hats, Guid.Empty], description: "@Shared_Desc");
+        Place("Odd", Hidden, "@Odd_Name", weird, Star, [], hidden: true, description: "@Shared_Desc");
         Place("Template", Template, "@Template_Name", outpost, Guid.Empty, []);
         Place("Beacon", Beacon, "@No_Such_Key", outpost, Planet, []);
         return dataForge.Write();

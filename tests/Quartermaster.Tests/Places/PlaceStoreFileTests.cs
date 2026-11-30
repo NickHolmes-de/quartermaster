@@ -52,11 +52,34 @@ public sealed class PlaceStoreFileTests : IDisposable
     public void Read_AStoreOfAnotherFormat_IsRefusedNamingIt()
     {
         var path = Path.Combine(_folder, "LIVE.json");
-        File.WriteAllText(path, """{ "format": 2, "something_else": [] }""");
+        File.WriteAllText(path, """{ "format": 3, "something_else": [] }""");
 
         var error = Assert.Throws<InvalidDataException>(() => PlaceStoreFile.Read(path));
 
-        Assert.Contains("format 2", error.Message, StringComparison.Ordinal);
+        Assert.Contains("format 3", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Read_AStoreOfFormatOne_IsRefused_SinceItHasNoDescriptions()
+    {
+        var path = Path.Combine(_folder, "LIVE.json");
+        var store = Tests.Places.TestPlaces.Store();
+        PlaceStoreFile.Write(path, store);
+        File.WriteAllText(path, File.ReadAllText(path).Replace("\"format\":2", "\"format\":1", StringComparison.Ordinal));
+
+        var error = Assert.Throws<InvalidDataException>(() => PlaceStoreFile.Read(path));
+
+        Assert.Contains("format 1; the app reads format 2", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WriteAndRead_KeepAPlacesDescription()
+    {
+        var path = Path.Combine(_folder, "LIVE.json");
+        var store = Tests.Places.TestPlaces.Store();
+        PlaceStoreFile.Write(path, store with { Places = [store.Places[0] with { Description = "A made-up world." }] });
+
+        Assert.Equal("A made-up world.", PlaceStoreFile.Read(path).Places[0].Description);
     }
 
     [Fact]

@@ -152,6 +152,16 @@ public sealed class NumberCheckTests
         Assert.False(_check.Passes(sentence));
 
     [Fact]
+    public void Passes_NoFigureFromAPlacesDescription_ThoughItsWordsAreFine()
+    {
+        var check = new NumberCheck();
+        check.AllowResult("""{"places": [{"place": "Pyro IV", "kind": "planet", "distance": "1,200 km", "description": "A world mined for 300 years."}]}""");
+
+        Assert.True(check.Passes("Pyro IV is a planet about 1,200 km away, a world long mined."));
+        Assert.False(check.Passes("It has been mined for 300 years."));
+    }
+
+    [Fact]
     public void Numbers_ReadsWordsAndDigits()
     {
         Assert.Equal([12_400m, 0.6m], NumberCheck.Numbers("twelve thousand four hundred, then zero point six"));

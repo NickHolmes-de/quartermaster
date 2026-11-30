@@ -219,7 +219,10 @@ internal sealed class MadeUpLedger : ILedgerQueries, IPlaceQueries, IGameReading
             P("Stanton", "Stanton", PlaceKind.System, null, new(0, 0, 0)),
             P("StantonStar", "Stanton", PlaceKind.Star, "Stanton", new(0, 0, 0)),
             P("Hurston", "Hurston", PlaceKind.Planet, "StantonStar", new(1.2e10, 0, 0)),
-            P("Lorville", "Lorville", PlaceKind.City, "Hurston", new(1.2e10, 1e6, 0), [Services.VehicleServices, Services.Medical, Services.Armour, Services.Weapons, Services.Food]),
+            P("Lorville", "Lorville", PlaceKind.City, "Hurston", new(1.2e10, 1e6, 0), [Services.VehicleServices, Services.Medical, Services.Armour, Services.Weapons, Services.Food]) with
+            {
+                Description = "A made-up city of grey towers under a hazy sky, built 120 years ago around a company's factories.",
+            },
             P("EverusHarbor", "Everus Harbor", PlaceKind.Station, "Hurston", new(1.2e10, 0, 1.4e6), [Services.Docking, Services.Refinery, Services.Food], [Stop]),
             P("Arial", "Arial", PlaceKind.Moon, "Hurston", new(1.2e10 + 4e8, 0, 0)),
             P("MillersRest", "Miller's Rest", PlaceKind.Outpost, "Arial", new(1.2e10 + 4e8, 3e5, 0), [Services.LandingPad, Services.VehicleServices]),

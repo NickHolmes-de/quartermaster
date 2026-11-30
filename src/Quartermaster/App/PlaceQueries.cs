@@ -36,6 +36,13 @@ internal sealed class PlaceQueries(Func<PlaceIndex?> index, Func<bool> stale, Fu
         var here = places.ForEntity(stop());
         var found = places.Find(place);
         var results = found.Take(LlmAllowList.MostPlaces).Select(p => Result(places, here, p)).ToList();
+
+        // The first place, the best match, gives its own description, so that the answer has one clause of colour at most.
+        if (results.Count > 0 && Description(found[0]) is { } description)
+        {
+            results[0] = results[0] with { Description = description };
+        }
+
         return new WhereIsResult(here is null ? null : SpokenText.Name(here.Name), results, Notes(found.Count == 0 ? NoSuchPlaceNote : null));
     }
 
@@ -120,6 +127,24 @@ internal sealed class PlaceQueries(Func<PlaceIndex?> index, Func<bool> stale, Fu
             [.. nearest.Select(Result)],
             Notes(offered ? offeredNote : null, nearest.Count == 0 && !offered ? NoneInSystemNote : null));
     }
+
+    /// <summary>
+    /// A place's description as it is sent: cleaned of GAME-13's characters again and cut at 300 characters, though the
+    /// store keeps it so, since a store is a file any program could have written.
+    /// </summary>
+    internal static string? Description(Place place)
+    {
+        if (place.Description is not { } text)
+        {
+            return null;
+        }
+
+        var clean = Quartermaster.Text.UnsafeCharacters.Remove(text).Trim();
+        return clean.Length == 0 ? null : clean.Length > MostDescription ? clean[..MostDescription] : clean;
+    }
+
+    /// <summary>The longest description sent.</summary>
+    public const int MostDescription = 300;
 
     /// <summary>A place's kind in words, as it is spoken.</summary>
     internal static string KindName(PlaceKind kind) => kind switch

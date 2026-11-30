@@ -59,6 +59,17 @@ public sealed class PlacesExtractionTests : IDisposable
     }
 
     [Fact]
+    public void Run_ADescription_IsKeptCleanedOnlyWhenItIsThePlacesOwn()
+    {
+        TestGameFolder.Write(_install.Folder);
+
+        var places = PlacesExtraction.Run(_install, Now).Store.Places;
+
+        Assert.Equal("A wet world. Known for rain and storms, 40 days a year.", places.Single(place => place.Key == "StarMapObject.Kesh").Description);
+        Assert.All(places.Where(place => place.Key != "StarMapObject.Kesh"), place => Assert.Null(place.Description));
+    }
+
+    [Fact]
     public void Run_ARecordNamedTwice_KeepsTheFirstPositionAndEveryEntityName()
     {
         TestGameFolder.Write(_install.Folder);

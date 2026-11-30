@@ -11,6 +11,10 @@ namespace Quartermaster.Places;
 /// <param name="Position">Its position in metres within its system, or null when the containers give none.</param>
 /// <param name="Services">Its services, by their keys in <see cref="Services"/>, or by the game's name for an amenity the table lacks.</param>
 /// <param name="EntityNames">The entity names that stand for it in the game's logs, such as <c>OOC_Stanton_1b_Aberdeen</c>.</param>
+/// <param name="Description">
+/// Its own description from the starmap, cleaned and capped at 300 characters, or null when it has none or shares its
+/// text with 2 places or more (docs/locations.md "What Is Kept").
+/// </param>
 public sealed record Place(
     string Key,
     string Name,
@@ -19,7 +23,8 @@ public sealed record Place(
     bool Shown,
     Position? Position,
     IReadOnlyList<string> Services,
-    IReadOnlyList<string> EntityNames);
+    IReadOnlyList<string> EntityNames,
+    string? Description = null);
 
 /// <summary>
 /// A position in metres within a system.

@@ -28,12 +28,11 @@ command | retract_landing_gear+enable_vtol | gear in, then vertical thrusters on
 command | close_the_doors+lock_the_doors | shut the doors and lock them
 command | launch_decoys+deploy_noise | pop a flare and drop some chaff
 command | lights_off+disable_vtol | lights out and vtol off
-# 28 questions about the ledger and 6 about places, each with the tools it needs.
+# 26 questions about the ledger, 1 about the hydrogen at this burn and 7 about places, each with the tools it needs.
 question | earnings | what did mining make this month
 question | earnings | how much did I earn last month
 question | earnings | which ship makes me the most money
 question | earnings | what does Crusader pay me per hour
-question | earnings | what's my best activity this month
 question | earnings | how many runs did I do last month
 question | recent_runs | what was my last run
 question | recent_runs | how did my last mining trip go
@@ -64,3 +63,4 @@ question | nearest_service | where can I buy armour
 question | where_is | where is Miler's Rest
 question | distance | how far is Lorville from Everus Harbor
 question | nearest_service | where's the nearest refinery to Lorville
+question | where_is | tell me about Lorville

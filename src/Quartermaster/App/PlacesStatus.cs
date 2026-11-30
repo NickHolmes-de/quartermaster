@@ -17,7 +17,11 @@ internal sealed class PlacesStatus(string appFolder, AppLog log)
     /// <summary>The note while the store is from another build of the game.</summary>
     public const string PatchNote = "Places: update after the patch";
 
+    /// <summary>The note while the store can't be read, as one of an older format after an update of the app.</summary>
+    public const string UpdateNeededNote = "Places: update needed";
+
     private DateTime? _loadedWrite;
+    private string? _refused;
     private string? _gameBuild;
     private string? _gameBuildChannel;
     private string? _logged;
@@ -33,7 +37,7 @@ internal sealed class PlacesStatus(string appFolder, AppLog log)
     /// and there is a store.
     /// </summary>
     public string? Note => Channel is null ? null
-        : Index is null ? NotBuiltNote
+        : Index is null ? (_refused is null ? NotBuiltNote : UpdateNeededNote)
         : Mismatched ? PatchNote
         : null;
 
@@ -56,7 +60,7 @@ internal sealed class PlacesStatus(string appFolder, AppLog log)
     public bool Clear()
     {
         var before = Note;
-        (Channel, Index, _loadedWrite, _logged) = (null, null, null, null);
+        (Channel, Index, _loadedWrite, _logged, _refused) = (null, null, null, null, null);
         return Note != before;
     }
 
@@ -113,6 +117,7 @@ internal sealed class PlacesStatus(string appFolder, AppLog log)
     private void Read()
     {
         _loadedWrite = LastWrite();
+        _refused = null;
         if (_loadedWrite is null)
         {
             Index = null;
@@ -123,7 +128,13 @@ internal sealed class PlacesStatus(string appFolder, AppLog log)
         {
             Index = new PlaceIndex(PlaceStoreFile.Read(Path));
         }
-        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
+        catch (InvalidDataException e)
+        {
+            // An older format, or not a store: the message names the formats or the line, and no place.
+            _refused = e.Message;
+            Index = null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             log.Warning($"The store of places for {Channel} can't be read: {e.GetType().Name}");
             Index = null;
@@ -136,6 +147,7 @@ internal sealed class PlacesStatus(string appFolder, AppLog log)
         var reason = Note switch
         {
             NotBuiltNote => $"There is no store of places for {Channel}",
+            UpdateNeededNote => $"The store of places for {Channel} is refused: {_refused}",
             PatchNote => $"The store of places for {Channel} is from build {Index!.Store.Build}, and the game is build {_gameBuild}",
             _ => null,
         };

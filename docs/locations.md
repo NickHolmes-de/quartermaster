@@ -78,7 +78,7 @@ This is the design of #167, from a probe of LIVE 4.10 (`sc-alpha-4.10.0`, 4.10.2
   - its position in metres, or none
   - its services
   - the entity names that stand for it
-  - its own description, or none (#185).
+  - its own description, or none.
 
   Nothing else of the record is kept.
 - **The description** is the record's `description`, a `global.ini` key as the name is: the starmap's text about the place. On LIVE 4.10, 922 of the 923 shown places have one, but only 241 are a place's own: 18 texts are shared by 528 places, mostly outposts and asteroids. Every planet, moon and city has its own, as do 47 stations and 142 outposts. Their median is 93 characters, 171 at the 90th percentile and 585 at most; 145 hold markup and 34 hold digits. So it is kept:
@@ -86,6 +86,7 @@ This is the design of #167, from a probe of LIVE 4.10 (`sc-alpha-4.10.0`, 4.10.2
   - **Cleaned**: the markup taken out (a literal `\n` as a space, a tag in `<…>` and a `~name(…)` token removed), then the characters GAME-13 replaces, then runs of spaces made one.
   - **Capped at 300 characters**: cut after the last sentence's stop within them, else at the last space, with nothing added, so that a long text gives its opening.
   - **Never a figure**: its digits stay in the text, and the tools that give it keep the LLM from speaking one (`docs/voice.md` "The Places as Tools").
+  - **The code** is `PlaceDescriptions` in the extraction, and a database whose `StarMapObject` lacks the field gives every place none.
 - **The kind**, from the game's type: `SolarSystem` a system, `Star` a star, `Planet` a planet, `Moon` a moon, `LandingZone` a city, `Manmade` and `Manmade_VisibleOnInteraction` a station, `Outpost` and `Outpost_InvalidQT` an outpost, `Asteroid` and `Asteroid_ValidQT` an asteroid, `JumpPoint` and `ManmadeJumpPoint` a jump point, `PointOfInterest` a point of interest, and the rest a place. A type the table lacks is counted in the command's line, so that a patch that adds one shows.
 - **The services**, from the amenity's `name`. An amenity the table lacks is kept by its name, offered by no tool, and counted in the line:
 
@@ -113,9 +114,9 @@ This is the design of #167, from a probe of LIVE 4.10 (`sc-alpha-4.10.0`, 4.10.2
 ## The Store
 
 - **One file per channel**: `%LOCALAPPDATA%\Quartermaster\places\<CHANNEL>.json` (`docs/app.md` "Where Its Files Live"), since LIVE and PTU differ.
-- **Its form**: one JSON document, written and read through a source-generated context (`Quartermaster.Places`, #172). A header holds `format` (1; 2 from #185, which adds a place's `description`), the channel, branch, version and build, and when it was built; then the places. Its names are in snake case (`built_at`, `entity_names`), and a kind is its name (`Outpost`). On LIVE 4.10 it holds 1,974 places, 850 of them shown and 980 with a position, in a file of about 0.47 MB.
+- **Its form**: one JSON document, written and read through a source-generated context (`Quartermaster.Places`, #172). A header holds `format` (2, since a place's `description` was added), the channel, branch, version and build, and when it was built; then the places. Its names are in snake case (`built_at`, `entity_names`), and a kind is its name (`Outpost`). On LIVE 4.10 it holds 1,974 places, 850 of them shown and 980 with a position, in a file of about 0.47 MB.
 - **Written whole**, to a temporary file in the folder that then replaces the store, so that the background app never reads half a store.
-- **Loaded** by the background app when voice is switched on, and again when the file's last-write time changes, so that an update made while it runs takes effect. A store of another `format` is refused, and counts as no store for the tools ("no place data"). From #185 the tray says so apart from a missing store ("Knowing When to Update").
+- **Loaded** by the background app when voice is switched on, and again when the file's last-write time changes, so that an update made while it runs takes effect. A store of another `format` is refused, and counts as no store for the tools ("no place data"); the tray says so apart from a missing store ("Knowing When to Update").
 - **Never committed, never shipped**: it lives only in the player's folder. The command has no option to write it anywhere else, and the tests build made-up stores (DEV-7).
 - **No personal data**: it holds only the game's data. It is still never sent whole anywhere: a tool's result carries only the fields the allow-list names (`docs/voice.md` "The Allow-List").
 
@@ -126,7 +127,7 @@ This is the design of #167, from a probe of LIVE 4.10 (`sc-alpha-4.10.0`, 4.10.2
   - the tray shows a note on its own line ("Places: update after the patch", or "Places: not built yet"), as a note, not a problem
   - the tray menu offers "Update places", which opens `quartermaster places update` in a terminal (`Launcher`), with the folder the app knows
   - the app's log says the two builds, and names no place.
-- **A store of an older format** (#185), as after an app update that changes the store, is refused, and the tray says "Places: update needed" with the same menu item, so that the player is told to run the update once rather than that the store was never built. The log says the store's format and the app's. A store that is not JSON at all says the same.
+- **A store of an older format**, as after an app update that changes the store, is refused, and the tray says "Places: update needed" with the same menu item, so that the player is told to run the update once rather than that the store was never built. The log says the store's format and the app's. A store that is not JSON at all says the same, with the line the reading stopped at.
 - **A stale store still answers.** Between patches, CIG seldom moves a place, so a place tool answers from it, with the note "from an older patch" in its result, and the LLM says so. With no store, the tools answer "no place data", and the player hears it.
 - **The tray's note goes** once the store's build matches, or there is a store and no build is known yet: the app reads the store again when its file changes, so the note goes as soon as `places update` has written it.
 

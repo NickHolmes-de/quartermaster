@@ -116,15 +116,17 @@ public sealed class PlacesStatusTests : IDisposable
     }
 
     [Fact]
-    public void Load_AStoreOfAnotherFormat_CountsAsNoStore()
+    public void Load_AStoreOfAnOlderFormat_IsRefused_AndTheTraySaysAnUpdateIsNeeded()
     {
         Directory.CreateDirectory(Path.Combine(_folder, PlaceStoreFile.FolderName));
-        File.WriteAllText(PlaceStoreFile.PathFor(_folder, "LIVE"), """{ "format": 2 }""");
+        File.WriteAllText(PlaceStoreFile.PathFor(_folder, "LIVE"), """{ "format": 1 }""");
 
         _status.Load("LIVE");
 
-        Assert.Equal(PlacesStatus.NotBuiltNote, _status.Note);
-        Assert.Contains("can't be read: InvalidDataException", _logText.ToString(), StringComparison.Ordinal);
+        Assert.Null(_status.Index);
+        Assert.Equal(PlacesStatus.UpdateNeededNote, _status.Note);
+        Assert.True(_status.NeedsUpdate);
+        Assert.Contains("The store of places for LIVE is refused: A store of places of format 1; the app reads format 2", _logText.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

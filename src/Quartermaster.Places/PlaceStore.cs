@@ -23,5 +23,5 @@ public sealed record PlaceStore(
     /// <summary>
     /// The format this code writes and reads.
     /// </summary>
-    public const int CurrentFormat = 1;
+    public const int CurrentFormat = 2;
 }
