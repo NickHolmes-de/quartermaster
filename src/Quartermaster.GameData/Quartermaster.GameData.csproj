@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- The game's data, read from its archive: Data.p4k and CryXmlB (ADR 0018, docs/locations.md "The Code").
+  <!-- The game's data, read from its archive: Data.p4k, CryXmlB, the DataForge database and the extraction of the
+       places (ADR 0018, docs/locations.md "The Code").
        It ships in the executable, for the command that builds the store of places, and the JIT bindings tool
        references it too. It runs only in a command's process, never in the background app. -->
   <PropertyGroup>
@@ -13,6 +14,11 @@
   <!-- Only the tests see its internals, never another project of the app's, so that the boundary holds. -->
   <ItemGroup>
     <InternalsVisibleTo Include="Quartermaster.Tests" />
+  </ItemGroup>
+
+  <!-- The records of the store it writes (ADR 0018). -->
+  <ItemGroup>
+    <ProjectReference Include="..\Quartermaster.Places\Quartermaster.Places.csproj" />
   </ItemGroup>
 
 </Project>

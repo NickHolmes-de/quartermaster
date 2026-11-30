@@ -28,6 +28,9 @@
     <ProjectReference Include="..\Quartermaster.Game.GameLog\Quartermaster.Game.GameLog.csproj" />
     <ProjectReference Include="..\Quartermaster.Ledger\Quartermaster.Ledger.csproj" />
     <ProjectReference Include="..\Quartermaster.Voice\Quartermaster.Voice.csproj" />
+    <ProjectReference Include="..\Quartermaster.Places\Quartermaster.Places.csproj" />
+    <!-- The archive code ships for the places command alone, and never runs in the background app (ADR 0018). -->
+    <ProjectReference Include="..\Quartermaster.GameData\Quartermaster.GameData.csproj" />
   </ItemGroup>
 
   <!-- The informational version as a constant, BuildVersion.Informational, written after the SDK has stamped it with

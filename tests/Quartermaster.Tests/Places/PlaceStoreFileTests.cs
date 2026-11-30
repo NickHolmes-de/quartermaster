@@ -42,9 +42,9 @@ public sealed class PlaceStoreFileTests : IDisposable
         var path = PlaceStoreFile.PathFor(_folder, "LIVE");
         PlaceStoreFile.Write(path, TestPlaces.Store());
 
-        PlaceStoreFile.Write(path, TestPlaces.Store() with { Build = 7654321, Places = [] });
+        PlaceStoreFile.Write(path, TestPlaces.Store() with { Build = "7654321", Places = [] });
 
-        Assert.Equal(7654321, PlaceStoreFile.Read(path).Build);
+        Assert.Equal("7654321", PlaceStoreFile.Read(path).Build);
         Assert.Single(Directory.GetFiles(Path.GetDirectoryName(path)!));
     }
 

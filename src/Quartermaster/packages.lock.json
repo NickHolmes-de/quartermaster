@@ -35,7 +35,19 @@
           "Quartermaster.Core": "[0.2.0, )"
         }
       },
+      "quartermaster.gamedata": {
+        "type": "Project",
+        "dependencies": {
+          "Quartermaster.Places": "[0.2.0, )"
+        }
+      },
       "quartermaster.ledger": {
+        "type": "Project",
+        "dependencies": {
+          "Quartermaster.Core": "[0.2.0, )"
+        }
+      },
+      "quartermaster.places": {
         "type": "Project",
         "dependencies": {
           "Quartermaster.Core": "[0.2.0, )"

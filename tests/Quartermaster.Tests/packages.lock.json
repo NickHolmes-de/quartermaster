@@ -135,7 +135,9 @@
           "Quartermaster.Core": "[0.2.0, )",
           "Quartermaster.Game.GameLog": "[0.2.0, )",
           "Quartermaster.Game.Telemetry": "[0.2.0, )",
+          "Quartermaster.GameData": "[0.2.0, )",
           "Quartermaster.Ledger": "[0.2.0, )",
+          "Quartermaster.Places": "[0.2.0, )",
           "Quartermaster.Voice": "[0.2.0, )",
           "System.CommandLine": "[3.0.0, )"
         }
@@ -162,7 +164,10 @@
         }
       },
       "quartermaster.gamedata": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "Quartermaster.Places": "[0.2.0, )"
+        }
       },
       "quartermaster.ledger": {
         "type": "Project",

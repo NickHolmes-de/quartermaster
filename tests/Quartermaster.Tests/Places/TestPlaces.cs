@@ -12,7 +12,7 @@ internal static class TestPlaces
         "LIVE",
         "sc-alpha-9.9.0",
         "9.9.1.12345",
-        1234567,
+        "1234567",
         new DateTimeOffset(2026, 11, 30, 12, 0, 0, TimeSpan.Zero),
         [
             P("Ostrin", "Ostrin", PlaceKind.System, null, At(0, 0, 0)),

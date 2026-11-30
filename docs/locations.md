@@ -53,9 +53,10 @@ This is the design of #167, from a probe of LIVE 4.10 (`sc-alpha-4.10.0`, 4.10.2
 
 - **`quartermaster places update`** builds the store for one channel. It reads the archive the way the bindings tool does (read-only, shared with a running game, GAME-3), and writes only the store.
   - **The folder**: `--game-folder` when given; otherwise the running game's (`GameInstall.FromExecutable`); otherwise the setting's override (`GameInstall.FromSetting`); otherwise LIVE in the default install folder. The tray's "Update places" passes the folder the app knows (#174).
-  - **It prints one line**: `Wrote <n> places from LIVE, 4.10.201.48085 (build 13220821) in <t> s`, with the counts of unknown kinds and services when there are any, or the error.
+  - **It prints one line**: `Wrote <n> places from LIVE, 4.10.201.48085 (build 13220821) in <t> s`, followed by `, with 2 types the app doesn't know` when the game has types or amenities the tables lack, or the error. On LIVE 4.10 that is 1,974 places in about a second (0.9 s published, 1.5 s from a Release build), with `Anomaly` and `NavPoint` the two types it doesn't know.
   - **It exits** 0 when the store is written, 1 when the extraction fails (the store stays as it was), and 2 when the folder holds no `Data.p4k`.
-- **`quartermaster places status`** says, for each channel's store, its build and when it was built, and whether that matches the last build `Game.log` named for the channel.
+- **`quartermaster places status`** says, for each channel's store, its build and when it was built, and whether that matches the build the first line of the channel's `Game.log` names. It finds a channel's folder beside the one `places update` would take (`...\StarCitizen\PTU` beside `...\StarCitizen\LIVE`), and takes `--game-folder` too. It exits 0, or 1 when a store can't be read.
+- **The code** is `PlacesCommand` in `src/Quartermaster/ConsoleCommands/`, which runs `PlacesExtraction` in `Quartermaster.GameData`'s `Extraction/`, with `BuildManifest`, `GlobalIni` and `ObjectContainers`, the walk of the containers.
 - **Its memory**: the database is read whole, so the command's process peaks at about 0.5 GB for a few seconds. That is a short-lived process of its own, never the background app (`docs/app.md` "The Console Commands").
 
 ### What Is Read
@@ -106,7 +107,7 @@ This is the design of #167, from a probe of LIVE 4.10 (`sc-alpha-4.10.0`, 4.10.2
 ## The Store
 
 - **One file per channel**: `%LOCALAPPDATA%\Quartermaster\places\<CHANNEL>.json` (`docs/app.md` "Where Its Files Live"), since LIVE and PTU differ.
-- **Its form**: one JSON document, written and read through a source-generated context (`Quartermaster.Places`, #172). A header holds `format` (1), the channel, branch, version and build, and when it was built; then the places. About 1,200 places, at about 200 bytes each, make a file of about 0.25 MB, and well under 1 MB in memory.
+- **Its form**: one JSON document, written and read through a source-generated context (`Quartermaster.Places`, #172). A header holds `format` (1), the channel, branch, version and build, and when it was built; then the places. Its names are in snake case (`built_at`, `entity_names`), and a kind is its name (`Outpost`). On LIVE 4.10 it holds 1,974 places, 850 of them shown and 980 with a position, in a file of about 0.47 MB.
 - **Written whole**, to a temporary file in the folder that then replaces the store, so that the background app never reads half a store.
 - **Loaded** by the background app when voice is switched on, and again when the file's last-write time changes, so that an update made while it runs takes effect. A store of another `format` is refused, and counts as no store.
 - **Never committed, never shipped**: it lives only in the player's folder. The command has no option to write it anywhere else, and the tests build made-up stores (DEV-7).

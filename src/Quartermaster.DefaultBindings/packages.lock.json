@@ -2,8 +2,20 @@
   "version": 2,
   "dependencies": {
     "net11.0": {
-      "quartermaster.gamedata": {
+      "quartermaster.core": {
         "type": "Project"
+      },
+      "quartermaster.gamedata": {
+        "type": "Project",
+        "dependencies": {
+          "Quartermaster.Places": "[0.2.0, )"
+        }
+      },
+      "quartermaster.places": {
+        "type": "Project",
+        "dependencies": {
+          "Quartermaster.Core": "[0.2.0, )"
+        }
       }
     },
     "net11.0/win-x64": {}

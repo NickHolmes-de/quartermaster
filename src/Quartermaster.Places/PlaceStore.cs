@@ -16,7 +16,7 @@ public sealed record PlaceStore(
     string Channel,
     string Branch,
     string Version,
-    long Build,
+    string Build,
     DateTimeOffset BuiltAt,
     IReadOnlyList<Place> Places)
 {
