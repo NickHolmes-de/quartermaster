@@ -4,7 +4,7 @@ Where a place is, and the nearest place that offers a service, answered from the
 
 This passes the test for a feature (`docs/brief.md` "The Test for a Feature"): the starmap is hard to search in flight, and the game names no nearest service at all. The LLM only picks the tool and words its result (`docs/voice.md` "The Places as Tools"), so that every fact and distance it says is one the code found.
 
-This is the design of #167, from a probe of LIVE 4.10 (`sc-alpha-4.10.0`, 4.10.201.48085, build 13220821). It is built by #170 to #176, and the place name waits on #169.
+This is the design of #167, from a probe of LIVE 4.10 (`sc-alpha-4.10.0`, 4.10.201.48085, build 13220821). It is built by #170 to #176. #169 decided that the LLM passes a place's name as text, matched in code.
 
 ## What the Probe Showed
 
@@ -126,7 +126,7 @@ This is the design of #167, from a probe of LIVE 4.10 (`sc-alpha-4.10.0`, 4.10.2
 
 ### Finding a Place by Name
 
-The LLM passes the name as the player said it, and the code finds it, if #169 decides so:
+The LLM passes the name as the player said it, and the code finds it (#169):
 
 - **Normalised the same way on both sides**: lower case, accents removed, apostrophes dropped, hyphens and other punctuation as spaces, runs of spaces as one, and Roman numerals as digits ("Pyro III" is "pyro 3").
 - **Matched in steps**: an exact normalised name; then names that hold every word given; then names within an edit distance of a fifth of their length (Damerau-Levenshtein), so that "Shepard's Rest" finds "Shepherd's Rest".
