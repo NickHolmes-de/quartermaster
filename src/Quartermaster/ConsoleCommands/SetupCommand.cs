@@ -256,7 +256,8 @@ internal sealed class SetupCommand(
 
         output.WriteLine("Then, if not done yet: pick a push-to-talk button (\"quartermaster voice pick private\"), check the voice");
         output.WriteLine("chat's mute key (\"quartermaster voice mute-key\"), set the Anthropic key for questions (\"quartermaster key");
-        output.WriteLine("set anthropic\"), and switch voice on from the tray.");
+        output.WriteLine("set anthropic\"), see which phrases need a key bound in the game (\"quartermaster voice check\"), and");
+        output.WriteLine("switch voice on from the tray.");
         return 0;
     }
 

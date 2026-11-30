@@ -4,6 +4,7 @@ using Quartermaster.Game.Bindings;
 using Quartermaster.Logging;
 using Quartermaster.Tests.Game.Bindings;
 using Quartermaster.Voice.Buttons;
+using Quartermaster.Voice.Phrases;
 
 namespace Quartermaster.Tests.ConsoleCommands;
 
@@ -35,6 +36,74 @@ public sealed class VoiceCommandTests : IDisposable
         {
             Directory.Delete(_folder, recursive: true);
         }
+    }
+
+    // Made-up phrases for the sample table's actions: the landing gear and flight ready are bound by default, the
+    // mining laser is not.
+    private static readonly FixedPhrase Gear = new("toggle landing gear", ["landing gear"], "spaceship_movement", "v_toggle_landing_system");
+    private static readonly FixedPhrase Ready = new("flight ready", [], "spaceship_general", "v_flightready");
+    private static readonly FixedPhrase Laser = new("switch laser", ["laser type", "laser"], "spaceship_mining", "v_toggle_mining_laser_type");
+
+    [Fact]
+    public void Check_EveryActionBound_SaysSo()
+    {
+        Assert.Equal(0, VoiceCommand.Check([Gear, Ready], _bindings, players: false, _output));
+
+        var text = _output.ToString();
+        Assert.Contains("With the game's default bindings", text, StringComparison.Ordinal);
+        Assert.Contains("Every fixed phrase's action has a key.", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Check_SomeUnbound_ListsEachWithItsVariantsOnOneLineAndExitsZero()
+    {
+        Assert.Equal(0, VoiceCommand.Check([Gear, Laser, Ready], _bindings, players: true, _output));
+
+        var text = _output.ToString();
+        Assert.Contains("With your bindings", text, StringComparison.Ordinal);
+        Assert.Contains("1 of 3 fixed phrases", text, StringComparison.Ordinal);
+        Assert.Contains(
+            "  switch laser (laser type, laser): Vehicles - Mining > Switch Mining Laser [spaceship_mining / v_toggle_mining_laser_type]" + Environment.NewLine,
+            text,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("toggle landing gear", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Check_TheBindingsThePlayerChanged_AreTheOnesChecked()
+    {
+        var rebinds = new Dictionary<ActionId, PlayerRebind>
+        {
+            // The player cleared the landing gear's key, and bound the mining laser.
+            [new ActionId("spaceship_movement", "v_toggle_landing_system")] = new("kb1_ ", "tap"),
+            [new ActionId("spaceship_mining", "v_toggle_mining_laser_type")] = new("kb1_lalt+l", "press"),
+        };
+        var players = ActionBindings.Merge(BindingSamples.Defaults, rebinds, _log);
+
+        Assert.Equal(0, VoiceCommand.Check([Gear, Laser, Ready], players, players: true, _output));
+
+        var text = _output.ToString();
+        Assert.Contains("  toggle landing gear (landing gear): Flight - Movement > Landing System (Toggle) [spaceship_movement / v_toggle_landing_system]", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("switch laser", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Check_ANameWithAWrittenLineBreak_ShowsASpace()
+    {
+        var lights = new DefaultAction("lights_controller", "v_lights_on", "", "press", "Lights", @"Headlights\n(Enable)");
+        var bindings = ActionBindings.Merge([lights], new Dictionary<ActionId, PlayerRebind>(), _log);
+
+        VoiceCommand.Check([new("lights on", [], "lights_controller", "v_lights_on")], bindings, players: false, _output);
+
+        Assert.Contains("Lights > Headlights (Enable) [", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Check_TheRealPhrases_AreEachInTheTable()
+    {
+        Assert.Equal(0, VoiceCommand.Check(PhraseTable.Commands, ActionBindings.Merge(DefaultActions.All, new Dictionary<ActionId, PlayerRebind>(), _log), players: false, _output));
+
+        Assert.DoesNotContain("not in the game's actions table", _output.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

@@ -9,6 +9,7 @@ using Quartermaster.Voice.Keys;
 using Quartermaster.Voice.Llm;
 using Quartermaster.App.Native;
 using Quartermaster.Voice.Native;
+using Quartermaster.Voice.Phrases;
 using Quartermaster.Voice.Recognition;
 using Quartermaster.Voice.Speaking;
 
@@ -63,6 +64,17 @@ internal static class VoiceCommand
         {
             using var log = ConsoleLog();
             return Task.FromResult(Clear(Mode(parse.GetValue(clearMode)!), new SettingsStore(Path.Combine(AppFolder.Path, SettingsStore.FileName), log), Console.Out));
+        }));
+
+        var check = new Command("check", "List the fixed phrases whose action has no keyboard binding, so that you can bind them in the game.")
+        {
+            session.KeepOpen,
+        };
+        check.SetAction((parse, _) => session.RunAsync(parse, () =>
+        {
+            using var log = ConsoleLog();
+            var (bindings, players) = BindingsNow(log);
+            return Task.FromResult(Check(PhraseTable.Commands, bindings(), players, Console.Out));
         }));
 
         var clips = new Command("clips", "Make the prerecorded clips with the voice, in the app's folder.")
@@ -129,7 +141,7 @@ internal static class VoiceCommand
         };
         measureLlm.SetAction((parse, cancellation) => session.RunAsync(parse, () => MeasureLlmAsync(parse.GetValue(setOption)!, cancellation)));
 
-        return new Command(Name, "Pick or forget the push-to-talk buttons, set up the chat's mute key, and make, test and measure what the app hears and says.") { pick, clear, muteKey, clips, testSpeech, measure, measureLlm };
+        return new Command(Name, "Pick or forget the push-to-talk buttons, set up the chat's mute key, and make, test and measure what the app hears and says.") { pick, clear, check, muteKey, clips, testSpeech, measure, measureLlm };
     }
 
     /// <summary>
@@ -377,11 +389,58 @@ internal static class VoiceCommand
     private static AppLog ConsoleLog() =>
         new(Console.Error, TimeProvider.System, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
 
+    /// <summary>
+    /// Lists each fixed phrase whose action has no keyboard binding in <paramref name="bindings"/>, a phrase and its
+    /// variants on one line, with where the game's key-bindings screen shows the action and its action map and name
+    /// (docs/voice.md "The Fixed Phrases"). Says whether the bindings are the player's or the defaults. Exits 0 either
+    /// way, since it is advice, not a failure.
+    /// </summary>
+    internal static int Check(IReadOnlyList<FixedPhrase> phrases, ActionBindings bindings, bool players, TextWriter output)
+    {
+        output.WriteLine(players
+            ? "With your bindings, read while the game runs:"
+            : "With the game's default bindings, since the game is not running; start it to check your own:");
+        var unbound = new List<string>();
+        foreach (var phrase in phrases)
+        {
+            var bound = bindings.Find(phrase.ActionMap, phrase.Action);
+            if (bound is { Binding: not null })
+            {
+                continue;
+            }
+
+            var variants = phrase.Variants.Count == 0 ? string.Empty : $" ({string.Join(", ", phrase.Variants)})";
+            // Some of the game's names hold a written line break ("Headlights\n(Enable)"), which the screen shows as one.
+            var where = bound is null
+                ? "not in the game's actions table"
+                : $"{bound.Action.Category} > {bound.Action.DisplayName.Replace("\\n", " ", StringComparison.Ordinal)}";
+            unbound.Add($"  {phrase.Phrase}{variants}: {where} [{phrase.ActionMap} / {phrase.Action}]");
+        }
+
+        if (unbound.Count == 0)
+        {
+            output.WriteLine("Every fixed phrase's action has a key.");
+            return 0;
+        }
+
+        output.WriteLine($"{unbound.Count} of {phrases.Count} fixed phrases do nothing until their action has a key. Bind each in the");
+        output.WriteLine("game's Options, Keybindings, under the category and name shown:");
+        foreach (var line in unbound)
+        {
+            output.WriteLine(line);
+        }
+
+        return 0;
+    }
+
     /// <summary>The player's bindings while the game runs, and the defaults while it does not.</summary>
-    private static Func<ActionBindings> PlayerBindings(AppLog log)
+    private static Func<ActionBindings> PlayerBindings(AppLog log) => BindingsNow(log).Bindings;
+
+    /// <summary>The bindings as <see cref="PlayerBindings"/> gives them, and whether they are the player's.</summary>
+    private static (Func<ActionBindings> Bindings, bool Players) BindingsNow(AppLog log)
     {
         var install = new WindowsGameProcess().Find()?.ExecutablePath is { } path ? GameInstall.FromExecutable(path) : null;
         var store = new BindingStore(() => install, DefaultActions.All, log);
-        return () => store.Current;
+        return (() => store.Current, install is not null);
     }
 }
