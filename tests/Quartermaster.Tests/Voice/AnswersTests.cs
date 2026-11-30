@@ -95,6 +95,18 @@ public sealed class AnswersTests : IDisposable
     }
 
     [Fact]
+    public async Task Ask_WhereHaveIBeenToday_CallsDayRoute_AndSpeaksIt()
+    {
+        _llm.Call(("day_route", """{"day": "today"}"""));
+        _llm.Answer("Today you flew the Cutlass Black from Everus Harbor to Lorville, using 9% of your hydrogen.");
+
+        await _answers.AskAsync("where have I been today", TestContext.Current.CancellationToken);
+
+        Assert.Equal(["day_route today"], _ledger.Calls);
+        Assert.Equal(["Today you flew the Cutlass Black from Everus Harbor to Lorville, using 9% of your hydrogen."], Texts());
+    }
+
+    [Fact]
     public async Task Ask_WhereDoIEarnMost_CallsEarningsByPlace_AndSpeaksIt()
     {
         _llm.Call(("earnings_by_place", """{"period": "all", "by": "body"}"""));

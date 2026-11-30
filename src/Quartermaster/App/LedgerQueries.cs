@@ -244,6 +244,25 @@ internal sealed class LedgerQueries(
             ordered.Count == 0 ? NoRunNote : null);
     }
 
+    public const string NoDayLegNote = "no leg flown on this day";
+
+    public async Task<DayRouteResult> DayRouteAsync(bool yesterday, CancellationToken cancellation)
+    {
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(time.GetUtcNow(), local).DateTime);
+        var legs = LedgerLegs.Day(LedgerLegs.Report(await LoadAsync(cancellation)), yesterday ? today.AddDays(-1) : today, local);
+        string? Stop(string? raw) => raw is null ? null : SpokenText.Name(_stopName(raw));
+        return new DayRouteResult(
+            yesterday ? "yesterday" : "today",
+            [.. legs.Take(LlmAllowList.MostRows).Select(leg => new DayLegResult(
+                leg.Ship is { } ship ? SpokenText.ShipName(ship) : null,
+                Stop(leg.Departure.Name),
+                Stop(leg.Arrival?.Name),
+                leg.Spoiled is null && leg.Hydrogen is { } used ? Figures.Share(used) : null,
+                leg.Spoiled is { } reason ? Reason(reason) : null))],
+            legs.Count > LlmAllowList.MostRows ? legs.Count - LlmAllowList.MostRows : null,
+            legs.Count == 0 ? NoDayLegNote : null);
+    }
+
     public const string OwnPaymentsNote = "your own past payments, not today's prices";
     public const string NoKindYetNote = "some costs have no kind yet";
     public const string NoStop = "no stop";

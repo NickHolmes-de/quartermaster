@@ -162,6 +162,56 @@ public sealed class LedgerQueriesFuelTests
     }
 
     [Fact]
+    public async Task DayRoute_Yesterday_GivesTheLegsInOrder_NamedThroughTheStore_WithNoTime()
+    {
+        Legs(0.10, 0.30);
+        _records.AddRange(
+        [
+            Record(LedgerKinds.Landing, 400, Context(landed: false, 0.9)),
+            Record(LedgerKinds.SessionEnd, 401, null),
+        ]);
+        var queries = new LedgerQueries(
+            _ => Task.FromResult<IReadOnlyList<LedgerRecord>>(_records),
+            TimeZoneInfo.Utc,
+            new FixedTime(T0.AddDays(1)),
+            () => _trip,
+            stop => stop == Outpost ? "Port‮ Made-Up" : stop);
+
+        var yesterday = await queries.DayRouteAsync(yesterday: true, TestContext.Current.CancellationToken);
+        var today = await queries.DayRouteAsync(yesterday: false, TestContext.Current.CancellationToken);
+
+        Assert.Equal("yesterday", yesterday.Day);
+        Assert.Equal(
+            [
+                ("Cutlass Black", Station, "Port Made-Up", "10%", (string?)null),
+                ("Cutlass Black", Station, "Port Made-Up", "30%", null),
+                ("Cutlass Black", "Port Made-Up", null, null, "cut short"),
+            ],
+            yesterday.Legs.Select(l => (l.Ship, l.From, l.To, l.Hydrogen, l.Spoiled)));
+        Assert.Null(yesterday.Note);
+        Assert.Empty(today.Legs);
+        Assert.Equal(LedgerQueries.NoDayLegNote, today.Note);
+        var json = Answers.Bounded(yesterday);
+        NoMarker(json);
+        Assert.DoesNotContain("T1", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("2026", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Day_TakesTheLegsDepartingOnTheLocalDay()
+    {
+        Legs(0.10, 0.30);
+        var report = LedgerLegs.Report(_records);
+
+        Assert.Equal(2, LedgerLegs.Day(report, new DateOnly(2026, 11, 2), TimeZoneInfo.Utc).Count);
+        Assert.Empty(LedgerLegs.Day(report, new DateOnly(2026, 11, 3), TimeZoneInfo.Utc));
+
+        // 12:00 and 13:00 UTC are 23:00 on the 2nd and 00:00 on the 3rd eleven hours ahead.
+        var ahead = TimeZoneInfo.CreateCustomTimeZone("Made-Up +11", TimeSpan.FromHours(11), "Made-Up +11", "Made-Up +11");
+        Assert.Single(LedgerLegs.Day(report, new DateOnly(2026, 11, 3), ahead));
+    }
+
+    [Fact]
     public async Task FuelRoutes_ASpoiledLeg_IsCountedByItsReason()
     {
         Legs(0.10);
@@ -226,4 +276,9 @@ public sealed class LedgerQueriesFuelTests
         new() { Kind = kind, Time = T0.AddMinutes(minutes), Game = "LIVE 4.10.0.1", Session = T0, At = at, State = state };
 
     private static void NoMarker(string json) => Assert.DoesNotContain("MARKER", json, StringComparison.Ordinal);
+
+    private sealed class FixedTime(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
 }

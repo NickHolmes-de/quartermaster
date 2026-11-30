@@ -334,6 +334,20 @@ internal sealed class MadeUpLedger : ILedgerQueries, IPlaceQueries, IGameReading
             null));
     }
 
+    public Task<DayRouteResult> DayRouteAsync(bool yesterday, CancellationToken cancellation)
+    {
+        Call(LlmTools.DayRoute);
+        return Task.FromResult(new DayRouteResult(
+            yesterday ? "yesterday" : "today",
+            [
+                new("Cutlass Black", "Everus Harbor", "Lorville", "9%", null),
+                new("Cutlass Black", "Lorville", "Miller's Rest", null, "refilled on the way"),
+                new("Cutlass Black", "Miller's Rest", "Everus Harbor", "11%", null),
+            ],
+            null,
+            null));
+    }
+
     public Task<EarningsByPlaceResult> EarningsByPlaceAsync(LedgerPeriod period, bool byBody, CancellationToken cancellation)
     {
         Call(LlmTools.EarningsByPlace);

@@ -270,6 +270,20 @@ public static class LedgerLegs
     }
 
     /// <summary>
+    /// The legs of <paramref name="report"/> whose departure falls on <paramref name="day"/> in the PC's local time, in
+    /// the order flown, whatever their sessions (docs/ledger.md "A Day's Route"): a filter on the report's own legs, so
+    /// that the day's and the report's are one derivation. A leg still in flight is in neither.
+    /// </summary>
+    public static IReadOnlyList<Leg> Day(LegReport report, DateOnly day, TimeZoneInfo local)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        ArgumentNullException.ThrowIfNull(local);
+        return [.. report.Legs
+            .Where(leg => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(leg.Departure.Time, local).DateTime) == day)
+            .OrderBy(leg => leg.Departure.Time)];
+    }
+
+    /// <summary>
     /// The stop in effect at a time (docs/ledger.md "The Stop at a Time"): on 4.10, the destination of the last
     /// <c>quantum</c> record with <c>arrived</c> at or before it in the same session, as a stop is named, so that a payment
     /// made on foot in a station counts there. The session is the one of the last record at or before the time; before

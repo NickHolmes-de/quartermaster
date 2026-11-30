@@ -82,4 +82,5 @@ Quit the game; leave the app running with voice on.
 61. **What is on or around a body** [#187] `log`: "which stations orbit Hurston" names the stations under Hurston, Everus Harbor among them; "outposts on Daymar with a freight elevator" names only outposts offering cargo, each on Daymar. That the lists match the starmap is `yours`. ☐
 62. **Where the player paid** [#189] `log`: "where did I pay the most for repairs" names stops with a figure said as your own past payments, not today's prices, and says when some costs have no kind yet. The figures against `quartermaster report`'s running costs are `yours`. ☐
 63. **Where the player earned most** [#190] `log`: "where do I earn the most" names stops with their profit and rate, and "which planet do I earn most on" names planets or moons. The figures against `quartermaster report`'s earnings are `yours`. ☐
-64. **Run the script**: `pwsh scripts/check-acceptance.ps1`, and paste its output, and Part 2's, into the session with Claude. ☐
+64. **Today's route** [#191] `log`: "where have I been today" names the day's legs in order, each with its stops and the hydrogen used, and no time of day; a day you did not fly says so. The legs against `quartermaster report`'s are `yours`. ☐
+65. **Run the script**: `pwsh scripts/check-acceptance.ps1`, and paste its output, and Part 2's, into the session with Claude. ☐

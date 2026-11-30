@@ -48,6 +48,9 @@ public sealed record HydrogenCall(string Id) : ToolCall(Id, LlmTools.HydrogenAtT
 /// <param name="Place">The name as the player said it, at most 64 characters, matched against the store of places alone.</param>
 public sealed record LastVisitCall(string Id, string Place) : ToolCall(Id, LlmTools.LastVisit);
 
+/// <param name="Yesterday">Yesterday, in the PC's local time; else today.</param>
+public sealed record DayRouteCall(string Id, bool Yesterday) : ToolCall(Id, LlmTools.DayRoute);
+
 /// <param name="ByBody">By the planet or moon a stop is on or around; else by the stop.</param>
 public sealed record EarningsByPlaceCall(string Id, LedgerPeriod Period, bool ByBody) : ToolCall(Id, LlmTools.EarningsByPlace);
 
@@ -97,6 +100,7 @@ public static partial class LlmTools
     public const string LastVisit = "last_visit";
     public const string CostsByStop = "costs_by_stop";
     public const string EarningsByPlace = "earnings_by_place";
+    public const string DayRoute = "day_route";
     public const string GameAction = "game_action";
     public const string WhereIs = "where_is";
     public const string Nearest = "nearest";
@@ -177,6 +181,10 @@ public static partial class LlmTools
             EarningsByPlace,
             "Where the player's closed runs earned most in a period, by the stop where each run's work ended (stop) or by the planet or moon that stop is on or around (body), the largest profit first: each place's name, its runs, profit, hours and pooled rate per hour.",
             $$$"""{"type": "object", "properties": {"period": {{{Period}}}, "by": {"type": "string", "enum": ["stop", "body"]}}, "required": ["period", "by"], "additionalProperties": false}"""),
+        new(
+            DayRoute,
+            "Where the player has flown today or yesterday, in the player's local time: the legs in the order flown, each with its ship, the stop it left and the stop it reached, and the hydrogen it used as a share of the tank, or why it is left out of the figures; no time of day.",
+            """{"type": "object", "properties": {"day": {"type": "string", "enum": ["today", "yesterday"]}}, "required": ["day"], "additionalProperties": false}"""),
     ];
 
     /// <summary>
@@ -261,6 +269,7 @@ public static partial class LlmTools
             LastVisit => ["place"],
             CostsByStop => ["period", "kind"],
             EarningsByPlace => ["period", "by"],
+            DayRoute => ["day"],
             GameAction => ["action"],
             WhereIs => ["place"],
             Nearest => ["services", "kind", "near"],
@@ -294,6 +303,12 @@ public static partial class LlmTools
             UsualFuel => new UsualFuelCall(id),
             HydrogenAtThisBurn => new HydrogenCall(id),
             LastVisit => PlaceOf(input, "place") is { } visited ? new LastVisitCall(id, visited) : Refused(id, name),
+            DayRoute => String(input, "day") switch
+            {
+                "today" => new DayRouteCall(id, Yesterday: false),
+                "yesterday" => new DayRouteCall(id, Yesterday: true),
+                _ => Refused(id, name),
+            },
             EarningsByPlace => PeriodOf(input) is { } placePeriod && String(input, "by") is "stop" or "body"
                 ? new EarningsByPlaceCall(id, placePeriod, String(input, "by") == "body")
                 : Refused(id, name),

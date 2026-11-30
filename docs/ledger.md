@@ -347,7 +347,7 @@ Spending that is no activity's cost, such as buying armour, and income that is n
 
 ## The Measures
 
-What `quartermaster report` shows, and what the LLM's tools ask of the ledger, worked out in code from the runs and the legs (`CLAUDE.md` "Ground Rules"). "Visits" serves `last_visit`, "Running Costs by Stop" `costs_by_stop` and "Earnings by Place" `earnings_by_place`; "A Day's Route" is specified for a tool still to be built (#191). The code is `LedgerMeasures.Report`, a plain method that takes the ledger's records and the PC's time zone and gives typed results: each closed run's ship, hours, profit and rate, and for all time and each month the figures by activity, by ship and by contract faction, with the totals kept apart. Runs that are open are in no figure. The console report prints these figures, and the overlay and the LLM's tools take them from the same method.
+What `quartermaster report` shows, and what the LLM's tools ask of the ledger, worked out in code from the runs and the legs (`CLAUDE.md` "Ground Rules"). "Visits" serves `last_visit`, "Running Costs by Stop" `costs_by_stop`, "Earnings by Place" `earnings_by_place` and "A Day's Route" `day_route`. The code is `LedgerMeasures.Report`, a plain method that takes the ledger's records and the PC's time zone and gives typed results: each closed run's ship, hours, profit and rate, and for all time and each month the figures by activity, by ship and by contract faction, with the totals kept apart. Runs that are open are in no figure. The console report prints these figures, and the overlay and the LLM's tools take them from the same method.
 
 ### A Run's Hours
 
@@ -430,11 +430,11 @@ What `earnings_by_place` asks (`docs/voice.md` "The Ledger's Queries as Tools").
 
 ### A Day's Route
 
-Specified for `day_route` (#191).
+What `day_route` asks (`docs/voice.md` "The Ledger's Queries as Tools").
 
 - **The legs** whose departure falls on a calendar day in the PC's local time, in the order flown, whatever their sessions: each with its ship, its two stops' names (none for an unnamed stop), and its hydrogen used, or its reason when spoiled ("What Spoils a Leg"), as `LedgerLegs.Report` derives them.
 - **A leg in flight**, with no arrival yet, is left out until it arrives.
-- **The code** is `LedgerLegs.Day`, a filter on the legs `LedgerLegs.Report` derives, so that the day's legs and the report's are one derivation.
+- **The code** is `LedgerLegs.Day`, which takes the report `LedgerLegs.Report` gave, the day and the PC's time zone: a filter on the report's legs, so that the day's legs and the report's are one derivation. `LedgerQueries` names the stops through the store, and gives a spoiled leg's reason instead of its fuel.
 
 ## Recomputing
 

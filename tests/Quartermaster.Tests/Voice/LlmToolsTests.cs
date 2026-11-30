@@ -29,6 +29,8 @@ public sealed class LlmToolsTests
     [InlineData("costs_by_stop", """{"period": "all", "kind": "any"}""", "CostsByStopCall")]
     [InlineData("earnings_by_place", """{"period": "this_month", "by": "stop"}""", "EarningsByPlaceCall")]
     [InlineData("earnings_by_place", """{"period": "2026-10", "by": "body"}""", "EarningsByPlaceCall")]
+    [InlineData("day_route", """{"day": "today"}""", "DayRouteCall")]
+    [InlineData("day_route", """{"day": "yesterday"}""", "DayRouteCall")]
     [InlineData("places_at", """{"body": "Daymar", "kind": "outpost", "service": "cargo"}""", "PlacesAtCall")]
     public void Parse_AnInputTheSchemaAllows_IsItsCall(string name, string input, string call) =>
         Assert.Equal(call, LlmTools.Parse("toolu_1", name, Json(input)).GetType().Name);
@@ -77,6 +79,8 @@ public sealed class LlmToolsTests
     [InlineData("costs_by_stop", """{"period": "all"}""")]
     [InlineData("earnings_by_place", """{"period": "all", "by": "system"}""")]
     [InlineData("earnings_by_place", """{"by": "stop"}""")]
+    [InlineData("day_route", """{"day": "2026-11-29"}""")]
+    [InlineData("day_route", "{}")]
     [InlineData("costs_by_stop", """{"period": "all", "kind": "unknown"}""")]
     [InlineData("costs_by_stop", """{"period": "all", "kind": "repair", "stop": "Lorville"}""")]
     [InlineData("places_at", """{"body": ""}""")]

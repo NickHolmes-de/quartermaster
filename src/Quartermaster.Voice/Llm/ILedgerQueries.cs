@@ -36,6 +36,10 @@ public interface ILedgerQueries
     /// <summary>What the player's closed runs earned in a period, by the stop where their work ended or its planet or moon.</summary>
     /// <param name="byBody">By the planet or moon a stop is on or around; else by the stop.</param>
     Task<EarningsByPlaceResult> EarningsByPlaceAsync(LedgerPeriod period, bool byBody, CancellationToken cancellation);
+
+    /// <summary>The legs flown on a day, in order, with their stops and hydrogen used, and no time of day.</summary>
+    /// <param name="yesterday">Yesterday, in the PC's local time; else today.</param>
+    Task<DayRouteResult> DayRouteAsync(bool yesterday, CancellationToken cancellation);
 }
 
 /// <summary>

@@ -280,6 +280,21 @@ public sealed record PlaceEarningsResult(string? Stop, string? Body, string Runs
 public sealed record EarningsByPlaceResult(string Period, string By, IReadOnlyList<PlaceEarningsResult> Places, int? MorePlaces, string? Note);
 
 /// <summary>
+/// One leg of a day, as <c>day_route</c> gives it: its ship, its two stops through the store of places, and its
+/// hydrogen used as a share of the tank, or the reason it was spoiled; never its time.
+/// </summary>
+/// <param name="From">The stop it left; null when it has no name.</param>
+/// <param name="To">The stop it reached; null when it has no name or was cut short.</param>
+/// <param name="Hydrogen">Its hydrogen used: <c>12%</c>; null when spoiled or with no reading.</param>
+/// <param name="Spoiled">The reason it is in no figure, from a fixed set in the code; null for a leg that counts.</param>
+public sealed record DayLegResult(string? Ship, string? From, string? To, string? Hydrogen, string? Spoiled);
+
+/// <summary>What <c>day_route</c> returns: the day asked for, and its legs in the order flown, with no time of day.</summary>
+/// <param name="Day"><c>today</c> or <c>yesterday</c>.</param>
+/// <param name="MoreLegs">How many legs are left out past the most rows; null with none.</param>
+public sealed record DayRouteResult(string Day, IReadOnlyList<DayLegResult> Legs, int? MoreLegs, string? Note);
+
+/// <summary>
 /// What <c>hydrogen_at_this_burn</c> returns: the ship the player sits in, the hydrogen in the tank as a share, and
 /// how long it lasts at the current burn, rounded as it is to be spoken (<see cref="Figures.Duration"/>). Or a note:
 /// "no ship seated", "not flying as pilot", "landed" or "no reading at this burn".
@@ -308,6 +323,7 @@ public sealed record ToolError(string Error);
 [JsonSerializable(typeof(LastVisitResult))]
 [JsonSerializable(typeof(CostsByStopResult))]
 [JsonSerializable(typeof(EarningsByPlaceResult))]
+[JsonSerializable(typeof(DayRouteResult))]
 [JsonSerializable(typeof(EnduranceResult))]
 [JsonSerializable(typeof(ToolError))]
 [JsonSerializable(typeof(RunDebriefFigures))]

@@ -171,6 +171,12 @@ internal sealed class FakeLedgerQueries : ILedgerQueries
         return Task.FromResult(Usual);
     }
 
+    public Task<DayRouteResult> DayRouteAsync(bool yesterday, CancellationToken cancellation)
+    {
+        Calls.Add($"day_route {(yesterday ? "yesterday" : "today")}");
+        return Task.FromResult(new DayRouteResult(yesterday ? "yesterday" : "today", [new("Cutlass Black", "Everus Harbor", "Lorville", "9%", null)], null, null));
+    }
+
     public Task<EarningsByPlaceResult> EarningsByPlaceAsync(LedgerPeriod period, bool byBody, CancellationToken cancellation)
     {
         Calls.Add($"earnings_by_place {period.Value} {(byBody ? "body" : "stop")}");
