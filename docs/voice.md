@@ -192,7 +192,7 @@ An exchange is all the requests made for one utterance, as `docs/security/cloud-
 3. **The later requests** keep the same tools, so that the request's shape stays the one the API expects, and the code refuses every action they ask for, as above. The fourth request, the last CLOUD-5 allows, is sent with `tool_choice` `none`, so that the loop always ends in an answer.
 4. **The answer** is the text of the last response, streamed and spoken sentence by sentence as each is checked. In the first request, which may yet call a query, the sentences wait for the response's end, so that no text before a tool's call is spoken; once a query has answered, each sentence is queued as an answer to the speaker as soon as it is complete and checked.
 
-The requests send no thinking and set `temperature` to 0, so that an answer comes as fast as the model gives it and the measuring ("The Models") is repeatable.
+The requests switch thinking off, so that an answer comes as fast as the model gives it: `disabled` on Claude Haiku 5.5, and `between_tools` on Claude Sonnet 5.5, which refuses `disabled` (`LlmModels.ThinkingOff`). They set no `temperature`: both models refuse any but the default with a 400, so the measuring ("The Models") is repeatable only as far as the model's own sampling allows, and is run once per model kept.
 
 ### The Ledger's Queries as Tools
 

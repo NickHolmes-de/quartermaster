@@ -135,7 +135,8 @@ public sealed class MessagesClientTests
 
         Assert.Equal("claude-haiku-5-5", root.GetProperty("model").GetString());
         Assert.Equal(1024, root.GetProperty("max_tokens").GetInt32());
-        Assert.Equal(0, root.GetProperty("temperature").GetInt32());
+        Assert.False(root.TryGetProperty("temperature", out _));
+        Assert.Equal("disabled", root.GetProperty("thinking").GetProperty("type").GetString());
         Assert.True(root.GetProperty("stream").GetBoolean());
         Assert.Equal("none", root.GetProperty("tool_choice").GetProperty("type").GetString());
         Assert.Equal(LlmTools.Ledger.Count, root.GetProperty("tools").GetArrayLength());

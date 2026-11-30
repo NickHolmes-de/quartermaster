@@ -109,7 +109,9 @@ public sealed class MessagesClient : ILlmClient, IDisposable
             json.WriteStartObject();
             json.WriteString("model", request.Model);
             json.WriteNumber("max_tokens", request.MaxTokens);
-            json.WriteNumber("temperature", 0);
+            json.WriteStartObject("thinking");
+            json.WriteString("type", LlmModels.ThinkingOff(request.Model));
+            json.WriteEndObject();
             json.WriteBoolean("stream", true);
             json.WriteString("system", request.System);
             if (request.Tools.Count > 0)
