@@ -152,9 +152,9 @@ internal sealed class FakeLedgerQueries : ILedgerQueries
         return Task.FromResult(new LedgerStatusResult([], null, "0", "0", "2"));
     }
 
-    public Task<FuelRoutesResult> FuelRoutesAsync(bool currentShip, CancellationToken cancellation)
+    public Task<FuelRoutesResult> FuelRoutesAsync(bool currentShip, string? fromName, string? toName, CancellationToken cancellation)
     {
-        Calls.Add($"fuel_routes {(currentShip ? "current" : "all")}");
+        Calls.Add($"fuel_routes {(currentShip ? "current" : "all")}{(fromName is null ? "" : " from " + fromName)}{(toName is null ? "" : " to " + toName)}");
         return Task.FromResult(new FuelRoutesResult(
             currentShip ? "Cutlass Black" : null,
             [new("Cutlass Black", "Everus Harbor", "Lorville", "3", [new("hydrogen", "3", null, ["10%", "12%", "14%"])], null)],
@@ -177,15 +177,15 @@ internal sealed class FakeLedgerQueries : ILedgerQueries
         return Task.FromResult(new DayRouteResult(yesterday ? "yesterday" : "today", [new("Cutlass Black", "Everus Harbor", "Lorville", "9%", null)], null, null));
     }
 
-    public Task<EarningsByPlaceResult> EarningsByPlaceAsync(LedgerPeriod period, bool byBody, CancellationToken cancellation)
+    public Task<EarningsByPlaceResult> EarningsByPlaceAsync(LedgerPeriod period, bool byBody, string? place, CancellationToken cancellation)
     {
-        Calls.Add($"earnings_by_place {period.Value} {(byBody ? "body" : "stop")}");
+        Calls.Add($"earnings_by_place {period.Value} {(byBody ? "body" : "stop")}{(place is null ? "" : " at " + place)}");
         return Task.FromResult(new EarningsByPlaceResult(period.Value, byBody ? "body" : "stop", [new(null, "Hurston", "6", "112,000", "4.8", "23,300")], null, null));
     }
 
-    public Task<CostsByStopResult> CostsByStopAsync(LedgerPeriod period, string kind, CancellationToken cancellation)
+    public Task<CostsByStopResult> CostsByStopAsync(LedgerPeriod period, string kind, string? place, CancellationToken cancellation)
     {
-        Calls.Add($"costs_by_stop {period.Value} {kind}");
+        Calls.Add($"costs_by_stop {period.Value} {kind}{(place is null ? "" : " at " + place)}");
         return Task.FromResult(new CostsByStopResult(period.Value, kind, [new("Lorville", kind, "4", "18,400", "4,200", "2026-11-27")], null, "3", ["your own past payments, not today's prices", "some costs have no kind yet"]));
     }
 

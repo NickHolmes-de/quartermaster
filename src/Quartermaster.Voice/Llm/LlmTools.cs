@@ -39,7 +39,7 @@ public sealed record RunningCostsCall(string Id, LedgerPeriod Period) : ToolCall
 public sealed record LedgerStatusCall(string Id) : ToolCall(Id, LlmTools.LedgerStatus);
 
 /// <param name="CurrentShip">Only the ship the player sits in; else every ship.</param>
-public sealed record FuelRoutesCall(string Id, bool CurrentShip) : ToolCall(Id, LlmTools.FuelRoutes);
+public sealed record FuelRoutesCall(string Id, bool CurrentShip, string? From = null, string? To = null) : ToolCall(Id, LlmTools.FuelRoutes);
 
 public sealed record UsualFuelCall(string Id) : ToolCall(Id, LlmTools.UsualFuel);
 
@@ -52,10 +52,10 @@ public sealed record LastVisitCall(string Id, string Place) : ToolCall(Id, LlmTo
 public sealed record DayRouteCall(string Id, bool Yesterday) : ToolCall(Id, LlmTools.DayRoute);
 
 /// <param name="ByBody">By the planet or moon a stop is on or around; else by the stop.</param>
-public sealed record EarningsByPlaceCall(string Id, LedgerPeriod Period, bool ByBody) : ToolCall(Id, LlmTools.EarningsByPlace);
+public sealed record EarningsByPlaceCall(string Id, LedgerPeriod Period, bool ByBody, string? Place = null) : ToolCall(Id, LlmTools.EarningsByPlace);
 
 /// <param name="Kind">One of <see cref="LlmTools.CostKinds"/>.</param>
-public sealed record CostsByStopCall(string Id, LedgerPeriod Period, string Kind) : ToolCall(Id, LlmTools.CostsByStop);
+public sealed record CostsByStopCall(string Id, LedgerPeriod Period, string Kind, string? Place = null) : ToolCall(Id, LlmTools.CostsByStop);
 
 /// <param name="Place">The name as the player said it, at most 64 characters, matched against the store of places alone (#169).</param>
 public sealed record WhereIsCall(string Id, string Place) : ToolCall(Id, LlmTools.WhereIs);
@@ -85,9 +85,10 @@ public sealed record RefusedCall(string Id, string Name, string Reason) : ToolCa
 /// <summary>
 /// The ledger's queries as the LLM's tools (docs/voice.md "The Ledger's Queries as Tools"). No parameter is free text:
 /// each is an enum, a month or a small count, written as the tool's schema and checked here before a query runs, so
-/// that the LLM can't pass a name and a query never searches the ledger for text. The one exception is
-/// <c>where_is</c>'s <c>place</c>, at most 64 characters, matched against the store of places alone (#169). A call
-/// that fails a check is refused with its reason, and runs no query.
+/// that a query never searches the ledger for text. The exceptions are a place's name, at most 64 characters, matched
+/// against the store of places alone (#169): the place tools', <c>last_visit</c>'s, and the optional place of
+/// <c>costs_by_stop</c>, <c>earnings_by_place</c> and <c>fuel_routes</c>, which search the ledger only for the store's
+/// entity names. A call that fails a check is refused with its reason, and runs no query.
 /// </summary>
 public static partial class LlmTools
 {
@@ -163,8 +164,8 @@ public static partial class LlmTools
             """{"type": "object", "properties": {}, "additionalProperties": false}"""),
         new(
             FuelRoutes,
-            "The fuel the player's ships used between stops, as shares of the tank: for each route of the ship the player sits in (current) or of every ship (all), its two stops, the legs flown, and for hydrogen and quantum fuel the median and quartiles of a leg's use, or each leg's use with fewer than four; then how many routes there are (count), and the legs left out, counted by reason.",
-            """{"type": "object", "properties": {"ship": {"type": "string", "enum": ["current", "all"]}}, "required": ["ship"], "additionalProperties": false}"""),
+            "The fuel the player's ships used between stops, as shares of the tank: for each route of the ship the player sits in (current) or of every ship (all), its two stops, the legs flown, and for hydrogen and quantum fuel the median and quartiles of a leg's use, or each leg's use with fewer than four; then how many routes there are (count), and the legs left out, counted by reason. With from or to, the places found come first (from_place, to_place), and only the routes with an end there are given.",
+            $$$"""{"type": "object", "properties": {"ship": {"type": "string", "enum": ["current", "all"]}, "from": {{{PlaceName("a place at one end of the route, as the player said it; the routes with an end on or around it are kept; leave it out for any")}}}, "to": {{{PlaceName("a place at the other end, as the player said it; with from, only the routes between the two, either way; leave it out for any")}}}}, "required": ["ship"], "additionalProperties": false}"""),
         new(
             UsualFuel,
             "Whether the ship the player sits in has the fuel for the trip from the stop it is at to the quantum target set now: for hydrogen and quantum fuel, the legs of that route it has flown, the median and the most a leg used, what is in the tank now, and what would be left after each, below 0% when the tank would run dry; or the reason there is no reading. The game gives the ship, the stop and the target, so it takes no parameter.",
@@ -175,12 +176,12 @@ public static partial class LlmTools
             $$$"""{"type": "object", "properties": {"place": {{{PlaceName("the place's name as the player said it")}}}}, "required": ["place"], "additionalProperties": false}"""),
         new(
             CostsByStop,
-            "Where the player paid running costs of a kind in a period, by stop, the most paid first: each stop's name, the payments, their total, the median payment and the date of the last; then how many stops there are (count), the payments at every stop together (total_payments) and what they came to (total_paid), and, for a kind, how many payments at those stops have no kind yet. These are the player's own past payments, never today's prices.",
-            $$$"""{"type": "object", "properties": {"period": {{{Period}}}, "kind": {"type": "string", "enum": [{{{Quoted(CostKinds)}}}]}}, "required": ["period", "kind"], "additionalProperties": false}"""),
+            "Where the player paid running costs of a kind in a period, by stop, the most paid first: each stop's name, the payments, their total, the median payment and the date of the last; then how many stops there are (count), the payments at every stop together (total_payments) and what they came to (total_paid), and, for a kind, how many payments at those stops have no kind yet. With a place, the place found comes first (place, system), and only the stops on or around it are given. These are the player's own past payments, never today's prices.",
+            $$$"""{"type": "object", "properties": {"period": {{{Period}}}, "kind": {"type": "string", "enum": [{{{Quoted(CostKinds)}}}]}, "place": {{{PlaceName("a place to narrow to, as the player said it: its stops and those on or around it; leave it out for every stop")}}}}, "required": ["period", "kind"], "additionalProperties": false}"""),
         new(
             EarningsByPlace,
-            "Where the player's closed runs earned most in a period, by the stop where each run's work ended (stop) or by the planet or moon that stop is on or around (body), the largest profit first: each place's name, its runs, profit, hours and pooled rate per hour; then how many places there are (count).",
-            $$$"""{"type": "object", "properties": {"period": {{{Period}}}, "by": {"type": "string", "enum": ["stop", "body"]}}, "required": ["period", "by"], "additionalProperties": false}"""),
+            "Where the player's closed runs earned most in a period, by the stop where each run's work ended (stop) or by the planet or moon that stop is on or around (body), the largest profit first: each place's name, its runs, profit, hours and pooled rate per hour; then how many places there are (count). With a place, the place found comes first (place, system), and only the stops on or around it, or their bodies, are given.",
+            $$$"""{"type": "object", "properties": {"period": {{{Period}}}, "by": {"type": "string", "enum": ["stop", "body"]}, "place": {{{PlaceName("a place to narrow to, as the player said it: its stops and those on or around it; leave it out for every place")}}}}, "required": ["period", "by"], "additionalProperties": false}"""),
         new(
             DayRoute,
             "Where the player has flown today or yesterday, in the player's local time: the legs in the order flown, each with its ship, the stop it left and the stop it reached, and the hydrogen it used as a share of the tank, or why it is left out of the figures; then how many legs there are (count); no time of day.",
@@ -264,11 +265,11 @@ public static partial class LlmTools
             RecentRuns => ["count", "activity"],
             RunningCosts => ["period"],
             LedgerStatus => [],
-            FuelRoutes => ["ship"],
+            FuelRoutes => ["ship", "from", "to"],
             UsualFuel => [],
             LastVisit => ["place"],
-            CostsByStop => ["period", "kind"],
-            EarningsByPlace => ["period", "by"],
+            CostsByStop => ["period", "kind", "place"],
+            EarningsByPlace => ["period", "by", "place"],
             DayRoute => ["day"],
             GameAction => ["action"],
             WhereIs => ["place"],
@@ -294,12 +295,14 @@ public static partial class LlmTools
             Earnings => ParseEarnings(id, input),
             RecentRuns => ParseRecentRuns(id, input),
             RunningCosts => PeriodOf(input) is { } period ? new RunningCostsCall(id, period) : Refused(id, name),
-            FuelRoutes => String(input, "ship") switch
-            {
-                "current" => new FuelRoutesCall(id, CurrentShip: true),
-                "all" => new FuelRoutesCall(id, CurrentShip: false),
-                _ => Refused(id, name),
-            },
+            FuelRoutes => OptionalPlaceOf(input, "from", out var routeFrom) && OptionalPlaceOf(input, "to", out var routeTo)
+                ? String(input, "ship") switch
+                {
+                    "current" => new FuelRoutesCall(id, CurrentShip: true, routeFrom, routeTo),
+                    "all" => new FuelRoutesCall(id, CurrentShip: false, routeFrom, routeTo),
+                    _ => Refused(id, name),
+                }
+                : Refused(id, name),
             UsualFuel => new UsualFuelCall(id),
             HydrogenAtThisBurn => new HydrogenCall(id),
             LastVisit => PlaceOf(input, "place") is { } visited ? new LastVisitCall(id, visited) : Refused(id, name),
@@ -309,11 +312,11 @@ public static partial class LlmTools
                 "yesterday" => new DayRouteCall(id, Yesterday: true),
                 _ => Refused(id, name),
             },
-            EarningsByPlace => PeriodOf(input) is { } placePeriod && String(input, "by") is "stop" or "body"
-                ? new EarningsByPlaceCall(id, placePeriod, String(input, "by") == "body")
+            EarningsByPlace => PeriodOf(input) is { } placePeriod && String(input, "by") is "stop" or "body" && OptionalPlaceOf(input, "place", out var earnedAt)
+                ? new EarningsByPlaceCall(id, placePeriod, String(input, "by") == "body", earnedAt)
                 : Refused(id, name),
-            CostsByStop => PeriodOf(input) is { } costPeriod && String(input, "kind") is { } costKind && CostKinds.Contains(costKind, StringComparer.Ordinal)
-                ? new CostsByStopCall(id, costPeriod, costKind)
+            CostsByStop => PeriodOf(input) is { } costPeriod && String(input, "kind") is { } costKind && CostKinds.Contains(costKind, StringComparer.Ordinal) && OptionalPlaceOf(input, "place", out var paidAt)
+                ? new CostsByStopCall(id, costPeriod, costKind, paidAt)
                 : Refused(id, name),
             GameAction => PhraseTable.Commands.FirstOrDefault(c => c.Name == String(input, "action")) is { } phrase
                 ? new GameActionCall(id, phrase)
@@ -406,6 +409,16 @@ public static partial class LlmTools
 
     private static LedgerPeriod? PeriodOf(JsonElement input) =>
         String(input, "period") is { } value && PeriodValue().IsMatch(value) ? new LedgerPeriod(value) : null;
+
+    /// <summary>
+    /// An optional place's name: true with <paramref name="place"/> null when it is left out, true with the name when it
+    /// is one <see cref="PlaceOf"/> takes, and false otherwise.
+    /// </summary>
+    private static bool OptionalPlaceOf(JsonElement input, string name, out string? place)
+    {
+        place = PlaceOf(input, name);
+        return place is not null || !input.TryGetProperty(name, out _);
+    }
 
     /// <summary>A place's name as the player said it: a string of 1 to 64 characters, not only spaces; else null.</summary>
     private static string? PlaceOf(JsonElement input, string name) =>

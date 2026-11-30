@@ -189,6 +189,24 @@ public static class LedgerLegs
         return new LegReport(legs, routes, [.. Spoiled(legs).Where(leg => leg.Reason == LegSpoiler.Unnamed)], spoiled);
     }
 
+    /// <summary>
+    /// Whether a route or a leg between <paramref name="one"/> and <paramref name="other"/> is kept when narrowed to the
+    /// raw stop names <paramref name="from"/> and <paramref name="to"/> (docs/voice.md "The Ledger's Queries as Tools"): with both,
+    /// one end among each, in either order, so that a route's return stays beside it; with one, an end among it; with
+    /// neither, every one. The sets compare the names as they compare them.
+    /// </summary>
+    public static bool Between(string? one, string? other, IReadOnlySet<string>? from, IReadOnlySet<string>? to)
+    {
+        bool In(string? stop, IReadOnlySet<string> names) => stop is not null && names.Contains(stop);
+        return (from, to) switch
+        {
+            (null, null) => true,
+            ({ } a, null) => In(one, a) || In(other, a),
+            (null, { } b) => In(one, b) || In(other, b),
+            ({ } a, { } b) => (In(one, a) && In(other, b)) || (In(one, b) && In(other, a)),
+        };
+    }
+
     private static IEnumerable<CountedLeg> Counted(IEnumerable<Leg> legs)
     {
         foreach (var leg in legs)

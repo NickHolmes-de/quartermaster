@@ -139,12 +139,17 @@ public static class LedgerMeasures
     /// <param name="local">Says which calendar month a run falls in, as the report's periods do.</param>
     /// <param name="period"><see cref="AllTime"/>, or a calendar month in the PC's local time, <c>2026-01</c>.</param>
     /// <param name="stopKey">Maps a raw stop name to its key; without it, the key is the raw name.</param>
+    /// <param name="keep">
+    /// The raw stop names whose runs are kept, compared as the set compares them; without it, every run is. A run with
+    /// no stop is kept only without it.
+    /// </param>
     public static IReadOnlyList<StopEarnings> ByStop(
         IReadOnlyList<LedgerRecord> records,
         MoneyReport report,
         TimeZoneInfo local,
         string period,
-        Func<string, string>? stopKey = null)
+        Func<string, string>? stopKey = null,
+        IReadOnlySet<string>? keep = null)
     {
         ArgumentNullException.ThrowIfNull(report);
         var stopAt = LedgerLegs.StopAt(records);
@@ -152,6 +157,7 @@ public static class LedgerMeasures
         return [.. report.Runs
             .Where(figure => period == AllTime || Month(figure, local) == period)
             .Select(figure => (Figure: figure, Stop: stopAt(figure.Run.WorkEnd!.Value)))
+            .Where(run => keep is null || (run.Stop is { } stop && keep.Contains(stop)))
             .GroupBy(run => run.Stop is { } stop ? key(stop) : null)
             .Select(group =>
             {

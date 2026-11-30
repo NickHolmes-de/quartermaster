@@ -128,7 +128,7 @@ internal sealed class LedgerQueries(
             Figures.Count(open.Count));
     }
 
-    public async Task<FuelRoutesResult> FuelRoutesAsync(bool currentShip, CancellationToken cancellation)
+    public async Task<FuelRoutesResult> FuelRoutesAsync(bool currentShip, string? fromName, string? toName, CancellationToken cancellation)
     {
         string? ship = null;
         if (currentShip)
@@ -140,10 +140,19 @@ internal sealed class LedgerQueries(
             }
         }
 
+        var fromPlace = fromName is null ? null : Narrow(fromName);
+        var toPlace = toName is null ? null : Narrow(toName);
+        FoundPlaceResult? Found(Narrowed? narrowed) => narrowed?.Place is { } place ? new FoundPlaceResult(place, narrowed.System) : null;
+        if ((fromPlace?.Note ?? toPlace?.Note) is { } note)
+        {
+            return new FuelRoutesResult(null, [], null, [], note, null, Found(fromPlace), Found(toPlace));
+        }
+
+        var (fromNames, toNames) = (fromPlace?.Names, toPlace?.Names);
         var report = LedgerLegs.Report(await LoadAsync(cancellation), _stopKey);
-        var routes = report.Routes.Where(r => ship is null || r.Ship == ship).ToList();
+        var routes = report.Routes.Where(r => (ship is null || r.Ship == ship) && LedgerLegs.Between(r.From, r.To, fromNames, toNames)).ToList();
         var spoiled = report.Legs
-            .Where(l => l.Spoiled is not null && (ship is null || l.Ship == ship))
+            .Where(l => l.Spoiled is not null && (ship is null || l.Ship == ship) && LedgerLegs.Between(l.Departure.Name, l.Arrival?.Name, fromNames, toNames))
             .GroupBy(l => l.Spoiled!.Value)
             .OrderBy(g => g.Key)
             .Select(g => new SpoiledResult(Reason(g.Key), Figures.Count(g.Count())))
@@ -154,7 +163,36 @@ internal sealed class LedgerQueries(
             routes.Count > LlmAllowList.MostRows ? routes.Count - LlmAllowList.MostRows : null,
             spoiled,
             routes.Count == 0 ? NoLegNote : null,
-            Figures.Count(routes.Count));
+            Figures.Count(routes.Count),
+            Found(fromPlace),
+            Found(toPlace));
+    }
+
+    /// <summary>
+    /// A place named to narrow a query by (docs/voice.md "The Ledger's Queries as Tools"): found in the store of places alone, as
+    /// <see cref="LastVisitAsync"/> finds it, the best match taken, with the entity names of it and of every place under
+    /// it, compared with case ignored as <see cref="LedgerLegs.Visits"/> compares them. The ledger is searched only for
+    /// those names, never for the text given. Or the note "no place data" or "no such place".
+    /// </summary>
+    private sealed record Narrowed(string? Place, string? System, HashSet<string>? Names, string? Note);
+
+    private Narrowed Narrow(string name)
+    {
+        if (_places() is not { } store)
+        {
+            return new Narrowed(null, null, null, PlaceQueries.NoPlaceDataNote);
+        }
+
+        if (store.Find(name) is not [var found, ..])
+        {
+            return new Narrowed(null, null, null, PlaceQueries.NoSuchPlaceNote);
+        }
+
+        return new Narrowed(
+            SpokenText.Name(found.Name),
+            store.SystemOf(found) is { } system ? SpokenText.Name(system.Name) : null,
+            new HashSet<string>(store.Within(found).SelectMany(p => p.EntityNames), StringComparer.OrdinalIgnoreCase),
+            null);
     }
 
     public async Task<UsualFuelResult> UsualFuelAsync(CancellationToken cancellation)
@@ -218,12 +256,18 @@ internal sealed class LedgerQueries(
             null);
     }
 
-    public async Task<EarningsByPlaceResult> EarningsByPlaceAsync(LedgerPeriod period, bool byBody, CancellationToken cancellation)
+    public async Task<EarningsByPlaceResult> EarningsByPlaceAsync(LedgerPeriod period, bool byBody, string? place, CancellationToken cancellation)
     {
         ArgumentNullException.ThrowIfNull(period);
-        var records = await LoadAsync(cancellation);
         var month = Month(period);
-        var stops = LedgerMeasures.ByStop(records, LedgerMeasures.Report(records, local), local, month, _stopKey);
+        var narrowed = place is null ? null : Narrow(place);
+        if (narrowed?.Note is { } note)
+        {
+            return new EarningsByPlaceResult(Label(period, month), byBody ? "body" : "stop", [], null, note);
+        }
+
+        var records = await LoadAsync(cancellation);
+        var stops = LedgerMeasures.ByStop(records, LedgerMeasures.Report(records, local), local, month, _stopKey, narrowed?.Names);
 
         // By body, the groups by stop are summed through the store, each stop to the planet or moon it is on or around;
         // a stop the store doesn't know, or one around no planet or moon, stays a group of its own.
@@ -259,7 +303,9 @@ internal sealed class LedgerQueries(
                 p.Hours > 0 ? Figures.Aeuc(p.Profit / p.Hours) : null))],
             ordered.Count > LlmAllowList.MostRows ? ordered.Count - LlmAllowList.MostRows : null,
             ordered.Count == 0 ? NoRunNote : null,
-            Figures.Count(ordered.Count));
+            Figures.Count(ordered.Count),
+            narrowed?.Place,
+            narrowed?.System);
     }
 
     public const string NoDayLegNote = "no leg flown on this day";
@@ -286,15 +332,21 @@ internal sealed class LedgerQueries(
     public const string NoKindYetNote = "some costs have no kind yet";
     public const string NoStop = "no stop";
 
-    public async Task<CostsByStopResult> CostsByStopAsync(LedgerPeriod period, string kind, CancellationToken cancellation)
+    public async Task<CostsByStopResult> CostsByStopAsync(LedgerPeriod period, string kind, string? place, CancellationToken cancellation)
     {
         ArgumentNullException.ThrowIfNull(period);
         ArgumentNullException.ThrowIfNull(kind);
+        var month = Month(period);
+        var narrowed = place is null ? null : Narrow(place);
+        if (narrowed?.Note is { } note)
+        {
+            return new CostsByStopResult(Label(period, month), kind, [], null, null, [OwnPaymentsNote, note]);
+        }
+
         var records = await LoadAsync(cancellation);
         var costs = LedgerMeasures.Report(records, local).RunningCostFigures;
-        var month = Month(period);
         string? ledgerKind = kind == "any" ? null : kind;
-        var stops = LedgerRunningCosts.ByStop(records, costs, local, month, ledgerKind, _stopKey);
+        var stops = LedgerRunningCosts.ByStop(records, costs, local, month, ledgerKind, _stopKey, narrowed?.Names);
 
         // With a kind asked for, the payments of unknown kind at the same stops are counted, since on 4.10 a running cost
         // has no kind until the player labels it.
@@ -302,7 +354,7 @@ internal sealed class LedgerQueries(
         if (ledgerKind is not null)
         {
             var keys = stops.Select(s => s.Stop is { } stop ? _stopKey(stop) : null).ToHashSet();
-            unknown = LedgerRunningCosts.ByStop(records, costs, local, month, RunningCosts.Unknown, _stopKey)
+            unknown = LedgerRunningCosts.ByStop(records, costs, local, month, RunningCosts.Unknown, _stopKey, narrowed?.Names)
                 .Where(s => keys.Contains(s.Stop is { } stop ? _stopKey(stop) : null))
                 .Sum(s => s.Payments);
         }
@@ -333,7 +385,9 @@ internal sealed class LedgerQueries(
             notes,
             Figures.Count(stops.Count),
             stops.Count == 0 ? null : Figures.Count(stops.Sum(s => s.Payments)),
-            stops.Count == 0 ? null : Figures.Aeuc(stops.Sum(s => s.Total)));
+            stops.Count == 0 ? null : Figures.Aeuc(stops.Sum(s => s.Total)),
+            narrowed?.Place,
+            narrowed?.System);
     }
 
     /// <summary>A spoiled leg's reason, as the tool gives it: from a fixed set in the code.</summary>

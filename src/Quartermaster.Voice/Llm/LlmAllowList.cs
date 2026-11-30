@@ -155,10 +155,26 @@ public sealed record RouteResult(string Ship, string From, string To, string Leg
 /// <summary>How many legs one reason spoiled, the reason from a fixed set in the code.</summary>
 public sealed record SpoiledResult(string Reason, string Legs);
 
+/// <summary>
+/// A place named to narrow a ledger tool by, as the store names it, with its system: the place found, as
+/// <c>last_visit</c> gives it (docs/voice.md "The Ledger's Queries as Tools").
+/// </summary>
+public sealed record FoundPlaceResult(string Place, string? System);
+
 /// <summary>What <c>fuel_routes</c> returns: the routes, by ship and each beside its return, and the spoiled legs by reason.</summary>
 /// <param name="Ship">The ship asked for with <c>current</c>; null for all.</param>
 /// <param name="Count">How many routes there are, those left out included.</param>
-public sealed record FuelRoutesResult(string? Ship, IReadOnlyList<RouteResult> Routes, int? MoreRoutes, IReadOnlyList<SpoiledResult> Spoiled, string? Note, string? Count = null);
+/// <param name="FromPlace">The place found for <c>from</c>, first in the result; null when none was named or found.</param>
+/// <param name="ToPlace">The place found for <c>to</c>; null when none was named or found.</param>
+public sealed record FuelRoutesResult(
+    string? Ship,
+    IReadOnlyList<RouteResult> Routes,
+    int? MoreRoutes,
+    IReadOnlyList<SpoiledResult> Spoiled,
+    string? Note,
+    string? Count = null,
+    [property: JsonPropertyOrder(-2)] FoundPlaceResult? FromPlace = null,
+    [property: JsonPropertyOrder(-1)] FoundPlaceResult? ToPlace = null);
 
 /// <summary>
 /// The fuel of one kind the next leg usually takes, as shares of the tank: the legs it is drawn from, the median from
@@ -280,6 +296,8 @@ public sealed record StopCostResult(string Stop, string Kind, string Payments, s
 /// <param name="Count">How many stops there are, those left out included.</param>
 /// <param name="TotalPayments">The payments at every stop, those left out included; null with no stop.</param>
 /// <param name="TotalPaid">What they came to, in aUEC; null with no stop.</param>
+/// <param name="Place">The place named and found, first in the result; null when none was named or found.</param>
+/// <param name="System">The system of <paramref name="Place"/>.</param>
 public sealed record CostsByStopResult(
     string Period,
     string Kind,
@@ -289,7 +307,9 @@ public sealed record CostsByStopResult(
     IReadOnlyList<string> Notes,
     string? Count = null,
     string? TotalPayments = null,
-    string? TotalPaid = null);
+    string? TotalPaid = null,
+    [property: JsonPropertyOrder(-2)] string? Place = null,
+    [property: JsonPropertyOrder(-1)] string? System = null);
 
 /// <summary>
 /// One place's earnings, as <c>earnings_by_place</c> gives them: a stop, through the store of places, or a planet or moon
@@ -303,7 +323,17 @@ public sealed record PlaceEarningsResult(string? Stop, string? Body, string Runs
 /// <param name="By"><c>stop</c> or <c>body</c>.</param>
 /// <param name="MorePlaces">How many places are left out past the most rows; null with none.</param>
 /// <param name="Count">How many places there are, those left out included.</param>
-public sealed record EarningsByPlaceResult(string Period, string By, IReadOnlyList<PlaceEarningsResult> Places, int? MorePlaces, string? Note, string? Count = null);
+/// <param name="Place">The place named and found, first in the result; null when none was named or found.</param>
+/// <param name="System">The system of <paramref name="Place"/>.</param>
+public sealed record EarningsByPlaceResult(
+    string Period,
+    string By,
+    IReadOnlyList<PlaceEarningsResult> Places,
+    int? MorePlaces,
+    string? Note,
+    string? Count = null,
+    [property: JsonPropertyOrder(-2)] string? Place = null,
+    [property: JsonPropertyOrder(-1)] string? System = null);
 
 /// <summary>
 /// One leg of a day, as <c>day_route</c> gives it: its ship, its two stops through the store of places, and its

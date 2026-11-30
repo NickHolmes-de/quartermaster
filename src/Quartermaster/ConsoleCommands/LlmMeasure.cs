@@ -312,16 +312,32 @@ internal sealed class MadeUpLedger : ILedgerQueries, IPlaceQueries, IGameReading
         return Task.FromResult(new LedgerStatusResult([new("contract", "2,300", "1")], null, "45,000", "0", "3"));
     }
 
-    public Task<FuelRoutesResult> FuelRoutesAsync(bool currentShip, CancellationToken cancellation)
+    public Task<FuelRoutesResult> FuelRoutesAsync(bool currentShip, string? fromName, string? toName, CancellationToken cancellation)
     {
         Call(LlmTools.FuelRoutes);
+        var (fromPlace, toPlace) = (Found(fromName), Found(toName));
+        if ((fromName is not null && fromPlace is null) || (toName is not null && toPlace is null))
+        {
+            return Task.FromResult(new FuelRoutesResult(null, [], null, [], PlaceQueries.NoSuchPlaceNote, null, fromPlace, toPlace));
+        }
+
         RouteResult[] routes =
         [
             new("Cutlass Black", "Everus Harbor", "Lorville", "5", [new("hydrogen", "5", new("12%", "10%", "14%"), null)], null),
             new("Cutlass Black", "Lorville", "Everus Harbor", "3", [new("hydrogen", "3", null, ["9%", "11%", "13%"])], null),
         ];
-        return Task.FromResult(new FuelRoutesResult(currentShip ? "Cutlass Black" : null, routes, null, [new("refilled on the way", "2")], null));
+        bool End(RouteResult route, FoundPlaceResult place) => Under(route.From, place) || Under(route.To, place);
+        var kept = routes.Where(r => (fromPlace is null || End(r, fromPlace)) && (toPlace is null || End(r, toPlace))).ToList();
+        return Task.FromResult(new FuelRoutesResult(currentShip ? "Cutlass Black" : null, kept, null, [new("refilled on the way", "2")], kept.Count == 0 ? LedgerQueries.NoLegNote : null, kept.Count.ToString(CultureInfo.InvariantCulture), fromPlace, toPlace));
     }
+
+    /// <summary>The place a name finds in the made-up store, as the real queries find it; null when none.</summary>
+    private FoundPlaceResult? Found(string? name) =>
+        name is not null && _places.WhereIs(name).Places is [var place, ..] ? new FoundPlaceResult(place.Place, place.System) : null;
+
+    /// <summary>Whether a stop is the place found or on or around it, through the made-up store.</summary>
+    private bool Under(string? stop, FoundPlaceResult place) =>
+        stop == place.Place || (stop is not null && _places.WhereIs(stop).Places is [var at, ..] && at.Place == stop && at.At == place.Place);
 
     public Task<UsualFuelResult> UsualFuelAsync(CancellationToken cancellation)
     {
@@ -348,28 +364,49 @@ internal sealed class MadeUpLedger : ILedgerQueries, IPlaceQueries, IGameReading
             null));
     }
 
-    public Task<EarningsByPlaceResult> EarningsByPlaceAsync(LedgerPeriod period, bool byBody, CancellationToken cancellation)
+    public Task<EarningsByPlaceResult> EarningsByPlaceAsync(LedgerPeriod period, bool byBody, string? place, CancellationToken cancellation)
     {
         Call(LlmTools.EarningsByPlace);
+        var found = Found(place);
+        if (place is not null && found is null)
+        {
+            return Task.FromResult(new EarningsByPlaceResult($"{period.Value} (2026-11)", byBody ? "body" : "stop", [], null, PlaceQueries.NoSuchPlaceNote));
+        }
+
         IReadOnlyList<PlaceEarningsResult> places = byBody
             ? [new(null, "Hurston", "6", "112,000", "4.8", "23,300"), new(null, "Crusader", "3", "57,000", "3.2", "17,800")]
             : [new("Lorville", null, "4", "81,000", "3.1", "26,100"), new("Everus Harbor", null, "2", "31,000", "1.7", "18,200"), new("Orison", null, "3", "57,000", "3.2", "17,800")];
-        return Task.FromResult(new EarningsByPlaceResult($"{period.Value} (2026-11)", byBody ? "body" : "stop", places, null, null));
+        var kept = places.Where(p => found is null || p.Body == found.Place || Under(p.Stop, found)).ToList();
+        return Task.FromResult(new EarningsByPlaceResult($"{period.Value} (2026-11)", byBody ? "body" : "stop", kept, null, kept.Count == 0 ? LedgerQueries.NoRunNote : null, kept.Count.ToString(CultureInfo.InvariantCulture), found?.Place, found?.System));
     }
 
-    public Task<CostsByStopResult> CostsByStopAsync(LedgerPeriod period, string kind, CancellationToken cancellation)
+    public Task<CostsByStopResult> CostsByStopAsync(LedgerPeriod period, string kind, string? place, CancellationToken cancellation)
     {
         Call(LlmTools.CostsByStop);
+        var found = Found(place);
+        if (place is not null && found is null)
+        {
+            return Task.FromResult(new CostsByStopResult($"{period.Value} (2026-11)", kind, [], null, null, [LedgerQueries.OwnPaymentsNote, PlaceQueries.NoSuchPlaceNote]));
+        }
+
+        StopCostResult[] stops =
+        [
+            new("Lorville", kind, "4", "18,400", "4,200", "2026-11-27"),
+            new("Everus Harbor", kind, "2", "6,100", "3,050", "2026-11-20"),
+        ];
+        var kept = stops.Where(s => found is null || Under(s.Stop, found)).ToList();
         return Task.FromResult(new CostsByStopResult(
             $"{period.Value} (2026-11)",
             kind,
-            [
-                new("Lorville", kind, "4", "18,400", "4,200", "2026-11-27"),
-                new("Everus Harbor", kind, "2", "6,100", "3,050", "2026-11-20"),
-            ],
+            kept,
             null,
             kind == "any" ? null : "3",
-            kind == "any" ? [LedgerQueries.OwnPaymentsNote] : [LedgerQueries.OwnPaymentsNote, LedgerQueries.NoKindYetNote]));
+            kind == "any" ? [LedgerQueries.OwnPaymentsNote] : [LedgerQueries.OwnPaymentsNote, LedgerQueries.NoKindYetNote],
+            kept.Count.ToString(CultureInfo.InvariantCulture),
+            null,
+            null,
+            found?.Place,
+            found?.System));
     }
 
     public Task<LastVisitResult> LastVisitAsync(string place, CancellationToken cancellation)

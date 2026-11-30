@@ -64,13 +64,18 @@ public static class LedgerRunningCosts
     /// <param name="period"><see cref="LedgerMeasures.AllTime"/>, or a calendar month in the PC's local time, <c>2026-01</c>.</param>
     /// <param name="kind">One of <see cref="RunningCosts"/>, or null for every kind together, unknown included.</param>
     /// <param name="stopKey">Maps a raw stop name to its key; without it, the key is the raw name.</param>
+    /// <param name="keep">
+    /// The raw stop names whose costs are kept, compared as the set compares them; without it, every cost is. A cost
+    /// with no stop is kept only without it.
+    /// </param>
     public static IReadOnlyList<StopCosts> ByStop(
         IReadOnlyList<LedgerRecord> records,
         IReadOnlyList<RunningCostFigure> costs,
         TimeZoneInfo local,
         string period,
         string? kind,
-        Func<string, string>? stopKey = null)
+        Func<string, string>? stopKey = null,
+        IReadOnlySet<string>? keep = null)
     {
         ArgumentNullException.ThrowIfNull(costs);
         var stopAt = LedgerLegs.StopAt(records);
@@ -78,6 +83,7 @@ public static class LedgerRunningCosts
         return [.. costs
             .Where(cost => (kind is null || cost.Kind == kind) && (period == LedgerMeasures.AllTime || Month(cost.Time, local) == period))
             .Select(cost => (Cost: cost, Stop: stopAt(cost.Time)))
+            .Where(paid => keep is null || (paid.Stop is { } stop && keep.Contains(stop)))
             .GroupBy(paid => paid.Stop is { } stop ? key(stop) : null)
             .Select(group =>
             {

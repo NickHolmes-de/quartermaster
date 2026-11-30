@@ -17,7 +17,9 @@ public interface ILedgerQueries
     Task<LedgerStatusResult> StatusAsync(CancellationToken cancellation);
 
     /// <param name="currentShip">Only the ship the player sits in; else every ship.</param>
-    Task<FuelRoutesResult> FuelRoutesAsync(bool currentShip, CancellationToken cancellation);
+    /// <param name="fromName">A place's name, matched as <see cref="LastVisitAsync"/>'s is: only the routes with an end there; null for any.</param>
+    /// <param name="toName">Another, the same way; with both, only the routes between the two, either way.</param>
+    Task<FuelRoutesResult> FuelRoutesAsync(bool currentShip, string? fromName, string? toName, CancellationToken cancellation);
 
     /// <summary>The fuel the next leg usually takes, for the ship, stop, target and fuel the game shows now.</summary>
     Task<UsualFuelResult> UsualFuelAsync(CancellationToken cancellation);
@@ -31,11 +33,13 @@ public interface ILedgerQueries
 
     /// <summary>Where the player paid running costs of a kind in a period, by stop: their own past payments.</summary>
     /// <param name="kind"><c>fuel</c>, <c>repair</c>, <c>ammunition</c>, or <c>any</c>.</param>
-    Task<CostsByStopResult> CostsByStopAsync(LedgerPeriod period, string kind, CancellationToken cancellation);
+    /// <param name="place">A place's name, matched as <see cref="LastVisitAsync"/>'s is: only its stops and those under it; null for every stop.</param>
+    Task<CostsByStopResult> CostsByStopAsync(LedgerPeriod period, string kind, string? place, CancellationToken cancellation);
 
     /// <summary>What the player's closed runs earned in a period, by the stop where their work ended or its planet or moon.</summary>
     /// <param name="byBody">By the planet or moon a stop is on or around; else by the stop.</param>
-    Task<EarningsByPlaceResult> EarningsByPlaceAsync(LedgerPeriod period, bool byBody, CancellationToken cancellation);
+    /// <param name="place">A place's name, matched as <see cref="LastVisitAsync"/>'s is: only its stops and those under it; null for every place.</param>
+    Task<EarningsByPlaceResult> EarningsByPlaceAsync(LedgerPeriod period, bool byBody, string? place, CancellationToken cancellation);
 
     /// <summary>The legs flown on a day, in order, with their stops and hydrogen used, and no time of day.</summary>
     /// <param name="yesterday">Yesterday, in the PC's local time; else today.</param>

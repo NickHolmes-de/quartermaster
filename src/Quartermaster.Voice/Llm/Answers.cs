@@ -248,7 +248,7 @@ public sealed class Answers(
                 return (Bounded(await ledger.StatusAsync(cancellation).ConfigureAwait(false)), false);
             case FuelRoutesCall routes:
                 log.Info($"The tool {call.Name} was called");
-                return (Bounded(await ledger.FuelRoutesAsync(routes.CurrentShip, cancellation).ConfigureAwait(false)), false);
+                return (Bounded(await ledger.FuelRoutesAsync(routes.CurrentShip, routes.From, routes.To, cancellation).ConfigureAwait(false)), false);
             case UsualFuelCall:
                 log.Info($"The tool {call.Name} was called");
                 return (Bounded(await ledger.UsualFuelAsync(cancellation).ConfigureAwait(false)), false);
@@ -263,10 +263,10 @@ public sealed class Answers(
                 return (Bounded(await ledger.DayRouteAsync(day.Yesterday, cancellation).ConfigureAwait(false)), false);
             case EarningsByPlaceCall byPlace:
                 log.Info($"The tool {call.Name} was called");
-                return (Bounded(await ledger.EarningsByPlaceAsync(byPlace.Period, byPlace.ByBody, cancellation).ConfigureAwait(false)), false);
+                return (Bounded(await ledger.EarningsByPlaceAsync(byPlace.Period, byPlace.ByBody, byPlace.Place, cancellation).ConfigureAwait(false)), false);
             case CostsByStopCall costs:
                 log.Info($"The tool {call.Name} was called");
-                return (Bounded(await ledger.CostsByStopAsync(costs.Period, costs.Kind, cancellation).ConfigureAwait(false)), false);
+                return (Bounded(await ledger.CostsByStopAsync(costs.Period, costs.Kind, costs.Place, cancellation).ConfigureAwait(false)), false);
             case WhereIsCall whereIs:
                 log.Info($"The tool {call.Name} was called");
                 return (Bounded(places.WhereIs(whereIs.Place)), false);

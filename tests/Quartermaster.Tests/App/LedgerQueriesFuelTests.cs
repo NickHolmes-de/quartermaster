@@ -85,7 +85,7 @@ public sealed class LedgerQueriesFuelTests
         Legs(0.10, 0.14, 0.12, 0.30);
         _records.AddRange(Leg(500, 0.25, "ANVL_Other"));
 
-        var result = await _queries.FuelRoutesAsync(currentShip: true, TestContext.Current.CancellationToken);
+        var result = await _queries.FuelRoutesAsync(currentShip: true, null, null, TestContext.Current.CancellationToken);
 
         Assert.Equal("Cutlass Black", result.Ship);
         var route = Assert.Single(result.Routes);
@@ -104,8 +104,8 @@ public sealed class LedgerQueriesFuelTests
         _records.AddRange(Leg(500, 0.25, "ANVL_Other"));
         _trip = new(null, false, null, null, null, null);
 
-        var all = await _queries.FuelRoutesAsync(currentShip: false, TestContext.Current.CancellationToken);
-        var current = await _queries.FuelRoutesAsync(currentShip: true, TestContext.Current.CancellationToken);
+        var all = await _queries.FuelRoutesAsync(currentShip: false, null, null, TestContext.Current.CancellationToken);
+        var current = await _queries.FuelRoutesAsync(currentShip: true, null, null, TestContext.Current.CancellationToken);
 
         Assert.Equal(2, all.Routes.Count);
         Assert.Equal(("2", (string?)null), (all.Count, current.Count));
@@ -125,7 +125,7 @@ public sealed class LedgerQueriesFuelTests
             () => _trip,
             stop => stop == Outpost ? "Port‮ Made-Up" : stop);
 
-        var route = Assert.Single((await named.FuelRoutesAsync(currentShip: true, TestContext.Current.CancellationToken)).Routes);
+        var route = Assert.Single((await named.FuelRoutesAsync(currentShip: true, null, null, TestContext.Current.CancellationToken)).Routes);
         var usual = await named.UsualFuelAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal((Station, "Port Made-Up"), (route.From, route.To));
@@ -149,7 +149,7 @@ public sealed class LedgerQueriesFuelTests
             StopNames.Through(() => store),
             () => store);
 
-        var routes = (await queries.FuelRoutesAsync(currentShip: true, TestContext.Current.CancellationToken)).Routes;
+        var routes = (await queries.FuelRoutesAsync(currentShip: true, null, null, TestContext.Current.CancellationToken)).Routes;
         var usual = await queries.UsualFuelAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(2, routes.Count);
@@ -223,7 +223,7 @@ public sealed class LedgerQueriesFuelTests
             Record(LedgerKinds.SessionEnd, 401, null),
         ]);
 
-        var result = await _queries.FuelRoutesAsync(currentShip: false, TestContext.Current.CancellationToken);
+        var result = await _queries.FuelRoutesAsync(currentShip: false, null, null, TestContext.Current.CancellationToken);
 
         Assert.Contains(new SpoiledResult("cut short", "1"), result.Spoiled);
     }
