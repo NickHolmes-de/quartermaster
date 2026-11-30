@@ -104,6 +104,7 @@ $checks = @(
     @{ Step = 57; Title = "A place's description"; Sequences = @(, @('The tool where_is was called', 'The exchange ended: answered in')) }
     @{ Step = 58; Title = 'The nearest of a kind'; Sequences = @(, @('The tool nearest was called', 'The exchange ended: answered in')) }
     @{ Step = 59; Title = 'The nearest with several services'; Sequences = @(, @('The tool nearest was called', 'The exchange ended: answered in')) }
+    @{ Step = 60; Title = 'What is on or around a body'; Sequences = @(, @('The tool places_at was called', 'The exchange ended: answered in')) }
 )
 
 # The first pattern of the sequence not found in order, or $null when all are.

@@ -18,6 +18,18 @@ public class PlaceIndexTests
     }
 
     [Fact]
+    public void Under_APlaceOfNoKnownKind_ComesLast_AndAHiddenOneNever()
+    {
+        var store = TestPlaces.Store();
+        var odd = store.Places.Single(p => p.Key == "MillersRest") with { Key = "Odd", Name = "Aardvark Rock", Kind = PlaceKind.Place, EntityNames = [] };
+        var index = new PlaceIndex(store with { Places = [.. store.Places, odd] });
+
+        var under = index.Under(index.Get("Varra")!, kind: null, service: null);
+
+        Assert.Equal(["Miller’s Rest", "Quiet Rest", "Aardvark Rock"], under.Select(p => p.Name));
+    }
+
+    [Fact]
     public void Find_ARomanNumeralSaidAsADigit_FindsThePlace()
     {
         Assert.Equal("Kesh", Assert.Single(_index.Find("Ostrin 2")).Key);

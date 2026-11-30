@@ -166,7 +166,7 @@ The LLM passes the name as the player said it, and the code finds it (#169):
 ### What Is On or Around a Place
 
 - **The places under it** (#187): every place the starmap shows whose parents include the place named, at any depth, so that an outpost on a moon of a planet is the planet's too. The hierarchy is the game's, quirks included ("What Is Kept").
-- **Filtered** by kind and by a service, when given; **ordered** by kind, then name; **capped** at 10, with the count of the rest, as `docs/voice.md` "The Places as Tools" says. `PlaceIndex` gains the query with #187.
+- **Filtered** by kind and by a service, when given; **ordered** by kind (planets, moons, cities, stations, outposts, asteroids, jump points, points of interest, then any other), then name; **capped** at 10, with the count of the rest, as `docs/voice.md` "The Places as Tools" says. `PlaceIndex.Under` gives the places, and `PlaceQueries.PlacesAt` caps them.
 
 ## The Code
 
@@ -174,7 +174,7 @@ The LLM passes the name as the player said it, and the code finds it (#169):
   - It is a library with `IsAotCompatible`, since the command that runs it ships in the executable.
   - It references `Quartermaster.Places` for the store it writes.
   - The JIT bindings tool references it too, instead of keeping its own copy.
-- **`Quartermaster.Places`** (`src/Quartermaster.Places/`): the store's records (`PlaceStore`, `Place`), its file (`PlaceStoreFile`) and the queries (`PlaceIndex`: finding by name, a place's description, the place an entity name stands for, the nearest with a service, one place as seen from another, `Between`, and a place with every place under it, `Within`), with `Services` and `Distances`. It references only `Quartermaster.Core`, and holds no archive code, so that what runs all day reads only the store.
+- **`Quartermaster.Places`** (`src/Quartermaster.Places/`): the store's records (`PlaceStore`, `Place`), its file (`PlaceStoreFile`) and the queries (`PlaceIndex`: finding by name, a place's description, the place an entity name stands for, the nearest with a service, one place as seen from another, `Between`, a place with every place under it, `Within`, and the places the starmap shows under one, `Under`), with `Services` and `Distances`. It references only `Quartermaster.Core`, and holds no archive code, so that what runs all day reads only the store.
 - **The executable** holds `PlacesCommand` (#173), and joins the store to voice's tools (`PlaceQueries`) and to the tray (`PlacesStatus`) in `App`. `Quartermaster.Voice` sees the store through `IPlaceQueries`, as it sees the ledger through `ILedgerQueries`.
 - **The tests** build made-up archives, databases, containers and stores, never from the game's bytes (DEV-7).
 

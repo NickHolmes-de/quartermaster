@@ -142,7 +142,22 @@ public sealed class PlaceIndex
     }
 
     /// <summary>
-    /// The system <paramref name="place"/> is in: the nearest of it and its parents that is a system, else the
+    /// The places the starmap shows whose parents include <paramref name="body"/>, at any depth, not it itself, of the
+    /// kind <paramref name="kind"/> and offering <paramref name="service"/> when given, ordered by kind, a place of no
+    /// known kind last, and then name (docs/locations.md "What Is On or Around a Place").
+    /// </summary>
+    public IReadOnlyList<Place> Under(Place body, PlaceKind? kind, string? service)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        return [.. _byKey.Values
+            .Where(p => p != body && p.Shown && Chain(p).Contains(body) && Matches(p, service is null ? [] : [service], kind))
+            .OrderBy(p => p.Kind == PlaceKind.Place ? int.MaxValue : (int)p.Kind)
+            .ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(p => p.Key, StringComparer.Ordinal)];
+    }
+
+    /// <summary>
+    /// The system <paramref name="place"/> is in:the nearest of it and its parents that is a system, else the
     /// nearest that is a star; null when neither is among them.
     /// </summary>
     public Place? SystemOf(Place place)

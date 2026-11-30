@@ -95,6 +95,20 @@ public sealed class AnswersTests : IDisposable
     }
 
     [Fact]
+    public async Task Ask_WhatOrbitsAPlanet_CallsPlacesAt_AndSpeaksIt()
+    {
+        _llm.Call(("places_at", """{"body": "Hurston", "kind": "station"}"""));
+        _llm.Answer("Everus Harbor and HUR-L1 Green Glade Station orbit Hurston.");
+
+        await _answers.AskAsync("which stations orbit Hurston", TestContext.Current.CancellationToken);
+
+        Assert.Equal(["places_at Hurston station any"], _places.Calls);
+        Assert.Equal(["Everus Harbor and HUR-L1 Green Glade Station orbit Hurston."], Texts());
+        var result = Assert.IsType<ToolResultBlock>(Assert.Single(_llm.Requests[1].Messages[^1].Content));
+        Assert.Contains("\"body_place\":{\"place\":\"Hurston\"", result.Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Ask_HowFarBetweenTwoPlaces_CallsDistance_AndSpeaksIt()
     {
         _llm.Call(("distance", """{"from": "Lorville", "to": "Orison"}"""));

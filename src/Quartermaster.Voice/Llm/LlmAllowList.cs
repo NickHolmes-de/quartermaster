@@ -22,6 +22,9 @@ public static class LlmAllowList
 
     /// <summary>The most places a place tool gives.</summary>
     public const int MostPlaces = 3;
+
+    /// <summary>The most places <c>places_at</c> gives; the rest are counted.</summary>
+    public const int MostPlacesAt = 10;
 }
 
 /// <summary>The median and quartiles of a group's rates, in aUEC per hour.</summary>
@@ -208,6 +211,23 @@ public sealed record NearestResult(
 /// </summary>
 public sealed record DistanceResult(PlaceResult? FromPlace, PlaceResult? ToPlace, string? Distance, string? AlsoAt, IReadOnlyList<string>? Notes);
 
+/// <summary>One place under a body, as <c>places_at</c> gives it: its name, its kind in words, and what it is on or at when that is not the body.</summary>
+public sealed record PlaceUnderResult(string Place, string Kind, string? At);
+
+/// <summary>
+/// What <c>places_at</c> returns: the body matched, the kind and the service asked for, then at most 10 places the
+/// starmap shows under it, ordered by kind and then name, and the count of the rest.
+/// </summary>
+/// <param name="BodyPlace">The place matched for the name given, with no distance; null when none was found.</param>
+/// <param name="More">How many places past the cap were left out; null with none.</param>
+public sealed record PlacesAtResult(
+    PlaceResult? BodyPlace,
+    string? Kind,
+    string? Service,
+    IReadOnlyList<PlaceUnderResult> Places,
+    int? More,
+    IReadOnlyList<string>? Notes);
+
 /// <summary>
 /// What <c>last_visit</c> returns: the place found, as the store names it, with its system, then the local date of the
 /// last arrival at it or at a place under it, without the time, the days since, the ship, and how many visits there
@@ -239,6 +259,7 @@ public sealed record ToolError(string Error);
 [JsonSerializable(typeof(WhereIsResult))]
 [JsonSerializable(typeof(NearestResult))]
 [JsonSerializable(typeof(DistanceResult))]
+[JsonSerializable(typeof(PlacesAtResult))]
 [JsonSerializable(typeof(LastVisitResult))]
 [JsonSerializable(typeof(EnduranceResult))]
 [JsonSerializable(typeof(ToolError))]

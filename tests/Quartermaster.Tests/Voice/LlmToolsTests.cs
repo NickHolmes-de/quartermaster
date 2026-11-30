@@ -23,6 +23,8 @@ public sealed class LlmToolsTests
     [InlineData("nearest", """{"services": ["refinery"], "kind": "station", "near": "Port Tressler"}""", "NearestCall")]
     [InlineData("distance", """{"from": "Orbituary", "to": "Shepherd's Rest"}""", "DistanceCall")]
     [InlineData("last_visit", """{"place": "Lorville"}""", "LastVisitCall")]
+    [InlineData("places_at", """{"body": "Hurston"}""", "PlacesAtCall")]
+    [InlineData("places_at", """{"body": "Daymar", "kind": "outpost", "service": "cargo"}""", "PlacesAtCall")]
     public void Parse_AnInputTheSchemaAllows_IsItsCall(string name, string input, string call) =>
         Assert.Equal(call, LlmTools.Parse("toolu_1", name, Json(input)).GetType().Name);
 
@@ -65,6 +67,12 @@ public sealed class LlmToolsTests
     [InlineData("last_visit", """{"place": "Lorville", "period": "all"}""")]
     [InlineData("distance", """{"from": "Orbituary", "to": " "}""")]
     [InlineData("distance", """{"from": "Orbituary", "to": "Lorville", "via": "Area18"}""")]
+    [InlineData("places_at", "{}")]
+    [InlineData("places_at", """{"body": ""}""")]
+    [InlineData("places_at", """{"body": "Hurston", "kind": "star"}""")]
+    [InlineData("places_at", """{"body": "Hurston", "kind": null}""")]
+    [InlineData("places_at", """{"body": "Hurston", "service": "repair"}""")]
+    [InlineData("places_at", """{"body": "Hurston", "services": ["cargo"]}""")]
     public void Parse_AnInputTheSchemaRefuses_RunsNoQuery(string name, string input) =>
         Assert.IsType<RefusedCall>(LlmTools.Parse("toolu_1", name, Json(input)));
 
@@ -91,6 +99,8 @@ public sealed class LlmToolsTests
         Assert.Equal(("outpost", (string?)null), (alone.Kind, alone.Near));
         Assert.Empty(alone.Services);
         Assert.Equal(("Orbituary", "Shepherd's Rest"), (distance.From, distance.To));
+        var at = Assert.IsType<PlacesAtCall>(LlmTools.Parse("toolu_1", "places_at", Json("""{"body": "Daymar", "service": "cargo"}""")));
+        Assert.Equal(("Daymar", (string?)null, "cargo"), (at.Body, at.Kind, at.Service));
     }
 
     [Fact]

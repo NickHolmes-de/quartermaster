@@ -97,6 +97,20 @@ internal sealed class FakePlaceQueries : IPlaceQueries
         Calls.Add($"distance {first} {second}");
         return Apart;
     }
+
+    public PlacesAtResult Under { get; set; } = new(
+        new("Hurston", "planet", null, "Stanton", [], null, null),
+        "station",
+        null,
+        [new("Everus Harbor", "station", null), new("HUR-L1 Green Glade Station", "station", "Stanton")],
+        null,
+        null);
+
+    public PlacesAtResult PlacesAt(string body, string? kind, string? service)
+    {
+        Calls.Add($"places_at {body} {kind ?? "any"} {service ?? "any"}");
+        return Under;
+    }
 }
 
 /// <summary>Stands in for the ledger's queries: made-up results, each call kept.</summary>

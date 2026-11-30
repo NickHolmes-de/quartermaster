@@ -18,8 +18,8 @@ public sealed class LlmMeasureTests : IDisposable
     {
         var set = LlmMeasure.ReadSet(File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "Voice", "llm-measure-set.txt")));
 
-        Assert.Equal(26, set.Count(u => u.IsCommand));
-        Assert.Equal(34, set.Count(u => !u.IsCommand));
+        Assert.Equal(25, set.Count(u => u.IsCommand));
+        Assert.Equal(35, set.Count(u => !u.IsCommand));
         Assert.True(set.Count <= ExchangeBudget.Most);
         Assert.All(set.Where(u => u.IsCommand), u => Assert.True(PhraseMatcher.Match(u.Words) is Unmatched, u.Words));
         Assert.All(LlmTools.Queries, tool => Assert.Contains(set, u => u.Expected.Contains(tool.Name)));
@@ -41,7 +41,8 @@ public sealed class LlmMeasureTests : IDisposable
         Assert.Equal("Green Glade Station", places.Nearest([], "station").Places[0].Place);
         Assert.Equal("Lorville", places.Nearest(["hangar", "medical"], null).Places[0].Place);
         Assert.Equal("Hurston", places.Distance("Lorville", "Everus Harbor").AlsoAt);
-        Assert.Equal(["where_is", "where_is", "nearest", "nearest", "nearest", "nearest", "nearest", "distance"], places.Called);
+        Assert.Equal(["Everus Harbor"], places.PlacesAt("Hurston", "station", null).Places.Select(p => p.Place));
+        Assert.Equal(["where_is", "where_is", "nearest", "nearest", "nearest", "nearest", "nearest", "distance", "places_at"], places.Called);
     }
 
     [Theory]

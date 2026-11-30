@@ -159,6 +159,91 @@ public sealed class PlaceQueriesTests
     }
 
     [Fact]
+    public void PlacesAt_GivesTheShownPlacesUnderTheBody_ByKindThenName_WithWhatEachIsOn()
+    {
+        var result = Queries.PlacesAt("Ostrin II", null, null);
+
+        Assert.Equal(("Ostrin II", "planet"), (result.BodyPlace?.Place, result.BodyPlace?.Kind));
+        Assert.Null(result.BodyPlace?.Distance);
+        Assert.Equal(["Varra", "Lowport", "Kesh Gateway", "Miller’s Rest", "Quiet Rest"], result.Places.Select(p => p.Place));
+        Assert.Equal(["moon", "city", "station", "outpost", "outpost"], result.Places.Select(p => p.Kind));
+        Assert.Equal([null, null, null, "Varra", "Varra"], result.Places.Select(p => p.At));
+        Assert.Null(result.More);
+        Assert.Null(result.Notes);
+        NoMarker(Answers.Bounded(result));
+    }
+
+    [Fact]
+    public void PlacesAt_ByKindAndService_FiltersBoth()
+    {
+        Assert.Equal(["Miller’s Rest", "Quiet Rest"], Queries.PlacesAt("Ostrin II", "outpost", null).Places.Select(p => p.Place));
+        Assert.Equal(["Lowport", "Kesh Gateway", "Quiet Rest"], Queries.PlacesAt("Ostrin II", null, Services.VehicleServices).Places.Select(p => p.Place));
+        var station = Queries.PlacesAt("Ostrin II", "station", Services.Docking);
+        Assert.Equal(["Kesh Gateway"], station.Places.Select(p => p.Place));
+        Assert.Equal(("station", "docking"), (station.Kind, station.Service));
+    }
+
+    [Fact]
+    public void PlacesAt_TheSystem_HoldsTheStationsAroundItsStar_EachAtWhatItIsOn()
+    {
+        var result = Queries.PlacesAt("Ostrin", "station", null);
+
+        Assert.Equal(["Corvid Gateway", "Far Yard", "Halden Point", "Kesh Gateway"], result.Places.Select(p => p.Place));
+        Assert.Equal(["Ostrin", "Ostrin", "Ostrin", "Ostrin II"], result.Places.Select(p => p.At));
+    }
+
+    [Fact]
+    public void PlacesAt_OverTheCap_GivesTenAndCountsTheRest()
+    {
+        var store = TestPlaces.Store();
+        _index = new PlaceIndex(store with
+        {
+            Places =
+            [
+                .. store.Places,
+                .. Enumerable.Range(0, 14).Select(i => store.Places.Single(p => p.Key == "MillersRest") with
+                {
+                    Key = $"Outpost{i:D2}",
+                    Name = $"Outpost {i:D2}",
+                    EntityNames = [],
+                }),
+            ],
+        });
+
+        var result = Queries.PlacesAt("Varra", "outpost", null);
+
+        Assert.Equal(LlmAllowList.MostPlacesAt, result.Places.Count);
+        Assert.Equal(16 - LlmAllowList.MostPlacesAt, result.More);
+        Assert.Contains("\"more\":6", Answers.Bounded(result), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PlacesAt_NotFound_OrNoStore_SaysSo_AndNeverTheNameGiven()
+    {
+        var result = Queries.PlacesAt("Zzyzx Qwerty", null, null);
+
+        Assert.Null(result.BodyPlace);
+        Assert.Equal([PlaceQueries.NoSuchPlaceNote], result.Notes);
+        Assert.DoesNotContain("Zzyzx", Answers.Bounded(result), StringComparison.Ordinal);
+        _index = null;
+        Assert.Equal([PlaceQueries.NoPlaceDataNote], Queries.PlacesAt("Varra", null, null).Notes);
+    }
+
+    [Fact]
+    public void Bounded_APlacesAtResultOverTwoKilobytes_IsCutToFit_AndCountsWhatWasCut()
+    {
+        var place = new PlaceUnderResult(new string('x', 64), "point of interest", new string('y', 64));
+        var result = new PlacesAtResult(null, null, null, [.. Enumerable.Repeat(place, 10)], 2, null);
+
+        var json = Answers.Bounded(result);
+
+        Assert.True(System.Text.Encoding.UTF8.GetByteCount(json) <= LlmAllowList.LargestPlaceResult);
+        using var parsed = System.Text.Json.JsonDocument.Parse(json);
+        var kept = parsed.RootElement.GetProperty("places").GetArrayLength();
+        Assert.Equal(12 - kept, parsed.RootElement.GetProperty("more").GetInt32());
+    }
+
+    [Fact]
     public void Kinds_AreEachAPlaceKind()
     {
         Assert.All(LlmTools.Kinds, kind => Assert.NotNull(PlaceQueries.KindOf(kind)));

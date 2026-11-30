@@ -208,6 +208,12 @@ internal sealed class MadeUpLedger : ILedgerQueries, IPlaceQueries, IGameReading
         return _places.Distance(first, second);
     }
 
+    public PlacesAtResult PlacesAt(string body, string? kind, string? service)
+    {
+        Call(LlmTools.PlacesAt);
+        return _places.PlacesAt(body, kind, service);
+    }
+
     /// <summary>A made-up store of a few places, with invented positions and services.</summary>
     private static PlaceStore MadeUpPlaces()
     {

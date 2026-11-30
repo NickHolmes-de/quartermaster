@@ -60,6 +60,11 @@ public sealed record NearestCall(string Id, IReadOnlyList<string> Services, stri
 /// <param name="To">The second place's name, as the player said it.</param>
 public sealed record DistanceCall(string Id, string From, string To) : ToolCall(Id, LlmTools.Distance);
 
+/// <param name="Body">The place's name, as the player said it.</param>
+/// <param name="Kind">One of <see cref="LlmTools.Kinds"/>, or null for any.</param>
+/// <param name="Service">One of <see cref="LlmTools.Services"/>, or null for any.</param>
+public sealed record PlacesAtCall(string Id, string Body, string? Kind, string? Service) : ToolCall(Id, LlmTools.PlacesAt);
+
 /// <summary>A game action the LLM chose, found among the phrase table's actions (GAME-11).</summary>
 public sealed record GameActionCall(string Id, FixedPhrase Phrase) : ToolCall(Id, LlmTools.GameAction);
 
@@ -86,6 +91,7 @@ public static partial class LlmTools
     public const string WhereIs = "where_is";
     public const string Nearest = "nearest";
     public const string Distance = "distance";
+    public const string PlacesAt = "places_at";
     public const string HydrogenAtThisBurn = "hydrogen_at_this_burn";
 
     /// <summary>The most runs <c>recent_runs</c> gives.</summary>
@@ -179,6 +185,10 @@ public static partial class LlmTools
             Distance,
             "The straight-line distance between two places the player named: each place found, with its kind, what it is on or at and its system, then the distance between them, or also_at when both are on or around the same planet or moon.",
             $$$"""{"type": "object", "properties": {"from": {{{PlaceName("the first place's name, as the player said it")}}}, "to": {{{PlaceName("the second place's name, as the player said it")}}}}, "required": ["from", "to"], "additionalProperties": false}"""),
+        new(
+            PlacesAt,
+            "What is on or around a place the player named, such as the stations orbiting a planet or the outposts on a moon: the place found, then the places the starmap shows under it, of the kind and with the service given, ordered by kind and then name, each with its kind and what it is on when that is not the place named; at most 10, and more, the count of the rest.",
+            $$$"""{"type": "object", "properties": {"body": {{{PlaceName("the place's name as the player said it")}}}, "kind": {"type": "string", "enum": [{{{Quoted(Kinds)}}}], "description": "the kind of place; leave it out for any"}, "service": {"type": "string", "enum": [{{{Quoted(Services)}}}], "description": "a service each place must offer; leave it out for any"}}, "required": ["body"], "additionalProperties": false}"""),
     ];
 
     /// <summary>The schema of a place's name as the player said it, bounded at <see cref="LongestPlace"/> characters (#169).</summary>
@@ -227,6 +237,7 @@ public static partial class LlmTools
             WhereIs => ["place"],
             Nearest => ["services", "kind", "near"],
             Distance => ["from", "to"],
+            PlacesAt => ["body", "kind", "service"],
             HydrogenAtThisBurn => [],
             _ => null,
         };
@@ -259,6 +270,10 @@ public static partial class LlmTools
                 : new RefusedCall(id, name, "not one of the game's actions"),
             WhereIs => PlaceOf(input, "place") is { } place ? new WhereIsCall(id, place) : Refused(id, name),
             Nearest => ParseNearest(id, input),
+            PlacesAt => PlaceOf(input, "body") is { } body &&
+                OptionalOf(input, "kind", Kinds, out var kind) && OptionalOf(input, "service", Services, out var service)
+                ? new PlacesAtCall(id, body, kind, service)
+                : Refused(id, name),
             Distance => PlaceOf(input, "from") is { } from && PlaceOf(input, "to") is { } to
                 ? new DistanceCall(id, from, to)
                 : Refused(id, name),
@@ -326,6 +341,16 @@ public static partial class LlmTools
         }
 
         return new NearestCall(id, services, kind, PlaceOf(input, "near"));
+    }
+
+    /// <summary>
+    /// An optional parameter of an enum: true with <paramref name="value"/> null when it is left out, true with the value
+    /// when it is one of <paramref name="allowed"/>, and false otherwise.
+    /// </summary>
+    private static bool OptionalOf(JsonElement input, string name, IReadOnlyList<string> allowed, out string? value)
+    {
+        value = String(input, name);
+        return input.TryGetProperty(name, out _) ? value is not null && allowed.Contains(value, StringComparer.Ordinal) : value is null;
     }
 
     private static LedgerPeriod? PeriodOf(JsonElement input) =>

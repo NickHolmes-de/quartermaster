@@ -75,6 +75,29 @@ internal sealed class PlaceQueries(Func<PlaceIndex?> index, Func<bool> stale, Fu
         return Nearest(places, here, services, kind, OfferedHereNote) with { PlayerAt = SpokenText.Name(here.Name) };
     }
 
+    public PlacesAtResult PlacesAt(string body, string? kind, string? service)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        if (index() is not { } places)
+        {
+            return new PlacesAtResult(null, kind, service, [], null, [NoPlaceDataNote]);
+        }
+
+        if (places.Find(body) is not [var named, ..])
+        {
+            return new PlacesAtResult(null, kind, service, [], null, Notes(NoSuchPlaceNote));
+        }
+
+        var under = places.Under(named, KindOf(kind), service);
+        var shown = under.Take(LlmAllowList.MostPlacesAt).Select(p =>
+        {
+            var parent = places.Get(p.Parent);
+            return new PlaceUnderResult(SpokenText.Name(p.Name), KindName(p.Kind), parent is null || parent == named ? null : SpokenText.Name(parent.Name));
+        });
+        var more = under.Count - LlmAllowList.MostPlacesAt;
+        return new PlacesAtResult(Result(places.Describe(named), null, null), kind, service, [.. shown], more > 0 ? more : null, Notes());
+    }
+
     /// <summary>The place kind a tool's kind names (<c>jump_point</c> is <see cref="PlaceKind.JumpPoint"/>); null for none or one it doesn't.</summary>
     internal static PlaceKind? KindOf(string? kind) =>
         kind is null ? null : Enum.GetValues<PlaceKind>().Cast<PlaceKind?>().FirstOrDefault(k => ToolKind(k!.Value) == kind);
