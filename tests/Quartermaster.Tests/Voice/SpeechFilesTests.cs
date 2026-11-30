@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Quartermaster.Voice.Native;
 using Quartermaster.Voice.Recognition;
+using Quartermaster.Voice.Speaking;
 
 namespace Quartermaster.Tests.Voice;
 
@@ -45,6 +46,51 @@ public sealed class SpeechFilesTests : IDisposable
         Assert.Equal(SpeechProblem.FileFailedCheck, e.Problem);
         Assert.Equal("whisper.dll is not the file pinned", e.Message);
         Assert.DoesNotContain(_folder, e.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void SynthesisPins_AreEachASha256AndNameEachFileOnce()
+    {
+        var pins = SynthesisFiles.Libraries.Concat(SynthesisFiles.ModelFiles).ToList();
+
+        Assert.All(pins, p => Assert.Matches("^[0-9a-f]{64}$", p.Sha256));
+        Assert.Equal(pins.Count, pins.Select(p => p.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+    }
+
+    [Fact]
+    public void SynthesisCheck_AFileMissingOrNotThePinnedOne_IsRefused()
+    {
+        var libraries = Directory.CreateDirectory(Path.Combine(_folder, "libraries")).FullName;
+        var models = Directory.CreateDirectory(Path.Combine(_folder, "models")).FullName;
+        foreach (var file in SynthesisFiles.ModelFiles)
+        {
+            File.WriteAllText(Path.Combine(models, file.Name), "not the pinned file");
+        }
+
+        var e = Assert.Throws<SpeechLoadException>(() => SynthesisFiles.Check(libraries, models));
+
+        Assert.Equal(SpeechProblem.LibraryMissing, e.Problem);
+        foreach (var library in SynthesisFiles.Libraries)
+        {
+            File.WriteAllBytes(Path.Combine(libraries, library.Name), []);
+        }
+
+        e = Assert.Throws<SpeechLoadException>(() => SynthesisFiles.Check(libraries, models));
+        Assert.Equal(SpeechProblem.FileFailedCheck, e.Problem);
+        Assert.DoesNotContain(_folder, e.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void ClipBuffer_Clear_ZeroesTheSamplesTheClipHeld()
+    {
+        var buffer = new Quartermaster.Voice.Audio.ClipBuffer();
+        buffer.Append([1_000, -2_000, 3_000]);
+        var clip = buffer.Clip;
+
+        buffer.Clear();
+
+        Assert.Equal(0, buffer.Count);
+        Assert.All(clip.ToArray(), s => Assert.Equal(0f, s));
     }
 
     [Fact]

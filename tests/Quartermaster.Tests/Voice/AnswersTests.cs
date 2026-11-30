@@ -195,6 +195,17 @@ public sealed class AnswersTests : IDisposable
     }
 
     [Fact]
+    public async Task Ask_ACommandInFreePhrasing_LogsNoWordOfIt()
+    {
+        _llm.Call(("game_action", """{"action": "deploy_landing_gear"}"""));
+
+        await _answers.AskAsync("put the MARKERWHEELS down, MARKERPLEASE", TestContext.Current.CancellationToken);
+
+        Assert.Equal("deploy_landing_gear", Assert.Single(Assert.Single(_carried)).Name);
+        Assert.DoesNotContain("MARKER", _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Ask_AnActionNotAmongTheGames_IsRefused()
     {
         _llm.Call(("game_action", """{"action": "fire_all_weapons"}"""));

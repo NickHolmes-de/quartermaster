@@ -107,6 +107,33 @@ public sealed class DebriefTriggersTests : IDisposable
         Assert.Null(LedgerDebriefs.Compare(report, report.Runs[2]));
     }
 
+    [Fact]
+    public async Task RunClosed_SendsNoFieldBeyondTheAllowList()
+    {
+        // DATA-17: every field the allow-list does not name carries a marker, and the debrief's request holds none.
+        var at = InFlight with { Armistice = "MARKERZONE" };
+        IReadOnlyList<LedgerRecord> records =
+        [
+            new() { Kind = LedgerKinds.SessionStart, Time = T0, Session = T0, Channel = "MARKERCHANNEL", Build = "MARKERBUILD" },
+            new() { Kind = LedgerKinds.SessionInGame, Time = T0, Session = T0 },
+            new() { Kind = LedgerKinds.Contract, Time = T0, State = ContractStates.Tracked, Title = "MARKERTITLE", Issuer = "Crusader Security", Contract = "MARKERID", Session = T0 },
+            new() { Kind = LedgerKinds.Balance, Time = T0, Value = 1_000, At = at, Session = T0 },
+            new() { Kind = LedgerKinds.Balance, Time = T0.AddMinutes(36), Value = 13_437, At = at, Session = T0 },
+            new() { Kind = LedgerKinds.Contract, Time = T0.AddMinutes(36), State = "completed", Title = "MARKERTITLE", Issuer = "Crusader Security", Contract = "MARKERID", Session = T0 },
+        ];
+        var llm = new FakeLlmClient();
+        llm.Answer("Done.");
+        var log = new AppLog(_logText, TimeProvider.System, profile: null);
+        var debriefs = new Debriefs(llm, new FakeKeyStore { Keys = { ["anthropic"] = "sk-ant-api03-key000000000000" } }, new ExchangeBudget(TimeProvider.System), _said.Add, () => { }, new TimerTime(), log);
+        var triggers = new DebriefTriggers(_ => Task.FromResult(records), debriefs, TimeZoneInfo.Utc, log);
+
+        await triggers.RunClosedAsync(TestContext.Current.CancellationToken);
+
+        var request = System.Text.Encoding.UTF8.GetString(MessagesClient.Write(Assert.Single(llm.Requests)));
+        Assert.Contains("Crusader Security", request, StringComparison.Ordinal);
+        Assert.DoesNotContain("MARKER", request, StringComparison.Ordinal);
+    }
+
     private static LedgerRecord Balance(DateTimeOffset time, long value) =>
         new() { Kind = LedgerKinds.Balance, Time = time, Value = value, At = InFlight, Session = T0 };
 }
