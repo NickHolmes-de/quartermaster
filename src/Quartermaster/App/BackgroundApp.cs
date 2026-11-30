@@ -14,6 +14,7 @@ using Quartermaster.Logging;
 using Quartermaster.Scheduling;
 using Quartermaster.Voice;
 using Quartermaster.Voice.Commands;
+using Quartermaster.Voice.Keys;
 using Quartermaster.Voice.Native;
 using Quartermaster.Voice.Recognition;
 
@@ -67,8 +68,13 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private readonly InputQueue _queue;
     private readonly CommandRunner _commands;
 
+    private readonly IKeyStore _keys;
+
     private Settings _settings;
     private volatile bool _startsWithWindows;
+
+    // Whether the LLM's key was set at voice's last switch-on, for the note on voice's line; read again at each.
+    private volatile bool _answerKeySet = true;
 
     /// <param name="process">Finds the game's process.</param>
     /// <param name="launcher">Opens Explorer and the console commands for the player.</param>
@@ -176,6 +182,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         // it runs and the defaults while it does not. What a clip said is carried out on the dispatcher; the unmatched
         // text is not understood until #142 hands it to the LLM.
         var bindings = new BindingStore(Install, DefaultActions.All, log);
+        _keys = voice.Keys;
         _mute = new SettingsChatMute(voice.Keyboard, () => bindings.Current);
         _queue = new InputQueue(voice.Keyboard, () => bindings.Current, _actions, Task.Delay, _dispatcher.Post, (_, _) => { }, TimeProvider.System, log);
         _commands = new CommandRunner(
@@ -257,7 +264,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                     new WasapiMicrophone(),
                     new WindowsGameKeyboard(),
                     new WhisperLoader(AppContext.BaseDirectory, Path.Combine(AppFolder.Path, SpeechFiles.Model.Name)),
-                    NativeMethods.Play));
+                    NativeMethods.Play,
+                    new CredentialKeyStore()));
 
             // When the app was started from a terminal: SIGINT is Ctrl+C or Ctrl+Break, SIGHUP the console
             // closing, and SIGTERM logoff or shutdown. Windows ends the process once the handler of the last two
@@ -432,8 +440,39 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         voice.Sound(reply.Kind == ReplyKind.Question ? SystemSound.Question : SystemSound.Warning);
     }
 
-    /// <summary>The tooltip: the app's state, and voice's on a second line (docs/voice.md "The App's States").</summary>
-    private string Tooltip() => $"{Status().Tooltip}\n{_pushToTalk.Status.Text}";
+    /// <summary>
+    /// The tooltip: the app's state, and voice's on a second line (docs/voice.md "The App's States"), with the note
+    /// that answers are off while voice is on without the LLM's key, since voice works without it ("Offline").
+    /// </summary>
+    private string Tooltip()
+    {
+        var voice = _pushToTalk.Status;
+        var line = voice is VoiceOn && !_answerKeySet ? "Voice on, answers off: no Anthropic key" : voice.Text;
+        return $"{Status().Tooltip}\n{line}";
+    }
+
+    /// <summary>
+    /// Whether the LLM's key is set, checked without keeping it. A store Windows refuses counts as no key, and is
+    /// logged by its error code alone.
+    /// </summary>
+    private bool AnswerKeySet()
+    {
+        try
+        {
+            if (_keys.Has(ApiKeys.Anthropic))
+            {
+                return true;
+            }
+
+            _log.Info("Answers are off, since no Anthropic key is set");
+            return false;
+        }
+        catch (KeyStoreException e)
+        {
+            _log.Warning($"Answers are off, since the keys can't be read: {e.Message}");
+            return false;
+        }
+    }
 
     /// <summary>
     /// Switches voice on, reading the settings again so that a button picked meanwhile takes effect (docs/voice.md
@@ -443,7 +482,10 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     {
         _settings = _store.Load();
         _mute.Use(_settings.MuteKey);
-        return _pushToTalk.SwitchOn(_settings.Buttons);
+        _answerKeySet = AnswerKeySet();
+        var on = _pushToTalk.SwitchOn(_settings.Buttons);
+        _tray.SetTooltip(Tooltip());
+        return on;
     }
 
     /// <summary>

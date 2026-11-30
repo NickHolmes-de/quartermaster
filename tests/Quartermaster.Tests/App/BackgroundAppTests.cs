@@ -17,6 +17,7 @@ public sealed class BackgroundAppTests : IDisposable
     private readonly List<string> _opened = [];
     private readonly List<string> _commands = [];
     private readonly FakeButtonReader _reader = new();
+    private readonly FakeKeyStore _keys = new() { Keys = { ["anthropic"] = "sk-ant-api03-MARKERkey000000000000" } };
     private readonly AppLog _log;
     private readonly BackgroundApp _app;
 
@@ -33,7 +34,7 @@ public sealed class BackgroundAppTests : IDisposable
             _tray,
             new FakeLauncher(_opened, _commands),
             _folder,
-            new VoiceParts(_reader, new FakeMicrophone(), new FakeGameKeyboard(), new FakeSpeechLoader(), _ => { }));
+            new VoiceParts(_reader, new FakeMicrophone(), new FakeGameKeyboard(), new FakeSpeechLoader(), _ => { }, _keys));
     }
 
     public void Dispose()
@@ -259,6 +260,42 @@ public sealed class BackgroundAppTests : IDisposable
 
         await _app.ShutdownAsync();
         await run;
+    }
+
+    [Fact]
+    public async Task Command_Voice_NoKey_SwitchesOnWithAnswersOff()
+    {
+        _keys.Keys.Clear();
+        var store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
+        store.Save(new Settings { StartWithWindows = false, SharedButton = PushToTalkButton.Key(0x1D, extended: true) });
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Commands.ToggleVoice();
+        await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice on, answers off: no Anthropic key", StringComparison.Ordinal));
+
+        Assert.True(Commands.VoiceIsOn);
+        Assert.Contains("Answers are off, since no Anthropic key is set", _logText.ToString(), StringComparison.Ordinal);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Command_Voice_WithAKey_LogsNoPartOfIt()
+    {
+        var store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
+        store.Save(new Settings { StartWithWindows = false, SharedButton = PushToTalkButton.Key(0x1D, extended: true) });
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Commands.ToggleVoice();
+        await Eventually(() => store.Load().Voice);
+        await _app.ShutdownAsync();
+        await run;
+
+        Assert.DoesNotContain("MARKER", _logText.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("sk-ant", _logText.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

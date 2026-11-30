@@ -307,11 +307,13 @@ How each choice is measured, once its calls are built:
 
 The key is the player's Anthropic API key, which spends their money (DATA-15, DATA-22).
 
-- **Kept by Windows' Credential Manager**, as a generic credential named `Quartermaster/anthropic`, persisted on this PC alone (`CRED_PERSIST_LOCAL_MACHINE`), through `CredWriteW`, `CredReadW` and `CredDeleteW` called with `LibraryImport`, so that no package is needed and it stays AOT-clean.
-- **Read when a request needs it**, held only while that request is built and sent, and never kept in a field, the settings, the log or an exception's message.
-- **`quartermaster key set anthropic`** reads the key from the console without echoing it, never from an argument, an environment variable or a file (DATA-22). It checks the key's shape (`sk-ant-`), stores it, and tells the player to set a monthly spending limit in Anthropic's console (CLOUD-8). It sends nothing, so that setting a key costs nothing and the first use is the test.
+- **Kept by Windows' Credential Manager**, as a generic credential named `Quartermaster/anthropic`, persisted on this PC alone (`CRED_PERSIST_LOCAL_MACHINE`), with the key as its blob in UTF-8, through `CredWriteW`, `CredReadW`, `CredDeleteW` and `CredFree` called with `LibraryImport`, so that no package is needed and it stays AOT-clean. `cmdkey /list:Quartermaster/anthropic` shows it, without its value.
+- **Read when a request needs it** (`IKeyStore.Read`), held only while that request is built and sent, and never kept in a field, the settings, the log or an exception's message. A failing call's exception names the call and Windows' error code alone. Every buffer that held a key's bytes or characters is cleared once used.
+- **`quartermaster key set anthropic`** reads the key from the console without echoing it, never from an argument, an environment variable or a file (DATA-22): with the input redirected, as from a pipe or a file, it refuses. Spaces at either end are dropped, as a paste may add them. It checks the key's shape (`sk-ant-`, at least 20 characters, no space), stores it, replacing one set before, and tells the player to set a monthly spending limit in the Anthropic Console (CLOUD-8). It sends nothing, so that setting a key costs nothing and the first use is the test. It exits 0 when the key is kept, 1 when it is not, and 2 for a key of another shape.
 - **`quartermaster key remove anthropic`** deletes it, and **`quartermaster key status`** says whether it is set, never any part of it.
-- **The tray** names a missing key on voice's line ("Voice on, answers off: no key"), as a note, not a problem, since voice works without it ("Offline").
+- **The tray** names a missing key on voice's line ("Voice on, answers off: no Anthropic key"), as a note, not a problem, since voice works without it ("Offline"). The background app checks only whether the key is there, at each switch-on, as it reads the settings then, so that a key set meanwhile takes effect at the next switch-on; the log says answers are off and which key is missing.
+- **The secret scan finds such a key** (DEV-14): a made-up key of its shape, committed to a throwaway repo outside the working copy, was found by gitleaks' default rule `anthropic-api-key`, so that `.gitleaks.toml` needs no rule of its own.
+- **The code** is `IKeyStore` and `ApiKeys` in `Keys/`, `CredentialKeyStore` in `Native/`, and `KeyCommand` in `src/Quartermaster/ConsoleCommands/`.
 - **A key the API refuses** (401 or 403) ends the exchange, and the tray says the key was refused, so that the player sets it again.
 
 ### Offline
@@ -520,8 +522,9 @@ What happened, never what was said or answered (DATA-5, DATA-19):
   - **`Buttons/`**: the buttons as the settings keep them (`PushToTalkButton`), and `ButtonMatcher`, which turns what Raw Input reports into the picked buttons' presses and drops the rest.
   - **`Phrases/`**: the phrase table, the whole phrases and the prompt (`PhraseTable`), and `PhraseMatcher`.
   - **`Commands/`**: `CommandRunner`, `GameCommands` and `Reply` ("Carrying Out a Command").
+  - **`Keys/`**: the API keys behind `IKeyStore` ("The Keys").
   - **`Recognition/`**: `Recogniser`, the pinned files (`SpeechFiles`), and the speech-to-text behind `ISpeechToText` and `ISpeechLoader`.
-  - **`Native/`**: `RawInputButtons`, which reads the buttons and waits for the pick on `RawInputWindow`'s thread, `RawInputData`, which reads `WM_INPUT` and the controllers present, `WasapiMicrophone`, and `WhisperLoader` with `WhisperMethods`, `whisper.cpp`'s C API.
+  - **`Native/`**: `RawInputButtons`, which reads the buttons and waits for the pick on `RawInputWindow`'s thread, `RawInputData`, which reads `WM_INPUT` and the controllers present, `WasapiMicrophone`, `WhisperLoader` with `WhisperMethods`, `whisper.cpp`'s C API, and `CredentialKeyStore`.
 - **The mute key is sent by `ChatMute`** in `Quartermaster.Core`, beside the input queue whose scan codes and bindings it uses, and joined to `IChatMute` in `App` (`SettingsChatMute`). The console commands are `VoiceCommand` in `src/Quartermaster/ConsoleCommands/`.
 - **The LLM's part is in `Quartermaster.Voice` too**: the client of ADR 0012, the loop of an exchange, the limits, the allow-list's records, the tools' schemas and the check of an answer's numbers. None of it needs the ledger.
 - **What the app says is in `Quartermaster.Voice` too**: `Speaker` and its queue, the playback, `ClipTable`, the rules of `Callouts`, the debriefs' prompts and fallback templates, and the spoken form of a ship's class. `HydrogenEndurance` is in `Quartermaster.Core`, beside the game-state layer it reads, so that every front end takes the same reading.

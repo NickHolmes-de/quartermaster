@@ -2,6 +2,7 @@ using Quartermaster.Game.Input;
 using Quartermaster.Voice;
 using Quartermaster.Voice.Audio;
 using Quartermaster.Voice.Buttons;
+using Quartermaster.Voice.Keys;
 using Quartermaster.Voice.Recognition;
 
 namespace Quartermaster.Tests.Voice;
@@ -176,6 +177,29 @@ internal sealed class FakeClipRecogniser : IClipRecogniser
     public void Recognise(ReadOnlyMemory<float> clip, long releasedAt) => _clip.TrySetResult(clip.ToArray());
 
     public void Unload() => Loaded = false;
+}
+
+/// <summary>Stands in for Windows' Credential Manager.</summary>
+internal sealed class FakeKeyStore : IKeyStore
+{
+    public Dictionary<string, string> Keys { get; } = [];
+
+    /// <summary>The error every call fails with; null for none.</summary>
+    public int? Failure { get; set; }
+
+    public bool Has(string service) => Fail("CredReadW") || Keys.ContainsKey(service);
+
+    public string? Read(string service) => Fail("CredReadW") ? null : Keys.GetValueOrDefault(service);
+
+    public void Write(string service, ReadOnlySpan<char> key)
+    {
+        Fail("CredWriteW");
+        Keys[service] = key.ToString();
+    }
+
+    public bool Remove(string service) => Fail("CredDeleteW") || Keys.Remove(service);
+
+    private bool Fail(string call) => Failure is { } error ? throw new KeyStoreException(call, error) : false;
 }
 
 /// <summary>Stands in for <c>SendInput</c>, keeping each step sent.</summary>

@@ -44,7 +44,7 @@ The phases are milestones, or markers not yet planned, in the order of work (`CL
 
 ## The Secret Scan
 
-No secret (a key, token or password) is ever committed. `pwsh scripts/check-secrets.ps1` scans the commits not yet pushed with gitleaks, at the version pinned in the script, downloaded into `artifacts/tools/` and checked by its SHA-256. Its rules are `.gitleaks.toml`: gitleaks' defaults and an allowlist, each entry with its reason. It runs before every push, in the pre-push check where the repo has one. A secret it finds is removed before the push, and a secret that was pushed is replaced, since removing it from history does not unpublish it.
+No secret (a key, token or password) is ever committed. `pwsh scripts/check-secrets.ps1` scans the commits not yet pushed with gitleaks, at the version pinned in the script, downloaded into `artifacts/tools/` and checked by its SHA-256. Its rules are `.gitleaks.toml`: gitleaks' defaults and an allowlist, each entry with its reason. It runs before every push, in the pre-push check where the repo has one. A secret it finds is removed before the push, and a secret that was pushed is replaced, since removing it from history does not unpublish it. The defaults find a key of each cloud service the app calls (DEV-14): Anthropic's, by the rule `anthropic-api-key`, checked on a made-up key in a throwaway repo (`docs/voice.md` "The Keys").
 
 ## The Privacy Scan
 

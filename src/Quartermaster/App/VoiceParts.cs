@@ -2,6 +2,7 @@ using Quartermaster.Game.Bindings;
 using Quartermaster.Game.Input;
 using Quartermaster.Voice.Audio;
 using Quartermaster.Voice.Buttons;
+using Quartermaster.Voice.Keys;
 using Quartermaster.Voice.Recognition;
 
 namespace Quartermaster.App;
@@ -13,7 +14,8 @@ namespace Quartermaster.App;
 /// <param name="Keyboard">Sends the chat's mute key and the commands' presses, and says whether the game has the focus.</param>
 /// <param name="Speech">Checks and loads the speech-to-text at each switch-on.</param>
 /// <param name="Sound">Plays a Windows system sound, standing in for a clip until the clips exist.</param>
-internal sealed record VoiceParts(IButtonReader Reader, IMicrophone Microphone, IGameKeyboard Keyboard, ISpeechLoader Speech, Action<SystemSound> Sound);
+/// <param name="Keys">The cloud services' API keys, in Windows' Credential Manager.</param>
+internal sealed record VoiceParts(IButtonReader Reader, IMicrophone Microphone, IGameKeyboard Keyboard, ISpeechLoader Speech, Action<SystemSound> Sound, IKeyStore Keys);
 
 /// <summary>The Windows system sounds that stand in for the clips: <c>MessageBeep</c>'s.</summary>
 internal enum SystemSound : uint
