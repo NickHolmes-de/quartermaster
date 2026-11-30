@@ -46,10 +46,16 @@ public sealed class RecogniserTests : IDisposable
         _recogniser.Load();
         _loader.Speech.Texts.Enqueue("Deploy the zebrafish gear, then quokka.");
 
-        _recogniser.Recognise(new float[16_000], _time.GetTimestamp());
+        var released = _time.GetTimestamp();
+        _time.Advance(TimeSpan.FromMilliseconds(300));
+
+        _recogniser.Recognise(new float[16_000], released);
 
         var unmatched = Assert.IsType<Unmatched>(Assert.Single(_heard).Value);
         Assert.Equal("Deploy the zebrafish gear, then quokka.", unmatched.Text);
+
+        // The release goes with the text, so that the exchange is bounded from it.
+        Assert.Equal(released, unmatched.ReleasedAt);
         var log = _logText.ToString();
         Assert.Contains("parts 2, matched nothing, handed on", log, StringComparison.Ordinal);
         Assert.DoesNotContain("zebrafish", log, StringComparison.OrdinalIgnoreCase);

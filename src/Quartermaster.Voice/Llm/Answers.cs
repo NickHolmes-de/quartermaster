@@ -85,14 +85,33 @@ public sealed class Answers(
     /// <summary>Whether the API refused the key at the last request, so that the tray says so until one is accepted.</summary>
     public bool KeyRefused => _keyRefused;
 
-    /// <summary>Runs one exchange for the player's words, speaking its answer or the clip that says why there is none.</summary>
-    public async Task AskAsync(string words, CancellationToken cancellation = default)
+    /// <summary>
+    /// Runs one exchange for the player's words, speaking its answer or the clip that says why there is none, bounded by
+    /// 30 seconds from now.
+    /// </summary>
+    public Task AskAsync(string words, CancellationToken cancellation = default) =>
+        AskAsync(words, time.GetTimestamp(), cancellation);
+
+    /// <summary>
+    /// Runs one exchange for the player's words, bounded by what is left of 30 seconds from <paramref name="releasedAt"/>,
+    /// the button's release as the clock's timestamp (docs/voice.md "The Limits"), so that the recognition and the queue
+    /// before the exchange count towards it.
+    /// </summary>
+    public async Task AskAsync(string words, long releasedAt, CancellationToken cancellation = default)
     {
         ArgumentNullException.ThrowIfNull(words);
         if (!HasKey())
         {
             log.Info("No exchange was started, since no Anthropic key is set");
             say(new ClipSaying("no_key"));
+            return;
+        }
+
+        var left = ExchangeTimeout - time.GetElapsedTime(releasedAt);
+        if (left <= TimeSpan.Zero)
+        {
+            log.Info("No exchange was started, since its 30 seconds had passed");
+            say(new ClipSaying("no_answer"));
             return;
         }
 
@@ -104,7 +123,7 @@ public sealed class Answers(
         }
 
         log.Info("An exchange started");
-        using var exchange = new CancellationTokenSource(ExchangeTimeout, time);
+        using var exchange = new CancellationTokenSource(left, time);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(exchange.Token, cancellation);
         try
         {

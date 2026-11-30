@@ -253,6 +253,20 @@ internal sealed class TimerTime : TimeProvider
         }
     }
 
+    /// <summary>When each timer created was due, in the order created.</summary>
+    public IReadOnlyList<TimeSpan> Dues
+    {
+        get
+        {
+            lock (_timers)
+            {
+                return [.. _dues];
+            }
+        }
+    }
+
+    private readonly List<TimeSpan> _dues = [];
+
     public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
     {
         LastDue = dueTime;
@@ -260,6 +274,7 @@ internal sealed class TimerTime : TimeProvider
         lock (_timers)
         {
             _timers.Add(timer);
+            _dues.Add(dueTime);
         }
 
         return timer;

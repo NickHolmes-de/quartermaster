@@ -336,7 +336,7 @@ The bounds of T29, as the design applies them (`docs/security/cloud-services.md`
 | Bound | How it is applied | The player hears |
 |---|---|---|
 | No retries (CLOUD-3) | One `HttpClient` request per round; a failure ends the exchange | "No answer came." |
-| 15 s a request, 30 s an exchange (CLOUD-4) | Two cancellation tokens, the exchange's from the button's release | "No answer came." |
+| 15 s a request, 30 s an exchange (CLOUD-4) | Two cancellation tokens, the exchange's from the button's release: the recogniser puts the release's timestamp on the `Unmatched` text, and `Answers.AskAsync` bounds the exchange by what is left of the 30 s, so that the recognition and the queue before it count. With none left, no request is sent | "No answer came." |
 | Four requests an exchange (CLOUD-5) | The fourth is sent with `tool_choice` `none` ("One Exchange") | The answer it gives |
 | 1,024 output tokens (CLOUD-6) | `max_tokens` on every request | The answer as far as it got |
 | 60 exchanges in 60 minutes (CLOUD-7) | The start times of the last hour's exchanges, kept in memory; one past the count starts no request | "Answers are paused for now." |

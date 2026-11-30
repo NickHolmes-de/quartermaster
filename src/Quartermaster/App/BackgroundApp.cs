@@ -800,7 +800,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     {
         try
         {
-            await _answers.AskAsync(utterance.Text);
+            await (utterance.ReleasedAt is { } releasedAt ? _answers.AskAsync(utterance.Text, releasedAt) : _answers.AskAsync(utterance.Text));
         }
         catch (Exception e)
         {

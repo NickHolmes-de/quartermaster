@@ -336,6 +336,36 @@ public sealed class AnswersTests : IDisposable
     }
 
     [Fact]
+    public async Task Ask_AfterTheRelease_IsBoundedByWhatIsLeftOfThirtySeconds()
+    {
+        _llm.Hang();
+        var released = _time.GetTimestamp();
+        _time.Advance(TimeSpan.FromSeconds(4));
+
+        var ask = _answers.AskAsync("what did I make", released, TestContext.Current.CancellationToken);
+        Assert.True(SpinWait.SpinUntil(() => _llm.Requests.Count == 1 && _time.Pending >= 2, TimeSpan.FromSeconds(10)));
+
+        // The exchange's bound is the first timer, from the release; the request's own 15 seconds follow.
+        Assert.Equal(TimeSpan.FromSeconds(26), _time.Dues[0]);
+        _time.FireAll();
+        await ask.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Equal("no_answer", Assert.IsType<ClipSaying>(Assert.Single(_said)).Clip);
+    }
+
+    [Fact]
+    public async Task Ask_ThirtySecondsAfterTheRelease_StartsNoExchange()
+    {
+        var released = _time.GetTimestamp();
+        _time.Advance(TimeSpan.FromSeconds(30));
+
+        await _answers.AskAsync("what did I make", released, TestContext.Current.CancellationToken);
+
+        Assert.Empty(_llm.Requests);
+        Assert.Equal("no_answer", Assert.IsType<ClipSaying>(Assert.Single(_said)).Clip);
+        Assert.Contains("No exchange was started, since its 30 seconds had passed", _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Ask_WithNoKey_SendsNothing_AndSaysSo()
     {
         _keys.Keys.Clear();

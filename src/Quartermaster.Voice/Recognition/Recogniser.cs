@@ -78,6 +78,11 @@ public sealed class Recogniser(ISpeechLoader loader, Action<Utterance> heard, Ti
             var text = speech.Transcribe(clip.Span);
             var toText = Milliseconds(releasedAt);
             utterance = PhraseMatcher.Match(text);
+            if (utterance is Unmatched unmatched)
+            {
+                utterance = unmatched with { ReleasedAt = releasedAt };
+            }
+
             var toCommands = Milliseconds(releasedAt);
             log.Info(string.Create(CultureInfo.InvariantCulture, $"Recognised {toText} ms after the release, matched {toCommands} ms after: {Describe(utterance)}"));
         }

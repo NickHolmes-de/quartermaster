@@ -16,6 +16,12 @@ public sealed record HeardWholePhrase(WholePhrase Phrase);
 /// <param name="Parts">The count of parts it was split into, which the log may name.</param>
 public sealed record Unmatched(string Text, int Parts)
 {
+    /// <summary>
+    /// The button's release, as the clock's timestamp, so that the exchange is bounded from it (docs/voice.md "The
+    /// Limits"); null when the text came from no clip.
+    /// </summary>
+    public long? ReleasedAt { get; init; }
+
     /// <summary>Never the text, so that a record printed by mistake can't put it in the log.</summary>
     public override string ToString() => $"Unmatched {{ Parts = {Parts} }}";
 }
