@@ -164,4 +164,75 @@ public sealed class CalloutsTests
         _callouts.Take(new HydrogenMinutes(T0.AddSeconds(30), 4));
         Assert.Empty(_callouts.Take(new CalloutTick(T0.AddSeconds(60))));
     }
+
+    [Theory]
+    [InlineData(-0.05, -0.10, "hydrogen_not_enough")]
+    [InlineData(0.02, -0.03, "hydrogen_tight")]
+    public void Trip_AUsualLegThatRunsDryOrOnlyTheWorst_CallsNotEnoughOrTight(double afterMedian, double afterMost, string clip)
+    {
+        Assert.Equal([clip], _callouts.Take(Trip(T0, "Lorville", afterMedian, afterMost)));
+        Assert.True(_callouts.StillDue(clip));
+    }
+
+    [Fact]
+    public void Trip_FuelLeftAfterBoth_CallsNothing() =>
+        Assert.Empty(_callouts.Take(Trip(T0, "Lorville", 0.20, 0.05)));
+
+    [Fact]
+    public void Trip_TheQuantumFuel_CallsTheSameWay_AfterTheGap()
+    {
+        var trip = new TripFuel(T0, "Lorville", [new("hydrogen", -0.1, -0.2), new("quantum", 0.1, -0.1)]);
+
+        Assert.Equal(["hydrogen_not_enough"], _callouts.Take(trip));
+        Assert.Empty(_callouts.Take(new CalloutTick(T0.AddSeconds(10))));
+        Assert.Equal(["quantum_tight"], _callouts.Take(new CalloutTick(T0.AddSeconds(30))));
+    }
+
+    [Fact]
+    public void Trip_TheSameDestinationAgain_CallsOnlyTenMinutesLaterOrAfterARefill()
+    {
+        Assert.Single(_callouts.Take(Trip(T0, "Lorville", -0.1, -0.2)));
+        Assert.Empty(_callouts.Take(Trip(T0.AddMinutes(5), "Lorville", -0.1, -0.2)));
+        Assert.Single(_callouts.Take(Trip(T0.AddMinutes(10), "Lorville", -0.1, -0.2)));
+
+        _callouts.Take(new Refilled(T0.AddMinutes(11)));
+        Assert.Single(_callouts.Take(Trip(T0.AddMinutes(12), "Lorville", -0.1, -0.2)));
+    }
+
+    [Fact]
+    public void Trip_AnotherDestination_CallsAtOnce_AndARefillDropsTheOneWaiting()
+    {
+        Assert.Single(_callouts.Take(Trip(T0, "Lorville", -0.1, -0.2)));
+        Assert.Empty(_callouts.Take(Trip(T0.AddSeconds(10), "Everus Harbor", -0.1, -0.2)));
+
+        _callouts.Take(new Refilled(T0.AddSeconds(20)));
+
+        Assert.Empty(_callouts.Take(new CalloutTick(T0.AddSeconds(35))));
+        Assert.False(_callouts.StillDue("hydrogen_not_enough"));
+    }
+
+    [Fact]
+    public void Trip_NotAsThePilot_CallsNothing()
+    {
+        _callouts.Take(new FlightState(T0, Pilot: false, Landed: true, InUniverse: true));
+
+        Assert.Empty(_callouts.Take(Trip(T0, "Lorville", -0.1, -0.2)));
+    }
+
+    [Fact]
+    public void Trip_Muted_CountsAsPlayed()
+    {
+        _callouts.Muted = true;
+        Assert.Empty(_callouts.Take(Trip(T0, "Lorville", -0.1, -0.2)));
+
+        _callouts.Muted = false;
+        Assert.Empty(_callouts.Take(Trip(T0.AddMinutes(1), "Lorville", -0.1, -0.2)));
+    }
+
+    [Fact]
+    public void TripClips_AreEachInTheClipTable() =>
+        Assert.All(Callouts.TripClips.Values.SelectMany(c => new[] { c.NotEnough, c.Tight }), clip => Assert.Contains(ClipTable.All, c => c.Name == clip));
+
+    private static TripFuel Trip(DateTimeOffset time, string destination, double afterMedian, double afterMost) =>
+        new(time, destination, [new("hydrogen", afterMedian, afterMost)]);
 }

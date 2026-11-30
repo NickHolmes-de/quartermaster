@@ -19,6 +19,7 @@ public sealed class LedgerQueriesFuelTests
     private readonly List<LedgerRecord> _records = [new() { Kind = LedgerKinds.SessionStart, Time = T0, Session = T0, Channel = "MARKERCHANNEL", Build = "MARKERBUILD" }];
     private TripNow _trip = new(Ship, Pilot: true, Station, Outpost, Hydrogen: 0.5, Quantum: null);
     private readonly LedgerQueries _queries;
+    private int _legs;
 
     public LedgerQueriesFuelTests() =>
         _queries = new(_ => Task.FromResult<IReadOnlyList<LedgerRecord>>(_records), TimeZoneInfo.Utc, TimeProvider.System, () => _trip);
@@ -126,14 +127,38 @@ public sealed class LedgerQueriesFuelTests
         Assert.Contains(new SpoiledResult("cut short", "1"), result.Spoiled);
     }
 
+    [Fact]
+    public void TripKinds_ThreeLegsAndAReading_GiveWhatWouldBeLeftForTheCallout()
+    {
+        Legs(0.40, 0.60, 0.50);
+
+        var kind = Assert.Single(BackgroundApp.TripKinds(_records, Ship, Station, Outpost, _trip with { Hydrogen = 0.55 }));
+
+        // 0.55 in the tank less the median 0.50, and less the most 0.60.
+        Assert.Equal("hydrogen", kind.Kind);
+        Assert.Equal(0.05, kind.LeftAfterMedian, 9);
+        Assert.Equal(-0.05, kind.LeftAfterMost, 9);
+    }
+
+    [Fact]
+    public void TripKinds_FewerThanThreeLegsOrNoReading_GiveNone()
+    {
+        Legs(0.40, 0.60);
+        Assert.Empty(BackgroundApp.TripKinds(_records, Ship, Station, Outpost, _trip));
+
+        Legs(0.50);
+        Assert.Empty(BackgroundApp.TripKinds(_records, Ship, Station, Outpost, _trip with { Hydrogen = null }));
+    }
+
     /// <summary>A leg from the station to the outpost for each share of the tank used, an hour apart.</summary>
     private void Legs(params double[] used)
     {
-        for (var i = 0; i < used.Length; i++)
+        foreach (var share in used)
         {
-            _records.AddRange(Leg(i * 60, used[i]));
+            _records.AddRange(Leg(_legs++ * 60, share));
         }
     }
+
 
     private static List<LedgerRecord> Leg(double start, double used, string ship = Ship) =>
     [

@@ -248,6 +248,17 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             log);
         _answers.KeyRefusedChanged += () => _tray.SetTooltip(Tooltip());
 
+        // Fuel for the trip: a quantum target set at a named stop, seated as the pilot, is checked against the fuel its
+        // route usually takes in this ship (docs/voice.md "Fuel for the Trip"). The trip has followed the line already,
+        // since its handler was added first.
+        _gameLog.EventRead += line =>
+        {
+            if (line is QuantumTargetedLine { Destination: not null })
+            {
+                TripFuel(ledgerRecords);
+            }
+        };
+
         // The debriefs: the rules decide when one is due, the code works out its figures, and the LLM or the fallback
         // words them (docs/voice.md "The Debriefs").
         _debriefs = new DebriefTriggers(
@@ -686,6 +697,46 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         }
     }
 
+    /// <summary>
+    /// Works out the fuel the trip to the target set now usually takes, off the dispatcher, from the ledger's records and
+    /// what the game shows now (<see cref="CurrentTrip"/>), and hands each kind with a median and a reading now to the
+    /// callouts' rules on the dispatcher. Nothing is done while voice is off, or unless the player sits as the pilot at a
+    /// named stop.
+    /// </summary>
+    /// <summary>
+    /// For each kind of fuel with a reading now and three legs or more of the route in this ship, what the tank would
+    /// hold after the median leg and after the one that used the most (<see cref="LedgerLegs.Usual"/>).
+    /// </summary>
+    internal static List<TripKind> TripKinds(IReadOnlyList<LedgerRecord> records, string ship, string stop, string target, TripNow now) =>
+        [.. (LedgerLegs.Usual(records, ship, stop, target, now.Hydrogen, now.Quantum) ?? [])
+            .Where(u => u.LeftAfterMedian is not null && u.LeftAfterMost is not null)
+            .Select(u => new TripKind(u.Kind, u.LeftAfterMedian!.Value, u.LeftAfterMost!.Value))];
+
+    private void TripFuel(Func<CancellationToken, Task<IReadOnlyList<LedgerRecord>>> records)
+    {
+        var now = _trip.Now;
+        if (!_pushToTalk.Status.IsOn || !now.Pilot || now.Ship is not { } ship || now.Stop is not { } stop || now.Target is not { } target)
+        {
+            return;
+        }
+
+        var time = DateTimeOffset.UtcNow;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var kinds = TripKinds(await records(CancellationToken.None), ship, stop, target, now);
+                if (kinds.Count > 0)
+                {
+                    _dispatcher.Post(() => Callout(new TripFuel(time, target, kinds)));
+                }
+            }
+            catch (Exception e)
+            {
+                _log.Error("The fuel for the trip could not be worked out", e);
+            }
+        });
+    }
     /// <summary>Hands an utterance no fixed phrase matched to the LLM, off the dispatcher; a failure is logged by its type.</summary>
     private void Ask(Unmatched utterance) => _ = Task.Run(async () =>
     {

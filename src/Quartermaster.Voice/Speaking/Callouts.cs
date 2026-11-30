@@ -16,6 +16,19 @@ public sealed record Refilled(DateTimeOffset Time) : CalloutInput(Time);
 public sealed record CalloutTick(DateTimeOffset Time) : CalloutInput(Time);
 
 /// <summary>
+/// What the tank would hold after the next leg, for one kind of fuel, as fractions: after the median of the route's
+/// legs, and after the one that used the most. Below 0 when the tank would run dry.
+/// </summary>
+public sealed record TripKind(string Kind, double LeftAfterMedian, double LeftAfterMost);
+
+/// <summary>
+/// A quantum target set at a named stop, seated as the pilot, with the fuel its route usually takes in this ship
+/// (<c>LedgerLegs.Usual</c>, from three legs): one <see cref="TripKind"/> for each kind with a reading now.
+/// </summary>
+/// <param name="Destination">The target's destination, which a repeat is counted by.</param>
+public sealed record TripFuel(DateTimeOffset Time, string Destination, IReadOnlyList<TripKind> Kinds) : CalloutInput(Time);
+
+/// <summary>
 /// The rules of the callouts (docs/voice.md "When the App Speaks Unasked", "The Callouts"): a plain class, fed its
 /// input with the time and returning the clips due, so that a test drives each rule with made-up readings and a
 /// made-up clock. The LLM is never on this path. At most one callout plays in 30 seconds, whichever it is; one due
@@ -42,6 +55,18 @@ public sealed class Callouts
         (2, "hydrogen_two_minutes"),
     ];
 
+    /// <summary>How long after a destination's callout a target set to it again calls again, without a refill between.</summary>
+    public static readonly TimeSpan TripRepeat = TimeSpan.FromMinutes(10);
+
+    /// <summary>The trip's clips by kind: when a usual leg would run the tank dry, and when only the leg that used the most would.</summary>
+    public static IReadOnlyDictionary<string, (string NotEnough, string Tight)> TripClips { get; } = new Dictionary<string, (string, string)>(StringComparer.Ordinal)
+    {
+        ["hydrogen"] = ("hydrogen_not_enough", "hydrogen_tight"),
+        ["quantum"] = ("quantum_not_enough", "quantum_tight"),
+    };
+
+    private readonly Dictionary<string, DateTimeOffset> _tripsCalled = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _tripDue = new(StringComparer.Ordinal);
     private readonly Lock _gate = new();
     private readonly DateTimeOffset?[] _below = new DateTimeOffset?[3];
     private readonly bool[] _played = new bool[3];
@@ -118,6 +143,10 @@ public sealed class Callouts
                     break;
                 case Refilled:
                     Reset();
+                    ForgetTrips();
+                    break;
+                case TripFuel trip:
+                    Trip(trip);
                     break;
             }
 
@@ -131,6 +160,11 @@ public sealed class Callouts
     {
         lock (_gate)
         {
+            if (_tripDue.Contains(clip))
+            {
+                return _pilot && _inUniverse;
+            }
+
             var index = HydrogenIndex(clip);
             return index >= 0 && Flying && _minutes < HydrogenThresholds[index].Minutes;
         }
@@ -191,6 +225,67 @@ public sealed class Callouts
             _waiting.Add((HydrogenThresholds[most].Clip, now));
         }
     }
+
+    /// <summary>
+    /// Fuel for the trip: when a usual leg would run the tank dry, "not enough"; when only the leg that used the most
+    /// would, "tight"; nothing when both leave fuel. Once for each destination, and again only for a target set after a
+    /// refill or 10 minutes after its last callout. Only seated as the pilot, in the universe.
+    /// </summary>
+    private void Trip(TripFuel trip)
+    {
+        _tripDue.Clear();
+        _waiting.RemoveAll(w => IsTripClip(w.Clip));
+        if (!_pilot || !_inUniverse)
+        {
+            return;
+        }
+
+        var clips = new List<string>();
+        foreach (var kind in trip.Kinds)
+        {
+            if (!TripClips.TryGetValue(kind.Kind, out var kindClips))
+            {
+                continue;
+            }
+
+            if (kind.LeftAfterMedian < 0)
+            {
+                clips.Add(kindClips.NotEnough);
+            }
+            else if (kind.LeftAfterMost < 0)
+            {
+                clips.Add(kindClips.Tight);
+            }
+        }
+
+        if (clips.Count == 0 || (_tripsCalled.TryGetValue(trip.Destination, out var called) && trip.Time - called < TripRepeat))
+        {
+            return;
+        }
+
+        // A callout due while silenced counts as played, so that nothing stale plays once the mute ends.
+        _tripsCalled[trip.Destination] = trip.Time;
+        if (Silent)
+        {
+            return;
+        }
+
+        foreach (var clip in clips)
+        {
+            _tripDue.Add(clip);
+            _waiting.Add((clip, trip.Time));
+        }
+    }
+
+    /// <summary>A refill makes every destination call again, and drops a trip's callout waiting, since the tank is no longer what it spoke of.</summary>
+    private void ForgetTrips()
+    {
+        _tripsCalled.Clear();
+        _tripDue.Clear();
+        _waiting.RemoveAll(w => IsTripClip(w.Clip));
+    }
+
+    private static bool IsTripClip(string clip) => TripClips.Values.Any(c => c.NotEnough == clip || c.Tight == clip);
 
     /// <summary>The next callout waiting, once the gap since the last has passed; one that waited too long is dropped.</summary>
     private List<string> Next(DateTimeOffset now)
