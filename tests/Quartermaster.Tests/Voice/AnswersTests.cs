@@ -95,6 +95,19 @@ public sealed class AnswersTests : IDisposable
     }
 
     [Fact]
+    public async Task Ask_WhereDoIEarnMost_CallsEarningsByPlace_AndSpeaksIt()
+    {
+        _llm.Call(("earnings_by_place", """{"period": "all", "by": "body"}"""));
+        _llm.Answer("Hurston pays best, 112,000 aUEC over 6 runs.");
+
+        await _answers.AskAsync("which planet do I earn most on", TestContext.Current.CancellationToken);
+
+        Assert.Equal(["earnings_by_place all body"], _ledger.Calls);
+        Assert.Equal(["Hurston pays best, 112,000 aUEC over 6 runs."], Texts());
+        Assert.Contains("stop, body, from", _llm.Requests[0].System, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Ask_WhereDidIPayForRepairs_CallsCostsByStop_AndSendsTheNotes()
     {
         _llm.Call(("costs_by_stop", """{"period": "all", "kind": "repair"}"""));

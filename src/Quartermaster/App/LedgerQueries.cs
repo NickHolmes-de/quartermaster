@@ -201,6 +201,49 @@ internal sealed class LedgerQueries(
             null);
     }
 
+    public async Task<EarningsByPlaceResult> EarningsByPlaceAsync(LedgerPeriod period, bool byBody, CancellationToken cancellation)
+    {
+        ArgumentNullException.ThrowIfNull(period);
+        var records = await LoadAsync(cancellation);
+        var month = Month(period);
+        var stops = LedgerMeasures.ByStop(records, LedgerMeasures.Report(records, local), local, month, _stopKey);
+
+        // By body, the groups by stop are summed through the store, each stop to the planet or moon it is on or around;
+        // a stop the store doesn't know, or one around no planet or moon, stays a group of its own.
+        List<(string? Stop, string? Body, int Runs, long Profit, double Hours)> places;
+        if (byBody)
+        {
+            var store = _places();
+            places = [.. stops
+                .Select(s => (Stop: s, Body: s.Stop is { } raw && store?.ForEntity(raw) is { } place ? store.BodyOf(place) : null))
+                .GroupBy(s => s.Body is { } body ? "body:" + body.Key : "stop:" + (s.Stop.Stop is { } raw ? _stopKey(raw) : null))
+                .Select(g => (
+                    g.First().Body is null ? g.First().Stop.Stop ?? (string?)NoStop : null,
+                    g.First().Body?.Name,
+                    g.Sum(s => s.Stop.Figures.Runs),
+                    g.Sum(s => s.Stop.Figures.Profit),
+                    g.Sum(s => s.Stop.Figures.Hours)))];
+        }
+        else
+        {
+            places = [.. stops.Select(s => (s.Stop ?? (string?)NoStop, (string?)null, s.Figures.Runs, s.Figures.Profit, s.Figures.Hours))];
+        }
+
+        var ordered = places.OrderByDescending(p => p.Profit).ToList();
+        return new EarningsByPlaceResult(
+            Label(period, month),
+            byBody ? "body" : "stop",
+            [.. ordered.Take(LlmAllowList.MostRows).Select(p => new PlaceEarningsResult(
+                p.Stop is null ? null : p.Stop == NoStop ? NoStop : SpokenText.Name(_stopName(p.Stop)),
+                p.Body is null ? null : SpokenText.Name(p.Body),
+                Figures.Count(p.Runs),
+                Figures.Aeuc(p.Profit),
+                Figures.Hours(p.Hours),
+                p.Hours > 0 ? Figures.Aeuc(p.Profit / p.Hours) : null))],
+            ordered.Count > LlmAllowList.MostRows ? ordered.Count - LlmAllowList.MostRows : null,
+            ordered.Count == 0 ? NoRunNote : null);
+    }
+
     public const string OwnPaymentsNote = "your own past payments, not today's prices";
     public const string NoKindYetNote = "some costs have no kind yet";
     public const string NoStop = "no stop";

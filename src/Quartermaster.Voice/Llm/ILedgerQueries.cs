@@ -32,6 +32,10 @@ public interface ILedgerQueries
     /// <summary>Where the player paid running costs of a kind in a period, by stop: their own past payments.</summary>
     /// <param name="kind"><c>fuel</c>, <c>repair</c>, <c>ammunition</c>, or <c>any</c>.</param>
     Task<CostsByStopResult> CostsByStopAsync(LedgerPeriod period, string kind, CancellationToken cancellation);
+
+    /// <summary>What the player's closed runs earned in a period, by the stop where their work ended or its planet or moon.</summary>
+    /// <param name="byBody">By the planet or moon a stop is on or around; else by the stop.</param>
+    Task<EarningsByPlaceResult> EarningsByPlaceAsync(LedgerPeriod period, bool byBody, CancellationToken cancellation);
 }
 
 /// <summary>

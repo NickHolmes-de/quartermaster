@@ -334,6 +334,15 @@ internal sealed class MadeUpLedger : ILedgerQueries, IPlaceQueries, IGameReading
             null));
     }
 
+    public Task<EarningsByPlaceResult> EarningsByPlaceAsync(LedgerPeriod period, bool byBody, CancellationToken cancellation)
+    {
+        Call(LlmTools.EarningsByPlace);
+        IReadOnlyList<PlaceEarningsResult> places = byBody
+            ? [new(null, "Hurston", "6", "112,000", "4.8", "23,300"), new(null, "Crusader", "3", "57,000", "3.2", "17,800")]
+            : [new("Lorville", null, "4", "81,000", "3.1", "26,100"), new("Everus Harbor", null, "2", "31,000", "1.7", "18,200"), new("Orison", null, "3", "57,000", "3.2", "17,800")];
+        return Task.FromResult(new EarningsByPlaceResult($"{period.Value} (2026-11)", byBody ? "body" : "stop", places, null, null));
+    }
+
     public Task<CostsByStopResult> CostsByStopAsync(LedgerPeriod period, string kind, CancellationToken cancellation)
     {
         Call(LlmTools.CostsByStop);

@@ -128,6 +128,60 @@ public sealed class LedgerQueriesTests
     }
 
     [Fact]
+    public async Task EarningsByPlace_ByStopAndByBody_GroupsTheRunsWhereTheirWorkEnded()
+    {
+        LedgerRecord Arrived(double minutes, string to) =>
+            new() { Kind = LedgerKinds.Quantum, Time = T0.AddMinutes(minutes), State = QuantumStates.Arrived, At = InFlight with { Destination = to }, Session = T0 };
+        LedgerRecord Contract(double minutes, string id, string state) =>
+            new() { Kind = LedgerKinds.Contract, Time = T0.AddMinutes(minutes), State = state, Title = "MARKERTITLE", Issuer = "Crusader Security", Contract = "MARKER" + id, Session = T0 };
+        List<LedgerRecord> records =
+        [
+            new() { Kind = LedgerKinds.SessionStart, Time = T0, Session = T0, Channel = "MARKERCHANNEL" },
+            new() { Kind = LedgerKinds.SessionInGame, Time = T0, Session = T0 },
+            Contract(0, "1", ContractStates.Tracked),
+            Balance(T0, 1_000),
+            Arrived(5, "OOC_Port_A"),
+            Balance(T0.AddMinutes(36), 13_437),
+            Contract(36, "1", "completed"),
+            Contract(40, "2", ContractStates.Tracked),
+            Arrived(50, "OOC_Port_B"),
+            Balance(T0.AddMinutes(70), 20_000),
+            Contract(70, "2", "completed"),
+            Contract(80, "3", ContractStates.Tracked),
+            Arrived(90, "beacon_42"),
+            Balance(T0.AddMinutes(100), 25_000),
+            Contract(100, "3", "completed"),
+        ];
+        var store = new Quartermaster.Places.PlaceIndex(new Quartermaster.Places.PlaceStore(Quartermaster.Places.PlaceStore.CurrentFormat, "LIVE", "made-up", "0.0", "0", T0,
+        [
+            new("MARKERKEY_Sys", "Made-Up System", Quartermaster.Places.PlaceKind.System, null, true, null, [], []),
+            new("MARKERKEY_Star", "Made-Up Star", Quartermaster.Places.PlaceKind.Star, "MARKERKEY_Sys", true, null, [], []),
+            new("MARKERKEY_Planet", "Made-Up Planet", Quartermaster.Places.PlaceKind.Planet, "MARKERKEY_Star", true, null, [], []),
+            new("MARKERKEY_Port", "Made-Up Port", Quartermaster.Places.PlaceKind.Station, "MARKERKEY_Planet", true, null, [], ["OOC_Port_A", "OOC_Port_B"]),
+        ]));
+        var queries = new LedgerQueries(_ => Task.FromResult<IReadOnlyList<LedgerRecord>>(records), TimeZoneInfo.Utc, new FixedTime(T0.AddDays(3)), () => _trip, StopNames.Through(() => store), () => store);
+
+        var byStop = await queries.EarningsByPlaceAsync(new LedgerPeriod(LedgerPeriod.All), byBody: false, TestContext.Current.CancellationToken);
+        var byBody = await queries.EarningsByPlaceAsync(new LedgerPeriod(LedgerPeriod.ThisMonth), byBody: true, TestContext.Current.CancellationToken);
+
+        Assert.Equal([("Made-Up Port", (string?)null, "2", "19,000"), ("beacon_42", null, "1", "5,000")], byStop.Places.Select(p => (p.Stop, p.Body, p.Runs, p.Profit)));
+        Assert.Equal([((string?)null, "Made-Up Planet", "2", "19,000"), ("beacon_42", null, "1", "5,000")], byBody.Places.Select(p => (p.Stop, p.Body, p.Runs, p.Profit)));
+        Assert.All(byBody.Places, p => Assert.NotNull(p.Rate));
+        Assert.Equal(LedgerQueries.NoRunNote, (await queries.EarningsByPlaceAsync(new LedgerPeriod(LedgerPeriod.LastMonth), byBody: false, TestContext.Current.CancellationToken)).Note);
+        NoMarker(Answers.Bounded(byStop));
+        NoMarker(Answers.Bounded(byBody));
+        Assert.DoesNotContain("OOC_", Answers.Bounded(byStop), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task EarningsByPlace_ARunWithNoStop_IsTheGroupNoStop()
+    {
+        var result = await _queries.EarningsByPlaceAsync(new LedgerPeriod(LedgerPeriod.All), byBody: true, TestContext.Current.CancellationToken);
+
+        Assert.Equal((LedgerQueries.NoStop, "1", "12,400"), (Assert.Single(result.Places).Stop, result.Places[0].Runs, result.Places[0].Profit));
+    }
+
+    [Fact]
     public void Bounded_AResultOverEightKilobytes_IsCutToFit()
     {
         var group = new EarningsGroup(null, null, new string('x', 64), "1", "1", "1.0", null, null, [.. Enumerable.Repeat("12,400", 40)]);

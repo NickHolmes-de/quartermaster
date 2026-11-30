@@ -347,7 +347,7 @@ Spending that is no activity's cost, such as buying armour, and income that is n
 
 ## The Measures
 
-What `quartermaster report` shows, and what the LLM's tools ask of the ledger, worked out in code from the runs and the legs (`CLAUDE.md` "Ground Rules"). "Visits" serves `last_visit` and "Running Costs by Stop" `costs_by_stop`; "Earnings by Place" and "A Day's Route" are specified for tools still to be built (#190, #191). The code is `LedgerMeasures.Report`, a plain method that takes the ledger's records and the PC's time zone and gives typed results: each closed run's ship, hours, profit and rate, and for all time and each month the figures by activity, by ship and by contract faction, with the totals kept apart. Runs that are open are in no figure. The console report prints these figures, and the overlay and the LLM's tools take them from the same method.
+What `quartermaster report` shows, and what the LLM's tools ask of the ledger, worked out in code from the runs and the legs (`CLAUDE.md` "Ground Rules"). "Visits" serves `last_visit`, "Running Costs by Stop" `costs_by_stop` and "Earnings by Place" `earnings_by_place`; "A Day's Route" is specified for a tool still to be built (#191). The code is `LedgerMeasures.Report`, a plain method that takes the ledger's records and the PC's time zone and gives typed results: each closed run's ship, hours, profit and rate, and for all time and each month the figures by activity, by ship and by contract faction, with the totals kept apart. Runs that are open are in no figure. The console report prints these figures, and the overlay and the LLM's tools take them from the same method.
 
 ### A Run's Hours
 
@@ -421,12 +421,12 @@ What `costs_by_stop` asks (`docs/voice.md` "The Ledger's Queries as Tools").
 
 ### Earnings by Place
 
-Specified for `earnings_by_place` (#190).
+What `earnings_by_place` asks (`docs/voice.md` "The Ledger's Queries as Tools").
 
 - **A closed run belongs** to the stop in effect at the end of its work ("The Activities", "The Stop at a Time"): where a trade's goods were sold, a mining run's refined ore was sold, or a contract's reward was paid. That is where the money came in, which is the place the player asks about; the stops it flew through on the way are left out, since splitting a run's profit between them would be a figure the ledger can't stand behind.
-- **By stop**, over a period as the report's: each stop's runs, profit, hours and pooled rate, as "aUEC per Hour" works them out for a group, with the spread from four runs. A run with no stop at its end is in the group "no stop".
+- **By stop**, over a period as the report's: each stop's runs, profit, hours and pooled rate, as "aUEC per Hour" works them out for a group, with the spread from four runs. A run with no stop at its end is in the group "no stop". The stops are told apart by their keys, as the routes are ("Routes"), and a stop is shown by the raw name of the run whose work ended there first.
 - **By body**: the caller sums the groups by stop through the store of places, each stop to the planet or moon it is on or around (`PlaceIndex.BodyOf`), with the pooled rate from the sums and no spread. A stop the store doesn't know, or one around no planet or moon, stays a group of its own.
-- **The code** is `LedgerMeasures.ByStop`, from the same runs `LedgerMeasures.Report` closes.
+- **The code** is `LedgerMeasures.ByStop`, which takes the records, the report `LedgerMeasures.Report` gave for them, the period and the mapping to the stops' keys, and gives each stop's group of runs, the largest profit first. `LedgerQueries` sums the groups by body.
 
 ### A Day's Route
 

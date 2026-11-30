@@ -48,6 +48,9 @@ public sealed record HydrogenCall(string Id) : ToolCall(Id, LlmTools.HydrogenAtT
 /// <param name="Place">The name as the player said it, at most 64 characters, matched against the store of places alone.</param>
 public sealed record LastVisitCall(string Id, string Place) : ToolCall(Id, LlmTools.LastVisit);
 
+/// <param name="ByBody">By the planet or moon a stop is on or around; else by the stop.</param>
+public sealed record EarningsByPlaceCall(string Id, LedgerPeriod Period, bool ByBody) : ToolCall(Id, LlmTools.EarningsByPlace);
+
 /// <param name="Kind">One of <see cref="LlmTools.CostKinds"/>.</param>
 public sealed record CostsByStopCall(string Id, LedgerPeriod Period, string Kind) : ToolCall(Id, LlmTools.CostsByStop);
 
@@ -93,6 +96,7 @@ public static partial class LlmTools
     public const string UsualFuel = "usual_fuel";
     public const string LastVisit = "last_visit";
     public const string CostsByStop = "costs_by_stop";
+    public const string EarningsByPlace = "earnings_by_place";
     public const string GameAction = "game_action";
     public const string WhereIs = "where_is";
     public const string Nearest = "nearest";
@@ -169,6 +173,10 @@ public static partial class LlmTools
             CostsByStop,
             "Where the player paid running costs of a kind in a period, by stop, the most paid first: each stop's name, the payments, their total, the median payment and the date of the last; then, for a kind, how many payments at those stops have no kind yet. These are the player's own past payments, never today's prices.",
             $$$"""{"type": "object", "properties": {"period": {{{Period}}}, "kind": {"type": "string", "enum": [{{{Quoted(CostKinds)}}}]}}, "required": ["period", "kind"], "additionalProperties": false}"""),
+        new(
+            EarningsByPlace,
+            "Where the player's closed runs earned most in a period, by the stop where each run's work ended (stop) or by the planet or moon that stop is on or around (body), the largest profit first: each place's name, its runs, profit, hours and pooled rate per hour.",
+            $$$"""{"type": "object", "properties": {"period": {{{Period}}}, "by": {"type": "string", "enum": ["stop", "body"]}}, "required": ["period", "by"], "additionalProperties": false}"""),
     ];
 
     /// <summary>
@@ -252,6 +260,7 @@ public static partial class LlmTools
             UsualFuel => [],
             LastVisit => ["place"],
             CostsByStop => ["period", "kind"],
+            EarningsByPlace => ["period", "by"],
             GameAction => ["action"],
             WhereIs => ["place"],
             Nearest => ["services", "kind", "near"],
@@ -285,6 +294,9 @@ public static partial class LlmTools
             UsualFuel => new UsualFuelCall(id),
             HydrogenAtThisBurn => new HydrogenCall(id),
             LastVisit => PlaceOf(input, "place") is { } visited ? new LastVisitCall(id, visited) : Refused(id, name),
+            EarningsByPlace => PeriodOf(input) is { } placePeriod && String(input, "by") is "stop" or "body"
+                ? new EarningsByPlaceCall(id, placePeriod, String(input, "by") == "body")
+                : Refused(id, name),
             CostsByStop => PeriodOf(input) is { } costPeriod && String(input, "kind") is { } costKind && CostKinds.Contains(costKind, StringComparer.Ordinal)
                 ? new CostsByStopCall(id, costPeriod, costKind)
                 : Refused(id, name),

@@ -28,7 +28,6 @@ command | launch_decoys+deploy_noise | pop a flare and drop some chaff
 command | lights_off+disable_vtol | lights out and vtol off
 # 24 questions about the ledger, 1 about the hydrogen at this burn and 11 about places, each with the tools it needs.
 question | earnings | what did mining make this month
-question | earnings | which ship makes me the most money
 question | recent_runs | what was my last run
 question | recent_runs | how did my last mining trip go
 question | recent_runs | what did the last three runs make
@@ -51,6 +50,7 @@ question | fuel_routes | which of my routes burns the most fuel
 question | earnings+running_costs | what did the Cutlass make after its running costs this month
 question | last_visit | when was I last at Lorville
 question | costs_by_stop | where did I pay the most for repairs
+question | earnings_by_place | where do I earn the most
 question | hydrogen_at_this_burn | how long can I fly at this burn
 # Questions about places, against the made-up store, with the player at Everus Harbor.
 question | where_is | where is Lorville

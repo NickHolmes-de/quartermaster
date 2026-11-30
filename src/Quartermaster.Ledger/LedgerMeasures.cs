@@ -23,6 +23,11 @@ public sealed record Spread(double Median, double LowerQuartile, double UpperQua
 /// <param name="Spread">Their median and quartiles, with at least four runs; with fewer, <paramref name="RunRates"/> is shown instead.</param>
 public sealed record GroupFigure(string Name, int Runs, long Profit, double Hours, double? Rate, IReadOnlyList<double> RunRates, Spread? Spread);
 
+/// <summary>The figures of the runs whose work ended at one stop (docs/ledger.md "Earnings by Place").</summary>
+/// <param name="Stop">The stop's raw name, as the ledger keeps it, of the run whose work ended first; null for "no stop".</param>
+/// <param name="Figures">Its runs, profit, hours, pooled rate and spread, as for any group of runs.</param>
+public sealed record StopEarnings(string? Stop, GroupFigure Figures);
+
 /// <summary>The figures of one period, in three cuts.</summary>
 /// <param name="Period"><see cref="LedgerMeasures.AllTime"/>, or a calendar month in the PC's local time, <c>2026-01</c>.</param>
 public sealed record PeriodFigures(
@@ -122,6 +127,39 @@ public static class LedgerMeasures
             set.Unplaced.Count,
             set.Unwatched,
             set.LabelsNotFound);
+    }
+
+    /// <summary>
+    /// The closed runs of <paramref name="report"/> by the stop in effect at the end of their work (docs/ledger.md
+    /// "Earnings by Place", <see cref="LedgerLegs.StopAt"/>), grouped by the stop's key as the routes are, the largest
+    /// profit first. A run with no stop at its end is in the group whose stop is null.
+    /// </summary>
+    /// <param name="records">The ledger's records, which say where the player was.</param>
+    /// <param name="report">The report <see cref="Report"/> gave for the same records.</param>
+    /// <param name="local">Says which calendar month a run falls in, as the report's periods do.</param>
+    /// <param name="period"><see cref="AllTime"/>, or a calendar month in the PC's local time, <c>2026-01</c>.</param>
+    /// <param name="stopKey">Maps a raw stop name to its key; without it, the key is the raw name.</param>
+    public static IReadOnlyList<StopEarnings> ByStop(
+        IReadOnlyList<LedgerRecord> records,
+        MoneyReport report,
+        TimeZoneInfo local,
+        string period,
+        Func<string, string>? stopKey = null)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        var stopAt = LedgerLegs.StopAt(records);
+        var key = stopKey ?? (stop => stop);
+        return [.. report.Runs
+            .Where(figure => period == AllTime || Month(figure, local) == period)
+            .Select(figure => (Figure: figure, Stop: stopAt(figure.Run.WorkEnd!.Value)))
+            .GroupBy(run => run.Stop is { } stop ? key(stop) : null)
+            .Select(group =>
+            {
+                var stop = group.OrderBy(run => run.Figure.Run.WorkEnd).First().Stop;
+                return new StopEarnings(stop, Group(stop ?? string.Empty, [.. group.Select(run => run.Figure)]));
+            })
+            .OrderByDescending(stop => stop.Figures.Profit)
+            .ThenBy(stop => stop.Stop, StringComparer.Ordinal)];
     }
 
     /// <summary>The month of a run's last earning, or for a run with none the end of its work, in the PC's local time.</summary>

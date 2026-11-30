@@ -267,6 +267,19 @@ public sealed record CostsByStopResult(
     IReadOnlyList<string> Notes);
 
 /// <summary>
+/// One place's earnings, as <c>earnings_by_place</c> gives them: a stop, through the store of places, or a planet or moon
+/// the stops are on or around, with the runs whose work ended there, their profit, hours and pooled rate.
+/// </summary>
+/// <param name="Stop">The stop's name; <c>no stop</c> for the runs with none. Null for a body's group.</param>
+/// <param name="Body">The planet's or moon's name, as the store names it; null for a stop's group.</param>
+public sealed record PlaceEarningsResult(string? Stop, string? Body, string Runs, string Profit, string Hours, string? Rate);
+
+/// <summary>What <c>earnings_by_place</c> returns: the period's places, the largest profit first.</summary>
+/// <param name="By"><c>stop</c> or <c>body</c>.</param>
+/// <param name="MorePlaces">How many places are left out past the most rows; null with none.</param>
+public sealed record EarningsByPlaceResult(string Period, string By, IReadOnlyList<PlaceEarningsResult> Places, int? MorePlaces, string? Note);
+
+/// <summary>
 /// What <c>hydrogen_at_this_burn</c> returns: the ship the player sits in, the hydrogen in the tank as a share, and
 /// how long it lasts at the current burn, rounded as it is to be spoken (<see cref="Figures.Duration"/>). Or a note:
 /// "no ship seated", "not flying as pilot", "landed" or "no reading at this burn".
@@ -294,6 +307,7 @@ public sealed record ToolError(string Error);
 [JsonSerializable(typeof(WhereAmIResult))]
 [JsonSerializable(typeof(LastVisitResult))]
 [JsonSerializable(typeof(CostsByStopResult))]
+[JsonSerializable(typeof(EarningsByPlaceResult))]
 [JsonSerializable(typeof(EnduranceResult))]
 [JsonSerializable(typeof(ToolError))]
 [JsonSerializable(typeof(RunDebriefFigures))]

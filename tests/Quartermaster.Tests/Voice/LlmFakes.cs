@@ -171,6 +171,12 @@ internal sealed class FakeLedgerQueries : ILedgerQueries
         return Task.FromResult(Usual);
     }
 
+    public Task<EarningsByPlaceResult> EarningsByPlaceAsync(LedgerPeriod period, bool byBody, CancellationToken cancellation)
+    {
+        Calls.Add($"earnings_by_place {period.Value} {(byBody ? "body" : "stop")}");
+        return Task.FromResult(new EarningsByPlaceResult(period.Value, byBody ? "body" : "stop", [new(null, "Hurston", "6", "112,000", "4.8", "23,300")], null, null));
+    }
+
     public Task<CostsByStopResult> CostsByStopAsync(LedgerPeriod period, string kind, CancellationToken cancellation)
     {
         Calls.Add($"costs_by_stop {period.Value} {kind}");
