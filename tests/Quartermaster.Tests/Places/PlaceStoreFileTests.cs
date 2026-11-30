@@ -1,0 +1,76 @@
+using Quartermaster.Places;
+
+namespace Quartermaster.Tests.Places;
+
+public sealed class PlaceStoreFileTests : IDisposable
+{
+    private readonly string _folder = Directory.CreateTempSubdirectory("places-").FullName;
+
+    public void Dispose() => Directory.Delete(_folder, recursive: true);
+
+    [Fact]
+    public void PathFor_AChannel_IsItsFileInThePlacesFolder()
+    {
+        Assert.Equal(Path.Combine(_folder, "places", "PTU.json"), PlaceStoreFile.PathFor(_folder, "ptu"));
+        Assert.Throws<ArgumentException>(() => PlaceStoreFile.PathFor(_folder, @"..\x"));
+    }
+
+    [Fact]
+    public void Write_ThenRead_GivesTheSameStore()
+    {
+        var path = PlaceStoreFile.PathFor(_folder, "LIVE");
+        var store = TestPlaces.Store();
+
+        PlaceStoreFile.Write(path, store);
+        var read = PlaceStoreFile.Read(path);
+
+        Assert.Equal(store with { Places = [] }, read with { Places = [] });
+        Assert.Equal(store.Places.Count, read.Places.Count);
+        var outpost = read.Places.Single(place => place.Key == "MillersRest");
+        Assert.Equal("Miller’s Rest", outpost.Name);
+        Assert.Equal(PlaceKind.Outpost, outpost.Kind);
+        Assert.Equal(new Position(1e10 + 2e8, 1e5, 0), outpost.Position);
+        Assert.Equal([Services.LandingPad, "Buy Hats"], outpost.Services);
+        Assert.Equal(["Outpost_Varra_Millers"], outpost.EntityNames);
+        Assert.Null(read.Places.Single(place => place.Key == "Unplaced").Position);
+        Assert.Single(Directory.GetFiles(Path.GetDirectoryName(path)!));
+    }
+
+    [Fact]
+    public void Write_OverAStore_ReplacesIt()
+    {
+        var path = PlaceStoreFile.PathFor(_folder, "LIVE");
+        PlaceStoreFile.Write(path, TestPlaces.Store());
+
+        PlaceStoreFile.Write(path, TestPlaces.Store() with { Build = 7654321, Places = [] });
+
+        Assert.Equal(7654321, PlaceStoreFile.Read(path).Build);
+        Assert.Single(Directory.GetFiles(Path.GetDirectoryName(path)!));
+    }
+
+    [Fact]
+    public void Read_AStoreOfAnotherFormat_IsRefusedNamingIt()
+    {
+        var path = Path.Combine(_folder, "LIVE.json");
+        File.WriteAllText(path, """{ "format": 2, "something_else": [] }""");
+
+        var error = Assert.Throws<InvalidDataException>(() => PlaceStoreFile.Read(path));
+
+        Assert.Contains("format 2", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Read_AFileThatIsNoStore_IsRefused()
+    {
+        var path = Path.Combine(_folder, "LIVE.json");
+        File.WriteAllText(path, "not json");
+
+        Assert.Throws<InvalidDataException>(() => PlaceStoreFile.Read(path));
+    }
+
+    [Fact]
+    public void Read_NoStore_ThrowsFileNotFound()
+    {
+        Assert.Throws<FileNotFoundException>(() => PlaceStoreFile.Read(Path.Combine(_folder, "LIVE.json")));
+    }
+}

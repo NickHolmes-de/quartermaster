@@ -130,7 +130,7 @@ The LLM passes the name as the player said it, and the code finds it (#169):
 
 - **Normalised the same way on both sides**: lower case, accents removed, apostrophes dropped, hyphens and other punctuation as spaces, runs of spaces as one, and Roman numerals as digits ("Pyro III" is "pyro 3").
 - **Matched in steps**: an exact normalised name; then names that hold every word given; then names within an edit distance of a fifth of their length (Damerau-Levenshtein), so that "Shepard's Rest" finds "Shepherd's Rest".
-- **At most three candidates**, the closest first. When several places share a name ("Nyx Gateway" in Stanton and in Pyro), each comes with its system, so that the answer can tell them apart.
+- **At most three candidates**: within a step, the places the starmap shows first, so that the name of a place the player can see wins, then the closest. When several places share a name ("Nyx Gateway" in Stanton and in Pyro), each comes with its system, so that the answer can tell them apart.
 - **Nothing close enough** gives the note "no such place".
 - **The name given** is at most 64 characters, and is used for the match alone: it is never in a result, never logged, and never searches anything but the store.
 
@@ -142,9 +142,9 @@ The LLM passes the name as the player said it, and the code finds it (#169):
 ### Distances
 
 - **Straight-line**, in kilometres, between the two places' positions. That is not the quantum route, which goes around bodies, so the answer says "about".
-- **Within the player's system only**: the systems are joined by jump points, and a distance across one means nothing.
+- **Within the player's system only**: the systems are joined by jump points, and a distance across one means nothing. A place's system is the nearest of it and its parents that is a system, else the nearest that is a star.
 - **Rounded to two significant figures** in code (780 km, 1,200 km, 1.2 million km), as `Figures` rounds, so that the LLM rounds nothing (CLOUD-10).
-- **A place on a body's surface turns with it**, so its distance to anything off the body changes by up to the body's diameter. When both places are around the same planet or moon, the result gives no figure, only "also at microTech". Across bodies, the rounding covers it.
+- **A place on a body's surface turns with it**, so its distance to anything off the body changes by up to the body's diameter. When both places are around the same planet or moon (the nearest of each and its parents that is a planet or moon, so that a station in orbit counts), the result gives no figure, only "also at microTech". Across bodies, the rounding covers it.
 - **A place with no position** is left out of "nearest", and "where is" gives it without a distance.
 
 ### Nearest With a Service
@@ -158,7 +158,7 @@ The LLM passes the name as the player said it, and the code finds it (#169):
   - It is a library with `IsAotCompatible`, since the command that runs it ships in the executable.
   - It references `Quartermaster.Places` for the store it writes.
   - The JIT bindings tool references it too, instead of keeping its own copy.
-- **`Quartermaster.Places`** (`src/Quartermaster.Places/`, #172): the store's records, its file, its loading and the queries (finding by name, the player's place, the nearest with a service). It references only `Quartermaster.Core`, and holds no archive code, so that what runs all day reads only the store.
+- **`Quartermaster.Places`** (`src/Quartermaster.Places/`): the store's records (`PlaceStore`, `Place`), its file (`PlaceStoreFile`) and the queries (`PlaceIndex`: finding by name, a place's description, the place an entity name stands for, the nearest with a service), with `Services` and `Distances`. It references only `Quartermaster.Core`, and holds no archive code, so that what runs all day reads only the store.
 - **The executable** holds `PlacesCommand` (#173), and joins the store to voice's tools and to the tray in `App` (#174, #175). `Quartermaster.Voice` sees the store through an interface, as it sees the ledger (`ILedgerQueries`).
 - **The tests** build made-up archives, databases, containers and stores, never from the game's bytes (DEV-7).
 

@@ -1,0 +1,139 @@
+namespace Quartermaster.Places;
+
+/// <summary>
+/// The queries on a store of places (docs/locations.md "Answering From the Store"): finding a place by name, a
+/// place's description, the place an entity name stands for, and the nearest places with a service. It reads only
+/// the store it is given.
+/// </summary>
+public sealed class PlaceIndex
+{
+    /// <summary>
+    /// The most places a query gives.
+    /// </summary>
+    public const int MaxResults = 3;
+
+    private readonly Dictionary<string, Place> _byKey = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Place> _byEntity = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<(Place Place, string Normalised)> _names = [];
+
+    public PlaceIndex(PlaceStore store)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        Store = store;
+        foreach (var place in store.Places)
+        {
+            if (!_byKey.TryAdd(place.Key, place))
+            {
+                continue;
+            }
+
+            _names.Add((place, PlaceNames.Normalise(place.Name)));
+            foreach (var entity in place.EntityNames)
+            {
+                _byEntity.TryAdd(entity, place);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The store the queries read.
+    /// </summary>
+    public PlaceStore Store { get; }
+
+    /// <summary>
+    /// The place with the key <paramref name="key"/>, or null.
+    /// </summary>
+    public Place? Get(string? key) => key is null ? null : _byKey.GetValueOrDefault(key);
+
+    /// <summary>
+    /// The places whose names match what the player said, at most three, the closest first; none when nothing is
+    /// close enough, or the name is longer than 64 characters (docs/locations.md "Finding a Place by Name").
+    /// </summary>
+    public IReadOnlyList<Place> Find(string said) => PlaceNames.Match(_names, said, MaxResults);
+
+    /// <summary>
+    /// The place the entity name <paramref name="entityName"/> stands for, such as a quantum jump's destination;
+    /// null for one the store doesn't know, such as a mission beacon (docs/locations.md "Where the Player Is").
+    /// </summary>
+    public Place? ForEntity(string? entityName) => entityName is null ? null : _byEntity.GetValueOrDefault(entityName);
+
+    /// <summary>
+    /// What <paramref name="place"/> is: its kind, what it is on or at, its system, and its services.
+    /// </summary>
+    public PlaceDescription Describe(Place place)
+    {
+        ArgumentNullException.ThrowIfNull(place);
+        var system = SystemOf(place);
+        var parent = Get(place.Parent);
+        var on = parent is null || parent == system ? null : parent;
+        return new PlaceDescription(place, on, system, [.. place.Services.Where(Services.IsKnown)]);
+    }
+
+    /// <summary>
+    /// The places nearest <paramref name="from"/> that offer <paramref name="service"/>, at most three, by straight-line
+    /// distance within its system (docs/locations.md "Nearest With a Service"). None when the service is not one of
+    /// the table's keys, <paramref name="from"/> has no position or system, or no place in its system offers it.
+    /// </summary>
+    public IReadOnlyList<NearbyPlace> Nearest(Place from, string service)
+    {
+        ArgumentNullException.ThrowIfNull(from);
+        if (!Services.IsKnown(service) || from.Position is not { } origin || SystemOf(from) is not { } system)
+        {
+            return [];
+        }
+
+        var fromBody = BodyOf(from);
+        return [.. _byKey.Values
+            .Where(place => place != from && place.Position is not null && place.Services.Contains(service, StringComparer.Ordinal) && SystemOf(place) == system)
+            .Select(place => (Place: place, Metres: origin.DistanceTo(place.Position!.Value)))
+            .OrderBy(nearby => nearby.Metres)
+            .ThenBy(nearby => nearby.Place.Key, StringComparer.Ordinal)
+            .Take(MaxResults)
+            .Select(nearby =>
+            {
+                var sharedBody = fromBody is not null && BodyOf(nearby.Place) == fromBody ? fromBody : null;
+                return new NearbyPlace(Describe(nearby.Place), nearby.Metres, sharedBody, sharedBody is null ? Distances.Kilometres(nearby.Metres) : null);
+            })];
+    }
+
+    /// <summary>
+    /// The system <paramref name="place"/> is in: the nearest of it and its parents that is a system, else the
+    /// nearest that is a star; null when neither is among them.
+    /// </summary>
+    public Place? SystemOf(Place place)
+    {
+        ArgumentNullException.ThrowIfNull(place);
+        var chain = Chain(place).ToList();
+        return chain.FirstOrDefault(p => p.Kind == PlaceKind.System) ?? chain.FirstOrDefault(p => p.Kind == PlaceKind.Star);
+    }
+
+    /// <summary>
+    /// The planet or moon <paramref name="place"/> is on or around: the nearest of it and its parents that is one.
+    /// A place on a body's surface turns with it, so that a distance between two places around one body means
+    /// little (docs/locations.md "Distances").
+    /// </summary>
+    public Place? BodyOf(Place place) => Chain(place).FirstOrDefault(p => p.Kind is PlaceKind.Planet or PlaceKind.Moon);
+
+    // The place and its parents, nearest first, stopping at a parent the store lacks or a cycle.
+    private IEnumerable<Place> Chain(Place place)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        for (var current = place; current is not null && seen.Add(current.Key); current = Get(current.Parent))
+        {
+            yield return current;
+        }
+    }
+}
+
+/// <summary>
+/// What a place is: its kind, what it is on or at (its parent, unless that is its system), its system, and the
+/// services it offers by the table's keys.
+/// </summary>
+public sealed record PlaceDescription(Place Place, Place? On, Place? System, IReadOnlyList<string> Services);
+
+/// <summary>
+/// A place near the player that offers a service: what it is, its straight-line distance in metres, and the body
+/// both places are on or around, if they share one. When they do, the distance is not spoken, only "also at" the body,
+/// so <paramref name="Distance"/> is null; otherwise it is the distance as it is to be spoken.
+/// </summary>
+public sealed record NearbyPlace(PlaceDescription Description, double Metres, Place? SharedBody, string? Distance);
