@@ -24,14 +24,38 @@ public sealed record MuteKeyRefused;
 /// <summary>The voice chat's mute key is bound to an action in the game, so a private press opens no microphone.</summary>
 public sealed record MuteKeyBound;
 
+/// <summary>Voice was left off: a DLL of the speech-to-text is not beside the executable.</summary>
+public sealed record SpeechLibraryMissing;
+
+/// <summary>Voice was left off: the speech model is not in the app's folder.</summary>
+public sealed record SpeechModelMissing;
+
+/// <summary>Voice was left off: a DLL or the model of the speech-to-text is not the file pinned (DEV-13).</summary>
+public sealed record SpeechFileFailedCheck;
+
+/// <summary>Voice was left off: the speech-to-text's library or model failed to load.</summary>
+public sealed record SpeechModelFailed;
+
 /// <summary>
 /// Voice's state, which the tray shows beside the app's (docs/voice.md "The App's States"). Each problem is a case of
 /// its own, so that a new one is a compile error until it has a text. The text holds no value.
 /// </summary>
-public union VoiceStatus(VoiceOff, VoiceOn, NoButtonPicked, ButtonDeviceMissing, MicrophoneDenied, MicrophoneUnavailable, MuteKeyRefused, MuteKeyBound)
+public union VoiceStatus(
+    VoiceOff,
+    VoiceOn,
+    NoButtonPicked,
+    ButtonDeviceMissing,
+    MicrophoneDenied,
+    MicrophoneUnavailable,
+    MuteKeyRefused,
+    MuteKeyBound,
+    SpeechLibraryMissing,
+    SpeechModelMissing,
+    SpeechFileFailedCheck,
+    SpeechModelFailed)
 {
     /// <summary>Whether voice listens for a press, whatever problem a press last had.</summary>
-    public bool IsOn => this is not (VoiceOff or NoButtonPicked);
+    public bool IsOn => this is not (VoiceOff or NoButtonPicked or SpeechLibraryMissing or SpeechModelMissing or SpeechFileFailedCheck or SpeechModelFailed);
 
     /// <summary>The tray's second line.</summary>
     public string Text => this switch
@@ -44,5 +68,9 @@ public union VoiceStatus(VoiceOff, VoiceOn, NoButtonPicked, ButtonDeviceMissing,
         MicrophoneUnavailable => "Voice: the microphone is unavailable",
         MuteKeyRefused => "Voice: the chat's mute key can't be sent",
         MuteKeyBound => "Voice: the chat's mute key is bound in the game",
+        SpeechLibraryMissing => "Voice off: the speech-to-text's DLLs are missing",
+        SpeechModelMissing => "Voice off: the speech model is not in the app's folder",
+        SpeechFileFailedCheck => "Voice off: a speech-to-text file failed its check",
+        SpeechModelFailed => "Voice off: the speech-to-text failed to load",
     };
 }

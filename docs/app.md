@@ -10,6 +10,7 @@ The one executable (ADR 0001) is both the background app and the console command
 - **Its manifest sets the console allocation policy to `detached`** (`consoleAllocationPolicy` in the application manifest), so that Windows gives it no console when it starts from Explorer or the Run key, and the background app shows no window. A command typed in a terminal still inherits that terminal's console.
 - **This needs Windows 11 24H2** (build 26100) or later. Older Windows ignores the setting, and the background app then opens a console window that stays open while it runs (#39).
 - **The manifest is embedded in the published executable**, with the icon the tray shows, through `ApplicationManifest` and `ApplicationIcon`, which NativeAOT carries into the native image. The publish (#13) checks both are there.
+- **The speech-to-text's DLLs ship beside it**: `whisper.dll`, `ggml.dll`, `ggml-base.dll` and the `ggml-cpu-*.dll` variants of the pinned `whisper.cpp` release, which `scripts/publish.ps1` copies into the output (ADR 0013). They are loaded only when voice is switched on, after each passes its check (DEV-13, `docs/voice.md` "The Speech Model"), so that the app runs as one executable while voice is off.
 
 ## The Process
 
@@ -68,7 +69,7 @@ The parts, from input to the ledger:
 
 Beside the parts, `BackgroundApp` opens Explorer and the console commands through **`Launcher`**, behind `ILauncher`, so that a test sees what would be started without starting it. `Launcher` builds each process's start info and hands it to the function it was given, the real `Process.Start` in the app.
 
-**Voice** is `PushToTalk` (`docs/voice.md`), which `BackgroundApp` builds with the devices it is handed (`VoiceParts`), switches on at the start when the setting says so and from the tray, and switches off in the shutdown's first step, so that the chat's mute key is never left down. Its state changes the tooltip's second line.
+**Voice** is `PushToTalk` (`docs/voice.md`), which `BackgroundApp` builds with the devices and the speech-to-text's loader it is handed (`VoiceParts`) and a `Recogniser`, switches on at the start when the setting says so and from the tray, and switches off in the shutdown's first step, so that the chat's mute key is never left down. Its state changes the tooltip's second line.
 
 The report is not derived by the background app in Phase 1: the console commands derive it from the file. The derived readings that later phases show are computed by the background app: from the game-state layer, as the hydrogen at this burn (`HydrogenEndurance`), or from the same records, as the fuel a leg usually takes (`docs/voice.md` "The Callouts").
 
@@ -82,7 +83,7 @@ The code is split into projects by layer, each referencing only those below it, 
 | `Quartermaster.Game.Telemetry` | `src/Quartermaster.Game.Telemetry/` | the telemetry code (`docs/telemetry.md`), with the capture's format and without its commands | `Quartermaster.Core` |
 | `Quartermaster.Game.GameLog` | `src/Quartermaster.Game.GameLog/` | the `Game.log` code (`docs/game-log.md`) | `Quartermaster.Core` |
 | `Quartermaster.Ledger` | `src/Quartermaster.Ledger/` | the ledger (`docs/ledger.md`): its input, the recorder, the file with its source-generated JSON, and what is derived from the records | `Quartermaster.Core` |
-| `Quartermaster.Voice` | `src/Quartermaster.Voice/` | voice (`docs/voice.md` "Where the Code Lives"): push-to-talk, the buttons' reading with Raw Input, and the microphone's capture with WASAPI | `Quartermaster.Core` |
+| `Quartermaster.Voice` | `src/Quartermaster.Voice/` | voice (`docs/voice.md` "Where the Code Lives"): push-to-talk, the buttons' reading with Raw Input, the microphone's capture with WASAPI, the speech-to-text with `whisper.cpp`, and the phrase table and its matching | `Quartermaster.Core` |
 | `Quartermaster` | `src/Quartermaster/` | the executable: `App` with the adapters and the wiring, the console commands (the telemetry ones included), `Reports`, `Labelling` and `Recordings` | all of the above |
 | `Quartermaster.DefaultBindings` | `src/Quartermaster.DefaultBindings/` | the developer's tool that extracts the default bindings from the game's archive (ADR 0006, `docs/bindings.md` "The Tool"), a JIT executable that is not shipped | nothing; no project of the app's references it |
 | `Quartermaster.Tests` | `tests/Quartermaster.Tests/` | every test, in folders that mirror the code's, the tool's in `DefaultBindings/` | every project |
@@ -107,6 +108,7 @@ Every file the app writes is in its folder under the player's local application 
 | `clips\` | The prerecorded clips, with `clips.txt` naming each one's words and voice (`docs/voice.md` "The Clips") | `quartermaster voice clips` |
 
 - **The folder is created with `Directory.CreateDirectory`**, and takes the access Windows gives a new folder there. The app sets no access list on it or its files (DATA-2).
+- **The speech model is placed here by the player**, as `ggml-base.en.bin` (`docs/voice.md` "The Speech Model"). The app only reads it, and checks it before each load.
 - **The cache is here.** `AppFolder.Cache` is `cache\` in the app's folder, so that the app writes nothing beside its executable. The executable hands it to `TelemetryDefinitions`, so that the telemetry code knows no folder of the app's.
 - **No file of the app's is in the game's folders** (GAME-4), and the app opens the game's files read-only, sharing read, write and delete (GAME-3).
 - **The project's Claude settings deny reading the folder** (DEV-8): `.claude/settings.json` holds `Read(~/AppData/Local/Quartermaster/**)` among its denied permissions.

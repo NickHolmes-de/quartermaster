@@ -12,8 +12,8 @@ The work is #137 (the button and the audio), #153 (setting the mute key up), #13
 ## Switching Voice On and Off
 
 - **The tray menu's "Voice" item**, with a check mark, switches it on and off. The choice is kept in the settings, so that voice is on again after a restart if it was on. It is off until the player first switches it on, since the model is placed by hand (ADR 0013).
-- **Switching on** checks the pinned DLLs and the model (DEV-13), loads the model (both with #138), allocates the clip's buffer, and starts reading the push-to-talk buttons. It needs at least one button picked ("Picking a Button"). A check that fails leaves voice off, with the reason in the tray ("The App's States"), and the setting as it was, so that a switch-on that failed is not tried again at the next start.
-- **Switching off** stops reading the buttons, frees the model and the capture's buffer, and ends voice's thread. Nothing of voice is loaded or runs while it is off, so that the app keeps its targets without voice (`docs/brief.md` "Runs on Its Own").
+- **Switching on** needs at least one button picked ("Picking a Button"), checks the pinned DLLs and the model and loads the model ("The Speech Model"), allocates the clip's buffer, and starts reading the push-to-talk buttons. A check that fails leaves voice off, with the reason in the tray ("The App's States"), and the setting as it was, so that a switch-on that failed is not tried again at the next start.
+- **Switching off** stops reading the buttons, frees the model once a clip being recognised is done with it, then the capture's buffer, and ends voice's thread. Nothing of voice is loaded or runs while it is off, so that the app keeps its targets without voice (`docs/brief.md` "Runs on Its Own").
 - **Voice runs whether or not the game does.** A command needs the game, but a question about the ledger (#142) does not, and the model loads in about 0.15 s, so there is little to gain by unloading it with the game.
 - **The settings are read again at each switch-on**, so that a button picked with the console command takes effect at the next switch-on.
 
@@ -73,12 +73,24 @@ The buttons are read with Raw Input (`RegisterRawInputDevices`), called through 
 - **WASAPI in shared mode**, on Windows' default communications capture device (`eCommunications`), which is the headset a player chats on, with `AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM` and `AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY`, so that Windows delivers 16 kHz mono 16-bit samples and the app needs no resampler (ADR 0013). The COM calls are made through source-generated COM interop, which is AOT-clean.
 - **The client is created and started at the press**, on a thread of its own in the multithreaded apartment, and stopped and released at the release, so that the microphone is not held open between presses. The thread polls the client every 10 ms. Each clip's line in the log gives the time from the press to the first sample: in the first test it was 74 ms, well under the time a player takes to start speaking, so the start of a command is not lost. If it is, a `bug` is filed.
 - **The samples go into one buffer of 15 seconds** (240,000 samples), allocated at switch-on, converted to the 32-bit floats `whisper_full` takes, and handed to it in memory (DATA-18). Nothing is written to a file, a temporary one included.
-- **The buffer is cleared** once the text is recognised, so that the voice is held no longer than its exchange (DATA-18). Until the speech-to-text comes (#138), a clip goes nowhere and the buffer is cleared at once.
+- **The buffer is cleared** once the text is recognised, so that the voice is held no longer than its exchange (DATA-18).
 - **A press while the last clip is still being recognised is ignored**, since the one buffer still holds that clip. The text is held only until its commands are carried out or handed on (DATA-19).
 - **A clip under 0.3 seconds is dropped**, as a button touched by mistake, and nothing is said.
 - **A clip cut at 15 seconds is dropped**, since a command takes a few seconds and a stuck button gives only noise, and the player hears the "too long" clip.
 - **A microphone Windows' privacy settings deny** (`E_ACCESSDENIED` from `IAudioClient::Initialize`) is named in the tray: microphone access is off for the app in Windows' settings. Any other failure to open it is shown as the microphone being unavailable.
 - **Recognition runs on a worker thread** at the release, off voice's thread and off the dispatcher, so that the next press and the recorder are never held up.
+
+## The Speech Model
+
+The speech-to-text is `whisper.cpp` release `b5907` on the CPU, with the `base.en` model (ADR 0013).
+
+- **The DLLs ship beside the executable**: `scripts/publish.ps1` downloads the release's `whisper-bin-x64.zip`, checks its SHA-256, and copies `whisper.dll`, `ggml.dll`, `ggml-base.dll` and the ten `ggml-cpu-*.dll` variants into the output, and none of the release's other files. They need the Visual C++ 2015–2022 runtime (`MSVCP140`, `VCRUNTIME140`, `VCOMP140`), which the game's installer puts on the PC too.
+- **The player places the model** in the app's folder, as `%LOCALAPPDATA%\Quartermaster\ggml-base.en.bin`: the file `ggml-base.en.bin` of the Hugging Face repository `ggerganov/whisper.cpp`, 142 MB. It is not published with the app.
+- **Every file is pinned** (DEV-13): each DLL and the model is named with its SHA-256 in `SpeechFiles`, and each is checked at every switch-on, before the first is loaded, since ggml loads its CPU variant itself. A file missing or not the one pinned leaves voice off, and the log names it by its pinned name, never its path.
+- **The DLLs are loaded by their full paths** from the executable's folder, and the calls bound to those handles, so that no other copy on the search path is ever called. ggml's CPU variant is registered from the same folder, once in the process.
+- **Loading the model** takes about 0.3 s. It stays loaded while voice is on.
+- **Its settings**, as ADR 0013 decides: four threads (fewer on a PC with fewer cores), `audio_ctx` 750, English, greedy decoding, one segment without timestamps, and the prompt of "Matching". Its printing is off, and its log and ggml's go to a callback that drops every line (DATA-19).
+- **On clips synthesised by Windows' voice**, with the published DLLs, each phrase took about 0.2 s from the clip to the text, and every command, the confirmation and the question came out right.
 
 ## The Fixed Phrases
 
@@ -122,12 +134,13 @@ The fixed phrases are matched in the app's code on the model's text (ADR 0013):
 
 - **The prompt** given to `whisper.cpp` holds every phrase's words and the game's ship and place names a player is likely to say, so that the model spells them as the table does ("vtol", not "veto"). It is built from the phrase table, so that a new phrase is in it.
 - **The text is normalised**: lower-cased, its punctuation other than commas taken out, hyphens made spaces ("self-destruct" is "self destruct"), and runs of spaces made one.
-- **It is split into parts** at each comma, " and ", " then " and " and then ", so that one utterance may hold several commands (GAME-15).
+- **It is split into parts** at each comma, " and ", " then " and " and then ", and a comma followed by one of them, so that one utterance may hold several commands (GAME-15).
 - **Each part drops "please" at either end and a leading "now"**, and must then equal a phrase or a variant word for word. There is no fuzzy matching, so that a near miss is never the wrong action.
 - **All or nothing**: when every part matches, the parts are the utterance's commands, in the order spoken. When any part matches nothing, the whole text is handed to the LLM ("The LLM"), since a part that is not a command may make the utterance a question ("what does deploy landing gear cost"). Until #142 is built, the player hears the "not understood" clip, and whenever the LLM is not available, the clip "Offline" names.
 - **At most three commands** are carried out from one utterance (GAME-17). Of more, the first three are carried out and the player hears the "too many" clip for the rest.
 - **The confirmation phrases** ("Destructive Actions") and **the app's own phrases** ("The App's Own Phrases") are matched the same way, but only as a whole utterance of their own.
-- **A clip with no speech**, whose text is empty or only the model's noise markers (such as `[BLANK_AUDIO]`), is dropped, and nothing is said.
+- **A clip with no speech**, whose text is empty, only the model's noise markers (such as `[BLANK_AUDIO]`, or any text in square or round brackets or asterisks), or only what the model writes for silence ("you", "thank you", "thanks for watching" and "bye", alone or repeated), is dropped, and nothing is said. On silence and faint noise the model wrote "you", repeated; its no-speech probability did not tell such a clip from speech, so it is not used.
+- **The code** is `PhraseTable` and `PhraseMatcher` in `Phrases/`, which give an `Utterance`: no speech, the commands, a whole phrase, or the unmatched text with its count of parts. `Recogniser` runs the speech-to-text and the matching, and hands the utterance on; until #139 carries a command out and #142 answers the rest, the app does nothing more with it.
 
 ## Carrying Out a Command
 
@@ -479,7 +492,7 @@ A faction, a stop's name and a ship's class come from the game, in an answer, a 
 Voice is independent of recording, so it is shown beside the app's state (`docs/app.md` "Its States"), not as a case of it.
 
 - **`VoiceStatus`**, in `Quartermaster.Voice`, a union of `VoiceOff`, `VoiceOn` and each problem as a case of its own, so that a new reason is a compile error until it has a text, as `AppStatus` is. `PushToTalk` works it out at each change, and `BackgroundApp` adds its text to the tooltip.
-- **The reasons**: no button picked, which leaves voice off; a picked button's device missing, which shows until it is back; the microphone denied or unavailable, and the mute key refused or bound in the game, each shown from the press that met it until a press goes through. The model or a DLL missing or failing its check comes with #138.
+- **The reasons**: no button picked, and the speech-to-text's DLLs missing, the model missing, a file failing its check, or the library or model failing to load ("The Speech Model"), each of which leaves voice off; a picked button's device missing, which shows until it is back; the microphone denied or unavailable, and the mute key refused or bound in the game, each shown from the press that met it until a press goes through.
 - **The LLM's state is a note on that line, not a reason**: no key, or a key refused ("The Keys"), since voice works without the LLM. So are clips missing ("The Clips"), since a system sound stands in for them.
 - **The tooltip and the menu's status line** add a second line: "Voice on", "Voice off", or the problem, named, such as "Voice: microphone access is off in Windows' settings".
 - **A problem** shows once as a notification, as the app's problems do, with no value in it. A problem that comes from the player's own choice, voice off, shows none.
@@ -501,9 +514,11 @@ What happened, never what was said or answered (DATA-5, DATA-19):
 ## Where the Code Lives
 
 - **`Quartermaster.Voice`**, a new project in `src/Quartermaster.Voice/` that references only `Quartermaster.Core`, holds push-to-talk, the capture, the speech-to-text's interop, the phrase table and the matching, so that voice's native interop stays out of the ledger and the game's sources (ADR 0011, `docs/app.md` "The Projects"):
-  - **`PushToTalk`** switches voice on and off and runs each press: the mute key, the microphone, the 15-second limit, the buffer (`Audio/ClipBuffer`) and the hand-over to the speech-to-text, with the devices behind `IButtonReader`, `IMicrophone` and `IChatMute`.
+  - **`PushToTalk`** switches voice on and off and runs each press: the mute key, the microphone, the 15-second limit, the buffer (`Audio/ClipBuffer`) and the hand-over to the recogniser, with the devices behind `IButtonReader`, `IMicrophone` and `IChatMute`, and the recogniser behind `IClipRecogniser`.
   - **`Buttons/`**: the buttons as the settings keep them (`PushToTalkButton`), and `ButtonMatcher`, which turns what Raw Input reports into the picked buttons' presses and drops the rest.
-  - **`Native/`**: `RawInputButtons`, which reads the buttons and waits for the pick on `RawInputWindow`'s thread, `RawInputData`, which reads `WM_INPUT` and the controllers present, and `WasapiMicrophone`.
+  - **`Phrases/`**: the phrase table, the whole phrases and the prompt (`PhraseTable`), and `PhraseMatcher`.
+  - **`Recognition/`**: `Recogniser`, the pinned files (`SpeechFiles`), and the speech-to-text behind `ISpeechToText` and `ISpeechLoader`.
+  - **`Native/`**: `RawInputButtons`, which reads the buttons and waits for the pick on `RawInputWindow`'s thread, `RawInputData`, which reads `WM_INPUT` and the controllers present, `WasapiMicrophone`, and `WhisperLoader` with `WhisperMethods`, `whisper.cpp`'s C API.
 - **The mute key is sent by `ChatMute`** in `Quartermaster.Core`, beside the input queue whose scan codes and bindings it uses, and joined to `IChatMute` in `App` (`SettingsChatMute`). The console commands are `VoiceCommand` in `src/Quartermaster/ConsoleCommands/`.
 - **The LLM's part is in `Quartermaster.Voice` too**: the client of ADR 0012, the loop of an exchange, the limits, the allow-list's records, the tools' schemas and the check of an answer's numbers. None of it needs the ledger.
 - **What the app says is in `Quartermaster.Voice` too**: `Speaker` and its queue, the playback, `ClipTable`, the rules of `Callouts`, the debriefs' prompts and fallback templates, and the spoken form of a ship's class. `HydrogenEndurance` is in `Quartermaster.Core`, beside the game-state layer it reads, so that every front end takes the same reading.

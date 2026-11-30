@@ -8,10 +8,13 @@ Runs dotnet publish on src/Quartermaster with NativeAOT into artifacts/publish/ 
 empties first so that nothing of an earlier publish stays. The version is the one Directory.Build.props
 stamps: <Version> and the commit, with .dirty after it for uncommitted changes to tracked files. The
 documentation files stay out of the output (Directory.Build.props), and so do the symbols, so that the
-output is the one executable. Fails on any warning, the AOT and trim ones included, since a warning there
-means the executable may not run. Then scans the executable with check-privacy.ps1 -Path, and fails when the
-scan finds a detail of the developer's or can't run, so that a published executable is one that passed it
-(DEV-6). Prints one summary line when it passes. Changes only the output folder.
+output is the executable and the speech-to-text's DLLs. Fails on any warning, the AOT and trim ones included,
+since a warning there means the executable may not run. Copies whisper.cpp's DLLs beside the executable (ADR
+0013): whisper.dll, ggml.dll, ggml-base.dll and the ggml-cpu-*.dll variants of the release pinned below,
+downloaded into artifacts/tools/ if absent and verified by the zip's SHA-256 (DEV-10); the app checks each DLL
+against its own pin before it loads one (DEV-13). Then scans the executable with check-privacy.ps1 -Path, and
+fails when the scan finds a detail of the developer's or can't run, so that a published executable is one that
+passed it (DEV-6). Prints one summary line when it passes. Changes only the output folder and artifacts/tools/.
 
 .EXAMPLE
 pwsh scripts/publish.ps1
@@ -38,8 +41,34 @@ $rootPrefix = $root.TrimEnd('\') + '\'
 $project = 'src/Quartermaster/Quartermaster.csproj'
 $folder = [IO.Path]::GetFullPath($Output, $root)
 
+# whisper.cpp's release, as src/Quartermaster.Voice/Recognition/SpeechFiles.cs pins it. To move to a newer one,
+# take its whisper-bin-x64.zip's SHA-256 and each DLL's into that file too.
+$whisperRelease = 'b5907'
+$whisperSha256 = 'ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b'
+
 function Shorten([string] $line) {
     $line.Replace($rootPrefix, '') -replace '\s+\[[^\]]+\.csproj[^\]]*\]$', ''
+}
+
+# The release's Release folder, downloaded and extracted once into artifacts/tools/, and never committed.
+function Get-WhisperFolder {
+    $tools = Join-Path $root "artifacts/tools/whisper-$whisperRelease"
+    $bin = Join-Path $tools 'bin'
+    if (Test-Path (Join-Path $bin 'whisper.dll')) { return $bin }
+    New-Item -ItemType Directory -Force $tools | Out-Null
+    $zip = Join-Path $tools 'whisper-bin-x64.zip'
+    Invoke-WebRequest "https://github.com/ggml-org/whisper.cpp/releases/download/$whisperRelease/whisper-bin-x64.zip" -OutFile $zip
+    $actual = (Get-FileHash $zip -Algorithm SHA256).Hash
+    if ($actual -ne $whisperSha256.ToUpperInvariant()) {
+        Remove-Item $zip
+        throw "whisper.cpp $whisperRelease's download has SHA-256 $actual, not the pinned $whisperSha256"
+    }
+    $extracted = Join-Path $tools 'extracted'
+    Expand-Archive $zip -DestinationPath $extracted -Force
+    Move-Item (Join-Path $extracted 'Release') $bin
+    Remove-Item $extracted -Recurse -Force
+    Remove-Item $zip
+    return $bin
 }
 
 Push-Location $root
@@ -76,6 +105,18 @@ try {
 
     # NativeAOT writes its native symbols beside the executable whatever DebugType says.
     Get-ChildItem $folder -Filter *.pdb | Remove-Item -Force
+
+    # The speech-to-text's DLLs, and none of the release's others (its tools, llama.dll, parakeet.dll, SDL2.dll).
+    try {
+        $whisper = Get-WhisperFolder
+    }
+    catch {
+        Write-Host "publish FAILED: whisper.cpp's DLLs can't be fetched: $($_.Exception.Message)" -ForegroundColor Red
+        exit 1
+    }
+    Get-ChildItem $whisper -File | Where-Object { $_.Name -in 'whisper.dll', 'ggml.dll', 'ggml-base.dll' -or $_.Name -like 'ggml-cpu-*.dll' } |
+        Copy-Item -Destination $folder
+
     $files = @(Get-ChildItem $folder -File)
     $exe = Join-Path $folder 'Quartermaster.exe'
     if (-not (Test-Path $exe)) {

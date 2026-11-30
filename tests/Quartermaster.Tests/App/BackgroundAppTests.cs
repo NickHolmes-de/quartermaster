@@ -33,7 +33,7 @@ public sealed class BackgroundAppTests : IDisposable
             _tray,
             new FakeLauncher(_opened, _commands),
             _folder,
-            new VoiceParts(_reader, new FakeMicrophone(), new FakeGameKeyboard()));
+            new VoiceParts(_reader, new FakeMicrophone(), new FakeGameKeyboard(), new FakeSpeechLoader()));
     }
 
     public void Dispose()

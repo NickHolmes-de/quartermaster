@@ -1,6 +1,8 @@
 using Quartermaster.Game.Input;
+using Quartermaster.Voice;
 using Quartermaster.Voice.Audio;
 using Quartermaster.Voice.Buttons;
+using Quartermaster.Voice.Recognition;
 
 namespace Quartermaster.Tests.Voice;
 
@@ -109,6 +111,71 @@ internal sealed class FakeChatMute : IChatMute
             Order?.Add("mute up");
         }
     }
+}
+
+/// <summary>Stands in for <c>whisper.cpp</c>: gives made-up text for each clip, in order.</summary>
+internal sealed class FakeSpeechToText : ISpeechToText
+{
+    public Queue<string> Texts { get; } = new();
+
+    public int Clips { get; private set; }
+
+    public bool Disposed { get; private set; }
+
+    public string Transcribe(ReadOnlySpan<float> samples)
+    {
+        Clips++;
+        return Texts.TryDequeue(out var text) ? text : string.Empty;
+    }
+
+    public void Dispose() => Disposed = true;
+}
+
+/// <summary>Stands in for the files' check and the model's load.</summary>
+internal sealed class FakeSpeechLoader : ISpeechLoader
+{
+    public FakeSpeechToText Speech { get; private set; } = new();
+
+    public int Loads { get; private set; }
+
+    /// <summary>The problem the next load fails with; null for none.</summary>
+    public SpeechProblem? Problem { get; set; }
+
+    public ISpeechToText Load()
+    {
+        if (Problem is { } problem)
+        {
+            throw new SpeechLoadException(problem, "ggml-base.en.bin is missing");
+        }
+
+        Loads++;
+        Speech = new FakeSpeechToText();
+        return Speech;
+    }
+}
+
+/// <summary>Stands in for the recogniser in <see cref="PushToTalk"/>'s tests: keeps each clip it is handed.</summary>
+internal sealed class FakeClipRecogniser : IClipRecogniser
+{
+    private readonly TaskCompletionSource<float[]> _clip = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>The first clip handed over.</summary>
+    public Task<float[]> Clip => _clip.Task;
+
+    /// <summary>The problem the next load reports; null for none.</summary>
+    public VoiceStatus? Problem { get; set; }
+
+    public bool Loaded { get; private set; }
+
+    public VoiceStatus? Load()
+    {
+        Loaded = Problem is null;
+        return Problem;
+    }
+
+    public void Recognise(ReadOnlyMemory<float> clip, long releasedAt) => _clip.TrySetResult(clip.ToArray());
+
+    public void Unload() => Loaded = false;
 }
 
 /// <summary>Stands in for <c>SendInput</c>, keeping each step sent.</summary>

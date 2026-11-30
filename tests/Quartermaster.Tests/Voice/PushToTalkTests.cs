@@ -15,13 +15,13 @@ public sealed class PushToTalkTests : IDisposable
     private readonly FakeMicrophone _microphone = new();
     private readonly FakeChatMute _mute = new();
     private readonly TimerTime _time = new();
-    private readonly TaskCompletionSource<float[]> _clip = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly FakeClipRecogniser _recogniser = new();
     private readonly PushToTalk _pushToTalk;
 
     public PushToTalkTests()
     {
         _log = new AppLog(_logText, TimeProvider.System, profile: null);
-        _pushToTalk = new PushToTalk(_reader, _microphone, _mute, clip => _clip.TrySetResult(clip.ToArray()), _time, _log);
+        _pushToTalk = new PushToTalk(_reader, _microphone, _mute, _recogniser, _time, _log);
     }
 
     public void Dispose()
@@ -44,7 +44,7 @@ public sealed class PushToTalkTests : IDisposable
 
         // Samples after the release never reach the clip.
         _microphone.Deliver(8_000);
-        var clip = await _clip.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        var clip = await _recogniser.Clip.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
         Assert.False(_microphone.IsOpen);
         Assert.Equal(8_000, clip.Length);
@@ -77,6 +77,29 @@ public sealed class PushToTalkTests : IDisposable
     }
 
     [Fact]
+    public void SwitchOn_TheSpeechToTextFails_LeavesVoiceOffWithTheReason()
+    {
+        _recogniser.Problem = new SpeechModelMissing();
+
+        Assert.False(_pushToTalk.SwitchOn(Both));
+
+        Assert.False(_reader.Reading);
+        Assert.False(_pushToTalk.Status.IsOn);
+        Assert.Equal("Voice off: the speech model is not in the app's folder", _pushToTalk.Status.Text);
+    }
+
+    [Fact]
+    public void SwitchOnAndOff_LoadsAndFreesTheModel()
+    {
+        Assert.True(_pushToTalk.SwitchOn(Both));
+        Assert.True(_recogniser.Loaded);
+
+        _pushToTalk.SwitchOff();
+
+        Assert.False(_recogniser.Loaded);
+    }
+
+    [Fact]
     public void SwitchOn_TheReaderFails_LeavesVoiceOff()
     {
         _reader.FailToStart = true;
@@ -84,6 +107,7 @@ public sealed class PushToTalkTests : IDisposable
         Assert.False(_pushToTalk.SwitchOn(Both));
 
         Assert.False(_pushToTalk.Status.IsOn);
+        Assert.False(_recogniser.Loaded);
         Assert.Contains("Voice was left off, since the push-to-talk buttons can't be read", _logText.ToString(), StringComparison.Ordinal);
     }
 
@@ -144,7 +168,7 @@ public sealed class PushToTalkTests : IDisposable
         _microphone.Deliver(3_000);
         _reader.Raise(PushToTalkMode.Shared, ButtonEventKind.Released);
 
-        Assert.False(_clip.Task.IsCompleted);
+        Assert.False(_recogniser.Clip.IsCompleted);
         Assert.Contains("A clip of 187 ms was dropped as too short", _logText.ToString(), StringComparison.Ordinal);
     }
 
@@ -160,7 +184,7 @@ public sealed class PushToTalkTests : IDisposable
 
         Assert.False(_microphone.IsOpen);
         Assert.False(_mute.IsDown);
-        Assert.False(_clip.Task.IsCompleted);
+        Assert.False(_recogniser.Clip.IsCompleted);
         Assert.Contains("A clip was cut at 15 s and dropped as too long", _logText.ToString(), StringComparison.Ordinal);
 
         // The release that follows ends nothing more.
@@ -194,7 +218,7 @@ public sealed class PushToTalkTests : IDisposable
 
         Assert.False(_microphone.IsOpen);
         Assert.False(_mute.IsDown);
-        Assert.False(_clip.Task.IsCompleted);
+        Assert.False(_recogniser.Clip.IsCompleted);
         Assert.Equal(0, _time.Pending);
     }
 
@@ -217,7 +241,7 @@ public sealed class PushToTalkTests : IDisposable
         _reader.Raise(PushToTalkMode.Private, ButtonEventKind.Pressed);
         _microphone.Deliver(16_000);
         _reader.Raise(PushToTalkMode.Private, ButtonEventKind.Released);
-        await _clip.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await _recogniser.Clip.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
         var log = _logText.ToString();
         Assert.DoesNotContain("1D", log, StringComparison.Ordinal);

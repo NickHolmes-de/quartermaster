@@ -14,6 +14,7 @@ using Quartermaster.Logging;
 using Quartermaster.Scheduling;
 using Quartermaster.Voice;
 using Quartermaster.Voice.Native;
+using Quartermaster.Voice.Recognition;
 
 namespace Quartermaster.App;
 
@@ -158,11 +159,12 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         };
 
         // Voice: the mute key is checked against the player's bindings, from the game's folder while it runs and the
-        // defaults while it does not. Until the speech-to-text comes (#138), a clip goes nowhere, and its buffer is
-        // cleared.
+        // defaults while it does not. The recogniser logs what a clip said; until #139 carries a command out and #142
+        // answers the rest, nothing more happens to it, and its text is dropped.
         var bindings = new BindingStore(Install, DefaultActions.All, log);
         _mute = new SettingsChatMute(voice.Keyboard, () => bindings.Current);
-        _pushToTalk = new PushToTalk(voice.Reader, voice.Microphone, _mute, _ => { }, TimeProvider.System, log);
+        var recogniser = new Recogniser(voice.Speech, _ => { }, TimeProvider.System, log);
+        _pushToTalk = new PushToTalk(voice.Reader, voice.Microphone, _mute, recogniser, TimeProvider.System, log);
         _pushToTalk.StatusChanged += () => _tray.SetTooltip(Tooltip());
 
         _shutdown = new AppShutdown(
@@ -224,7 +226,11 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                 new TrayWindow(log),
                 Launcher.ForThisProcess(),
                 AppFolder.Path,
-                new VoiceParts(new RawInputButtons(log), new WasapiMicrophone(), new WindowsGameKeyboard()));
+                new VoiceParts(
+                    new RawInputButtons(log),
+                    new WasapiMicrophone(),
+                    new WindowsGameKeyboard(),
+                    new WhisperLoader(AppContext.BaseDirectory, Path.Combine(AppFolder.Path, SpeechFiles.Model.Name))));
 
             // When the app was started from a terminal: SIGINT is Ctrl+C or Ctrl+Break, SIGHUP the console
             // closing, and SIGTERM logoff or shutdown. Windows ends the process once the handler of the last two

@@ -2,15 +2,16 @@ using System.Globalization;
 using Quartermaster.Logging;
 using Quartermaster.Voice.Audio;
 using Quartermaster.Voice.Buttons;
+using Quartermaster.Voice.Recognition;
 
 namespace Quartermaster.Voice;
 
 /// <summary>
 /// Voice switched on and off, and the push-to-talk presses while it is on (docs/voice.md "Switching Voice On and
 /// Off", "Push-to-Talk", "The Audio"). The microphone is open only while a picked button is held, for at most 15
-/// seconds (DATA-14); the samples go into one buffer in memory (DATA-18), and a clip long enough is handed to
-/// <c>recognise</c> on a worker thread, after which the buffer is cleared. Nothing of voice is loaded or runs while
-/// it is off. The log names a press's mode and a clip's length, never a key, a button or a sample (DATA-21).
+/// seconds (DATA-14); the samples go into one buffer in memory (DATA-18), and a clip long enough is handed to the
+/// recogniser on a worker thread, after which the buffer is cleared. The recogniser's model is loaded at switch-on and
+/// freed at switch-off, so that nothing of voice is loaded or runs while it is off. The log names a press's mode and a clip's length, never a key, a button or a sample (DATA-21).
 /// </summary>
 /// <remarks>
 /// The reader's events arrive on its thread, the samples on the capture's, the limit on a timer's, and switching on
@@ -25,7 +26,7 @@ public sealed class PushToTalk : IDisposable
     private readonly IButtonReader _reader;
     private readonly IMicrophone _microphone;
     private readonly IChatMute _mute;
-    private readonly Action<ReadOnlyMemory<float>> _recognise;
+    private readonly IClipRecogniser _recogniser;
     private readonly TimeProvider _time;
     private readonly AppLog _log;
     private readonly Lock _gate = new();
@@ -54,13 +55,13 @@ public sealed class PushToTalk : IDisposable
     private readonly HashSet<PushToTalkMode> _missing = [];
     private VoiceStatus? _pressProblem;
 
-    /// <param name="recognise">Takes a clip on a worker thread; the samples are valid only until it returns.</param>
-    public PushToTalk(IButtonReader reader, IMicrophone microphone, IChatMute mute, Action<ReadOnlyMemory<float>> recognise, TimeProvider time, AppLog log)
+    /// <param name="recogniser">Loaded at switch-on and freed at switch-off; takes each clip on a worker thread.</param>
+    public PushToTalk(IButtonReader reader, IMicrophone microphone, IChatMute mute, IClipRecogniser recogniser, TimeProvider time, AppLog log)
     {
         _reader = reader;
         _microphone = microphone;
         _mute = mute;
-        _recognise = recognise;
+        _recogniser = recogniser;
         _time = time;
         _log = log;
     }
@@ -99,7 +100,22 @@ public sealed class PushToTalk : IDisposable
                 SetStatus(new NoButtonPicked());
                 return false;
             }
+        }
 
+        // The files are checked and the model loaded outside the lock, since it takes a moment; the dispatcher is the
+        // one thread that switches voice on and off.
+        if (_recogniser.Load() is { } problem)
+        {
+            lock (_gate)
+            {
+                SetStatus(problem);
+            }
+
+            return false;
+        }
+
+        lock (_gate)
+        {
             _buffer = new ClipBuffer();
             _missing.Clear();
             _pressProblem = null;
@@ -120,6 +136,7 @@ public sealed class PushToTalk : IDisposable
                 SetStatus(new VoiceOff());
             }
 
+            _recogniser.Unload();
             return false;
         }
 
@@ -146,6 +163,9 @@ public sealed class PushToTalk : IDisposable
 
         _reader.StopReading();
         End(cut: false, dropped: true);
+        // The model is freed once a clip being recognised is done with it, and the buffer only then, since that clip
+        // is still in it.
+        _recogniser.Unload();
         lock (_gate)
         {
             _held = null;
@@ -285,6 +305,7 @@ public sealed class PushToTalk : IDisposable
     /// </summary>
     private void End(bool cut, bool dropped)
     {
+        var releasedAt = _time.GetTimestamp();
         PushToTalkMode mode;
         IDisposable? capture;
         lock (_gate)
@@ -338,16 +359,16 @@ public sealed class PushToTalk : IDisposable
                 _log.Info(string.Create(CultureInfo.InvariantCulture, $"A clip of {length} ms, its first sample {firstSample} ms after the press"));
                 _recognising = true;
                 var clip = buffer.Clip;
-                _ = Task.Run(() => Recognise(buffer, clip));
+                _ = Task.Run(() => Recognise(buffer, clip, releasedAt));
             }
         }
     }
 
-    private void Recognise(ClipBuffer buffer, ReadOnlyMemory<float> clip)
+    private void Recognise(ClipBuffer buffer, ReadOnlyMemory<float> clip, long releasedAt)
     {
         try
         {
-            _recognise(clip);
+            _recogniser.Recognise(clip, releasedAt);
         }
         catch (Exception e)
         {
