@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Quartermaster.Logging;
-using Quartermaster.Voice.Keys;
 using Quartermaster.Voice.Speaking;
 
 namespace Quartermaster.Voice.Llm;
@@ -14,10 +13,11 @@ namespace Quartermaster.Voice.Llm;
 /// With no key, past the hourly bound (CLOUD-7), when the request fails or when the text fails its check, the debrief
 /// is the fallback, a template filled with the same figures, so that a debrief works offline. Either way it is spoken
 /// as a debrief, which lets a callout in between its sentences. The log names the kind and whose words it was, never
-/// a figure or a word.
+/// a figure or a word; its request is sent, timed and logged by the same <see cref="LlmSender"/> as an answer's, so that
+/// a key refused or accepted during a debrief shows on the tray.
 /// </summary>
 /// <param name="say">Queues the debrief to be spoken.</param>
-public sealed class Debriefs(ILlmClient client, IKeyStore keys, ExchangeBudget budget, Action<Saying> say, TimeProvider time, AppLog log)
+public sealed class Debriefs(LlmSender sender, ExchangeBudget budget, Action<Saying> say, TimeProvider time, AppLog log)
 {
     /// <summary>A run's debrief: at most two sentences, about 10 seconds.</summary>
     public const int RunSentences = 2;
@@ -116,7 +116,7 @@ public sealed class Debriefs(ILlmClient client, IKeyStore keys, ExchangeBudget b
     /// <summary>The LLM's words for the figures, checked; or null, with why not.</summary>
     private async Task<(string? Text, string Why)> WordAsync(string figures, int sentences, int tokens, CancellationToken cancellation)
     {
-        if (!HasKey())
+        if (!sender.HasKey())
         {
             return (null, "no key");
         }
@@ -127,24 +127,14 @@ public sealed class Debriefs(ILlmClient client, IKeyStore keys, ExchangeBudget b
         }
 
         using var exchange = new CancellationTokenSource(Answers.ExchangeTimeout, time);
-        using var request = new CancellationTokenSource(Answers.RequestTimeout, time);
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(exchange.Token, request.Token, cancellation);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(exchange.Token, cancellation);
         LlmResponse response;
         try
         {
-            var key = ReadKey();
-            if (key is null)
-            {
-                return (null, "no key");
-            }
-
-            var system = Prompt(sentences);
-            response = await client.SendAsync(
-                new LlmRequest(LlmModels.Debrief, tokens, system, [], [new("user", [new TextBlock(figures)])], ToolChoiceNone: false),
-                key,
+            response = await sender.SendAsync(
+                new LlmRequest(LlmModels.Debrief, tokens, Prompt(sentences), [], [new("user", [new TextBlock(figures)])], ToolChoiceNone: false),
                 null,
                 linked.Token).ConfigureAwait(false);
-            log.Info(string.Create(CultureInfo.InvariantCulture, $"A request to {LlmModels.Debrief} took {response.InputTokens} tokens in and {response.OutputTokens} out, and stopped at {response.StopReason}"));
         }
         catch (OperationCanceledException)
         {
@@ -165,32 +155,6 @@ public sealed class Debriefs(ILlmClient client, IKeyStore keys, ExchangeBudget b
         }
 
         return spoken.All(check.Passes) ? (text, string.Empty) : (null, "a number was not one of the figures");
-    }
-
-    private bool HasKey()
-    {
-        try
-        {
-            return keys.Has(ApiKeys.Anthropic);
-        }
-        catch (KeyStoreException e)
-        {
-            log.Warning($"The keys can't be read: {e.Message}");
-            return false;
-        }
-    }
-
-    private string? ReadKey()
-    {
-        try
-        {
-            return keys.Read(ApiKeys.Anthropic);
-        }
-        catch (KeyStoreException e)
-        {
-            log.Warning($"The keys can't be read: {e.Message}");
-            return null;
-        }
     }
 
     private static string Capital(string word) => word.Length == 0 ? word : char.ToUpperInvariant(word[0]) + word[1..];

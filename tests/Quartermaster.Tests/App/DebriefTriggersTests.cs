@@ -27,7 +27,8 @@ public sealed class DebriefTriggersTests : IDisposable
     public DebriefTriggersTests()
     {
         var log = new AppLog(_logText, TimeProvider.System, profile: null);
-        var debriefs = new Debriefs(new FakeLlmClient(), new FakeKeyStore(), new ExchangeBudget(TimeProvider.System), _said.Add,new TimerTime(), log);
+        var time = new TimerTime();
+        var debriefs = new Debriefs(new LlmSender(new FakeLlmClient(), new FakeKeyStore(), time, log), new ExchangeBudget(TimeProvider.System), _said.Add, time, log);
         _triggers = new DebriefTriggers(_ => Task.FromResult<IReadOnlyList<LedgerRecord>>(_records), debriefs, TimeZoneInfo.Utc, log);
     }
 
@@ -124,7 +125,9 @@ public sealed class DebriefTriggersTests : IDisposable
         var llm = new FakeLlmClient();
         llm.Answer("Done.");
         var log = new AppLog(_logText, TimeProvider.System, profile: null);
-        var debriefs = new Debriefs(llm, new FakeKeyStore { Keys = { ["anthropic"] = "sk-ant-api03-key000000000000" } }, new ExchangeBudget(TimeProvider.System), _said.Add,new TimerTime(), log);
+        var time = new TimerTime();
+        var keys = new FakeKeyStore { Keys = { ["anthropic"] = "sk-ant-api03-key000000000000" } };
+        var debriefs = new Debriefs(new LlmSender(llm, keys, time, log), new ExchangeBudget(TimeProvider.System), _said.Add, time, log);
         var triggers = new DebriefTriggers(_ => Task.FromResult(records), debriefs, TimeZoneInfo.Utc, log);
 
         await triggers.RunClosedAsync(TestContext.Current.CancellationToken);

@@ -17,9 +17,15 @@ public sealed class AnswersTests : IDisposable
     private readonly StringWriter _logText = new();
     private readonly List<IReadOnlyList<FixedPhrase>> _carried = [];
     private readonly Answers _answers;
+    private readonly AppLog _log;
+    private readonly LlmSender _sender;
 
-    public AnswersTests() =>
-        _answers = new Answers(_llm, _keys, _ledger, _places, _readings, new ExchangeBudget(TimeProvider.System), Say, _carried.Add, _time, new AppLog(_logText, TimeProvider.System, profile: null));
+    public AnswersTests()
+    {
+        _log = new AppLog(_logText, TimeProvider.System, profile: null);
+        _sender = new LlmSender(_llm, _keys, _time, _log);
+        _answers = new Answers(_sender, _ledger, _places, _readings, new ExchangeBudget(TimeProvider.System), Say, _carried.Add, _time, _log);
+    }
 
     public void Dispose() => _logText.Dispose();
 
@@ -315,10 +321,10 @@ public sealed class AnswersTests : IDisposable
 
         await _answers.AskAsync("what did I make", TestContext.Current.CancellationToken);
 
-        Assert.True(_answers.KeyRefused);
+        Assert.True(_sender.KeyRefused);
         _llm.Answer("Nothing yet.");
         await _answers.AskAsync("what did I make", TestContext.Current.CancellationToken);
-        Assert.False(_answers.KeyRefused);
+        Assert.False(_sender.KeyRefused);
     }
 
     [Fact]
@@ -385,7 +391,7 @@ public sealed class AnswersTests : IDisposable
             Assert.True(budget.TryStart());
         }
 
-        var answers = new Answers(_llm, _keys, _ledger, _places, _readings, budget, Say, _carried.Add, _time, new AppLog(_logText, TimeProvider.System, profile: null));
+        var answers = new Answers(_sender, _ledger, _places, _readings, budget, Say, _carried.Add, _time, _log);
 
         await answers.AskAsync("what did I make", TestContext.Current.CancellationToken);
 

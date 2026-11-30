@@ -75,6 +75,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private readonly InputQueue _queue;
     private readonly CommandRunner _commands;
     private readonly Speaker _speaker;
+    private readonly LlmSender _llm;
     private readonly Answers _answers;
     private readonly Callouts _callouts = new();
     private readonly CalloutClock _calloutClock;
@@ -254,11 +255,13 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         // game's actions as its tools, off the dispatcher; its answer goes through the speaker's queue, and the actions it chose, once checked,
         // through the command runner, as a matched utterance's commands do.
         // One hourly bound for the questions and the debriefs together (CLOUD-7).
+        // One sender for both, so that a key refused or accepted by either shows on the tray.
         var budget = new ExchangeBudget(TimeProvider.System);
+        _llm = new LlmSender(voice.Llm, voice.Keys, TimeProvider.System, log);
+        _llm.KeyRefusedChanged += () => _tray.SetTooltip(Tooltip());
         var ledgerRecords = LedgerQueries.FromFile(Path.Combine(folder, LedgerFile.FileName));
         _answers = new Answers(
-            voice.Llm,
-            voice.Keys,
+            _llm,
             new LedgerQueries(ledgerRecords, TimeZoneInfo.Local, TimeProvider.System, () => _trip.Now, StopNames.Through(() => _places.Index), () => _places.Index),
             new PlaceQueries(() => _places.Index, () => _places.Note == PlacesStatus.PatchNote, () => _trip.Now.Stop, () => _trip.Now.Jurisdiction),
             new ReadingQueries(_dispatcher.Post, () => new HydrogenNow(_ship, _pilot, _landed, _hydrogen.Now, _hydrogen.MinutesLeft(DateTimeOffset.UtcNow))),
@@ -267,7 +270,6 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             phrases => PostUnlessStopped(() => _commands.Heard(new HeardCommands(phrases))),
             TimeProvider.System,
             log);
-        _answers.KeyRefusedChanged += () => _tray.SetTooltip(Tooltip());
 
         // Fuel for the trip: a quantum target set at a named stop, seated as the pilot, is checked against the fuel its
         // route usually takes in this ship (docs/voice.md "Fuel for the Trip"). The trip has followed the line already,
@@ -285,7 +287,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _debriefWaits = new DebriefWaits(TimeProvider.System, PostUnlessStopped, () => DebriefsWanted, log);
         _debriefs = new DebriefTriggers(
             ledgerRecords,
-            new Debriefs(voice.Llm, voice.Keys, budget, _speaker.Say, TimeProvider.System, log),
+            new Debriefs(_llm, budget, _speaker.Say, TimeProvider.System, log),
             TimeZoneInfo.Local,
             log);
         _gameLog.EventRead += line =>
@@ -832,7 +834,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             {
                 line += ", answers off: no Anthropic key";
             }
-            else if (_answers.KeyRefused)
+            else if (_llm.KeyRefused)
             {
                 line += ", answers off: the Anthropic key was refused";
             }

@@ -14,10 +14,16 @@ public sealed class DebriefsTests : IDisposable
     private readonly FakeKeyStore _keys = new() { Keys = { ["anthropic"] = "sk-ant-api03-key000000000000" } };
     private readonly List<Saying> _said = [];
     private readonly StringWriter _logText = new();
+    private readonly LlmSender _sender;
     private readonly Debriefs _debriefs;
 
-    public DebriefsTests() =>
-        _debriefs = new Debriefs(_llm, _keys, new ExchangeBudget(TimeProvider.System), _said.Add,new TimerTime(), new AppLog(_logText, TimeProvider.System, profile: null));
+    public DebriefsTests()
+    {
+        var log = new AppLog(_logText, TimeProvider.System, profile: null);
+        var time = new TimerTime();
+        _sender = new LlmSender(_llm, _keys, time, log);
+        _debriefs = new Debriefs(_sender, new ExchangeBudget(TimeProvider.System), _said.Add, time, log);
+    }
 
     public void Dispose() => _logText.Dispose();
 
@@ -42,6 +48,23 @@ public sealed class DebriefsTests : IDisposable
         var request = Assert.Single(_llm.Requests);
         Assert.Equal((LlmModels.Debrief, Debriefs.RunTokens, 0), (request.Model, request.MaxTokens, request.Tools.Count));
         Assert.Contains("in the LLM's words", _logText.ToString(), StringComparison.Ordinal);
+        Assert.Matches($@"A request to {LlmModels.Debrief} took \d+ ms, ", _logText.ToString());
+    }
+
+    [Fact]
+    public async Task Give_AKeyRefused_ShowsUntilARequestIsAccepted()
+    {
+        _llm.Fail(LlmFailure.KeyRefused, 401);
+        await _debriefs.GiveAsync(Run, TestContext.Current.CancellationToken);
+
+        Assert.True(_sender.KeyRefused);
+        Assert.Matches($@"A request to {LlmModels.Debrief} failed after \d+ ms: KeyRefused \(401\)", _logText.ToString());
+        Assert.Equal(Debriefs.Fallback(Run), Assert.IsType<TextSaying>(Assert.Single(_said)).Text);
+
+        _llm.Answer("Your contract run made 12,400 aUEC.");
+        await _debriefs.GiveAsync(Run, TestContext.Current.CancellationToken);
+
+        Assert.False(_sender.KeyRefused);
     }
 
     [Theory]

@@ -113,9 +113,9 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
         var said = new List<Saying>();
         var started = Stopwatch.GetTimestamp();
         double? first = null;
+        var log = new AppLog(logText, time, profile: null);
         var answers = new Answers(
-            client,
-            keys,
+            new LlmSender(client, keys, time, log),
             ledger,
             ledger,
             ledger,
@@ -137,7 +137,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
                 carried.AddRange(phrases.Select(p => p.Name));
             },
             time,
-            new AppLog(logText, time, profile: null));
+            log);
         await answers.AskAsync(utterance.Words, cancellation).ConfigureAwait(false);
         var ending = logText.ToString().Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Contains("failed", StringComparison.Ordinal) || l.Contains("exchange ended", StringComparison.Ordinal));
 
