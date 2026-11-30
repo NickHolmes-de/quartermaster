@@ -195,7 +195,7 @@ public sealed class InputQueue
         }
         catch (Exception e) when (!cancellationToken.IsCancellationRequested)
         {
-            NotSent(action, $"the telemetry service failed: {e.Message}");
+            NotSent(action, $"the telemetry service failed: {AppLog.Describe(e)}");
             return false;
         }
     }

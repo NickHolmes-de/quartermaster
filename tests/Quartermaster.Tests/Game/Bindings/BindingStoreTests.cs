@@ -97,6 +97,30 @@ public sealed class BindingStoreTests : IDisposable
         Assert.Equal(new KeyBinding("l", ModifierKeys.RightAlt), LandingGearBinding(store));
     }
 
+    [Fact]
+    public void Current_AFileThatCantBeRead_IsLoggedWithoutItsPathOrContent()
+    {
+        // DATA-6: a game folder outside the profile is not scrubbed, so its path must not reach the log, nor the file's text.
+        _install = new GameInstall(Path.Combine(_root, "MARKERFOLDER", "LIVE"), "LIVE");
+        var file = ActionMapsFile.PathIn(_install);
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllText(file, "<ActionMaps><MARKERTAG></ActionMaps>");
+        var store = Store();
+
+        Assert.Equal(new KeyBinding("n", ModifierKeys.None), LandingGearBinding(store));
+
+        File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddSeconds(5));
+        using (new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.Equal(new KeyBinding("n", ModifierKeys.None), LandingGearBinding(store));
+        }
+
+        var log = _logText.ToString();
+        Assert.Contains("can't be read, so the ones read before are kept: XmlException", log, StringComparison.Ordinal);
+        Assert.Contains("can't be read, so the ones read before are kept: IOException", log, StringComparison.Ordinal);
+        Assert.DoesNotContain("MARKER", log, StringComparison.Ordinal);
+    }
+
     private static KeyBinding? LandingGearBinding(BindingStore store) =>
         store.Current.Find(LandingGear.ActionMap, LandingGear.Name)?.Binding;
 

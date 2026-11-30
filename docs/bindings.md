@@ -81,7 +81,7 @@ The game writes the bindings the player changed, and only those, to `<channel>\u
 - **A blank input**, `kb1_ `, is a binding the player cleared: the action is unbound on the keyboard, whatever its default.
 - **An action rebound only on another device** keeps its keyboard default.
 - **A `rebind` may name an `activationMode`** (`activationMode="press"`), the player's choice of how the game expects it pressed.
-- **The rest of the file** (device options, joystick inversion, the profile's header) is not read. It names the player's devices, so the log never quotes the file: it gives the count of keyboard bindings read, and the action and text of a binding that can't be read.
+- **The rest of the file** (device options, joystick inversion, the profile's header) is not read. It names the player's devices, so the log never quotes the file: it gives the count of keyboard bindings read, and the action of a binding that can't be read, never its text (DATA-6).
 - **The file is read shared** with the game, which may write it while the app reads, and with a streaming XML reader, which needs no reflection under NativeAOT.
 
 Measured under JIT on a LIVE profile of 18 KB with 69 keyboard bindings, a read and merge takes about 1 ms. The first one takes about 12 ms, since it also builds the table and compiles the code.
@@ -112,7 +112,7 @@ On that LIVE profile, every one of the 69 keyboard bindings is of an action in t
 
 - **At each use it checks the file's last-write time and the channel's folder**, and reads the file again when either has changed, so that a rebinding in game takes effect at the next press. A check costs about 16 µs. Nothing watches the file, so that nothing runs while no action is sent (`docs/brief.md` "Runs on Its Own").
 - **No folder known, or no file** (a player who changed nothing), gives the defaults alone.
-- **A file that can't be read**, such as one the game is writing, is logged as a warning and keeps the bindings read before. It is tried again at the next use.
+- **A file that can't be read**, such as one the game is writing, is logged as a warning, by the exception's type alone, since its message may name the file's path or quote it (DATA-6), and keeps the bindings read before. It is tried again at the next use.
 - **It may be used from any thread**, the input queue's and the dispatcher's, behind one lock.
 
 ## Sending

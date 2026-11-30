@@ -74,7 +74,7 @@ public sealed class ActionBindings
         }
         catch (FormatException e)
         {
-            log.Warning($"The binding of {action.ActionMap}/{action.Name} can't be read, so it is unbound: {e.Message}");
+            log.Warning($"The binding of {action.ActionMap}/{action.Name} can't be read, so it is unbound: {AppLog.Describe(e)}");
             return null;
         }
     }

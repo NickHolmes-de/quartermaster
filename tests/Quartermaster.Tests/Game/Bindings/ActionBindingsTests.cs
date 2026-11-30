@@ -85,12 +85,16 @@ public sealed class ActionBindingsTests : IDisposable
     {
         var rebinds = new Dictionary<ActionId, PlayerRebind>
         {
-            [new ActionId("spaceship_movement", "v_toggle_landing_system")] = new PlayerRebind("kb1_a+b", ""),
+            [new ActionId("spaceship_movement", "v_toggle_landing_system")] = new PlayerRebind("kb1_markerkey+markerother", ""),
         };
 
         var bindings = ActionBindings.Merge(Defaults, rebinds, new AppLog(_logText, TimeProvider.System, profile: null));
 
         Assert.Null(bindings.Find("spaceship_movement", "v_toggle_landing_system")?.Binding);
-        Assert.Contains("WARN The binding of spaceship_movement/v_toggle_landing_system can't be read", _logText.ToString(), StringComparison.Ordinal);
+        var log = _logText.ToString();
+        Assert.Contains("WARN The binding of spaceship_movement/v_toggle_landing_system can't be read, so it is unbound: FormatException", log, StringComparison.Ordinal);
+
+        // DATA-6: the player's binding text is not logged.
+        Assert.DoesNotContain("marker", log, StringComparison.OrdinalIgnoreCase);
     }
 }

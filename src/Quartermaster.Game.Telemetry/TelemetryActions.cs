@@ -140,7 +140,7 @@ public sealed class TelemetryActions : IActionService, IDisposable
         catch (Exception e) when (e is HttpRequestException or IOException or InvalidDataException
             || (e is OperationCanceledException && !cancellationToken.IsCancellationRequested))
         {
-            _log.Warning($"The telemetry service's actions can't be read, so they are read at its next answer: {e.Message}");
+            _log.Warning($"The telemetry service's actions can't be read, so they are read at its next answer: {AppLog.Describe(e)}");
         }
         catch (OperationCanceledException)
         {

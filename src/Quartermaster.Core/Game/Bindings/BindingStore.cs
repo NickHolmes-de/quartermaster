@@ -60,7 +60,7 @@ public sealed class BindingStore
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException or XmlException)
                 {
-                    _log.Warning($"The player's bindings can't be read, so the ones read before are kept: {e.Message}");
+                    _log.Warning($"The player's bindings can't be read, so the ones read before are kept: {AppLog.Describe(e)}");
                     _current ??= ActionBindings.Merge(_defaults, new Dictionary<ActionId, PlayerRebind>(), _log);
                 }
 
