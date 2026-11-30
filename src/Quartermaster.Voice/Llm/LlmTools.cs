@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Quartermaster.Voice.Phrases;
 
 namespace Quartermaster.Voice.Llm;
 
@@ -37,6 +38,9 @@ public sealed record RunningCostsCall(string Id, LedgerPeriod Period) : ToolCall
 
 public sealed record LedgerStatusCall(string Id) : ToolCall(Id, LlmTools.LedgerStatus);
 
+/// <summary>A game action the LLM chose, found among the phrase table's actions (GAME-11).</summary>
+public sealed record GameActionCall(string Id, FixedPhrase Phrase) : ToolCall(Id, LlmTools.GameAction);
+
 /// <summary>A call the code refused, so that no query runs: its reason is from a fixed set in the code.</summary>
 public sealed record RefusedCall(string Id, string Name, string Reason) : ToolCall(Id, Name);
 
@@ -52,6 +56,7 @@ public static partial class LlmTools
     public const string RecentRuns = "recent_runs";
     public const string RunningCosts = "running_costs";
     public const string LedgerStatus = "ledger_status";
+    public const string GameAction = "game_action";
 
     /// <summary>The most runs <c>recent_runs</c> gives.</summary>
     public const int MostRecentRuns = 5;
@@ -84,6 +89,19 @@ public static partial class LlmTools
             """{"type": "object", "properties": {}, "additionalProperties": false}"""),
     ];
 
+    /// <summary>
+    /// The game's actions as one tool (docs/voice.md "The Game's Actions as Tools"): its one parameter, <c>action</c>,
+    /// is an enum of the fixed phrases' actions by the phrase table's names, built from the table, so that the actions
+    /// the LLM can reach are the ones the player reads there.
+    /// </summary>
+    public static ToolDefinition GameActionTool { get; } = new(
+        GameAction,
+        "Carries out one command the player spoke in their ship, such as putting the landing gear down. Call it once for each command the player asked for, in the order spoken, and only for what they asked.",
+        $$$"""{"type": "object", "properties": {"action": {"type": "string", "enum": [{{{string.Join(", ", PhraseTable.Commands.Select(c => $"\"{c.Name}\""))}}}]}}, "required": ["action"], "additionalProperties": false}""");
+
+    /// <summary>Every tool, as each request of an exchange lists them: the ledger's queries and the game's actions.</summary>
+    public static IReadOnlyList<ToolDefinition> All { get; } = [.. Ledger, GameActionTool];
+
     [GeneratedRegex("^(all|this_month|last_month|[0-9]{4}-(0[1-9]|1[0-2]))$", RegexOptions.CultureInvariant)]
     private static partial Regex PeriodValue();
 
@@ -101,6 +119,7 @@ public static partial class LlmTools
             RecentRuns => ["count", "activity"],
             RunningCosts => ["period"],
             LedgerStatus => [],
+            GameAction => ["action"],
             _ => null,
         };
         if (parameters is null)
@@ -118,6 +137,9 @@ public static partial class LlmTools
             Earnings => ParseEarnings(id, input),
             RecentRuns => ParseRecentRuns(id, input),
             RunningCosts => PeriodOf(input) is { } period ? new RunningCostsCall(id, period) : Refused(id, name),
+            GameAction => PhraseTable.Commands.FirstOrDefault(c => c.Name == String(input, "action")) is { } phrase
+                ? new GameActionCall(id, phrase)
+                : new RefusedCall(id, name, "not one of the game's actions"),
             _ => new LedgerStatusCall(id),
         };
     }

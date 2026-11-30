@@ -227,6 +227,7 @@ One tool, `game_action`, whose only parameter, `action`, is an enum of the fixed
 - **At most three actions** are carried out from one utterance, as for the fixed phrases (GAME-17): of more, the first three, and the "too many" clip.
 - **Each action then goes through "Carrying Out a Command"** as a matched phrase does, with the focus check and the same clips.
 - **A destructive action** waits for its confirmation as in "Destructive Actions": the question clip, then "confirm" alone, in a new utterance, matched on the PC. The LLM never confirms, and the confirmation never goes to it.
+- **The code** is `LlmTools.GameActionTool`, whose enum is built from `PhraseTable.Commands`, and `Answers`: an answer to the first request that calls only `game_action` has each call checked (`LlmTools.Parse` finds its action in the phrase table, or refuses it), and the actions found are handed, as a `HeardCommands`, to `CommandRunner` on the dispatcher, which carries them out as a matched utterance's, with its limit of three, the "too many" clip, the focus check and the confirmation. An answer whose calls are all refused gets "Say again.". Each action asked for in a later request, or beside a query, is answered with a `tool_result` that says it was not carried out, and the player hears "Say the command on its own." once, before the answer.
 
 ### The Allow-List
 
@@ -302,7 +303,7 @@ How each choice is measured, once its calls are built:
 
 - **A set of made-up utterances**, kept with the tests: about 30 commands in free phrasing, each with the action it means, and about 30 questions, each with the query and parameters it needs, against a made-up ledger. None is a clip of a voice (DEV-12); they are text, fed past the speech-to-text.
 - **Run by a console command** against the real API with the player's key, by the developer, not by the tests, so that the tests call no service (T24).
-- **What is counted**: the share of commands given the right action, of questions given the right queries, of answers passing the number check, and the time from the text to the action or the first sentence. #143 measures the commands, #158 the questions, and each writes its result here, with the model it keeps.
+- **What is counted**: the share of commands given the right action, of questions given the right queries, of answers passing the number check, and the time from the text to the action or the first sentence. #158 measures both, and each writes its result here, with the model it keeps.
 
 ### The Keys
 

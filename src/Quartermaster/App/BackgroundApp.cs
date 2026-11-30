@@ -196,18 +196,6 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             log);
         _speaker.NotesChanged += () => _tray.SetTooltip(Tooltip());
 
-        // An utterance no fixed phrase matched goes to the LLM, with the ledger's queries as its tools, off the
-        // dispatcher; its answer goes through the speaker's queue.
-        _answers = new Answers(
-            voice.Llm,
-            voice.Keys,
-            new LedgerQueries(LedgerQueries.FromFile(Path.Combine(folder, LedgerFile.FileName)), TimeZoneInfo.Local, TimeProvider.System),
-            new ExchangeBudget(TimeProvider.System),
-            _speaker.Say,
-            _speaker.Prepare,
-            TimeProvider.System,
-            log);
-        _answers.KeyRefusedChanged += () => _tray.SetTooltip(Tooltip());
         var bindings = new BindingStore(Install, DefaultActions.All, log);
         _keys = voice.Keys;
         _mute = new SettingsChatMute(voice.Keyboard, () => bindings.Current);
@@ -219,6 +207,21 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             TimeProvider.System,
             log,
             Ask);
+
+        // An utterance no fixed phrase matched goes to the LLM, with the ledger's queries and the game's actions as its
+        // tools, off the dispatcher; its answer goes through the speaker's queue, and the actions it chose, once checked,
+        // through the command runner, as a matched utterance's commands do.
+        _answers = new Answers(
+            voice.Llm,
+            voice.Keys,
+            new LedgerQueries(LedgerQueries.FromFile(Path.Combine(folder, LedgerFile.FileName)), TimeZoneInfo.Local, TimeProvider.System),
+            new ExchangeBudget(TimeProvider.System),
+            _speaker.Say,
+            _speaker.Prepare,
+            phrases => _dispatcher.Post(() => _commands.Heard(new HeardCommands(phrases))),
+            TimeProvider.System,
+            log);
+        _answers.KeyRefusedChanged += () => _tray.SetTooltip(Tooltip());
         var recogniser = new Recogniser(voice.Speech, utterance => _dispatcher.Post(() => _commands.Heard(utterance)), TimeProvider.System, log);
         _pushToTalk = new PushToTalk(voice.Reader, voice.Microphone, _mute, recogniser, TimeProvider.System, log);
         _pushToTalk.StatusChanged += () => _tray.SetTooltip(Tooltip());
