@@ -312,13 +312,13 @@ internal static class ContractStates
 }
 
 /// <summary>The movement states of a context's <c>seat</c> that the rules read, as the game names them.</summary>
-internal static class Seats
+public static class Seats
 {
     public const string Seated = "SEATED";
 }
 
 /// <summary>The crew roles of a context's <c>role</c> that the rules read, as the game names them.</summary>
-internal static class CrewRoles
+public static class CrewRoles
 {
     public const string Pilot = "PILOT";
 }

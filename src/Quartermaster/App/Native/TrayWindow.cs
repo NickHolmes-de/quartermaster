@@ -48,6 +48,8 @@ internal sealed class TrayWindow(AppLog log) : ITray
         LabelEntries = 5,
         Voice = 6,
         PickButtons = 7,
+        Callouts = 8,
+        Debriefs = 9,
     }
 
     /// <summary>
@@ -240,6 +242,10 @@ internal sealed class TrayWindow(AppLog log) : ITray
             NativeMethods.AppendMenu(menu, NativeMethods.MF_SEPARATOR, 0, null);
             var voice = commands.VoiceIsOn ? NativeMethods.MF_CHECKED : 0;
             NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING | voice, (nuint)MenuItem.Voice, "Voice");
+        var callouts = commands.CalloutsOn ? NativeMethods.MF_CHECKED : 0;
+        NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING | callouts, (nuint)MenuItem.Callouts, "    Callouts");
+        var debriefs = commands.DebriefsOn ? NativeMethods.MF_CHECKED : 0;
+        NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING | debriefs, (nuint)MenuItem.Debriefs, "    Debriefs");
             NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, (nuint)MenuItem.PickButtons, "Pick push-to-talk buttons");
             NativeMethods.AppendMenu(menu, NativeMethods.MF_SEPARATOR, 0, null);
             var check = commands.StartsWithWindows ? NativeMethods.MF_CHECKED : 0;

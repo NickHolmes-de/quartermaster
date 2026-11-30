@@ -364,13 +364,13 @@ What the app says without being asked: the callouts and the debriefs. Rules in t
 - **Each callout is checked again just before it plays**, and dropped if its condition no longer holds, as when the ship has refuelled while an answer played. A callout that has waited 30 seconds is dropped, since it speaks of a moment that has passed.
 - **At most one callout in 30 seconds**, whichever it is, besides each callout's own limit ("The Callouts"), so that two readings crossing their thresholds together are not heard back to back. The later one waits, within its 30 seconds.
 - **Only while the game runs** and the player is in the universe, for a callout. A debrief needs only voice on, so that a session's end is debriefed once the game has gone.
-- **The rules are a plain class**, `Callouts` in `Quartermaster.Voice`, fed the readings and the ledger's events as cases of its own input union, with the time, and returning what is due. So a test drives each rule with made-up readings and a made-up clock, with no game, ledger or audio.
+- **The rules are a plain class**, `Callouts` in `Quartermaster.Voice` (`Speaking/`), fed the readings and the ledger's events as cases of its own input union (`HydrogenMinutes`, `FlightState`, `Refilled`, `CalloutTick`), with the time, and returning the clips due, at most one at a time. So a test drives each rule with made-up readings and a made-up clock, with no game, ledger or audio. `BackgroundApp` feeds it on the dispatcher while voice is on: the layer's `hydrogen_fuel` through `HydrogenEndurance`, and each telemetry frame's seat, role, ship and landing as a `FlightState`, which also lets time pass; the stream going down is a `FlightState` out of the universe. Each clip due goes to the speaker as a callout, with `Callouts.StillDue` as its check before it plays.
 
 ### Silencing
 
 - **Voice off** silences everything: nothing of voice is loaded or runs ("Switching Voice On and Off").
 - **The tray menu's "Callouts" and "Debriefs" items**, each with a check mark, under "Voice", switch each on and off. They are on when voice is first switched on, and kept in the settings, so that the choice lasts.
-- **"Mute callouts"**, spoken, silences both until "callouts on", or until the session ends. It is held in memory only, so that a mute forgotten in one session does not silence the next. The tray's items are the lasting setting.
+- **"Mute callouts"**, spoken, silences both until "callouts on", until the game stops, or until voice is switched on again. It is held in memory only (`Callouts.Muted`), so that a mute forgotten in one session does not silence the next. A callout that falls due while muted counts as played, so that nothing stale plays once the mute ends. The tray's items are the lasting setting, kept as `callouts` and `debriefs` in the settings. `CommandRunner` hands the app's own phrases to `BackgroundApp`, which plays "Callouts muted." or "Callouts on.".
 - **A press** stops what is playing ("The Rules").
 
 ### The App's Own Phrases
@@ -407,6 +407,8 @@ Each callout speaks a derived reading (`docs/brief.md` "Derived Readings") at a 
 - **The thresholds are fixed**, so that the number is part of the clip ("The Clips").
 
 ### Fuel for the Trip
+
+This callout is #159: it needs the quantum target's destination, which the game-state layer does not hold yet. The design below is what it builds.
 
 | | |
 |---|---|

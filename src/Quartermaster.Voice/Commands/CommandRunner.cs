@@ -15,7 +15,8 @@ namespace Quartermaster.Voice.Commands;
 /// <remarks>Runs on the dispatcher only, as do the queue's results; the time-out is posted to it.</remarks>
 /// <param name="post">Runs work on the dispatcher: <c>Dispatcher.Post</c>.</param>
 /// <param name="ask">Hands an utterance no fixed phrase matched to the LLM (docs/voice.md "When It Is Called"); with none, it is not understood.</param>
-public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Action<Action> post, TimeProvider time, AppLog log, Action<Unmatched>? ask = null) : IDisposable
+/// <param name="ownPhrase">Carries out one of the app's own phrases (docs/voice.md "The App's Own Phrases"); with none, it does nothing.</param>
+public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Action<Action> post, TimeProvider time, AppLog log, Action<Unmatched>? ask = null, Action<WholePhraseKind>? ownPhrase = null) : IDisposable
 {
     /// <summary>How long a destructive command waits for its confirmation.</summary>
     public static readonly TimeSpan ConfirmationTimeout = TimeSpan.FromSeconds(10);
@@ -47,9 +48,18 @@ public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Actio
 
                 return;
             case HeardWholePhrase whole:
-                // The app's own phrases are #144's and #145's; they still drop a command waiting, as any utterance does.
+                // The app's own phrases drop a command waiting, as any utterance does, and send nothing to the game.
                 Drop("cancelled");
-                log.Info($"The phrase {whole.Phrase.Name} does nothing yet");
+                if (ownPhrase is null)
+                {
+                    log.Info($"The phrase {whole.Phrase.Name} does nothing here");
+                }
+                else
+                {
+                    log.Info($"The phrase {whole.Phrase.Name} was heard");
+                    ownPhrase(whole.Phrase.Kind);
+                }
+
                 return;
             case Unmatched unmatched:
                 Drop("cancelled");

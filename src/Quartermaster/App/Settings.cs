@@ -33,6 +33,12 @@ internal sealed record Settings
     /// <summary>The voice chat's push-to-mute key, by the game's name for it (docs/voice.md "Muting the Chat").</summary>
     public string MuteKey { get; init; } = "f13";
 
+    /// <summary>Whether the callouts play while voice is on (docs/voice.md "Silencing"); on until the player switches them off.</summary>
+    public bool Callouts { get; init; } = true;
+
+    /// <summary>Whether the debriefs are given while voice is on (docs/voice.md "Silencing"); on until the player switches them off.</summary>
+    public bool Debriefs { get; init; } = true;
+
     /// <summary>The push-to-talk buttons picked.</summary>
     [JsonIgnore]
     public PushToTalkButtons Buttons => new(PrivateButton, SharedButton);

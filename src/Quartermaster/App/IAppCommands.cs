@@ -19,6 +19,18 @@ internal interface IAppCommands
     /// <summary>Switches voice on or off.</summary>
     void ToggleVoice();
 
+    /// <summary>Whether the callouts are switched on, so that the menu's "Callouts" shows its check mark.</summary>
+    bool CalloutsOn { get; }
+
+    /// <summary>Switches the callouts on or off, and keeps the choice.</summary>
+    void ToggleCallouts();
+
+    /// <summary>Whether the debriefs are switched on, so that the menu's "Debriefs" shows its check mark.</summary>
+    bool DebriefsOn { get; }
+
+    /// <summary>Switches the debriefs on or off, and keeps the choice.</summary>
+    void ToggleDebriefs();
+
     /// <summary>Opens the picking of the push-to-talk buttons in a terminal.</summary>
     void OpenButtonPicking();
 

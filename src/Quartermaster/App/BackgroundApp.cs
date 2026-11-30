@@ -72,6 +72,14 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private readonly CommandRunner _commands;
     private readonly Speaker _speaker;
     private readonly Answers _answers;
+    private readonly Callouts _callouts = new();
+    private readonly HydrogenEndurance _hydrogen = new();
+
+    // The last frame's ship, and whether the player sat as its pilot and had landed, so that a change restarts the
+    // hydrogen's measuring; on the dispatcher only.
+    private string? _ship;
+    private bool _pilot;
+    private bool _landed;
 
     private readonly IKeyStore _keys;
 
@@ -139,6 +147,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             TimeProvider.System,
             (facts, time) =>
             {
+                Frame(facts, time);
                 foreach (var input in LedgerInput.Frame(facts, time))
                 {
                     _recorder.Take(input);
@@ -163,6 +172,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _connection.StreamEnded += () =>
         {
             feed.Ended();
+            _dispatcher.Post(StreamDown);
             _dispatcher.Post(() => _recorder.Take(new StreamChanged(Up: false)));
         };
 
@@ -175,6 +185,9 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             if (!_detection.IsRunning)
             {
                 _actions.Reset();
+
+                // "Mute callouts" lasts until the game stops, so that a mute forgotten does not silence the next session.
+                _callouts.Muted = false;
             }
 
             _recorder.Take(LedgerInput.Detection(_detection, GameVersion.Read));
@@ -206,7 +219,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             _dispatcher.Post,
             TimeProvider.System,
             log,
-            Ask);
+            Ask,
+            OwnPhrase);
 
         // An utterance no fixed phrase matched goes to the LLM, with the ledger's queries and the game's actions as its
         // tools, off the dispatcher; its answer goes through the speaker's queue, and the actions it chose, once checked,
@@ -226,6 +240,9 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _pushToTalk = new PushToTalk(voice.Reader, voice.Microphone, _mute, recogniser, TimeProvider.System, log);
         _pushToTalk.StatusChanged += () => _tray.SetTooltip(Tooltip());
         _pushToTalk.Held += _speaker.Hold;
+
+        // The callouts' derived reading, hydrogen at this burn, from the layer's hydrogen (docs/voice.md "The Callouts").
+        _readingSubscriptions.Add(layer.SubscribeReading(GameReadings.HydrogenFuel, Hydrogen));
 
         _shutdown = new AppShutdown(
             _dispatcher,
@@ -420,6 +437,39 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     public void ToggleVoice() => _dispatcher.Post(ChangeVoice);
 
     /// <inheritdoc/>
+    public bool CalloutsOn => _settings.Callouts;
+
+    /// <inheritdoc/>
+    public void ToggleCallouts() => _dispatcher.Post(() =>
+    {
+        if (_store.Update(settings => settings with { Callouts = !settings.Callouts }) is { } changed)
+        {
+            _settings = changed;
+            _callouts.Enabled = changed.Callouts;
+        }
+        else
+        {
+            _log.Warning("The callouts' setting was not kept, since the settings can't be written");
+        }
+    });
+
+    /// <inheritdoc/>
+    public bool DebriefsOn => _settings.Debriefs;
+
+    /// <inheritdoc/>
+    public void ToggleDebriefs() => _dispatcher.Post(() =>
+    {
+        if (_store.Update(settings => settings with { Debriefs = !settings.Debriefs }) is { } changed)
+        {
+            _settings = changed;
+        }
+        else
+        {
+            _log.Warning("The debriefs' setting was not kept, since the settings can't be written");
+        }
+    });
+
+    /// <inheritdoc/>
     public void OpenButtonPicking() => _dispatcher.Post(() => _launcher.OpenCommand(ConsoleCommands.VoiceCommand.PickPrivate));
 
     /// <inheritdoc/>
@@ -468,6 +518,85 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     /// </summary>
     private void Reply(Reply reply) =>
         _speaker.Say(reply.Kind == ReplyKind.Sent ? new ToneSaying() : new ClipSaying(reply.Clip));
+
+    /// <summary>
+    /// One of the app's own phrases (docs/voice.md "The App's Own Phrases"): "mute callouts" silences the callouts until
+    /// "callouts on" or the game's stop, held in memory only, and each plays its clip. The debriefs' phrases are #145's.
+    /// </summary>
+    private void OwnPhrase(WholePhraseKind kind)
+    {
+        switch (kind)
+        {
+            case WholePhraseKind.MuteCallouts:
+                _callouts.Muted = true;
+                _log.Info("The callouts were muted");
+                _speaker.Say(new ClipSaying("callouts_muted"));
+                break;
+            case WholePhraseKind.CalloutsOn:
+                _callouts.Muted = false;
+                _log.Info("The callouts' mute ended");
+                _speaker.Say(new ClipSaying("callouts_on"));
+                break;
+        }
+    }
+
+    /// <summary>A new value of the hydrogen, into its derived reading and on to the callouts' rules.</summary>
+    private void Hydrogen(ReadingValue? value)
+    {
+        var now = value?.Time ?? DateTimeOffset.UtcNow;
+        if (value is null)
+        {
+            _hydrogen.Reset();
+        }
+        else if (_hydrogen.Take(value.Number, value.Time))
+        {
+            Callout(new Refilled(now));
+        }
+
+        Callout(new HydrogenMinutes(now, _hydrogen.MinutesLeft(now)));
+    }
+
+    /// <summary>
+    /// A telemetry frame's facts: where the player sits and whether the ship has landed. A change of ship, leaving the
+    /// pilot's seat or a landing starts the hydrogen's measuring again, so that a rate from another moment is never
+    /// used. Each frame also lets time pass for the rules.
+    /// </summary>
+    private void Frame(FrameFacts facts, DateTimeOffset time)
+    {
+        var pilot = facts.Seat == Seats.Seated && facts.Role == CrewRoles.Pilot;
+        var landed = facts.Landed ?? false;
+        if (facts.Ship != _ship || (_pilot && !pilot) || (landed && !_landed))
+        {
+            _hydrogen.Reset();
+        }
+
+        (_ship, _pilot, _landed) = (facts.Ship, pilot, landed);
+        Callout(new FlightState(time, pilot, landed, InUniverse: true));
+        Callout(new HydrogenMinutes(time, _hydrogen.MinutesLeft(time)));
+    }
+
+    /// <summary>The stream went down: the ship is no longer known, so no callout plays and the measuring starts again.</summary>
+    private void StreamDown()
+    {
+        _hydrogen.Reset();
+        (_ship, _pilot, _landed) = (null, false, false);
+        Callout(new FlightState(DateTimeOffset.UtcNow, Pilot: false, Landed: false, InUniverse: false));
+    }
+
+    /// <summary>Feeds the callouts' rules while voice is on, and queues each callout due, checked again before it plays.</summary>
+    private void Callout(CalloutInput input)
+    {
+        if (!_pushToTalk.Status.IsOn)
+        {
+            return;
+        }
+
+        foreach (var clip in _callouts.Take(input))
+        {
+            _log.Info($"The callout {clip} is due");
+            _speaker.Say(new ClipSaying(clip, SpeechPriority.Callout, () => _callouts.StillDue(clip)));
+        }
+    }
 
     /// <summary>Hands an utterance no fixed phrase matched to the LLM, off the dispatcher; a failure is logged by its type.</summary>
     private void Ask(Unmatched utterance) => _ = Task.Run(async () =>
@@ -551,6 +680,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         var on = _pushToTalk.SwitchOn(_settings.Buttons);
         if (on)
         {
+            _callouts.Enabled = _settings.Callouts;
+            _callouts.Muted = false;
             _speaker.Start();
         }
 
