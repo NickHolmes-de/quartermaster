@@ -18,8 +18,13 @@ internal static class ReportWriter
     /// <param name="local">The PC's time zone, which the times and the months are in.</param>
     /// <param name="now">The time of the report, for the age of an open run.</param>
     /// <param name="legs">The fuel between stops, which <see cref="LedgerLegs"/> worked out.</param>
-    public static void Write(TextWriter output, MoneyReport report, LegReport legs, LedgerLoad loaded, TimeZoneInfo local, DateTimeOffset now)
+    /// <param name="stopName">
+    /// A stop's name as it is shown: the store of places' name for it, or the name as the ledger keeps it
+    /// (<see cref="App.StopNames"/>); null shows every stop as the ledger keeps it.
+    /// </param>
+    public static void Write(TextWriter output, MoneyReport report, LegReport legs, LedgerLoad loaded, TimeZoneInfo local, DateTimeOffset now, Func<string, string>? stopName = null)
     {
+        stopName ??= stop => stop;
         output.WriteLine("Quartermaster report");
         output.WriteLine();
         output.WriteLine(Records(loaded));
@@ -58,11 +63,11 @@ internal static class ReportWriter
         WriteRuns(output, report, local);
         WriteOpenRuns(output, report, local, now);
         WriteOutsideRuns(output, report);
-        WriteLegs(output, legs, local);
+        WriteLegs(output, legs, local, stopName);
     }
 
     /// <summary>The fuel between stops by ship and route, then the unnamed legs and the spoiled ones counted by reason.</summary>
-    private static void WriteLegs(TextWriter output, LegReport legs, TimeZoneInfo local)
+    private static void WriteLegs(TextWriter output, LegReport legs, TimeZoneInfo local, Func<string, string> stopName)
     {
         if (legs.Legs.Count == 0)
         {
@@ -84,7 +89,7 @@ internal static class ReportWriter
                     .. legs.Routes.SelectMany(route => (route.Kinds.Count == 0 ? new KindFigure?[] { null } : route.Kinds.Cast<KindFigure?>()).Select(kind => new[]
                     {
                         ConsoleText.Clean(route.Ship),
-                        $"{ConsoleText.Clean(route.From)} to {ConsoleText.Clean(route.To)}",
+                        $"{ConsoleText.Clean(stopName(route.From))} to {ConsoleText.Clean(stopName(route.To))}",
                         kind?.Kind ?? "no fuel reading",
                         Plural(kind?.Legs ?? route.Legs, "leg", "legs"),
                         kind is null ? string.Empty : FuelSpread(kind),
@@ -105,7 +110,7 @@ internal static class ReportWriter
                     {
                         Local(leg.Departure.Time, local),
                         ConsoleText.Clean(leg.Ship ?? LedgerMeasures.NoShip),
-                        $"{ConsoleText.Clean(leg.Departure.Name ?? "unnamed")} to {ConsoleText.Clean(leg.Arrival?.Name ?? "unnamed")}",
+                        $"{ConsoleText.Clean(leg.Departure.Name is { } from ? stopName(from) : "unnamed")} to {ConsoleText.Clean(leg.Arrival?.Name is { } to ? stopName(to) : "unnamed")}",
                         string.Join(", ", FuelKinds.All.Where(kind => leg.Used(kind) is not null).Select(kind => $"{kind} {Share(leg.Used(kind)!.Value)}")),
                     }),
                 ]);

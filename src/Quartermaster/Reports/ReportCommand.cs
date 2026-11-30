@@ -27,7 +27,10 @@ internal static class ReportCommand
         return command;
     }
 
-    /// <summary>Exits 0 when the report was printed, and 1 when the ledger can't be read.</summary>
+    /// <summary>
+    /// Exits 0 when the report was printed, and 1 when the ledger can't be read. The stops are named through the stores
+    /// of places in the ledger's folder (<see cref="StopNames.Stores"/>), and as the ledger keeps them without one.
+    /// </summary>
     internal static async Task<int> RunAsync(
         string ledgerPath,
         TextWriter output,
@@ -36,6 +39,7 @@ internal static class ReportCommand
         TimeZoneInfo local,
         CancellationToken cancellationToken)
     {
+        var stores = StopNames.Stores(Path.GetDirectoryName(Path.GetFullPath(ledgerPath))!);
         LedgerLoad loaded;
         try
         {
@@ -47,7 +51,7 @@ internal static class ReportCommand
             return 1;
         }
 
-        ReportWriter.Write(output, LedgerMeasures.Report(loaded.Records, local), LedgerLegs.Report(loaded.Records), loaded, local, time.GetUtcNow());
+        ReportWriter.Write(output, LedgerMeasures.Report(loaded.Records, local), LedgerLegs.Report(loaded.Records), loaded, local, time.GetUtcNow(), StopNames.Through(stores));
         return 0;
     }
 }

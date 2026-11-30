@@ -165,4 +165,10 @@ The LLM passes the name as the player said it, and the code finds it (#169):
 
 ## Stops Named by the Store
 
-The ledger keeps a stop's name as the game writes it, an entity name such as `LOC_RR_S2_L1` (`docs/ledger.md` "A Stop's Name"). The report and the fuel tools show and send that name as it is today. #176 maps it through the store to the place's name where it is shown, and leaves the record as it is (DATA-10).
+The ledger keeps a stop's name as the game writes it, an entity name such as `LOC_RR_S2_L1` (`docs/ledger.md` "A Stop's Name"), and leaves it so (DATA-10). Where it is shown, it is mapped through the store to the place's name:
+
+- **The report** (`quartermaster report`) reads every store in the app's folder, LIVE's first and then by channel, since the ledger holds every channel's play, and names each route's stops and each unnamed leg's named stop by the first store that knows it.
+- **`fuel_routes` and `usual_fuel`** name the stops through the store the background app has loaded for the game's channel, after the legs are worked out from the raw names (`LedgerQueries`, `docs/voice.md` "The Ledger's Queries as Tools").
+- **A name no store knows**, as a beacon or a nav point, or any name with no store, is shown as the ledger keeps it.
+- **Two entity names for one place** give two routes with the same name, since the routes are worked out from the raw names (`docs/ledger.md` "Routes", #192).
+- **The code** is `StopNames` in `App`, beside `PlacesStatus`.

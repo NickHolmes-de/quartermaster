@@ -253,7 +253,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _answers = new Answers(
             voice.Llm,
             voice.Keys,
-            new LedgerQueries(ledgerRecords, TimeZoneInfo.Local, TimeProvider.System, () => _trip.Now),
+            new LedgerQueries(ledgerRecords, TimeZoneInfo.Local, TimeProvider.System, () => _trip.Now, StopNames.Through(() => _places.Index)),
             new PlaceQueries(() => _places.Index, () => _places.Note == PlacesStatus.PatchNote, () => _trip.Now.Stop),
             budget,
             _speaker.Say,

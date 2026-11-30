@@ -13,8 +13,19 @@ namespace Quartermaster.App;
 /// </summary>
 /// <param name="load">Reads the ledger's records, at each query: <see cref="FromFile"/>.</param>
 /// <param name="local">The PC's time zone, which the periods and dates are in.</param>
-internal sealed class LedgerQueries(Func<CancellationToken, Task<IReadOnlyList<LedgerRecord>>> load, TimeZoneInfo local, TimeProvider time, Func<TripNow> trip) : ILedgerQueries
+/// <param name="stopName">
+/// A stop's name as it is sent: the store of places' name for it (<see cref="StopNames"/>); null sends it as the ledger
+/// keeps it. The legs are worked out from the raw names, and only the result is named.
+/// </param>
+internal sealed class LedgerQueries(
+    Func<CancellationToken, Task<IReadOnlyList<LedgerRecord>>> load,
+    TimeZoneInfo local,
+    TimeProvider time,
+    Func<TripNow> trip,
+    Func<string, string>? stopName = null) : ILedgerQueries
 {
+    private readonly Func<string, string> _stopName = stopName ?? (stop => stop);
+
     public const string NoRunNote = "no run in this period";
     public const string NoCostNote = "no running cost in this period";
     public const string NoShipNote = "no ship seated";
@@ -113,7 +124,7 @@ internal sealed class LedgerQueries(Func<CancellationToken, Task<IReadOnlyList<L
             .ToList();
         return new FuelRoutesResult(
             ship is null ? null : SpokenText.ShipName(ship),
-            [.. routes.Take(LlmAllowList.MostRows).Select(Route)],
+            [.. routes.Take(LlmAllowList.MostRows).Select(r => Route(r, _stopName))],
             routes.Count > LlmAllowList.MostRows ? routes.Count - LlmAllowList.MostRows : null,
             spoiled,
             routes.Count == 0 ? NoLegNote : null);
@@ -128,8 +139,8 @@ internal sealed class LedgerQueries(Func<CancellationToken, Task<IReadOnlyList<L
         }
 
         var name = SpokenText.ShipName(ship);
-        var from = now.Stop is { } stop ? SpokenText.Name(stop) : null;
-        var to = now.Target is { } target ? SpokenText.Name(target) : null;
+        var from = now.Stop is { } stop ? SpokenText.Name(_stopName(stop)) : null;
+        var to = now.Target is { } target ? SpokenText.Name(_stopName(target)) : null;
         if (now.Target is null)
         {
             return new UsualFuelResult(name, from, null, [], NoTargetNote);
@@ -157,10 +168,10 @@ internal sealed class LedgerQueries(Func<CancellationToken, Task<IReadOnlyList<L
         _ => "a stop with no name",
     };
 
-    private static RouteResult Route(RouteFigure route) => new(
+    private static RouteResult Route(RouteFigure route, Func<string, string> stopName) => new(
         SpokenText.ShipName(route.Ship),
-        SpokenText.Name(route.From),
-        SpokenText.Name(route.To),
+        SpokenText.Name(stopName(route.From)),
+        SpokenText.Name(stopName(route.To)),
         Figures.Count(route.Legs),
         [.. route.Kinds.Select(k => new RouteKindResult(
             k.Kind,

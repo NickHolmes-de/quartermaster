@@ -257,7 +257,7 @@ What may leave the PC for the LLM (DATA-13), in one place in the code: the recor
 | The activity | the queries | `contract`, `trade`, `mining` or `salvage` |
 | The ship | the queries | The ship's class, as the ledger keeps it (`docs/ledger.md` "The Ship's Fuel"), sent as a name (`SpokenText.ShipName`): `Cutlass Black` |
 | The faction | `earnings`, `recent_runs` | A contract's `issuer`, as the game names it |
-| The stops | `fuel_routes`, `usual_fuel` | A stop's name, as the ledger derives it (`docs/ledger.md` "A Stop's Name") |
+| The stops | `fuel_routes`, `usual_fuel` | A stop's name, as the ledger derives it (`docs/ledger.md` "A Stop's Name"), mapped to the name of the place the store of places says it stands for, or as it is kept when the store doesn't know it (`docs/locations.md` "Stops Named by the Store") |
 | The figures | the queries, the debriefs | The rounded figures the tools above and the debriefs return: counts of runs and legs, aUEC, hours, rates, spreads, fuel shares, a run's place among the last ten, and the game versions a route spans |
 | A run's date | `recent_runs` | The local date its work ended, without the time |
 | A session's length | a session's debrief | Its hours in the universe, rounded to one decimal place, without its start, its end or its name |

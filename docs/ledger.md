@@ -170,6 +170,7 @@ A stop is where the ship's travel pauses: it has an arrival and a departure, and
 - **Landings after one jump** share its name: two outposts reached in normal flight after a jump to their moon are one stop to 4.10 (#58).
 - **On 5.0** the name is the `location` of the stop's arrival: its hierarchy from the system down to the station, city or outpost, without the hangar or pad, so that two pads at one station are one stop. Which level of the hierarchy that is waits on #45 and #51.
 - **A name from the game** is compared as the game writes it, and cleaned of control characters before it is printed (GAME-13).
+- **It is shown by the store of places**: on 4.10 the name is an entity name of the game's object containers (`OOC_Stanton_1b_Aberdeen`, `LOC_RR_S2_L1`), so where it is shown, in the report and in `fuel_routes` and `usual_fuel`, it is mapped to the name of the place the store says it stands for (`docs/locations.md` "Stops Named by the Store"). The record keeps the raw name (DATA-10), the legs and routes are worked out from it, and a name no store knows is shown as it is kept.
 
 ### How a Leg Is Made
 
@@ -200,6 +201,7 @@ Leaving the seat during a leg, and sitting down again in the same ship, spoils n
 - **A route is its ends and nothing between**: a leg through a waypoint is the route from its start to its end, the same as the direct leg, so that one jump made in two parts counts with the rest.
 - **A leg from a stop to itself**, as when the player takes off and lands again at one station, or flies between two pads a 4.10 name can't tell apart, is a route like any other.
 - **By ship**: a route's figures are for one ship's class, since each class has its own tanks and drives.
+- **By the raw names**: a route is told apart by its stops' names as the ledger keeps them, and only named through the store once worked out. So two entity names the store maps to one place make two routes, shown with the same name, each with its own figures; the measures do not merge them. The recommendation is that they should, by working the routes out on the place's key where the store knows one, so that the player's one trip has one figure (#192).
 
 ## A Contract
 

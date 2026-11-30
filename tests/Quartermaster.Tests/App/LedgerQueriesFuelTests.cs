@@ -113,6 +113,24 @@ public sealed class LedgerQueriesFuelTests
     }
 
     [Fact]
+    public async Task FuelTools_NameTheStopsThroughTheStore_AndLeaveTheRestAsKept()
+    {
+        Legs(0.10, 0.30, 0.20);
+        var named = new LedgerQueries(
+            _ => Task.FromResult<IReadOnlyList<LedgerRecord>>(_records),
+            TimeZoneInfo.Utc,
+            TimeProvider.System,
+            () => _trip,
+            stop => stop == Outpost ? "Port‮ Made-Up" : stop);
+
+        var route = Assert.Single((await named.FuelRoutesAsync(currentShip: true, TestContext.Current.CancellationToken)).Routes);
+        var usual = await named.UsualFuelAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal((Station, "Port Made-Up"), (route.From, route.To));
+        Assert.Equal((Station, "Port Made-Up", "20%"), (usual.From, usual.To, usual.Kinds[0].Median));
+    }
+
+    [Fact]
     public async Task FuelRoutes_ASpoiledLeg_IsCountedByItsReason()
     {
         Legs(0.10);

@@ -1,0 +1,69 @@
+using Quartermaster.Places;
+
+namespace Quartermaster.App;
+
+/// <summary>
+/// A stop's name as it is shown: the name of the place its entity name stands for in the store of places, or the name
+/// as the ledger keeps it when no store knows it, or there is none (docs/locations.md "Stops Named by the Store"). The
+/// ledger keeps the raw name (DATA-10); only what is shown or sent is mapped.
+/// </summary>
+internal static class StopNames
+{
+    /// <summary>The name of the first store's place that <paramref name="stop"/> stands for, else <paramref name="stop"/>.</summary>
+    public static string Of(string stop, IEnumerable<PlaceIndex> stores)
+    {
+        ArgumentNullException.ThrowIfNull(stop);
+        ArgumentNullException.ThrowIfNull(stores);
+        foreach (var store in stores)
+        {
+            if (store.ForEntity(stop) is { } place)
+            {
+                return place.Name;
+            }
+        }
+
+        return stop;
+    }
+
+    /// <summary>Names stops through <paramref name="stores"/>, in that order.</summary>
+    public static Func<string, string> Through(IReadOnlyList<PlaceIndex> stores) => stop => Of(stop, stores);
+
+    /// <summary>Names stops through the store <paramref name="index"/> gives at each call, or as they are while it gives none.</summary>
+    public static Func<string, string> Through(Func<PlaceIndex?> index) => stop => index() is { } store ? Of(stop, [store]) : stop;
+
+    /// <summary>
+    /// Every store of places in the app's folder that can be read, LIVE's first and then by channel, so that the report,
+    /// which reads a ledger of every channel, names a stop through the store most likely to know it. A store that is
+    /// missing, of another format or unreadable is left out.
+    /// </summary>
+    public static IReadOnlyList<PlaceIndex> Stores(string appFolder)
+    {
+        var folder = Path.Combine(appFolder, PlaceStoreFile.FolderName);
+        string[] files;
+        try
+        {
+            files = Directory.Exists(folder) ? Directory.GetFiles(folder, "*.json") : [];
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
+
+        var stores = new List<PlaceIndex>();
+        foreach (var file in files
+            .OrderBy(f => Path.GetFileNameWithoutExtension(f).Equals("LIVE", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+            .ThenBy(f => f, StringComparer.OrdinalIgnoreCase))
+        {
+            try
+            {
+                stores.Add(new PlaceIndex(PlaceStoreFile.Read(file)));
+            }
+            catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
+            {
+                // A store that can't be read names nothing; its stops are shown as the ledger keeps them.
+            }
+        }
+
+        return stores;
+    }
+}

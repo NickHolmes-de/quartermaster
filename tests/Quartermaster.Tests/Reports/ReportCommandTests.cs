@@ -109,6 +109,39 @@ public sealed class ReportCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task Run_AStoreOfPlaces_NamesTheStopsItKnows_AndLeavesTheRestAsKept()
+    {
+        static LedgerContext Seated(bool landed, double hydrogen, string? destination = null) =>
+            new() { Seat = "SEATED", Role = "PILOT", Ship = "AEGS_Example", Landed = landed, Power = true, Hydrogen = hydrogen, Destination = destination };
+        static LedgerRecord Record(string kind, int minutes, LedgerContext? at = null, string? state = null) =>
+            new() { Kind = kind, Time = T0.AddMinutes(minutes), Game = "LIVE 4.10.0.1", Session = T0, At = at, State = state };
+        var store = Places.TestPlaces.Store();
+        Quartermaster.Places.PlaceStoreFile.Write(
+            Quartermaster.Places.PlaceStoreFile.PathFor(_folder, "LIVE"),
+            store with { Places = [.. store.Places.Select(p => p.Key == "HaldenPoint" ? p with { EntityNames = ["OOC_Example_Outpost"] } : p)] });
+        await Write(
+        [
+            .. Session(),
+            Record(LedgerKinds.Landing, 1, Seated(landed: false, 0.9)),
+            Record(LedgerKinds.Quantum, 2, Seated(landed: false, 0.9, "LOC_Example_Station"), QuantumStates.Targeted),
+            Record(LedgerKinds.Quantum, 3, Seated(landed: false, 0.9, "LOC_Example_Station"), QuantumStates.Arrived),
+            Record(LedgerKinds.Landing, 5, Seated(landed: true, 0.8)),
+            Record(LedgerKinds.Landing, 10, Seated(landed: false, 0.8)),
+            Record(LedgerKinds.Quantum, 11, Seated(landed: false, 0.8, "OOC_Example_Outpost"), QuantumStates.Targeted),
+            Record(LedgerKinds.Quantum, 12, Seated(landed: false, 0.7, "OOC_Example_Outpost"), QuantumStates.Arrived),
+            Record(LedgerKinds.Landing, 14, Seated(landed: true, 0.68)),
+            Record(LedgerKinds.SessionEnd, 25),
+        ]);
+
+        await Run();
+
+        var lines = Lines();
+        Assert.Contains("  AEGS_Example  LOC_Example_Station to Halden Point  hydrogen  1 leg  legs 12.0%", lines);
+        Assert.Contains("  2026-01-01 12:01  AEGS_Example  unnamed to LOC_Example_Station  hydrogen 10.0%", lines);
+        Assert.DoesNotContain("OOC_Example_Outpost", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Run_ARouteFlownOnTwoVersions_NamesThemWithNoControlCharacterFromTheGameField()
     {
         static LedgerContext Seated(bool landed, double hydrogen, string? destination = null) =>
