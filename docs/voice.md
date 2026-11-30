@@ -122,7 +122,7 @@ Each phrase maps to exactly one action of the bindings table, known by its actio
 | eject | punch out | `seat_general` / `v_eject` | `ralt+y` |
 | self destruct | initiate self destruct | `spaceship_general` / `v_self_destruct` | `backspace` |
 
-- **The phrases for one state and their toggles are each their own action**, with no fallback from one to the other, so that a phrase never does the opposite of what it says (waiting on #152). On 4.10 the phrases for one state need the player to bind their action once in the game: `quartermaster voice check` lists every phrase whose action has no keyboard binding after the merge (`docs/bindings.md` "The Merge"), and the telemetry service takes none of them on 4.10.
+- **The phrases for one state and their toggles are each their own action**, with no fallback from one to the other, so that a phrase never does the opposite of what it says. On 4.10 the phrases for one state need the player to bind their action once in the game: `quartermaster voice check` lists every phrase whose action has no keyboard binding after the merge (`docs/bindings.md` "The Merge"), and the telemetry service takes none of them on 4.10.
 - **The list is in the code**, as one table of phrase, variants and action, so that a test checks every action is in the bindings table, and every phrase and variant is unique once normalised ("Matching").
 - **A phrase is added** only with its reason against the test above, in this document's table.
 - **The press is `Press.For` the action's activation mode** (`docs/bindings.md` "Press Types"): `v_self_destruct`'s `delayed_press_medium` gives a hold past its 0.5 s threshold, and the rest a tap or a press.
