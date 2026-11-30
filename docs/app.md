@@ -44,7 +44,7 @@ The tray icon belongs to a hidden top-level window of the app's own, with its ow
 ## Its States
 
 - **Idle**, while the game is not running: `GameDetection` checks for the game's process every 5 seconds, and nothing else runs (`docs/game.md` "Finding the Running Game"). The dispatcher, the scheduler and the UI thread each wait until something wakes them.
-- **After the PC wakes from sleep**, the scheduler's wait ends on its own timer, and nothing makes the jobs due at once: no job waits longer than the detection's 5 seconds (`Game.log` and the recorder's confirmation run every second), so each runs within that of the wake.
+- **After the PC wakes from sleep**, the scheduler's wait ends on its own timer, and nothing makes the jobs due at once: no job waits longer than the detection's 5 seconds (`Game.log`, the recorder's confirmation and, while voice is on and the stream up, the callouts' clock run every second), so each runs within that of the wake.
 - **Recording**, from the game's process appearing to its going: the telemetry stream is read, `Game.log` is tailed, and the recorder writes the ledger throughout. A session, from joining a server to leaving it, is the recorder's concern within this state (`docs/ledger.md`).
 - **Stopping**, from Quit or the end of the Windows session to the process's exit ("Shutting Down"). Nothing new is read, and what was read is written.
 

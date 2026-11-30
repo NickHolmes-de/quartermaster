@@ -77,6 +77,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private readonly Speaker _speaker;
     private readonly Answers _answers;
     private readonly Callouts _callouts = new();
+    private readonly CalloutClock _calloutClock;
     private readonly HydrogenEndurance _hydrogen = new();
     private readonly DebriefTriggers _debriefs;
     private readonly CollectionCounts _collections;
@@ -132,6 +133,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _places = new PlacesStatus(folder, log);
         _collections = new CollectionCounts(log, TimeProvider.System);
         var scheduler = new Scheduler(_dispatcher, TimeProvider.System, log);
+        _calloutClock = new CalloutClock(scheduler, TimeProvider.System, Callout);
         var layer = new GameStateLayer(GameSignals.All, log, GameReadings.All);
 
         _detection = new GameDetection(scheduler, layer, process, TimeProvider.System, log);
@@ -180,7 +182,11 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             Task.Delay,
             feed.Frame,
             log);
-        _connection.Answered += (_, _) => _dispatcher.Post(() => Record(new StreamChanged(Up: true)));
+        _connection.Answered += (_, _) => _dispatcher.Post(() =>
+        {
+            Record(new StreamChanged(Up: true));
+            _calloutClock.Stream(up: true);
+        });
 
         // The actions the telemetry service takes, read when it first answers and forgotten at the game's stop, so that
         // the input queue sends an action through it where it can (docs/bindings.md "Sending").
@@ -312,6 +318,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                 _gameLog.Stop();
                 _connection.Stop();
                 _pushToTalk.SwitchOff();
+                _calloutClock.Voice(on: false);
                 _debriefWaits.Cancel();
                 _speaker.Stop();
                 _commands.Dispose();
@@ -716,7 +723,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     /// <summary>
     /// A telemetry frame's facts: where the player sits and whether the ship has landed. A change of ship, leaving the
     /// pilot's seat or a landing starts the hydrogen's measuring again, so that a rate from another moment is never
-    /// used. Each frame also lets time pass for the rules.
+    /// used. A frame reaches here only when its facts changed, so <see cref="CalloutClock"/> lets time pass for the
+    /// rules between them.
     /// </summary>
     private void Frame(FrameFacts facts, DateTimeOffset time)
     {
@@ -735,6 +743,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     /// <summary>The stream went down: the ship is no longer known, so no callout plays and the measuring starts again.</summary>
     private void StreamDown()
     {
+        _calloutClock.Stream(up: false);
         _hydrogen.Reset();
         (_ship, _pilot, _landed) = (null, false, false);
         Callout(new FlightState(DateTimeOffset.UtcNow, Pilot: false, Landed: false, InUniverse: false));
@@ -879,6 +888,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         {
             _callouts.Enabled = _settings.Callouts;
             _callouts.Muted = false;
+            _calloutClock.Voice(on: true);
             _speaker.Start();
             PlacesChanged(_places.Load(PlacesChannel()));
         }
@@ -904,6 +914,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         else
         {
             _pushToTalk.SwitchOff();
+            _calloutClock.Voice(on: false);
             _debriefWaits.Cancel();
             _speaker.Stop();
             PlacesChanged(_places.Clear());
