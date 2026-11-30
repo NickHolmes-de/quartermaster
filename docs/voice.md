@@ -558,7 +558,7 @@ A debrief tells the player, in a few sentences, what a run or a session earned a
 - **A run's debrief due while another debrief plays** waits for it to end.
 - **The executable notices a run's close** from the records: each credit, a rise of the layer's `balance` reading, starts a timer of 2 minutes again, and when it fires `DebriefTriggers.RunClosedAsync` loads the records, works out the report, and gives a debrief for the newest run closed in the last session after the last one debriefed. The runs debriefed are kept in memory, so that a run is debriefed once while the app runs.
 - **A session's end** is the `Game.log` line of the player leaving or quitting (`left`, `quit`); 10 seconds later, once the recorder has written it, `DebriefTriggers.SessionEndedAsync` gives the debrief of the last session when it ended so and closed a run, once.
-- **Unasked, a debrief needs** voice on, the tray's "Debriefs" on and no "mute callouts". One asked for with "debrief" or "debrief session" is given whenever voice is on, since the player asked.
+- **Unasked, a debrief needs** voice on, the tray's "Debriefs" on and no "mute callouts", both when its wait starts and when it ends (`DebriefWaits`), so that one silenced during the 2 minutes or the 10 seconds is not looked for, and no request reaches the LLM. Switching voice off ends both waits. One asked for with "debrief" or "debrief session" is given whenever voice is on, since the player asked.
 
 ### What It Covers
 
@@ -578,7 +578,7 @@ The code builds the debrief's figures from the ledger's methods, as the queries 
 - **The system prompt** asks for the length of the table above, the figures copied as given, plain spoken English, no lists, and nothing that is not in the figures.
 - **Checked whole before any of it is spoken**, since no one waits on it: every number must be one of the figures sent, as for an answer ("Checking the Answer"), and the sentences must be no more than the debrief's length. A debrief that fails either is replaced by the fallback below, so that a debrief is never cut part-way.
 - **Spoken through text-to-speech** (#141), as an answer is (ADR 0015), as a debrief in the speaker's queue.
-- **The code** is `Debriefs` in `Quartermaster.Voice` (`Llm/`), with the figures as the allow-list's records `RunDebriefFigures` and `SessionDebriefFigures`, and its fallback templates; and `DebriefTriggers` in the executable's `App`, which decides when one is due and builds its figures. The questions and the debriefs share one hourly bound (`ExchangeBudget`).
+- **The code** is `Debriefs` in `Quartermaster.Voice` (`Llm/`), with the figures as the allow-list's records `RunDebriefFigures` and `SessionDebriefFigures`, and its fallback templates; and, in the executable's `App`, `DebriefWaits`, which holds the 2 minutes and the 10 seconds, and `DebriefTriggers`, which decides when one is due and builds its figures. The questions and the debriefs share one hourly bound (`ExchangeBudget`).
 
 ### Without the LLM
 
@@ -620,7 +620,7 @@ What happened, never what was said or answered (DATA-5, DATA-19):
 - **Carrying out**: each command sent, or not sent and why; a confirmation asked, given, cancelled or timed out; the limit of three reached.
 - **The LLM**: an exchange started, or refused by the hourly bound or for want of a key; for each request, its model, its time, its input and output token counts from the response's `usage`, and its HTTP status or the kind of failure; each tool called, by its name only, and each action refused and why; how the exchange ended (actions sent, answered, an answer cut by the number check, timed out, failed).
 - **What the player hears**: each clip played, by its name, and the tone; text spoken, by its kind and its count of sentences; what a press stopped.
-- **Speaking unasked**: each callout played, by its clip's name, or dropped and why (waited too long, its condition gone, a press); each debrief given, by its kind, whether it was the LLM's or the fallback and why; the mute and its end; the callouts and the debriefs switched on or off from the tray, and whether each is on at the start; a clip missing, by its name; and the count of words spelled out.
+- **Speaking unasked**: each callout played, by its clip's name, or dropped and why (waited too long, its condition gone, a press); each debrief given, by its kind, whether it was the LLM's or the fallback and why, or not looked for since debriefs were silenced while it waited; the mute and its end; the callouts and the debriefs switched on or off from the tray, and whether each is on at the start; a clip missing, by its name; and the count of words spelled out.
 - **These lines are what `scripts/check-acceptance.ps1` looks for** in Phase 2's in-game checks (`docs/acceptance.md`), so a line changed here is changed in its patterns too.
 - **Never** the text, a part of it, a token, the prompt, a tool's parameters or result, the answer, a debrief's figures or words, a reading's value, or the audio. The test of DATA-20 feeds made-up utterances with marker words through matching and carrying out, and fails if a marker reaches the log.
 

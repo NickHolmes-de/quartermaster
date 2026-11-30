@@ -86,9 +86,9 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private readonly FileSystemWatcher? _placesWatcher;
     private volatile bool _placesNeedUpdate;
 
-    // The balance last read, so that a rise is a credit, and the check a credit schedules; on the dispatcher only.
+    // The balance last read, so that a rise is a credit; on the dispatcher only.
     private double? _balance;
-    private ITimer? _runCheck;
+    private readonly DebriefWaits _debriefWaits;
 
     // The last frame's ship, and whether the player sat as its pilot and had landed, so that a change restarts the
     // hydrogen's measuring; on the dispatcher only.
@@ -276,6 +276,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
         // The debriefs: the rules decide when one is due, the code works out its figures, and the LLM or the fallback
         // words them (docs/voice.md "The Debriefs").
+        _debriefWaits = new DebriefWaits(TimeProvider.System, _dispatcher.Post, () => DebriefsWanted, log);
         _debriefs = new DebriefTriggers(
             ledgerRecords,
             new Debriefs(voice.Llm, voice.Keys, budget, _speaker.Say, TimeProvider.System, log),
@@ -283,9 +284,9 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             log);
         _gameLog.EventRead += line =>
         {
-            if (LedgerInput.Log(line) is SessionPhase { Phase: PhaseKind.Left or PhaseKind.Quit } && DebriefsWanted)
+            if (LedgerInput.Log(line) is SessionPhase { Phase: PhaseKind.Left or PhaseKind.Quit })
             {
-                After(SessionEndWait, () => GiveDebrief(debriefs => debriefs.SessionEndedAsync()));
+                _debriefWaits.SessionEnded(() => GiveDebrief(debriefs => debriefs.SessionEndedAsync()));
             }
         };
         var recogniser = new Recogniser(voice.Speech, utterance => _dispatcher.Post(() => _commands.Heard(utterance)), TimeProvider.System, log);
@@ -312,6 +313,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                 _connection.Stop();
                 _recorder.Stop();
                 _pushToTalk.SwitchOff();
+                _debriefWaits.Cancel();
                 _speaker.Stop();
                 _commands.Dispose();
                 _queue.Complete();
@@ -585,7 +587,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _placesWatcher?.Dispose();
         _pushToTalk.Dispose();
         _collections.Dispose();
-        _runCheck?.Dispose();
+        _debriefWaits.Dispose();
         _speaker.Dispose();
         _commands.Dispose();
         _actions.Dispose();
@@ -643,11 +645,6 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         }
     }
 
-    /// <summary>How long after a credit a run's debrief may be due, so that the entries just after it join its run.</summary>
-    private static readonly TimeSpan RunDebriefWait = TimeSpan.FromMinutes(2);
-
-    /// <summary>How long after a session's end its debrief is looked for, so that the ledger holds its end.</summary>
-    private static readonly TimeSpan SessionEndWait = TimeSpan.FromSeconds(10);
 
     /// <summary>Whether a debrief may be given unasked: voice on, the debriefs switched on and not muted.</summary>
     private bool DebriefsWanted => _pushToTalk.Status.IsOn && _settings.Debriefs && !_callouts.Muted;
@@ -662,18 +659,11 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
         var credit = _balance is { } before && value.Number > before;
         _balance = value.Number;
-        if (!credit || !DebriefsWanted)
+        if (credit)
         {
-            return;
+            _debriefWaits.Credit(() => GiveDebrief(debriefs => debriefs.RunClosedAsync()));
         }
-
-        _runCheck?.Dispose();
-        _runCheck = After(RunDebriefWait, () => GiveDebrief(debriefs => debriefs.RunClosedAsync()));
     }
-
-    /// <summary>Runs <paramref name="action"/> on the dispatcher after <paramref name="wait"/>.</summary>
-    private ITimer After(TimeSpan wait, Action action) =>
-        TimeProvider.System.CreateTimer(_ => _dispatcher.Post(action), null, wait, Timeout.InfiniteTimeSpan);
 
     /// <summary>Gives a debrief off the dispatcher; a failure is logged by its type.</summary>
     private void GiveDebrief(Func<DebriefTriggers, Task> give) => _ = Task.Run(async () =>
@@ -902,6 +892,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         else
         {
             _pushToTalk.SwitchOff();
+            _debriefWaits.Cancel();
             _speaker.Stop();
             PlacesChanged(_places.Clear());
         }
