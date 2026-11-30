@@ -81,6 +81,7 @@ This is the design of #167, from a probe of LIVE 4.10 (`sc-alpha-4.10.0`, 4.10.2
   - its own description, or none.
 
   Nothing else of the record is kept.
+- **The entity names**: on LIVE 4.10, 4 places have more than one, so that two stops in the ledger can be one place ("Stops Named by the Store").
 - **The description** is the record's `description`, a `global.ini` key as the name is: the starmap's text about the place. On LIVE 4.10, 922 of the 923 shown places have one, but only 241 are a place's own: 18 texts are shared by 528 places, mostly outposts and asteroids. Every planet, moon and city has its own, as do 47 stations and 142 outposts. Their median is 93 characters, 171 at the 90th percentile and 585 at most; 145 hold markup and 34 hold digits. So it is kept:
   - **Only when it is the place's own**: its cleaned text is shared by fewer than 3 of the places kept, so that a template text ("a mining outpost…") gives nothing.
   - **Cleaned**: the markup taken out (a literal `\n` as a space, a tag in `<…>` and a `~name(…)` token removed), then the characters GAME-13 replaces, then runs of spaces made one.
