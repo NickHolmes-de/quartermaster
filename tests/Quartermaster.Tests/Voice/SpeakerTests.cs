@@ -130,7 +130,6 @@ public sealed class SpeakerTests : IDisposable
     [Fact]
     public void Debrief_LetsACalloutInBetweenItsSentences()
     {
-        _speaker.Start();
         _voice.Loaded = voice => voice.Speaking = sentence =>
         {
             if (sentence == "First one.")
@@ -138,6 +137,7 @@ public sealed class SpeakerTests : IDisposable
                 _speaker.Say(new ClipSaying("hydrogen_tight", SpeechPriority.Callout));
             }
         };
+        _speaker.Start();
 
         _speaker.Say(new TextSaying("First one. Second two.", SpeechPriority.Debrief));
         Quiet();
@@ -148,7 +148,6 @@ public sealed class SpeakerTests : IDisposable
     [Fact]
     public void Answer_LetsNoCalloutInBetweenItsSentences()
     {
-        _speaker.Start();
         _voice.Loaded = voice => voice.Speaking = sentence =>
         {
             if (sentence == "First one.")
@@ -156,6 +155,7 @@ public sealed class SpeakerTests : IDisposable
                 _speaker.Say(new ClipSaying("hydrogen_tight", SpeechPriority.Callout));
             }
         };
+        _speaker.Start();
 
         _speaker.Say(new TextSaying("First one. Second two."));
         Quiet();
@@ -223,21 +223,33 @@ public sealed class SpeakerTests : IDisposable
     }
 
     [Fact]
-    public void Voice_IsLoadedOnce_AndFreedTwoMinutesAfterTheLastText()
+    public void Voice_IsLoadedAtStart_AndKeptUntilStop()
     {
         _speaker.Start();
-        _speaker.Prepare();
+        Assert.True(SpinWait.SpinUntil(() => _voice.Voice is not null, Wait));
 
         _speaker.Say(new TextSaying("First one."));
         Quiet();
+        _time.Advance(TimeSpan.FromHours(1));
         _speaker.Say(new TextSaying("Second two."));
         Quiet();
 
         Assert.Equal(1, _voice.Loads);
-        Assert.Equal(Speaker.KeepVoice, _time.LastDue);
-        _time.FireAll();
-        Assert.True(SpinWait.SpinUntil(() => _voice.Voice!.Disposed, Wait));
-        Assert.Contains("The speaking voice was freed", Log(), StringComparison.Ordinal);
+        Assert.False(_voice.Voice!.Disposed);
+        Assert.DoesNotContain("The speaking voice was freed", Log(), StringComparison.Ordinal);
+        _speaker.Stop();
+        Assert.True(_voice.Voice.Disposed);
+    }
+
+    [Fact]
+    public void Start_WithTheVoiceMissing_LoadsNothing()
+    {
+        _voice.Present = false;
+
+        _speaker.Start();
+        Quiet();
+
+        Assert.Equal(0, _voice.Loads);
     }
 
     [Fact]

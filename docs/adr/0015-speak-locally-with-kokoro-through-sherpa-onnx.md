@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-11-29.
+Accepted, 2026-11-29. Its "Loaded only when it can be needed" point is superseded by 0017.
 
 ## Context
 

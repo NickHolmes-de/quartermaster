@@ -14,11 +14,10 @@ public sealed class AnswersTests : IDisposable
     private readonly List<Saying> _said = [];
     private readonly StringWriter _logText = new();
     private readonly List<IReadOnlyList<FixedPhrase>> _carried = [];
-    private int _prepared;
     private readonly Answers _answers;
 
     public AnswersTests() =>
-        _answers = new Answers(_llm, _keys, _ledger, new ExchangeBudget(TimeProvider.System), Say, () => _prepared++, _carried.Add, _time, new AppLog(_logText, TimeProvider.System, profile: null));
+        _answers = new Answers(_llm, _keys, _ledger, new ExchangeBudget(TimeProvider.System), Say, _carried.Add, _time, new AppLog(_logText, TimeProvider.System, profile: null));
 
     public void Dispose() => _logText.Dispose();
 
@@ -32,7 +31,6 @@ public sealed class AnswersTests : IDisposable
 
         Assert.Equal(["earnings this_month Activity"], _ledger.Calls);
         Assert.Equal(["Mining made 41,000 aUEC this month.", "That is 16,400 an hour."], Texts());
-        Assert.Equal(1, _prepared);
         Assert.Equal(2, _llm.Requests.Count);
         var result = Assert.IsType<ToolResultBlock>(Assert.Single(_llm.Requests[1].Messages[^1].Content));
         Assert.Contains("\"profit\":\"41,000\"", result.Content, StringComparison.Ordinal);
@@ -169,7 +167,7 @@ public sealed class AnswersTests : IDisposable
             Assert.True(budget.TryStart());
         }
 
-        var answers = new Answers(_llm, _keys, _ledger, budget, Say, () => { }, _carried.Add, _time, new AppLog(_logText, TimeProvider.System, profile: null));
+        var answers = new Answers(_llm, _keys, _ledger, budget, Say, _carried.Add, _time, new AppLog(_logText, TimeProvider.System, profile: null));
 
         await answers.AskAsync("what did I make", TestContext.Current.CancellationToken);
 

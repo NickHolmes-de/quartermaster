@@ -42,18 +42,15 @@ public sealed record TextSaying(string Text, SpeechPriority Priority = SpeechPri
 /// in between its sentences. Nothing starts while a push-to-talk button is held, and a press stops what plays at once
 /// and drops it. A callout that waited 30 seconds, or whose condition is gone, is dropped. Dynamic text is made ready
 /// (<see cref="SpokenText"/>), checked word by word against the voice's lexicons, and spoken sentence by sentence as
-/// the voice makes it. The voice is loaded when it may be needed (<see cref="Prepare"/>) and freed two minutes after
-/// the last text spoken. A clip that is missing has a Windows system sound stand in for it, and text the voice can't
-/// speak is not spoken. The log names clips and counts, never a word of the text (DATA-19).
+/// the voice makes it. The voice is loaded on a worker thread as the queue starts, and freed only when it stops, since
+/// freeing it gives back none of its memory (ADR 0017). A clip that is missing has a Windows system sound stand in for
+/// it, and text the voice can't speak is not spoken. The log names clips and counts, never a word of the text (DATA-19).
 /// </summary>
 /// <param name="standIn">Plays the system sound that stands in for a missing clip, given the clip's name.</param>
 public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, ClipFiles clips, Action<string> standIn, TimeProvider time, AppLog log) : IDisposable
 {
     /// <summary>The longest a callout waits to play.</summary>
     public static readonly TimeSpan CalloutWait = TimeSpan.FromSeconds(30);
-
-    /// <summary>How long the voice stays loaded after the last text it spoke.</summary>
-    public static readonly TimeSpan KeepVoice = TimeSpan.FromMinutes(2);
 
     private readonly Lock _gate = new();
     private readonly AutoResetEvent _wake = new(false);
@@ -68,8 +65,6 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
 
     private ISpeechSynthesis? _voice;
     private Task<ISpeechSynthesis?>? _loading;
-    private ITimer? _unload;
-    private bool _unloadDue;
 
     private bool _clipsMissing;
     private bool _voiceMissing;
@@ -101,7 +96,10 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
         }
     }
 
-    /// <summary>Starts the queue's thread, and checks the clips and that the voice's files are there.</summary>
+    /// <summary>
+    /// Starts the queue's thread, checks the clips and that the voice's files are there, and starts loading the voice
+    /// when they are, so that the first text finds it ready.
+    /// </summary>
     public void Start()
     {
         lock (_gate)
@@ -128,6 +126,14 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
         }
 
         SetNotes(stale.Count > 0, voiceMissing);
+        if (!voiceMissing)
+        {
+            lock (_gate)
+            {
+                _loading ??= Task.Run(LoadVoice);
+            }
+        }
+
         _thread = new Thread(Run) { IsBackground = true, Name = "Speaker" };
         _thread.Start();
     }
@@ -147,8 +153,6 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
             _queue.Clear();
             _current?.Cancel();
             loading = _loading;
-            _unload?.Dispose();
-            _unload = null;
         }
 
         _wake.Set();
@@ -189,24 +193,6 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
     }
 
     /// <summary>
-    /// Starts loading the voice, if it is not loaded, so that it is ready when dynamic text comes: called as an exchange
-    /// with the LLM starts, alongside that call (ADR 0015).
-    /// </summary>
-    public void Prepare()
-    {
-        lock (_gate)
-        {
-            _unload?.Dispose();
-            _unload = null;
-            _unloadDue = false;
-            if (_running && _voice is null && _loading is null)
-            {
-                _loading = Task.Run(LoadVoice);
-            }
-        }
-    }
-
-    /// <summary>
     /// A push-to-talk button pressed or released: while one is held nothing starts, and a press stops what plays at
     /// once, which is then dropped.
     /// </summary>
@@ -236,7 +222,6 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
         {
             (Saying Saying, long QueuedAt)? next;
             CancellationToken token;
-            bool unload;
             lock (_gate)
             {
                 if (!_running)
@@ -245,7 +230,6 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
                 }
 
                 next = _held ? null : Take(SpeechPriority.Debrief);
-                unload = _unloadDue && next is null && _loading is null;
                 if (next is null)
                 {
                     if (_queue.Count == 0)
@@ -253,7 +237,6 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
                         _quiet.Set();
                     }
 
-                    _unloadDue &= !unload;
                     token = CancellationToken.None;
                 }
                 else
@@ -265,11 +248,6 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
 
             if (next is not { } item)
             {
-                if (unload)
-                {
-                    FreeVoice();
-                }
-
                 _wake.WaitOne();
                 continue;
             }
@@ -418,11 +396,6 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
         }
 
         log.Info(string.Create(CultureInfo.InvariantCulture, $"Spoke {sentences.Count} sentences of {text.Priority} text in {(long)time.GetElapsedTime(start).TotalMilliseconds} ms, {spelled} words spelled out"));
-        lock (_gate)
-        {
-            _unload?.Dispose();
-            _unload = time.CreateTimer(_ => Unload(), null, KeepVoice, Timeout.InfiniteTimeSpan);
-        }
     }
 
     /// <summary>Plays what waits that is more urgent than a debrief, between two of its sentences.</summary>
@@ -453,7 +426,10 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
         }
     }
 
-    /// <summary>The voice, loaded now if <see cref="Prepare"/> has not loaded it; null when it can't be.</summary>
+    /// <summary>
+    /// The voice, waiting for it while it loads; loaded again when it could not be at the start, so that a file the
+    /// player has placed since is found. Null when it can't be.
+    /// </summary>
     private ISpeechSynthesis? Voice()
     {
         Task<ISpeechSynthesis?> loading;
@@ -507,16 +483,6 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
 
         SetNotes(ClipsMissing, voice is null);
         return voice;
-    }
-
-    private void Unload()
-    {
-        lock (_gate)
-        {
-            _unloadDue = true;
-        }
-
-        _wake.Set();
     }
 
     private void FreeVoice()

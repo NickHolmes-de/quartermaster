@@ -17,8 +17,7 @@ namespace Quartermaster.Voice.Llm;
 /// a figure or a word.
 /// </summary>
 /// <param name="say">Queues the debrief to be spoken.</param>
-/// <param name="prepare">Starts loading the speaking voice alongside the request (ADR 0015).</param>
-public sealed class Debriefs(ILlmClient client, IKeyStore keys, ExchangeBudget budget, Action<Saying> say, Action prepare, TimeProvider time, AppLog log)
+public sealed class Debriefs(ILlmClient client, IKeyStore keys, ExchangeBudget budget, Action<Saying> say, TimeProvider time, AppLog log)
 {
     /// <summary>A run's debrief: at most two sentences, about 10 seconds.</summary>
     public const int RunSentences = 2;
@@ -102,7 +101,6 @@ public sealed class Debriefs(ILlmClient client, IKeyStore keys, ExchangeBudget b
 
     private async Task GiveAsync(string kind, string figures, int sentences, int tokens, string fallback, CancellationToken cancellation)
     {
-        prepare();
         var (text, why) = await WordAsync(figures, sentences, tokens, cancellation).ConfigureAwait(false);
         if (text is null)
         {

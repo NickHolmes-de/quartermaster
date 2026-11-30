@@ -38,7 +38,6 @@ public static class LlmModels
 /// never the words, a parameter, a result or the answer.
 /// </summary>
 /// <param name="say">Queues what the player hears: an answer's sentences and the clips.</param>
-/// <param name="prepare">Starts loading the speaking voice alongside the first request (ADR 0015).</param>
 /// <param name="carryOut">
 /// Carries out the game's actions the LLM chose, as a matched utterance's commands are carried out: on the dispatcher,
 /// through <c>CommandRunner</c>, with its limit of three, the focus check and the confirmation of a destructive one.
@@ -49,7 +48,6 @@ public sealed class Answers(
     ILedgerQueries ledger,
     ExchangeBudget budget,
     Action<Saying> say,
-    Action prepare,
     Action<IReadOnlyList<FixedPhrase>> carryOut,
     TimeProvider time,
     AppLog log)
@@ -100,7 +98,6 @@ public sealed class Answers(
         }
 
         log.Info("An exchange started");
-        prepare();
         using var exchange = new CancellationTokenSource(ExchangeTimeout, time);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(exchange.Token, cancellation);
         try

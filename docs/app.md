@@ -167,7 +167,7 @@ The app ends on Quit, at the end of the Windows session (`WM_ENDSESSION`), and o
 
 ## Measuring
 
-The targets are the brief's ("Runs on Its Own"), without voice: under 30 MB working set, and under 0.5 % of one core while recording. `pwsh scripts/measure.ps1` measures them on the published app (`pwsh scripts/publish.ps1` first), so that it is the executable the player runs that is measured, and not a debug build.
+The targets are the brief's ("Runs on Its Own"): memory that never grows over a session, few garbage collections, and without voice under 30 MB working set and under 0.5 % of one core while recording. `pwsh scripts/measure.ps1` measures them on the published app (`pwsh scripts/publish.ps1` first), so that it is the executable the player runs that is measured, and not a debug build.
 
 - **While recording**: start the published app, play with it running, and run `pwsh scripts/measure.ps1 -Minutes 30` in another terminal. It samples the app's working set every 5 seconds (`-IntervalSeconds`), and takes its processor time at the first sample and the last. It reports the peak and the average working set, and the CPU as a share of one core over the whole time. The game's running and the stream's answering are what make it recording.
 - **Idle**: with the game not running, the same command measures the app idle. `-Launch` starts the published app, waits 5 seconds so that its start-up is not counted, measures, and stops it, so that the idle app is measured with nothing else to set up.
@@ -176,7 +176,7 @@ The targets are the brief's ("Runs on Its Own"), without voice: under 30 MB work
 
 ### With Voice
 
-The targets hold without voice. Voice's models load only while voice is on, so they are measured on their own, by `quartermaster voice measure` (`VoiceMeasure` in `src/Quartermaster/ConsoleCommands/`), a console command of the published executable that loads both models in its own process as the background app does, and prints figures only, with no detail of the PC.
+Voice's models are loaded as voice is switched on and held until it is switched off (ADR 0013, ADR 0017), so they are measured on their own, by `quartermaster voice measure` (`VoiceMeasure` in `src/Quartermaster/ConsoleCommands/`), a console command of the published executable that loads both models in its own process as the background app does, and prints figures only, with no detail of the PC.
 
 - **What it does**: it takes the working set and the private bytes, then loads the speech model and the voice, and takes the working set after each; it measures the CPU idle with both loaded; it recognises a clip five times (`--repeats`), timing the release to the text and to the command, as `Recogniser` times them in the app's log; it speaks the first sentence of `test-speech`'s answer five times, timing the start to its first samples; then it frees both, and takes the working set, the private bytes and the idle CPU again. Each idle period is 10 seconds (`--idle-seconds`).
 - **The clip** is `--clip`, a 16 kHz mono 16-bit WAV file of a command; without one, the voice speaks "Deploy landing gear." and that is resampled and recognised. **The models** are the player's in the app's folder, or `--speech-model` and `--voice-folder`, checked against their pins all the same.
@@ -195,7 +195,7 @@ The results, with `pwsh scripts/measure.ps1 -Launch -Minutes 1` for the app idle
 | Release to the first spoken word, with no LLM | 744 ms with the voice loaded, 2.2 s with it to load |
 | Both freed again | Working set +61 MB and private bytes +50 MB over before loading; CPU 0.00 % of one core |
 
-- **Voice off after it was on misses the working set target**: the speech model gives back all but 4 MB, but the voice keeps about 50 MB committed, so the app would hold about 80 MB until it restarts (#163). The CPU target is met.
+- **The voice's memory is not given back when it is freed**: the speech model gives back all but 4 MB, but sherpa-onnx and onnxruntime keep about 50 MB committed. Each further load and free adds 2 to 4 MB, and every few a step of about 90 MB: after 20 the app held about 160 MB over what it held before loading. Unloading their DLLs, compacting the heaps, `HeapOptimizeResources` and the segment heap together still leave about 32 MB. So the voice is loaded once as voice is switched on, and freed only as it is switched off (ADR 0017): voice off after it was on holds about 80 MB until the app restarts, as the brief accepts, and the CPU target is met.
 - **After a recognition**, its threads spin for about 0.2 s of CPU before they sleep, so a short idle period just after one shows a share above 0; over 30 seconds it is under 1 %, and it does not recur.
 - **The voice-on app idle and the times in the running app** are checked with the developer's own button and microphone, on #156's list under #146.
 

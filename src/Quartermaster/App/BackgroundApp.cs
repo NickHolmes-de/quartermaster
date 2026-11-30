@@ -242,7 +242,6 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             new LedgerQueries(ledgerRecords, TimeZoneInfo.Local, TimeProvider.System, () => _trip.Now),
             budget,
             _speaker.Say,
-            _speaker.Prepare,
             phrases => _dispatcher.Post(() => _commands.Heard(new HeardCommands(phrases))),
             TimeProvider.System,
             log);
@@ -263,7 +262,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         // words them (docs/voice.md "The Debriefs").
         _debriefs = new DebriefTriggers(
             ledgerRecords,
-            new Debriefs(voice.Llm, voice.Keys, budget, _speaker.Say, _speaker.Prepare, TimeProvider.System, log),
+            new Debriefs(voice.Llm, voice.Keys, budget, _speaker.Say, TimeProvider.System, log),
             TimeZoneInfo.Local,
             log);
         _gameLog.EventRead += line =>

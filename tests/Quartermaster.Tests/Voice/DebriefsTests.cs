@@ -17,7 +17,7 @@ public sealed class DebriefsTests : IDisposable
     private readonly Debriefs _debriefs;
 
     public DebriefsTests() =>
-        _debriefs = new Debriefs(_llm, _keys, new ExchangeBudget(TimeProvider.System), _said.Add, () => { }, new TimerTime(), new AppLog(_logText, TimeProvider.System, profile: null));
+        _debriefs = new Debriefs(_llm, _keys, new ExchangeBudget(TimeProvider.System), _said.Add,new TimerTime(), new AppLog(_logText, TimeProvider.System, profile: null));
 
     public void Dispose() => _logText.Dispose();
 
