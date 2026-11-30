@@ -25,6 +25,32 @@ internal static class StopNames
         return stop;
     }
 
+    /// <summary>
+    /// A stop's key, which the legs' routes are worked out on (docs/ledger.md "Routes"): the key of the first store's
+    /// place that <paramref name="stop"/> stands for, else <paramref name="stop"/>, so that two entity names of one place
+    /// are one stop.
+    /// </summary>
+    public static string KeyOf(string stop, IEnumerable<PlaceIndex> stores)
+    {
+        ArgumentNullException.ThrowIfNull(stop);
+        ArgumentNullException.ThrowIfNull(stores);
+        foreach (var store in stores)
+        {
+            if (store.ForEntity(stop) is { } place)
+            {
+                return place.Key;
+            }
+        }
+
+        return stop;
+    }
+
+    /// <summary>Gives stops' keys through <paramref name="stores"/>, in that order.</summary>
+    public static Func<string, string> KeysThrough(IReadOnlyList<PlaceIndex> stores) => stop => KeyOf(stop, stores);
+
+    /// <summary>Gives stops' keys through the store <paramref name="index"/> gives at each call, or the raw names while it gives none.</summary>
+    public static Func<string, string> KeysThrough(Func<PlaceIndex?> index) => stop => index() is { } store ? KeyOf(stop, [store]) : stop;
+
     /// <summary>Names stops through <paramref name="stores"/>, in that order.</summary>
     public static Func<string, string> Through(IReadOnlyList<PlaceIndex> stores) => stop => Of(stop, stores);
 

@@ -16,9 +16,12 @@ namespace Quartermaster.App;
 /// <param name="local">The PC's time zone, which the periods and dates are in.</param>
 /// <param name="stopName">
 /// A stop's name as it is sent: the store of places' name for it (<see cref="StopNames"/>); null sends it as the ledger
-/// keeps it. The legs are worked out from the raw names, and only the result is named.
+/// keeps it. The legs are worked out on the stops' keys, and only the result is named.
 /// </param>
-/// <param name="places">The store of places now, which <c>last_visit</c> finds a place in; null, or one giving none, for no store.</param>
+/// <param name="places">
+/// The store of places now, which <c>last_visit</c> finds a place in, and through which the routes are worked out on the
+/// stops' keys (<see cref="StopNames.KeyOf"/>); null, or one giving none, for no store, and then on the raw names.
+/// </param>
 internal sealed class LedgerQueries(
     Func<CancellationToken, Task<IReadOnlyList<LedgerRecord>>> load,
     TimeZoneInfo local,
@@ -31,6 +34,7 @@ internal sealed class LedgerQueries(
 
     private readonly Func<string, string> _stopName = stopName ?? (stop => stop);
     private readonly Func<PlaceIndex?> _places = places ?? (() => null);
+    private readonly Func<string, string> _stopKey = StopNames.KeysThrough(places ?? (() => null));
 
     public const string NoRunNote = "no run in this period";
     public const string NoCostNote = "no running cost in this period";
@@ -120,7 +124,7 @@ internal sealed class LedgerQueries(
             }
         }
 
-        var report = LedgerLegs.Report(await LoadAsync(cancellation));
+        var report = LedgerLegs.Report(await LoadAsync(cancellation), _stopKey);
         var routes = report.Routes.Where(r => ship is null || r.Ship == ship).ToList();
         var spoiled = report.Legs
             .Where(l => l.Spoiled is not null && (ship is null || l.Ship == ship))
@@ -157,7 +161,7 @@ internal sealed class LedgerQueries(
             return new UsualFuelResult(name, null, to, [], NoStopNote);
         }
 
-        var usual = LedgerLegs.Usual(await LoadAsync(cancellation), ship, now.Stop, now.Target, now.Hydrogen, now.Quantum) ?? [];
+        var usual = LedgerLegs.Usual(await LoadAsync(cancellation), ship, now.Stop, now.Target, now.Hydrogen, now.Quantum, _stopKey) ?? [];
         var kinds = usual.Select(u => Kind(u, u.Kind == FuelKinds.Hydrogen ? now.Hydrogen : now.Quantum)).ToList();
         var note = usual.Count == 0 ? NoRouteLegNote : usual.All(u => u.Median is null) ? FewLegsNote : null;
         return new UsualFuelResult(name, from, to, kinds, note);

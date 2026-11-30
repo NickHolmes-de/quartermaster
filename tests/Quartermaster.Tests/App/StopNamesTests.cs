@@ -21,6 +21,21 @@ public sealed class StopNamesTests : IDisposable
     }
 
     [Fact]
+    public void KeyOf_AnEntityNameTheStoreKnows_IsThePlacesKey_AndAnyOtherIsKept()
+    {
+        IReadOnlyList<PlaceIndex> stores = [TestPlaces.Index()];
+
+        Assert.Equal("KeshGateway", StopNames.KeyOf("ooc_kesh_gateway", stores));
+        Assert.Equal("MISSION_QT_Beacon_42", StopNames.KeyOf("MISSION_QT_Beacon_42", stores));
+
+        PlaceIndex? index = null;
+        var key = StopNames.KeysThrough(() => index);
+        Assert.Equal("halden_point", key("halden_point"));
+        index = TestPlaces.Index();
+        Assert.Equal("HaldenPoint", key("halden_point"));
+    }
+
+    [Fact]
     public void Through_AStoreThatComesAndGoes_NamesOnlyWhileThereIsOne()
     {
         PlaceIndex? index = null;

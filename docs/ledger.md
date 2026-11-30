@@ -170,7 +170,7 @@ A stop is where the ship's travel pauses: it has an arrival and a departure, and
 - **Landings after one jump** share its name: two outposts reached in normal flight after a jump to their moon are one stop to 4.10 (#58).
 - **On 5.0** the name is the `location` of the stop's arrival: its hierarchy from the system down to the station, city or outpost, without the hangar or pad, so that two pads at one station are one stop. Which level of the hierarchy that is waits on #45 and #51.
 - **A name from the game** is compared as the game writes it, and cleaned of control characters before it is printed (GAME-13).
-- **It is shown by the store of places**: on 4.10 the name is an entity name of the game's object containers (`OOC_Stanton_1b_Aberdeen`, `LOC_RR_S2_L1`), so where it is shown, in the report and in `fuel_routes` and `usual_fuel`, it is mapped to the name of the place the store says it stands for (`docs/locations.md` "Stops Named by the Store"). The record keeps the raw name (DATA-10), the legs and routes are worked out from it, and a name no store knows is shown as it is kept.
+- **It is shown by the store of places**: on 4.10 the name is an entity name of the game's object containers (`OOC_Stanton_1b_Aberdeen`, `LOC_RR_S2_L1`), so where it is shown, in the report and in `fuel_routes` and `usual_fuel`, it is mapped to the name of the place the store says it stands for (`docs/locations.md` "Stops Named by the Store"). The record keeps the raw name (DATA-10), and the legs are derived from it; the routes are told apart by the stop's key, the place's key where the store knows the name ("Routes"), and a name no store knows is shown as it is kept.
 
 ### How a Leg Is Made
 
@@ -201,7 +201,8 @@ Leaving the seat during a leg, and sitting down again in the same ship, spoils n
 - **A route is its ends and nothing between**: a leg through a waypoint is the route from its start to its end, the same as the direct leg, so that one jump made in two parts counts with the rest.
 - **A leg from a stop to itself**, as when the player takes off and lands again at one station, or flies between two pads a 4.10 name can't tell apart, is a route like any other.
 - **By ship**: a route's figures are for one ship's class, since each class has its own tanks and drives.
-- **By the raw names**: a route is told apart by its stops' names as the ledger keeps them, and only named through the store once worked out. So two entity names the store maps to one place make two routes, shown with the same name, each with its own figures; the measures do not merge them. The recommendation is that they should, by working the routes out on the place's key where the store knows one, so that the player's one trip has one figure (#192).
+- **By the stops' keys**: a route is told apart by its stops' keys, so that the player's one trip has one figure (#192). A stop's key is the key of the place the store of places says its raw name stands for, else the raw name itself, as for a beacon, a nav point, or any name with no store (`docs/locations.md` "Stops Named by the Store"). So two entity names the store maps to one place make one route, with the legs of both. The mapping is used only while the legs are worked out, and nothing of it is stored (DATA-10). A route is shown by its first leg's raw names, which the store names as the rest.
+- **The store can change a route's figures**: after a patch's `places update`, a name the store newly maps, or maps to another place, joins or leaves a route, as the median changes when new legs come in.
 
 ## A Contract
 
@@ -382,13 +383,13 @@ The time the player pilots a ship and it is not landed: seated, with `role` `PIL
 - **A route whose legs span game versions** is noted in the report, with the versions they were flown on, so that the player sees where a patch may have changed the fuel a trip takes. The version is a record's `game`, without its channel or build: `4.10` and `4.9` differ.
 - **Beside the routes**: the unnamed legs, each with its ship, time and fuel used, and the other spoiled legs counted by reason ("What Spoils a Leg").
 - **The order**: by ship, and within it each route followed by its return, so that the two are read together.
-- **The code** is `LedgerLegs.Report`, a plain method that takes the ledger's records and gives typed results: each leg, the figures by ship, route and kind, the unnamed legs and the counts of spoiled ones. The console report prints them, and the overlay and the LLM's tools take them from the same method.
+- **The code** is `LedgerLegs.Report`, a plain method that takes the ledger's records, and the mapping to the stops' keys where there is a store ("Routes"), and gives typed results: each leg, the figures by ship, route and kind, the unnamed legs and the counts of spoiled ones. The console report prints them, and the overlay and the LLM's tools take them from the same method.
 
 ### The Fuel a Leg Usually Takes
 
 The derived reading (`docs/brief.md` "Derived Readings"): before a trip, the fuel the next leg usually takes in this ship, against what is in the tank. A front end shows it later. The overlay or the LLM asks it with what the game shows now: the ship's class, the stop the ship is at, the quantum target's destination, and the fuel in the tank.
 
-- **The query** is `LedgerLegs.Usual`, which takes the ledger's records, the ship, the two stops' names and the fuel of each kind now, and gives, for each kind: the legs it is drawn from, the median fuel used, the most any of them used, and what would be left in the tank after each, below 0 when the tank would run dry. The code works out what is left, so that the caller adds nothing up (`CLAUDE.md` "Ground Rules"). A stop with no name gives no reading, and a ship and route with no leg that counts gives no kind.
+- **The query** is `LedgerLegs.Usual`, which takes the ledger's records, the ship, the two stops' names, the fuel of each kind now and the mapping to the stops' keys, and draws on every leg of that ship between the two stops' keys ("Routes"), so that a target the store maps to the same place as another entity name finds both's legs. It gives, for each kind: the legs it is drawn from, the median fuel used, the most any of them used, and what would be left in the tank after each, below 0 when the tank would run dry. The code works out what is left, so that the caller adds nothing up (`CLAUDE.md` "Ground Rules"). A stop with no name gives no reading, and a ship and route with no leg that counts gives no kind.
 - **All legs count**, whichever game version they were flown on, as in the report ("Fuel Between Stops").
 - **From three legs**: with fewer than three legs of that ship and route, it gives the legs it has and no median, so that one odd trip is never said to be usual.
 - **A kind with no reading now**, as the quantum fuel on 4.10, has no figure left in the tank, and its usual use is still given where legs have it.

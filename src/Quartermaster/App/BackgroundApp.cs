@@ -755,8 +755,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     /// For each kind of fuel with a reading now and three legs or more of the route in this ship, what the tank would
     /// hold after the median leg and after the one that used the most (<see cref="LedgerLegs.Usual"/>).
     /// </summary>
-    internal static List<TripKind> TripKinds(IReadOnlyList<LedgerRecord> records, string ship, string stop, string target, TripNow now) =>
-        [.. (LedgerLegs.Usual(records, ship, stop, target, now.Hydrogen, now.Quantum) ?? [])
+    internal static List<TripKind> TripKinds(IReadOnlyList<LedgerRecord> records, string ship, string stop, string target, TripNow now, Func<string, string>? stopKey = null) =>
+        [.. (LedgerLegs.Usual(records, ship, stop, target, now.Hydrogen, now.Quantum, stopKey) ?? [])
             .Where(u => u.LeftAfterMedian is not null && u.LeftAfterMost is not null)
             .Select(u => new TripKind(u.Kind, u.LeftAfterMedian!.Value, u.LeftAfterMost!.Value))];
 
@@ -773,7 +773,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         {
             try
             {
-                var kinds = TripKinds(await records(CancellationToken.None), ship, stop, target, now);
+                var kinds = TripKinds(await records(CancellationToken.None), ship, stop, target, now, StopNames.KeysThrough(() => _places.Index));
                 if (kinds.Count > 0)
                 {
                     _dispatcher.Post(() => Callout(new TripFuel(time, target, kinds)));

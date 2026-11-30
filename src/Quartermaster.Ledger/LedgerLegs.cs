@@ -162,17 +162,23 @@ public static class LedgerLegs
     /// <summary>With fewer legs than this, the usual fuel has no median.</summary>
     private const int LeastForUsual = 3;
 
-    /// <summary>The fuel report for the ledger's records.</summary>
-    public static LegReport Report(IReadOnlyList<LedgerRecord> records)
+    /// <summary>
+    /// The fuel report for the ledger's records. The routes are told apart by their stops' keys (docs/ledger.md
+    /// "Routes"): <paramref name="stopKey"/> maps a raw stop name to the key of the place it stands for, so that two
+    /// entity names of one place make one route; without it, the key is the raw name. A route's <c>From</c> and
+    /// <c>To</c> are the raw names of its first leg, which name the same place as the rest.
+    /// </summary>
+    public static LegReport Report(IReadOnlyList<LedgerRecord> records, Func<string, string>? stopKey = null)
     {
+        var key = stopKey ?? (stop => stop);
         var legs = Derive(records);
         var routes = Counted(legs)
-            .GroupBy(leg => (leg.Ship, leg.From, leg.To))
-            .Select(group => Route(group.Key.Ship, group.Key.From, group.Key.To, [.. group]))
-            .OrderBy(route => route.Ship, StringComparer.Ordinal)
-            .ThenBy(route => Min(route.From, route.To), StringComparer.Ordinal)
-            .ThenBy(route => Max(route.From, route.To), StringComparer.Ordinal)
-            .ThenBy(route => route.From, StringComparer.Ordinal)
+            .GroupBy(leg => (leg.Ship, From: key(leg.From), To: key(leg.To)))
+            .OrderBy(group => group.Key.Ship, StringComparer.Ordinal)
+            .ThenBy(group => Min(group.Key.From, group.Key.To), StringComparer.Ordinal)
+            .ThenBy(group => Max(group.Key.From, group.Key.To), StringComparer.Ordinal)
+            .ThenBy(group => group.Key.From, StringComparer.Ordinal)
+            .Select(group => Route(group.Key.Ship, group.First().From, group.First().To, [.. group]))
             .ToList();
         var spoiled = Spoiled(legs)
             .Where(leg => leg.Reason != LegSpoiler.Unnamed)
@@ -208,7 +214,8 @@ public static class LedgerLegs
     /// <summary>
     /// The fuel the leg from <paramref name="from"/> to <paramref name="to"/> usually takes in <paramref name="ship"/>, for
     /// each kind its legs have a figure for, against the fuel in the tank now. Null when a stop has no name, since then
-    /// there is no reading; empty when no leg of that ship and route counts.
+    /// there is no reading; empty when no leg of that ship and route counts. The route is matched on its stops' keys,
+    /// as in <see cref="Report"/>, so that it draws on every leg between the two places.
     /// </summary>
     public static IReadOnlyList<UsualFuel>? Usual(
         IReadOnlyList<LedgerRecord> records,
@@ -216,15 +223,18 @@ public static class LedgerLegs
         string? from,
         string? to,
         double? hydrogenNow,
-        double? quantumNow)
+        double? quantumNow,
+        Func<string, string>? stopKey = null)
     {
         if (from is null || to is null)
         {
             return null;
         }
 
+        var key = stopKey ?? (stop => stop);
+        var (fromKey, toKey) = (key(from), key(to));
         var legs = Counted(Derive(records))
-            .Where(leg => leg.Ship == ship && leg.From == from && leg.To == to)
+            .Where(leg => leg.Ship == ship && key(leg.From) == fromKey && key(leg.To) == toKey)
             .ToList();
         var usual = new List<UsualFuel>();
         foreach (var kind in FuelKinds.All)

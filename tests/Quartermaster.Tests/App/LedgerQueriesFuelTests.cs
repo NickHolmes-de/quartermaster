@@ -1,5 +1,6 @@
 using Quartermaster.App;
 using Quartermaster.Ledger;
+using Quartermaster.Places;
 using Quartermaster.Voice.Llm;
 
 namespace Quartermaster.Tests.App;
@@ -131,6 +132,36 @@ public sealed class LedgerQueriesFuelTests
     }
 
     [Fact]
+    public async Task FuelTools_TwoEntityNamesTheStoreMapsToOnePlace_AreOneRoute_AndUsualFuelDrawsOnBoth()
+    {
+        _records.AddRange([.. Leg(0, 0.10, to: "OOC_Port_A"), .. Leg(60, 0.30, to: "OOC_Port_B"), .. Leg(120, 0.20, to: "OOC_Port_A"), .. Leg(180, 0.50, to: "beacon_42")]);
+        _trip = _trip with { Target = "OOC_Port_B" };
+        var store = new PlaceIndex(new PlaceStore(PlaceStore.CurrentFormat, "LIVE", "made-up", "0.0", "0", T0,
+        [
+            new("StarMapObject.Port", "Made-Up Port", PlaceKind.Station, null, true, null, [], ["OOC_Port_A", "OOC_Port_B"]),
+        ]));
+        var queries = new LedgerQueries(
+            _ => Task.FromResult<IReadOnlyList<LedgerRecord>>(_records),
+            TimeZoneInfo.Utc,
+            TimeProvider.System,
+            () => _trip,
+            StopNames.Through(() => store),
+            () => store);
+
+        var routes = (await queries.FuelRoutesAsync(currentShip: true, TestContext.Current.CancellationToken)).Routes;
+        var usual = await queries.UsualFuelAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, routes.Count);
+        var port = routes.Single(r => r.To == "Made-Up Port");
+        Assert.Equal("3", port.Legs);
+        Assert.Equal(["10%", "20%", "30%"], port.Kinds[0].Used);
+        Assert.Equal("1", routes.Single(r => r.To == "beacon_42").Legs);
+        Assert.Equal(("Made-Up Port", "3", "20%"), (usual.To, usual.Kinds[0].Legs, usual.Kinds[0].Median));
+        Assert.Single(BackgroundApp.TripKinds(_records, Ship, Station, "OOC_Port_B", _trip, StopNames.KeysThrough(() => store)));
+        Assert.Empty(BackgroundApp.TripKinds(_records, Ship, Station, "OOC_Port_B", _trip));
+    }
+
+    [Fact]
     public async Task FuelRoutes_ASpoiledLeg_IsCountedByItsReason()
     {
         Legs(0.10);
@@ -178,13 +209,13 @@ public sealed class LedgerQueriesFuelTests
     }
 
 
-    private static List<LedgerRecord> Leg(double start, double used, string ship = Ship) =>
+    private static List<LedgerRecord> Leg(double start, double used, string ship = Ship, string to = Outpost) =>
     [
         Record(LedgerKinds.Quantum, start, Context(landed: false, null, Station, ship), QuantumStates.Arrived),
         Record(LedgerKinds.Landing, start + 1, Context(landed: true, 0.9, ship: ship)),
         Record(LedgerKinds.Landing, start + 10, Context(landed: false, 0.9, ship: ship)),
-        Record(LedgerKinds.Quantum, start + 11, Context(landed: false, null, Outpost, ship), QuantumStates.Targeted),
-        Record(LedgerKinds.Quantum, start + 12, Context(landed: false, null, Outpost, ship), QuantumStates.Arrived),
+        Record(LedgerKinds.Quantum, start + 11, Context(landed: false, null, to, ship), QuantumStates.Targeted),
+        Record(LedgerKinds.Quantum, start + 12, Context(landed: false, null, to, ship), QuantumStates.Arrived),
         Record(LedgerKinds.Landing, start + 15, Context(landed: true, 0.9 - used, ship: ship)),
     ];
 

@@ -36,13 +36,13 @@ public class LedgerLegsTests
         Record(LedgerKinds.Landing, minutes, Context(landed: false, hydrogen, role: role), game: game);
 
     /// <summary>A leg from the station to the outpost, starting at <paramref name="start"/> minutes, using <paramref name="used"/> of the tank.</summary>
-    private static List<LedgerRecord> StationToOutpost(double start, double used, string game = "LIVE 4.10.0.1") =>
+    private static List<LedgerRecord> StationToOutpost(double start, double used, string game = "LIVE 4.10.0.1", string outpost = Outpost) =>
     [
         Arrived(start, Station, game: game),
         Landed(start + 1, 0.9),
         Departed(start + 10, 0.9, game),
-        Targeted(start + 11, Outpost),
-        Arrived(start + 12, Outpost),
+        Targeted(start + 11, outpost),
+        Arrived(start + 12, outpost),
         Landed(start + 15, 0.9 - used),
     ];
 
@@ -318,6 +318,52 @@ public class LedgerLegsTests
         Assert.Null(LedgerLegs.Usual(records, Ship, null, Outpost, 0.5, null));
         Assert.Empty(LedgerLegs.Usual(records, Ship, Outpost, Station, 0.5, null)!);
         Assert.Empty(LedgerLegs.Usual(records, "ANVL_Other", Station, Outpost, 0.5, null)!);
+    }
+
+    /// <summary>A made-up store's mapping: two entity names of one outpost to its place's key, any other name to itself.</summary>
+    private static string OutpostKey(string stop) => stop is "OOC_Outpost_A" or "OOC_Outpost_B" ? "StarMapObject.Outpost" : stop;
+
+    [Fact]
+    public void Report_TwoEntityNamesOfOnePlace_MakeOneRoute_WithTheLegsOfBoth()
+    {
+        List<LedgerRecord> records =
+        [
+            Start(),
+            .. StationToOutpost(0, 0.10, outpost: "OOC_Outpost_A"),
+            .. StationToOutpost(100, 0.20, outpost: "OOC_Outpost_B"),
+            .. StationToOutpost(200, 0.30, outpost: Site),
+        ];
+
+        var merged = LedgerLegs.Report(records, OutpostKey);
+        var raw = LedgerLegs.Report(records);
+
+        Assert.Equal(2, merged.Routes.Count);
+        var route = merged.Routes.Single(r => r.To != Site);
+        Assert.Equal((Station, "OOC_Outpost_A", 2), (route.From, route.To, route.Legs));
+        Assert.Equal([0.1, 0.2], [.. Assert.Single(route.Kinds).Used.Select(used => Math.Round(used, 9))]);
+        Assert.Equal(1, merged.Routes.Single(r => r.To == Site).Legs);
+        Assert.Equal(3, raw.Routes.Count);
+        Assert.All(raw.Routes, r => Assert.Equal(1, r.Legs));
+    }
+
+    [Fact]
+    public void Usual_TwoEntityNamesOfOnePlace_DrawsOnTheLegsOfBoth()
+    {
+        List<LedgerRecord> records =
+        [
+            Start(),
+            .. StationToOutpost(0, 0.10, outpost: "OOC_Outpost_A"),
+            .. StationToOutpost(100, 0.30, outpost: "OOC_Outpost_B"),
+            .. StationToOutpost(200, 0.20, outpost: "OOC_Outpost_A"),
+        ];
+
+        var merged = Assert.Single(LedgerLegs.Usual(records, Ship, Station, "OOC_Outpost_B", 0.5, null, OutpostKey)!);
+        var raw = Assert.Single(LedgerLegs.Usual(records, Ship, Station, "OOC_Outpost_B", 0.5, null)!);
+
+        Assert.Equal(3, merged.Used.Count);
+        Assert.Equal(0.2, merged.Median!.Value, 9);
+        Assert.Single(raw.Used);
+        Assert.Empty(LedgerLegs.Usual(records, Ship, Station, Site, 0.5, null, OutpostKey)!);
     }
 
     [Theory]
