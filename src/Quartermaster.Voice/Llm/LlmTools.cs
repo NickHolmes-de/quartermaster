@@ -51,9 +51,10 @@ public sealed record LastVisitCall(string Id, string Place) : ToolCall(Id, LlmTo
 /// <param name="Place">The name as the player said it, at most 64 characters, matched against the store of places alone (#169).</param>
 public sealed record WhereIsCall(string Id, string Place) : ToolCall(Id, LlmTools.WhereIs);
 
-/// <param name="Service">One of <see cref="LlmTools.Services"/>.</param>
+/// <param name="Services">0 to 3 of <see cref="LlmTools.Services"/>, each a place must offer, none twice.</param>
+/// <param name="Kind">One of <see cref="LlmTools.Kinds"/>, or null for any; given when no service is.</param>
 /// <param name="Near">A place's name to search around, as the player said it; null for where the player is.</param>
-public sealed record NearestServiceCall(string Id, string Service, string? Near = null) : ToolCall(Id, LlmTools.NearestService);
+public sealed record NearestCall(string Id, IReadOnlyList<string> Services, string? Kind, string? Near = null) : ToolCall(Id, LlmTools.Nearest);
 
 /// <param name="From">The first place's name, as the player said it.</param>
 /// <param name="To">The second place's name, as the player said it.</param>
@@ -83,7 +84,7 @@ public static partial class LlmTools
     public const string LastVisit = "last_visit";
     public const string GameAction = "game_action";
     public const string WhereIs = "where_is";
-    public const string NearestService = "nearest_service";
+    public const string Nearest = "nearest";
     public const string Distance = "distance";
     public const string HydrogenAtThisBurn = "hydrogen_at_this_burn";
 
@@ -94,11 +95,21 @@ public static partial class LlmTools
     public const int LongestPlace = 64;
 
     /// <summary>
-    /// The services <c>nearest_service</c> takes, the keys of docs/locations.md "What Is Kept"; a test checks that they
-    /// are <c>Quartermaster.Places.Services.All</c>, which voice does not reference.
+    /// The services <c>nearest</c> takes, the keys of docs/locations.md "What Is Kept"; a test checks that they are
+    /// <c>Quartermaster.Places.Services.All</c>, which voice does not reference.
     /// </summary>
     public static IReadOnlyList<string> Services { get; } =
         ["vehicle_services", "docking", "medical", "refinery", "cargo", "weapons", "ship_items", "armour", "clothing", "buy_ship", "rent_ship", "hangar", "landing_pad", "garage", "food"];
+
+    /// <summary>
+    /// The kinds of place <c>nearest</c> takes, in snake case; a test checks each against <c>Quartermaster.Places.PlaceKind</c>,
+    /// which voice does not reference.
+    /// </summary>
+    public static IReadOnlyList<string> Kinds { get; } =
+        ["city", "station", "outpost", "asteroid", "jump_point", "point_of_interest", "planet", "moon"];
+
+    /// <summary>The most services <c>nearest</c> takes at once.</summary>
+    public const int MostServices = 3;
 
     /// <summary>The activities, as the ledger names them.</summary>
     public static IReadOnlyList<string> Activities { get; } = ["contract", "trade", "mining", "salvage"];
@@ -152,7 +163,7 @@ public static partial class LlmTools
 
     /// <summary>
     /// The queries of the player's store of places (docs/voice.md "The Places as Tools"): <c>where_is</c> takes the
-    /// one parameter that is text, matched in code against the store alone, and <c>nearest_service</c> an enum.
+    /// one parameter that is text, matched in code against the store alone, and <c>nearest</c> enums of services and kinds.
     /// </summary>
     public static IReadOnlyList<ToolDefinition> Places { get; } =
     [
@@ -161,9 +172,9 @@ public static partial class LlmTools
             "Where a place in the game is, by its name as the player said it: up to three places that match, the closest match first, each with its kind, what it is on or at, its system, its services, and its straight-line distance from where the player is when both are known; also_at instead of a distance when both are on or around the same planet or moon.",
             $$$"""{"type": "object", "properties": {"place": {"type": "string", "minLength": 1, "maxLength": {{{LongestPlace}}}, "description": "the place's name as the player said it"}}, "required": ["place"], "additionalProperties": false}"""),
         new(
-            NearestService,
-            "The places nearest the player, or nearest a place the player named, that offer a service, in that place's system: the place searched around, then up to three other places, the closest first, each with its kind, what it is on or at, and its straight-line distance, or also_at when on or around the same planet or moon. Repair, refuel and rearm are vehicle_services.",
-            $$$"""{"type": "object", "properties": {"service": {"type": "string", "enum": [{{{string.Join(", ", Services.Select(s => $"\"{s}\""))}}}]}, "near": {{{PlaceName("a place to search around, as the player said it; leave it out to search around the player")}}}}, "required": ["service"], "additionalProperties": false}"""),
+            Nearest,
+            "The places nearest the player, or nearest a place the player named, of a kind and offering every service given, in that place's system: the place searched around, then up to three other places, the closest first, each with its kind, what it is on or at, and its straight-line distance, or also_at when on or around the same planet or moon. Give services, a kind, or both. Repair, refuel and rearm are vehicle_services.",
+            $$$"""{"type": "object", "properties": {"services": {"type": "array", "items": {"type": "string", "enum": [{{{Quoted(Services)}}}]}, "maxItems": {{{MostServices}}}, "uniqueItems": true, "description": "every service a place must offer"}, "kind": {"type": "string", "enum": [{{{Quoted(Kinds)}}}], "description": "the kind of place; leave it out for any"}, "near": {{{PlaceName("a place to search around, as the player said it; leave it out to search around the player")}}}}, "additionalProperties": false}"""),
         new(
             Distance,
             "The straight-line distance between two places the player named: each place found, with its kind, what it is on or at and its system, then the distance between them, or also_at when both are on or around the same planet or moon.",
@@ -173,6 +184,9 @@ public static partial class LlmTools
     /// <summary>The schema of a place's name as the player said it, bounded at <see cref="LongestPlace"/> characters (#169).</summary>
     private static string PlaceName(string description) =>
         $$"""{"type": "string", "minLength": 1, "maxLength": {{LongestPlace}}, "description": "{{description}}"}""";
+
+    /// <summary>The values of an enum, each in quotes, joined for a schema.</summary>
+    private static string Quoted(IEnumerable<string> values) => string.Join(", ", values.Select(v => $"\"{v}\""));
 
     /// <summary>The game's readings now (docs/voice.md "The Game's Readings as Tools"), each taking no parameter.</summary>
     public static IReadOnlyList<ToolDefinition> Readings { get; } =
@@ -211,7 +225,7 @@ public static partial class LlmTools
             LastVisit => ["place"],
             GameAction => ["action"],
             WhereIs => ["place"],
-            NearestService => ["service", "near"],
+            Nearest => ["services", "kind", "near"],
             Distance => ["from", "to"],
             HydrogenAtThisBurn => [],
             _ => null,
@@ -244,10 +258,7 @@ public static partial class LlmTools
                 ? new GameActionCall(id, phrase)
                 : new RefusedCall(id, name, "not one of the game's actions"),
             WhereIs => PlaceOf(input, "place") is { } place ? new WhereIsCall(id, place) : Refused(id, name),
-            NearestService => String(input, "service") is { } service && Services.Contains(service, StringComparer.Ordinal) &&
-                (!input.TryGetProperty("near", out _) || PlaceOf(input, "near") is not null)
-                ? new NearestServiceCall(id, service, PlaceOf(input, "near"))
-                : Refused(id, name),
+            Nearest => ParseNearest(id, input),
             Distance => PlaceOf(input, "from") is { } from && PlaceOf(input, "to") is { } to
                 ? new DistanceCall(id, from, to)
                 : Refused(id, name),
@@ -278,6 +289,43 @@ public static partial class LlmTools
         }
 
         return new RecentRunsCall(id, count, activity == "any" ? null : activity);
+    }
+
+    /// <summary>
+    /// <c>nearest</c>'s call: 0 to 3 services of the enum, none twice, a kind of the enum or none, at least one of the
+    /// two, and a place's name to search around or none.
+    /// </summary>
+    private static ToolCall ParseNearest(string id, JsonElement input)
+    {
+        List<string> services = [];
+        if (input.TryGetProperty("services", out var given))
+        {
+            if (given.ValueKind != JsonValueKind.Array || given.GetArrayLength() > MostServices)
+            {
+                return Refused(id, Nearest);
+            }
+
+            foreach (var item in given.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.String || item.GetString() is not { } service ||
+                    !Services.Contains(service, StringComparer.Ordinal) || services.Contains(service, StringComparer.Ordinal))
+                {
+                    return Refused(id, Nearest);
+                }
+
+                services.Add(service);
+            }
+        }
+
+        var kind = String(input, "kind");
+        if ((input.TryGetProperty("kind", out _) && (kind is null || !Kinds.Contains(kind, StringComparer.Ordinal))) ||
+            (services.Count == 0 && kind is null) ||
+            (input.TryGetProperty("near", out _) && PlaceOf(input, "near") is null))
+        {
+            return Refused(id, Nearest);
+        }
+
+        return new NearestCall(id, services, kind, PlaceOf(input, "near"));
     }
 
     private static LedgerPeriod? PeriodOf(JsonElement input) =>

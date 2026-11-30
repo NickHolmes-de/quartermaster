@@ -82,7 +82,7 @@ $checks = @(
     @{ Step = 34; Title = 'The mute key bound'; Sequences = @(, @('A private press opened no microphone, since the mute key is bound in the game')) }
     @{ Step = 35; Title = "The callouts' item"; Sequences = @(, @('The callouts were switched off', 'Quartermaster \S+ started', 'The callouts are off')) }
     @{ Step = 38; Title = 'Where a place is'; Sequences = @(, @('The tool where_is was called', 'The exchange ended: answered in')) }
-    @{ Step = 39; Title = 'The nearest repair'; Sequences = @(, @('The tool nearest_service was called', 'The exchange ended: answered in')) }
+    @{ Step = 39; Title = 'The nearest repair'; Sequences = @(, @('The tool nearest was called', 'The exchange ended: answered in')) }
     @{ Step = 40; Title = 'How long at this burn'; Sequences = @(, @('The tool hydrogen_at_this_burn was called', 'The exchange ended: answered in')) }
     @{ Step = 42; Title = 'No game'; Sequences = @(, @("No command was carried out, since the game isn't running", 'The clip no_game played')) }
     @{ Step = 44; Title = 'This month'; Sequences = @(, @('The tool earnings was called', 'The exchange ended: answered in [1-3] sentences')) }
@@ -99,9 +99,11 @@ $checks = @(
     }
     @{ Step = 50; Title = 'No speaking voice'; Sequences = @(, @("The speaking voice's files are missing", 'The clip \w+ played')) }
     @{ Step = 54; Title = 'The distance between two places'; Sequences = @(, @('The tool distance was called', 'The exchange ended: answered in')) }
-    @{ Step = 55; Title = 'The nearest to a named place'; Sequences = @(, @('The tool nearest_service was called', 'The exchange ended: answered in')) }
+    @{ Step = 55; Title = 'The nearest to a named place'; Sequences = @(, @('The tool nearest was called', 'The exchange ended: answered in')) }
     @{ Step = 56; Title = 'The last visit'; Sequences = @(, @('The tool last_visit was called', 'The exchange ended: answered in')) }
     @{ Step = 57; Title = "A place's description"; Sequences = @(, @('The tool where_is was called', 'The exchange ended: answered in')) }
+    @{ Step = 58; Title = 'The nearest of a kind'; Sequences = @(, @('The tool nearest was called', 'The exchange ended: answered in')) }
+    @{ Step = 59; Title = 'The nearest with several services'; Sequences = @(, @('The tool nearest was called', 'The exchange ended: answered in')) }
 )
 
 # The first pattern of the sequence not found in order, or $null when all are.

@@ -68,7 +68,7 @@ internal sealed class FakePlaceQueries : IPlaceQueries
 
     public WhereIsResult Where { get; set; } = new("Everus Harbor", [new("Lorville", "city", "Hurston", "Stanton", ["vehicle_services", "medical"], "1,700 km", null)], null);
 
-    public NearestServiceResult Nearest { get; set; } = new("vehicle_services", "Everus Harbor", [new("Lorville", "city", "Hurston", "Stanton", ["vehicle_services"], null, "Hurston")], null);
+    public NearestResult Near { get; set; } = new(["vehicle_services"], null, "Everus Harbor", [new("Lorville", "city", "Hurston", "Stanton", ["vehicle_services"], null, "Hurston")], null);
 
     public WhereIsResult WhereIs(string place)
     {
@@ -76,10 +76,13 @@ internal sealed class FakePlaceQueries : IPlaceQueries
         return Where;
     }
 
-    public NearestServiceResult NearestService(string service, string? near = null)
+    public NearestResult Nearest(IReadOnlyList<string> services, string? kind, string? near = null)
     {
-        Calls.Add(near is null ? $"nearest_service {service}" : $"nearest_service {service} near {near}");
-        return Nearest;
+        var call = $"nearest {string.Join("+", services)}";
+        call += kind is null ? "" : $" kind {kind}";
+        call += near is null ? "" : $" near {near}";
+        Calls.Add(call);
+        return Near;
     }
 
     public DistanceResult Apart { get; set; } = new(

@@ -16,9 +16,11 @@ public sealed class LlmToolsTests
     [InlineData("fuel_routes", """{"ship": "all"}""", "FuelRoutesCall")]
     [InlineData("usual_fuel", "{}", "UsualFuelCall")]
     [InlineData("where_is", """{"place": "Shepherd's Rest"}""", "WhereIsCall")]
-    [InlineData("nearest_service", """{"service": "vehicle_services"}""", "NearestServiceCall")]
-    [InlineData("nearest_service", """{"service": "armour"}""", "NearestServiceCall")]
-    [InlineData("nearest_service", """{"service": "refinery", "near": "Port Tressler"}""", "NearestServiceCall")]
+    [InlineData("nearest", """{"services": ["vehicle_services"]}""", "NearestCall")]
+    [InlineData("nearest", """{"services": ["hangar", "medical"]}""", "NearestCall")]
+    [InlineData("nearest", """{"kind": "station"}""", "NearestCall")]
+    [InlineData("nearest", """{"services": [], "kind": "jump_point"}""", "NearestCall")]
+    [InlineData("nearest", """{"services": ["refinery"], "kind": "station", "near": "Port Tressler"}""", "NearestCall")]
     [InlineData("distance", """{"from": "Orbituary", "to": "Shepherd's Rest"}""", "DistanceCall")]
     [InlineData("last_visit", """{"place": "Lorville"}""", "LastVisitCall")]
     public void Parse_AnInputTheSchemaAllows_IsItsCall(string name, string input, string call) =>
@@ -44,10 +46,20 @@ public sealed class LlmToolsTests
     [InlineData("where_is", """{"place": "   "}""")]
     [InlineData("where_is", """{"place": 4}""")]
     [InlineData("where_is", """{"place": "Lorville", "from": "Area18"}""")]
-    [InlineData("nearest_service", """{"service": "repair"}""")]
-    [InlineData("nearest_service", """{"service": "Buy Hats"}""")]
-    [InlineData("nearest_service", """{"service": "refinery", "near": ""}""")]
-    [InlineData("nearest_service", """{"service": "refinery", "near": 3}""")]
+    [InlineData("nearest", """{"services": ["repair"]}""")]
+    [InlineData("nearest", """{"services": ["Buy Hats"]}""")]
+    [InlineData("nearest", """{"services": "refinery"}""")]
+    [InlineData("nearest", """{"services": ["refinery", 3]}""")]
+    [InlineData("nearest", """{"services": ["refinery", "refinery"]}""")]
+    [InlineData("nearest", """{"services": ["refinery", "medical", "hangar", "food"]}""")]
+    [InlineData("nearest", """{"services": []}""")]
+    [InlineData("nearest", "{}")]
+    [InlineData("nearest", """{"kind": "star"}""")]
+    [InlineData("nearest", """{"kind": "Station"}""")]
+    [InlineData("nearest", """{"kind": null, "services": ["medical"]}""")]
+    [InlineData("nearest", """{"service": "refinery"}""")]
+    [InlineData("nearest", """{"services": ["refinery"], "near": ""}""")]
+    [InlineData("nearest", """{"services": ["refinery"], "near": 3}""")]
     [InlineData("distance", """{"from": "Orbituary"}""")]
     [InlineData("last_visit", "{}")]
     [InlineData("last_visit", """{"place": "Lorville", "period": "all"}""")]
@@ -64,18 +76,20 @@ public sealed class LlmToolsTests
         Assert.Equal(64, call.Place.Length);
         Assert.IsType<RefusedCall>(LlmTools.Parse("toolu_1", "where_is", Json($$"""{"place": "{{new string('x', 65)}}"}""")));
         Assert.IsType<RefusedCall>(LlmTools.Parse("toolu_1", "distance", Json($$"""{"from": "Lorville", "to": "{{new string('x', 65)}}"}""")));
-        Assert.IsType<RefusedCall>(LlmTools.Parse("toolu_1", "nearest_service", Json($$"""{"service": "medical", "near": "{{new string('x', 65)}}"}""")));
+        Assert.IsType<RefusedCall>(LlmTools.Parse("toolu_1", "nearest", Json($$"""{"services": ["medical"], "near": "{{new string('x', 65)}}"}""")));
     }
 
     [Fact]
-    public void Parse_NearestServiceAndDistance_TakeTheNamesGiven()
+    public void Parse_NearestAndDistance_TakeTheNamesGiven()
     {
-        var nearest = Assert.IsType<NearestServiceCall>(LlmTools.Parse("toolu_1", "nearest_service", Json("""{"service": "refinery", "near": "Port Tressler"}""")));
-        var alone = Assert.IsType<NearestServiceCall>(LlmTools.Parse("toolu_1", "nearest_service", Json("""{"service": "refinery"}""")));
+        var nearest = Assert.IsType<NearestCall>(LlmTools.Parse("toolu_1", "nearest", Json("""{"services": ["refinery", "food"], "kind": "station", "near": "Port Tressler"}""")));
+        var alone = Assert.IsType<NearestCall>(LlmTools.Parse("toolu_1", "nearest", Json("""{"kind": "outpost"}""")));
         var distance = Assert.IsType<DistanceCall>(LlmTools.Parse("toolu_1", "distance", Json("""{"from": "Orbituary", "to": "Shepherd's Rest"}""")));
 
-        Assert.Equal(("refinery", "Port Tressler"), (nearest.Service, nearest.Near));
-        Assert.Null(alone.Near);
+        Assert.Equal(["refinery", "food"], nearest.Services);
+        Assert.Equal(("station", "Port Tressler"), (nearest.Kind, nearest.Near));
+        Assert.Equal(("outpost", (string?)null), (alone.Kind, alone.Near));
+        Assert.Empty(alone.Services);
         Assert.Equal(("Orbituary", "Shepherd's Rest"), (distance.From, distance.To));
     }
 

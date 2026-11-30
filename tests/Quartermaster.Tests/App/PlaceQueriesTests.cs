@@ -45,7 +45,7 @@ public sealed class PlaceQueriesTests
 
         Assert.Equal("A gate station, 40 years old.", places[0].Description);
         Assert.Null(places[1].Description);
-        Assert.All(Queries.NearestService(Services.VehicleServices).Places, p => Assert.Null(p.Description));
+        Assert.All(Queries.Nearest([Services.VehicleServices], null).Places, p => Assert.Null(p.Description));
         Assert.Null(Queries.Distance("Corvid Gateway", "Halden Point").FromPlace?.Description);
     }
 
@@ -95,11 +95,12 @@ public sealed class PlaceQueriesTests
     }
 
     [Fact]
-    public void NearestService_GivesTheClosestThree_AndSaysWhenItIsOfferedWhereThePlayerIs()
+    public void Nearest_GivesTheClosestThree_AndSaysWhenItIsOfferedWhereThePlayerIs()
     {
-        var result = Queries.NearestService(Services.VehicleServices);
+        var result = Queries.Nearest([Services.VehicleServices], null);
 
-        Assert.Equal(("vehicle_services", "Lowport"), (result.Service, result.PlayerAt));
+        Assert.Equal(["vehicle_services"], result.Services);
+        Assert.Equal(((string?)null, "Lowport"), (result.Kind, result.PlayerAt));
         Assert.Equal(["Kesh Gateway", "Halden Point", "Corvid Gateway"], result.Places.Select(p => p.Place));
         Assert.Equal(("Ostrin II", null), (result.Places[0].AlsoAt, result.Places[0].Distance));
         Assert.Equal("880 km", result.Places[1].Distance);
@@ -108,9 +109,9 @@ public sealed class PlaceQueriesTests
     }
 
     [Fact]
-    public void NearestService_NearANamedPlace_RanksFromIt_AndSaysWhenItOffersTheServiceItself()
+    public void Nearest_NearANamedPlace_RanksFromIt_AndSaysWhenItOffersTheServiceItself()
     {
-        var result = Queries.NearestService(Services.VehicleServices, "Haldon Point");
+        var result = Queries.Nearest([Services.VehicleServices], null, "Haldon Point");
 
         Assert.Null(result.PlayerAt);
         Assert.Equal(("Halden Point", null), (result.NearPlace?.Place, result.NearPlace?.Distance));
@@ -121,13 +122,48 @@ public sealed class PlaceQueriesTests
     }
 
     [Fact]
-    public void NearestService_NearAPlaceNotFound_SaysNoSuchPlace_AndNeverTheNameGiven()
+    public void Nearest_NearAPlaceNotFound_SaysNoSuchPlace_AndNeverTheNameGiven()
     {
-        var result = Queries.NearestService(Services.VehicleServices, "Zzyzx Qwerty");
+        var result = Queries.Nearest([Services.VehicleServices], null, "Zzyzx Qwerty");
 
         Assert.Empty(result.Places);
         Assert.Equal([PlaceQueries.NoSuchPlaceNote], result.Notes);
         Assert.DoesNotContain("Zzyzx", Answers.Bounded(result), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Nearest_OfAKind_GivesOnlyThatKind_AndSaysWhenThePlayersPlaceIsOne()
+    {
+        var result = Queries.Nearest([], "station");
+
+        Assert.Equal("station", result.Kind);
+        Assert.Empty(result.Services);
+        Assert.Equal(["Kesh Gateway", "Halden Point", "Corvid Gateway"], result.Places.Select(p => p.Place));
+        Assert.Null(result.Notes);
+        Assert.Equal([PlaceQueries.OfferedHereNote], Queries.Nearest([], "city").Notes);
+        NoMarker(Answers.Bounded(result));
+    }
+
+    [Fact]
+    public void Nearest_WithSeveralServices_GivesOnlyThePlacesOfferingEvery_OneOfAKind()
+    {
+        var both = Queries.Nearest([Services.VehicleServices, Services.Docking], null, "Halden Point");
+        var station = Queries.Nearest([Services.VehicleServices], "station", "Lowport");
+
+        Assert.Equal(["Kesh Gateway"], both.Places.Select(p => p.Place));
+        Assert.Null(both.Notes);
+        Assert.Equal(["Kesh Gateway", "Halden Point", "Corvid Gateway"], station.Places.Select(p => p.Place));
+        Assert.Null(station.Notes);
+        Assert.Equal([PlaceQueries.NoneInSystemNote], Queries.Nearest([Services.VehicleServices, Services.Medical], "station").Notes);
+        NoMarker(Answers.Bounded(both));
+    }
+
+    [Fact]
+    public void Kinds_AreEachAPlaceKind()
+    {
+        Assert.All(LlmTools.Kinds, kind => Assert.NotNull(PlaceQueries.KindOf(kind)));
+        Assert.Equal(PlaceKind.JumpPoint, PlaceQueries.KindOf("jump_point"));
+        Assert.Null(PlaceQueries.KindOf("spaceport"));
     }
 
     [Fact]
@@ -183,20 +219,20 @@ public sealed class PlaceQueriesTests
     }
 
     [Fact]
-    public void NearestService_NoneInTheSystem_SaysSo()
+    public void Nearest_NoneInTheSystem_SaysSo()
     {
-        var result = Queries.NearestService(Services.Refinery);
+        var result = Queries.Nearest([Services.Refinery], null);
 
         Assert.Empty(result.Places);
         Assert.Equal([PlaceQueries.NoneInSystemNote], result.Notes);
     }
 
     [Fact]
-    public void NearestService_WithThePlayersPlaceUnknown_SaysSo()
+    public void Nearest_WithThePlayersPlaceUnknown_SaysSo()
     {
         _stop = null;
 
-        var result = Queries.NearestService(Services.Medical);
+        var result = Queries.Nearest([Services.Medical], null);
 
         Assert.Empty(result.Places);
         Assert.Equal([PlaceQueries.NotKnownNote], result.Notes);
@@ -208,7 +244,7 @@ public sealed class PlaceQueriesTests
         _stale = true;
 
         Assert.Equal([PlaceQueries.OlderPatchNote], Queries.WhereIs("Lowport").Notes);
-        Assert.Equal([PlaceQueries.OfferedHereNote, PlaceQueries.OlderPatchNote], Queries.NearestService(Services.Medical).Notes);
+        Assert.Equal([PlaceQueries.OfferedHereNote, PlaceQueries.OlderPatchNote], Queries.Nearest([Services.Medical], null).Notes);
     }
 
     [Fact]
@@ -217,7 +253,7 @@ public sealed class PlaceQueriesTests
         _index = null;
 
         Assert.Equal([PlaceQueries.NoPlaceDataNote], Queries.WhereIs("Lowport").Notes);
-        Assert.Equal([PlaceQueries.NoPlaceDataNote], Queries.NearestService(Services.Medical).Notes);
+        Assert.Equal([PlaceQueries.NoPlaceDataNote], Queries.Nearest([Services.Medical], null).Notes);
     }
 
     [Fact]
@@ -239,7 +275,7 @@ public sealed class PlaceQueriesTests
         var named = store with { Places = [.. store.Places.Select(p => p.Key == "HaldenPoint" ? p with { Name = "Halden‮ Point" + new string('x', 80) } : p)] };
         _index = new PlaceIndex(named);
 
-        var name = Assert.Single(Queries.NearestService(Services.Medical).Places.Concat(Queries.WhereIs("Halden").Places)).Place;
+        var name = Assert.Single(Queries.Nearest([Services.Medical], null).Places.Concat(Queries.WhereIs("Halden").Places)).Place;
 
         Assert.DoesNotContain("‮", name, StringComparison.Ordinal);
         Assert.Equal(64, name.Length);

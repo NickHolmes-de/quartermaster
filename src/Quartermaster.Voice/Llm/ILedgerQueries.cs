@@ -40,9 +40,10 @@ public interface IPlaceQueries
     /// <param name="place">The name as the player said it, at most 64 characters; used for the match alone.</param>
     WhereIsResult WhereIs(string place);
 
-    /// <param name="service">One of <see cref="LlmTools.Services"/>.</param>
+    /// <param name="services">0 to 3 of <see cref="LlmTools.Services"/>, each a place must offer.</param>
+    /// <param name="kind">One of <see cref="LlmTools.Kinds"/>, or null for any; with no service, it must be given.</param>
     /// <param name="near">A place's name to search around, at most 64 characters; null for where the player is.</param>
-    NearestServiceResult NearestService(string service, string? near = null);
+    NearestResult Nearest(IReadOnlyList<string> services, string? kind, string? near = null);
 
     /// <param name="first">The first place's name as the player said it (<c>from</c>), at most 64 characters.</param>
     /// <param name="second">The second place's name as the player said it (<c>to</c>), at most 64 characters.</param>

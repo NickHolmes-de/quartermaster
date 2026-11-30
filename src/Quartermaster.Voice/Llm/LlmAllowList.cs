@@ -188,11 +188,19 @@ public sealed record PlaceResult(
 public sealed record WhereIsResult(string? PlayerAt, IReadOnlyList<PlaceResult> Places, IReadOnlyList<string>? Notes);
 
 /// <summary>
-/// What <c>nearest_service</c> returns: the place searched around, where the player is or the place named, then up to
-/// three other places that offer the service, the closest first.
+/// What <c>nearest</c> returns: the services and the kind asked for, the place searched around, where the player is or
+/// the place named, then up to three other places of that kind that offer every service, the closest first.
 /// </summary>
+/// <param name="Services">The services' keys asked for, each a place must offer; empty with a kind alone.</param>
+/// <param name="Kind">The kind asked for, as the tool's enum names it (<c>jump_point</c>); null for any.</param>
 /// <param name="NearPlace">The place named to search around, with no distance of its own; null without one.</param>
-public sealed record NearestServiceResult(string Service, string? PlayerAt, IReadOnlyList<PlaceResult> Places, IReadOnlyList<string>? Notes, PlaceResult? NearPlace = null);
+public sealed record NearestResult(
+    IReadOnlyList<string> Services,
+    string? Kind,
+    string? PlayerAt,
+    IReadOnlyList<PlaceResult> Places,
+    IReadOnlyList<string>? Notes,
+    PlaceResult? NearPlace = null);
 
 /// <summary>
 /// What <c>distance</c> returns: the two places found, with no distance of their own, then the distance between them,
@@ -229,7 +237,7 @@ public sealed record ToolError(string Error);
 [JsonSerializable(typeof(FuelRoutesResult))]
 [JsonSerializable(typeof(UsualFuelResult))]
 [JsonSerializable(typeof(WhereIsResult))]
-[JsonSerializable(typeof(NearestServiceResult))]
+[JsonSerializable(typeof(NearestResult))]
 [JsonSerializable(typeof(DistanceResult))]
 [JsonSerializable(typeof(LastVisitResult))]
 [JsonSerializable(typeof(EnduranceResult))]

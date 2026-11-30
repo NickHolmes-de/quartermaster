@@ -74,21 +74,41 @@ public sealed class PlaceIndex
     /// distance within its system (docs/locations.md "Nearest With a Service"). None when the service is not one of
     /// the table's keys, <paramref name="from"/> has no position or system, or no place in its system offers it.
     /// </summary>
-    public IReadOnlyList<NearbyPlace> Nearest(Place from, string service)
+    public IReadOnlyList<NearbyPlace> Nearest(Place from, string service) => Nearest(from, [service], kind: null);
+
+    /// <summary>
+    /// The places nearest <paramref name="from"/> of the kind <paramref name="kind"/>, when given, that offer every one of
+    /// <paramref name="services"/>, at most three, by straight-line distance within its system (docs/locations.md
+    /// "Nearest With a Service"). None when neither a service nor a kind is given, a service is not one of the table's
+    /// keys, <paramref name="from"/> has no position or system, or no place in its system matches.
+    /// </summary>
+    public IReadOnlyList<NearbyPlace> Nearest(Place from, IReadOnlyCollection<string> services, PlaceKind? kind)
     {
         ArgumentNullException.ThrowIfNull(from);
-        if (!Services.IsKnown(service) || from.Position is not { } origin || SystemOf(from) is not { } system)
+        ArgumentNullException.ThrowIfNull(services);
+        if ((services.Count == 0 && kind is null) || !services.All(Services.IsKnown) || from.Position is not { } origin || SystemOf(from) is not { } system)
         {
             return [];
         }
 
         return [.. _byKey.Values
-            .Where(place => place != from && place.Position is not null && place.Services.Contains(service, StringComparer.Ordinal) && SystemOf(place) == system)
+            .Where(place => place != from && place.Position is not null && Matches(place, services, kind) && SystemOf(place) == system)
             .Select(place => (Place: place, Metres: origin.DistanceTo(place.Position!.Value)))
             .OrderBy(nearby => nearby.Metres)
             .ThenBy(nearby => nearby.Place.Key, StringComparer.Ordinal)
             .Take(MaxResults)
             .Select(nearby => Between(from, nearby.Place)!)];
+    }
+
+    /// <summary>
+    /// Whether <paramref name="place"/> is of the kind <paramref name="kind"/>, when given, and offers every one of
+    /// <paramref name="services"/>.
+    /// </summary>
+    public static bool Matches(Place place, IReadOnlyCollection<string> services, PlaceKind? kind)
+    {
+        ArgumentNullException.ThrowIfNull(place);
+        ArgumentNullException.ThrowIfNull(services);
+        return (kind is null || place.Kind == kind) && services.All(s => place.Services.Contains(s, StringComparer.Ordinal));
     }
 
     /// <summary>

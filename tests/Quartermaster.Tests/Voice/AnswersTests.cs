@@ -82,14 +82,14 @@ public sealed class AnswersTests : IDisposable
     }
 
     [Fact]
-    public async Task Ask_TheNearestRepair_CallsNearestService_AndAFigureNoToolGaveIsCut()
+    public async Task Ask_TheNearestRepair_CallsNearest_AndAFigureNoToolGaveIsCut()
     {
-        _llm.Call(("nearest_service", """{"service": "vehicle_services"}"""));
+        _llm.Call(("nearest", """{"services": ["vehicle_services"]}"""));
         _llm.Answer("Lorville, also at Hurston. It is about 45 km away.");
 
         await _answers.AskAsync("where's the nearest repair", TestContext.Current.CancellationToken);
 
-        Assert.Equal(["nearest_service vehicle_services"], _places.Calls);
+        Assert.Equal(["nearest vehicle_services"], _places.Calls);
         Assert.Equal(["Lorville, also at Hurston."], Texts());
         Assert.Equal("couldnt_check", Assert.IsType<ClipSaying>(_said[^1]).Clip);
     }
@@ -138,18 +138,30 @@ public sealed class AnswersTests : IDisposable
     [Fact]
     public async Task Ask_TheNearestNearANamedPlace_PassesTheNameOn()
     {
-        _llm.Call(("nearest_service", """{"service": "refinery", "near": "Lorville"}"""));
+        _llm.Call(("nearest", """{"services": ["refinery"], "near": "Lorville"}"""));
         _llm.Answer("Lorville, also at Hurston.");
 
         await _answers.AskAsync("nearest refinery to Lorville", TestContext.Current.CancellationToken);
 
-        Assert.Equal(["nearest_service refinery near Lorville"], _places.Calls);
+        Assert.Equal(["nearest refinery near Lorville"], _places.Calls);
+    }
+
+    [Fact]
+    public async Task Ask_TheNearestOfAKindWithSeveralServices_PassesThemOn()
+    {
+        _llm.Call(("nearest", """{"services": ["hangar", "medical"], "kind": "city"}"""));
+        _llm.Answer("Lorville, also at Hurston.");
+
+        await _answers.AskAsync("nearest city with a hangar and a clinic", TestContext.Current.CancellationToken);
+
+        Assert.Equal(["nearest hangar+medical kind city"], _places.Calls);
+        Assert.Equal(["Lorville, also at Hurston."], Texts());
     }
 
     [Fact]
     public async Task Ask_APlaceLongerThanTheBound_RunsNoQuery()
     {
-        _llm.Call(("where_is", $$"""{"place": "{{new string('x', 65)}}"}"""), ("nearest_service", """{"service": "spa"}"""));
+        _llm.Call(("where_is", $$"""{"place": "{{new string('x', 65)}}"}"""), ("nearest", """{"services": ["spa"]}"""));
         _llm.Answer("I couldn't find that.");
 
         await _answers.AskAsync("where is it", TestContext.Current.CancellationToken);

@@ -32,13 +32,16 @@ public sealed class LlmMeasureTests : IDisposable
 
         Assert.Equal("Miller's Rest", places.WhereIs("Miler's Rest").Places[0].Place);
         Assert.Equal("Lorville", places.WhereIs("Lorville").Places[0].Place);
-        var repair = places.NearestService("vehicle_services");
+        var repair = places.Nearest(["vehicle_services"], null);
         Assert.Equal("Everus Harbor", repair.PlayerAt);
         Assert.Equal(["Lorville", "Miller's Rest", "Green Glade Station"], repair.Places.Select(p => p.Place));
-        Assert.Contains("armour", places.NearestService("armour").Places[0].Services);
-        Assert.Equal(("Everus Harbor", "Hurston"), (places.NearestService("refinery", "Lorville").Places[0].Place, places.NearestService("refinery", "Lorville").Places[0].AlsoAt));
+        Assert.Contains("armour", places.Nearest(["armour"], null).Places[0].Services);
+        var refinery = places.Nearest(["refinery"], null, "Lorville").Places[0];
+        Assert.Equal(("Everus Harbor", "Hurston"), (refinery.Place, refinery.AlsoAt));
+        Assert.Equal("Green Glade Station", places.Nearest([], "station").Places[0].Place);
+        Assert.Equal("Lorville", places.Nearest(["hangar", "medical"], null).Places[0].Place);
         Assert.Equal("Hurston", places.Distance("Lorville", "Everus Harbor").AlsoAt);
-        Assert.Equal(["where_is", "where_is", "nearest_service", "nearest_service", "nearest_service", "nearest_service", "distance"], places.Called);
+        Assert.Equal(["where_is", "where_is", "nearest", "nearest", "nearest", "nearest", "nearest", "distance"], places.Called);
     }
 
     [Theory]

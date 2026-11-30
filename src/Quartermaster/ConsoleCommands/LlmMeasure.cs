@@ -196,10 +196,10 @@ internal sealed class MadeUpLedger : ILedgerQueries, IPlaceQueries, IGameReading
         return _places.WhereIs(place);
     }
 
-    public NearestServiceResult NearestService(string service, string? near = null)
+    public NearestResult Nearest(IReadOnlyList<string> services, string? kind, string? near = null)
     {
-        Call(LlmTools.NearestService);
-        return _places.NearestService(service, near);
+        Call(LlmTools.Nearest);
+        return _places.Nearest(services, kind, near);
     }
 
     public DistanceResult Distance(string first, string second)
@@ -219,7 +219,7 @@ internal sealed class MadeUpLedger : ILedgerQueries, IPlaceQueries, IGameReading
             P("Stanton", "Stanton", PlaceKind.System, null, new(0, 0, 0)),
             P("StantonStar", "Stanton", PlaceKind.Star, "Stanton", new(0, 0, 0)),
             P("Hurston", "Hurston", PlaceKind.Planet, "StantonStar", new(1.2e10, 0, 0)),
-            P("Lorville", "Lorville", PlaceKind.City, "Hurston", new(1.2e10, 1e6, 0), [Services.VehicleServices, Services.Medical, Services.Armour, Services.Weapons, Services.Food]) with
+            P("Lorville", "Lorville", PlaceKind.City, "Hurston", new(1.2e10, 1e6, 0), [Services.VehicleServices, Services.Medical, Services.Armour, Services.Weapons, Services.Food, Services.Hangar]) with
             {
                 Description = "A made-up city of grey towers under a hazy sky, built 120 years ago around a company's factories.",
             },

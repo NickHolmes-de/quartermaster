@@ -160,7 +160,7 @@ The LLM passes the name as the player said it, and the code finds it (#169):
 ### Nearest With a Service
 
 - **The service** is one of the table's keys. The other places that offer it in the player's system are ranked by distance from the player's place, and the closest three are given, each with its kind, what it is on or at, and its distance. When the player's own place offers it, a note says so.
-- **Around a named place** (`near`, #182) instead of the player's, the same ranking from that place; and **by kind, or by several services at once** (#186), the same ranking over the places of that kind that offer every service given. `PlaceIndex.Nearest` takes the place to search from, and gains the filters with #186.
+- **Around a named place** (`near`, #182) instead of the player's, the same ranking from that place; and **by kind, or by several services at once** (#186), the same ranking over the places of that kind that offer every service given. `PlaceIndex.Nearest` takes the place to search from, the services and the kind, and `PlaceIndex.Matches` says whether the place searched around is one itself.
 - **No place known for the player**, or no such service in the system, gives a fixed note.
 
 ### What Is On or Around a Place

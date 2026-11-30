@@ -46,12 +46,13 @@ internal sealed class PlaceQueries(Func<PlaceIndex?> index, Func<bool> stale, Fu
         return new WhereIsResult(here is null ? null : SpokenText.Name(here.Name), results, Notes(found.Count == 0 ? NoSuchPlaceNote : null));
     }
 
-    public NearestServiceResult NearestService(string service, string? near = null)
+    public NearestResult Nearest(IReadOnlyList<string> services, string? kind, string? near = null)
     {
-        ArgumentNullException.ThrowIfNull(service);
+        ArgumentNullException.ThrowIfNull(services);
+        var empty = new NearestResult(services, kind, null, [], null);
         if (index() is not { } places)
         {
-            return new NearestServiceResult(service, null, [], [NoPlaceDataNote]);
+            return empty with { Notes = [NoPlaceDataNote] };
         }
 
         if (near is not null)
@@ -59,20 +60,32 @@ internal sealed class PlaceQueries(Func<PlaceIndex?> index, Func<bool> stale, Fu
             // A place named to search around: the best match, whatever the player's place.
             if (places.Find(near) is not [var named, ..])
             {
-                return new NearestServiceResult(service, null, [], Notes(NoSuchPlaceNote));
+                return empty with { Notes = Notes(NoSuchPlaceNote) };
             }
 
             var around = Result(places.Describe(named), null, null);
-            return Nearest(places, named, service, OfferedThereNote) with { NearPlace = around };
+            return Nearest(places, named, services, kind, OfferedThereNote) with { NearPlace = around };
         }
 
         if (places.ForEntity(stop()) is not { Position: not null } here)
         {
-            return new NearestServiceResult(service, null, [], Notes(NotKnownNote));
+            return empty with { Notes = Notes(NotKnownNote) };
         }
 
-        return Nearest(places, here, service, OfferedHereNote) with { PlayerAt = SpokenText.Name(here.Name) };
+        return Nearest(places, here, services, kind, OfferedHereNote) with { PlayerAt = SpokenText.Name(here.Name) };
     }
+
+    /// <summary>The place kind a tool's kind names (<c>jump_point</c> is <see cref="PlaceKind.JumpPoint"/>); null for none or one it doesn't.</summary>
+    internal static PlaceKind? KindOf(string? kind) =>
+        kind is null ? null : Enum.GetValues<PlaceKind>().Cast<PlaceKind?>().FirstOrDefault(k => ToolKind(k!.Value) == kind);
+
+    /// <summary>A place kind as the tool's enum names it, in snake case: <c>point_of_interest</c>.</summary>
+    internal static string ToolKind(PlaceKind kind) => kind switch
+    {
+        PlaceKind.JumpPoint => "jump_point",
+        PlaceKind.PointOfInterest => "point_of_interest",
+        _ => kind.ToString().ToLowerInvariant(),
+    };
 
     public DistanceResult Distance(string first, string second)
     {
@@ -113,16 +126,18 @@ internal sealed class PlaceQueries(Func<PlaceIndex?> index, Func<bool> stale, Fu
     }
 
     /// <summary>
-    /// The places nearest <paramref name="from"/> that offer <paramref name="service"/>, with the note
-    /// <paramref name="offeredNote"/> when <paramref name="from"/> offers it itself, and "none in this system" only
-    /// when it doesn't. A place with no position has none near it.
+    /// The places nearest <paramref name="from"/> of the kind given that offer every service given, with the note
+    /// <paramref name="offeredNote"/> when <paramref name="from"/> is such a place itself, and "none in this system" only
+    /// when it isn't. A place with no position has none near it.
     /// </summary>
-    private NearestServiceResult Nearest(PlaceIndex places, Place from, string service, string offeredNote)
+    private NearestResult Nearest(PlaceIndex places, Place from, IReadOnlyList<string> services, string? kind, string offeredNote)
     {
-        var nearest = places.Nearest(from, service);
-        var offered = from.Services.Contains(service, StringComparer.Ordinal);
-        return new NearestServiceResult(
-            service,
+        var placeKind = KindOf(kind);
+        var nearest = places.Nearest(from, services, placeKind);
+        var offered = PlaceIndex.Matches(from, services, placeKind);
+        return new NearestResult(
+            services,
+            kind,
             null,
             [.. nearest.Select(Result)],
             Notes(offered ? offeredNote : null, nearest.Count == 0 && !offered ? NoneInSystemNote : null));
