@@ -22,6 +22,7 @@ A companion app for Star Citizen, written in C# and published as one NativeAOT e
 - Exception to the standard's `.gitignore`: the developer's working notes are ignored through `.git/info/exclude`, so that their file's name is not published.
 - Commits are authored as `NickHolmes-de` with GitHub's no-reply address, set in this repo's local git config, never the global identity.
 - Exception to the standard's commit messages: they carry no `Co-Authored-By` trailer, and a pull request no attribution line, so that the history names only the developer. `.claude/settings.json` turns Claude Code's attribution off to match.
+- A Phase 2 task whose Done: needs the running game, a microphone or a listener adds those checks to #156's list, under its own issue number, so that the developer accepts them in one printed run (#155 writes the script).
 - The version's minor number is the milestone being worked towards, in the order of "Milestones" (Phase 1: The Ledger is 0.1), raised by hand in `Directory.Build.props` when the next one starts.
 
 ## Languages
