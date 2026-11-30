@@ -1,0 +1,164 @@
+using Quartermaster.App;
+using Quartermaster.Logging;
+using Quartermaster.Places;
+using Quartermaster.Tests.Places;
+
+namespace Quartermaster.Tests.App;
+
+public sealed class PlacesStatusTests : IDisposable
+{
+    private readonly string _folder = Directory.CreateTempSubdirectory("places-status-").FullName;
+    private readonly StringWriter _logText = new();
+    private readonly AppLog _log;
+    private readonly PlacesStatus _status;
+
+    public PlacesStatusTests()
+    {
+        _log = new AppLog(_logText, TimeProvider.System, profile: null);
+        _status = new PlacesStatus(_folder, _log);
+    }
+
+    public void Dispose()
+    {
+        _log.Dispose();
+        _logText.Dispose();
+        Directory.Delete(_folder, recursive: true);
+    }
+
+    [Fact]
+    public void Note_NothingLoaded_IsNone()
+    {
+        Assert.Null(_status.Note);
+        Assert.False(_status.NeedsUpdate);
+    }
+
+    [Fact]
+    public void Load_NoStore_NotesItIsNotBuiltAndLogsIt()
+    {
+        Assert.True(_status.Load("LIVE"));
+
+        Assert.Equal(PlacesStatus.NotBuiltNote, _status.Note);
+        Assert.True(_status.NeedsUpdate);
+        Assert.Null(_status.Index);
+        Assert.Contains("There is no store of places for LIVE", _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Load_AStore_GivesItsQueriesAndNoNoteUntilTheBuildIsKnown()
+    {
+        WriteStore("LIVE", "1234567");
+
+        _status.Load("LIVE");
+
+        Assert.Null(_status.Note);
+        Assert.NotNull(_status.Index?.Get("MillersRest"));
+    }
+
+    [Fact]
+    public void GameBuild_TheStoresBuild_LeavesNoNote()
+    {
+        WriteStore("LIVE", "1234567");
+        _status.Load("LIVE");
+
+        Assert.False(_status.GameBuild("LIVE", "1234567"));
+
+        Assert.Null(_status.Note);
+    }
+
+    [Fact]
+    public void GameBuild_AnotherBuild_NotesThePatchAndLogsBothBuildsWithoutAPlace()
+    {
+        WriteStore("LIVE", "1234567");
+        _status.Load("LIVE");
+
+        Assert.True(_status.GameBuild("LIVE", "7654321"));
+
+        Assert.Equal(PlacesStatus.PatchNote, _status.Note);
+        Assert.NotNull(_status.Index);
+        var log = _logText.ToString();
+        Assert.Contains("The store of places for LIVE is from build 1234567, and the game is build 7654321", log, StringComparison.Ordinal);
+        Assert.DoesNotContain("Miller", log, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GameBuild_TheSameMismatchAgain_LogsItOnce()
+    {
+        WriteStore("LIVE", "1234567");
+        _status.Load("LIVE");
+
+        _status.GameBuild("LIVE", "7654321");
+        _status.GameBuild("LIVE", "7654321");
+
+        Assert.Single(_logText.ToString().Split('\n'), line => line.Contains("is from build", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Refresh_AfterTheStoreIsUpdated_TakesTheNoteAway()
+    {
+        WriteStore("LIVE", "1234567");
+        _status.Load("LIVE");
+        _status.GameBuild("LIVE", "7654321");
+
+        WriteStore("LIVE", "7654321", DateTime.UtcNow.AddMinutes(1));
+
+        Assert.True(_status.Refresh());
+        Assert.Null(_status.Note);
+        Assert.Equal("7654321", _status.Index?.Store.Build);
+    }
+
+    [Fact]
+    public void Refresh_AStoreUnchanged_ReadsNothing()
+    {
+        _status.Load("LIVE");
+
+        Assert.False(_status.Refresh());
+        Assert.Equal(PlacesStatus.NotBuiltNote, _status.Note);
+    }
+
+    [Fact]
+    public void Load_AStoreOfAnotherFormat_CountsAsNoStore()
+    {
+        Directory.CreateDirectory(Path.Combine(_folder, PlaceStoreFile.FolderName));
+        File.WriteAllText(PlaceStoreFile.PathFor(_folder, "LIVE"), """{ "format": 2 }""");
+
+        _status.Load("LIVE");
+
+        Assert.Equal(PlacesStatus.NotBuiltNote, _status.Note);
+        Assert.Contains("can't be read: InvalidDataException", _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GameBuild_AnotherChannel_LoadsThatChannelsStore()
+    {
+        WriteStore("LIVE", "1234567");
+        WriteStore("PTU", "2222222");
+        _status.Load("LIVE");
+
+        _status.GameBuild("PTU", "2222222");
+
+        Assert.Equal("PTU", _status.Channel);
+        Assert.Equal("2222222", _status.Index?.Store.Build);
+        Assert.Null(_status.Note);
+    }
+
+    [Fact]
+    public void Clear_AfterANote_TakesItAway()
+    {
+        _status.Load("LIVE");
+
+        Assert.True(_status.Clear());
+
+        Assert.Null(_status.Note);
+        Assert.Null(_status.Channel);
+    }
+
+    private void WriteStore(string channel, string build, DateTime? written = null)
+    {
+        var path = PlaceStoreFile.PathFor(_folder, channel);
+        PlaceStoreFile.Write(path, TestPlaces.Store() with { Channel = channel, Build = build });
+        if (written is { } time)
+        {
+            File.SetLastWriteTimeUtc(path, time);
+        }
+    }
+}

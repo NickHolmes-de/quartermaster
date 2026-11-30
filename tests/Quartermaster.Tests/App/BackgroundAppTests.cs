@@ -251,7 +251,7 @@ public sealed class BackgroundAppTests : IDisposable
         Assert.True(_reader.Reading);
         Assert.NotNull(_reader.Buttons?.Shared);
         // The test's folder holds no clips, so a system sound stands in for them.
-        Assert.EndsWith("\nVoice on, clips missing", _tray.Tooltips[^1], StringComparison.Ordinal);
+        Assert.EndsWith("\nVoice on, clips missing\nPlaces: not built yet", _tray.Tooltips[^1], StringComparison.Ordinal);
 
         Commands.ToggleVoice();
         await Eventually(() => !store.Load().Voice);
@@ -259,6 +259,51 @@ public sealed class BackgroundAppTests : IDisposable
         Assert.False(Commands.VoiceIsOn);
         Assert.False(_reader.Reading);
         Assert.NotNull(store.Load().SharedButton);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Command_Voice_NoStoreOfPlaces_NotesItOnItsOwnLineAndOffersTheUpdate()
+    {
+        var store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
+        store.Save(new Settings { StartWithWindows = false, SharedButton = PushToTalkButton.Key(0x1D, extended: true) });
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Commands.ToggleVoice();
+        await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice on, clips missing\nPlaces: not built yet", StringComparison.Ordinal));
+
+        Assert.True(Commands.PlacesNeedUpdate);
+        Commands.OpenPlacesUpdate();
+        await Eventually(() => _commands.Contains("places update"));
+
+        // A store written while the app runs, as by the update, takes the note away.
+        Quartermaster.Places.PlaceStoreFile.Write(
+            Quartermaster.Places.PlaceStoreFile.PathFor(_folder, "LIVE"),
+            Quartermaster.Tests.Places.TestPlaces.Store());
+        await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice on, clips missing", StringComparison.Ordinal));
+        Assert.False(Commands.PlacesNeedUpdate);
+
+        Commands.ToggleVoice();
+        await Eventually(() => !store.Load().Voice);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Command_UpdatePlaces_WhileTheGameRuns_PassesItsFolder()
+    {
+        _process.Game = new RunningGame(@"C:\Games\StarCitizen\PTU\Bin64\StarCitizen.exe", null);
+        var run = _app.RunAsync();
+        await Eventually(() => _tray.Tooltips.Contains("Quartermaster: recording (PTU)\nVoice off"));
+
+        Commands.OpenPlacesUpdate();
+        await Eventually(() => _commands.Count > 0);
+
+        Assert.Equal(@"places update --game-folder ""C:\Games\StarCitizen\PTU""", _commands[0]);
 
         await _app.ShutdownAsync();
         await run;
@@ -274,7 +319,7 @@ public sealed class BackgroundAppTests : IDisposable
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
         Commands.ToggleVoice();
-        await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice on, answers off: no Anthropic key, clips missing", StringComparison.Ordinal));
+        await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice on, answers off: no Anthropic key, clips missing\nPlaces: not built yet", StringComparison.Ordinal));
 
         Assert.True(Commands.VoiceIsOn);
         Assert.Contains("Answers are off, since no Anthropic key is set", _logText.ToString(), StringComparison.Ordinal);
@@ -293,7 +338,7 @@ public sealed class BackgroundAppTests : IDisposable
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
         Commands.ToggleVoice();
-        await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice on, clips missing, no speaking voice", StringComparison.Ordinal));
+        await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice on, clips missing, no speaking voice\nPlaces: not built yet", StringComparison.Ordinal));
 
         Assert.True(Commands.VoiceIsOn);
 

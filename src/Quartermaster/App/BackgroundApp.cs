@@ -11,6 +11,7 @@ using Quartermaster.Game.Telemetry.Layer;
 using Quartermaster.GameState;
 using Quartermaster.Ledger;
 using Quartermaster.Logging;
+using Quartermaster.Places;
 using Quartermaster.Scheduling;
 using Quartermaster.Voice;
 using Quartermaster.Voice.Commands;
@@ -80,6 +81,11 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private readonly DebriefTriggers _debriefs;
     private readonly CollectionCounts _collections;
 
+    // The store of places and whether it needs updating, on the dispatcher; the flag the tray's menu reads, from any thread.
+    private readonly PlacesStatus _places;
+    private readonly FileSystemWatcher? _placesWatcher;
+    private volatile bool _placesNeedUpdate;
+
     // The balance last read, so that a rise is a credit, and the check a credit schedules; on the dispatcher only.
     private double? _balance;
     private ITimer? _runCheck;
@@ -123,6 +129,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _folder = folder;
 
         _dispatcher = new Dispatcher(log);
+        _places = new PlacesStatus(folder, log);
         _collections = new CollectionCounts(log, TimeProvider.System);
         var scheduler = new Scheduler(_dispatcher, TimeProvider.System, log);
         var layer = new GameStateLayer(GameSignals.All, log, GameReadings.All);
@@ -201,6 +208,11 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             }
 
             Record(LedgerInput.Detection(_detection, GameVersion.Read));
+            if (_detection.IsRunning)
+            {
+                PlacesChanged(_places.Refresh());
+            }
+
             _gameLog.Update();
             _run.Update();
             _tray.SetTooltip(Tooltip());
@@ -304,6 +316,17 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             },
             readingStopped: () => _connection.Running,
             closeTray: _tray.Close);
+
+        // The store of places is read again when its file changes, so that an update made while the app runs takes effect
+        // (docs/locations.md "Knowing When to Update"), and compared with the build each new Game.log names.
+        _placesWatcher = PlacesWatcher(folder);
+        _gameLog.EventRead += line =>
+        {
+            if (line is BuildNamedLine build && _detection.Install?.Channel is { } channel)
+            {
+                PlacesChanged(_places.GameBuild(channel, build.Build));
+            }
+        };
     }
 
     /// <summary>How long the app waits for the input queue to send the presses queued at its end.</summary>
@@ -522,6 +545,18 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     public void OpenSetup() => _dispatcher.Post(() => _launcher.OpenCommand(ConsoleCommands.SetupCommand.Name));
 
     /// <inheritdoc/>
+    public bool PlacesNeedUpdate => _placesNeedUpdate;
+
+    /// <inheritdoc/>
+    public void OpenPlacesUpdate() => _dispatcher.Post(() =>
+    {
+        var install = _detection.Install ?? GameInstall.FromSetting(_settings.GameFolder);
+        _launcher.OpenCommand(install is null
+            ? ConsoleCommands.PlacesCommand.UpdateCommand
+            : $"{ConsoleCommands.PlacesCommand.UpdateCommand} {ConsoleCommands.PlacesCommand.GameFolderName} \"{install.Folder}\"");
+    });
+
+    /// <inheritdoc/>
     public void OpenDataFolder() => _dispatcher.Post(() => _launcher.OpenFolder(_folder));
 
     /// <inheritdoc/>
@@ -544,6 +579,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
     public void Dispose()
     {
+        _placesWatcher?.Dispose();
         _pushToTalk.Dispose();
         _collections.Dispose();
         _runCheck?.Dispose();
@@ -791,7 +827,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             }
         }
 
-        return $"{Status().Tooltip}\n{line}";
+        return _places.Note is { } places ? $"{Status().Tooltip}\n{line}\n{places}" : $"{Status().Tooltip}\n{line}";
     }
 
     /// <summary>
@@ -832,6 +868,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             _callouts.Enabled = _settings.Callouts;
             _callouts.Muted = false;
             _speaker.Start();
+            PlacesChanged(_places.Load(PlacesChannel()));
         }
 
         _tray.SetTooltip(Tooltip());
@@ -856,6 +893,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         {
             _pushToTalk.SwitchOff();
             _speaker.Stop();
+            PlacesChanged(_places.Clear());
         }
 
         if (_store.Update(settings => settings with { Voice = wanted }) is { } changed)
@@ -865,6 +903,47 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         else
         {
             _log.Warning("The voice setting was not kept, since the settings can't be written");
+        }
+    }
+
+    /// <summary>
+    /// The channel whose store of places voice reads: the running game's, else the setting's folder's, else LIVE.
+    /// </summary>
+    private string PlacesChannel() =>
+        _detection.Install?.Channel ?? GameInstall.FromSetting(_settings.GameFolder)?.Channel ?? "LIVE";
+
+    /// <summary>After a change to the store of places or the game's build: the menu's flag, and the tooltip when the note changed.</summary>
+    private void PlacesChanged(bool noteChanged)
+    {
+        _placesNeedUpdate = _places.NeedsUpdate;
+        if (noteChanged)
+        {
+            _tray.SetTooltip(Tooltip());
+        }
+    }
+
+    /// <summary>
+    /// Watches the stores' folder, posting a check of the store to the dispatcher at each change; null when the folder
+    /// can't be watched, and then the store is read again only at each game start and each switch-on.
+    /// </summary>
+    private FileSystemWatcher? PlacesWatcher(string folder)
+    {
+        try
+        {
+            var places = Directory.CreateDirectory(Path.Combine(folder, PlaceStoreFile.FolderName)).FullName;
+            var watcher = new FileSystemWatcher(places, "*.json") { NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName };
+            FileSystemEventHandler changed = (_, _) => _dispatcher.Post(() => PlacesChanged(_places.Refresh()));
+            watcher.Changed += changed;
+            watcher.Created += changed;
+            watcher.Deleted += changed;
+            watcher.Renamed += (_, _) => _dispatcher.Post(() => PlacesChanged(_places.Refresh()));
+            watcher.EnableRaisingEvents = true;
+            return watcher;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            _log.Warning($"The store of places' folder can't be watched: {e.GetType().Name}");
+            return null;
         }
     }
 

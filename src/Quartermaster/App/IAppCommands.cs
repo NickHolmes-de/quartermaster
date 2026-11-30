@@ -37,6 +37,15 @@ internal interface IAppCommands
     /// <summary>Opens <c>quartermaster setup</c> in a terminal, which fetches voice's missing model files on consent.</summary>
     void OpenSetup();
 
+    /// <summary>
+    /// Whether the store of places is missing or from another build of the game, so that the menu offers "Update places"
+    /// (docs/locations.md "Knowing When to Update").
+    /// </summary>
+    bool PlacesNeedUpdate { get; }
+
+    /// <summary>Opens <c>quartermaster places update</c> in a terminal, with the game's folder the app knows.</summary>
+    void OpenPlacesUpdate();
+
     /// <summary>Opens the app's data folder for the player.</summary>
     void OpenDataFolder();
 

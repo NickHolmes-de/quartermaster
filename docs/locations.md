@@ -115,13 +115,13 @@ This is the design of #167, from a probe of LIVE 4.10 (`sc-alpha-4.10.0`, 4.10.2
 
 ## Knowing When to Update
 
-- **At each game start**, the build `Game.log` names (`BuildNamedLine.Build`) is compared with the store's for the game's channel (#174).
+- **At each game start**, the build `Game.log` names (`BuildNamedLine.Build`) is compared with the store's for the game's channel (`PlacesStatus`, `docs/app.md` "The Wiring"). The store is loaded only while voice is on, since only voice's answers read it, so the note shows only then.
 - **On a mismatch, or with no store**:
   - the tray shows a note on its own line ("Places: update after the patch", or "Places: not built yet"), as a note, not a problem
   - the tray menu offers "Update places", which opens `quartermaster places update` in a terminal (`Launcher`), with the folder the app knows
   - the app's log says the two builds, and names no place.
 - **A stale store still answers.** Between patches, CIG seldom moves a place, so a place tool answers from it, with the note "from an older patch" in its result, and the LLM says so. With no store, the tools answer "no place data", and the player hears it.
-- **The tray's note goes** once the store's build matches.
+- **The tray's note goes** once the store's build matches, or there is a store and no build is known yet: the app reads the store again when its file changes, so the note goes as soon as `places update` has written it.
 
 ## Answering From the Store
 

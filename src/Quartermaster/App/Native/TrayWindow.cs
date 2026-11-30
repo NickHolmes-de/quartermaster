@@ -51,6 +51,7 @@ internal sealed class TrayWindow(AppLog log) : ITray
         Callouts = 8,
         Debriefs = 9,
         SetUpVoice = 10,
+        UpdatePlaces = 11,
     }
 
     /// <summary>
@@ -249,6 +250,11 @@ internal sealed class TrayWindow(AppLog log) : ITray
             NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING | debriefs, (nuint)MenuItem.Debriefs, "    Debriefs");
             NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, (nuint)MenuItem.PickButtons, "Pick push-to-talk buttons");
             NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, (nuint)MenuItem.SetUpVoice, "Set up voice");
+            if (commands.PlacesNeedUpdate)
+            {
+                NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, (nuint)MenuItem.UpdatePlaces, "Update places");
+            }
+
             NativeMethods.AppendMenu(menu, NativeMethods.MF_SEPARATOR, 0, null);
             var check = commands.StartsWithWindows ? NativeMethods.MF_CHECKED : 0;
             NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING | check, (nuint)MenuItem.StartWithWindows, "Start with Windows");
@@ -296,6 +302,9 @@ internal sealed class TrayWindow(AppLog log) : ITray
                     break;
                 case MenuItem.SetUpVoice:
                     commands.OpenSetup();
+                    break;
+                case MenuItem.UpdatePlaces:
+                    commands.OpenPlacesUpdate();
                     break;
                 case MenuItem.Quit:
                     commands.Quit();
