@@ -17,7 +17,8 @@ internal sealed record MeasuredUtterance(bool IsCommand, IReadOnlyList<string> E
 /// <param name="Right">A command given exactly its actions; a question that called each tool it needs.</param>
 /// <param name="Checked">A question's answer spoken whole, every sentence passing the number check.</param>
 /// <param name="Milliseconds">From the words to the actions handed on or the first sentence; null with neither.</param>
-internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, bool Checked, IReadOnlyList<string> Got, double? Milliseconds);
+/// <param name="Ending">How the exchange ended, as the app's log says it, which holds no word of the utterance or the answer (DATA-19).</param>
+internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, bool Checked, IReadOnlyList<string> Got, double? Milliseconds, string? Ending = null);
 
 /// <summary>
 /// <c>quartermaster voice measure-llm --set &lt;file&gt;</c>: runs the made-up commands and questions of the measuring
@@ -81,6 +82,10 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
             var timing = result.Milliseconds is { } ms ? string.Create(CultureInfo.InvariantCulture, $"{ms:F0} ms") : "no answer";
             var checkedText = utterance.IsCommand || result.Checked ? string.Empty : ", failed the number check";
             output.WriteLine($"{(utterance.IsCommand ? "command" : "question")} {verdict}{checkedText}, {timing}: \"{utterance.Words}\" -> {string.Join("+", result.Got)}");
+            if (result.Milliseconds is null && result.Ending is { } ending)
+            {
+                output.WriteLine($"  {ending}");
+            }
         }
 
         output.WriteLine();
@@ -100,6 +105,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
 
     private async Task<MeasuredResult> RunOneAsync(MeasuredUtterance utterance, ExchangeBudget budget, CancellationToken cancellation)
     {
+        using var logText = new StringWriter(CultureInfo.InvariantCulture);
         var ledger = new MadeUpLedger();
         var carried = new List<string>();
         var said = new List<Saying>();
@@ -128,8 +134,9 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
                 carried.AddRange(phrases.Select(p => p.Name));
             },
             time,
-            new AppLog(TextWriter.Null, time, profile: null));
+            new AppLog(logText, time, profile: null));
         await answers.AskAsync(utterance.Words, cancellation).ConfigureAwait(false);
+        var ending = logText.ToString().Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Contains("failed", StringComparison.Ordinal) || l.Contains("exchange ended", StringComparison.Ordinal));
 
         List<Saying> heard;
         lock (said)
@@ -139,14 +146,14 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
 
         if (utterance.IsCommand)
         {
-            return new MeasuredResult(utterance, carried.SequenceEqual(utterance.Expected, StringComparer.Ordinal), true, carried, first);
+            return new MeasuredResult(utterance, carried.SequenceEqual(utterance.Expected, StringComparer.Ordinal), true, carried, first, ending);
         }
 
         var tools = ledger.Called;
         var right = utterance.Expected.All(e => tools.Contains(e, StringComparer.Ordinal));
         var answered = heard.Any(s => s is TextSaying);
         var cut = heard.Any(s => s is ClipSaying { Clip: "couldnt_check" or "no_answer" });
-        return new MeasuredResult(utterance, right, answered && !cut, tools, first);
+        return new MeasuredResult(utterance, right, answered && !cut, tools, first, ending);
     }
 
     private static string Share(List<MeasuredResult> results, Func<MeasuredResult, bool> counts) =>
