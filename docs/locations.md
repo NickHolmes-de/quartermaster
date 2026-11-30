@@ -1,0 +1,167 @@
+# The Places
+
+Where a place is, and the nearest place that offers a service, answered from the game's own data: "where is Shepherd's Rest", "where's the nearest repair". Each player builds a store of places from their own `Data.p4k`, once per patch, with `quartermaster places update`. The app answers from that store and never opens the archive while it runs. The data is never committed and never shipped (ADR 0018).
+
+This passes the test for a feature (`docs/brief.md` "The Test for a Feature"): the starmap is hard to search in flight, and the game names no nearest service at all. The LLM only picks the tool and words its result (`docs/voice.md` "The Places as Tools"), so that every fact and distance it says is one the code found.
+
+This is the design of #167, from a probe of LIVE 4.10 (`sc-alpha-4.10.0`, 4.10.201.48085, build 13220821). It is built by #170 to #176, and the place name waits on #169.
+
+## What the Probe Showed
+
+- **The places are in the DataForge database**, `Data\Game2.dcb` (341 MB, ZStandard in the archive). The archive's other starmap entries are textures and models.
+- **2,133 `StarMapObject` records**, each with a name (a key into `global.ini`), a type, a parent, an amenity list and a starmap visibility. 915 of them are shown on the starmap with a name, holding 761 distinct names.
+- **25 amenity types** (`StarMapAmenityTypeEntry`), the services a place offers: Vehicle Services on 348 places, Docking on 50, Clinic on 52, Hospital on 6, Refinery on 31, shops, hangars and pads.
+- **No position in the database.** Positions are in the systems' object containers (`.socpak`, ZIP archives inside the archive). Each `Child` element has a `pos`, relative to its parent, and a `starMapRecord` that is a `StarMapObject`'s GUID. Walking each system's container one level of external containers deep opens 852 containers in 1.3 s. That places 983 records, among them 106 of the 115 shown places with Vehicle Services. Deeper levels add only asteroids and points of interest.
+- **The answers the feature was asked for:**
+  - Shepherd's Rest is an outpost on Bloom (Pyro III), with a large landing pad, a freight elevator and vehicle sales.
+  - The nearest Vehicle Services to it are Windfall (780 km) and Orbituary (1,200 km).
+  - The nearest to Port Tressler is New Babbage (150 km).
+- **Where the player is, on 4.10**: the stop's name is the quantum target's destination (`docs/ledger.md` "A Stop's Name"), an entity name from the containers (`OOC_Stanton_1b_Aberdeen`, `levski_all-001`). The containers' `entityName` matched 1,509 of the 1,511 jumps to fixed places in the developer's logs. The rest of the jumps went to mission beacons, party markers and dynamic nav points (`MISSION_QT_…`, `PartyMemberMarker_…`, `NavPoint_Dynamic_…`), which are no place.
+- **The build**: `build_manifest.id`'s `RequestedP4ChangeNum` is the number `Game.log`'s first line names as `Build(<n>)`, so that a store can be matched to the game exactly.
+- **A full extraction** takes about 3 s on LIVE: the archive's directory 0.4 s, the database 0.7 s to decompress and 0.1 s to read, `global.ini` (10 MB), and the containers 1.3 s.
+
+## The DataForge Database
+
+`Game2.dcb` is CIG's binary database of records (`Quartermaster.GameData`, #171). Version 8, as LIVE 4.10 has it:
+
+- **The header**: an `int32` 0, the version (`int32` 8), 8 bytes, then 25 `int32` counts. In order:
+  - struct definitions, property definitions, enum definitions, data mappings and records
+  - the values: booleans, `int8`, `int16`, `int32`, `int64`, `uint8`, `uint16`, `uint32`, `uint64`, singles, doubles, GUIDs, strings, locales, enums, strong pointers, weak pointers, references and enum options
+  - the first string table's length, and the second's.
+- **The tables follow in that order**, then the value arrays (the integers, then booleans, singles, doubles, GUIDs, strings, locales, enums, pointers, references and enum options), then the two string tables, then the data section.
+
+  | Table | Bytes per entry |
+  |---|---|
+  | A struct definition: name, parent, field count, first field, instance size | 16 |
+  | A property definition: name, struct, data type, conversion, padding | 12 |
+  | An enum definition | 8 |
+  | A data mapping: instance count and struct | 8 |
+  | A record: name, file name, an unknown `uint32`, struct, GUID, instance index | 36 |
+
+- **The strings**: the definitions' and records' names are offsets into the second table; the file names and every string, locale and enum value are offsets into the first. Both hold null-terminated UTF-8.
+- **The data section** holds each data mapping's instances in turn, each of its struct's size. A record is the instance at its index among its struct's.
+- **An instance's fields** are its struct's fields after its parents', in order. A field inline is its value; an array (a non-zero conversion) is a count and a first index into the value array of its type, or into its struct's instances for a class.
+  - A reference is a `uint32` and a GUID: 20 bytes.
+  - A pointer is a struct and an index: 8 bytes.
+  - A class inline is the struct's fields.
+- **A GUID is stored in DataForge's order**: an `int16` c, an `int16` b, an `int32` a, then the last eight bytes reversed. Read that way, it matches the containers' `starMapRecord` text exactly.
+- **The check**: the data section must end exactly at the file's end. The reader refuses another version, or a file that fails the check, so that a patch that changes the format fails with a message rather than wrong places.
+
+## The Extraction
+
+### The Command
+
+- **`quartermaster places update`** builds the store for one channel. It reads the archive the way the bindings tool does (read-only, shared with a running game, GAME-3), and writes only the store.
+  - **The folder**: `--game-folder` when given; otherwise the running game's (`GameInstall.FromExecutable`); otherwise the setting's override (`GameInstall.FromSetting`); otherwise LIVE in the default install folder. The tray's "Update places" passes the folder the app knows (#174).
+  - **It prints one line**: `Wrote <n> places from LIVE, 4.10.201.48085 (build 13220821) in <t> s`, with the counts of unknown kinds and services when there are any, or the error.
+  - **It exits** 0 when the store is written, 1 when the extraction fails (the store stays as it was), and 2 when the folder holds no `Data.p4k`.
+- **`quartermaster places status`** says, for each channel's store, its build and when it was built, and whether that matches the last build `Game.log` named for the channel.
+- **Its memory**: the database is read whole, so the command's process peaks at about 0.5 GB for a few seconds. That is a short-lived process of its own, never the background app (`docs/app.md` "The Console Commands").
+
+### What Is Read
+
+1. `build_manifest.id`: the branch, the version and `RequestedP4ChangeNum`, as the bindings tool reads them.
+2. `Data\Game2.dcb`: every `StarMapObject` with its name key, type, parent, amenities and `hideInStarmap`; each `StarMapObjectType`'s name; each `StarMapAmenityTypeEntry`'s `name`.
+3. `Data\Localization\english\global.ini`: the English names, as `docs/bindings.md` reads them.
+4. `Data\ObjectContainers\PU\system\<system>\<system>system.socpak` for `stanton`, `pyro` and `nyx`, and each external container they name, one level deep. Each `Child`'s position is its parent's plus its own `pos` turned by the parent's rotation (`rot` is w, x, y, z). A `Child` with a `starMapRecord` gives that place its position and its `entityName`. The systems are found by that folder pattern, so that a new system arrives with the next update.
+
+### What Is Kept
+
+- **A place**: a `StarMapObject` whose parents lead to a star, and whose name is in `global.ini`. Its parents are kept even when hidden, so that "on Bloom, in Pyro" can always be said. Templates and mission beacons have no such parents, and drop out.
+- **Its fields**:
+  - its record's name, as its key
+  - its English name
+  - its kind
+  - its parent's key
+  - whether the starmap shows it
+  - its position in metres, or none
+  - its services
+  - the entity names that stand for it.
+
+  Nothing else of the record is kept.
+- **The kind**, from the game's type: `SolarSystem` a system, `Star` a star, `Planet` a planet, `Moon` a moon, `LandingZone` a city, `Manmade` and `Manmade_VisibleOnInteraction` a station, `Outpost` and `Outpost_InvalidQT` an outpost, `Asteroid` and `Asteroid_ValidQT` an asteroid, `JumpPoint` and `ManmadeJumpPoint` a jump point, `PointOfInterest` a point of interest, and the rest a place. A type the table lacks is counted in the command's line, so that a patch that adds one shows.
+- **The services**, from the amenity's `name`. An amenity the table lacks is kept by its name, offered by no tool, and counted in the line:
+
+  | Service | The game's amenities |
+  |---|---|
+  | `vehicle_services` | Vehicle Services (repair, refuel and rearm at the pad) |
+  | `docking` | Docking |
+  | `medical` | Hospital, Clinic |
+  | `refinery` | Refinery |
+  | `cargo` | Commodity Trading - Freight Elevator, Commodity Trading - Loading Dock |
+  | `weapons` | Buy Weapons |
+  | `ship_items` | Buy Ship Items and Weapons |
+  | `armour` | Buy Armor |
+  | `clothing` | Buy Clothing |
+  | `buy_ship` | Buy Vehicles, Buy and Rent Vehicles |
+  | `rent_ship` | Rent Vehicles, Buy and Rent Vehicles |
+  | `hangar` | Hangar S, M, L and XL |
+  | `landing_pad` | Landing Pad S, M, L and XL |
+  | `garage` | Garage |
+  | `food` | Food Court |
+
+  That Vehicle Services is where a ship is repaired, refuelled and rearmed is the game's icon and common knowledge. #175 adds checking it in game to #156's list.
+- **The hierarchy is the game's**, quirks included: on 4.10 Pyro IV's parent is Pyro V, and the Lagrange stations' parent is the star, not a planet.
+
+## The Store
+
+- **One file per channel**: `%LOCALAPPDATA%\Quartermaster\places\<CHANNEL>.json` (`docs/app.md` "Where Its Files Live"), since LIVE and PTU differ.
+- **Its form**: one JSON document, written and read through a source-generated context (`Quartermaster.Places`, #172). A header holds `format` (1), the channel, branch, version and build, and when it was built; then the places. About 1,200 places, at about 200 bytes each, make a file of about 0.25 MB, and well under 1 MB in memory.
+- **Written whole**, to a temporary file in the folder that then replaces the store, so that the background app never reads half a store.
+- **Loaded** by the background app when voice is switched on, and again when the file's last-write time changes, so that an update made while it runs takes effect. A store of another `format` is refused, and counts as no store.
+- **Never committed, never shipped**: it lives only in the player's folder. The command has no option to write it anywhere else, and the tests build made-up stores (DEV-7).
+- **No personal data**: it holds only the game's data. It is still never sent whole anywhere: a tool's result carries only the fields the allow-list names (`docs/voice.md` "The Allow-List").
+
+## Knowing When to Update
+
+- **At each game start**, the build `Game.log` names (`BuildNamedLine.Build`) is compared with the store's for the game's channel (#174).
+- **On a mismatch, or with no store**:
+  - the tray shows a note on its own line ("Places: update after the patch", or "Places: not built yet"), as a note, not a problem
+  - the tray menu offers "Update places", which opens `quartermaster places update` in a terminal (`Launcher`), with the folder the app knows
+  - the app's log says the two builds, and names no place.
+- **A stale store still answers.** Between patches, CIG seldom moves a place, so a place tool answers from it, with the note "from an older patch" in its result, and the LLM says so. With no store, the tools answer "no place data", and the player hears it.
+- **The tray's note goes** once the store's build matches.
+
+## Answering From the Store
+
+### Finding a Place by Name
+
+The LLM passes the name as the player said it, and the code finds it, if #169 decides so:
+
+- **Normalised the same way on both sides**: lower case, accents removed, apostrophes dropped, hyphens and other punctuation as spaces, runs of spaces as one, and Roman numerals as digits ("Pyro III" is "pyro 3").
+- **Matched in steps**: an exact normalised name; then names that hold every word given; then names within an edit distance of a fifth of their length (Damerau-Levenshtein), so that "Shepard's Rest" finds "Shepherd's Rest".
+- **At most three candidates**, the closest first. When several places share a name ("Nyx Gateway" in Stanton and in Pyro), each comes with its system, so that the answer can tell them apart.
+- **Nothing close enough** gives the note "no such place".
+- **The name given** is at most 64 characters, and is used for the match alone: it is never in a result, never logged, and never searches anything but the store.
+
+### Where the Player Is
+
+- **On 4.10**, from `CurrentTrip`'s stop: the destination of the last jump arrived at, which the store maps through its entity names to a place. A destination the store doesn't know (a beacon or a nav point), or no jump yet in the session, means the player's place is not known. The tools say so from their fixed notes.
+- **On 5.0**, `actor.location.hierarchy[]` names the place directly. The Star Citizen 5.0 milestone checks whether it matches the store's names or entity names.
+
+### Distances
+
+- **Straight-line**, in kilometres, between the two places' positions. That is not the quantum route, which goes around bodies, so the answer says "about".
+- **Within the player's system only**: the systems are joined by jump points, and a distance across one means nothing.
+- **Rounded to two significant figures** in code (780 km, 1,200 km, 1.2 million km), as `Figures` rounds, so that the LLM rounds nothing (CLOUD-10).
+- **A place on a body's surface turns with it**, so its distance to anything off the body changes by up to the body's diameter. When both places are around the same planet or moon, the result gives no figure, only "also at microTech". Across bodies, the rounding covers it.
+- **A place with no position** is left out of "nearest", and "where is" gives it without a distance.
+
+### Nearest With a Service
+
+- **The service** is one of the table's keys. The places that offer it in the player's system are ranked by distance from the player's place, and the closest three are given, each with its kind, what it is on or at, and its distance.
+- **No place known for the player**, or no such service in the system, gives a fixed note.
+
+## The Code
+
+- **`Quartermaster.GameData`** (`src/Quartermaster.GameData/`, #170): the archive (`P4kArchive`, moved from the bindings tool), CryXmlB, the DataForge database (#171), the object containers, and the extraction (#173).
+  - It is a library with `IsAotCompatible`, since the command that runs it ships in the executable.
+  - It references `Quartermaster.Places` for the store it writes.
+  - The JIT bindings tool references it too, instead of keeping its own copy.
+- **`Quartermaster.Places`** (`src/Quartermaster.Places/`, #172): the store's records, its file, its loading and the queries (finding by name, the player's place, the nearest with a service). It references only `Quartermaster.Core`, and holds no archive code, so that what runs all day reads only the store.
+- **The executable** holds `PlacesCommand` (#173), and joins the store to voice's tools and to the tray in `App` (#174, #175). `Quartermaster.Voice` sees the store through an interface, as it sees the ledger (`ILedgerQueries`).
+- **The tests** build made-up archives, databases, containers and stores, never from the game's bytes (DEV-7).
+
+## Stops Named by the Store
+
+The ledger keeps a stop's name as the game writes it, an entity name such as `LOC_RR_S2_L1` (`docs/ledger.md` "A Stop's Name"). The report and the fuel tools show and send that name as it is today. #176 maps it through the store to the place's name where it is shown, and leaves the record as it is (DATA-10).

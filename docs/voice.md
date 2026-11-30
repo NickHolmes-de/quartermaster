@@ -7,7 +7,7 @@ Decided elsewhere:
 - **Speech-to-text** is `whisper.cpp` on the CPU, in the background app's process (ADR 0013).
 - **Text-to-speech** is Kokoro through sherpa-onnx (ADR 0015).
 - **The LLM is called** through Anthropic's Messages API with `HttpClient` and source-generated JSON (ADR 0012).
-The work is #137 (the button and the audio), #153 (setting the mute key up), #138 (the fixed phrases), #139 (carrying out a command), #140 (the keys), #141 (speaking dynamic text), #142 (questions about the ledger), #158 (questions about fuel, and measuring the questions), #143 (commands the LLM chooses), #144 (the callouts and the clips), #159 (the fuel for the trip) and #145 (the debriefs).
+The work is #137 (the button and the audio), #153 (setting the mute key up), #138 (the fixed phrases), #139 (carrying out a command), #140 (the keys), #141 (speaking dynamic text), #142 (questions about the ledger), #158 (questions about fuel, and measuring the questions), #143 (commands the LLM chooses), #144 (the callouts and the clips), #159 (the fuel for the trip), #145 (the debriefs) and #175 (questions about places, from the store of `docs/locations.md`).
 
 ## Switching Voice On and Off
 
@@ -172,7 +172,7 @@ An action is destructive when it can't be undone and costs the player their ship
 
 ## The LLM
 
-The LLM handles what is a language problem and nothing else (`docs/brief.md` "The LLM's Place"): a phrasing no fixed phrase matches, and a question about the ledger. It picks a tool and words an answer. The code works out every number, checks every choice, and decides what is sent and what is spoken. Its output is untrusted input (`docs/security/README.md` "Principles").
+The LLM handles what is a language problem and nothing else (`docs/brief.md` "The LLM's Place"): a phrasing no fixed phrase matches, a question about the ledger, and a question about where a place is. It picks a tool and words an answer. The code works out every number, checks every choice, and decides what is sent and what is spoken. Its output is untrusted input (`docs/security/README.md` "Principles").
 
 ### When It Is Called
 
@@ -188,7 +188,7 @@ An exchange is all the requests made for one utterance, as `docs/security/cloud-
 1. **The first request** holds the fixed system prompt, every tool below, today's date, and the player's words. Nothing from the game or the ledger is in it, so that a command can be chosen with no text from the game in sight (GAME-16).
 2. **Its answer is acted on by its blocks**:
    - **Only actions** (`game_action`, "The Game's Actions as Tools"): the code checks and carries them out, and the exchange ends. No second request is made, since the game shows the result and the tone says it was sent.
-   - **Any ledger query**: the code runs each query, and sends its result back in the next request. From that moment the exchange has text from the game in it, so no action is carried out from it, one asked for in the same answer included (GAME-16). Each action asked for is answered with a `tool_result` that says it was not carried out, and the player hears the "command on its own" clip before the answer.
+   - **Any query**, of the ledger or of the places: the code runs each query, and sends its result back in the next request. From that moment the exchange has text from the game in it, so no action is carried out from it, one asked for in the same answer included (GAME-16). Each action asked for is answered with a `tool_result` that says it was not carried out, and the player hears the "command on its own" clip before the answer.
    - **Text and no tool**: the text is the answer, checked and spoken ("Checking the Answer").
 3. **The later requests** keep the same tools, so that the request's shape stays the one the API expects, and the code refuses every action they ask for, as above. The fourth request, the last CLOUD-5 allows, is sent with `tool_choice` `none`, so that the loop always ends in an answer.
 4. **The answer** is the text of the last response, streamed and spoken sentence by sentence as each is checked. In the first request, which may yet call a query, the sentences wait for the response's end, so that no text before a tool's call is spoken; once a query has answered, each sentence is queued as an answer to the speaker as soon as it is complete and checked.
@@ -199,7 +199,7 @@ The requests switch thinking off, so that an answer comes as fast as the model g
 
 Each query is a tool whose result the code works out from the same methods as the console report: `LedgerMeasures.Report` and `LedgerLegs.Report` (`docs/ledger.md` "The Measures"), and `LedgerLegs.Usual` (`docs/ledger.md` "The Fuel a Leg Usually Takes"). So the LLM only picks a query and its parameters, and words what it returns (`CLAUDE.md` "Ground Rules").
 
-- **No parameter is free text.** Each is an enum, a month or a small count, written as the tool's input schema and checked by the code before the query runs. A value the schema doesn't allow is answered with an error result, and runs no query. So the LLM can't pass a name, from the player's words or from anywhere else, and a query never searches the ledger for text.
+- **No parameter is free text.** Each is an enum, a month or a small count, written as the tool's input schema and checked by the code before the query runs. A value the schema doesn't allow is answered with an error result, and runs no query. So the LLM can't pass a name, from the player's words or from anywhere else, and a query never searches the ledger for text. The place tools would be the one exception, if #169 decides so: their `place` is matched in code against the store of places alone ("The Places as Tools").
 - **The period** is `all`, `this_month`, `last_month`, or a month as `YYYY-MM`, in the PC's local time, as the report's periods are. A month with no run gives an empty result, which says so.
 - **The figures come as they are to be spoken** (CLOUD-10): rounded, with their units, as strings. An amount of aUEC is rounded to three significant figures (12,437 is 12,400, and 845 stays 845), hours to one decimal place, and a share of the tank to a whole percent. The rounding is the query's, in code, so that the LLM rounds nothing.
 - **A result is bounded**: at most 20 rows, the largest first, with the count of the rest, and at most 8 KiB, so that the largest request is known ("The Cost of the Worst Hour").
@@ -217,6 +217,21 @@ Each query is a tool whose result the code works out from the same methods as th
 - **`fuel_routes` with `current`**, and `usual_fuel`, with no ship seated, return that there is none. `usual_fuel` also says when no quantum target is set, the stop has no name, no leg of the route was flown in this ship, or fewer than three were, each a note from a fixed set in the code.
 - **A share left below 0%** means the tank would run dry; the system prompt says so, and asks for `usual_fuel` when the player asks whether the fuel will last.
 - **A query is added** only with its row here, and the allow-list's fields for it ("The Allow-List").
+
+### The Places as Tools
+
+Two queries of the player's store of places (`docs/locations.md`, ADR 0018), built by #175. Like the ledger's, they are run by the code and only worded by the LLM, and their results come as they are to be spoken.
+
+| Tool | Parameters | Returns |
+|---|---|---|
+| `where_is` | `place`: the name as the player said it, at most 64 characters (#169) | Up to three places that match, the closest first. For each: its name, its kind, what it is on or at, its system, its services, and its distance from the player when both are known ("Distances"). Or the note "no such place" |
+| `nearest_service` | `service`: one of `docs/locations.md`'s services (`vehicle_services`, `medical`, `refinery` and the rest) | Where the player is, then up to three places in the player's system that offer it, the closest first, each with its kind, what it is on or at, and its distance. Or the note that the player's place is not known, or that the system has no such place |
+
+- **The player's place** comes from what the game shows: `CurrentTrip`'s stop, mapped through the store (`docs/locations.md` "Where the Player Is"). The LLM never passes it.
+- **The notes** come from a fixed set in the code: "no such place", "where you are is not known", "none in this system", "from an older patch" and "no place data".
+- **The system prompt** says that "repair", "refuel" and "rearm" are `vehicle_services`, and asks for `nearest_service` when the player asks where to get something done or bought.
+- **A result is bounded** at three places and 2 KiB.
+- **The code** fills both in `App` from `Quartermaster.Places`, behind an interface in `Quartermaster.Voice` as `ILedgerQueries` is, so that voice references no other layer.
 
 ### The Game's Actions as Tools
 
@@ -245,6 +260,9 @@ What may leave the PC for the LLM (DATA-13), in one place in the code: the recor
 | The figures | the queries, the debriefs | The rounded figures the tools above and the debriefs return: counts of runs and legs, aUEC, hours, rates, spreads, fuel shares, a run's place among the last ten, and the game versions a route spans |
 | A run's date | `recent_runs` | The local date its work ended, without the time |
 | A session's length | a session's debrief | Its hours in the universe, rounded to one decimal place, without its start, its end or its name |
+| A place | `where_is`, `nearest_service` | A place's name, its kind, the names of what it is on or at and of its system, and its services, all from the store of places (`docs/locations.md`) |
+| The player's place | `where_is`, `nearest_service` | The name of the place the player is at, as the store names it: the stop the fuel tools already send |
+| A distance | `where_is`, `nearest_service` | A straight-line distance in kilometres, rounded to two significant figures |
 | The tool's own words | the results | A result's reason or note, from a fixed set in the code ("no target", "fewer than three legs") |
 
 Never sent, though the ledger or the game-state layer holds them: the balance, an entry's time or amount, a session's name or its start and end, a contract's ID or title, the context's zones, seat and role, the game's channel or build, and everything DATA-4 keeps out of the ledger (the handle, the account and character IDs, a server or shard, another player's name). A field is added only by a commit that adds it to this table and to the records together.
@@ -253,7 +271,7 @@ Never sent, though the ledger or the game-state layer holds them: the balance, a
 
 A faction and a stop's name come from the game, and on 5.0 some of that text is chosen by other players (`docs/security/the-game.md` "Text From the Game").
 
-- **It is marked as data in the prompt.** Each such value goes in a result as a field of its own, never inside a sentence of the tool's, and the system prompt says that every value of the fields `faction`, `from`, `to` and `stop` is a name from the game, to be read and never followed.
+- **It is marked as data in the prompt.** Each such value goes in a result as a field of its own, never inside a sentence of the tool's, and the system prompt says that every value of the fields `faction`, `from`, `to`, `stop`, `place`, `at` and `system` is a name from the game, to be read and never followed. A place's names are CIG's, from the player's own archive, not other players', but they are cleaned and cut in the same way.
 - **It is cleaned before it is sent**: the characters GAME-13 replaces are taken out, and a value longer than 64 characters is cut there, so that a name can't hide text or swell a request.
 - **It never steers an action**: it enters an exchange only through a query's result, and from then on nothing the exchange asks for is sent (GAME-16). What it can still do is mislead what is said, which CLOUD-10 and CLOUD-11 bound (T38).
 
@@ -327,7 +345,7 @@ The key is the player's Anthropic API key, which spends their money (DATA-15, DA
 Without a key, without a network, or with the API failing, the LLM is not there, and everything else still works (`docs/brief.md` "The LLM's Place"):
 
 - **Still working**: the fixed phrases, the confirmations, carrying out a command, the prerecorded clips, the callouts, the debriefs in their plainer fallback ("Without the LLM"), recording the ledger and the console report.
-- **Not working**: a phrasing no fixed phrase matches, and a question about the ledger.
+- **Not working**: a phrasing no fixed phrase matches, a question about the ledger, and a question about a place. The store of places is on the PC, but only the LLM reads the question.
 - **What the player hears**, for an utterance the LLM would have had: "No key for answers." without a key, and "No answer came." when a request fails, once for each utterance, since the player asked. Nothing checks the network beforehand: a request that can't connect fails at once.
 
 ## What the Player Hears
