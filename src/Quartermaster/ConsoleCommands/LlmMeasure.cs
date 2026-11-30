@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Globalization;
+using Quartermaster.App;
 using Quartermaster.Logging;
+using Quartermaster.Places;
 using Quartermaster.Voice.Keys;
 using Quartermaster.Voice.Llm;
 using Quartermaster.Voice.Phrases;
@@ -56,7 +58,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
             }
 
             var names = expected.Split('+', StringSplitOptions.TrimEntries);
-            var known = kind == "command" ? PhraseTable.Commands.Select(c => c.Name) : LlmTools.Ledger.Select(t => t.Name);
+            var known = kind == "command" ? PhraseTable.Commands.Select(c => c.Name) : LlmTools.Queries.Select(t => t.Name);
             if (names.FirstOrDefault(n => !known.Contains(n, StringComparer.Ordinal)) is { } unknown)
             {
                 throw new FormatException(string.Create(CultureInfo.InvariantCulture, $"line {number} names {unknown}, which the app lacks"));
@@ -115,6 +117,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
             client,
             keys,
             ledger,
+            ledger,
             budget,
             saying =>
             {
@@ -166,12 +169,52 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
 }
 
 /// <summary>
-/// A made-up ledger for the measuring, whose figures are fixed and invented, so that no player's data reaches the API
-/// while the questions are measured. It keeps the tools called, in order.
+/// A made-up ledger and store of places for the measuring, whose figures and positions are fixed and invented, so that
+/// no player's data reaches the API while the questions are measured. The places are answered by the app's own
+/// <see cref="PlaceQueries"/>, with the player at Everus Harbor, so that a misspelt name is matched as in the app. It
+/// keeps the tools called, in order.
 /// </summary>
-internal sealed class MadeUpLedger : ILedgerQueries
+internal sealed class MadeUpLedger : ILedgerQueries, IPlaceQueries
 {
+    /// <summary>The entity name of the made-up stop the player is at.</summary>
+    private const string Stop = "MadeUp_Everus_Harbor";
+
     private readonly List<string> _called = [];
+
+    private readonly PlaceQueries _places = new(() => new PlaceIndex(MadeUpPlaces()), () => false, () => Stop);
+
+    public WhereIsResult WhereIs(string place)
+    {
+        Call(LlmTools.WhereIs);
+        return _places.WhereIs(place);
+    }
+
+    public NearestServiceResult NearestService(string service)
+    {
+        Call(LlmTools.NearestService);
+        return _places.NearestService(service);
+    }
+
+    /// <summary>A made-up store of a few places, with invented positions and services.</summary>
+    private static PlaceStore MadeUpPlaces()
+    {
+        static Place P(string key, string name, PlaceKind kind, string? parent, Position position, string[]? services = null, string[]? entities = null) =>
+            new(key, name, kind, parent, true, position, services ?? [], entities ?? []);
+
+        return new PlaceStore(PlaceStore.CurrentFormat, "LIVE", "made-up", "0.0.0.0", "0", DateTimeOffset.UnixEpoch,
+        [
+            P("Stanton", "Stanton", PlaceKind.System, null, new(0, 0, 0)),
+            P("StantonStar", "Stanton", PlaceKind.Star, "Stanton", new(0, 0, 0)),
+            P("Hurston", "Hurston", PlaceKind.Planet, "StantonStar", new(1.2e10, 0, 0)),
+            P("Lorville", "Lorville", PlaceKind.City, "Hurston", new(1.2e10, 1e6, 0), [Services.VehicleServices, Services.Medical, Services.Armour, Services.Weapons, Services.Food]),
+            P("EverusHarbor", "Everus Harbor", PlaceKind.Station, "Hurston", new(1.2e10, 0, 1.4e6), [Services.Docking, Services.Refinery, Services.Food], [Stop]),
+            P("Arial", "Arial", PlaceKind.Moon, "Hurston", new(1.2e10 + 4e8, 0, 0)),
+            P("MillersRest", "Miller's Rest", PlaceKind.Outpost, "Arial", new(1.2e10 + 4e8, 3e5, 0), [Services.LandingPad, Services.VehicleServices]),
+            P("GreenGlade", "Green Glade Station", PlaceKind.Station, "StantonStar", new(1.1e10, 0, 0), [Services.VehicleServices, Services.Medical, Services.Armour]),
+            P("Crusader", "Crusader", PlaceKind.Planet, "StantonStar", new(-2e10, 0, 0)),
+            P("Orison", "Orison", PlaceKind.City, "Crusader", new(-2e10, 1e6, 0), [Services.VehicleServices, Services.Medical, Services.Clothing]),
+        ]);
+    }
 
     public IReadOnlyList<string> Called
     {

@@ -24,6 +24,20 @@ public interface ILedgerQueries
 }
 
 /// <summary>
+/// The queries of the player's store of places, run by the executable from <c>Quartermaster.Places</c> and returned as
+/// the allow-list's records, so that <c>Quartermaster.Voice</c> needs no reference to the store and a test stands in for
+/// it (docs/voice.md "The Places as Tools"). Where the player is comes from what the game shows, never from the LLM.
+/// </summary>
+public interface IPlaceQueries
+{
+    /// <param name="place">The name as the player said it, at most 64 characters; used for the match alone.</param>
+    WhereIsResult WhereIs(string place);
+
+    /// <param name="service">One of <see cref="LlmTools.Services"/>.</param>
+    NearestServiceResult NearestService(string service);
+}
+
+/// <summary>
 /// The hourly bound on exchanges with cloud services (CLOUD-7): at most 60 start in any 60 minutes. The start times are
 /// kept in memory only, and an exchange counts once it starts, whether it ends in an answer or not.
 /// </summary>

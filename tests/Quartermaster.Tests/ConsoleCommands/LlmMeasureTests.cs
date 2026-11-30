@@ -14,15 +14,29 @@ public sealed class LlmMeasureTests : IDisposable
     public void Dispose() => _output.Dispose();
 
     [Fact]
-    public void TheSet_HoldsThirtyCommandsNoFixedPhraseMatchesAndThirtyQuestions()
+    public void TheSet_HoldsCommandsNoFixedPhraseMatches_AndQuestionsForEveryQuery_AtMostSixty()
     {
         var set = LlmMeasure.ReadSet(File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "Voice", "llm-measure-set.txt")));
 
-        Assert.Equal(30, set.Count(u => u.IsCommand));
-        Assert.Equal(30, set.Count(u => !u.IsCommand));
+        Assert.Equal(26, set.Count(u => u.IsCommand));
+        Assert.Equal(34, set.Count(u => !u.IsCommand));
         Assert.True(set.Count <= ExchangeBudget.Most);
         Assert.All(set.Where(u => u.IsCommand), u => Assert.True(PhraseMatcher.Match(u.Words) is Unmatched, u.Words));
-        Assert.All(LlmTools.Ledger, tool => Assert.Contains(set, u => u.Expected.Contains(tool.Name)));
+        Assert.All(LlmTools.Queries, tool => Assert.Contains(set, u => u.Expected.Contains(tool.Name)));
+    }
+
+    [Fact]
+    public void TheMadeUpStore_AnswersThePlaceQuestions()
+    {
+        var places = new MadeUpLedger();
+
+        Assert.Equal("Miller's Rest", places.WhereIs("Miler's Rest").Places[0].Place);
+        Assert.Equal("Lorville", places.WhereIs("Lorville").Places[0].Place);
+        var repair = places.NearestService("vehicle_services");
+        Assert.Equal("Everus Harbor", repair.PlayerAt);
+        Assert.Equal(["Lorville", "Miller's Rest", "Green Glade Station"], repair.Places.Select(p => p.Place));
+        Assert.Contains("armour", places.NearestService("armour").Places[0].Services);
+        Assert.Equal(["where_is", "where_is", "nearest_service", "nearest_service"], places.Called);
     }
 
     [Theory]

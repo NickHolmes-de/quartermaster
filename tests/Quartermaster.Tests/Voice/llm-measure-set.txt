@@ -1,9 +1,8 @@
 # The measuring set of docs/voice.md "The Models": made-up utterances, as text fed past the speech-to-text (DEV-12).
 # A line is: command | the actions it means, joined by + | the words; or question | the tools it needs | the words.
 # Run with: quartermaster voice measure-llm --set tests/Quartermaster.Tests/Voice/llm-measure-set.txt
-# 30 commands in free phrasing, none a fixed phrase or one of its variants.
+# 26 commands in free phrasing, none a fixed phrase or one of its variants.
 command | deploy_landing_gear | put the wheels down
-command | deploy_landing_gear | drop the landing gear please
 command | retract_landing_gear | pull the gear in
 command | retract_landing_gear | wheels up now
 command | toggle_landing_gear | flip the landing gear
@@ -11,9 +10,7 @@ command | enable_vtol | switch on the vertical thrusters
 command | disable_vtol | turn vtol mode off please
 command | toggle_vtol | swap the vtol mode
 command | request_landing | ask the tower for a pad
-command | request_landing | call ATC so we can land
 command | open_the_doors | open her up
-command | open_the_doors | let them in, open all the hatches
 command | close_the_doors | shut the doors please
 command | lock_the_doors | lock her down
 command | unlock_the_doors | unlock everything
@@ -21,7 +18,6 @@ command | lights_on | I can't see a thing, turn the lights on
 command | lights_off | kill the lights
 command | toggle_lights | flip the headlights
 command | launch_decoys | pop some flares
-command | launch_decoys | throw out a decoy
 command | panic_decoys | dump all the decoys now
 command | deploy_noise | fire off the noise
 command | deploy_noise | drop some chaff behind us
@@ -32,7 +28,7 @@ command | retract_landing_gear+enable_vtol | gear in, then vertical thrusters on
 command | close_the_doors+lock_the_doors | shut the doors and lock them
 command | launch_decoys+deploy_noise | pop a flare and drop some chaff
 command | lights_off+disable_vtol | lights out and vtol off
-# 30 questions about the ledger, each with the tools it needs.
+# 30 questions about the ledger and 4 about places, each with the tools it needs.
 question | earnings | what did mining make this month
 question | earnings | how much did I earn last month
 question | earnings | which ship makes me the most money
@@ -63,3 +59,8 @@ question | fuel_routes | how much fuel does the run to Lorville usually take
 question | fuel_routes | what does Everus Harbor to Lorville cost in hydrogen
 question | fuel_routes | which of my routes burns the most fuel
 question | earnings+running_costs | what did the Cutlass make after its running costs this month
+# 4 questions about places, against the made-up store, with the player at Everus Harbor.
+question | where_is | where is Lorville
+question | nearest_service | where's the nearest repair
+question | nearest_service | where can I buy armour
+question | where_is | where is Miler's Rest

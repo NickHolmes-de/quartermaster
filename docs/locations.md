@@ -101,7 +101,7 @@ This is the design of #167, from a probe of LIVE 4.10 (`sc-alpha-4.10.0`, 4.10.2
   | `garage` | Garage |
   | `food` | Food Court |
 
-  That Vehicle Services is where a ship is repaired, refuelled and rearmed is the game's icon and common knowledge. #175 adds checking it in game to #156's list.
+  That Vehicle Services is where a ship is repaired, refuelled and rearmed is the game's icon and common knowledge. `docs/acceptance.md` step 39 checks it in game.
 - **The hierarchy is the game's**, quirks included: on 4.10 Pyro IV's parent is Pyro V, and the Lagrange stations' parent is the star, not a planet.
 
 ## The Store
@@ -150,7 +150,7 @@ The LLM passes the name as the player said it, and the code finds it (#169):
 
 ### Nearest With a Service
 
-- **The service** is one of the table's keys. The places that offer it in the player's system are ranked by distance from the player's place, and the closest three are given, each with its kind, what it is on or at, and its distance.
+- **The service** is one of the table's keys. The other places that offer it in the player's system are ranked by distance from the player's place, and the closest three are given, each with its kind, what it is on or at, and its distance. When the player's own place offers it, a note says so.
 - **No place known for the player**, or no such service in the system, gives a fixed note.
 
 ## The Code
@@ -159,8 +159,8 @@ The LLM passes the name as the player said it, and the code finds it (#169):
   - It is a library with `IsAotCompatible`, since the command that runs it ships in the executable.
   - It references `Quartermaster.Places` for the store it writes.
   - The JIT bindings tool references it too, instead of keeping its own copy.
-- **`Quartermaster.Places`** (`src/Quartermaster.Places/`): the store's records (`PlaceStore`, `Place`), its file (`PlaceStoreFile`) and the queries (`PlaceIndex`: finding by name, a place's description, the place an entity name stands for, the nearest with a service), with `Services` and `Distances`. It references only `Quartermaster.Core`, and holds no archive code, so that what runs all day reads only the store.
-- **The executable** holds `PlacesCommand` (#173), and joins the store to voice's tools and to the tray in `App` (#174, #175). `Quartermaster.Voice` sees the store through an interface, as it sees the ledger (`ILedgerQueries`).
+- **`Quartermaster.Places`** (`src/Quartermaster.Places/`): the store's records (`PlaceStore`, `Place`), its file (`PlaceStoreFile`) and the queries (`PlaceIndex`: finding by name, a place's description, the place an entity name stands for, the nearest with a service, and one place as seen from another, `Between`), with `Services` and `Distances`. It references only `Quartermaster.Core`, and holds no archive code, so that what runs all day reads only the store.
+- **The executable** holds `PlacesCommand` (#173), and joins the store to voice's tools (`PlaceQueries`) and to the tray (`PlacesStatus`) in `App`. `Quartermaster.Voice` sees the store through `IPlaceQueries`, as it sees the ledger through `ILedgerQueries`.
 - **The tests** build made-up archives, databases, containers and stores, never from the game's bytes (DEV-7).
 
 ## Stops Named by the Store

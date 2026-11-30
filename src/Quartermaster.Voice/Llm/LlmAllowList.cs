@@ -16,6 +16,12 @@ public static class LlmAllowList
 
     /// <summary>The largest result, as JSON, in bytes.</summary>
     public const int LargestResult = 8 * 1024;
+
+    /// <summary>The largest result of a place tool, as JSON, in bytes (docs/voice.md "The Places as Tools").</summary>
+    public const int LargestPlaceResult = 2 * 1024;
+
+    /// <summary>The most places a place tool gives.</summary>
+    public const int MostPlaces = 3;
 }
 
 /// <summary>The median and quartiles of a group's rates, in aUEC per hour.</summary>
@@ -152,6 +158,33 @@ public sealed record UsualKindResult(
 /// <summary>What <c>usual_fuel</c> returns: the ship, the stop it is at and the target, and each kind's figures, or the reason there are none.</summary>
 public sealed record UsualFuelResult(string? Ship, string? From, string? To, IReadOnlyList<UsualKindResult> Kinds, string? Note);
 
+/// <summary>
+/// One place from the store of places, as the place tools give it (docs/voice.md "The Places as Tools"): its name, its
+/// kind, the name of what it is on or at and of its system, its services by their keys, and its straight-line distance
+/// from the player, or the planet or moon both are on or around instead (docs/locations.md "Distances").
+/// </summary>
+/// <param name="Place">Its name, as the store names it.</param>
+/// <param name="Kind">Its kind in words: <c>station</c>, <c>outpost</c>, <c>jump point</c>.</param>
+/// <param name="At">What it is on or at, unless that is its system.</param>
+/// <param name="Distance">Kilometres to two significant figures: <c>1,200 km</c>.</param>
+/// <param name="AlsoAt">The planet or moon both places are on or around, given instead of a distance.</param>
+public sealed record PlaceResult(
+    string Place,
+    string Kind,
+    string? At,
+    string? System,
+    IReadOnlyList<string> Services,
+    string? Distance,
+    string? AlsoAt);
+
+/// <summary>What <c>where_is</c> returns: up to three places that match, the closest match first, and its notes.</summary>
+/// <param name="PlayerAt">The place the player is at, as the store names it, when known.</param>
+/// <param name="Notes">Notes from a fixed set in the code, such as "no such place" or "from an older patch".</param>
+public sealed record WhereIsResult(string? PlayerAt, IReadOnlyList<PlaceResult> Places, IReadOnlyList<string>? Notes);
+
+/// <summary>What <c>nearest_service</c> returns: where the player is, then up to three places that offer the service, the closest first.</summary>
+public sealed record NearestServiceResult(string Service, string? PlayerAt, IReadOnlyList<PlaceResult> Places, IReadOnlyList<string>? Notes);
+
 /// <summary>A tool's input the code refused, so that no query ran: the reason from a fixed set in the code.</summary>
 public sealed record ToolError(string Error);
 
@@ -166,6 +199,8 @@ public sealed record ToolError(string Error);
 [JsonSerializable(typeof(LedgerStatusResult))]
 [JsonSerializable(typeof(FuelRoutesResult))]
 [JsonSerializable(typeof(UsualFuelResult))]
+[JsonSerializable(typeof(WhereIsResult))]
+[JsonSerializable(typeof(NearestServiceResult))]
 [JsonSerializable(typeof(ToolError))]
 [JsonSerializable(typeof(RunDebriefFigures))]
 [JsonSerializable(typeof(SessionDebriefFigures))]

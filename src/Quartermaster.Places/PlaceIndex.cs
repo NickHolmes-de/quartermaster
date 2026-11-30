@@ -82,18 +82,33 @@ public sealed class PlaceIndex
             return [];
         }
 
-        var fromBody = BodyOf(from);
         return [.. _byKey.Values
             .Where(place => place != from && place.Position is not null && place.Services.Contains(service, StringComparer.Ordinal) && SystemOf(place) == system)
             .Select(place => (Place: place, Metres: origin.DistanceTo(place.Position!.Value)))
             .OrderBy(nearby => nearby.Metres)
             .ThenBy(nearby => nearby.Place.Key, StringComparer.Ordinal)
             .Take(MaxResults)
-            .Select(nearby =>
-            {
-                var sharedBody = fromBody is not null && BodyOf(nearby.Place) == fromBody ? fromBody : null;
-                return new NearbyPlace(Describe(nearby.Place), nearby.Metres, sharedBody, sharedBody is null ? Distances.Kilometres(nearby.Metres) : null);
-            })];
+            .Select(nearby => Between(from, nearby.Place)!)];
+    }
+
+    /// <summary>
+    /// <paramref name="to"/> as seen from <paramref name="from"/>: what it is, and its straight-line distance, or the
+    /// planet or moon both are on or around instead (docs/locations.md "Distances"). Null when either has no position,
+    /// or they are not in the same system, since a distance across a jump point means nothing.
+    /// </summary>
+    public NearbyPlace? Between(Place from, Place to)
+    {
+        ArgumentNullException.ThrowIfNull(from);
+        ArgumentNullException.ThrowIfNull(to);
+        if (from.Position is not { } origin || to.Position is not { } target || SystemOf(from) is not { } system || SystemOf(to) != system)
+        {
+            return null;
+        }
+
+        var metres = origin.DistanceTo(target);
+        var fromBody = BodyOf(from);
+        var sharedBody = fromBody is not null && BodyOf(to) == fromBody ? fromBody : null;
+        return new NearbyPlace(Describe(to), metres, sharedBody, sharedBody is null ? Distances.Kilometres(metres) : null);
     }
 
     /// <summary>

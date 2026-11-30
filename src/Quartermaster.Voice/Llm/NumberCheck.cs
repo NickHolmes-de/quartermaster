@@ -14,7 +14,7 @@ namespace Quartermaster.Voice.Llm;
 public sealed partial class NumberCheck
 {
     /// <summary>The fields whose values are names from the game, taken out before a sentence is checked.</summary>
-    public static IReadOnlyList<string> NameFields { get; } = ["faction", "ship", "stop", "from", "to"];
+    public static IReadOnlyList<string> NameFields { get; } = ["faction", "ship", "stop", "from", "to", "place", "at", "system", "also_at", "player_at"];
 
     private static readonly Dictionary<string, long> Units = new(StringComparer.Ordinal)
     {

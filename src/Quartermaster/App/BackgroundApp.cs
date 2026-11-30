@@ -244,8 +244,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             Ask,
             OwnPhrase);
 
-        // An utterance no fixed phrase matched goes to the LLM, with the ledger's queries and the game's actions as its
-        // tools, off the dispatcher; its answer goes through the speaker's queue, and the actions it chose, once checked,
+        // An utterance no fixed phrase matched goes to the LLM, with the ledger's queries, the store of places' and the
+        // game's actions as its tools, off the dispatcher; its answer goes through the speaker's queue, and the actions it chose, once checked,
         // through the command runner, as a matched utterance's commands do.
         // One hourly bound for the questions and the debriefs together (CLOUD-7).
         var budget = new ExchangeBudget(TimeProvider.System);
@@ -254,6 +254,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             voice.Llm,
             voice.Keys,
             new LedgerQueries(ledgerRecords, TimeZoneInfo.Local, TimeProvider.System, () => _trip.Now),
+            new PlaceQueries(() => _places.Index, () => _places.Note == PlacesStatus.PatchNote, () => _trip.Now.Stop),
             budget,
             _speaker.Say,
             phrases => _dispatcher.Post(() => _commands.Heard(new HeardCommands(phrases))),

@@ -81,20 +81,22 @@ $checks = @(
     @{ Step = 33; Title = "The session's debrief"; Sequences = @(, @("A session's debrief was given in the", 'Spoke [1-4] sentences of Debrief text')) }
     @{ Step = 34; Title = 'The mute key bound'; Sequences = @(, @('A private press opened no microphone, since the mute key is bound in the game')) }
     @{ Step = 35; Title = "The callouts' item"; Sequences = @(, @('The callouts were switched off', 'Quartermaster \S+ started', 'The callouts are off')) }
-    @{ Step = 39; Title = 'No game'; Sequences = @(, @("No command was carried out, since the game isn't running", 'The clip no_game played')) }
-    @{ Step = 41; Title = 'This month'; Sequences = @(, @('The tool earnings was called', 'The exchange ended: answered in [1-3] sentences')) }
-    @{ Step = 42; Title = 'The last run'; Sequences = @(, @('The tool recent_runs was called', 'The exchange ended: answered in [1-3] sentences')) }
-    @{ Step = 43; Title = 'What the log keeps'; Sequences = @(, @('An exchange started', 'A request to \S+ took \d+ ms, \d+ tokens in and \d+ out', 'The tool \w+ was called')) }
-    @{ Step = 44; Title = 'Debriefs asked for'; Sequences = @(@("A run's debrief was given in the"), @("A session's debrief was given in the")) }
-    @{ Step = 45; Title = 'Offline'; Sequences = @(
+    @{ Step = 38; Title = 'Where a place is'; Sequences = @(, @('The tool where_is was called', 'The exchange ended: answered in')) }
+    @{ Step = 39; Title = 'The nearest repair'; Sequences = @(, @('The tool nearest_service was called', 'The exchange ended: answered in')) }
+    @{ Step = 41; Title = 'No game'; Sequences = @(, @("No command was carried out, since the game isn't running", 'The clip no_game played')) }
+    @{ Step = 43; Title = 'This month'; Sequences = @(, @('The tool earnings was called', 'The exchange ended: answered in [1-3] sentences')) }
+    @{ Step = 44; Title = 'The last run'; Sequences = @(, @('The tool recent_runs was called', 'The exchange ended: answered in [1-3] sentences')) }
+    @{ Step = 45; Title = 'What the log keeps'; Sequences = @(, @('An exchange started', 'A request to \S+ took \d+ ms, \d+ tokens in and \d+ out', 'The tool \w+ was called')) }
+    @{ Step = 46; Title = 'Debriefs asked for'; Sequences = @(@("A run's debrief was given in the"), @("A session's debrief was given in the")) }
+    @{ Step = 47; Title = 'Offline'; Sequences = @(
             @('The exchange ended: (timed out|a request failed)', 'The clip no_answer played'),
             @("debrief was given in the fallback's words"))
     }
-    @{ Step = 46; Title = 'No key'; Sequences = @(
+    @{ Step = 48; Title = 'No key'; Sequences = @(
             @('Answers are off, since no Anthropic key is set'),
             @('No exchange was started, since no Anthropic key is set', 'The clip no_key played'))
     }
-    @{ Step = 47; Title = 'No speaking voice'; Sequences = @(, @("The speaking voice's files are missing", 'The clip \w+ played')) }
+    @{ Step = 49; Title = 'No speaking voice'; Sequences = @(, @("The speaking voice's files are missing", 'The clip \w+ played')) }
 )
 
 # The first pattern of the sequence not found in order, or $null when all are.

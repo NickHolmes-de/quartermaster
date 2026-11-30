@@ -15,6 +15,9 @@ public sealed class LlmToolsTests
     [InlineData("fuel_routes", """{"ship": "current"}""", "FuelRoutesCall")]
     [InlineData("fuel_routes", """{"ship": "all"}""", "FuelRoutesCall")]
     [InlineData("usual_fuel", "{}", "UsualFuelCall")]
+    [InlineData("where_is", """{"place": "Shepherd's Rest"}""", "WhereIsCall")]
+    [InlineData("nearest_service", """{"service": "vehicle_services"}""", "NearestServiceCall")]
+    [InlineData("nearest_service", """{"service": "armour"}""", "NearestServiceCall")]
     public void Parse_AnInputTheSchemaAllows_IsItsCall(string name, string input, string call) =>
         Assert.Equal(call, LlmTools.Parse("toolu_1", name, Json(input)).GetType().Name);
 
@@ -33,8 +36,28 @@ public sealed class LlmToolsTests
     [InlineData("fuel_routes", """{"ship": "Cutlass Black"}""")]
     [InlineData("fuel_routes", "{}")]
     [InlineData("usual_fuel", """{"from": "Everus Harbor", "to": "Lorville"}""")]
+    [InlineData("where_is", "{}")]
+    [InlineData("where_is", """{"place": ""}""")]
+    [InlineData("where_is", """{"place": "   "}""")]
+    [InlineData("where_is", """{"place": 4}""")]
+    [InlineData("where_is", """{"place": "Lorville", "from": "Area18"}""")]
+    [InlineData("nearest_service", """{"service": "repair"}""")]
+    [InlineData("nearest_service", """{"service": "Buy Hats"}""")]
     public void Parse_AnInputTheSchemaRefuses_RunsNoQuery(string name, string input) =>
         Assert.IsType<RefusedCall>(LlmTools.Parse("toolu_1", name, Json(input)));
+
+    [Fact]
+    public void Parse_WhereIs_TakesTheNameUpToSixtyFourCharacters()
+    {
+        var call = Assert.IsType<WhereIsCall>(LlmTools.Parse("toolu_1", "where_is", Json($$"""{"place": "{{new string('x', 64)}}"}""")));
+
+        Assert.Equal(64, call.Place.Length);
+        Assert.IsType<RefusedCall>(LlmTools.Parse("toolu_1", "where_is", Json($$"""{"place": "{{new string('x', 65)}}"}""")));
+    }
+
+    [Fact]
+    public void Services_AreTheStoresServices() =>
+        Assert.Equal(Quartermaster.Places.Services.All, LlmTools.Services);
 
     [Fact]
     public void Parse_RecentRuns_TakesTheActivity()
@@ -47,7 +70,7 @@ public sealed class LlmToolsTests
     [Fact]
     public void EachToolsSchema_IsJson()
     {
-        foreach (var tool in LlmTools.Ledger)
+        foreach (var tool in LlmTools.All)
         {
             using var schema = JsonDocument.Parse(tool.InputSchema);
             Assert.Equal("object", schema.RootElement.GetProperty("type").GetString());

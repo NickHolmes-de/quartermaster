@@ -47,6 +47,28 @@ internal sealed class FakeLlmClient : ILlmClient
     });
 }
 
+/// <summary>Stands in for the store of places' queries: made-up results, each call kept.</summary>
+internal sealed class FakePlaceQueries : IPlaceQueries
+{
+    public List<string> Calls { get; } = [];
+
+    public WhereIsResult Where { get; set; } = new("Everus Harbor", [new("Lorville", "city", "Hurston", "Stanton", ["vehicle_services", "medical"], "1,700 km", null)], null);
+
+    public NearestServiceResult Nearest { get; set; } = new("vehicle_services", "Everus Harbor", [new("Lorville", "city", "Hurston", "Stanton", ["vehicle_services"], null, "Hurston")], null);
+
+    public WhereIsResult WhereIs(string place)
+    {
+        Calls.Add($"where_is {place}");
+        return Where;
+    }
+
+    public NearestServiceResult NearestService(string service)
+    {
+        Calls.Add($"nearest_service {service}");
+        return Nearest;
+    }
+}
+
 /// <summary>Stands in for the ledger's queries: made-up results, each call kept.</summary>
 internal sealed class FakeLedgerQueries : ILedgerQueries
 {

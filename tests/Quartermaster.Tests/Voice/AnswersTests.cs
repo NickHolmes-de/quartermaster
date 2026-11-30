@@ -10,6 +10,7 @@ public sealed class AnswersTests : IDisposable
     private readonly FakeLlmClient _llm = new();
     private readonly FakeKeyStore _keys = new() { Keys = { ["anthropic"] = "sk-ant-api03-MARKERkey000000000000" } };
     private readonly FakeLedgerQueries _ledger = new();
+    private readonly FakePlaceQueries _places = new();
     private readonly TimerTime _time = new();
     private readonly List<Saying> _said = [];
     private readonly StringWriter _logText = new();
@@ -17,7 +18,7 @@ public sealed class AnswersTests : IDisposable
     private readonly Answers _answers;
 
     public AnswersTests() =>
-        _answers = new Answers(_llm, _keys, _ledger, new ExchangeBudget(TimeProvider.System), Say, _carried.Add, _time, new AppLog(_logText, TimeProvider.System, profile: null));
+        _answers = new Answers(_llm, _keys, _ledger, _places, new ExchangeBudget(TimeProvider.System), Say, _carried.Add, _time, new AppLog(_logText, TimeProvider.System, profile: null));
 
     public void Dispose() => _logText.Dispose();
 
@@ -62,6 +63,58 @@ public sealed class AnswersTests : IDisposable
         Assert.Equal(["fuel_routes current"], _ledger.Calls);
         Assert.Equal(["From Everus Harbor to Lorville a leg used 10% to 14% of the hydrogen."], Texts());
         Assert.Equal("couldnt_check", Assert.IsType<ClipSaying>(_said[^1]).Clip);
+    }
+
+    [Fact]
+    public async Task Ask_WhereIsAPlace_CallsWhereIs_AndSpeaksItsDistance()
+    {
+        _llm.Call(("where_is", """{"place": "Lorvill"}"""));
+        _llm.Answer("Lorville is a city on Hurston, about 1,700 km from Everus Harbor.");
+
+        await _answers.AskAsync("where is Lorvill", TestContext.Current.CancellationToken);
+
+        Assert.Equal(["where_is Lorvill"], _places.Calls);
+        Assert.Equal(["Lorville is a city on Hurston, about 1,700 km from Everus Harbor."], Texts());
+        var result = Assert.IsType<ToolResultBlock>(Assert.Single(_llm.Requests[1].Messages[^1].Content));
+        Assert.Contains("\"distance\":\"1,700 km\"", result.Content, StringComparison.Ordinal);
+        Assert.DoesNotContain("Lorvill\"", result.Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Ask_TheNearestRepair_CallsNearestService_AndAFigureNoToolGaveIsCut()
+    {
+        _llm.Call(("nearest_service", """{"service": "vehicle_services"}"""));
+        _llm.Answer("Lorville, also at Hurston. It is about 45 km away.");
+
+        await _answers.AskAsync("where's the nearest repair", TestContext.Current.CancellationToken);
+
+        Assert.Equal(["nearest_service vehicle_services"], _places.Calls);
+        Assert.Equal(["Lorville, also at Hurston."], Texts());
+        Assert.Equal("couldnt_check", Assert.IsType<ClipSaying>(_said[^1]).Clip);
+    }
+
+    [Fact]
+    public async Task Ask_APlaceLongerThanTheBound_RunsNoQuery()
+    {
+        _llm.Call(("where_is", $$"""{"place": "{{new string('x', 65)}}"}"""), ("nearest_service", """{"service": "spa"}"""));
+        _llm.Answer("I couldn't find that.");
+
+        await _answers.AskAsync("where is it", TestContext.Current.CancellationToken);
+
+        Assert.Empty(_places.Calls);
+        Assert.All(_llm.Requests[1].Messages[^1].Content.OfType<ToolResultBlock>(), r => Assert.True(r.IsError));
+    }
+
+    [Fact]
+    public async Task Ask_AnActionBesideAPlaceQuery_IsNotCarriedOut()
+    {
+        _llm.Call(("where_is", """{"place": "Lorville"}"""), ("game_action", """{"action": "eject"}"""));
+        _llm.Answer("Lorville is on Hurston.");
+
+        await _answers.AskAsync("where is Lorville and eject", TestContext.Current.CancellationToken);
+
+        Assert.Empty(_carried);
+        Assert.Equal("command_on_its_own", Assert.IsType<ClipSaying>(_said[0]).Clip);
     }
 
     [Fact]
@@ -167,7 +220,7 @@ public sealed class AnswersTests : IDisposable
             Assert.True(budget.TryStart());
         }
 
-        var answers = new Answers(_llm, _keys, _ledger, budget, Say, _carried.Add, _time, new AppLog(_logText, TimeProvider.System, profile: null));
+        var answers = new Answers(_llm, _keys, _ledger, _places, budget, Say, _carried.Add, _time, new AppLog(_logText, TimeProvider.System, profile: null));
 
         await answers.AskAsync("what did I make", TestContext.Current.CancellationToken);
 

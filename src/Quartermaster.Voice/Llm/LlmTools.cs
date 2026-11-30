@@ -43,6 +43,12 @@ public sealed record FuelRoutesCall(string Id, bool CurrentShip) : ToolCall(Id, 
 
 public sealed record UsualFuelCall(string Id) : ToolCall(Id, LlmTools.UsualFuel);
 
+/// <param name="Place">The name as the player said it, at most 64 characters, matched against the store of places alone (#169).</param>
+public sealed record WhereIsCall(string Id, string Place) : ToolCall(Id, LlmTools.WhereIs);
+
+/// <param name="Service">One of <see cref="LlmTools.Services"/>.</param>
+public sealed record NearestServiceCall(string Id, string Service) : ToolCall(Id, LlmTools.NearestService);
+
 /// <summary>A game action the LLM chose, found among the phrase table's actions (GAME-11).</summary>
 public sealed record GameActionCall(string Id, FixedPhrase Phrase) : ToolCall(Id, LlmTools.GameAction);
 
@@ -52,8 +58,9 @@ public sealed record RefusedCall(string Id, string Name, string Reason) : ToolCa
 /// <summary>
 /// The ledger's queries as the LLM's tools (docs/voice.md "The Ledger's Queries as Tools"). No parameter is free text:
 /// each is an enum, a month or a small count, written as the tool's schema and checked here before a query runs, so
-/// that the LLM can't pass a name and a query never searches the ledger for text. A call that fails a check is
-/// refused with its reason, and runs no query.
+/// that the LLM can't pass a name and a query never searches the ledger for text. The one exception is
+/// <c>where_is</c>'s <c>place</c>, at most 64 characters, matched against the store of places alone (#169). A call
+/// that fails a check is refused with its reason, and runs no query.
 /// </summary>
 public static partial class LlmTools
 {
@@ -64,9 +71,21 @@ public static partial class LlmTools
     public const string FuelRoutes = "fuel_routes";
     public const string UsualFuel = "usual_fuel";
     public const string GameAction = "game_action";
+    public const string WhereIs = "where_is";
+    public const string NearestService = "nearest_service";
 
     /// <summary>The most runs <c>recent_runs</c> gives.</summary>
     public const int MostRecentRuns = 5;
+
+    /// <summary>The longest name a place tool takes (#169); a longer one is refused.</summary>
+    public const int LongestPlace = 64;
+
+    /// <summary>
+    /// The services <c>nearest_service</c> takes, the keys of docs/locations.md "What Is Kept"; a test checks that they
+    /// are <c>Quartermaster.Places.Services.All</c>, which voice does not reference.
+    /// </summary>
+    public static IReadOnlyList<string> Services { get; } =
+        ["vehicle_services", "docking", "medical", "refinery", "cargo", "weapons", "ship_items", "armour", "clothing", "buy_ship", "rent_ship", "hangar", "landing_pad", "garage", "food"];
 
     /// <summary>The activities, as the ledger names them.</summary>
     public static IReadOnlyList<string> Activities { get; } = ["contract", "trade", "mining", "salvage"];
@@ -114,8 +133,27 @@ public static partial class LlmTools
         "Carries out one command the player spoke in their ship, such as putting the landing gear down. Call it once for each command the player asked for, in the order spoken, and only for what they asked.",
         $$$"""{"type": "object", "properties": {"action": {"type": "string", "enum": [{{{string.Join(", ", PhraseTable.Commands.Select(c => $"\"{c.Name}\""))}}}]}}, "required": ["action"], "additionalProperties": false}""");
 
-    /// <summary>Every tool, as each request of an exchange lists them: the ledger's queries and the game's actions.</summary>
-    public static IReadOnlyList<ToolDefinition> All { get; } = [.. Ledger, GameActionTool];
+    /// <summary>
+    /// The queries of the player's store of places (docs/voice.md "The Places as Tools"): <c>where_is</c> takes the
+    /// one parameter that is text, matched in code against the store alone, and <c>nearest_service</c> an enum.
+    /// </summary>
+    public static IReadOnlyList<ToolDefinition> Places { get; } =
+    [
+        new(
+            WhereIs,
+            "Where a place in the game is, by its name as the player said it: up to three places that match, the closest match first, each with its kind, what it is on or at, its system, its services, and its straight-line distance from where the player is when both are known; also_at instead of a distance when both are on or around the same planet or moon.",
+            $$$"""{"type": "object", "properties": {"place": {"type": "string", "minLength": 1, "maxLength": {{{LongestPlace}}}, "description": "the place's name as the player said it"}}, "required": ["place"], "additionalProperties": false}"""),
+        new(
+            NearestService,
+            "The places nearest the player that offer a service, in the player's system: where the player is, then up to three places, the closest first, each with its kind, what it is on or at, and its straight-line distance, or also_at when on or around the same planet or moon. Repair, refuel and rearm are vehicle_services.",
+            $$$"""{"type": "object", "properties": {"service": {"type": "string", "enum": [{{{string.Join(", ", Services.Select(s => $"\"{s}\""))}}}]}}, "required": ["service"], "additionalProperties": false}"""),
+    ];
+
+    /// <summary>Every tool, as each request of an exchange lists them: the ledger's queries, the places' and the game's actions.</summary>
+    public static IReadOnlyList<ToolDefinition> All { get; } = [.. Ledger, .. Places, GameActionTool];
+
+    /// <summary>The queries, of the ledger and of the places: every tool but the game's actions.</summary>
+    public static IReadOnlyList<ToolDefinition> Queries { get; } = [.. Ledger, .. Places];
 
     [GeneratedRegex("^(all|this_month|last_month|[0-9]{4}-(0[1-9]|1[0-2]))$", RegexOptions.CultureInvariant)]
     private static partial Regex PeriodValue();
@@ -137,6 +175,8 @@ public static partial class LlmTools
             FuelRoutes => ["ship"],
             UsualFuel => [],
             GameAction => ["action"],
+            WhereIs => ["place"],
+            NearestService => ["service"],
             _ => null,
         };
         if (parameters is null)
@@ -164,6 +204,12 @@ public static partial class LlmTools
             GameAction => PhraseTable.Commands.FirstOrDefault(c => c.Name == String(input, "action")) is { } phrase
                 ? new GameActionCall(id, phrase)
                 : new RefusedCall(id, name, "not one of the game's actions"),
+            WhereIs => String(input, "place") is { Length: > 0 and <= LongestPlace } place && !string.IsNullOrWhiteSpace(place)
+                ? new WhereIsCall(id, place)
+                : Refused(id, name),
+            NearestService => String(input, "service") is { } service && Services.Contains(service, StringComparer.Ordinal)
+                ? new NearestServiceCall(id, service)
+                : Refused(id, name),
             _ => new LedgerStatusCall(id),
         };
     }

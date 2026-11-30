@@ -51,21 +51,24 @@ Start the app, switch voice on from the tray, start the game, and sit as the pil
 35. **The callouts' item** [#144] `log`: the tray's "Callouts" item switches the callouts off. Quit the app and start it again: the item is still unchecked and the log says the callouts are off. Switch them on again. ☐
 36. **Phrases without a key** [#162] `yours`: `quartermaster voice check` says it reads your bindings, and lists the fixed phrases whose action you have not bound, each with the category and name the game's Options, Keybindings shows. Bind one there, and run it again: that phrase is gone from the list. ☐
 37. **The memory while recording** [#166] `yours`: once the hour is up, `measure.ps1`'s line says the memory is flat and gives the collections an hour; keep the line for `docs/app.md` "Measuring". ☐
-38. **Run the script**: `pwsh scripts/check-acceptance.ps1`, and keep its output. ☐
+38. **Where a place is** [#175] `log`: after a quantum jump to a station or a city, "where is Shepherd's Rest" names it, what it is on and its system, and its distance from where you are, said as "about". The distance against the starmap's is `yours`. ☐
+39. **The nearest repair** [#175] `log`: still there, "where's the nearest repair" names up to three places with Vehicle Services, the closest first. That the first named does repair, refuel and rearm a ship at its pad is `yours`: fly there and look (`docs/locations.md` "What Is Kept"). ☐
+40. **Run the script**: `pwsh scripts/check-acceptance.ps1`, and keep its output. ☐
 
 ## Part 3: With the Game Closed
 
 Quit the game; leave the app running with voice on.
 
-39. **No game** [#139] `log`: a command is refused with "The game isn't running.". ☐
-40. **The load idle** [#146] `yours`: with the app idle, `pwsh scripts/measure.ps1 -Minutes 5 -WithVoice` gives its working set with both models loaded (about 720 MB, ADR 0017) and a CPU under 0.5 % of one core. ☐
-41. **This month** [#142] `log`: "what did I make this month" is answered aloud in one to three sentences. The figures against `quartermaster report` are `yours`. ☐
-42. **The last run** [#142] `log`: "what was my last run" names its activity, ship and profit. The figures against the report are `yours`. ☐
-43. **What the log keeps** [#142] `log`: the log names the tools called and each request's time and tokens. That it holds nothing of the question or the answer is `yours`: read the log. ☐
-44. **Debriefs asked for** [#145] `log`: "debrief" and "debrief session" each give one. ☐
-45. **Offline** [#142, #145] `log`: with the network off, a question gets "No answer came.", and "debrief" gives the plainer fallback. Switch the network on again. ☐
-46. **No key** [#140, #142] `log`: `quartermaster key remove anthropic`, then switch voice off and on: the tray's voice line says answers are off, and a question gets "No key for answers.". Set the key again with `quartermaster key set anthropic`. ☐
-47. **No speaking voice** [#141] `log`: move `kokoro\` out of the app's folder, switch voice off and on: the tray's voice line says "no speaking voice", and the clips still play (say "eject", then "cancel"). Move `kokoro\` back, and switch voice off and on. ☐
-48. **Voice off** [#144, #146] `yours`: ask a question, then switch voice off and run `pwsh scripts/measure.ps1`: it meets the CPU target, and misses the working set only by what #163 names. ☐
-49. **The store of places** [#174] `yours`: with voice on, move `places\LIVE.json` out of the app's folder: the tray shows "Places: not built yet" on a line of its own, and its menu offers "Update places". Choose it: a terminal runs `quartermaster places update`, and once it has written the store the note and the menu item go. After the next patch, at the game's first start, the tray shows "Places: update after the patch" until the update has run. Delete the store moved out. ☐
-50. **Run the script**: `pwsh scripts/check-acceptance.ps1`, and paste its output, and Part 2's, into the session with Claude. ☐
+41. **No game** [#139] `log`: a command is refused with "The game isn't running.". ☐
+42. **The load idle** [#146] `yours`: with the app idle, `pwsh scripts/measure.ps1 -Minutes 5 -WithVoice` gives its working set with both models loaded (about 720 MB, ADR 0017) and a CPU under 0.5 % of one core. ☐
+43. **This month** [#142] `log`: "what did I make this month" is answered aloud in one to three sentences. The figures against `quartermaster report` are `yours`. ☐
+44. **The last run** [#142] `log`: "what was my last run" names its activity, ship and profit. The figures against the report are `yours`. ☐
+45. **What the log keeps** [#142] `log`: the log names the tools called and each request's time and tokens. That it holds nothing of the question or the answer is `yours`: read the log. ☐
+46. **Debriefs asked for** [#145] `log`: "debrief" and "debrief session" each give one. ☐
+47. **Offline** [#142, #145] `log`: with the network off, a question gets "No answer came.", and "debrief" gives the plainer fallback. Switch the network on again. ☐
+48. **No key** [#140, #142] `log`: `quartermaster key remove anthropic`, then switch voice off and on: the tray's voice line says answers are off, and a question gets "No key for answers.". Set the key again with `quartermaster key set anthropic`. ☐
+49. **No speaking voice** [#141] `log`: move `kokoro\` out of the app's folder, switch voice off and on: the tray's voice line says "no speaking voice", and the clips still play (say "eject", then "cancel"). Move `kokoro\` back, and switch voice off and on. ☐
+50. **Voice off** [#144, #146] `yours`: ask a question, then switch voice off and run `pwsh scripts/measure.ps1`: it meets the CPU target, and misses the working set only by what #163 names. ☐
+51. **The store of places** [#174] `yours`: with voice on, move `places\LIVE.json` out of the app's folder: the tray shows "Places: not built yet" on a line of its own, and its menu offers "Update places". Do step 52 now, then choose it: a terminal runs `quartermaster places update`, and once it has written the store the note and the menu item go. After the next patch, at the game's first start, the tray shows "Places: update after the patch" until the update has run. Delete the store moved out. ☐
+52. **No place data** [#175] `yours`: still with the store moved out, "where is Lorville" is answered that there is no place data. ☐
+53. **Run the script**: `pwsh scripts/check-acceptance.ps1`, and paste its output, and Part 2's, into the session with Claude. ☐
