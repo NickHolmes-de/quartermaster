@@ -106,6 +106,14 @@ internal sealed class FakePlaceQueries : IPlaceQueries
         null,
         null);
 
+    public WhereAmIResult Here { get; set; } = new(new("Everus Harbor", "station", "Hurston", "Stanton", ["docking"], null, null, "A made-up station."), "UEE", null);
+
+    public WhereAmIResult WhereAmI()
+    {
+        Calls.Add("where_am_i");
+        return Here;
+    }
+
     public PlacesAtResult PlacesAt(string body, string? kind, string? service)
     {
         Calls.Add($"places_at {body} {kind ?? "any"} {service ?? "any"}");

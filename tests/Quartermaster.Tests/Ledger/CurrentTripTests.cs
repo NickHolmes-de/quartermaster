@@ -31,6 +31,23 @@ public sealed class CurrentTripTests
     }
 
     [Fact]
+    public void Take_AJurisdictionEntered_IsKeptUntilTheNextAndForgottenWithTheStop()
+    {
+        _trip.Take(new ZoneCrossed(ZoneKind.Jurisdiction, Inside: true, T0, "UEE"));
+        _trip.Take(new ZoneCrossed(ZoneKind.Armistice, Inside: true, T0));
+        Assert.Equal("UEE", _trip.Now.Jurisdiction);
+
+        _trip.Take(new ZoneCrossed(ZoneKind.Jurisdiction, Inside: true, T0.AddMinutes(5), "People's Alliance"));
+        Assert.Equal("People's Alliance", _trip.Now.Jurisdiction);
+
+        _trip.Take(new StreamChanged(Up: false));
+        Assert.Equal("People's Alliance", _trip.Now.Jurisdiction);
+
+        _trip.Take(new SessionPhase(PhaseKind.Left, T0));
+        Assert.Null(_trip.Now.Jurisdiction);
+    }
+
+    [Fact]
     public void Take_OnFootOrAsCrew_IsNoShipOrNoPilot()
     {
         _trip.Take(new ShipFacts("ON_FOOT", null, "DRAK_Cutlass_Black", null, null, T0));

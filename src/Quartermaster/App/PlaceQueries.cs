@@ -14,7 +14,8 @@ namespace Quartermaster.App;
 /// <param name="index">The store's queries now, or null while there is no store.</param>
 /// <param name="stale">Whether the store is from another build of the game than the one running.</param>
 /// <param name="stop">The stop the player is at, as the ledger names it: the entity name of the last jump's destination.</param>
-internal sealed class PlaceQueries(Func<PlaceIndex?> index, Func<bool> stale, Func<string?> stop) : IPlaceQueries
+/// <param name="jurisdiction">The name of the jurisdiction the player last entered, as <c>Game.log</c> gives it; null with none.</param>
+internal sealed class PlaceQueries(Func<PlaceIndex?> index, Func<bool> stale, Func<string?> stop, Func<string?>? jurisdiction = null) : IPlaceQueries
 {
     public const string NoSuchPlaceNote = "no such place";
     public const string NotKnownNote = "where you are is not known";
@@ -73,6 +74,24 @@ internal sealed class PlaceQueries(Func<PlaceIndex?> index, Func<bool> stale, Fu
         }
 
         return Nearest(places, here, services, kind, OfferedHereNote) with { PlayerAt = SpokenText.Name(here.Name) };
+    }
+
+    public WhereAmIResult WhereAmI()
+    {
+        // The jurisdiction is given whatever the store holds, cleaned and cut as every name from the game.
+        var entered = jurisdiction?.Invoke() is { } name && SpokenText.Name(name) is { Length: > 0 } clean ? clean : null;
+        if (index() is not { } places)
+        {
+            return new WhereAmIResult(null, entered, [NoPlaceDataNote]);
+        }
+
+        if (places.ForEntity(stop()) is not { } here)
+        {
+            return new WhereAmIResult(null, entered, Notes(NotKnownNote));
+        }
+
+        var result = Result(places.Describe(here), null, null) with { Description = Description(here) };
+        return new WhereAmIResult(result, entered, Notes());
     }
 
     public PlacesAtResult PlacesAt(string body, string? kind, string? service)

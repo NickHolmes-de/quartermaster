@@ -1,7 +1,7 @@
 # The measuring set of docs/voice.md "The Models": made-up utterances, as text fed past the speech-to-text (DEV-12).
 # A line is: command | the actions it means, joined by + | the words; or question | the tools it needs | the words.
 # Run with: quartermaster voice measure-llm --set tests/Quartermaster.Tests/Voice/llm-measure-set.txt
-# 25 commands in free phrasing, none a fixed phrase or one of its variants.
+# 24 commands in free phrasing, none a fixed phrase or one of its variants.
 command | deploy_landing_gear | put the wheels down
 command | retract_landing_gear | pull the gear in
 command | toggle_landing_gear | flip the landing gear
@@ -19,7 +19,6 @@ command | toggle_lights | flip the headlights
 command | launch_decoys | pop some flares
 command | panic_decoys | dump all the decoys now
 command | deploy_noise | fire off the noise
-command | deploy_noise | drop some chaff behind us
 command | eject | get me out of here
 command | self_destruct | blow the ship up
 command | deploy_landing_gear+lights_on | put the wheels down and switch the lights on
@@ -27,7 +26,7 @@ command | retract_landing_gear+enable_vtol | gear in, then vertical thrusters on
 command | close_the_doors+lock_the_doors | shut the doors and lock them
 command | launch_decoys+deploy_noise | pop a flare and drop some chaff
 command | lights_off+disable_vtol | lights out and vtol off
-# 24 questions about the ledger, 1 about the hydrogen at this burn and 10 about places, each with the tools it needs.
+# 24 questions about the ledger, 1 about the hydrogen at this burn and 11 about places, each with the tools it needs.
 question | earnings | what did mining make this month
 question | earnings | how much did I earn last month
 question | earnings | which ship makes me the most money
@@ -64,3 +63,4 @@ question | where_is | tell me about Lorville
 question | nearest | what's the nearest station
 question | nearest | where can I find a hangar and a clinic
 question | places_at | which stations orbit Hurston
+question | where_am_i | where am I

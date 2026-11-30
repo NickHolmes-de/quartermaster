@@ -16,8 +16,9 @@ public sealed class PlaceQueriesTests
     private PlaceIndex? _index = new(Marked(TestPlaces.Store()));
     private bool _stale;
     private string? _stop = AtLowport;
+    private string? _jurisdiction = "People's Alliance";
 
-    private PlaceQueries Queries => new(() => _index, () => _stale, () => _stop);
+    private PlaceQueries Queries => new(() => _index, () => _stale, () => _stop, () => _jurisdiction);
 
     [Fact]
     public void WhereIs_AMisspeltName_FindsThePlace_WithItsDistanceFromThePlayer()
@@ -241,6 +242,47 @@ public sealed class PlaceQueriesTests
         using var parsed = System.Text.Json.JsonDocument.Parse(json);
         var kept = parsed.RootElement.GetProperty("places").GetArrayLength();
         Assert.Equal(12 - kept, parsed.RootElement.GetProperty("more").GetInt32());
+    }
+
+    [Fact]
+    public void WhereAmI_GivesTheLastJumpsPlace_WithItsDescription_AndTheJurisdiction()
+    {
+        var store = TestPlaces.Store();
+        _index = new PlaceIndex(Marked(store with { Places = [.. store.Places.Select(p => p.Key == "Lowport" ? p with { Description = "A made-up city." } : p)] }));
+
+        var result = Queries.WhereAmI();
+
+        Assert.Equal(("Lowport", "city", "Ostrin II", "Ostrin"), (result.Place?.Place, result.Place?.Kind, result.Place?.At, result.Place?.System));
+        Assert.Equal(("A made-up city.", (string?)null), (result.Place?.Description, result.Place?.Distance));
+        Assert.Equal("People's Alliance", result.Jurisdiction);
+        Assert.Null(result.Notes);
+        NoMarker(System.Text.Json.JsonSerializer.Serialize(result, LlmJson.Default.WhereAmIResult));
+    }
+
+    [Fact]
+    public void WhereAmI_AStopTheStoreDoesntKnow_SaysSo_WithTheJurisdictionStill()
+    {
+        _stop = "MARKER_beacon_42";
+        _jurisdiction = "Ungoverned‮" + new string('x', 80);
+
+        var result = Queries.WhereAmI();
+
+        Assert.Null(result.Place);
+        Assert.Equal([PlaceQueries.NotKnownNote], result.Notes);
+        Assert.Equal(64, result.Jurisdiction?.Length);
+        Assert.StartsWith("Ungovernedx", result.Jurisdiction, StringComparison.Ordinal);
+        NoMarker(System.Text.Json.JsonSerializer.Serialize(result, LlmJson.Default.WhereAmIResult));
+    }
+
+    [Fact]
+    public void WhereAmI_NoJumpNoJurisdictionOrNoStore_SaysWhatIsNotKnown()
+    {
+        (_stop, _jurisdiction, _stale) = (null, null, true);
+        Assert.Equal(new WhereAmIResult(null, null, [PlaceQueries.NotKnownNote, PlaceQueries.OlderPatchNote]).Notes, Queries.WhereAmI().Notes);
+        Assert.Null(Queries.WhereAmI().Jurisdiction);
+
+        _index = null;
+        Assert.Equal([PlaceQueries.NoPlaceDataNote], Queries.WhereAmI().Notes);
     }
 
     [Fact]

@@ -1,18 +1,19 @@
 namespace Quartermaster.Ledger;
 
-/// <summary>What the game shows now for the next trip: the ship, the stop, the target and the fuel in the tank.</summary>
+/// <summary>What the game shows now for the next trip: the ship, the stop, the target, the fuel in the tank and the jurisdiction.</summary>
 /// <param name="Ship">The ship's class while the player sits in it; null on foot or when not known.</param>
 /// <param name="Pilot">Whether the player sits in it as its pilot.</param>
 /// <param name="Stop">The stop the ship is at, named as a stop is on 4.10: the destination of the last jump's arrival in this session; null with none.</param>
 /// <param name="Target">The quantum target's destination while one is set, until the jump arrives; null with none, or one with no name.</param>
 /// <param name="Hydrogen">The hydrogen in the tank, as a fraction; null with no reading.</param>
 /// <param name="Quantum">The quantum fuel in the tank, as a fraction; null with no reading.</param>
-public sealed record TripNow(string? Ship, bool Pilot, string? Stop, string? Target, double? Hydrogen, double? Quantum);
+/// <param name="Jurisdiction">The name of the jurisdiction <c>Game.log</c> last said the player entered in this session; null with none.</param>
+public sealed record TripNow(string? Ship, bool Pilot, string? Stop, string? Target, double? Hydrogen, double? Quantum, string? Jurisdiction = null);
 
 /// <summary>
 /// Follows what the recorder takes (ADR 0010) to know what the game shows now for the next trip (docs/ledger.md "The
 /// Fuel a Leg Usually Takes"): the ship the player sits in, the stop it is at, the quantum target's destination and the
-/// fuel in the tank. The game-state layer holds only states and numbers, never a name (docs/game.md "The Game-State
+/// fuel in the tank, and the jurisdiction last entered (docs/voice.md "The Places as Tools"). The game-state layer holds only states and numbers, never a name (docs/game.md "The Game-State
 /// Layer"), so the names come from the same input as the ledger's, and a stop is named the way a leg's is. It is fed on
 /// the dispatcher and read from any thread.
 /// </summary>
@@ -27,6 +28,7 @@ public sealed class CurrentTrip
     private string? _target;
     private double? _hydrogen;
     private double? _quantum;
+    private string? _jurisdiction;
 
     /// <summary>What the game shows now.</summary>
     public TripNow Now
@@ -36,7 +38,7 @@ public sealed class CurrentTrip
             lock (_gate)
             {
                 var seated = _seat == Seats.Seated ? _ship : null;
-                return new TripNow(seated, seated is not null && _role == CrewRoles.Pilot, _stop, _target, _hydrogen, _quantum);
+                return new TripNow(seated, seated is not null && _role == CrewRoles.Pilot, _stop, _target, _hydrogen, _quantum, _jurisdiction);
             }
         }
     }
@@ -76,6 +78,9 @@ public sealed class CurrentTrip
                 case FuelRead fuel:
                     _quantum = fuel.Value?.Number;
                     break;
+                case ZoneCrossed { Zone: ZoneKind.Jurisdiction, Inside: true } zone:
+                    _jurisdiction = zone.Jurisdiction;
+                    break;
             }
         }
     }
@@ -83,7 +88,7 @@ public sealed class CurrentTrip
     private void Forget()
     {
         _seat = _role = _ship = null;
-        _lastTarget = _stop = _target = null;
+        _lastTarget = _stop = _target = _jurisdiction = null;
         _hydrogen = _quantum = null;
     }
 }

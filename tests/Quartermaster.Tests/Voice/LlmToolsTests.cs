@@ -24,6 +24,7 @@ public sealed class LlmToolsTests
     [InlineData("distance", """{"from": "Orbituary", "to": "Shepherd's Rest"}""", "DistanceCall")]
     [InlineData("last_visit", """{"place": "Lorville"}""", "LastVisitCall")]
     [InlineData("places_at", """{"body": "Hurston"}""", "PlacesAtCall")]
+    [InlineData("where_am_i", "{}", "WhereAmICall")]
     [InlineData("places_at", """{"body": "Daymar", "kind": "outpost", "service": "cargo"}""", "PlacesAtCall")]
     public void Parse_AnInputTheSchemaAllows_IsItsCall(string name, string input, string call) =>
         Assert.Equal(call, LlmTools.Parse("toolu_1", name, Json(input)).GetType().Name);
@@ -68,6 +69,7 @@ public sealed class LlmToolsTests
     [InlineData("distance", """{"from": "Orbituary", "to": " "}""")]
     [InlineData("distance", """{"from": "Orbituary", "to": "Lorville", "via": "Area18"}""")]
     [InlineData("places_at", "{}")]
+    [InlineData("where_am_i", """{"stop": "OOC_Stanton_1b"}""")]
     [InlineData("places_at", """{"body": ""}""")]
     [InlineData("places_at", """{"body": "Hurston", "kind": "star"}""")]
     [InlineData("places_at", """{"body": "Hurston", "kind": null}""")]

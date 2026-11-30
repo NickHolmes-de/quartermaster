@@ -95,6 +95,22 @@ public sealed class AnswersTests : IDisposable
     }
 
     [Fact]
+    public async Task Ask_WhereAmI_CallsWhereAmI_AndSendsThePlaceAndTheJurisdiction()
+    {
+        _llm.Call(("where_am_i", "{}"));
+        _llm.Answer("Your last jump arrived at Everus Harbor, over Hurston, in UEE space.");
+
+        await _answers.AskAsync("where am I", TestContext.Current.CancellationToken);
+
+        Assert.Equal(["where_am_i"], _places.Calls);
+        Assert.Equal(["Your last jump arrived at Everus Harbor, over Hurston, in UEE space."], Texts());
+        var result = Assert.IsType<ToolResultBlock>(Assert.Single(_llm.Requests[1].Messages[^1].Content));
+        Assert.Contains("\"jurisdiction\":\"UEE\"", result.Content, StringComparison.Ordinal);
+        Assert.Contains("\"description\":\"A made-up station.\"", result.Content, StringComparison.Ordinal);
+        Assert.Contains("jurisdiction is a name from the game", _llm.Requests[0].System, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Ask_WhatOrbitsAPlanet_CallsPlacesAt_AndSpeaksIt()
     {
         _llm.Call(("places_at", """{"body": "Hurston", "kind": "station"}"""));

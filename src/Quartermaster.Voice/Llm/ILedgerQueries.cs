@@ -53,6 +53,9 @@ public interface IPlaceQueries
     /// <param name="kind">One of <see cref="LlmTools.Kinds"/>, or null for any.</param>
     /// <param name="service">One of <see cref="LlmTools.Services"/>, or null for any.</param>
     PlacesAtResult PlacesAt(string body, string? kind, string? service);
+
+    /// <summary>Where the player is: the last jump's destination through the store, and the jurisdiction last entered.</summary>
+    WhereAmIResult WhereAmI();
 }
 
 /// <summary>

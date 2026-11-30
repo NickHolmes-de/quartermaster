@@ -188,7 +188,7 @@ internal sealed class MadeUpLedger : ILedgerQueries, IPlaceQueries, IGameReading
 
     private readonly List<string> _called = [];
 
-    private readonly PlaceQueries _places = new(() => new PlaceIndex(MadeUpPlaces()), () => false, () => Stop);
+    private readonly PlaceQueries _places = new(() => new PlaceIndex(MadeUpPlaces()), () => false, () => Stop, () => "UEE");
 
     public WhereIsResult WhereIs(string place)
     {
@@ -206,6 +206,12 @@ internal sealed class MadeUpLedger : ILedgerQueries, IPlaceQueries, IGameReading
     {
         Call(LlmTools.Distance);
         return _places.Distance(first, second);
+    }
+
+    public WhereAmIResult WhereAmI()
+    {
+        Call(LlmTools.WhereAmI);
+        return _places.WhereAmI();
     }
 
     public PlacesAtResult PlacesAt(string body, string? kind, string? service)

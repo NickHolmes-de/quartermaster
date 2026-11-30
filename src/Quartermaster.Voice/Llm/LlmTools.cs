@@ -65,6 +65,8 @@ public sealed record DistanceCall(string Id, string From, string To) : ToolCall(
 /// <param name="Service">One of <see cref="LlmTools.Services"/>, or null for any.</param>
 public sealed record PlacesAtCall(string Id, string Body, string? Kind, string? Service) : ToolCall(Id, LlmTools.PlacesAt);
 
+public sealed record WhereAmICall(string Id) : ToolCall(Id, LlmTools.WhereAmI);
+
 /// <summary>A game action the LLM chose, found among the phrase table's actions (GAME-11).</summary>
 public sealed record GameActionCall(string Id, FixedPhrase Phrase) : ToolCall(Id, LlmTools.GameAction);
 
@@ -92,6 +94,7 @@ public static partial class LlmTools
     public const string Nearest = "nearest";
     public const string Distance = "distance";
     public const string PlacesAt = "places_at";
+    public const string WhereAmI = "where_am_i";
     public const string HydrogenAtThisBurn = "hydrogen_at_this_burn";
 
     /// <summary>The most runs <c>recent_runs</c> gives.</summary>
@@ -189,6 +192,10 @@ public static partial class LlmTools
             PlacesAt,
             "What is on or around a place the player named, such as the stations orbiting a planet or the outposts on a moon: the place found, then the places the starmap shows under it, of the kind and with the service given, ordered by kind and then name, each with its kind and what it is on when that is not the place named; at most 10, and more, the count of the rest.",
             $$$"""{"type": "object", "properties": {"body": {{{PlaceName("the place's name as the player said it")}}}, "kind": {"type": "string", "enum": [{{{Quoted(Kinds)}}}], "description": "the kind of place; leave it out for any"}, "service": {"type": "string", "enum": [{{{Quoted(Services)}}}], "description": "a service each place must offer; leave it out for any"}}, "required": ["body"], "additionalProperties": false}"""),
+        new(
+            WhereAmI,
+            "Where the player is: the place their last quantum jump arrived at, with its kind, what it is on or at, its system, its services and the game's own description of it, and the jurisdiction they last entered, each when known. The game gives both, so it takes no parameter.",
+            """{"type": "object", "properties": {}, "additionalProperties": false}"""),
     ];
 
     /// <summary>The schema of a place's name as the player said it, bounded at <see cref="LongestPlace"/> characters (#169).</summary>
@@ -238,6 +245,7 @@ public static partial class LlmTools
             Nearest => ["services", "kind", "near"],
             Distance => ["from", "to"],
             PlacesAt => ["body", "kind", "service"],
+            WhereAmI => [],
             HydrogenAtThisBurn => [],
             _ => null,
         };
@@ -270,6 +278,7 @@ public static partial class LlmTools
                 : new RefusedCall(id, name, "not one of the game's actions"),
             WhereIs => PlaceOf(input, "place") is { } place ? new WhereIsCall(id, place) : Refused(id, name),
             Nearest => ParseNearest(id, input),
+            WhereAmI => new WhereAmICall(id),
             PlacesAt => PlaceOf(input, "body") is { } body &&
                 OptionalOf(input, "kind", Kinds, out var kind) && OptionalOf(input, "service", Services, out var service)
                 ? new PlacesAtCall(id, body, kind, service)

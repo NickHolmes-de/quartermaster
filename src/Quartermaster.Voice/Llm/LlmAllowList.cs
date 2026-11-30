@@ -211,6 +211,13 @@ public sealed record NearestResult(
 /// </summary>
 public sealed record DistanceResult(PlaceResult? FromPlace, PlaceResult? ToPlace, string? Distance, string? AlsoAt, IReadOnlyList<string>? Notes);
 
+/// <summary>
+/// What <c>where_am_i</c> returns: the place the player's last jump arrived at, as <c>where_is</c> gives its first place,
+/// with its description and no distance, and the name of the jurisdiction the player last entered, each when known.
+/// </summary>
+/// <param name="Jurisdiction">The jurisdiction's name as <c>Game.log</c> gives it: <c>UEE</c>, <c>People's Alliance</c>.</param>
+public sealed record WhereAmIResult(PlaceResult? Place, string? Jurisdiction, IReadOnlyList<string>? Notes);
+
 /// <summary>One place under a body, as <c>places_at</c> gives it: its name, its kind in words, and what it is on or at when that is not the body.</summary>
 public sealed record PlaceUnderResult(string Place, string Kind, string? At);
 
@@ -260,6 +267,7 @@ public sealed record ToolError(string Error);
 [JsonSerializable(typeof(NearestResult))]
 [JsonSerializable(typeof(DistanceResult))]
 [JsonSerializable(typeof(PlacesAtResult))]
+[JsonSerializable(typeof(WhereAmIResult))]
 [JsonSerializable(typeof(LastVisitResult))]
 [JsonSerializable(typeof(EnduranceResult))]
 [JsonSerializable(typeof(ToolError))]
