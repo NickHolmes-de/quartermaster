@@ -106,9 +106,13 @@ internal static class ScanCodes
 
         Add("f11", 0x57);
         Add("f12", 0x58);
-        Add("f13", 0x64);
-        Add("f14", 0x65);
-        Add("f15", 0x66);
+        // F13 to F23 follow each other from 0x64; F24 is 0x76.
+        for (var i = 13; i <= 23; i++)
+        {
+            Add($"f{i}", (ushort)(0x64 + i - 13));
+        }
+
+        Add("f24", 0x76);
         Add("scrolllock", 0x46);
 
         // The number pad.

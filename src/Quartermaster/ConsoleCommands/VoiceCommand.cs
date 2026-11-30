@@ -15,8 +15,9 @@ namespace Quartermaster.ConsoleCommands;
 /// <summary>
 /// <c>Quartermaster.exe voice pick|clear private|shared [--keep-open]</c>: picks a push-to-talk button with one
 /// press, or forgets it (docs/voice.md "Picking a Button"). The button's name is shown only here, never logged.
-/// The choice takes effect at voice's next switch-on. <c>voice clips</c> makes the prerecorded clips, and
-/// <c>voice test-speech</c> plays one and speaks a made-up answer (docs/voice.md "The Clips").
+/// The choice takes effect at voice's next switch-on. <c>voice mute-key</c> sets up the chat's mute key
+/// (<see cref="MuteKeyCommand"/>). <c>voice clips</c> makes the prerecorded clips, <c>voice test-speech</c> plays one
+/// and speaks a made-up answer (docs/voice.md "The Clips"), and <c>voice measure</c> measures the models (<see cref="VoiceMeasure"/>).
 /// </summary>
 internal static class VoiceCommand
 {
@@ -100,7 +101,30 @@ internal static class VoiceCommand
             TimeSpan.FromSeconds(Math.Clamp(parse.GetValue(idleOption), 1, 600)),
             Math.Clamp(parse.GetValue(repeatsOption), 1, 50)))));
 
-        return new Command(Name, "Pick or forget the push-to-talk buttons, and make, test and measure what the app hears and says.") { pick, clear, clips, testSpeech, measure };
+        var sendOption = new Option<bool>("--send") { Description = "Send the mute key once, 5 seconds from now, so that the voice chat can record it." };
+        var testOption = new Option<bool>("--test") { Description = "Hold the mute key for 5 seconds, so that the voice chat's mute icon shows it works." };
+        var muteKey = new Command("mute-key", "Check the voice chat's mute key against the game's bindings and offer a free one, or send or hold it to set the chat up.")
+        {
+            sendOption,
+            testOption,
+            session.KeepOpen,
+        };
+        muteKey.SetAction((parse, cancellation) => session.RunAsync(parse, async () =>
+        {
+            using var log = ConsoleLog();
+            return await MuteKeyCommand.RunAsync(
+                new SettingsStore(Path.Combine(AppFolder.Path, SettingsStore.FileName), log),
+                PlayerBindings(log),
+                new WindowsGameKeyboard(),
+                (time, token) => Task.Delay(time, token),
+                parse.GetValue(sendOption),
+                parse.GetValue(testOption),
+                Console.In,
+                Console.Out,
+                cancellation);
+        }));
+
+        return new Command(Name, "Pick or forget the push-to-talk buttons, set up the chat's mute key, and make, test and measure what the app hears and says.") { pick, clear, muteKey, clips, testSpeech, measure };
     }
 
     /// <summary>Runs <see cref="VoiceMeasure"/> on the published DLLs and the player's models. Exits as it does, or 1 for a clip it can't read.</summary>
@@ -273,8 +297,7 @@ internal static class VoiceCommand
 
             if (GameKeys.BoundTo(bindings(), picked.Button.ScanCode, picked.Button.Extended) is { } bound)
             {
-                var action = bound.Action.DisplayName is { Length: > 0 } shown ? shown : $"{bound.Action.ActionMap}/{bound.Action.Name}";
-                output.WriteLine($"Note: {picked.Name} is bound in the game to {action}, so the game sees the press too.");
+                output.WriteLine($"Note: {picked.Name} is bound in the game to {MuteKeyCommand.ActionName(bound)}, so the game sees the press too.");
             }
         }
 

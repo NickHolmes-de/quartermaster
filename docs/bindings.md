@@ -131,7 +131,7 @@ For scan codes:
 
 - **At each press it takes the action's binding** from `BindingStore.Current`, so that a rebinding takes effect at the next press.
 - **It sends scan codes**: `SendInput` with the scan-code flag and no virtual key, through `WindowsGameKeyboard` (`IGameKeyboard`, so that the tests stand in for Windows). A scan code is the key's position, not its character, so that what is sent does not depend on the layout Windows has.
-- **`ScanCodes`** gives the scan code of set 1 for each name the game uses (`n`, `np_5`, `pgdn`). A key with the `E0` prefix (`rctrl`, `ralt`, `np_enter`, `np_divide`, the arrows and the block above them) is sent with the extended-key flag. A test checks that every key the table binds has one.
+- **`ScanCodes`** gives the scan code of set 1 for each name the game uses (`n`, `np_5`, `pgdn`). A key with the `E0` prefix (`rctrl`, `ralt`, `np_enter`, `np_divide`, the arrows and the block above them) is sent with the extended-key flag. F13 to F24, which no keyboard has, are there too, so that the voice chat's mute key can be any of them (`docs/voice.md` "Muting the Chat"). A test checks that every key the table binds has one.
 - **What can't be sent**: mouse inputs (`mouse2`, `mwheel_up`, `maxis_z`), head tracking (`hmd_yaw`), `pause`, whose `E1` prefix a scan code can't give, and `]`. The table binds the last two only to hidden actions (`debug_pause`, `toggle_trackview`). Such a press is not sent.
 - **The modifiers** go down first, shift, then ctrl, then alt, 20 ms before the key, so that the game sees them held, and go up after the key, in reverse.
 
