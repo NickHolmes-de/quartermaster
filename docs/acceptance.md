@@ -1,0 +1,68 @@
+# Phase 2's In-Game Checks
+
+The script for #156: every check of its list that needs the running game, a microphone or a listener, in an order that can be played through in one sitting. Print it, tick each box, and note what failed beside its step.
+
+- **Each check is marked** `log` when the app's log can prove it, or `yours` when only the developer can judge it (a sound heard, a figure against the report, the voice chat). Where `log` names the line, the check needs that line and the developer's ear both: the log shows it happened, the developer that it sounded right.
+- **`pwsh scripts/check-acceptance.ps1`** reads the app's log, `%LOCALAPPDATA%\Quartermaster\quartermaster.log`, and the previous run's, `quartermaster.1.log`, and prints each `log` check by its step's number as evidenced or not, with no line of the log itself, so that its output can be pasted into the session (DEV-8). It exits 0 when every `log` check is evidenced, 1 when one is not, and 2 when there is no log. `-Path` reads other copies of the log instead, in the order given.
+- **The log keeps only this run and the one before**, so run the script, and keep its output, at the end of each part, before the app is started a second time.
+- **The issue numbers** in brackets are the tasks that added each check to #156's list.
+
+## Part 1: Setup, With the Game Closed
+
+1. **Publish.** Quit the app if it runs. Run `pwsh scripts/publish.ps1`; it exits 0. Run every command below with the published `artifacts\publish\Quartermaster.exe`. ☐
+2. **Place the model files.** `ggml-base.en.bin` in the app's folder, and Kokoro's `model.onnx`, `voices.bin`, `tokens.txt` and `lexicon-gb-en.txt` in `kokoro\` in it (`docs/voice.md` "The Speech Model" and "The Speaking Voice"). ☐
+3. **Make the clips** [#141] `yours`: `quartermaster voice clips` makes every clip; a second run makes none. ☐
+4. **Test the speaking voice** [#141] `yours`: `quartermaster voice test-speech` plays "Say again.", then speaks the made-up answer with its figures in words, and "aUEC", "Everus Harbor" and "Lorville" spoken as words, not spelled out or dropped. ☐
+5. **Pick the buttons**: `quartermaster voice pick private`, then the shared one it offers. ☐
+6. **Check the mute key** [#153] `yours`: `quartermaster voice mute-key` says whether F13 is free in the game. With F13 bound to an action in the game, it names the action and offers F14, which is kept after Enter. Set the game's binding back after. ☐
+7. **Teach Discord the mute key** [#153] `yours`: with Discord's "Record Keybind" started for "Push to Mute", `quartermaster voice mute-key --send` records the key; `quartermaster voice mute-key --test` then shows Discord's mute icon for 5 seconds. ☐
+8. **Set the key** [#140] `yours`: `quartermaster key set anthropic` takes a pasted key without showing it, and `quartermaster key status` says it is set. ☐
+9. **Measure the LLM** [#158] `yours`: `quartermaster voice measure-llm --set tests/Quartermaster.Tests/Voice/llm-measure-set.txt` runs; its summary line goes into `docs/voice.md` "The Models". ☐
+
+## Part 2: With the Game Running
+
+Start the app, switch voice on from the tray, start the game, and sit as the pilot of a ship at a stop. A few runs, and a route flown three times or more, should already be in the ledger.
+
+10. **The model loads** [#138] `log`: the log says voice switched on and the speech model loaded. ☐
+11. **Two presses** [#137] `log`: a private press and a shared press, each with a command, each capture a clip; the log gives the time from the press to the first sample. ☐
+12. **The chat hears nothing** [#137] `yours`: with a listener in the voice chat, a private press is not heard (the mute key holds the chat muted). ☐
+13. **Fixed phrases** [#138] `log`: a handful of fixed phrases are each recognised as their command, and several in one breath ("gear down and lights on") as each of them. ☐
+14. **The release to the command** [#146] `log`: a spoken command logs a release-to-command time near `quartermaster voice measure`'s (about 0.2 s). The script prints the median. ☐
+15. **Nothing said, and a near miss** [#138] `log`: a press with nothing said is dropped as no speech; a near miss ("gear dune") is not taken as a fixed phrase. ☐
+16. **A command acts** [#139] `log`: a spoken command acts in the game, once, and the tone plays. Seeing it happen once is `yours`. ☐
+17. **Not focused** [#139, #141] `log`: a command given while another window has the focus is not sent, and "The game needs the focus." plays. ☐
+18. **Eject** [#139] `log`: "eject", then "confirm", ejects; "eject" left for 10 s is cancelled; "eject", then "cancel", does nothing. ☐
+19. **Four at once** [#139] `log`: four commands in one utterance carry out the first three, and "Only the first three." plays. ☐
+20. **A press stops speech** [#141] `log`: a push-to-talk press while a clip or an answer plays stops it at once. ☐
+21. **The LLM's command** [#143] `log`: "put the wheels down" puts the landing gear down, and the tone plays. ☐
+22. **The LLM's destructive command** [#143] `log`: "get me out of here" chooses eject and asks "Eject? Say confirm."; nothing happens until "confirm". Say "cancel". ☐
+23. **A question and a command** [#143] `log`: "how much did I make, and turn the lights on" answers the question, plays "Say the command on its own.", and leaves the lights as they were. ☐
+24. **Will I make it** [#158] `log`: seated as pilot at a stop flown from before, with a quantum target set to a stop of a route flown three times or more, "will I make it" is answered with the median and what would be left, as `quartermaster report`'s fuel between stops has them. The figures are `yours`. ☐
+25. **The usual fuel** [#158] `yours`: "how much fuel does the run to <a stop> usually take" names the route and its share of the tank, as the report has it; on foot, "will I make it" says there is no ship seated. ☐
+26. **Fuel for the trip** [#159] `log`: setting a quantum target to such a stop plays "Not enough hydrogen for this trip." when the tank holds less than the route's median leg, "Hydrogen is tight for this trip." when it holds less than its worst only, and nothing otherwise. ☐
+27. **Not twice** [#159] `yours`: setting the same target again within 10 minutes plays nothing; after a refill it plays again. ☐
+28. **Hydrogen at this burn** [#144] `log`: flying as pilot with low hydrogen and a steady burn, "Hydrogen for ten minutes at this burn." plays once the reading drops below ten minutes. That it does not play again until a refill, a landing or a rise well above it is `yours`. ☐
+29. **Boost** [#144] `yours`: a few seconds of boost that dip below a threshold and come back play nothing. ☐
+30. **Mute callouts** [#144] `log`: "mute callouts" silences them and plays "Callouts muted."; "callouts on" ends it. ☐
+31. **The run's debrief** [#145] `log`: two minutes after a contract's reward, a run's debrief of at most two sentences is spoken. Its figures against `quartermaster report`, and no debrief for a later earning of the same run, are `yours`. ☐
+32. **A callout in a debrief** [#145] `log`: a callout due during a debrief plays between two of its sentences, and the debrief goes on. ☐
+33. **The session's debrief** [#145] `log`: leaving to the menu after a session with a closed run gives a session's debrief of at most four sentences. That a crash gives none is `yours`. ☐
+34. **The mute key bound** [#153] `log`: with the mute key bound to an action in the game, a private press opens no microphone; the tray's voice line naming `quartermaster voice mute-key` is `yours`. Set the game's binding back after. ☐
+35. **The callouts' item** [#144] `log`: the tray's "Callouts" item switches the callouts off. Quit the app and start it again: the item is still unchecked and the log says the callouts are off. Switch them on again. ☐
+36. **Run the script**: `pwsh scripts/check-acceptance.ps1`, and keep its output. ☐
+
+## Part 3: With the Game Closed
+
+Quit the game; leave the app running with voice on.
+
+37. **No game** [#139] `log`: a command is refused with "The game isn't running.". ☐
+38. **The load idle** [#146] `yours`: with the app idle, `pwsh scripts/measure.ps1 -Minutes 5` gives its working set with the speech model loaded (about 220 MB) and a CPU under 0.5 % of one core. ☐
+39. **This month** [#142] `log`: "what did I make this month" is answered aloud in one to three sentences. The figures against `quartermaster report` are `yours`. ☐
+40. **The last run** [#142] `log`: "what was my last run" names its activity, ship and profit. The figures against the report are `yours`. ☐
+41. **What the log keeps** [#142] `log`: the log names the tools called and each request's time and tokens. That it holds nothing of the question or the answer is `yours`: read the log. ☐
+42. **Debriefs asked for** [#145] `log`: "debrief" and "debrief session" each give one. ☐
+43. **Offline** [#142, #145] `log`: with the network off, a question gets "No answer came.", and "debrief" gives the plainer fallback. Switch the network on again. ☐
+44. **No key** [#140, #142] `log`: `quartermaster key remove anthropic`, then switch voice off and on: the tray's voice line says answers are off, and a question gets "No key for answers.". Set the key again with `quartermaster key set anthropic`. ☐
+45. **No speaking voice** [#141] `log`: move `kokoro\` out of the app's folder, switch voice off and on: the tray's voice line says "no speaking voice", and the clips still play (say "eject", then "cancel"). Move `kokoro\` back, and switch voice off and on. ☐
+46. **Voice off** [#144, #146] `yours`: ask a question, then switch voice off and run `pwsh scripts/measure.ps1`: it meets the CPU target, and misses the working set only by what #163 names. ☐
+47. **Run the script**: `pwsh scripts/check-acceptance.ps1`, and paste its output, and Part 2's, into the session with Claude. ☐

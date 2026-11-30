@@ -322,6 +322,7 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
                 break;
             case ToneSaying:
                 PlaySamples(Tone.Samples(ClipFiles.SampleRate), ClipFiles.SampleRate, token);
+                log.Info("The tone played");
                 break;
             case TextSaying text:
                 Speak(text, token);

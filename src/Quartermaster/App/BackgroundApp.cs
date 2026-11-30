@@ -332,6 +332,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             var store = new SettingsStore(Path.Combine(AppFolder.Path, SettingsStore.FileName), log);
             var settings = store.Load();
             log.DebugEnabled = settings.Debug;
+            log.Info($"The callouts are {(settings.Callouts ? "on" : "off")} and the debriefs {(settings.Debriefs ? "on" : "off")}");
             ProcessSettings.KeepOutOfTheWay(log);
 
             var startup = new StartWithWindows(new RegistryRunKey(), Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "Quartermaster.exe"), log);
@@ -485,6 +486,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         {
             _settings = changed;
             _callouts.Enabled = changed.Callouts;
+            _log.Info(changed.Callouts ? "The callouts were switched on" : "The callouts were switched off");
         }
         else
         {
@@ -501,6 +503,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         if (_store.Update(settings => settings with { Debriefs = !settings.Debriefs }) is { } changed)
         {
             _settings = changed;
+            _log.Info(changed.Debriefs ? "The debriefs were switched on" : "The debriefs were switched off");
         }
         else
         {
