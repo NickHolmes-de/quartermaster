@@ -66,6 +66,7 @@ The order of work, by title, the current one first. A milestone's scope is its d
 - Phase 2: Voice (current)
 - Phase 3: The Overlay
 - Phase 4: Front Ends
+- Phase 5: Extending Capabilities
 
 Outside the order, besides Backlog Grooming:
 

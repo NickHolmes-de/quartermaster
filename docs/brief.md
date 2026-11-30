@@ -12,6 +12,7 @@ A feature shows or says something the game does not, or saves the player a step 
 - **Phase 2: voice.** Spoken commands that the app carries out, spoken questions about the ledger, and spoken callouts and debriefs.
 - **Phase 3: the overlay.** The app's own window: the report, read away from play, and derived readings drawn over the game in a window of its own, never inside the game.
 - **Phase 4: front ends.** The Stream Deck, showing derived readings and the voice controls.
+- **Phase 5: extending capabilities.** More of the game's own data, read from the player's archive as the places are: blueprints and the missions that can offer them, mission givers, factions, resources and refining, answered by voice. And plans worked out in code from that data: what crafting a list of items takes, a shopping list of components, and a route that gathers it.
 - **Publishing**, to other players, is decided once the developer has checked the report against their own sessions (#25) and judges the ledger worth it, and after CIG's support has been asked about the app in writing (#149, #150).
 
 ## Decided
