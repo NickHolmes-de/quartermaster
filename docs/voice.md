@@ -140,7 +140,7 @@ The fixed phrases are matched in the app's code on the model's text (ADR 0013):
 - **At most three commands** are carried out from one utterance (GAME-17). Of more, the first three are carried out and the player hears the "too many" clip for the rest.
 - **The confirmation phrases** ("Destructive Actions") and **the app's own phrases** ("The App's Own Phrases") are matched the same way, but only as a whole utterance of their own.
 - **A clip with no speech**, whose text is empty, only the model's noise markers (such as `[BLANK_AUDIO]`, or any text in square or round brackets or asterisks), or only what the model writes for silence ("you", "thank you", "thanks for watching" and "bye", alone or repeated), is dropped, and nothing is said. On silence and faint noise the model wrote "you", repeated; its no-speech probability did not tell such a clip from speech, so it is not used.
-- **The code** is `PhraseTable` and `PhraseMatcher` in `Phrases/`, which give an `Utterance`: no speech, the commands, a whole phrase, or the unmatched text with its count of parts. `Recogniser` runs the speech-to-text and the matching, and hands the utterance on; until #139 carries a command out and #142 answers the rest, the app does nothing more with it.
+- **The code** is `PhraseTable` and `PhraseMatcher` in `Phrases/`, which give an `Utterance`: no speech, the commands, a whole phrase, or the unmatched text with its count of parts. `Recogniser` runs the speech-to-text and the matching, and hands the utterance on to be carried out ("Carrying Out a Command").
 
 ## Carrying Out a Command
 
@@ -152,6 +152,8 @@ Each command is queued on the input queue (`InputQueue`, `docs/bindings.md` "Sen
 - **When one command of an utterance is not sent**, the commands after it are still sent, since each is its own (GAME-15), and the player hears the first reason.
 - **Only on the player's command** (`CLAUDE.md` "Ground Rules"): nothing is sent but the commands of an utterance spoken while push-to-talk was held, and nothing is repeated without a new utterance (GAME-11, GAME-15).
 - **A command reaches the game only while it runs**: with no game, the player hears the "no game" clip.
+- **The press** is `Press.For` the action's activation mode, the player's or else the default ("The First List"). A hold mode gets a tap, since a command is one press and nothing holds it.
+- **The code** is `CommandRunner` in `Commands/`, on the dispatcher, which takes each `Utterance` and replies with a `Reply`; and `GameCommands`, which queues a command's press and says whether it was sent or why not (`SendOutcome`, `docs/bindings.md` "Sending"). The app's own phrases (#144, #145) still do nothing but drop a command waiting, and an unmatched utterance gets "Say again." until #142.
 
 ## Destructive Actions
 
@@ -159,7 +161,7 @@ An action is destructive when it can't be undone and costs the player their ship
 
 - **A destructive command is not sent at once.** The player hears its question clip ("Eject? Say confirm."), and the app waits for the confirmation (GAME-11).
 - **The confirmation is "confirm"**, or "confirmed", spoken alone as a new push-to-talk utterance, recognised on the PC as a fixed phrase. It is never the LLM's judgement, and never part of the utterance that held the command, so that it is a second, deliberate act.
-- **The time-out is 10 seconds** from the end of the question clip, time to press and say one word, and short enough that a confirmation can't be given for a moment that has passed. Once it passes, the command is dropped, and the player hears the "cancelled" clip.
+- **The time-out is 10 seconds** from the end of the question clip (until the clips exist, from the question), time to press and say one word, and short enough that a confirmation can't be given for a moment that has passed. Once it passes, the command is dropped, and the player hears the "cancelled" clip.
 - **"Cancel"**, or any other utterance, drops the waiting command, and the player hears "cancelled". Any other utterance is then handled as itself, so that a "launch decoys" in that moment is not lost.
 - **With nothing waiting**, "confirm" is no command, and the player hears "Say again.", so that a confirmation never carries over to a later command.
 - **One waits at a time**: a second destructive command replaces the first, with its own question and time-out.
@@ -344,7 +346,7 @@ Quiet by default (`docs/brief.md` "Voice"): a command that was sent gets a short
 | A confirmation not given, or cancelled | "Cancelled." |
 
 - **They play only to the player**, on Windows' default playback device, never to the chat (#151).
-- **Until the clips exist** (#141, #144), #139 plays a Windows system sound for a refusal and none for success, and the log records which clip it stands in for.
+- **Until the clips exist** (#141, #144), a Windows system sound stands in for each clip (`MessageBeep`): the question sound for a destructive command's question, the exclamation sound for every other clip, and none for a command sent. The log records which clip it stands in for ("A system sound stood in for the clip no_focus").
 
 ## When the App Speaks Unasked
 
@@ -517,6 +519,7 @@ What happened, never what was said or answered (DATA-5, DATA-19):
   - **`PushToTalk`** switches voice on and off and runs each press: the mute key, the microphone, the 15-second limit, the buffer (`Audio/ClipBuffer`) and the hand-over to the recogniser, with the devices behind `IButtonReader`, `IMicrophone` and `IChatMute`, and the recogniser behind `IClipRecogniser`.
   - **`Buttons/`**: the buttons as the settings keep them (`PushToTalkButton`), and `ButtonMatcher`, which turns what Raw Input reports into the picked buttons' presses and drops the rest.
   - **`Phrases/`**: the phrase table, the whole phrases and the prompt (`PhraseTable`), and `PhraseMatcher`.
+  - **`Commands/`**: `CommandRunner`, `GameCommands` and `Reply` ("Carrying Out a Command").
   - **`Recognition/`**: `Recogniser`, the pinned files (`SpeechFiles`), and the speech-to-text behind `ISpeechToText` and `ISpeechLoader`.
   - **`Native/`**: `RawInputButtons`, which reads the buttons and waits for the pick on `RawInputWindow`'s thread, `RawInputData`, which reads `WM_INPUT` and the controllers present, `WasapiMicrophone`, and `WhisperLoader` with `WhisperMethods`, `whisper.cpp`'s C API.
 - **The mute key is sent by `ChatMute`** in `Quartermaster.Core`, beside the input queue whose scan codes and bindings it uses, and joined to `IChatMute` in `App` (`SettingsChatMute`). The console commands are `VoiceCommand` in `src/Quartermaster/ConsoleCommands/`.

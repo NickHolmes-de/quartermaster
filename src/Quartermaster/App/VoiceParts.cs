@@ -10,9 +10,20 @@ namespace Quartermaster.App;
 /// The devices voice reads and sends to, and the speech-to-text, so that a test stands in for Raw Input, the
 /// microphone, <c>SendInput</c> and <c>whisper.cpp</c> (docs/voice.md "Where the Code Lives").
 /// </summary>
-/// <param name="Keyboard">Sends the chat's mute key.</param>
+/// <param name="Keyboard">Sends the chat's mute key and the commands' presses, and says whether the game has the focus.</param>
 /// <param name="Speech">Checks and loads the speech-to-text at each switch-on.</param>
-internal sealed record VoiceParts(IButtonReader Reader, IMicrophone Microphone, IGameKeyboard Keyboard, ISpeechLoader Speech);
+/// <param name="Sound">Plays a Windows system sound, standing in for a clip until the clips exist.</param>
+internal sealed record VoiceParts(IButtonReader Reader, IMicrophone Microphone, IGameKeyboard Keyboard, ISpeechLoader Speech, Action<SystemSound> Sound);
+
+/// <summary>The Windows system sounds that stand in for the clips: <c>MessageBeep</c>'s.</summary>
+internal enum SystemSound : uint
+{
+    /// <summary><c>MB_ICONQUESTION</c>, for a destructive command's question.</summary>
+    Question = 0x20,
+
+    /// <summary><c>MB_ICONEXCLAMATION</c>, for a command not sent or not understood.</summary>
+    Warning = 0x30,
+}
 
 /// <summary>
 /// The chat's mute key for <see cref="Voice.PushToTalk"/>: a <see cref="ChatMute"/> on the key the settings name,

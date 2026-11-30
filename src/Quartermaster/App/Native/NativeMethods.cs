@@ -9,6 +9,13 @@ namespace Quartermaster.App.Native;
 /// </summary>
 internal static partial class NativeMethods
 {
+    /// <summary>Plays a system sound, asynchronously; a sound that can't play is skipped.</summary>
+    public static void Play(SystemSound sound) => MessageBeep((uint)sound);
+
+    [LibraryImport("user32.dll", EntryPoint = "MessageBeep")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool MessageBeep(uint type);
+
     public const uint WM_DESTROY = 0x0002;
     public const uint WM_CLOSE = 0x0010;
     public const uint WM_QUERYENDSESSION = 0x0011;

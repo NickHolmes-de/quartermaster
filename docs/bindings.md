@@ -117,7 +117,7 @@ On that LIVE profile, every one of the 69 keyboard bindings is of an action in t
 
 ## Sending
 
-`InputQueue` in `Game/Input/` sends every game action, one press at a time, in the order of the presses, with its waits on its own loop (`RunAsync`), off the dispatcher. A caller queues a press with `Send` (a tap, a double-tap, a hold for a set time) or `Hold` and its `Release` (a hold while the caller holds it). Each takes a callback, run on the dispatcher, that says whether the press was sent, so that the caller can tell the player.
+`InputQueue` in `Game/Input/` sends every game action, one press at a time, in the order of the presses, with its waits on its own loop (`RunAsync`), off the dispatcher. A caller queues a press with `Send` (a tap, a double-tap, a hold for a set time) or `Hold` and its `Release` (a hold while the caller holds it). Each takes a callback, run on the dispatcher, that says whether the press was sent, so that the caller can tell the player. `Send` also takes one that says why not (`SendOutcome`): no focus, no keyboard binding, a key with no scan code, an action not in the table, or refused by Windows or the telemetry service, so that a spoken command's reply names the reason (`docs/voice.md` "What the Player Hears").
 
 **Two ways to send** (ADR 0003). At each press the queue asks the game's telemetry service (`IActionService`, which `TelemetryActions` implements; `docs/telemetry.md` "Actions") whether it takes the action now, by the action's name:
 
@@ -168,7 +168,7 @@ These are the queue's part of GAME-12 (`docs/security/the-game.md`); telling the
 - **Before each step that puts a key down**, the queue checks that the game has the focus: the foreground window's process is a `StarCitizen.exe` of the process list, a snapshot that opens no handle to the game (CLAUDE.md "Ground Rules"). So a press never types into another window.
 - **A step of key ups only is always sent**, whatever has the focus, so that no key stays down in the game.
 - **A step that can't be sent ends the press**: the game lacks the focus, or Windows refuses the input (as it does when the game runs as administrator and the app does not). The keys the press put down are let go, the log has a warning naming the action and the reason, and the caller's callback says it was not sent. So do an action not in the table, an action with no keyboard binding, and a key that can't be sent.
-- **A press that was sent** is reported, on the dispatcher, with the time of its last step, to the function the queue was given (`AssumedState.ActionSent` in the app), then to the caller. A hold is reported at its down. An action sent through the telemetry service is reported the same way, once the game has taken it, so a hold the service holds is reported at its release.
+- **A press that was sent** is reported, on the dispatcher, with the time of its last step, to the function the queue was given, then to the caller. That function is meant to be `AssumedState.ActionSent`, but the app gives one that does nothing until #154. A hold is reported at its down. An action sent through the telemetry service is reported the same way, once the game has taken it, so a hold the service holds is reported at its release.
 - **The focus check is for scan codes only**: an action sent through the telemetry service needs no focus.
 
 ## Trying a Press

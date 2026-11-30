@@ -55,6 +55,17 @@ public sealed class InputQueue
     /// <exception cref="ArgumentException">The press is a hold, which <see cref="Hold"/> sends.</exception>
     public void Send(ActionId action, Press press, Action<bool> done)
     {
+        ArgumentNullException.ThrowIfNull(done);
+        Send(action, press, (SendOutcome outcome) => done(outcome == SendOutcome.Sent));
+    }
+
+    /// <summary>
+    /// Queues a tap, a double-tap or a hold for a set time of the action. <paramref name="done"/> is called on
+    /// the dispatcher with whether it was sent, or why not, so that the caller can tell the player which.
+    /// </summary>
+    /// <exception cref="ArgumentException">The press is a hold, which <see cref="Hold"/> sends.</exception>
+    public void Send(ActionId action, Press press, Action<SendOutcome> done)
+    {
         if (press is Quartermaster.Game.Input.Hold)
         {
             throw new ArgumentException("A hold is sent with Hold, and ends with its Release.", nameof(press));
@@ -105,19 +116,19 @@ public sealed class InputQueue
     /// Sends the press: through the telemetry service when it takes the action, once whatever the press type,
     /// with the hold time of a hold for a set time for an action that can be held; else as scan codes.
     /// </summary>
-    private async Task SendAsync(ActionId action, Press press, Action<bool> done, CancellationToken cancellationToken)
+    private async Task SendAsync(ActionId action, Press press, Action<SendOutcome> done, CancellationToken cancellationToken)
     {
         if (_service?.Find(action.Name) is { } served)
         {
             var hold = served.Holdable && press is HoldFor(var time) ? time : (TimeSpan?)null;
-            Finish(action, await TriggerAsync(action, hold, cancellationToken), done);
+            Finish(action, await TriggerAsync(action, hold, cancellationToken) ? SendOutcome.Sent : SendOutcome.Refused, done);
             return;
         }
 
-        var key = Resolve(action);
+        var (key, unsendable) = Resolve(action);
         var down = new List<ScanCode>();
-        var sent = key is not null && await RunAsync(action, InputSequence.For(key, press), down, cancellationToken);
-        Finish(action, sent, done);
+        var outcome = key is null ? unsendable : await RunAsync(action, InputSequence.For(key, press), down, cancellationToken);
+        Finish(action, outcome, done);
     }
 
     /// <summary>
@@ -138,8 +149,8 @@ public sealed class InputQueue
             return;
         }
 
-        var key = Resolve(held.Action);
-        var sent = key is not null && await RunAsync(held.Action, InputSequence.Down(key), held.Down, cancellationToken);
+        var (key, _) = Resolve(held.Action);
+        var sent = key is not null && await RunAsync(held.Action, InputSequence.Down(key), held.Down, cancellationToken) == SendOutcome.Sent;
         Finish(held.Action, sent, done);
     }
 
@@ -189,40 +200,45 @@ public sealed class InputQueue
         }
     }
 
-    private void Finish(ActionId action, bool sent, Action<bool> done)
+    private void Finish(ActionId action, bool sent, Action<bool> done) =>
+        Finish(action, sent ? SendOutcome.Sent : SendOutcome.Refused, (SendOutcome outcome) => done(outcome == SendOutcome.Sent));
+
+    private void Finish(ActionId action, SendOutcome outcome, Action<SendOutcome> done)
     {
-        if (sent)
+        if (outcome == SendOutcome.Sent)
         {
             var sentAt = _time.GetUtcNow();
             _post(() =>
             {
                 _sent(action, sentAt);
-                done(true);
+                done(outcome);
             });
         }
         else
         {
-            _post(() => done(false));
+            _post(() => done(outcome));
         }
     }
 
-    /// <summary>The action's key as scan codes, from the bindings now; null, logged, when it can't be sent.</summary>
-    private SendableKey? Resolve(ActionId action)
+    /// <summary>
+    /// The action's key as scan codes, from the bindings now; or null, logged, with why it can't be sent.
+    /// </summary>
+    private (SendableKey? Key, SendOutcome Unsendable) Resolve(ActionId action)
     {
         var bound = _bindings().Find(action.ActionMap, action.Name);
-        var failure = bound switch
+        var (failure, outcome) = bound switch
         {
-            null => "it is not in the actions table",
-            { Binding: null } => "it has no keyboard binding",
-            _ => null,
+            null => ("it is not in the actions table", SendOutcome.NotInTable),
+            { Binding: null } => ("it has no keyboard binding", SendOutcome.NotBound),
+            _ => ((string?)null, SendOutcome.Sent),
         };
         if (failure is null && ScanCodes.Of(bound!.Binding!) is { } key)
         {
-            return key;
+            return (key, SendOutcome.Sent);
         }
 
         NotSent(action, failure ?? $"its key, {bound!.Binding!.Key}, has no scan code");
-        return null;
+        return (null, failure is null ? SendOutcome.NoScanCode : outcome);
     }
 
     /// <summary>
@@ -231,7 +247,7 @@ public sealed class InputQueue
     /// can't be sent ends the press: the keys it put down are let go, and the result is false.
     /// </summary>
     /// <param name="down">The keys down, in the order they went down, kept up to date.</param>
-    private async Task<bool> RunAsync(ActionId action, IReadOnlyList<InputStep> steps, List<ScanCode> down, CancellationToken cancellationToken)
+    private async Task<SendOutcome> RunAsync(ActionId action, IReadOnlyList<InputStep> steps, List<ScanCode> down, CancellationToken cancellationToken)
     {
         var sent = false;
         try
@@ -245,21 +261,22 @@ public sealed class InputQueue
                     continue;
                 }
 
-                if (!SendBatch(action, batch, down))
+                if (SendBatch(action, batch, down) is var outcome && outcome != SendOutcome.Sent)
                 {
-                    return false;
+                    return outcome;
                 }
 
                 await _wait(step.Wait, cancellationToken);
             }
 
-            sent = SendBatch(action, batch, down);
+            var last = SendBatch(action, batch, down);
+            sent = last == SendOutcome.Sent;
             if (sent && _log.DebugEnabled)
             {
                 _log.Debug($"Sent {action.ActionMap}/{action.Name}: {string.Join(", ", steps)}");
             }
 
-            return sent;
+            return last;
         }
         finally
         {
@@ -271,11 +288,11 @@ public sealed class InputQueue
         }
     }
 
-    private bool SendBatch(ActionId action, List<InputStep> batch, List<ScanCode> down)
+    private SendOutcome SendBatch(ActionId action, List<InputStep> batch, List<ScanCode> down)
     {
         if (batch.Count == 0)
         {
-            return true;
+            return SendOutcome.Sent;
         }
 
         try
@@ -283,13 +300,13 @@ public sealed class InputQueue
             if (batch.Exists(step => step.Kind == InputStepKind.Down) && !_keyboard.GameHasFocus())
             {
                 NotSent(action, "the game does not have the focus");
-                return false;
+                return SendOutcome.NoFocus;
             }
 
             if (!_keyboard.Send(batch))
             {
                 NotSent(action, "Windows refused the input");
-                return false;
+                return SendOutcome.Refused;
             }
 
             foreach (var step in batch)
@@ -304,7 +321,7 @@ public sealed class InputQueue
                 }
             }
 
-            return true;
+            return SendOutcome.Sent;
         }
         finally
         {

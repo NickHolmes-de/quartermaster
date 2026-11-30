@@ -293,6 +293,26 @@ public sealed class InputQueueTests : IDisposable
         Assert.Throws<ArgumentException>(() => _queue.Send(Gear, new Hold(), Done));
     }
 
+    [Fact]
+    public async Task Send_NotSent_SaysWhyToACallerThatAsks()
+    {
+        var outcomes = new List<SendOutcome>();
+        _keyboard.Focus.Enqueue(false);
+        _keyboard.Refuse = text => text == "l down";
+
+        _queue.Send(Gear, new Tap(), outcomes.Add);
+        _queue.Send(new ActionId("spaceship_view", "v_view_cycle_fwd"), new Tap(), outcomes.Add);
+        _queue.Send(new ActionId("spaceship_view", "v_view_look_behind"), new Tap(), outcomes.Add);
+        _queue.Send(new ActionId("spaceship_view", "v_unknown"), new Tap(), outcomes.Add);
+        _queue.Send(Lights, new Tap(), outcomes.Add);
+        _queue.Send(Gear, new Tap(), outcomes.Add);
+        await RunQueue();
+
+        Assert.Equal(
+            [SendOutcome.NoFocus, SendOutcome.NotBound, SendOutcome.NoScanCode, SendOutcome.NotInTable, SendOutcome.Refused, SendOutcome.Sent],
+            outcomes);
+    }
+
     private void Done(bool sent) => _events.Add($"done {sent}");
 
     /// <summary>Waits until the queue, running on another thread, has got as far as the condition says.</summary>

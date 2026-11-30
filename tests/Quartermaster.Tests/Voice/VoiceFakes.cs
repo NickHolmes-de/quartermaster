@@ -185,7 +185,10 @@ internal sealed class FakeGameKeyboard : IGameKeyboard
 
     public bool Refuse { get; set; }
 
-    public bool GameHasFocus() => true;
+    /// <summary>Whether the game's window has the focus.</summary>
+    public bool HasFocus { get; set; } = true;
+
+    public bool GameHasFocus() => HasFocus;
 
     public bool Send(IReadOnlyList<InputStep> steps)
     {

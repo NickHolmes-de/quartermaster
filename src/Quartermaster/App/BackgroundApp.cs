@@ -13,6 +13,7 @@ using Quartermaster.Ledger;
 using Quartermaster.Logging;
 using Quartermaster.Scheduling;
 using Quartermaster.Voice;
+using Quartermaster.Voice.Commands;
 using Quartermaster.Voice.Native;
 using Quartermaster.Voice.Recognition;
 
@@ -62,6 +63,9 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private readonly List<IDisposable> _readingSubscriptions = [];
     private readonly PushToTalk _pushToTalk;
     private readonly SettingsChatMute _mute;
+    private readonly TelemetryActions _actions;
+    private readonly InputQueue _queue;
+    private readonly CommandRunner _commands;
 
     private Settings _settings;
     private volatile bool _startsWithWindows;
@@ -140,6 +144,11 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             feed.Frame,
             log);
         _connection.Answered += (_, _) => _dispatcher.Post(() => _recorder.Take(new StreamChanged(Up: true)));
+
+        // The actions the telemetry service takes, read when it first answers and forgotten at the game's stop, so that
+        // the input queue sends an action through it where it can (docs/bindings.md "Sending").
+        _actions = new TelemetryActions(GrpcClient.Loopback, log);
+        _connection.Answered += _actions.Answered;
         _connection.StreamEnded += () =>
         {
             feed.Ended();
@@ -152,18 +161,30 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
         _detection.Changed += () =>
         {
+            if (!_detection.IsRunning)
+            {
+                _actions.Reset();
+            }
+
             _recorder.Take(LedgerInput.Detection(_detection, GameVersion.Read));
             _gameLog.Update();
             _run.Update();
             _tray.SetTooltip(Tooltip());
         };
 
-        // Voice: the mute key is checked against the player's bindings, from the game's folder while it runs and the
-        // defaults while it does not. The recogniser logs what a clip said; until #139 carries a command out and #142
-        // answers the rest, nothing more happens to it, and its text is dropped.
+        // Voice: the mute key and the commands are checked against the player's bindings, from the game's folder while
+        // it runs and the defaults while it does not. What a clip said is carried out on the dispatcher; the unmatched
+        // text is not understood until #142 hands it to the LLM.
         var bindings = new BindingStore(Install, DefaultActions.All, log);
         _mute = new SettingsChatMute(voice.Keyboard, () => bindings.Current);
-        var recogniser = new Recogniser(voice.Speech, _ => { }, TimeProvider.System, log);
+        _queue = new InputQueue(voice.Keyboard, () => bindings.Current, _actions, Task.Delay, _dispatcher.Post, (_, _) => { }, TimeProvider.System, log);
+        _commands = new CommandRunner(
+            new GameCommands(_queue, () => bindings.Current, () => _detection.IsRunning),
+            reply => Reply(voice, reply),
+            _dispatcher.Post,
+            TimeProvider.System,
+            log);
+        var recogniser = new Recogniser(voice.Speech, utterance => _dispatcher.Post(() => _commands.Heard(utterance)), TimeProvider.System, log);
         _pushToTalk = new PushToTalk(voice.Reader, voice.Microphone, _mute, recogniser, TimeProvider.System, log);
         _pushToTalk.StatusChanged += () => _tray.SetTooltip(Tooltip());
 
@@ -179,10 +200,15 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                 _connection.Stop();
                 _recorder.Stop();
                 _pushToTalk.SwitchOff();
+                _commands.Dispose();
+                _queue.Complete();
             },
             readingStopped: () => _connection.Running,
             closeTray: _tray.Close);
     }
+
+    /// <summary>How long the app waits for the input queue to send the presses queued at its end.</summary>
+    private static readonly TimeSpan QueueEndWait = TimeSpan.FromSeconds(1);
 
     /// <inheritdoc/>
     public bool StartsWithWindows => _startsWithWindows;
@@ -230,7 +256,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                     new RawInputButtons(log),
                     new WasapiMicrophone(),
                     new WindowsGameKeyboard(),
-                    new WhisperLoader(AppContext.BaseDirectory, Path.Combine(AppFolder.Path, SpeechFiles.Model.Name))));
+                    new WhisperLoader(AppContext.BaseDirectory, Path.Combine(AppFolder.Path, SpeechFiles.Model.Name)),
+                    NativeMethods.Play));
 
             // When the app was started from a terminal: SIGINT is Ctrl+C or Ctrl+Break, SIGHUP the console
             // closing, and SIGTERM logoff or shutdown. Windows ends the process once the handler of the last two
@@ -289,8 +316,10 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     {
         var exitCode = 0;
 
-        // The loops run before the ledger is read, so that a shutdown that begins meanwhile takes its steps.
+        // The loops run before the ledger is read, so that a shutdown that begins meanwhile takes its steps. The input
+        // queue's loop ends once the shutdown's first step completes it and the presses queued are sent.
         _shutdown.StartLoops(_writer.WriteAsync);
+        var queueRun = Task.Run(() => _queue.RunAsync(CancellationToken.None));
 
         var load = await LoadLedgerAsync();
 
@@ -328,6 +357,15 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
         await ShutdownAsync();
         await _shutdown.LoopsEnded;
+        try
+        {
+            await queueRun.WaitAsync(QueueEndWait);
+        }
+        catch (TimeoutException)
+        {
+            _log.Warning("The input queue did not end in time");
+        }
+
         return exitCode;
     }
 
@@ -364,6 +402,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     public void Dispose()
     {
         _pushToTalk.Dispose();
+        _commands.Dispose();
+        _actions.Dispose();
         _connection.Dispose();
         foreach (var subscription in _readingSubscriptions)
         {
@@ -375,6 +415,22 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
     /// <summary>The informational version the build stamped, <c>0.2.0+&lt;sha&gt;</c>, read from a generated constant, not an attribute.</summary>
     private static string Version() => BuildVersion.Informational;
+
+    /// <summary>
+    /// Plays what the player hears for an utterance. Until the clips exist (#141, #144), a Windows system sound stands
+    /// in for each clip of a refusal or a question, and none for a command sent, and the log names the clip it stands
+    /// in for (docs/voice.md "What the Player Hears").
+    /// </summary>
+    private void Reply(VoiceParts voice, Reply reply)
+    {
+        if (reply.Kind == ReplyKind.Sent)
+        {
+            return;
+        }
+
+        _log.Info($"A system sound stood in for the clip {reply.Clip}");
+        voice.Sound(reply.Kind == ReplyKind.Question ? SystemSound.Question : SystemSound.Warning);
+    }
 
     /// <summary>The tooltip: the app's state, and voice's on a second line (docs/voice.md "The App's States").</summary>
     private string Tooltip() => $"{Status().Tooltip}\n{_pushToTalk.Status.Text}";

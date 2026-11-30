@@ -69,7 +69,9 @@ The parts, from input to the ledger:
 
 Beside the parts, `BackgroundApp` opens Explorer and the console commands through **`Launcher`**, behind `ILauncher`, so that a test sees what would be started without starting it. `Launcher` builds each process's start info and hands it to the function it was given, the real `Process.Start` in the app.
 
-**Voice** is `PushToTalk` (`docs/voice.md`), which `BackgroundApp` builds with the devices and the speech-to-text's loader it is handed (`VoiceParts`) and a `Recogniser`, switches on at the start when the setting says so and from the tray, and switches off in the shutdown's first step, so that the chat's mute key is never left down. Its state changes the tooltip's second line.
+**Voice** is `PushToTalk` (`docs/voice.md`), which `BackgroundApp` builds with the devices and the speech-to-text's loader it is handed (`VoiceParts`) and a `Recogniser`, switches on at the start when the setting says so and from the tray, and switches off in the shutdown's first step, so that the chat's mute key is never left down. Its state changes the tooltip's second line. What a clip said is posted to the dispatcher, where `CommandRunner` carries it out through the input queue (`docs/voice.md` "Carrying Out a Command").
+
+**The input queue** (`InputQueue`, `docs/bindings.md` "Sending") sends every game action, on a loop of its own that `RunAsync` starts with the others and the shutdown's first step completes, so that a press queued sends its key ups before the app ends. It sends through `TelemetryActions` where the telemetry service takes the action: the list is read when the connection first answers and forgotten when the game stops. The actions it sends don't reach the assumed state yet (#154).
 
 The report is not derived by the background app in Phase 1: the console commands derive it from the file. The derived readings that later phases show are computed by the background app: from the game-state layer, as the hydrogen at this burn (`HydrogenEndurance`), or from the same records, as the fuel a leg usually takes (`docs/voice.md` "The Callouts").
 
