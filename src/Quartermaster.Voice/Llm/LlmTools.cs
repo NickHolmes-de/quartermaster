@@ -48,6 +48,9 @@ public sealed record HydrogenCall(string Id) : ToolCall(Id, LlmTools.HydrogenAtT
 /// <param name="Place">The name as the player said it, at most 64 characters, matched against the store of places alone.</param>
 public sealed record LastVisitCall(string Id, string Place) : ToolCall(Id, LlmTools.LastVisit);
 
+/// <param name="Kind">One of <see cref="LlmTools.CostKinds"/>.</param>
+public sealed record CostsByStopCall(string Id, LedgerPeriod Period, string Kind) : ToolCall(Id, LlmTools.CostsByStop);
+
 /// <param name="Place">The name as the player said it, at most 64 characters, matched against the store of places alone (#169).</param>
 public sealed record WhereIsCall(string Id, string Place) : ToolCall(Id, LlmTools.WhereIs);
 
@@ -89,6 +92,7 @@ public static partial class LlmTools
     public const string FuelRoutes = "fuel_routes";
     public const string UsualFuel = "usual_fuel";
     public const string LastVisit = "last_visit";
+    public const string CostsByStop = "costs_by_stop";
     public const string GameAction = "game_action";
     public const string WhereIs = "where_is";
     public const string Nearest = "nearest";
@@ -119,6 +123,9 @@ public static partial class LlmTools
 
     /// <summary>The most services <c>nearest</c> takes at once.</summary>
     public const int MostServices = 3;
+
+    /// <summary>The kinds of running cost <c>costs_by_stop</c> takes; <c>any</c> is every kind, unknown included.</summary>
+    public static IReadOnlyList<string> CostKinds { get; } = ["fuel", "repair", "ammunition", "any"];
 
     /// <summary>The activities, as the ledger names them.</summary>
     public static IReadOnlyList<string> Activities { get; } = ["contract", "trade", "mining", "salvage"];
@@ -158,6 +165,10 @@ public static partial class LlmTools
             LastVisit,
             "When the player last arrived at a place, or at any place on or around it: the place found, its system, the date of the last visit, the days since, the ship, and how many visits the ledger holds.",
             $$$"""{"type": "object", "properties": {"place": {{{PlaceName("the place's name as the player said it")}}}}, "required": ["place"], "additionalProperties": false}"""),
+        new(
+            CostsByStop,
+            "Where the player paid running costs of a kind in a period, by stop, the most paid first: each stop's name, the payments, their total, the median payment and the date of the last; then, for a kind, how many payments at those stops have no kind yet. These are the player's own past payments, never today's prices.",
+            $$$"""{"type": "object", "properties": {"period": {{{Period}}}, "kind": {"type": "string", "enum": [{{{Quoted(CostKinds)}}}]}}, "required": ["period", "kind"], "additionalProperties": false}"""),
     ];
 
     /// <summary>
@@ -240,6 +251,7 @@ public static partial class LlmTools
             FuelRoutes => ["ship"],
             UsualFuel => [],
             LastVisit => ["place"],
+            CostsByStop => ["period", "kind"],
             GameAction => ["action"],
             WhereIs => ["place"],
             Nearest => ["services", "kind", "near"],
@@ -273,6 +285,9 @@ public static partial class LlmTools
             UsualFuel => new UsualFuelCall(id),
             HydrogenAtThisBurn => new HydrogenCall(id),
             LastVisit => PlaceOf(input, "place") is { } visited ? new LastVisitCall(id, visited) : Refused(id, name),
+            CostsByStop => PeriodOf(input) is { } costPeriod && String(input, "kind") is { } costKind && CostKinds.Contains(costKind, StringComparer.Ordinal)
+                ? new CostsByStopCall(id, costPeriod, costKind)
+                : Refused(id, name),
             GameAction => PhraseTable.Commands.FirstOrDefault(c => c.Name == String(input, "action")) is { } phrase
                 ? new GameActionCall(id, phrase)
                 : new RefusedCall(id, name, "not one of the game's actions"),

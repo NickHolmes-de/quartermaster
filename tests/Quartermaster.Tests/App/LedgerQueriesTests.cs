@@ -85,6 +85,49 @@ public sealed class LedgerQueriesTests
     }
 
     [Fact]
+    public async Task CostsByStop_GroupsThePaymentsByThePlace_NamesItThroughTheStore_AndCountsTheUnknown()
+    {
+        var landed = InFlight with { Landed = true, Armistice = "inside", Destination = null };
+        LedgerContext Arrived(string to) => InFlight with { Destination = to };
+        List<LedgerRecord> records =
+        [
+            new() { Kind = LedgerKinds.SessionStart, Time = T0, Session = T0, Channel = "MARKERCHANNEL" },
+            new() { Kind = LedgerKinds.SessionInGame, Time = T0, Session = T0 },
+            new() { Kind = LedgerKinds.Quantum, Time = T0.AddMinutes(1), State = QuantumStates.Arrived, At = Arrived("OOC_Port_A"), Session = T0 },
+            Balance(T0.AddMinutes(2), 10_000) with { At = landed },
+            Balance(T0.AddMinutes(5), 9_000) with { At = landed },
+            Balance(T0.AddMinutes(8), 7_000) with { At = landed },
+            new() { Kind = LedgerKinds.Quantum, Time = T0.AddMinutes(20), State = QuantumStates.Arrived, At = Arrived("OOC_Port_B"), Session = T0 },
+            Balance(T0.AddMinutes(22), 6_500) with { At = landed },
+            new() { Kind = LedgerKinds.Quantum, Time = T0.AddMinutes(40), State = QuantumStates.Arrived, At = Arrived("MARKER_beacon"), Session = T0 },
+            Balance(T0.AddMinutes(42), 6_000) with { At = landed },
+            Repair(T0.AddMinutes(8), -2_000),
+            Repair(T0.AddMinutes(42), -500),
+        ];
+        var store = new Quartermaster.Places.PlaceIndex(new Quartermaster.Places.PlaceStore(Quartermaster.Places.PlaceStore.CurrentFormat, "LIVE", "made-up", "0.0", "0", T0,
+        [
+            new("MARKERKEY_Port", "Made-Up Port", Quartermaster.Places.PlaceKind.Station, null, true, null, [], ["OOC_Port_A", "OOC_Port_B"]),
+        ]));
+        var queries = new LedgerQueries(_ => Task.FromResult<IReadOnlyList<LedgerRecord>>(records), TimeZoneInfo.Utc, new FixedTime(T0.AddDays(3)), () => _trip, StopNames.Through(() => store), () => store);
+
+        var any = await queries.CostsByStopAsync(new LedgerPeriod(LedgerPeriod.All), "any", TestContext.Current.CancellationToken);
+        var repair = await queries.CostsByStopAsync(new LedgerPeriod(LedgerPeriod.ThisMonth), "repair", TestContext.Current.CancellationToken);
+
+        Assert.Equal([("Made-Up Port", "3", "3,500"), ("MARKER_beacon", "1", "500")], any.Stops.Select(s => (s.Stop, s.Payments, s.Total)));
+        Assert.Equal(("1,000", "2026-11-02"), (any.Stops[0].Median, any.Stops[0].Last));
+        Assert.Null(any.UnknownPayments);
+        Assert.Equal([LedgerQueries.OwnPaymentsNote], any.Notes);
+        Assert.Equal([("Made-Up Port", "2,000"), ("MARKER_beacon", "500")], repair.Stops.Select(s => (s.Stop, s.Total)));
+        Assert.Equal("2", repair.UnknownPayments);
+        Assert.Equal([LedgerQueries.OwnPaymentsNote, LedgerQueries.NoKindYetNote], repair.Notes);
+        Assert.Contains(LedgerQueries.NoCostNote, (await queries.CostsByStopAsync(new LedgerPeriod(LedgerPeriod.LastMonth), "fuel", TestContext.Current.CancellationToken)).Notes);
+        var json = Answers.Bounded(repair);
+        Assert.DoesNotContain("MARKERCHANNEL", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("MARKERKEY", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("OOC_", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Bounded_AResultOverEightKilobytes_IsCutToFit()
     {
         var group = new EarningsGroup(null, null, new string('x', 64), "1", "1", "1.0", null, null, [.. Enumerable.Repeat("12,400", 40)]);
@@ -99,6 +142,10 @@ public sealed class LedgerQueriesTests
 
     private static LedgerRecord Balance(DateTimeOffset time, long value) =>
         new() { Kind = LedgerKinds.Balance, Time = time, Value = value, At = InFlight, Session = T0 };
+
+    /// <summary>The player's label of the entry at <paramref name="entry"/> as a repair.</summary>
+    private static LedgerRecord Repair(DateTimeOffset entry, long amount) =>
+        new() { Kind = LedgerKinds.Label, Time = T0.AddHours(1), For = "entry", Entry = entry, Amount = amount, Place = "running", Cost = RunningCosts.Repair };
 
     private static void NoMarker(string json)
     {

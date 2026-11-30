@@ -201,6 +201,57 @@ internal sealed class LedgerQueries(
             null);
     }
 
+    public const string OwnPaymentsNote = "your own past payments, not today's prices";
+    public const string NoKindYetNote = "some costs have no kind yet";
+    public const string NoStop = "no stop";
+
+    public async Task<CostsByStopResult> CostsByStopAsync(LedgerPeriod period, string kind, CancellationToken cancellation)
+    {
+        ArgumentNullException.ThrowIfNull(period);
+        ArgumentNullException.ThrowIfNull(kind);
+        var records = await LoadAsync(cancellation);
+        var costs = LedgerMeasures.Report(records, local).RunningCostFigures;
+        var month = Month(period);
+        string? ledgerKind = kind == "any" ? null : kind;
+        var stops = LedgerRunningCosts.ByStop(records, costs, local, month, ledgerKind, _stopKey);
+
+        // With a kind asked for, the payments of unknown kind at the same stops are counted, since on 4.10 a running cost
+        // has no kind until the player labels it.
+        int? unknown = null;
+        if (ledgerKind is not null)
+        {
+            var keys = stops.Select(s => s.Stop is { } stop ? _stopKey(stop) : null).ToHashSet();
+            unknown = LedgerRunningCosts.ByStop(records, costs, local, month, RunningCosts.Unknown, _stopKey)
+                .Where(s => keys.Contains(s.Stop is { } stop ? _stopKey(stop) : null))
+                .Sum(s => s.Payments);
+        }
+
+        List<string> notes = [OwnPaymentsNote];
+        if (unknown > 0)
+        {
+            notes.Add(NoKindYetNote);
+        }
+
+        if (stops.Count == 0)
+        {
+            notes.Add(NoCostNote);
+        }
+
+        return new CostsByStopResult(
+            Label(period, month),
+            kind,
+            [.. stops.Take(LlmAllowList.MostRows).Select(s => new StopCostResult(
+                s.Stop is { } stop ? SpokenText.Name(_stopName(stop)) : NoStop,
+                kind,
+                Figures.Count(s.Payments),
+                Figures.Aeuc(s.Total),
+                Figures.Aeuc(s.Median),
+                DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(s.Last, local).DateTime).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)))],
+            stops.Count > LlmAllowList.MostRows ? stops.Count - LlmAllowList.MostRows : null,
+            unknown > 0 ? Figures.Count(unknown.Value) : null,
+            notes);
+    }
+
     /// <summary>A spoiled leg's reason, as the tool gives it: from a fixed set in the code.</summary>
     internal static string Reason(LegSpoiler reason) => reason switch
     {

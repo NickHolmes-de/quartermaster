@@ -28,6 +28,10 @@ public interface ILedgerQueries
     /// </summary>
     /// <param name="place">The name as the player said it, at most 64 characters; used for the match alone.</param>
     Task<LastVisitResult> LastVisitAsync(string place, CancellationToken cancellation);
+
+    /// <summary>Where the player paid running costs of a kind in a period, by stop: their own past payments.</summary>
+    /// <param name="kind"><c>fuel</c>, <c>repair</c>, <c>ammunition</c>, or <c>any</c>.</param>
+    Task<CostsByStopResult> CostsByStopAsync(LedgerPeriod period, string kind, CancellationToken cancellation);
 }
 
 /// <summary>

@@ -347,7 +347,7 @@ Spending that is no activity's cost, such as buying armour, and income that is n
 
 ## The Measures
 
-What `quartermaster report` shows, and what the LLM's tools ask of the ledger, worked out in code from the runs and the legs (`CLAUDE.md` "Ground Rules"). "Visits" serves `last_visit`; "The Stop at a Time" and the three after "Visits" are specified for tools still to be built (#189, #190, #191). The code is `LedgerMeasures.Report`, a plain method that takes the ledger's records and the PC's time zone and gives typed results: each closed run's ship, hours, profit and rate, and for all time and each month the figures by activity, by ship and by contract faction, with the totals kept apart. Runs that are open are in no figure. The console report prints these figures, and the overlay and the LLM's tools take them from the same method.
+What `quartermaster report` shows, and what the LLM's tools ask of the ledger, worked out in code from the runs and the legs (`CLAUDE.md` "Ground Rules"). "Visits" serves `last_visit` and "Running Costs by Stop" `costs_by_stop`; "Earnings by Place" and "A Day's Route" are specified for tools still to be built (#190, #191). The code is `LedgerMeasures.Report`, a plain method that takes the ledger's records and the PC's time zone and gives typed results: each closed run's ship, hours, profit and rate, and for all time and each month the figures by activity, by ship and by contract faction, with the totals kept apart. Runs that are open are in no figure. The console report prints these figures, and the overlay and the LLM's tools take them from the same method.
 
 ### A Run's Hours
 
@@ -398,7 +398,7 @@ The derived reading (`docs/brief.md` "Derived Readings"): before a trip, the fue
 
 ### The Stop at a Time
 
-What the measures below take as where something happened: on 4.10, the stop in effect at a time is the destination of the last `quantum` record with `arrived` before it in the same session, as a stop is named ("A Stop's Name"), so that a payment made on foot in a station counts at that station. Before the session's first arrival there is none. On 5.0 it is the `location` in the record's context. It is a raw name, mapped through the store of places only where it is shown or sent (`docs/locations.md` "Stops Named by the Store"). The code is one method, `LedgerLegs.StopAt`, shared by the measures below.
+What the measures below take as where something happened: on 4.10, the stop in effect at a time is the destination of the last `quantum` record with `arrived` before it in the same session, as a stop is named ("A Stop's Name"), so that a payment made on foot in a station counts at that station. Before the session's first arrival there is none. On 5.0 it is the `location` in the record's context. It is a raw name, mapped through the store of places only where it is shown or sent (`docs/locations.md` "Stops Named by the Store"). The code is one method, `LedgerLegs.StopAt`, shared by the measures below: it takes the records and gives the stop at any time asked, the session being that of the last record at or before it.
 
 ### Visits
 
@@ -410,13 +410,14 @@ What `last_visit` asks (`docs/voice.md` "The Ledger's Queries as Tools").
 
 ### Running Costs by Stop
 
-Specified for `costs_by_stop` (#189).
+What `costs_by_stop` asks (`docs/voice.md` "The Ledger's Queries as Tools").
 
 - **Each running cost** ("Running Costs") is placed at the stop at its time ("The Stop at a Time"); one paid before the session's first arrival is at "no stop".
+- **By the stop's key**, as the routes are ("Routes"): two entity names the store of places maps to one place are one stop, shown by the raw name of its first payment.
 - **By stop and kind**, over a period as the report's (all time, or a calendar month in the PC's local time, a cost in the month it was paid): the payments, their total, the median payment, and the time of the last. A kind may be one of fuel, repair and ammunition, or all of them with unknown.
 - **The unknown** are counted at each stop beside the kind asked for, since on 4.10 the rules can't tell the kinds apart until the player labels them.
 - **What it is**: the amounts the player paid, each a whole refill, repair or rearm as the game charged it. The ledger holds no amount of fuel bought, so it gives no price per unit, and it is never the market's price.
-- **The code** is `LedgerRunningCosts.ByStop`, from the same costs `LedgerMeasures.Report` places.
+- **The code** is `LedgerRunningCosts.ByStop`, which takes the records, the costs `LedgerMeasures.Report` places, the period, the kind (or none for every kind together) and the mapping to the stops' keys, and gives each stop's payments, total, median and last time, the most paid first. `LedgerQueries` calls it once for the kind asked and once for unknown, and counts the unknown at the stops the first gave.
 
 ### Earnings by Place
 

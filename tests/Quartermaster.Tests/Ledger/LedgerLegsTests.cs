@@ -366,6 +366,61 @@ public class LedgerLegsTests
         Assert.Empty(LedgerLegs.Usual(records, Ship, Station, Site, 0.5, null, OutpostKey)!);
     }
 
+    [Fact]
+    public void StopAt_IsTheLastArrivalBeforeTheTimeInTheSameSession()
+    {
+        var later = T0.AddHours(5);
+        List<LedgerRecord> records =
+        [
+            Start(),
+            Departed(1, 0.9),
+            Targeted(2, Station),
+            Arrived(3, Station),
+            Landed(5, 0.8),
+            Record(LedgerKinds.SessionEnd, 30),
+            Start(later),
+            Record(LedgerKinds.SessionInGame, 301, session: later),
+        ];
+        var stopAt = LedgerLegs.StopAt(records);
+
+        Assert.Null(stopAt(At(-1)));
+        Assert.Null(stopAt(At(2)));
+        Assert.Equal(Station, stopAt(At(3)));
+        Assert.Equal(Station, stopAt(At(20)));
+        Assert.Null(stopAt(At(302)));
+    }
+
+    [Fact]
+    public void ByStop_GroupsTheCostsByTheStopsKeyAndKind_TheMostPaidFirst()
+    {
+        List<LedgerRecord> records =
+        [
+            Start(),
+            Arrived(1, "OOC_Outpost_A"),
+            Arrived(20, "OOC_Outpost_B"),
+            Arrived(40, Site),
+        ];
+        List<RunningCostFigure> costs =
+        [
+            new(At(0.5), Ship, RunningCosts.Repair, 900, []),
+            new(At(5), Ship, RunningCosts.Repair, 1_000, []),
+            new(At(8), Ship, RunningCosts.Unknown, 2_000, []),
+            new(At(22), Ship, RunningCosts.Repair, 3_000, []),
+            new(At(42), Ship, RunningCosts.Repair, 500, []),
+            new(At(43), Ship, RunningCosts.Fuel, 700, []),
+        ];
+
+        var repair = LedgerRunningCosts.ByStop(records, costs, TimeZoneInfo.Utc, LedgerMeasures.AllTime, RunningCosts.Repair, OutpostKey);
+        var any = LedgerRunningCosts.ByStop(records, costs, TimeZoneInfo.Utc, LedgerMeasures.AllTime, null, OutpostKey);
+
+        Assert.Equal([("OOC_Outpost_A", 2, 4_000L), (null, 1, 900L), (Site, 1, 500L)], repair.Select(s => (s.Stop, s.Payments, s.Total)));
+        Assert.Equal(2_000, repair[0].Median, 9);
+        Assert.Equal(At(22), repair[0].Last);
+        Assert.Equal([6_000L, 1_200L, 900L], any.Select(s => s.Total));
+        Assert.Empty(LedgerRunningCosts.ByStop(records, costs, TimeZoneInfo.Utc, "2025-12", null, OutpostKey));
+        Assert.Equal(3, LedgerRunningCosts.ByStop(records, costs, TimeZoneInfo.Utc, "2026-01", RunningCosts.Repair).Count(s => s.Stop is not null));
+    }
+
     [Theory]
     [InlineData("LIVE 4.10.0.1", "4.10")]
     [InlineData("PTU 5.0.0.0", "5.0")]

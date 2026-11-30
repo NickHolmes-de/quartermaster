@@ -95,6 +95,21 @@ public sealed class AnswersTests : IDisposable
     }
 
     [Fact]
+    public async Task Ask_WhereDidIPayForRepairs_CallsCostsByStop_AndSendsTheNotes()
+    {
+        _llm.Call(("costs_by_stop", """{"period": "all", "kind": "repair"}"""));
+        _llm.Answer("Your own past repairs cost most at Lorville, 18,400 aUEC over 4 payments.");
+
+        await _answers.AskAsync("where did I pay the most for repairs", TestContext.Current.CancellationToken);
+
+        Assert.Equal(["costs_by_stop all repair"], _ledger.Calls);
+        Assert.Equal(["Your own past repairs cost most at Lorville, 18,400 aUEC over 4 payments."], Texts());
+        var result = Assert.IsType<ToolResultBlock>(Assert.Single(_llm.Requests[1].Messages[^1].Content));
+        Assert.Contains("\"notes\":[\"your own past payments, not today", result.Content, StringComparison.Ordinal);
+        Assert.Contains("never call them today's prices", _llm.Requests[0].System, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Ask_WhereAmI_CallsWhereAmI_AndSendsThePlaceAndTheJurisdiction()
     {
         _llm.Call(("where_am_i", "{}"));

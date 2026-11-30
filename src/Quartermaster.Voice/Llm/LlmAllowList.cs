@@ -243,6 +243,30 @@ public sealed record PlacesAtResult(
 public sealed record LastVisitResult(string? Place, string? System, string? Date, string? DaysAgo, string? Ship, string? Visits, string? Note);
 
 /// <summary>
+/// The running costs paid at one stop, as <c>costs_by_stop</c> gives them: the player's own past payments, never a price
+/// per unit or the market's.
+/// </summary>
+/// <param name="Stop">The stop's name, through the store of places; <c>no stop</c> for those before the session's first arrival.</param>
+/// <param name="Kind">The kind asked for: <c>fuel</c>, <c>repair</c>, <c>ammunition</c>, or <c>any</c>.</param>
+/// <param name="Median">The median payment, in aUEC.</param>
+/// <param name="Last">The local date of the last payment, without the time.</param>
+public sealed record StopCostResult(string Stop, string Kind, string Payments, string Total, string Median, string Last);
+
+/// <summary>
+/// What <c>costs_by_stop</c> returns: the stops where the player paid running costs of the kind asked for, the most paid
+/// first, the payments of unknown kind at those stops when a kind was asked for, and the notes, always "your own past
+/// payments, not today's prices".
+/// </summary>
+/// <param name="UnknownPayments">How many payments of unknown kind were made at the stops given; null with none, or for <c>any</c>.</param>
+public sealed record CostsByStopResult(
+    string Period,
+    string Kind,
+    IReadOnlyList<StopCostResult> Stops,
+    int? MoreStops,
+    string? UnknownPayments,
+    IReadOnlyList<string> Notes);
+
+/// <summary>
 /// What <c>hydrogen_at_this_burn</c> returns: the ship the player sits in, the hydrogen in the tank as a share, and
 /// how long it lasts at the current burn, rounded as it is to be spoken (<see cref="Figures.Duration"/>). Or a note:
 /// "no ship seated", "not flying as pilot", "landed" or "no reading at this burn".
@@ -269,6 +293,7 @@ public sealed record ToolError(string Error);
 [JsonSerializable(typeof(PlacesAtResult))]
 [JsonSerializable(typeof(WhereAmIResult))]
 [JsonSerializable(typeof(LastVisitResult))]
+[JsonSerializable(typeof(CostsByStopResult))]
 [JsonSerializable(typeof(EnduranceResult))]
 [JsonSerializable(typeof(ToolError))]
 [JsonSerializable(typeof(RunDebriefFigures))]

@@ -270,6 +270,56 @@ public static class LedgerLegs
     }
 
     /// <summary>
+    /// The stop in effect at a time (docs/ledger.md "The Stop at a Time"): on 4.10, the destination of the last
+    /// <c>quantum</c> record with <c>arrived</c> at or before it in the same session, as a stop is named, so that a payment
+    /// made on foot in a station counts there. The session is the one of the last record at or before the time; before
+    /// its first arrival, or before any record, there is none. A raw name, as the ledger keeps it.
+    /// </summary>
+    public static Func<DateTimeOffset, string?> StopAt(IReadOnlyList<LedgerRecord> records)
+    {
+        ArgumentNullException.ThrowIfNull(records);
+        var ordered = records.OrderBy(record => record.Time).ToList();
+        var times = ordered.Select(record => record.Time).ToList();
+        return time =>
+        {
+            var at = times.BinarySearch(time);
+            at = at >= 0 ? LastAt(times, at) : ~at - 1;
+            if (at < 0)
+            {
+                return null;
+            }
+
+            var session = ordered[at].Session;
+            for (var index = at; index >= 0; index--)
+            {
+                var record = ordered[index];
+                if (record.Session != session)
+                {
+                    return null;
+                }
+
+                if (record.Kind == LedgerKinds.Quantum && record.State == QuantumStates.Arrived)
+                {
+                    return record.At?.Destination;
+                }
+            }
+
+            return null;
+        };
+    }
+
+    /// <summary>The last index of the time found at <paramref name="index"/>, so that every record at that time counts.</summary>
+    private static int LastAt(List<DateTimeOffset> times, int index)
+    {
+        while (index + 1 < times.Count && times[index + 1] == times[index])
+        {
+            index++;
+        }
+
+        return index;
+    }
+
+    /// <summary>
     /// Every leg in the records, by its departure (docs/ledger.md "How a Leg Is Made"). The records are in time order,
     /// as the load gives them.
     /// </summary>

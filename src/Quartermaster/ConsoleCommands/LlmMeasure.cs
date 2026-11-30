@@ -334,6 +334,21 @@ internal sealed class MadeUpLedger : ILedgerQueries, IPlaceQueries, IGameReading
             null));
     }
 
+    public Task<CostsByStopResult> CostsByStopAsync(LedgerPeriod period, string kind, CancellationToken cancellation)
+    {
+        Call(LlmTools.CostsByStop);
+        return Task.FromResult(new CostsByStopResult(
+            $"{period.Value} (2026-11)",
+            kind,
+            [
+                new("Lorville", kind, "4", "18,400", "4,200", "2026-11-27"),
+                new("Everus Harbor", kind, "2", "6,100", "3,050", "2026-11-20"),
+            ],
+            null,
+            kind == "any" ? null : "3",
+            kind == "any" ? [LedgerQueries.OwnPaymentsNote] : [LedgerQueries.OwnPaymentsNote, LedgerQueries.NoKindYetNote]));
+    }
+
     public Task<LastVisitResult> LastVisitAsync(string place, CancellationToken cancellation)
     {
         Call(LlmTools.LastVisit);
