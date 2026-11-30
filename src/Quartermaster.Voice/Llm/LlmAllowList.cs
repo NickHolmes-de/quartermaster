@@ -93,6 +93,31 @@ public sealed record LedgerStatusResult(
     string IncomeApart,
     string WaitingForLabel);
 
+/// <summary>
+/// A run's debrief (docs/voice.md "What It Covers"): the run as <c>recent_runs</c> gives it, and with four runs or more
+/// of its activity its place by rate among the last ten, itself included, and their median rate.
+/// </summary>
+/// <param name="Place">The run's place as an ordinal: <c>3rd</c>.</param>
+/// <param name="Of">How many runs it was compared with.</param>
+public sealed record RunDebriefFigures(RunResult Run, string? Place, string? Of, string? MedianRate);
+
+/// <summary>
+/// A session's debrief: its length in the universe, its closed runs (up to five, the most profitable first), their
+/// profit and the session's rate, its running costs paid, the legs it flew, and the runs still open and the entries
+/// waiting for a label.
+/// </summary>
+public sealed record SessionDebriefFigures(
+    string Hours,
+    IReadOnlyList<RunResult> Runs,
+    int? MoreRuns,
+    string RunsClosed,
+    string Profit,
+    string? Rate,
+    string RunningCosts,
+    string Legs,
+    string OpenRuns,
+    string WaitingForLabel);
+
 /// <summary>A tool's input the code refused, so that no query ran: the reason from a fixed set in the code.</summary>
 public sealed record ToolError(string Error);
 
@@ -106,4 +131,6 @@ public sealed record ToolError(string Error);
 [JsonSerializable(typeof(RunningCostsResult))]
 [JsonSerializable(typeof(LedgerStatusResult))]
 [JsonSerializable(typeof(ToolError))]
+[JsonSerializable(typeof(RunDebriefFigures))]
+[JsonSerializable(typeof(SessionDebriefFigures))]
 public sealed partial class LlmJson : JsonSerializerContext;

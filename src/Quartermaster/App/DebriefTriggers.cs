@@ -1,0 +1,139 @@
+using System.Globalization;
+using Quartermaster.Ledger;
+using Quartermaster.Logging;
+using Quartermaster.Voice.Llm;
+
+namespace Quartermaster.App;
+
+/// <summary>
+/// When a debrief is given, and its figures (docs/voice.md "When One Is Given", "What It Covers"): the rules decide,
+/// never the LLM. A run's debrief follows a check that <c>BackgroundApp</c> schedules 2 minutes after each credit,
+/// for the newest run closed in the last session after the last one debriefed, so that a run is debriefed once. A
+/// session's follows its end as <c>left</c> or <c>quit</c>, when it closed a run. "Debrief" and "debrief session" ask
+/// for one at any time. The figures come from <see cref="LedgerMeasures"/> and <see cref="LedgerDebriefs"/>, rounded as
+/// the queries' are, and reach the LLM only as the allow-list's records.
+/// </summary>
+/// <param name="load">Reads the ledger's records: <see cref="LedgerQueries.FromFile"/>.</param>
+internal sealed class DebriefTriggers(Func<CancellationToken, Task<IReadOnlyList<LedgerRecord>>> load, Debriefs debriefs, TimeZoneInfo local, AppLog log)
+{
+    /// <summary>The ends a session's debrief follows; one that ends as <c>game_stopped</c>, as after a crash, gets none.</summary>
+    public static IReadOnlyList<string> DebriefedEnds { get; } = ["left", "quit"];
+
+    private readonly Lock _gate = new();
+    private readonly HashSet<(string Activity, DateTimeOffset Start)> _runsDebriefed = [];
+    private readonly HashSet<DateTimeOffset> _sessionsDebriefed = [];
+    private DateTimeOffset? _lastWorkEnd;
+
+    /// <summary>The check 2 minutes after a credit: a run's debrief for the newest run closed since the last one.</summary>
+    public async Task RunClosedAsync(CancellationToken cancellation = default)
+    {
+        var (records, report) = await LoadAsync(cancellation);
+        if (LedgerDebriefs.Session(records, report) is not { } session)
+        {
+            return;
+        }
+
+        RunFigure? run;
+        lock (_gate)
+        {
+            run = session.Runs
+                .Where(r => !_runsDebriefed.Contains((r.Run.Activity, r.Run.Start)) && (_lastWorkEnd is null || r.Run.WorkEnd > _lastWorkEnd))
+                .OrderByDescending(r => r.Run.WorkEnd)
+                .FirstOrDefault();
+            if (run is null)
+            {
+                return;
+            }
+
+            _runsDebriefed.Add((run.Run.Activity, run.Run.Start));
+            _lastWorkEnd = run.Run.WorkEnd;
+        }
+
+        await debriefs.GiveAsync(RunFigures(report, run), cancellation);
+    }
+
+    /// <summary>After a session's end: its debrief, once, when it ended as left or quit and closed a run.</summary>
+    public async Task SessionEndedAsync(CancellationToken cancellation = default)
+    {
+        var (records, report) = await LoadAsync(cancellation);
+        if (LedgerDebriefs.Session(records, report) is not { } session || !DebriefedEnds.Contains(session.How) || session.Runs.Count == 0)
+        {
+            return;
+        }
+
+        lock (_gate)
+        {
+            if (!_sessionsDebriefed.Add(session.Start))
+            {
+                return;
+            }
+        }
+
+        await debriefs.GiveAsync(SessionFigures(session), cancellation);
+    }
+
+    /// <summary>
+    /// "Debrief": the last run closed in the last session, or that session so far with none; "debrief session": the
+    /// session so far.
+    /// </summary>
+    public async Task RequestedAsync(bool session, CancellationToken cancellation = default)
+    {
+        var (records, report) = await LoadAsync(cancellation);
+        if (LedgerDebriefs.Session(records, report) is not { } figure)
+        {
+            log.Info("No debrief was given, since the ledger holds no session");
+            return;
+        }
+
+        if (!session && figure.Runs.OrderByDescending(r => r.Run.WorkEnd).FirstOrDefault() is { } run)
+        {
+            await debriefs.GiveAsync(RunFigures(report, run), cancellation);
+            return;
+        }
+
+        await debriefs.GiveAsync(SessionFigures(figure), cancellation);
+    }
+
+    /// <summary>A run's figures, with its place among the last ten of its activity where there are four or more.</summary>
+    internal RunDebriefFigures RunFigures(MoneyReport report, RunFigure run)
+    {
+        var comparison = LedgerDebriefs.Compare(report, run);
+        return new RunDebriefFigures(
+            LedgerQueries.Run(run, local),
+            comparison is { } c ? Ordinal(c.Place) : null,
+            comparison is { } of ? Figures.Count(of.Of) : null,
+            comparison is { } median ? Figures.Aeuc(median.MedianRate) : null);
+    }
+
+    /// <summary>A session's figures: its runs up to five, the most profitable first, with the count of the rest.</summary>
+    internal SessionDebriefFigures SessionFigures(SessionFigure session) => new(
+        Figures.Hours(session.Hours),
+        [.. session.Runs.Take(5).Select(r => LedgerQueries.Run(r, local))],
+        session.Runs.Count > 5 ? session.Runs.Count - 5 : null,
+        Figures.Count(session.Runs.Count),
+        Figures.Aeuc(session.Profit),
+        session.Rate is { } rate ? Figures.Aeuc(rate) : null,
+        Figures.Aeuc(session.RunningCosts),
+        Figures.Count(session.Legs),
+        Figures.Count(session.OpenRuns),
+        Figures.Count(session.Unplaced));
+
+    /// <summary>An ordinal in digits: 1st, 2nd, 3rd, 4th, 11th, 21st.</summary>
+    internal static string Ordinal(int number)
+    {
+        var suffix = (number % 100) is 11 or 12 or 13 ? "th" : (number % 10) switch
+        {
+            1 => "st",
+            2 => "nd",
+            3 => "rd",
+            _ => "th",
+        };
+        return number.ToString(CultureInfo.InvariantCulture) + suffix;
+    }
+
+    private async Task<(IReadOnlyList<LedgerRecord> Records, MoneyReport Report)> LoadAsync(CancellationToken cancellation)
+    {
+        var records = await load(cancellation);
+        return (records, LedgerMeasures.Report(records, local));
+    }
+}

@@ -74,6 +74,11 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private readonly Answers _answers;
     private readonly Callouts _callouts = new();
     private readonly HydrogenEndurance _hydrogen = new();
+    private readonly DebriefTriggers _debriefs;
+
+    // The balance last read, so that a rise is a credit, and the check a credit schedules; on the dispatcher only.
+    private double? _balance;
+    private ITimer? _runCheck;
 
     // The last frame's ship, and whether the player sat as its pilot and had landed, so that a change restarts the
     // hydrogen's measuring; on the dispatcher only.
@@ -225,17 +230,35 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         // An utterance no fixed phrase matched goes to the LLM, with the ledger's queries and the game's actions as its
         // tools, off the dispatcher; its answer goes through the speaker's queue, and the actions it chose, once checked,
         // through the command runner, as a matched utterance's commands do.
+        // One hourly bound for the questions and the debriefs together (CLOUD-7).
+        var budget = new ExchangeBudget(TimeProvider.System);
+        var ledgerRecords = LedgerQueries.FromFile(Path.Combine(folder, LedgerFile.FileName));
         _answers = new Answers(
             voice.Llm,
             voice.Keys,
-            new LedgerQueries(LedgerQueries.FromFile(Path.Combine(folder, LedgerFile.FileName)), TimeZoneInfo.Local, TimeProvider.System),
-            new ExchangeBudget(TimeProvider.System),
+            new LedgerQueries(ledgerRecords, TimeZoneInfo.Local, TimeProvider.System),
+            budget,
             _speaker.Say,
             _speaker.Prepare,
             phrases => _dispatcher.Post(() => _commands.Heard(new HeardCommands(phrases))),
             TimeProvider.System,
             log);
         _answers.KeyRefusedChanged += () => _tray.SetTooltip(Tooltip());
+
+        // The debriefs: the rules decide when one is due, the code works out its figures, and the LLM or the fallback
+        // words them (docs/voice.md "The Debriefs").
+        _debriefs = new DebriefTriggers(
+            ledgerRecords,
+            new Debriefs(voice.Llm, voice.Keys, budget, _speaker.Say, _speaker.Prepare, TimeProvider.System, log),
+            TimeZoneInfo.Local,
+            log);
+        _gameLog.EventRead += line =>
+        {
+            if (LedgerInput.Log(line) is SessionPhase { Phase: PhaseKind.Left or PhaseKind.Quit } && DebriefsWanted)
+            {
+                After(SessionEndWait, () => GiveDebrief(debriefs => debriefs.SessionEndedAsync()));
+            }
+        };
         var recogniser = new Recogniser(voice.Speech, utterance => _dispatcher.Post(() => _commands.Heard(utterance)), TimeProvider.System, log);
         _pushToTalk = new PushToTalk(voice.Reader, voice.Microphone, _mute, recogniser, TimeProvider.System, log);
         _pushToTalk.StatusChanged += () => _tray.SetTooltip(Tooltip());
@@ -243,6 +266,9 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
         // The callouts' derived reading, hydrogen at this burn, from the layer's hydrogen (docs/voice.md "The Callouts").
         _readingSubscriptions.Add(layer.SubscribeReading(GameReadings.HydrogenFuel, Hydrogen));
+
+        // A credit starts the 2 minutes after which a run's debrief may be due.
+        _readingSubscriptions.Add(layer.SubscribeReading(GameReadings.Balance, Balance));
 
         _shutdown = new AppShutdown(
             _dispatcher,
@@ -496,6 +522,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     public void Dispose()
     {
         _pushToTalk.Dispose();
+        _runCheck?.Dispose();
         _speaker.Dispose();
         _commands.Dispose();
         _actions.Dispose();
@@ -537,8 +564,59 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                 _log.Info("The callouts' mute ended");
                 _speaker.Say(new ClipSaying("callouts_on"));
                 break;
+            case WholePhraseKind.Debrief:
+                GiveDebrief(debriefs => debriefs.RequestedAsync(session: false));
+                break;
+            case WholePhraseKind.DebriefSession:
+                GiveDebrief(debriefs => debriefs.RequestedAsync(session: true));
+                break;
         }
     }
+
+    /// <summary>How long after a credit a run's debrief may be due, so that the entries just after it join its run.</summary>
+    private static readonly TimeSpan RunDebriefWait = TimeSpan.FromMinutes(2);
+
+    /// <summary>How long after a session's end its debrief is looked for, so that the ledger holds its end.</summary>
+    private static readonly TimeSpan SessionEndWait = TimeSpan.FromSeconds(10);
+
+    /// <summary>Whether a debrief may be given unasked: voice on, the debriefs switched on and not muted.</summary>
+    private bool DebriefsWanted => _pushToTalk.Status.IsOn && _settings.Debriefs && !_callouts.Muted;
+
+    /// <summary>A new balance: a rise is a credit, which starts the 2 minutes again.</summary>
+    private void Balance(ReadingValue? value)
+    {
+        if (value is null)
+        {
+            return;
+        }
+
+        var credit = _balance is { } before && value.Number > before;
+        _balance = value.Number;
+        if (!credit || !DebriefsWanted)
+        {
+            return;
+        }
+
+        _runCheck?.Dispose();
+        _runCheck = After(RunDebriefWait, () => GiveDebrief(debriefs => debriefs.RunClosedAsync()));
+    }
+
+    /// <summary>Runs <paramref name="action"/> on the dispatcher after <paramref name="wait"/>.</summary>
+    private ITimer After(TimeSpan wait, Action action) =>
+        TimeProvider.System.CreateTimer(_ => _dispatcher.Post(action), null, wait, Timeout.InfiniteTimeSpan);
+
+    /// <summary>Gives a debrief off the dispatcher; a failure is logged by its type.</summary>
+    private void GiveDebrief(Func<DebriefTriggers, Task> give) => _ = Task.Run(async () =>
+    {
+        try
+        {
+            await give(_debriefs);
+        }
+        catch (Exception e)
+        {
+            _log.Error("A debrief failed", e);
+        }
+    });
 
     /// <summary>A new value of the hydrogen, into its derived reading and on to the callouts' rules.</summary>
     private void Hydrogen(ReadingValue? value)

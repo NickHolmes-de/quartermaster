@@ -472,7 +472,9 @@ A debrief tells the player, in a few sentences, what a run or a session earned a
 - **A run is debriefed once.** An earning that joins a run after its debrief ("An earning that comes later") gives none, so that a run is not told twice.
 - **A session that ends as `game_stopped`**, as after a crash, gets none, since the player is most likely starting the game again. "Debrief session" in the next session covers only that one.
 - **A run's debrief due while another debrief plays** waits for it to end.
-- **The executable notices a run's close** from the recorder's records: after each credit, it schedules a check 2 minutes later, which loads the records and derives the runs (`LedgerRuns`), and gives a debrief for the newest run closed in this session after the last one debriefed.
+- **The executable notices a run's close** from the records: each credit, a rise of the layer's `balance` reading, starts a timer of 2 minutes again, and when it fires `DebriefTriggers.RunClosedAsync` loads the records, works out the report, and gives a debrief for the newest run closed in the last session after the last one debriefed. The runs debriefed are kept in memory, so that a run is debriefed once while the app runs.
+- **A session's end** is the `Game.log` line of the player leaving or quitting (`left`, `quit`); 10 seconds later, once the recorder has written it, `DebriefTriggers.SessionEndedAsync` gives the debrief of the last session when it ended so and closed a run, once.
+- **Unasked, a debrief needs** voice on, the tray's "Debriefs" on and no "mute callouts". One asked for with "debrief" or "debrief session" is given whenever voice is on, since the player asked.
 
 ### What It Covers
 
@@ -483,7 +485,7 @@ The code builds the debrief's figures from the ledger's methods, as the queries 
 | A run's | The run's activity, ship and faction, its profit, its hours, its rate and the running costs counted against it, as `recent_runs` gives a run. Then how it compares: its place by rate among the last ten closed runs of its activity, itself included ("3rd of 10"), and their median rate, worked out by the code. With fewer than four such runs, no comparison |
 | A session's | The session's length in the universe, in hours; its closed runs, as `recent_runs` gives them, up to five, the most profitable first, with the count of the rest; their total profit; that profit over the session's length, as the session's rate; its running costs paid; the legs it flew; and from `ledger_status` the runs still open and the entries waiting for a label |
 
-- **The session's rate** is the profit of the runs closed in it over its hours in the universe, so that time between runs counts. It is the derived reading "this session's aUEC per hour" (`docs/brief.md` "Derived Readings"), worked out in `LedgerMeasures`.
+- **The session's rate** is the profit of the runs closed in it over its hours in the universe, so that time between runs counts. It is the derived reading "this session's aUEC per hour" (`docs/brief.md` "Derived Readings"), worked out in `LedgerDebriefs.Session`, beside the report's `LedgerMeasures`, with a run's comparison in `LedgerDebriefs.Compare`. A run is compared with the closed runs of its activity whose work ended no later than its own, so that the comparison is the one at its close.
 - **The comparison is worked out by the code**, its place and the median, so that "your third best of the last ten" is a figure the app computed.
 
 ### How It Is Worded
@@ -491,7 +493,8 @@ The code builds the debrief's figures from the ledger's methods, as the queries 
 - **One request**, with a system prompt of its own, today's date and the debrief's figures, and no tools, so that nothing a debrief returns can act in the game (GAME-16). It counts as an exchange against the hourly bound (CLOUD-7), and keeps the other limits of "The Limits", with `max_tokens` of 200 for a run's debrief and 400 for a session's.
 - **The system prompt** asks for the length of the table above, the figures copied as given, plain spoken English, no lists, and nothing that is not in the figures.
 - **Checked whole before any of it is spoken**, since no one waits on it: every number must be one of the figures sent, as for an answer ("Checking the Answer"), and the sentences must be no more than the debrief's length. A debrief that fails either is replaced by the fallback below, so that a debrief is never cut part-way.
-- **Spoken through text-to-speech** (#141), loaded with the request, as for an answer (ADR 0015).
+- **Spoken through text-to-speech** (#141), loaded with the request, as for an answer (ADR 0015), as a debrief in the speaker's queue.
+- **The code** is `Debriefs` in `Quartermaster.Voice` (`Llm/`), with the figures as the allow-list's records `RunDebriefFigures` and `SessionDebriefFigures`, and its fallback templates; and `DebriefTriggers` in the executable's `App`, which decides when one is due and builds its figures. The questions and the debriefs share one hourly bound (`ExchangeBudget`).
 
 ### Without the LLM
 

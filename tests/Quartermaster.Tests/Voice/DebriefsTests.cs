@@ -1,0 +1,72 @@
+using Quartermaster.Logging;
+using Quartermaster.Voice.Llm;
+using Quartermaster.Voice.Speaking;
+
+namespace Quartermaster.Tests.Voice;
+
+public sealed class DebriefsTests : IDisposable
+{
+    private static readonly RunDebriefFigures Run = new(new("contract", "Cutlass Black", "Crusader Security", "2026-11-28", "12,400", "0.6", "20,700", "300"), "3rd", "10", "18,000");
+
+    private static readonly SessionDebriefFigures Session = new("2.5", [Run.Run], 3, "4", "51,000", "20,400", "1,200", "6", "1", "0");
+
+    private readonly FakeLlmClient _llm = new();
+    private readonly FakeKeyStore _keys = new() { Keys = { ["anthropic"] = "sk-ant-api03-key000000000000" } };
+    private readonly List<Saying> _said = [];
+    private readonly StringWriter _logText = new();
+    private readonly Debriefs _debriefs;
+
+    public DebriefsTests() =>
+        _debriefs = new Debriefs(_llm, _keys, new ExchangeBudget(TimeProvider.System), _said.Add, () => { }, new TimerTime(), new AppLog(_logText, TimeProvider.System, profile: null));
+
+    public void Dispose() => _logText.Dispose();
+
+    [Fact]
+    public void Fallback_FillsTheTemplatesWithTheFigures()
+    {
+        Assert.Equal("Contract run done. Profit 12,400 aUEC in 0.6 hours, 20,700 an hour, 3rd of your last 10.", Debriefs.Fallback(Run));
+        Assert.Equal("Session over: 2.5 hours, 4 runs, profit 51,000 aUEC, 20,400 an hour. 1 run still open.", Debriefs.Fallback(Session));
+        Assert.Equal("Mining run done. Profit 845 aUEC in 0.1 hours.", Debriefs.Fallback(new RunDebriefFigures(Run.Run with { Activity = "mining", Profit = "845", Hours = "0.1", Rate = null }, null, null, null)));
+    }
+
+    [Fact]
+    public async Task Give_TheLlmsWordsThatPassTheCheck_AreSpokenAsADebrief()
+    {
+        _llm.Answer("Your contract for Crusader Security made 12,400 aUEC in 0.6 hours. That is 20,700 an hour, your 3rd best of the last 10.");
+
+        await _debriefs.GiveAsync(Run, TestContext.Current.CancellationToken);
+
+        var spoken = Assert.IsType<TextSaying>(Assert.Single(_said));
+        Assert.Equal(SpeechPriority.Debrief, spoken.Priority);
+        Assert.StartsWith("Your contract", spoken.Text, StringComparison.Ordinal);
+        var request = Assert.Single(_llm.Requests);
+        Assert.Equal((LlmModels.Debrief, Debriefs.RunTokens, 0), (request.Model, request.MaxTokens, request.Tools.Count));
+        Assert.Contains("in the LLM's words", _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("You made 13,000 aUEC.")]
+    [InlineData("You made 12,400 aUEC. In 0.6 hours. At 20,700 an hour.")]
+    public async Task Give_WordsThatFailTheCheck_AreReplacedByTheFallback(string words)
+    {
+        _llm.Answer(words);
+
+        await _debriefs.GiveAsync(Run, TestContext.Current.CancellationToken);
+
+        Assert.Equal(Debriefs.Fallback(Run), Assert.IsType<TextSaying>(Assert.Single(_said)).Text);
+    }
+
+    [Fact]
+    public async Task Give_WithNoKey_OrARequestThatFails_UsesTheFallback()
+    {
+        _llm.Fail(LlmFailure.Failed, 529);
+        await _debriefs.GiveAsync(Session, TestContext.Current.CancellationToken);
+
+        _keys.Keys.Clear();
+        await _debriefs.GiveAsync(Session, TestContext.Current.CancellationToken);
+
+        Assert.Single(_llm.Requests);
+        Assert.All(_said, s => Assert.Equal(Debriefs.Fallback(Session), Assert.IsType<TextSaying>(s).Text));
+        Assert.Contains("in the fallback's words: no key", _logText.ToString(), StringComparison.Ordinal);
+    }
+}

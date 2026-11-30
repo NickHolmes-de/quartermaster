@@ -55,7 +55,7 @@ internal sealed class LedgerQueries(Func<CancellationToken, Task<IReadOnlyList<L
             .Where(r => activity is null || r.Run.Activity == activity)
             .OrderByDescending(r => r.Run.WorkEnd)
             .Take(count)
-            .Select(Run)
+            .Select(r => Run(r, local))
             .ToList();
         return new RecentRunsResult(runs, runs.Count == 0 ? "no closed run" : null);
     }
@@ -116,7 +116,8 @@ internal sealed class LedgerQueries(Func<CancellationToken, Task<IReadOnlyList<L
             group.Spread is null ? [.. group.RunRates.Select(r => Figures.Aeuc(r))] : null);
     }
 
-    private RunResult Run(RunFigure figure) => new(
+    /// <summary>A closed run as <c>recent_runs</c> and a run's debrief give it, its date in <paramref name="local"/> time.</summary>
+    internal static RunResult Run(RunFigure figure, TimeZoneInfo local) => new(
         figure.Run.Activity,
         figure.Ship is { } ship ? SpokenText.ShipName(ship) : null,
         figure.Run.Issuer is { } issuer ? SpokenText.Name(issuer) : null,
