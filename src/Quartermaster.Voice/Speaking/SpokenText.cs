@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Quartermaster.Text;
@@ -44,13 +45,14 @@ public static partial class SpokenText
     }
 
     /// <summary>
-    /// The text as the voice takes it: GAME-13's characters out, figures in words, an ampersand as "and", hyphens and
+    /// The text as the voice takes it: GAME-13's characters out, dates and months in words, then figures in words, an
+    /// ampersand as "and", hyphens and
     /// every other sign as a space, and runs of spaces made one. Letters, apostrophes and the punctuation
     /// <c>. , ! ? ; :</c> are kept.
     /// </summary>
     public static string ForVoice(string? text)
     {
-        var words = NumberWords.Write(UnsafeCharacters.Remove(text));
+        var words = NumberWords.Write(Dates(UnsafeCharacters.Remove(text)));
         var kept = new StringBuilder(words.Length);
         foreach (var character in words)
         {
@@ -75,6 +77,46 @@ public static partial class SpokenText
 
     [GeneratedRegex(@" ([.,!?;:])", RegexOptions.CultureInvariant)]
     private static partial Regex PunctuationAfterSpace();
+
+    private static readonly string[] MonthNames =
+    [
+        "January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December",
+    ];
+
+    /// <summary>
+    /// A date as the tools give it, <c>YYYY-MM-DD</c>, or a month, <c>YYYY-MM</c>, standing alone: no digit or hyphen
+    /// just before it, and no digit or hyphenated digit just after it.
+    /// </summary>
+    [GeneratedRegex(@"(?<![\d-])(?<year>\d{4})-(?<month>\d{2})(?:-(?<day>\d{2}))?(?!\d|-\d)", RegexOptions.CultureInvariant)]
+    private static partial Regex DateOrMonth();
+
+    /// <summary>
+    /// Each real date or month in the text written in words, in British order and with its year, so that
+    /// <c>2026-11-28</c> is "the twenty eighth of November two thousand and twenty six" and <c>2026-11</c> "November
+    /// two thousand and twenty six". One that is no real date (<c>2026-13-01</c>, <c>2026-02-30</c>) is left as it is.
+    /// </summary>
+    private static string Dates(string text) =>
+        DateOrMonth().Replace(text, match =>
+        {
+            var year = int.Parse(match.Groups["year"].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture);
+            var month = int.Parse(match.Groups["month"].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture);
+            if (year < 1 || month is < 1 or > 12)
+            {
+                return match.Value;
+            }
+
+            var monthAndYear = $"{MonthNames[month - 1]} {NumberWords.Whole(year)}";
+            if (!match.Groups["day"].Success)
+            {
+                return monthAndYear;
+            }
+
+            var day = int.Parse(match.Groups["day"].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture);
+            return day < 1 || day > DateTime.DaysInMonth(year, month)
+                ? match.Value
+                : $"the {NumberWords.Ordinal(NumberWords.Whole(day))} of {monthAndYear}";
+        });
 
     /// <summary>The sentences of text made ready by <see cref="ForVoice"/>, each with its stop, empty ones left out.</summary>
     public static IReadOnlyList<string> Sentences(string text)

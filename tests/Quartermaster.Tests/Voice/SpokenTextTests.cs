@@ -40,6 +40,21 @@ public sealed class SpokenTextTests
     public void ForVoice_WritesEveryFigureInWords(string text, string spoken) =>
         Assert.Equal(spoken, SpokenText.ForVoice(text));
 
+    [Theory]
+    [InlineData("Your best run was on 2026-11-28 at Area18.", "Your best run was on the twenty eighth of November two thousand and twenty six at Area eighteen.")]
+    [InlineData("In 2026-11 you made 12,400.", "In November two thousand and twenty six you made twelve thousand four hundred.")]
+    [InlineData("Last there on 2026-02-01.", "Last there on the first of February two thousand and twenty six.")]
+    [InlineData("Leap day 2028-02-29!", "Leap day the twenty ninth of February two thousand and twenty eight!")]
+    public void ForVoice_WritesADateOrAMonthInWords(string text, string spoken) =>
+        Assert.Equal(spoken, SpokenText.ForVoice(text));
+
+    [Theory]
+    [InlineData("On 2026-13-01.", "On two thousand and twenty six thirteen one.")]
+    [InlineData("On 2026-02-30.", "On two thousand and twenty six two thirty.")]
+    [InlineData("Month 2026-00.", "Month two thousand and twenty six zero.")]
+    public void ForVoice_ReadsWhatIsNoRealDateAsItIs(string text, string spoken) =>
+        Assert.Equal(spoken, SpokenText.ForVoice(text));
+
     [Fact]
     public void ForVoice_TakesOutGameThirteensCharactersAndSigns()
     {
