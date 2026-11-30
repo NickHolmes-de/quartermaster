@@ -147,7 +147,7 @@ public static partial class LlmTools
     [
         new(
             Earnings,
-            "What the player's closed runs earned in a period, grouped by activity, ship or faction: for each group its runs, profit, hours, pooled rate per hour, and the spread of its runs' rates; then how many groups there are (count) and the total of the period.",
+            "What the player's closed runs earned in a period, grouped by activity, ship or faction: for each group its runs, profit, hours, pooled rate per hour, and the spread of its runs' rates; by ship, also the ship's running costs outside runs in the period (running_costs_outside_runs) and its profit after them (profit_after_running_costs); then how many groups there are (count) and the total of the period.",
             $$$"""{"type": "object", "properties": {"period": {{{Period}}}, "by": {"type": "string", "enum": ["activity", "ship", "faction"]}}, "required": ["period", "by"], "additionalProperties": false}"""),
         new(
             RecentRuns,

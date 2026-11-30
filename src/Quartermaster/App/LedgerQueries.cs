@@ -63,10 +63,15 @@ internal sealed class LedgerQueries(
         }).OrderByDescending(g => g.Profit).ToList();
         var profit = figures.ByActivity.Sum(g => g.Profit);
         var hours = figures.ByActivity.Sum(g => g.Hours);
+
+        // By ship, each group carries what the ship paid outside runs in the period, and its profit after it.
+        var outside = by == EarningsBy.Ship
+            ? report.CostPeriods.FirstOrDefault(p => p.Period == month)?.Ships.ToDictionary(s => s.Ship, s => s.OutsideRuns, StringComparer.Ordinal) ?? []
+            : null;
         return new EarningsResult(
             Label(period, month),
             grouping,
-            [.. groups.Take(LlmAllowList.MostRows).Select(g => Group(g, by))],
+            [.. groups.Take(LlmAllowList.MostRows).Select(g => Group(g, by, outside))],
             groups.Count > LlmAllowList.MostRows ? groups.Count - LlmAllowList.MostRows : null,
             Figures.Count(figures.ByActivity.Sum(g => g.Runs)),
             Figures.Aeuc(profit),
@@ -380,9 +385,11 @@ internal sealed class LedgerQueries(
     private static string Label(LedgerPeriod period, string month) =>
         period.Value == month ? month : $"{period.Value} ({month})";
 
-    private static EarningsGroup Group(GroupFigure group, EarningsBy by)
+    /// <param name="outside">By ship, each ship's running costs outside runs in the period; null by activity or faction.</param>
+    private static EarningsGroup Group(GroupFigure group, EarningsBy by, Dictionary<string, long>? outside)
     {
         var name = group.Name;
+        var costs = outside is null ? (long?)null : outside.GetValueOrDefault(name);
         return new EarningsGroup(
             by == EarningsBy.Activity ? name : null,
             by == EarningsBy.Ship ? (name == LedgerMeasures.NoShip ? name : SpokenText.ShipName(name)) : null,
@@ -392,7 +399,9 @@ internal sealed class LedgerQueries(
             Figures.Hours(group.Hours),
             group.Rate is { } rate ? Figures.Aeuc(rate) : null,
             group.Spread is { } spread ? new SpreadResult(Figures.Aeuc(spread.Median), Figures.Aeuc(spread.LowerQuartile), Figures.Aeuc(spread.UpperQuartile)) : null,
-            group.Spread is null ? [.. group.RunRates.Select(r => Figures.Aeuc(r))] : null);
+            group.Spread is null ? [.. group.RunRates.Select(r => Figures.Aeuc(r))] : null,
+            costs is { } paid ? Figures.Aeuc(paid) : null,
+            costs is { } after ? Figures.Aeuc(group.Profit - after) : null);
     }
 
     /// <summary>A closed run as <c>recent_runs</c> and a run's debrief give it, its date in <paramref name="local"/> time.</summary>

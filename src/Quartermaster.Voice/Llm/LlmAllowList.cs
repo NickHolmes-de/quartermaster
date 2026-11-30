@@ -34,6 +34,11 @@ public sealed record SpreadResult(string Median, string LowerQuartile, string Up
 /// One group of <c>earnings</c>: an activity, a ship or a faction, with its closed runs, profit, hours and pooled rate,
 /// and the spread with four runs or more, or each run's rate with fewer.
 /// </summary>
+/// <param name="RunningCostsOutsideRuns">
+/// By ship only: what the ship paid in running costs in the period that counts against no run; null by activity or
+/// faction, since such costs belong to none.
+/// </param>
+/// <param name="ProfitAfterRunningCosts">By ship only: its profit less those costs; null by activity or faction.</param>
 public sealed record EarningsGroup(
     string? Activity,
     string? Ship,
@@ -43,7 +48,9 @@ public sealed record EarningsGroup(
     string Hours,
     string? Rate,
     SpreadResult? Spread,
-    IReadOnlyList<string>? RunRates);
+    IReadOnlyList<string>? RunRates,
+    string? RunningCostsOutsideRuns = null,
+    string? ProfitAfterRunningCosts = null);
 
 /// <summary>What <c>earnings</c> returns: the period's groups, largest profit first, and the total of all its runs.</summary>
 /// <param name="Period">The period asked for, as the tool takes it, and the month it stands for.</param>

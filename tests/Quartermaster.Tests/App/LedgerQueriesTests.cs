@@ -64,6 +64,23 @@ public sealed class LedgerQueriesTests
     }
 
     [Fact]
+    public async Task Earnings_ByShip_GivesTheCostsOutsideRunsAndTheProfitAfterThem()
+    {
+        var withoutCosts = Assert.Single((await _queries.EarningsAsync(new LedgerPeriod(LedgerPeriod.ThisMonth), EarningsBy.Ship, TestContext.Current.CancellationToken)).Groups);
+        List<LedgerRecord> records = [.. Records, Balance(T0.AddMinutes(50), 12_937) with { At = InFlight with { Landed = true, Armistice = "inside" } }];
+        var queries = new LedgerQueries(_ => Task.FromResult<IReadOnlyList<LedgerRecord>>(records), TimeZoneInfo.Utc, new FixedTime(T0.AddDays(3)), () => _trip);
+
+        var withCosts = Assert.Single((await queries.EarningsAsync(new LedgerPeriod(LedgerPeriod.ThisMonth), EarningsBy.Ship, TestContext.Current.CancellationToken)).Groups);
+        var byActivity = Assert.Single((await queries.EarningsAsync(new LedgerPeriod(LedgerPeriod.ThisMonth), EarningsBy.Activity, TestContext.Current.CancellationToken)).Groups);
+        var byFaction = Assert.Single((await queries.EarningsAsync(new LedgerPeriod(LedgerPeriod.ThisMonth), EarningsBy.Faction, TestContext.Current.CancellationToken)).Groups);
+
+        Assert.Equal(("Cutlass Black", "12,400", "0", "12,400"), (withoutCosts.Ship, withoutCosts.Profit, withoutCosts.RunningCostsOutsideRuns, withoutCosts.ProfitAfterRunningCosts));
+        Assert.Equal(("Cutlass Black", "12,400", "500", "11,900"), (withCosts.Ship, withCosts.Profit, withCosts.RunningCostsOutsideRuns, withCosts.ProfitAfterRunningCosts));
+        Assert.All([byActivity, byFaction], g => Assert.Equal(((string?)null, (string?)null), (g.RunningCostsOutsideRuns, g.ProfitAfterRunningCosts)));
+        Assert.DoesNotContain("outside_runs", Answers.Bounded(await queries.EarningsAsync(new LedgerPeriod(LedgerPeriod.ThisMonth), EarningsBy.Activity, TestContext.Current.CancellationToken)), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task RecentRuns_GivesTheRunWithItsLocalDate()
     {
         var result = await _queries.RecentRunsAsync(5, null, TestContext.Current.CancellationToken);
