@@ -269,6 +269,16 @@ public sealed class NumberCheckTests
     }
 
     [Fact]
+    public void Passes_ADigitInABodyOrAJurisdiction_AsAName()
+    {
+        var check = new NumberCheck();
+        check.AllowResult("""{"places": [{"body": "Moon 42", "runs": "2"}], "jurisdiction": "Zone 7"}""");
+
+        Assert.True(check.Passes("Moon 42 had 2 runs, in Zone 7."));
+        Assert.False(check.Passes("It had 42 runs."));
+    }
+
+    [Fact]
     public void ReadsADateAsOneFigure_AllowedOnlyWhereTodayACallOrAResultGaveIt()
     {
         var check = new NumberCheck();

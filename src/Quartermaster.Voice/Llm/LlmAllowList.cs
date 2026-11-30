@@ -49,6 +49,7 @@ public sealed record EarningsGroup(
 /// <param name="Period">The period asked for, as the tool takes it, and the month it stands for.</param>
 /// <param name="MoreGroups">How many groups are left out past the most rows; null with none.</param>
 /// <param name="Note">A note from a fixed set in the code, such as "no run in this period".</param>
+/// <param name="Count">How many groups there are, those left out included.</param>
 public sealed record EarningsResult(
     string Period,
     string By,
@@ -58,7 +59,8 @@ public sealed record EarningsResult(
     string TotalProfit,
     string TotalHours,
     string? TotalRate,
-    string? Note);
+    string? Note,
+    string? Count = null);
 
 /// <summary>One closed run, as <c>recent_runs</c> and a run's debrief give it.</summary>
 /// <param name="Date">The local date its work ended, without the time.</param>
@@ -72,8 +74,8 @@ public sealed record RunResult(
     string? Rate,
     string RunningCosts);
 
-/// <summary>What <c>recent_runs</c> returns: the latest closed runs, newest first.</summary>
-public sealed record RecentRunsResult(IReadOnlyList<RunResult> Runs, string? Note);
+/// <summary>What <c>recent_runs</c> returns: the latest closed runs, newest first, and how many there are.</summary>
+public sealed record RecentRunsResult(IReadOnlyList<RunResult> Runs, string? Note, string? Count = null);
 
 /// <summary>A ship's running costs of one kind: fuel, ammunition, repair or unknown.</summary>
 public sealed record KindCostResult(string Kind, string Amount);
@@ -88,19 +90,26 @@ public sealed record ShipCostResult(
     string AgainstRuns,
     string OutsideRuns);
 
-/// <summary>What <c>running_costs</c> returns: each ship's costs, the largest first.</summary>
-public sealed record RunningCostsResult(string Period, IReadOnlyList<ShipCostResult> Ships, int? MoreShips, string? Note);
+/// <summary>The running costs of every ship in a period together, the ships left out included.</summary>
+public sealed record CostTotalsResult(IReadOnlyList<KindCostResult> ByKind, string Total, string AgainstRuns, string OutsideRuns);
+
+/// <summary>What <c>running_costs</c> returns: each ship's costs, the largest first, how many ships, and their totals.</summary>
+/// <param name="Count">How many ships there are, those left out included.</param>
+/// <param name="Totals">The costs over every ship, by kind and in all, against runs and outside them; null with no ship.</param>
+public sealed record RunningCostsResult(string Period, IReadOnlyList<ShipCostResult> Ships, int? MoreShips, string? Note, string? Count = null, CostTotalsResult? Totals = null);
 
 /// <summary>A run still open: its activity, its costs so far and its age in days.</summary>
 public sealed record OpenRunResult(string Activity, string CostsSoFar, string AgeDays);
 
 /// <summary>What <c>ledger_status</c> returns.</summary>
+/// <param name="OpenRunsCount">How many runs are open, those left out included.</param>
 public sealed record LedgerStatusResult(
     IReadOnlyList<OpenRunResult> OpenRuns,
     int? MoreOpenRuns,
     string SpendingApart,
     string IncomeApart,
-    string WaitingForLabel);
+    string WaitingForLabel,
+    string? OpenRunsCount = null);
 
 /// <summary>
 /// A run's debrief (docs/voice.md "What It Covers"): the run as <c>recent_runs</c> gives it, and with four runs or more
@@ -141,7 +150,8 @@ public sealed record SpoiledResult(string Reason, string Legs);
 
 /// <summary>What <c>fuel_routes</c> returns: the routes, by ship and each beside its return, and the spoiled legs by reason.</summary>
 /// <param name="Ship">The ship asked for with <c>current</c>; null for all.</param>
-public sealed record FuelRoutesResult(string? Ship, IReadOnlyList<RouteResult> Routes, int? MoreRoutes, IReadOnlyList<SpoiledResult> Spoiled, string? Note);
+/// <param name="Count">How many routes there are, those left out included.</param>
+public sealed record FuelRoutesResult(string? Ship, IReadOnlyList<RouteResult> Routes, int? MoreRoutes, IReadOnlyList<SpoiledResult> Spoiled, string? Note, string? Count = null);
 
 /// <summary>
 /// The fuel of one kind the next leg usually takes, as shares of the tank: the legs it is drawn from, the median from
@@ -227,13 +237,15 @@ public sealed record PlaceUnderResult(string Place, string Kind, string? At);
 /// </summary>
 /// <param name="BodyPlace">The place matched for the name given, with no distance; null when none was found.</param>
 /// <param name="More">How many places past the cap were left out; null with none.</param>
+/// <param name="Count">How many places there are under the body, those left out included; null with no body found.</param>
 public sealed record PlacesAtResult(
     PlaceResult? BodyPlace,
     string? Kind,
     string? Service,
     IReadOnlyList<PlaceUnderResult> Places,
     int? More,
-    IReadOnlyList<string>? Notes);
+    IReadOnlyList<string>? Notes,
+    string? Count = null);
 
 /// <summary>
 /// What <c>last_visit</c> returns: the place found, as the store names it, with its system, then the local date of the
@@ -258,13 +270,19 @@ public sealed record StopCostResult(string Stop, string Kind, string Payments, s
 /// payments, not today's prices".
 /// </summary>
 /// <param name="UnknownPayments">How many payments of unknown kind were made at the stops given; null with none, or for <c>any</c>.</param>
+/// <param name="Count">How many stops there are, those left out included.</param>
+/// <param name="TotalPayments">The payments at every stop, those left out included; null with no stop.</param>
+/// <param name="TotalPaid">What they came to, in aUEC; null with no stop.</param>
 public sealed record CostsByStopResult(
     string Period,
     string Kind,
     IReadOnlyList<StopCostResult> Stops,
     int? MoreStops,
     string? UnknownPayments,
-    IReadOnlyList<string> Notes);
+    IReadOnlyList<string> Notes,
+    string? Count = null,
+    string? TotalPayments = null,
+    string? TotalPaid = null);
 
 /// <summary>
 /// One place's earnings, as <c>earnings_by_place</c> gives them: a stop, through the store of places, or a planet or moon
@@ -277,7 +295,8 @@ public sealed record PlaceEarningsResult(string? Stop, string? Body, string Runs
 /// <summary>What <c>earnings_by_place</c> returns: the period's places, the largest profit first.</summary>
 /// <param name="By"><c>stop</c> or <c>body</c>.</param>
 /// <param name="MorePlaces">How many places are left out past the most rows; null with none.</param>
-public sealed record EarningsByPlaceResult(string Period, string By, IReadOnlyList<PlaceEarningsResult> Places, int? MorePlaces, string? Note);
+/// <param name="Count">How many places there are, those left out included.</param>
+public sealed record EarningsByPlaceResult(string Period, string By, IReadOnlyList<PlaceEarningsResult> Places, int? MorePlaces, string? Note, string? Count = null);
 
 /// <summary>
 /// One leg of a day, as <c>day_route</c> gives it: its ship, its two stops through the store of places, and its
@@ -292,7 +311,8 @@ public sealed record DayLegResult(string? Ship, string? From, string? To, string
 /// <summary>What <c>day_route</c> returns: the day asked for, and its legs in the order flown, with no time of day.</summary>
 /// <param name="Day"><c>today</c> or <c>yesterday</c>.</param>
 /// <param name="MoreLegs">How many legs are left out past the most rows; null with none.</param>
-public sealed record DayRouteResult(string Day, IReadOnlyList<DayLegResult> Legs, int? MoreLegs, string? Note);
+/// <param name="Count">How many legs there are, those left out included.</param>
+public sealed record DayRouteResult(string Day, IReadOnlyList<DayLegResult> Legs, int? MoreLegs, string? Note, string? Count = null);
 
 /// <summary>
 /// What <c>hydrogen_at_this_burn</c> returns: the ship the player sits in, the hydrogen in the tank as a share, and

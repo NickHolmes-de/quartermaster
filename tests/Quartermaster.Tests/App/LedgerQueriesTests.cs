@@ -41,6 +41,7 @@ public sealed class LedgerQueriesTests
         Assert.Equal(("Crusader Security", "1", "12,400", "0.6"), (group.Faction, group.Runs, group.Profit, group.Hours));
         Assert.Equal(["20,700"], group.RunRates);
         Assert.Equal(("1", "12,400", "20,700"), (result.TotalRuns, result.TotalProfit, result.TotalRate));
+        Assert.Equal("1", result.Count);
         NoMarker(Answers.Bounded(result));
     }
 
@@ -82,6 +83,8 @@ public sealed class LedgerQueriesTests
         NoMarker(Answers.Bounded(costs));
         NoMarker(Answers.Bounded(status));
         Assert.Equal("0", status.WaitingForLabel);
+        Assert.Equal("0", status.OpenRunsCount);
+        Assert.Equal("1", (await _queries.RecentRunsAsync(5, null, TestContext.Current.CancellationToken)).Count);
     }
 
     [Fact]
@@ -116,6 +119,7 @@ public sealed class LedgerQueriesTests
         Assert.Equal([("Made-Up Port", "3", "3,500"), ("MARKER_beacon", "1", "500")], any.Stops.Select(s => (s.Stop, s.Payments, s.Total)));
         Assert.Equal(("1,000", "2026-11-02"), (any.Stops[0].Median, any.Stops[0].Last));
         Assert.Null(any.UnknownPayments);
+        Assert.Equal(("2", "4", "4,000"), (any.Count, any.TotalPayments, any.TotalPaid));
         Assert.Equal([LedgerQueries.OwnPaymentsNote], any.Notes);
         Assert.Equal([("Made-Up Port", "2,000"), ("MARKER_beacon", "500")], repair.Stops.Select(s => (s.Stop, s.Total)));
         Assert.Equal("2", repair.UnknownPayments);
@@ -125,6 +129,44 @@ public sealed class LedgerQueriesTests
         Assert.DoesNotContain("MARKERCHANNEL", json, StringComparison.Ordinal);
         Assert.DoesNotContain("MARKERKEY", json, StringComparison.Ordinal);
         Assert.DoesNotContain("OOC_", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RunningCostsAndCostsByStop_GiveTheirCountAndTotals_WhichTheCheckPasses()
+    {
+        var landed = InFlight with { Landed = true, Armistice = "inside", Destination = null };
+        var gladius = landed with { Ship = "AEGS_Gladius" };
+        LedgerContext Arrived(string to) => InFlight with { Destination = to };
+        List<LedgerRecord> records =
+        [
+            new() { Kind = LedgerKinds.SessionStart, Time = T0, Session = T0, Channel = "MARKERCHANNEL" },
+            new() { Kind = LedgerKinds.SessionInGame, Time = T0, Session = T0 },
+            new() { Kind = LedgerKinds.Quantum, Time = T0.AddMinutes(1), State = QuantumStates.Arrived, At = Arrived("Port_A"), Session = T0 },
+            Balance(T0.AddMinutes(2), 10_000) with { At = landed },
+            Balance(T0.AddMinutes(5), 9_000) with { At = landed },
+            Balance(T0.AddMinutes(8), 7_000) with { At = landed },
+            new() { Kind = LedgerKinds.Quantum, Time = T0.AddMinutes(20), State = QuantumStates.Arrived, At = Arrived("Port_B"), Session = T0 },
+            Balance(T0.AddMinutes(22), 6_500) with { At = gladius },
+            Repair(T0.AddMinutes(8), -2_000),
+            Repair(T0.AddMinutes(22), -500),
+        ];
+        var queries = new LedgerQueries(_ => Task.FromResult<IReadOnlyList<LedgerRecord>>(records), TimeZoneInfo.Utc, new FixedTime(T0.AddDays(3)), () => _trip);
+
+        var costs = await queries.RunningCostsAsync(new LedgerPeriod(LedgerPeriod.All), TestContext.Current.CancellationToken);
+        var stops = await queries.CostsByStopAsync(new LedgerPeriod(LedgerPeriod.All), "any", TestContext.Current.CancellationToken);
+
+        Assert.Equal("2", costs.Count);
+        var totals = Assert.IsType<CostTotalsResult>(costs.Totals);
+        Assert.Equal(("3,500", "0", "3,500"), (totals.Total, totals.AgainstRuns, totals.OutsideRuns));
+        Assert.Equal(new Dictionary<string, string> { [RunningCosts.Repair] = "2,500", [RunningCosts.Unknown] = "1,000" }, totals.ByKind.ToDictionary(k => k.Kind, k => k.Amount));
+        Assert.Equal(("2", "3", "3,500"), (stops.Count, stops.TotalPayments, stops.TotalPaid));
+
+        var check = new NumberCheck();
+        check.AllowResult(Answers.Bounded(costs));
+        check.AllowResult(Answers.Bounded(stops));
+        Assert.True(check.Passes("Your 2 ships spent 3,500 aUEC, 2,500 of it on repairs, all outside runs."));
+        Assert.True(check.Passes("You paid 3 times at 2 stops, 3,500 aUEC in all."));
+        Assert.False(check.Passes("You paid 4,000 aUEC."));
     }
 
     [Fact]
@@ -167,6 +209,7 @@ public sealed class LedgerQueriesTests
         Assert.Equal([("Made-Up Port", (string?)null, "2", "19,000"), ("beacon_42", null, "1", "5,000")], byStop.Places.Select(p => (p.Stop, p.Body, p.Runs, p.Profit)));
         Assert.Equal([((string?)null, "Made-Up Planet", "2", "19,000"), ("beacon_42", null, "1", "5,000")], byBody.Places.Select(p => (p.Stop, p.Body, p.Runs, p.Profit)));
         Assert.All(byBody.Places, p => Assert.NotNull(p.Rate));
+        Assert.Equal(("2", "2"), (byStop.Count, byBody.Count));
         Assert.Equal(LedgerQueries.NoRunNote, (await queries.EarningsByPlaceAsync(new LedgerPeriod(LedgerPeriod.LastMonth), byBody: false, TestContext.Current.CancellationToken)).Note);
         NoMarker(Answers.Bounded(byStop));
         NoMarker(Answers.Bounded(byBody));

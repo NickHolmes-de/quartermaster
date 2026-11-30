@@ -108,6 +108,7 @@ public sealed class LedgerQueriesFuelTests
         var current = await _queries.FuelRoutesAsync(currentShip: true, TestContext.Current.CancellationToken);
 
         Assert.Equal(2, all.Routes.Count);
+        Assert.Equal(("2", (string?)null), (all.Count, current.Count));
         Assert.Equal(["10%"], all.Routes.Single(r => r.Ship == "Cutlass Black").Kinds[0].Used);
         Assert.Equal(LedgerQueries.NoShipNote, current.Note);
         Assert.Empty(current.Routes);
@@ -189,6 +190,7 @@ public sealed class LedgerQueriesFuelTests
             ],
             yesterday.Legs.Select(l => (l.Ship, l.From, l.To, l.Hydrogen, l.Spoiled)));
         Assert.Null(yesterday.Note);
+        Assert.Equal(("3", "0"), (yesterday.Count, today.Count));
         Assert.Empty(today.Legs);
         Assert.Equal(LedgerQueries.NoDayLegNote, today.Note);
         var json = Answers.Bounded(yesterday);

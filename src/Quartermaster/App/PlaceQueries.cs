@@ -114,7 +114,7 @@ internal sealed class PlaceQueries(Func<PlaceIndex?> index, Func<bool> stale, Fu
             return new PlaceUnderResult(SpokenText.Name(p.Name), KindName(p.Kind), parent is null || parent == named ? null : SpokenText.Name(parent.Name));
         });
         var more = under.Count - LlmAllowList.MostPlacesAt;
-        return new PlacesAtResult(Result(places.Describe(named), null, null), kind, service, [.. shown], more > 0 ? more : null, Notes());
+        return new PlacesAtResult(Result(places.Describe(named), null, null), kind, service, [.. shown], more > 0 ? more : null, Notes(), Figures.Count(under.Count));
     }
 
     /// <summary>The place kind a tool's kind names (<c>jump_point</c> is <see cref="PlaceKind.JumpPoint"/>); null for none or one it doesn't.</summary>

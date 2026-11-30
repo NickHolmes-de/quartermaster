@@ -52,7 +52,7 @@ internal sealed class LedgerQueries(
         var grouping = by.ToString().ToLowerInvariant();
         if (report.Periods.FirstOrDefault(p => p.Period == month) is not { } figures)
         {
-            return new EarningsResult(Label(period, month), grouping, [], null, "0", "0", "0.0", null, NoRunNote);
+            return new EarningsResult(Label(period, month), grouping, [], null, "0", "0", "0.0", null, NoRunNote, "0");
         }
 
         var groups = (by switch
@@ -72,7 +72,8 @@ internal sealed class LedgerQueries(
             Figures.Aeuc(profit),
             Figures.Hours(hours),
             hours > 0 ? Figures.Aeuc(profit / hours) : null,
-            groups.Count == 0 ? NoRunNote : null);
+            groups.Count == 0 ? NoRunNote : null,
+            Figures.Count(groups.Count));
     }
 
     public async Task<RecentRunsResult> RecentRunsAsync(int count, string? activity, CancellationToken cancellation)
@@ -84,7 +85,7 @@ internal sealed class LedgerQueries(
             .Take(count)
             .Select(r => Run(r, local))
             .ToList();
-        return new RecentRunsResult(runs, runs.Count == 0 ? "no closed run" : null);
+        return new RecentRunsResult(runs, runs.Count == 0 ? "no closed run" : null, Figures.Count(runs.Count));
     }
 
     public async Task<RunningCostsResult> RunningCostsAsync(LedgerPeriod period, CancellationToken cancellation)
@@ -96,8 +97,17 @@ internal sealed class LedgerQueries(
             Label(period, month),
             [.. ships.Take(LlmAllowList.MostRows).Select(Ship)],
             ships.Count > LlmAllowList.MostRows ? ships.Count - LlmAllowList.MostRows : null,
-            ships.Count == 0 ? NoCostNote : null);
+            ships.Count == 0 ? NoCostNote : null,
+            Figures.Count(ships.Count),
+            ships.Count == 0 ? null : Totals(ships));
     }
+
+    /// <summary>The running costs of every ship together: by kind, in the order the ships give the kinds, and in all.</summary>
+    private static CostTotalsResult Totals(List<ShipCosts> ships) => new(
+        [.. ships.SelectMany(s => s.ByKind).GroupBy(k => k.Kind).Select(g => new KindCostResult(g.Key, Figures.Aeuc(g.Sum(k => k.Amount))))],
+        Figures.Aeuc(ships.Sum(s => s.Total)),
+        Figures.Aeuc(ships.Sum(s => s.AgainstRuns)),
+        Figures.Aeuc(ships.Sum(s => s.OutsideRuns)));
 
     public async Task<LedgerStatusResult> StatusAsync(CancellationToken cancellation)
     {
@@ -109,7 +119,8 @@ internal sealed class LedgerQueries(
             open.Count > LlmAllowList.MostRows ? open.Count - LlmAllowList.MostRows : null,
             Figures.Aeuc(report.ApartSpent),
             Figures.Aeuc(report.ApartReceived),
-            Figures.Count(report.Unplaced));
+            Figures.Count(report.Unplaced),
+            Figures.Count(open.Count));
     }
 
     public async Task<FuelRoutesResult> FuelRoutesAsync(bool currentShip, CancellationToken cancellation)
@@ -137,7 +148,8 @@ internal sealed class LedgerQueries(
             [.. routes.Take(LlmAllowList.MostRows).Select(r => Route(r, _stopName))],
             routes.Count > LlmAllowList.MostRows ? routes.Count - LlmAllowList.MostRows : null,
             spoiled,
-            routes.Count == 0 ? NoLegNote : null);
+            routes.Count == 0 ? NoLegNote : null,
+            Figures.Count(routes.Count));
     }
 
     public async Task<UsualFuelResult> UsualFuelAsync(CancellationToken cancellation)
@@ -241,7 +253,8 @@ internal sealed class LedgerQueries(
                 Figures.Hours(p.Hours),
                 p.Hours > 0 ? Figures.Aeuc(p.Profit / p.Hours) : null))],
             ordered.Count > LlmAllowList.MostRows ? ordered.Count - LlmAllowList.MostRows : null,
-            ordered.Count == 0 ? NoRunNote : null);
+            ordered.Count == 0 ? NoRunNote : null,
+            Figures.Count(ordered.Count));
     }
 
     public const string NoDayLegNote = "no leg flown on this day";
@@ -260,7 +273,8 @@ internal sealed class LedgerQueries(
                 leg.Spoiled is null && leg.Hydrogen is { } used ? Figures.Share(used) : null,
                 leg.Spoiled is { } reason ? Reason(reason) : null))],
             legs.Count > LlmAllowList.MostRows ? legs.Count - LlmAllowList.MostRows : null,
-            legs.Count == 0 ? NoDayLegNote : null);
+            legs.Count == 0 ? NoDayLegNote : null,
+            Figures.Count(legs.Count));
     }
 
     public const string OwnPaymentsNote = "your own past payments, not today's prices";
@@ -311,7 +325,10 @@ internal sealed class LedgerQueries(
                 DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(s.Last, local).DateTime).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)))],
             stops.Count > LlmAllowList.MostRows ? stops.Count - LlmAllowList.MostRows : null,
             unknown > 0 ? Figures.Count(unknown.Value) : null,
-            notes);
+            notes,
+            Figures.Count(stops.Count),
+            stops.Count == 0 ? null : Figures.Count(stops.Sum(s => s.Payments)),
+            stops.Count == 0 ? null : Figures.Aeuc(stops.Sum(s => s.Total)));
     }
 
     /// <summary>A spoiled leg's reason, as the tool gives it: from a fixed set in the code.</summary>

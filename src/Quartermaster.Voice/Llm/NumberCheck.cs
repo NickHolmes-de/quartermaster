@@ -17,7 +17,7 @@ namespace Quartermaster.Voice.Llm;
 public sealed partial class NumberCheck
 {
     /// <summary>The fields whose values are names from the game, taken out before a sentence is checked.</summary>
-    public static IReadOnlyList<string> NameFields { get; } = ["faction", "ship", "stop", "from", "to", "place", "at", "system", "also_at", "player_at"];
+    public static IReadOnlyList<string> NameFields { get; } = ["faction", "ship", "stop", "from", "to", "place", "at", "system", "also_at", "player_at", "body", "jurisdiction"];
 
     /// <summary>
     /// The fields read for nothing: a place's description, whose figures are the game's text and never one the code

@@ -147,23 +147,23 @@ public static partial class LlmTools
     [
         new(
             Earnings,
-            "What the player's closed runs earned in a period, grouped by activity, ship or faction: for each group its runs, profit, hours, pooled rate per hour, and the spread of its runs' rates; then the total of the period.",
+            "What the player's closed runs earned in a period, grouped by activity, ship or faction: for each group its runs, profit, hours, pooled rate per hour, and the spread of its runs' rates; then how many groups there are (count) and the total of the period.",
             $$$"""{"type": "object", "properties": {"period": {{{Period}}}, "by": {"type": "string", "enum": ["activity", "ship", "faction"]}}, "required": ["period", "by"], "additionalProperties": false}"""),
         new(
             RecentRuns,
-            "The player's latest closed runs, newest first: each one's activity, ship, faction, the date its work ended, profit, hours, rate and the running costs counted against it.",
+            "The player's latest closed runs, newest first: each one's activity, ship, faction, the date its work ended, profit, hours, rate and the running costs counted against it; then how many runs it gives (count).",
             """{"type": "object", "properties": {"count": {"type": "integer", "minimum": 1, "maximum": 5}, "activity": {"type": "string", "enum": ["contract", "trade", "mining", "salvage", "any"]}}, "required": ["count", "activity"], "additionalProperties": false}"""),
         new(
             RunningCosts,
-            "Each ship's running costs in a period: by kind (fuel, ammunition, repair, unknown) and in all, its hours flown, its cost per hour flown, and how much counted against runs and how much fell outside them.",
+            "Each ship's running costs in a period: by kind (fuel, ammunition, repair, unknown) and in all, its hours flown, its cost per hour flown, and how much counted against runs and how much fell outside them; then how many ships (count) and the same totals over every ship (totals).",
             $$$"""{"type": "object", "properties": {"period": {{{Period}}}}, "required": ["period"], "additionalProperties": false}"""),
         new(
             LedgerStatus,
-            "The runs still open with their costs so far and age in days, the spending and income kept apart from the runs, and how many entries wait for the player's label, so that an answer can say what the figures leave out.",
+            "The runs still open with their costs so far and age in days, and how many are open (open_runs_count), the spending and income kept apart from the runs, and how many entries wait for the player's label, so that an answer can say what the figures leave out.",
             """{"type": "object", "properties": {}, "additionalProperties": false}"""),
         new(
             FuelRoutes,
-            "The fuel the player's ships used between stops, as shares of the tank: for each route of the ship the player sits in (current) or of every ship (all), its two stops, the legs flown, and for hydrogen and quantum fuel the median and quartiles of a leg's use, or each leg's use with fewer than four; then the legs left out, counted by reason.",
+            "The fuel the player's ships used between stops, as shares of the tank: for each route of the ship the player sits in (current) or of every ship (all), its two stops, the legs flown, and for hydrogen and quantum fuel the median and quartiles of a leg's use, or each leg's use with fewer than four; then how many routes there are (count), and the legs left out, counted by reason.",
             """{"type": "object", "properties": {"ship": {"type": "string", "enum": ["current", "all"]}}, "required": ["ship"], "additionalProperties": false}"""),
         new(
             UsualFuel,
@@ -175,15 +175,15 @@ public static partial class LlmTools
             $$$"""{"type": "object", "properties": {"place": {{{PlaceName("the place's name as the player said it")}}}}, "required": ["place"], "additionalProperties": false}"""),
         new(
             CostsByStop,
-            "Where the player paid running costs of a kind in a period, by stop, the most paid first: each stop's name, the payments, their total, the median payment and the date of the last; then, for a kind, how many payments at those stops have no kind yet. These are the player's own past payments, never today's prices.",
+            "Where the player paid running costs of a kind in a period, by stop, the most paid first: each stop's name, the payments, their total, the median payment and the date of the last; then how many stops there are (count), the payments at every stop together (total_payments) and what they came to (total_paid), and, for a kind, how many payments at those stops have no kind yet. These are the player's own past payments, never today's prices.",
             $$$"""{"type": "object", "properties": {"period": {{{Period}}}, "kind": {"type": "string", "enum": [{{{Quoted(CostKinds)}}}]}}, "required": ["period", "kind"], "additionalProperties": false}"""),
         new(
             EarningsByPlace,
-            "Where the player's closed runs earned most in a period, by the stop where each run's work ended (stop) or by the planet or moon that stop is on or around (body), the largest profit first: each place's name, its runs, profit, hours and pooled rate per hour.",
+            "Where the player's closed runs earned most in a period, by the stop where each run's work ended (stop) or by the planet or moon that stop is on or around (body), the largest profit first: each place's name, its runs, profit, hours and pooled rate per hour; then how many places there are (count).",
             $$$"""{"type": "object", "properties": {"period": {{{Period}}}, "by": {"type": "string", "enum": ["stop", "body"]}}, "required": ["period", "by"], "additionalProperties": false}"""),
         new(
             DayRoute,
-            "Where the player has flown today or yesterday, in the player's local time: the legs in the order flown, each with its ship, the stop it left and the stop it reached, and the hydrogen it used as a share of the tank, or why it is left out of the figures; no time of day.",
+            "Where the player has flown today or yesterday, in the player's local time: the legs in the order flown, each with its ship, the stop it left and the stop it reached, and the hydrogen it used as a share of the tank, or why it is left out of the figures; then how many legs there are (count); no time of day.",
             """{"type": "object", "properties": {"day": {"type": "string", "enum": ["today", "yesterday"]}}, "required": ["day"], "additionalProperties": false}"""),
     ];
 
@@ -217,7 +217,7 @@ public static partial class LlmTools
             $$$"""{"type": "object", "properties": {"from": {{{PlaceName("the first place's name, as the player said it")}}}, "to": {{{PlaceName("the second place's name, as the player said it")}}}}, "required": ["from", "to"], "additionalProperties": false}"""),
         new(
             PlacesAt,
-            "What is on or around a place the player named, such as the stations orbiting a planet or the outposts on a moon: the place found, then the places the starmap shows under it, of the kind and with the service given, ordered by kind and then name, each with its kind and what it is on when that is not the place named; at most 10, and more, the count of the rest.",
+            "What is on or around a place the player named, such as the stations orbiting a planet or the outposts on a moon: the place found, then the places the starmap shows under it, of the kind and with the service given, ordered by kind and then name, each with its kind and what it is on when that is not the place named; at most 10, and more, the count of the rest, and count, how many there are in all.",
             $$$"""{"type": "object", "properties": {"body": {{{PlaceName("the place's name as the player said it")}}}, "kind": {"type": "string", "enum": [{{{Quoted(Kinds)}}}], "description": "the kind of place; leave it out for any"}, "service": {"type": "string", "enum": [{{{Quoted(Services)}}}], "description": "a service each place must offer; leave it out for any"}}, "required": ["body"], "additionalProperties": false}"""),
         new(
             WhereAmI,

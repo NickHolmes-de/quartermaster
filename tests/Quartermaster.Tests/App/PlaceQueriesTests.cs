@@ -215,6 +215,7 @@ public sealed class PlaceQueriesTests
 
         Assert.Equal(LlmAllowList.MostPlacesAt, result.Places.Count);
         Assert.Equal(16 - LlmAllowList.MostPlacesAt, result.More);
+        Assert.Equal("16", result.Count);
         Assert.Contains("\"more\":6", Answers.Bounded(result), StringComparison.Ordinal);
     }
 
