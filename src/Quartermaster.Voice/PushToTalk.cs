@@ -6,6 +6,16 @@ using Quartermaster.Voice.Recognition;
 
 namespace Quartermaster.Voice;
 
+/// <summary>A press that came to nothing, of which the player is told (docs/voice.md "What the Player Hears").</summary>
+public enum PressDropped
+{
+    /// <summary>The clip was cut at 15 seconds and dropped.</summary>
+    TooLong,
+
+    /// <summary>A private press opened no microphone, since the mute key was refused or is bound in the game.</summary>
+    CantMute,
+}
+
 /// <summary>
 /// Voice switched on and off, and the push-to-talk presses while it is on (docs/voice.md "Switching Voice On and
 /// Off", "Push-to-Talk", "The Audio"). The microphone is open only while a picked button is held, for at most 15
@@ -77,6 +87,13 @@ public sealed class PushToTalk : IDisposable
     /// with false, so that nothing plays while one is (docs/voice.md "The Rules").
     /// </summary>
     public event Action<bool>? Held;
+
+    /// <summary>
+    /// Raised when a press comes to nothing that the player is told of: on the timer's thread for a clip cut at the
+    /// limit, and on the reader's for a refused mute, after <see cref="Held"/> said the button is held, so that what
+    /// the player hears waits for its release.
+    /// </summary>
+    public event Action<PressDropped>? Dropped;
 
     public VoiceStatus Status
     {
@@ -193,8 +210,13 @@ public sealed class PushToTalk : IDisposable
         switch (change.Kind)
         {
             case ButtonEventKind.Pressed:
-                Press(change.Mode);
+                var dropped = Press(change.Mode);
                 RaiseHeld();
+                if (dropped is { } why)
+                {
+                    Dropped?.Invoke(why);
+                }
+
                 break;
             case ButtonEventKind.Released:
                 Release(change.Mode);
@@ -221,20 +243,21 @@ public sealed class PushToTalk : IDisposable
         }
     }
 
-    private void Press(PushToTalkMode mode)
+    /// <summary>Starts a press's capture; <see cref="PressDropped.CantMute"/> when the mute key kept it from starting.</summary>
+    private PressDropped? Press(PushToTalkMode mode)
     {
         lock (_gate)
         {
             if (!_status.IsOn || _held is not null)
             {
-                return;
+                return null;
             }
 
             _held = mode;
             if (_recognising || _ending || _buffer is not { } buffer)
             {
                 _log.Info("A press was ignored, since the last clip is still being recognised");
-                return;
+                return null;
             }
 
             // The mute key goes down before the microphone opens, so that the chat never hears the command's start.
@@ -247,7 +270,7 @@ public sealed class PushToTalk : IDisposable
                         ? "A private press opened no microphone, since the mute key is bound in the game"
                         : "A private press opened no microphone, since the mute key was refused");
                     PressProblem(outcome == MuteOutcome.BoundInGame ? new MuteKeyBound() : new MuteKeyRefused());
-                    return;
+                    return PressDropped.CantMute;
                 }
             }
 
@@ -268,12 +291,13 @@ public sealed class PushToTalk : IDisposable
                 }
 
                 PressProblem(e.Denied ? new MicrophoneDenied() : new MicrophoneUnavailable());
-                return;
+                return null;
             }
 
             _capturing = mode;
             _limit = _time.CreateTimer(_ => End(cut: true, dropped: false), null, ClipBuffer.Limit, Timeout.InfiniteTimeSpan);
             PressProblem(null);
+            return null;
         }
     }
 
@@ -313,7 +337,7 @@ public sealed class PushToTalk : IDisposable
     /// <summary>
     /// Ends the press being captured, if one is: closes the microphone, then lets the mute key up, so that the chat
     /// never hears the command's end. A clip cut at the limit, one too short, or one ended by voice switching off is
-    /// dropped; any other is handed to the speech-to-text.
+    /// dropped, and the first raises <see cref="Dropped"/>; any other is handed to the speech-to-text.
     /// </summary>
     private void End(bool cut, bool dropped)
     {
@@ -342,6 +366,7 @@ public sealed class PushToTalk : IDisposable
             _mute.Up();
         }
 
+        var tooLong = false;
         lock (_gate)
         {
             _ending = false;
@@ -359,6 +384,7 @@ public sealed class PushToTalk : IDisposable
             {
                 _log.Info("A clip was cut at 15 s and dropped as too long");
                 buffer.Clear();
+                tooLong = true;
             }
             else if (buffer.Length < Shortest)
             {
@@ -373,6 +399,12 @@ public sealed class PushToTalk : IDisposable
                 var clip = buffer.Clip;
                 _ = Task.Run(() => Recognise(buffer, clip, releasedAt));
             }
+        }
+
+        // The button is still held at the cut, so that what the player hears waits for its release.
+        if (tooLong)
+        {
+            Dropped?.Invoke(PressDropped.TooLong);
         }
     }
 

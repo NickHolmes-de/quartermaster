@@ -17,6 +17,7 @@ public sealed class BackgroundAppTests : IDisposable
     private readonly List<string> _opened = [];
     private readonly List<string> _commands = [];
     private readonly FakeButtonReader _reader = new();
+    private readonly FakeGameKeyboard _keyboard = new();
     private readonly FakeKeyStore _keys = new() { Keys = { ["anthropic"] = "sk-ant-api03-MARKERkey000000000000" } };
     private readonly FakeSynthesisLoader _voiceLoader = new(new Quartermaster.Voice.Speaking.Lexicon([]), []);
     private readonly AppLog _log;
@@ -35,7 +36,7 @@ public sealed class BackgroundAppTests : IDisposable
             _tray,
             new FakeLauncher(_opened, _commands),
             _folder,
-            new VoiceParts(_reader, new FakeMicrophone(), new FakeGameKeyboard(), new FakeSpeechLoader(), _ => { }, _keys, new FakeAudioOutput(), _voiceLoader, new FakeLlmClient()));
+            new VoiceParts(_reader, new FakeMicrophone(), _keyboard,new FakeSpeechLoader(), _ => { }, _keys, new FakeAudioOutput(), _voiceLoader, new FakeLlmClient()));
     }
 
     public void Dispose()
@@ -361,6 +362,30 @@ public sealed class BackgroundAppTests : IDisposable
 
         Assert.DoesNotContain("MARKER", _logText.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("sk-ant", _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task PrivatePress_TheMuteKeyRefused_PlaysCantMuteAtTheRelease()
+    {
+        _keyboard.Refuse = true;
+        var store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
+        store.Save(new Settings { StartWithWindows = false, PrivateButton = PushToTalkButton.Key(0x1D, extended: true) });
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Commands.ToggleVoice();
+        await Eventually(() => Commands.VoiceIsOn);
+
+        _reader.Raise(PushToTalkMode.Private, ButtonEventKind.Pressed);
+        await Eventually(() => _logText.ToString().Contains("A private press opened no microphone, since the mute key was refused", StringComparison.Ordinal));
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        Assert.DoesNotContain("the clip cant_mute", _logText.ToString(), StringComparison.Ordinal);
+
+        // The test's folder holds no clips, so a system sound stands in for it.
+        _reader.Raise(PushToTalkMode.Private, ButtonEventKind.Released);
+        await Eventually(() => _logText.ToString().Contains("A system sound stood in for the clip cant_mute", StringComparison.Ordinal));
+
+        await _app.ShutdownAsync();
+        await run;
     }
 
     [Fact]

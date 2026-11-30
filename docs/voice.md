@@ -420,7 +420,7 @@ Quiet by default (`docs/brief.md` "Voice"): a command that was sent gets a short
 
 - **They play only to the player**, on Windows' default playback device, never to the chat (#151).
 - **A clip that is missing** has a Windows system sound stand in for it (`MessageBeep`): the question sound for a destructive command's question, and the exclamation sound for every other clip. The log records which clip it stands in for ("A system sound stood in for the clip no_focus"). The tone needs no file, so it always plays.
-- **Every reply goes through the speaker's queue** ("The Rules"), as an answer: `BackgroundApp` turns each `Reply` of `CommandRunner` into the tone or its clip.
+- **Every reply goes through the speaker's queue** ("The Rules"), as an answer: `BackgroundApp` turns each `Reply` of `CommandRunner` into the tone or its clip, and each `PressDropped` that `PushToTalk` raises into "Too long." or "Can't mute the chat.". The button is still held when either is raised, so the speaker plays it at the release.
 
 ## When the App Speaks Unasked
 

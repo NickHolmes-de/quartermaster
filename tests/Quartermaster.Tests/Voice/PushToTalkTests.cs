@@ -133,12 +133,16 @@ public sealed class PushToTalkTests : IDisposable
     public void Press_PrivateWithTheMuteFailing_OpensNoMicrophone(MuteOutcome outcome, string status)
     {
         _mute.Outcome = outcome;
+        var events = Events();
         _pushToTalk.SwitchOn(Both);
 
         _reader.Raise(PushToTalkMode.Private, ButtonEventKind.Pressed);
 
         Assert.Equal(0, _microphone.Opens);
         Assert.Equal(status, _pushToTalk.Status.Text);
+
+        // The button is said to be held before the press is dropped, so that the clip waits for the release.
+        Assert.Equal(["held", "CantMute"], events);
 
         // A shared press still works, and clears the problem.
         _reader.Raise(PushToTalkMode.Private, ButtonEventKind.Released);
@@ -175,6 +179,7 @@ public sealed class PushToTalkTests : IDisposable
     [Fact]
     public void Press_HeldPastTheLimit_ClosesTheMicrophoneAndLetsTheMuteUp()
     {
+        var events = Events();
         _pushToTalk.SwitchOn(Both);
 
         _reader.Raise(PushToTalkMode.Private, ButtonEventKind.Pressed);
@@ -190,6 +195,22 @@ public sealed class PushToTalkTests : IDisposable
         // The release that follows ends nothing more.
         _reader.Raise(PushToTalkMode.Private, ButtonEventKind.Released);
         Assert.Equal(1, _microphone.Opens);
+        Assert.Equal(["held", "TooLong", "released"], events);
+    }
+
+    [Fact]
+    public void Press_ReleasedOrTooShortOrSwitchedOff_IsNotSaidToBeDropped()
+    {
+        var events = Events();
+        _pushToTalk.SwitchOn(Both);
+
+        _reader.Raise(PushToTalkMode.Shared, ButtonEventKind.Pressed);
+        _microphone.Deliver(1_000);
+        _reader.Raise(PushToTalkMode.Shared, ButtonEventKind.Released);
+        _reader.Raise(PushToTalkMode.Shared, ButtonEventKind.Pressed);
+        _pushToTalk.SwitchOff();
+
+        Assert.DoesNotContain(events, e => e is "TooLong" or "CantMute");
     }
 
     [Theory]
@@ -247,5 +268,14 @@ public sealed class PushToTalkTests : IDisposable
         Assert.DoesNotContain("1D", log, StringComparison.Ordinal);
         Assert.DoesNotContain("BEEF", log, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("CAFE", log, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>The <see cref="PushToTalk.Held"/> and <see cref="PushToTalk.Dropped"/> events, in the order raised.</summary>
+    private List<string> Events()
+    {
+        var events = new List<string>();
+        _pushToTalk.Held += held => events.Add(held ? "held" : "released");
+        _pushToTalk.Dropped += why => events.Add(why.ToString());
+        return events;
     }
 }

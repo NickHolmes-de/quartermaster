@@ -292,6 +292,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _pushToTalk = new PushToTalk(voice.Reader, voice.Microphone, _mute, recogniser, TimeProvider.System, log);
         _pushToTalk.StatusChanged += () => _tray.SetTooltip(Tooltip());
         _pushToTalk.Held += _speaker.Hold;
+        _pushToTalk.Dropped += Dropped;
 
         // The callouts' derived reading, hydrogen at this burn, from the layer's hydrogen (docs/voice.md "The Callouts").
         _readingSubscriptions.Add(layer.SubscribeReading(GameReadings.HydrogenFuel, Hydrogen));
@@ -607,6 +608,13 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     /// </summary>
     private void Reply(Reply reply) =>
         _speaker.Say(reply.Kind == ReplyKind.Sent ? new ToneSaying() : new ClipSaying(reply.Clip));
+
+    /// <summary>
+    /// A press that came to nothing: "Too long." for a clip cut at 15 seconds, and "Can't mute the chat." for a refused
+    /// mute (docs/voice.md "What the Player Hears"). The button is still held, so the speaker plays it at the release.
+    /// </summary>
+    private void Dropped(PressDropped why) =>
+        _speaker.Say(new ClipSaying(why == PressDropped.TooLong ? "too_long" : "cant_mute"));
 
     /// <summary>
     /// One of the app's own phrases (docs/voice.md "The App's Own Phrases"): "mute callouts" silences the callouts until
