@@ -1,0 +1,9 @@
+# Findings of the secret scan (scripts/check-secrets.ps1) that are not secrets,
+# each by its exact fingerprint (commit:file:rule:line), with the reason.
+# A fingerprint names one finding in one commit, so that the same value
+# anywhere else is still flagged. Never to quiet a real secret: that one is replaced.
+
+# The pinned SHA-256 of Kokoro's model.onnx and voices.bin, public checksums
+# of public downloads, which generic-api-key takes for keys.
+b296af642bcf62619c50f36c716e820eec08dac7:src/Quartermaster.Voice/Speaking/ISpeechSynthesis.cs:generic-api-key:62
+b296af642bcf62619c50f36c716e820eec08dac7:src/Quartermaster.Voice/Speaking/ISpeechSynthesis.cs:generic-api-key:69

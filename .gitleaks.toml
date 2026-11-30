@@ -2,8 +2,10 @@
 # default rules. The allowlist is empty: an entry is added only for a published test
 # vector (an RFC's) that a rule flags, as a [[allowlists]] table with a
 # `description` that names the vector and why it is not a secret, and a
-# `regexes` or `paths` entry as narrow as the vector. Never to quiet a real
-# secret: that one is replaced.
+# `regexes` or `paths` entry as narrow as the vector. A finding in a commit
+# that is not a secret, such as a pinned SHA-256, is ignored by its exact
+# fingerprint in `.gitleaksignore`, with its reason, since history is never
+# rewritten. Never to quiet a real secret: that one is replaced.
 
 title = "Quartermaster"
 
