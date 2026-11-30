@@ -79,7 +79,56 @@ internal static class VoiceCommand
             return Task.FromResult(TestSpeech(speaker, Console.Out));
         }));
 
-        return new Command(Name, "Pick or forget the push-to-talk buttons, and make and test what the app says.") { pick, clear, clips, testSpeech };
+        var clipOption = new Option<string?>("--clip") { HelpName = "file", Description = "A 16 kHz mono 16-bit WAV file of a command to recognise; without one, the voice speaks \"Deploy landing gear.\"" };
+        var modelOption = new Option<string?>("--speech-model") { HelpName = "file", Description = "The speech model, when it is not in the app's folder; it is checked against its pin all the same." };
+        var voiceOption = new Option<string?>("--voice-folder") { HelpName = "folder", Description = "The folder of Kokoro's files, when they are not in the app's folder; they are checked against their pins all the same." };
+        var idleOption = new Option<int>("--idle-seconds") { Description = "How long each idle period is measured.", DefaultValueFactory = _ => 10 };
+        var repeatsOption = new Option<int>("--repeats") { Description = "How many times the clip is recognised and the sentence spoken.", DefaultValueFactory = _ => 5 };
+        var measure = new Command("measure", "Load voice's models in this process, and measure their working set, CPU and times (docs/app.md \"Measuring\").")
+        {
+            clipOption,
+            modelOption,
+            voiceOption,
+            idleOption,
+            repeatsOption,
+            session.KeepOpen,
+        };
+        measure.SetAction((parse, _) => session.RunAsync(parse, () => Task.FromResult(Measure(
+            parse.GetValue(clipOption),
+            parse.GetValue(modelOption),
+            parse.GetValue(voiceOption),
+            TimeSpan.FromSeconds(Math.Clamp(parse.GetValue(idleOption), 1, 600)),
+            Math.Clamp(parse.GetValue(repeatsOption), 1, 50)))));
+
+        return new Command(Name, "Pick or forget the push-to-talk buttons, and make, test and measure what the app hears and says.") { pick, clear, clips, testSpeech, measure };
+    }
+
+    /// <summary>Runs <see cref="VoiceMeasure"/> on the published DLLs and the player's models. Exits as it does, or 1 for a clip it can't read.</summary>
+    private static int Measure(string? clipFile, string? model, string? voiceFolder, TimeSpan idle, int repeats)
+    {
+        float[]? clip = null;
+        if (clipFile is not null)
+        {
+            try
+            {
+                clip = ClipFiles.ReadWave(File.ReadAllBytes(Path.GetFullPath(clipFile)), VoiceMeasure.SpeechRate);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Console.Out.WriteLine($"The clip can't be read: {e.GetType().Name}.");
+                return 1;
+            }
+
+            if (clip is null)
+            {
+                Console.Out.WriteLine("The clip is not a 16 kHz mono 16-bit WAV file.");
+                return 1;
+            }
+        }
+
+        var speech = new WhisperLoader(AppContext.BaseDirectory, model is null ? Path.Combine(AppFolder.Path, SpeechFiles.Model.Name) : Path.GetFullPath(model));
+        var voice = voiceFolder is null ? Voice() : new SherpaLoader(AppContext.BaseDirectory, Path.GetFullPath(voiceFolder));
+        return new VoiceMeasure(speech, voice, new CurrentProcessGauge(), TimeProvider.System, Thread.Sleep, Console.Out).Run(clip, idle, repeats);
     }
 
     /// <summary>The made-up answer <c>test-speech</c> speaks: figures, a ship, a stop and the game's own words.</summary>

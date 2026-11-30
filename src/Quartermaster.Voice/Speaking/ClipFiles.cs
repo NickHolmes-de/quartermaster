@@ -117,7 +117,10 @@ public sealed class ClipFiles(string folder)
     }
 
     /// <summary>The samples of a WAV file's bytes, or null when they are not 24 kHz mono 16-bit PCM.</summary>
-    public static float[]? ReadWave(ReadOnlySpan<byte> bytes)
+    public static float[]? ReadWave(ReadOnlySpan<byte> bytes) => ReadWave(bytes, SampleRate);
+
+    /// <summary>The samples of a WAV file's bytes, or null when they are not mono 16-bit PCM at <paramref name="sampleRate"/>.</summary>
+    public static float[]? ReadWave(ReadOnlySpan<byte> bytes, int sampleRate)
     {
         if (bytes.Length < 12 || !bytes[..4].SequenceEqual("RIFF"u8) || !bytes[8..12].SequenceEqual("WAVE"u8))
         {
@@ -142,7 +145,7 @@ public sealed class ClipFiles(string folder)
                 formatSeen = size >= 16 &&
                     BinaryPrimitives.ReadInt16LittleEndian(format) == 1 &&
                     BinaryPrimitives.ReadInt16LittleEndian(format[2..]) == 1 &&
-                    BinaryPrimitives.ReadInt32LittleEndian(format[4..]) == SampleRate &&
+                    BinaryPrimitives.ReadInt32LittleEndian(format[4..]) == sampleRate &&
                     BinaryPrimitives.ReadInt16LittleEndian(format[14..]) == 16;
                 if (!formatSeen)
                 {

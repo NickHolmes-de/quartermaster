@@ -174,6 +174,31 @@ The targets are the brief's ("Runs on Its Own"), without voice: under 30 MB work
 - **The output** is one line, with no process id, path or name, so that it can be pasted into an issue (`CLAUDE.md` "Ground Rules"). It exits 0 when both targets are met, 1 when one is missed, and 2 when the app can't be measured.
 - **A target missed** is filed as a `bug`, with the line the script printed.
 
+### With Voice
+
+The targets hold without voice. Voice's models load only while voice is on, so they are measured on their own, by `quartermaster voice measure` (`VoiceMeasure` in `src/Quartermaster/ConsoleCommands/`), a console command of the published executable that loads both models in its own process as the background app does, and prints figures only, with no detail of the PC.
+
+- **What it does**: it takes the working set and the private bytes, then loads the speech model and the voice, and takes the working set after each; it measures the CPU idle with both loaded; it recognises a clip five times (`--repeats`), timing the release to the text and to the command, as `Recogniser` times them in the app's log; it speaks the first sentence of `test-speech`'s answer five times, timing the start to its first samples; then it frees both, and takes the working set, the private bytes and the idle CPU again. Each idle period is 10 seconds (`--idle-seconds`).
+- **The clip** is `--clip`, a 16 kHz mono 16-bit WAV file of a command; without one, the voice speaks "Deploy landing gear." and that is resampled and recognised. **The models** are the player's in the app's folder, or `--speech-model` and `--voice-folder`, checked against their pins all the same.
+- **The time to the first spoken word** of a reply in words is the release to the command, then the voice to its first samples, with the voice loaded or still to load. An answer's adds the LLM's time to its first sentence ("The Models" in `docs/voice.md`). A command's reply is a clip or the tone, which play at once.
+
+The results, with `pwsh scripts/measure.ps1 -Launch -Minutes 1` for the app idle and `voice measure --idle-seconds 30` for voice, on the developer's PC:
+
+| Figure | Result |
+|---|---|
+| The app idle, voice off | Working set peak 19.3 MB, CPU 0.05 % of one core: both targets met |
+| The speech model loaded | +201 MB working set, loaded in about 0.4 s |
+| The voice loaded too | +510 MB more, 723 MB in all, loaded in about 1.5 s |
+| Idle with both loaded | CPU 0.00 % of one core |
+| Recognising a 1.5 s command | Release to text and to the command 208 ms (median of 5); about 4 cores, its 4 threads, while it runs; matched 5 of 5 |
+| The voice to its first samples | 536 ms for a sentence of 23 words (median of 5), 7.6 s of speech made a second; about 4 cores while it runs |
+| Release to the first spoken word, with no LLM | 744 ms with the voice loaded, 2.2 s with it to load |
+| Both freed again | Working set +61 MB and private bytes +50 MB over before loading; CPU 0.00 % of one core |
+
+- **Voice off after it was on misses the working set target**: the speech model gives back all but 4 MB, but the voice keeps about 50 MB committed, so the app would hold about 80 MB until it restarts (#163). The CPU target is met.
+- **After a recognition**, its threads spin for about 0.2 s of CPU before they sleep, so a short idle period just after one shows a share above 0; over 30 seconds it is under 1 %, and it does not recur.
+- **The voice-on app idle and the times in the running app** are checked with the developer's own button and microphone, on #156's list under #146.
+
 ## The Console Commands
 
 The player's commands, beside the developer's `telemetry-schema` and `telemetry-watch` (`docs/telemetry.md` "Watching the Stream"), whose code is in `src/Quartermaster/ConsoleCommands/Telemetry/`, and `send`, which sends one game action to try a binding (`docs/bindings.md` "Trying a Press"), so that the telemetry code holds no front end (ADR 0011). Each is a `System.CommandLine` command (ADR 0007), runs whether or not the background app runs, and exits with 0 for success, 1 for a failed result, and 2 for wrong arguments.
@@ -187,7 +212,7 @@ The player's commands, beside the developer's `telemetry-schema` and `telemetry-
   - **A kind answered whole** stores one `label` for the kind. **Answered entry by entry** it stores one for each entry, by its time and amount, and a new entry of the kind is asked about again, since only the entries answered are placed.
   - **After the unplaced entries**, the running costs of unknown kind are asked by stop, the charges within 10 minutes of each other in one session and ship, each answered for itself. A skipped charge stays unknown and is asked about again the next time.
   - **It appends only**: the file is opened for the one write, which waits while the background app writes (`LedgerFile.AppendAsync`), and no raw event is touched (DATA-10, DATA-11).
-- **`quartermaster voice pick private|shared`** and **`quartermaster voice clear private|shared`** pick a push-to-talk button with one press, or forget it, as `docs/voice.md` "Picking a Button" says. **`quartermaster voice clips`** makes the prerecorded clips, and **`quartermaster voice test-speech`** plays one and speaks a made-up answer, as `docs/voice.md` "The Clips" says. The code is `VoiceCommand` in `src/Quartermaster/ConsoleCommands/`.
+- **`quartermaster voice pick private|shared`** and **`quartermaster voice clear private|shared`** pick a push-to-talk button with one press, or forget it, as `docs/voice.md` "Picking a Button" says. **`quartermaster voice clips`** makes the prerecorded clips, and **`quartermaster voice test-speech`** plays one and speaks a made-up answer, as `docs/voice.md` "The Clips" says. **`quartermaster voice measure`** loads voice's models and measures them ("With Voice" under "Measuring"). The code is `VoiceCommand` in `src/Quartermaster/ConsoleCommands/`.
 - **`quartermaster key set|remove anthropic`** and **`quartermaster key status`** keep the LLM's API key in Windows' Credential Manager, forget it, or say whether it is set, as `docs/voice.md` "The Keys" says. The key is read without echo and never printed. The code is `KeyCommand` in `src/Quartermaster/ConsoleCommands/`.
 - **They read a ledger the background app is writing**: each read is a snapshot of the records written by then, and a write that comes while they read waits until the read is done. So the report is of everything recorded up to the moment it was asked for.
 - **The tray menu opens them in a terminal**: it starts the executable again, with the command and `--keep-open`, through the shell, which opens a new console in the player's default terminal (`Launcher`, "The Wiring").
