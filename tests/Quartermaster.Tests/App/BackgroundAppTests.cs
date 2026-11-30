@@ -35,7 +35,7 @@ public sealed class BackgroundAppTests : IDisposable
             _tray,
             new FakeLauncher(_opened, _commands),
             _folder,
-            new VoiceParts(_reader, new FakeMicrophone(), new FakeGameKeyboard(), new FakeSpeechLoader(), _ => { }, _keys, new FakeAudioOutput(), _voiceLoader));
+            new VoiceParts(_reader, new FakeMicrophone(), new FakeGameKeyboard(), new FakeSpeechLoader(), _ => { }, _keys, new FakeAudioOutput(), _voiceLoader, new FakeLlmClient()));
     }
 
     public void Dispose()

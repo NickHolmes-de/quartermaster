@@ -7,7 +7,7 @@ Decided elsewhere:
 - **Speech-to-text** is `whisper.cpp` on the CPU, in the background app's process (ADR 0013).
 - **Text-to-speech** is Kokoro through sherpa-onnx (ADR 0015).
 - **The LLM is called** through Anthropic's Messages API with `HttpClient` and source-generated JSON (ADR 0012).
-The work is #137 (the button and the audio), #153 (setting the mute key up), #138 (the fixed phrases), #139 (carrying out a command), #140 (the keys), #141 (speaking dynamic text), #142 (questions about the ledger), #143 (commands the LLM chooses), #144 (the callouts and the clips) and #145 (the debriefs).
+The work is #137 (the button and the audio), #153 (setting the mute key up), #138 (the fixed phrases), #139 (carrying out a command), #140 (the keys), #141 (speaking dynamic text), #142 (questions about the ledger), #158 (questions about fuel, and measuring the questions), #143 (commands the LLM chooses), #144 (the callouts and the clips) and #145 (the debriefs).
 
 ## Switching Voice On and Off
 
@@ -136,7 +136,7 @@ The fixed phrases are matched in the app's code on the model's text (ADR 0013):
 - **The text is normalised**: lower-cased, its punctuation other than commas taken out, hyphens made spaces ("self-destruct" is "self destruct"), and runs of spaces made one.
 - **It is split into parts** at each comma, " and ", " then " and " and then ", and a comma followed by one of them, so that one utterance may hold several commands (GAME-15).
 - **Each part drops "please" at either end and a leading "now"**, and must then equal a phrase or a variant word for word. There is no fuzzy matching, so that a near miss is never the wrong action.
-- **All or nothing**: when every part matches, the parts are the utterance's commands, in the order spoken. When any part matches nothing, the whole text is handed to the LLM ("The LLM"), since a part that is not a command may make the utterance a question ("what does deploy landing gear cost"). Until #142 is built, the player hears the "not understood" clip, and whenever the LLM is not available, the clip "Offline" names.
+- **All or nothing**: when every part matches, the parts are the utterance's commands, in the order spoken. When any part matches nothing, the whole text is handed to the LLM ("The LLM"), since a part that is not a command may make the utterance a question ("what does deploy landing gear cost"). Whenever the LLM is not available, the player hears the clip "Offline" names.
 - **At most three commands** are carried out from one utterance (GAME-17). Of more, the first three are carried out and the player hears the "too many" clip for the rest.
 - **The confirmation phrases** ("Destructive Actions") and **the app's own phrases** ("The App's Own Phrases") are matched the same way, but only as a whole utterance of their own.
 - **A clip with no speech**, whose text is empty, only the model's noise markers (such as `[BLANK_AUDIO]`, or any text in square or round brackets or asterisks), or only what the model writes for silence ("you", "thank you", "thanks for watching" and "bye", alone or repeated), is dropped, and nothing is said. On silence and faint noise the model wrote "you", repeated; its no-speech probability did not tell such a clip from speech, so it is not used.
@@ -153,7 +153,7 @@ Each command is queued on the input queue (`InputQueue`, `docs/bindings.md` "Sen
 - **Only on the player's command** (`CLAUDE.md` "Ground Rules"): nothing is sent but the commands of an utterance spoken while push-to-talk was held, and nothing is repeated without a new utterance (GAME-11, GAME-15).
 - **A command reaches the game only while it runs**: with no game, the player hears the "no game" clip.
 - **The press** is `Press.For` the action's activation mode, the player's or else the default ("The First List"). A hold mode gets a tap, since a command is one press and nothing holds it.
-- **The code** is `CommandRunner` in `Commands/`, on the dispatcher, which takes each `Utterance` and replies with a `Reply`; and `GameCommands`, which queues a command's press and says whether it was sent or why not (`SendOutcome`, `docs/bindings.md` "Sending"). The app's own phrases (#144, #145) still do nothing but drop a command waiting, and an unmatched utterance gets "Say again." until #142.
+- **The code** is `CommandRunner` in `Commands/`, on the dispatcher, which takes each `Utterance` and replies with a `Reply`; and `GameCommands`, which queues a command's press and says whether it was sent or why not (`SendOutcome`, `docs/bindings.md` "Sending"). The app's own phrases (#144, #145) still do nothing but drop a command waiting. An unmatched utterance drops a command waiting too, and goes to `Answers` ("The LLM"), handed over by `BackgroundApp` off the dispatcher.
 
 ## Destructive Actions
 
@@ -190,7 +190,7 @@ An exchange is all the requests made for one utterance, as `docs/security/cloud-
    - **Any ledger query**: the code runs each query, and sends its result back in the next request. From that moment the exchange has text from the game in it, so no action is carried out from it, one asked for in the same answer included (GAME-16). Each action asked for is answered with a `tool_result` that says it was not carried out, and the player hears the "command on its own" clip before the answer.
    - **Text and no tool**: the text is the answer, checked and spoken ("Checking the Answer").
 3. **The later requests** keep the same tools, so that the request's shape stays the one the API expects, and the code refuses every action they ask for, as above. The fourth request, the last CLOUD-5 allows, is sent with `tool_choice` `none`, so that the loop always ends in an answer.
-4. **The answer** is the text of the last response, streamed and spoken sentence by sentence as each is checked.
+4. **The answer** is the text of the last response, streamed and spoken sentence by sentence as each is checked. In the first request, which may yet call a query, the sentences wait for the response's end, so that no text before a tool's call is spoken; once a query has answered, each sentence is queued as an answer to the speaker as soon as it is complete and checked.
 
 The requests send no thinking and set `temperature` to 0, so that an answer comes as fast as the model gives it and the measuring ("The Models") is repeatable.
 
@@ -214,6 +214,7 @@ Each query is a tool whose result the code works out from the same methods as th
 
 - **`usual_fuel` takes no stop from the LLM.** The code fills the ship, the stop, the target and the fuel now from the game-state layer (`docs/game.md`), so that the question "will I make it" needs no name said or sent first.
 - **`fuel_routes` with `current`**, and `usual_fuel`, with no ship seated, return that there is none.
+- **`fuel_routes` and `usual_fuel` are #158's**: the four queries above them are tools now, and these two are not yet in the requests.
 - **A query is added** only with its row here, and the allow-list's fields for it ("The Allow-List").
 
 ### The Game's Actions as Tools
@@ -236,7 +237,7 @@ What may leave the PC for the LLM (DATA-13), in one place in the code: the recor
 | The player's words | the first request | The recognised text of the utterance, as spoken |
 | Today's date | the first request | The PC's local date and its month, so that "this month" has a meaning |
 | The activity | the queries | `contract`, `trade`, `mining` or `salvage` |
-| The ship | the queries | The ship's class, as the ledger keeps it (`docs/ledger.md` "The Ship's Fuel") |
+| The ship | the queries | The ship's class, as the ledger keeps it (`docs/ledger.md` "The Ship's Fuel"), sent as a name (`SpokenText.ShipName`): `Cutlass Black` |
 | The faction | `earnings`, `recent_runs` | A contract's `issuer`, as the game names it |
 | The stops | `fuel_routes`, `usual_fuel` | A stop's name, as the ledger derives it (`docs/ledger.md` "A Stop's Name") |
 | The figures | the queries, the debriefs | The rounded figures the tools above and the debriefs return: counts of runs and legs, aUEC, hours, rates, spreads, fuel shares, a run's place among the last ten, and the game versions a route spans |
@@ -256,7 +257,7 @@ A faction and a stop's name come from the game, and on 5.0 some of that text is 
 
 ### Checking the Answer
 
-- **Each sentence is checked before it is spoken** (CLOUD-10): every number in it, in digits or in words, must be one that a query of the exchange returned, as returned, or that the player said. Each name the exchange's results sent is taken out of the sentence first, so that a digit in a stop's name is not read as a figure. A number in words counts as the number it names, so that "twelve thousand" can't slip past, and the system prompt asks for digits, copied as the tools give them, so that the check seldom has words to read.
+- **Each sentence is checked before it is spoken** (CLOUD-10): every number in it, in digits or in words, must be one that a query of the exchange returned, as returned, or that the player said. Each name the exchange's results sent is taken out of the sentence first, so that a digit in a stop's name is not read as a figure. A number in words counts as the number it names, so that "twelve thousand" can't slip past, and the system prompt asks for digits, copied as the tools give them, so that the check seldom has words to read. An ordinal counts too ("third" is 3). A lone "one" is not read as a number, since it is so often a pronoun ("the best one"); "one hundred" is. Today's date, sent in the first request, counts as said.
 - **The first sentence that fails** ends the answer: what was spoken stays spoken, and the player hears the "couldn't check" clip instead of the rest.
 - **The text is spoken as plain text** (CLOUD-11), with the characters GAME-13 replaces taken out, through #141.
 - **An answer that would run long** is cut by the output cap (CLOUD-6), and the system prompt asks for one to three sentences, since it is heard in flight.
@@ -301,7 +302,7 @@ How each choice is measured, once its calls are built:
 
 - **A set of made-up utterances**, kept with the tests: about 30 commands in free phrasing, each with the action it means, and about 30 questions, each with the query and parameters it needs, against a made-up ledger. None is a clip of a voice (DEV-12); they are text, fed past the speech-to-text.
 - **Run by a console command** against the real API with the player's key, by the developer, not by the tests, so that the tests call no service (T24).
-- **What is counted**: the share of commands given the right action, of questions given the right queries, of answers passing the number check, and the time from the text to the action or the first sentence. #143 measures the commands, #142 the questions, and each writes its result here, with the model it keeps.
+- **What is counted**: the share of commands given the right action, of questions given the right queries, of answers passing the number check, and the time from the text to the action or the first sentence. #143 measures the commands, #158 the questions, and each writes its result here, with the model it keeps.
 
 ### The Keys
 
@@ -314,7 +315,7 @@ The key is the player's Anthropic API key, which spends their money (DATA-15, DA
 - **The tray** names a missing key on voice's line ("Voice on, answers off: no Anthropic key"), as a note, not a problem, since voice works without it ("Offline"). The background app checks only whether the key is there, at each switch-on, as it reads the settings then, so that a key set meanwhile takes effect at the next switch-on; the log says answers are off and which key is missing.
 - **The secret scan finds such a key** (DEV-14): a made-up key of its shape, committed to a throwaway repo outside the working copy, was found by gitleaks' default rule `anthropic-api-key`, so that `.gitleaks.toml` needs no rule of its own.
 - **The code** is `IKeyStore` and `ApiKeys` in `Keys/`, `CredentialKeyStore` in `Native/`, and `KeyCommand` in `src/Quartermaster/ConsoleCommands/`.
-- **A key the API refuses** (401 or 403) ends the exchange, and the tray says the key was refused, so that the player sets it again.
+- **A key the API refuses** (401 or 403) ends the exchange, and the tray says so ("Voice on, answers off: the Anthropic key was refused") until a request is accepted, so that the player sets it again.
 
 ### Offline
 
@@ -542,7 +543,7 @@ What happened, never what was said or answered (DATA-5, DATA-19):
   - **`Recognition/`**: `Recogniser`, the pinned files (`SpeechFiles`), and the speech-to-text behind `ISpeechToText` and `ISpeechLoader`.
   - **`Native/`**: `RawInputButtons`, which reads the buttons and waits for the pick on `RawInputWindow`'s thread, `RawInputData`, which reads `WM_INPUT` and the controllers present, `WasapiMicrophone`, `WhisperLoader` with `WhisperMethods`, `whisper.cpp`'s C API, and `CredentialKeyStore`.
 - **The mute key is sent by `ChatMute`** in `Quartermaster.Core`, beside the input queue whose scan codes and bindings it uses, and joined to `IChatMute` in `App` (`SettingsChatMute`). The console commands are `VoiceCommand` in `src/Quartermaster/ConsoleCommands/`.
-- **The LLM's part is in `Quartermaster.Voice` too**: the client of ADR 0012, the loop of an exchange, the limits, the allow-list's records, the tools' schemas and the check of an answer's numbers. None of it needs the ledger.
+- **The LLM's part is in `Quartermaster.Voice` too**, in `Llm/`: `MessagesClient`, the client of ADR 0012 behind `ILlmClient`, which writes each request by hand with `Utf8JsonWriter` and reads the stream's events line by line; `Answers`, the loop of an exchange and its limits, with `ExchangeBudget` for the hourly bound; `LlmAllowList`, the allow-list's records and their source-generated context `LlmJson`; `LlmTools`, the tools' schemas and the check of a call's input; `NumberCheck`, the check of an answer's numbers; `Figures`, the rounding; `LlmModels`, the models; and `ILedgerQueries`, which the executable's `LedgerQueries` fills from `LedgerMeasures`. None of it needs the ledger.
 - **What the app says is in `Quartermaster.Voice` too**, in `Speaking/`: `Speaker` and its queue with the cases of `Saying`, `ClipTable` and `Tone`, `ClipFiles`, `SpokenText` and `NumberWords`, `Lexicon` and the game's lexicon, the voice behind `ISpeechSynthesis` and `ISynthesisLoader` with its pins in `SynthesisFiles`, and the playback behind `IAudioOutput`; in `Native/`, `SherpaMethods` and `SherpaSynthesis` for the voice and `WasapiSpeakers` for the playback. The rules of `Callouts`, and the debriefs' prompts and fallback templates, join them. `HydrogenEndurance` is in `Quartermaster.Core`, beside the game-state layer it reads, so that every front end takes the same reading.
 - **The executable joins it** to the input queue, the ledger and the tray, in `App`, as it joins the other layers: a matched command, or an action the LLM chose that passed its checks, goes to the dispatcher, which queues its press, and the ledger's queries are run there, from `LedgerMeasures` and `LedgerLegs`, into the allow-list's records. So are the ledger's figures for the callouts and the debriefs, which reach `Callouts` as cases of its own input, so that `Quartermaster.Voice` needs no reference to the ledger.
 - **The tests** stand the devices, the microphone, the speech-to-text, the LLM, the Credential Manager and the input queue behind interfaces, so that no test needs a device, a model, a key, the network or the game. The LLM's tests answer with made-up responses (ADR 0012).

@@ -1,0 +1,80 @@
+using System.Text.Json;
+using Quartermaster.Voice.Llm;
+
+namespace Quartermaster.Tests.Voice;
+
+/// <summary>Stands in for the Messages API: answers each request with the next made-up response, and keeps the requests.</summary>
+internal sealed class FakeLlmClient : ILlmClient
+{
+    public Queue<Func<LlmRequest, Action<string>?, CancellationToken, Task<LlmResponse>>> Responses { get; } = new();
+
+    public List<LlmRequest> Requests { get; } = [];
+
+    public List<string> Keys { get; } = [];
+
+    public Task<LlmResponse> SendAsync(LlmRequest request, string key, Action<string>? text, CancellationToken cancellation)
+    {
+        Requests.Add(request);
+        Keys.Add(key);
+        return Responses.TryDequeue(out var next) ? next(request, text, cancellation) : throw new LlmException(LlmFailure.Failed, 500);
+    }
+
+    /// <summary>Answers with text, streamed in two pieces.</summary>
+    public void Answer(string text) => Responses.Enqueue((_, stream, _) =>
+    {
+        var half = text.Length / 2;
+        stream?.Invoke(text[..half]);
+        stream?.Invoke(text[half..]);
+        return Task.FromResult(new LlmResponse([new TextBlock(text)], "end_turn", 100, 20));
+    });
+
+    /// <summary>Answers with tool calls, each a name and its input as JSON.</summary>
+    public void Call(params (string Name, string Input)[] calls) => Responses.Enqueue((_, _, _) =>
+        Task.FromResult(new LlmResponse(
+            [.. calls.Select((c, i) => (LlmBlock)new ToolUseBlock($"toolu_{i}", c.Name, JsonElement.Parse(c.Input)))],
+            "tool_use",
+            100,
+            20)));
+
+    /// <summary>Fails the next request.</summary>
+    public void Fail(LlmFailure failure, int? status = null) => Responses.Enqueue((_, _, _) => throw new LlmException(failure, status));
+
+    /// <summary>Waits until the request's token is cancelled, as a request that never answers.</summary>
+    public void Hang() => Responses.Enqueue(async (_, _, cancellation) =>
+    {
+        await Task.Delay(Timeout.Infinite, cancellation);
+        throw new InvalidOperationException();
+    });
+}
+
+/// <summary>Stands in for the ledger's queries: made-up results, each call kept.</summary>
+internal sealed class FakeLedgerQueries : ILedgerQueries
+{
+    public List<string> Calls { get; } = [];
+
+    public EarningsResult Earnings { get; set; } = new("this_month (2026-11)", "activity", [new("mining", null, null, "3", "41,000", "2.5", "16,400", null, ["12,000", "16,000", "20,000"])], null, "3", "41,000", "2.5", "16,400", null);
+
+    public Task<EarningsResult> EarningsAsync(LedgerPeriod period, EarningsBy by, CancellationToken cancellation)
+    {
+        Calls.Add($"earnings {period.Value} {by}");
+        return Task.FromResult(Earnings);
+    }
+
+    public Task<RecentRunsResult> RecentRunsAsync(int count, string? activity, CancellationToken cancellation)
+    {
+        Calls.Add($"recent_runs {count} {activity ?? "any"}");
+        return Task.FromResult(new RecentRunsResult([new("contract", "Cutlass Black", "Crusader Security", "2026-11-28", "12,400", "0.6", "20,700", "300")], null));
+    }
+
+    public Task<RunningCostsResult> RunningCostsAsync(LedgerPeriod period, CancellationToken cancellation)
+    {
+        Calls.Add($"running_costs {period.Value}");
+        return Task.FromResult(new RunningCostsResult(period.Value, [], null, "no running cost in this period"));
+    }
+
+    public Task<LedgerStatusResult> StatusAsync(CancellationToken cancellation)
+    {
+        Calls.Add("ledger_status");
+        return Task.FromResult(new LedgerStatusResult([], null, "0", "0", "2"));
+    }
+}

@@ -1,0 +1,158 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace Quartermaster.Voice.Llm;
+
+/// <summary>A tool as the request names it: its name, what it is for, and its input's schema as JSON.</summary>
+public sealed record ToolDefinition(string Name, string Description, string InputSchema);
+
+/// <summary>How <c>earnings</c> groups the runs.</summary>
+public enum EarningsBy
+{
+    Activity,
+    Ship,
+    Faction,
+}
+
+/// <summary>
+/// A period as the tools take it: <c>all</c>, <c>this_month</c>, <c>last_month</c>, or a month as <c>YYYY-MM</c>, in
+/// the PC's local time (docs/voice.md "The Ledger's Queries as Tools").
+/// </summary>
+public sealed record LedgerPeriod(string Value)
+{
+    public const string All = "all";
+    public const string ThisMonth = "this_month";
+    public const string LastMonth = "last_month";
+}
+
+/// <summary>A call of a tool, its input checked by the code; a case of its own for each tool, and for one refused.</summary>
+public abstract record ToolCall(string Id, string Name);
+
+public sealed record EarningsCall(string Id, LedgerPeriod Period, EarningsBy By) : ToolCall(Id, LlmTools.Earnings);
+
+/// <param name="Activity">One of the four activities, or null for any.</param>
+public sealed record RecentRunsCall(string Id, int Count, string? Activity) : ToolCall(Id, LlmTools.RecentRuns);
+
+public sealed record RunningCostsCall(string Id, LedgerPeriod Period) : ToolCall(Id, LlmTools.RunningCosts);
+
+public sealed record LedgerStatusCall(string Id) : ToolCall(Id, LlmTools.LedgerStatus);
+
+/// <summary>A call the code refused, so that no query runs: its reason is from a fixed set in the code.</summary>
+public sealed record RefusedCall(string Id, string Name, string Reason) : ToolCall(Id, Name);
+
+/// <summary>
+/// The ledger's queries as the LLM's tools (docs/voice.md "The Ledger's Queries as Tools"). No parameter is free text:
+/// each is an enum, a month or a small count, written as the tool's schema and checked here before a query runs, so
+/// that the LLM can't pass a name and a query never searches the ledger for text. A call that fails a check is
+/// refused with its reason, and runs no query.
+/// </summary>
+public static partial class LlmTools
+{
+    public const string Earnings = "earnings";
+    public const string RecentRuns = "recent_runs";
+    public const string RunningCosts = "running_costs";
+    public const string LedgerStatus = "ledger_status";
+
+    /// <summary>The most runs <c>recent_runs</c> gives.</summary>
+    public const int MostRecentRuns = 5;
+
+    /// <summary>The activities, as the ledger names them.</summary>
+    public static IReadOnlyList<string> Activities { get; } = ["contract", "trade", "mining", "salvage"];
+
+    private const string Period = """
+        {"type": "string", "description": "all, this_month, last_month, or a month as YYYY-MM, in the player's local time", "pattern": "^(all|this_month|last_month|[0-9]{4}-(0[1-9]|1[0-2]))$"}
+        """;
+
+    /// <summary>The ledger's four queries, as each request lists them.</summary>
+    public static IReadOnlyList<ToolDefinition> Ledger { get; } =
+    [
+        new(
+            Earnings,
+            "What the player's closed runs earned in a period, grouped by activity, ship or faction: for each group its runs, profit, hours, pooled rate per hour, and the spread of its runs' rates; then the total of the period.",
+            $$$"""{"type": "object", "properties": {"period": {{{Period}}}, "by": {"type": "string", "enum": ["activity", "ship", "faction"]}}, "required": ["period", "by"], "additionalProperties": false}"""),
+        new(
+            RecentRuns,
+            "The player's latest closed runs, newest first: each one's activity, ship, faction, the date its work ended, profit, hours, rate and the running costs counted against it.",
+            """{"type": "object", "properties": {"count": {"type": "integer", "minimum": 1, "maximum": 5}, "activity": {"type": "string", "enum": ["contract", "trade", "mining", "salvage", "any"]}}, "required": ["count", "activity"], "additionalProperties": false}"""),
+        new(
+            RunningCosts,
+            "Each ship's running costs in a period: by kind (fuel, ammunition, repair, unknown) and in all, its hours flown, its cost per hour flown, and how much counted against runs and how much fell outside them.",
+            $$$"""{"type": "object", "properties": {"period": {{{Period}}}}, "required": ["period"], "additionalProperties": false}"""),
+        new(
+            LedgerStatus,
+            "The runs still open with their costs so far and age in days, the spending and income kept apart from the runs, and how many entries wait for the player's label, so that an answer can say what the figures leave out.",
+            """{"type": "object", "properties": {}, "additionalProperties": false}"""),
+    ];
+
+    [GeneratedRegex("^(all|this_month|last_month|[0-9]{4}-(0[1-9]|1[0-2]))$", RegexOptions.CultureInvariant)]
+    private static partial Regex PeriodValue();
+
+    /// <summary>A call of one of <see cref="Ledger"/>'s tools, checked against its schema.</summary>
+    public static ToolCall Parse(string id, string name, JsonElement input)
+    {
+        if (input.ValueKind != JsonValueKind.Object)
+        {
+            return new RefusedCall(id, name, "the input is not an object");
+        }
+
+        string[]? parameters = name switch
+        {
+            Earnings => ["period", "by"],
+            RecentRuns => ["count", "activity"],
+            RunningCosts => ["period"],
+            LedgerStatus => [],
+            _ => null,
+        };
+        if (parameters is null)
+        {
+            return new RefusedCall(id, name, "no such tool");
+        }
+
+        if (input.EnumerateObject().Any(p => !parameters.Contains(p.Name, StringComparer.Ordinal)))
+        {
+            return new RefusedCall(id, name, "a parameter is not the tool's");
+        }
+
+        return name switch
+        {
+            Earnings => ParseEarnings(id, input),
+            RecentRuns => ParseRecentRuns(id, input),
+            RunningCosts => PeriodOf(input) is { } period ? new RunningCostsCall(id, period) : Refused(id, name),
+            _ => new LedgerStatusCall(id),
+        };
+    }
+
+    private static ToolCall ParseEarnings(string id, JsonElement input)
+    {
+        var by = String(input, "by") switch
+        {
+            "activity" => EarningsBy.Activity,
+            "ship" => EarningsBy.Ship,
+            "faction" => EarningsBy.Faction,
+            _ => (EarningsBy?)null,
+        };
+        return PeriodOf(input) is { } period && by is { } grouped ? new EarningsCall(id, period, grouped) : Refused(id, Earnings);
+    }
+
+    private static ToolCall ParseRecentRuns(string id, JsonElement input)
+    {
+        var activity = String(input, "activity");
+        if (!input.TryGetProperty("count", out var countValue) || countValue.ValueKind != JsonValueKind.Number ||
+            !countValue.TryGetInt32(out var count) || count is < 1 or > MostRecentRuns ||
+            (activity != "any" && !Activities.Contains(activity)))
+        {
+            return Refused(id, RecentRuns);
+        }
+
+        return new RecentRunsCall(id, count, activity == "any" ? null : activity);
+    }
+
+    private static LedgerPeriod? PeriodOf(JsonElement input) =>
+        String(input, "period") is { } value && PeriodValue().IsMatch(value) ? new LedgerPeriod(value) : null;
+
+    private static string? String(JsonElement input, string name) =>
+        input.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+
+    private static RefusedCall Refused(string id, string name) => new(id, name, "a value is missing or not allowed");
+}

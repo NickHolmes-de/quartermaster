@@ -3,6 +3,7 @@ using Quartermaster.Game.Input;
 using Quartermaster.Voice.Audio;
 using Quartermaster.Voice.Buttons;
 using Quartermaster.Voice.Keys;
+using Quartermaster.Voice.Llm;
 using Quartermaster.Voice.Recognition;
 using Quartermaster.Voice.Speaking;
 
@@ -19,6 +20,7 @@ namespace Quartermaster.App;
 /// <param name="Keys">The cloud services' API keys, in Windows' Credential Manager.</param>
 /// <param name="Output">The default playback device.</param>
 /// <param name="Voice">Checks and loads the voice that speaks dynamic text.</param>
+/// <param name="Llm">Anthropic's Messages API.</param>
 internal sealed record VoiceParts(
     IButtonReader Reader,
     IMicrophone Microphone,
@@ -27,7 +29,8 @@ internal sealed record VoiceParts(
     Action<SystemSound> Sound,
     IKeyStore Keys,
     IAudioOutput Output,
-    ISynthesisLoader Voice);
+    ISynthesisLoader Voice,
+    ILlmClient Llm);
 
 /// <summary>The Windows system sounds that stand in for a missing clip: <c>MessageBeep</c>'s.</summary>
 internal enum SystemSound : uint

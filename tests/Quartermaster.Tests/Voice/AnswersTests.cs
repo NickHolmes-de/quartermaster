@@ -1,0 +1,191 @@
+using Quartermaster.Logging;
+using Quartermaster.Voice.Llm;
+using Quartermaster.Voice.Speaking;
+
+namespace Quartermaster.Tests.Voice;
+
+public sealed class AnswersTests : IDisposable
+{
+    private readonly FakeLlmClient _llm = new();
+    private readonly FakeKeyStore _keys = new() { Keys = { ["anthropic"] = "sk-ant-api03-MARKERkey000000000000" } };
+    private readonly FakeLedgerQueries _ledger = new();
+    private readonly TimerTime _time = new();
+    private readonly List<Saying> _said = [];
+    private readonly StringWriter _logText = new();
+    private int _prepared;
+    private readonly Answers _answers;
+
+    public AnswersTests() =>
+        _answers = new Answers(_llm, _keys, _ledger, new ExchangeBudget(TimeProvider.System), Say, () => _prepared++, _time, new AppLog(_logText, TimeProvider.System, profile: null));
+
+    public void Dispose() => _logText.Dispose();
+
+    [Fact]
+    public async Task Ask_AQuestion_CallsTheQuery_AndSpeaksTheCheckedAnswer()
+    {
+        _llm.Call(("earnings", """{"period": "this_month", "by": "activity"}"""));
+        _llm.Answer("Mining made 41,000 aUEC this month. That is 16,400 an hour.");
+
+        await _answers.AskAsync("what did mining make this month", TestContext.Current.CancellationToken);
+
+        Assert.Equal(["earnings this_month Activity"], _ledger.Calls);
+        Assert.Equal(["Mining made 41,000 aUEC this month.", "That is 16,400 an hour."], Texts());
+        Assert.Equal(1, _prepared);
+        Assert.Equal(2, _llm.Requests.Count);
+        var result = Assert.IsType<ToolResultBlock>(Assert.Single(_llm.Requests[1].Messages[^1].Content));
+        Assert.Contains("\"profit\":\"41,000\"", result.Content, StringComparison.Ordinal);
+        Assert.False(result.IsError);
+    }
+
+    [Fact]
+    public async Task Ask_AnAnswerWithANumberNoQueryGave_IsCutThere()
+    {
+        _llm.Call(("earnings", """{"period": "this_month", "by": "activity"}"""));
+        _llm.Answer("Mining made 41,000 aUEC. That is about 25,000 an hour. Well done.");
+
+        await _answers.AskAsync("what did mining make", TestContext.Current.CancellationToken);
+
+        Assert.Equal(["Mining made 41,000 aUEC."], Texts());
+        Assert.Equal("couldnt_check", Assert.IsType<ClipSaying>(_said[^1]).Clip);
+        Assert.Contains("an answer cut by the number check", _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Ask_ACallTheSchemaRefuses_RunsNoQuery_AndSaysWhy()
+    {
+        _llm.Call(("earnings", """{"period": "Lorville", "by": "activity"}"""));
+        _llm.Answer("I couldn't find that.");
+
+        await _answers.AskAsync("what did Lorville make", TestContext.Current.CancellationToken);
+
+        Assert.Empty(_ledger.Calls);
+        var result = Assert.IsType<ToolResultBlock>(Assert.Single(_llm.Requests[1].Messages[^1].Content));
+        Assert.True(result.IsError);
+        Assert.Contains("The tool earnings was refused", _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Ask_FourRoundsOfTools_SendsTheLastWithNoToolChoice_AndStops()
+    {
+        for (var i = 0; i < 3; i++)
+        {
+            _llm.Call(("ledger_status", "{}"));
+        }
+
+        _llm.Answer("2 entries wait for a label.");
+
+        await _answers.AskAsync("how is my ledger", TestContext.Current.CancellationToken);
+
+        Assert.Equal(Answers.MostRequests, _llm.Requests.Count);
+        Assert.Equal([false, false, false, true], _llm.Requests.Select(r => r.ToolChoiceNone));
+        Assert.Equal(["2 entries wait for a label."], Texts());
+    }
+
+    [Fact]
+    public async Task Ask_ARequestThatFails_IsNotRetried_AndSaysNoAnswerCame()
+    {
+        _llm.Fail(LlmFailure.Failed, 529);
+        _llm.Answer("Never sent.");
+
+        await _answers.AskAsync("what did I make", TestContext.Current.CancellationToken);
+
+        Assert.Single(_llm.Requests);
+        Assert.Equal("no_answer", Assert.IsType<ClipSaying>(Assert.Single(_said)).Clip);
+    }
+
+    [Fact]
+    public async Task Ask_AKeyRefused_SaysSo_UntilOneIsAccepted()
+    {
+        _llm.Fail(LlmFailure.KeyRefused, 401);
+
+        await _answers.AskAsync("what did I make", TestContext.Current.CancellationToken);
+
+        Assert.True(_answers.KeyRefused);
+        _llm.Answer("Nothing yet.");
+        await _answers.AskAsync("what did I make", TestContext.Current.CancellationToken);
+        Assert.False(_answers.KeyRefused);
+    }
+
+    [Fact]
+    public async Task Ask_ARequestThatHangs_IsCancelled_AndSaysNoAnswerCame()
+    {
+        _llm.Hang();
+
+        var ask = _answers.AskAsync("what did I make", TestContext.Current.CancellationToken);
+        Assert.True(SpinWait.SpinUntil(() => _llm.Requests.Count == 1 && _time.Pending >= 2, TimeSpan.FromSeconds(10)));
+        _time.FireAll();
+        await ask.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.Equal("no_answer", Assert.IsType<ClipSaying>(Assert.Single(_said)).Clip);
+        Assert.Contains("timed out", _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Ask_WithNoKey_SendsNothing_AndSaysSo()
+    {
+        _keys.Keys.Clear();
+
+        await _answers.AskAsync("what did I make", TestContext.Current.CancellationToken);
+
+        Assert.Empty(_llm.Requests);
+        Assert.Equal("no_key", Assert.IsType<ClipSaying>(Assert.Single(_said)).Clip);
+    }
+
+    [Fact]
+    public async Task Ask_PastSixtyExchangesInTheHour_StartsNone()
+    {
+        var budget = new ExchangeBudget(TimeProvider.System);
+        for (var i = 0; i < ExchangeBudget.Most; i++)
+        {
+            Assert.True(budget.TryStart());
+        }
+
+        var answers = new Answers(_llm, _keys, _ledger, budget, Say, () => { }, _time, new AppLog(_logText, TimeProvider.System, profile: null));
+
+        await answers.AskAsync("what did I make", TestContext.Current.CancellationToken);
+
+        Assert.Empty(_llm.Requests);
+        Assert.Equal("answers_paused", Assert.IsType<ClipSaying>(Assert.Single(_said)).Clip);
+    }
+
+    [Fact]
+    public async Task Ask_LogsNoWordOfTheQuestion_TheAnswerOrTheKey()
+    {
+        _ledger.Earnings = _ledger.Earnings with { Groups = [new(null, null, "MARKERFACTION", "3", "41,000", "2.5", "16,400", null, null)] };
+        _llm.Call(("earnings", """{"period": "all", "by": "faction"}"""));
+        _llm.Answer("MARKERFACTION paid 41,000 aUEC, MARKERANSWER.");
+
+        await _answers.AskAsync("what did MARKERQUESTION pay", TestContext.Current.CancellationToken);
+
+        var log = _logText.ToString();
+        Assert.Contains("The tool earnings was called", log, StringComparison.Ordinal);
+        Assert.DoesNotContain("MARKER", log, StringComparison.Ordinal);
+        Assert.Equal("sk-ant-api03-MARKERkey000000000000", Assert.Single(_llm.Keys.Distinct()));
+    }
+
+    [Fact]
+    public async Task Ask_SendsNoFieldBeyondTheAllowList()
+    {
+        _llm.Call(("recent_runs", """{"count": 1, "activity": "any"}"""), ("ledger_status", "{}"));
+        _llm.Answer("Done.");
+
+        await _answers.AskAsync("my last run", TestContext.Current.CancellationToken);
+
+        var request = System.Text.Encoding.UTF8.GetString(MessagesClient.Write(_llm.Requests[1]));
+        foreach (var field in new[] { "balance", "title", "contract_id", "session", "zone", "seat", "channel", "build", "handle" })
+        {
+            Assert.DoesNotContain($"\\u0022{field}\\u0022", request, StringComparison.Ordinal);
+            Assert.DoesNotContain($"\"{field}\"", request, StringComparison.Ordinal);
+        }
+    }
+
+    private void Say(Saying saying)
+    {
+        lock (_said)
+        {
+            _said.Add(saying);
+        }
+    }
+
+    private List<string> Texts() => [.. _said.OfType<TextSaying>().Select(t => t.Text)];
+}

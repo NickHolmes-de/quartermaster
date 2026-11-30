@@ -1,0 +1,238 @@
+using System.Text;
+using System.Text.Json;
+using Quartermaster.Voice.Llm;
+
+namespace Quartermaster.Tests.Voice;
+
+public sealed class LlmToolsTests
+{
+    [Theory]
+    [InlineData("earnings", """{"period": "this_month", "by": "activity"}""", "EarningsCall")]
+    [InlineData("earnings", """{"period": "2026-03", "by": "faction"}""", "EarningsCall")]
+    [InlineData("recent_runs", """{"count": 3, "activity": "any"}""", "RecentRunsCall")]
+    [InlineData("running_costs", """{"period": "all"}""", "RunningCostsCall")]
+    [InlineData("ledger_status", "{}", "LedgerStatusCall")]
+    public void Parse_AnInputTheSchemaAllows_IsItsCall(string name, string input, string call) =>
+        Assert.Equal(call, LlmTools.Parse("toolu_1", name, Json(input)).GetType().Name);
+
+    [Theory]
+    [InlineData("earnings", """{"period": "Lorville", "by": "activity"}""")]
+    [InlineData("earnings", """{"period": "2026-13", "by": "activity"}""")]
+    [InlineData("earnings", """{"period": "all", "by": "stop"}""")]
+    [InlineData("earnings", """{"period": "all"}""")]
+    [InlineData("earnings", """{"period": "all", "by": "ship", "name": "MARKER"}""")]
+    [InlineData("recent_runs", """{"count": 6, "activity": "any"}""")]
+    [InlineData("recent_runs", """{"count": "two", "activity": "any"}""")]
+    [InlineData("recent_runs", """{"count": 2, "activity": "piracy"}""")]
+    [InlineData("ledger_status", """{"search": "anything"}""")]
+    [InlineData("delete_ledger", "{}")]
+    [InlineData("running_costs", "[]")]
+    public void Parse_AnInputTheSchemaRefuses_RunsNoQuery(string name, string input) =>
+        Assert.IsType<RefusedCall>(LlmTools.Parse("toolu_1", name, Json(input)));
+
+    [Fact]
+    public void Parse_RecentRuns_TakesTheActivity()
+    {
+        var call = Assert.IsType<RecentRunsCall>(LlmTools.Parse("toolu_1", "recent_runs", Json("""{"count": 2, "activity": "mining"}""")));
+
+        Assert.Equal((2, "mining"), (call.Count, call.Activity));
+    }
+
+    [Fact]
+    public void EachToolsSchema_IsJson()
+    {
+        foreach (var tool in LlmTools.Ledger)
+        {
+            using var schema = JsonDocument.Parse(tool.InputSchema);
+            Assert.Equal("object", schema.RootElement.GetProperty("type").GetString());
+        }
+    }
+
+    [Theory]
+    [InlineData(12_437, "12,400")]
+    [InlineData(845, "845")]
+    [InlineData(20_666.6, "20,700")]
+    [InlineData(-1_234, "-1,230")]
+    [InlineData(0, "0")]
+    [InlineData(7.4, "7")]
+    [InlineData(1_995_000, "2,000,000")]
+    public void Aeuc_RoundsToThreeSignificantFigures(double amount, string spoken) =>
+        Assert.Equal(spoken, Figures.Aeuc(amount));
+
+    [Fact]
+    public void HoursAndShares_AreRoundedAsSpoken()
+    {
+        Assert.Equal("0.6", Figures.Hours(0.6333));
+        Assert.Equal("2.0", Figures.Hours(1.96));
+        Assert.Equal("12%", Figures.Share(0.1249));
+    }
+
+    private static JsonElement Json(string text) => JsonElement.Parse(text);
+}
+
+public sealed class NumberCheckTests
+{
+    private readonly NumberCheck _check = new();
+
+    public NumberCheckTests()
+    {
+        _check.AllowSaid("what did mining make this month");
+        _check.AllowResult("""{"groups": [{"activity": "mining", "profit": "41,000", "hours": "2.5", "rate": "16,400"}], "total_runs": "3", "faction": "Area18 Guard"}""");
+    }
+
+    [Theory]
+    [InlineData("Mining made 41,000 aUEC in 2.5 hours, 16,400 an hour.")]
+    [InlineData("That was over 3 runs.")]
+    [InlineData("You made forty one thousand aUEC over three runs.")]
+    [InlineData("The best one was for Area18 Guard.")]
+    [InlineData("Nothing else to report.")]
+    public void Passes_ASentenceOfFiguresReturned(string sentence) =>
+        Assert.True(_check.Passes(sentence));
+
+    [Theory]
+    [InlineData("Mining made 42,000 aUEC.")]
+    [InlineData("That is about 16,000 an hour.")]
+    [InlineData("You made twelve thousand aUEC.")]
+    [InlineData("It was your fifth best month.")]
+    [InlineData("Area18 paid 18 more.")]
+    public void Fails_ASentenceWithANumberNoQueryGave(string sentence) =>
+        Assert.False(_check.Passes(sentence));
+
+    [Fact]
+    public void Numbers_ReadsWordsAndDigits()
+    {
+        Assert.Equal([12_400m, 0.6m], NumberCheck.Numbers("twelve thousand four hundred, then zero point six"));
+        Assert.Equal([1_005m], NumberCheck.Numbers("1,005"));
+        Assert.Empty(NumberCheck.Numbers("the best one"));
+    }
+}
+
+public sealed class MessagesClientTests
+{
+    [Fact]
+    public void Write_SendsTheRequestAsTheApiTakesIt()
+    {
+        var request = new LlmRequest(
+            LlmModels.Exchange,
+            1024,
+            "system",
+            LlmTools.Ledger,
+            [
+                new("user", [new TextBlock("what did I make")]),
+                new("assistant", [new ToolUseBlock("toolu_1", "ledger_status", JsonElement.Parse("{}"))]),
+                new("user", [new ToolResultBlock("toolu_1", """{"error":"x"}""", true)]),
+            ],
+            ToolChoiceNone: true);
+
+        using var json = JsonDocument.Parse(MessagesClient.Write(request));
+        var root = json.RootElement;
+
+        Assert.Equal("claude-haiku-5-5", root.GetProperty("model").GetString());
+        Assert.Equal(1024, root.GetProperty("max_tokens").GetInt32());
+        Assert.Equal(0, root.GetProperty("temperature").GetInt32());
+        Assert.True(root.GetProperty("stream").GetBoolean());
+        Assert.Equal("none", root.GetProperty("tool_choice").GetProperty("type").GetString());
+        Assert.Equal(4, root.GetProperty("tools").GetArrayLength());
+        var result = root.GetProperty("messages")[2].GetProperty("content")[0];
+        Assert.Equal(("tool_result", "toolu_1", true), (result.GetProperty("type").GetString(), result.GetProperty("tool_use_id").GetString(), result.GetProperty("is_error").GetBoolean()));
+    }
+
+    [Fact]
+    public async Task ReadEvents_BuildsTextAndToolUses_AndStreamsTheText()
+    {
+        var events = string.Join("\n",
+            Event("""{"type":"message_start","message":{"usage":{"input_tokens":120}}}"""),
+            Event("""{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}"""),
+            Event("""{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Mining made "}}"""),
+            Event("""{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"41,000."}}"""),
+            Event("""{"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"toolu_9","name":"earnings","input":{}}}"""),
+            Event("""{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"period\": \"all\","}}"""),
+            Event("""{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":" \"by\": \"ship\"}"}}"""),
+            Event("""{"type":"message_delta","delta":{"stop_reason":"tool_use"},"usage":{"output_tokens":30}}"""),
+            Event("""{"type":"message_stop"}"""));
+        var streamed = new StringBuilder();
+
+        var response = await MessagesClient.ReadEventsAsync(new MemoryStream(Encoding.UTF8.GetBytes(events)), piece => streamed.Append(piece), TestContext.Current.CancellationToken);
+
+        Assert.Equal("Mining made 41,000.", streamed.ToString());
+        Assert.Equal(("tool_use", 120, 30), (response.StopReason, response.InputTokens, response.OutputTokens));
+        var use = Assert.IsType<ToolUseBlock>(response.Content[1]);
+        Assert.Equal("ship", use.Input.GetProperty("by").GetString());
+    }
+
+    [Fact]
+    public async Task ReadEvents_AResponseLargerThanTheBound_IsRefused()
+    {
+        var huge = Event($$"""{"type":"ping","padding":"{{new string('x', MessagesClient.LargestResponse)}}"}""");
+
+        var e = await Assert.ThrowsAsync<LlmException>(() => MessagesClient.ReadEventsAsync(new MemoryStream(Encoding.UTF8.GetBytes(huge)), null, TestContext.Current.CancellationToken));
+
+        Assert.Equal(LlmFailure.TooLarge, e.Failure);
+    }
+
+    [Theory]
+    [InlineData(401, LlmFailure.KeyRefused)]
+    [InlineData(403, LlmFailure.KeyRefused)]
+    [InlineData(429, LlmFailure.Failed)]
+    [InlineData(529, LlmFailure.Failed)]
+    public async Task Send_AStatusThatFails_EndsTheExchange(int status, LlmFailure failure)
+    {
+        var handler = new FakeHandler(status);
+        using var client = new MessagesClient(handler);
+
+        var e = await Assert.ThrowsAsync<LlmException>(() => client.SendAsync(Request(), "sk-ant-MARKERkey", null, TestContext.Current.CancellationToken));
+
+        Assert.Equal(failure, e.Failure);
+        Assert.Equal(1, handler.Calls);
+        Assert.DoesNotContain("MARKER", e.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Send_GoesToTheNamedHostWithTheKeyAndVersion()
+    {
+        var handler = new FakeHandler(200, Event("""{"type":"message_stop"}"""));
+        using var client = new MessagesClient(handler);
+
+        await client.SendAsync(Request(), "sk-ant-key", null, TestContext.Current.CancellationToken);
+
+        Assert.Equal(MessagesClient.Endpoint, handler.Uri);
+        Assert.Equal(("sk-ant-key", MessagesClient.ApiVersion), (handler.Key, handler.Version));
+    }
+
+    [Fact]
+    public async Task Send_ARequestOverTheBound_IsNotSent()
+    {
+        var handler = new FakeHandler(200);
+        using var client = new MessagesClient(handler);
+        var request = Request() with { Messages = [new("user", [new TextBlock(new string('x', MessagesClient.LargestRequest))])] };
+
+        var e = await Assert.ThrowsAsync<LlmException>(() => client.SendAsync(request, "k", null, TestContext.Current.CancellationToken));
+
+        Assert.Equal(LlmFailure.TooLarge, e.Failure);
+        Assert.Equal(0, handler.Calls);
+    }
+
+    private static LlmRequest Request() => new(LlmModels.Exchange, 1024, "system", LlmTools.Ledger, [new("user", [new TextBlock("hello")])], false);
+
+    private static string Event(string data) => $"event: x\ndata: {data}\n";
+
+    private sealed class FakeHandler(int status, string body = "") : HttpMessageHandler
+    {
+        public int Calls { get; private set; }
+
+        public Uri? Uri { get; private set; }
+
+        public string? Key { get; private set; }
+
+        public string? Version { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Calls++;
+            Uri = request.RequestUri;
+            Key = request.Headers.GetValues("x-api-key").Single();
+            Version = request.Headers.GetValues("anthropic-version").Single();
+            return Task.FromResult(new HttpResponseMessage((System.Net.HttpStatusCode)status) { Content = new StringContent(body) });
+        }
+    }
+}

@@ -15,7 +15,9 @@ using Quartermaster.Scheduling;
 using Quartermaster.Voice;
 using Quartermaster.Voice.Commands;
 using Quartermaster.Voice.Keys;
+using Quartermaster.Voice.Llm;
 using Quartermaster.Voice.Native;
+using Quartermaster.Voice.Phrases;
 using Quartermaster.Voice.Recognition;
 using Quartermaster.Voice.Speaking;
 
@@ -69,6 +71,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private readonly InputQueue _queue;
     private readonly CommandRunner _commands;
     private readonly Speaker _speaker;
+    private readonly Answers _answers;
 
     private readonly IKeyStore _keys;
 
@@ -192,6 +195,19 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             TimeProvider.System,
             log);
         _speaker.NotesChanged += () => _tray.SetTooltip(Tooltip());
+
+        // An utterance no fixed phrase matched goes to the LLM, with the ledger's queries as its tools, off the
+        // dispatcher; its answer goes through the speaker's queue.
+        _answers = new Answers(
+            voice.Llm,
+            voice.Keys,
+            new LedgerQueries(LedgerQueries.FromFile(Path.Combine(folder, LedgerFile.FileName)), TimeZoneInfo.Local, TimeProvider.System),
+            new ExchangeBudget(TimeProvider.System),
+            _speaker.Say,
+            _speaker.Prepare,
+            TimeProvider.System,
+            log);
+        _answers.KeyRefusedChanged += () => _tray.SetTooltip(Tooltip());
         var bindings = new BindingStore(Install, DefaultActions.All, log);
         _keys = voice.Keys;
         _mute = new SettingsChatMute(voice.Keyboard, () => bindings.Current);
@@ -201,7 +217,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             Reply,
             _dispatcher.Post,
             TimeProvider.System,
-            log);
+            log,
+            Ask);
         var recogniser = new Recogniser(voice.Speech, utterance => _dispatcher.Post(() => _commands.Heard(utterance)), TimeProvider.System, log);
         _pushToTalk = new PushToTalk(voice.Reader, voice.Microphone, _mute, recogniser, TimeProvider.System, log);
         _pushToTalk.StatusChanged += () => _tray.SetTooltip(Tooltip());
@@ -280,7 +297,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                     NativeMethods.Play,
                     new CredentialKeyStore(),
                     new WasapiSpeakers(),
-                    new SherpaLoader(AppContext.BaseDirectory, Path.Combine(AppFolder.Path, SynthesisFiles.FolderName))));
+                    new SherpaLoader(AppContext.BaseDirectory, Path.Combine(AppFolder.Path, SynthesisFiles.FolderName)),
+                    new MessagesClient()));
 
             // When the app was started from a terminal: SIGINT is Ctrl+C or Ctrl+Break, SIGHUP the console
             // closing, and SIGTERM logoff or shutdown. Windows ends the process once the handler of the last two
@@ -448,6 +466,19 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private void Reply(Reply reply) =>
         _speaker.Say(reply.Kind == ReplyKind.Sent ? new ToneSaying() : new ClipSaying(reply.Clip));
 
+    /// <summary>Hands an utterance no fixed phrase matched to the LLM, off the dispatcher; a failure is logged by its type.</summary>
+    private void Ask(Unmatched utterance) => _ = Task.Run(async () =>
+    {
+        try
+        {
+            await _answers.AskAsync(utterance.Text);
+        }
+        catch (Exception e)
+        {
+            _log.Error("An exchange failed", e);
+        }
+    });
+
     /// <summary>
     /// The tooltip: the app's state, and voice's on a second line (docs/voice.md "The App's States"), with its notes
     /// while voice is on: answers off without the LLM's key, since voice works without it ("Offline"), clips missing,
@@ -462,6 +493,10 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             if (!_answerKeySet)
             {
                 line += ", answers off: no Anthropic key";
+            }
+            else if (_answers.KeyRefused)
+            {
+                line += ", answers off: the Anthropic key was refused";
             }
 
             if (_speaker.ClipsMissing)

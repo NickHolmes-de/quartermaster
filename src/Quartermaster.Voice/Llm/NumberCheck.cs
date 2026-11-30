@@ -1,0 +1,187 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace Quartermaster.Voice.Llm;
+
+/// <summary>
+/// The check of an answer's numbers (CLOUD-10, docs/voice.md "Checking the Answer"): every number in a sentence, in
+/// digits or in words, must be one that a query of the exchange returned, as returned, or that the player said. Each
+/// name the results sent is taken out of the sentence first, so that a digit in a stop's name is not read as a
+/// figure. A lone "one" is not read as a number, since it is so often a pronoun ("the best one"); every other word
+/// of a number is.
+/// </summary>
+public sealed partial class NumberCheck
+{
+    /// <summary>The fields whose values are names from the game, taken out before a sentence is checked.</summary>
+    public static IReadOnlyList<string> NameFields { get; } = ["faction", "ship", "stop", "from", "to"];
+
+    private static readonly Dictionary<string, long> Units = new(StringComparer.Ordinal)
+    {
+        ["zero"] = 0, ["one"] = 1, ["two"] = 2, ["three"] = 3, ["four"] = 4, ["five"] = 5, ["six"] = 6, ["seven"] = 7,
+        ["eight"] = 8, ["nine"] = 9, ["ten"] = 10, ["eleven"] = 11, ["twelve"] = 12, ["thirteen"] = 13, ["fourteen"] = 14,
+        ["fifteen"] = 15, ["sixteen"] = 16, ["seventeen"] = 17, ["eighteen"] = 18, ["nineteen"] = 19, ["twenty"] = 20,
+        ["thirty"] = 30, ["forty"] = 40, ["fifty"] = 50, ["sixty"] = 60, ["seventy"] = 70, ["eighty"] = 80, ["ninety"] = 90,
+        ["first"] = 1, ["second"] = 2, ["third"] = 3, ["fourth"] = 4, ["fifth"] = 5, ["sixth"] = 6, ["seventh"] = 7,
+        ["eighth"] = 8, ["ninth"] = 9, ["tenth"] = 10, ["eleventh"] = 11, ["twelfth"] = 12, ["twentieth"] = 20,
+    };
+
+    private static readonly Dictionary<string, long> Scales = new(StringComparer.Ordinal)
+    {
+        ["hundred"] = 100, ["thousand"] = 1_000, ["million"] = 1_000_000, ["billion"] = 1_000_000_000,
+    };
+
+    private readonly HashSet<decimal> _allowed = [];
+    private readonly List<string> _names = [];
+
+    [GeneratedRegex(@"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?", RegexOptions.CultureInvariant)]
+    private static partial Regex Digits();
+
+    [GeneratedRegex(@"[a-z]+", RegexOptions.CultureInvariant)]
+    private static partial Regex Word();
+
+    /// <summary>Allows the numbers the player said.</summary>
+    public void AllowSaid(string words)
+    {
+        ArgumentNullException.ThrowIfNull(words);
+        foreach (var number in Numbers(words))
+        {
+            _allowed.Add(number);
+        }
+    }
+
+    /// <summary>Allows the numbers of a tool's result, and keeps the names in it to take out of a sentence.</summary>
+    public void AllowResult(string json)
+    {
+        ArgumentNullException.ThrowIfNull(json);
+        using var document = JsonDocument.Parse(json);
+        Walk(document.RootElement, null);
+    }
+
+    /// <summary>Whether every number in the sentence is one allowed.</summary>
+    public bool Passes(string sentence)
+    {
+        ArgumentNullException.ThrowIfNull(sentence);
+        var text = sentence;
+        foreach (var name in _names.OrderByDescending(n => n.Length))
+        {
+            text = text.Replace(name, " ", StringComparison.OrdinalIgnoreCase);
+        }
+
+        return Numbers(text).All(_allowed.Contains);
+    }
+
+    /// <summary>Every number in the text: in digits, with or without commas, and runs of number words.</summary>
+    internal static List<decimal> Numbers(string text)
+    {
+        var numbers = new List<decimal>();
+        foreach (Match match in Digits().Matches(text))
+        {
+            numbers.Add(decimal.Parse(match.Value.Replace(",", string.Empty, StringComparison.Ordinal), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture));
+        }
+
+        var words = Word().Matches(text.ToLowerInvariant()).Select(m => m.Value).ToList();
+        for (var i = 0; i < words.Count; i++)
+        {
+            if (!IsNumberWord(words[i]))
+            {
+                continue;
+            }
+
+            var run = new List<string>();
+            while (i < words.Count && (IsNumberWord(words[i]) || (words[i] is "and" or "point" && i + 1 < words.Count && IsNumberWord(words[i + 1]) && run.Count > 0)))
+            {
+                run.Add(words[i++]);
+            }
+
+            if (run is ["one"])
+            {
+                continue;
+            }
+
+            numbers.Add(Value(run));
+        }
+
+        return numbers;
+    }
+
+    private static bool IsNumberWord(string word) => Units.ContainsKey(word) || Scales.ContainsKey(word);
+
+    /// <summary>The value of a run of number words: "twelve thousand four hundred", "zero point six".</summary>
+    private static decimal Value(List<string> run)
+    {
+        long total = 0;
+        long current = 0;
+        var fraction = string.Empty;
+        var afterPoint = false;
+        foreach (var word in run)
+        {
+            if (word == "point")
+            {
+                afterPoint = true;
+            }
+            else if (afterPoint && Units.TryGetValue(word, out var digit) && digit < 10)
+            {
+                fraction += digit.ToString(CultureInfo.InvariantCulture);
+            }
+            else if (Units.TryGetValue(word, out var unit))
+            {
+                current += unit;
+            }
+            else if (Scales.TryGetValue(word, out var scale))
+            {
+                if (scale == 100)
+                {
+                    current = Math.Max(current, 1) * 100;
+                }
+                else
+                {
+                    total += Math.Max(current, 1) * scale;
+                    current = 0;
+                }
+            }
+        }
+
+        var whole = total + current;
+        return fraction.Length == 0 ? whole : decimal.Parse($"{whole}.{fraction}", CultureInfo.InvariantCulture);
+    }
+
+    private void Walk(JsonElement element, string? field)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.Object:
+                foreach (var property in element.EnumerateObject())
+                {
+                    Walk(property.Value, property.Name);
+                }
+
+                break;
+            case JsonValueKind.Array:
+                foreach (var item in element.EnumerateArray())
+                {
+                    Walk(item, field);
+                }
+
+                break;
+            case JsonValueKind.String:
+                var value = element.GetString() ?? string.Empty;
+                if (field is not null && NameFields.Contains(field, StringComparer.Ordinal))
+                {
+                    if (value.Length > 0)
+                    {
+                        _names.Add(value);
+                    }
+                }
+                else
+                {
+                    AllowSaid(value);
+                }
+
+                break;
+            case JsonValueKind.Number:
+                _allowed.Add(element.GetDecimal());
+                break;
+        }
+    }
+}

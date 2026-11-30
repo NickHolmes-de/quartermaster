@@ -14,7 +14,8 @@ namespace Quartermaster.Voice.Commands;
 /// </summary>
 /// <remarks>Runs on the dispatcher only, as do the queue's results; the time-out is posted to it.</remarks>
 /// <param name="post">Runs work on the dispatcher: <c>Dispatcher.Post</c>.</param>
-public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Action<Action> post, TimeProvider time, AppLog log) : IDisposable
+/// <param name="ask">Hands an utterance no fixed phrase matched to the LLM (docs/voice.md "When It Is Called"); with none, it is not understood.</param>
+public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Action<Action> post, TimeProvider time, AppLog log, Action<Unmatched>? ask = null) : IDisposable
 {
     /// <summary>How long a destructive command waits for its confirmation.</summary>
     public static readonly TimeSpan ConfirmationTimeout = TimeSpan.FromSeconds(10);
@@ -50,10 +51,17 @@ public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Actio
                 Drop("cancelled");
                 log.Info($"The phrase {whole.Phrase.Name} does nothing yet");
                 return;
-            case Unmatched:
-                // Handed to the LLM once #142 is built; until then it is not understood.
+            case Unmatched unmatched:
                 Drop("cancelled");
-                Say(new Reply(ReplyKind.SayAgain));
+                if (ask is null)
+                {
+                    Say(new Reply(ReplyKind.SayAgain));
+                }
+                else
+                {
+                    ask(unmatched);
+                }
+
                 return;
             case HeardCommands commands:
                 Drop("cancelled");
