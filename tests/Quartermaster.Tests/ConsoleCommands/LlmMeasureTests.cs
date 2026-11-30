@@ -36,7 +36,9 @@ public sealed class LlmMeasureTests : IDisposable
         Assert.Equal("Everus Harbor", repair.PlayerAt);
         Assert.Equal(["Lorville", "Miller's Rest", "Green Glade Station"], repair.Places.Select(p => p.Place));
         Assert.Contains("armour", places.NearestService("armour").Places[0].Services);
-        Assert.Equal(["where_is", "where_is", "nearest_service", "nearest_service"], places.Called);
+        Assert.Equal(("Everus Harbor", "Hurston"), (places.NearestService("refinery", "Lorville").Places[0].Place, places.NearestService("refinery", "Lorville").Places[0].AlsoAt));
+        Assert.Equal("Hurston", places.Distance("Lorville", "Everus Harbor").AlsoAt);
+        Assert.Equal(["where_is", "where_is", "nearest_service", "nearest_service", "nearest_service", "nearest_service", "distance"], places.Called);
     }
 
     [Theory]

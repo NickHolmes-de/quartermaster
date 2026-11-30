@@ -22,6 +22,8 @@ internal sealed class PlaceQueries(Func<PlaceIndex?> index, Func<bool> stale, Fu
     public const string OlderPatchNote = "from an older patch";
     public const string NoPlaceDataNote = "no place data";
     public const string OfferedHereNote = "offered where you are";
+    public const string OfferedThereNote = "offered there";
+    public const string DifferentSystemsNote = "in different systems";
 
     public WhereIsResult WhereIs(string place)
     {
@@ -37,7 +39,7 @@ internal sealed class PlaceQueries(Func<PlaceIndex?> index, Func<bool> stale, Fu
         return new WhereIsResult(here is null ? null : SpokenText.Name(here.Name), results, Notes(found.Count == 0 ? NoSuchPlaceNote : null));
     }
 
-    public NearestServiceResult NearestService(string service)
+    public NearestServiceResult NearestService(string service, string? near = null)
     {
         ArgumentNullException.ThrowIfNull(service);
         if (index() is not { } places)
@@ -45,18 +47,78 @@ internal sealed class PlaceQueries(Func<PlaceIndex?> index, Func<bool> stale, Fu
             return new NearestServiceResult(service, null, [], [NoPlaceDataNote]);
         }
 
+        if (near is not null)
+        {
+            // A place named to search around: the best match, whatever the player's place.
+            if (places.Find(near) is not [var named, ..])
+            {
+                return new NearestServiceResult(service, null, [], Notes(NoSuchPlaceNote));
+            }
+
+            var around = Result(places.Describe(named), null, null);
+            return Nearest(places, named, service, OfferedThereNote) with { NearPlace = around };
+        }
+
         if (places.ForEntity(stop()) is not { Position: not null } here)
         {
             return new NearestServiceResult(service, null, [], Notes(NotKnownNote));
         }
 
-        var nearest = places.Nearest(here, service);
-        var offeredHere = here.Services.Contains(service, StringComparer.Ordinal);
+        return Nearest(places, here, service, OfferedHereNote) with { PlayerAt = SpokenText.Name(here.Name) };
+    }
+
+    public DistanceResult Distance(string first, string second)
+    {
+        ArgumentNullException.ThrowIfNull(first);
+        ArgumentNullException.ThrowIfNull(second);
+        if (index() is not { } places)
+        {
+            return new DistanceResult(null, null, null, null, [NoPlaceDataNote]);
+        }
+
+        var froms = places.Find(first);
+        var tos = places.Find(second);
+        if (froms.Count == 0 || tos.Count == 0)
+        {
+            return new DistanceResult(
+                froms.Count == 0 ? null : Result(places.Describe(froms[0]), null, null),
+                tos.Count == 0 ? null : Result(places.Describe(tos[0]), null, null),
+                null,
+                null,
+                Notes(NoSuchPlaceNote));
+        }
+
+        // The best-ranked pair in one system, so that a name two systems share means the one beside the other place.
+        (Place From, Place To)? together = froms.SelectMany(a => tos.Select(b => (From: a, To: b)))
+            .Where(p => places.SystemOf(p.From) is { } system && places.SystemOf(p.To) == system)
+            .Select(p => ((Place From, Place To)?)p)
+            .FirstOrDefault();
+        var sameSystem = together is not null;
+        var pair = together ?? (froms[0], tos[0]);
+
+        var between = places.Between(pair.From, pair.To);
+        return new DistanceResult(
+            Result(places.Describe(pair.From), null, null),
+            Result(places.Describe(pair.To), null, null),
+            between?.Distance,
+            between?.SharedBody is { } body ? SpokenText.Name(body.Name) : null,
+            Notes(sameSystem ? null : DifferentSystemsNote));
+    }
+
+    /// <summary>
+    /// The places nearest <paramref name="from"/> that offer <paramref name="service"/>, with the note
+    /// <paramref name="offeredNote"/> when <paramref name="from"/> offers it itself, and "none in this system" only
+    /// when it doesn't. A place with no position has none near it.
+    /// </summary>
+    private NearestServiceResult Nearest(PlaceIndex places, Place from, string service, string offeredNote)
+    {
+        var nearest = places.Nearest(from, service);
+        var offered = from.Services.Contains(service, StringComparer.Ordinal);
         return new NearestServiceResult(
             service,
-            SpokenText.Name(here.Name),
+            null,
             [.. nearest.Select(Result)],
-            Notes(offeredHere ? OfferedHereNote : null, nearest.Count == 0 && !offeredHere ? NoneInSystemNote : null));
+            Notes(offered ? offeredNote : null, nearest.Count == 0 && !offered ? NoneInSystemNote : null));
     }
 
     /// <summary>A place's kind in words, as it is spoken.</summary>

@@ -87,6 +87,81 @@ public sealed class PlaceQueriesTests
     }
 
     [Fact]
+    public void NearestService_NearANamedPlace_RanksFromIt_AndSaysWhenItOffersTheServiceItself()
+    {
+        var result = Queries.NearestService(Services.VehicleServices, "Haldon Point");
+
+        Assert.Null(result.PlayerAt);
+        Assert.Equal(("Halden Point", null), (result.NearPlace?.Place, result.NearPlace?.Distance));
+        Assert.Equal(["Lowport", "Kesh Gateway", "Corvid Gateway"], result.Places.Select(p => p.Place));
+        Assert.Equal("880 km", result.Places[0].Distance);
+        Assert.Equal([PlaceQueries.OfferedThereNote], result.Notes);
+        NoMarker(Answers.Bounded(result));
+    }
+
+    [Fact]
+    public void NearestService_NearAPlaceNotFound_SaysNoSuchPlace_AndNeverTheNameGiven()
+    {
+        var result = Queries.NearestService(Services.VehicleServices, "Zzyzx Qwerty");
+
+        Assert.Empty(result.Places);
+        Assert.Equal([PlaceQueries.NoSuchPlaceNote], result.Notes);
+        Assert.DoesNotContain("Zzyzx", Answers.Bounded(result), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Distance_TwoNamedPlaces_GivesBothAndTheDistanceBetween()
+    {
+        var result = Queries.Distance("Halden Point", "Lowport");
+
+        Assert.Equal(("Halden Point", "Lowport"), (result.FromPlace?.Place, result.ToPlace?.Place));
+        Assert.Equal(("880 km", (string?)null, (string?)null), (result.Distance, result.AlsoAt, result.FromPlace?.Distance));
+        Assert.Null(result.Notes);
+        NoMarker(Answers.Bounded(result));
+    }
+
+    [Fact]
+    public void Distance_OnOneBody_GivesTheBodyAndNoDistance()
+    {
+        var result = Queries.Distance("Lowport", "Kesh Gateway");
+
+        Assert.Equal((null, "Ostrin II"), (result.Distance, result.AlsoAt));
+    }
+
+    [Fact]
+    public void Distance_ANameTwoSystemsShare_TakesTheOneBesideTheOtherPlace()
+    {
+        var result = Queries.Distance("Corvid Gateway", "Halden Point");
+
+        Assert.Equal(("Ostrin", "20 million km"), (result.FromPlace?.System, result.Distance));
+        Assert.Null(result.Notes);
+    }
+
+    [Fact]
+    public void Distance_InDifferentSystems_GivesNoDistance_AndSaysSo()
+    {
+        var result = Queries.Distance("Tarn", "Halden Point");
+
+        Assert.Null(result.Distance);
+        Assert.Equal([PlaceQueries.DifferentSystemsNote], result.Notes);
+    }
+
+    [Fact]
+    public void Distance_ANameNotFound_GivesTheOtherPlace_AndSaysNoSuchPlace()
+    {
+        _stale = true;
+
+        var result = Queries.Distance("Zzyzx Qwerty", "Lowport");
+
+        Assert.Null(result.FromPlace);
+        Assert.Equal("Lowport", result.ToPlace?.Place);
+        Assert.Equal([PlaceQueries.NoSuchPlaceNote, PlaceQueries.OlderPatchNote], result.Notes);
+        Assert.DoesNotContain("Zzyzx", Answers.Bounded(result), StringComparison.Ordinal);
+        _index = null;
+        Assert.Equal([PlaceQueries.NoPlaceDataNote], Queries.Distance("Lowport", "Halden Point").Notes);
+    }
+
+    [Fact]
     public void NearestService_NoneInTheSystem_SaysSo()
     {
         var result = Queries.NearestService(Services.Refinery);

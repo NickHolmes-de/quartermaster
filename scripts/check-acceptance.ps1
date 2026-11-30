@@ -97,6 +97,8 @@ $checks = @(
             @('No exchange was started, since no Anthropic key is set', 'The clip no_key played'))
     }
     @{ Step = 49; Title = 'No speaking voice'; Sequences = @(, @("The speaking voice's files are missing", 'The clip \w+ played')) }
+    @{ Step = 53; Title = 'The distance between two places'; Sequences = @(, @('The tool distance was called', 'The exchange ended: answered in')) }
+    @{ Step = 54; Title = 'The nearest to a named place'; Sequences = @(, @('The tool nearest_service was called', 'The exchange ended: answered in')) }
 )
 
 # The first pattern of the sequence not found in order, or $null when all are.

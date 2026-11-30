@@ -62,10 +62,23 @@ internal sealed class FakePlaceQueries : IPlaceQueries
         return Where;
     }
 
-    public NearestServiceResult NearestService(string service)
+    public NearestServiceResult NearestService(string service, string? near = null)
     {
-        Calls.Add($"nearest_service {service}");
+        Calls.Add(near is null ? $"nearest_service {service}" : $"nearest_service {service} near {near}");
         return Nearest;
+    }
+
+    public DistanceResult Apart { get; set; } = new(
+        new("Lorville", "city", "Hurston", "Stanton", ["vehicle_services"], null, null),
+        new("Orison", "city", "Crusader", "Stanton", ["vehicle_services"], null, null),
+        "32 million km",
+        null,
+        null);
+
+    public DistanceResult Distance(string first, string second)
+    {
+        Calls.Add($"distance {first} {second}");
+        return Apart;
     }
 }
 

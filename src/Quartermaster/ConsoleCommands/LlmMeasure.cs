@@ -189,10 +189,16 @@ internal sealed class MadeUpLedger : ILedgerQueries, IPlaceQueries
         return _places.WhereIs(place);
     }
 
-    public NearestServiceResult NearestService(string service)
+    public NearestServiceResult NearestService(string service, string? near = null)
     {
         Call(LlmTools.NearestService);
-        return _places.NearestService(service);
+        return _places.NearestService(service, near);
+    }
+
+    public DistanceResult Distance(string first, string second)
+    {
+        Call(LlmTools.Distance);
+        return _places.Distance(first, second);
     }
 
     /// <summary>A made-up store of a few places, with invented positions and services.</summary>

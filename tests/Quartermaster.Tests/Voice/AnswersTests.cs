@@ -94,6 +94,31 @@ public sealed class AnswersTests : IDisposable
     }
 
     [Fact]
+    public async Task Ask_HowFarBetweenTwoPlaces_CallsDistance_AndSpeaksIt()
+    {
+        _llm.Call(("distance", """{"from": "Lorville", "to": "Orison"}"""));
+        _llm.Answer("Lorville is about 32 million km from Orison.");
+
+        await _answers.AskAsync("how far is Lorville from Orison", TestContext.Current.CancellationToken);
+
+        Assert.Equal(["distance Lorville Orison"], _places.Calls);
+        Assert.Equal(["Lorville is about 32 million km from Orison."], Texts());
+        var result = Assert.IsType<ToolResultBlock>(Assert.Single(_llm.Requests[1].Messages[^1].Content));
+        Assert.Contains("\"from_place\":{\"place\":\"Lorville\"", result.Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Ask_TheNearestNearANamedPlace_PassesTheNameOn()
+    {
+        _llm.Call(("nearest_service", """{"service": "refinery", "near": "Lorville"}"""));
+        _llm.Answer("Lorville, also at Hurston.");
+
+        await _answers.AskAsync("nearest refinery to Lorville", TestContext.Current.CancellationToken);
+
+        Assert.Equal(["nearest_service refinery near Lorville"], _places.Calls);
+    }
+
+    [Fact]
     public async Task Ask_APlaceLongerThanTheBound_RunsNoQuery()
     {
         _llm.Call(("where_is", $$"""{"place": "{{new string('x', 65)}}"}"""), ("nearest_service", """{"service": "spa"}"""));

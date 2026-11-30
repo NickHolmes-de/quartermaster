@@ -182,8 +182,18 @@ public sealed record PlaceResult(
 /// <param name="Notes">Notes from a fixed set in the code, such as "no such place" or "from an older patch".</param>
 public sealed record WhereIsResult(string? PlayerAt, IReadOnlyList<PlaceResult> Places, IReadOnlyList<string>? Notes);
 
-/// <summary>What <c>nearest_service</c> returns: where the player is, then up to three places that offer the service, the closest first.</summary>
-public sealed record NearestServiceResult(string Service, string? PlayerAt, IReadOnlyList<PlaceResult> Places, IReadOnlyList<string>? Notes);
+/// <summary>
+/// What <c>nearest_service</c> returns: the place searched around, where the player is or the place named, then up to
+/// three other places that offer the service, the closest first.
+/// </summary>
+/// <param name="NearPlace">The place named to search around, with no distance of its own; null without one.</param>
+public sealed record NearestServiceResult(string Service, string? PlayerAt, IReadOnlyList<PlaceResult> Places, IReadOnlyList<string>? Notes, PlaceResult? NearPlace = null);
+
+/// <summary>
+/// What <c>distance</c> returns: the two places found, with no distance of their own, then the distance between them,
+/// or the planet or moon both are on or around instead. A place not found is null, and the note says so.
+/// </summary>
+public sealed record DistanceResult(PlaceResult? FromPlace, PlaceResult? ToPlace, string? Distance, string? AlsoAt, IReadOnlyList<string>? Notes);
 
 /// <summary>A tool's input the code refused, so that no query ran: the reason from a fixed set in the code.</summary>
 public sealed record ToolError(string Error);
@@ -201,6 +211,7 @@ public sealed record ToolError(string Error);
 [JsonSerializable(typeof(UsualFuelResult))]
 [JsonSerializable(typeof(WhereIsResult))]
 [JsonSerializable(typeof(NearestServiceResult))]
+[JsonSerializable(typeof(DistanceResult))]
 [JsonSerializable(typeof(ToolError))]
 [JsonSerializable(typeof(RunDebriefFigures))]
 [JsonSerializable(typeof(SessionDebriefFigures))]

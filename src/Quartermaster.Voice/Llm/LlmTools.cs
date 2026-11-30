@@ -47,7 +47,12 @@ public sealed record UsualFuelCall(string Id) : ToolCall(Id, LlmTools.UsualFuel)
 public sealed record WhereIsCall(string Id, string Place) : ToolCall(Id, LlmTools.WhereIs);
 
 /// <param name="Service">One of <see cref="LlmTools.Services"/>.</param>
-public sealed record NearestServiceCall(string Id, string Service) : ToolCall(Id, LlmTools.NearestService);
+/// <param name="Near">A place's name to search around, as the player said it; null for where the player is.</param>
+public sealed record NearestServiceCall(string Id, string Service, string? Near = null) : ToolCall(Id, LlmTools.NearestService);
+
+/// <param name="From">The first place's name, as the player said it.</param>
+/// <param name="To">The second place's name, as the player said it.</param>
+public sealed record DistanceCall(string Id, string From, string To) : ToolCall(Id, LlmTools.Distance);
 
 /// <summary>A game action the LLM chose, found among the phrase table's actions (GAME-11).</summary>
 public sealed record GameActionCall(string Id, FixedPhrase Phrase) : ToolCall(Id, LlmTools.GameAction);
@@ -73,6 +78,7 @@ public static partial class LlmTools
     public const string GameAction = "game_action";
     public const string WhereIs = "where_is";
     public const string NearestService = "nearest_service";
+    public const string Distance = "distance";
 
     /// <summary>The most runs <c>recent_runs</c> gives.</summary>
     public const int MostRecentRuns = 5;
@@ -145,9 +151,17 @@ public static partial class LlmTools
             $$$"""{"type": "object", "properties": {"place": {"type": "string", "minLength": 1, "maxLength": {{{LongestPlace}}}, "description": "the place's name as the player said it"}}, "required": ["place"], "additionalProperties": false}"""),
         new(
             NearestService,
-            "The places nearest the player that offer a service, in the player's system: where the player is, then up to three places, the closest first, each with its kind, what it is on or at, and its straight-line distance, or also_at when on or around the same planet or moon. Repair, refuel and rearm are vehicle_services.",
-            $$$"""{"type": "object", "properties": {"service": {"type": "string", "enum": [{{{string.Join(", ", Services.Select(s => $"\"{s}\""))}}}]}}, "required": ["service"], "additionalProperties": false}"""),
+            "The places nearest the player, or nearest a place the player named, that offer a service, in that place's system: the place searched around, then up to three other places, the closest first, each with its kind, what it is on or at, and its straight-line distance, or also_at when on or around the same planet or moon. Repair, refuel and rearm are vehicle_services.",
+            $$$"""{"type": "object", "properties": {"service": {"type": "string", "enum": [{{{string.Join(", ", Services.Select(s => $"\"{s}\""))}}}]}, "near": {{{PlaceName("a place to search around, as the player said it; leave it out to search around the player")}}}}, "required": ["service"], "additionalProperties": false}"""),
+        new(
+            Distance,
+            "The straight-line distance between two places the player named: each place found, with its kind, what it is on or at and its system, then the distance between them, or also_at when both are on or around the same planet or moon.",
+            $$$"""{"type": "object", "properties": {"from": {{{PlaceName("the first place's name, as the player said it")}}}, "to": {{{PlaceName("the second place's name, as the player said it")}}}}, "required": ["from", "to"], "additionalProperties": false}"""),
     ];
+
+    /// <summary>The schema of a place's name as the player said it, bounded at <see cref="LongestPlace"/> characters (#169).</summary>
+    private static string PlaceName(string description) =>
+        $$"""{"type": "string", "minLength": 1, "maxLength": {{LongestPlace}}, "description": "{{description}}"}""";
 
     /// <summary>Every tool, as each request of an exchange lists them: the ledger's queries, the places' and the game's actions.</summary>
     public static IReadOnlyList<ToolDefinition> All { get; } = [.. Ledger, .. Places, GameActionTool];
@@ -176,7 +190,8 @@ public static partial class LlmTools
             UsualFuel => [],
             GameAction => ["action"],
             WhereIs => ["place"],
-            NearestService => ["service"],
+            NearestService => ["service", "near"],
+            Distance => ["from", "to"],
             _ => null,
         };
         if (parameters is null)
@@ -204,11 +219,13 @@ public static partial class LlmTools
             GameAction => PhraseTable.Commands.FirstOrDefault(c => c.Name == String(input, "action")) is { } phrase
                 ? new GameActionCall(id, phrase)
                 : new RefusedCall(id, name, "not one of the game's actions"),
-            WhereIs => String(input, "place") is { Length: > 0 and <= LongestPlace } place && !string.IsNullOrWhiteSpace(place)
-                ? new WhereIsCall(id, place)
+            WhereIs => PlaceOf(input, "place") is { } place ? new WhereIsCall(id, place) : Refused(id, name),
+            NearestService => String(input, "service") is { } service && Services.Contains(service, StringComparer.Ordinal) &&
+                (!input.TryGetProperty("near", out _) || PlaceOf(input, "near") is not null)
+                ? new NearestServiceCall(id, service, PlaceOf(input, "near"))
                 : Refused(id, name),
-            NearestService => String(input, "service") is { } service && Services.Contains(service, StringComparer.Ordinal)
-                ? new NearestServiceCall(id, service)
+            Distance => PlaceOf(input, "from") is { } from && PlaceOf(input, "to") is { } to
+                ? new DistanceCall(id, from, to)
                 : Refused(id, name),
             _ => new LedgerStatusCall(id),
         };
@@ -241,6 +258,10 @@ public static partial class LlmTools
 
     private static LedgerPeriod? PeriodOf(JsonElement input) =>
         String(input, "period") is { } value && PeriodValue().IsMatch(value) ? new LedgerPeriod(value) : null;
+
+    /// <summary>A place's name as the player said it: a string of 1 to 64 characters, not only spaces; else null.</summary>
+    private static string? PlaceOf(JsonElement input, string name) =>
+        String(input, name) is { Length: > 0 and <= LongestPlace } place && !string.IsNullOrWhiteSpace(place) ? place : null;
 
     private static string? String(JsonElement input, string name) =>
         input.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
