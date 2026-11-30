@@ -137,7 +137,7 @@ public sealed class AnswersTests : IDisposable
         Assert.Equal(["Your own past repairs cost most at Lorville, 18,400 aUEC over 4 payments."], Texts());
         var result = Assert.IsType<ToolResultBlock>(Assert.Single(_llm.Requests[1].Messages[^1].Content));
         Assert.Contains("\"notes\":[\"your own past payments, not today", result.Content, StringComparison.Ordinal);
-        Assert.Contains("never call them today's prices", _llm.Requests[0].System, StringComparison.Ordinal);
+        Assert.Contains("never call them today's prices", _llm.Requests[0].Tools.Single(t => t.Name == "costs_by_stop").Description, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -143,49 +143,52 @@ public static partial class LlmTools
         {"type": "string", "description": "all, this_month, last_month, or a month as YYYY-MM, in the player's local time", "pattern": "^(all|this_month|last_month|[0-9]{4}-(0[1-9]|1[0-2]))$"}
         """;
 
-    /// <summary>The ledger's six queries, as each request lists them.</summary>
+    /// <summary>What feeds a place's name besides the player's words: the names other tools return (#199).</summary>
+    private const string PlaceSources = "the place's name as the player said it, or a stop or body name that fuel_routes, earnings_by_place, costs_by_stop or day_route returned";
+
+    /// <summary>The ledger's ten queries, as each request lists them.</summary>
     public static IReadOnlyList<ToolDefinition> Ledger { get; } =
     [
         new(
             Earnings,
-            "What the player's closed runs earned in a period, grouped by activity, ship or faction: for each group its runs, profit, hours, pooled rate per hour, and the spread of its runs' rates; by ship, also the ship's running costs outside runs in the period (running_costs_outside_runs) and its profit after them (profit_after_running_costs); then how many groups there are (count) and the total of the period.",
-            $$$"""{"type": "object", "properties": {"period": {{{Period}}}, "by": {"type": "string", "enum": ["activity", "ship", "faction"]}}, "required": ["period", "by"], "additionalProperties": false}"""),
+            "Call for what the player earned or made, in all or per hour, in a period, or which activity, ship or faction pays best. Profit is already net of the running costs counted against runs. For what a ship made after all its running costs, group by ship: each ship's group also has its running costs outside runs in the period (running_costs_outside_runs) and its profit after them (profit_after_running_costs). Returns for each group its runs, profit, hours, pooled rate per hour, and the spread of its runs' rates; then how many groups there are (count) and the total of the period.",
+            $$$"""{"type": "object", "properties": {"period": {{{Period}}}, "by": {"type": "string", "enum": ["activity", "ship", "faction"], "description": "what to group the runs by"}}, "required": ["period", "by"], "additionalProperties": false}"""),
         new(
             RecentRuns,
-            "The player's latest closed runs, newest first: each one's activity, ship, faction, the date its work ended, profit, hours, rate and the running costs counted against it; then how many runs it gives (count).",
-            """{"type": "object", "properties": {"count": {"type": "integer", "minimum": 1, "maximum": 5}, "activity": {"type": "string", "enum": ["contract", "trade", "mining", "salvage", "any"]}}, "required": ["count", "activity"], "additionalProperties": false}"""),
+            "Call for the player's last run or last few runs, or the last of one activity, such as how their last mining trip went or when they last traded. Each run's profit is already net of the running costs counted against it. Returns the latest closed runs, newest first: each one's activity, ship, faction, the date its work ended, profit, hours, rate and the running costs counted against it; then how many runs it gives (count).",
+            """{"type": "object", "properties": {"count": {"type": "integer", "minimum": 1, "maximum": 5, "description": "how many of the latest runs: 1 for the last, up to 5"}, "activity": {"type": "string", "enum": ["contract", "trade", "mining", "salvage", "any"], "description": "only runs of this activity, or any"}}, "required": ["count", "activity"], "additionalProperties": false}"""),
         new(
             RunningCosts,
-            "Each ship's running costs in a period: by kind (fuel, ammunition, repair, unknown) and in all, its hours flown, its cost per hour flown, and how much counted against runs and how much fell outside them; then how many ships (count) and the same totals over every ship (totals).",
+            "Call for what the player's ships cost to run, or what they spent on fuel, repair or ammunition in a period, by ship or in all; for where they paid it, call costs_by_stop. Returns each ship's running costs by kind (fuel, ammunition, repair, unknown) and in all, its hours flown, its cost per hour flown, and how much counted against runs and how much fell outside them; then how many ships (count) and the same totals over every ship (totals).",
             $$$"""{"type": "object", "properties": {"period": {{{Period}}}}, "required": ["period"], "additionalProperties": false}"""),
         new(
             LedgerStatus,
-            "The runs still open with their costs so far and age in days, and how many are open (open_runs_count), the spending and income kept apart from the runs, and how many entries wait for the player's label, so that an answer can say what the figures leave out.",
+            "Call for whether runs are still open, whether anything waits for the player's label, or what the figures leave out. Returns the runs still open with their costs so far and age in days, and how many are open (open_runs_count), the spending and income kept apart from the runs, and how many entries wait for the player's label.",
             """{"type": "object", "properties": {}, "additionalProperties": false}"""),
         new(
             FuelRoutes,
-            "The fuel the player's ships used between stops, as shares of the tank: for each route of the ship the player sits in (current) or of every ship (all), its two stops, the legs flown, and for hydrogen and quantum fuel the median and quartiles of a leg's use, or each leg's use with fewer than four; then how many routes there are (count), and the legs left out, counted by reason. With from or to, the places found come first (from_place, to_place), and only the routes with an end there are given.",
-            $$$"""{"type": "object", "properties": {"ship": {"type": "string", "enum": ["current", "all"]}, "from": {{{PlaceName("a place at one end of the route, as the player said it; the routes with an end on or around it are kept; leave it out for any")}}}, "to": {{{PlaceName("a place at the other end, as the player said it; with from, only the routes between the two, either way; leave it out for any")}}}}, "required": ["ship"], "additionalProperties": false}"""),
+            "Call for how much fuel a route between two stops usually takes, or which of the player's routes burns the most, with from and to when the player names the stops. For whether the fuel will last the trip to the target set now, call usual_fuel instead. Returns the fuel used between stops as shares of the tank: with from or to, the places found first (from_place, to_place); for each route its ship, its two stops, the legs flown, and for hydrogen and quantum fuel the median and quartiles of a leg's use, or each leg's use with fewer than four; then how many routes there are (count), and the legs left out, counted by reason.",
+            $$$"""{"type": "object", "properties": {"ship": {"type": "string", "enum": ["current", "all"], "description": "current: only the ship the player sits in now, as the game shows it; all: every ship"}, "from": {{{PlaceName("a place at one end of the route: " + PlaceSources + "; the routes with an end on or around it are kept; leave it out for any")}}}, "to": {{{PlaceName("a place at the other end: " + PlaceSources + "; with from, only the routes between the two, either way; leave it out for any")}}}}, "required": ["ship"], "additionalProperties": false}"""),
         new(
             UsualFuel,
-            "Whether the ship the player sits in has the fuel for the trip from the stop it is at to the quantum target set now: for hydrogen and quantum fuel, the legs of that route it has flown, the median and the most a leg used, what is in the tank now, and what would be left after each, below 0% when the tank would run dry; or the reason there is no reading. The game gives the ship, the stop and the target, so it takes no parameter.",
+            "Call when the player asks whether the fuel will last the trip to the quantum target set now, such as will I make it. The game gives the ship, the stop it is at and the target, so it takes no parameter. Returns, for hydrogen and quantum fuel, the legs of that route the ship has flown, the median and the most a leg used, what is in the tank now, and what would be left after each, below 0% when the tank would run dry, which is to be said as such; or the reason there is no reading.",
             """{"type": "object", "properties": {}, "additionalProperties": false}"""),
         new(
             LastVisit,
-            "When the player last arrived at a place, or at any place on or around it: the place found, its system, the date of the last visit, the days since, the ship, and how many visits the ledger holds.",
-            $$$"""{"type": "object", "properties": {"place": {{{PlaceName("the place's name as the player said it")}}}}, "required": ["place"], "additionalProperties": false}"""),
+            "Call for when the player was last at a place. Returns the place found, its system, the date of the last arrival at it or at any place on or around it, the days since, the ship, and how many visits the ledger holds.",
+            $$$"""{"type": "object", "properties": {"place": {{{PlaceName(PlaceSources)}}}}, "required": ["place"], "additionalProperties": false}"""),
         new(
             CostsByStop,
-            "Where the player paid running costs of a kind in a period, by stop, the most paid first: each stop's name, the payments, their total, the median payment and the date of the last; then how many stops there are (count), the payments at every stop together (total_payments) and what they came to (total_paid), and, for a kind, how many payments at those stops have no kind yet. With a place, the place found comes first (place, system), and only the stops on or around it are given. These are the player's own past payments, never today's prices.",
-            $$$"""{"type": "object", "properties": {"period": {{{Period}}}, "kind": {"type": "string", "enum": [{{{Quoted(CostKinds)}}}]}, "place": {{{PlaceName("a place to narrow to, as the player said it: its stops and those on or around it; leave it out for every stop")}}}}, "required": ["period", "kind"], "additionalProperties": false}"""),
+            "Call for where the player paid for fuel, repair or ammunition, or how much they spent at a place, with place when they name one. Its figures are the player's own past payments: say so, and never call them today's prices; say the note when some costs have no kind yet. Returns, with a place, the place found first (place, system); for each stop, the most paid first, its name, the payments, their total, the median payment and the date of the last; then how many stops there are (count), the payments at every stop together (total_payments) and what they came to (total_paid), and, for a kind, how many payments at those stops have no kind yet.",
+            $$$"""{"type": "object", "properties": {"period": {{{Period}}}, "kind": {"type": "string", "enum": [{{{Quoted(CostKinds)}}}], "description": "the kind of running cost, or any for every kind, those with no kind yet included"}, "place": {{{PlaceName("a place to narrow to: " + PlaceSources + "; its stops and those on or around it are kept; leave it out for every stop")}}}}, "required": ["period", "kind"], "additionalProperties": false}"""),
         new(
             EarningsByPlace,
-            "Where the player's closed runs earned most in a period, by the stop where each run's work ended (stop) or by the planet or moon that stop is on or around (body), the largest profit first: each place's name, its runs, profit, hours and pooled rate per hour; then how many places there are (count). With a place, the place found comes first (place, system), and only the stops on or around it, or their bodies, are given.",
-            $$$"""{"type": "object", "properties": {"period": {{{Period}}}, "by": {"type": "string", "enum": ["stop", "body"]}, "place": {{{PlaceName("a place to narrow to, as the player said it: its stops and those on or around it; leave it out for every place")}}}}, "required": ["period", "by"], "additionalProperties": false}"""),
+            "Call for where the player earns most, or what they earn at a place, with place when they name one. Returns, with a place, the place found first (place, system); the places where runs' work ended, the largest profit first, each with its name, runs, profit, hours and pooled rate per hour; then how many places there are (count).",
+            $$$"""{"type": "object", "properties": {"period": {{{Period}}}, "by": {"type": "string", "enum": ["stop", "body"], "description": "stop for a station, city or outpost; body for the planet or moon a stop is on or around"}, "place": {{{PlaceName("a place to narrow to: " + PlaceSources + "; its stops and those on or around it, or their bodies, are kept; leave it out for every place")}}}}, "required": ["period", "by"], "additionalProperties": false}"""),
         new(
             DayRoute,
-            "Where the player has flown today or yesterday, in the player's local time: the legs in the order flown, each with its ship, the stop it left and the stop it reached, and the hydrogen it used as a share of the tank, or why it is left out of the figures; then how many legs there are (count); no time of day.",
-            """{"type": "object", "properties": {"day": {"type": "string", "enum": ["today", "yesterday"]}}, "required": ["day"], "additionalProperties": false}"""),
+            "Call for where the player has been today or yesterday. Returns the legs in the order flown, each with its ship, the stop it left and the stop it reached, and the hydrogen it used as a share of the tank, or why it is left out of the figures; then how many legs there are (count); no time of day.",
+            """{"type": "object", "properties": {"day": {"type": "string", "enum": ["today", "yesterday"], "description": "today or yesterday, in the player's local time"}}, "required": ["day"], "additionalProperties": false}"""),
     ];
 
     /// <summary>
@@ -195,34 +198,34 @@ public static partial class LlmTools
     /// </summary>
     public static ToolDefinition GameActionTool { get; } = new(
         GameAction,
-        "Carries out one command the player spoke in their ship, such as putting the landing gear down. Call it once for each command the player asked for, in the order spoken, and only for what they asked.",
-        $$$"""{"type": "object", "properties": {"action": {"type": "string", "enum": [{{{string.Join(", ", PhraseTable.Commands.Select(c => $"\"{c.Name}\""))}}}]}}, "required": ["action"], "additionalProperties": false}""");
+        "Call when the player asks for something to be done in their ship, such as putting the landing gear down: once for each command they asked for, in the order spoken, and only for what they asked.",
+        $$$"""{"type": "object", "properties": {"action": {"type": "string", "enum": [{{{string.Join(", ", PhraseTable.Commands.Select(c => $"\"{c.Name}\""))}}}], "description": "the command the player asked for"}}, "required": ["action"], "additionalProperties": false}""");
 
     /// <summary>
-    /// The queries of the player's store of places (docs/voice.md "The Places as Tools"): <c>where_is</c> takes the
-    /// one parameter that is text, matched in code against the store alone, and <c>nearest</c> enums of services and kinds.
+    /// The queries of the player's store of places (docs/voice.md "The Places as Tools"): each place's name is text,
+    /// matched in code against the store alone, and <c>nearest</c> takes enums of services and kinds.
     /// </summary>
     public static IReadOnlyList<ToolDefinition> Places { get; } =
     [
         new(
             WhereIs,
-            "Where a place in the game is, by its name as the player said it: up to three places that match, the closest match first, each with its kind, what it is on or at, its system, its services, and its straight-line distance from where the player is when both are known; also_at instead of a distance when both are on or around the same planet or moon.",
-            $$$"""{"type": "object", "properties": {"place": {"type": "string", "minLength": 1, "maxLength": {{{LongestPlace}}}, "description": "the place's name as the player said it"}}, "required": ["place"], "additionalProperties": false}"""),
+            "Call for where a place is or what it is like, and for how far a place is from the player: it gives the distance from where the player is, so that needs no distance call. Returns up to three places that match, the closest match first, each with its kind, what it is on or at, its system, its services, and its straight-line distance from where the player is when both are known; also_at instead of a distance when both are on or around the same planet or moon. The first may have the game's own description.",
+            $$$"""{"type": "object", "properties": {"place": {{{PlaceName(PlaceSources)}}}}, "required": ["place"], "additionalProperties": false}"""),
         new(
             Nearest,
-            "The places nearest the player, or nearest a place the player named, of a kind and offering every service given, in that place's system: the place searched around, then up to three other places, the closest first, each with its kind, what it is on or at, and its straight-line distance, or also_at when on or around the same planet or moon. Give services, a kind, or both. Repair, refuel and rearm are vehicle_services.",
-            $$$"""{"type": "object", "properties": {"services": {"type": "array", "items": {"type": "string", "enum": [{{{Quoted(Services)}}}]}, "maxItems": {{{MostServices}}}, "uniqueItems": true, "description": "every service a place must offer"}, "kind": {"type": "string", "enum": [{{{Quoted(Kinds)}}}], "description": "the kind of place; leave it out for any"}, "near": {{{PlaceName("a place to search around, as the player said it; leave it out to search around the player")}}}}, "additionalProperties": false}"""),
+            "Call for where to get something done or bought, or for the nearest place of a kind, with every service asked for, the kind, or both, and with near when the player names the place to search around. Repair, refuel and rearm are vehicle_services. Returns the place searched around, then up to three other places in its system of that kind offering every service, the closest first, each with its kind, what it is on or at, and its straight-line distance, or also_at when on or around the same planet or moon.",
+            $$$"""{"type": "object", "properties": {"services": {"type": "array", "items": {"type": "string", "enum": [{{{Quoted(Services)}}}]}, "maxItems": {{{MostServices}}}, "uniqueItems": true, "description": "every service a place must offer"}, "kind": {"type": "string", "enum": [{{{Quoted(Kinds)}}}], "description": "the kind of place; leave it out for any"}, "near": {{{PlaceName("a place to search around: " + PlaceSources + "; leave it out to search around the player")}}}}, "additionalProperties": false}"""),
         new(
             Distance,
-            "The straight-line distance between two places the player named: each place found, with its kind, what it is on or at and its system, then the distance between them, or also_at when both are on or around the same planet or moon.",
-            $$$"""{"type": "object", "properties": {"from": {{{PlaceName("the first place's name, as the player said it")}}}, "to": {{{PlaceName("the second place's name, as the player said it")}}}}, "required": ["from", "to"], "additionalProperties": false}"""),
+            "Call for how far one named place is from another; for how far a place is from the player, call where_is instead. Returns each place found, with its kind, what it is on or at and its system, then the straight-line distance between them, or also_at when both are on or around the same planet or moon.",
+            $$$"""{"type": "object", "properties": {"from": {{{PlaceName("the first place: " + PlaceSources)}}}, "to": {{{PlaceName("the second place: " + PlaceSources)}}}}, "required": ["from", "to"], "additionalProperties": false}"""),
         new(
             PlacesAt,
-            "What is on or around a place the player named, such as the stations orbiting a planet or the outposts on a moon: the place found, then the places the starmap shows under it, of the kind and with the service given, ordered by kind and then name, each with its kind and what it is on when that is not the place named; at most 10, and more, the count of the rest, and count, how many there are in all.",
-            $$$"""{"type": "object", "properties": {"body": {{{PlaceName("the place's name as the player said it")}}}, "kind": {"type": "string", "enum": [{{{Quoted(Kinds)}}}], "description": "the kind of place; leave it out for any"}, "service": {"type": "string", "enum": [{{{Quoted(Services)}}}], "description": "a service each place must offer; leave it out for any"}}, "required": ["body"], "additionalProperties": false}"""),
+            "Call for what is on or around a place, such as the stations orbiting a planet or the outposts on a moon, with the kind and the service when the player names them. When it gives more, say that more were left out and offer to narrow by kind or service. Returns the place found, then the places the starmap shows under it, of the kind and with the service given, ordered by kind and then name, each with its kind and what it is on when that is not the place named; at most 10, and more, the count of the rest, and count, how many there are in all.",
+            $$$"""{"type": "object", "properties": {"body": {{{PlaceName(PlaceSources)}}}, "kind": {"type": "string", "enum": [{{{Quoted(Kinds)}}}], "description": "the kind of place; leave it out for any"}, "service": {"type": "string", "enum": [{{{Quoted(Services)}}}], "description": "a service each place must offer; leave it out for any"}}, "required": ["body"], "additionalProperties": false}"""),
         new(
             WhereAmI,
-            "Where the player is: the place their last quantum jump arrived at, with its kind, what it is on or at, its system, its services and the game's own description of it, and the jurisdiction they last entered, each when known. The game gives both, so it takes no parameter.",
+            "Call for where the player is, and say the place as where their last quantum jump arrived. The game gives both, so it takes no parameter. Returns that place, with its kind, what it is on or at, its system, its services and the game's own description of it, and the jurisdiction the player last entered, each when known.",
             """{"type": "object", "properties": {}, "additionalProperties": false}"""),
     ];
 
@@ -238,7 +241,7 @@ public static partial class LlmTools
     [
         new(
             HydrogenAtThisBurn,
-            "How long the hydrogen in the ship the player sits in lasts at the current burn, as measured over the last minutes of flight, and the share of the tank it holds now; or why there is no reading.",
+            "Call for how long the player can fly at this burn. With the note no reading at this burn, say the burn is too slow to measure yet, not that the fuel is fine. Returns how long the hydrogen in the ship the player sits in lasts at the current burn, as measured over the last minutes of flight, and the share of the tank it holds now; or why there is no reading.",
             """{"type": "object", "properties": {}, "additionalProperties": false}"""),
     ];
 

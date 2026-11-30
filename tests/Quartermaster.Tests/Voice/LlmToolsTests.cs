@@ -170,6 +170,45 @@ public sealed class LlmToolsTests
         Assert.Equal("0.0", Figures.Hours(-0.04));
     }
 
+    [Fact]
+    public void EveryTool_SaysWhenToCallIt_AndEveryParameterHasADescription()
+    {
+        foreach (var tool in LlmTools.All)
+        {
+            Assert.StartsWith("Call ", tool.Description, StringComparison.Ordinal);
+            foreach (var parameter in Json(tool.InputSchema).GetProperty("properties").EnumerateObject())
+            {
+                Assert.True(parameter.Value.TryGetProperty("description", out var described) && described.GetString()!.Length > 0, $"{tool.Name}.{parameter.Name} has no description");
+            }
+        }
+    }
+
+    [Fact]
+    public void EveryPlaceParameter_NamesTheToolsWhoseNamesFeedIt()
+    {
+        string[] places = ["place", "near", "from", "to", "body"];
+        foreach (var tool in LlmTools.All)
+        {
+            foreach (var parameter in Json(tool.InputSchema).GetProperty("properties").EnumerateObject().Where(p => places.Contains(p.Name)))
+            {
+                Assert.Contains("fuel_routes, earnings_by_place, costs_by_stop or day_route returned", parameter.Value.GetProperty("description").GetString(), StringComparison.Ordinal);
+            }
+        }
+    }
+
+    [Fact]
+    public void TheSystemPrompt_HoldsNoRoutingOfAQuery()
+    {
+        foreach (var tool in LlmTools.Queries)
+        {
+            Assert.DoesNotContain("call " + tool.Name, Answers.SystemPrompt, StringComparison.Ordinal);
+            if (tool.Name.Contains('_', StringComparison.Ordinal))
+            {
+                Assert.DoesNotContain(tool.Name, Answers.SystemPrompt, StringComparison.Ordinal);
+            }
+        }
+    }
+
     private static JsonElement Json(string text) => JsonElement.Parse(text);
 }
 
