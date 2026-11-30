@@ -137,7 +137,7 @@ public sealed record LegReport(
 /// <param name="Most">The most any of the legs used.</param>
 /// <param name="LeftAfterMedian">What the tank would hold after the median; null with no reading now or no median. Below 0 when it would run dry.</param>
 /// <param name="LeftAfterMost">What the tank would hold after the most; null with no reading now.</param>
-internal sealed record UsualFuel(string Kind, IReadOnlyList<double> Used, double? Median, double Most, double? LeftAfterMedian, double? LeftAfterMost);
+public sealed record UsualFuel(string Kind, IReadOnlyList<double> Used, double? Median, double Most, double? LeftAfterMedian, double? LeftAfterMost);
 
 /// <summary>
 /// Derives the legs between stops from the raw events at each load (DATA-10), and works out the fuel used between
@@ -206,7 +206,7 @@ public static class LedgerLegs
     /// each kind its legs have a figure for, against the fuel in the tank now. Null when a stop has no name, since then
     /// there is no reading; empty when no leg of that ship and route counts.
     /// </summary>
-    internal static IReadOnlyList<UsualFuel>? Usual(
+    public static IReadOnlyList<UsualFuel>? Usual(
         IReadOnlyList<LedgerRecord> records,
         string ship,
         string? from,

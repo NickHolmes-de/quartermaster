@@ -1,0 +1,267 @@
+using System.Diagnostics;
+using System.Globalization;
+using Quartermaster.Logging;
+using Quartermaster.Voice.Keys;
+using Quartermaster.Voice.Llm;
+using Quartermaster.Voice.Phrases;
+using Quartermaster.Voice.Speaking;
+
+namespace Quartermaster.ConsoleCommands;
+
+/// <summary>One made-up utterance of the measuring set, with what it should lead to.</summary>
+/// <param name="IsCommand">A command in free phrasing; else a question.</param>
+/// <param name="Expected">A command's actions by the phrase table's names, or a question's tools, each of which it must call.</param>
+internal sealed record MeasuredUtterance(bool IsCommand, IReadOnlyList<string> Expected, string Words);
+
+/// <summary>How one utterance went.</summary>
+/// <param name="Right">A command given exactly its actions; a question that called each tool it needs.</param>
+/// <param name="Checked">A question's answer spoken whole, every sentence passing the number check.</param>
+/// <param name="Milliseconds">From the words to the actions handed on or the first sentence; null with neither.</param>
+internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, bool Checked, IReadOnlyList<string> Got, double? Milliseconds);
+
+/// <summary>
+/// <c>quartermaster voice measure-llm --set &lt;file&gt;</c>: runs the made-up commands and questions of the measuring
+/// set through the same exchange as the background app (<see cref="Answers"/>), against the real API with the player's
+/// key and a made-up ledger (<see cref="MadeUpLedger"/>), and prints the share of commands given the right actions, of
+/// questions given the right queries, of answers passing the number check, and the time to the actions or the first
+/// sentence (docs/voice.md "The Models"). The developer runs it, never the tests, so that the tests call no service. Its
+/// exchanges count against the hourly bound like any (CLOUD-7), so a set holds at most 60.
+/// </summary>
+internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider time, TextWriter output)
+{
+    /// <summary>
+    /// Reads the set: a line an utterance, <c>command | deploy_landing_gear | put the wheels down</c> or
+    /// <c>question | earnings | what did mining make</c>, several expected names joined by <c>+</c>. A line that is empty
+    /// or starts with <c>#</c> is skipped.
+    /// </summary>
+    /// <exception cref="FormatException">A line is not of that shape, or names an action or tool the app lacks.</exception>
+    public static IReadOnlyList<MeasuredUtterance> ReadSet(IEnumerable<string> lines)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        var set = new List<MeasuredUtterance>();
+        var number = 0;
+        foreach (var line in lines)
+        {
+            number++;
+            if (line.Trim() is { Length: 0 } or ['#', ..])
+            {
+                continue;
+            }
+
+            var parts = line.Split('|', StringSplitOptions.TrimEntries);
+            if (parts is not [("command" or "question") and var kind, { Length: > 0 } expected, { Length: > 0 } words])
+            {
+                throw new FormatException(string.Create(CultureInfo.InvariantCulture, $"line {number} is not \"command|question | expected | words\""));
+            }
+
+            var names = expected.Split('+', StringSplitOptions.TrimEntries);
+            var known = kind == "command" ? PhraseTable.Commands.Select(c => c.Name) : LlmTools.Ledger.Select(t => t.Name);
+            if (names.FirstOrDefault(n => !known.Contains(n, StringComparer.Ordinal)) is { } unknown)
+            {
+                throw new FormatException(string.Create(CultureInfo.InvariantCulture, $"line {number} names {unknown}, which the app lacks"));
+            }
+
+            set.Add(new MeasuredUtterance(kind == "command", names, words));
+        }
+
+        return set;
+    }
+
+    /// <summary>Runs each utterance in turn, prints a line for each and the summary, and gives the results.</summary>
+    public async Task<IReadOnlyList<MeasuredResult>> RunAsync(IReadOnlyList<MeasuredUtterance> set, CancellationToken cancellation)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        var budget = new ExchangeBudget(time);
+        var results = new List<MeasuredResult>();
+        foreach (var utterance in set)
+        {
+            var result = await RunOneAsync(utterance, budget, cancellation).ConfigureAwait(false);
+            results.Add(result);
+            var verdict = result.Right ? "right" : "WRONG";
+            var timing = result.Milliseconds is { } ms ? string.Create(CultureInfo.InvariantCulture, $"{ms:F0} ms") : "no answer";
+            var checkedText = utterance.IsCommand || result.Checked ? string.Empty : ", failed the number check";
+            output.WriteLine($"{(utterance.IsCommand ? "command" : "question")} {verdict}{checkedText}, {timing}: \"{utterance.Words}\" -> {string.Join("+", result.Got)}");
+        }
+
+        output.WriteLine();
+        output.WriteLine(Summary(results));
+        return results;
+    }
+
+    /// <summary>The summary line: the shares right and checked, and the median times.</summary>
+    internal static string Summary(IReadOnlyList<MeasuredResult> results)
+    {
+        var commands = results.Where(r => r.Utterance.IsCommand).ToList();
+        var questions = results.Where(r => !r.Utterance.IsCommand).ToList();
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"Model {LlmModels.Exchange}: commands right {Share(commands, r => r.Right)}, questions given the right queries {Share(questions, r => r.Right)}, answers passing the number check {Share(questions, r => r.Checked)}; median time to the actions {Median(commands)}, to the first sentence {Median(questions)}.");
+    }
+
+    private async Task<MeasuredResult> RunOneAsync(MeasuredUtterance utterance, ExchangeBudget budget, CancellationToken cancellation)
+    {
+        var ledger = new MadeUpLedger();
+        var carried = new List<string>();
+        var said = new List<Saying>();
+        var started = Stopwatch.GetTimestamp();
+        double? first = null;
+        var answers = new Answers(
+            client,
+            keys,
+            ledger,
+            budget,
+            saying =>
+            {
+                lock (said)
+                {
+                    said.Add(saying);
+                    if (saying is TextSaying)
+                    {
+                        first ??= Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+                    }
+                }
+            },
+            () => { },
+            phrases =>
+            {
+                first ??= Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+                carried.AddRange(phrases.Select(p => p.Name));
+            },
+            time,
+            new AppLog(TextWriter.Null, time, profile: null));
+        await answers.AskAsync(utterance.Words, cancellation).ConfigureAwait(false);
+
+        List<Saying> heard;
+        lock (said)
+        {
+            heard = [.. said];
+        }
+
+        if (utterance.IsCommand)
+        {
+            return new MeasuredResult(utterance, carried.SequenceEqual(utterance.Expected, StringComparer.Ordinal), true, carried, first);
+        }
+
+        var tools = ledger.Called;
+        var right = utterance.Expected.All(e => tools.Contains(e, StringComparer.Ordinal));
+        var answered = heard.Any(s => s is TextSaying);
+        var cut = heard.Any(s => s is ClipSaying { Clip: "couldnt_check" or "no_answer" });
+        return new MeasuredResult(utterance, right, answered && !cut, tools, first);
+    }
+
+    private static string Share(List<MeasuredResult> results, Func<MeasuredResult, bool> counts) =>
+        results.Count == 0 ? "-" : string.Create(CultureInfo.InvariantCulture, $"{results.Count(counts)} of {results.Count}");
+
+    private static string Median(List<MeasuredResult> results)
+    {
+        var times = results.Select(r => r.Milliseconds).OfType<double>().Order().ToList();
+        return times.Count == 0 ? "-" : string.Create(CultureInfo.InvariantCulture, $"{times[times.Count / 2]:F0} ms");
+    }
+}
+
+/// <summary>
+/// A made-up ledger for the measuring, whose figures are fixed and invented, so that no player's data reaches the API
+/// while the questions are measured. It keeps the tools called, in order.
+/// </summary>
+internal sealed class MadeUpLedger : ILedgerQueries
+{
+    private readonly List<string> _called = [];
+
+    public IReadOnlyList<string> Called
+    {
+        get
+        {
+            lock (_called)
+            {
+                return [.. _called];
+            }
+        }
+    }
+
+    public Task<EarningsResult> EarningsAsync(LedgerPeriod period, EarningsBy by, CancellationToken cancellation)
+    {
+        Call(LlmTools.Earnings);
+        var name = by.ToString().ToLowerInvariant();
+        IReadOnlyList<EarningsGroup> groups = by switch
+        {
+            EarningsBy.Activity =>
+            [
+                new("contract", null, null, "6", "128,000", "5.5", "23,300", new("21,000", "17,500", "26,000"), null),
+                new("mining", null, null, "3", "41,000", "2.5", "16,400", null, ["12,000", "16,000", "20,000"]),
+            ],
+            EarningsBy.Ship =>
+            [
+                new(null, "Cutlass Black", null, "7", "139,000", "6.4", "21,700", new("20,500", "16,800", "25,100"), null),
+                new(null, "Prospector", null, "2", "30,000", "1.6", "18,800", null, ["15,000", "22,000"]),
+            ],
+            _ =>
+            [
+                new(null, null, "Crusader Security", "4", "92,000", "3.6", "25,600", new("24,000", "20,000", "29,000"), null),
+                new(null, null, "faction unknown", "2", "36,000", "1.9", "18,900", null, ["17,000", "21,000"]),
+            ],
+        };
+        return Task.FromResult(new EarningsResult($"{period.Value} (2026-11)", name, groups, null, "9", "169,000", "8.0", "21,100", null));
+    }
+
+    public Task<RecentRunsResult> RecentRunsAsync(int count, string? activity, CancellationToken cancellation)
+    {
+        Call(LlmTools.RecentRuns);
+        RunResult[] runs =
+        [
+            new("contract", "Cutlass Black", "Crusader Security", "2026-11-28", "12,400", "0.6", "20,700", "300"),
+            new("mining", "Prospector", null, "2026-11-27", "16,000", "1.0", "16,000", "1,200"),
+            new("trade", "Cutlass Black", null, "2026-11-25", "8,450", "0.8", "10,600", "150"),
+        ];
+        var chosen = runs.Where(r => activity is null || r.Activity == activity).Take(count).ToList();
+        return Task.FromResult(new RecentRunsResult(chosen, chosen.Count == 0 ? "no closed run" : null));
+    }
+
+    public Task<RunningCostsResult> RunningCostsAsync(LedgerPeriod period, CancellationToken cancellation)
+    {
+        Call(LlmTools.RunningCosts);
+        return Task.FromResult(new RunningCostsResult(
+            $"{period.Value} (2026-11)",
+            [
+                new("Cutlass Black", [new("fuel", "3,200"), new("repair", "1,800"), new("ammunition", "950")], "5,950", "6.4", "930", "4,100", "1,850"),
+                new("Prospector", [new("fuel", "1,100")], "1,100", "1.6", "688", "1,100", "0"),
+            ],
+            null,
+            null));
+    }
+
+    public Task<LedgerStatusResult> StatusAsync(CancellationToken cancellation)
+    {
+        Call(LlmTools.LedgerStatus);
+        return Task.FromResult(new LedgerStatusResult([new("contract", "2,300", "1")], null, "45,000", "0", "3"));
+    }
+
+    public Task<FuelRoutesResult> FuelRoutesAsync(bool currentShip, CancellationToken cancellation)
+    {
+        Call(LlmTools.FuelRoutes);
+        RouteResult[] routes =
+        [
+            new("Cutlass Black", "Everus Harbor", "Lorville", "5", [new("hydrogen", "5", new("12%", "10%", "14%"), null)], null),
+            new("Cutlass Black", "Lorville", "Everus Harbor", "3", [new("hydrogen", "3", null, ["9%", "11%", "13%"])], null),
+        ];
+        return Task.FromResult(new FuelRoutesResult(currentShip ? "Cutlass Black" : null, routes, null, [new("refilled on the way", "2")], null));
+    }
+
+    public Task<UsualFuelResult> UsualFuelAsync(CancellationToken cancellation)
+    {
+        Call(LlmTools.UsualFuel);
+        return Task.FromResult(new UsualFuelResult(
+            "Cutlass Black",
+            "Everus Harbor",
+            "Lorville",
+            [new("hydrogen", "5", "12%", "16%", null, "40%", "28%", "24%")],
+            null));
+    }
+
+    private void Call(string tool)
+    {
+        lock (_called)
+        {
+            _called.Add(tool);
+        }
+    }
+}

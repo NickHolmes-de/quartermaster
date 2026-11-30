@@ -77,4 +77,23 @@ internal sealed class FakeLedgerQueries : ILedgerQueries
         Calls.Add("ledger_status");
         return Task.FromResult(new LedgerStatusResult([], null, "0", "0", "2"));
     }
+
+    public Task<FuelRoutesResult> FuelRoutesAsync(bool currentShip, CancellationToken cancellation)
+    {
+        Calls.Add($"fuel_routes {(currentShip ? "current" : "all")}");
+        return Task.FromResult(new FuelRoutesResult(
+            currentShip ? "Cutlass Black" : null,
+            [new("Cutlass Black", "Everus Harbor", "Lorville", "3", [new("hydrogen", "3", null, ["10%", "12%", "14%"])], null)],
+            null,
+            [],
+            null));
+    }
+
+    public UsualFuelResult Usual { get; set; } = new("Cutlass Black", "Everus Harbor", "Lorville", [new("hydrogen", "3", "12%", "14%", null, "40%", "28%", "26%")], null);
+
+    public Task<UsualFuelResult> UsualFuelAsync(CancellationToken cancellation)
+    {
+        Calls.Add("usual_fuel");
+        return Task.FromResult(Usual);
+    }
 }

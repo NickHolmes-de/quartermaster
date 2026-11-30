@@ -1,0 +1,89 @@
+namespace Quartermaster.Ledger;
+
+/// <summary>What the game shows now for the next trip: the ship, the stop, the target and the fuel in the tank.</summary>
+/// <param name="Ship">The ship's class while the player sits in it; null on foot or when not known.</param>
+/// <param name="Pilot">Whether the player sits in it as its pilot.</param>
+/// <param name="Stop">The stop the ship is at, named as a stop is on 4.10: the destination of the last jump's arrival in this session; null with none.</param>
+/// <param name="Target">The quantum target's destination while one is set, until the jump arrives; null with none, or one with no name.</param>
+/// <param name="Hydrogen">The hydrogen in the tank, as a fraction; null with no reading.</param>
+/// <param name="Quantum">The quantum fuel in the tank, as a fraction; null with no reading.</param>
+public sealed record TripNow(string? Ship, bool Pilot, string? Stop, string? Target, double? Hydrogen, double? Quantum);
+
+/// <summary>
+/// Follows what the recorder takes (ADR 0010) to know what the game shows now for the next trip (docs/ledger.md "The
+/// Fuel a Leg Usually Takes"): the ship the player sits in, the stop it is at, the quantum target's destination and the
+/// fuel in the tank. The game-state layer holds only states and numbers, never a name (docs/game.md "The Game-State
+/// Layer"), so the names come from the same input as the ledger's, and a stop is named the way a leg's is. It is fed on
+/// the dispatcher and read from any thread.
+/// </summary>
+public sealed class CurrentTrip
+{
+    private readonly Lock _gate = new();
+    private string? _seat;
+    private string? _role;
+    private string? _ship;
+    private string? _lastTarget;
+    private string? _stop;
+    private string? _target;
+    private double? _hydrogen;
+    private double? _quantum;
+
+    /// <summary>What the game shows now.</summary>
+    public TripNow Now
+    {
+        get
+        {
+            lock (_gate)
+            {
+                var seated = _seat == Seats.Seated ? _ship : null;
+                return new TripNow(seated, seated is not null && _role == CrewRoles.Pilot, _stop, _target, _hydrogen, _quantum);
+            }
+        }
+    }
+
+    /// <summary>Follows one input, as the recorder takes it.</summary>
+    public void Take(GameEvent input)
+    {
+        lock (_gate)
+        {
+            switch (input)
+            {
+                case GameStarted or GameStopped:
+                case SessionPhase { Phase: PhaseKind.Joined or PhaseKind.Left or PhaseKind.Quit }:
+                    Forget();
+                    break;
+                case QuantumJump { Arrived: false } target:
+                    _lastTarget = target.Destination;
+                    _target = target.Destination;
+                    break;
+                case QuantumJump:
+                    // An arrival names no place: the stop is the target the jump was made to, as for a leg.
+                    _stop = _lastTarget;
+                    _target = null;
+                    break;
+                case ShipFacts facts:
+                    _seat = facts.Seat;
+                    _role = facts.Role;
+                    _ship = facts.Ship;
+                    break;
+                case StreamChanged { Up: false }:
+                    _seat = _role = _ship = null;
+                    _hydrogen = _quantum = null;
+                    break;
+                case FuelRead { Fuel: FuelKind.Hydrogen } fuel:
+                    _hydrogen = fuel.Value?.Number;
+                    break;
+                case FuelRead fuel:
+                    _quantum = fuel.Value?.Number;
+                    break;
+            }
+        }
+    }
+
+    private void Forget()
+    {
+        _seat = _role = _ship = null;
+        _lastTarget = _stop = _target = null;
+        _hydrogen = _quantum = null;
+    }
+}

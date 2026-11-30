@@ -118,6 +118,40 @@ public sealed record SessionDebriefFigures(
     string OpenRuns,
     string WaitingForLabel);
 
+/// <summary>
+/// The fuel of one kind a route's legs used, as shares of the tank: the spread (median and quartiles) with four legs or
+/// more, or each leg's share with fewer.
+/// </summary>
+public sealed record RouteKindResult(string Kind, string Legs, SpreadResult? Spread, IReadOnlyList<string>? Used);
+
+/// <summary>One route of a ship: its two stops, the legs that count, the fuel of each kind, and the game versions its legs span when more than one.</summary>
+public sealed record RouteResult(string Ship, string From, string To, string Legs, IReadOnlyList<RouteKindResult> Kinds, IReadOnlyList<string>? Versions);
+
+/// <summary>How many legs one reason spoiled, the reason from a fixed set in the code.</summary>
+public sealed record SpoiledResult(string Reason, string Legs);
+
+/// <summary>What <c>fuel_routes</c> returns: the routes, by ship and each beside its return, and the spoiled legs by reason.</summary>
+/// <param name="Ship">The ship asked for with <c>current</c>; null for all.</param>
+public sealed record FuelRoutesResult(string? Ship, IReadOnlyList<RouteResult> Routes, int? MoreRoutes, IReadOnlyList<SpoiledResult> Spoiled, string? Note);
+
+/// <summary>
+/// The fuel of one kind the next leg usually takes, as shares of the tank: the legs it is drawn from, the median from
+/// three legs, the most any used, what is in the tank now, and what would be left after the median and after the most,
+/// below 0 when the tank would run dry. With fewer than three legs, each leg's share instead of a median.
+/// </summary>
+public sealed record UsualKindResult(
+    string Kind,
+    string Legs,
+    string? Median,
+    string Most,
+    IReadOnlyList<string>? Used,
+    string? InTank,
+    string? LeftAfterMedian,
+    string? LeftAfterMost);
+
+/// <summary>What <c>usual_fuel</c> returns: the ship, the stop it is at and the target, and each kind's figures, or the reason there are none.</summary>
+public sealed record UsualFuelResult(string? Ship, string? From, string? To, IReadOnlyList<UsualKindResult> Kinds, string? Note);
+
 /// <summary>A tool's input the code refused, so that no query ran: the reason from a fixed set in the code.</summary>
 public sealed record ToolError(string Error);
 
@@ -130,6 +164,8 @@ public sealed record ToolError(string Error);
 [JsonSerializable(typeof(RecentRunsResult))]
 [JsonSerializable(typeof(RunningCostsResult))]
 [JsonSerializable(typeof(LedgerStatusResult))]
+[JsonSerializable(typeof(FuelRoutesResult))]
+[JsonSerializable(typeof(UsualFuelResult))]
 [JsonSerializable(typeof(ToolError))]
 [JsonSerializable(typeof(RunDebriefFigures))]
 [JsonSerializable(typeof(SessionDebriefFigures))]

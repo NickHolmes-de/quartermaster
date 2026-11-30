@@ -62,6 +62,9 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private readonly TelemetryRun _run;
     private readonly LedgerWriter _writer;
     private readonly Recorder _recorder;
+
+    // What the game shows now for the next trip, from the recorder's own input (docs/ledger.md "The Fuel a Leg Usually Takes").
+    private readonly CurrentTrip _trip = new();
     private readonly TelemetryConnection _connection;
     private readonly AppShutdown _shutdown;
     private readonly List<IDisposable> _readingSubscriptions = [];
@@ -140,7 +143,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         {
             if (LedgerInput.Log(line) is { } input)
             {
-                _recorder.Take(input);
+                Record(input);
             }
         };
 
@@ -155,12 +158,12 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                 Frame(facts, time);
                 foreach (var input in LedgerInput.Frame(facts, time))
                 {
-                    _recorder.Take(input);
+                    Record(input);
                 }
             },
             log);
 
-        _readingSubscriptions.AddRange(LedgerInput.SubscribeReadings(layer, _recorder.Take));
+        _readingSubscriptions.AddRange(LedgerInput.SubscribeReadings(layer, Record));
         _connection = new TelemetryConnection(
             async (install, token) => (await definitions.LoadAsync(install, token)).Schema,
             TelemetryPorts.For,
@@ -168,7 +171,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             Task.Delay,
             feed.Frame,
             log);
-        _connection.Answered += (_, _) => _dispatcher.Post(() => _recorder.Take(new StreamChanged(Up: true)));
+        _connection.Answered += (_, _) => _dispatcher.Post(() => Record(new StreamChanged(Up: true)));
 
         // The actions the telemetry service takes, read when it first answers and forgotten at the game's stop, so that
         // the input queue sends an action through it where it can (docs/bindings.md "Sending").
@@ -178,7 +181,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         {
             feed.Ended();
             _dispatcher.Post(StreamDown);
-            _dispatcher.Post(() => _recorder.Take(new StreamChanged(Up: false)));
+            _dispatcher.Post(() => Record(new StreamChanged(Up: false)));
         };
 
         // Nothing subscribes to the layer until the recorder exists, so the stream is asked for
@@ -195,7 +198,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                 _callouts.Muted = false;
             }
 
-            _recorder.Take(LedgerInput.Detection(_detection, GameVersion.Read));
+            Record(LedgerInput.Detection(_detection, GameVersion.Read));
             _gameLog.Update();
             _run.Update();
             _tray.SetTooltip(Tooltip());
@@ -236,7 +239,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _answers = new Answers(
             voice.Llm,
             voice.Keys,
-            new LedgerQueries(ledgerRecords, TimeZoneInfo.Local, TimeProvider.System),
+            new LedgerQueries(ledgerRecords, TimeZoneInfo.Local, TimeProvider.System, () => _trip.Now),
             budget,
             _speaker.Say,
             _speaker.Prepare,
@@ -632,6 +635,13 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         }
 
         Callout(new HydrogenMinutes(now, _hydrogen.MinutesLeft(now)));
+    }
+
+    /// <summary>One input to the recorder, which the current trip follows too, so that both see the same game.</summary>
+    private void Record(GameEvent input)
+    {
+        _recorder.Take(input);
+        _trip.Take(input);
     }
 
     /// <summary>

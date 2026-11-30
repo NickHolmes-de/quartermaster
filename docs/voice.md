@@ -212,9 +212,9 @@ Each query is a tool whose result the code works out from the same methods as th
 | `fuel_routes` | `ship`: `current` or `all` | For each route of the ship: its two stops, the legs flown, and for each kind of fuel the median and quartiles of a leg's use, or each leg's with fewer than four, with the game versions they span when more than one. Then the spoiled legs, counted by reason |
 | `usual_fuel` | none | For the ship the player sits in, from the stop it is at to the quantum target's destination: for each kind, the legs it is drawn from, the median and the most used, and what would be left in the tank after each. Or the reason there is none: no ship, no target, a stop with no name, or fewer than three legs |
 
-- **`usual_fuel` takes no stop from the LLM.** The code fills the ship, the stop, the target and the fuel now from the game-state layer (`docs/game.md`), so that the question "will I make it" needs no name said or sent first.
-- **`fuel_routes` with `current`**, and `usual_fuel`, with no ship seated, return that there is none.
-- **`fuel_routes` and `usual_fuel` are #158's**: the four queries above them are tools now, and these two are not yet in the requests.
+- **`usual_fuel` takes no stop from the LLM.** The code fills the ship, the stop, the target and the fuel now from what the game shows (`CurrentTrip`, `docs/ledger.md` "The Fuel a Leg Usually Takes"), so that the question "will I make it" needs no name said or sent first. Each stop goes in a field of its own (`from`, `to`), cleaned and cut at 64 characters.
+- **`fuel_routes` with `current`**, and `usual_fuel`, with no ship seated, return that there is none. `usual_fuel` also says when no quantum target is set, the stop has no name, no leg of the route was flown in this ship, or fewer than three were, each a note from a fixed set in the code.
+- **A share left below 0%** means the tank would run dry; the system prompt says so, and asks for `usual_fuel` when the player asks whether the fuel will last.
 - **A query is added** only with its row here, and the allow-list's fields for it ("The Allow-List").
 
 ### The Game's Actions as Tools
@@ -302,8 +302,10 @@ One constant per job in `Quartermaster.Voice`, so that measuring changes it in o
 How each choice is measured, once its calls are built:
 
 - **A set of made-up utterances**, kept with the tests: about 30 commands in free phrasing, each with the action it means, and about 30 questions, each with the query and parameters it needs, against a made-up ledger. None is a clip of a voice (DEV-12); they are text, fed past the speech-to-text.
-- **Run by a console command** against the real API with the player's key, by the developer, not by the tests, so that the tests call no service (T24).
-- **What is counted**: the share of commands given the right action, of questions given the right queries, of answers passing the number check, and the time from the text to the action or the first sentence. #158 measures both, and each writes its result here, with the model it keeps.
+- **The set** is `tests/Quartermaster.Tests/Voice/llm-measure-set.txt`: 30 commands in free phrasing, none a fixed phrase, each with its actions, and 30 questions, each with the tools it needs, every tool among them. A test reads it and checks that.
+- **Run by a console command**, `quartermaster voice measure-llm --set <file>` (`LlmMeasure`), against the real API with the player's key, by the developer, not by the tests, so that the tests call no service (T24). It runs each utterance through `Answers`, as the background app does, against a made-up ledger of fixed, invented figures (`MadeUpLedger`), so that no player's data is sent, and its exchanges count against the hourly bound, so that a set holds at most 60. It costs a few cents.
+- **What is counted**: the share of commands given exactly the right actions, of questions that called each tool they need, of answers spoken whole with every sentence passing the number check, and the median time from the text to the actions or the first sentence. It prints a line for each utterance and the summary.
+- **The result** is written here with the model it keeps. None is recorded yet: the run needs the developer's key (#158).
 
 ### The Keys
 

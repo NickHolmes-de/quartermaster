@@ -1,0 +1,155 @@
+using Quartermaster.App;
+using Quartermaster.Ledger;
+using Quartermaster.Voice.Llm;
+
+namespace Quartermaster.Tests.App;
+
+/// <summary>
+/// <c>fuel_routes</c> and <c>usual_fuel</c> against made-up legs and made-up readings of the game now. Every field the
+/// allow-list does not name carries a marker value, and no result may hold one (DATA-17).
+/// </summary>
+public sealed class LedgerQueriesFuelTests
+{
+    private const string Ship = "DRAK_Cutlass_Black";
+    private const string Station = "Everus Harbor";
+    private const string Outpost = "Lorville";
+
+    private static readonly DateTimeOffset T0 = new(2026, 11, 2, 12, 0, 0, TimeSpan.Zero);
+
+    private readonly List<LedgerRecord> _records = [new() { Kind = LedgerKinds.SessionStart, Time = T0, Session = T0, Channel = "MARKERCHANNEL", Build = "MARKERBUILD" }];
+    private TripNow _trip = new(Ship, Pilot: true, Station, Outpost, Hydrogen: 0.5, Quantum: null);
+    private readonly LedgerQueries _queries;
+
+    public LedgerQueriesFuelTests() =>
+        _queries = new(_ => Task.FromResult<IReadOnlyList<LedgerRecord>>(_records), TimeZoneInfo.Utc, TimeProvider.System, () => _trip);
+
+    [Fact]
+    public async Task UsualFuel_ThreeLegs_GivesTheMedianTheMostAndWhatWouldBeLeft()
+    {
+        Legs(0.10, 0.30, 0.20);
+
+        var result = await _queries.UsualFuelAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(("Cutlass Black", Station, Outpost, null), (result.Ship, result.From, result.To, result.Note));
+        var hydrogen = Assert.Single(result.Kinds);
+        Assert.Equal(("hydrogen", "3", "20%", "30%", "50%", "30%", "20%"), (hydrogen.Kind, hydrogen.Legs, hydrogen.Median, hydrogen.Most, hydrogen.InTank, hydrogen.LeftAfterMedian, hydrogen.LeftAfterMost));
+        Assert.Null(hydrogen.Used);
+        NoMarker(Answers.Bounded(result));
+    }
+
+    [Fact]
+    public async Task UsualFuel_ATankThatWouldRunDry_GivesWhatIsLeftBelowZero()
+    {
+        Legs(0.40, 0.60, 0.50);
+        _trip = _trip with { Hydrogen = 0.45 };
+
+        var hydrogen = Assert.Single((await _queries.UsualFuelAsync(TestContext.Current.CancellationToken)).Kinds);
+
+        Assert.Equal(("-5%", "-15%"), (hydrogen.LeftAfterMedian, hydrogen.LeftAfterMost));
+    }
+
+    [Fact]
+    public async Task UsualFuel_FewerThanThreeLegs_GivesEachLegsAndNoMedian()
+    {
+        Legs(0.10, 0.20);
+
+        var result = await _queries.UsualFuelAsync(TestContext.Current.CancellationToken);
+
+        var hydrogen = Assert.Single(result.Kinds);
+        Assert.Null(hydrogen.Median);
+        Assert.Equal(["10%", "20%"], hydrogen.Used);
+        Assert.Equal(LedgerQueries.FewLegsNote, result.Note);
+    }
+
+    [Theory]
+    [InlineData(null, Station, Outpost, LedgerQueries.NoShipNote)]
+    [InlineData(Ship, Station, null, LedgerQueries.NoTargetNote)]
+    [InlineData(Ship, null, Outpost, LedgerQueries.NoStopNote)]
+    [InlineData(Ship, Outpost, Station, LedgerQueries.NoRouteLegNote)]
+    public async Task UsualFuel_NoReading_SaysWhy(string? ship, string? stop, string? target, string note)
+    {
+        Legs(0.10, 0.20, 0.30);
+        _trip = new(ship, ship is not null, stop, target, 0.5, null);
+
+        var result = await _queries.UsualFuelAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(note, result.Note);
+        Assert.Empty(result.Kinds);
+    }
+
+    [Fact]
+    public async Task FuelRoutes_TheCurrentShip_GivesItsRoutesAsShares()
+    {
+        Legs(0.10, 0.14, 0.12, 0.30);
+        _records.AddRange(Leg(500, 0.25, "ANVL_Other"));
+
+        var result = await _queries.FuelRoutesAsync(currentShip: true, TestContext.Current.CancellationToken);
+
+        Assert.Equal("Cutlass Black", result.Ship);
+        var route = Assert.Single(result.Routes);
+        Assert.Equal(("Cutlass Black", Station, Outpost, "4"), (route.Ship, route.From, route.To, route.Legs));
+        var hydrogen = Assert.Single(route.Kinds);
+        Assert.Equal(("hydrogen", "4"), (hydrogen.Kind, hydrogen.Legs));
+        Assert.NotNull(hydrogen.Spread);
+        Assert.Null(hydrogen.Used);
+        NoMarker(Answers.Bounded(result));
+    }
+
+    [Fact]
+    public async Task FuelRoutes_All_GivesEveryShip_AndNoShipSeatedGivesNoneForCurrent()
+    {
+        Legs(0.10);
+        _records.AddRange(Leg(500, 0.25, "ANVL_Other"));
+        _trip = new(null, false, null, null, null, null);
+
+        var all = await _queries.FuelRoutesAsync(currentShip: false, TestContext.Current.CancellationToken);
+        var current = await _queries.FuelRoutesAsync(currentShip: true, TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, all.Routes.Count);
+        Assert.Equal(["10%"], all.Routes.Single(r => r.Ship == "Cutlass Black").Kinds[0].Used);
+        Assert.Equal(LedgerQueries.NoShipNote, current.Note);
+        Assert.Empty(current.Routes);
+    }
+
+    [Fact]
+    public async Task FuelRoutes_ASpoiledLeg_IsCountedByItsReason()
+    {
+        Legs(0.10);
+        _records.AddRange(
+        [
+            Record(LedgerKinds.Landing, 400, Context(landed: false, 0.9)),
+            Record(LedgerKinds.SessionEnd, 401, null),
+        ]);
+
+        var result = await _queries.FuelRoutesAsync(currentShip: false, TestContext.Current.CancellationToken);
+
+        Assert.Contains(new SpoiledResult("cut short", "1"), result.Spoiled);
+    }
+
+    /// <summary>A leg from the station to the outpost for each share of the tank used, an hour apart.</summary>
+    private void Legs(params double[] used)
+    {
+        for (var i = 0; i < used.Length; i++)
+        {
+            _records.AddRange(Leg(i * 60, used[i]));
+        }
+    }
+
+    private static List<LedgerRecord> Leg(double start, double used, string ship = Ship) =>
+    [
+        Record(LedgerKinds.Quantum, start, Context(landed: false, null, Station, ship), QuantumStates.Arrived),
+        Record(LedgerKinds.Landing, start + 1, Context(landed: true, 0.9, ship: ship)),
+        Record(LedgerKinds.Landing, start + 10, Context(landed: false, 0.9, ship: ship)),
+        Record(LedgerKinds.Quantum, start + 11, Context(landed: false, null, Outpost, ship), QuantumStates.Targeted),
+        Record(LedgerKinds.Quantum, start + 12, Context(landed: false, null, Outpost, ship), QuantumStates.Arrived),
+        Record(LedgerKinds.Landing, start + 15, Context(landed: true, 0.9 - used, ship: ship)),
+    ];
+
+    private static LedgerContext Context(bool landed, double? hydrogen, string? destination = null, string ship = Ship) =>
+        new() { Seat = Seats.Seated, Role = CrewRoles.Pilot, Ship = ship, Landed = landed, Power = true, Hydrogen = hydrogen, Destination = destination, Armistice = "MARKERZONE" };
+
+    private static LedgerRecord Record(string kind, double minutes, LedgerContext? at, string? state = null) =>
+        new() { Kind = kind, Time = T0.AddMinutes(minutes), Game = "LIVE 4.10.0.1", Session = T0, At = at, State = state };
+
+    private static void NoMarker(string json) => Assert.DoesNotContain("MARKER", json, StringComparison.Ordinal);
+}

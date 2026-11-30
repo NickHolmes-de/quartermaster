@@ -13,10 +13,16 @@ namespace Quartermaster.App;
 /// </summary>
 /// <param name="load">Reads the ledger's records, at each query: <see cref="FromFile"/>.</param>
 /// <param name="local">The PC's time zone, which the periods and dates are in.</param>
-internal sealed class LedgerQueries(Func<CancellationToken, Task<IReadOnlyList<LedgerRecord>>> load, TimeZoneInfo local, TimeProvider time) : ILedgerQueries
+internal sealed class LedgerQueries(Func<CancellationToken, Task<IReadOnlyList<LedgerRecord>>> load, TimeZoneInfo local, TimeProvider time, Func<TripNow> trip) : ILedgerQueries
 {
     public const string NoRunNote = "no run in this period";
     public const string NoCostNote = "no running cost in this period";
+    public const string NoShipNote = "no ship seated";
+    public const string NoLegNote = "no leg between named stops";
+    public const string NoStopNote = "the stop the ship is at has no name";
+    public const string NoTargetNote = "no quantum target set";
+    public const string FewLegsNote = "fewer than three legs";
+    public const string NoRouteLegNote = "no leg of this route in this ship";
 
     public async Task<EarningsResult> EarningsAsync(LedgerPeriod period, EarningsBy by, CancellationToken cancellation)
     {
@@ -84,6 +90,94 @@ internal sealed class LedgerQueries(Func<CancellationToken, Task<IReadOnlyList<L
             Figures.Aeuc(report.ApartReceived),
             Figures.Count(report.Unplaced));
     }
+
+    public async Task<FuelRoutesResult> FuelRoutesAsync(bool currentShip, CancellationToken cancellation)
+    {
+        string? ship = null;
+        if (currentShip)
+        {
+            ship = trip().Ship;
+            if (ship is null)
+            {
+                return new FuelRoutesResult(null, [], null, [], NoShipNote);
+            }
+        }
+
+        var report = LedgerLegs.Report(await LoadAsync(cancellation));
+        var routes = report.Routes.Where(r => ship is null || r.Ship == ship).ToList();
+        var spoiled = report.Legs
+            .Where(l => l.Spoiled is not null && (ship is null || l.Ship == ship))
+            .GroupBy(l => l.Spoiled!.Value)
+            .OrderBy(g => g.Key)
+            .Select(g => new SpoiledResult(Reason(g.Key), Figures.Count(g.Count())))
+            .ToList();
+        return new FuelRoutesResult(
+            ship is null ? null : SpokenText.ShipName(ship),
+            [.. routes.Take(LlmAllowList.MostRows).Select(Route)],
+            routes.Count > LlmAllowList.MostRows ? routes.Count - LlmAllowList.MostRows : null,
+            spoiled,
+            routes.Count == 0 ? NoLegNote : null);
+    }
+
+    public async Task<UsualFuelResult> UsualFuelAsync(CancellationToken cancellation)
+    {
+        var now = trip();
+        if (now.Ship is not { } ship)
+        {
+            return new UsualFuelResult(null, null, null, [], NoShipNote);
+        }
+
+        var name = SpokenText.ShipName(ship);
+        var from = now.Stop is { } stop ? SpokenText.Name(stop) : null;
+        var to = now.Target is { } target ? SpokenText.Name(target) : null;
+        if (now.Target is null)
+        {
+            return new UsualFuelResult(name, from, null, [], NoTargetNote);
+        }
+
+        if (now.Stop is null)
+        {
+            return new UsualFuelResult(name, null, to, [], NoStopNote);
+        }
+
+        var usual = LedgerLegs.Usual(await LoadAsync(cancellation), ship, now.Stop, now.Target, now.Hydrogen, now.Quantum) ?? [];
+        var kinds = usual.Select(u => Kind(u, u.Kind == FuelKinds.Hydrogen ? now.Hydrogen : now.Quantum)).ToList();
+        var note = usual.Count == 0 ? NoRouteLegNote : usual.All(u => u.Median is null) ? FewLegsNote : null;
+        return new UsualFuelResult(name, from, to, kinds, note);
+    }
+
+    /// <summary>A spoiled leg's reason, as the tool gives it: from a fixed set in the code.</summary>
+    internal static string Reason(LegSpoiler reason) => reason switch
+    {
+        LegSpoiler.RefilledOnTheWay => "refilled on the way",
+        LegSpoiler.CutShort => "cut short",
+        LegSpoiler.NotWatched => "not watched",
+        LegSpoiler.ShipChanged => "ship changed",
+        LegSpoiler.AsCrew => "flown as crew",
+        _ => "a stop with no name",
+    };
+
+    private static RouteResult Route(RouteFigure route) => new(
+        SpokenText.ShipName(route.Ship),
+        SpokenText.Name(route.From),
+        SpokenText.Name(route.To),
+        Figures.Count(route.Legs),
+        [.. route.Kinds.Select(k => new RouteKindResult(
+            k.Kind,
+            Figures.Count(k.Legs),
+            k.Spread is { } spread ? new SpreadResult(Figures.Share(spread.Median), Figures.Share(spread.LowerQuartile), Figures.Share(spread.UpperQuartile)) : null,
+            k.Spread is null ? [.. k.Used.Select(Figures.Share)] : null))],
+        route.Versions.Count > 0 ? route.Versions : null);
+
+    private static UsualKindResult Kind(UsualFuel usual, double? inTank) => new(
+        usual.Kind,
+        Figures.Count(usual.Used.Count),
+        usual.Median is { } median ? Figures.Share(median) : null,
+        Figures.Share(usual.Most),
+        usual.Median is null ? [.. usual.Used.Select(Figures.Share)] : null,
+        inTank is { } tank ? Figures.Share(tank) : null,
+        usual.LeftAfterMedian is { } afterMedian ? Figures.Share(afterMedian) : null,
+        usual.LeftAfterMost is { } afterMost ? Figures.Share(afterMost) : null);
 
     /// <summary>The month a period stands for, as the report names it: <c>all</c> or <c>yyyy-MM</c>.</summary>
     internal string Month(LedgerPeriod period)

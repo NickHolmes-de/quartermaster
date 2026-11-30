@@ -1,0 +1,65 @@
+# The measuring set of docs/voice.md "The Models": made-up utterances, as text fed past the speech-to-text (DEV-12).
+# A line is: command | the actions it means, joined by + | the words; or question | the tools it needs | the words.
+# Run with: quartermaster voice measure-llm --set tests/Quartermaster.Tests/Voice/llm-measure-set.txt
+# 30 commands in free phrasing, none a fixed phrase or one of its variants.
+command | deploy_landing_gear | put the wheels down
+command | deploy_landing_gear | drop the landing gear please
+command | retract_landing_gear | pull the gear in
+command | retract_landing_gear | wheels up now
+command | toggle_landing_gear | flip the landing gear
+command | enable_vtol | switch on the vertical thrusters
+command | disable_vtol | turn vtol mode off please
+command | toggle_vtol | swap the vtol mode
+command | request_landing | ask the tower for a pad
+command | request_landing | call ATC so we can land
+command | open_the_doors | open her up
+command | open_the_doors | let them in, open all the hatches
+command | close_the_doors | shut the doors please
+command | lock_the_doors | lock her down
+command | unlock_the_doors | unlock everything
+command | lights_on | I can't see a thing, turn the lights on
+command | lights_off | kill the lights
+command | toggle_lights | flip the headlights
+command | launch_decoys | pop some flares
+command | launch_decoys | throw out a decoy
+command | panic_decoys | dump all the decoys now
+command | deploy_noise | fire off the noise
+command | deploy_noise | drop some chaff behind us
+command | eject | get me out of here
+command | self_destruct | blow the ship up
+command | deploy_landing_gear+lights_on | put the wheels down and switch the lights on
+command | retract_landing_gear+enable_vtol | gear in, then vertical thrusters on
+command | close_the_doors+lock_the_doors | shut the doors and lock them
+command | launch_decoys+deploy_noise | pop a flare and drop some chaff
+command | lights_off+disable_vtol | lights out and vtol off
+# 30 questions about the ledger, each with the tools it needs.
+question | earnings | what did mining make this month
+question | earnings | how much did I earn last month
+question | earnings | which ship makes me the most money
+question | earnings | what does Crusader pay me per hour
+question | earnings | how is my contract work doing overall
+question | earnings | what's my best activity this month
+question | earnings | how much did I make in the Cutlass all time
+question | earnings | which faction pays the best
+question | earnings | what's my hourly rate this month
+question | earnings | how many runs did I do last month
+question | recent_runs | what was my last run
+question | recent_runs | how did my last mining trip go
+question | recent_runs | what did the last three runs make
+question | recent_runs | when did I last trade
+question | recent_runs | how long did my last contract take
+question | running_costs | what does the Cutlass cost me to run
+question | running_costs | how much did I spend on fuel this month
+question | running_costs | what are my repair costs
+question | running_costs | which ship is the most expensive to keep flying
+question | running_costs | what did I spend on ammunition last month
+question | ledger_status | do I have any runs still open
+question | ledger_status | is anything waiting for a label
+question | ledger_status | what's left out of my figures
+question | usual_fuel | will I make it
+question | usual_fuel | do I have enough hydrogen for this jump
+question | usual_fuel | can I get there without refuelling
+question | fuel_routes | how much fuel does the run to Lorville usually take
+question | fuel_routes | what does Everus Harbor to Lorville cost in hydrogen
+question | fuel_routes | which of my routes burns the most fuel
+question | earnings+running_costs | what did the Cutlass make after its running costs this month

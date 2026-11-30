@@ -391,6 +391,7 @@ The derived reading (`docs/brief.md` "Derived Readings"): before a trip, the fue
 - **From three legs**: with fewer than three legs of that ship and route, it gives the legs it has and no median, so that one odd trip is never said to be usual.
 - **A kind with no reading now**, as the quantum fuel on 4.10, has no figure left in the tank, and its usual use is still given where legs have it.
 - **On 4.10 the stop the ship is at** is named by the last jump's arrival, as a stop is ("A Stop's Name"). With none in the session, there is no reading.
+- **What the game shows now** is `CurrentTrip`, in `Quartermaster.Ledger`, which follows the recorder's own input (`GameEvent`), fed beside the recorder in `App`: the ship's class while the player sits in it, and whether as its pilot; the stop, the destination of the target the last jump in this session arrived at; the quantum target's destination while one is set, until its arrival; and the hydrogen and quantum fuel in the tank. A join, a leave, a quit and the game's start or stop forget it all, and the stream ending forgets the seat and the fuel. The game-state layer holds no name ("The Game-State Layer" in `docs/game.md`), so the names come from the same input as the legs', and a stop is named as a leg's is. `usual_fuel` reads it (`docs/voice.md` "The Ledger's Queries as Tools").
 
 ## Recomputing
 

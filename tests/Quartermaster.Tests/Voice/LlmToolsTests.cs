@@ -12,6 +12,9 @@ public sealed class LlmToolsTests
     [InlineData("recent_runs", """{"count": 3, "activity": "any"}""", "RecentRunsCall")]
     [InlineData("running_costs", """{"period": "all"}""", "RunningCostsCall")]
     [InlineData("ledger_status", "{}", "LedgerStatusCall")]
+    [InlineData("fuel_routes", """{"ship": "current"}""", "FuelRoutesCall")]
+    [InlineData("fuel_routes", """{"ship": "all"}""", "FuelRoutesCall")]
+    [InlineData("usual_fuel", "{}", "UsualFuelCall")]
     public void Parse_AnInputTheSchemaAllows_IsItsCall(string name, string input, string call) =>
         Assert.Equal(call, LlmTools.Parse("toolu_1", name, Json(input)).GetType().Name);
 
@@ -27,6 +30,9 @@ public sealed class LlmToolsTests
     [InlineData("ledger_status", """{"search": "anything"}""")]
     [InlineData("delete_ledger", "{}")]
     [InlineData("running_costs", "[]")]
+    [InlineData("fuel_routes", """{"ship": "Cutlass Black"}""")]
+    [InlineData("fuel_routes", "{}")]
+    [InlineData("usual_fuel", """{"from": "Everus Harbor", "to": "Lorville"}""")]
     public void Parse_AnInputTheSchemaRefuses_RunsNoQuery(string name, string input) =>
         Assert.IsType<RefusedCall>(LlmTools.Parse("toolu_1", name, Json(input)));
 
@@ -132,7 +138,7 @@ public sealed class MessagesClientTests
         Assert.Equal(0, root.GetProperty("temperature").GetInt32());
         Assert.True(root.GetProperty("stream").GetBoolean());
         Assert.Equal("none", root.GetProperty("tool_choice").GetProperty("type").GetString());
-        Assert.Equal(4, root.GetProperty("tools").GetArrayLength());
+        Assert.Equal(LlmTools.Ledger.Count, root.GetProperty("tools").GetArrayLength());
         var result = root.GetProperty("messages")[2].GetProperty("content")[0];
         Assert.Equal(("tool_result", "toolu_1", true), (result.GetProperty("type").GetString(), result.GetProperty("tool_use_id").GetString(), result.GetProperty("is_error").GetBoolean()));
     }

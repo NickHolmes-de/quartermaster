@@ -38,6 +38,11 @@ public sealed record RunningCostsCall(string Id, LedgerPeriod Period) : ToolCall
 
 public sealed record LedgerStatusCall(string Id) : ToolCall(Id, LlmTools.LedgerStatus);
 
+/// <param name="CurrentShip">Only the ship the player sits in; else every ship.</param>
+public sealed record FuelRoutesCall(string Id, bool CurrentShip) : ToolCall(Id, LlmTools.FuelRoutes);
+
+public sealed record UsualFuelCall(string Id) : ToolCall(Id, LlmTools.UsualFuel);
+
 /// <summary>A game action the LLM chose, found among the phrase table's actions (GAME-11).</summary>
 public sealed record GameActionCall(string Id, FixedPhrase Phrase) : ToolCall(Id, LlmTools.GameAction);
 
@@ -56,6 +61,8 @@ public static partial class LlmTools
     public const string RecentRuns = "recent_runs";
     public const string RunningCosts = "running_costs";
     public const string LedgerStatus = "ledger_status";
+    public const string FuelRoutes = "fuel_routes";
+    public const string UsualFuel = "usual_fuel";
     public const string GameAction = "game_action";
 
     /// <summary>The most runs <c>recent_runs</c> gives.</summary>
@@ -68,7 +75,7 @@ public static partial class LlmTools
         {"type": "string", "description": "all, this_month, last_month, or a month as YYYY-MM, in the player's local time", "pattern": "^(all|this_month|last_month|[0-9]{4}-(0[1-9]|1[0-2]))$"}
         """;
 
-    /// <summary>The ledger's four queries, as each request lists them.</summary>
+    /// <summary>The ledger's six queries, as each request lists them.</summary>
     public static IReadOnlyList<ToolDefinition> Ledger { get; } =
     [
         new(
@@ -86,6 +93,14 @@ public static partial class LlmTools
         new(
             LedgerStatus,
             "The runs still open with their costs so far and age in days, the spending and income kept apart from the runs, and how many entries wait for the player's label, so that an answer can say what the figures leave out.",
+            """{"type": "object", "properties": {}, "additionalProperties": false}"""),
+        new(
+            FuelRoutes,
+            "The fuel the player's ships used between stops, as shares of the tank: for each route of the ship the player sits in (current) or of every ship (all), its two stops, the legs flown, and for hydrogen and quantum fuel the median and quartiles of a leg's use, or each leg's use with fewer than four; then the legs left out, counted by reason.",
+            """{"type": "object", "properties": {"ship": {"type": "string", "enum": ["current", "all"]}}, "required": ["ship"], "additionalProperties": false}"""),
+        new(
+            UsualFuel,
+            "Whether the ship the player sits in has the fuel for the trip from the stop it is at to the quantum target set now: for hydrogen and quantum fuel, the legs of that route it has flown, the median and the most a leg used, what is in the tank now, and what would be left after each, below 0% when the tank would run dry; or the reason there is no reading. The game gives the ship, the stop and the target, so it takes no parameter.",
             """{"type": "object", "properties": {}, "additionalProperties": false}"""),
     ];
 
@@ -119,6 +134,8 @@ public static partial class LlmTools
             RecentRuns => ["count", "activity"],
             RunningCosts => ["period"],
             LedgerStatus => [],
+            FuelRoutes => ["ship"],
+            UsualFuel => [],
             GameAction => ["action"],
             _ => null,
         };
@@ -137,6 +154,13 @@ public static partial class LlmTools
             Earnings => ParseEarnings(id, input),
             RecentRuns => ParseRecentRuns(id, input),
             RunningCosts => PeriodOf(input) is { } period ? new RunningCostsCall(id, period) : Refused(id, name),
+            FuelRoutes => String(input, "ship") switch
+            {
+                "current" => new FuelRoutesCall(id, CurrentShip: true),
+                "all" => new FuelRoutesCall(id, CurrentShip: false),
+                _ => Refused(id, name),
+            },
+            UsualFuel => new UsualFuelCall(id),
             GameAction => PhraseTable.Commands.FirstOrDefault(c => c.Name == String(input, "action")) is { } phrase
                 ? new GameActionCall(id, phrase)
                 : new RefusedCall(id, name, "not one of the game's actions"),

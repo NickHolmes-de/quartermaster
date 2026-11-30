@@ -24,7 +24,12 @@ public sealed class LedgerQueriesTests
         new() { Kind = LedgerKinds.Contract, Time = T0.AddMinutes(36), State = "completed", Title = "MARKERTITLE", Issuer = "Crusader\u202E Security", Contract = "MARKERID", Session = T0 },
     ];
 
-    private readonly LedgerQueries _queries = new(_ => Task.FromResult<IReadOnlyList<LedgerRecord>>(Records), TimeZoneInfo.Utc, new FixedTime(T0.AddDays(3)));
+    private TripNow _trip = new(null, false, null, null, null, null);
+
+    private readonly LedgerQueries _queries;
+
+    public LedgerQueriesTests() =>
+        _queries = new(_ => Task.FromResult<IReadOnlyList<LedgerRecord>>(Records), TimeZoneInfo.Utc, new FixedTime(T0.AddDays(3)), () => _trip);
 
     [Fact]
     public async Task Earnings_ThisMonthByFaction_GivesTheFiguresRoundedAndTheNameCleaned()

@@ -15,6 +15,12 @@ public interface ILedgerQueries
     Task<RunningCostsResult> RunningCostsAsync(LedgerPeriod period, CancellationToken cancellation);
 
     Task<LedgerStatusResult> StatusAsync(CancellationToken cancellation);
+
+    /// <param name="currentShip">Only the ship the player sits in; else every ship.</param>
+    Task<FuelRoutesResult> FuelRoutesAsync(bool currentShip, CancellationToken cancellation);
+
+    /// <summary>The fuel the next leg usually takes, for the ship, stop, target and fuel the game shows now.</summary>
+    Task<UsualFuelResult> UsualFuelAsync(CancellationToken cancellation);
 }
 
 /// <summary>

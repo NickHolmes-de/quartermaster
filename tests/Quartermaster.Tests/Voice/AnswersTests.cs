@@ -40,6 +40,33 @@ public sealed class AnswersTests : IDisposable
     }
 
     [Fact]
+    public async Task Ask_WillIMakeIt_CallsUsualFuel_AndSpeaksItsFigures()
+    {
+        _llm.Call(("usual_fuel", "{}"));
+        _llm.Answer("Yes: from Everus Harbor to Lorville the Cutlass Black usually uses 12% of its hydrogen, leaving 28%.");
+
+        await _answers.AskAsync("will I make it", TestContext.Current.CancellationToken);
+
+        Assert.Equal(["usual_fuel"], _ledger.Calls);
+        Assert.Equal(["Yes: from Everus Harbor to Lorville the Cutlass Black usually uses 12% of its hydrogen, leaving 28%."], Texts());
+        var result = Assert.IsType<ToolResultBlock>(Assert.Single(_llm.Requests[1].Messages[^1].Content));
+        Assert.Contains("\"left_after_median\":\"28%\"", result.Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Ask_ARouteQuestion_CallsFuelRoutes_AndAFigureNoQueryGaveIsCut()
+    {
+        _llm.Call(("fuel_routes", """{"ship": "current"}"""));
+        _llm.Answer("From Everus Harbor to Lorville a leg used 10% to 14% of the hydrogen. That is about 13% on average.");
+
+        await _answers.AskAsync("how much fuel does Lorville take", TestContext.Current.CancellationToken);
+
+        Assert.Equal(["fuel_routes current"], _ledger.Calls);
+        Assert.Equal(["From Everus Harbor to Lorville a leg used 10% to 14% of the hydrogen."], Texts());
+        Assert.Equal("couldnt_check", Assert.IsType<ClipSaying>(_said[^1]).Clip);
+    }
+
+    [Fact]
     public async Task Ask_AnAnswerWithANumberNoQueryGave_IsCutThere()
     {
         _llm.Call(("earnings", """{"period": "this_month", "by": "activity"}"""));

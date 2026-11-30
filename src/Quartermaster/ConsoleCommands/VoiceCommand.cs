@@ -5,6 +5,8 @@ using Quartermaster.Game.Bindings;
 using Quartermaster.Game.Input;
 using Quartermaster.Logging;
 using Quartermaster.Voice.Buttons;
+using Quartermaster.Voice.Keys;
+using Quartermaster.Voice.Llm;
 using Quartermaster.App.Native;
 using Quartermaster.Voice.Native;
 using Quartermaster.Voice.Recognition;
@@ -124,7 +126,50 @@ internal static class VoiceCommand
                 cancellation);
         }));
 
-        return new Command(Name, "Pick or forget the push-to-talk buttons, set up the chat's mute key, and make, test and measure what the app hears and says.") { pick, clear, muteKey, clips, testSpeech, measure };
+        var setOption = new Option<string>("--set") { HelpName = "file", Description = "The measuring set: tests/Quartermaster.Tests/Voice/llm-measure-set.txt.", Required = true };
+        var measureLlm = new Command("measure-llm", "Run the made-up commands and questions against the real API with your key and a made-up ledger, and print how many came out right (docs/voice.md \"The Models\"). Each costs a fraction of a cent.")
+        {
+            setOption,
+            session.KeepOpen,
+        };
+        measureLlm.SetAction((parse, cancellation) => session.RunAsync(parse, () => MeasureLlmAsync(parse.GetValue(setOption)!, cancellation)));
+
+        return new Command(Name, "Pick or forget the push-to-talk buttons, set up the chat's mute key, and make, test and measure what the app hears and says.") { pick, clear, muteKey, clips, testSpeech, measure, measureLlm };
+    }
+
+    /// <summary>
+    /// Runs <see cref="LlmMeasure"/> on the set's file with the player's key. Exits 0 when it ran, 1 without a key or
+    /// when the set can't be read.
+    /// </summary>
+    private static async Task<int> MeasureLlmAsync(string setFile, CancellationToken cancellation)
+    {
+        IReadOnlyList<MeasuredUtterance> set;
+        try
+        {
+            set = LlmMeasure.ReadSet(File.ReadAllLines(Path.GetFullPath(setFile)));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException)
+        {
+            Console.Out.WriteLine($"The set can't be read: {(e is FormatException ? e.Message : e.GetType().Name)}.");
+            return 1;
+        }
+
+        if (set.Count > ExchangeBudget.Most)
+        {
+            Console.Out.WriteLine($"The set holds {set.Count} utterances, more than the {ExchangeBudget.Most} exchanges an hour allows.");
+            return 1;
+        }
+
+        var keys = new CredentialKeyStore();
+        if (!keys.Has(ApiKeys.Anthropic))
+        {
+            Console.Out.WriteLine("No Anthropic key is set: set one with \"quartermaster key set anthropic\".");
+            return 1;
+        }
+
+        using var client = new MessagesClient();
+        await new LlmMeasure(client, keys, TimeProvider.System, Console.Out).RunAsync(set, cancellation);
+        return 0;
     }
 
     /// <summary>Runs <see cref="VoiceMeasure"/> on the published DLLs and the player's models. Exits as it does, or 1 for a clip it can't read.</summary>

@@ -1,0 +1,61 @@
+using Quartermaster.ConsoleCommands;
+using Quartermaster.Tests.Voice;
+using Quartermaster.Voice.Llm;
+using Quartermaster.Voice.Phrases;
+
+namespace Quartermaster.Tests.ConsoleCommands;
+
+public sealed class LlmMeasureTests : IDisposable
+{
+    private readonly FakeLlmClient _llm = new();
+    private readonly FakeKeyStore _keys = new() { Keys = { ["anthropic"] = "sk-ant-api03-key000000000000" } };
+    private readonly StringWriter _output = new();
+
+    public void Dispose() => _output.Dispose();
+
+    [Fact]
+    public void TheSet_HoldsThirtyCommandsNoFixedPhraseMatchesAndThirtyQuestions()
+    {
+        var set = LlmMeasure.ReadSet(File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "Voice", "llm-measure-set.txt")));
+
+        Assert.Equal(30, set.Count(u => u.IsCommand));
+        Assert.Equal(30, set.Count(u => !u.IsCommand));
+        Assert.True(set.Count <= ExchangeBudget.Most);
+        Assert.All(set.Where(u => u.IsCommand), u => Assert.True(PhraseMatcher.Match(u.Words) is Unmatched, u.Words));
+        Assert.All(LlmTools.Ledger, tool => Assert.Contains(set, u => u.Expected.Contains(tool.Name)));
+    }
+
+    [Theory]
+    [InlineData("command | fire_all_weapons | shoot everything")]
+    [InlineData("question | search_ledger | find my runs")]
+    [InlineData("statement | earnings | hello")]
+    [InlineData("question | earnings")]
+    public void ReadSet_ALineNotOfTheShape_IsRefused(string line) =>
+        Assert.Throws<FormatException>(() => LlmMeasure.ReadSet([line]));
+
+    [Fact]
+    public async Task Run_CountsTheRightActionsQueriesAndCheckedAnswers()
+    {
+        var set = LlmMeasure.ReadSet(
+        [
+            "# a comment",
+            "command | deploy_landing_gear | put the wheels down",
+            "command | lights_on | turn the lights on",
+            "question | usual_fuel | will I make it",
+            "question | earnings | what did mining make",
+        ]);
+        _llm.Call(("game_action", """{"action": "deploy_landing_gear"}"""));
+        _llm.Call(("game_action", """{"action": "lights_off"}"""));
+        _llm.Call(("usual_fuel", "{}"));
+        _llm.Answer("You usually use 12% of your hydrogen, leaving 28%.");
+        _llm.Call(("ledger_status", "{}"));
+        _llm.Answer("Mining made 99,000 aUEC.");
+
+        var results = await new LlmMeasure(_llm, _keys, TimeProvider.System, _output).RunAsync(set, TestContext.Current.CancellationToken);
+
+        Assert.Equal([true, false, true, false], results.Select(r => r.Right));
+        Assert.Equal([true, false], results.Where(r => !r.Utterance.IsCommand).Select(r => r.Checked));
+        Assert.All(results.Take(3), r => Assert.NotNull(r.Milliseconds));
+        Assert.Contains("commands right 1 of 2, questions given the right queries 1 of 2, answers passing the number check 1 of 2", _output.ToString(), StringComparison.Ordinal);
+    }
+}
