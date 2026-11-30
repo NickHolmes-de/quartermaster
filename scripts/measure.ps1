@@ -1,13 +1,24 @@
 <#
 .SYNOPSIS
-Measures the published app's working set and CPU against its targets, printing one summary line.
+Measures the published app's memory, its growth, its CPU and its garbage collections against its targets, printing
+one summary line.
 
 .DESCRIPTION
 Serves docs/app.md "Measuring" and docs/brief.md "Runs on Its Own". Samples the running published app,
-artifacts/publish/Quartermaster.exe (or -Executable), for -Minutes minutes: its working set at each sample, and its
-processor time at the first and the last. Reports the peak and the average working set, and the CPU as a share of one
-core over the whole time, against the targets: under 30 MB working set, and under 0.5 % of one core. The output holds
-no process id, path, name or other detail of the PC, so that it can be pasted into an issue.
+artifacts/publish/Quartermaster.exe (or -Executable), for -Minutes minutes: its working set and private bytes at each
+sample, and its processor time at the first and the last. Reports the peak and the average working set, and the CPU as
+a share of one core over the whole time, against the targets: under 30 MB working set, and under 0.5 % of one core.
+-WithVoice measures the app with voice on, which the 30 MB target does not apply to.
+
+Growth: the samples after the first -WarmupMinutes are cut into quarters, and the memory grows when the last quarter's
+average is above the first's by more than 2 MB or 2 % of the first, whichever is larger, for the working set or the
+private bytes. It needs 8 samples after the warm-up; with fewer it is not judged.
+
+Garbage collections: the app writes its counts to its log every 5 minutes. The last line written before the
+measurement began, or else the first written during it, and the last written during it give the collections an hour of
+each generation between them; with fewer than two lines it says so.
+
+The output holds no process id, path, name or other detail of the PC, so that it can be pasted into an issue.
 
 Measures the app that runs. Start it first, and play with it running to measure it recording; with the game not
 running it measures the app idle. -Launch starts the published app for the measurement and stops it after, which
@@ -18,19 +29,24 @@ pwsh scripts/measure.ps1 -Minutes 30
 Samples the running published app for 30 minutes, as during a play session.
 
 .EXAMPLE
-pwsh scripts/measure.ps1 -Launch -Minutes 1
-Starts the published app, measures it idle for a minute, and stops it.
+pwsh scripts/measure.ps1 -Launch -Minutes 30 -WithVoice
+Starts the published app, measures it idle for 30 minutes with voice on as its settings say, and stops it.
+
+.EXAMPLE
+pwsh scripts/measure.ps1 -Id 1234 -Minutes 2 -WarmupMinutes 0.25
+Measures another process by its id, as a dry run of the growth rule on a process that grows; its collections are not
+read.
 
 .NOTES
-Exits 0 when both targets are met, 1 when one is missed, and 2 when the app can't be measured: the executable is not
-there, or it is not running and -Launch is not given.
+Exits 0 when every target is met, 1 when one is missed or the memory grows, and 2 when the app can't be measured: the
+executable is not there, or it is not running and -Launch is not given.
 #>
 param(
     # How long to sample, in minutes.
     [ValidateRange(0.05, 600)]
     [double] $Minutes = 5,
 
-    # The seconds between two samples of the working set.
+    # The seconds between two samples of the memory.
     [ValidateRange(1, 600)]
     [int] $IntervalSeconds = 5,
 
@@ -38,46 +54,125 @@ param(
     [string] $Executable = 'artifacts/publish/Quartermaster.exe',
 
     # Starts the executable for the measurement and stops it after, instead of measuring one already running.
-    [switch] $Launch
+    [switch] $Launch,
+
+    # The minutes at the start whose samples the growth rule leaves out, so that the app's start is not counted as growth.
+    [ValidateRange(0, 60)]
+    [double] $WarmupMinutes = 2,
+
+    # Voice is on: the working-set target, which is without voice, is not applied.
+    [switch] $WithVoice,
+
+    # Measures the process with this id instead of the published app, as a dry run of the growth rule.
+    [int] $Id = 0
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $root = Split-Path -Parent $PSScriptRoot
 
-# The targets of docs/brief.md "Runs on Its Own", without voice.
+# The targets of docs/brief.md "Runs on Its Own": the working set without voice, the CPU, and the growth allowed.
 $workingSetTargetMb = 30
 $cpuTargetPercent = 0.5
+$growthAllowedMb = 2
+$growthAllowedShare = 0.02
+$growthMinimumSamples = 8
 
-$path = [IO.Path]::GetFullPath($Executable, $root)
-if (-not (Test-Path -LiteralPath $path)) {
-    Write-Host 'measure FAILED: the published executable is not there; run scripts/publish.ps1 first' -ForegroundColor Red
-    exit 2
-}
+# The app's log, whose lines of garbage collections are read (docs/app.md "The App's Log").
+$logPath = Join-Path $env:LOCALAPPDATA 'Quartermaster/quartermaster.log'
+$collectionsPattern = '^(?<time>\S+) INFO Garbage collections: gen 0 (?<g0>\d+), gen 1 (?<g1>\d+), gen 2 (?<g2>\d+)$'
 
 function Find-App {
-    Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($path)) -ErrorAction SilentlyContinue |
-        Where-Object { $_.Path -eq $path } |
+    param([string] $AppPath)
+    Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($AppPath)) -ErrorAction SilentlyContinue |
+        Where-Object { $_.Path -eq $AppPath } |
         Select-Object -First 1
 }
 
+<#
+.SYNOPSIS
+The growth of one series of samples: the last quarter's average less the first's, the growth allowed, and whether it
+is past it. Null when there are too few samples.
+#>
+function Measure-Growth {
+    param([double[]] $Series)
+    if ($Series.Count -lt $growthMinimumSamples) {
+        return $null
+    }
+    $quarter = [int][Math]::Floor($Series.Count / 4)
+    $first = ($Series[0..($quarter - 1)] | Measure-Object -Average).Average
+    $last = ($Series[($Series.Count - $quarter)..($Series.Count - 1)] | Measure-Object -Average).Average
+    $allowed = [Math]::Max($growthAllowedMb, $growthAllowedShare * $first)
+    [pscustomobject]@{ Change = $last - $first; Allowed = $allowed; Grows = ($last - $first) -gt $allowed }
+}
+
+<#
+.SYNOPSIS
+The collections an hour of each generation between the app's log lines that bound the time measured, or null with
+fewer than two.
+#>
+function Measure-CollectionRate {
+    param([datetime] $Start, [datetime] $End)
+    if (-not (Test-Path -LiteralPath $logPath)) {
+        return $null
+    }
+    $lines = foreach ($text in [IO.File]::ReadLines($logPath)) {
+        if ($text -match $collectionsPattern) {
+            [pscustomobject]@{
+                Time = [datetime]::Parse($Matches.time, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal)
+                Counts = @([long]$Matches.g0, [long]$Matches.g1, [long]$Matches.g2)
+            }
+        }
+    }
+    $before = @($lines | Where-Object { $_.Time -le $Start }) | Select-Object -Last 1
+    $during = @($lines | Where-Object { $_.Time -gt $Start -and $_.Time -le $End })
+    $from = if ($null -ne $before) { $before } elseif ($during.Count -gt 0) { $during[0] } else { $null }
+    $to = if ($during.Count -gt 0) { $during[-1] } else { $null }
+    if ($null -eq $from -or $null -eq $to -or $to.Time -le $from.Time) {
+        return $null
+    }
+    $hours = ($to.Time - $from.Time).TotalHours
+    [pscustomobject]@{
+        Minutes = ($to.Time - $from.Time).TotalMinutes
+        PerHour = @(0..2 | ForEach-Object { ($to.Counts[$_] - $from.Counts[$_]) / $hours })
+    }
+}
+
 $launched = $null
-$app = Find-App
-if ($null -eq $app) {
-    if (-not $Launch) {
-        Write-Host 'measure FAILED: the published app is not running; start it, or give -Launch' -ForegroundColor Red
+if ($Id -ne 0) {
+    $app = Get-Process -Id $Id -ErrorAction SilentlyContinue
+    if ($null -eq $app) {
+        Write-Host 'measure FAILED: no process has that id' -ForegroundColor Red
         exit 2
     }
-    $launched = Start-Process -FilePath $path -PassThru -WindowStyle Hidden
-    # Time to start its dispatcher and tray before the first sample, so that the start-up burst is not counted.
-    Start-Sleep -Seconds 5
-    $app = $launched
+}
+else {
+    $path = [IO.Path]::GetFullPath($Executable, $root)
+    if (-not (Test-Path -LiteralPath $path)) {
+        Write-Host 'measure FAILED: the published executable is not there; run scripts/publish.ps1 first' -ForegroundColor Red
+        exit 2
+    }
+
+    $app = Find-App $path
+    if ($null -eq $app) {
+        if (-not $Launch) {
+            Write-Host 'measure FAILED: the published app is not running; start it, or give -Launch' -ForegroundColor Red
+            exit 2
+        }
+        $launched = Start-Process -FilePath $path -PassThru -WindowStyle Hidden
+        # Time to start its dispatcher and tray before the first sample, so that the start-up burst is not counted.
+        Start-Sleep -Seconds 5
+        $app = $launched
+    }
 }
 
 try {
-    $samples = [Collections.Generic.List[double]]::new()
+    $workingSet = [Collections.Generic.List[double]]::new()
+    $privateBytes = [Collections.Generic.List[double]]::new()
+    $elapsed = [Collections.Generic.List[double]]::new()
     $app.Refresh()
     $cpuStart = $app.TotalProcessorTime
+    $startedUtc = [datetime]::UtcNow
     $watch = [Diagnostics.Stopwatch]::StartNew()
     $total = [TimeSpan]::FromMinutes($Minutes)
     do {
@@ -86,7 +181,9 @@ try {
             Write-Host 'measure FAILED: the app stopped while it was measured' -ForegroundColor Red
             exit 2
         }
-        $samples.Add($app.WorkingSet64 / 1MB)
+        $elapsed.Add($watch.Elapsed.TotalMinutes)
+        $workingSet.Add($app.WorkingSet64 / 1MB)
+        $privateBytes.Add($app.PrivateMemorySize64 / 1MB)
         $left = $total - $watch.Elapsed
         if ($left -gt [TimeSpan]::Zero) {
             Start-Sleep -Milliseconds ([int][Math]::Min($IntervalSeconds * 1000, $left.TotalMilliseconds))
@@ -94,21 +191,49 @@ try {
     } while ($watch.Elapsed -lt $total)
 
     $app.Refresh()
+    $endedUtc = [datetime]::UtcNow
     $wall = $watch.Elapsed.TotalSeconds
     $cpuSeconds = ($app.TotalProcessorTime - $cpuStart).TotalSeconds
     $cpuPercent = 100 * $cpuSeconds / $wall
-    $peak = ($samples | Measure-Object -Maximum).Maximum
-    $average = ($samples | Measure-Object -Average).Average
+    $peak = ($workingSet | Measure-Object -Maximum).Maximum
+    $average = ($workingSet | Measure-Object -Average).Average
 
-    $workingSetMet = $peak -lt $workingSetTargetMb
+    $warm = @(0..($elapsed.Count - 1) | Where-Object { $elapsed[$_] -ge $WarmupMinutes })
+    $workingSetGrowth = if ($warm.Count -gt 0) { Measure-Growth @($warm | ForEach-Object { $workingSet[$_] }) } else { $null }
+    $privateGrowth = if ($warm.Count -gt 0) { Measure-Growth @($warm | ForEach-Object { $privateBytes[$_] }) } else { $null }
+    $collections = if ($Id -eq 0) { Measure-CollectionRate $startedUtc $endedUtc } else { $null }
+
+    $workingSetMet = $WithVoice -or $peak -lt $workingSetTargetMb
     $cpuMet = $cpuPercent -lt $cpuTargetPercent
-    $verdict = if ($workingSetMet -and $cpuMet) { 'ok' } else { 'MISSED' }
-    $workingSetVerdict = if ($workingSetMet) { 'met' } else { 'missed' }
+    $grows = ($null -ne $workingSetGrowth -and $workingSetGrowth.Grows) -or ($null -ne $privateGrowth -and $privateGrowth.Grows)
+    $ok = $workingSetMet -and $cpuMet -and -not $grows
+
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    $workingSetVerdict = if ($WithVoice) { 'no target with voice' } elseif ($workingSetMet) { "target under $workingSetTargetMb MB: met" } else { "target under $workingSetTargetMb MB: missed" }
+    $growthText = if ($null -eq $workingSetGrowth -or $null -eq $privateGrowth) {
+        "Growth not judged: fewer than $growthMinimumSamples samples after the warm-up"
+    }
+    else {
+        $verdict = if ($grows) { 'GROWS' } else { 'flat' }
+        [string]::Format($inv, 'Growth, last quarter on first: working set {0:+0.0;-0.0} MB (allowed {1:F1}), private bytes {2:+0.0;-0.0} MB (allowed {3:F1}): {4}',
+            $workingSetGrowth.Change, $workingSetGrowth.Allowed, $privateGrowth.Change, $privateGrowth.Allowed, $verdict)
+    }
     $cpuVerdict = if ($cpuMet) { 'met' } else { 'missed' }
-    $minutesMeasured = $wall / 60
-    $format = 'measure {0}: {1:F1} min, {2} samples. Working set peak {3:F1} MB, average {4:F1} MB (target under {5} MB: {6}). CPU {7:F2} % of one core (target under {8} %: {9})'
-    $line = $format -f $verdict, $minutesMeasured, $samples.Count, $peak, $average, $workingSetTargetMb, $workingSetVerdict, $cpuPercent, $cpuTargetPercent, $cpuVerdict
-    if ($workingSetMet -and $cpuMet) {
+    $collectionsText = if ($Id -ne 0) {
+        'Collections not read for another process'
+    }
+    elseif ($null -eq $collections) {
+        'Collections: fewer than two lines of them in the log over the time measured'
+    }
+    else {
+        [string]::Format($inv, 'Collections an hour: gen 0 {0:F1}, gen 1 {1:F1}, gen 2 {2:F1}, over {3:F1} min',
+            $collections.PerHour[0], $collections.PerHour[1], $collections.PerHour[2], $collections.Minutes)
+    }
+    $line = [string]::Format($inv,
+        'measure {0}: {1:F1} min, {2} samples. Working set peak {3:F1} MB, average {4:F1} MB ({5}). {6}. CPU {7:F2} % of one core (target under {8} %: {9}). {10}',
+        $(if ($ok) { 'ok' } else { 'MISSED' }), ($wall / 60), $workingSet.Count, $peak, $average, $workingSetVerdict,
+        $growthText, $cpuPercent, $cpuTargetPercent, $cpuVerdict, $collectionsText)
+    if ($ok) {
         Write-Host $line -ForegroundColor Green
         exit 0
     }

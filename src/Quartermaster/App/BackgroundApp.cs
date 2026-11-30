@@ -78,6 +78,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private readonly Callouts _callouts = new();
     private readonly HydrogenEndurance _hydrogen = new();
     private readonly DebriefTriggers _debriefs;
+    private readonly CollectionCounts _collections;
 
     // The balance last read, so that a rise is a credit, and the check a credit schedules; on the dispatcher only.
     private double? _balance;
@@ -122,6 +123,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _folder = folder;
 
         _dispatcher = new Dispatcher(log);
+        _collections = new CollectionCounts(log, TimeProvider.System);
         var scheduler = new Scheduler(_dispatcher, TimeProvider.System, log);
         var layer = new GameStateLayer(GameSignals.All, log, GameReadings.All);
 
@@ -298,6 +300,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                 _speaker.Stop();
                 _commands.Dispose();
                 _queue.Complete();
+                _collections.Stop();
             },
             readingStopped: () => _connection.Running,
             closeTray: _tray.Close);
@@ -420,6 +423,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         // The loops run before the ledger is read, so that a shutdown that begins meanwhile takes its steps. The input
         // queue's loop ends once the shutdown's first step completes it and the presses queued are sent.
         _shutdown.StartLoops(_writer.WriteAsync);
+        _collections.Start();
         var queueRun = Task.Run(() => _queue.RunAsync(CancellationToken.None));
 
         var load = await LoadLedgerAsync();
@@ -541,6 +545,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     public void Dispose()
     {
         _pushToTalk.Dispose();
+        _collections.Dispose();
         _runCheck?.Dispose();
         _speaker.Dispose();
         _commands.Dispose();

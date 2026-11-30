@@ -21,7 +21,7 @@ The script for #156: every check of its list that needs the running game, a micr
 
 ## Part 2: With the Game Running
 
-Start the app, switch voice on from the tray, start the game, and sit as the pilot of a ship at a stop. A few runs, and a route flown three times or more, should already be in the ledger.
+Start the app, switch voice on from the tray, start the game, and sit as the pilot of a ship at a stop. A few runs, and a route flown three times or more, should already be in the ledger. Once seated, start `pwsh scripts/measure.ps1 -Minutes 60 -WithVoice` in a terminal, for step 37.
 
 10. **The model loads** [#138] `log`: the log says voice switched on and the speech model loaded. ☐
 11. **Two presses** [#137] `log`: a private press and a shared press, each with a command, each capture a clip; the log gives the time from the press to the first sample. ☐
@@ -50,20 +50,21 @@ Start the app, switch voice on from the tray, start the game, and sit as the pil
 34. **The mute key bound** [#153] `log`: with the mute key bound to an action in the game, a private press opens no microphone; the tray's voice line naming `quartermaster voice mute-key` is `yours`. Set the game's binding back after. ☐
 35. **The callouts' item** [#144] `log`: the tray's "Callouts" item switches the callouts off. Quit the app and start it again: the item is still unchecked and the log says the callouts are off. Switch them on again. ☐
 36. **Phrases without a key** [#162] `yours`: `quartermaster voice check` says it reads your bindings, and lists the fixed phrases whose action you have not bound, each with the category and name the game's Options, Keybindings shows. Bind one there, and run it again: that phrase is gone from the list. ☐
-37. **Run the script**: `pwsh scripts/check-acceptance.ps1`, and keep its output. ☐
+37. **The memory while recording** [#166] `yours`: once the hour is up, `measure.ps1`'s line says the memory is flat and gives the collections an hour; keep the line for `docs/app.md` "Measuring". ☐
+38. **Run the script**: `pwsh scripts/check-acceptance.ps1`, and keep its output. ☐
 
 ## Part 3: With the Game Closed
 
 Quit the game; leave the app running with voice on.
 
-38. **No game** [#139] `log`: a command is refused with "The game isn't running.". ☐
-39. **The load idle** [#146] `yours`: with the app idle, `pwsh scripts/measure.ps1 -Minutes 5` gives its working set with the speech model loaded (about 220 MB) and a CPU under 0.5 % of one core. ☐
-40. **This month** [#142] `log`: "what did I make this month" is answered aloud in one to three sentences. The figures against `quartermaster report` are `yours`. ☐
-41. **The last run** [#142] `log`: "what was my last run" names its activity, ship and profit. The figures against the report are `yours`. ☐
-42. **What the log keeps** [#142] `log`: the log names the tools called and each request's time and tokens. That it holds nothing of the question or the answer is `yours`: read the log. ☐
-43. **Debriefs asked for** [#145] `log`: "debrief" and "debrief session" each give one. ☐
-44. **Offline** [#142, #145] `log`: with the network off, a question gets "No answer came.", and "debrief" gives the plainer fallback. Switch the network on again. ☐
-45. **No key** [#140, #142] `log`: `quartermaster key remove anthropic`, then switch voice off and on: the tray's voice line says answers are off, and a question gets "No key for answers.". Set the key again with `quartermaster key set anthropic`. ☐
-46. **No speaking voice** [#141] `log`: move `kokoro\` out of the app's folder, switch voice off and on: the tray's voice line says "no speaking voice", and the clips still play (say "eject", then "cancel"). Move `kokoro\` back, and switch voice off and on. ☐
-47. **Voice off** [#144, #146] `yours`: ask a question, then switch voice off and run `pwsh scripts/measure.ps1`: it meets the CPU target, and misses the working set only by what #163 names. ☐
-48. **Run the script**: `pwsh scripts/check-acceptance.ps1`, and paste its output, and Part 2's, into the session with Claude. ☐
+39. **No game** [#139] `log`: a command is refused with "The game isn't running.". ☐
+40. **The load idle** [#146] `yours`: with the app idle, `pwsh scripts/measure.ps1 -Minutes 5 -WithVoice` gives its working set with both models loaded (about 720 MB, ADR 0017) and a CPU under 0.5 % of one core. ☐
+41. **This month** [#142] `log`: "what did I make this month" is answered aloud in one to three sentences. The figures against `quartermaster report` are `yours`. ☐
+42. **The last run** [#142] `log`: "what was my last run" names its activity, ship and profit. The figures against the report are `yours`. ☐
+43. **What the log keeps** [#142] `log`: the log names the tools called and each request's time and tokens. That it holds nothing of the question or the answer is `yours`: read the log. ☐
+44. **Debriefs asked for** [#145] `log`: "debrief" and "debrief session" each give one. ☐
+45. **Offline** [#142, #145] `log`: with the network off, a question gets "No answer came.", and "debrief" gives the plainer fallback. Switch the network on again. ☐
+46. **No key** [#140, #142] `log`: `quartermaster key remove anthropic`, then switch voice off and on: the tray's voice line says answers are off, and a question gets "No key for answers.". Set the key again with `quartermaster key set anthropic`. ☐
+47. **No speaking voice** [#141] `log`: move `kokoro\` out of the app's folder, switch voice off and on: the tray's voice line says "no speaking voice", and the clips still play (say "eject", then "cancel"). Move `kokoro\` back, and switch voice off and on. ☐
+48. **Voice off** [#144, #146] `yours`: ask a question, then switch voice off and run `pwsh scripts/measure.ps1`: it meets the CPU target, and misses the working set only by what #163 names. ☐
+49. **Run the script**: `pwsh scripts/check-acceptance.ps1`, and paste its output, and Part 2's, into the session with Claude. ☐
