@@ -1,0 +1,292 @@
+using Quartermaster.Logging;
+using Quartermaster.Voice.Speaking;
+
+namespace Quartermaster.Tests.Voice;
+
+public sealed class SpeakerTests : IDisposable
+{
+    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(10);
+
+    private readonly string _folder = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+    private readonly List<string> _events = [];
+    private readonly StringWriter _logText = new();
+    private readonly TimerTime _time = new();
+    private readonly FakeAudioOutput _output = new();
+    private readonly FakeSynthesisLoader _voice;
+    private readonly Speaker _speaker;
+
+    public SpeakerTests()
+    {
+        var words = new Lexicon(["first", "one", "second", "two", "mining", "made", "twelve", "thousand", "four", "hundred", "auec", "say", "again"]);
+        _voice = new FakeSynthesisLoader(words, _events);
+        _speaker = new Speaker(_output, _voice, new ClipFiles(_folder), StandIn, _time, new AppLog(_logText, TimeProvider.System, profile: null));
+    }
+
+    public void Dispose()
+    {
+        _speaker.Dispose();
+        _logText.Dispose();
+        if (Directory.Exists(_folder))
+        {
+            Directory.Delete(_folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Start_WithClipsAndVoiceMissing_SaysSo()
+    {
+        _voice.Present = false;
+
+        _speaker.Start();
+
+        Assert.True(_speaker.ClipsMissing);
+        Assert.True(_speaker.VoiceMissing);
+    }
+
+    [Fact]
+    public void Say_AClipMade_PlaysIt()
+    {
+        MakeClips();
+        _speaker.Start();
+
+        _speaker.Say(new ClipSaying("say_again"));
+        Quiet();
+
+        Assert.False(_speaker.ClipsMissing);
+        Assert.NotEmpty(_output.Samples);
+        Assert.Contains("The clip say_again played", Log(), StringComparison.Ordinal);
+        Assert.DoesNotContain(_events, e => e.StartsWith("clip", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Say_AClipMissing_HasASystemSoundStandIn()
+    {
+        _speaker.Start();
+
+        _speaker.Say(new ClipSaying("no_focus"));
+        Quiet();
+
+        Assert.Equal(["clip no_focus"], _events);
+        Assert.Contains("A system sound stood in for the clip no_focus", Log(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Say_Text_SpeaksEachSentenceWithItsFiguresInWords()
+    {
+        _speaker.Start();
+
+        _speaker.Say(new TextSaying("Mining made 12,400 aUEC. Say again!"));
+        Quiet();
+
+        Assert.Equal(["say Mining made twelve thousand four hundred aUEC.", "say Say again!"], _events);
+        Assert.NotEmpty(_output.Samples);
+    }
+
+    [Fact]
+    public void Say_TextWithAWordNoLexiconHas_SpellsItOut_AndLogsOnlyTheCount()
+    {
+        _speaker.Start();
+
+        _speaker.Say(new TextSaying("Mining made MARKERWORD."));
+        Quiet();
+
+        Assert.Single(_events);
+        Assert.DoesNotContain("MARKERWORD", _events[0], StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("1 words spelled out", Log(), StringComparison.Ordinal);
+        Assert.DoesNotContain("MARKER", Log(), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Mining", Log(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Say_TextWithNoVoice_IsNotSpoken_AndTheNoteShows()
+    {
+        _voice.Present = false;
+        _speaker.Start();
+        _speaker.NotesChanged += () => _events.Add("notes");
+
+        _speaker.Say(new TextSaying("Mining made twelve."));
+        Quiet();
+
+        Assert.True(_speaker.VoiceMissing);
+        Assert.Contains("Text was not spoken", Log(), StringComparison.Ordinal);
+        Assert.DoesNotContain(_events, e => e.StartsWith("say", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Queue_PlaysAnAnswerBeforeACalloutBeforeADebrief()
+    {
+        _speaker.Start();
+        _speaker.Hold(true);
+
+        _speaker.Say(new TextSaying("Two.", SpeechPriority.Debrief));
+        _speaker.Say(new ClipSaying("hydrogen_tight", SpeechPriority.Callout));
+        _speaker.Say(new ClipSaying("no_focus"));
+        _speaker.Hold(false);
+        Quiet();
+
+        Assert.Equal(["clip no_focus", "clip hydrogen_tight", "say Two."], _events);
+    }
+
+    [Fact]
+    public void Debrief_LetsACalloutInBetweenItsSentences()
+    {
+        _speaker.Start();
+        _voice.Loaded = voice => voice.Speaking = sentence =>
+        {
+            if (sentence == "First one.")
+            {
+                _speaker.Say(new ClipSaying("hydrogen_tight", SpeechPriority.Callout));
+            }
+        };
+
+        _speaker.Say(new TextSaying("First one. Second two.", SpeechPriority.Debrief));
+        Quiet();
+
+        Assert.Equal(["say First one.", "clip hydrogen_tight", "say Second two."], _events);
+    }
+
+    [Fact]
+    public void Answer_LetsNoCalloutInBetweenItsSentences()
+    {
+        _speaker.Start();
+        _voice.Loaded = voice => voice.Speaking = sentence =>
+        {
+            if (sentence == "First one.")
+            {
+                _speaker.Say(new ClipSaying("hydrogen_tight", SpeechPriority.Callout));
+            }
+        };
+
+        _speaker.Say(new TextSaying("First one. Second two."));
+        Quiet();
+
+        Assert.Equal(["say First one.", "say Second two.", "clip hydrogen_tight"], _events);
+    }
+
+    [Fact]
+    public void Hold_StopsWhatPlays_AndDropsIt()
+    {
+        MakeClips();
+        _speaker.Start();
+        _output.Playing.Reset();
+
+        _speaker.Say(new ClipSaying("say_again"));
+        Assert.True(_output.Draining.Wait(Wait, TestContext.Current.CancellationToken));
+        _speaker.Hold(true);
+        _speaker.Hold(false);
+        Quiet();
+
+        Assert.Contains("stopped by a press, and dropped: the clip say_again", Log(), StringComparison.Ordinal);
+        Assert.DoesNotContain("The clip say_again played", Log(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Hold_LetsNothingStart_UntilReleased()
+    {
+        _speaker.Start();
+        _speaker.Hold(true);
+
+        _speaker.Say(new ClipSaying("no_focus"));
+
+        Assert.False(_speaker.WaitUntilQuiet(TimeSpan.FromMilliseconds(200)));
+        Assert.Empty(_events);
+        _speaker.Hold(false);
+        Quiet();
+        Assert.Equal(["clip no_focus"], _events);
+    }
+
+    [Fact]
+    public void Callout_ThatWaitedThirtySeconds_IsDropped()
+    {
+        _speaker.Start();
+        _speaker.Hold(true);
+
+        _speaker.Say(new ClipSaying("hydrogen_tight", SpeechPriority.Callout));
+        _time.Advance(TimeSpan.FromSeconds(31));
+        _speaker.Hold(false);
+        Quiet();
+
+        Assert.Empty(_events);
+        Assert.Contains("The callout hydrogen_tight was dropped, since it waited too long", Log(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Callout_WhoseConditionIsGone_IsDropped()
+    {
+        _speaker.Start();
+
+        _speaker.Say(new ClipSaying("hydrogen_tight", SpeechPriority.Callout, StillDue: () => false));
+        Quiet();
+
+        Assert.Empty(_events);
+        Assert.Contains("was dropped, since its condition is gone", Log(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Voice_IsLoadedOnce_AndFreedTwoMinutesAfterTheLastText()
+    {
+        _speaker.Start();
+        _speaker.Prepare();
+
+        _speaker.Say(new TextSaying("First one."));
+        Quiet();
+        _speaker.Say(new TextSaying("Second two."));
+        Quiet();
+
+        Assert.Equal(1, _voice.Loads);
+        Assert.Equal(Speaker.KeepVoice, _time.LastDue);
+        _time.FireAll();
+        Assert.True(SpinWait.SpinUntil(() => _voice.Voice!.Disposed, Wait));
+        Assert.Contains("The speaking voice was freed", Log(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Stop_FreesTheVoice_AndSaysNothingMore()
+    {
+        _speaker.Start();
+        _speaker.Say(new TextSaying("First one."));
+        Quiet();
+
+        _speaker.Stop();
+        _speaker.Say(new ClipSaying("no_focus"));
+
+        Assert.True(_voice.Voice!.Disposed);
+        Assert.Equal(["say First one."], _events);
+    }
+
+    [Fact]
+    public void Playback_ThatFails_IsLogged_AndTheQueueGoesOn()
+    {
+        MakeClips();
+        _speaker.Start();
+        _output.Fail = true;
+
+        _speaker.Say(new ClipSaying("say_again"));
+        Quiet();
+        _output.Fail = false;
+        _speaker.Say(new ClipSaying("cancelled"));
+        Quiet();
+
+        Assert.Contains("Playback failed", Log(), StringComparison.Ordinal);
+        Assert.Contains("The clip cancelled played", Log(), StringComparison.Ordinal);
+    }
+
+    private void StandIn(string clip)
+    {
+        lock (_events)
+        {
+            _events.Add($"clip {clip}");
+        }
+    }
+
+    private void Quiet() => Assert.True(_speaker.WaitUntilQuiet(Wait));
+
+    private string Log() => _logText.ToString();
+
+    private void MakeClips()
+    {
+        var words = new Lexicon(ClipTable.All.SelectMany(c => c.Words.Split(' ', '.', '?', ',', '!')).Where(w => w.Length > 0));
+        using var voice = new FakeSynthesis(words, []);
+        new ClipFiles(_folder).Make(voice);
+    }
+}

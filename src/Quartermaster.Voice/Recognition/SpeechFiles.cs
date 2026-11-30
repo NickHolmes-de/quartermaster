@@ -60,7 +60,8 @@ public static class SpeechFiles
         return string.Equals(hash, pin.Sha256, StringComparison.Ordinal);
     }
 
-    private static void Check(PinnedFile pin, string path, SpeechProblem missing)
+    /// <summary>Checks one file against its pin, naming it by its pinned name when it is missing or differs.</summary>
+    internal static void Check(PinnedFile pin, string path, SpeechProblem missing)
     {
         if (!File.Exists(path))
         {

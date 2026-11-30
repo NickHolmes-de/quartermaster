@@ -1,0 +1,562 @@
+using System.Globalization;
+using Quartermaster.Logging;
+using Quartermaster.Voice.Recognition;
+
+namespace Quartermaster.Voice.Speaking;
+
+/// <summary>What is said, in the order it goes first (docs/voice.md "The Rules").</summary>
+public enum SpeechPriority
+{
+    /// <summary>What answers the player's own utterance: a clip, the tone, or an answer.</summary>
+    Answer,
+
+    /// <summary>A callout, which waits for the end of an answer and plays between two sentences of a debrief.</summary>
+    Callout,
+
+    /// <summary>A debrief, which lets a callout or an answer in between its sentences.</summary>
+    Debrief,
+}
+
+/// <summary>Something the app says: a case of its own for a clip, the tone and dynamic text.</summary>
+public abstract record Saying(SpeechPriority Priority);
+
+/// <summary>
+/// A prerecorded clip of <see cref="ClipTable"/>. <paramref name="StillDue"/>, for a callout, is asked just before it
+/// plays, and the clip is dropped when its condition no longer holds.
+/// </summary>
+public sealed record ClipSaying(string Clip, SpeechPriority Priority = SpeechPriority.Answer, Func<bool>? StillDue = null) : Saying(Priority);
+
+/// <summary>The acknowledgement tone, for a command sent.</summary>
+public sealed record ToneSaying() : Saying(SpeechPriority.Answer);
+
+/// <summary>Dynamic text, spoken through the voice: an answer or a debrief. It is held only until it is spoken.</summary>
+public sealed record TextSaying(string Text, SpeechPriority Priority = SpeechPriority.Answer) : Saying(Priority)
+{
+    /// <summary>The text is never shown, so that no log or exception's message can carry it (DATA-19).</summary>
+    public override string ToString() => $"TextSaying {{ Priority = {Priority} }}";
+}
+
+/// <summary>
+/// The one queue everything the app says goes through, on a thread of its own while voice is on (docs/voice.md "The
+/// Rules", ADR 0015). One thing plays at a time: an answer first, then a callout, then a debrief, which lets the others
+/// in between its sentences. Nothing starts while a push-to-talk button is held, and a press stops what plays at once
+/// and drops it. A callout that waited 30 seconds, or whose condition is gone, is dropped. Dynamic text is made ready
+/// (<see cref="SpokenText"/>), checked word by word against the voice's lexicons, and spoken sentence by sentence as
+/// the voice makes it. The voice is loaded when it may be needed (<see cref="Prepare"/>) and freed two minutes after
+/// the last text spoken. A clip that is missing has a Windows system sound stand in for it, and text the voice can't
+/// speak is not spoken. The log names clips and counts, never a word of the text (DATA-19).
+/// </summary>
+/// <param name="standIn">Plays the system sound that stands in for a missing clip, given the clip's name.</param>
+public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, ClipFiles clips, Action<string> standIn, TimeProvider time, AppLog log) : IDisposable
+{
+    /// <summary>The longest a callout waits to play.</summary>
+    public static readonly TimeSpan CalloutWait = TimeSpan.FromSeconds(30);
+
+    /// <summary>How long the voice stays loaded after the last text it spoke.</summary>
+    public static readonly TimeSpan KeepVoice = TimeSpan.FromMinutes(2);
+
+    private readonly Lock _gate = new();
+    private readonly AutoResetEvent _wake = new(false);
+    private readonly ManualResetEventSlim _quiet = new(true);
+    private readonly List<(Saying Saying, long QueuedAt)> _queue = [];
+    private readonly Dictionary<string, float[]?> _clips = new(StringComparer.Ordinal);
+
+    private Thread? _thread;
+    private bool _running;
+    private bool _held;
+    private CancellationTokenSource? _current;
+
+    private ISpeechSynthesis? _voice;
+    private Task<ISpeechSynthesis?>? _loading;
+    private ITimer? _unload;
+    private bool _unloadDue;
+
+    private bool _clipsMissing;
+    private bool _voiceMissing;
+
+    /// <summary>Raised on any thread when <see cref="ClipsMissing"/> or <see cref="VoiceMissing"/> changes.</summary>
+    public event Action? NotesChanged;
+
+    /// <summary>Whether a clip was missing or stale at the start, so that a system sound stands in for it.</summary>
+    public bool ClipsMissing
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _clipsMissing;
+            }
+        }
+    }
+
+    /// <summary>Whether the voice's files were missing at the start, or the voice failed to load, so that no text is spoken.</summary>
+    public bool VoiceMissing
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _voiceMissing;
+            }
+        }
+    }
+
+    /// <summary>Starts the queue's thread, and checks the clips and that the voice's files are there.</summary>
+    public void Start()
+    {
+        lock (_gate)
+        {
+            if (_running)
+            {
+                return;
+            }
+
+            _running = true;
+            _held = false;
+        }
+
+        var stale = clips.Stale();
+        if (stale.Count > 0)
+        {
+            log.Info($"Clips missing, so a system sound stands in for them: {string.Join(", ", stale.Select(c => c.Name))}");
+        }
+
+        var voiceMissing = !voiceLoader.FilesPresent();
+        if (voiceMissing)
+        {
+            log.Info("The speaking voice's files are missing, so no answer or debrief can be spoken");
+        }
+
+        SetNotes(stale.Count > 0, voiceMissing);
+        _thread = new Thread(Run) { IsBackground = true, Name = "Speaker" };
+        _thread.Start();
+    }
+
+    /// <summary>Stops what plays, drops what waits, ends the thread and frees the voice and the clips.</summary>
+    public void Stop()
+    {
+        Task<ISpeechSynthesis?>? loading;
+        lock (_gate)
+        {
+            if (!_running)
+            {
+                return;
+            }
+
+            _running = false;
+            _queue.Clear();
+            _current?.Cancel();
+            loading = _loading;
+            _unload?.Dispose();
+            _unload = null;
+        }
+
+        _wake.Set();
+        _thread?.Join();
+        _thread = null;
+        loading?.Wait();
+        FreeVoice();
+        _clips.Clear();
+        lock (_gate)
+        {
+            _quiet.Set();
+        }
+    }
+
+    public void Dispose()
+    {
+        Stop();
+        _wake.Dispose();
+        _quiet.Dispose();
+    }
+
+    /// <summary>Queues something to say; nothing while the queue is stopped.</summary>
+    public void Say(Saying saying)
+    {
+        ArgumentNullException.ThrowIfNull(saying);
+        lock (_gate)
+        {
+            if (!_running)
+            {
+                return;
+            }
+
+            _queue.Add((saying, time.GetTimestamp()));
+            _quiet.Reset();
+        }
+
+        _wake.Set();
+    }
+
+    /// <summary>
+    /// Starts loading the voice, if it is not loaded, so that it is ready when dynamic text comes: called as an exchange
+    /// with the LLM starts, alongside that call (ADR 0015).
+    /// </summary>
+    public void Prepare()
+    {
+        lock (_gate)
+        {
+            _unload?.Dispose();
+            _unload = null;
+            _unloadDue = false;
+            if (_running && _voice is null && _loading is null)
+            {
+                _loading = Task.Run(LoadVoice);
+            }
+        }
+    }
+
+    /// <summary>
+    /// A push-to-talk button pressed or released: while one is held nothing starts, and a press stops what plays at
+    /// once, which is then dropped.
+    /// </summary>
+    public void Hold(bool held)
+    {
+        lock (_gate)
+        {
+            _held = held;
+            if (held)
+            {
+                _current?.Cancel();
+            }
+        }
+
+        if (!held)
+        {
+            _wake.Set();
+        }
+    }
+
+    /// <summary>Waits until nothing plays or waits; false when it timed out.</summary>
+    public bool WaitUntilQuiet(TimeSpan timeout) => _quiet.Wait(timeout);
+
+    private void Run()
+    {
+        while (true)
+        {
+            (Saying Saying, long QueuedAt)? next;
+            CancellationToken token;
+            bool unload;
+            lock (_gate)
+            {
+                if (!_running)
+                {
+                    return;
+                }
+
+                next = _held ? null : Take(SpeechPriority.Debrief);
+                unload = _unloadDue && next is null && _loading is null;
+                if (next is null)
+                {
+                    if (_queue.Count == 0)
+                    {
+                        _quiet.Set();
+                    }
+
+                    _unloadDue &= !unload;
+                    token = CancellationToken.None;
+                }
+                else
+                {
+                    _current = new CancellationTokenSource();
+                    token = _current.Token;
+                }
+            }
+
+            if (next is not { } item)
+            {
+                if (unload)
+                {
+                    FreeVoice();
+                }
+
+                _wake.WaitOne();
+                continue;
+            }
+
+            try
+            {
+                Play(item.Saying, item.QueuedAt, token);
+            }
+            catch (OperationCanceledException)
+            {
+                log.Info($"What played was stopped by a press, and dropped: {Describe(item.Saying)}");
+            }
+            catch (AudioOutputException e)
+            {
+                log.Warning($"Playback failed: {e.Message}");
+            }
+            catch (InvalidOperationException e)
+            {
+                log.Error("Speaking failed", e);
+            }
+            finally
+            {
+                lock (_gate)
+                {
+                    _current?.Dispose();
+                    _current = null;
+                }
+            }
+        }
+    }
+
+    /// <summary>Takes the first of the most urgent sayings waiting, of <paramref name="lowest"/> priority or higher.</summary>
+    private (Saying Saying, long QueuedAt)? Take(SpeechPriority lowest)
+    {
+        var best = -1;
+        for (var i = 0; i < _queue.Count; i++)
+        {
+            if (_queue[i].Saying.Priority <= lowest && (best < 0 || _queue[i].Saying.Priority < _queue[best].Saying.Priority))
+            {
+                best = i;
+            }
+        }
+
+        if (best < 0)
+        {
+            return null;
+        }
+
+        var taken = _queue[best];
+        _queue.RemoveAt(best);
+        return taken;
+    }
+
+    private void Play(Saying saying, long queuedAt, CancellationToken token)
+    {
+        switch (saying)
+        {
+            case ClipSaying clip:
+                if (clip.Priority == SpeechPriority.Callout && time.GetElapsedTime(queuedAt) > CalloutWait)
+                {
+                    log.Info($"The callout {clip.Clip} was dropped, since it waited too long");
+                    return;
+                }
+
+                if (clip.StillDue is { } due && !due())
+                {
+                    log.Info($"The clip {clip.Clip} was dropped, since its condition is gone");
+                    return;
+                }
+
+                PlayClip(clip.Clip, token);
+                break;
+            case ToneSaying:
+                PlaySamples(Tone.Samples(ClipFiles.SampleRate), ClipFiles.SampleRate, token);
+                break;
+            case TextSaying text:
+                Speak(text, token);
+                break;
+        }
+    }
+
+    private void PlayClip(string name, CancellationToken token)
+    {
+        if (!_clips.TryGetValue(name, out var samples))
+        {
+            samples = ClipTable.Find(name) is null ? null : clips.Load(name);
+            _clips[name] = samples;
+        }
+
+        if (samples is null)
+        {
+            log.Info($"A system sound stood in for the clip {name}");
+            standIn(name);
+            return;
+        }
+
+        PlaySamples(samples, ClipFiles.SampleRate, token);
+        log.Info($"The clip {name} played");
+    }
+
+    private void PlaySamples(float[] samples, int rate, CancellationToken token)
+    {
+        using var stream = output.Open(rate);
+        stream.Write(samples);
+        stream.Drain(token);
+    }
+
+    /// <summary>
+    /// Speaks text sentence by sentence as the voice makes it, so that the first is heard while the rest is made. A
+    /// debrief lets what is more urgent play between two of its sentences, and then goes on.
+    /// </summary>
+    private void Speak(TextSaying text, CancellationToken token)
+    {
+        if (Voice() is not { } voice)
+        {
+            log.Info("Text was not spoken, since the speaking voice is not there");
+            return;
+        }
+
+        var prepared = voice.Words.Prepare(SpokenText.ForVoice(text.Text), out var spelled);
+        var sentences = SpokenText.Sentences(prepared).Where(Lexicon.HasWord).ToList();
+        var start = time.GetTimestamp();
+        using (var stream = output.Open(voice.SampleRate))
+        {
+            foreach (var sentence in sentences)
+            {
+                voice.Speak(sentence, chunk =>
+                {
+                    if (token.IsCancellationRequested)
+                    {
+                        return false;
+                    }
+
+                    stream.Write(chunk.Span);
+                    return true;
+                });
+                token.ThrowIfCancellationRequested();
+                if (text.Priority == SpeechPriority.Debrief && Waiting(SpeechPriority.Callout))
+                {
+                    stream.Drain(token);
+                    PlayWaiting(token);
+                }
+            }
+
+            stream.Drain(token);
+        }
+
+        log.Info(string.Create(CultureInfo.InvariantCulture, $"Spoke {sentences.Count} sentences of {text.Priority} text in {(long)time.GetElapsedTime(start).TotalMilliseconds} ms, {spelled} words spelled out"));
+        lock (_gate)
+        {
+            _unload?.Dispose();
+            _unload = time.CreateTimer(_ => Unload(), null, KeepVoice, Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    /// <summary>Plays what waits that is more urgent than a debrief, between two of its sentences.</summary>
+    private void PlayWaiting(CancellationToken token)
+    {
+        while (true)
+        {
+            (Saying Saying, long QueuedAt)? next;
+            lock (_gate)
+            {
+                next = Take(SpeechPriority.Callout);
+            }
+
+            if (next is not { } item)
+            {
+                return;
+            }
+
+            Play(item.Saying, item.QueuedAt, token);
+        }
+    }
+
+    private bool Waiting(SpeechPriority lowest)
+    {
+        lock (_gate)
+        {
+            return _queue.Exists(q => q.Saying.Priority <= lowest);
+        }
+    }
+
+    /// <summary>The voice, loaded now if <see cref="Prepare"/> has not loaded it; null when it can't be.</summary>
+    private ISpeechSynthesis? Voice()
+    {
+        Task<ISpeechSynthesis?> loading;
+        lock (_gate)
+        {
+            if (_voice is { } voice)
+            {
+                return voice;
+            }
+
+            loading = _loading ??= Task.Run(LoadVoice);
+        }
+
+        return loading.GetAwaiter().GetResult();
+    }
+
+    private ISpeechSynthesis? LoadVoice()
+    {
+        var start = time.GetTimestamp();
+        ISpeechSynthesis? voice = null;
+        try
+        {
+            voice = voiceLoader.Load();
+        }
+        catch (SpeechLoadException e)
+        {
+            log.Warning($"The speaking voice can't be loaded: {e.Message}");
+        }
+
+        bool running;
+        lock (_gate)
+        {
+            running = _running;
+            _loading = null;
+            if (running)
+            {
+                _voice = voice;
+            }
+        }
+
+        if (!running)
+        {
+            voice?.Dispose();
+            return null;
+        }
+
+        if (voice is not null)
+        {
+            log.Info(string.Create(CultureInfo.InvariantCulture, $"The speaking voice loaded in {(long)time.GetElapsedTime(start).TotalMilliseconds} ms"));
+        }
+
+        SetNotes(ClipsMissing, voice is null);
+        return voice;
+    }
+
+    private void Unload()
+    {
+        lock (_gate)
+        {
+            _unloadDue = true;
+        }
+
+        _wake.Set();
+    }
+
+    private void FreeVoice()
+    {
+        ISpeechSynthesis? voice;
+        lock (_gate)
+        {
+            voice = _voice;
+            _voice = null;
+        }
+
+        if (voice is not null)
+        {
+            voice.Dispose();
+            log.Info("The speaking voice was freed");
+        }
+    }
+
+    private void SetNotes(bool clipsMissing, bool voiceMissing)
+    {
+        lock (_gate)
+        {
+            if (_clipsMissing == clipsMissing && _voiceMissing == voiceMissing)
+            {
+                return;
+            }
+
+            _clipsMissing = clipsMissing;
+            _voiceMissing = voiceMissing;
+        }
+
+        NotesChanged?.Invoke();
+    }
+
+    /// <summary>What the log may say of a saying: a clip's name, or the kind of text, never its words.</summary>
+    private static string Describe(Saying saying) => saying switch
+    {
+        ClipSaying clip => $"the clip {clip.Clip}",
+        ToneSaying => "the tone",
+        TextSaying text => $"{text.Priority} text",
+        _ => "something",
+    };
+}

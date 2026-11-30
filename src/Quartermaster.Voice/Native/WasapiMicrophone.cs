@@ -13,12 +13,12 @@ namespace Quartermaster.Voice.Native;
 public sealed partial class WasapiMicrophone : IMicrophone
 {
     private const int EAccessDenied = unchecked((int)0x80070005);
-    private const uint AutoConvertPcm = 0x80000000;
-    private const uint SrcDefaultQuality = 0x08000000;
+    internal const uint AutoConvertPcm = 0x80000000;
+    internal const uint SrcDefaultQuality = 0x08000000;
     private const uint BufferSilent = 0x2;
     private const int Capture = 1;
     private const int Communications = 2;
-    private const uint ClsctxAll = 0x17;
+    internal const uint ClsctxAll = 0x17;
 
     /// <summary>The client's buffer: 200 ms, in units of 100 ns.</summary>
     private const long BufferDuration = 2_000_000;
@@ -26,9 +26,9 @@ public sealed partial class WasapiMicrophone : IMicrophone
     private static readonly TimeSpan Poll = TimeSpan.FromMilliseconds(10);
     private static readonly TimeSpan OpenWait = TimeSpan.FromSeconds(5);
 
-    private static readonly Guid EnumeratorClass = new("BCDE0395-E52F-467C-8E3D-C4579291692E");
-    private static readonly Guid EnumeratorInterface = new("A95664D2-9614-4F35-A746-DE8DB63617E6");
-    private static readonly Guid AudioClientInterface = new("1CB9AD4C-DBFA-4C32-B178-C2F568A703B2");
+    internal static readonly Guid EnumeratorClass = new("BCDE0395-E52F-467C-8E3D-C4579291692E");
+    internal static readonly Guid EnumeratorInterface = new("A95664D2-9614-4F35-A746-DE8DB63617E6");
+    internal static readonly Guid AudioClientInterface = new("1CB9AD4C-DBFA-4C32-B178-C2F568A703B2");
     private static readonly Guid CaptureClientInterface = new("C8ADBD64-E71E-48A0-A4DE-185C395CD317");
 
     private static readonly StrategyBasedComWrappers Wrappers = new();
@@ -41,7 +41,7 @@ public sealed partial class WasapiMicrophone : IMicrophone
         return capture;
     }
 
-    private static T Wrap<T>(nint pointer)
+    internal static T Wrap<T>(nint pointer)
     {
         try
         {
@@ -53,7 +53,7 @@ public sealed partial class WasapiMicrophone : IMicrophone
         }
     }
 
-    private static void Release(object? com)
+    internal static void Release(object? com)
     {
         if (com is ComObject comObject)
         {
@@ -70,13 +70,13 @@ public sealed partial class WasapiMicrophone : IMicrophone
     }
 
     [LibraryImport("ole32.dll")]
-    private static partial int CoInitializeEx(nint reserved, uint model);
+    internal static partial int CoInitializeEx(nint reserved, uint model);
 
     [LibraryImport("ole32.dll")]
-    private static partial void CoUninitialize();
+    internal static partial void CoUninitialize();
 
     [LibraryImport("ole32.dll")]
-    private static partial int CoCreateInstance(in Guid classId, nint outer, uint context, in Guid interfaceId, out nint instance);
+    internal static partial int CoCreateInstance(in Guid classId, nint outer, uint context, in Guid interfaceId, out nint instance);
 
     /// <summary>The capture of one press, on a thread of its own from the client's creation to its release.</summary>
     private sealed class CaptureThread(SamplesHandler samples) : IDisposable

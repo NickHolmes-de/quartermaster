@@ -5,14 +5,18 @@ using Quartermaster.Game.Bindings;
 using Quartermaster.Game.Input;
 using Quartermaster.Logging;
 using Quartermaster.Voice.Buttons;
+using Quartermaster.App.Native;
 using Quartermaster.Voice.Native;
+using Quartermaster.Voice.Recognition;
+using Quartermaster.Voice.Speaking;
 
 namespace Quartermaster.ConsoleCommands;
 
 /// <summary>
 /// <c>Quartermaster.exe voice pick|clear private|shared [--keep-open]</c>: picks a push-to-talk button with one
 /// press, or forgets it (docs/voice.md "Picking a Button"). The button's name is shown only here, never logged.
-/// The choice takes effect at voice's next switch-on.
+/// The choice takes effect at voice's next switch-on. <c>voice clips</c> makes the prerecorded clips, and
+/// <c>voice test-speech</c> plays one and speaks a made-up answer (docs/voice.md "The Clips").
 /// </summary>
 internal static class VoiceCommand
 {
@@ -58,8 +62,94 @@ internal static class VoiceCommand
             return Task.FromResult(Clear(Mode(parse.GetValue(clearMode)!), new SettingsStore(Path.Combine(AppFolder.Path, SettingsStore.FileName), log), Console.Out));
         }));
 
-        return new Command(Name, "Pick or forget the push-to-talk buttons.") { pick, clear };
+        var clips = new Command("clips", "Make the prerecorded clips with the voice, in the app's folder.")
+        {
+            session.KeepOpen,
+        };
+        clips.SetAction((parse, _) => session.RunAsync(parse, () => Task.FromResult(MakeClips(Voice(), Clips(), Console.Out))));
+
+        var testSpeech = new Command("test-speech", "Play a clip, then speak a made-up answer, as the background app would.")
+        {
+            session.KeepOpen,
+        };
+        testSpeech.SetAction((parse, _) => session.RunAsync(parse, () =>
+        {
+            using var log = ConsoleLog();
+            using var speaker = new Speaker(new WasapiSpeakers(), Voice(), Clips(), _ => NativeMethods.Play(SystemSound.Warning), TimeProvider.System, log);
+            return Task.FromResult(TestSpeech(speaker, Console.Out));
+        }));
+
+        return new Command(Name, "Pick or forget the push-to-talk buttons, and make and test what the app says.") { pick, clear, clips, testSpeech };
     }
+
+    /// <summary>The made-up answer <c>test-speech</c> speaks: figures, a ship, a stop and the game's own words.</summary>
+    internal const string TestAnswer = "Mining made 41,000 aUEC this month in 2.5 hours, 16,400 an hour, your 3rd best month. The Cutlass Black used 12% of its hydrogen from Everus Harbor to Lorville.";
+
+    /// <summary>
+    /// Makes every clip whose file is missing or whose words or voice changed, and keeps the rest. Exits 0 when the
+    /// clips are made, and 1 when the voice can't be loaded or a file can't be written.
+    /// </summary>
+    internal static int MakeClips(ISynthesisLoader loader, ClipFiles files, TextWriter output)
+    {
+        ISpeechSynthesis voice;
+        try
+        {
+            voice = loader.Load();
+        }
+        catch (SpeechLoadException e)
+        {
+            output.WriteLine($"The voice can't be loaded: {e.Message}.");
+            return 1;
+        }
+
+        using (voice)
+        {
+            try
+            {
+                var made = files.Make(voice);
+                output.WriteLine($"{made} clips made, {ClipTable.All.Count - made} kept.");
+                return 0;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                output.WriteLine($"The clips can't be written: {e.GetType().Name}.");
+                return 1;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Plays the clip "Say again.", then speaks <see cref="TestAnswer"/>, through the speaker as the background app
+    /// does, and says which parts are missing. Exits 0 when both could play, and 1 when one could not.
+    /// </summary>
+    internal static int TestSpeech(Speaker speaker, TextWriter output)
+    {
+        speaker.Start();
+        speaker.Say(new ClipSaying("say_again"));
+        speaker.Say(new TextSaying(TestAnswer));
+        var quiet = speaker.WaitUntilQuiet(TimeSpan.FromSeconds(60));
+        speaker.Stop();
+        if (speaker.ClipsMissing)
+        {
+            output.WriteLine("Clips are missing, so a system sound stood in: make them with \"quartermaster voice clips\".");
+        }
+
+        if (speaker.VoiceMissing)
+        {
+            output.WriteLine($"The voice is missing, so the answer was not spoken: place Kokoro's files in \"{SynthesisFiles.FolderName}\" in the app's folder.");
+        }
+
+        if (!quiet)
+        {
+            output.WriteLine("The speech did not end within 60 seconds.");
+        }
+
+        return speaker.ClipsMissing || speaker.VoiceMissing || !quiet ? 1 : 0;
+    }
+
+    private static SherpaLoader Voice() => new(AppContext.BaseDirectory, Path.Combine(AppFolder.Path, SynthesisFiles.FolderName));
+
+    private static ClipFiles Clips() => new(Path.Combine(AppFolder.Path, ClipFiles.FolderName));
 
     /// <summary>
     /// Waits for one press and keeps it as the mode's button. Refuses the other mode's button and the chat's mute key,

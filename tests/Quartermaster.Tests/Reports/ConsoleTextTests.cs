@@ -75,11 +75,16 @@ public class ConsoleTextTests
         Assert.Same(text, ConsoleText.Clean(text));
     }
 
-    /// <summary>The class's source is printable ASCII and line breaks only, so that a reviewer sees every character it cleans.</summary>
-    [Fact]
-    public void Source_HoldsNoLiteralInvisibleCharacter()
+    /// <summary>
+    /// The sources of the class and of the ranges it cleans are printable ASCII and line breaks only, so that a reviewer
+    /// sees every character it cleans.
+    /// </summary>
+    [Theory]
+    [InlineData("Quartermaster", "Reports", "ConsoleText.cs")]
+    [InlineData("Quartermaster.Core", "Text", "UnsafeCharacters.cs")]
+    public void Source_HoldsNoLiteralInvisibleCharacter(string project, string folder, string file)
     {
-        var source = File.ReadAllText(Path.Combine(Root(), "src", "Quartermaster", "Reports", "ConsoleText.cs"));
+        var source = File.ReadAllText(Path.Combine(Root(), "src", project, folder, file));
 
         Assert.DoesNotContain(source, character => character > '~' || (character < ' ' && character is not ('\r' or '\n')));
     }

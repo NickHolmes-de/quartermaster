@@ -14,38 +14,12 @@ internal static partial class WhisperMethods
     public const string Ggml = "ggml";
     public const string GgmlBase = "ggml-base";
 
-    private static readonly Lock Gate = new();
-    private static readonly Dictionary<string, nint> Handles = new(StringComparer.Ordinal);
-
     /// <summary>
     /// Loads the three DLLs from <paramref name="folder"/> by their full paths, in the order they depend on each other,
     /// so that each one's imports find the one already loaded, and binds this class's calls to them. Once in the
     /// process: the DLLs stay loaded, as Windows keeps them.
     /// </summary>
-    public static void Bind(string folder)
-    {
-        lock (Gate)
-        {
-            if (Handles.Count > 0)
-            {
-                return;
-            }
-
-            foreach (var name in new[] { GgmlBase, Ggml, Whisper })
-            {
-                Handles[name] = NativeLibrary.Load(Path.Combine(folder, name + ".dll"));
-            }
-
-            // Every other import of the assembly (Raw Input, the HID parser, WASAPI) is left to the default search.
-            NativeLibrary.SetDllImportResolver(typeof(WhisperMethods).Assembly, (name, _, _) =>
-            {
-                lock (Gate)
-                {
-                    return Handles.GetValueOrDefault(name);
-                }
-            });
-        }
-    }
+    public static void Bind(string folder) => NativeLibraries.Load(folder, GgmlBase, Ggml, Whisper);
 
     /// <summary><c>WHISPER_SAMPLING_GREEDY</c>.</summary>
     public const int SamplingGreedy = 0;

@@ -37,6 +37,9 @@ public sealed class PushToTalk : IDisposable
     // The mode whose button is held, the only one listened to until it is released; null while none is.
     private PushToTalkMode? _held;
 
+    // Whether Held last said a button is held.
+    private bool _heldRaised;
+
     // The press being captured: its mode, its capture, its limit, and when it began and its first sample came.
     private PushToTalkMode? _capturing;
     private IDisposable? _capture;
@@ -68,6 +71,12 @@ public sealed class PushToTalk : IDisposable
 
     /// <summary>Raised on any thread when <see cref="Status"/> changes.</summary>
     public event Action? StatusChanged;
+
+    /// <summary>
+    /// Raised on the reader's thread when a push-to-talk button comes to be held, with true, or is no longer held,
+    /// with false, so that nothing plays while one is (docs/voice.md "The Rules").
+    /// </summary>
+    public event Action<bool>? Held;
 
     public VoiceStatus Status
     {
@@ -173,6 +182,7 @@ public sealed class PushToTalk : IDisposable
             _buffer = null;
         }
 
+        RaiseHeld();
         _log.Info("Voice switched off");
     }
 
@@ -184,9 +194,11 @@ public sealed class PushToTalk : IDisposable
         {
             case ButtonEventKind.Pressed:
                 Press(change.Mode);
+                RaiseHeld();
                 break;
             case ButtonEventKind.Released:
                 Release(change.Mode);
+                RaiseHeld();
                 break;
             case ButtonEventKind.DeviceMissing:
                 lock (_gate)
@@ -382,6 +394,24 @@ public sealed class PushToTalk : IDisposable
                 _recognising = false;
             }
         }
+    }
+
+    /// <summary>Raises <see cref="Held"/> when whether a button is held has changed since it was last raised.</summary>
+    private void RaiseHeld()
+    {
+        bool held;
+        lock (_gate)
+        {
+            held = _held is not null;
+            if (held == _heldRaised)
+            {
+                return;
+            }
+
+            _heldRaised = held;
+        }
+
+        Held?.Invoke(held);
     }
 
     private void PressProblem(VoiceStatus? problem)

@@ -18,6 +18,7 @@ public sealed class BackgroundAppTests : IDisposable
     private readonly List<string> _commands = [];
     private readonly FakeButtonReader _reader = new();
     private readonly FakeKeyStore _keys = new() { Keys = { ["anthropic"] = "sk-ant-api03-MARKERkey000000000000" } };
+    private readonly FakeSynthesisLoader _voiceLoader = new(new Quartermaster.Voice.Speaking.Lexicon([]), []);
     private readonly AppLog _log;
     private readonly BackgroundApp _app;
 
@@ -34,7 +35,7 @@ public sealed class BackgroundAppTests : IDisposable
             _tray,
             new FakeLauncher(_opened, _commands),
             _folder,
-            new VoiceParts(_reader, new FakeMicrophone(), new FakeGameKeyboard(), new FakeSpeechLoader(), _ => { }, _keys));
+            new VoiceParts(_reader, new FakeMicrophone(), new FakeGameKeyboard(), new FakeSpeechLoader(), _ => { }, _keys, new FakeAudioOutput(), _voiceLoader));
     }
 
     public void Dispose()
@@ -249,7 +250,8 @@ public sealed class BackgroundAppTests : IDisposable
 
         Assert.True(_reader.Reading);
         Assert.NotNull(_reader.Buttons?.Shared);
-        Assert.EndsWith("\nVoice on", _tray.Tooltips[^1], StringComparison.Ordinal);
+        // The test's folder holds no clips, so a system sound stands in for them.
+        Assert.EndsWith("\nVoice on, clips missing", _tray.Tooltips[^1], StringComparison.Ordinal);
 
         Commands.ToggleVoice();
         await Eventually(() => !store.Load().Voice);
@@ -272,10 +274,28 @@ public sealed class BackgroundAppTests : IDisposable
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
         Commands.ToggleVoice();
-        await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice on, answers off: no Anthropic key", StringComparison.Ordinal));
+        await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice on, answers off: no Anthropic key, clips missing", StringComparison.Ordinal));
 
         Assert.True(Commands.VoiceIsOn);
         Assert.Contains("Answers are off, since no Anthropic key is set", _logText.ToString(), StringComparison.Ordinal);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Command_Voice_NoSpeakingVoice_SwitchesOnWithTheNote()
+    {
+        _voiceLoader.Present = false;
+        var store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
+        store.Save(new Settings { StartWithWindows = false, SharedButton = PushToTalkButton.Key(0x1D, extended: true) });
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Commands.ToggleVoice();
+        await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice on, clips missing, no speaking voice", StringComparison.Ordinal));
+
+        Assert.True(Commands.VoiceIsOn);
 
         await _app.ShutdownAsync();
         await run;

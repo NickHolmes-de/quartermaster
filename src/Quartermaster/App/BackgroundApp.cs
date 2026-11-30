@@ -17,6 +17,7 @@ using Quartermaster.Voice.Commands;
 using Quartermaster.Voice.Keys;
 using Quartermaster.Voice.Native;
 using Quartermaster.Voice.Recognition;
+using Quartermaster.Voice.Speaking;
 
 namespace Quartermaster.App;
 
@@ -67,6 +68,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private readonly TelemetryActions _actions;
     private readonly InputQueue _queue;
     private readonly CommandRunner _commands;
+    private readonly Speaker _speaker;
 
     private readonly IKeyStore _keys;
 
@@ -180,20 +182,30 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
         // Voice: the mute key and the commands are checked against the player's bindings, from the game's folder while
         // it runs and the defaults while it does not. What a clip said is carried out on the dispatcher; the unmatched
-        // text is not understood until #142 hands it to the LLM.
+        // text is not understood until #142 hands it to the LLM. What the player hears goes through the speaker's one
+        // queue, which a press silences.
+        _speaker = new Speaker(
+            voice.Output,
+            voice.Voice,
+            new ClipFiles(Path.Combine(folder, ClipFiles.FolderName)),
+            clip => voice.Sound(clip.StartsWith("confirm_", StringComparison.Ordinal) ? SystemSound.Question : SystemSound.Warning),
+            TimeProvider.System,
+            log);
+        _speaker.NotesChanged += () => _tray.SetTooltip(Tooltip());
         var bindings = new BindingStore(Install, DefaultActions.All, log);
         _keys = voice.Keys;
         _mute = new SettingsChatMute(voice.Keyboard, () => bindings.Current);
         _queue = new InputQueue(voice.Keyboard, () => bindings.Current, _actions, Task.Delay, _dispatcher.Post, (_, _) => { }, TimeProvider.System, log);
         _commands = new CommandRunner(
             new GameCommands(_queue, () => bindings.Current, () => _detection.IsRunning),
-            reply => Reply(voice, reply),
+            Reply,
             _dispatcher.Post,
             TimeProvider.System,
             log);
         var recogniser = new Recogniser(voice.Speech, utterance => _dispatcher.Post(() => _commands.Heard(utterance)), TimeProvider.System, log);
         _pushToTalk = new PushToTalk(voice.Reader, voice.Microphone, _mute, recogniser, TimeProvider.System, log);
         _pushToTalk.StatusChanged += () => _tray.SetTooltip(Tooltip());
+        _pushToTalk.Held += _speaker.Hold;
 
         _shutdown = new AppShutdown(
             _dispatcher,
@@ -207,6 +219,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                 _connection.Stop();
                 _recorder.Stop();
                 _pushToTalk.SwitchOff();
+                _speaker.Stop();
                 _commands.Dispose();
                 _queue.Complete();
             },
@@ -265,7 +278,9 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                     new WindowsGameKeyboard(),
                     new WhisperLoader(AppContext.BaseDirectory, Path.Combine(AppFolder.Path, SpeechFiles.Model.Name)),
                     NativeMethods.Play,
-                    new CredentialKeyStore()));
+                    new CredentialKeyStore(),
+                    new WasapiSpeakers(),
+                    new SherpaLoader(AppContext.BaseDirectory, Path.Combine(AppFolder.Path, SynthesisFiles.FolderName))));
 
             // When the app was started from a terminal: SIGINT is Ctrl+C or Ctrl+Break, SIGHUP the console
             // closing, and SIGTERM logoff or shutdown. Windows ends the process once the handler of the last two
@@ -410,6 +425,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     public void Dispose()
     {
         _pushToTalk.Dispose();
+        _speaker.Dispose();
         _commands.Dispose();
         _actions.Dispose();
         _connection.Dispose();
@@ -425,29 +441,40 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private static string Version() => BuildVersion.Informational;
 
     /// <summary>
-    /// Plays what the player hears for an utterance. Until the clips exist (#141, #144), a Windows system sound stands
-    /// in for each clip of a refusal or a question, and none for a command sent, and the log names the clip it stands
-    /// in for (docs/voice.md "What the Player Hears").
+    /// Plays what the player hears for an utterance (docs/voice.md "What the Player Hears"): the tone for a command
+    /// sent, and the reply's clip for the rest, through the speaker's queue, which stands a system sound in for a clip
+    /// that is missing.
     /// </summary>
-    private void Reply(VoiceParts voice, Reply reply)
-    {
-        if (reply.Kind == ReplyKind.Sent)
-        {
-            return;
-        }
-
-        _log.Info($"A system sound stood in for the clip {reply.Clip}");
-        voice.Sound(reply.Kind == ReplyKind.Question ? SystemSound.Question : SystemSound.Warning);
-    }
+    private void Reply(Reply reply) =>
+        _speaker.Say(reply.Kind == ReplyKind.Sent ? new ToneSaying() : new ClipSaying(reply.Clip));
 
     /// <summary>
-    /// The tooltip: the app's state, and voice's on a second line (docs/voice.md "The App's States"), with the note
-    /// that answers are off while voice is on without the LLM's key, since voice works without it ("Offline").
+    /// The tooltip: the app's state, and voice's on a second line (docs/voice.md "The App's States"), with its notes
+    /// while voice is on: answers off without the LLM's key, since voice works without it ("Offline"), clips missing,
+    /// and no speaking voice.
     /// </summary>
     private string Tooltip()
     {
         var voice = _pushToTalk.Status;
-        var line = voice is VoiceOn && !_answerKeySet ? "Voice on, answers off: no Anthropic key" : voice.Text;
+        var line = voice.Text;
+        if (voice is VoiceOn)
+        {
+            if (!_answerKeySet)
+            {
+                line += ", answers off: no Anthropic key";
+            }
+
+            if (_speaker.ClipsMissing)
+            {
+                line += ", clips missing";
+            }
+
+            if (_speaker.VoiceMissing)
+            {
+                line += ", no speaking voice";
+            }
+        }
+
         return $"{Status().Tooltip}\n{line}";
     }
 
@@ -484,6 +511,11 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _mute.Use(_settings.MuteKey);
         _answerKeySet = AnswerKeySet();
         var on = _pushToTalk.SwitchOn(_settings.Buttons);
+        if (on)
+        {
+            _speaker.Start();
+        }
+
         _tray.SetTooltip(Tooltip());
         return on;
     }
@@ -505,6 +537,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         else
         {
             _pushToTalk.SwitchOff();
+            _speaker.Stop();
         }
 
         if (_store.Update(settings => settings with { Voice = wanted }) is { } changed)

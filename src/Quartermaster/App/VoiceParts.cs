@@ -4,20 +4,32 @@ using Quartermaster.Voice.Audio;
 using Quartermaster.Voice.Buttons;
 using Quartermaster.Voice.Keys;
 using Quartermaster.Voice.Recognition;
+using Quartermaster.Voice.Speaking;
 
 namespace Quartermaster.App;
 
 /// <summary>
-/// The devices voice reads and sends to, and the speech-to-text, so that a test stands in for Raw Input, the
-/// microphone, <c>SendInput</c> and <c>whisper.cpp</c> (docs/voice.md "Where the Code Lives").
+/// The devices voice reads and sends to, the speech-to-text and the voice that speaks, so that a test stands in for
+/// Raw Input, the microphone, <c>SendInput</c>, <c>whisper.cpp</c>, the playback and sherpa-onnx (docs/voice.md
+/// "Where the Code Lives").
 /// </summary>
 /// <param name="Keyboard">Sends the chat's mute key and the commands' presses, and says whether the game has the focus.</param>
 /// <param name="Speech">Checks and loads the speech-to-text at each switch-on.</param>
-/// <param name="Sound">Plays a Windows system sound, standing in for a clip until the clips exist.</param>
+/// <param name="Sound">Plays a Windows system sound, standing in for a clip that is missing.</param>
 /// <param name="Keys">The cloud services' API keys, in Windows' Credential Manager.</param>
-internal sealed record VoiceParts(IButtonReader Reader, IMicrophone Microphone, IGameKeyboard Keyboard, ISpeechLoader Speech, Action<SystemSound> Sound, IKeyStore Keys);
+/// <param name="Output">The default playback device.</param>
+/// <param name="Voice">Checks and loads the voice that speaks dynamic text.</param>
+internal sealed record VoiceParts(
+    IButtonReader Reader,
+    IMicrophone Microphone,
+    IGameKeyboard Keyboard,
+    ISpeechLoader Speech,
+    Action<SystemSound> Sound,
+    IKeyStore Keys,
+    IAudioOutput Output,
+    ISynthesisLoader Voice);
 
-/// <summary>The Windows system sounds that stand in for the clips: <c>MessageBeep</c>'s.</summary>
+/// <summary>The Windows system sounds that stand in for a missing clip: <c>MessageBeep</c>'s.</summary>
 internal enum SystemSound : uint
 {
     /// <summary><c>MB_ICONQUESTION</c>, for a destructive command's question.</summary>

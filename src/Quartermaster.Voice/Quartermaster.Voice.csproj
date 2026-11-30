@@ -1,11 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Voice: push-to-talk, the microphone's capture and, later, the speech-to-text and the LLM (ADR 0011,
+  <!-- Voice: push-to-talk, the microphone's capture, the speech-to-text, the speaking and, later, the LLM (ADR 0011,
        docs/voice.md "Where the Code Lives"), so that voice's native interop stays out of the ledger and the game's sources. -->
   <PropertyGroup>
     <!-- The AOT and trim analysers run on it, as PublishAot runs them on the executable. -->
     <IsAotCompatible>true</IsAotCompatible>
-    <!-- Raw Input, the HID parser and WASAPI are called through LibraryImport and source-generated COM, whose
+    <!-- Raw Input, the HID parser, WASAPI and sherpa-onnx are called through LibraryImport and source-generated COM, whose
          generated code is unsafe. The project's own code has no unsafe block. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
@@ -17,6 +17,11 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Quartermaster.Core\Quartermaster.Core.csproj" />
+  </ItemGroup>
+
+  <!-- The game's own lexicon, in Kokoro's symbols, ships beside the executable (ADR 0015). -->
+  <ItemGroup>
+    <None Update="Speaking\game-lexicon.txt" Link="game-lexicon.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>
