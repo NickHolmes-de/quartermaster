@@ -73,6 +73,21 @@ public static class SynthesisFiles
     /// <summary>Kokoro's files, as the player places them in <see cref="FolderName"/>.</summary>
     public static IReadOnlyList<PinnedFile> ModelFiles { get; } = [Model, Voices, Tokens, KokoroLexicon];
 
+    /// <summary>
+    /// The archive Kokoro's files come in: sherpa-onnx's own <c>tts-models</c> release (#160), unpacked with Windows'
+    /// <c>tar.exe</c>, of which only <see cref="ModelFiles"/> are kept, each checked against its own pin.
+    /// </summary>
+    public const string ArchiveAddress = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2";
+
+    /// <summary>The folder in the archive that holds <see cref="ModelFiles"/>.</summary>
+    public const string ArchiveFolder = "kokoro-multi-lang-v1_0";
+
+    /// <summary>The archive's download, for <c>quartermaster setup</c>.</summary>
+    public static PinnedDownload ArchiveDownload { get; } = new(
+        new PinnedFile("kokoro-multi-lang-v1_0.tar.bz2", "60703707bc05ccd48d60e1eb723f38b07d6e474795a0b6a588d7220400e0f7a4"),
+        new Uri(ArchiveAddress),
+        349_886_476);
+
     /// <summary>Whether every DLL, every model file and the game's lexicon is there.</summary>
     public static bool Present(string libraryFolder, string modelFolder) =>
         Libraries.All(l => File.Exists(Path.Combine(libraryFolder, l.Name))) &&

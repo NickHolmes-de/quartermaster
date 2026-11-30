@@ -515,6 +515,9 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     public void OpenButtonPicking() => _dispatcher.Post(() => _launcher.OpenCommand(ConsoleCommands.VoiceCommand.PickPrivate));
 
     /// <inheritdoc/>
+    public void OpenSetup() => _dispatcher.Post(() => _launcher.OpenCommand(ConsoleCommands.SetupCommand.Name));
+
+    /// <inheritdoc/>
     public void OpenDataFolder() => _dispatcher.Post(() => _launcher.OpenFolder(_folder));
 
     /// <inheritdoc/>

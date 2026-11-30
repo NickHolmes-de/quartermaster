@@ -69,18 +69,13 @@ internal static class VoiceCommand
         {
             session.KeepOpen,
         };
-        clips.SetAction((parse, _) => session.RunAsync(parse, () => Task.FromResult(MakeClips(Voice(), Clips(), Console.Out))));
+        clips.SetAction((parse, _) => session.RunAsync(parse, () => Task.FromResult(MakeClipsNow())));
 
         var testSpeech = new Command("test-speech", "Play a clip, then speak a made-up answer, as the background app would.")
         {
             session.KeepOpen,
         };
-        testSpeech.SetAction((parse, _) => session.RunAsync(parse, () =>
-        {
-            using var log = ConsoleLog();
-            using var speaker = new Speaker(new WasapiSpeakers(), Voice(), Clips(), _ => NativeMethods.Play(SystemSound.Warning), TimeProvider.System, log);
-            return Task.FromResult(TestSpeech(speaker, Console.Out));
-        }));
+        testSpeech.SetAction((parse, _) => session.RunAsync(parse, () => Task.FromResult(TestSpeechNow())));
 
         var clipOption = new Option<string?>("--clip") { HelpName = "file", Description = "A 16 kHz mono 16-bit WAV file of a command to recognise; without one, the voice speaks \"Deploy landing gear.\"" };
         var modelOption = new Option<string?>("--speech-model") { HelpName = "file", Description = "The speech model, when it is not in the app's folder; it is checked against its pin all the same." };
@@ -263,6 +258,17 @@ internal static class VoiceCommand
         }
 
         return speaker.ClipsMissing || speaker.VoiceMissing || !quiet ? 1 : 0;
+    }
+
+    /// <summary>Makes the clips in the app's folder with the player's voice, as <c>voice clips</c> does.</summary>
+    internal static int MakeClipsNow() => MakeClips(Voice(), Clips(), Console.Out);
+
+    /// <summary>Plays the test speech on the PC's speakers, as <c>voice test-speech</c> does.</summary>
+    internal static int TestSpeechNow()
+    {
+        using var log = ConsoleLog();
+        using var speaker = new Speaker(new WasapiSpeakers(), Voice(), Clips(), _ => NativeMethods.Play(SystemSound.Warning), TimeProvider.System, log);
+        return TestSpeech(speaker, Console.Out);
     }
 
     private static SherpaLoader Voice() => new(AppContext.BaseDirectory, Path.Combine(AppFolder.Path, SynthesisFiles.FolderName));

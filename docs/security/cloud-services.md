@@ -1,6 +1,6 @@
 # Cloud Services
 
-How the app calls cloud services from `[Voice]`: where a request goes, which services may be chosen, the bounds on how many requests it makes and how long it waits, and how it treats what comes back. Requirements are written as `docs/security/README.md` "How a Requirement Is Written" says; this document's prefix is `CLOUD`. What a request may carry is `docs/security/player-data.md` "What Leaves the PC", and acting on the LLM's choice is `docs/security/the-game.md` "Acting in the Game". The threats these answer are T26, T29, T35, T38, T40 and T41, in `docs/security/threat-model.md`.
+How the app calls cloud services from `[Voice]`: where a request goes, which services may be chosen, the bounds on how many requests it makes and how long it waits, how it treats what comes back, and how it downloads the voice's model files. Requirements are written as `docs/security/README.md` "How a Requirement Is Written" says; this document's prefix is `CLOUD`. What a request may carry is `docs/security/player-data.md` "What Leaves the PC", and acting on the LLM's choice is `docs/security/the-game.md` "Acting in the Game". The threats these answer are T26, T29, T35, T38, T40, T41 and T42, in `docs/security/threat-model.md`.
 
 The services are speech-to-text, the LLM and text-to-speech, each called with a key the player holds (`docs/security/player-data.md` "The Keys"). Speech-to-text runs on the PC (ADR 0013), and so does text-to-speech (ADR 0015); a requirement here holds only for the services that are cloud ones, so that what it says of speech-to-text holds only if a cloud one is ever chosen. An **exchange** is all the requests made for one utterance of the player's, or for one debrief.
 
@@ -37,3 +37,9 @@ What the LLM returns is untrusted input (`docs/security/README.md` "Principles")
 > **CLOUD-10** `[Voice]` Every number in an answer the LLM writes, in digits or in words, MUST be one that a query of that exchange returned or that the player said; an answer with any other number MUST NOT be spoken, and the player hears a fixed clip saying it could not be checked instead (T38). So the queries return their figures as they are to be spoken, rounded and with their units, and the LLM never works out a number the app reports (`CLAUDE.md` "Ground Rules").
 
 > **CLOUD-11** `[Voice]` Text sent to text-to-speech MUST be sent as plain text, never inside markup such as SSML, with the characters GAME-13 replaces replaced, so that text from the game can't change what is spoken or how (T38).
+
+## The Model Downloads
+
+`quartermaster setup` fetches voice's model files from their upstream hosts (ADR 0016). A download carries no key and nothing of the player's, so it is not a cloud service's call, and CLOUD-1 does not hold for it; this requirement does.
+
+> **CLOUD-12** `[Voice]` A model file MUST be downloaded only by `quartermaster setup`, only after the player has seen each download's size and host and answered yes in the console, never from redirected input, and only from the address the code names beside the file's pin, over HTTPS with Windows' certificate checks left on. Redirects MAY be followed, and only for these downloads. Each MUST be written to a temporary file of no more than its pinned size, checked against its SHA-256 pin, and moved into place only on a match; one that fails, and any download cut short, MUST be deleted (T42).

@@ -34,6 +34,9 @@ internal interface IAppCommands
     /// <summary>Opens the picking of the push-to-talk buttons in a terminal.</summary>
     void OpenButtonPicking();
 
+    /// <summary>Opens <c>quartermaster setup</c> in a terminal, which fetches voice's missing model files on consent.</summary>
+    void OpenSetup();
+
     /// <summary>Opens the app's data folder for the player.</summary>
     void OpenDataFolder();
 

@@ -10,7 +10,7 @@ The script for #156: every check of its list that needs the running game, a micr
 ## Part 1: Setup, With the Game Closed
 
 1. **Publish.** Quit the app if it runs. Run `pwsh scripts/publish.ps1`; it exits 0. Run every command below with the published `artifacts\publish\Quartermaster.exe`. ☐
-2. **Place the model files.** `ggml-base.en.bin` in the app's folder, and Kokoro's `model.onnx`, `voices.bin`, `tokens.txt` and `lexicon-gb-en.txt` in `kokoro\` in it (`docs/voice.md` "The Speech Model" and "The Speaking Voice"). ☐
+2. **Set voice up** [#161] `yours`: move `ggml-base.en.bin` and `kokoro\` out of the app's folder. Start the app, and choose the tray's "Set up voice": `quartermaster setup` lists both downloads with their sizes and hosts, asks once, and fetches all five files. Say no to its offers, and quit the app. Run `quartermaster setup` again: it fetches nothing. Delete the files moved out. ☐
 3. **Make the clips** [#141] `yours`: `quartermaster voice clips` makes every clip; a second run makes none. ☐
 4. **Test the speaking voice** [#141] `yours`: `quartermaster voice test-speech` plays "Say again.", then speaks the made-up answer with its figures in words, and "aUEC", "Everus Harbor" and "Lorville" spoken as words, not spelled out or dropped. ☐
 5. **Pick the buttons**: `quartermaster voice pick private`, then the shared one it offers. ☐

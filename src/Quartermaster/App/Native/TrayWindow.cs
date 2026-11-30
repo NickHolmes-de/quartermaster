@@ -50,6 +50,7 @@ internal sealed class TrayWindow(AppLog log) : ITray
         PickButtons = 7,
         Callouts = 8,
         Debriefs = 9,
+        SetUpVoice = 10,
     }
 
     /// <summary>
@@ -242,11 +243,12 @@ internal sealed class TrayWindow(AppLog log) : ITray
             NativeMethods.AppendMenu(menu, NativeMethods.MF_SEPARATOR, 0, null);
             var voice = commands.VoiceIsOn ? NativeMethods.MF_CHECKED : 0;
             NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING | voice, (nuint)MenuItem.Voice, "Voice");
-        var callouts = commands.CalloutsOn ? NativeMethods.MF_CHECKED : 0;
-        NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING | callouts, (nuint)MenuItem.Callouts, "    Callouts");
-        var debriefs = commands.DebriefsOn ? NativeMethods.MF_CHECKED : 0;
-        NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING | debriefs, (nuint)MenuItem.Debriefs, "    Debriefs");
+            var callouts = commands.CalloutsOn ? NativeMethods.MF_CHECKED : 0;
+            NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING | callouts, (nuint)MenuItem.Callouts, "    Callouts");
+            var debriefs = commands.DebriefsOn ? NativeMethods.MF_CHECKED : 0;
+            NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING | debriefs, (nuint)MenuItem.Debriefs, "    Debriefs");
             NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, (nuint)MenuItem.PickButtons, "Pick push-to-talk buttons");
+            NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, (nuint)MenuItem.SetUpVoice, "Set up voice");
             NativeMethods.AppendMenu(menu, NativeMethods.MF_SEPARATOR, 0, null);
             var check = commands.StartsWithWindows ? NativeMethods.MF_CHECKED : 0;
             NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING | check, (nuint)MenuItem.StartWithWindows, "Start with Windows");
@@ -283,8 +285,17 @@ internal sealed class TrayWindow(AppLog log) : ITray
                 case MenuItem.Voice:
                     commands.ToggleVoice();
                     break;
+                case MenuItem.Callouts:
+                    commands.ToggleCallouts();
+                    break;
+                case MenuItem.Debriefs:
+                    commands.ToggleDebriefs();
+                    break;
                 case MenuItem.PickButtons:
                     commands.OpenButtonPicking();
+                    break;
+                case MenuItem.SetUpVoice:
+                    commands.OpenSetup();
                     break;
                 case MenuItem.Quit:
                     commands.Quit();

@@ -6,6 +6,12 @@ namespace Quartermaster.Voice.Recognition;
 public sealed record PinnedFile(string Name, string Sha256);
 
 /// <summary>
+/// Where a pinned file is fetched from on the player's consent, and its size, which bounds what is written (ADR 0016,
+/// CLOUD-12). The address is a constant beside the pin, so that moving the pin moves it too.
+/// </summary>
+public sealed record PinnedDownload(PinnedFile File, Uri Address, long Size);
+
+/// <summary>
 /// The files of the speech-to-text, each pinned to its version and SHA-256 and checked before the first is loaded
 /// (DEV-13, ADR 0013): <c>whisper.cpp</c>'s DLLs from release <see cref="Release"/>, which ship beside the executable,
 /// and the <c>base.en</c> model, which the player places in the app's folder. Every one is checked, since ggml loads
@@ -18,6 +24,12 @@ public static class SpeechFiles
 
     /// <summary>The model, as the player places it in the app's folder.</summary>
     public static PinnedFile Model { get; } = new("ggml-base.en.bin", "a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002");
+
+    /// <summary>The model's address: the Hugging Face repository <c>ggerganov/whisper.cpp</c> at the commit pinned.</summary>
+    public const string ModelAddress = "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base.en.bin";
+
+    /// <summary>The model's download, for <c>quartermaster setup</c>.</summary>
+    public static PinnedDownload ModelDownload { get; } = new(Model, new Uri(ModelAddress), 147_964_211);
 
     /// <summary>The DLLs, as <see cref="Release"/>'s <c>Release</c> folder holds them.</summary>
     public static IReadOnlyList<PinnedFile> Libraries { get; } =
