@@ -24,10 +24,16 @@ public static class Figures
     }
 
     /// <summary>Hours to one decimal place: <c>0.6</c>.</summary>
-    public static string Hours(double hours) => Math.Round(hours, 1, MidpointRounding.AwayFromZero).ToString("0.0", CultureInfo.InvariantCulture);
+    public static string Hours(double hours) => Unsigned(Math.Round(hours, 1, MidpointRounding.AwayFromZero)).ToString("0.0", CultureInfo.InvariantCulture);
 
-    /// <summary>A share of the tank, given as a fraction, to a whole percent: <c>12%</c>.</summary>
-    public static string Share(double fraction) => Math.Round(fraction * 100, MidpointRounding.AwayFromZero).ToString("0", CultureInfo.InvariantCulture) + "%";
+    /// <summary>
+    /// A share of the tank, given as a fraction, to a whole percent: <c>12%</c>, and <c>-12%</c> below 0, a tank that
+    /// would run dry. A share that rounds to 0 is <c>0%</c>, never <c>-0%</c>.
+    /// </summary>
+    public static string Share(double fraction) => Unsigned(Math.Round(fraction * 100, MidpointRounding.AwayFromZero)).ToString("0", CultureInfo.InvariantCulture) + "%";
+
+    /// <summary>A value rounded to 0 from below as plain 0, which formats with no minus sign.</summary>
+    private static double Unsigned(double rounded) => rounded == 0 ? 0 : rounded;
 
     /// <summary>
     /// A time in minutes as it is to be spoken: "under a minute", whole minutes up to 90 (<c>1 minute</c>,

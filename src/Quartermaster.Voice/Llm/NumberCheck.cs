@@ -8,8 +8,9 @@ namespace Quartermaster.Voice.Llm;
 /// The check of an answer's numbers (CLOUD-10, docs/voice.md "Checking the Answer"): every number in a sentence, in
 /// digits or in words, must be one that a query of the exchange returned, as returned, or that the player said. Each
 /// name the results sent is taken out of the sentence first, so that a digit in a stop's name is not read as a
-/// figure. A lone "one" is not read as a number, since it is so often a pronoun ("the best one"); every other word
-/// of a number is.
+/// figure. A number's sign is part of it, so that "12% left" fails where the tool said -12%, a tank running dry. A
+/// lone "one" is not read as a number, since it is so often a pronoun ("the best one"); every other word of a number
+/// is.
 /// </summary>
 public sealed partial class NumberCheck
 {
@@ -40,7 +41,12 @@ public sealed partial class NumberCheck
     private readonly HashSet<decimal> _allowed = [];
     private readonly List<string> _names = [];
 
-    [GeneratedRegex(@"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?", RegexOptions.CultureInvariant)]
+    /// <summary>
+    /// A number in digits, with its sign: a minus sign (a hyphen or U+2212) right before it that follows no letter or
+    /// digit, so that the hyphens of a date (<c>2026-11-28</c>) or a name (<c>tier-2</c>) are not read as signs; or
+    /// "minus" or "negative" before it.
+    /// </summary>
+    [GeneratedRegex(@"(?<sign>(?<![\p{L}\p{N}])[-−]|\b(?:minus|negative)\s+)?(?<number>\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex Digits();
 
     [GeneratedRegex(@"[a-z]+", RegexOptions.CultureInvariant)]
@@ -77,39 +83,50 @@ public sealed partial class NumberCheck
         return Numbers(text).All(_allowed.Contains);
     }
 
-    /// <summary>Every number in the text: in digits, with or without commas, and runs of number words.</summary>
+    /// <summary>
+    /// Every number in the text, with its sign, so that 12 and -12 are different numbers: in digits, with or without
+    /// commas, and runs of number words. A minus sign, or "minus" or "negative" just before a number, makes it negative.
+    /// </summary>
     internal static List<decimal> Numbers(string text)
     {
         var numbers = new List<decimal>();
         foreach (Match match in Digits().Matches(text))
         {
-            numbers.Add(decimal.Parse(match.Value.Replace(",", string.Empty, StringComparison.Ordinal), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture));
+            var number = decimal.Parse(match.Groups["number"].Value.Replace(",", string.Empty, StringComparison.Ordinal), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture);
+            numbers.Add(match.Groups["sign"].Success && number != 0 ? -number : number);
         }
 
-        var words = Word().Matches(text.ToLowerInvariant()).Select(m => m.Value).ToList();
+        // ToLowerInvariant maps each character to one, so the matches' positions are the text's.
+        var lowered = text.ToLowerInvariant();
+        var words = Word().Matches(lowered);
         for (var i = 0; i < words.Count; i++)
         {
-            if (!IsNumberWord(words[i]))
+            if (!IsNumberWord(words[i].Value))
             {
                 continue;
             }
 
+            var signed = i > 0 && words[i - 1].Value is "minus" or "negative" && Between(lowered, words[i - 1], words[i]).Trim().Length == 0;
             var run = new List<string>();
-            while (i < words.Count && (IsNumberWord(words[i]) || (words[i] is "and" or "point" && i + 1 < words.Count && IsNumberWord(words[i + 1]) && run.Count > 0)))
+            while (i < words.Count && (IsNumberWord(words[i].Value) || (words[i].Value is "and" or "point" && i + 1 < words.Count && IsNumberWord(words[i + 1].Value) && run.Count > 0)))
             {
-                run.Add(words[i++]);
+                run.Add(words[i++].Value);
             }
 
-            if (run is ["one"])
+            if (run is ["one"] && !signed)
             {
                 continue;
             }
 
-            numbers.Add(Value(run));
+            var value = Value(run);
+            numbers.Add(signed && value != 0 ? -value : value);
         }
 
         return numbers;
     }
+
+    private static string Between(string text, Match before, Match after) =>
+        text[(before.Index + before.Length)..after.Index];
 
     private static bool IsNumberWord(string word) => Units.ContainsKey(word) || Scales.ContainsKey(word);
 

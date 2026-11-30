@@ -157,6 +157,9 @@ public sealed class LlmToolsTests
         Assert.Equal("0.6", Figures.Hours(0.6333));
         Assert.Equal("2.0", Figures.Hours(1.96));
         Assert.Equal("12%", Figures.Share(0.1249));
+        Assert.Equal("-12%", Figures.Share(-0.12));
+        Assert.Equal("0%", Figures.Share(-0.004));
+        Assert.Equal("0.0", Figures.Hours(-0.04));
     }
 
     private static JsonElement Json(string text) => JsonElement.Parse(text);
@@ -206,6 +209,39 @@ public sealed class NumberCheckTests
         Assert.Equal([12_400m, 0.6m], NumberCheck.Numbers("twelve thousand four hundred, then zero point six"));
         Assert.Equal([1_005m], NumberCheck.Numbers("1,005"));
         Assert.Empty(NumberCheck.Numbers("the best one"));
+    }
+
+    [Fact]
+    public void Numbers_ReadsASignWithTheNumber()
+    {
+        Assert.Equal([-12m, -3_400m, -1_230m], NumberCheck.Numbers("-12%, −3,400 and -1,230 aUEC"));
+        Assert.Equal([-12m, -3_400m], NumberCheck.Numbers("minus 12%, then negative 3,400"));
+        Assert.Equal([-12m, -1m], NumberCheck.Numbers("minus twelve percent, Negative one"));
+        Assert.Equal([2026m, 11m, 28m, 2m], NumberCheck.Numbers("on 2026-11-28 at tier-2"));
+        Assert.Equal([12m, 5m], NumberCheck.Numbers("12 - 5"));
+        Assert.Equal([0m], NumberCheck.Numbers("-0%"));
+    }
+
+    [Fact]
+    public void Fails_ASentenceThatDropsTheSign()
+    {
+        var check = new NumberCheck();
+        check.AllowResult("""{"left_after_median": "-12%", "profit": "-3,400"}""");
+
+        Assert.False(check.Passes("You'll have 12% left."));
+        Assert.False(check.Passes("A profit of 3,400 aUEC."));
+        Assert.True(check.Passes("You'd have -12% left, so the tank would run dry."));
+        Assert.True(check.Passes("That leaves minus 12 percent, a loss of minus three thousand four hundred."));
+    }
+
+    [Fact]
+    public void Fails_ASentenceThatAddsASign()
+    {
+        var check = new NumberCheck();
+        check.AllowResult("""{"left_after_median": "12%"}""");
+
+        Assert.False(check.Passes("You'd have -12% left."));
+        Assert.False(check.Passes("You'd have minus twelve percent left."));
     }
 }
 
