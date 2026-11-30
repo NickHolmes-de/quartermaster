@@ -211,6 +211,41 @@ public sealed class NumberCheckTests
         Assert.Empty(NumberCheck.Numbers("the best one"));
     }
 
+    [Theory]
+    [InlineData("about half the tank", 0.5)]
+    [InlineData("three quarters of it", 0.75)]
+    [InlineData("a quarter of an hour", 0.25)]
+    [InlineData("twice what salvage made", 2)]
+    [InlineData("double the fuel", 2)]
+    [InlineData("a couple of runs", 2)]
+    [InlineData("triple the profit", 3)]
+    [InlineData("a dozen runs", 12)]
+    [InlineData("two dozen runs", 24)]
+    [InlineData("your thirteenth visit", 13)]
+    [InlineData("the nineteenth run", 19)]
+    [InlineData("your thirtieth visit", 30)]
+    [InlineData("the twenty-third stop", 23)]
+    [InlineData("the ninetieth", 90)]
+    [InlineData("the hundredth run", 100)]
+    [InlineData("the thousandth contract", 1_000)]
+    public void Numbers_ReadsFractionsMultiplesAndOrdinals(string text, double number) =>
+        Assert.Equal([(decimal)number], NumberCheck.Numbers(text));
+
+    [Fact]
+    public void Fails_AFractionOrAMultipleNoQueryGave()
+    {
+        var check = new NumberCheck();
+        check.AllowResult("""{"left_after_median": "48%", "visits": "13"}""");
+
+        Assert.False(check.Passes("About half the tank is left."));
+        Assert.False(check.Passes("That is twice what salvage made."));
+        Assert.False(check.Passes("A dozen runs this week."));
+        Assert.True(check.Passes("Your thirteenth visit."));
+
+        check.AllowResult("""{"hours": "0.5"}""");
+        Assert.True(check.Passes("It took half an hour."));
+    }
+
     [Fact]
     public void Numbers_ReadsASignWithTheNumber()
     {

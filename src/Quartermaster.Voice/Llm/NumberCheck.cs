@@ -30,12 +30,27 @@ public sealed partial class NumberCheck
         ["fifteen"] = 15, ["sixteen"] = 16, ["seventeen"] = 17, ["eighteen"] = 18, ["nineteen"] = 19, ["twenty"] = 20,
         ["thirty"] = 30, ["forty"] = 40, ["fifty"] = 50, ["sixty"] = 60, ["seventy"] = 70, ["eighty"] = 80, ["ninety"] = 90,
         ["first"] = 1, ["second"] = 2, ["third"] = 3, ["fourth"] = 4, ["fifth"] = 5, ["sixth"] = 6, ["seventh"] = 7,
-        ["eighth"] = 8, ["ninth"] = 9, ["tenth"] = 10, ["eleventh"] = 11, ["twelfth"] = 12, ["twentieth"] = 20,
+        ["eighth"] = 8, ["ninth"] = 9, ["tenth"] = 10, ["eleventh"] = 11, ["twelfth"] = 12, ["thirteenth"] = 13,
+        ["fourteenth"] = 14, ["fifteenth"] = 15, ["sixteenth"] = 16, ["seventeenth"] = 17, ["eighteenth"] = 18,
+        ["nineteenth"] = 19, ["twentieth"] = 20, ["thirtieth"] = 30, ["fortieth"] = 40, ["fiftieth"] = 50,
+        ["sixtieth"] = 60, ["seventieth"] = 70, ["eightieth"] = 80, ["ninetieth"] = 90,
+
+        // Multiples, each a ratio or a count the LLM would have worked out: "twice what salvage made".
+        ["twice"] = 2, ["double"] = 2, ["couple"] = 2, ["thrice"] = 3, ["triple"] = 3,
     };
 
+    /// <summary>The scales, a dozen among them, so that "two dozen" is 24, and their ordinals: "hundredth" is 100.</summary>
     private static readonly Dictionary<string, long> Scales = new(StringComparer.Ordinal)
     {
+        ["dozen"] = 12, ["dozens"] = 12,
         ["hundred"] = 100, ["thousand"] = 1_000, ["million"] = 1_000_000, ["billion"] = 1_000_000_000,
+        ["hundredth"] = 100, ["thousandth"] = 1_000, ["millionth"] = 1_000_000, ["billionth"] = 1_000_000_000,
+    };
+
+    /// <summary>The fractions, each a share of the words before it, or of one: "half" is 0.5, "three quarters" 0.75.</summary>
+    private static readonly Dictionary<string, decimal> Fractions = new(StringComparer.Ordinal)
+    {
+        ["half"] = 0.5m, ["halves"] = 0.5m, ["quarter"] = 0.25m, ["quarters"] = 0.25m, ["thirds"] = 1m / 3,
     };
 
     private readonly HashSet<decimal> _allowed = [];
@@ -46,7 +61,7 @@ public sealed partial class NumberCheck
     /// digit, so that the hyphens of a date (<c>2026-11-28</c>) or a name (<c>tier-2</c>) are not read as signs; or
     /// "minus" or "negative" before it.
     /// </summary>
-    [GeneratedRegex(@"(?<sign>(?<![\p{L}\p{N}])[-−]|\b(?:minus|negative)\s+)?(?<number>\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<sign>(?<![\p{L}\p{N}])[\-\u2212]|\b(?:minus|negative)\s+)?(?<number>\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex Digits();
 
     [GeneratedRegex(@"[a-z]+", RegexOptions.CultureInvariant)]
@@ -128,13 +143,14 @@ public sealed partial class NumberCheck
     private static string Between(string text, Match before, Match after) =>
         text[(before.Index + before.Length)..after.Index];
 
-    private static bool IsNumberWord(string word) => Units.ContainsKey(word) || Scales.ContainsKey(word);
+    private static bool IsNumberWord(string word) => Units.ContainsKey(word) || Scales.ContainsKey(word) || Fractions.ContainsKey(word);
 
-    /// <summary>The value of a run of number words: "twelve thousand four hundred", "zero point six".</summary>
+    /// <summary>The value of a run of number words: "twelve thousand four hundred", "zero point six", "three quarters".</summary>
     private static decimal Value(List<string> run)
     {
         long total = 0;
         long current = 0;
+        decimal parts = 0;
         var fraction = string.Empty;
         var afterPoint = false;
         foreach (var word in run)
@@ -142,6 +158,11 @@ public sealed partial class NumberCheck
             if (word == "point")
             {
                 afterPoint = true;
+            }
+            else if (Fractions.TryGetValue(word, out var share))
+            {
+                parts += Math.Max(current, 1) * share;
+                current = 0;
             }
             else if (afterPoint && Units.TryGetValue(word, out var digit) && digit < 10)
             {
@@ -166,7 +187,7 @@ public sealed partial class NumberCheck
         }
 
         var whole = total + current;
-        return fraction.Length == 0 ? whole : decimal.Parse($"{whole}.{fraction}", CultureInfo.InvariantCulture);
+        return parts + (fraction.Length == 0 ? whole : decimal.Parse($"{whole}.{fraction}", CultureInfo.InvariantCulture));
     }
 
     private void Walk(JsonElement element, string? field)
