@@ -7,6 +7,7 @@
     <ProjectReference Include="..\..\src\Quartermaster.Game.GameLog\Quartermaster.Game.GameLog.csproj" />
     <ProjectReference Include="..\..\src\Quartermaster.Ledger\Quartermaster.Ledger.csproj" />
     <ProjectReference Include="..\..\src\Quartermaster.Voice\Quartermaster.Voice.csproj" />
+    <ProjectReference Include="..\..\src\Quartermaster.GameData\Quartermaster.GameData.csproj" />
     <!-- The extraction tool of ADR 0006, which no project of the app's references. -->
     <ProjectReference Include="..\..\src\Quartermaster.DefaultBindings\Quartermaster.DefaultBindings.csproj" />
   </ItemGroup>

@@ -1,8 +1,9 @@
 using System.Text;
 using System.Xml.Linq;
-using Quartermaster.DefaultBindings.Archive;
+using Quartermaster.GameData.Archive;
+using Quartermaster.Tests.DefaultBindings;
 
-namespace Quartermaster.Tests.DefaultBindings.Archive;
+namespace Quartermaster.Tests.GameData.Archive;
 
 public class CryXmlTests
 {

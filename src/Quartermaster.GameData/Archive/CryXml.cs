@@ -2,13 +2,13 @@ using System.Buffers.Binary;
 using System.Text;
 using System.Xml.Linq;
 
-namespace Quartermaster.DefaultBindings.Archive;
+namespace Quartermaster.GameData.Archive;
 
 /// <summary>
 /// Reads an XML file as the game's archive stores it: either as text, or as CryXmlB, the engine's binary XML,
 /// in which <c>defaultProfile.xml</c> ships (docs/bindings.md "The Archive").
 /// </summary>
-internal static class CryXml
+public static class CryXml
 {
     private const int HeaderLength = 44;
     private const int NodeLength = 28;

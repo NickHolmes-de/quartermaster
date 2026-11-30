@@ -1,5 +1,5 @@
 using Quartermaster.DefaultBindings;
-using Quartermaster.Tests.DefaultBindings.Archive;
+using Quartermaster.Tests.GameData.Archive;
 
 namespace Quartermaster.Tests.DefaultBindings;
 

@@ -2,14 +2,14 @@ using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
 
-namespace Quartermaster.DefaultBindings.Archive;
+namespace Quartermaster.GameData.Archive;
 
 /// <summary>
 /// Reads files out of the game's <c>Data.p4k</c>, a ZIP64 archive whose entries are mostly ZStandard-compressed,
-/// one entry at a time, so that the tool never unpacks the whole archive (ADR 0006, docs/bindings.md "The Archive").
+/// one entry at a time, so that a reader never unpacks the whole archive (ADR 0006, ADR 0018, docs/bindings.md "The Archive").
 /// It opens the archive for reading only.
 /// </summary>
-internal sealed class P4kArchive : IDisposable
+public sealed class P4kArchive : IDisposable
 {
     private const uint EndOfDirectorySignature = 0x06054B50;
     private const uint Zip64LocatorSignature = 0x07064B50;
@@ -124,13 +124,13 @@ internal sealed class P4kArchive : IDisposable
     /// <summary>
     /// The decompressed bytes of <paramref name="entry"/>.
     /// </summary>
-    /// <exception cref="NotSupportedException">The entry is encrypted, or compressed by a method the tool does not read.</exception>
+    /// <exception cref="NotSupportedException">The entry is encrypted, or compressed by a method the reader does not read.</exception>
     public byte[] Read(P4kEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
         if (entry.IsEncrypted)
         {
-            throw new NotSupportedException($"{entry.Name} is encrypted, which the tool does not read");
+            throw new NotSupportedException($"{entry.Name} is encrypted, which the reader does not read");
         }
 
         var local = new byte[LocalHeaderLength];
@@ -157,7 +157,7 @@ internal sealed class P4kArchive : IDisposable
         {
             8 => new DeflateStream(input, CompressionMode.Decompress),
             100 => new ZstandardStream(input, CompressionMode.Decompress),
-            _ => throw new NotSupportedException($"{entry.Name} is compressed by method {entry.Method}, which the tool does not read"),
+            _ => throw new NotSupportedException($"{entry.Name} is compressed by method {entry.Method}, which the reader does not read"),
         };
         var data = new byte[entry.Size];
         decoder.ReadExactly(data);

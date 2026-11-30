@@ -144,7 +144,10 @@
         "type": "Project"
       },
       "quartermaster.defaultbindings": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "Quartermaster.GameData": "[0.2.0, )"
+        }
       },
       "quartermaster.game.gamelog": {
         "type": "Project",
@@ -157,6 +160,9 @@
         "dependencies": {
           "Quartermaster.Core": "[0.2.0, )"
         }
+      },
+      "quartermaster.gamedata": {
+        "type": "Project"
       },
       "quartermaster.ledger": {
         "type": "Project",

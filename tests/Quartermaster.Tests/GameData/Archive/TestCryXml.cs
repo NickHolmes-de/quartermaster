@@ -2,7 +2,7 @@ using System.Buffers.Binary;
 using System.Text;
 using System.Xml.Linq;
 
-namespace Quartermaster.Tests.DefaultBindings.Archive;
+namespace Quartermaster.Tests.GameData.Archive;
 
 /// <summary>
 /// Writes an XML element in CryXmlB, the engine's binary XML, laid out as the game's

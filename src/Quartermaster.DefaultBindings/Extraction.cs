@@ -1,8 +1,8 @@
 using System.Text;
 using System.Text.Json;
-using Quartermaster.DefaultBindings.Archive;
 using Quartermaster.DefaultBindings.Profile;
 using Quartermaster.DefaultBindings.Table;
+using Quartermaster.GameData.Archive;
 
 namespace Quartermaster.DefaultBindings;
 

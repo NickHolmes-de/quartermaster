@@ -16,18 +16,18 @@ The bindings and the input code are in `src/Quartermaster.Core/` (`Game/Bindings
 - **It only reads the game's folder**: the archive is opened for reading, shared with a running game, and a table path inside the game's folder is refused.
 - **It reads two entries**, not the archive: one pass over the archive's directory until both are found, then each entry's bytes. On the LIVE archive (161 GB, 1,399,137 entries) a run takes under a second.
 - **The decoder is .NET's own** `ZstandardStream` (`System.IO.Compression`), so that the repo adds no package for it.
-- **It is not shipped.** It is an ordinary JIT executable, no project of the app's references it, and it shares no code with the app, so that the executable holds no archive code. The one thing it shares is the table's shape: the namespace and the `DefaultAction` record it writes against. Its tests are in `tests/Quartermaster.Tests/DefaultBindings/`, in the one test project (ADR 0011), which references it.
+- **It is not shipped.** It is an ordinary JIT executable, and no project of the app's references it. It shares the table's shape with the app: the namespace and the `DefaultAction` record it writes against. Its tests are in `tests/Quartermaster.Tests/DefaultBindings/`, in the one test project (ADR 0011), which references it.
+- **It reads the archive through `Quartermaster.GameData`**, the library that also builds the store of places (ADR 0018, `docs/locations.md` "The Code"). That library ships in the executable, but runs only in a command's process. Its `Archive/` folder holds the archive's directory and entries (`P4kArchive`), and CryXmlB, the engine's binary XML (`CryXml`). Their tests are in `tests/Quartermaster.Tests/GameData/`.
 
 The tool's folders:
 
-- **`Archive/`**: the archive's directory and entries (`P4kArchive`), and CryXmlB, the engine's binary XML (`CryXml`).
 - **`Profile/`**: the actions of the default profile (`DefaultProfile`) and the English text that names them (`Labels`).
 - **`Table/`**: the C# source of the table (`TableWriter`).
 - **`Extraction.cs`** runs the command: it finds the two entries, reads the profile and the text, and writes the table. **`Program.cs`** takes the channel's folder and the table's path, and prints one line or the error.
 
 ## The Archive
 
-`Data.p4k` is a ZIP64 archive with CIG's own extra fields (`P4kArchive` in `Archive/`):
+`Data.p4k` is a ZIP64 archive with CIG's own extra fields (`P4kArchive` in `Quartermaster.GameData`):
 
 - **The directory** is found from the end: the end-of-directory record, the ZIP64 locator before it, and the ZIP64 record it points to. The game's archive has bytes after the end-of-directory record that its comment length does not cover, so the search looks back 128 KiB.
 - **An entry gives its sizes and offset in the ZIP64 extra field** (`0x0001`) where its header holds `0xFFFFFFFF`, as in the game's archive. Its local header is padded with a large extra field (3,968 bytes for the first entry), which the reader skips.
@@ -36,7 +36,7 @@ The tool's folders:
 
 The entries it reads:
 
-- **`Data\Libs\Config\defaultProfile.xml`**, the default profile, stored as **CryXmlB**, the engine's binary XML (`CryXml` in `Archive/`): a header, then tables of nodes, children, attributes and null-terminated strings. Each node names its parent, which comes before it, so the child table is not read. A text XML file is read as it is.
+- **`Data\Libs\Config\defaultProfile.xml`**, the default profile, stored as **CryXmlB**, the engine's binary XML (`CryXml` in `Quartermaster.GameData`): a header, then tables of nodes, children, attributes and null-terminated strings. Each node names its parent, which comes before it, so the child table is not read. A text XML file is read as it is.
 - **`Data\Localization\english\global.ini`**, the English text, `key=value` lines (`Labels` in `Profile/`). A key may carry a suffix after a comma (`ASD_01,P=01`). If the archive lacks it, the table is written without display names, and the tool says so.
 
 ## The Default Profile

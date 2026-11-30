@@ -2,7 +2,7 @@ using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
 
-namespace Quartermaster.Tests.DefaultBindings.Archive;
+namespace Quartermaster.Tests.GameData.Archive;
 
 /// <summary>
 /// Writes a small archive shaped as the game's <c>Data.p4k</c> is: ZIP64 sizes and offsets in every directory

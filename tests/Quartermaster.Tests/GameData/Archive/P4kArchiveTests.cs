@@ -1,7 +1,7 @@
 using System.Text;
-using Quartermaster.DefaultBindings.Archive;
+using Quartermaster.GameData.Archive;
 
-namespace Quartermaster.Tests.DefaultBindings.Archive;
+namespace Quartermaster.Tests.GameData.Archive;
 
 public sealed class P4kArchiveTests : IDisposable
 {

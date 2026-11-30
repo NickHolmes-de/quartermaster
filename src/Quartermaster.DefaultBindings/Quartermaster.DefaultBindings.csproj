@@ -2,7 +2,7 @@
 
   <!-- The extraction tool of ADR 0006, run by scripts/extract-default-bindings.ps1 on the developer's PC
        (docs/bindings.md "The Tool"). It is not shipped, so it is an ordinary JIT executable, and no project of
-       the app's references it: the executable holds no archive code. -->
+       the app's references it. It reads the archive through Quartermaster.GameData (ADR 0018). -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <!-- The project is named after its namespace. -->
@@ -14,6 +14,10 @@
   <!-- Only the tests see its internals (ADR 0011). -->
   <ItemGroup>
     <InternalsVisibleTo Include="Quartermaster.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Quartermaster.GameData\Quartermaster.GameData.csproj" />
   </ItemGroup>
 
 </Project>

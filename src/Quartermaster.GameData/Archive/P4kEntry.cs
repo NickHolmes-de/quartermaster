@@ -1,4 +1,4 @@
-namespace Quartermaster.DefaultBindings.Archive;
+namespace Quartermaster.GameData.Archive;
 
 /// <summary>
 /// One file in the game's <c>Data.p4k</c>, as its central directory describes it (docs/bindings.md "The Archive").
@@ -8,5 +8,5 @@ namespace Quartermaster.DefaultBindings.Archive;
 /// <param name="CompressedSize">Its size in the archive, in bytes.</param>
 /// <param name="Size">Its size once decompressed, in bytes.</param>
 /// <param name="LocalHeaderOffset">Where its local header starts in the archive.</param>
-/// <param name="IsEncrypted">Whether CIG's extra field marks it encrypted, which the tool does not read.</param>
-internal sealed record P4kEntry(string Name, int Method, long CompressedSize, long Size, long LocalHeaderOffset, bool IsEncrypted);
+/// <param name="IsEncrypted">Whether CIG's extra field marks it encrypted, which the reader does not read.</param>
+public sealed record P4kEntry(string Name, int Method, long CompressedSize, long Size, long LocalHeaderOffset, bool IsEncrypted);
