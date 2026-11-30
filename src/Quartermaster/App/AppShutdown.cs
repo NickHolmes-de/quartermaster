@@ -49,8 +49,8 @@ internal sealed class AppShutdown(
     private Task _loops = Task.CompletedTask;
 
     /// <summary>
-    /// On the dispatcher: set by the shutdown's first step, so that an item posted later, such as the start, can do
-    /// nothing.
+    /// On the dispatcher: set by the shutdown's first step, so that an item posted later can do nothing. An item that
+    /// may be posted before that step, such as the app's start, checks <see cref="HasBegun"/> instead.
     /// </summary>
     public bool Stopped { get; private set; }
 

@@ -453,11 +453,11 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
         var load = await LoadLedgerAsync();
 
-        // One item, so that the recorder resumes before the detection starts, and neither runs once the
-        // shutdown's first step has.
+        // One item, so that the recorder resumes before the detection starts, and neither runs once a shutdown has
+        // begun: its first step is posted only after it yields, so this item can run before it.
         _dispatcher.Post(() =>
         {
-            if (!_shutdown.Stopped)
+            if (!_shutdown.HasBegun)
             {
                 _recorder.Resume(load.Records);
                 _detection.Start();
