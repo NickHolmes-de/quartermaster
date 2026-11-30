@@ -199,7 +199,7 @@ The requests switch thinking off, so that an answer comes as fast as the model g
 
 Each query is a tool whose result the code works out from the same methods as the console report: `LedgerMeasures.Report` and `LedgerLegs.Report` (`docs/ledger.md` "The Measures"), and `LedgerLegs.Usual` (`docs/ledger.md` "The Fuel a Leg Usually Takes"). So the LLM only picks a query and its parameters, and words what it returns (`CLAUDE.md` "Ground Rules").
 
-- **No parameter is free text.** Each is an enum, a month or a small count, written as the tool's input schema and checked by the code before the query runs. A value the schema doesn't allow is answered with an error result, and runs no query. So the LLM can't pass a name, from the player's words or from anywhere else, and a query never searches the ledger for text. The place tools are the one exception (#169): their `place` is text of at most 64 characters, matched in code against the store of places alone, never against the ledger, and their result holds only the store's names, never the text given ("The Places as Tools").
+- **No parameter is free text.** Each is an enum, a month or a small count, written as the tool's input schema and checked by the code before the query runs. A value the schema doesn't allow is answered with an error result, and runs no query. So the LLM can't pass a name, from the player's words or from anywhere else, and a query never searches the ledger for text. The place tools are the exception (#169): their `place` is text of at most 64 characters, matched in code against the store of places alone, never against the ledger, and their result holds only the store's names, never the text given ("The Places as Tools"). `last_visit` (#183) takes a name the same way, and searches the ledger only for the entity names the store gives the place found.
 - **The period** is `all`, `this_month`, `last_month`, or a month as `YYYY-MM`, in the PC's local time, as the report's periods are. A month with no run gives an empty result, which says so.
 - **The figures come as they are to be spoken** (CLOUD-10): rounded, with their units, as strings. An amount of aUEC is rounded to three significant figures (12,437 is 12,400, and 845 stays 845), hours to one decimal place, and a share of the tank to a whole percent. The rounding is the query's, in code, so that the LLM rounds nothing.
 - **A result is bounded**: at most 20 rows, the largest first, with the count of the rest, and at most 8 KiB, so that the largest request is known ("The Cost of the Worst Hour").
@@ -212,11 +212,39 @@ Each query is a tool whose result the code works out from the same methods as th
 | `ledger_status` | none | The runs still open, each with its activity, its costs so far and its age in days; the spending and income kept apart; and how many entries wait for a label, so that the LLM can say the figures leave them out |
 | `fuel_routes` | `ship`: `current` or `all` | For each route of the ship: its two stops, the legs flown, and for each kind of fuel the median and quartiles of a leg's use, or each leg's with fewer than four, with the game versions they span when more than one. Then the spoiled legs, counted by reason |
 | `usual_fuel` | none | For the ship the player sits in, from the stop it is at to the quantum target's destination: for each kind, the legs it is drawn from, the median and the most used, and what would be left in the tank after each. Or the reason there is none: no ship, no target, a stop with no name, or fewer than three legs |
+| `last_visit` (#183) | `place`: a place's name as the player said it, 1 to 64 characters | The place found (`place`, `system`), the local date the player last arrived at it or at a place under it (`date`), the days since (`days_ago`), the ship they came in, and how many visits the ledger holds (`visits`). Or a note: "no such place", "never visited", "no place data" |
+| `costs_by_stop` (#189) | `period`; `kind`: `fuel`, `repair`, `ammunition` or `any` | For each stop where the player paid running costs of that kind, the most paid first: its name, the kind, the payments, their total, the median payment, and the local date of the last. Then the payments of unknown kind among them, counted, and the note "your own past payments, not today's prices" |
+| `earnings_by_place` (#190) | `period`; `by`: `stop` or `body` | For each stop, or each planet or moon, where runs' work ended, the largest profit first: its name, the runs, profit, hours and pooled rate. Runs with no stop are the group "no stop" |
+| `day_route` (#191) | `day`: `today` or `yesterday`, in the PC's local time | The legs whose departure falls on that day, in order: for each, its ship, its two stops, and its hydrogen used as a share of the tank, or the reason it was spoiled. At most 20, and the count of the rest |
 
 - **`usual_fuel` takes no stop from the LLM.** The code fills the ship, the stop, the target and the fuel now from what the game shows (`CurrentTrip`, `docs/ledger.md` "The Fuel a Leg Usually Takes"), so that the question "will I make it" needs no name said or sent first. Each stop goes in a field of its own (`from`, `to`), cleaned and cut at 64 characters.
 - **`fuel_routes` with `current`**, and `usual_fuel`, with no ship seated, return that there is none. `usual_fuel` also says when no quantum target is set, the stop has no name, no leg of the route was flown in this ship, or fewer than three were, each a note from a fixed set in the code.
 - **A share left below 0%** means the tank would run dry; the system prompt says so, and asks for `usual_fuel` when the player asks whether the fuel will last.
 - **A query is added** only with its row here, and the allow-list's fields for it ("The Allow-List").
+
+The four marked with a task are specified here from #178's decision, and built by those tasks:
+
+- **`last_visit` takes a name**, the second exception to "no parameter is free text": the name is matched against the store of places alone, as `where_is` matches it (`docs/locations.md` "Finding a Place by Name"), and the ledger is then searched only for the entity names the store gives that place and every place under it, never for the text given. So "when was I last at Hurston" counts a stop at Lorville, and a name the store doesn't know finds nothing in the ledger. With no store, it answers "no place data". The measure is `LedgerLegs.Visits` (`docs/ledger.md` "Visits").
+- **`costs_by_stop` gives the player's own past payments** (`docs/ledger.md` "Running Costs by Stop"): what they paid each time, not a price per unit, since the ledger holds no amount of fuel bought, and not the market's. Its fixed note "your own past payments, not today's prices" is in every result, and the system prompt asks the LLM to say so. On 4.10 a running cost has no kind until the player labels it (`docs/ledger.md` "Running Costs"), so with `kind` given, the payments of unknown kind at the same stops are counted beside the rows, with the note "some costs have no kind yet", so that the answer can say the figure may be short.
+- **`earnings_by_place` groups by stop or by body, as asked**: both, as a parameter, since "where" can mean a station or a moon. A run belongs to the stop where its work ended (`docs/ledger.md` "Earnings by Place"). The groups by body are summed in `LedgerQueries` from the groups by stop, through the store (`PlaceIndex.BodyOf`), with their pooled rate from the sums; they have no spread, since a spread can't be summed. A stop the store doesn't know is its own group in either. The figures are as `earnings`'s: aUEC to three significant figures, hours to one decimal place.
+- **`day_route` names the stops through the store** and gives no time of day, only the order, so that no time of an event is sent. Its fuel is as `fuel_routes`'s, a share of the tank to a whole percent.
+- **Each names its stops through the store**, as `fuel_routes` does (`docs/locations.md` "Stops Named by the Store"), after the measure is worked out from the raw names.
+- **Their notes** are from a fixed set in the code, as the others' are.
+- **The system prompt** asks for `last_visit` when the player asks when they were last somewhere, `costs_by_stop` for where they paid for fuel, repair or ammunition, `earnings_by_place` for where they earn most, and `day_route` for where they have been today; it says that `costs_by_stop`'s figures are the player's own past payments, to be said as such.
+- **The measure set** gains a question for each ("The Models"): `last_visit` "when was I last at Lorville"; `costs_by_stop` "where did I pay the most for repairs"; `earnings_by_place` "where do I earn the most"; `day_route` "where have I been today"; and `hydrogen_at_this_burn` "how long can I fly at this burn". The made-up ledger gains what they need, and each task drops a line as "The Places as Tools" says.
+
+### The Game's Readings as Tools
+
+One query of what the game shows now, specified from #178's item 11 and built by #184:
+
+| Tool | Parameters | Returns |
+|---|---|---|
+| `hydrogen_at_this_burn` | none | The ship the player sits in, the hydrogen in the tank as a share (`in_tank`), and the time it lasts at the current burn (`lasts`): "under a minute", whole minutes up to 90 ("12 minutes"), else hours to one decimal place ("2.5 hours"). Or a note: "no ship seated", "not flying as pilot", "landed", or "no reading at this burn" |
+
+- **The reading is the callouts'**: `HydrogenEndurance` ("Hydrogen at This Burn"), the same instance, read when asked rather than at a threshold. It is fed on the dispatcher, so the query is posted there and awaited, and `MinutesLeft` is read at the moment asked, so that the tool and the callouts never disagree.
+- **No reading** comes, as for the callouts, when the burn is too slow to measure or the flight has just begun (fewer than two steps, or less than 60 seconds between them). The note "no reading at this burn" then says so, and the system prompt asks the LLM to say that the burn is too slow to measure yet, not that the fuel is fine.
+- **The rounding is the code's**, as every figure's (CLOUD-10).
+- **The code** is a new interface in `Quartermaster.Voice`, `IGameReadings`, beside `ILedgerQueries` and `IPlaceQueries`, filled in `App`, so that voice references the game-state layer only through it.
 
 ### The Places as Tools
 
@@ -266,7 +294,7 @@ What may leave the PC for the LLM (DATA-13), in one place in the code: the recor
 | The activity | the queries | `contract`, `trade`, `mining` or `salvage` |
 | The ship | the queries | The ship's class, as the ledger keeps it (`docs/ledger.md` "The Ship's Fuel"), sent as a name (`SpokenText.ShipName`): `Cutlass Black` |
 | The faction | `earnings`, `recent_runs` | A contract's `issuer`, as the game names it |
-| The stops | `fuel_routes`, `usual_fuel` | A stop's name, as the ledger derives it (`docs/ledger.md` "A Stop's Name"), mapped to the name of the place the store of places says it stands for, or as it is kept when the store doesn't know it (`docs/locations.md` "Stops Named by the Store") |
+| The stops | `fuel_routes`, `usual_fuel`, and `last_visit`, `costs_by_stop`, `earnings_by_place`, `day_route` | A stop's name, as the ledger derives it (`docs/ledger.md` "A Stop's Name"), mapped to the name of the place the store of places says it stands for, or as it is kept when the store doesn't know it (`docs/locations.md` "Stops Named by the Store") |
 | The figures | the queries, the debriefs | The rounded figures the tools above and the debriefs return: counts of runs and legs, aUEC, hours, rates, spreads, fuel shares, a run's place among the last ten, and the game versions a route spans |
 | A run's date | `recent_runs` | The local date its work ended, without the time |
 | A session's length | a session's debrief | Its hours in the universe, rounded to one decimal place, without its start, its end or its name |
@@ -277,6 +305,11 @@ What may leave the PC for the LLM (DATA-13), in one place in the code: the recor
 | The count left out | `places_at` | How many places past the cap were left out (`more`) |
 | A place's description | `where_is`, `where_am_i` | The game's starmap text of one place, its own, cleaned and capped at 300 characters (`description`, #185) |
 | The jurisdiction | `where_am_i` | The name of the jurisdiction the player last entered, as `Game.log` names it (`jurisdiction`, #188) |
+| A visit | `last_visit` | The local date of the player's last arrival at a place, without the time, the days since, and the count of visits (#183) |
+| A payment's date | `costs_by_stop` | The local date of the last payment at a stop, without the time (#189) |
+| A body | `earnings_by_place` | The name of the planet or moon, as the store names it, that a group of stops is on or around (#190) |
+| The day asked for | `day_route` | `today` or `yesterday`, and the order of its legs, without their times (#191) |
+| The hydrogen's time left | `hydrogen_at_this_burn` | The time the hydrogen lasts at the current burn, rounded as it is to be spoken, and the share in the tank (#184) |
 | The tool's own words | the results | A result's reason or note, from a fixed set in the code ("no target", "fewer than three legs") |
 
 Never sent, though the ledger or the game-state layer holds them: the balance, an entry's time or amount, a session's name or its start and end, a contract's ID or title, the context's zones (but the jurisdiction's name in `where_am_i`), seat and role, the game's channel or build, and everything DATA-4 keeps out of the ledger (the handle, the account and character IDs, a server or shard, another player's name). A field is added only by a commit that adds it to this table and to the records together.

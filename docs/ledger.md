@@ -346,7 +346,7 @@ Spending that is no activity's cost, such as buying armour, and income that is n
 
 ## The Measures
 
-What `quartermaster report` shows, worked out in code from the runs and the legs (`CLAUDE.md` "Ground Rules"). The code is `LedgerMeasures.Report`, a plain method that takes the ledger's records and the PC's time zone and gives typed results: each closed run's ship, hours, profit and rate, and for all time and each month the figures by activity, by ship and by contract faction, with the totals kept apart. Runs that are open are in no figure. The console report prints these figures, and the overlay and the LLM's tools take them from the same method.
+What `quartermaster report` shows, and what the LLM's tools ask of the ledger, worked out in code from the runs and the legs (`CLAUDE.md` "Ground Rules"). The last five below, from "The Stop at a Time", are specified for tools still to be built (#183, #189, #190, #191). The code is `LedgerMeasures.Report`, a plain method that takes the ledger's records and the PC's time zone and gives typed results: each closed run's ship, hours, profit and rate, and for all time and each month the figures by activity, by ship and by contract faction, with the totals kept apart. Runs that are open are in no figure. The console report prints these figures, and the overlay and the LLM's tools take them from the same method.
 
 ### A Run's Hours
 
@@ -394,6 +394,45 @@ The derived reading (`docs/brief.md` "Derived Readings"): before a trip, the fue
 - **A kind with no reading now**, as the quantum fuel on 4.10, has no figure left in the tank, and its usual use is still given where legs have it.
 - **On 4.10 the stop the ship is at** is named by the last jump's arrival, as a stop is ("A Stop's Name"). With none in the session, there is no reading.
 - **What the game shows now** is `CurrentTrip`, in `Quartermaster.Ledger`, which follows the recorder's own input (`GameEvent`), fed beside the recorder in `App`: the ship's class while the player sits in it, and whether as its pilot; the stop, the destination of the target the last jump in this session arrived at; the quantum target's destination while one is set, until its arrival; and the hydrogen and quantum fuel in the tank. A join, a leave, a quit and the game's start or stop forget it all, and the stream ending forgets the seat and the fuel. The game-state layer holds no name ("The Game-State Layer" in `docs/game.md`), so the names come from the same input as the legs', and a stop is named as a leg's is. `usual_fuel` reads it (`docs/voice.md` "The Ledger's Queries as Tools").
+
+### The Stop at a Time
+
+What the measures below take as where something happened: on 4.10, the stop in effect at a time is the destination of the last `quantum` record with `arrived` before it in the same session, as a stop is named ("A Stop's Name"), so that a payment made on foot in a station counts at that station. Before the session's first arrival there is none. On 5.0 it is the `location` in the record's context. It is a raw name, mapped through the store of places only where it is shown or sent (`docs/locations.md` "Stops Named by the Store"). The code is one method, `LedgerLegs.StopAt`, shared by the measures below.
+
+### Visits
+
+Specified for `last_visit` (#183).
+
+- **A visit** is a stop's arrival ("A Stop"): the landing or the quantum arrival that begins it, with the stop's name and the ship. A leg that was spoiled still arrives, so its arrival is a visit; a leg cut short has none.
+- **The query** is `LedgerLegs.Visits`, which takes the records and a set of raw stop names (the entity names the store gives a place and every place under it), and gives the count of visits to any of them and the last one's time and ship. The names are compared as the game writes them, case ignored, as the store's entity names are.
+- **The caller** turns the time into the PC's local date and the days since, and gives no time of day (`docs/voice.md` "The Allow-List").
+
+### Running Costs by Stop
+
+Specified for `costs_by_stop` (#189).
+
+- **Each running cost** ("Running Costs") is placed at the stop at its time ("The Stop at a Time"); one paid before the session's first arrival is at "no stop".
+- **By stop and kind**, over a period as the report's (all time, or a calendar month in the PC's local time, a cost in the month it was paid): the payments, their total, the median payment, and the time of the last. A kind may be one of fuel, repair and ammunition, or all of them with unknown.
+- **The unknown** are counted at each stop beside the kind asked for, since on 4.10 the rules can't tell the kinds apart until the player labels them.
+- **What it is**: the amounts the player paid, each a whole refill, repair or rearm as the game charged it. The ledger holds no amount of fuel bought, so it gives no price per unit, and it is never the market's price.
+- **The code** is `LedgerRunningCosts.ByStop`, from the same costs `LedgerMeasures.Report` places.
+
+### Earnings by Place
+
+Specified for `earnings_by_place` (#190).
+
+- **A closed run belongs** to the stop in effect at the end of its work ("The Activities", "The Stop at a Time"): where a trade's goods were sold, a mining run's refined ore was sold, or a contract's reward was paid. That is where the money came in, which is the place the player asks about; the stops it flew through on the way are left out, since splitting a run's profit between them would be a figure the ledger can't stand behind.
+- **By stop**, over a period as the report's: each stop's runs, profit, hours and pooled rate, as "aUEC per Hour" works them out for a group, with the spread from four runs. A run with no stop at its end is in the group "no stop".
+- **By body**: the caller sums the groups by stop through the store of places, each stop to the planet or moon it is on or around (`PlaceIndex.BodyOf`), with the pooled rate from the sums and no spread. A stop the store doesn't know, or one around no planet or moon, stays a group of its own.
+- **The code** is `LedgerMeasures.ByStop`, from the same runs `LedgerMeasures.Report` closes.
+
+### A Day's Route
+
+Specified for `day_route` (#191).
+
+- **The legs** whose departure falls on a calendar day in the PC's local time, in the order flown, whatever their sessions: each with its ship, its two stops' names (none for an unnamed stop), and its hydrogen used, or its reason when spoiled ("What Spoils a Leg"), as `LedgerLegs.Report` derives them.
+- **A leg in flight**, with no arrival yet, is left out until it arrives.
+- **The code** is `LedgerLegs.Day`, a filter on the legs `LedgerLegs.Report` derives, so that the day's legs and the report's are one derivation.
 
 ## Recomputing
 
