@@ -128,7 +128,7 @@ public sealed class LedgerQueriesNarrowTests : IDisposable
             () => places);
         var keys = new FakeKeyStore { Keys = { ["anthropic"] = "sk-ant-api03-MARKERkey000000000000" } };
         var time = new TimerTime();
-        var answers = new Answers(new LlmSender(_llm, keys, time, _log), queries, new FakePlaceQueries(), new FakeGameReadings(), new ExchangeBudget(TimeProvider.System), _ => { }, _ => { }, time, _log);
+        var answers = new Answers(new LlmSender(_llm, keys, time, _log), queries, new FakePlaceQueries(), new FakeGameReadings(), new ExchangeBudget(TimeProvider.System), _ => { }, (_, _) => { }, time, _log);
         _llm.Call((tool, input));
         _llm.Answer("Done.");
 

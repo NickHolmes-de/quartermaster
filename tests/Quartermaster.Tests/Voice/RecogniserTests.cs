@@ -76,6 +76,32 @@ public sealed class RecogniserTests : IDisposable
     }
 
     [Fact]
+    public async Task Unload_WhileAClipIsHandedOn_ReturnsOnlyOnceItHasBeen()
+    {
+        // A switch-off that frees the model during a recognition returns only once the clip is handed on, so that it is
+        // handed on with the voice session that ends (docs/voice.md "One Exchange").
+        Task? unload = null;
+        var unloadedBeforeHandedOn = true;
+        Recogniser? recogniser = null;
+        recogniser = new Recogniser(
+            _loader,
+            _ =>
+            {
+                unload = Task.Run(() => recogniser!.Unload(), TestContext.Current.CancellationToken);
+                unloadedBeforeHandedOn = unload.Wait(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
+            },
+            _time,
+            _log);
+        recogniser.Load();
+        _loader.Speech.Texts.Enqueue(" Deploy landing gear.");
+
+        recogniser.Recognise(new float[16_000], _time.GetTimestamp());
+
+        Assert.False(unloadedBeforeHandedOn);
+        await unload!.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
     public void Recognise_NotLoaded_DoesNothing()
     {
         _recogniser.Recognise(new float[16_000], _time.GetTimestamp());

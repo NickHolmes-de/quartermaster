@@ -167,7 +167,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
                     }
                 }
             },
-            phrases =>
+            (phrases, _) =>
             {
                 first ??= Stopwatch.GetElapsedTime(started).TotalMilliseconds;
                 carried.AddRange(phrases.Select(p => p.Name));

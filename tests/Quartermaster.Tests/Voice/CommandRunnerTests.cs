@@ -18,19 +18,176 @@ public sealed class CommandRunnerTests : IDisposable
     {
         _log = new AppLog(_logText, TimeProvider.System, profile: null);
         _runner = new CommandRunner(_game, _replies.Add, work => work(), _time, _log);
+        _runner.SwitchedOn();
     }
 
     public void Dispose()
     {
         _runner.Dispose();
+        _asking?.Dispose();
         _log.Dispose();
         _logText.Dispose();
+    }
+
+    // A runner that hands an unmatched utterance to a stand-in for the LLM, and the exchanges it was handed.
+    private CommandRunner? _asking;
+    private readonly List<CancellationToken> _exchanges = [];
+
+    private CommandRunner Asking()
+    {
+        _asking = new CommandRunner(_game, _replies.Add, work => work(), _time, _log, (_, exchange) => _exchanges.Add(exchange));
+        _asking.SwitchedOn();
+        return _asking;
+    }
+
+    private static void Hear(CommandRunner runner, string text) => runner.Heard(PhraseMatcher.Match(text), runner.Session);
+
+    private void Hear(string text) => Hear(_runner, text);
+
+    // The LLM's choice, as Answers hands it on: the phrases of the actions it chose, found among the table's.
+    private static List<FixedPhrase> Choice(string text) => [.. Assert.IsType<HeardCommands>(PhraseMatcher.Match(text).Value).Phrases];
+
+    [Fact]
+    public void Chosen_WhileTheExchangeIsInFlight_IsCarriedOut()
+    {
+        var runner = Asking();
+        Hear(runner, "Put the wheels down.");
+
+        runner.Chosen(Choice("Deploy landing gear."), Assert.Single(_exchanges));
+
+        Assert.Equal(["deploy_landing_gear"], _game.Sent);
+    }
+
+    [Fact]
+    public void Chosen_AfterAPress_IsDropped()
+    {
+        var runner = Asking();
+        Hear(runner, "Put the wheels down.");
+
+        runner.Pressed();
+        runner.Chosen(Choice("Deploy landing gear."), _exchanges[0]);
+
+        Assert.True(_exchanges[0].IsCancellationRequested);
+        Assert.Empty(_game.Asked);
+        Assert.Contains("The actions the LLM chose were dropped, since the player had moved on", _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Chosen_AfterACommand_IsDroppedAndTheConfirmationAnswersTheCommandItConfirms()
+    {
+        // #206: the LLM's self-destruct arrives after the player said "eject"; "confirm" sends eject, and only eject.
+        var runner = Asking();
+        Hear(runner, "Put the wheels down.");
+        Hear(runner, "Eject.");
+
+        runner.Chosen(Choice("Self destruct."), _exchanges[0]);
+        Hear(runner, "Confirm.");
+
+        Assert.Equal(["eject"], _game.Sent);
+        Assert.Equal([ReplyKind.Question, ReplyKind.Sent], Kinds());
+        Assert.Equal(["confirm_eject"], _replies.Where(r => r.Kind == ReplyKind.Question).Select(r => r.Clip));
+    }
+
+    [Fact]
+    public void Chosen_AfterCancel_IsDroppedAndTheCancelIsAnswered()
+    {
+        var runner = Asking();
+        Hear(runner, "Put the wheels down.");
+        runner.Pressed();
+        Hear(runner, "Cancel.");
+
+        runner.Chosen(Choice("Deploy landing gear."), _exchanges[0]);
+
+        Assert.Empty(_game.Asked);
+        Assert.Equal([ReplyKind.Cancelled], Kinds());
+    }
+
+    [Fact]
+    public void Cancel_AfterTheExchangeEndedOfItself_IsNoCommand()
+    {
+        var runner = Asking();
+        Hear(runner, "Put the wheels down.");
+        runner.ExchangeDone(_exchanges[0]);
+
+        Hear(runner, "Cancel.");
+
+        Assert.False(_exchanges[0].IsCancellationRequested);
+        Assert.Equal([ReplyKind.SayAgain], Kinds());
+    }
+
+    [Fact]
+    public void Chosen_AfterVoiceSwitchedOff_IsDroppedWithTheConfirmationWaiting()
+    {
+        var runner = Asking();
+        Hear(runner, "Eject.");
+        Hear(runner, "Put the wheels down.");
+
+        runner.SwitchedOff();
+        runner.Chosen(Choice("Self destruct."), _exchanges[0]);
+        runner.SwitchedOn();
+        Hear(runner, "Confirm.");
+
+        Assert.Empty(_game.Asked);
+        Assert.Equal(0, _time.Pending);
+        Assert.Equal(ReplyKind.SayAgain, _replies[^1].Kind);
+    }
+
+    [Fact]
+    public void Chosen_AfterTheShutdown_IsDroppedWithTheConfirmationWaiting()
+    {
+        var runner = Asking();
+        Hear(runner, "Eject.");
+        Hear(runner, "Put the wheels down.");
+
+        runner.Dispose();
+        runner.Chosen(Choice("Self destruct."), _exchanges[0]);
+        runner.Heard(PhraseMatcher.Match("Confirm."), runner.Session);
+
+        Assert.True(_exchanges[0].IsCancellationRequested);
+        Assert.Empty(_game.Asked);
+        Assert.Equal(0, _time.Pending);
+    }
+
+    [Fact]
+    public void Heard_FromASessionThatEnded_IsNotCarriedOut()
+    {
+        // A clip recognised during the switch-off carries the session that ended, even once voice is on again.
+        var session = _runner.Session;
+        _runner.SwitchedOff();
+        _runner.Heard(PhraseMatcher.Match("Deploy landing gear."), session);
+        _runner.SwitchedOn();
+        _runner.Heard(PhraseMatcher.Match("Deploy landing gear."), session);
+
+        Assert.Empty(_game.Asked);
+        Assert.Empty(_replies);
+    }
+
+    [Fact]
+    public void Heard_WhileVoiceIsOff_IsNotCarriedOut()
+    {
+        _runner.SwitchedOff();
+
+        _runner.Heard(PhraseMatcher.Match("Deploy landing gear."), _runner.Session);
+
+        Assert.Empty(_game.Asked);
+    }
+
+    [Fact]
+    public void Heard_ACommandAfterTheExchange_IsSentAndTheExchangeEnds()
+    {
+        var runner = Asking();
+        Hear(runner, "Put the wheels down.");
+
+        Hear(runner, "Lights on.");
+
+        Assert.True(_exchanges[0].IsCancellationRequested);
+        Assert.Equal(["lights_on"], _game.Sent);
     }
 
     [Fact]
     public void Heard_ACommand_IsSentOnceWithTheTone()
     {
-        _runner.Heard(PhraseMatcher.Match("Deploy landing gear."));
+        Hear("Deploy landing gear.");
 
         Assert.Equal(["deploy_landing_gear"], _game.Sent);
         Assert.Equal([ReplyKind.Sent], Kinds());
@@ -42,7 +199,7 @@ public sealed class CommandRunnerTests : IDisposable
     {
         _game.Outcomes["toggle_lights"] = SendOutcome.NoFocus;
 
-        _runner.Heard(PhraseMatcher.Match("Toggle lights."));
+        Hear("Toggle lights.");
 
         Assert.Empty(_game.Sent);
         Assert.Equal([ReplyKind.NoFocus], Kinds());
@@ -56,7 +213,7 @@ public sealed class CommandRunnerTests : IDisposable
         _game.Outcomes["deploy_landing_gear"] = SendOutcome.NotBound;
         _game.Outcomes["lights_on"] = SendOutcome.Refused;
 
-        _runner.Heard(PhraseMatcher.Match("Gear down, lights on and then enable VTOL."));
+        Hear("Gear down, lights on and then enable VTOL.");
 
         Assert.Equal(["enable_vtol"], _game.Sent);
         Assert.Equal(["deploy_landing_gear", "lights_on", "enable_vtol"], _game.Asked);
@@ -66,7 +223,7 @@ public sealed class CommandRunnerTests : IDisposable
     [Fact]
     public void Heard_MoreThanThree_SendsTheFirstThreeAndSaysSo()
     {
-        _runner.Heard(PhraseMatcher.Match("Gear down, lights on, open the doors and launch decoys."));
+        Hear("Gear down, lights on, open the doors and launch decoys.");
 
         Assert.Equal(["deploy_landing_gear", "lights_on", "open_the_doors"], _game.Sent);
         Assert.Equal([ReplyKind.Sent, ReplyKind.OnlyFirstThree], Kinds());
@@ -78,7 +235,7 @@ public sealed class CommandRunnerTests : IDisposable
     {
         _game.GameRunning = false;
 
-        _runner.Heard(PhraseMatcher.Match("Eject."));
+        Hear("Eject.");
 
         Assert.Empty(_game.Asked);
         Assert.Equal([ReplyKind.NoGame], Kinds());
@@ -87,7 +244,7 @@ public sealed class CommandRunnerTests : IDisposable
     [Fact]
     public void Heard_ADestructiveCommandConfirmed_IsSentOnlyThen()
     {
-        _runner.Heard(PhraseMatcher.Match("Eject."));
+        Hear("Eject.");
 
         Assert.Empty(_game.Asked);
         var question = Assert.Single(_replies);
@@ -95,14 +252,14 @@ public sealed class CommandRunnerTests : IDisposable
         Assert.Equal("confirm_eject", question.Clip);
         Assert.Equal(CommandRunner.ConfirmationTimeout, _time.LastDue);
 
-        _runner.Heard(PhraseMatcher.Match("Confirm."));
+        Hear("Confirm.");
 
         Assert.Equal(["eject"], _game.Sent);
         Assert.Equal([ReplyKind.Question, ReplyKind.Sent], Kinds());
         Assert.Equal(0, _time.Pending);
 
         // A second confirmation is no command, so that one never carries over.
-        _runner.Heard(PhraseMatcher.Match("Confirm."));
+        Hear("Confirm.");
         Assert.Equal(["eject"], _game.Sent);
         Assert.Equal(ReplyKind.SayAgain, _replies[^1].Kind);
     }
@@ -110,10 +267,10 @@ public sealed class CommandRunnerTests : IDisposable
     [Fact]
     public void Heard_ADestructiveCommandNotConfirmedInTime_IsDropped()
     {
-        _runner.Heard(PhraseMatcher.Match("Self destruct."));
+        Hear("Self destruct.");
 
         _time.FireAll();
-        _runner.Heard(PhraseMatcher.Match("Confirm."));
+        Hear("Confirm.");
 
         Assert.Empty(_game.Asked);
         Assert.Equal([ReplyKind.Question, ReplyKind.Cancelled, ReplyKind.SayAgain], Kinds());
@@ -123,10 +280,10 @@ public sealed class CommandRunnerTests : IDisposable
     [Fact]
     public void Heard_AnotherUtteranceWhileOneWaits_DropsItAndIsHandledAsItself()
     {
-        _runner.Heard(PhraseMatcher.Match("Eject."));
+        Hear("Eject.");
 
-        _runner.Heard(PhraseMatcher.Match("Launch decoys."));
-        _runner.Heard(PhraseMatcher.Match("Confirm."));
+        Hear("Launch decoys.");
+        Hear("Confirm.");
 
         Assert.Equal(["launch_decoys"], _game.Sent);
         Assert.Equal([ReplyKind.Question, ReplyKind.Cancelled, ReplyKind.Sent, ReplyKind.SayAgain], Kinds());
@@ -135,9 +292,9 @@ public sealed class CommandRunnerTests : IDisposable
     [Fact]
     public void Heard_Cancel_DropsTheCommandWaiting()
     {
-        _runner.Heard(PhraseMatcher.Match("Eject."));
+        Hear("Eject.");
 
-        _runner.Heard(PhraseMatcher.Match("Cancel."));
+        Hear("Cancel.");
 
         Assert.Empty(_game.Asked);
         Assert.Equal([ReplyKind.Question, ReplyKind.Cancelled], Kinds());
@@ -147,7 +304,7 @@ public sealed class CommandRunnerTests : IDisposable
     [Fact]
     public void Heard_ADestructiveCommandAmongOthers_SendsThemAndWaitsForTheConfirmation()
     {
-        _runner.Heard(PhraseMatcher.Match("Lights off and eject."));
+        Hear("Lights off and eject.");
 
         Assert.Equal(["lights_off"], _game.Sent);
         Assert.Equal([ReplyKind.Question, ReplyKind.Sent], Kinds());
@@ -156,10 +313,10 @@ public sealed class CommandRunnerTests : IDisposable
     [Fact]
     public void Heard_ASecondDestructiveCommand_ReplacesTheFirst()
     {
-        _runner.Heard(PhraseMatcher.Match("Eject."));
-        _runner.Heard(PhraseMatcher.Match("Self destruct."));
+        Hear("Eject.");
+        Hear("Self destruct.");
 
-        _runner.Heard(PhraseMatcher.Match("Confirmed."));
+        Hear("Confirmed.");
 
         Assert.Equal(["self_destruct"], _game.Sent);
     }
@@ -167,7 +324,7 @@ public sealed class CommandRunnerTests : IDisposable
     [Fact]
     public void Heard_Unmatched_IsNotUnderstoodAndSendsNothing()
     {
-        _runner.Heard(PhraseMatcher.Match("Put the wheels down."));
+        Hear("Put the wheels down.");
 
         Assert.Empty(_game.Asked);
         Assert.Equal([ReplyKind.SayAgain], Kinds());
@@ -176,7 +333,7 @@ public sealed class CommandRunnerTests : IDisposable
     [Fact]
     public void Heard_NoSpeech_SaysNothing()
     {
-        _runner.Heard(PhraseMatcher.Match("[BLANK_AUDIO]"));
+        Hear("[BLANK_AUDIO]");
 
         Assert.Empty(_replies);
     }

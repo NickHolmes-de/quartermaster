@@ -12,11 +12,19 @@ namespace Quartermaster.Voice.Commands;
 /// the commands of an utterance, and nothing is sent again without a new one. What the player hears goes to
 /// <c>reply</c>, and the log names each command by its name, never the words.
 /// </summary>
-/// <remarks>Runs on the dispatcher only, as do the queue's results; the time-out is posted to it.</remarks>
+/// <remarks>
+/// Runs on the dispatcher only, as do the queue's results; the time-out is posted to it. It ends the LLM's exchange in
+/// flight once the player has moved on (docs/voice.md "One Exchange"): at a press, at any utterance, at voice's
+/// switch-off and at <see cref="Dispose"/>. The actions an exchange chose are carried out only while it has not ended,
+/// and an utterance only in the voice session it was recognised in (GAME-11, GAME-15).
+/// </remarks>
 /// <param name="post">Runs work on the dispatcher: <c>Dispatcher.Post</c>.</param>
-/// <param name="ask">Hands an utterance no fixed phrase matched to the LLM (docs/voice.md "When It Is Called"); with none, it is not understood.</param>
+/// <param name="ask">
+/// Hands an utterance no fixed phrase matched to the LLM (docs/voice.md "When It Is Called"), with the token that ends
+/// its exchange; with none, it is not understood.
+/// </param>
 /// <param name="ownPhrase">Carries out one of the app's own phrases (docs/voice.md "The App's Own Phrases"); with none, it does nothing.</param>
-public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Action<Action> post, TimeProvider time, AppLog log, Action<Unmatched>? ask = null, Action<WholePhraseKind>? ownPhrase = null) : IDisposable
+public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Action<Action> post, TimeProvider time, AppLog log, Action<Unmatched, CancellationToken>? ask = null, Action<WholePhraseKind>? ownPhrase = null) : IDisposable
 {
     /// <summary>How long a destructive command waits for its confirmation.</summary>
     public static readonly TimeSpan ConfirmationTimeout = TimeSpan.FromSeconds(10);
@@ -30,9 +38,95 @@ public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Actio
     private ITimer? _timeout;
     private int _asked;
 
-    /// <summary>Handles one utterance, on the dispatcher.</summary>
-    public void Heard(Utterance utterance)
+    // The LLM's exchange in flight, cancelled once the player moves on; null when none is.
+    private CancellationTokenSource? _exchange;
+
+    // Whether the last press ended an exchange, so that a "cancel" spoken in it is answered as one.
+    private bool _pressEnded;
+
+    // Whether voice is on, and the voice session: raised at each switch on and off, so that an utterance recognised in
+    // one session is never carried out in another.
+    private bool _on;
+    private int _session;
+
+    /// <summary>
+    /// The voice session now, read on the recogniser's thread as an utterance is handed on, so that <see cref="Heard"/>
+    /// can tell one recognised before a switch-off from one recognised after it.
+    /// </summary>
+    public int Session => Volatile.Read(ref _session);
+
+    /// <summary>Voice was switched on: utterances of this session are carried out from now on.</summary>
+    public void SwitchedOn()
     {
+        Interlocked.Increment(ref _session);
+        _on = true;
+    }
+
+    /// <summary>
+    /// Voice is being switched off: the exchange in flight ends, a command waiting is dropped, and nothing recognised in
+    /// the session that ends is carried out. Called before the recogniser is stopped, so that a clip it finishes during
+    /// the switch-off carries this session's number.
+    /// </summary>
+    public void SwitchedOff()
+    {
+        Interlocked.Increment(ref _session);
+        _on = false;
+        EndExchange();
+        if (_waiting is { } command)
+        {
+            Clear();
+            log.Info($"The confirmation of {command.Name} was dropped, since voice was switched off");
+        }
+    }
+
+    /// <summary>A push-to-talk button was pressed: the player is moving on, so the exchange in flight ends.</summary>
+    public void Pressed() => _pressEnded = EndExchange();
+
+    /// <summary>
+    /// The actions an exchange chose, on the dispatcher: carried out as a matched utterance's commands are, unless the
+    /// exchange ended before they arrived, as it does once the player has moved on.
+    /// </summary>
+    public void Chosen(IReadOnlyList<FixedPhrase> commands, CancellationToken exchange)
+    {
+        ArgumentNullException.ThrowIfNull(commands);
+        if (exchange.IsCancellationRequested || !_on)
+        {
+            log.Info("The actions the LLM chose were dropped, since the player had moved on");
+            return;
+        }
+
+        Drop("cancelled");
+        Carry(commands);
+    }
+
+    /// <summary>
+    /// The exchange given ended of itself, answered or not, so that "cancel" no longer counts it as in flight.
+    /// </summary>
+    public void ExchangeDone(CancellationToken exchange)
+    {
+        if (_exchange is { } current && current.Token == exchange)
+        {
+            current.Dispose();
+            _exchange = null;
+        }
+    }
+
+    /// <summary>
+    /// Handles one utterance, on the dispatcher, recognised in voice session <paramref name="session"/>
+    /// (<see cref="Session"/>); one from a session that has ended, or heard while voice is off, is dropped.
+    /// </summary>
+    public void Heard(Utterance utterance, int session)
+    {
+        if (!_on || session != _session)
+        {
+            log.Info("An utterance recognised as voice switched off was dropped");
+            return;
+        }
+
+        // Any utterance ends the exchange in flight, as its press did, so that nothing an earlier one asked for is sent
+        // after it.
+        var ended = EndExchange() | _pressEnded;
+        _pressEnded = false;
         switch (utterance)
         {
             case NoSpeech:
@@ -41,9 +135,10 @@ public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Actio
                 Confirm();
                 return;
             case HeardWholePhrase { Phrase.Kind: WholePhraseKind.Cancel }:
+                // "Cancel" with an exchange ended and nothing waiting is answered as a cancel, since it was one.
                 if (!Drop("cancelled"))
                 {
-                    Say(new Reply(ReplyKind.SayAgain));
+                    Say(new Reply(ended ? ReplyKind.Cancelled : ReplyKind.SayAgain));
                 }
 
                 return;
@@ -69,7 +164,8 @@ public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Actio
                 }
                 else
                 {
-                    ask(unmatched);
+                    _exchange = new CancellationTokenSource();
+                    ask(unmatched, _exchange.Token);
                 }
 
                 return;
@@ -80,10 +176,27 @@ public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Actio
         }
     }
 
+    /// <summary>At shutdown: the exchange in flight ends, and nothing waits any longer.</summary>
     public void Dispose()
     {
-        _timeout?.Dispose();
-        _timeout = null;
+        _on = false;
+        EndExchange();
+        Clear();
+    }
+
+    /// <summary>Ends the exchange in flight, if one is; false when none was.</summary>
+    private bool EndExchange()
+    {
+        if (_exchange is not { } exchange)
+        {
+            return false;
+        }
+
+        // Cancelled but not disposed, since the exchange may still be registering with its token; it holds no timer.
+        _exchange = null;
+        exchange.Cancel();
+        log.Info("The exchange in flight was ended, since the player moved on");
+        return true;
     }
 
     /// <summary>

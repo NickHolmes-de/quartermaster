@@ -65,9 +65,13 @@ public sealed class Recogniser(ISpeechLoader loader, Action<Utterance> heard, Ti
         }
     }
 
+    /// <summary>
+    /// Recognises a clip and hands what it said on, inside the lock, so that <see cref="Unload"/> returns only once a
+    /// clip recognised during a switch-off has been handed on, with that switch-off's voice session (docs/voice.md "One
+    /// Exchange"). <c>heard</c> only posts, so the lock is held no longer for it.
+    /// </summary>
     public void Recognise(ReadOnlyMemory<float> clip, long releasedAt)
     {
-        Utterance utterance;
         lock (_gate)
         {
             if (_speech is not { } speech)
@@ -77,7 +81,7 @@ public sealed class Recogniser(ISpeechLoader loader, Action<Utterance> heard, Ti
 
             var text = speech.Transcribe(clip.Span);
             var toText = Milliseconds(releasedAt);
-            utterance = PhraseMatcher.Match(text);
+            var utterance = PhraseMatcher.Match(text);
             if (utterance is Unmatched unmatched)
             {
                 utterance = unmatched with { ReleasedAt = releasedAt };
@@ -85,9 +89,8 @@ public sealed class Recogniser(ISpeechLoader loader, Action<Utterance> heard, Ti
 
             var toCommands = Milliseconds(releasedAt);
             log.Info(string.Create(CultureInfo.InvariantCulture, $"Recognised {toText} ms after the release, matched {toCommands} ms after: {Describe(utterance)}"));
+            heard(utterance);
         }
-
-        heard(utterance);
     }
 
     public void Unload()

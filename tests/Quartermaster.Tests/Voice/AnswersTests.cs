@@ -16,6 +16,7 @@ public sealed class AnswersTests : IDisposable
     private readonly List<Saying> _said = [];
     private readonly StringWriter _logText = new();
     private readonly List<IReadOnlyList<FixedPhrase>> _carried = [];
+    private readonly List<CancellationToken> _carriedWith = [];
     private readonly Answers _answers;
     private readonly AppLog _log;
     private readonly LlmSender _sender;
@@ -24,7 +25,7 @@ public sealed class AnswersTests : IDisposable
     {
         _log = new AppLog(_logText, TimeProvider.System, profile: null);
         _sender = new LlmSender(_llm, _keys, _time, _log);
-        _answers = new Answers(_sender, _ledger, _places, _readings, new ExchangeBudget(TimeProvider.System), Say, _carried.Add, _time, _log);
+        _answers = new Answers(_sender, _ledger, _places, _readings, new ExchangeBudget(TimeProvider.System), Say, (phrases, exchange) => { _carried.Add(phrases); _carriedWith.Add(exchange); }, _time, _log);
     }
 
     public void Dispose() => _logText.Dispose();
@@ -515,6 +516,45 @@ public sealed class AnswersTests : IDisposable
     }
 
     [Fact]
+    public async Task Ask_EndedByThePlayer_SaysNothingAndLogsWhy()
+    {
+        _llm.Hang();
+        using var exchange = new CancellationTokenSource();
+
+        var ask = _answers.AskAsync("what did I make", exchange.Token);
+        Assert.True(SpinWait.SpinUntil(() => _llm.Requests.Count == 1, TimeSpan.FromSeconds(10)));
+        await exchange.CancelAsync();
+        await ask.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.Empty(_said);
+        Assert.Contains("The exchange ended: the player moved on", _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Ask_EndedBeforeItStarted_SendsNothing()
+    {
+        using var exchange = new CancellationTokenSource();
+        await exchange.CancelAsync();
+
+        await _answers.AskAsync("put the wheels down", exchange.Token);
+
+        Assert.Empty(_llm.Requests);
+        Assert.Empty(_said);
+    }
+
+    [Fact]
+    public async Task Ask_AnAction_IsHandedOnWithTheExchangesToken()
+    {
+        // The dispatcher drops the actions once this token is cancelled (CommandRunner.Chosen).
+        _llm.Call(("game_action", """{"action": "deploy_landing_gear"}"""));
+        using var exchange = new CancellationTokenSource();
+
+        await _answers.AskAsync("put the wheels down", exchange.Token);
+
+        Assert.Equal(exchange.Token, Assert.Single(_carriedWith));
+    }
+
+    [Fact]
     public async Task Ask_AfterTheRelease_IsBoundedByWhatIsLeftOfThirtySeconds()
     {
         _llm.Hang();
@@ -564,7 +604,7 @@ public sealed class AnswersTests : IDisposable
             Assert.True(budget.TryStart());
         }
 
-        var answers = new Answers(_sender, _ledger, _places, _readings, budget, Say, _carried.Add, _time, _log);
+        var answers = new Answers(_sender, _ledger, _places, _readings, budget, Say, (phrases, _) => _carried.Add(phrases), _time, _log);
 
         await answers.AskAsync("what did I make", TestContext.Current.CancellationToken);
 

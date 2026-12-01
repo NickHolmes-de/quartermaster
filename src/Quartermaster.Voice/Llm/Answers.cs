@@ -40,6 +40,7 @@ public static class LlmModels
 /// <param name="carryOut">
 /// Carries out the game's actions the LLM chose, as a matched utterance's commands are carried out: on the dispatcher,
 /// through <c>CommandRunner</c>, with its limit of three, the focus check and the confirmation of a destructive one.
+/// It is given the token <c>AskAsync</c> was, so that the dispatcher drops them once the player has moved on.
 /// </param>
 /// <param name="thinking">How the requests ask the model to think: off in the app; <c>measure-llm</c> may ask otherwise.</param>
 /// <param name="cutAt">
@@ -54,7 +55,7 @@ public sealed class Answers(
     IGameReadings readings,
     ExchangeBudget budget,
     Action<Saying> say,
-    Action<IReadOnlyList<FixedPhrase>> carryOut,
+    Action<IReadOnlyList<FixedPhrase>, CancellationToken> carryOut,
     TimeProvider time,
     AppLog log,
     LlmThinking thinking = LlmThinking.Off,
@@ -95,6 +96,12 @@ public sealed class Answers(
     public async Task AskAsync(string words, long releasedAt, CancellationToken cancellation = default)
     {
         ArgumentNullException.ThrowIfNull(words);
+        if (cancellation.IsCancellationRequested)
+        {
+            log.Info("No exchange was started, since the player had moved on");
+            return;
+        }
+
         if (!sender.HasKey())
         {
             log.Info("No exchange was started, since no Anthropic key is set");
@@ -122,8 +129,14 @@ public sealed class Answers(
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(exchange.Token, cancellation);
         try
         {
-            var ending = await RunAsync(words, linked.Token).ConfigureAwait(false);
+            var ending = await RunAsync(words, linked.Token, cancellation).ConfigureAwait(false);
             log.Info($"The exchange ended: {ending}");
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            // The player moved on: a new press or utterance, "cancel", voice off or the shutdown. They hear nothing of
+            // it, since what they did next is what they wait on.
+            log.Info("The exchange ended: the player moved on");
         }
         catch (OperationCanceledException)
         {
@@ -137,7 +150,9 @@ public sealed class Answers(
         }
     }
 
-    private async Task<string> RunAsync(string words, CancellationToken cancellation)
+    /// <param name="cancellation">Ends the exchange: the player's token linked with the 30 seconds.</param>
+    /// <param name="exchange">The player's token alone, handed on with the actions chosen.</param>
+    private async Task<string> RunAsync(string words, CancellationToken cancellation, CancellationToken exchange)
     {
         // CLOUD-10: neither the player's words nor the opening allow a number; only today's date and month do, whole.
         var check = new NumberCheck();
@@ -181,7 +196,7 @@ public sealed class Answers(
             // text from the game, and only when that answer calls no query; the exchange then ends.
             if (round == 1 && queries.Count == 0)
             {
-                return CarryOut(actions);
+                return CarryOut(actions, exchange);
             }
 
             messages.Add(new LlmMessage("assistant", response.Content));
@@ -227,7 +242,7 @@ public sealed class Answers(
     /// Carries out the actions of the answer to the first request, each found among the phrase table's actions; one
     /// that is not is not sent, and with none left the player hears "Say again.".
     /// </summary>
-    private string CarryOut(List<ToolCall> actions)
+    private string CarryOut(List<ToolCall> actions, CancellationToken exchange)
     {
         var chosen = actions.OfType<GameActionCall>().Select(a => a.Phrase).ToList();
         foreach (var refused in actions.OfType<RefusedCall>())
@@ -242,7 +257,7 @@ public sealed class Answers(
         }
 
         log.Info($"The LLM chose the actions {string.Join(", ", chosen.Select(p => p.Name))}");
-        carryOut(chosen);
+        carryOut(chosen, exchange);
         return string.Create(CultureInfo.InvariantCulture, $"{chosen.Count} actions handed on to be carried out");
     }
 

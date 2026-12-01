@@ -267,7 +267,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             new ReadingQueries(_dispatcher.Post, () => new HydrogenNow(_ship, _pilot, _landed, _hydrogen.Now, _hydrogen.MinutesLeft(DateTimeOffset.UtcNow))),
             budget,
             _speaker.Say,
-            phrases => PostUnlessStopped(() => _commands.Heard(new HeardCommands(phrases))),
+            (phrases, exchange) => PostUnlessStopped(() => _commands.Chosen(phrases, exchange)),
             TimeProvider.System,
             log);
 
@@ -297,10 +297,27 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                 _debriefWaits.SessionEnded(() => GiveDebrief(debriefs => debriefs.SessionEndedAsync()));
             }
         };
-        var recogniser = new Recogniser(voice.Speech, utterance => PostUnlessStopped(() => _commands.Heard(utterance)), TimeProvider.System, log);
+        // An utterance carries the voice session it was recognised in, and a press ends the LLM's exchange in flight, so
+        // that nothing reaches the game once the player has moved on (docs/voice.md "One Exchange").
+        var recogniser = new Recogniser(
+            voice.Speech,
+            utterance =>
+            {
+                var session = _commands.Session;
+                PostUnlessStopped(() => _commands.Heard(utterance, session));
+            },
+            TimeProvider.System,
+            log);
         _pushToTalk = new PushToTalk(voice.Reader, voice.Microphone, _mute, recogniser, TimeProvider.System, log);
         _pushToTalk.StatusChanged += () => _tray.SetTooltip(Tooltip());
         _pushToTalk.Held += _speaker.Hold;
+        _pushToTalk.Held += held =>
+        {
+            if (held)
+            {
+                PostUnlessStopped(_commands.Pressed);
+            }
+        };
         _pushToTalk.Dropped += Dropped;
 
         // The callouts' derived reading, hydrogen at this burn, from the layer's hydrogen (docs/voice.md "The Callouts").
@@ -319,6 +336,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                 _detection.Stop();
                 _gameLog.Stop();
                 _connection.Stop();
+                _commands.SwitchedOff();
                 _pushToTalk.SwitchOff();
                 _calloutClock.Voice(on: false);
                 _debriefWaits.Cancel();
@@ -806,18 +824,28 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             }
         });
     }
-    /// <summary>Hands an utterance no fixed phrase matched to the LLM, off the dispatcher; a failure is logged by its type.</summary>
-    private void Ask(Unmatched utterance) => _ = Task.Run(async () =>
+    /// <summary>
+    /// Hands an utterance no fixed phrase matched to the LLM, off the dispatcher, with the token the command runner ends
+    /// its exchange by; a failure is logged by its type. Its end is posted back, so that "cancel" knows none is in flight,
+    /// and it runs even when the token is cancelled first, so that its end is posted all the same.
+    /// </summary>
+    private void Ask(Unmatched utterance, CancellationToken exchange) => _ = Task.Run(async () =>
     {
         try
         {
-            await (utterance.ReleasedAt is { } releasedAt ? _answers.AskAsync(utterance.Text, releasedAt) : _answers.AskAsync(utterance.Text));
+            await (utterance.ReleasedAt is { } releasedAt
+                ? _answers.AskAsync(utterance.Text, releasedAt, exchange)
+                : _answers.AskAsync(utterance.Text, exchange));
         }
         catch (Exception e)
         {
             _log.Error("An exchange failed", e);
         }
-    });
+        finally
+        {
+            PostUnlessStopped(() => _commands.ExchangeDone(exchange));
+        }
+    }, CancellationToken.None);
 
     /// <summary>
     /// The tooltip: the app's state, and voice's on a second line (docs/voice.md "The App's States"), with its notes
@@ -888,6 +916,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         var on = _pushToTalk.SwitchOn(_settings.Buttons);
         if (on)
         {
+            _commands.SwitchedOn();
             _callouts.Enabled = _settings.Callouts;
             _callouts.Muted = false;
             _calloutClock.Voice(on: true);
@@ -915,6 +944,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         }
         else
         {
+            // The command runner first, so that a clip recognised during the switch-off carries the session that ends.
+            _commands.SwitchedOff();
             _pushToTalk.SwitchOff();
             _calloutClock.Voice(on: false);
             _debriefWaits.Cancel();

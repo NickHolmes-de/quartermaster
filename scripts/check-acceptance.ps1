@@ -114,6 +114,7 @@ $checks = @(
             @('The tool earnings_by_place was called', 'The exchange ended: answered in'),
             @('The tool fuel_routes was called', 'The exchange ended: answered in'))
     }
+    @{ Step = 66; Title = 'A question cancelled'; Sequences = @(, @('The exchange in flight was ended, since the player moved on', 'The exchange ended: the player moved on', 'The clip cancelled played')) }
 )
 
 # The first pattern of the sequence not found in order, or $null when all are.
