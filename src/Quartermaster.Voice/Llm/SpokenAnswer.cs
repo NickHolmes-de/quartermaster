@@ -12,7 +12,11 @@ namespace Quartermaster.Voice.Llm;
 /// </summary>
 /// <param name="say">Queues what the player hears.</param>
 /// <param name="cutAt">Given the number or date that failed the check, as written; only <c>measure-llm</c> passes one.</param>
-internal sealed class SpokenAnswer(NumberCheck check, Action<Saying> say, Action<string>? cutAt, bool speakAsItComes)
+/// <param name="exchange">
+/// The exchange's token, which each sentence and the "couldn't check" clip carry, so that the speaker drops what is
+/// still queued once the player has moved on (docs/voice.md "One Exchange").
+/// </param>
+internal sealed class SpokenAnswer(NumberCheck check, Action<Saying> say, Action<string>? cutAt, bool speakAsItComes, CancellationToken exchange)
 {
     private readonly StringBuilder _text = new();
     private readonly List<string> _held = [];
@@ -70,13 +74,13 @@ internal sealed class SpokenAnswer(NumberCheck check, Action<Saying> say, Action
         if (check.FirstFailure(sentence) is { } failed)
         {
             Cut = true;
-            say(new ClipSaying(ClipTable.CouldntCheck));
+            say(new ClipSaying(ClipTable.CouldntCheck, StillDue: () => !exchange.IsCancellationRequested));
             cutAt?.Invoke(failed);
             return;
         }
 
         Sentences++;
-        say(new TextSaying(sentence));
+        say(new TextSaying(sentence, Exchange: exchange));
     }
 
     /// <summary>

@@ -111,8 +111,34 @@ public sealed class CommandRunnerTests : IDisposable
 
         Hear(runner, "Cancel.");
 
-        Assert.False(_exchanges[0].IsCancellationRequested);
+        // Its token is cancelled all the same, so that its answer still queued is not spoken, but nothing was in flight.
+        Assert.True(_exchanges[0].IsCancellationRequested);
         Assert.Equal([typeof(SayAgain)], Kinds());
+        Assert.DoesNotContain("The exchange in flight was ended", _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void APress_AfterTheExchangeEndedOfItself_EndsItsAnswer()
+    {
+        var runner = Asking();
+        Hear(runner, "Put the wheels down.");
+        runner.ExchangeDone(_exchanges[0]);
+        Assert.False(_exchanges[0].IsCancellationRequested);
+
+        runner.Pressed();
+
+        Assert.True(_exchanges[0].IsCancellationRequested);
+    }
+
+    [Fact]
+    public void TheExchangeStillAnswering_IsNotEndedWithoutAPress()
+    {
+        var runner = Asking();
+        Hear(runner, "Put the wheels down.");
+
+        runner.ExchangeDone(_exchanges[0]);
+
+        Assert.False(_exchanges[0].IsCancellationRequested);
     }
 
     [Fact]

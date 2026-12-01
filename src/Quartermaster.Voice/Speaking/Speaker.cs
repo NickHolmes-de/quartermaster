@@ -34,7 +34,11 @@ public sealed record ClipSaying(string Clip, SpeechPriority Priority = SpeechPri
 public sealed record ToneSaying;
 
 /// <summary>Dynamic text, spoken through the voice: an answer or a debrief. It is held only until it is spoken.</summary>
-public sealed record TextSaying(string Text, SpeechPriority Priority = SpeechPriority.Answer)
+/// <param name="Exchange">
+/// For an answer, the token of the exchange it answers, so that a sentence still queued once the player has moved on
+/// is dropped (docs/voice.md "One Exchange"); none for a debrief.
+/// </param>
+public sealed record TextSaying(string Text, SpeechPriority Priority = SpeechPriority.Answer, CancellationToken Exchange = default)
 {
     /// <summary>The text is never shown, so that no log or exception's message can carry it (DATA-19).</summary>
     public override string ToString() => $"TextSaying {{ Priority = {Priority} }}";
@@ -447,6 +451,12 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
     /// </summary>
     private void Speak(TextSaying text, CancellationToken token)
     {
+        if (text.Exchange.IsCancellationRequested)
+        {
+            log.Info("An answer's text was dropped, since its exchange had ended");
+            return;
+        }
+
         if (Voice() is not { } voice)
         {
             log.Info("Text was not spoken, since the speaking voice is not there");

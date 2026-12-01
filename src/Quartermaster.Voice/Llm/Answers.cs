@@ -160,7 +160,7 @@ public sealed class Answers(
             // response ends, so that a preamble before a call is never spoken.
             var last = round == MostRequests;
             var request = new LlmRequest(LlmModels.Exchange, MaxTokens, SystemPrompt, LlmTools.All, [.. messages], ToolChoiceNone: last, thinking);
-            var answer = new SpokenAnswer(check, say, cutAt, speakAsItComes: last);
+            var answer = new SpokenAnswer(check, say, cutAt, speakAsItComes: last, exchange);
             sent.Requests = round;
             var response = await sender.SendAsync(request, answer.Take, cancellation).ConfigureAwait(false);
             var uses = response.Content.Select(b => b.Value).OfType<ToolUseBlock>().ToList();

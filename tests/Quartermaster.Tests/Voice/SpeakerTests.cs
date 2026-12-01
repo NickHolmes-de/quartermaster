@@ -213,6 +213,54 @@ public sealed class SpeakerTests : IDisposable
     }
 
     [Fact]
+    public void AnAnswerQueuedWhole_PressedInItsFirstSentence_PlaysNoneOfTheRest()
+    {
+        // A round-2 answer is queued whole; the press in its first sentence ends its exchange, as CommandRunner does.
+        using var exchange = new CancellationTokenSource();
+        using var cut = new ManualResetEventSlim();
+        _voice.Loaded = voice => voice.Speaking = sentence =>
+        {
+            if (sentence == "First one.")
+            {
+                _speaker.Hold(true);
+                exchange.Cancel();
+                cut.Set();
+            }
+        };
+        _speaker.Start();
+        _speaker.Hold(true);
+        foreach (var sentence in (string[])["First one.", "Second two.", "Two one."])
+        {
+            _speaker.Say(new TextSaying(sentence, Exchange: exchange.Token));
+        }
+
+        _speaker.Hold(false);
+        Assert.True(cut.Wait(Wait, TestContext.Current.CancellationToken));
+        _speaker.Hold(false);
+        Quiet();
+
+        Assert.Equal(["say First one."], _events);
+        Assert.Equal(2, Log().Split("An answer's text was dropped, since its exchange had ended").Length - 1);
+    }
+
+    [Fact]
+    public void AnAnswerWhoseExchangeRuns_PlaysInFull()
+    {
+        using var exchange = new CancellationTokenSource();
+        _speaker.Start();
+        _speaker.Hold(true);
+        foreach (var sentence in (string[])["First one.", "Second two.", "Two one."])
+        {
+            _speaker.Say(new TextSaying(sentence, Exchange: exchange.Token));
+        }
+
+        _speaker.Hold(false);
+        Quiet();
+
+        Assert.Equal(["say First one.", "say Second two.", "say Two one."], _events);
+    }
+
+    [Fact]
     public void Hold_StopsWhatPlays_AndDropsIt()
     {
         MakeClips();

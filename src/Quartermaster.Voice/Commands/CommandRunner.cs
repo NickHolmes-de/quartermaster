@@ -48,6 +48,10 @@ public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Actio
     // The LLM's exchange in flight, cancelled once the player moves on; null when none is.
     private CancellationTokenSource? _exchange;
 
+    // The last exchange that ended of itself, whose answer may still be queued to the speaker: cancelled once the player
+    // moves on, as one in flight is, so that the speaker drops what is left of it; null when none is.
+    private CancellationTokenSource? _answering;
+
     // Whether the last press ended an exchange, so that a "cancel" spoken in it is answered as one.
     private bool _pressEnded;
 
@@ -107,14 +111,16 @@ public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Actio
     }
 
     /// <summary>
-    /// The exchange given ended of itself, answered or not, so that "cancel" no longer counts it as in flight.
+    /// The exchange given ended of itself, answered or not, so that "cancel" no longer counts it as in flight. Its token
+    /// is kept until the player moves on, and then cancelled, so that its answer still queued is not spoken.
     /// </summary>
     public void ExchangeDone(CancellationToken exchange)
     {
         if (_exchange is { } current && current.Token == exchange)
         {
-            current.Dispose();
             _exchange = null;
+            _answering?.Dispose();
+            _answering = current;
         }
     }
 
@@ -191,9 +197,20 @@ public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Actio
         Clear();
     }
 
-    /// <summary>Ends the exchange in flight, if one is; false when none was.</summary>
+    /// <summary>
+    /// Ends the exchange in flight, if one is, and silences what the last one to end of itself left queued; false when
+    /// none was in flight.
+    /// </summary>
     private bool EndExchange()
     {
+        if (_answering is { } answering)
+        {
+            // Cancelled, then disposed: the token stays cancelled for the sayings that carry it.
+            _answering = null;
+            answering.Cancel();
+            answering.Dispose();
+        }
+
         if (_exchange is not { } exchange)
         {
             return false;

@@ -48,6 +48,20 @@ public sealed class AnswersTests : IDisposable
     }
 
     [Fact]
+    public async Task Ask_EachSentence_CarriesTheExchangesToken()
+    {
+        using var exchange = new CancellationTokenSource();
+        _llm.Call(("earnings", """{"period": "this_month", "by": "activity"}"""));
+        _llm.Answer("Mining made 41,000 aUEC this month. That is 16,400 an hour.");
+
+        await _answers.AskAsync("what did mining make this month", exchange.Token);
+
+        var texts = _said.OfType<TextSaying>().ToList();
+        Assert.Equal(2, texts.Count);
+        Assert.All(texts, text => Assert.Equal(exchange.Token, text.Exchange));
+    }
+
+    [Fact]
     public async Task Ask_WillIMakeIt_CallsUsualFuel_AndSpeaksItsFigures()
     {
         _llm.Call(("usual_fuel", "{}"));
