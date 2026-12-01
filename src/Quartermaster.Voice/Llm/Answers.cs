@@ -158,7 +158,19 @@ public sealed class Answers(
             if (uses.Count == 0)
             {
                 answer.Finish();
-                return answer.Cut ? "an answer cut by the number check" : string.Create(CultureInfo.InvariantCulture, $"answered in {answer.Sentences} sentences");
+                if (answer.Cut)
+                {
+                    return "an answer cut by the number check";
+                }
+
+                // An answer with no sentence would leave the player in silence: they hear that none came, as for a timeout.
+                if (answer.Sentences == 0)
+                {
+                    say(new ClipSaying("no_answer"));
+                    return "no text in the answer";
+                }
+
+                return string.Create(CultureInfo.InvariantCulture, $"answered in {answer.Sentences} sentences");
             }
 
             var calls = uses.Select(u => LlmTools.Parse(u.Id, u.Name, u.Input)).ToList();

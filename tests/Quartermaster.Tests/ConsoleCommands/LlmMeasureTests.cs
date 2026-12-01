@@ -97,6 +97,26 @@ public sealed class LlmMeasureTests : IDisposable
     }
 
     [Fact]
+    public async Task Run_AnEmptyAnswer_IsPrintedAsNoAnswer_NotAsAFailedCheck()
+    {
+        var set = LlmMeasure.ReadSet(["question | ledger_status | is anything waiting for a label"]);
+        for (var i = 0; i < 3; i++)
+        {
+            _llm.Call(("ledger_status", "{}"));
+        }
+
+        _llm.Answer(string.Empty);
+
+        var results = await new LlmMeasure(_llm, _keys, TimeProvider.System, _output).RunAsync(set, TestContext.Current.CancellationToken);
+
+        Assert.False(results[0].Checked);
+        var printed = _output.ToString();
+        Assert.Contains("question right, no answer, 4 rounds", printed, StringComparison.Ordinal);
+        Assert.DoesNotContain("failed the number check", printed, StringComparison.Ordinal);
+        Assert.Contains("The exchange ended: no text in the answer", printed, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Run_WithLowEffortThinking_SendsItInEveryRequest()
     {
         var set = LlmMeasure.ReadSet(["question | usual_fuel | will I make it"]);

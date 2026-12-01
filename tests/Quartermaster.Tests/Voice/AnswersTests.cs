@@ -369,6 +369,34 @@ public sealed class AnswersTests : IDisposable
     }
 
     [Fact]
+    public async Task Ask_AnEmptyLastAnswer_SaysNoAnswerCame()
+    {
+        for (var i = 0; i < 3; i++)
+        {
+            _llm.Call(("ledger_status", "{}"));
+        }
+
+        _llm.Answer(string.Empty);
+
+        await _answers.AskAsync("how is my ledger", TestContext.Current.CancellationToken);
+
+        Assert.Empty(Texts());
+        Assert.Equal("no_answer", Assert.IsType<ClipSaying>(Assert.Single(_said)).Clip);
+        Assert.Contains("The exchange ended: no text in the answer", _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Ask_AnEmptyAnswerInRoundTwo_SaysNoAnswerCame()
+    {
+        _llm.Call(("ledger_status", "{}"));
+        _llm.Answer(" ");
+
+        await _answers.AskAsync("how is my ledger", TestContext.Current.CancellationToken);
+
+        Assert.Equal("no_answer", Assert.IsType<ClipSaying>(Assert.Single(_said)).Clip);
+    }
+
+    [Fact]
     public async Task Ask_APreambleBeforeACallInRoundTwo_IsNotSpoken()
     {
         _llm.Call(("where_am_i", "{}"));

@@ -93,7 +93,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
             results.Add(result);
             var verdict = result.Right ? "right" : "WRONG";
             var timing = result.Milliseconds is { } ms ? string.Create(CultureInfo.InvariantCulture, $"{ms:F0} ms") : "no answer";
-            var checkedText = utterance.IsCommand || result.Checked ? string.Empty : ", failed the number check";
+            var checkedText = Checked(result);
             var cutAt = result.CutAt is { } failed ? $", cut at \"{failed}\"" : string.Empty;
             output.WriteLine($"{(utterance.IsCommand ? "command" : utterance.IsComposed ? "composed question" : "question")} {verdict}{checkedText}, {timing}, {Rounds(result.Rounds)}: \"{utterance.Words}\" -> {string.Join("+", result.Got)}{cutAt}");
             if (result.Milliseconds is null && result.Ending is { } ending)
@@ -106,6 +106,16 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
         output.WriteLine(Summary(results, thinking));
         return results;
     }
+
+    /// <summary>
+    /// What a line says of the number check: "failed the number check" only for an answer the check cut, and "not
+    /// answered whole" for one that began and then got no further; nothing otherwise, so that silence is not taken for
+    /// a cut. An answer with no sentence at all is said by the line's timing, "no answer".
+    /// </summary>
+    internal static string Checked(MeasuredResult result) =>
+        result.Utterance.IsCommand || result.Checked || (result.CutAt is null && result.Milliseconds is null) ? string.Empty
+        : result.CutAt is not null ? ", failed the number check"
+        : ", not answered whole";
 
     /// <summary>
     /// The rounds an exchange took, and, for the fourth, that it was sent with <c>tool_choice</c> <c>none</c>, so that a
