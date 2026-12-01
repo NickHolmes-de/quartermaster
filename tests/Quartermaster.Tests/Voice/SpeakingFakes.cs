@@ -98,10 +98,18 @@ internal sealed class FakeSynthesisLoader(Lexicon words, List<string> events) : 
     /// <summary>Run on each loaded voice, so that a test sets its hook.</summary>
     public Action<FakeSynthesis>? Loaded { get; set; }
 
+    /// <summary>Thrown by each load, so that a test can make the load fail other than by a missing file.</summary>
+    public Exception? Throws { get; set; }
+
     public bool FilesPresent() => Present;
 
     public ISpeechSynthesis Load()
     {
+        if (Throws is { } thrown)
+        {
+            throw thrown;
+        }
+
         if (!Present)
         {
             throw new SpeechLoadException(SpeechProblem.ModelMissing, "model.onnx is missing");

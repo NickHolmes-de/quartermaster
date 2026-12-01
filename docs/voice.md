@@ -470,7 +470,7 @@ Quiet by default (`docs/brief.md` "Voice"): a command that was sent gets a short
 | Every command of an utterance sent | a short acknowledgement tone |
 | Not understood, or a confirmation with nothing waiting | "Say again." |
 | An utterance for the LLM, with no key | "No key for answers." |
-| An utterance for the LLM, its request failed, timed out or refused, or its answer held no text | "No answer came." |
+| An utterance for the LLM, its request failed, timed out or refused, its answer held no text, or the exchange failed in any other way | "No answer came." |
 | An utterance for the LLM, past 60 exchanges in the hour | "Answers are paused for now." |
 | An answer with a number no query gave | "I couldn't check that answer." |
 | An action asked for in an exchange that called a query | "Say the command on its own." |
@@ -496,6 +496,7 @@ What the app says without being asked: the callouts and the debriefs. Rules in t
 
 - **One voice at a time.** Everything the app says goes through one queue, `Speaker`, on a thread of its own while voice is on, in this order of priority: what answers the player's own utterance (the clips above and an answer), then a callout, then a debrief. A callout waits for the end of an answer, and plays between two sentences of a debrief, which then goes on.
 - **Nothing plays while a push-to-talk button is held**, so that the microphone never hears the app. A press stops whatever is playing at once: `PushToTalk` raises `Held` as a button comes to be held and as it is let go, and the speaker stops and waits meanwhile. A clip or an answer cut short is dropped too, since the player pressed to speak again. A callout cut short is not played again, since the player heard its start. A debrief cut short is dropped, and "debrief" asks for it again ("The App's Own Phrases"). So a tap of either button, too short to be a command, silences the app for that moment.
+- **A saying that fails is dropped, and the queue goes on**: playback that fails is logged as a warning, and any other exception is logged by its type (DATA-6), as the dispatcher logs one, so that one saying can't end the speaker's thread. A voice that fails to load in any way is missing, as when its files are, so that the voice off never throws on its account.
 - **Each callout is checked again just before it plays**, and dropped if its condition no longer holds, as when the ship has refuelled while an answer played. A callout that has waited 30 seconds is dropped, since it speaks of a moment that has passed.
 - **At most one callout in 30 seconds**, whichever it is, besides each callout's own limit ("The Callouts"), so that two readings crossing their thresholds together are not heard back to back. The later one waits, within its 30 seconds.
 - **Only while the game runs** and the player is in the universe, for a callout. A debrief needs only voice on, so that a session's end is debriefed once the game has gone.
@@ -648,7 +649,7 @@ The code builds the debrief's figures from the ledger's methods, as the queries 
 
 ### Without the LLM
 
-With no key, no network, the API failing, the hourly bound reached, or a debrief that fails its check, the debrief is the fallback: a template in the code for each debrief, filled with the same figures and spoken through text-to-speech. So a debrief works offline, in plainer words.
+With no key, no network, the API failing, the hourly bound reached, a debrief that fails its check, or its wording failing in any other way, the debrief is the fallback: a template in the code for each debrief, filled with the same figures and spoken through text-to-speech. So a debrief works offline, in plainer words.
 
 - **A run's**, made up: "Contract run done. Profit 12,400 aUEC in 0.6 hours, 20,700 an hour, 3rd of your last 10."
 - **A session's**, made up: "Session over: 2.5 hours, 4 runs, profit 51,000 aUEC, 20,400 an hour. 1 run still open."
@@ -662,6 +663,7 @@ A faction, a stop's name and a ship's class come from the game, in an answer, a 
 - **A ship's class is spoken as a name** (`SpokenText.ShipName`): its underscores made spaces, and a leading maker's code of four capitals dropped, so that `DRAK_Cutlass_Black` is "Cutlass Black". Where the class has no such code, it is spoken as it is, cleaned.
 - **A word in neither lexicon is spelled out** and counted in the log without its text (ADR 0015), so that a name is never dropped silently.
 - **A number in a name** is spoken as part of the name, and is not checked as a figure: the check of an answer's or a debrief's numbers first takes out each name the exchange sent, so that a stop named with a digit doesn't fail it ("Checking the Answer").
+- **Only 0 to 9 are digits**, where a figure or a date is read, to be spoken in words or checked: `NumberWords`, `SpokenText`'s dates and `NumberCheck`. A fullwidth or Arabic-Indic digit in a name is read as no figure, so that it can't throw. It is not spoken either, since only letters and a few signs reach the voice.
 - **Spoken as plain text** (CLOUD-11), with nothing that could change how it is spoken.
 
 ## The App's States

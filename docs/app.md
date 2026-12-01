@@ -169,6 +169,7 @@ The app ends on Quit, at the end of the Windows session (`WM_ENDSESSION`), and o
 - **A crash, a kill or a power cut** loses at most the records of the batch not yet written, and leaves at most one torn record, which the next read sets aside (DATA-9). Each record written before it is safe (DATA-8).
 - **An exception is logged by its type and the method that raised it** (DATA-6), wherever it ends up:
   - **On the dispatcher**, an item or a batch's write that throws is logged and the loop goes on, so that later items still run. A write to the ledger that fails in any way keeps its records and shows the ledger's problem in the tray ("The Ledger's File").
+  - **In voice**, a saying that throws is logged and the speaker's queue goes on, an exchange that throws ends with "No answer came.", and a debrief whose wording throws is given in its fallback's words (`docs/voice.md` "The Rules", "What the Player Hears", "Without the LLM"), so that none reaches the top of a thread.
   - **At the top of a thread**, it is logged through `AppDomain.UnhandledException`, whose handler waits for the steps, for up to 5 seconds, before the runtime ends the process.
   - **In a task nothing awaits**, it is logged through `TaskScheduler.UnobservedTaskException`, and the app goes on.
 

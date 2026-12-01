@@ -288,6 +288,15 @@ public sealed class NumberCheckTests
     }
 
     [Theory]
+    [InlineData("You made １２,４００ aUEC on ２０２６-１１-２８.")]
+    [InlineData("You made ١٢٤٠٠ aUEC on ٢٠٢٦-١١-٢٨.")]
+    public void Numbers_AUnicodeDigit_IsReadAsNoFigure(string text)
+    {
+        Assert.Empty(NumberCheck.Numbers(text));
+        Assert.True(new NumberCheck().Passes(text));
+    }
+
+    [Theory]
     [InlineData("about half the tank", 0.5)]
     [InlineData("three quarters of it", 0.75)]
     [InlineData("a quarter of an hour", 0.25)]

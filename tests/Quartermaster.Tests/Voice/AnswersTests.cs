@@ -489,6 +489,18 @@ public sealed class AnswersTests : IDisposable
     }
 
     [Fact]
+    public async Task Ask_AnUnexpectedException_EndsTheExchange_AndSaysNoAnswerCame()
+    {
+        _llm.Responses.Enqueue((_, _, _) => throw new FormatException("MARKER"));
+
+        await _answers.AskAsync("what did I make", TestContext.Current.CancellationToken);
+
+        Assert.Equal("no_answer", Assert.IsType<ClipSaying>(Assert.Single(_said)).Clip);
+        Assert.Contains("The exchange ended: it failed: FormatException", _logText.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("MARKER", _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Ask_AKeyRefused_SaysSo_UntilOneIsAccepted()
     {
         _llm.Fail(LlmFailure.KeyRefused, 401);

@@ -283,6 +283,38 @@ public sealed class SpeakerTests : IDisposable
         Assert.Contains("The clip cancelled played", Log(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Saying_ThatThrowsUnexpectedly_IsLoggedByItsType_AndTheQueueGoesOn()
+    {
+        _speaker.Start();
+        _speaker.Hold(true);
+
+        _speaker.Say(new ClipSaying("hydrogen_tight", SpeechPriority.Callout, () => throw new FormatException("MARKER")));
+        _speaker.Say(new ClipSaying("no_focus", SpeechPriority.Debrief));
+        _speaker.Hold(false);
+        Quiet();
+
+        Assert.Equal(["clip no_focus"], _events);
+        Assert.Contains("Speaking failed, so this was dropped: the clip hydrogen_tight: FormatException", Log(), StringComparison.Ordinal);
+        Assert.DoesNotContain("MARKER", Log(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Voice_ThatFailsToLoadUnexpectedly_IsMissing_AndStopStillEnds()
+    {
+        _voice.Throws = new FormatException("MARKER");
+        _speaker.Start();
+
+        _speaker.Say(new TextSaying("First one."));
+        Quiet();
+        _speaker.Stop();
+
+        Assert.True(_speaker.VoiceMissing);
+        Assert.Contains("The speaking voice failed to load: FormatException", Log(), StringComparison.Ordinal);
+        Assert.Contains("Text was not spoken", Log(), StringComparison.Ordinal);
+        Assert.DoesNotContain("MARKER", Log(), StringComparison.Ordinal);
+    }
+
     private void StandIn(string clip)
     {
         lock (_events)

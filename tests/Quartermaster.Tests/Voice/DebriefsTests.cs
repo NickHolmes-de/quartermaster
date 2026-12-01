@@ -80,6 +80,19 @@ public sealed class DebriefsTests : IDisposable
     }
 
     [Fact]
+    public async Task Give_AnUnexpectedExceptionInTheWording_UsesTheFallback()
+    {
+        _llm.Responses.Enqueue((_, _, _) => throw new FormatException("MARKER"));
+
+        await _debriefs.GiveAsync(Run, TestContext.Current.CancellationToken);
+
+        Assert.Equal(Debriefs.Fallback(Run), Assert.IsType<TextSaying>(Assert.Single(_said)).Text);
+        Assert.Contains("A run's debrief's wording failed: FormatException", _logText.ToString(), StringComparison.Ordinal);
+        Assert.Contains("in the fallback's words: its wording failed", _logText.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("MARKER", _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Give_WithNoKey_OrARequestThatFails_UsesTheFallback()
     {
         _llm.Fail(LlmFailure.Failed, 529);

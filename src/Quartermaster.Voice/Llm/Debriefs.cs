@@ -10,8 +10,8 @@ namespace Quartermaster.Voice.Llm;
 /// Speaks a debrief (docs/voice.md "The Debriefs"): the code has worked out every figure; the LLM words them in one
 /// request with no tools, so that nothing it returns can act in the game (GAME-16), and the code checks the whole text
 /// before any of it is spoken: every number must be one of the figures sent, and it must keep to the debrief's length.
-/// With no key, past the hourly bound (CLOUD-7), when the request fails or when the text fails its check, the debrief
-/// is the fallback, a template filled with the same figures, so that a debrief works offline. Either way it is spoken
+/// With no key, past the hourly bound (CLOUD-7), when the request fails, when the text fails its check or when the
+/// wording fails in any other way, the debrief is the fallback, a template filled with the same figures, so that a debrief works offline. Either way it is spoken
 /// as a debrief, which lets a callout in between its sentences. The log names the kind and whose words it was, never
 /// a figure or a word; its request is sent, timed and logged by the same <see cref="LlmSender"/> as an answer's, so that
 /// a key refused or accepted during a debrief shows on the tray.
@@ -101,7 +101,20 @@ public sealed class Debriefs(LlmSender sender, ExchangeBudget budget, Action<Say
 
     private async Task GiveAsync(string kind, string figures, int sentences, int tokens, string fallback, CancellationToken cancellation)
     {
-        var (text, why) = await WordAsync(figures, sentences, tokens, cancellation).ConfigureAwait(false);
+        string? text;
+        string why;
+        try
+        {
+            (text, why) = await WordAsync(figures, sentences, tokens, cancellation).ConfigureAwait(false);
+        }
+        catch (Exception e)
+        {
+            // Any failure of the wording the narrow catches don't name falls back too, so that a debrief is always
+            // given. The log names its type only (DATA-6).
+            log.Error($"A {kind}'s debrief's wording failed", e);
+            (text, why) = (null, "its wording failed");
+        }
+
         if (text is null)
         {
             log.Info($"A {kind}'s debrief was given in the fallback's words: {why}");

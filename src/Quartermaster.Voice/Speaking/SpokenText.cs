@@ -86,9 +86,10 @@ public static partial class SpokenText
 
     /// <summary>
     /// A date as the tools give it, <c>YYYY-MM-DD</c>, or a month, <c>YYYY-MM</c>, standing alone: no digit or hyphen
-    /// just before it, and no digit or hyphenated digit just after it.
+    /// just before it, and no digit or hyphenated digit just after it. Only 0 to 9 are digits here, since <c>\d</c>
+    /// matches every Unicode digit, which <c>int.Parse</c> can't read.
     /// </summary>
-    [GeneratedRegex(@"(?<![\d-])(?<year>\d{4})-(?<month>\d{2})(?:-(?<day>\d{2}))?(?!\d|-\d)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<![0-9-])(?<year>[0-9]{4})-(?<month>[0-9]{2})(?:-(?<day>[0-9]{2}))?(?![0-9]|-[0-9])", RegexOptions.CultureInvariant)]
     private static partial Regex DateOrMonth();
 
     /// <summary>

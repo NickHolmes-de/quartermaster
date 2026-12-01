@@ -158,7 +158,16 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
         _wake.Set();
         _thread?.Join();
         _thread = null;
-        loading?.Wait();
+        try
+        {
+            loading?.Wait();
+        }
+        catch (AggregateException e)
+        {
+            // A faulted load must not cut the shutdown's steps after this one short (#208).
+            log.Error("Loading the speaking voice failed", e.InnerException ?? e);
+        }
+
         FreeVoice();
         _clips.Clear();
         lock (_gate)
@@ -264,9 +273,10 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
             {
                 log.Warning($"Playback failed: {e.Message}");
             }
-            catch (InvalidOperationException e)
+            catch (Exception e)
             {
-                log.Error("Speaking failed", e);
+                // Any other failure ends only this saying, so that the queue goes on, as the dispatcher does (#208).
+                log.Error($"Speaking failed, so this was dropped: {Describe(item.Saying)}", e);
             }
             finally
             {
@@ -458,6 +468,11 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
         catch (SpeechLoadException e)
         {
             log.Warning($"The speaking voice can't be loaded: {e.Message}");
+        }
+        catch (Exception e)
+        {
+            // Any other failure leaves the voice missing too, so that the load never faults and Stop never throws.
+            log.Error("The speaking voice failed to load", e);
         }
 
         bool running;

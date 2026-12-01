@@ -148,6 +148,13 @@ public sealed class Answers(
             log.Info($"The exchange ended: a request failed, {e.Message}");
             say(new ClipSaying("no_answer"));
         }
+        catch (Exception e)
+        {
+            // Any other failure, such as a query's computation that throws, ends the exchange as a failed request does,
+            // so that the player always hears why there is no answer. The log names its type only (DATA-6).
+            log.Error("The exchange ended: it failed", e);
+            say(new ClipSaying("no_answer"));
+        }
     }
 
     /// <param name="cancellation">Ends the exchange: the player's token linked with the 30 seconds.</param>

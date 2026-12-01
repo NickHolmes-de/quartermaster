@@ -41,6 +41,12 @@ public sealed class SpokenTextTests
         Assert.Equal(spoken, SpokenText.ForVoice(text));
 
     [Theory]
+    [InlineData("Area １８ made ０.６, 3rd on ２０２６-１１-２８.", "Area made., third on.")]
+    [InlineData("Area ١٨ made ٠.٦, 3rd on ٢٠٢٦-١١-٢٨.", "Area made., third on.")]
+    public void ForVoice_AUnicodeDigit_IsReadAsNoFigure(string text, string spoken) =>
+        Assert.Equal(spoken, SpokenText.ForVoice(text));
+
+    [Theory]
     [InlineData("Your best run was on 2026-11-28 at Area18.", "Your best run was on the twenty eighth of November two thousand and twenty six at Area eighteen.")]
     [InlineData("In 2026-11 you made 12,400.", "In November two thousand and twenty six you made twelve thousand four hundred.")]
     [InlineData("Last there on 2026-02-01.", "Last there on the first of February two thousand and twenty six.")]

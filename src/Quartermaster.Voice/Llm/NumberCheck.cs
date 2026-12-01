@@ -62,9 +62,10 @@ public sealed partial class NumberCheck
     /// <summary>
     /// A number in digits, with its sign: a minus sign (a hyphen or U+2212) right before it that follows no letter or
     /// digit, so that the hyphens of a date (<c>2026-11-28</c>) or a name (<c>tier-2</c>) are not read as signs; or
-    /// "minus" or "negative" before it.
+    /// "minus" or "negative" before it. Only 0 to 9 are digits here and in a date, since <c>\d</c> matches every Unicode
+    /// digit, which <c>decimal.Parse</c> can't read.
     /// </summary>
-    [GeneratedRegex(@"(?<sign>(?<![\p{L}\p{N}])[\-\u2212]|\b(?:minus|negative)\s+)?(?<number>\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<sign>(?<![\p{L}\p{N}])[\-\u2212]|\b(?:minus|negative)\s+)?(?<number>[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]+)?|[0-9]+(?:\.[0-9]+)?)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex Digits();
 
     [GeneratedRegex(@"[a-z]+", RegexOptions.CultureInvariant)]
@@ -74,7 +75,7 @@ public sealed partial class NumberCheck
     /// A date as the tools give it, <c>YYYY-MM-DD</c>, or a month, <c>YYYY-MM</c>, standing alone: no digit or hyphen
     /// just before it, and no digit or hyphenated digit just after it. It is read as one figure, not as numbers.
     /// </summary>
-    [GeneratedRegex(@"(?<![\d-])\d{4}-\d{2}(?:-\d{2})?(?!\d|-\d)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<![0-9-])[0-9]{4}-[0-9]{2}(?:-[0-9]{2})?(?![0-9]|-[0-9])", RegexOptions.CultureInvariant)]
     private static partial Regex DateOrMonth();
 
     /// <summary>Allows today's date and its month, as the opening of the exchange gives them.</summary>

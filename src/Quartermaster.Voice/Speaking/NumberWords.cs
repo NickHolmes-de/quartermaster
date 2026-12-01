@@ -33,9 +33,10 @@ public static partial class NumberWords
 
     /// <summary>
     /// A figure: an optional minus where no word or digit is just before it, digits with or without thousands' commas,
-    /// an optional decimal part, and an optional ordinal suffix or percent sign.
+    /// an optional decimal part, and an optional ordinal suffix or percent sign. Only 0 to 9 are digits here, since
+    /// <c>\d</c> matches every Unicode digit, which the words below can't read.
     /// </summary>
-    [GeneratedRegex(@"(?<minus>(?<![\p{L}\p{N}])-)?(?<whole>\d{1,3}(?:,\d{3})+|\d+)(?:\.(?<fraction>\d+))?(?<suffix>st|nd|rd|th|%)?", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<minus>(?<![\p{L}\p{N}])-)?(?<whole>[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.(?<fraction>[0-9]+))?(?<suffix>st|nd|rd|th|%)?", RegexOptions.CultureInvariant)]
     private static partial Regex Figure();
 
     /// <summary>The text with every figure in it written out in words, set apart by spaces.</summary>
