@@ -1,19 +1,16 @@
 namespace Quartermaster.Voice.Speaking;
 
-/// <summary>What the callouts' rules are fed, each with its time: a case of its own for each kind of input.</summary>
-public abstract record CalloutInput(DateTimeOffset Time);
-
 /// <summary>The hydrogen at this burn, in minutes; null when there is no reading (<c>HydrogenEndurance</c>).</summary>
-public sealed record HydrogenMinutes(DateTimeOffset Time, double? Minutes) : CalloutInput(Time);
+public sealed record HydrogenMinutes(DateTimeOffset Time, double? Minutes);
 
 /// <summary>Where the player is: seated as the pilot or not, landed or not, and in the universe with the game running.</summary>
-public sealed record FlightState(DateTimeOffset Time, bool Pilot, bool Landed, bool InUniverse) : CalloutInput(Time);
+public sealed record FlightState(DateTimeOffset Time, bool Pilot, bool Landed, bool InUniverse);
 
 /// <summary>A tank was refilled, of either fuel, as the recorder confirmed it: a rise of 0.02 or more in all while landed, settled for 5 s.</summary>
-public sealed record Refilled(DateTimeOffset Time) : CalloutInput(Time);
+public sealed record Refilled(DateTimeOffset Time);
 
 /// <summary>Time passing, so that a callout waiting on a rule's 15 seconds or on the gap between callouts can be due.</summary>
-public sealed record CalloutTick(DateTimeOffset Time) : CalloutInput(Time);
+public sealed record CalloutTick(DateTimeOffset Time);
 
 /// <summary>
 /// What the tank would hold after the next leg, for one kind of fuel, as fractions: after the median of the route's
@@ -26,7 +23,24 @@ public sealed record TripKind(string Kind, double LeftAfterMedian, double LeftAf
 /// (<c>LedgerLegs.Usual</c>, from three legs): one <see cref="TripKind"/> for each kind with a reading now.
 /// </summary>
 /// <param name="Destination">The target's destination, which a repeat is counted by.</param>
-public sealed record TripFuel(DateTimeOffset Time, string Destination, IReadOnlyList<TripKind> Kinds) : CalloutInput(Time);
+public sealed record TripFuel(DateTimeOffset Time, string Destination, IReadOnlyList<TripKind> Kinds);
+
+/// <summary>
+/// What the callouts' rules are fed, each with its time: a case of its own for each kind of input, so that a new one is
+/// a compile error until <see cref="Callouts.Take"/> handles it.
+/// </summary>
+public union CalloutInput(HydrogenMinutes, FlightState, Refilled, CalloutTick, TripFuel)
+{
+    /// <summary>When the input came.</summary>
+    public DateTimeOffset Time => this switch
+    {
+        HydrogenMinutes hydrogen => hydrogen.Time,
+        FlightState flight => flight.Time,
+        Refilled refilled => refilled.Time,
+        CalloutTick tick => tick.Time,
+        TripFuel trip => trip.Time,
+    };
+}
 
 /// <summary>
 /// The rules of the callouts (docs/voice.md "When the App Speaks Unasked", "The Callouts"): a plain class, fed its
@@ -128,30 +142,23 @@ public sealed class Callouts
     /// <summary>Takes one input, and returns the clips to play now: none, or one.</summary>
     public IReadOnlyList<string> Take(CalloutInput input)
     {
-        ArgumentNullException.ThrowIfNull(input);
         lock (_gate)
         {
-            switch (input)
+            Action take = input switch
             {
-                case HydrogenMinutes hydrogen:
-                    _minutes = hydrogen.Minutes;
-                    break;
-                case FlightState flight:
-                    if (flight.Landed && !_landed)
-                    {
-                        Reset();
-                    }
-
-                    (_pilot, _landed, _inUniverse) = (flight.Pilot, flight.Landed, flight.InUniverse);
-                    break;
-                case Refilled:
+                HydrogenMinutes hydrogen => () => _minutes = hydrogen.Minutes,
+                FlightState flight => () => Fly(flight),
+                Refilled => () =>
+                {
                     Reset();
                     ForgetTrips();
-                    break;
-                case TripFuel trip:
-                    Trip(trip);
-                    break;
-            }
+                },
+                TripFuel trip => () => Trip(trip),
+
+                // Time passing only: the rules below look at the clock.
+                CalloutTick => () => { },
+            };
+            take();
 
             Hydrogen(input.Time);
             return Next(input.Time);
@@ -174,6 +181,17 @@ public sealed class Callouts
     }
 
     private bool Flying => _pilot && !_landed && _inUniverse;
+
+    /// <summary>Where the player is now; a landing resets the hydrogen's callouts.</summary>
+    private void Fly(FlightState flight)
+    {
+        if (flight.Landed && !_landed)
+        {
+            Reset();
+        }
+
+        (_pilot, _landed, _inUniverse) = (flight.Pilot, flight.Landed, flight.InUniverse);
+    }
 
     private bool Silent => !_enabled || _muted;
 

@@ -66,13 +66,7 @@ public sealed class Recogniser(ISpeechLoader loader, Action<Utterance> heard, Ti
             catch (SpeechLoadException e)
             {
                 log.Warning($"Voice was left off, since the speech-to-text can't be loaded: {e.Message}");
-                return e.Problem switch
-                {
-                    SpeechProblem.LibraryMissing => new SpeechLibraryMissing(),
-                    SpeechProblem.ModelMissing => new SpeechModelMissing(),
-                    SpeechProblem.FileFailedCheck => new SpeechFileFailedCheck(),
-                    _ => new SpeechModelFailed(),
-                };
+                return e.Problem.Status;
             }
 
             log.Info(string.Create(CultureInfo.InvariantCulture, $"The speech model loaded in {Milliseconds(start)} ms"));

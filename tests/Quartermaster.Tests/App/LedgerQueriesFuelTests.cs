@@ -257,9 +257,9 @@ public sealed class LedgerQueriesFuelTests
     public async Task TripFuelCheck_ThePilotAtANamedStop_HandsTheCalloutsTheTrip()
     {
         Legs(0.40, 0.60, 0.50);
-        var callouts = new List<CalloutInput>();
+        var callouts = new List<object>();
         using var log = new AppLog(new StringWriter(), TimeProvider.System, profile: null);
-        var check = new TripFuelCheck(_ => Task.FromResult<IReadOnlyList<LedgerRecord>>(_records), () => _trip with { Hydrogen = 0.55 }, () => true, stop => stop, action => action(), callouts.Add, TimeProvider.System, log);
+        var check = new TripFuelCheck(_ => Task.FromResult<IReadOnlyList<LedgerRecord>>(_records), () => _trip with { Hydrogen = 0.55 }, () => true, stop => stop, action => action(), input => callouts.Add(input.Value!), TimeProvider.System, log);
 
         await check.Targeted();
 
@@ -275,7 +275,7 @@ public sealed class LedgerQueriesFuelTests
     public async Task TripFuelCheck_VoiceOffNotThePilotOrNoStop_WorksNothingOut(bool voiceOn, bool pilot, string? stop)
     {
         Legs(0.40, 0.60, 0.50);
-        var callouts = new List<CalloutInput>();
+        var callouts = new List<object>();
         var read = 0;
         using var log = new AppLog(new StringWriter(), TimeProvider.System, profile: null);
         var check = new TripFuelCheck(
@@ -288,7 +288,7 @@ public sealed class LedgerQueriesFuelTests
             () => voiceOn,
             s => s,
             action => action(),
-            callouts.Add,
+            input => callouts.Add(input.Value!),
             TimeProvider.System,
             log);
 

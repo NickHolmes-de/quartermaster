@@ -90,23 +90,23 @@ internal sealed partial class NumberCheck
     /// Allows the checked inputs of a call <see cref="LlmTools.Parse"/> accepted: a count as its number, and a period's
     /// month as that month. Nothing else the call holds is allowed.
     /// </summary>
-    public void AllowInputs(ToolCall call)
+    public void AllowInputs(QueryCall call)
     {
-        ArgumentNullException.ThrowIfNull(call);
         var period = call switch
         {
             EarningsCall earnings => earnings.Period,
             RunningCostsCall costs => costs.Period,
             EarningsByPlaceCall places => places.Period,
             CostsByStopCall stops => stops.Period,
-            _ => null,
+            RecentRunsCall or LedgerStatusCall or FuelRoutesCall or UsualFuelCall or HydrogenCall or LastVisitCall or DayRouteCall
+                or WhereIsCall or NearestCall or DistanceCall or PlacesAtCall or WhereAmICall => null,
         };
         if (period is not null && DateOrMonth().IsMatch(period.Value))
         {
             _allowedDates.Add(period.Value);
         }
 
-        if (call is RecentRunsCall recent)
+        if (call.Value is RecentRunsCall recent)
         {
             _allowed.Add(recent.Count);
         }

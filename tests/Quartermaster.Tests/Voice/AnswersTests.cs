@@ -13,7 +13,8 @@ public sealed class AnswersTests : IDisposable
     private readonly FakePlaceQueries _places = new();
     private readonly FakeGameReadings _readings = new();
     private readonly TimerTime _time = new();
-    private readonly List<Saying> _said = [];
+    /// <summary>What was said, by its case of <see cref="Saying"/>.</summary>
+    private readonly List<object> _said = [];
     private readonly StringWriter _logText = new();
     private readonly List<IReadOnlyList<FixedPhrase>> _carried = [];
     private readonly List<CancellationToken> _carriedWith = [];
@@ -41,7 +42,7 @@ public sealed class AnswersTests : IDisposable
         Assert.Equal(["earnings this_month Activity"], _ledger.Calls);
         Assert.Equal(["Mining made 41,000 aUEC this month.", "That is 16,400 an hour."], Texts());
         Assert.Equal(2, _llm.Requests.Count);
-        var result = Assert.IsType<ToolResultBlock>(Assert.Single(_llm.Requests[1].Messages[^1].Content));
+        var result = Assert.IsType<ToolResultBlock>(Assert.Single(_llm.Requests[1].Messages[^1].Content).Value);
         Assert.Contains("\"profit\":\"41,000\"", result.Content, StringComparison.Ordinal);
         Assert.False(result.IsError);
     }
@@ -56,7 +57,7 @@ public sealed class AnswersTests : IDisposable
 
         Assert.Equal(["usual_fuel"], _ledger.Calls);
         Assert.Equal(["Yes: from Everus Harbor to Lorville the Cutlass Black usually uses 12% of its hydrogen, leaving 28%."], Texts());
-        var result = Assert.IsType<ToolResultBlock>(Assert.Single(_llm.Requests[1].Messages[^1].Content));
+        var result = Assert.IsType<ToolResultBlock>(Assert.Single(_llm.Requests[1].Messages[^1].Content).Value);
         Assert.Contains("\"left_after_median\":\"28%\"", result.Content, StringComparison.Ordinal);
     }
 
@@ -83,7 +84,7 @@ public sealed class AnswersTests : IDisposable
 
         Assert.Equal(["where_is Lorvill"], _places.Calls);
         Assert.Equal(["Lorville is a city on Hurston, about 1,700 km from Everus Harbor."], Texts());
-        var result = Assert.IsType<ToolResultBlock>(Assert.Single(_llm.Requests[1].Messages[^1].Content));
+        var result = Assert.IsType<ToolResultBlock>(Assert.Single(_llm.Requests[1].Messages[^1].Content).Value);
         Assert.Contains("\"distance\":\"1,700 km\"", result.Content, StringComparison.Ordinal);
         Assert.DoesNotContain("Lorvill\"", result.Content, StringComparison.Ordinal);
     }
@@ -136,7 +137,7 @@ public sealed class AnswersTests : IDisposable
 
         Assert.Equal(["costs_by_stop all repair"], _ledger.Calls);
         Assert.Equal(["Your own past repairs cost most at Lorville, 18,400 aUEC over 4 payments."], Texts());
-        var result = Assert.IsType<ToolResultBlock>(Assert.Single(_llm.Requests[1].Messages[^1].Content));
+        var result = Assert.IsType<ToolResultBlock>(Assert.Single(_llm.Requests[1].Messages[^1].Content).Value);
         Assert.Contains("\"notes\":[\"your own past payments, not today", result.Content, StringComparison.Ordinal);
         Assert.Contains("never call them today's prices", _llm.Requests[0].Tools.Single(t => t.Name == "costs_by_stop").Description, StringComparison.Ordinal);
     }
@@ -151,7 +152,7 @@ public sealed class AnswersTests : IDisposable
 
         Assert.Equal(["where_am_i"], _places.Calls);
         Assert.Equal(["Your last jump arrived at Everus Harbor, over Hurston, in UEE space."], Texts());
-        var result = Assert.IsType<ToolResultBlock>(Assert.Single(_llm.Requests[1].Messages[^1].Content));
+        var result = Assert.IsType<ToolResultBlock>(Assert.Single(_llm.Requests[1].Messages[^1].Content).Value);
         Assert.Contains("\"jurisdiction\":\"UEE\"", result.Content, StringComparison.Ordinal);
         Assert.Contains("\"description\":\"A made-up station.\"", result.Content, StringComparison.Ordinal);
         Assert.Contains("jurisdiction is a name from the game", _llm.Requests[0].System, StringComparison.Ordinal);
@@ -167,7 +168,7 @@ public sealed class AnswersTests : IDisposable
 
         Assert.Equal(["places_at Hurston station any"], _places.Calls);
         Assert.Equal(["Everus Harbor and HUR-L1 Green Glade Station orbit Hurston."], Texts());
-        var result = Assert.IsType<ToolResultBlock>(Assert.Single(_llm.Requests[1].Messages[^1].Content));
+        var result = Assert.IsType<ToolResultBlock>(Assert.Single(_llm.Requests[1].Messages[^1].Content).Value);
         Assert.Contains("\"body_place\":{\"place\":\"Hurston\"", result.Content, StringComparison.Ordinal);
     }
 
@@ -181,7 +182,7 @@ public sealed class AnswersTests : IDisposable
 
         Assert.Equal(["distance Lorville Orison"], _places.Calls);
         Assert.Equal(["Lorville is about 32 million km from Orison."], Texts());
-        var result = Assert.IsType<ToolResultBlock>(Assert.Single(_llm.Requests[1].Messages[^1].Content));
+        var result = Assert.IsType<ToolResultBlock>(Assert.Single(_llm.Requests[1].Messages[^1].Content).Value);
         Assert.Contains("\"from_place\":{\"place\":\"Lorville\"", result.Content, StringComparison.Ordinal);
     }
 
@@ -196,7 +197,7 @@ public sealed class AnswersTests : IDisposable
         Assert.Equal(["hydrogen_at_this_burn"], _readings.Calls);
         Assert.Equal(["At this burn your hydrogen lasts about 23 minutes, with 40% in the tank."], Texts());
         Assert.Equal("couldnt_check", Assert.IsType<ClipSaying>(_said[^1]).Clip);
-        var result = Assert.IsType<ToolResultBlock>(Assert.Single(_llm.Requests[1].Messages[^1].Content));
+        var result = Assert.IsType<ToolResultBlock>(Assert.Single(_llm.Requests[1].Messages[^1].Content).Value);
         Assert.Contains("\"lasts\":\"23 minutes\"", result.Content, StringComparison.Ordinal);
     }
 
@@ -296,7 +297,7 @@ public sealed class AnswersTests : IDisposable
         await _answers.AskAsync("where is it", TestContext.Current.CancellationToken);
 
         Assert.Empty(_places.Calls);
-        Assert.All(_llm.Requests[1].Messages[^1].Content.OfType<ToolResultBlock>(), r => Assert.True(r.IsError));
+        Assert.All(_llm.Requests[1].Messages[^1].Content.Select(b => b.Value).OfType<ToolResultBlock>(), r => Assert.True(r.IsError));
     }
 
     [Fact]
@@ -347,7 +348,7 @@ public sealed class AnswersTests : IDisposable
         await _answers.AskAsync("what did Lorville make", TestContext.Current.CancellationToken);
 
         Assert.Empty(_ledger.Calls);
-        var result = Assert.IsType<ToolResultBlock>(Assert.Single(_llm.Requests[1].Messages[^1].Content));
+        var result = Assert.IsType<ToolResultBlock>(Assert.Single(_llm.Requests[1].Messages[^1].Content).Value);
         Assert.True(result.IsError);
         Assert.Contains("The tool earnings was refused", _logText.ToString(), StringComparison.Ordinal);
     }
@@ -763,7 +764,7 @@ public sealed class AnswersTests : IDisposable
         Assert.Empty(_carried);
         Assert.Equal("command_on_its_own", Assert.IsType<ClipSaying>(_said[0]).Clip);
         Assert.Equal(["2 entries wait for a label."], Texts());
-        var results = _llm.Requests[1].Messages[^1].Content.OfType<ToolResultBlock>().ToList();
+        var results = _llm.Requests[1].Messages[^1].Content.Select(b => b.Value).OfType<ToolResultBlock>().ToList();
         Assert.Contains(results, r => r.IsError && r.Content.Contains("not carried out", StringComparison.Ordinal));
     }
 
@@ -795,7 +796,7 @@ public sealed class AnswersTests : IDisposable
     {
         lock (_said)
         {
-            _said.Add(saying);
+            _said.Add(saying.Value!);
         }
     }
 

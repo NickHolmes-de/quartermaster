@@ -2,36 +2,39 @@ using System.Text.Json;
 
 namespace Quartermaster.Voice.Llm;
 
-/// <summary>A block of a message: a case of its own for text, a tool's use and a tool's result.</summary>
-public abstract record LlmBlock;
-
-internal sealed record TextBlock(string Text) : LlmBlock
+internal sealed record TextBlock(string Text)
 {
     /// <summary>Never the text, so that a block printed by mistake can't put it in the log (DATA-19).</summary>
     public override string ToString() => "TextBlock";
 }
 
 /// <param name="Input">The tool's input, as the LLM wrote it, checked by <see cref="LlmTools.Parse"/> before use.</param>
-internal sealed record ToolUseBlock(string Id, string Name, JsonElement Input) : LlmBlock;
+internal sealed record ToolUseBlock(string Id, string Name, JsonElement Input);
 
 /// <param name="Content">The result as JSON from <see cref="LlmJson"/>, the allow-list's context.</param>
-internal sealed record ToolResultBlock(string ToolUseId, string Content, bool IsError) : LlmBlock;
+internal sealed record ToolResultBlock(string ToolUseId, string Content, bool IsError);
 
 /// <summary>
 /// The LLM's thinking before a tool call, sent back unchanged with the tool's results, as the API asks when thinking is
 /// on (<see cref="LlmThinking.AdaptiveLow"/>). Its text is empty unless a summary is asked for, which the app never does.
 /// </summary>
-internal sealed record ThinkingBlock(string Thinking, string Signature) : LlmBlock
+internal sealed record ThinkingBlock(string Thinking, string Signature)
 {
     /// <summary>Never the text, so that a block printed by mistake can't put it in the log (DATA-19).</summary>
     public override string ToString() => "ThinkingBlock";
 }
 
 /// <summary>Thinking the API returns encrypted, sent back unchanged as <see cref="ThinkingBlock"/> is.</summary>
-internal sealed record RedactedThinkingBlock(string Data) : LlmBlock
+internal sealed record RedactedThinkingBlock(string Data)
 {
     public override string ToString() => "RedactedThinkingBlock";
 }
+
+/// <summary>
+/// A block of a message: a case of its own for text, a tool's use and a tool's result, and the thinking sent back,
+/// so that a new kind of block is a compile error until the client writes it.
+/// </summary>
+public union LlmBlock(TextBlock, ToolUseBlock, ToolResultBlock, ThinkingBlock, RedactedThinkingBlock);
 
 /// <summary>How a request asks the model to think (docs/voice.md "The Models").</summary>
 public enum LlmThinking

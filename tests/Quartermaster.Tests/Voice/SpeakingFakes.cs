@@ -1,3 +1,4 @@
+using Quartermaster.Voice;
 using Quartermaster.Voice.Recognition;
 using Quartermaster.Voice.Speaking;
 
@@ -112,7 +113,7 @@ internal sealed class FakeSynthesisLoader(Lexicon words, List<string> events) : 
 
         if (!Present)
         {
-            throw new SpeechLoadException(SpeechProblem.ModelMissing, "model.onnx is missing");
+            throw new SpeechLoadException(new SpeechModelMissing(), "model.onnx is missing");
         }
 
         Loads++;

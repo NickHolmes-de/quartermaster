@@ -84,8 +84,8 @@ public sealed class CommandRunnerTests : IDisposable
         Hear(runner, "Confirm.");
 
         Assert.Equal(["eject"], _game.Sent);
-        Assert.Equal([ReplyKind.Question, ReplyKind.Sent], Kinds());
-        Assert.Equal(["confirm_eject"], _replies.Where(r => r.Kind == ReplyKind.Question).Select(r => r.Clip));
+        Assert.Equal([typeof(Question), typeof(Sent)], Kinds());
+        Assert.Equal(["confirm_eject"], _replies.Where(r => r.Value is Question).Select(r => r.Clip));
     }
 
     [Fact]
@@ -99,7 +99,7 @@ public sealed class CommandRunnerTests : IDisposable
         runner.Chosen(Choice("Deploy landing gear."), _exchanges[0]);
 
         Assert.Empty(_game.Asked);
-        Assert.Equal([ReplyKind.Cancelled], Kinds());
+        Assert.Equal([typeof(Cancelled)], Kinds());
     }
 
     [Fact]
@@ -112,7 +112,7 @@ public sealed class CommandRunnerTests : IDisposable
         Hear(runner, "Cancel.");
 
         Assert.False(_exchanges[0].IsCancellationRequested);
-        Assert.Equal([ReplyKind.SayAgain], Kinds());
+        Assert.Equal([typeof(SayAgain)], Kinds());
     }
 
     [Fact]
@@ -129,7 +129,7 @@ public sealed class CommandRunnerTests : IDisposable
 
         Assert.Empty(_game.Asked);
         Assert.Equal(0, _time.Pending);
-        Assert.Equal(ReplyKind.SayAgain, _replies[^1].Kind);
+        Assert.Equal(typeof(SayAgain), _replies[^1].Value?.GetType());
     }
 
     [Fact]
@@ -190,7 +190,7 @@ public sealed class CommandRunnerTests : IDisposable
         Hear("Deploy landing gear.");
 
         Assert.Equal(["deploy_landing_gear"], _game.Sent);
-        Assert.Equal([ReplyKind.Sent], Kinds());
+        Assert.Equal([typeof(Sent)], Kinds());
         Assert.Contains("The command deploy_landing_gear was sent", _logText.ToString(), StringComparison.Ordinal);
     }
 
@@ -202,7 +202,7 @@ public sealed class CommandRunnerTests : IDisposable
         Hear("Toggle lights.");
 
         Assert.Empty(_game.Sent);
-        Assert.Equal([ReplyKind.NoFocus], Kinds());
+        Assert.Equal([typeof(NoFocus)], Kinds());
         Assert.Equal("no_focus", _replies[0].Clip);
         Assert.Contains("The command toggle_lights was not sent: the game lacked the focus", _logText.ToString(), StringComparison.Ordinal);
     }
@@ -217,7 +217,7 @@ public sealed class CommandRunnerTests : IDisposable
 
         Assert.Equal(["enable_vtol"], _game.Sent);
         Assert.Equal(["deploy_landing_gear", "lights_on", "enable_vtol"], _game.Asked);
-        Assert.Equal([ReplyKind.NotBound], Kinds());
+        Assert.Equal([typeof(NotBound)], Kinds());
     }
 
     [Fact]
@@ -226,7 +226,7 @@ public sealed class CommandRunnerTests : IDisposable
         Hear("Gear down, lights on, open the doors and launch decoys.");
 
         Assert.Equal(["deploy_landing_gear", "lights_on", "open_the_doors"], _game.Sent);
-        Assert.Equal([ReplyKind.Sent, ReplyKind.OnlyFirstThree], Kinds());
+        Assert.Equal([typeof(Sent), typeof(OnlyFirstThree)], Kinds());
         Assert.Contains("Only the first 3 of 4 commands are carried out", _logText.ToString(), StringComparison.Ordinal);
     }
 
@@ -238,7 +238,7 @@ public sealed class CommandRunnerTests : IDisposable
         Hear("Eject.");
 
         Assert.Empty(_game.Asked);
-        Assert.Equal([ReplyKind.NoGame], Kinds());
+        Assert.Equal([typeof(NoGame)], Kinds());
     }
 
     [Fact]
@@ -248,20 +248,20 @@ public sealed class CommandRunnerTests : IDisposable
 
         Assert.Empty(_game.Asked);
         var question = Assert.Single(_replies);
-        Assert.Equal(ReplyKind.Question, question.Kind);
+        Assert.IsType<Question>(question.Value);
         Assert.Equal("confirm_eject", question.Clip);
         Assert.Equal(CommandRunner.ConfirmationTimeout, _time.LastDue);
 
         Hear("Confirm.");
 
         Assert.Equal(["eject"], _game.Sent);
-        Assert.Equal([ReplyKind.Question, ReplyKind.Sent], Kinds());
+        Assert.Equal([typeof(Question), typeof(Sent)], Kinds());
         Assert.Equal(0, _time.Pending);
 
         // A second confirmation is no command, so that one never carries over.
         Hear("Confirm.");
         Assert.Equal(["eject"], _game.Sent);
-        Assert.Equal(ReplyKind.SayAgain, _replies[^1].Kind);
+        Assert.Equal(typeof(SayAgain), _replies[^1].Value?.GetType());
     }
 
     [Fact]
@@ -273,7 +273,7 @@ public sealed class CommandRunnerTests : IDisposable
         Hear("Confirm.");
 
         Assert.Empty(_game.Asked);
-        Assert.Equal([ReplyKind.Question, ReplyKind.Cancelled, ReplyKind.SayAgain], Kinds());
+        Assert.Equal([typeof(Question), typeof(Cancelled), typeof(SayAgain)], Kinds());
         Assert.Contains("The confirmation of self_destruct timed out", _logText.ToString(), StringComparison.Ordinal);
     }
 
@@ -286,7 +286,7 @@ public sealed class CommandRunnerTests : IDisposable
         Hear("Confirm.");
 
         Assert.Equal(["launch_decoys"], _game.Sent);
-        Assert.Equal([ReplyKind.Question, ReplyKind.Cancelled, ReplyKind.Sent, ReplyKind.SayAgain], Kinds());
+        Assert.Equal([typeof(Question), typeof(Cancelled), typeof(Sent), typeof(SayAgain)], Kinds());
     }
 
     [Fact]
@@ -297,7 +297,7 @@ public sealed class CommandRunnerTests : IDisposable
         Hear("Cancel.");
 
         Assert.Empty(_game.Asked);
-        Assert.Equal([ReplyKind.Question, ReplyKind.Cancelled], Kinds());
+        Assert.Equal([typeof(Question), typeof(Cancelled)], Kinds());
         Assert.Equal(0, _time.Pending);
     }
 
@@ -307,7 +307,7 @@ public sealed class CommandRunnerTests : IDisposable
         Hear("Lights off and eject.");
 
         Assert.Equal(["lights_off"], _game.Sent);
-        Assert.Equal([ReplyKind.Question, ReplyKind.Sent], Kinds());
+        Assert.Equal([typeof(Question), typeof(Sent)], Kinds());
     }
 
     [Fact]
@@ -327,7 +327,7 @@ public sealed class CommandRunnerTests : IDisposable
         Hear("Put the wheels down.");
 
         Assert.Empty(_game.Asked);
-        Assert.Equal([ReplyKind.SayAgain], Kinds());
+        Assert.Equal([typeof(SayAgain)], Kinds());
     }
 
     [Fact]
@@ -338,7 +338,7 @@ public sealed class CommandRunnerTests : IDisposable
         Assert.Empty(_replies);
     }
 
-    private List<ReplyKind> Kinds() => [.. _replies.Select(r => r.Kind)];
+    private List<Type> Kinds() => [.. _replies.Select(r => r.Value!.GetType())];
 
     private sealed class FakeGameCommands : IGameCommands
     {

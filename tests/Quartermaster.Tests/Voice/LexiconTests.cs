@@ -107,8 +107,8 @@ public sealed class ClipTableTests
     [Fact]
     public void EachReply_PlaysAClipOfTheTable_OrTheTone()
     {
-        var replies = Enum.GetValues<ReplyKind>().Where(k => k != ReplyKind.Question).Select(k => new Reply(k))
-            .Concat(PhraseTable.Commands.Where(c => c.Destructive).Select(c => new Reply(ReplyKind.Question, c)));
+        Reply[] plain = [new Sent(), new SayAgain(), new NoFocus(), new NotBound(), new GameRefused(), new NoGame(), new OnlyFirstThree(), new Cancelled()];
+        var replies = plain.Concat(PhraseTable.Commands.Where(c => c.Destructive).Select(c => (Reply)new Question(c)));
 
         Assert.All(replies, reply => Assert.True(reply.Clip == ClipTable.ToneName || ClipTable.Find(reply.Clip) is not null, reply.Clip));
     }

@@ -1,5 +1,6 @@
 using Quartermaster.ConsoleCommands;
 using Quartermaster.Tests.Voice;
+using Quartermaster.Voice;
 using Quartermaster.Voice.Recognition;
 using Quartermaster.Voice.Speaking;
 
@@ -104,7 +105,7 @@ public sealed class VoiceMeasureTests : IDisposable
         {
             if (heard is null)
             {
-                throw new SpeechLoadException(SpeechProblem.ModelMissing, "ggml-base.en.bin is missing");
+                throw new SpeechLoadException(new SpeechModelMissing(), "ggml-base.en.bin is missing");
             }
 
             Speech = new FakeSpeechToText();

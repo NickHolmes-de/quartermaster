@@ -12,7 +12,8 @@ public sealed class DebriefsTests : IDisposable
 
     private readonly FakeLlmClient _llm = new();
     private readonly FakeKeyStore _keys = new() { Keys = { ["anthropic"] = "sk-ant-api03-key000000000000" } };
-    private readonly List<Saying> _said = [];
+    /// <summary>What was said, by its case of <see cref="Saying"/>.</summary>
+    private readonly List<object> _said = [];
     private readonly StringWriter _logText = new();
     private readonly LlmSender _sender;
     private readonly Debriefs _debriefs;
@@ -22,7 +23,7 @@ public sealed class DebriefsTests : IDisposable
         var log = new AppLog(_logText, TimeProvider.System, profile: null);
         var time = new TimerTime();
         _sender = new LlmSender(_llm, _keys, time, log);
-        _debriefs = new Debriefs(_sender, new ExchangeBudget(TimeProvider.System), _said.Add, time, log);
+        _debriefs = new Debriefs(_sender, new ExchangeBudget(TimeProvider.System), s => _said.Add(s.Value!), time, log);
     }
 
     public void Dispose() => _logText.Dispose();

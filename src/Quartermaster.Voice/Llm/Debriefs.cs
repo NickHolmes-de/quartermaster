@@ -159,7 +159,7 @@ public sealed class Debriefs(LlmSender sender, ExchangeBudget budget, Action<Say
             return (null, $"the request failed, {e.Message}");
         }
 
-        var text = string.Concat(response.Content.OfType<TextBlock>().Select(b => b.Text)).Trim();
+        var text = string.Concat(response.Content.Select(b => b.Value).OfType<TextBlock>().Select(b => b.Text)).Trim();
         var check = new NumberCheck();
         check.AllowResult(figures[figures.IndexOf('{', StringComparison.Ordinal)..]);
         var spoken = SpokenText.Sentences(text);

@@ -17,20 +17,22 @@ public interface ISpeechLoader
     ISpeechToText Load();
 }
 
-/// <summary>Why the speech-to-text can't be loaded, each a reason voice is left off.</summary>
-public enum SpeechProblem
+/// <summary>
+/// Why the speech can't be loaded, each the <see cref="VoiceStatus"/> that leaves voice off: a pinned DLL not beside
+/// the executable, the model not in the app's folder, a file that is not the one pinned (DEV-13), or the library or
+/// the model failing to load, as when the Visual C++ runtime is missing. A new reason is a compile error until the
+/// status has a text for it.
+/// </summary>
+public union SpeechProblem(SpeechLibraryMissing, SpeechModelMissing, SpeechFileFailedCheck, SpeechModelFailed)
 {
-    /// <summary>A pinned DLL is not beside the executable.</summary>
-    LibraryMissing,
-
-    /// <summary>The model is not in the app's folder.</summary>
-    ModelMissing,
-
-    /// <summary>A DLL or the model is not the one pinned (DEV-13).</summary>
-    FileFailedCheck,
-
-    /// <summary>The library or the model failed to load, as when the Visual C++ runtime is missing.</summary>
-    LoadFailed,
+    /// <summary>The status that leaves voice off for it.</summary>
+    public VoiceStatus Status => this switch
+    {
+        SpeechLibraryMissing missing => missing,
+        SpeechModelMissing missing => missing,
+        SpeechFileFailedCheck failed => failed,
+        SpeechModelFailed failed => failed,
+    };
 }
 
 /// <summary>The speech-to-text can't be loaded; the message names a pinned file at most, never a path.</summary>
@@ -56,5 +58,6 @@ public sealed class SpeechLoadException : Exception
         Problem = problem;
     }
 
-    public SpeechProblem Problem { get; }
+    /// <summary>Why, as the status that leaves voice off; a failure to load when no reason was given.</summary>
+    public SpeechProblem Problem { get; } = new SpeechModelFailed();
 }

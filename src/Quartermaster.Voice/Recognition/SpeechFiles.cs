@@ -57,10 +57,10 @@ public static class SpeechFiles
     {
         foreach (var library in Libraries)
         {
-            Check(library, Path.Combine(libraryFolder, library.Name), SpeechProblem.LibraryMissing);
+            Check(library, Path.Combine(libraryFolder, library.Name), new SpeechLibraryMissing());
         }
 
-        Check(Model, modelPath, SpeechProblem.ModelMissing);
+        Check(Model, modelPath, new SpeechModelMissing());
     }
 
     /// <summary>Whether the file at <paramref name="path"/> has the SHA-256 of <paramref name="pin"/>.</summary>
@@ -92,7 +92,7 @@ public static class SpeechFiles
 
         if (!matches)
         {
-            throw new SpeechLoadException(SpeechProblem.FileFailedCheck, $"{pin.Name} is not the file pinned");
+            throw new SpeechLoadException(new SpeechFileFailedCheck(), $"{pin.Name} is not the file pinned");
         }
     }
 }

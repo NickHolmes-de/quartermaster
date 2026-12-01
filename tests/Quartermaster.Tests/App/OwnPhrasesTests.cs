@@ -10,14 +10,15 @@ public sealed class OwnPhrasesTests : IDisposable
     private readonly StringWriter _logText = new();
     private readonly AppLog _log;
     private readonly Callouts _callouts = new();
-    private readonly List<Saying> _said = [];
+    /// <summary>What was said, by its case of <see cref="Saying"/>.</summary>
+    private readonly List<object> _said = [];
     private readonly List<bool> _requested = [];
     private readonly OwnPhrases _phrases;
 
     public OwnPhrasesTests()
     {
         _log = new AppLog(_logText, TimeProvider.System, profile: null);
-        _phrases = new OwnPhrases(_callouts, _said.Add, _requested.Add, _log);
+        _phrases = new OwnPhrases(_callouts, s => _said.Add(s.Value!), _requested.Add, _log);
     }
 
     public void Dispose()

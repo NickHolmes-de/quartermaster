@@ -24,7 +24,7 @@ public sealed class SherpaLoader(string libraryFolder, string modelFolder) : ISy
         }
         catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
         {
-            throw new SpeechLoadException(SpeechProblem.LoadFailed, $"the voice's library failed to load: {e.GetType().Name}");
+            throw new SpeechLoadException(new SpeechModelFailed(), $"the voice's library failed to load: {e.GetType().Name}");
         }
     }
 }
@@ -96,7 +96,7 @@ internal sealed class SherpaSynthesis : ISpeechSynthesis
             var tts = SherpaMethods.CreateOfflineTts(config);
             if (tts == 0)
             {
-                throw new SpeechLoadException(SpeechProblem.LoadFailed, "the voice's model failed to load");
+                throw new SpeechLoadException(new SpeechModelFailed(), "the voice's model failed to load");
             }
 
             try
@@ -106,7 +106,7 @@ internal sealed class SherpaSynthesis : ISpeechSynthesis
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 SherpaMethods.DestroyOfflineTts(tts);
-                throw new SpeechLoadException(SpeechProblem.ModelMissing, "a lexicon can't be read");
+                throw new SpeechLoadException(new SpeechModelMissing(), "a lexicon can't be read");
             }
         }
         finally

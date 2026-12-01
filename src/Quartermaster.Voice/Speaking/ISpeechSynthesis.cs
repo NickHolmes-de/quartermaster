@@ -100,17 +100,17 @@ public static class SynthesisFiles
     {
         foreach (var library in Libraries)
         {
-            SpeechFiles.Check(library, Path.Combine(libraryFolder, library.Name), SpeechProblem.LibraryMissing);
+            SpeechFiles.Check(library, Path.Combine(libraryFolder, library.Name), new SpeechLibraryMissing());
         }
 
         foreach (var file in ModelFiles)
         {
-            SpeechFiles.Check(file, Path.Combine(modelFolder, file.Name), SpeechProblem.ModelMissing);
+            SpeechFiles.Check(file, Path.Combine(modelFolder, file.Name), new SpeechModelMissing());
         }
 
         if (!File.Exists(Path.Combine(libraryFolder, GameLexicon)))
         {
-            throw new SpeechLoadException(SpeechProblem.LibraryMissing, $"{GameLexicon} is missing");
+            throw new SpeechLoadException(new SpeechLibraryMissing(), $"{GameLexicon} is missing");
         }
     }
 }

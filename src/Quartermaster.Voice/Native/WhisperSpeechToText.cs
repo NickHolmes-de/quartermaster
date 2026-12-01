@@ -24,7 +24,7 @@ public sealed class WhisperLoader(string libraryFolder, string modelPath) : ISpe
         catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
         {
             // A DLL that is there and checked but won't load most often lacks the Visual C++ runtime.
-            throw new SpeechLoadException(SpeechProblem.LoadFailed, $"the library failed to load: {e.GetType().Name}");
+            throw new SpeechLoadException(new SpeechModelFailed(), $"the library failed to load: {e.GetType().Name}");
         }
     }
 }
@@ -75,7 +75,7 @@ internal sealed class WhisperSpeechToText : ISpeechToText
             WhisperMethods.BackendLoadAllFromPath(libraryFolder);
             if (WhisperMethods.BackendDeviceCount() == 0)
             {
-                throw new SpeechLoadException(SpeechProblem.LoadFailed, "no ggml CPU variant could be loaded");
+                throw new SpeechLoadException(new SpeechModelFailed(), "no ggml CPU variant could be loaded");
             }
         }
 
@@ -84,7 +84,7 @@ internal sealed class WhisperSpeechToText : ISpeechToText
         parameters.FlashAttn = 0;
         var context = WhisperMethods.InitFromFile(modelPath, parameters);
         return context == 0
-            ? throw new SpeechLoadException(SpeechProblem.LoadFailed, "the model failed to load")
+            ? throw new SpeechLoadException(new SpeechModelFailed(), "the model failed to load")
             : new WhisperSpeechToText(context);
     }
 

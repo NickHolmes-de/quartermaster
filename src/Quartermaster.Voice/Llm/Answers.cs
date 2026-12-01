@@ -163,7 +163,7 @@ public sealed class Answers(
             var answer = new SpokenAnswer(check, say, cutAt, speakAsItComes: last);
             sent.Requests = round;
             var response = await sender.SendAsync(request, answer.Take, cancellation).ConfigureAwait(false);
-            var uses = response.Content.OfType<ToolUseBlock>().ToList();
+            var uses = response.Content.Select(b => b.Value).OfType<ToolUseBlock>().ToList();
             if (uses.Count == 0)
             {
                 answer.Finish();
@@ -183,8 +183,8 @@ public sealed class Answers(
             }
 
             var calls = uses.Select(u => LlmTools.Parse(u.Id, u.Name, u.Input)).ToList();
-            var actions = calls.Where(c => c.Name == LlmTools.GameAction).ToList();
-            var queries = calls.Where(c => c.Name != LlmTools.GameAction).ToList();
+            var actions = calls.Where(c => c.IsAction).ToList();
+            var queries = calls.Where(c => !c.IsAction).ToList();
 
             // GAME-11 and GAME-16: actions are carried out only from the answer to the first request, which holds no
             // text from the game, and only when that answer calls no query; the exchange then ends.
@@ -199,23 +199,20 @@ public sealed class Answers(
             var results = new List<LlmBlock>();
             foreach (var call in calls)
             {
-                if (call.Name == LlmTools.GameAction)
+                var (json, refused) = call switch
                 {
-                    log.Info(call is GameActionCall chosen
-                        ? $"The action {chosen.Phrase.Name} was not carried out, since the exchange called a query"
-                        : "An action was refused: not one of the game's actions");
-                    results.Add(new ToolResultBlock(call.Id, JsonSerializer.Serialize(new ToolError(NotCarriedOut), LlmJson.Default.ToolError), true));
-                    continue;
-                }
-
-                var (json, refused) = await RunToolAsync(call, cancellation).ConfigureAwait(false);
-                if (!refused)
+                    GameActionCall chosen => NotCarriedOutFor($"The action {chosen.Phrase.Name} was not carried out, since the exchange called a query"),
+                    RefusedCall { Name: LlmTools.GameAction } => NotCarriedOutFor("An action was refused: not one of the game's actions"),
+                    RefusedCall refusedCall => RefusedWith(refusedCall),
+                    QueryCall query => (await RunQueryAsync(query, cancellation).ConfigureAwait(false), false),
+                };
+                if (!refused && call.Value is QueryCall ran)
                 {
-                    check.AllowInputs(call);
+                    check.AllowInputs(ran);
                     check.AllowResult(json);
                 }
 
-                results.Add(new ToolResultBlock(call.Id, json, refused));
+                results.Add(new ToolResultBlock(call.Checked.Id, json, refused));
             }
 
             if (actions.Count > 0 && !onItsOwn)
@@ -240,8 +237,8 @@ public sealed class Answers(
     /// </summary>
     private int CarryOut(List<ToolCall> actions, CancellationToken exchange)
     {
-        var chosen = actions.OfType<GameActionCall>().Select(a => a.Phrase).ToList();
-        foreach (var refused in actions.OfType<RefusedCall>())
+        var chosen = actions.Select(a => a.Value).OfType<GameActionCall>().Select(a => a.Phrase).ToList();
+        foreach (var refused in actions.Select(a => a.Value).OfType<RefusedCall>())
         {
             log.Info($"An action was refused: {refused.Reason}");
         }
@@ -257,65 +254,43 @@ public sealed class Answers(
         return chosen.Count;
     }
 
-    /// <summary>Runs one checked call, and gives its result as the allow-list's JSON, and whether it was refused.</summary>
-    private async Task<(string Json, bool Refused)> RunToolAsync(ToolCall call, CancellationToken cancellation)
+    /// <summary>What an action in an exchange that called a query is answered with, logged as <paramref name="line"/>.</summary>
+    private (string Json, bool Refused) NotCarriedOutFor(string line)
     {
-        switch (call)
+        log.Info(line);
+        return (JsonSerializer.Serialize(new ToolError(NotCarriedOut), LlmJson.Default.ToolError), true);
+    }
+
+    /// <summary>A refused query's answer: its reason, from the code's fixed set.</summary>
+    private (string Json, bool Refused) RefusedWith(RefusedCall refused)
+    {
+        log.Info($"The tool {LogName(refused.Name)} was refused: {refused.Reason}");
+        return (JsonSerializer.Serialize(new ToolError(refused.Reason), LlmJson.Default.ToolError), true);
+    }
+
+    /// <summary>Runs one checked query, and gives its result as the allow-list's JSON.</summary>
+    private async Task<string> RunQueryAsync(QueryCall query, CancellationToken cancellation)
+    {
+        log.Info($"The tool {query.Checked.Name} was called");
+        return query switch
         {
-            case RefusedCall refused:
-                log.Info($"The tool {LogName(refused.Name)} was refused: {refused.Reason}");
-                return (JsonSerializer.Serialize(new ToolError(refused.Reason), LlmJson.Default.ToolError), true);
-            case EarningsCall earnings:
-                log.Info($"The tool {call.Name} was called");
-                return (LlmAllowList.Bounded(await ledger.EarningsAsync(earnings.Period, earnings.By, cancellation).ConfigureAwait(false)), false);
-            case RecentRunsCall recent:
-                log.Info($"The tool {call.Name} was called");
-                return (LlmAllowList.Bounded(await ledger.RecentRunsAsync(recent.Count, recent.Activity, cancellation).ConfigureAwait(false)), false);
-            case RunningCostsCall costs:
-                log.Info($"The tool {call.Name} was called");
-                return (LlmAllowList.Bounded(await ledger.RunningCostsAsync(costs.Period, cancellation).ConfigureAwait(false)), false);
-            case LedgerStatusCall:
-                log.Info($"The tool {call.Name} was called");
-                return (LlmAllowList.Bounded(await ledger.StatusAsync(cancellation).ConfigureAwait(false)), false);
-            case FuelRoutesCall routes:
-                log.Info($"The tool {call.Name} was called");
-                return (LlmAllowList.Bounded(await ledger.FuelRoutesAsync(routes.CurrentShip, routes.From, routes.To, cancellation).ConfigureAwait(false)), false);
-            case UsualFuelCall:
-                log.Info($"The tool {call.Name} was called");
-                return (LlmAllowList.Bounded(await ledger.UsualFuelAsync(cancellation).ConfigureAwait(false)), false);
-            case HydrogenCall:
-                log.Info($"The tool {call.Name} was called");
-                return (JsonSerializer.Serialize(await readings.HydrogenAsync(cancellation).ConfigureAwait(false), LlmJson.Default.EnduranceResult), false);
-            case LastVisitCall visit:
-                log.Info($"The tool {call.Name} was called");
-                return (JsonSerializer.Serialize(await ledger.LastVisitAsync(visit.Place, cancellation).ConfigureAwait(false), LlmJson.Default.LastVisitResult), false);
-            case DayRouteCall day:
-                log.Info($"The tool {call.Name} was called");
-                return (LlmAllowList.Bounded(await ledger.DayRouteAsync(day.Yesterday, cancellation).ConfigureAwait(false)), false);
-            case EarningsByPlaceCall byPlace:
-                log.Info($"The tool {call.Name} was called");
-                return (LlmAllowList.Bounded(await ledger.EarningsByPlaceAsync(byPlace.Period, byPlace.ByBody, byPlace.Place, cancellation).ConfigureAwait(false)), false);
-            case CostsByStopCall costs:
-                log.Info($"The tool {call.Name} was called");
-                return (LlmAllowList.Bounded(await ledger.CostsByStopAsync(costs.Period, costs.Kind, costs.Place, cancellation).ConfigureAwait(false)), false);
-            case WhereIsCall whereIs:
-                log.Info($"The tool {call.Name} was called");
-                return (LlmAllowList.Bounded(places.WhereIs(whereIs.Place)), false);
-            case NearestCall nearest:
-                log.Info($"The tool {call.Name} was called");
-                return (LlmAllowList.Bounded(places.Nearest(nearest.Services, nearest.Kind, nearest.Near)), false);
-            case DistanceCall distance:
-                log.Info($"The tool {call.Name} was called");
-                return (LlmAllowList.Bounded(places.Distance(distance.From, distance.To)), false);
-            case WhereAmICall:
-                log.Info($"The tool {call.Name} was called");
-                return (JsonSerializer.Serialize(places.WhereAmI(), LlmJson.Default.WhereAmIResult), false);
-            case PlacesAtCall at:
-                log.Info($"The tool {call.Name} was called");
-                return (LlmAllowList.Bounded(places.PlacesAt(at.Body, at.Kind, at.Service)), false);
-            default:
-                return (JsonSerializer.Serialize(new ToolError("no such tool"), LlmJson.Default.ToolError), true);
-        }
+            EarningsCall earnings => LlmAllowList.Bounded(await ledger.EarningsAsync(earnings.Period, earnings.By, cancellation).ConfigureAwait(false)),
+            RecentRunsCall recent => LlmAllowList.Bounded(await ledger.RecentRunsAsync(recent.Count, recent.Activity, cancellation).ConfigureAwait(false)),
+            RunningCostsCall costs => LlmAllowList.Bounded(await ledger.RunningCostsAsync(costs.Period, cancellation).ConfigureAwait(false)),
+            LedgerStatusCall => LlmAllowList.Bounded(await ledger.StatusAsync(cancellation).ConfigureAwait(false)),
+            FuelRoutesCall routes => LlmAllowList.Bounded(await ledger.FuelRoutesAsync(routes.CurrentShip, routes.From, routes.To, cancellation).ConfigureAwait(false)),
+            UsualFuelCall => LlmAllowList.Bounded(await ledger.UsualFuelAsync(cancellation).ConfigureAwait(false)),
+            HydrogenCall => JsonSerializer.Serialize(await readings.HydrogenAsync(cancellation).ConfigureAwait(false), LlmJson.Default.EnduranceResult),
+            LastVisitCall visit => JsonSerializer.Serialize(await ledger.LastVisitAsync(visit.Place, cancellation).ConfigureAwait(false), LlmJson.Default.LastVisitResult),
+            DayRouteCall day => LlmAllowList.Bounded(await ledger.DayRouteAsync(day.Yesterday, cancellation).ConfigureAwait(false)),
+            EarningsByPlaceCall byPlace => LlmAllowList.Bounded(await ledger.EarningsByPlaceAsync(byPlace.Period, byPlace.ByBody, byPlace.Place, cancellation).ConfigureAwait(false)),
+            CostsByStopCall costs => LlmAllowList.Bounded(await ledger.CostsByStopAsync(costs.Period, costs.Kind, costs.Place, cancellation).ConfigureAwait(false)),
+            WhereIsCall whereIs => LlmAllowList.Bounded(places.WhereIs(whereIs.Place)),
+            NearestCall nearest => LlmAllowList.Bounded(places.Nearest(nearest.Services, nearest.Kind, nearest.Near)),
+            DistanceCall distance => LlmAllowList.Bounded(places.Distance(distance.From, distance.To)),
+            WhereAmICall => JsonSerializer.Serialize(places.WhereAmI(), LlmJson.Default.WhereAmIResult),
+            PlacesAtCall at => LlmAllowList.Bounded(places.PlacesAt(at.Body, at.Kind, at.Service)),
+        };
     }
 
     /// <summary>A tool's name for the log: one of the code's own, or "an unknown tool", never the LLM's text.</summary>

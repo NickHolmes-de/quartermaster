@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
+using Quartermaster.Voice;
 using Quartermaster.Voice.Native;
 using Quartermaster.Voice.Recognition;
 using Quartermaster.Voice.Speaking;
@@ -29,7 +30,7 @@ public sealed class SpeechFilesTests : IDisposable
     {
         var e = Assert.Throws<SpeechLoadException>(() => SpeechFiles.Check(_folder, Path.Combine(_folder, "model.bin")));
 
-        Assert.Equal(SpeechProblem.LibraryMissing, e.Problem);
+        Assert.IsType<SpeechLibraryMissing>(e.Problem.Value);
         Assert.Equal("whisper.dll is missing", e.Message);
     }
 
@@ -43,7 +44,7 @@ public sealed class SpeechFilesTests : IDisposable
 
         var e = Assert.Throws<SpeechLoadException>(() => SpeechFiles.Check(_folder, Path.Combine(_folder, "model.bin")));
 
-        Assert.Equal(SpeechProblem.FileFailedCheck, e.Problem);
+        Assert.IsType<SpeechFileFailedCheck>(e.Problem.Value);
         Assert.Equal("whisper.dll is not the file pinned", e.Message);
         Assert.DoesNotContain(_folder, e.Message, StringComparison.OrdinalIgnoreCase);
     }
@@ -69,14 +70,14 @@ public sealed class SpeechFilesTests : IDisposable
 
         var e = Assert.Throws<SpeechLoadException>(() => SynthesisFiles.Check(libraries, models));
 
-        Assert.Equal(SpeechProblem.LibraryMissing, e.Problem);
+        Assert.IsType<SpeechLibraryMissing>(e.Problem.Value);
         foreach (var library in SynthesisFiles.Libraries)
         {
             File.WriteAllBytes(Path.Combine(libraries, library.Name), []);
         }
 
         e = Assert.Throws<SpeechLoadException>(() => SynthesisFiles.Check(libraries, models));
-        Assert.Equal(SpeechProblem.FileFailedCheck, e.Problem);
+        Assert.IsType<SpeechFileFailedCheck>(e.Problem.Value);
         Assert.DoesNotContain(_folder, e.Message, StringComparison.OrdinalIgnoreCase);
     }
 

@@ -177,29 +177,34 @@ public sealed class MessagesClient : ILlmClient, IDisposable
     private static void WriteBlock(Utf8JsonWriter json, LlmBlock block)
     {
         json.WriteStartObject();
-        switch (block)
+        Action write = block switch
         {
-            case TextBlock text:
+            TextBlock text => () =>
+            {
                 json.WriteString("type", "text");
                 json.WriteString("text", text.Text);
-                break;
-            case ToolUseBlock use:
+            },
+            ToolUseBlock use => () =>
+            {
                 json.WriteString("type", "tool_use");
                 json.WriteString("id", use.Id);
                 json.WriteString("name", use.Name);
                 json.WritePropertyName("input");
                 use.Input.WriteTo(json);
-                break;
-            case ThinkingBlock thinking:
+            },
+            ThinkingBlock thinking => () =>
+            {
                 json.WriteString("type", "thinking");
                 json.WriteString("thinking", thinking.Thinking);
                 json.WriteString("signature", thinking.Signature);
-                break;
-            case RedactedThinkingBlock redacted:
+            },
+            RedactedThinkingBlock redacted => () =>
+            {
                 json.WriteString("type", "redacted_thinking");
                 json.WriteString("data", redacted.Data);
-                break;
-            case ToolResultBlock result:
+            },
+            ToolResultBlock result => () =>
+            {
                 json.WriteString("type", "tool_result");
                 json.WriteString("tool_use_id", result.ToolUseId);
                 json.WriteString("content", result.Content);
@@ -207,10 +212,9 @@ public sealed class MessagesClient : ILlmClient, IDisposable
                 {
                     json.WriteBoolean("is_error", true);
                 }
-
-                break;
-        }
-
+            },
+        };
+        write();
         json.WriteEndObject();
     }
 

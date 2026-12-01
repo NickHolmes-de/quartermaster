@@ -29,61 +29,125 @@ public sealed record LedgerPeriod(string Value)
     public const string LastMonth = "last_month";
 }
 
-/// <summary>A call of a tool, its input checked by the code; a case of its own for each tool, and for one refused.</summary>
-public abstract record ToolCall(string Id, string Name);
+/// <summary>What every call has: the id of the LLM's tool use, and the tool's name.</summary>
+public abstract record CheckedCall(string Id, string Name);
 
-internal sealed record EarningsCall(string Id, LedgerPeriod Period, EarningsBy By) : ToolCall(Id, LlmTools.Earnings);
+internal sealed record EarningsCall(string Id, LedgerPeriod Period, EarningsBy By) : CheckedCall(Id, LlmTools.Earnings);
 
 /// <param name="Activity">One of the four activities, or null for any.</param>
-internal sealed record RecentRunsCall(string Id, int Count, string? Activity) : ToolCall(Id, LlmTools.RecentRuns);
+internal sealed record RecentRunsCall(string Id, int Count, string? Activity) : CheckedCall(Id, LlmTools.RecentRuns);
 
-internal sealed record RunningCostsCall(string Id, LedgerPeriod Period) : ToolCall(Id, LlmTools.RunningCosts);
+internal sealed record RunningCostsCall(string Id, LedgerPeriod Period) : CheckedCall(Id, LlmTools.RunningCosts);
 
-internal sealed record LedgerStatusCall(string Id) : ToolCall(Id, LlmTools.LedgerStatus);
+internal sealed record LedgerStatusCall(string Id) : CheckedCall(Id, LlmTools.LedgerStatus);
 
 /// <param name="CurrentShip">Only the ship the player sits in; else every ship.</param>
-internal sealed record FuelRoutesCall(string Id, bool CurrentShip, string? From = null, string? To = null) : ToolCall(Id, LlmTools.FuelRoutes);
+internal sealed record FuelRoutesCall(string Id, bool CurrentShip, string? From = null, string? To = null) : CheckedCall(Id, LlmTools.FuelRoutes);
 
-internal sealed record UsualFuelCall(string Id) : ToolCall(Id, LlmTools.UsualFuel);
+internal sealed record UsualFuelCall(string Id) : CheckedCall(Id, LlmTools.UsualFuel);
 
-internal sealed record HydrogenCall(string Id) : ToolCall(Id, LlmTools.HydrogenAtThisBurn);
+internal sealed record HydrogenCall(string Id) : CheckedCall(Id, LlmTools.HydrogenAtThisBurn);
 
 /// <param name="Place">The name as the player said it, at most 64 characters, matched against the store of places alone.</param>
-internal sealed record LastVisitCall(string Id, string Place) : ToolCall(Id, LlmTools.LastVisit);
+internal sealed record LastVisitCall(string Id, string Place) : CheckedCall(Id, LlmTools.LastVisit);
 
 /// <param name="Yesterday">Yesterday, in the PC's local time; else today.</param>
-internal sealed record DayRouteCall(string Id, bool Yesterday) : ToolCall(Id, LlmTools.DayRoute);
+internal sealed record DayRouteCall(string Id, bool Yesterday) : CheckedCall(Id, LlmTools.DayRoute);
 
 /// <param name="ByBody">By the planet or moon a stop is on or around; else by the stop.</param>
-internal sealed record EarningsByPlaceCall(string Id, LedgerPeriod Period, bool ByBody, string? Place = null) : ToolCall(Id, LlmTools.EarningsByPlace);
+internal sealed record EarningsByPlaceCall(string Id, LedgerPeriod Period, bool ByBody, string? Place = null) : CheckedCall(Id, LlmTools.EarningsByPlace);
 
 /// <param name="Kind">One of <see cref="LlmTools.CostKinds"/>.</param>
-internal sealed record CostsByStopCall(string Id, LedgerPeriod Period, string Kind, string? Place = null) : ToolCall(Id, LlmTools.CostsByStop);
+internal sealed record CostsByStopCall(string Id, LedgerPeriod Period, string Kind, string? Place = null) : CheckedCall(Id, LlmTools.CostsByStop);
 
 /// <param name="Place">The name as the player said it, at most 64 characters, matched against the store of places alone (#169).</param>
-internal sealed record WhereIsCall(string Id, string Place) : ToolCall(Id, LlmTools.WhereIs);
+internal sealed record WhereIsCall(string Id, string Place) : CheckedCall(Id, LlmTools.WhereIs);
 
 /// <param name="Services">0 to 3 of <see cref="LlmTools.Services"/>, each a place must offer, none twice.</param>
 /// <param name="Kind">One of <see cref="LlmTools.Kinds"/>, or null for any; given when no service is.</param>
 /// <param name="Near">A place's name to search around, as the player said it; null for where the player is.</param>
-internal sealed record NearestCall(string Id, IReadOnlyList<string> Services, string? Kind, string? Near = null) : ToolCall(Id, LlmTools.Nearest);
+internal sealed record NearestCall(string Id, IReadOnlyList<string> Services, string? Kind, string? Near = null) : CheckedCall(Id, LlmTools.Nearest);
 
 /// <param name="From">The first place's name, as the player said it.</param>
 /// <param name="To">The second place's name, as the player said it.</param>
-internal sealed record DistanceCall(string Id, string From, string To) : ToolCall(Id, LlmTools.Distance);
+internal sealed record DistanceCall(string Id, string From, string To) : CheckedCall(Id, LlmTools.Distance);
 
 /// <param name="Body">The place's name, as the player said it.</param>
 /// <param name="Kind">One of <see cref="LlmTools.Kinds"/>, or null for any.</param>
 /// <param name="Service">One of <see cref="LlmTools.Services"/>, or null for any.</param>
-internal sealed record PlacesAtCall(string Id, string Body, string? Kind, string? Service) : ToolCall(Id, LlmTools.PlacesAt);
+internal sealed record PlacesAtCall(string Id, string Body, string? Kind, string? Service) : CheckedCall(Id, LlmTools.PlacesAt);
 
-internal sealed record WhereAmICall(string Id) : ToolCall(Id, LlmTools.WhereAmI);
+internal sealed record WhereAmICall(string Id) : CheckedCall(Id, LlmTools.WhereAmI);
 
 /// <summary>A game action the LLM chose, found among the phrase table's actions (GAME-11).</summary>
-internal sealed record GameActionCall(string Id, FixedPhrase Phrase) : ToolCall(Id, LlmTools.GameAction);
+internal sealed record GameActionCall(string Id, FixedPhrase Phrase) : CheckedCall(Id, LlmTools.GameAction);
 
 /// <summary>A call the code refused, so that no query runs: its reason is from a fixed set in the code.</summary>
-internal sealed record RefusedCall(string Id, string Name, string Reason) : ToolCall(Id, Name);
+internal sealed record RefusedCall(string Id, string Name, string Reason) : CheckedCall(Id, Name);
+
+/// <summary>A query's call, of the ledger, the places or the game's readings: a case of its own for each tool.</summary>
+internal union QueryCall(
+    EarningsCall,
+    RecentRunsCall,
+    RunningCostsCall,
+    LedgerStatusCall,
+    FuelRoutesCall,
+    UsualFuelCall,
+    HydrogenCall,
+    LastVisitCall,
+    DayRouteCall,
+    EarningsByPlaceCall,
+    CostsByStopCall,
+    WhereIsCall,
+    NearestCall,
+    DistanceCall,
+    PlacesAtCall,
+    WhereAmICall)
+{
+    /// <summary>The call as every case has it, its id and its tool's name.</summary>
+    public CheckedCall Checked => this switch
+    {
+        EarningsCall c => c,
+        RecentRunsCall c => c,
+        RunningCostsCall c => c,
+        LedgerStatusCall c => c,
+        FuelRoutesCall c => c,
+        UsualFuelCall c => c,
+        HydrogenCall c => c,
+        LastVisitCall c => c,
+        DayRouteCall c => c,
+        EarningsByPlaceCall c => c,
+        CostsByStopCall c => c,
+        WhereIsCall c => c,
+        NearestCall c => c,
+        DistanceCall c => c,
+        PlacesAtCall c => c,
+        WhereAmICall c => c,
+    };
+}
+
+/// <summary>
+/// A call of a tool, its input checked by the code: a query, the game's action, or one the code refused, so that a
+/// tool added to the tools is a compile error until it has a case.
+/// </summary>
+public union ToolCall(QueryCall, GameActionCall, RefusedCall)
+{
+    /// <summary>The call as every case has it, its id and its tool's name.</summary>
+    public CheckedCall Checked => this switch
+    {
+        QueryCall query => query.Checked,
+        GameActionCall action => action,
+        RefusedCall refused => refused,
+    };
+
+    /// <summary>Whether the call asks for the game's action, chosen or refused, rather than a query.</summary>
+    public bool IsAction => this switch
+    {
+        QueryCall => false,
+        GameActionCall => true,
+        RefusedCall refused => refused.Name == LlmTools.GameAction,
+    };
+}
 
 /// <summary>
 /// The ledger's queries as the LLM's tools (docs/voice.md "The Ledger's Queries as Tools"). No parameter is free text:
@@ -297,52 +361,68 @@ public static partial class LlmTools
             return new RefusedCall(id, name, "a parameter is not the tool's");
         }
 
-        return name switch
+        if (name == GameAction)
         {
-            Earnings => ParseEarnings(id, input),
-            RecentRuns => ParseRecentRuns(id, input),
-            RunningCosts => PeriodOf(input) is { } period ? new RunningCostsCall(id, period) : Refused(id, name),
-            FuelRoutes => OptionalPlaceOf(input, "from", out var routeFrom) && OptionalPlaceOf(input, "to", out var routeTo)
-                ? String(input, "ship") switch
-                {
-                    "current" => new FuelRoutesCall(id, CurrentShip: true, routeFrom, routeTo),
-                    "all" => new FuelRoutesCall(id, CurrentShip: false, routeFrom, routeTo),
-                    _ => Refused(id, name),
-                }
-                : Refused(id, name),
-            UsualFuel => new UsualFuelCall(id),
-            HydrogenAtThisBurn => new HydrogenCall(id),
-            LastVisit => PlaceOf(input, "place") is { } visited ? new LastVisitCall(id, visited) : Refused(id, name),
-            DayRoute => String(input, "period") switch
-            {
-                LedgerPeriod.Today => new DayRouteCall(id, Yesterday: false),
-                LedgerPeriod.Yesterday => new DayRouteCall(id, Yesterday: true),
-                _ => Refused(id, name),
-            },
-            EarningsByPlace => PeriodOf(input) is { } placePeriod && String(input, "by") is "stop" or "body" && OptionalPlaceOf(input, "place", out var earnedAt)
-                ? new EarningsByPlaceCall(id, placePeriod, String(input, "by") == "body", earnedAt)
-                : Refused(id, name),
-            CostsByStop => PeriodOf(input) is { } costPeriod && String(input, "kind") is { } costKind && CostKinds.Contains(costKind, StringComparer.Ordinal) && OptionalPlaceOf(input, "place", out var paidAt)
-                ? new CostsByStopCall(id, costPeriod, costKind, paidAt)
-                : Refused(id, name),
-            GameAction => PhraseTable.Commands.FirstOrDefault(c => c.Name == String(input, "action")) is { } phrase
+            return PhraseTable.Commands.FirstOrDefault(c => c.Name == String(input, "action")) is { } phrase
                 ? new GameActionCall(id, phrase)
-                : new RefusedCall(id, name, "not one of the game's actions"),
-            WhereIs => PlaceOf(input, "place") is { } place ? new WhereIsCall(id, place) : Refused(id, name),
-            Nearest => ParseNearest(id, input),
-            WhereAmI => new WhereAmICall(id),
-            PlacesAt => PlaceOf(input, "body") is { } body &&
-                OptionalOf(input, "kind", Kinds, out var kind) && OptionalOf(input, "service", Services, out var service)
-                ? new PlacesAtCall(id, body, kind, service)
-                : Refused(id, name),
-            Distance => PlaceOf(input, "from") is { } from && PlaceOf(input, "to") is { } to
-                ? new DistanceCall(id, from, to)
-                : Refused(id, name),
-            _ => new LedgerStatusCall(id),
-        };
+                : new RefusedCall(id, name, "not one of the game's actions");
+        }
+
+        return ParseQuery(id, name, input) is { } query ? query : Refused(id, name);
     }
 
-    private static ToolCall ParseEarnings(string id, JsonElement input)
+    /// <summary>
+    /// A query's call, by its tool's name, each named, so that no tool runs another's query; null when its input fails
+    /// a check, or the name is no query's.
+    /// </summary>
+    private static QueryCall? ParseQuery(string id, string name, JsonElement input) => name switch
+    {
+        Earnings => ParseEarnings(id, input),
+        RecentRuns => ParseRecentRuns(id, input),
+        RunningCosts => PeriodOf(input) is { } period ? new RunningCostsCall(id, period) : NoQuery,
+        LedgerStatus => new LedgerStatusCall(id),
+        FuelRoutes => OptionalPlaceOf(input, "from", out var routeFrom) && OptionalPlaceOf(input, "to", out var routeTo)
+            ? String(input, "ship") switch
+            {
+                "current" => new FuelRoutesCall(id, CurrentShip: true, routeFrom, routeTo),
+                "all" => new FuelRoutesCall(id, CurrentShip: false, routeFrom, routeTo),
+                _ => NoQuery,
+            }
+            : NoQuery,
+        UsualFuel => new UsualFuelCall(id),
+        HydrogenAtThisBurn => new HydrogenCall(id),
+        LastVisit => PlaceOf(input, "place") is { } visited ? new LastVisitCall(id, visited) : NoQuery,
+        DayRoute => String(input, "period") switch
+        {
+            LedgerPeriod.Today => new DayRouteCall(id, Yesterday: false),
+            LedgerPeriod.Yesterday => new DayRouteCall(id, Yesterday: true),
+            _ => NoQuery,
+        },
+        EarningsByPlace => PeriodOf(input) is { } placePeriod && String(input, "by") is "stop" or "body" && OptionalPlaceOf(input, "place", out var earnedAt)
+            ? new EarningsByPlaceCall(id, placePeriod, String(input, "by") == "body", earnedAt)
+            : NoQuery,
+        CostsByStop => PeriodOf(input) is { } costPeriod && String(input, "kind") is { } costKind && CostKinds.Contains(costKind, StringComparer.Ordinal) && OptionalPlaceOf(input, "place", out var paidAt)
+            ? new CostsByStopCall(id, costPeriod, costKind, paidAt)
+            : NoQuery,
+        WhereIs => PlaceOf(input, "place") is { } place ? new WhereIsCall(id, place) : NoQuery,
+        Nearest => ParseNearest(id, input),
+        WhereAmI => new WhereAmICall(id),
+        PlacesAt => PlaceOf(input, "body") is { } body &&
+            OptionalOf(input, "kind", Kinds, out var kind) && OptionalOf(input, "service", Services, out var service)
+            ? new PlacesAtCall(id, body, kind, service)
+            : NoQuery,
+        Distance => PlaceOf(input, "from") is { } from && PlaceOf(input, "to") is { } to
+            ? new DistanceCall(id, from, to)
+            : NoQuery,
+
+        // A name no query has, which the table of parameters has refused already.
+        _ => NoQuery,
+    };
+
+    /// <summary>No query: its input failed a check.</summary>
+    private static QueryCall? NoQuery => null;
+
+    private static QueryCall? ParseEarnings(string id, JsonElement input)
     {
         var by = String(input, "by") switch
         {
@@ -351,17 +431,17 @@ public static partial class LlmTools
             "faction" => EarningsBy.Faction,
             _ => (EarningsBy?)null,
         };
-        return PeriodOf(input) is { } period && by is { } grouped ? new EarningsCall(id, period, grouped) : Refused(id, Earnings);
+        return PeriodOf(input) is { } period && by is { } grouped ? new EarningsCall(id, period, grouped) : NoQuery;
     }
 
-    private static ToolCall ParseRecentRuns(string id, JsonElement input)
+    private static QueryCall? ParseRecentRuns(string id, JsonElement input)
     {
         var activity = String(input, "activity");
         if (!input.TryGetProperty("count", out var countValue) || countValue.ValueKind != JsonValueKind.Number ||
             !countValue.TryGetInt32(out var count) || count is < 1 or > MostRecentRuns ||
             (activity != "any" && !Activities.Contains(activity)))
         {
-            return Refused(id, RecentRuns);
+            return NoQuery;
         }
 
         return new RecentRunsCall(id, count, activity == "any" ? null : activity);
@@ -371,14 +451,14 @@ public static partial class LlmTools
     /// <c>nearest</c>'s call: 0 to 3 services of the enum, none twice, a kind of the enum or none, at least one of the
     /// two, and a place's name to search around or none.
     /// </summary>
-    private static ToolCall ParseNearest(string id, JsonElement input)
+    private static QueryCall? ParseNearest(string id, JsonElement input)
     {
         List<string> services = [];
         if (input.TryGetProperty("services", out var given))
         {
             if (given.ValueKind != JsonValueKind.Array || given.GetArrayLength() > MostServices)
             {
-                return Refused(id, Nearest);
+                return NoQuery;
             }
 
             foreach (var item in given.EnumerateArray())
@@ -386,7 +466,7 @@ public static partial class LlmTools
                 if (item.ValueKind != JsonValueKind.String || item.GetString() is not { } service ||
                     !Services.Contains(service, StringComparer.Ordinal) || services.Contains(service, StringComparer.Ordinal))
                 {
-                    return Refused(id, Nearest);
+                    return NoQuery;
                 }
 
                 services.Add(service);
@@ -398,7 +478,7 @@ public static partial class LlmTools
             (services.Count == 0 && kind is null) ||
             (input.TryGetProperty("near", out _) && PlaceOf(input, "near") is null))
         {
-            return Refused(id, Nearest);
+            return NoQuery;
         }
 
         return new NearestCall(id, services, kind, PlaceOf(input, "near"));

@@ -134,7 +134,7 @@ public sealed class LedgerQueriesNarrowTests : IDisposable
 
         await answers.AskAsync("a question", TestContext.Current.CancellationToken);
 
-        var result = Assert.IsType<ToolResultBlock>(Assert.Single(_llm.Requests[^1].Messages[^1].Content));
+        var result = Assert.IsType<ToolResultBlock>(Assert.Single(_llm.Requests[^1].Messages[^1].Content).Value);
         Assert.False(result.IsError);
         Assert.DoesNotContain("MARKER", result.Content, StringComparison.Ordinal);
         Assert.DoesNotContain("OOC_", result.Content, StringComparison.Ordinal);

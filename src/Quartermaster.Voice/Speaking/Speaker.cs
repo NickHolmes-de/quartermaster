@@ -17,23 +17,36 @@ public enum SpeechPriority
     Debrief,
 }
 
-/// <summary>Something the app says: a case of its own for a clip, the tone and dynamic text.</summary>
-public abstract record Saying(SpeechPriority Priority);
 
 /// <summary>
 /// A prerecorded clip of <see cref="ClipTable"/>. <paramref name="StillDue"/>, for a callout, is asked just before it
 /// plays, and the clip is dropped when its condition no longer holds.
 /// </summary>
-public sealed record ClipSaying(string Clip, SpeechPriority Priority = SpeechPriority.Answer, Func<bool>? StillDue = null) : Saying(Priority);
+public sealed record ClipSaying(string Clip, SpeechPriority Priority = SpeechPriority.Answer, Func<bool>? StillDue = null);
 
 /// <summary>The acknowledgement tone, for a command sent.</summary>
-public sealed record ToneSaying() : Saying(SpeechPriority.Answer);
+public sealed record ToneSaying;
 
 /// <summary>Dynamic text, spoken through the voice: an answer or a debrief. It is held only until it is spoken.</summary>
-public sealed record TextSaying(string Text, SpeechPriority Priority = SpeechPriority.Answer) : Saying(Priority)
+public sealed record TextSaying(string Text, SpeechPriority Priority = SpeechPriority.Answer)
 {
     /// <summary>The text is never shown, so that no log or exception's message can carry it (DATA-19).</summary>
     public override string ToString() => $"TextSaying {{ Priority = {Priority} }}";
+}
+
+/// <summary>
+/// Something the app says: a case of its own for a clip, the tone and dynamic text, so that a new case is a compile
+/// error until the speaker plays it.
+/// </summary>
+public union Saying(ClipSaying, ToneSaying, TextSaying)
+{
+    /// <summary>Its place in the queue: the tone answers the player.</summary>
+    public SpeechPriority Priority => this switch
+    {
+        ClipSaying clip => clip.Priority,
+        ToneSaying => SpeechPriority.Answer,
+        TextSaying text => text.Priority,
+    };
 }
 
 /// <summary>
@@ -201,7 +214,6 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
     /// <summary>Queues something to say; nothing while the queue is stopped.</summary>
     public void Say(Saying saying)
     {
-        ArgumentNullException.ThrowIfNull(saying);
         lock (_gate)
         {
             if (!_running)
@@ -328,31 +340,35 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
 
     private void Play(Saying saying, long queuedAt, CancellationToken token)
     {
-        switch (saying)
+        Action play = saying switch
         {
-            case ClipSaying clip:
-                if (clip.Priority == SpeechPriority.Callout && time.GetElapsedTime(queuedAt) > CalloutWait)
-                {
-                    log.Info($"The callout {clip.Clip} was dropped, since it waited too long");
-                    return;
-                }
-
-                if (clip.StillDue is { } due && !due())
-                {
-                    log.Info($"The clip {clip.Clip} was dropped, since its condition is gone");
-                    return;
-                }
-
-                PlayClip(clip.Clip, token);
-                break;
-            case ToneSaying:
+            ClipSaying clip => () => PlayClip(clip, queuedAt, token),
+            ToneSaying => () =>
+            {
                 PlaySamples(Tone.Samples(ClipFiles.SampleRate), ClipFiles.SampleRate, token);
                 log.Info("The tone played");
-                break;
-            case TextSaying text:
-                Speak(text, token);
-                break;
+            },
+            TextSaying text => () => Speak(text, token),
+        };
+        play();
+    }
+
+    /// <summary>Plays a clip, unless it is a callout that waited too long or whose condition is gone.</summary>
+    private void PlayClip(ClipSaying clip, long queuedAt, CancellationToken token)
+    {
+        if (clip.Priority == SpeechPriority.Callout && time.GetElapsedTime(queuedAt) > CalloutWait)
+        {
+            log.Info($"The callout {clip.Clip} was dropped, since it waited too long");
+            return;
         }
+
+        if (clip.StillDue is { } due && !due())
+        {
+            log.Info($"The clip {clip.Clip} was dropped, since its condition is gone");
+            return;
+        }
+
+        PlayClip(clip.Clip, token);
     }
 
     private void PlayClip(string name, CancellationToken token)
@@ -554,6 +570,5 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
         ClipSaying clip => $"the clip {clip.Clip}",
         ToneSaying => "the tone",
         TextSaying text => $"{text.Priority} text",
-        _ => "something",
     };
 }

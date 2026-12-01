@@ -15,10 +15,11 @@ public sealed class CalloutFeedTests : IDisposable
     private readonly StringWriter _logText = new();
     private readonly ManualTime _time = new(T0);
     private readonly CurrentTrip _trip = new();
-    private readonly List<CalloutInput> _fed = [];
+    /// <summary>What was fed, by its case of <see cref="CalloutInput"/>.</summary>
+    private readonly List<object> _fed = [];
     private readonly CalloutFeed _feed;
 
-    public CalloutFeedTests() => _feed = new CalloutFeed(_trip, _time, _fed.Add);
+    public CalloutFeedTests() => _feed = new CalloutFeed(_trip, _time, input => _fed.Add(input.Value!));
 
     public void Dispose()
     {

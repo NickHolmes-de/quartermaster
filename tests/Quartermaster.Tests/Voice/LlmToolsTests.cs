@@ -6,6 +6,13 @@ namespace Quartermaster.Tests.Voice;
 
 public sealed class LlmToolsTests
 {
+    /// <summary>The case <see cref="LlmTools.Parse"/> gives, unwrapped from the unions: a query's own call, the action, or the refusal.</summary>
+    internal static object Parse(string id, string name, JsonElement input)
+    {
+        var call = LlmTools.Parse(id, name, input);
+        return (call.Value is QueryCall query ? query.Value : call.Value)!;
+    }
+
     [Theory]
     [InlineData("earnings", """{"period": "this_month", "by": "activity"}""", "EarningsCall")]
     [InlineData("earnings", """{"period": "2026-03", "by": "faction"}""", "EarningsCall")]
@@ -45,7 +52,7 @@ public sealed class LlmToolsTests
     [InlineData("earnings_by_place", """{"period": "yesterday", "by": "body"}""", "EarningsByPlaceCall")]
     [InlineData("places_at", """{"body": "Daymar", "kind": "outpost", "service": "cargo"}""", "PlacesAtCall")]
     public void Parse_AnInputTheSchemaAllows_IsItsCall(string name, string input, string call) =>
-        Assert.Equal(call, LlmTools.Parse("toolu_1", name, Json(input)).GetType().Name);
+        Assert.Equal(call, Parse("toolu_1", name, Json(input)).GetType().Name);
 
     [Theory]
     [InlineData("earnings", """{"period": "Lorville", "by": "activity"}""")]
@@ -111,34 +118,75 @@ public sealed class LlmToolsTests
     [InlineData("places_at", """{"body": "Hurston", "service": "repair"}""")]
     [InlineData("places_at", """{"body": "Hurston", "services": ["cargo"]}""")]
     public void Parse_AnInputTheSchemaRefuses_RunsNoQuery(string name, string input) =>
-        Assert.IsType<RefusedCall>(LlmTools.Parse("toolu_1", name, Json(input)));
+        Assert.IsType<RefusedCall>(Parse("toolu_1", name, Json(input)));
 
     [Fact]
     public void Parse_WhereIs_TakesTheNameUpToSixtyFourCharacters()
     {
-        var call = Assert.IsType<WhereIsCall>(LlmTools.Parse("toolu_1", "where_is", Json($$"""{"place": "{{new string('x', 64)}}"}""")));
+        var call = Assert.IsType<WhereIsCall>(Parse("toolu_1", "where_is", Json($$"""{"place": "{{new string('x', 64)}}"}""")));
 
         Assert.Equal(64, call.Place.Length);
-        Assert.IsType<RefusedCall>(LlmTools.Parse("toolu_1", "where_is", Json($$"""{"place": "{{new string('x', 65)}}"}""")));
-        Assert.IsType<RefusedCall>(LlmTools.Parse("toolu_1", "distance", Json($$"""{"from": "Lorville", "to": "{{new string('x', 65)}}"}""")));
-        Assert.IsType<RefusedCall>(LlmTools.Parse("toolu_1", "nearest", Json($$"""{"services": ["medical"], "near": "{{new string('x', 65)}}"}""")));
+        Assert.IsType<RefusedCall>(Parse("toolu_1", "where_is", Json($$"""{"place": "{{new string('x', 65)}}"}""")));
+        Assert.IsType<RefusedCall>(Parse("toolu_1", "distance", Json($$"""{"from": "Lorville", "to": "{{new string('x', 65)}}"}""")));
+        Assert.IsType<RefusedCall>(Parse("toolu_1", "nearest", Json($$"""{"services": ["medical"], "near": "{{new string('x', 65)}}"}""")));
     }
 
     [Fact]
     public void Parse_NearestAndDistance_TakeTheNamesGiven()
     {
-        var nearest = Assert.IsType<NearestCall>(LlmTools.Parse("toolu_1", "nearest", Json("""{"services": ["refinery", "food"], "kind": "station", "near": "Port Tressler"}""")));
-        var alone = Assert.IsType<NearestCall>(LlmTools.Parse("toolu_1", "nearest", Json("""{"kind": "outpost"}""")));
-        var distance = Assert.IsType<DistanceCall>(LlmTools.Parse("toolu_1", "distance", Json("""{"from": "Orbituary", "to": "Shepherd's Rest"}""")));
+        var nearest = Assert.IsType<NearestCall>(Parse("toolu_1", "nearest", Json("""{"services": ["refinery", "food"], "kind": "station", "near": "Port Tressler"}""")));
+        var alone = Assert.IsType<NearestCall>(Parse("toolu_1", "nearest", Json("""{"kind": "outpost"}""")));
+        var distance = Assert.IsType<DistanceCall>(Parse("toolu_1", "distance", Json("""{"from": "Orbituary", "to": "Shepherd's Rest"}""")));
 
         Assert.Equal(["refinery", "food"], nearest.Services);
         Assert.Equal(("station", "Port Tressler"), (nearest.Kind, nearest.Near));
         Assert.Equal(("outpost", (string?)null), (alone.Kind, alone.Near));
         Assert.Empty(alone.Services);
         Assert.Equal(("Orbituary", "Shepherd's Rest"), (distance.From, distance.To));
-        var at = Assert.IsType<PlacesAtCall>(LlmTools.Parse("toolu_1", "places_at", Json("""{"body": "Daymar", "service": "cargo"}""")));
+        var at = Assert.IsType<PlacesAtCall>(Parse("toolu_1", "places_at", Json("""{"body": "Daymar", "service": "cargo"}""")));
         Assert.Equal(("Daymar", (string?)null, "cargo"), (at.Body, at.Kind, at.Service));
     }
+
+    /// <summary>
+    /// Each tool the request lists parses to a case of its own, never another tool's query nor a refusal, so that a
+    /// tool added to <see cref="LlmTools.All"/> without its case is caught (#246).
+    /// </summary>
+    [Fact]
+    public void Parse_EachToolOfAll_GivesItsOwnCase()
+    {
+        var inputs = new Dictionary<string, (string Input, Type Case)>
+        {
+            [LlmTools.Earnings] = ("""{"period": "all", "by": "ship"}""", typeof(EarningsCall)),
+            [LlmTools.RecentRuns] = ("""{"count": 1, "activity": "any"}""", typeof(RecentRunsCall)),
+            [LlmTools.RunningCosts] = ("""{"period": "all"}""", typeof(RunningCostsCall)),
+            [LlmTools.LedgerStatus] = ("{}", typeof(LedgerStatusCall)),
+            [LlmTools.FuelRoutes] = ("""{"ship": "all"}""", typeof(FuelRoutesCall)),
+            [LlmTools.UsualFuel] = ("{}", typeof(UsualFuelCall)),
+            [LlmTools.LastVisit] = ("""{"place": "Lorville"}""", typeof(LastVisitCall)),
+            [LlmTools.CostsByStop] = ("""{"period": "all", "kind": "any"}""", typeof(CostsByStopCall)),
+            [LlmTools.EarningsByPlace] = ("""{"period": "all", "by": "stop"}""", typeof(EarningsByPlaceCall)),
+            [LlmTools.DayRoute] = ("""{"period": "today"}""", typeof(DayRouteCall)),
+            [LlmTools.GameAction] = ($$"""{"action": "{{Quartermaster.Voice.Phrases.PhraseTable.Commands[0].Name}}"}""", typeof(GameActionCall)),
+            [LlmTools.WhereIs] = ("""{"place": "Lorville"}""", typeof(WhereIsCall)),
+            [LlmTools.Nearest] = ("""{"kind": "station"}""", typeof(NearestCall)),
+            [LlmTools.Distance] = ("""{"from": "Lorville", "to": "Area18"}""", typeof(DistanceCall)),
+            [LlmTools.PlacesAt] = ("""{"body": "Daymar"}""", typeof(PlacesAtCall)),
+            [LlmTools.WhereAmI] = ("{}", typeof(WhereAmICall)),
+            [LlmTools.HydrogenAtThisBurn] = ("{}", typeof(HydrogenCall)),
+        };
+
+        Assert.Equal(LlmTools.All.Select(t => t.Name).Order(StringComparer.Ordinal), inputs.Keys.Order(StringComparer.Ordinal));
+        Assert.All(LlmTools.All, tool =>
+        {
+            var call = LlmTools.Parse("toolu_1", tool.Name, Json(inputs[tool.Name].Input));
+            Assert.IsType(inputs[tool.Name].Case, call.Value is QueryCall query ? query.Value : call.Value);
+            Assert.Equal(tool.Name, call.Checked.Name);
+        });
+    }
+
+    [Fact]
+    public void Parse_AToolNoQueryHas_IsRefused() =>
+        Assert.IsType<RefusedCall>(Parse("toolu_1", "drop_tables", Json("{}")));
 
     [Fact]
     public void Services_AreTheStoresServices() =>
@@ -167,7 +215,7 @@ public sealed class LlmToolsTests
     [Fact]
     public void Parse_RecentRuns_TakesTheActivity()
     {
-        var call = Assert.IsType<RecentRunsCall>(LlmTools.Parse("toolu_1", "recent_runs", Json("""{"count": 2, "activity": "mining"}""")));
+        var call = Assert.IsType<RecentRunsCall>(Parse("toolu_1", "recent_runs", Json("""{"count": 2, "activity": "mining"}""")));
 
         Assert.Equal((2, "mining"), (call.Count, call.Activity));
     }
@@ -548,7 +596,7 @@ public sealed class MessagesClientTests
 
         Assert.Equal("Mining made 41,000.", streamed.ToString());
         Assert.Equal(("tool_use", 120, 30), (response.StopReason, response.InputTokens, response.OutputTokens));
-        var use = Assert.IsType<ToolUseBlock>(response.Content[1]);
+        var use = Assert.IsType<ToolUseBlock>(response.Content[1].Value);
         Assert.Equal("ship", use.Input.GetProperty("by").GetString());
     }
 

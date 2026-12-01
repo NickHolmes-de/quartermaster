@@ -1,4 +1,5 @@
 using Quartermaster.Logging;
+using Quartermaster.Voice;
 using Quartermaster.Voice.Phrases;
 using Quartermaster.Voice.Recognition;
 
@@ -128,13 +129,19 @@ public sealed class RecogniserTests : IDisposable
     }
 
     [Theory]
-    [InlineData(SpeechProblem.LibraryMissing, "Voice off: the speech-to-text's DLLs are missing")]
-    [InlineData(SpeechProblem.ModelMissing, "Voice off: the speech model is not in the app's folder")]
-    [InlineData(SpeechProblem.FileFailedCheck, "Voice off: a speech-to-text file failed its check")]
-    [InlineData(SpeechProblem.LoadFailed, "Voice off: the speech-to-text failed to load")]
-    public void Load_AProblem_IsTheStatusThatLeavesVoiceOff(SpeechProblem problem, string text)
+    [InlineData("library", "Voice off: the speech-to-text's DLLs are missing")]
+    [InlineData("model", "Voice off: the speech model is not in the app's folder")]
+    [InlineData("check", "Voice off: a speech-to-text file failed its check")]
+    [InlineData("load", "Voice off: the speech-to-text failed to load")]
+    public void Load_AProblem_IsTheStatusThatLeavesVoiceOff(string why, string text)
     {
-        _loader.Problem = problem;
+        _loader.Problem = why switch
+        {
+            "library" => new SpeechLibraryMissing(),
+            "model" => new SpeechModelMissing(),
+            "check" => new SpeechFileFailedCheck(),
+            _ => new SpeechModelFailed(),
+        };
 
         var status = _recogniser.Load();
 

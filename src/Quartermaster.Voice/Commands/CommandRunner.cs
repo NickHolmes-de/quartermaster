@@ -138,7 +138,7 @@ public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Actio
                 // "Cancel" with an exchange ended and nothing waiting is answered as a cancel, since it was one.
                 if (!Drop())
                 {
-                    Say(new Reply(ended ? ReplyKind.Cancelled : ReplyKind.SayAgain));
+                    Say(ended ? new Cancelled() : new SayAgain());
                 }
 
                 return;
@@ -160,7 +160,7 @@ public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Actio
                 Drop();
                 if (ask is null)
                 {
-                    Say(new Reply(ReplyKind.SayAgain));
+                    Say(new SayAgain());
                 }
                 else
                 {
@@ -208,7 +208,7 @@ public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Actio
         if (!game.GameRunning)
         {
             log.Info("No command was carried out, since the game isn't running");
-            Say(new Reply(ReplyKind.NoGame));
+            Say(new NoGame());
             return;
         }
 
@@ -235,7 +235,7 @@ public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Actio
         {
             if (tooMany)
             {
-                Say(new Reply(ReplyKind.OnlyFirstThree));
+                Say(new OnlyFirstThree());
             }
 
             return;
@@ -260,10 +260,10 @@ public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Actio
 
                 // The first reason in the order spoken, so that the player hears why the earliest one failed.
                 var failed = outcomes.FirstOrDefault(o => o != SendOutcome.Sent);
-                Say(new Reply(failed is { } reason ? ReplyFor(reason) : ReplyKind.Sent));
+                Say(failed is { } reason ? ReplyFor(reason) : new Sent());
                 if (tooMany)
                 {
-                    Say(new Reply(ReplyKind.OnlyFirstThree));
+                    Say(new OnlyFirstThree());
                 }
             });
         }
@@ -277,7 +277,7 @@ public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Actio
         var asked = ++_asked;
         _timeout = time.CreateTimer(_ => post(() => TimedOut(asked)), null, ConfirmationTimeout, Timeout.InfiniteTimeSpan);
         log.Info($"A confirmation of {command.Name} was asked");
-        Say(new Reply(ReplyKind.Question, command));
+        Say(new Question(command));
     }
 
     /// <summary>Sends the command waiting, as any other is sent; with nothing waiting, "confirm" is no command.</summary>
@@ -286,7 +286,7 @@ public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Actio
         if (_waiting is not { } command)
         {
             log.Info("A confirmation came with nothing waiting");
-            Say(new Reply(ReplyKind.SayAgain));
+            Say(new SayAgain());
             return;
         }
 
@@ -295,7 +295,7 @@ public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Actio
         if (!game.GameRunning)
         {
             log.Info("No command was carried out, since the game isn't running");
-            Say(new Reply(ReplyKind.NoGame));
+            Say(new NoGame());
             return;
         }
 
@@ -311,7 +311,7 @@ public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Actio
 
         Clear();
         log.Info($"The confirmation of {command.Name} timed out");
-        Say(new Reply(ReplyKind.Cancelled));
+        Say(new Cancelled());
     }
 
     /// <summary>Drops the command waiting, if one is, and says so; false when none was.</summary>
@@ -324,7 +324,7 @@ public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Actio
 
         Clear();
         log.Info($"The confirmation of {command.Name} was cancelled");
-        Say(new Reply(ReplyKind.Cancelled));
+        Say(new Cancelled());
         return true;
     }
 
@@ -337,11 +337,11 @@ public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Actio
 
     private void Say(Reply what) => reply(what);
 
-    private static ReplyKind ReplyFor(SendOutcome outcome) => outcome switch
+    private static Reply ReplyFor(SendOutcome outcome) => outcome switch
     {
-        SendOutcome.NoFocus => ReplyKind.NoFocus,
-        SendOutcome.NotBound => ReplyKind.NotBound,
-        _ => ReplyKind.Refused,
+        SendOutcome.NoFocus => new NoFocus(),
+        SendOutcome.NotBound => new NotBound(),
+        _ => new GameRefused(),
     };
 
     private static string Describe(SendOutcome outcome) => outcome switch
