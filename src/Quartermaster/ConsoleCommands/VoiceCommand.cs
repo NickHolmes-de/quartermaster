@@ -362,7 +362,7 @@ internal static class VoiceCommand
             return 1;
         }
 
-        if (picked.Button.Kind == ButtonKind.Key && GameKeys.BoundTo(bindings(), picked.Button.ScanCode, picked.Button.Extended) is { } bound)
+        if (picked.Button is KeyButton key && GameKeys.BoundTo(bindings(), key.ScanCode, key.Extended) is { } bound)
         {
             output.WriteLine($"Note: {picked.Name} is bound in the game to {MuteKeyCommand.ActionName(bound)}, so the game sees the press too.");
         }

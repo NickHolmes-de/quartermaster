@@ -179,7 +179,7 @@ public sealed class VoiceCommandTests : IDisposable
     [Fact]
     public void Clear_ForgetsTheButton()
     {
-        _store.Save(new Settings { PrivateButton = RightCtrl, SharedButton = RightCtrl with { ScanCode = 0x1E } });
+        _store.Save(new Settings { PrivateButton = RightCtrl, SharedButton = PushToTalkButton.Key(0x1E, extended: true) });
 
         Assert.Equal(0, VoiceCommand.Clear(PushToTalkMode.Private, _store, _output));
 

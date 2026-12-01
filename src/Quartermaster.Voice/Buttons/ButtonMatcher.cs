@@ -48,10 +48,10 @@ internal sealed class ButtonMatcher
     }
 
     /// <summary>Whether any picked button is a key, so that the reader registers the keyboard only when one is.</summary>
-    public bool WatchesKeys => _buttons.Any(b => b.Button.Kind == ButtonKind.Key);
+    public bool WatchesKeys => _buttons.Any(b => b.Button is KeyButton);
 
     /// <summary>Whether any picked button is a controller's, so that the reader registers controllers only when one is.</summary>
-    public bool WatchesControllers => _buttons.Any(b => b.Button.Kind == ButtonKind.Controller);
+    public bool WatchesControllers => _buttons.Any(b => b.Button is ControllerButton);
 
     /// <summary>
     /// A key went down or up. Gives the press or release of a picked key, and nothing for any other key or for a
@@ -62,8 +62,7 @@ internal sealed class ButtonMatcher
         List<ButtonEvent>? events = null;
         for (var i = 0; i < _buttons.Length; i++)
         {
-            var button = _buttons[i].Button;
-            if (button.Kind == ButtonKind.Key && button.ScanCode == scanCode && button.Extended == extended)
+            if (_buttons[i].Button is KeyButton key && key.ScanCode == scanCode && key.Extended == extended)
             {
                 Change(i, down, ref events);
             }
@@ -80,7 +79,7 @@ internal sealed class ButtonMatcher
 
     /// <summary>
     /// The buttons a report of the device with <paramref name="handle"/> gives as held, as usages on
-    /// <see cref="PushToTalkButton.ButtonUsagePage"/>. Gives each picked button's change, and nothing else.
+    /// <see cref="ControllerButton.UsagePage"/>. Gives each picked button's change, and nothing else.
     /// </summary>
     public IReadOnlyList<ButtonEvent> Report(nint handle, ReadOnlySpan<ushort> held)
     {
@@ -89,7 +88,7 @@ internal sealed class ButtonMatcher
         {
             if (_device[i] == handle && handle != 0)
             {
-                Change(i, held.Contains(_buttons[i].Button.Usage), ref events);
+                Change(i, _buttons[i].Button is ControllerButton button && held.Contains(button.Usage), ref events);
             }
         }
 
@@ -107,8 +106,8 @@ internal sealed class ButtonMatcher
         List<ButtonEvent>? events = null;
         for (var i = 0; i < _buttons.Length; i++)
         {
-            var (mode, button) = _buttons[i];
-            if (button.Kind != ButtonKind.Controller)
+            var (mode, picked) = _buttons[i];
+            if (picked is not ControllerButton button)
             {
                 continue;
             }
@@ -137,7 +136,7 @@ internal sealed class ButtonMatcher
         return events ?? (IReadOnlyList<ButtonEvent>)[];
     }
 
-    private static nint Find(PushToTalkButton button, IReadOnlyList<ControllerDevice> present)
+    private static nint Find(ControllerButton button, IReadOnlyList<ControllerDevice> present)
     {
         nint sameModel = 0;
         foreach (var device in present)

@@ -12,68 +12,52 @@ public enum PushToTalkMode
     Shared,
 }
 
-/// <summary>Whether a push-to-talk button is a key or a controller's button.</summary>
-public enum ButtonKind
+/// <summary>A key, by its scan code of set 1 without the <c>E0</c> prefix, and whether it sends that prefix.</summary>
+public sealed record KeyButton(ushort ScanCode, bool Extended);
+
+/// <summary>
+/// A controller's button, by its device's vendor and product ID, the device's interface path, which tells two devices
+/// of the same model apart (null when it was not read), and the button's usage on <see cref="UsagePage"/>, its number.
+/// </summary>
+public sealed record ControllerButton(ushort VendorId, ushort ProductId, string? DevicePath, ushort Usage)
 {
-    Key,
-    Controller,
+    /// <summary>The HID usage page of buttons, which a controller's button is read on.</summary>
+    public const ushort UsagePage = 0x09;
 }
 
 /// <summary>
-/// A push-to-talk button the player picked, as the settings keep it (docs/voice.md "Picking a Button"): a key by its
-/// scan code and its <c>E0</c> flag, or a controller's button by its device's vendor and product ID, its interface
-/// path and the button's usage. Nothing else of the device is kept.
+/// A push-to-talk button the player picked (docs/voice.md "Picking a Button"): a key or a controller's button, each
+/// with only its own fields, so that a third kind is a compile error until each rule handles it. Nothing else of the
+/// device is kept. The settings keep it flat, and map it once as they are read and written.
 /// </summary>
-public sealed record PushToTalkButton
+public union PushToTalkButton(KeyButton, ControllerButton)
 {
-    /// <summary>The HID usage page of buttons, which a controller's button is read on.</summary>
-    public const ushort ButtonUsagePage = 0x09;
-
-    public ButtonKind Kind { get; init; }
-
-    /// <summary>A key's scan code of set 1, without the <c>E0</c> prefix; 0 for a controller.</summary>
-    public ushort ScanCode { get; init; }
-
-    /// <summary>Whether the key sends the <c>E0</c> prefix.</summary>
-    public bool Extended { get; init; }
-
-    /// <summary>A controller's vendor ID; 0 for a key.</summary>
-    public ushort VendorId { get; init; }
-
-    /// <summary>A controller's product ID; 0 for a key.</summary>
-    public ushort ProductId { get; init; }
-
-    /// <summary>
-    /// The controller's interface path, which tells two devices of the same model apart; null for a key.
-    /// </summary>
-    public string? DevicePath { get; init; }
-
-    /// <summary>The button's usage on <see cref="ButtonUsagePage"/>, its number; 0 for a key.</summary>
-    public ushort Usage { get; init; }
-
-    public static PushToTalkButton Key(ushort scanCode, bool extended) =>
-        new() { Kind = ButtonKind.Key, ScanCode = scanCode, Extended = extended };
+    public static PushToTalkButton Key(ushort scanCode, bool extended) => new KeyButton(scanCode, extended);
 
     public static PushToTalkButton Controller(ushort vendorId, ushort productId, string? devicePath, ushort usage) =>
-        new() { Kind = ButtonKind.Controller, VendorId = vendorId, ProductId = productId, DevicePath = devicePath, Usage = usage };
+        new ControllerButton(vendorId, productId, devicePath, usage);
 
     /// <summary>
     /// Whether <paramref name="other"/> is the same button, by the key or by the device's model and the usage, so
     /// that a mode can't take the other mode's button.
     /// </summary>
-    public bool SameButtonAs(PushToTalkButton other) => Kind switch
+    public bool SameButtonAs(PushToTalkButton other) => (this, other) switch
     {
-        ButtonKind.Key => other.Kind == ButtonKind.Key && other.ScanCode == ScanCode && other.Extended == Extended,
-        _ => other.Kind == ButtonKind.Controller
-            && other.VendorId == VendorId
-            && other.ProductId == ProductId
-            && other.Usage == Usage
-            && (other.DevicePath is null || DevicePath is null || string.Equals(other.DevicePath, DevicePath, StringComparison.OrdinalIgnoreCase)),
+        (KeyButton key, KeyButton otherKey) => key == otherKey,
+        (ControllerButton button, ControllerButton otherButton) =>
+            otherButton.VendorId == button.VendorId
+            && otherButton.ProductId == button.ProductId
+            && otherButton.Usage == button.Usage
+            && (otherButton.DevicePath is null || button.DevicePath is null || string.Equals(otherButton.DevicePath, button.DevicePath, StringComparison.OrdinalIgnoreCase)),
+        (KeyButton, ControllerButton) or (ControllerButton, KeyButton) => false,
     };
 
     /// <summary>Whether this is the key the game names <paramref name="key"/>, as the mute key is named: <c>f13</c>.</summary>
-    public bool IsKey(string key) =>
-        Kind == ButtonKind.Key && GameKeys.Of(key) is { } code && code.Code == ScanCode && code.IsExtended == Extended;
+    public bool IsKey(string key) => this switch
+    {
+        KeyButton button => GameKeys.Of(key) is { } code && code.Code == button.ScanCode && code.IsExtended == button.Extended,
+        ControllerButton => false,
+    };
 }
 
 /// <summary>The button picked is the other mode's already, so it can't be both.</summary>
@@ -98,7 +82,6 @@ public sealed record PushToTalkButtons(PushToTalkButton? Private, PushToTalkButt
     /// </summary>
     public ButtonClash? Clash(PushToTalkMode mode, PushToTalkButton picked, string muteKey)
     {
-        ArgumentNullException.ThrowIfNull(picked);
         var other = mode == PushToTalkMode.Private ? PushToTalkMode.Shared : PushToTalkMode.Private;
         if ((other == PushToTalkMode.Private ? Private : Shared) is { } otherButton && otherButton.SameButtonAs(picked))
         {

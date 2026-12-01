@@ -106,7 +106,7 @@ internal sealed class RawInputData : IDisposable
         var usages = new ushort[controller.MaxUsages];
         var length = (uint)usages.Length;
         var status = RawInputMethods.HidP_GetUsages(
-            RawInputMethods.HidPInput, PushToTalkButton.ButtonUsagePage, 0, usages, ref length, controller.PreparsedData, report, (uint)report.Length);
+            RawInputMethods.HidPInput, ControllerButton.UsagePage, 0, usages, ref length, controller.PreparsedData, report, (uint)report.Length);
         return status == RawInputMethods.HidPSuccess ? usages[..(int)length] : [];
     }
 
@@ -180,7 +180,7 @@ internal sealed class RawInputData : IDisposable
             return null;
         }
 
-        var maxUsages = RawInputMethods.HidP_MaxUsageListLength(RawInputMethods.HidPInput, PushToTalkButton.ButtonUsagePage, data);
+        var maxUsages = RawInputMethods.HidP_MaxUsageListLength(RawInputMethods.HidPInput, ControllerButton.UsagePage, data);
         var device = new ControllerDevice(handle, (ushort)vendor, (ushort)product, new string(name).TrimEnd('\0'));
         return new Controller(device, data, (int)Math.Max(maxUsages, 1));
     }

@@ -5,7 +5,8 @@ namespace Quartermaster.Tests.Voice;
 public sealed class ButtonMatcherTests
 {
     private static readonly PushToTalkButton RightCtrl = PushToTalkButton.Key(0x1D, extended: true);
-    private static readonly PushToTalkButton Trigger = PushToTalkButton.Controller(0xBEEF, 0xCAFE, @"\\?\HID#VID_BEEF&PID_CAFE#2", 5);
+    private const string TriggerPath = @"\\?\HID#VID_BEEF&PID_CAFE#2";
+    private static readonly PushToTalkButton Trigger = PushToTalkButton.Controller(0xBEEF, 0xCAFE, TriggerPath, 5);
 
     [Fact]
     public void Key_ThePickedKey_GivesItsPressAndRelease()
@@ -39,7 +40,7 @@ public sealed class ButtonMatcherTests
     public void Report_ThePickedButtonsDevice_GivesItsPressAndRelease()
     {
         var matcher = new ButtonMatcher(new PushToTalkButtons(null, Trigger));
-        matcher.Devices([new ControllerDevice(7, 0xBEEF, 0xCAFE, Trigger.DevicePath!)]);
+        matcher.Devices([new ControllerDevice(7, 0xBEEF, 0xCAFE, TriggerPath)]);
 
         Assert.True(matcher.Watches(7));
         Assert.Equal([new ButtonEvent(PushToTalkMode.Shared, ButtonEventKind.Pressed)], matcher.Report(7, [2, 5]));
@@ -51,7 +52,7 @@ public sealed class ButtonMatcherTests
     public void Watches_AnotherDevice_IsFalse()
     {
         var matcher = new ButtonMatcher(new PushToTalkButtons(null, Trigger));
-        matcher.Devices([new ControllerDevice(7, 0xBEEF, 0xCAFE, Trigger.DevicePath!), new ControllerDevice(8, 0x1111, 0x2222, "other")]);
+        matcher.Devices([new ControllerDevice(7, 0xBEEF, 0xCAFE, TriggerPath), new ControllerDevice(8, 0x1111, 0x2222, "other")]);
 
         Assert.False(matcher.Watches(8));
         Assert.Empty(matcher.Report(8, [5]));
@@ -62,7 +63,7 @@ public sealed class ButtonMatcherTests
     {
         var matcher = new ButtonMatcher(new PushToTalkButtons(null, Trigger));
 
-        matcher.Devices([new ControllerDevice(7, 0xBEEF, 0xCAFE, "first"), new ControllerDevice(8, 0xBEEF, 0xCAFE, Trigger.DevicePath!)]);
+        matcher.Devices([new ControllerDevice(7, 0xBEEF, 0xCAFE, "first"), new ControllerDevice(8, 0xBEEF, 0xCAFE, TriggerPath)]);
 
         Assert.False(matcher.Watches(7));
         Assert.True(matcher.Watches(8));
@@ -82,7 +83,7 @@ public sealed class ButtonMatcherTests
     public void Devices_TheDeviceGoesWhileHeld_ReleasesItAndSaysItIsMissingUntilItIsBack()
     {
         var matcher = new ButtonMatcher(new PushToTalkButtons(null, Trigger));
-        var device = new ControllerDevice(7, 0xBEEF, 0xCAFE, Trigger.DevicePath!);
+        var device = new ControllerDevice(7, 0xBEEF, 0xCAFE, TriggerPath);
         Assert.Empty(matcher.Devices([device]));
         matcher.Report(7, [5]);
 
@@ -107,8 +108,8 @@ public sealed class ButtonMatcherTests
     {
         Assert.True(RightCtrl.SameButtonAs(PushToTalkButton.Key(0x1D, extended: true)));
         Assert.False(RightCtrl.SameButtonAs(PushToTalkButton.Key(0x1D, extended: false)));
-        Assert.True(Trigger.SameButtonAs(PushToTalkButton.Controller(0xBEEF, 0xCAFE, Trigger.DevicePath, 5)));
-        Assert.False(Trigger.SameButtonAs(PushToTalkButton.Controller(0xBEEF, 0xCAFE, Trigger.DevicePath, 6)));
+        Assert.True(Trigger.SameButtonAs(PushToTalkButton.Controller(0xBEEF, 0xCAFE, TriggerPath, 5)));
+        Assert.False(Trigger.SameButtonAs(PushToTalkButton.Controller(0xBEEF, 0xCAFE, TriggerPath, 6)));
         Assert.False(Trigger.SameButtonAs(RightCtrl));
     }
 

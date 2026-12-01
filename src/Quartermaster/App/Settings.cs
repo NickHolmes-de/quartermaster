@@ -24,11 +24,30 @@ internal sealed record Settings
     /// <summary>Whether voice is on (docs/voice.md "Switching Voice On and Off"); off until the player first switches it on.</summary>
     public bool Voice { get; init; }
 
-    /// <summary>The private mode's push-to-talk button; null while none is picked.</summary>
-    public PushToTalkButton? PrivateButton { get; init; }
+    /// <summary>
+    /// The private mode's push-to-talk button; null while none is picked. Internal, so that the JSON leaves the union
+    /// to <see cref="PrivateButtonInFile"/>.
+    /// </summary>
+    internal PushToTalkButton? PrivateButton { get; init; }
 
-    /// <summary>The shared mode's push-to-talk button; null while none is picked.</summary>
-    public PushToTalkButton? SharedButton { get; init; }
+    /// <summary>The private button as the file keeps it, flat, mapped once as the file is read or written.</summary>
+    [JsonPropertyName("privateButton")]
+    public ButtonSetting? PrivateButtonInFile
+    {
+        get => PrivateButton is { } button ? ButtonSetting.Of(button) : null;
+        init => PrivateButton = value?.Button;
+    }
+
+    /// <summary>The shared mode's push-to-talk button, as <see cref="PrivateButton"/> is the private one's.</summary>
+    internal PushToTalkButton? SharedButton { get; init; }
+
+    /// <summary>The shared button as the file keeps it, flat, mapped once as the file is read or written.</summary>
+    [JsonPropertyName("sharedButton")]
+    public ButtonSetting? SharedButtonInFile
+    {
+        get => SharedButton is { } button ? ButtonSetting.Of(button) : null;
+        init => SharedButton = value?.Button;
+    }
 
     /// <summary>The voice chat's push-to-mute key, by the game's name for it (docs/voice.md "Muting the Chat").</summary>
     public string MuteKey { get; init; } = "f13";
@@ -40,15 +59,14 @@ internal sealed record Settings
     public bool Debriefs { get; init; } = true;
 
     /// <summary>The push-to-talk buttons picked.</summary>
-    [JsonIgnore]
-    public PushToTalkButtons Buttons => new(PrivateButton, SharedButton);
+    internal PushToTalkButtons Buttons => new(PrivateButton, SharedButton);
 
     /// <summary>The settings with <paramref name="button"/> as the mode's button; null forgets it.</summary>
-    public Settings WithButton(PushToTalkMode mode, PushToTalkButton? button) =>
+    internal Settings WithButton(PushToTalkMode mode, PushToTalkButton? button) =>
         mode == PushToTalkMode.Private ? this with { PrivateButton = button } : this with { SharedButton = button };
 
     /// <summary>The mode's button; null while none is picked.</summary>
-    public PushToTalkButton? Button(PushToTalkMode mode) => mode == PushToTalkMode.Private ? PrivateButton : SharedButton;
+    internal PushToTalkButton? Button(PushToTalkMode mode) => mode == PushToTalkMode.Private ? PrivateButton : SharedButton;
 }
 
 /// <summary>
