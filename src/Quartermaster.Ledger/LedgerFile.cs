@@ -34,20 +34,10 @@ public static class LedgerFile
     /// <param name="delay">Waits between attempts to open a busy file.</param>
     public static async Task<LedgerLoad> ReadAsync(string path, Func<TimeSpan, CancellationToken, Task> delay, CancellationToken cancellationToken)
     {
-        byte[] bytes;
+        LedgerLoad load;
         try
         {
-            bytes = await WithRetryAsync(
-                async () =>
-                {
-                    // Sharing read only, no one appends while it is read, so its length holds.
-                    await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-                    var whole = new byte[stream.Length];
-                    await stream.ReadExactlyAsync(whole, cancellationToken);
-                    return whole;
-                },
-                delay,
-                cancellationToken);
+            load = await WithRetryAsync(() => ReadChunksAsync(path, cancellationToken), delay, cancellationToken);
         }
         catch (FileNotFoundException)
         {
@@ -58,7 +48,37 @@ public static class LedgerFile
             return new LedgerLoad([], 0);
         }
 
-        return Parse(bytes);
+        return load with { Records = InTimeOrder(load.Records) };
+    }
+
+    /// <summary>The bytes read at a time, through a pooled buffer, so that no read holds the whole file.</summary>
+    internal const int ChunkSize = 64 * 1024;
+
+    /// <summary>
+    /// One attempt at reading the file: chunk by chunk through a pooled buffer, each parsed as it comes, so that the
+    /// file is never held whole. Sharing read only, no one appends while it is read.
+    /// </summary>
+    private static async Task<LedgerLoad> ReadChunksAsync(string path, CancellationToken cancellationToken)
+    {
+        // No buffer of the stream's own: each read fills the chunk directly.
+        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 0);
+        using var lines = new Lines();
+        var chunk = ArrayPool<byte>.Shared.Rent(ChunkSize);
+        try
+        {
+            int count;
+            while ((count = await stream.ReadAsync(chunk.AsMemory(0, ChunkSize), cancellationToken)) > 0)
+            {
+                lines.Take(chunk.AsSpan(0, count));
+            }
+        }
+        finally
+        {
+            // Cleared, since the ledger is the player's data and the pool's next user is any code.
+            ArrayPool<byte>.Shared.Return(chunk, clearArray: true);
+        }
+
+        return lines.End();
     }
 
     /// <summary>
@@ -178,37 +198,107 @@ public static class LedgerFile
     /// <summary>The records in the bytes of a file, in the order written, and the number of lines set aside.</summary>
     internal static LedgerLoad ParseAsWritten(ReadOnlySpan<byte> bytes)
     {
-        var records = new List<LedgerRecord>();
-        var setAside = 0;
-        var start = 0;
-        while (start < bytes.Length)
+        using var lines = new Lines();
+        lines.Take(bytes);
+        return lines.End();
+    }
+
+    /// <summary>
+    /// The file's lines as its bytes come, in chunks: each line ended within a chunk is parsed from it directly, and
+    /// only one begun in an earlier chunk goes through the carry, a pooled buffer that grows for a long line.
+    /// </summary>
+    private sealed class Lines : IDisposable
+    {
+        private readonly List<LedgerRecord> _records = [];
+        private int _setAside;
+        private byte[] _carry = [];
+        private int _carryLength;
+
+        /// <summary>Parses each line <paramref name="chunk"/> ends, and carries the start of one it doesn't.</summary>
+        public void Take(ReadOnlySpan<byte> chunk)
         {
-            var end = bytes[start..].IndexOf((byte)'\n');
-            if (end < 0)
+            while (!chunk.IsEmpty)
             {
-                // No line break: the write was cut short.
-                setAside++;
-                break;
+                var end = chunk.IndexOf((byte)'\n');
+                if (end < 0)
+                {
+                    Carry(chunk);
+                    return;
+                }
+
+                if (_carryLength == 0)
+                {
+                    Line(chunk[..end]);
+                }
+                else
+                {
+                    Carry(chunk[..end]);
+                    Line(_carry.AsSpan(0, _carryLength));
+                    _carryLength = 0;
+                }
+
+                chunk = chunk[(end + 1)..];
+            }
+        }
+
+        /// <summary>The records read, in the order written; bytes left with no line break are a write cut short, set aside.</summary>
+        public LedgerLoad End()
+        {
+            if (_carryLength > 0)
+            {
+                _setAside++;
+                _carryLength = 0;
             }
 
-            var line = bytes.Slice(start, end).TrimEnd((byte)'\r');
-            start += end + 1;
+            return new LedgerLoad(_records, _setAside);
+        }
+
+        public void Dispose()
+        {
+            Release();
+            _carry = [];
+        }
+
+        private void Line(ReadOnlySpan<byte> line)
+        {
+            line = line.TrimEnd((byte)'\r');
             if (line.IsEmpty)
             {
-                continue;
+                return;
             }
 
             if (ParseLine(line) is { } record)
             {
-                records.Add(record);
+                _records.Add(record);
             }
             else
             {
-                setAside++;
+                _setAside++;
             }
         }
 
-        return new LedgerLoad(records, setAside);
+        private void Carry(ReadOnlySpan<byte> bytes)
+        {
+            if (_carryLength + bytes.Length > _carry.Length)
+            {
+                var larger = ArrayPool<byte>.Shared.Rent(Math.Max(_carryLength + bytes.Length, 2 * _carry.Length));
+                _carry.AsSpan(0, _carryLength).CopyTo(larger);
+                Release();
+                _carry = larger;
+            }
+
+            bytes.CopyTo(_carry.AsSpan(_carryLength));
+            _carryLength += bytes.Length;
+        }
+
+        // Cleared, as the chunk is, since a line is the player's data.
+        private void Release()
+        {
+            if (_carry.Length > 0)
+            {
+                ArrayPool<byte>.Shared.Return(_carry, clearArray: true);
+            }
+        }
     }
 
     /// <summary>
@@ -230,22 +320,70 @@ public static class LedgerFile
         return records;
     }
 
+    /// <summary>
+    /// One line's record, or null to set it aside. Its <c>kind</c> and <c>format</c> are checked first, in one pass
+    /// that decodes neither, so that a kind or format this app doesn't know is set aside without being parsed; then
+    /// the line is deserialised once.
+    /// </summary>
     private static LedgerRecord? ParseLine(ReadOnlySpan<byte> line)
     {
         try
         {
-            var header = JsonSerializer.Deserialize(line, LedgerJsonContext.Default.LedgerHeader);
-            if (header?.Kind is not { } kind || !LedgerKinds.All.Contains(kind) || header.Format != LedgerRecord.CurrentFormat)
-            {
-                return null;
-            }
-
-            return JsonSerializer.Deserialize(line, LedgerJsonContext.Default.LedgerRecord);
+            return Known(line) ? JsonSerializer.Deserialize(line, LedgerJsonContext.Default.LedgerRecord) : null;
         }
         catch (Exception e) when (e is JsonException or FormatException or DecoderFallbackException)
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// Whether the line is an object whose <c>kind</c> is one of <see cref="LedgerKinds.All"/> and whose
+    /// <c>format</c> is <see cref="LedgerRecord.CurrentFormat"/>. A field given twice counts as its last value.
+    /// </summary>
+    private static bool Known(ReadOnlySpan<byte> line)
+    {
+        var reader = new Utf8JsonReader(line);
+        if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+        {
+            return false;
+        }
+
+        var kind = false;
+        var format = false;
+        while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+        {
+            if (reader.ValueTextEquals("kind"u8))
+            {
+                reader.Read();
+                kind = reader.TokenType == JsonTokenType.String && IsKind(ref reader);
+            }
+            else if (reader.ValueTextEquals("format"u8))
+            {
+                reader.Read();
+                format = reader.TokenType == JsonTokenType.Number && reader.TryGetInt32(out var number) && number == LedgerRecord.CurrentFormat;
+            }
+            else
+            {
+                reader.Read();
+                reader.Skip();
+            }
+        }
+
+        return kind && format;
+    }
+
+    private static bool IsKind(ref Utf8JsonReader reader)
+    {
+        foreach (var kind in LedgerKinds.All)
+        {
+            if (reader.ValueTextEquals(kind))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static async Task<T> WithRetryAsync<T>(Func<Task<T>> attempt, Func<TimeSpan, CancellationToken, Task> delay, CancellationToken cancellationToken)

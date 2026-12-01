@@ -464,22 +464,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _shutdown.StartLoops(_writer.WriteAsync, _queue.RunAsync);
         _collections.Start();
 
-        var load = await LoadLedgerAsync();
-
-        // One item, so that the recorder resumes before the detection starts, and neither runs once a shutdown has
-        // begun: its first step is posted only after it yields, so this item can run before it.
-        _dispatcher.Post(() =>
-        {
-            if (!_shutdown.HasBegun)
-            {
-                _recorder.Resume(load.Records);
-                _detection.Start();
-                if (_settings.Voice)
-                {
-                    SwitchVoiceOn();
-                }
-            }
-        });
+        ResumeLater(await LoadLedgerAsync());
 
         if (!_shutdown.HasBegun)
         {
@@ -502,6 +487,27 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         await _shutdown.LoopsEnded;
         return exitCode;
     }
+
+    /// <summary>
+    /// Posts the start's one item, so that the recorder resumes before the detection starts, and neither runs once a
+    /// shutdown has begun: its first step is posted only after <see cref="RunAsync"/> yields, so this item can run
+    /// before it. A synchronous method, so that the closure holding <paramref name="load"/> is no field of
+    /// <see cref="RunAsync"/>'s state machine, and the records are released once the item has run (docs/app.md
+    /// "Measuring").
+    /// </summary>
+    private void ResumeLater(LedgerLoad load) =>
+        _dispatcher.Post(() =>
+        {
+            if (!_shutdown.HasBegun)
+            {
+                _recorder.Resume(load.Records);
+                _detection.Start();
+                if (_settings.Voice)
+                {
+                    SwitchVoiceOn();
+                }
+            }
+        });
 
     /// <inheritdoc/>
     public void ToggleStartWithWindows() => PostUnlessStopped(ChangeStartWithWindows);

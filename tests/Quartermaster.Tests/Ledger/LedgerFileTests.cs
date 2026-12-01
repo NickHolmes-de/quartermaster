@@ -141,6 +141,33 @@ public sealed class LedgerFileTests : IDisposable
     }
 
     [Fact]
+    public async Task ReadAsync_ALedgerOfSeveralChunks_ReadsAsWritten()
+    {
+        // Lines of varying lengths, so that one crosses each chunk's edge, and one longer than a chunk.
+        var records = new List<LedgerRecord>();
+        var written = 0;
+        for (var i = 0; written < 3 * LedgerFile.ChunkSize; i++)
+        {
+            var record = i == 40
+                ? new LedgerRecord { Kind = LedgerKinds.GameStart, Time = T0.AddSeconds(i), Game = "LIVE 4.10.0.1", Version = new string('9', LedgerFile.ChunkSize + 100) }
+                : Record(LedgerKinds.Balance, T0.AddSeconds(i), T0, state: new string('a', i % 97));
+            records.Add(record);
+            written += LedgerFile.Line(record).Length;
+        }
+
+        var bytes = Concat([.. records]);
+        await File.WriteAllBytesAsync(Path, bytes, TestContext.Current.CancellationToken);
+
+        var load = await LedgerFile.ReadAsync(Path, NoDelay, TestContext.Current.CancellationToken);
+
+        Assert.NotEqual((byte)'\n', bytes[LedgerFile.ChunkSize - 1]);
+        Assert.NotEqual((byte)'\n', bytes[(2 * LedgerFile.ChunkSize) - 1]);
+        Assert.Equal(0, load.SetAside);
+        Assert.Equal(records.Count, load.Records.Count);
+        Assert.Equal(bytes, Concat([.. load.Records]));
+    }
+
+    [Fact]
     public void Parse_UnknownKindsFormatsAndGarbage_AreSetAsideAndCounted()
     {
         var text = string.Join(
@@ -159,6 +186,26 @@ public sealed class LedgerFileTests : IDisposable
 
         Assert.Equal([LedgerKinds.AppStart, LedgerKinds.AppStop], load.Records.Select(record => record.Kind));
         Assert.Equal(5, load.SetAside);
+    }
+
+    [Fact]
+    public void Parse_TheKindAndFormat_AreReadWhereverTheyStandAndOnlyAtTheTop()
+    {
+        var text = string.Join(
+            "\n",
+            "{\"time\":\"2026-01-01T12:00:45.000Z\",\"format\":1,\"kind\":\"app.start\"}",
+            "{\"at\":{\"kind\":\"app.stop\",\"format\":1},\"time\":\"2026-01-01T12:00:46.000Z\"}",
+            "{\"kind\":null,\"format\":1,\"time\":\"2026-01-01T12:00:47.000Z\"}",
+            "{\"kind\":\"app.stop\",\"format\":\"1\",\"time\":\"2026-01-01T12:00:48.000Z\"}",
+            "{\"kind\":\"app.stop\",\"format\":1.5,\"time\":\"2026-01-01T12:00:49.000Z\"}",
+            "[{\"kind\":\"app.stop\",\"format\":1}]",
+            "{\"kind\":\"app.stop\",\"format\":1,\"time\":\"2026-01-01T12:00:50.000Z\"",
+            "");
+
+        var load = LedgerFile.Parse(Encoding.UTF8.GetBytes(text));
+
+        Assert.Equal([LedgerKinds.AppStart], load.Records.Select(record => record.Kind));
+        Assert.Equal(6, load.SetAside);
     }
 
     [Fact]

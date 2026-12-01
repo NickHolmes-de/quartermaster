@@ -443,7 +443,7 @@ What `day_route` asks (`docs/voice.md` "The Ledger's Queries as Tools").
 
 A changed rule, a new label or a changed answer recomputes the whole history at the next load, from the raw events and the labels. So does a changed rule for the stops, the legs or what spoils one: every leg is derived again from the `landing`, `quantum`, `fuel` and other records, and no leg is ever stored or named by a label. Nothing derived is stored, so nothing has to be migrated. A label names an entry or a kind of entry, never a run, so that a run the new rule draws differently leaves no label pointing at nothing.
 
-- **It stays cheap as the ledger grows**: every derivation is linear or close to it in the ledger's size, a walk over the records in time order or a binary search, never a scan of every record or run for each one. So the runs, the hours and the running costs are worked out in passes that keep the runs at work as they go, the landings are indexed by session, and the contract marks are kept sorted. `LedgerScaleTests` runs a ledger of a few thousand records through the report.
+- **It stays cheap as the ledger grows**: every derivation is linear or close to it in the ledger's size, a walk over the records in time order or a binary search, never a scan of every record or run for each one. So the runs, the hours and the running costs are worked out in passes that keep the runs at work as they go, the landings are indexed by session, and the contract marks are kept sorted. `LedgerScaleTests` runs a ledger of a few thousand records through the report. The read itself takes the file in pooled chunks and parses each line once (`docs/app.md` "The Ledger's File").
 
 ## Crashes and Gaps
 

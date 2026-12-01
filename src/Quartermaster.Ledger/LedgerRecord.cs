@@ -436,22 +436,10 @@ public sealed record LedgerContext
 }
 
 /// <summary>
-/// The first two fields of a record, read before the rest so that a kind or format the loader doesn't know is set
-/// aside without being parsed (docs/ledger.md "The File").
-/// </summary>
-internal sealed class LedgerHeader
-{
-    public string? Kind { get; init; }
-
-    public int? Format { get; init; }
-}
-
-/// <summary>
 /// The ledger's JSON, generated at build time so that no reflection is needed under NativeAOT (ADR 0009).
 /// </summary>
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(LedgerRecord))]
-[JsonSerializable(typeof(LedgerHeader))]
 internal sealed partial class LedgerJsonContext : JsonSerializerContext;
 
 /// <summary>Writes and reads a time as <c>2026-01-01T12:00:45.000Z</c>.</summary>
