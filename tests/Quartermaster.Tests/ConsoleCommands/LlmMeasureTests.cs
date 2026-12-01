@@ -140,7 +140,7 @@ public sealed class LlmMeasureTests : IDisposable
     }
 
     [Fact]
-    public async Task Run_PrintsTheWordOfAnAnswerThatLeavesTheWorld_NeverItsSentence()
+    public async Task Run_PrintsTheWordOfAnAnswerThatLeavesTheWorld_AndItsSentenceBelow()
     {
         var set = LlmMeasure.ReadSet(
         [
@@ -148,17 +148,34 @@ public sealed class LlmMeasureTests : IDisposable
             "question | ledger_status | is anything still waiting",
         ]);
         _llm.Call(("ledger_status", "{}"));
-        _llm.Answer("The game says 3 entries wait for a label.");
+        _llm.Answer("You have 3 entries. The game says they wait for a label.");
         _llm.Call(("ledger_status", "{}"));
         _llm.Answer("My books have 3 entries waiting on your label.");
 
         var results = await new LlmMeasure(_llm, _keys, TimeProvider.System, _output).RunAsync(set, TestContext.Current.CancellationToken);
 
         Assert.Equal(["game", null], results.Select(r => r.OutOfWorld));
-        var printed = _output.ToString();
-        Assert.Contains("-> ledger_status, out of the world at \"game\"", printed, StringComparison.Ordinal);
-        Assert.DoesNotContain("entries wait", printed, StringComparison.Ordinal);
-        Assert.Contains("answers in the world 1 of 2", printed, StringComparison.Ordinal);
+        Assert.Equal(["The game says they wait for a label.", null], results.Select(r => r.OutOfWorldSentence));
+        var lines = _output.ToString().Split(Environment.NewLine);
+        Assert.EndsWith("-> ledger_status, out of the world at \"game\"", lines[0], StringComparison.Ordinal);
+        Assert.Equal("  out of the world: \"The game says they wait for a label.\"", lines[1]);
+        Assert.EndsWith("\"is anything still waiting\" -> ledger_status", lines[2], StringComparison.Ordinal);
+        Assert.Contains("answers in the world 1 of 2", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(LedgerPeriod.ThisMonth, "this_month (2026-12)")]
+    [InlineData(LedgerPeriod.LastMonth, "last_month (2026-11)")]
+    [InlineData(LedgerPeriod.Today, "today (2026-12-01)")]
+    [InlineData(LedgerPeriod.All, "all")]
+    [InlineData("2026-10", "2026-10")]
+    public async Task MadeUpLedger_LabelsAPeriodFromTheClock_AsTheRealQueriesDo(string period, string label)
+    {
+        var time = new TimerTime { Now = new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero) };
+
+        var costs = await new MadeUpLedger(time).RunningCostsAsync(new LedgerPeriod(period), TestContext.Current.CancellationToken);
+
+        Assert.Equal(label, costs.Period);
     }
 
     [Theory]

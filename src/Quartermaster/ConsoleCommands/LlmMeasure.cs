@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Quartermaster.App;
+using Quartermaster.Calendar;
 using Quartermaster.Places;
 using Quartermaster.Voice.Keys;
 using Quartermaster.Voice.Llm;
@@ -35,9 +36,14 @@ internal sealed record MeasuredUtterance(bool IsCommand, IReadOnlyList<string> E
 /// </param>
 /// <param name="OutOfWorld">
 /// The first word of an answer's spoken text that breaks the crew member's fourth wall (<see cref="LlmMeasure.OutOfWorld"/>),
-/// in lower case; null when none. The answer is the made-up ledger's, and only the word is printed (DATA-19).
+/// in lower case; null when none.
 /// </param>
-internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, bool Checked, IReadOnlyList<string> Got, double? Milliseconds, string? Ending = null, int Rounds = 0, string? CutAt = null, string? OutOfWorld = null, string? CutSentence = null);
+/// <param name="OutOfWorldSentence">
+/// The sentence that holds <paramref name="OutOfWorld"/>, so that a word said in the world ("repair tools") is told from
+/// one that breaks it (#326). It answers a made-up utterance from the made-up ledger, and is printed to the console only
+/// (DATA-19).
+/// </param>
+internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, bool Checked, IReadOnlyList<string> Got, double? Milliseconds, string? Ending = null, int Rounds = 0, string? CutAt = null, string? OutOfWorld = null, string? CutSentence = null, string? OutOfWorldSentence = null);
 
 /// <summary>
 /// <c>quartermaster voice measure-llm --set &lt;file&gt;</c>: runs the made-up commands and questions of the measuring
@@ -48,7 +54,7 @@ internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, b
 /// exchanges count against the hourly bound like any (CLOUD-7), so a set holds at most 60. Each line gives the rounds
 /// the exchange took and, for an answer the number check cut, the number that failed, with the sentence on the line
 /// below, and, for an answer that names the
-/// game, the app or a patch, the word (docs/voice.md "The Crew Member"); the summary says how many composed questions
+/// game, the app or a patch, the word, with its sentence on the line below (docs/voice.md "The Crew Member"); the summary says how many composed questions
 /// called every tool they need, and how many answers stayed in the world. <paramref name="thinking"/>
 /// runs it with thinking off, as the app does, or adaptive at low effort, to compare the two.
 /// </summary>
@@ -117,6 +123,11 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
             {
                 output.WriteLine($"  cut: \"{sentence}\"");
             }
+
+            if (result.OutOfWorldSentence is { } left)
+            {
+                output.WriteLine($"  out of the world: \"{left}\"");
+            }
         }
 
         output.WriteLine();
@@ -159,7 +170,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
 
     private async Task<MeasuredResult> RunOneAsync(MeasuredUtterance utterance, ExchangeBudget budget, CancellationToken cancellation)
     {
-        var ledger = new MadeUpLedger();
+        var ledger = new MadeUpLedger(time);
         var carried = new List<string>();
         var said = new List<Saying>();
         var started = Stopwatch.GetTimestamp();
@@ -212,8 +223,8 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
         var right = utterance.Expected.All(e => tools.Contains(e, StringComparer.Ordinal));
         var answered = heard.Any(s => s is TextSaying);
         var cut = heard.Any(s => s is ClipSaying { Clip: ClipTable.CouldntCheck or ClipTable.NoAnswer });
-        var spoken = string.Join(" ", heard.Select(s => s.Value).OfType<TextSaying>().Select(s => s.Text));
-        return new MeasuredResult(utterance, right, answered && !cut, tools, first, ending, rounds, cutAt?.Failed, OutOfWorld(spoken), cutAt?.Sentence);
+        var outOfWorld = heard.Select(s => s.Value).OfType<TextSaying>().Select(s => (Word: OutOfWorld(s.Text), s.Text)).FirstOrDefault(s => s.Word is not null);
+        return new MeasuredResult(utterance, right, answered && !cut, tools, first, ending, rounds, cutAt?.Failed, outOfWorld.Word, cutAt?.Sentence, outOfWorld.Word is null ? null : outOfWorld.Text);
     }
 
     /// <summary>
@@ -243,8 +254,31 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
 /// <see cref="PlaceQueries"/>, with the player at Everus Harbor, so that a misspelt name is matched as in the app. It
 /// keeps the tools called, in order.
 /// </summary>
-internal sealed class MadeUpLedger : ILedgerQueries, IPlaceQueries, IGameReadings
+/// <param name="time">
+/// The clock a period's month or day is worked out from, as <see cref="LedgerQueries"/> does, so that "this month" is
+/// the month the run is in and the model sees no period that disagrees with today's date (#326). The system's clock when
+/// none is given.
+/// </param>
+internal sealed class MadeUpLedger(TimeProvider? time = null) : ILedgerQueries, IPlaceQueries, IGameReadings
 {
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
+
+    /// <summary>A period as the real queries label it: <c>this_month (2026-12)</c>, or <c>all</c> or a month as it is.</summary>
+    internal string Label(LedgerPeriod period)
+    {
+        var today = LocalCalendar.LocalDate(_time.GetUtcNow(), _time.LocalTimeZone);
+        var span = period.Value switch
+        {
+            LedgerPeriod.All => LocalCalendar.AllTime,
+            LedgerPeriod.Today => LocalCalendar.DayOf(today),
+            LedgerPeriod.Yesterday => LocalCalendar.DayOf(today.AddDays(-1)),
+            LedgerPeriod.ThisMonth => LocalCalendar.MonthOf(today),
+            LedgerPeriod.LastMonth => LocalCalendar.MonthOf(today.AddMonths(-1)),
+            var month => month,
+        };
+        return period.Value == span ? span : $"{period.Value} ({span})";
+    }
+
     public Task<EnduranceResult> HydrogenAsync(CancellationToken cancellation)
     {
         Call(LlmTools.HydrogenAtThisBurn);
@@ -301,7 +335,7 @@ internal sealed class MadeUpLedger : ILedgerQueries, IPlaceQueries, IGameReading
             P("Hurston", "Hurston", PlaceKind.Planet, "StantonStar", new(1.2e10, 0, 0)),
             P("Lorville", "Lorville", PlaceKind.City, "Hurston", new(1.2e10, 1e6, 0), [Services.VehicleServices, Services.Medical, Services.Armour, Services.Weapons, Services.Food, Services.Hangar]) with
             {
-                Description = "A made-up city of grey towers under a hazy sky, built 120 years ago around a company's factories.",
+                Description = "A made-up city of grey towers under a hazy sky, around a company's factories. It was built 120 years ago.",
             },
             P("EverusHarbor", "Everus Harbor", PlaceKind.Station, "Hurston", new(1.2e10, 0, 1.4e6), [Services.Docking, Services.Refinery, Services.Food], [Stop]),
             P("Arial", "Arial", PlaceKind.Moon, "Hurston", new(1.2e10 + 4e8, 0, 0)),
@@ -347,7 +381,7 @@ internal sealed class MadeUpLedger : ILedgerQueries, IPlaceQueries, IGameReading
                 new(null, null, GameName.Of("faction unknown"), "2", "36,000", "1.9", "18,900", null, ["17,000", "21,000"]),
             ],
         };
-        return Task.FromResult(new EarningsResult($"{period.Value} (2026-11)", name, groups, null, "9", "169,000", "8.0", "21,100", null, Figures.Count(groups.Count)));
+        return Task.FromResult(new EarningsResult(Label(period), name, groups, null, "9", "169,000", "8.0", "21,100", null, Figures.Count(groups.Count)));
     }
 
     public Task<RecentRunsResult> RecentRunsAsync(int count, string? activity, CancellationToken cancellation)
@@ -367,7 +401,7 @@ internal sealed class MadeUpLedger : ILedgerQueries, IPlaceQueries, IGameReading
     {
         Call(LlmTools.RunningCosts);
         return Task.FromResult(new RunningCostsResult(
-            $"{period.Value} (2026-11)",
+            Label(period),
             [
                 new(GameName.Of("Cutlass Black"), [new("fuel", "3,200"), new("repair", "1,800"), new("ammunition", "950")], "5,950", "6.4", "930", "4,100", "1,850"),
                 new(GameName.Of("Prospector"), [new("fuel", "1,100")], "1,100", "1.6", "688", "1,100", "0"),
@@ -440,14 +474,14 @@ internal sealed class MadeUpLedger : ILedgerQueries, IPlaceQueries, IGameReading
         var found = Found(place);
         if (place is not null && found is null)
         {
-            return Task.FromResult(new EarningsByPlaceResult($"{period.Value} (2026-11)", byBody ? "body" : "stop", [], null, PlaceQueries.NoSuchPlaceNote));
+            return Task.FromResult(new EarningsByPlaceResult(Label(period), byBody ? "body" : "stop", [], null, PlaceQueries.NoSuchPlaceNote));
         }
 
         IReadOnlyList<PlaceEarningsResult> places = byBody
             ? [new(null, GameName.Of("Hurston"), "6", "112,000", "4.8", "23,300"), new(null, GameName.Of("Crusader"), "3", "57,000", "3.2", "17,800")]
             : [new(GameName.Of("Lorville"), null, "4", "81,000", "3.1", "26,100"), new(GameName.Of("Everus Harbor"), null, "2", "31,000", "1.7", "18,200"), new(GameName.Of("Orison"), null, "3", "57,000", "3.2", "17,800")];
         var kept = places.Where(p => found is null || p.Body == found.Place || Under(p.Stop, found)).ToList();
-        return Task.FromResult(new EarningsByPlaceResult($"{period.Value} (2026-11)", byBody ? "body" : "stop", kept, null, kept.Count == 0 ? LedgerQueries.NoRunNote : null, kept.Count.ToString(CultureInfo.InvariantCulture), found?.Place, found?.System));
+        return Task.FromResult(new EarningsByPlaceResult(Label(period), byBody ? "body" : "stop", kept, null, kept.Count == 0 ? LedgerQueries.NoRunNote : null, kept.Count.ToString(CultureInfo.InvariantCulture), found?.Place, found?.System));
     }
 
     public Task<CostsByStopResult> CostsByStopAsync(LedgerPeriod period, string kind, string? place, CancellationToken cancellation)
@@ -456,7 +490,7 @@ internal sealed class MadeUpLedger : ILedgerQueries, IPlaceQueries, IGameReading
         var found = Found(place);
         if (place is not null && found is null)
         {
-            return Task.FromResult(new CostsByStopResult($"{period.Value} (2026-11)", kind, [], null, null, [LedgerQueries.OwnPaymentsNote, PlaceQueries.NoSuchPlaceNote]));
+            return Task.FromResult(new CostsByStopResult(Label(period), kind, [], null, null, [LedgerQueries.OwnPaymentsNote, PlaceQueries.NoSuchPlaceNote]));
         }
 
         // Each stop with its payments and total unrounded, so that the totals are worked out as LedgerQueries does.
@@ -479,7 +513,7 @@ internal sealed class MadeUpLedger : ILedgerQueries, IPlaceQueries, IGameReading
         }
 
         return Task.FromResult(new CostsByStopResult(
-            $"{period.Value} (2026-11)",
+            Label(period),
             kind,
             [.. kept.Select(s => s.Row)],
             null,

@@ -187,7 +187,9 @@ internal sealed class PlaceQueries(Func<PlaceIndex?> index, Func<bool> stale, Fu
 
     /// <summary>
     /// A place's description as it is sent: cleaned of GAME-13's characters again and cut at <see cref="GameText.LongestDescription"/> characters, though the
-    /// store keeps it so, since a store is a file any program could have written.
+    /// store keeps it so, since a store is a file any program could have written; then without each sentence that holds
+    /// a digit, so that the answer has no figure from it to say, which the prompt alone did not stop (#326). Null when
+    /// nothing is left.
     /// </summary>
     internal static string? Description(Place place)
     {
@@ -196,8 +198,9 @@ internal sealed class PlaceQueries(Func<PlaceIndex?> index, Func<bool> stale, Fu
             return null;
         }
 
-        var clean = GameText.Clean(text, GameText.LongestDescription);
-        return clean.Length == 0 ? null : clean;
+        var kept = Sentence.Split(GameText.Clean(text, GameText.LongestDescription)).Where(s => !s.Any(char.IsAsciiDigit));
+        var sent = string.Join(" ", kept);
+        return sent.Length == 0 ? null : sent;
     }
 
     private static PlaceResult Result(PlaceIndex places, Place? here, Place place)

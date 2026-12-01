@@ -40,16 +40,23 @@ public sealed class PlaceQueriesTests
         var store = TestPlaces.Store();
         _index = new PlaceIndex(store with
         {
-            Places = [.. store.Places.Select(p => p.Name == "Corvid Gateway" ? p with { Description = "A gate‮ station, 40 years old." } : p)],
+            Places = [.. store.Places.Select(p => p.Name == "Corvid Gateway" ? p with { Description = "A gate‮ station on the edge." } : p)],
         });
 
         var places = Queries.WhereIs("Corvid Gateway").Places;
 
-        Assert.Equal("A gate station, 40 years old.", places[0].Description);
+        Assert.Equal("A gate station on the edge.", places[0].Description);
         Assert.Null(places[1].Description);
         Assert.All(Queries.Nearest([Services.VehicleServices], null).Places, p => Assert.Null(p.Description));
         Assert.Null(Queries.Distance("Corvid Gateway", "Halden Point").FromPlace?.Description);
     }
+
+    [Theory]
+    [InlineData("A gate station. Built 40 years ago, it guards the jump. Its lights never dim.", "A gate station. Its lights never dim.")]
+    [InlineData("A gate station, 40 years old.", null)]
+    [InlineData("A gate station. Forty years old.", "A gate station. Forty years old.")]
+    public void Description_LeavesOutEachSentenceWithADigit(string stored, string? sent) =>
+        Assert.Equal(sent, PlaceQueries.Description(TestPlaces.Store().Places[0] with { Description = stored }));
 
     [Fact]
     public void Description_ALongOne_IsCutAtThreeHundred() =>
