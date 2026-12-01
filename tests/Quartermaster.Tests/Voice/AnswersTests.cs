@@ -324,6 +324,20 @@ public sealed class AnswersTests : IDisposable
     }
 
     [Fact]
+    public async Task Ask_AnAnswerCutInTheAppsPath_LogsNoFailedNumber()
+    {
+        _llm.Call(("earnings", """{"period": "this_month", "by": "activity"}"""));
+        _llm.Answer("Mining made 41,000 aUEC. That is 98,765 an hour.");
+
+        await _answers.AskAsync("what did mining make", TestContext.Current.CancellationToken);
+
+        var log = _logText.ToString();
+        Assert.Contains("an answer cut by the number check", log, StringComparison.Ordinal);
+        Assert.DoesNotContain("98,765", log, StringComparison.Ordinal);
+        Assert.DoesNotContain("98765", log, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Ask_ACallTheSchemaRefuses_RunsNoQuery_AndSaysWhy()
     {
         _llm.Call(("earnings", """{"period": "Lorville", "by": "activity"}"""));

@@ -34,7 +34,7 @@ public static class LlmModels
 /// allow-list's records (DATA-13). Each sentence of the answer is checked (<see cref="NumberCheck"/>) before it is
 /// spoken, and the first that fails ends the answer with the "couldn't check" clip (CLOUD-10). Nothing of the
 /// exchange is kept beyond it (DATA-19): the log names the requests' times and token counts and the tools called,
-/// never the words, a parameter, a result or the answer.
+/// never the words, a parameter, a result or the answer, nor the number that cut it.
 /// </summary>
 /// <param name="say">Queues what the player hears: an answer's sentences and the clips.</param>
 /// <param name="carryOut">
@@ -42,6 +42,11 @@ public static class LlmModels
 /// through <c>CommandRunner</c>, with its limit of three, the focus check and the confirmation of a destructive one.
 /// </param>
 /// <param name="thinking">How the requests ask the model to think: off in the app; <c>measure-llm</c> may ask otherwise.</param>
+/// <param name="cutAt">
+/// Given the number or date that failed the check, as written in the sentence, when an answer is cut. Only
+/// <c>measure-llm</c> passes one, whose ledger is made up; the app passes none, so that no word of an answer leaves the
+/// exchange (DATA-19).
+/// </param>
 public sealed class Answers(
     LlmSender sender,
     ILedgerQueries ledger,
@@ -52,7 +57,8 @@ public sealed class Answers(
     Action<IReadOnlyList<FixedPhrase>> carryOut,
     TimeProvider time,
     AppLog log,
-    LlmThinking thinking = LlmThinking.Off)
+    LlmThinking thinking = LlmThinking.Off,
+    Action<string>? cutAt = null)
 {
     public static readonly TimeSpan ExchangeTimeout = TimeSpan.FromSeconds(30);
 
@@ -146,7 +152,7 @@ public sealed class Answers(
             // response ends, so that a preamble before a call is never spoken.
             var last = round == MostRequests;
             var request = new LlmRequest(LlmModels.Exchange, MaxTokens, SystemPrompt, LlmTools.All, [.. messages], ToolChoiceNone: last, thinking);
-            var answer = new SpokenAnswer(check, say, speakAsItComes: last);
+            var answer = new SpokenAnswer(check, say, cutAt, speakAsItComes: last);
             var response = await sender.SendAsync(request, answer.Take, cancellation).ConfigureAwait(false);
             var uses = response.Content.OfType<ToolUseBlock>().ToList();
             if (uses.Count == 0)
@@ -443,7 +449,7 @@ public sealed class Answers(
     /// that may yet call a tool, the sentences wait for the response's end, so that no preamble is spoken; in the last
     /// round, which can call none, each is spoken as it is complete.
     /// </summary>
-    private sealed class SpokenAnswer(NumberCheck check, Action<Saying> say, bool speakAsItComes)
+    private sealed class SpokenAnswer(NumberCheck check, Action<Saying> say, Action<string>? cutAt, bool speakAsItComes)
     {
         private readonly StringBuilder _text = new();
         private readonly List<string> _held = [];
@@ -490,10 +496,11 @@ public sealed class Answers(
                 return;
             }
 
-            if (!check.Passes(sentence))
+            if (check.FirstFailure(sentence) is { } failed)
             {
                 Cut = true;
                 say(new ClipSaying("couldnt_check"));
+                cutAt?.Invoke(failed);
                 return;
             }
 

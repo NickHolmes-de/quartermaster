@@ -365,6 +365,21 @@ public sealed class NumberCheckTests
         Assert.False(check.Passes("You'd have -12% left."));
         Assert.False(check.Passes("You'd have minus twelve percent left."));
     }
+
+    [Fact]
+    public void FirstFailure_NamesTheFirstNumberOrDateThatFails_AsWritten()
+    {
+        var check = new NumberCheck();
+        check.AllowToday(new DateOnly(2026, 11, 30));
+        check.AllowResult("""{"used_median": "12%", "profit": "41,000"}""");
+
+        Assert.Null(check.FirstFailure("It uses 12%, and made 41,000 on 2026-11-30."));
+        Assert.Equal("48%", check.FirstFailure("It uses 12%, leaving 48%, then 7%."));
+        Assert.Equal("twelve thousand", check.FirstFailure("It made 41,000, twelve thousand an hour, and 7 more."));
+        Assert.Equal("minus three", check.FirstFailure("That leaves minus three percent."));
+        Assert.Equal("2026-11-29", check.FirstFailure("On 2026-11-29 it made 9."));
+        Assert.Equal("5", check.FirstFailure("It made 5 runs on 2026-11-29."));
+    }
 }
 
 public sealed class MessagesClientTests

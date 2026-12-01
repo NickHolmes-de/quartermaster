@@ -133,7 +133,14 @@ public sealed partial class NumberCheck
     }
 
     /// <summary>Whether every number in the sentence is one allowed.</summary>
-    public bool Passes(string sentence)
+    public bool Passes(string sentence) => FirstFailure(sentence) is null;
+
+    /// <summary>
+    /// The first number or date of the sentence that is not allowed, as it is written in the sentence (<c>48%</c>,
+    /// <c>twelve thousand</c>, <c>2026-11-29</c>); null when every one is. Only <c>measure-llm</c> is given it
+    /// (docs/voice.md "Checking the Answer"), since it is a word of the answer (DATA-19).
+    /// </summary>
+    public string? FirstFailure(string sentence)
     {
         ArgumentNullException.ThrowIfNull(sentence);
         var text = sentence;
@@ -142,7 +149,7 @@ public sealed partial class NumberCheck
             text = text.Replace(name, " ", StringComparison.OrdinalIgnoreCase);
         }
 
-        return DateOrMonth().Matches(text).All(d => _allowedDates.Contains(d.Value)) && Numbers(text).All(_allowed.Contains);
+        return Figures(text).FirstOrDefault(f => f.IsDate ? !_allowedDates.Contains(f.Written) : !_allowed.Contains(f.Value))?.Written;
     }
 
     /// <summary>
@@ -150,14 +157,28 @@ public sealed partial class NumberCheck
     /// commas, and runs of number words. A minus sign, or "minus" or "negative" just before a number, makes it negative.
     /// A date or a month in the tools' form is not among them: it is one figure, checked on its own.
     /// </summary>
-    internal static List<decimal> Numbers(string text)
+    internal static List<decimal> Numbers(string text) => [.. Figures(text).Where(f => !f.IsDate).Select(f => f.Value)];
+
+    /// <summary>A figure of a text: a number with its value, or a date or month, each as written and where it starts.</summary>
+    private sealed record Figure(int Index, string Written, decimal Value, bool IsDate);
+
+    /// <summary>The dates, months and numbers of the text, in the order they are written.</summary>
+    private static List<Figure> Figures(string text)
     {
-        text = DateOrMonth().Replace(text, " ");
-        var numbers = new List<decimal>();
+        var figures = new List<Figure>();
+        foreach (Match date in DateOrMonth().Matches(text))
+        {
+            figures.Add(new Figure(date.Index, date.Value, 0, true));
+        }
+
+        // Each date is blanked to as many spaces, so that the positions of the numbers stay the text's.
+        text = DateOrMonth().Replace(text, d => new string(' ', d.Length));
         foreach (Match match in Digits().Matches(text))
         {
             var number = decimal.Parse(match.Groups["number"].Value.Replace(",", string.Empty, StringComparison.Ordinal), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture);
-            numbers.Add(match.Groups["sign"].Success && number != 0 ? -number : number);
+            var end = match.Index + match.Length;
+            var written = text[match.Index..(end < text.Length && text[end] == '%' ? end + 1 : end)];
+            figures.Add(new Figure(match.Index, written, match.Groups["sign"].Success && number != 0 ? -number : number, false));
         }
 
         // ToLowerInvariant maps each character to one, so the matches' positions are the text's.
@@ -171,6 +192,7 @@ public sealed partial class NumberCheck
             }
 
             var signed = i > 0 && words[i - 1].Value is "minus" or "negative" && Between(lowered, words[i - 1], words[i]).Trim().Length == 0;
+            var start = signed ? words[i - 1].Index : words[i].Index;
             var run = new List<string>();
             while (i < words.Count && (IsNumberWord(words[i].Value) || (words[i].Value is "and" or "point" && i + 1 < words.Count && IsNumberWord(words[i + 1].Value) && run.Count > 0)))
             {
@@ -183,10 +205,12 @@ public sealed partial class NumberCheck
             }
 
             var value = Value(run);
-            numbers.Add(signed && value != 0 ? -value : value);
+            var last = words[i - 1];
+            figures.Add(new Figure(start, text[start..(last.Index + last.Length)], signed && value != 0 ? -value : value, false));
         }
 
-        return numbers;
+        figures.Sort((a, b) => a.Index.CompareTo(b.Index));
+        return figures;
     }
 
     private static string Between(string text, Match before, Match after) =>

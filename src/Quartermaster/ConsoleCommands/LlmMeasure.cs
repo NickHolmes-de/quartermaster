@@ -25,7 +25,11 @@ internal sealed record MeasuredUtterance(bool IsCommand, IReadOnlyList<string> E
 /// <param name="Milliseconds">From the words to the actions handed on or the first sentence; null with neither.</param>
 /// <param name="Ending">How the exchange ended, as the app's log says it, which holds no word of the utterance or the answer (DATA-19).</param>
 /// <param name="Rounds">The requests the exchange made, at most <see cref="Answers.MostRequests"/>.</param>
-internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, bool Checked, IReadOnlyList<string> Got, double? Milliseconds, string? Ending = null, int Rounds = 0);
+/// <param name="CutAt">
+/// The number or date that failed the number check, as written in the answer, when it was cut. It is the made-up
+/// ledger's, never the player's, and is printed to the console only (DATA-19).
+/// </param>
+internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, bool Checked, IReadOnlyList<string> Got, double? Milliseconds, string? Ending = null, int Rounds = 0, string? CutAt = null);
 
 /// <summary>
 /// <c>quartermaster voice measure-llm --set &lt;file&gt;</c>: runs the made-up commands and questions of the measuring
@@ -34,7 +38,7 @@ internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, b
 /// questions given the right queries, of answers passing the number check, and the time to the actions or the first
 /// sentence (docs/voice.md "The Models"). The developer runs it, never the tests, so that the tests call no service. Its
 /// exchanges count against the hourly bound like any (CLOUD-7), so a set holds at most 60. Each line gives the rounds
-/// the exchange took, and the summary how many composed questions called every tool they need. <paramref name="thinking"/>
+/// the exchange took and, for an answer the number check cut, the number that failed, and the summary how many composed questions called every tool they need. <paramref name="thinking"/>
 /// runs it with thinking off, as the app does, or adaptive at low effort, to compare the two.
 /// </summary>
 internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider time, TextWriter output, LlmThinking thinking = LlmThinking.Off)
@@ -90,7 +94,8 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
             var verdict = result.Right ? "right" : "WRONG";
             var timing = result.Milliseconds is { } ms ? string.Create(CultureInfo.InvariantCulture, $"{ms:F0} ms") : "no answer";
             var checkedText = utterance.IsCommand || result.Checked ? string.Empty : ", failed the number check";
-            output.WriteLine($"{(utterance.IsCommand ? "command" : utterance.IsComposed ? "composed question" : "question")} {verdict}{checkedText}, {timing}, {Rounds(result.Rounds)}: \"{utterance.Words}\" -> {string.Join("+", result.Got)}");
+            var cutAt = result.CutAt is { } failed ? $", cut at \"{failed}\"" : string.Empty;
+            output.WriteLine($"{(utterance.IsCommand ? "command" : utterance.IsComposed ? "composed question" : "question")} {verdict}{checkedText}, {timing}, {Rounds(result.Rounds)}: \"{utterance.Words}\" -> {string.Join("+", result.Got)}{cutAt}");
             if (result.Milliseconds is null && result.Ending is { } ending)
             {
                 output.WriteLine($"  {ending}");
@@ -133,6 +138,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
         var said = new List<Saying>();
         var started = Stopwatch.GetTimestamp();
         double? first = null;
+        string? cutAt = null;
         var log = new AppLog(logText, time, profile: null);
         var answers = new Answers(
             new LlmSender(client, keys, time, log),
@@ -158,7 +164,8 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
             },
             time,
             log,
-            thinking);
+            thinking,
+            failed => cutAt ??= failed);
         await answers.AskAsync(utterance.Words, cancellation).ConfigureAwait(false);
         var lines = logText.ToString().Split('\n').Select(l => l.Trim()).ToList();
         var ending = lines.LastOrDefault(l => l.Contains("failed", StringComparison.Ordinal) || l.Contains("exchange ended", StringComparison.Ordinal));
@@ -179,7 +186,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
         var right = utterance.Expected.All(e => tools.Contains(e, StringComparer.Ordinal));
         var answered = heard.Any(s => s is TextSaying);
         var cut = heard.Any(s => s is ClipSaying { Clip: "couldnt_check" or "no_answer" });
-        return new MeasuredResult(utterance, right, answered && !cut, tools, first, ending, rounds);
+        return new MeasuredResult(utterance, right, answered && !cut, tools, first, ending, rounds, cutAt);
     }
 
     private static string Share(List<MeasuredResult> results, Func<MeasuredResult, bool> counts) =>

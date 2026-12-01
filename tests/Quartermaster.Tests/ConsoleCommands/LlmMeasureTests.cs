@@ -76,6 +76,27 @@ public sealed class LlmMeasureTests : IDisposable
     }
 
     [Fact]
+    public async Task Run_PrintsTheNumberThatFailedTheCheck_OnTheLineOfEachAnswerItCut()
+    {
+        var set = LlmMeasure.ReadSet(
+        [
+            "question | usual_fuel | will I make it",
+            "question | usual_fuel | will I make it again",
+        ]);
+        _llm.Call(("usual_fuel", "{}"));
+        _llm.Answer("You usually use 12% of your hydrogen. That is about 13% on average, and 14% at worst.");
+        _llm.Call(("usual_fuel", "{}"));
+        _llm.Answer("You usually use 12% of your hydrogen, leaving 28%.");
+
+        var results = await new LlmMeasure(_llm, _keys, TimeProvider.System, _output).RunAsync(set, TestContext.Current.CancellationToken);
+
+        Assert.Equal(["13%", null], results.Select(r => r.CutAt));
+        var lines = _output.ToString().Split(Environment.NewLine);
+        Assert.EndsWith("\"will I make it\" -> usual_fuel, cut at \"13%\"", lines[0], StringComparison.Ordinal);
+        Assert.EndsWith("\"will I make it again\" -> usual_fuel", lines[1], StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Run_WithLowEffortThinking_SendsItInEveryRequest()
     {
         var set = LlmMeasure.ReadSet(["question | usual_fuel | will I make it"]);
