@@ -1,4 +1,5 @@
 using Quartermaster.GameData.Extraction;
+using Quartermaster.Text;
 
 namespace Quartermaster.Tests.GameData.Extraction;
 
@@ -37,7 +38,7 @@ public sealed class PlaceDescriptionsTests
 
         var capped = PlaceDescriptions.Cap(text);
 
-        Assert.True(capped.Length <= PlaceDescriptions.Longest);
+        Assert.True(capped.Length <= GameText.LongestDescription);
         Assert.EndsWith("word", capped, StringComparison.Ordinal);
         Assert.StartsWith(capped + " word", text, StringComparison.Ordinal);
     }

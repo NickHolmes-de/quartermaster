@@ -10,9 +10,6 @@ namespace Quartermaster.GameData.Extraction;
 /// </summary>
 internal static partial class PlaceDescriptions
 {
-    /// <summary>The longest description kept.</summary>
-    public const int Longest = 300;
-
     /// <summary>A text this many places share, or more, is a template, and is kept for none of them.</summary>
     public const int Shared = 3;
 
@@ -35,18 +32,18 @@ internal static partial class PlaceDescriptions
     }
 
     /// <summary>
-    /// <paramref name="text"/> cut to at most <see cref="Longest"/> characters: after the last sentence's stop within
+    /// <paramref name="text"/> cut to at most <see cref="GameText.LongestDescription"/> characters: after the last sentence's stop within
     /// them, else at the last space, else at the bound, with nothing added.
     /// </summary>
     public static string Cap(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        if (text.Length <= Longest)
+        if (text.Length <= GameText.LongestDescription)
         {
             return text;
         }
 
-        for (var i = Longest - 1; i > 0; i--)
+        for (var i = GameText.LongestDescription - 1; i > 0; i--)
         {
             if (text[i] is '.' or '!' or '?' && char.IsWhiteSpace(text[i + 1]))
             {
@@ -54,8 +51,8 @@ internal static partial class PlaceDescriptions
             }
         }
 
-        var space = text.LastIndexOf(' ', Longest);
-        return (space > 0 ? text[..space] : text[..Longest]).TrimEnd();
+        var space = text.LastIndexOf(' ', GameText.LongestDescription);
+        return (space > 0 ? text[..space] : text[..GameText.LongestDescription]).TrimEnd();
     }
 
     /// <summary>

@@ -1,3 +1,4 @@
+using Quartermaster.Text;
 using Quartermaster.Voice.Speaking;
 
 namespace Quartermaster.Tests.Voice;
@@ -86,7 +87,7 @@ public sealed class SpokenTextTests
     {
         var name = SpokenText.Name(new string('a', 100) + "\u200B");
 
-        Assert.Equal(SpokenText.LongestName, name.Length);
+        Assert.Equal(GameText.LongestName, name.Length);
     }
 
     [Fact]

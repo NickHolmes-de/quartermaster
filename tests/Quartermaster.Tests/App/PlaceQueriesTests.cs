@@ -1,6 +1,7 @@
 using Quartermaster.App;
 using Quartermaster.Places;
 using Quartermaster.Tests.Places;
+using Quartermaster.Text;
 using Quartermaster.Voice.Llm;
 
 namespace Quartermaster.Tests.App;
@@ -52,14 +53,14 @@ public sealed class PlaceQueriesTests
 
     [Fact]
     public void Description_ALongOne_IsCutAtThreeHundred() =>
-        Assert.Equal(PlaceQueries.MostDescription, PlaceQueries.Description(TestPlaces.Store().Places[0] with { Description = new string('x', 400) })!.Length);
+        Assert.Equal(GameText.LongestDescription, PlaceQueries.Description(TestPlaces.Store().Places[0] with { Description = new string('x', 400) })!.Length);
 
     [Fact]
     public void WhereIs_APlaceOnTheSameBody_GivesNoDistance_OnlyTheBody()
     {
         var place = Assert.Single(Queries.WhereIs("Kesh Gateway").Places);
 
-        Assert.Equal(("Ostrin II", null, "Ostrin II"), (place.At, place.Distance, place.AlsoAt));
+        Assert.Equal(("Ostrin II", null, "Ostrin II"), ((string?)place.At, place.Distance, (string?)place.AlsoAt));
     }
 
     [Fact]
@@ -96,14 +97,14 @@ public sealed class PlaceQueriesTests
     }
 
     [Fact]
-    public void Nearest_GivesTheClosestThree_AndSaysWhenItIsOfferedWhereThePlayerIs()
+    public void Nearest_SendsTheClosestThree_AndSaysWhenItIsOfferedWhereThePlayerIs()
     {
-        var result = Queries.Nearest([Services.VehicleServices], null);
+        var result = Sent(Queries.Nearest([Services.VehicleServices], null));
 
         Assert.Equal(["vehicle_services"], result.Services);
         Assert.Equal(((string?)null, "Lowport"), (result.Kind, result.PlayerAt));
-        Assert.Equal(["Kesh Gateway", "Halden Point", "Corvid Gateway"], result.Places.Select(p => p.Place));
-        Assert.Equal(("Ostrin II", null), (result.Places[0].AlsoAt, result.Places[0].Distance));
+        Assert.Equal(["Kesh Gateway", "Halden Point", "Corvid Gateway"], result.Places.Select(p => p.Place.Text));
+        Assert.Equal(("Ostrin II", null), ((string?)result.Places[0].AlsoAt, result.Places[0].Distance));
         Assert.Equal("880 km", result.Places[1].Distance);
         Assert.Equal([PlaceQueries.OfferedHereNote], result.Notes);
         NoMarker(LlmAllowList.Bounded(result));
@@ -112,11 +113,11 @@ public sealed class PlaceQueriesTests
     [Fact]
     public void Nearest_NearANamedPlace_RanksFromIt_AndSaysWhenItOffersTheServiceItself()
     {
-        var result = Queries.Nearest([Services.VehicleServices], null, "Haldon Point");
+        var result = Sent(Queries.Nearest([Services.VehicleServices], null, "Haldon Point"));
 
         Assert.Null(result.PlayerAt);
-        Assert.Equal(("Halden Point", null), (result.NearPlace?.Place, result.NearPlace?.Distance));
-        Assert.Equal(["Lowport", "Kesh Gateway", "Corvid Gateway"], result.Places.Select(p => p.Place));
+        Assert.Equal(("Halden Point", null), ((string?)result.NearPlace?.Place, result.NearPlace?.Distance));
+        Assert.Equal(["Lowport", "Kesh Gateway", "Corvid Gateway"], result.Places.Select(p => p.Place.Text));
         Assert.Equal("880 km", result.Places[0].Distance);
         Assert.Equal([PlaceQueries.OfferedThereNote], result.Notes);
         NoMarker(LlmAllowList.Bounded(result));
@@ -135,11 +136,11 @@ public sealed class PlaceQueriesTests
     [Fact]
     public void Nearest_OfAKind_GivesOnlyThatKind_AndSaysWhenThePlayersPlaceIsOne()
     {
-        var result = Queries.Nearest([], "station");
+        var result = Sent(Queries.Nearest([], "station"));
 
         Assert.Equal("station", result.Kind);
         Assert.Empty(result.Services);
-        Assert.Equal(["Kesh Gateway", "Halden Point", "Corvid Gateway"], result.Places.Select(p => p.Place));
+        Assert.Equal(["Kesh Gateway", "Halden Point", "Corvid Gateway"], result.Places.Select(p => p.Place.Text));
         Assert.Null(result.Notes);
         Assert.Equal([PlaceQueries.OfferedHereNote], Queries.Nearest([], "city").Notes);
         NoMarker(LlmAllowList.Bounded(result));
@@ -149,11 +150,11 @@ public sealed class PlaceQueriesTests
     public void Nearest_WithSeveralServices_GivesOnlyThePlacesOfferingEvery_OneOfAKind()
     {
         var both = Queries.Nearest([Services.VehicleServices, Services.Docking], null, "Halden Point");
-        var station = Queries.Nearest([Services.VehicleServices], "station", "Lowport");
+        var station = Sent(Queries.Nearest([Services.VehicleServices], "station", "Lowport"));
 
-        Assert.Equal(["Kesh Gateway"], both.Places.Select(p => p.Place));
+        Assert.Equal(["Kesh Gateway"], both.Places.Select(p => p.Place.Text));
         Assert.Null(both.Notes);
-        Assert.Equal(["Kesh Gateway", "Halden Point", "Corvid Gateway"], station.Places.Select(p => p.Place));
+        Assert.Equal(["Kesh Gateway", "Halden Point", "Corvid Gateway"], station.Places.Select(p => p.Place.Text));
         Assert.Null(station.Notes);
         Assert.Equal([PlaceQueries.NoneInSystemNote], Queries.Nearest([Services.VehicleServices, Services.Medical], "station").Notes);
         NoMarker(LlmAllowList.Bounded(both));
@@ -166,9 +167,9 @@ public sealed class PlaceQueriesTests
 
         Assert.Equal(("Ostrin II", "planet"), (result.BodyPlace?.Place, result.BodyPlace?.Kind));
         Assert.Null(result.BodyPlace?.Distance);
-        Assert.Equal(["Varra", "Lowport", "Kesh Gateway", "Miller’s Rest", "Quiet Rest"], result.Places.Select(p => p.Place));
+        Assert.Equal(["Varra", "Lowport", "Kesh Gateway", "Miller’s Rest", "Quiet Rest"], result.Places.Select(p => p.Place.Text));
         Assert.Equal(["moon", "city", "station", "outpost", "outpost"], result.Places.Select(p => p.Kind));
-        Assert.Equal([null, null, null, "Varra", "Varra"], result.Places.Select(p => p.At));
+        Assert.Equal([null, null, null, "Varra", "Varra"], result.Places.Select(p => (string?)p.At));
         Assert.Null(result.More);
         Assert.Null(result.Notes);
         NoMarker(LlmAllowList.Bounded(result));
@@ -177,10 +178,10 @@ public sealed class PlaceQueriesTests
     [Fact]
     public void PlacesAt_ByKindAndService_FiltersBoth()
     {
-        Assert.Equal(["Miller’s Rest", "Quiet Rest"], Queries.PlacesAt("Ostrin II", "outpost", null).Places.Select(p => p.Place));
-        Assert.Equal(["Lowport", "Kesh Gateway", "Quiet Rest"], Queries.PlacesAt("Ostrin II", null, Services.VehicleServices).Places.Select(p => p.Place));
+        Assert.Equal(["Miller’s Rest", "Quiet Rest"], Queries.PlacesAt("Ostrin II", "outpost", null).Places.Select(p => p.Place.Text));
+        Assert.Equal(["Lowport", "Kesh Gateway", "Quiet Rest"], Queries.PlacesAt("Ostrin II", null, Services.VehicleServices).Places.Select(p => p.Place.Text));
         var station = Queries.PlacesAt("Ostrin II", "station", Services.Docking);
-        Assert.Equal(["Kesh Gateway"], station.Places.Select(p => p.Place));
+        Assert.Equal(["Kesh Gateway"], station.Places.Select(p => p.Place.Text));
         Assert.Equal(("station", "docking"), (station.Kind, station.Service));
     }
 
@@ -189,12 +190,12 @@ public sealed class PlaceQueriesTests
     {
         var result = Queries.PlacesAt("Ostrin", "station", null);
 
-        Assert.Equal(["Corvid Gateway", "Far Yard", "Halden Point", "Kesh Gateway"], result.Places.Select(p => p.Place));
-        Assert.Equal(["Ostrin", "Ostrin", "Ostrin", "Ostrin II"], result.Places.Select(p => p.At));
+        Assert.Equal(["Corvid Gateway", "Far Yard", "Halden Point", "Kesh Gateway"], result.Places.Select(p => p.Place.Text));
+        Assert.Equal(["Ostrin", "Ostrin", "Ostrin", "Ostrin II"], result.Places.Select(p => (string?)p.At));
     }
 
     [Fact]
-    public void PlacesAt_OverTheCap_GivesTenAndCountsTheRest()
+    public void PlacesAt_OverTheCap_GivesEveryPlace_AndTheAllowListSendsTenAndCountsTheRest()
     {
         var store = TestPlaces.Store();
         _index = new PlaceIndex(store with
@@ -211,12 +212,14 @@ public sealed class PlaceQueriesTests
             ],
         });
 
-        var result = Queries.PlacesAt("Varra", "outpost", null);
+        var all = Queries.PlacesAt("Varra", "outpost", null);
+        var result = Sent(all);
 
+        Assert.Equal((16, (int?)null), (all.Places.Count, all.More));
         Assert.Equal(LlmAllowList.MostPlacesAt, result.Places.Count);
         Assert.Equal(16 - LlmAllowList.MostPlacesAt, result.More);
         Assert.Equal("16", result.Count);
-        Assert.Contains("\"more\":6", LlmAllowList.Bounded(result), StringComparison.Ordinal);
+        Assert.Contains("\"more\":6", LlmAllowList.Bounded(all), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -234,7 +237,7 @@ public sealed class PlaceQueriesTests
     [Fact]
     public void Bounded_APlacesAtResultOverTwoKilobytes_IsCutToFit_AndCountsWhatWasCut()
     {
-        var place = new PlaceUnderResult(new string('x', 64), "point of interest", new string('y', 64));
+        var place = new PlaceUnderResult(GameName.Of(new string('x', 64)), "point of interest", GameName.Of(new string('y', 64)));
         var result = new PlacesAtResult(null, null, null, [.. Enumerable.Repeat(place, 10)], 2, null);
 
         var json = LlmAllowList.Bounded(result);
@@ -270,7 +273,7 @@ public sealed class PlaceQueriesTests
 
         Assert.Null(result.Place);
         Assert.Equal([PlaceQueries.NotKnownNote], result.Notes);
-        Assert.Equal(64, result.Jurisdiction?.Length);
+        Assert.Equal(64, result.Jurisdiction?.Text.Length);
         Assert.StartsWith("Ungovernedx", result.Jurisdiction, StringComparison.Ordinal);
         NoMarker(System.Text.Json.JsonSerializer.Serialize(result, LlmJson.Default.WhereAmIResult));
     }
@@ -310,7 +313,7 @@ public sealed class PlaceQueriesTests
     {
         var result = Queries.Distance("Lowport", "Kesh Gateway");
 
-        Assert.Equal((null, "Ostrin II"), (result.Distance, result.AlsoAt));
+        Assert.Equal((null, "Ostrin II"), (result.Distance, (string?)result.AlsoAt));
     }
 
     [Fact]
@@ -387,8 +390,8 @@ public sealed class PlaceQueriesTests
     [Fact]
     public void Bounded_APlaceResultOverTwoKilobytes_IsCutToFit()
     {
-        var place = new PlaceResult(new string('x', 64), "station", new string('y', 64), new string('z', 64), [.. Enumerable.Repeat("vehicle_services", 40)], "1 km", null);
-        var result = new WhereIsResult("Lowport", [place, place, place, place], null);
+        var place = new PlaceResult(GameName.Of(new string('x', 64)), "station", GameName.Of(new string('y', 64)), GameName.Of(new string('z', 64)), [.. Enumerable.Repeat("vehicle_services", 40)], "1 km", null);
+        var result = new WhereIsResult(GameName.Of("Lowport"), [place, place, place, place], null);
 
         var json = LlmAllowList.Bounded(result);
 
@@ -406,7 +409,7 @@ public sealed class PlaceQueriesTests
         var name = Assert.Single(Queries.Nearest([Services.Medical], null).Places.Concat(Queries.WhereIs("Halden").Places)).Place;
 
         Assert.DoesNotContain("‮", name, StringComparison.Ordinal);
-        Assert.Equal(64, name.Length);
+        Assert.Equal(GameText.LongestName, name.Text.Length);
     }
 
     /// <summary>The store with a marker in every field the allow-list does not name: the keys, the header and the amenities the table lacks.</summary>
@@ -422,6 +425,10 @@ public sealed class PlaceQueriesTests
             Services = [.. p.Services, "MARKERAMENITY"],
         })],
     };
+
+    /// <summary>The result as the allow-list sends it: capped and bounded, and read back.</summary>
+    private static T Sent<T>(T result)
+        where T : class, IToolResult<T> => System.Text.Json.JsonSerializer.Deserialize(LlmAllowList.Bounded(result), T.Json)!;
 
     private static void NoMarker(string json)
     {

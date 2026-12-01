@@ -142,7 +142,7 @@ The LLM passes the name as the player said it, and the code finds it (#169):
 
 - **Normalised the same way on both sides**: lower case, accents removed, apostrophes dropped, hyphens and other punctuation as spaces, runs of spaces as one, and Roman numerals as digits ("Pyro III" is "pyro 3").
 - **Matched in steps**: an exact normalised name; then names that hold every word given; then names within an edit distance of a fifth of their length (Damerau-Levenshtein), so that "Shepard's Rest" finds "Shepherd's Rest".
-- **At most three candidates**: within a step, the places the starmap shows first, so that the name of a place the player can see wins, then the closest. When several places share a name ("Nyx Gateway" in Stanton and in Pyro), each comes with its system, so that the answer can tell them apart.
+- **Every candidate, the best first**: within a step, the places the starmap shows first, so that the name of a place the player can see wins, then the closest. When several places share a name ("Nyx Gateway" in Stanton and in Pyro), each comes with its system, so that the answer can tell them apart. `PlaceIndex.Find` returns them all, so that `distance` can pair a match of each name in one system; the allow-list sends three (`docs/voice.md` "The Allow-List").
 - **Nothing close enough** gives the note "no such place".
 - **The name given** is at most 64 characters, and is used for the match alone: it is never in a result, never logged, and never searches anything but the store.
 
@@ -162,7 +162,7 @@ The LLM passes the name as the player said it, and the code finds it (#169):
 
 ### Nearest With a Service
 
-- **The service** is one of the table's keys. The other places that offer it in the player's system are ranked by distance from the player's place, and the closest three are given, each with its kind, what it is on or at, and its distance. When the player's own place offers it, a note says so.
+- **The service** is one of the table's keys. The other places that offer it in the player's system are ranked by distance from the player's place, and the closest three are sent, each with its kind, what it is on or at, and its distance. When the player's own place offers it, a note says so.
 - **Around a named place** (`near`, #182) instead of the player's, the same ranking from that place; and **by kind, or by several services at once** (#186), the same ranking over the places of that kind that offer every service given. `PlaceIndex.Nearest` takes the place to search from, the services and the kind, and `PlaceIndex.Matches` says whether the place searched around is one itself.
 - **No place known for the player**, or no such service in the system, gives a fixed note.
 

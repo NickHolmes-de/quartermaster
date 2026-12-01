@@ -7,10 +7,6 @@ namespace Quartermaster.Places;
 /// </summary>
 public sealed class PlaceIndex
 {
-    /// <summary>
-    /// The most places a query gives.
-    /// </summary>
-    public const int MaxResults = 3;
 
     private readonly Dictionary<string, Place> _byKey = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Place> _byEntity = new(StringComparer.OrdinalIgnoreCase);
@@ -46,10 +42,11 @@ public sealed class PlaceIndex
     public Place? Get(string? key) => key is null ? null : _byKey.GetValueOrDefault(key);
 
     /// <summary>
-    /// The places whose names match what the player said, at most three, the closest first; none when nothing is
-    /// close enough, or the name is longer than 64 characters (docs/locations.md "Finding a Place by Name").
+    /// The places whose names match what the player said, the closest first; none when nothing is close enough, or
+    /// the name is longer than <see cref="Text.GameText.LongestName"/> characters (docs/locations.md "Finding a Place
+    /// by Name"). The allow-list caps how many are sent.
     /// </summary>
-    public IReadOnlyList<Place> Find(string said) => PlaceNames.Match(_names, said, MaxResults);
+    public IReadOnlyList<Place> Find(string said) => PlaceNames.Match(_names, said);
 
     /// <summary>
     /// The place the entity name <paramref name="entityName"/> stands for, such as a quantum jump's destination;
@@ -70,7 +67,7 @@ public sealed class PlaceIndex
     }
 
     /// <summary>
-    /// The places nearest <paramref name="from"/> that offer <paramref name="service"/>, at most three, by straight-line
+    /// The places nearest <paramref name="from"/> that offer <paramref name="service"/>, the closest first, by straight-line
     /// distance within its system (docs/locations.md "Nearest With a Service"). None when the service is not one of
     /// the table's keys, <paramref name="from"/> has no position or system, or no place in its system offers it.
     /// </summary>
@@ -78,7 +75,7 @@ public sealed class PlaceIndex
 
     /// <summary>
     /// The places nearest <paramref name="from"/> of the kind <paramref name="kind"/>, when given, that offer every one of
-    /// <paramref name="services"/>, at most three, by straight-line distance within its system (docs/locations.md
+    /// <paramref name="services"/>, the closest first, by straight-line distance within its system (docs/locations.md
     /// "Nearest With a Service"). None when neither a service nor a kind is given, a service is not one of the table's
     /// keys, <paramref name="from"/> has no position or system, or no place in its system matches.
     /// </summary>
@@ -96,7 +93,6 @@ public sealed class PlaceIndex
             .Select(place => (Place: place, Metres: origin.DistanceTo(place.Position!.Value)))
             .OrderBy(nearby => nearby.Metres)
             .ThenBy(nearby => nearby.Place.Key, StringComparer.Ordinal)
-            .Take(MaxResults)
             .Select(nearby => Between(from, nearby.Place)!)];
     }
 

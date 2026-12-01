@@ -309,13 +309,13 @@ internal sealed class MadeUpLedger : ILedgerQueries, IPlaceQueries, IGameReading
             // worked out and rounded as LedgerQueries does, so that the two tools agree.
             EarningsBy.Ship =>
             [
-                new(null, "Cutlass Black", null, "7", "139,000", "6.4", "21,700", new("20,500", "16,800", "25,100"), null, Figures.Aeuc(1_850), Figures.Aeuc(139_000 - 1_850)),
-                new(null, "Prospector", null, "2", "30,000", "1.6", "18,800", null, ["15,000", "22,000"], Figures.Aeuc(0), Figures.Aeuc(30_000)),
+                new(null, GameName.Of("Cutlass Black"), null, "7", "139,000", "6.4", "21,700", new("20,500", "16,800", "25,100"), null, Figures.Aeuc(1_850), Figures.Aeuc(139_000 - 1_850)),
+                new(null, GameName.Of("Prospector"), null, "2", "30,000", "1.6", "18,800", null, ["15,000", "22,000"], Figures.Aeuc(0), Figures.Aeuc(30_000)),
             ],
             _ =>
             [
-                new(null, null, "Crusader Security", "4", "92,000", "3.6", "25,600", new("24,000", "20,000", "29,000"), null),
-                new(null, null, "faction unknown", "2", "36,000", "1.9", "18,900", null, ["17,000", "21,000"]),
+                new(null, null, GameName.Of("Crusader Security"), "4", "92,000", "3.6", "25,600", new("24,000", "20,000", "29,000"), null),
+                new(null, null, GameName.Of("faction unknown"), "2", "36,000", "1.9", "18,900", null, ["17,000", "21,000"]),
             ],
         };
         return Task.FromResult(new EarningsResult($"{period.Value} (2026-11)", name, groups, null, "9", "169,000", "8.0", "21,100", null, Figures.Count(groups.Count)));
@@ -326,9 +326,9 @@ internal sealed class MadeUpLedger : ILedgerQueries, IPlaceQueries, IGameReading
         Call(LlmTools.RecentRuns);
         RunResult[] runs =
         [
-            new("contract", "Cutlass Black", "Crusader Security", "2026-11-28", "12,400", "0.6", "20,700", "300"),
-            new("mining", "Prospector", null, "2026-11-27", "16,000", "1.0", "16,000", "1,200"),
-            new("trade", "Cutlass Black", null, "2026-11-25", "8,450", "0.8", "10,600", "150"),
+            new("contract", GameName.Of("Cutlass Black"), GameName.Of("Crusader Security"), "2026-11-28", "12,400", "0.6", "20,700", "300"),
+            new("mining", GameName.Of("Prospector"), null, "2026-11-27", "16,000", "1.0", "16,000", "1,200"),
+            new("trade", GameName.Of("Cutlass Black"), null, "2026-11-25", "8,450", "0.8", "10,600", "150"),
         ];
         var chosen = runs.Where(r => activity is null || r.Activity == activity).Take(count).ToList();
         return Task.FromResult(new RecentRunsResult(chosen, chosen.Count == 0 ? "no closed run" : null, Figures.Count(chosen.Count)));
@@ -340,8 +340,8 @@ internal sealed class MadeUpLedger : ILedgerQueries, IPlaceQueries, IGameReading
         return Task.FromResult(new RunningCostsResult(
             $"{period.Value} (2026-11)",
             [
-                new("Cutlass Black", [new("fuel", "3,200"), new("repair", "1,800"), new("ammunition", "950")], "5,950", "6.4", "930", "4,100", "1,850"),
-                new("Prospector", [new("fuel", "1,100")], "1,100", "1.6", "688", "1,100", "0"),
+                new(GameName.Of("Cutlass Black"), [new("fuel", "3,200"), new("repair", "1,800"), new("ammunition", "950")], "5,950", "6.4", "930", "4,100", "1,850"),
+                new(GameName.Of("Prospector"), [new("fuel", "1,100")], "1,100", "1.6", "688", "1,100", "0"),
             ],
             null,
             null,
@@ -366,12 +366,12 @@ internal sealed class MadeUpLedger : ILedgerQueries, IPlaceQueries, IGameReading
 
         RouteResult[] routes =
         [
-            new("Cutlass Black", "Everus Harbor", "Lorville", "5", [new("hydrogen", "5", new("12%", "10%", "14%"), null)], null),
-            new("Cutlass Black", "Lorville", "Everus Harbor", "3", [new("hydrogen", "3", null, ["9%", "11%", "13%"])], null),
+            new(GameName.Of("Cutlass Black"), GameName.Of("Everus Harbor"), GameName.Of("Lorville"), "5", [new("hydrogen", "5", new("12%", "10%", "14%"), null)], null),
+            new(GameName.Of("Cutlass Black"), GameName.Of("Lorville"), GameName.Of("Everus Harbor"), "3", [new("hydrogen", "3", null, ["9%", "11%", "13%"])], null),
         ];
         bool End(RouteResult route, FoundPlaceResult place) => Under(route.From, place) || Under(route.To, place);
         var kept = routes.Where(r => (fromPlace is null || End(r, fromPlace)) && (toPlace is null || End(r, toPlace))).ToList();
-        return Task.FromResult(new FuelRoutesResult(currentShip ? "Cutlass Black" : null, kept, null, [new("refilled on the way", "2")], kept.Count == 0 ? LedgerQueries.NoLegNote : null, kept.Count.ToString(CultureInfo.InvariantCulture), fromPlace, toPlace));
+        return Task.FromResult(new FuelRoutesResult(currentShip ? GameName.Of("Cutlass Black") : null, kept, null, [new("refilled on the way", "2")], kept.Count == 0 ? LedgerQueries.NoLegNote : null, kept.Count.ToString(CultureInfo.InvariantCulture), fromPlace, toPlace));
     }
 
     /// <summary>The place a name finds in the made-up store, as the real queries find it; null when none.</summary>
@@ -379,16 +379,16 @@ internal sealed class MadeUpLedger : ILedgerQueries, IPlaceQueries, IGameReading
         name is not null && _places.WhereIs(name).Places is [var place, ..] ? new FoundPlaceResult(place.Place, place.System) : null;
 
     /// <summary>Whether a stop is the place found or on or around it, through the made-up store.</summary>
-    private bool Under(string? stop, FoundPlaceResult place) =>
-        stop == place.Place || (stop is not null && _places.WhereIs(stop).Places is [var at, ..] && at.Place == stop && at.At == place.Place);
+    private bool Under(GameName? stop, FoundPlaceResult place) =>
+        stop == place.Place || (stop is not null && _places.WhereIs(stop.Text).Places is [var at, ..] && at.Place == stop && at.At == place.Place);
 
     public Task<UsualFuelResult> UsualFuelAsync(CancellationToken cancellation)
     {
         Call(LlmTools.UsualFuel);
         return Task.FromResult(new UsualFuelResult(
-            "Cutlass Black",
-            "Everus Harbor",
-            "Lorville",
+            GameName.Of("Cutlass Black"),
+            GameName.Of("Everus Harbor"),
+            GameName.Of("Lorville"),
             [new("hydrogen", "5", "12%", "16%", null, "40%", "28%", "24%")],
             null));
     }
@@ -398,9 +398,9 @@ internal sealed class MadeUpLedger : ILedgerQueries, IPlaceQueries, IGameReading
         Call(LlmTools.DayRoute);
         DayLegResult[] legs =
         [
-            new("Cutlass Black", "Everus Harbor", "Lorville", "9%", null),
-            new("Cutlass Black", "Lorville", "Miller's Rest", null, "refilled on the way"),
-            new("Cutlass Black", "Miller's Rest", "Everus Harbor", "11%", null),
+            new(GameName.Of("Cutlass Black"), GameName.Of("Everus Harbor"), GameName.Of("Lorville"), "9%", null),
+            new(GameName.Of("Cutlass Black"), GameName.Of("Lorville"), GameName.Of("Miller's Rest"), null, "refilled on the way"),
+            new(GameName.Of("Cutlass Black"), GameName.Of("Miller's Rest"), GameName.Of("Everus Harbor"), "11%", null),
         ];
         return Task.FromResult(new DayRouteResult(yesterday ? "yesterday" : "today", legs, null, null, Figures.Count(legs.Length)));
     }
@@ -415,8 +415,8 @@ internal sealed class MadeUpLedger : ILedgerQueries, IPlaceQueries, IGameReading
         }
 
         IReadOnlyList<PlaceEarningsResult> places = byBody
-            ? [new(null, "Hurston", "6", "112,000", "4.8", "23,300"), new(null, "Crusader", "3", "57,000", "3.2", "17,800")]
-            : [new("Lorville", null, "4", "81,000", "3.1", "26,100"), new("Everus Harbor", null, "2", "31,000", "1.7", "18,200"), new("Orison", null, "3", "57,000", "3.2", "17,800")];
+            ? [new(null, GameName.Of("Hurston"), "6", "112,000", "4.8", "23,300"), new(null, GameName.Of("Crusader"), "3", "57,000", "3.2", "17,800")]
+            : [new(GameName.Of("Lorville"), null, "4", "81,000", "3.1", "26,100"), new(GameName.Of("Everus Harbor"), null, "2", "31,000", "1.7", "18,200"), new(GameName.Of("Orison"), null, "3", "57,000", "3.2", "17,800")];
         var kept = places.Where(p => found is null || p.Body == found.Place || Under(p.Stop, found)).ToList();
         return Task.FromResult(new EarningsByPlaceResult($"{period.Value} (2026-11)", byBody ? "body" : "stop", kept, null, kept.Count == 0 ? LedgerQueries.NoRunNote : null, kept.Count.ToString(CultureInfo.InvariantCulture), found?.Place, found?.System));
     }
@@ -433,8 +433,8 @@ internal sealed class MadeUpLedger : ILedgerQueries, IPlaceQueries, IGameReading
         // Each stop with its payments and total unrounded, so that the totals are worked out as LedgerQueries does.
         (StopCostResult Row, int Payments, long Total)[] stops =
         [
-            (new("Lorville", kind, "4", "18,400", "4,200", "2026-11-27"), 4, 18_400),
-            (new("Everus Harbor", kind, "2", "6,100", "3,050", "2026-11-20"), 2, 6_100),
+            (new(GameName.Of("Lorville"), kind, "4", "18,400", "4,200", "2026-11-27"), 4, 18_400),
+            (new(GameName.Of("Everus Harbor"), kind, "2", "6,100", "3,050", "2026-11-20"), 2, 6_100),
         ];
         var kept = stops.Where(s => found is null || Under(s.Row.Stop, found)).ToList();
         var unknown = kind != "any" && kept.Count > 0;
@@ -469,7 +469,7 @@ internal sealed class MadeUpLedger : ILedgerQueries, IPlaceQueries, IGameReading
         var found = _places.WhereIs(place).Places;
         return Task.FromResult(found.Count == 0
             ? new LastVisitResult(null, null, null, null, null, null, PlaceQueries.NoSuchPlaceNote)
-            : new LastVisitResult(found[0].Place, found[0].System, "2026-11-27", "3", "Cutlass Black", "5", null));
+            : new LastVisitResult(found[0].Place, found[0].System, "2026-11-27", "3", GameName.Of("Cutlass Black"), "5", null));
     }
 
     private void Call(string tool)

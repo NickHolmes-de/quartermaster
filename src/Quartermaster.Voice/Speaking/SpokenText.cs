@@ -12,9 +12,6 @@ namespace Quartermaster.Voice.Speaking;
 /// </summary>
 public static partial class SpokenText
 {
-    /// <summary>The longest text from the game that is spoken; a longer one is cut there.</summary>
-    public const int LongestName = 64;
-
     /// <summary>A maker's code at the start of a ship's class: four capitals and an underscore, as in <c>DRAK_</c>.</summary>
     [GeneratedRegex("^[A-Z]{4}_", RegexOptions.CultureInvariant)]
     private static partial Regex MakerCode();
@@ -26,12 +23,11 @@ public static partial class SpokenText
     [GeneratedRegex(@"\s+", RegexOptions.CultureInvariant)]
     private static partial Regex Spaces();
 
-    /// <summary>A name from the game, as it may be spoken: cleaned of GAME-13's characters, and cut at 64 characters.</summary>
-    public static string Name(string? fromGame)
-    {
-        var clean = UnsafeCharacters.Remove(fromGame).Trim();
-        return clean.Length > LongestName ? clean[..LongestName] : clean;
-    }
+    /// <summary>
+    /// A name from the game, as it may be spoken or sent: cleaned of GAME-13's characters, and cut at
+    /// <see cref="GameText.LongestName"/> characters.
+    /// </summary>
+    public static string Name(string? fromGame) => GameText.Clean(fromGame, GameText.LongestName);
 
     /// <summary>
     /// A ship's class spoken as a name: its underscores made spaces, and a leading maker's code of four capitals

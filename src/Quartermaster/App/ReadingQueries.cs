@@ -1,5 +1,4 @@
 using Quartermaster.Voice.Llm;
-using Quartermaster.Voice.Speaking;
 
 namespace Quartermaster.App;
 
@@ -47,7 +46,7 @@ internal sealed class ReadingQueries(Action<Action> post, Func<HydrogenNow> read
             return new EnduranceResult(null, null, null, NoShipNote);
         }
 
-        var name = SpokenText.ShipName(ship);
+        var name = GameName.OfShip(ship);
         var inTank = now.InTank is { } fraction ? Figures.Share(fraction) : null;
         var note = !now.Pilot ? NotPilotNote
             : now.Landed ? LandedNote

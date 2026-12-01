@@ -34,7 +34,7 @@ public sealed class LedgerQueriesFuelTests
 
         var result = await _queries.UsualFuelAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(("Cutlass Black", Station, Outpost, null), (result.Ship, result.From, result.To, result.Note));
+        Assert.Equal(("Cutlass Black", Station, Outpost, null), ((string?)result.Ship, (string?)result.From, (string?)result.To, result.Note));
         var hydrogen = Assert.Single(result.Kinds);
         Assert.Equal(("hydrogen", "3", "20%", "30%", "50%", "30%", "20%"), (hydrogen.Kind, hydrogen.Legs, hydrogen.Median, hydrogen.Most, hydrogen.InTank, hydrogen.LeftAfterMedian, hydrogen.LeftAfterMost));
         Assert.Null(hydrogen.Used);
@@ -190,7 +190,7 @@ public sealed class LedgerQueriesFuelTests
                 ("Cutlass Black", Station, "Port Made-Up", "30%", null),
                 ("Cutlass Black", "Port Made-Up", null, null, "cut short"),
             ],
-            yesterday.Legs.Select(l => (l.Ship, l.From, l.To, l.Hydrogen, l.Spoiled)));
+            yesterday.Legs.Select(l => ((string?)l.Ship, (string?)l.From, (string?)l.To, l.Hydrogen, l.Spoiled)));
         Assert.Null(yesterday.Note);
         Assert.Equal(("3", "0"), (yesterday.Count, today.Count));
         Assert.Empty(today.Legs);

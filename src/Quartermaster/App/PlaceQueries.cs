@@ -1,15 +1,15 @@
 using Quartermaster.Places;
 using Quartermaster.Voice.Llm;
-using Quartermaster.Voice.Speaking;
+using Quartermaster.Text;
 
 namespace Quartermaster.App;
 
 /// <summary>
 /// The store of places as the LLM's tools (docs/voice.md "The Places as Tools"): each query reads the store loaded now,
-/// and returns only the allow-list's records (DATA-13), every name cleaned and cut at 64 characters, every distance
-/// rounded as it is to be spoken, and at most three places. Where the player is comes from what the game shows, the
-/// stop of <c>CurrentTrip</c> mapped through the store's entity names (docs/locations.md "Where the Player Is"), never
-/// from the LLM. The name the player said is used for the match alone, and is never in a result.
+/// and returns only the allow-list's records (DATA-13), every name a <see cref="GameName"/>, every distance rounded as
+/// it is to be spoken, and every place found, which the allow-list caps (<see cref="LlmAllowList.Bounded{T}"/>). Where
+/// the player is comes from what the game shows, the stop of <c>CurrentTrip</c> mapped through the store's entity names
+/// (docs/locations.md "Where the Player Is"), never from the LLM. The name the player said is used for the match alone, and is never in a result.
 /// </summary>
 /// <param name="index">The store's queries now, or null while there is no store.</param>
 /// <param name="stale">Whether the store is from another build of the game than the one running.</param>
@@ -36,7 +36,7 @@ internal sealed class PlaceQueries(Func<PlaceIndex?> index, Func<bool> stale, Fu
 
         var here = places.ForEntity(stop());
         var found = places.Find(place);
-        var results = found.Take(LlmAllowList.MostPlaces).Select(p => Result(places, here, p)).ToList();
+        var results = found.Select(p => Result(places, here, p)).ToList();
 
         // The first place, the best match, gives its own description, so that the answer has one clause of colour at most.
         if (results.Count > 0 && Description(found[0]) is { } description)
@@ -44,7 +44,7 @@ internal sealed class PlaceQueries(Func<PlaceIndex?> index, Func<bool> stale, Fu
             results[0] = results[0] with { Description = description };
         }
 
-        return new WhereIsResult(here is null ? null : SpokenText.Name(here.Name), results, Notes(found.Count == 0 ? NoSuchPlaceNote : null));
+        return new WhereIsResult(here is null ? null : GameName.Of(here.Name), results, Notes(found.Count == 0 ? NoSuchPlaceNote : null));
     }
 
     public NearestResult Nearest(IReadOnlyList<string> services, string? kind, string? near = null)
@@ -73,13 +73,13 @@ internal sealed class PlaceQueries(Func<PlaceIndex?> index, Func<bool> stale, Fu
             return empty with { Notes = Notes(NotKnownNote) };
         }
 
-        return Nearest(places, here, services, kind, OfferedHereNote) with { PlayerAt = SpokenText.Name(here.Name) };
+        return Nearest(places, here, services, kind, OfferedHereNote) with { PlayerAt = GameName.Of(here.Name) };
     }
 
     public WhereAmIResult WhereAmI()
     {
         // The jurisdiction is given whatever the store holds, cleaned and cut as every name from the game.
-        var entered = jurisdiction?.Invoke() is { } name && SpokenText.Name(name) is { Length: > 0 } clean ? clean : null;
+        var entered = jurisdiction?.Invoke() is { } name && GameName.Of(name) is { Text.Length: > 0 } clean ? clean : null;
         if (index() is not { } places)
         {
             return new WhereAmIResult(null, entered, [NoPlaceDataNote]);
@@ -108,13 +108,12 @@ internal sealed class PlaceQueries(Func<PlaceIndex?> index, Func<bool> stale, Fu
         }
 
         var under = places.Under(named, KindOf(kind), service);
-        var shown = under.Take(LlmAllowList.MostPlacesAt).Select(p =>
+        var shown = under.Select(p =>
         {
             var parent = places.Get(p.Parent);
-            return new PlaceUnderResult(SpokenText.Name(p.Name), KindName(p.Kind), parent is null || parent == named ? null : SpokenText.Name(parent.Name));
+            return new PlaceUnderResult(GameName.Of(p.Name), KindName(p.Kind), parent is null || parent == named ? null : GameName.Of(parent.Name));
         });
-        var more = under.Count - LlmAllowList.MostPlacesAt;
-        return new PlacesAtResult(Result(places.Describe(named), null, null), kind, service, [.. shown], more > 0 ? more : null, Notes(), Figures.Count(under.Count));
+        return new PlacesAtResult(Result(places.Describe(named), null, null), kind, service, [.. shown], null, Notes(), Figures.Count(under.Count));
     }
 
     /// <summary>The place kind a tool's kind names (<c>jump_point</c> is <see cref="PlaceKind.JumpPoint"/>); null for none or one it doesn't.</summary>
@@ -163,7 +162,7 @@ internal sealed class PlaceQueries(Func<PlaceIndex?> index, Func<bool> stale, Fu
             Result(places.Describe(pair.From), null, null),
             Result(places.Describe(pair.To), null, null),
             between?.Distance,
-            between?.SharedBody is { } body ? SpokenText.Name(body.Name) : null,
+            between?.SharedBody is { } body ? GameName.Of(body.Name) : null,
             Notes(sameSystem ? null : DifferentSystemsNote));
     }
 
@@ -186,7 +185,7 @@ internal sealed class PlaceQueries(Func<PlaceIndex?> index, Func<bool> stale, Fu
     }
 
     /// <summary>
-    /// A place's description as it is sent: cleaned of GAME-13's characters again and cut at 300 characters, though the
+    /// A place's description as it is sent: cleaned of GAME-13's characters again and cut at <see cref="GameText.LongestDescription"/> characters, though the
     /// store keeps it so, since a store is a file any program could have written.
     /// </summary>
     internal static string? Description(Place place)
@@ -196,12 +195,9 @@ internal sealed class PlaceQueries(Func<PlaceIndex?> index, Func<bool> stale, Fu
             return null;
         }
 
-        var clean = Quartermaster.Text.UnsafeCharacters.Remove(text).Trim();
-        return clean.Length == 0 ? null : clean.Length > MostDescription ? clean[..MostDescription] : clean;
+        var clean = GameText.Clean(text, GameText.LongestDescription);
+        return clean.Length == 0 ? null : clean;
     }
-
-    /// <summary>The longest description sent.</summary>
-    public const int MostDescription = 300;
 
     /// <summary>A place's kind in words, as it is spoken.</summary>
     internal static string KindName(PlaceKind kind) => kind switch
@@ -223,13 +219,13 @@ internal sealed class PlaceQueries(Func<PlaceIndex?> index, Func<bool> stale, Fu
     }
 
     private static PlaceResult Result(NearbyPlace nearby) =>
-        Result(nearby.Description, nearby.Distance, nearby.SharedBody is { } body ? SpokenText.Name(body.Name) : null);
+        Result(nearby.Description, nearby.Distance, nearby.SharedBody is { } body ? GameName.Of(body.Name) : null);
 
-    private static PlaceResult Result(PlaceDescription description, string? distance, string? alsoAt) => new(
-        SpokenText.Name(description.Place.Name),
+    private static PlaceResult Result(PlaceDescription description, string? distance, GameName? alsoAt) => new(
+        GameName.Of(description.Place.Name),
         KindName(description.Place.Kind),
-        description.On is { } on ? SpokenText.Name(on.Name) : null,
-        description.System is { } system ? SpokenText.Name(system.Name) : null,
+        description.On is { } on ? GameName.Of(on.Name) : null,
+        description.System is { } system ? GameName.Of(system.Name) : null,
         description.Services,
         distance,
         alsoAt);

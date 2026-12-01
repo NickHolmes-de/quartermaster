@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Quartermaster.Text;
 using Quartermaster.Voice.Phrases;
 
 namespace Quartermaster.Voice.Llm;
@@ -115,9 +116,6 @@ public static partial class LlmTools
     /// <summary>The most runs <c>recent_runs</c> gives.</summary>
     public const int MostRecentRuns = 5;
 
-    /// <summary>The longest name a place tool takes (#169); a longer one is refused.</summary>
-    public const int LongestPlace = 64;
-
     /// <summary>
     /// The services <c>nearest</c> takes, the keys of docs/locations.md "What Is Kept"; a test checks that they are
     /// <c>Quartermaster.Places.Services.All</c>, which voice does not reference.
@@ -232,9 +230,9 @@ public static partial class LlmTools
             """{"type": "object", "properties": {}, "additionalProperties": false}"""),
     ];
 
-    /// <summary>The schema of a place's name as the player said it, bounded at <see cref="LongestPlace"/> characters (#169).</summary>
+    /// <summary>The schema of a place's name as the player said it, bounded at <see cref="GameText.LongestName"/> characters (#169).</summary>
     private static string PlaceName(string description) =>
-        $$"""{"type": "string", "minLength": 1, "maxLength": {{LongestPlace}}, "description": "{{description}}"}""";
+        $$"""{"type": "string", "minLength": 1, "maxLength": {{GameText.LongestName}}, "description": "{{description}}"}""";
 
     /// <summary>The values of an enum, each in quotes, joined for a schema.</summary>
     private static string Quoted(IEnumerable<string> values) => string.Join(", ", values.Select(v => $"\"{v}\""));
@@ -428,7 +426,7 @@ public static partial class LlmTools
 
     /// <summary>A place's name as the player said it: a string of 1 to 64 characters, not only spaces; else null.</summary>
     private static string? PlaceOf(JsonElement input, string name) =>
-        String(input, name) is { Length: > 0 and <= LongestPlace } place && !string.IsNullOrWhiteSpace(place) ? place : null;
+        String(input, name) is { Length: > 0 and <= GameText.LongestName } place && !string.IsNullOrWhiteSpace(place) ? place : null;
 
     private static string? String(JsonElement input, string name) =>
         input.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;

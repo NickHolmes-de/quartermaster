@@ -9,8 +9,10 @@ namespace Quartermaster.Voice.Llm;
 /// The allow-list (DATA-13, docs/voice.md "The Allow-List"): the records every tool result sent to the LLM is built
 /// from, in one place. <see cref="LlmJson"/>, the source-generated context that writes them, knows only these records,
 /// so that a field not in them has no way into a request. Every figure is a string, rounded as it is to be spoken
-/// (<see cref="Figures"/>), and every name from the game is cleaned and cut at 64 characters. A field is added only by
-/// a commit that adds it here and to the table in <c>docs/voice.md</c> together.
+/// (<see cref="Figures"/>), and every name from the game is a <see cref="GameName"/>, cleaned and cut at 64 characters.
+/// Each cap on a result's rows is a constant here, applied only in <see cref="Bounded"/>, through each record's
+/// <see cref="IToolResult{TSelf}.Capped"/>, so that a query returns every row and the allow-list cuts and counts them.
+/// A field is added only by a commit that adds it here and to the table in <c>docs/voice.md</c> together.
 /// </summary>
 public static class LlmAllowList
 {
@@ -47,6 +49,21 @@ public static class LlmAllowList
 
         return json;
     }
+
+    /// <summary>
+    /// <paramref name="rows"/> cut to <see cref="MostRows"/>, and <paramref name="more"/> raised by the rows cut, so
+    /// that a result counts every row left out.
+    /// </summary>
+    internal static (IReadOnlyList<T> Rows, int? More) CapRows<T>(IReadOnlyList<T> rows, int? more) => Cap(rows, more, MostRows);
+
+    /// <summary><paramref name="rows"/> cut to <see cref="MostPlaces"/>, the rest dropped uncounted, as a place tool gives them.</summary>
+    internal static IReadOnlyList<T> CapPlaces<T>(IReadOnlyList<T> rows) => Cap(rows, null, MostPlaces).Rows;
+
+    /// <summary><paramref name="rows"/> cut to <see cref="MostPlacesAt"/>, and <paramref name="more"/> raised by the rows cut.</summary>
+    internal static (IReadOnlyList<T> Rows, int? More) CapPlacesAt<T>(IReadOnlyList<T> rows, int? more) => Cap(rows, more, MostPlacesAt);
+
+    private static (IReadOnlyList<T> Rows, int? More) Cap<T>(IReadOnlyList<T> rows, int? more, int most) =>
+        rows.Count <= most ? (rows, more) : ([.. rows.Take(most)], (more ?? 0) + rows.Count - most);
 }
 
 /// <summary>
@@ -83,8 +100,8 @@ public sealed record SpreadResult(string Median, string LowerQuartile, string Up
 /// <param name="ProfitAfterRunningCosts">By ship only: its profit less those costs; null by activity or faction.</param>
 public sealed record EarningsGroup(
     string? Activity,
-    string? Ship,
-    string? Faction,
+    GameName? Ship,
+    GameName? Faction,
     string Runs,
     string Profit,
     string Hours,
@@ -113,6 +130,12 @@ public sealed record EarningsResult(
 {
     static JsonTypeInfo<EarningsResult> IToolResult<EarningsResult>.Json => LlmJson.Default.EarningsResult;
 
+    EarningsResult IToolResult<EarningsResult>.Capped()
+    {
+        var (rows, more) = LlmAllowList.CapRows(Groups, MoreGroups);
+        return this with { Groups = rows, MoreGroups = more };
+    }
+
     EarningsResult? IToolResult<EarningsResult>.CutLast() =>
         Groups.Count == 0 ? null : this with { Groups = [.. Groups.SkipLast(1)], MoreGroups = (MoreGroups ?? 0) + 1 };
 }
@@ -121,8 +144,8 @@ public sealed record EarningsResult(
 /// <param name="Date">The local date its work ended, without the time.</param>
 public sealed record RunResult(
     string Activity,
-    string? Ship,
-    string? Faction,
+    GameName? Ship,
+    GameName? Faction,
     string Date,
     string Profit,
     string Hours,
@@ -140,7 +163,7 @@ public sealed record KindCostResult(string Kind, string Amount);
 
 /// <summary>One ship's running costs over the period.</summary>
 public sealed record ShipCostResult(
-    string Ship,
+    GameName Ship,
     IReadOnlyList<KindCostResult> ByKind,
     string Total,
     string HoursFlown,
@@ -158,6 +181,12 @@ public sealed record RunningCostsResult(string Period, IReadOnlyList<ShipCostRes
     : IToolResult<RunningCostsResult>
 {
     static JsonTypeInfo<RunningCostsResult> IToolResult<RunningCostsResult>.Json => LlmJson.Default.RunningCostsResult;
+
+    RunningCostsResult IToolResult<RunningCostsResult>.Capped()
+    {
+        var (rows, more) = LlmAllowList.CapRows(Ships, MoreShips);
+        return this with { Ships = rows, MoreShips = more };
+    }
 
     RunningCostsResult? IToolResult<RunningCostsResult>.CutLast() =>
         Ships.Count == 0 ? null : this with { Ships = [.. Ships.SkipLast(1)], MoreShips = (MoreShips ?? 0) + 1 };
@@ -177,6 +206,12 @@ public sealed record LedgerStatusResult(
     string? OpenRunsCount = null) : IToolResult<LedgerStatusResult>
 {
     static JsonTypeInfo<LedgerStatusResult> IToolResult<LedgerStatusResult>.Json => LlmJson.Default.LedgerStatusResult;
+
+    LedgerStatusResult IToolResult<LedgerStatusResult>.Capped()
+    {
+        var (rows, more) = LlmAllowList.CapRows(OpenRuns, MoreOpenRuns);
+        return this with { OpenRuns = rows, MoreOpenRuns = more };
+    }
 
     LedgerStatusResult? IToolResult<LedgerStatusResult>.CutLast() =>
         OpenRuns.Count == 0 ? null : this with { OpenRuns = [.. OpenRuns.SkipLast(1)], MoreOpenRuns = (MoreOpenRuns ?? 0) + 1 };
@@ -214,7 +249,7 @@ public sealed record SessionDebriefFigures(
 public sealed record RouteKindResult(string Kind, string Legs, SpreadResult? Spread, IReadOnlyList<string>? Used);
 
 /// <summary>One route of a ship: its two stops, the legs that count, the fuel of each kind, and the game versions its legs span when more than one.</summary>
-public sealed record RouteResult(string Ship, string From, string To, string Legs, IReadOnlyList<RouteKindResult> Kinds, IReadOnlyList<string>? Versions);
+public sealed record RouteResult(GameName Ship, GameName From, GameName To, string Legs, IReadOnlyList<RouteKindResult> Kinds, IReadOnlyList<string>? Versions);
 
 /// <summary>How many legs one reason spoiled, the reason from a fixed set in the code.</summary>
 public sealed record SpoiledResult(string Reason, string Legs);
@@ -223,7 +258,7 @@ public sealed record SpoiledResult(string Reason, string Legs);
 /// A place named to narrow a ledger tool by, as the store names it, with its system: the place found, as
 /// <c>last_visit</c> gives it (docs/voice.md "The Ledger's Queries as Tools").
 /// </summary>
-public sealed record FoundPlaceResult(string Place, string? System);
+public sealed record FoundPlaceResult(GameName Place, GameName? System);
 
 /// <summary>What <c>fuel_routes</c> returns: the routes, by ship and each beside its return, and the spoiled legs by reason.</summary>
 /// <param name="Ship">The ship asked for with <c>current</c>; null for all.</param>
@@ -231,7 +266,7 @@ public sealed record FoundPlaceResult(string Place, string? System);
 /// <param name="FromPlace">The place found for <c>from</c>, first in the result; null when none was named or found.</param>
 /// <param name="ToPlace">The place found for <c>to</c>; null when none was named or found.</param>
 public sealed record FuelRoutesResult(
-    string? Ship,
+    GameName? Ship,
     IReadOnlyList<RouteResult> Routes,
     int? MoreRoutes,
     IReadOnlyList<SpoiledResult> Spoiled,
@@ -241,6 +276,12 @@ public sealed record FuelRoutesResult(
     [property: JsonPropertyOrder(-1)] FoundPlaceResult? ToPlace = null) : IToolResult<FuelRoutesResult>
 {
     static JsonTypeInfo<FuelRoutesResult> IToolResult<FuelRoutesResult>.Json => LlmJson.Default.FuelRoutesResult;
+
+    FuelRoutesResult IToolResult<FuelRoutesResult>.Capped()
+    {
+        var (rows, more) = LlmAllowList.CapRows(Routes, MoreRoutes);
+        return this with { Routes = rows, MoreRoutes = more };
+    }
 
     FuelRoutesResult? IToolResult<FuelRoutesResult>.CutLast() =>
         Routes.Count == 0 ? null : this with { Routes = [.. Routes.SkipLast(1)], MoreRoutes = (MoreRoutes ?? 0) + 1 };
@@ -262,7 +303,7 @@ public sealed record UsualKindResult(
     string? LeftAfterMost);
 
 /// <summary>What <c>usual_fuel</c> returns: the ship, the stop it is at and the target, and each kind's figures, or the reason there are none.</summary>
-public sealed record UsualFuelResult(string? Ship, string? From, string? To, IReadOnlyList<UsualKindResult> Kinds, string? Note) : IToolResult<UsualFuelResult>
+public sealed record UsualFuelResult(GameName? Ship, GameName? From, GameName? To, IReadOnlyList<UsualKindResult> Kinds, string? Note) : IToolResult<UsualFuelResult>
 {
     static JsonTypeInfo<UsualFuelResult> IToolResult<UsualFuelResult>.Json => LlmJson.Default.UsualFuelResult;
 }
@@ -282,25 +323,25 @@ public sealed record UsualFuelResult(string? Ship, string? From, string? To, IRe
 /// first place, and read by the number check for no figure.
 /// </param>
 public sealed record PlaceResult(
-    string Place,
+    GameName Place,
     string Kind,
-    string? At,
-    string? System,
+    GameName? At,
+    GameName? System,
     IReadOnlyList<string> Services,
     string? Distance,
-    string? AlsoAt,
+    GameName? AlsoAt,
     string? Description = null);
 
 /// <summary>What <c>where_is</c> returns: up to three places that match, the closest match first, and its notes.</summary>
 /// <param name="PlayerAt">The place the player is at, as the store names it, when known.</param>
 /// <param name="Notes">Notes from a fixed set in the code, such as "no such place" or "from an older patch".</param>
-public sealed record WhereIsResult(string? PlayerAt, IReadOnlyList<PlaceResult> Places, IReadOnlyList<string>? Notes) : IToolResult<WhereIsResult>
+public sealed record WhereIsResult(GameName? PlayerAt, IReadOnlyList<PlaceResult> Places, IReadOnlyList<string>? Notes) : IToolResult<WhereIsResult>
 {
     static JsonTypeInfo<WhereIsResult> IToolResult<WhereIsResult>.Json => LlmJson.Default.WhereIsResult;
 
     static int IToolResult<WhereIsResult>.Largest => LlmAllowList.LargestPlaceResult;
 
-    WhereIsResult IToolResult<WhereIsResult>.Capped() => this with { Places = [.. Places.Take(LlmAllowList.MostPlaces)] };
+    WhereIsResult IToolResult<WhereIsResult>.Capped() => this with { Places = LlmAllowList.CapPlaces(Places) };
 
     WhereIsResult? IToolResult<WhereIsResult>.CutLast() => Places.Count == 0 ? null : this with { Places = [.. Places.SkipLast(1)] };
 }
@@ -315,7 +356,7 @@ public sealed record WhereIsResult(string? PlayerAt, IReadOnlyList<PlaceResult> 
 public sealed record NearestResult(
     IReadOnlyList<string> Services,
     string? Kind,
-    string? PlayerAt,
+    GameName? PlayerAt,
     IReadOnlyList<PlaceResult> Places,
     IReadOnlyList<string>? Notes,
     PlaceResult? NearPlace = null) : IToolResult<NearestResult>
@@ -324,7 +365,7 @@ public sealed record NearestResult(
 
     static int IToolResult<NearestResult>.Largest => LlmAllowList.LargestPlaceResult;
 
-    NearestResult IToolResult<NearestResult>.Capped() => this with { Places = [.. Places.Take(LlmAllowList.MostPlaces)] };
+    NearestResult IToolResult<NearestResult>.Capped() => this with { Places = LlmAllowList.CapPlaces(Places) };
 
     NearestResult? IToolResult<NearestResult>.CutLast() => Places.Count == 0 ? null : this with { Places = [.. Places.SkipLast(1)] };
 }
@@ -334,7 +375,7 @@ public sealed record NearestResult(
 /// or the planet or moon both are on or around instead. A place not found is null, and the note says so.
 /// </summary>
 /// <remarks>It holds two places, and so is within <see cref="LlmAllowList.LargestPlaceResult"/> with nothing to cut.</remarks>
-public sealed record DistanceResult(PlaceResult? FromPlace, PlaceResult? ToPlace, string? Distance, string? AlsoAt, IReadOnlyList<string>? Notes)
+public sealed record DistanceResult(PlaceResult? FromPlace, PlaceResult? ToPlace, string? Distance, GameName? AlsoAt, IReadOnlyList<string>? Notes)
     : IToolResult<DistanceResult>
 {
     static JsonTypeInfo<DistanceResult> IToolResult<DistanceResult>.Json => LlmJson.Default.DistanceResult;
@@ -347,10 +388,10 @@ public sealed record DistanceResult(PlaceResult? FromPlace, PlaceResult? ToPlace
 /// with its description and no distance, and the name of the jurisdiction the player last entered, each when known.
 /// </summary>
 /// <param name="Jurisdiction">The jurisdiction's name as <c>Game.log</c> gives it: <c>UEE</c>, <c>People's Alliance</c>.</param>
-public sealed record WhereAmIResult(PlaceResult? Place, string? Jurisdiction, IReadOnlyList<string>? Notes);
+public sealed record WhereAmIResult(PlaceResult? Place, GameName? Jurisdiction, IReadOnlyList<string>? Notes);
 
 /// <summary>One place under a body, as <c>places_at</c> gives it: its name, its kind in words, and what it is on or at when that is not the body.</summary>
-public sealed record PlaceUnderResult(string Place, string Kind, string? At);
+public sealed record PlaceUnderResult(GameName Place, string Kind, GameName? At);
 
 /// <summary>
 /// What <c>places_at</c> returns: the body matched, the kind and the service asked for, then at most 10 places the
@@ -372,10 +413,11 @@ public sealed record PlacesAtResult(
 
     static int IToolResult<PlacesAtResult>.Largest => LlmAllowList.LargestPlaceResult;
 
-    PlacesAtResult IToolResult<PlacesAtResult>.Capped() =>
-        Places.Count <= LlmAllowList.MostPlacesAt
-            ? this
-            : this with { Places = [.. Places.Take(LlmAllowList.MostPlacesAt)], More = (More ?? 0) + Places.Count - LlmAllowList.MostPlacesAt };
+    PlacesAtResult IToolResult<PlacesAtResult>.Capped()
+    {
+        var (rows, more) = LlmAllowList.CapPlacesAt(Places, More);
+        return this with { Places = rows, More = more };
+    }
 
     PlacesAtResult? IToolResult<PlacesAtResult>.CutLast() =>
         Places.Count == 0 ? null : this with { Places = [.. Places.SkipLast(1)], More = (More ?? 0) + 1 };
@@ -386,7 +428,7 @@ public sealed record PlacesAtResult(
 /// last arrival at it or at a place under it, without the time, the days since, the ship, and how many visits there
 /// were. Or a note: "no such place", "never visited" or "no place data".
 /// </summary>
-public sealed record LastVisitResult(string? Place, string? System, string? Date, string? DaysAgo, string? Ship, string? Visits, string? Note);
+public sealed record LastVisitResult(GameName? Place, GameName? System, string? Date, string? DaysAgo, GameName? Ship, string? Visits, string? Note);
 
 /// <summary>
 /// The running costs paid at one stop, as <c>costs_by_stop</c> gives them: the player's own past payments, never a price
@@ -396,7 +438,7 @@ public sealed record LastVisitResult(string? Place, string? System, string? Date
 /// <param name="Kind">The kind asked for: <c>fuel</c>, <c>repair</c>, <c>ammunition</c>, or <c>any</c>.</param>
 /// <param name="Median">The median payment, in aUEC.</param>
 /// <param name="Last">The local date of the last payment, without the time.</param>
-public sealed record StopCostResult(string Stop, string Kind, string Payments, string Total, string Median, string Last);
+public sealed record StopCostResult(GameName Stop, string Kind, string Payments, string Total, string Median, string Last);
 
 /// <summary>
 /// What <c>costs_by_stop</c> returns: the stops where the player paid running costs of the kind asked for, the most paid
@@ -419,10 +461,16 @@ public sealed record CostsByStopResult(
     string? Count = null,
     string? TotalPayments = null,
     string? TotalPaid = null,
-    [property: JsonPropertyOrder(-2)] string? Place = null,
-    [property: JsonPropertyOrder(-1)] string? System = null) : IToolResult<CostsByStopResult>
+    [property: JsonPropertyOrder(-2)] GameName? Place = null,
+    [property: JsonPropertyOrder(-1)] GameName? System = null) : IToolResult<CostsByStopResult>
 {
     static JsonTypeInfo<CostsByStopResult> IToolResult<CostsByStopResult>.Json => LlmJson.Default.CostsByStopResult;
+
+    CostsByStopResult IToolResult<CostsByStopResult>.Capped()
+    {
+        var (rows, more) = LlmAllowList.CapRows(Stops, MoreStops);
+        return this with { Stops = rows, MoreStops = more };
+    }
 
     CostsByStopResult? IToolResult<CostsByStopResult>.CutLast() =>
         Stops.Count == 0 ? null : this with { Stops = [.. Stops.SkipLast(1)], MoreStops = (MoreStops ?? 0) + 1 };
@@ -434,7 +482,7 @@ public sealed record CostsByStopResult(
 /// </summary>
 /// <param name="Stop">The stop's name; <c>no stop</c> for the runs with none. Null for a body's group.</param>
 /// <param name="Body">The planet's or moon's name, as the store names it; null for a stop's group.</param>
-public sealed record PlaceEarningsResult(string? Stop, string? Body, string Runs, string Profit, string Hours, string? Rate);
+public sealed record PlaceEarningsResult(GameName? Stop, GameName? Body, string Runs, string Profit, string Hours, string? Rate);
 
 /// <summary>What <c>earnings_by_place</c> returns: the period's places, the largest profit first.</summary>
 /// <param name="By"><c>stop</c> or <c>body</c>.</param>
@@ -449,10 +497,16 @@ public sealed record EarningsByPlaceResult(
     int? MorePlaces,
     string? Note,
     string? Count = null,
-    [property: JsonPropertyOrder(-2)] string? Place = null,
-    [property: JsonPropertyOrder(-1)] string? System = null) : IToolResult<EarningsByPlaceResult>
+    [property: JsonPropertyOrder(-2)] GameName? Place = null,
+    [property: JsonPropertyOrder(-1)] GameName? System = null) : IToolResult<EarningsByPlaceResult>
 {
     static JsonTypeInfo<EarningsByPlaceResult> IToolResult<EarningsByPlaceResult>.Json => LlmJson.Default.EarningsByPlaceResult;
+
+    EarningsByPlaceResult IToolResult<EarningsByPlaceResult>.Capped()
+    {
+        var (rows, more) = LlmAllowList.CapRows(Places, MorePlaces);
+        return this with { Places = rows, MorePlaces = more };
+    }
 
     EarningsByPlaceResult? IToolResult<EarningsByPlaceResult>.CutLast() =>
         Places.Count == 0 ? null : this with { Places = [.. Places.SkipLast(1)], MorePlaces = (MorePlaces ?? 0) + 1 };
@@ -466,7 +520,7 @@ public sealed record EarningsByPlaceResult(
 /// <param name="To">The stop it reached; null when it has no name or was cut short.</param>
 /// <param name="Hydrogen">Its hydrogen used: <c>12%</c>; null when spoiled or with no reading.</param>
 /// <param name="Spoiled">The reason it is in no figure, from a fixed set in the code; null for a leg that counts.</param>
-public sealed record DayLegResult(string? Ship, string? From, string? To, string? Hydrogen, string? Spoiled);
+public sealed record DayLegResult(GameName? Ship, GameName? From, GameName? To, string? Hydrogen, string? Spoiled);
 
 /// <summary>What <c>day_route</c> returns: the day asked for, and its legs in the order flown, with no time of day.</summary>
 /// <param name="Day"><c>today</c> or <c>yesterday</c>.</param>
@@ -475,6 +529,12 @@ public sealed record DayLegResult(string? Ship, string? From, string? To, string
 public sealed record DayRouteResult(string Day, IReadOnlyList<DayLegResult> Legs, int? MoreLegs, string? Note, string? Count = null) : IToolResult<DayRouteResult>
 {
     static JsonTypeInfo<DayRouteResult> IToolResult<DayRouteResult>.Json => LlmJson.Default.DayRouteResult;
+
+    DayRouteResult IToolResult<DayRouteResult>.Capped()
+    {
+        var (rows, more) = LlmAllowList.CapRows(Legs, MoreLegs);
+        return this with { Legs = rows, MoreLegs = more };
+    }
 
     DayRouteResult? IToolResult<DayRouteResult>.CutLast() =>
         Legs.Count == 0 ? null : this with { Legs = [.. Legs.SkipLast(1)], MoreLegs = (MoreLegs ?? 0) + 1 };
@@ -485,7 +545,7 @@ public sealed record DayRouteResult(string Day, IReadOnlyList<DayLegResult> Legs
 /// how long it lasts at the current burn, rounded as it is to be spoken (<see cref="Figures.Duration"/>). Or a note:
 /// "no ship seated", "not flying as pilot", "landed" or "no reading at this burn".
 /// </summary>
-public sealed record EnduranceResult(string? Ship, string? InTank, string? Lasts, string? Note);
+public sealed record EnduranceResult(GameName? Ship, string? InTank, string? Lasts, string? Note);
 
 /// <summary>A tool's input the code refused, so that no query ran: the reason from a fixed set in the code.</summary>
 public sealed record ToolError(string Error);

@@ -6,7 +6,7 @@ namespace Quartermaster.Tests.Voice;
 
 public sealed class DebriefsTests : IDisposable
 {
-    private static readonly RunDebriefFigures Run = new(new("contract", "Cutlass Black", "Crusader Security", "2026-11-28", "12,400", "0.6", "20,700", "300"), "3rd", "10", "18,000");
+    private static readonly RunDebriefFigures Run = new(new("contract", GameName.Of("Cutlass Black"), GameName.Of("Crusader Security"), "2026-11-28", "12,400", "0.6", "20,700", "300"), "3rd", "10", "18,000");
 
     private static readonly SessionDebriefFigures Session = new("2.5", [Run.Run], 3, "4", "51,000", "20,400", "1,200", "6", "1", "0");
 

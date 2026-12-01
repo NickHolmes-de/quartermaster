@@ -2,7 +2,6 @@ using Quartermaster.Calendar;
 using Quartermaster.Ledger;
 using Quartermaster.Places;
 using Quartermaster.Voice.Llm;
-using Quartermaster.Voice.Speaking;
 
 namespace Quartermaster.App;
 
@@ -10,7 +9,8 @@ namespace Quartermaster.App;
 /// The ledger's queries as the LLM's tools (docs/voice.md "The Ledger's Queries as Tools"): each reads the ledger's
 /// file, works out the console report's figures with <see cref="LedgerMeasures"/>, and returns only the allow-list's
 /// records (DATA-13), with every figure rounded as it is to be spoken (<see cref="Figures"/>), every name from the game
-/// cleaned and cut at 64 characters, a ship's class as its name, and at most 20 rows, the largest first.
+/// cleaned and cut as a <see cref="GameName"/>, a ship's class as its name, and every row, the largest first, which
+/// the allow-list caps and counts (<see cref="LlmAllowList.Bounded{T}"/>).
 /// </summary>
 /// <param name="load">Reads the ledger's records, at each query: <see cref="FromFile"/>.</param>
 /// <param name="local">The PC's time zone, which the periods and dates are in.</param>
@@ -72,8 +72,8 @@ internal sealed class LedgerQueries(
         return new EarningsResult(
             Label(period, month),
             grouping,
-            [.. groups.Take(LlmAllowList.MostRows).Select(g => Group(g, by, outside))],
-            groups.Count > LlmAllowList.MostRows ? groups.Count - LlmAllowList.MostRows : null,
+            [.. groups.Select(g => Group(g, by, outside))],
+            null,
             Figures.Count(figures.ByActivity.Sum(g => g.Runs)),
             Figures.Aeuc(profit),
             Figures.Hours(hours),
@@ -102,8 +102,8 @@ internal sealed class LedgerQueries(
         var ships = LedgerRunningCosts.Over(records, report, local, month).Ships.OrderByDescending(s => s.Total).ToList();
         return new RunningCostsResult(
             Label(period, month),
-            [.. ships.Take(LlmAllowList.MostRows).Select(Ship)],
-            ships.Count > LlmAllowList.MostRows ? ships.Count - LlmAllowList.MostRows : null,
+            [.. ships.Select(Ship)],
+            null,
             ships.Count == 0 ? NoCostNote : null,
             Figures.Count(ships.Count),
             ships.Count == 0 ? null : Totals(ships));
@@ -122,8 +122,8 @@ internal sealed class LedgerQueries(
         var now = time.GetUtcNow();
         var open = report.OpenRuns.OrderByDescending(r => r.Costs).ToList();
         return new LedgerStatusResult(
-            [.. open.Take(LlmAllowList.MostRows).Select(r => new OpenRunResult(r.Activity, Figures.Aeuc(r.Costs), Figures.Count((long)(now - r.Start).TotalDays)))],
-            open.Count > LlmAllowList.MostRows ? open.Count - LlmAllowList.MostRows : null,
+            [.. open.Select(r => new OpenRunResult(r.Activity, Figures.Aeuc(r.Costs), Figures.Count((long)(now - r.Start).TotalDays)))],
+            null,
             Figures.Aeuc(report.ApartSpent),
             Figures.Aeuc(report.ApartReceived),
             Figures.Count(report.Unplaced),
@@ -160,9 +160,9 @@ internal sealed class LedgerQueries(
             .Select(g => new SpoiledResult(Reason(g.Key), Figures.Count(g.Count())))
             .ToList();
         return new FuelRoutesResult(
-            ship is null ? null : SpokenText.ShipName(ship),
-            [.. routes.Take(LlmAllowList.MostRows).Select(r => Route(r, _stopName))],
-            routes.Count > LlmAllowList.MostRows ? routes.Count - LlmAllowList.MostRows : null,
+            ship is null ? null : GameName.OfShip(ship),
+            [.. routes.Select(r => Route(r, _stopName))],
+            null,
             spoiled,
             routes.Count == 0 ? NoLegNote : null,
             Figures.Count(routes.Count),
@@ -176,7 +176,7 @@ internal sealed class LedgerQueries(
     /// it, compared with case ignored as <see cref="LedgerLegs.Visits"/> compares them. The ledger is searched only for
     /// those names, never for the text given. Or the note "no place data" or "no such place".
     /// </summary>
-    private sealed record Narrowed(string? Place, string? System, HashSet<string>? Names, string? Note);
+    private sealed record Narrowed(GameName? Place, GameName? System, HashSet<string>? Names, string? Note);
 
     private Narrowed Narrow(string name)
     {
@@ -191,8 +191,8 @@ internal sealed class LedgerQueries(
         }
 
         return new Narrowed(
-            SpokenText.Name(found.Name),
-            store.SystemOf(found) is { } system ? SpokenText.Name(system.Name) : null,
+            GameName.Of(found.Name),
+            store.SystemOf(found) is { } system ? GameName.Of(system.Name) : null,
             new HashSet<string>(store.Within(found).SelectMany(p => p.EntityNames), StringComparer.OrdinalIgnoreCase),
             null);
     }
@@ -205,9 +205,9 @@ internal sealed class LedgerQueries(
             return new UsualFuelResult(null, null, null, [], NoShipNote);
         }
 
-        var name = SpokenText.ShipName(ship);
-        var from = now.Stop is { } stop ? SpokenText.Name(_stopName(stop)) : null;
-        var to = now.Target is { } target ? SpokenText.Name(_stopName(target)) : null;
+        var name = GameName.OfShip(ship);
+        var from = now.Stop is { } stop ? GameName.Of(_stopName(stop)) : null;
+        var to = now.Target is { } target ? GameName.Of(_stopName(target)) : null;
         if (now.Target is null)
         {
             return new UsualFuelResult(name, from, null, [], NoTargetNote);
@@ -238,8 +238,8 @@ internal sealed class LedgerQueries(
         }
 
         // The ledger is searched only for the store's entity names, of the place and of every place under it.
-        var name = SpokenText.Name(found.Name);
-        var system = store.SystemOf(found) is { } inSystem ? SpokenText.Name(inSystem.Name) : null;
+        var name = GameName.Of(found.Name);
+        var system = store.SystemOf(found) is { } inSystem ? GameName.Of(inSystem.Name) : null;
         var visits = LedgerLegs.Visits(await LoadAsync(cancellation), store.Within(found).SelectMany(p => p.EntityNames));
         if (visits is null)
         {
@@ -253,7 +253,7 @@ internal sealed class LedgerQueries(
             system,
             LocalCalendar.DayOf(date),
             Figures.Count(today.DayNumber - date.DayNumber),
-            visits.Ship is { } ship ? SpokenText.ShipName(ship) : null,
+            visits.Ship is { } ship ? GameName.OfShip(ship) : null,
             Figures.Count(visits.Visits),
             null);
     }
@@ -296,14 +296,14 @@ internal sealed class LedgerQueries(
         return new EarningsByPlaceResult(
             Label(period, month),
             byBody ? "body" : "stop",
-            [.. ordered.Take(LlmAllowList.MostRows).Select(p => new PlaceEarningsResult(
-                p.Stop is null ? null : p.Stop == NoStop ? NoStop : SpokenText.Name(_stopName(p.Stop)),
-                p.Body is null ? null : SpokenText.Name(p.Body),
+            [.. ordered.Select(p => new PlaceEarningsResult(
+                p.Stop is null ? null : GameName.Of(p.Stop == NoStop ? NoStop : _stopName(p.Stop)),
+                p.Body is null ? null : GameName.Of(p.Body),
                 Figures.Count(p.Runs),
                 Figures.Aeuc(p.Profit),
                 Figures.Hours(p.Hours),
                 p.Hours > 0 ? Figures.Aeuc(p.Profit / p.Hours) : null))],
-            ordered.Count > LlmAllowList.MostRows ? ordered.Count - LlmAllowList.MostRows : null,
+            null,
             ordered.Count == 0 ? NoRunNote : null,
             Figures.Count(ordered.Count),
             narrowed?.Place,
@@ -316,16 +316,16 @@ internal sealed class LedgerQueries(
     {
         var today = Today();
         var legs = LedgerLegs.Day(LedgerLegs.Report(await LoadAsync(cancellation)), yesterday ? today.AddDays(-1) : today, local);
-        string? Stop(string? raw) => raw is null ? null : SpokenText.Name(_stopName(raw));
+        GameName? Stop(string? raw) => raw is null ? null : GameName.Of(_stopName(raw));
         return new DayRouteResult(
             yesterday ? "yesterday" : "today",
-            [.. legs.Take(LlmAllowList.MostRows).Select(leg => new DayLegResult(
-                leg.Ship is { } ship ? SpokenText.ShipName(ship) : null,
+            [.. legs.Select(leg => new DayLegResult(
+                leg.Ship is { } ship ? GameName.OfShip(ship) : null,
                 Stop(leg.Departure.Name),
                 Stop(leg.Arrival?.Name),
                 leg.Spoiled is null && leg.Hydrogen is { } used ? Figures.Share(used) : null,
                 leg.Spoiled is { } reason ? Reason(reason) : null))],
-            legs.Count > LlmAllowList.MostRows ? legs.Count - LlmAllowList.MostRows : null,
+            null,
             legs.Count == 0 ? NoDayLegNote : null,
             Figures.Count(legs.Count));
     }
@@ -375,14 +375,14 @@ internal sealed class LedgerQueries(
         return new CostsByStopResult(
             Label(period, month),
             kind,
-            [.. stops.Take(LlmAllowList.MostRows).Select(s => new StopCostResult(
-                s.Stop is { } stop ? SpokenText.Name(_stopName(stop)) : NoStop,
+            [.. stops.Select(s => new StopCostResult(
+                GameName.Of(s.Stop is { } stop ? _stopName(stop) : NoStop),
                 kind,
                 Figures.Count(s.Payments),
                 Figures.Aeuc(s.Total),
                 Figures.Aeuc(s.Median),
                 LocalCalendar.DayOf(LocalCalendar.LocalDate(s.Last, local))))],
-            stops.Count > LlmAllowList.MostRows ? stops.Count - LlmAllowList.MostRows : null,
+            null,
             unknown > 0 ? Figures.Count(unknown.Value) : null,
             notes,
             Figures.Count(stops.Count),
@@ -404,9 +404,9 @@ internal sealed class LedgerQueries(
     };
 
     private static RouteResult Route(RouteFigure route, Func<string, string> stopName) => new(
-        SpokenText.ShipName(route.Ship),
-        SpokenText.Name(stopName(route.From)),
-        SpokenText.Name(stopName(route.To)),
+        GameName.OfShip(route.Ship),
+        GameName.Of(stopName(route.From)),
+        GameName.Of(stopName(route.To)),
         Figures.Count(route.Legs),
         [.. route.Kinds.Select(k => new RouteKindResult(
             k.Kind,
@@ -456,8 +456,8 @@ internal sealed class LedgerQueries(
         var costs = outside is null ? (long?)null : outside.GetValueOrDefault(name);
         return new EarningsGroup(
             by == EarningsBy.Activity ? name : null,
-            by == EarningsBy.Ship ? (name == LedgerMeasures.NoShip ? name : SpokenText.ShipName(name)) : null,
-            by == EarningsBy.Faction ? SpokenText.Name(name) : null,
+            by == EarningsBy.Ship ? (name == LedgerMeasures.NoShip ? GameName.Of(name) : GameName.OfShip(name)) : null,
+            by == EarningsBy.Faction ? GameName.Of(name) : null,
             Figures.Count(group.Runs),
             Figures.Aeuc(group.Profit),
             Figures.Hours(group.Hours),
@@ -471,8 +471,8 @@ internal sealed class LedgerQueries(
     /// <summary>A closed run as <c>recent_runs</c> and a run's debrief give it, its date in <paramref name="local"/> time.</summary>
     internal static RunResult Run(RunFigure figure, TimeZoneInfo local) => new(
         figure.Run.Activity,
-        figure.Ship is { } ship ? SpokenText.ShipName(ship) : null,
-        figure.Run.Issuer is { } issuer ? SpokenText.Name(issuer) : null,
+        figure.Ship is { } ship ? GameName.OfShip(ship) : null,
+        figure.Run.Issuer is { } issuer ? GameName.Of(issuer) : null,
         LocalCalendar.DayOf(LocalCalendar.LocalDate(figure.Run.WorkEnd!.Value, local)),
         Figures.Aeuc(figure.Profit),
         Figures.Hours(figure.Hours),
@@ -480,7 +480,7 @@ internal sealed class LedgerQueries(
         Figures.Aeuc(figure.RunningCosts));
 
     private static ShipCostResult Ship(ShipCosts ship) => new(
-        SpokenText.ShipName(ship.Ship),
+        GameName.OfShip(ship.Ship),
         [.. ship.ByKind.Select(k => new KindCostResult(k.Kind, Figures.Aeuc(k.Amount)))],
         Figures.Aeuc(ship.Total),
         Figures.Hours(ship.HoursFlown),

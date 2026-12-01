@@ -73,9 +73,11 @@ public class PlaceIndexTests
     }
 
     [Fact]
-    public void Find_ManyMatches_GivesAtMostThree()
+    public void Find_ManyMatches_GivesEveryOneForTheAllowListToCap()
     {
-        Assert.Equal(PlaceIndex.MaxResults, _index.Find("gateway").Count);
+        var gateways = _index.Store.Places.Count(p => p.Name.Split(' ').Contains("Gateway", StringComparer.Ordinal));
+
+        Assert.Equal(gateways, _index.Find("gateway").Count);
     }
 
     [Fact]
@@ -107,11 +109,11 @@ public class PlaceIndexTests
     }
 
     [Fact]
-    public void Nearest_AService_GivesTheClosestThreeInTheSystemWithTheirDistances()
+    public void Nearest_AService_GivesThePlacesInTheSystemClosestFirstWithTheirDistances()
     {
         var nearby = _index.Nearest(_index.Get("HaldenPoint")!, Services.VehicleServices);
 
-        Assert.Equal(["Lowport", "KeshGateway", "CorvidGatewayOstrin"], nearby.Select(n => n.Description.Place.Key));
+        Assert.Equal(["Lowport", "KeshGateway", "CorvidGatewayOstrin"], nearby.Take(3).Select(n => n.Description.Place.Key));
         Assert.Equal("880 km", nearby[0].Distance);
         Assert.Null(nearby[0].SharedBody);
         Assert.Equal("Kesh", nearby[0].Description.On?.Key);

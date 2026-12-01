@@ -76,7 +76,7 @@ internal sealed class FakeGameReadings : IGameReadings
 {
     public List<string> Calls { get; } = [];
 
-    public EnduranceResult Hydrogen { get; set; } = new("Cutlass Black", "40%", "23 minutes", null);
+    public EnduranceResult Hydrogen { get; set; } = new(GameName.Of("Cutlass Black"), "40%", "23 minutes", null);
 
     public Task<EnduranceResult> HydrogenAsync(CancellationToken cancellation)
     {
@@ -90,9 +90,9 @@ internal sealed class FakePlaceQueries : IPlaceQueries
 {
     public List<string> Calls { get; } = [];
 
-    public WhereIsResult Where { get; set; } = new("Everus Harbor", [new("Lorville", "city", "Hurston", "Stanton", ["vehicle_services", "medical"], "1,700 km", null)], null);
+    public WhereIsResult Where { get; set; } = new(GameName.Of("Everus Harbor"), [new(GameName.Of("Lorville"), "city", GameName.Of("Hurston"), GameName.Of("Stanton"), ["vehicle_services", "medical"], "1,700 km", null)], null);
 
-    public NearestResult Near { get; set; } = new(["vehicle_services"], null, "Everus Harbor", [new("Lorville", "city", "Hurston", "Stanton", ["vehicle_services"], null, "Hurston")], null);
+    public NearestResult Near { get; set; } = new(["vehicle_services"], null, GameName.Of("Everus Harbor"), [new(GameName.Of("Lorville"), "city", GameName.Of("Hurston"), GameName.Of("Stanton"), ["vehicle_services"], null, GameName.Of("Hurston"))], null);
 
     public WhereIsResult WhereIs(string place)
     {
@@ -110,8 +110,8 @@ internal sealed class FakePlaceQueries : IPlaceQueries
     }
 
     public DistanceResult Apart { get; set; } = new(
-        new("Lorville", "city", "Hurston", "Stanton", ["vehicle_services"], null, null),
-        new("Orison", "city", "Crusader", "Stanton", ["vehicle_services"], null, null),
+        new(GameName.Of("Lorville"), "city", GameName.Of("Hurston"), GameName.Of("Stanton"), ["vehicle_services"], null, null),
+        new(GameName.Of("Orison"), "city", GameName.Of("Crusader"), GameName.Of("Stanton"), ["vehicle_services"], null, null),
         "32 million km",
         null,
         null);
@@ -123,14 +123,14 @@ internal sealed class FakePlaceQueries : IPlaceQueries
     }
 
     public PlacesAtResult Under { get; set; } = new(
-        new("Hurston", "planet", null, "Stanton", [], null, null),
+        new(GameName.Of("Hurston"), "planet", null, GameName.Of("Stanton"), [], null, null),
         "station",
         null,
-        [new("Everus Harbor", "station", null), new("HUR-L1 Green Glade Station", "station", "Stanton")],
+        [new(GameName.Of("Everus Harbor"), "station", null), new(GameName.Of("HUR-L1 Green Glade Station"), "station", GameName.Of("Stanton"))],
         null,
         null);
 
-    public WhereAmIResult Here { get; set; } = new(new("Everus Harbor", "station", "Hurston", "Stanton", ["docking"], null, null, "A made-up station."), "UEE", null);
+    public WhereAmIResult Here { get; set; } = new(new(GameName.Of("Everus Harbor"), "station", GameName.Of("Hurston"), GameName.Of("Stanton"), ["docking"], null, null, "A made-up station."), GameName.Of("UEE"), null);
 
     public WhereAmIResult WhereAmI()
     {
@@ -161,7 +161,7 @@ internal sealed class FakeLedgerQueries : ILedgerQueries
     public Task<RecentRunsResult> RecentRunsAsync(int count, string? activity, CancellationToken cancellation)
     {
         Calls.Add($"recent_runs {count} {activity ?? "any"}");
-        return Task.FromResult(new RecentRunsResult([new("contract", "Cutlass Black", "Crusader Security", "2026-11-28", "12,400", "0.6", "20,700", "300")], null));
+        return Task.FromResult(new RecentRunsResult([new("contract", GameName.Of("Cutlass Black"), GameName.Of("Crusader Security"), "2026-11-28", "12,400", "0.6", "20,700", "300")], null));
     }
 
     public Task<RunningCostsResult> RunningCostsAsync(LedgerPeriod period, CancellationToken cancellation)
@@ -180,14 +180,14 @@ internal sealed class FakeLedgerQueries : ILedgerQueries
     {
         Calls.Add($"fuel_routes {(currentShip ? "current" : "all")}{(fromName is null ? "" : " from " + fromName)}{(toName is null ? "" : " to " + toName)}");
         return Task.FromResult(new FuelRoutesResult(
-            currentShip ? "Cutlass Black" : null,
-            [new("Cutlass Black", "Everus Harbor", "Lorville", "3", [new("hydrogen", "3", null, ["10%", "12%", "14%"])], null)],
+            currentShip ? GameName.Of("Cutlass Black") : null,
+            [new(GameName.Of("Cutlass Black"), GameName.Of("Everus Harbor"), GameName.Of("Lorville"), "3", [new("hydrogen", "3", null, ["10%", "12%", "14%"])], null)],
             null,
             [],
             null));
     }
 
-    public UsualFuelResult Usual { get; set; } = new("Cutlass Black", "Everus Harbor", "Lorville", [new("hydrogen", "3", "12%", "14%", null, "40%", "28%", "26%")], null);
+    public UsualFuelResult Usual { get; set; } = new(GameName.Of("Cutlass Black"), GameName.Of("Everus Harbor"), GameName.Of("Lorville"), [new("hydrogen", "3", "12%", "14%", null, "40%", "28%", "26%")], null);
 
     public Task<UsualFuelResult> UsualFuelAsync(CancellationToken cancellation)
     {
@@ -198,24 +198,24 @@ internal sealed class FakeLedgerQueries : ILedgerQueries
     public Task<DayRouteResult> DayRouteAsync(bool yesterday, CancellationToken cancellation)
     {
         Calls.Add($"day_route {(yesterday ? "yesterday" : "today")}");
-        return Task.FromResult(new DayRouteResult(yesterday ? "yesterday" : "today", [new("Cutlass Black", "Everus Harbor", "Lorville", "9%", null)], null, null));
+        return Task.FromResult(new DayRouteResult(yesterday ? "yesterday" : "today", [new(GameName.Of("Cutlass Black"), GameName.Of("Everus Harbor"), GameName.Of("Lorville"), "9%", null)], null, null));
     }
 
     public Task<EarningsByPlaceResult> EarningsByPlaceAsync(LedgerPeriod period, bool byBody, string? place, CancellationToken cancellation)
     {
         Calls.Add($"earnings_by_place {period.Value} {(byBody ? "body" : "stop")}{(place is null ? "" : " at " + place)}");
-        return Task.FromResult(new EarningsByPlaceResult(period.Value, byBody ? "body" : "stop", [new(null, "Hurston", "6", "112,000", "4.8", "23,300")], null, null));
+        return Task.FromResult(new EarningsByPlaceResult(period.Value, byBody ? "body" : "stop", [new(null, GameName.Of("Hurston"), "6", "112,000", "4.8", "23,300")], null, null));
     }
 
     public Task<CostsByStopResult> CostsByStopAsync(LedgerPeriod period, string kind, string? place, CancellationToken cancellation)
     {
         Calls.Add($"costs_by_stop {period.Value} {kind}{(place is null ? "" : " at " + place)}");
-        return Task.FromResult(new CostsByStopResult(period.Value, kind, [new("Lorville", kind, "4", "18,400", "4,200", "2026-11-27")], null, "3", ["your own past payments, not today's prices", "some costs have no kind yet"]));
+        return Task.FromResult(new CostsByStopResult(period.Value, kind, [new(GameName.Of("Lorville"), kind, "4", "18,400", "4,200", "2026-11-27")], null, "3", ["your own past payments, not today's prices", "some costs have no kind yet"]));
     }
 
     public Task<LastVisitResult> LastVisitAsync(string place, CancellationToken cancellation)
     {
         Calls.Add($"last_visit {place}");
-        return Task.FromResult(new LastVisitResult("Lorville", "Stanton", "2026-11-27", "3", "Cutlass Black", "5", null));
+        return Task.FromResult(new LastVisitResult(GameName.Of("Lorville"), GameName.Of("Stanton"), "2026-11-27", "3", GameName.Of("Cutlass Black"), "5", null));
     }
 }

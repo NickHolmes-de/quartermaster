@@ -133,12 +133,12 @@ public sealed class LedgerQueriesTests
         var any = await queries.CostsByStopAsync(new LedgerPeriod(LedgerPeriod.All), "any", null, TestContext.Current.CancellationToken);
         var repair = await queries.CostsByStopAsync(new LedgerPeriod(LedgerPeriod.ThisMonth), "repair", null, TestContext.Current.CancellationToken);
 
-        Assert.Equal([("Made-Up Port", "3", "3,500"), ("MARKER_beacon", "1", "500")], any.Stops.Select(s => (s.Stop, s.Payments, s.Total)));
+        Assert.Equal([("Made-Up Port", "3", "3,500"), ("MARKER_beacon", "1", "500")], any.Stops.Select(s => (s.Stop.Text, s.Payments, s.Total)));
         Assert.Equal(("1,000", "2026-11-02"), (any.Stops[0].Median, any.Stops[0].Last));
         Assert.Null(any.UnknownPayments);
         Assert.Equal(("2", "4", "4,000"), (any.Count, any.TotalPayments, any.TotalPaid));
         Assert.Equal([LedgerQueries.OwnPaymentsNote], any.Notes);
-        Assert.Equal([("Made-Up Port", "2,000"), ("MARKER_beacon", "500")], repair.Stops.Select(s => (s.Stop, s.Total)));
+        Assert.Equal([("Made-Up Port", "2,000"), ("MARKER_beacon", "500")], repair.Stops.Select(s => (s.Stop.Text, s.Total)));
         Assert.Equal("2", repair.UnknownPayments);
         Assert.Equal([LedgerQueries.OwnPaymentsNote, LedgerQueries.NoKindYetNote], repair.Notes);
         Assert.Contains(LedgerQueries.NoCostNote, (await queries.CostsByStopAsync(new LedgerPeriod(LedgerPeriod.LastMonth), "fuel", null, TestContext.Current.CancellationToken)).Notes);
@@ -223,8 +223,8 @@ public sealed class LedgerQueriesTests
         var byStop = await queries.EarningsByPlaceAsync(new LedgerPeriod(LedgerPeriod.All), byBody: false, null, TestContext.Current.CancellationToken);
         var byBody = await queries.EarningsByPlaceAsync(new LedgerPeriod(LedgerPeriod.ThisMonth), byBody: true, null, TestContext.Current.CancellationToken);
 
-        Assert.Equal([("Made-Up Port", (string?)null, "2", "19,000"), ("beacon_42", null, "1", "5,000")], byStop.Places.Select(p => (p.Stop, p.Body, p.Runs, p.Profit)));
-        Assert.Equal([((string?)null, "Made-Up Planet", "2", "19,000"), ("beacon_42", null, "1", "5,000")], byBody.Places.Select(p => (p.Stop, p.Body, p.Runs, p.Profit)));
+        Assert.Equal([("Made-Up Port", (string?)null, "2", "19,000"), ("beacon_42", null, "1", "5,000")], byStop.Places.Select(p => ((string?)p.Stop, (string?)p.Body, p.Runs, p.Profit)));
+        Assert.Equal([((string?)null, "Made-Up Planet", "2", "19,000"), ("beacon_42", null, "1", "5,000")], byBody.Places.Select(p => ((string?)p.Stop, (string?)p.Body, p.Runs, p.Profit)));
         Assert.All(byBody.Places, p => Assert.NotNull(p.Rate));
         Assert.Equal(("2", "2"), (byStop.Count, byBody.Count));
         Assert.Equal(LedgerQueries.NoRunNote, (await queries.EarningsByPlaceAsync(new LedgerPeriod(LedgerPeriod.LastMonth), byBody: false, null, TestContext.Current.CancellationToken)).Note);
@@ -244,7 +244,7 @@ public sealed class LedgerQueriesTests
     [Fact]
     public void Bounded_AResultOverEightKilobytes_IsCutToFit()
     {
-        var group = new EarningsGroup(null, null, new string('x', 64), "1", "1", "1.0", null, null, [.. Enumerable.Repeat("12,400", 40)]);
+        var group = new EarningsGroup(null, null, GameName.Of(new string('x', 64)), "1", "1", "1.0", null, null, [.. Enumerable.Repeat("12,400", 40)]);
         var result = new EarningsResult("all", "faction", [.. Enumerable.Repeat(group, 20)], null, "20", "1", "1.0", null, null);
 
         var json = LlmAllowList.Bounded(result);

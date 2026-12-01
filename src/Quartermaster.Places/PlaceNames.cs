@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Quartermaster.Text;
 
 namespace Quartermaster.Places;
 
@@ -9,11 +10,6 @@ namespace Quartermaster.Places;
 /// </summary>
 internal static class PlaceNames
 {
-    /// <summary>
-    /// The longest name that is matched; a longer one matches nothing.
-    /// </summary>
-    public const int MaxLength = 64;
-
     private static readonly Dictionary<string, string> Numerals = new(StringComparer.Ordinal)
     {
         ["i"] = "1", ["ii"] = "2", ["iii"] = "3", ["iv"] = "4", ["v"] = "5",
@@ -46,14 +42,14 @@ internal static class PlaceNames
     }
 
     /// <summary>
-    /// The places whose names match <paramref name="said"/>, at most <paramref name="limit"/>, the closest first:
+    /// The places whose names match <paramref name="said"/>, the closest first:
     /// from the first step that finds any of an exact name, names that hold every word given, and names within an
     /// edit distance of a fifth of their length. Within a step, the places the starmap shows come before hidden ones, so that the name of a place the player can see wins.
     /// </summary>
-    public static IReadOnlyList<Place> Match(IEnumerable<(Place Place, string Normalised)> places, string said, int limit)
+    public static IReadOnlyList<Place> Match(IEnumerable<(Place Place, string Normalised)> places, string said)
     {
         ArgumentNullException.ThrowIfNull(said);
-        if (said.Length > MaxLength)
+        if (said.Length > GameText.LongestName)
         {
             return [];
         }
@@ -80,7 +76,6 @@ internal static class PlaceNames
                 .OrderBy(c => c.Place.Shown ? 0 : 1)
                 .ThenBy(c => c.Score)
                 .ThenBy(c => c.Place.Name, StringComparer.Ordinal)
-                .Take(limit)
                 .Select(c => c.Place)
                 .ToList();
             if (found.Count > 0)
