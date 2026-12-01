@@ -168,12 +168,12 @@ public static class LedgerFile
     private static ReadOnlySpan<byte> Newline => "\n"u8;
 
     /// <summary>One record as the line the file holds, with its line break.</summary>
-    public static byte[] Line(LedgerRecord record)
+    public static ReadOnlyMemory<byte> Line(LedgerRecord record)
     {
         var buffer = new ArrayBufferWriter<byte>();
         using var json = new Utf8JsonWriter(buffer);
         WriteLine(buffer, json, record);
-        return buffer.WrittenSpan.ToArray();
+        return buffer.WrittenMemory;
     }
 
     /// <summary>

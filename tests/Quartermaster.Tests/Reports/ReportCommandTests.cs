@@ -35,7 +35,7 @@ public sealed class ReportCommandTests : IDisposable
 
     private async Task Write(params IEnumerable<LedgerRecord> records)
     {
-        var bytes = records.SelectMany(LedgerFile.Line).ToArray();
+        var bytes = records.SelectMany(record => LedgerFile.Line(record).ToArray()).ToArray();
         await LedgerFile.AppendAsync(Ledger, bytes, Task.Delay, TestContext.Current.CancellationToken);
     }
 

@@ -20,13 +20,13 @@ public sealed class LedgerFileTests : IDisposable
     [Fact]
     public async Task AppendTo_AWriteThatFailsPartWay_LeavesTheFileAsItWas()
     {
-        var before = LedgerFile.Line(Record(LedgerKinds.SessionStart, T0, T0));
+        var before = Concat(Record(LedgerKinds.SessionStart, T0, T0));
         using var stream = new FailingStream(failAfter: before.Length + 10);
         stream.Write(before);
 
-        var batch = LedgerFile.Line(Record(LedgerKinds.SessionInGame, T0.AddSeconds(20), T0))
-            .Concat(LedgerFile.Line(Record(LedgerKinds.SessionEnd, T0.AddSeconds(600), T0, how: "left")))
-            .ToArray();
+        var batch = Concat(
+            Record(LedgerKinds.SessionInGame, T0.AddSeconds(20), T0),
+            Record(LedgerKinds.SessionEnd, T0.AddSeconds(600), T0, how: "left"));
         await Assert.ThrowsAsync<IOException>(() => LedgerFile.AppendToAsync(stream, batch, CancellationToken.None));
 
         Assert.Equal(before, stream.ToArray());
@@ -65,7 +65,7 @@ public sealed class LedgerFileTests : IDisposable
     [Fact]
     public void Line_WritesTheFieldsInOrderAndLeavesUnknownOnesOut()
     {
-        var line = Encoding.UTF8.GetString(LedgerFile.Line(Record(LedgerKinds.SessionEnd, T0.AddMilliseconds(5), T0, how: "left")));
+        var line = Text(Record(LedgerKinds.SessionEnd, T0.AddMilliseconds(5), T0, how: "left"));
 
         Assert.Equal(
             "{\"kind\":\"session.end\",\"format\":1,\"time\":\"2026-01-01T12:00:45.005Z\",\"game\":\"LIVE 4.10.0.1\",\"session\":\"2026-01-01T12:00:45.000Z\",\"how\":\"left\"}\n",
@@ -82,7 +82,7 @@ public sealed class LedgerFileTests : IDisposable
             At = new LedgerContext { Seat = "SEATED", Landed = false, Hydrogen = 0.72 },
         };
 
-        var line = Encoding.UTF8.GetString(LedgerFile.Line(record));
+        var line = Text(record);
 
         Assert.Contains("\"at\":{\"seat\":\"SEATED\",\"landed\":false,\"hydrogen\":0.72}", line, StringComparison.Ordinal);
     }
@@ -116,8 +116,8 @@ public sealed class LedgerFileTests : IDisposable
     [Fact]
     public async Task ReadAsync_ATornLastRecord_IsSetAsideAndTheRestKept()
     {
-        var whole = Encoding.UTF8.GetString(LedgerFile.Line(Record(LedgerKinds.AppStart, T0)));
-        var torn = Encoding.UTF8.GetString(LedgerFile.Line(Record(LedgerKinds.AppStop, T0.AddSeconds(1))));
+        var whole = Text(Record(LedgerKinds.AppStart, T0));
+        var torn = Text(Record(LedgerKinds.AppStop, T0.AddSeconds(1)));
         await File.WriteAllTextAsync(Path, whole + torn[..20], TestContext.Current.CancellationToken);
 
         var load = await LedgerFile.ReadAsync(Path, NoDelay, TestContext.Current.CancellationToken);
@@ -129,7 +129,7 @@ public sealed class LedgerFileTests : IDisposable
     [Fact]
     public async Task AppendAsync_AfterATornRecord_StartsOnALineOfItsOwn()
     {
-        var whole = Encoding.UTF8.GetString(LedgerFile.Line(Record(LedgerKinds.AppStart, T0)));
+        var whole = Text(Record(LedgerKinds.AppStart, T0));
         await File.WriteAllTextAsync(Path, whole + "{\"kind\":\"app.st", TestContext.Current.CancellationToken);
 
         await LedgerFile.AppendAsync(Path, LedgerFile.Line(Record(LedgerKinds.AppStop, T0.AddSeconds(5))), NoDelay, TestContext.Current.CancellationToken);
@@ -291,7 +291,10 @@ public sealed class LedgerFileTests : IDisposable
         Assert.Equal(TimeSpan.FromSeconds(4.95), waited);
     }
 
-    private static byte[] Concat(params LedgerRecord[] records) => [.. records.SelectMany(LedgerFile.Line)];
+    private static byte[] Concat(params LedgerRecord[] records) => [.. records.SelectMany(record => LedgerFile.Line(record).ToArray())];
+
+    /// <summary>A record's line as text.</summary>
+    private static string Text(LedgerRecord record) => Encoding.UTF8.GetString(LedgerFile.Line(record).Span);
 
     private static Task NoDelay(TimeSpan by, CancellationToken token) => Task.CompletedTask;
 }

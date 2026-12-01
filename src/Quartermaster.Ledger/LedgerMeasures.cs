@@ -108,9 +108,9 @@ public static class LedgerMeasures
         }
 
         var periods = new List<PeriodFigures> { Period(AllTime, figures) };
-        foreach (var month in figures.GroupBy(figure => LocalCalendar.MonthOf(EarnedOn(figure, local))).OrderBy(group => group.Key, StringComparer.Ordinal))
+        foreach (var month in figures.GroupBy(figure => MonthKey(EarnedOn(figure, local))).OrderBy(group => group.Key))
         {
-            periods.Add(Period(month.Key, [.. month]));
+            periods.Add(Period(MonthName(month.Key), [.. month]));
         }
 
         var (costFigures, costPeriods) = LedgerRunningCosts.Work(set.RunningCosts, closed, runsAt, piloted, local);
@@ -186,6 +186,12 @@ public static class LedgerMeasures
         var earned = figure.Run.Entries.Where(entry => entry.Part == RunParts.Earning).Select(entry => (DateTimeOffset?)entry.Entry.Time).Max();
         return LocalCalendar.LocalDate(earned ?? figure.Run.WorkEnd!.Value, local);
     }
+
+    /// <summary>The month of <paramref name="date"/> as a key that sorts as the months do, so that no name is formatted to compare.</summary>
+    internal static (int Year, int Month) MonthKey(DateOnly date) => (date.Year, date.Month);
+
+    /// <summary>The month's name as a period, <c>yyyy-MM</c>, formatted once for each month.</summary>
+    internal static string MonthName((int Year, int Month) month) => LocalCalendar.MonthOf(new DateOnly(month.Year, month.Month, 1));
 
     private static PeriodFigures Period(string period, IReadOnlyList<RunFigure> figures) => new(
         period,

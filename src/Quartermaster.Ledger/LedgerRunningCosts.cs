@@ -125,13 +125,12 @@ public static class LedgerRunningCosts
 
         var flown = Flown(piloted, local);
         var periods = new List<CostPeriod> { Period(LedgerMeasures.AllTime, figures, flown) };
-        var months = figures.Select(figure => LocalCalendar.MonthOf(figure.Time, local)).Concat(flown.Select(item => LocalCalendar.MonthOf(item.Day))).Distinct().Order(StringComparer.Ordinal);
-        foreach (var month in months)
+        // Each cost and each day flown grouped by its month once, so that no month rescans them.
+        var figuresBy = figures.ToLookup(figure => LedgerMeasures.MonthKey(LocalCalendar.LocalDate(figure.Time, local)));
+        var flownBy = flown.ToLookup(item => LedgerMeasures.MonthKey(item.Day));
+        foreach (var month in figuresBy.Select(group => group.Key).Union(flownBy.Select(group => group.Key)).Order())
         {
-            periods.Add(Period(
-                month,
-                [.. figures.Where(figure => LocalCalendar.InPeriod(figure.Time, local, month))],
-                [.. flown.Where(item => LocalCalendar.InPeriod(item.Day, month))]));
+            periods.Add(Period(LedgerMeasures.MonthName(month), [.. figuresBy[month]], [.. flownBy[month]]));
         }
 
         return (figures, periods);

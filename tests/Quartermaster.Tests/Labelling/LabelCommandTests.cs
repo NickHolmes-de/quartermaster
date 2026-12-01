@@ -35,7 +35,7 @@ public sealed class LabelCommandTests : IDisposable
         new() { Kind = LedgerKinds.Balance, Time = T0.AddMinutes(minute), Value = value, At = at, Session = T0 };
 
     private async Task Write(params IEnumerable<LedgerRecord> records) =>
-        await LedgerFile.AppendAsync(Ledger, records.SelectMany(LedgerFile.Line).ToArray(), Task.Delay, TestContext.Current.CancellationToken);
+        await LedgerFile.AppendAsync(Ledger, records.SelectMany(record => LedgerFile.Line(record).ToArray()).ToArray(), Task.Delay, TestContext.Current.CancellationToken);
 
     /// <summary>Runs the command with the answers, one a line.</summary>
     private async Task<int> Run(params string[] answers)

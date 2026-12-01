@@ -47,6 +47,7 @@ public sealed record LedgerRecord
     public const int CurrentFormat = 1;
 
     /// <summary>What the record is: one of <see cref="LedgerKinds"/>.</summary>
+    [JsonConverter(typeof(LedgerNameConverter))]
     public required string Kind { get; init; }
 
     public int Format { get; init; } = CurrentFormat;
@@ -86,6 +87,7 @@ public sealed record LedgerRecord
 
     /// <summary><c>telemetry</c>: <c>up</c> or <c>down</c>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonConverter(typeof(LedgerNameConverter))]
     public string? State { get; init; }
 
     /// <summary><c>session.in_game</c>: the place the loading screen named.</summary>
@@ -94,10 +96,12 @@ public sealed record LedgerRecord
 
     /// <summary><c>session.end</c>: <see cref="SessionEnds"/>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonConverter(typeof(LedgerNameConverter))]
     public string? How { get; init; }
 
     /// <summary><c>zone</c>: <see cref="Zones"/>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonConverter(typeof(LedgerNameConverter))]
     public string? Zone { get; init; }
 
     /// <summary><c>balance</c>: the balance in aUEC.</summary>
@@ -110,6 +114,7 @@ public sealed record LedgerRecord
 
     /// <summary><c>fuel</c>: why it was written, <see cref="FuelReasons"/>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonConverter(typeof(LedgerNameConverter))]
     public string? Why { get; init; }
 
     /// <summary><c>contract</c>: the contract's title, as the game names it.</summary>
@@ -126,6 +131,7 @@ public sealed record LedgerRecord
 
     /// <summary><c>contract</c>: where it came from, <see cref="ContractSources"/>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonConverter(typeof(LedgerNameConverter))]
     public string? Source { get; init; }
 
     /// <summary><c>contract</c>: the contract's ID where the source gives one, only to pair its records.</summary>
@@ -134,6 +140,7 @@ public sealed record LedgerRecord
 
     /// <summary><c>label</c>: what the answer is for, <see cref="LabelFor"/>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonConverter(typeof(LedgerNameConverter))]
     public string? For { get; init; }
 
     /// <summary><c>label</c> for an entry: the entry's time, the <c>time</c> of its later <c>balance</c> record.</summary>
@@ -151,18 +158,22 @@ public sealed record LedgerRecord
 
     /// <summary><c>label</c>: <see cref="LabelPlaces"/>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonConverter(typeof(LedgerNameConverter))]
     public string? Place { get; init; }
 
     /// <summary><c>label</c> for <c>run</c>: <see cref="Activities"/>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonConverter(typeof(LedgerNameConverter))]
     public string? Activity { get; init; }
 
     /// <summary><c>label</c> for <c>run</c>: <see cref="RunParts"/>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonConverter(typeof(LedgerNameConverter))]
     public string? Part { get; init; }
 
     /// <summary><c>label</c> for <c>running</c>: <see cref="RunningCosts"/>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonConverter(typeof(LedgerNameConverter))]
     public string? Cost { get; init; }
 
     /// <summary>A time as the ledger holds it: in UTC, to the millisecond.</summary>
@@ -204,21 +215,26 @@ public sealed class LedgerMatch
     public bool Credit { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonConverter(typeof(LedgerNameConverter))]
     public string? Seat { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonConverter(typeof(LedgerNameConverter))]
     public string? Role { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? Landed { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonConverter(typeof(LedgerNameConverter))]
     public string? Armistice { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonConverter(typeof(LedgerNameConverter))]
     public string? Monitored { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonConverter(typeof(LedgerNameConverter))]
     public string? Mode { get; init; }
 }
 
@@ -390,9 +406,11 @@ public sealed record LedgerContext
     public static LedgerContext Empty { get; } = new();
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonConverter(typeof(LedgerNameConverter))]
     public string? Seat { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonConverter(typeof(LedgerNameConverter))]
     public string? Role { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -411,9 +429,11 @@ public sealed record LedgerContext
     public double? Quantum { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonConverter(typeof(LedgerNameConverter))]
     public string? Armistice { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonConverter(typeof(LedgerNameConverter))]
     public string? Monitored { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -424,6 +444,7 @@ public sealed record LedgerContext
 
     /// <summary>On 5.0, the operator mode as the game names it. The recorder does not write it yet (#51).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonConverter(typeof(LedgerNameConverter))]
     public string? Mode { get; init; }
 
     /// <summary>On 5.0, the tracked contract: its title and giver.</summary>
@@ -447,15 +468,95 @@ internal sealed class LedgerTimeConverter : JsonConverter<DateTimeOffset>
 {
     private const string Format = "yyyy-MM-dd'T'HH:mm:ss.fff'Z'";
 
-    public override DateTimeOffset Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
-        DateTimeOffset.ParseExact(
-            reader.GetString() ?? throw new JsonException("A time is missing."),
+    /// <summary>Room for a time as written, 24 characters, and for one escaped in the file by another writer.</summary>
+    private const int Longest = 64;
+
+    /// <summary>Parses the time from a stack buffer, so that no string is made for it.</summary>
+    public override DateTimeOffset Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType != JsonTokenType.String)
+        {
+            throw new JsonException("A time is missing.");
+        }
+
+        var length = reader.HasValueSequence ? reader.ValueSequence.Length : reader.ValueSpan.Length;
+        if (length > Longest)
+        {
+            throw new JsonException("A time is too long.");
+        }
+
+        Span<char> text = stackalloc char[Longest];
+        var count = reader.CopyString(text);
+        return DateTimeOffset.ParseExact(
+            text[..count],
             Format,
             System.Globalization.CultureInfo.InvariantCulture,
             System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal);
+    }
 
-    public override void Write(Utf8JsonWriter writer, DateTimeOffset value, JsonSerializerOptions options) =>
-        writer.WriteStringValue(value.UtcDateTime.ToString(Format, System.Globalization.CultureInfo.InvariantCulture));
+    /// <summary>Formats the time into a stack buffer as UTF-8, so that no string is made for it.</summary>
+    public override void Write(Utf8JsonWriter writer, DateTimeOffset value, JsonSerializerOptions options)
+    {
+        Span<byte> text = stackalloc byte[Longest];
+        if (!value.UtcDateTime.TryFormat(text, out var written, Format, System.Globalization.CultureInfo.InvariantCulture))
+        {
+            throw new JsonException("A time can't be written.");
+        }
+
+        writer.WriteStringValue(text[..written]);
+    }
+}
+
+/// <summary>
+/// Reads a field whose values are a closed set (<c>kind</c>, <c>state</c>, <c>seat</c> and the rest): a value the app
+/// names is the app's own <c>const</c> string, so that reading the ledger makes no string for it and holds no
+/// duplicates; any other value is decoded as usual. It writes as the default does.
+/// </summary>
+internal sealed class LedgerNameConverter : JsonConverter<string>
+{
+    /// <summary>Every value the app names, with its UTF-8.</summary>
+    private static readonly (byte[] Utf8, string Text)[] Known = Names(
+        LedgerKinds.All,
+        [
+            TelemetryStates.Up, TelemetryStates.Down,
+            ContractStates.Taken, ContractStates.Completed, ContractStates.Failed, ContractStates.Abandoned,
+            ContractStates.Ended, ContractStates.Tracked, ContractStates.Untracked,
+            QuantumStates.Targeted, QuantumStates.Arrived,
+            SessionEnds.Left, SessionEnds.Quit, SessionEnds.GameStopped,
+            Zones.Armistice, Zones.Monitored, Zones.Jurisdiction,
+            FuelReasons.Refill,
+            ContractSources.Log, ContractSources.Telemetry,
+            LabelFor.Kind, LabelFor.Entry,
+            LabelPlaces.Run, LabelPlaces.Running, LabelPlaces.Apart,
+            .. Activities.All,
+            RunParts.Earning, RunParts.Cost, RunParts.Refining,
+            RunningCosts.Fuel, RunningCosts.Ammunition, RunningCosts.Repair, RunningCosts.Unknown,
+            Seats.Seated, Seats.OnFoot, CrewRoles.Pilot,
+            ZoneStates.Inside, ZoneStates.Outside,
+            Modes.Refuel,
+        ]);
+
+    public override string? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.String && !reader.HasValueSequence && !reader.ValueIsEscaped)
+        {
+            var value = reader.ValueSpan;
+            foreach (var (utf8, text) in Known)
+            {
+                if (value.SequenceEqual(utf8))
+                {
+                    return text;
+                }
+            }
+        }
+
+        return reader.GetString();
+    }
+
+    public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options) => writer.WriteStringValue(value);
+
+    private static (byte[] Utf8, string Text)[] Names(IEnumerable<string> kinds, IEnumerable<string> others) =>
+        [.. kinds.Concat(others).Distinct(StringComparer.Ordinal).Select(name => (System.Text.Encoding.UTF8.GetBytes(name), name))];
 }
 
 /// <summary>The same for a time that may be left out.</summary>

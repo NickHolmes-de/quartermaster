@@ -582,7 +582,7 @@ public class LedgerRunsTests
     public void Labels_ALabelRecordWrittenToTheFile_IsReadBackAndApplied()
     {
         var label = KindLabel(PurchaseOnFoot, LabelPlaces.Run, Activities.Trade, RunParts.Cost);
-        var bytes = LedgerFile.Line(label);
+        var bytes = LedgerFile.Line(label).Span;
 
         var read = Assert.Single(LedgerFile.Parse(bytes).Records);
 
@@ -596,7 +596,7 @@ public class LedgerRunsTests
     [Fact]
     public void Labels_AnEntryLabelWrittenToTheFile_KeepsTheEntrysTimeAndAmount()
     {
-        var bytes = LedgerFile.Line(EntryLabel(At(2), -1000, LabelPlaces.Apart));
+        var bytes = LedgerFile.Line(EntryLabel(At(2), -1000, LabelPlaces.Apart)).Span;
 
         var read = Assert.Single(LedgerFile.Parse(bytes).Records);
 

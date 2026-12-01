@@ -14,6 +14,12 @@ public sealed class LedgerWriter(string path, Func<TimeSpan, CancellationToken, 
 {
     private readonly List<LedgerRecord> _queue = [];
 
+    /// <summary>The batch's bytes, kept and reset for each batch, so that a batch makes no new buffer.</summary>
+    private readonly ArrayBufferWriter<byte> _bytes = new();
+
+    /// <summary>The writer over <see cref="_bytes"/>, made with the first batch and kept with it.</summary>
+    private Utf8JsonWriter? _json;
+
     /// <summary>The records on the disk, since the app started.</summary>
     public int Written { get; private set; }
 
@@ -54,18 +60,17 @@ public sealed class LedgerWriter(string path, Func<TimeSpan, CancellationToken, 
         }
 
         var count = _queue.Count;
-        var bytes = new ArrayBufferWriter<byte>();
-        using (var json = new Utf8JsonWriter(bytes))
+        _bytes.ResetWrittenCount();
+        var json = _json ??= new Utf8JsonWriter(_bytes);
+        json.Reset();
+        foreach (var record in _queue)
         {
-            foreach (var record in _queue)
-            {
-                LedgerFile.WriteLine(bytes, json, record);
-            }
+            LedgerFile.WriteLine(_bytes, json, record);
         }
 
         try
         {
-            await LedgerFile.AppendAsync(path, bytes.WrittenMemory, delay, cancellationToken);
+            await LedgerFile.AppendAsync(path, _bytes.WrittenMemory, delay, cancellationToken);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

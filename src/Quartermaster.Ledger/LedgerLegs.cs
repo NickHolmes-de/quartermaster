@@ -414,15 +414,41 @@ public static class LedgerLegs
     /// </summary>
     internal static string? VersionOf(string? game)
     {
-        var parts = game?.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (parts is not { Length: >= 2 } || !char.IsAsciiDigit(parts[1][0]))
+        // The second word: the text after the first run of spaces, up to the next space.
+        var text = game.AsSpan().TrimStart(' ');
+        var space = text.IndexOf(' ');
+        if (space < 0)
         {
             return null;
         }
 
-        var numbers = parts[1].Split('.');
-        return numbers.Length >= 2 && numbers[0].All(char.IsAsciiDigit) && numbers[1].All(char.IsAsciiDigit) && numbers[1].Length > 0
-            ? $"{numbers[0]}.{numbers[1]}"
+        var word = text[space..].TrimStart(' ');
+        var end = word.IndexOf(' ');
+        if (end >= 0)
+        {
+            word = word[..end];
+        }
+
+        if (word.IsEmpty || !char.IsAsciiDigit(word[0]))
+        {
+            return null;
+        }
+
+        var dot = word.IndexOf('.');
+        if (dot < 0)
+        {
+            return null;
+        }
+
+        var minor = word[(dot + 1)..];
+        var next = minor.IndexOf('.');
+        if (next >= 0)
+        {
+            minor = minor[..next];
+        }
+
+        return !word[..dot].ContainsAnyExceptInRange('0', '9') && !minor.IsEmpty && !minor.ContainsAnyExceptInRange('0', '9')
+            ? word[..(dot + 1 + minor.Length)].ToString()
             : null;
     }
 
@@ -446,23 +472,45 @@ public static class LedgerLegs
     {
         public static readonly VersionOrder Instance = new();
 
+        /// <summary>Compares part by part, with a part that is not a number as 0 and empty parts skipped, allocating nothing.</summary>
         public int Compare(string? x, string? y)
         {
-            var left = Numbers(x);
-            var right = Numbers(y);
-            for (var i = 0; i < Math.Min(left.Length, right.Length); i++)
+            var left = x.AsSpan();
+            var right = y.AsSpan();
+            while (true)
             {
-                if (left[i] != right[i])
+                var hasLeft = Next(ref left, out var l);
+                var hasRight = Next(ref right, out var r);
+                if (!hasLeft || !hasRight)
                 {
-                    return left[i].CompareTo(right[i]);
+                    return hasLeft.CompareTo(hasRight);
+                }
+
+                if (l != r)
+                {
+                    return l.CompareTo(r);
+                }
+            }
+        }
+
+        /// <summary>The next part's number, skipping empty parts; false when no part is left.</summary>
+        private static bool Next(ref ReadOnlySpan<char> rest, out int number)
+        {
+            while (!rest.IsEmpty)
+            {
+                var dot = rest.IndexOf('.');
+                var part = dot < 0 ? rest : rest[..dot];
+                rest = dot < 0 ? [] : rest[(dot + 1)..];
+                if (!part.IsEmpty)
+                {
+                    number = int.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 0;
+                    return true;
                 }
             }
 
-            return left.Length.CompareTo(right.Length);
+            number = 0;
+            return false;
         }
-
-        private static int[] Numbers(string? version) =>
-            [.. (version ?? string.Empty).Split('.', StringSplitOptions.RemoveEmptyEntries).Select(part => int.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 0)];
     }
 
     /// <summary>

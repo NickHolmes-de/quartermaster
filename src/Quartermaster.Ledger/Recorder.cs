@@ -113,6 +113,7 @@ public sealed class Recorder
     private void Build(BuildNamed build)
     {
         _build = build.Build;
+        GameChanged();
         WriteStart();
     }
 
@@ -456,6 +457,7 @@ public sealed class Recorder
         _channel = game.Channel;
         _version = game.Version;
         _build = null;
+        GameChanged();
         _quit = false;
         _contextFrom = null;
         _telemetryUp = false;
@@ -501,6 +503,7 @@ public sealed class Recorder
         _channel = null;
         _version = null;
         _build = null;
+        GameChanged();
         _inGame = false;
     }
 
@@ -516,10 +519,14 @@ public sealed class Recorder
     /// The game's version for the records (DATA-12): the channel and the executable's version, or when that can't
     /// be read, the channel and the log's build, and the channel alone until the log's first line is read.
     /// </summary>
-    private string? Game =>
-        _version is not null ? $"{_channel} {_version}" :
-        _build is not null ? (_channel is null ? $"build {_build}" : $"{_channel} build {_build}") :
-        _channel;
+    private string? Game { get; set; }
+
+    /// <summary>Builds <see cref="Game"/> again, once each time the channel, the version or the build changes.</summary>
+    private void GameChanged() =>
+        Game =
+            _version is not null ? $"{_channel} {_version}" :
+            _build is not null ? (_channel is null ? $"build {_build}" : $"{_channel} build {_build}") :
+            _channel;
 
     private void WriteStart()
     {
