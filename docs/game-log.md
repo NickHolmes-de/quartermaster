@@ -46,7 +46,7 @@ The code is in `src/Quartermaster.Game.GameLog/`, a project of its own that refe
 - **Telemetry first** (ADR 0003): a signal telemetry claims is left to it, so that the log changes no ship signal while the stream shows it. The signals no stream field feeds, `game_status`'s phase, the zones and quantum travel, are the log's alone.
 - **Every line goes out once**: a read collects the events and hands them out after the file is closed, so that only the file's I/O counts as a log that can't be read. Each subscriber to `GameLogSource.EventRead` (the recorder's adapter, `docs/app.md` "The Wiring") is called in turn, and one that fails is logged as an error and leaves the others and the next line as they were.
 - **Personal data**: a line is never copied to the app's log. A log that can't be read is one warning, with the error's type, until a read succeeds.
-- **Counted** (GAME-10): `GameLogSource.Counts` holds how many of the run's lines were events, of no known kind, without a time, or dropped by the bounds. The app's log gets them, as counts only, at each new run of the game and at the app's shutdown, so that a patch that changes the log shows as a rise in lines of no known kind. The reader's count of dropped lines only grows over its life, and the source takes what it gained since the counts were last logged, so that the count is never lost or negative.
+- **Counted** (GAME-10): `GameLogSource.Counts` holds how many of the run's lines were events, of no known kind, without a time, or dropped by the bounds, and how many of the events were zone crossings ("Zones"), so that a game in a language whose notices the parser doesn't know shows as none. The app's log gets them, as counts only, at each new run of the game and at the app's shutdown, so that a patch that changes the log shows as a rise in lines of no known kind. The reader's count of dropped lines only grows over its life, and the source takes what it gained since the counts were last logged, so that the count is never lost or negative.
 
 ## Lines Worth Parsing
 
@@ -99,7 +99,7 @@ Sample, from build 13220821:
 ```
 
 - **Unknown until the first notification**: on joining in a hangar, the game announced monitored space but no armistice zone. After a respawn it announced both. So both signals start unknown at each join, and are set by the first notification.
-- **The texts are English**, as the game shows them. A game set to another language may log other texts; this was not tried.
+- **The texts are English**, as the game shows them. A game set to another language may log other texts; this was not tried. `docs/acceptance.md` step 73 tries it: the app's counts of that run of the game name its zone crossings, which are none when the parser does not know the notices.
 
 ### The Ship
 
@@ -141,7 +141,7 @@ Samples, from build 13165946:
 
 ### A Respawn, Not Confirmed
 
-Seen in builds 12519617 to 12660092, not in the current build, since the session on it had no death. Whether every such pair was a death is not confirmed (#37).
+Seen in builds 12519617 to 12660092, not in the current build, since the session on it had no death. Whether every such pair was a death is not confirmed (#37). `docs/acceptance.md` step 44 confirms it: a death and a respawn in play, after which the app's log notes "Game.log shows a respawn, so the ship's signals are unknown", a line that names only that one happened (DATA-5).
 
 | Pattern | Meaning | Signal |
 |---|---|---|

@@ -228,6 +228,8 @@ public sealed class GameLogSourceTests : IDisposable
         _source.Read();
 
         Assert.Null(Shown(GameSignals.LandingGear));
+        Assert.Contains("Game.log shows a respawn, so the ship's signals are unknown", _logText.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("batch", _logText.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -239,6 +241,25 @@ public sealed class GameLogSourceTests : IDisposable
         _source.Read();
 
         Assert.Equal("up", Shown(GameSignals.LandingGear));
+        Assert.DoesNotContain("respawn", _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Stop_CountsTheZoneCrossingsAmongTheEvents()
+    {
+        Write(
+            At(1, "[Notice] <SHUDEvent_OnNotification> Added notification \"Entering Armistice Zone - Combat Prohibited: \" [5] to queue."),
+            At(2, "[Notice] <SHUDEvent_OnNotification> Added notification \"Leaving Armistice Zone - Caution Advised: \" [5] to queue."),
+            At(3, "[Notice] <SHUDEvent_OnNotification> Added notification \"Entered UEE Jurisdiction: \" [5] to queue."),
+            At(4, "[CGlobalGameUI::OpenLoadingScreen] Started"));
+        _source.Read();
+
+        Assert.Equal(new GameLogCounts(4, 4, 0, 0, 0, ZoneCrossings: 3), _source.Counts);
+        _source.Stop();
+
+        var logged = _logText.ToString();
+        Assert.Contains("with 3 zone crossings among the events", logged, StringComparison.Ordinal);
+        Assert.DoesNotContain("UEE", logged, StringComparison.Ordinal);
     }
 
     [Fact]

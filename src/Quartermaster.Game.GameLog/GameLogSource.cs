@@ -10,7 +10,12 @@ namespace Quartermaster.Game.GameLog;
 /// <param name="Unrecognised">Lines with a time and of no known kind, which were skipped.</param>
 /// <param name="NoTime">Lines without a time, which were skipped.</param>
 /// <param name="Dropped">Lines dropped by the reader as too long or not valid UTF-8, which are not in <paramref name="Lines"/>.</param>
-internal readonly record struct GameLogCounts(long Lines, long Events, long Unrecognised, long NoTime, long Dropped);
+/// <param name="ZoneCrossings">
+/// The events among <paramref name="Events"/> that are an armistice zone or monitored space entered or left, or a
+/// jurisdiction entered, counted so that a game in another language, whose notices the parser may not know, shows as
+/// none (docs/game-log.md "Zones").
+/// </param>
+internal readonly record struct GameLogCounts(long Lines, long Events, long Unrecognised, long NoTime, long Dropped, long ZoneCrossings = 0);
 
 /// <summary>
 /// Tails <c>Game.log</c> and feeds the lines of docs/game-log.md into the game-state layer as a source more
@@ -134,7 +139,7 @@ public sealed class GameLogSource
         var counts = Counts;
         if (counts.Lines + counts.Dropped > 0)
         {
-            _log.Info($"Game.log gave {counts.Lines} lines: {counts.Events} events, {counts.Unrecognised} lines of no known kind, {counts.NoTime} without a time, and {counts.Dropped} dropped as too long or not UTF-8");
+            _log.Info($"Game.log gave {counts.Lines} lines: {counts.Events} events, {counts.Unrecognised} lines of no known kind, {counts.NoTime} without a time, and {counts.Dropped} dropped as too long or not UTF-8, with {counts.ZoneCrossings} zone crossings among the events");
         }
 
         _counts = new GameLogCounts(0, 0, 0, 0, 0);
@@ -193,7 +198,12 @@ public sealed class GameLogSource
         switch (GameLogParser.Parse(line, out var found))
         {
             case ParsedLine.Event:
-                _counts = _counts with { Lines = _counts.Lines + 1, Events = _counts.Events + 1 };
+                _counts = _counts with
+                {
+                    Lines = _counts.Lines + 1,
+                    Events = _counts.Events + 1,
+                    ZoneCrossings = _counts.ZoneCrossings + (IsZoneCrossing(found.Kind) ? 1 : 0),
+                };
                 _events.Add(found);
                 break;
             case ParsedLine.Unrecognised:
@@ -204,6 +214,10 @@ public sealed class GameLogSource
                 break;
         }
     }
+
+    private static bool IsZoneCrossing(GameLogKind kind) =>
+        kind is GameLogKind.ArmisticeEntered or GameLogKind.ArmisticeLeft or GameLogKind.MonitoredSpaceEntered
+            or GameLogKind.MonitoredSpaceLeft or GameLogKind.JurisdictionEntered;
 
     private void Handle(GameLogEvent found, DateTimeOffset since)
     {
@@ -294,6 +308,8 @@ public sealed class GameLogSource
             case GameLogKind.ClientSpawned:
                 if (_unboundAt is { } unbound && time - unbound <= RespawnWindow)
                 {
+                    // Only that one happened, never the lines' values (DATA-5), so that the in-game checks can find it.
+                    _log.Info("Game.log shows a respawn, so the ship's signals are unknown");
                     ResetShip(time, toStartState: false);
                 }
 
