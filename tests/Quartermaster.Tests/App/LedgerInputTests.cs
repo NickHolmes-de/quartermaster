@@ -67,18 +67,18 @@ public sealed class LedgerInputTests : IDisposable
         var expected = new (GameLogEvent Line, object Input)[]
         {
             (Line(GameLogKind.BuildNamed, at, "1234567"), new BuildNamed("1234567")),
-            (Line(GameLogKind.JoinedServer, at), new SessionPhase(PhaseKind.Joined, at)),
-            (Line(GameLogKind.InGame, at, "Nyx"), new SessionPhase(PhaseKind.InGame, at, "Nyx")),
-            (Line(GameLogKind.LeftServer, at), new SessionPhase(PhaseKind.Left, at)),
-            (Line(GameLogKind.Quit, at), new SessionPhase(PhaseKind.Quit, at)),
-            (Line(GameLogKind.ArmisticeEntered, at), new ZoneCrossed(ZoneKind.Armistice, Inside: true, at)),
-            (Line(GameLogKind.ArmisticeLeft, at), new ZoneCrossed(ZoneKind.Armistice, Inside: false, at)),
-            (Line(GameLogKind.MonitoredSpaceEntered, at), new ZoneCrossed(ZoneKind.Monitored, Inside: true, at)),
-            (Line(GameLogKind.MonitoredSpaceLeft, at), new ZoneCrossed(ZoneKind.Monitored, Inside: false, at)),
-            (Line(GameLogKind.JurisdictionEntered, at, "UEE"), new ZoneCrossed(ZoneKind.Jurisdiction, Inside: true, at, "UEE")),
+            (Line(GameLogKind.JoinedServer, at), new ServerJoined(at)),
+            (Line(GameLogKind.InGame, at, "Nyx"), new InUniverse(at, "Nyx")),
+            (Line(GameLogKind.LeftServer, at), new ServerLeft(at)),
+            (Line(GameLogKind.Quit, at), new GameQuit(at)),
+            (Line(GameLogKind.ArmisticeEntered, at), new ArmisticeCrossed(Inside: true, at)),
+            (Line(GameLogKind.ArmisticeLeft, at), new ArmisticeCrossed(Inside: false, at)),
+            (Line(GameLogKind.MonitoredSpaceEntered, at), new MonitoredCrossed(Inside: true, at)),
+            (Line(GameLogKind.MonitoredSpaceLeft, at), new MonitoredCrossed(Inside: false, at)),
+            (Line(GameLogKind.JurisdictionEntered, at, "UEE"), new JurisdictionEntered(at, "UEE")),
             (Line(GameLogKind.ShipCalled, at), new ShipCalled(at)),
-            (Line(GameLogKind.QuantumTargeted, at, "Example Station"), new QuantumJump(Arrived: false, at, "Example Station")),
-            (Line(GameLogKind.QuantumArrived, at), new QuantumJump(Arrived: true, at)),
+            (Line(GameLogKind.QuantumTargeted, at, "Example Station"), new QuantumTargeted(at, "Example Station")),
+            (Line(GameLogKind.QuantumArrived, at), new QuantumArrived(at)),
         };
 
         foreach (var (line, input) in expected)
@@ -200,7 +200,7 @@ public sealed class LedgerInputTests : IDisposable
             });
         var subscriptions = LedgerInput.SubscribeReadings(layer, recorder.Take);
         recorder.Take(new GameStarted(T0.AddSeconds(2), "LIVE", "4.10.0.1"));
-        recorder.Take(new SessionPhase(PhaseKind.Joined, T0.AddSeconds(30)));
+        recorder.Take(new ServerJoined(T0.AddSeconds(30)));
         _time.Advance(TimeSpan.FromSeconds(40));
         recorder.Take(new StreamChanged(Up: true));
 

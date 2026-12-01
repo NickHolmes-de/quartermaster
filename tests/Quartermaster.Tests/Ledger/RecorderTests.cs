@@ -73,7 +73,7 @@ public sealed class RecorderTests : IDisposable
 
         Assert.Empty(await Written());
 
-        Take(Phase(PhaseKind.Joined, 30));
+        Take(new ServerJoined(At(30)));
 
         var records = await Written();
         Assert.Equal([LedgerKinds.GameStart, LedgerKinds.SessionStart], records.Select(record => record.Kind));
@@ -109,10 +109,10 @@ public sealed class RecorderTests : IDisposable
     {
         GameStarts(processStarted: At(2));
 
-        Take(Phase(PhaseKind.Joined, 30));
-        Take(Phase(PhaseKind.InGame, 50));
-        Take(Phase(PhaseKind.InGame, 55));
-        Take(Phase(PhaseKind.Left, 900));
+        Take(new ServerJoined(At(30)));
+        Take(new InUniverse(At(50)));
+        Take(new InUniverse(At(55)));
+        Take(new ServerLeft(At(900)));
 
         var records = await Written();
 
@@ -130,7 +130,7 @@ public sealed class RecorderTests : IDisposable
     public async Task TheGameStopsInASession_EndsItBeforeTheGameStops()
     {
         GameStarts(processStarted: At(2));
-        Take(Phase(PhaseKind.Joined, 30));
+        Take(new ServerJoined(At(30)));
 
         GameStops(after: TimeSpan.FromMinutes(5));
 
@@ -156,7 +156,7 @@ public sealed class RecorderTests : IDisposable
     public async Task TheAppStops_WhileTheGameRuns_WritesAppStop()
     {
         GameStarts(processStarted: At(2));
-        Take(Phase(PhaseKind.Joined, 30));
+        Take(new ServerJoined(At(30)));
 
         _recorder.Stop();
 
@@ -169,12 +169,12 @@ public sealed class RecorderTests : IDisposable
     public async Task TheAppStops_InputAfterIt_IsNotTaken()
     {
         GameStarts(processStarted: At(2));
-        Take(Phase(PhaseKind.Joined, 30));
+        Take(new ServerJoined(At(30)));
         Take(new StreamChanged(Up: true));
 
         _recorder.Stop();
         Take(new StreamChanged(Up: false));
-        Take(Phase(PhaseKind.Left, 40));
+        Take(new ServerLeft(At(40)));
         _recorder.Stop();
 
         var records = await Written();
@@ -193,7 +193,7 @@ public sealed class RecorderTests : IDisposable
     [Fact]
     public async Task APhaseBeforeTheGameRuns_IsNotWritten()
     {
-        Take(Phase(PhaseKind.Joined, 30));
+        Take(new ServerJoined(At(30)));
 
         Assert.Empty(await Written());
     }
@@ -214,9 +214,9 @@ public sealed class RecorderTests : IDisposable
         GameStarts(processStarted: run);
 
         // The log is read again from its start.
-        Take(new SessionPhase(PhaseKind.Joined, session));
-        Take(new SessionPhase(PhaseKind.InGame, run.AddSeconds(50)));
-        Take(new SessionPhase(PhaseKind.Left, run.AddSeconds(500)));
+        Take(new ServerJoined(session));
+        Take(new InUniverse(run.AddSeconds(50)));
+        Take(new ServerLeft(run.AddSeconds(500)));
 
         var records = await Written();
 
@@ -243,11 +243,11 @@ public sealed class RecorderTests : IDisposable
         GameStarts(processStarted: run);
 
         // The log is read again from its start.
-        Take(new SessionPhase(PhaseKind.Joined, session));
+        Take(new ServerJoined(session));
         Take(new ShipCalled(run.AddSeconds(40)));
-        Take(new ZoneCrossed(ZoneKind.Armistice, Inside: true, run.AddSeconds(50)));
-        Take(new QuantumJump(Arrived: false, run.AddSeconds(55), "Example Station"));
-        Take(new ZoneCrossed(ZoneKind.Armistice, Inside: false, run.AddSeconds(500)));
+        Take(new ArmisticeCrossed(Inside: true, run.AddSeconds(50)));
+        Take(new QuantumTargeted(run.AddSeconds(55), "Example Station"));
+        Take(new ArmisticeCrossed(Inside: false, run.AddSeconds(500)));
 
         var records = await Written();
 
@@ -266,7 +266,7 @@ public sealed class RecorderTests : IDisposable
         _recorder.Resume(before);
         GameStarts(processStarted: T0.AddMinutes(-10));
 
-        Take(Phase(PhaseKind.Left, -30));
+        Take(new ServerLeft(At(-30)));
 
         Assert.Equal([LedgerKinds.AppStart], (await Written()).Select(record => record.Kind));
     }
@@ -277,16 +277,16 @@ public sealed class RecorderTests : IDisposable
         GameStarts(processStarted: At(2));
         NamesBuild();
 
-        Take(Phase(PhaseKind.Joined, 30));
-        Take(new SessionPhase(PhaseKind.InGame, At(50), "Nyx"));
+        Take(new ServerJoined(At(30)));
+        Take(new InUniverse(At(50), "Nyx"));
         Take(new ShipCalled(At(60)));
-        Take(new ZoneCrossed(ZoneKind.Jurisdiction, Inside: true, At(70), "UEE"));
-        Take(new ZoneCrossed(ZoneKind.Armistice, Inside: true, At(80)));
-        Take(new ZoneCrossed(ZoneKind.Monitored, Inside: true, At(90)));
-        Take(new QuantumJump(Arrived: false, At(100), "Example Station"));
-        Take(new QuantumJump(Arrived: true, At(110)));
-        Take(new ZoneCrossed(ZoneKind.Armistice, Inside: false, At(120)));
-        Take(Phase(PhaseKind.Left, 900));
+        Take(new JurisdictionEntered(At(70), "UEE"));
+        Take(new ArmisticeCrossed(Inside: true, At(80)));
+        Take(new MonitoredCrossed(Inside: true, At(90)));
+        Take(new QuantumTargeted(At(100), "Example Station"));
+        Take(new QuantumArrived(At(110)));
+        Take(new ArmisticeCrossed(Inside: false, At(120)));
+        Take(new ServerLeft(At(900)));
 
         var records = await Written();
 
@@ -326,11 +326,11 @@ public sealed class RecorderTests : IDisposable
     public async Task ANewSession_StartsWithNoZonesAndNoDestination()
     {
         GameStarts(processStarted: At(2));
-        Take(Phase(PhaseKind.Joined, 30));
-        Take(new ZoneCrossed(ZoneKind.Armistice, Inside: true, At(40)));
-        Take(Phase(PhaseKind.Left, 50));
-        Take(Phase(PhaseKind.Joined, 60));
-        Take(new ZoneCrossed(ZoneKind.Monitored, Inside: false, At(70)));
+        Take(new ServerJoined(At(30)));
+        Take(new ArmisticeCrossed(Inside: true, At(40)));
+        Take(new ServerLeft(At(50)));
+        Take(new ServerJoined(At(60)));
+        Take(new MonitoredCrossed(Inside: false, At(70)));
 
         var records = await Written();
 
@@ -344,8 +344,8 @@ public sealed class RecorderTests : IDisposable
     public async Task TheQuitComesFirst_EndsTheSessionAsQuitAndStopsTheGameWithQuit()
     {
         GameStarts(processStarted: At(2));
-        Take(Phase(PhaseKind.Joined, 30));
-        Take(Phase(PhaseKind.Quit, 900));
+        Take(new ServerJoined(At(30)));
+        Take(new GameQuit(At(900)));
 
         GameStops(after: TimeSpan.FromMinutes(20));
 
@@ -369,9 +369,9 @@ public sealed class RecorderTests : IDisposable
         ]);
         GameStarts(processStarted: run);
 
-        Take(Phase(PhaseKind.Joined, -600 + 30));
-        Take(new ZoneCrossed(ZoneKind.Armistice, Inside: true, At(-600 + 100)));
-        Take(new ZoneCrossed(ZoneKind.Armistice, Inside: false, At(100)));
+        Take(new ServerJoined(At(-600 + 30)));
+        Take(new ArmisticeCrossed(Inside: true, At(-600 + 100)));
+        Take(new ArmisticeCrossed(Inside: false, At(100)));
 
         var records = await Written();
 
@@ -844,8 +844,6 @@ public sealed class RecorderTests : IDisposable
     /// <summary>Moves the clock to the given second after <see cref="T0"/>.</summary>
     private void ClockAt(int seconds) => _time.Advance(At(seconds) - _time.GetUtcNow());
 
-    private static SessionPhase Phase(PhaseKind phase, int seconds) => new(phase, At(seconds));
-
     private static ShipFacts Ship(bool landed, double at, bool power = true) =>
         new("SEATED", "PILOT", "AEGS_Example", landed, power, At(at));
 
@@ -867,7 +865,7 @@ public sealed class RecorderTests : IDisposable
     {
         GameStarts(processStarted: At(2));
         NamesBuild();
-        Take(Phase(PhaseKind.Joined, 30));
+        Take(new ServerJoined(At(30)));
         _time.Advance(TimeSpan.FromSeconds(35));
     }
 

@@ -121,13 +121,21 @@ public sealed class DebriefTriggersTests : IDisposable
     }
 
     [Theory]
-    [InlineData(PhaseKind.Left, true)]
-    [InlineData(PhaseKind.Quit, true)]
-    [InlineData(PhaseKind.Joined, false)]
-    [InlineData(PhaseKind.InGame, false)]
-    public void Took_ASessionsEnd_StartsItsWait_OnlyAsLeftOrQuit(PhaseKind phase, bool waits)
+    [InlineData("left", true)]
+    [InlineData("quit", true)]
+    [InlineData("joined", false)]
+    [InlineData("in game", false)]
+    public void Took_ASessionsEnd_StartsItsWait_OnlyAsLeftOrQuit(string phase, bool waits)
     {
-        _triggers.Took(new SessionPhase(phase, T0));
+        GameEvent input = phase switch
+        {
+            "left" => new ServerLeft(T0),
+            "quit" => new GameQuit(T0),
+            "joined" => new ServerJoined(T0),
+            _ => new InUniverse(T0),
+        };
+
+        _triggers.Took(input);
 
         Assert.Equal(waits ? 1 : 0, _time.Pending);
     }
@@ -137,7 +145,7 @@ public sealed class DebriefTriggersTests : IDisposable
     {
         _records.Add(new() { Kind = LedgerKinds.SessionEnd, Time = T0.AddMinutes(90), Session = T0, How = "left" });
 
-        _triggers.Took(new SessionPhase(PhaseKind.Left, T0.AddMinutes(90)));
+        _triggers.Took(new ServerLeft(T0.AddMinutes(90)));
         Assert.Equal(DebriefWaits.SessionEndWait, _time.LastDue);
         _time.FireAll();
         await _triggers.Giving;
@@ -159,7 +167,7 @@ public sealed class DebriefTriggersTests : IDisposable
     {
         _triggers.Balance(new ReadingValue(1_000, T0));
         _triggers.Balance(new ReadingValue(2_000, T0));
-        _triggers.Took(new SessionPhase(PhaseKind.Quit, T0));
+        _triggers.Took(new GameQuit(T0));
 
         _triggers.Cancel();
 
@@ -175,11 +183,8 @@ public sealed class DebriefTriggersTests : IDisposable
         Assert.Equal(wanted, DebriefTriggers.Wanted(voiceOn, switchedOn, muted));
 
     [Fact]
-    public void SessionEnd_NamesTheEndsTheRecorderWrites()
-    {
-        Assert.Equal(DebriefTriggers.DebriefedEnds, [PhaseKind.Left.SessionEnd()!, PhaseKind.Quit.SessionEnd()!]);
-        Assert.Null(PhaseKind.Joined.SessionEnd());
-    }
+    public void DebriefedEnds_AreTheLeaveAndTheQuit() =>
+        Assert.Equal(DebriefTriggers.DebriefedEnds, [SessionEnds.Left, SessionEnds.Quit]);
 
     [Theory]
     [InlineData(1, "1st")]

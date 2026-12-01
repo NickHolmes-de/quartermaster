@@ -83,7 +83,7 @@ public sealed class LabelCommandTests : IDisposable
         var set = await Derived();
         Assert.Empty(set.Unplaced);
         var run = Assert.Single(set.Runs);
-        Assert.Equal(Activities.Mining, run.Activity);
+        Assert.Equal(RunActivity.Mining, run.Activity);
         Assert.Equal(2_000, run.Costs);
         Assert.Equal(40_000, run.Earnings);
         Assert.Contains("2 answers saved.", _output.ToString(), StringComparison.Ordinal);
@@ -229,7 +229,7 @@ public sealed class LabelCommandTests : IDisposable
         var costs = (await Derived()).RunningCosts;
         Assert.Equal(4, costs.Count);
         Assert.Equal(
-            [RunningCosts.Fuel, RunningCosts.Repair, RunningCosts.Unknown, RunningCosts.Ammunition],
+            [RunningCostKind.Fuel, RunningCostKind.Repair, RunningCostKind.Unknown, RunningCostKind.Ammunition],
             costs.OrderBy(cost => cost.Entry.Time).Select(cost => cost.Kind));
     }
 

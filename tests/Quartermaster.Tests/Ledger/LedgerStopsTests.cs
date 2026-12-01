@@ -48,6 +48,6 @@ public class LedgerStopsTests
     {
         var time = Session.AddMinutes(minutes);
         var entry = new LedgerEntry(time, time.AddSeconds(-5), -100, IsWatched: true, session ?? Session, null, null);
-        return new RunningCostOf(entry, RunningCosts.Unknown, ship);
+        return new RunningCostOf(entry, RunningCostKind.Unknown, ship);
     }
 }

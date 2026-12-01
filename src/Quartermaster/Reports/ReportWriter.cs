@@ -228,9 +228,9 @@ internal static class ReportWriter
                 .. report.Runs.Select(figure => new[]
                 {
                     Local(figure.Run.Start, local),
-                    figure.Run.Activity,
+                    figure.Run.Activity.Name,
                     ConsoleText.Clean(figure.Ship ?? LedgerMeasures.NoShip),
-                    figure.Run.Activity == Activities.Contract ? ConsoleText.Clean(figure.Run.Issuer ?? LedgerMeasures.FactionUnknown) : string.Empty,
+                    figure.Run.Activity == RunActivity.Contract ? ConsoleText.Clean(figure.Run.Issuer ?? LedgerMeasures.FactionUnknown) : string.Empty,
                     ConsoleText.Clean(figure.Run.Title),
                     Hours(figure.Hours),
                     $"{Signed(figure.Profit)} aUEC",
@@ -256,7 +256,7 @@ internal static class ReportWriter
                 .. report.OpenRuns.Select(run => new[]
                 {
                     Local(run.Entries[0].Entry.Time, local),
-                    run.Activity,
+                    run.Activity.Name,
                     ConsoleText.Clean(run.Title),
                     $"{Whole(run.Costs)} aUEC of costs so far",
                     $"{Hours((now - run.Entries[0].Entry.Time).TotalHours)} old",

@@ -89,7 +89,7 @@ public class LedgerScaleTests
     };
 
     private static (string Activity, string? Ship, double Hours, long Profit, long RunningCosts) Figure(RunFigure run) =>
-        (run.Run.Activity, run.Ship, Math.Round(run.Hours, 9), run.Profit, run.RunningCosts);
+        (run.Run.Activity.Name, run.Ship, Math.Round(run.Hours, 9), run.Profit, run.RunningCosts);
 
     [Fact]
     public void Report_OneSession_GivesTheFiguresWorkedOutByHand()

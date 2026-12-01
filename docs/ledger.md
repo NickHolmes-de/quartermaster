@@ -272,7 +272,7 @@ Each watched entry is placed by the first of these that applies:
 
 A label for one entry comes first, so that the player can place an entry the rules or its kind would put elsewhere. The rules come before a label for a kind, so that a broad answer never overrides what the data shows.
 
-- **The code**: an entry's place is the C# union `Placement(InRun, RunningCostOf, KeptApart, NotPlaced)`, one case for each place in "The Runs", each holding the entry and only its own fields: an entry in a run its activity, its part and its contract, a running cost its kind and its ship. `LedgerRuns` sorts the placed entries with a switch over the union, so that a new place is a compile error until it is handled, and the run set's lists are typed by their case. The places are derived from the records, which stay flat ("How the Format Changes").
+- **The code**: an entry's place is the C# union `Placement(InRun, RunningCostOf, KeptApart, NotPlaced)`, one case for each place in "The Runs", each holding the entry and only its own fields: an entry in a run its activity, its part and its contract, a running cost its kind and its ship. The activity, the part and the kind are typed in memory (`RunActivity`, `RunPart`, `RunningCostKind`): closed classes whose every value carries the name the ledger's JSON and the reports write, so that no switch maps a value to its text, and a run's costs are the parts that are costs (`RunPart.IsCost`), not every part but its earning. The text is read where a label's JSON becomes a type, and written only where the report and the LLM's tools' results give it. `LedgerRuns` sorts the placed entries with a switch over the union, so that a new place is a compile error until it is handled, and the run set's lists are typed by their case. The places are derived from the records, which stay flat ("How the Format Changes").
 
 ### The Rules
 
@@ -463,9 +463,11 @@ The recorder takes the game only through its own input, `GameEvent`: a C# union 
 | `GameStarted` | The process started: when, the install's channel, and the executable's version | The detection's `Changed`, with the version read from the file |
 | `GameStopped` | The process is gone | The detection's `Changed` |
 | `BuildNamed` | The game's build | The log's first line |
-| `SessionPhase` | The join, the loading screen's place (`InGame`, with the spawn), the leave and the quit, each with its line's time | `Game.log` |
-| `ZoneCrossed` | An armistice zone or monitored space entered or left, or a jurisdiction entered, with its name | The log's zone notifications |
-| `QuantumJump` | A quantum target with its destination, which the layer's `quantum_drive` signal does not keep, or an arrival | `Game.log` |
+| `ServerJoined`, `InUniverse`, `ServerLeft`, `GameQuit` | The join, the loading screen's close with the spawn, the leave and the quit, each with its line's time | `Game.log` |
+| `ArmisticeCrossed`, `MonitoredCrossed` | An armistice zone or monitored space entered or left | The log's zone notifications |
+| `JurisdictionEntered` | A jurisdiction entered, with its name | The log's zone notifications |
+| `QuantumTargeted` | A quantum target with its destination, which the layer's `quantum_drive` signal does not keep | `Game.log` |
+| `QuantumArrived` | A jump's arrival, which names no place | `Game.log` |
 | `ShipCalled` | A ship called to a hangar or pad | `Game.log` |
 | `ShipFacts` | The movement state's own name, `crew_role`, `class_name`, `is_landed` and the power, as values and not as the layer's states | Each frame that changed them (`TelemetryFeed`) |
 | `ContractTracked` | The tracked contract, or none | The same frame, on a build that sends one |
@@ -473,6 +475,7 @@ The recorder takes the game only through its own input, `GameEvent`: a C# union 
 | `BalanceRead`, `FuelRead` | The balance, the hydrogen or the quantum fuel, or that it turned unknown | The layer's readings `balance`, `hydrogen_fuel` and `quantum_fuel`, which the adapter subscribes to |
 
 - **One method**, `Recorder.Take`, with a switch expression over the union, so that a case the union gains is a compile error until the recorder handles it. Every case but `GameStarted` is ignored while the game is not running.
+- **A case of its own for each event**, with only its own fields, so that no switch maps a tag to a zone, a phase or a jump with a default arm: `LogContext.Cross` has one overload for each crossing.
 - **The recorder's parts**: `Recorder` holds the run and the session and stamps each record with the game's version, the session and its context. It hands the rest to a part each, none of which knows a clock or the scheduler, so that each is tested on its own:
   - `LogContext`: the zones and the destination from the log ("The Context").
   - `LandingDebounce`: `is_landed` as it has held, and the stops it confirms ("The Ship's Fuel").

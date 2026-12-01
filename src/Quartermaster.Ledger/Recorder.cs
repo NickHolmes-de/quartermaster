@@ -96,9 +96,15 @@ public sealed class Recorder
             GameStarted game => () => Started(game),
             GameStopped => Stopped,
             BuildNamed build => () => Build(build),
-            SessionPhase phase => () => Phase(phase),
-            ZoneCrossed zone => () => Zone(zone),
-            QuantumJump jump => () => Jump(jump),
+            ServerJoined joined => () => Joined(joined),
+            InUniverse inGame => () => InGame(inGame),
+            ServerLeft left => () => Ended(SessionEnds.Left, left.Time),
+            GameQuit quit => () => Quit(quit),
+            ArmisticeCrossed zone => () => Zone(_log.Cross(zone), zone.Time),
+            MonitoredCrossed zone => () => Zone(_log.Cross(zone), zone.Time),
+            JurisdictionEntered zone => () => Zone(_log.Cross(zone), zone.Time),
+            QuantumTargeted target => () => Target(target),
+            QuantumArrived arrived => () => Arrived(arrived),
             ShipCalled call => () => ShipCall(call),
             ShipFacts facts => () => Facts(facts),
             ContractTracked contract => () => Contract(contract),
@@ -124,64 +130,69 @@ public sealed class Recorder
     /// </summary>
     private bool SeenBefore(DateTimeOffset time) => time <= _logSeenUpTo;
 
-    private void Phase(SessionPhase phase)
+    private void Joined(ServerJoined joined)
     {
-        if (phase.Phase == PhaseKind.Joined)
-        {
-            // The zones are unknown at each join until the first notification (docs/ledger.md "The Context").
-            _log.Forget();
-        }
-        else if (phase.Phase == PhaseKind.Quit)
-        {
-            _quit = true;
-        }
-
-        if (SeenBefore(phase.Time))
+        // The zones are unknown at each join until the first notification (docs/ledger.md "The Context").
+        _log.Forget();
+        if (SeenBefore(joined.Time))
         {
             return;
         }
 
-        switch (phase.Phase)
+        _session = joined.Time;
+        _inGame = false;
+        Write(new() { Kind = LedgerKinds.SessionStart, Time = joined.Time });
+    }
+
+    private void InGame(InUniverse inGame)
+    {
+        if (!SeenBefore(inGame.Time) && _session is not null && !_inGame)
         {
-            case PhaseKind.Joined:
-                _session = phase.Time;
-                _inGame = false;
-                Write(new() { Kind = LedgerKinds.SessionStart, Time = phase.Time });
-                break;
-            case PhaseKind.InGame when _session is not null && !_inGame:
-                _inGame = true;
-                Write(new() { Kind = LedgerKinds.SessionInGame, Time = phase.Time, Spawn = phase.Spawn });
-                break;
-            case PhaseKind.Left when _session is not null:
-                EndSession(SessionEnds.Left, phase.Time);
-                break;
-            case PhaseKind.Quit when _session is not null:
-                EndSession(SessionEnds.Quit, phase.Time);
-                break;
+            _inGame = true;
+            Write(new() { Kind = LedgerKinds.SessionInGame, Time = inGame.Time, Spawn = inGame.Spawn });
         }
     }
 
-    private void Zone(ZoneCrossed zone)
+    private void Quit(GameQuit quit)
     {
-        var name = _log.Cross(zone);
-        if (!SeenBefore(zone.Time) && _session is not null)
+        _quit = true;
+        Ended(SessionEnds.Quit, quit.Time);
+    }
+
+    /// <summary>A leave or a quit ends the session, as <paramref name="how"/>.</summary>
+    private void Ended(string how, DateTimeOffset time)
+    {
+        if (!SeenBefore(time) && _session is not null)
         {
-            Write(new() { Kind = LedgerKinds.Zone, Time = zone.Time, Zone = name });
+            EndSession(how, time);
+        }
+    }
+
+    /// <summary>Writes a zone crossed, which <see cref="LogContext"/> has followed and named.</summary>
+    private void Zone(string name, DateTimeOffset time)
+    {
+        if (!SeenBefore(time) && _session is not null)
+        {
+            Write(new() { Kind = LedgerKinds.Zone, Time = time, Zone = name });
         }
     }
 
     /// <summary>The destination stands until the next target or the session's end.</summary>
-    private void Jump(QuantumJump jump)
+    private void Target(QuantumTargeted target)
     {
-        _log.Follow(jump);
-        if (SeenBefore(jump.Time) || _session is null)
+        _log.Follow(target);
+        if (!SeenBefore(target.Time) && _session is not null)
         {
-            return;
+            Write(new() { Kind = LedgerKinds.Quantum, Time = target.Time, State = QuantumStates.Targeted, Destination = target.Destination });
         }
+    }
 
-        Write(jump.Arrived
-            ? new() { Kind = LedgerKinds.Quantum, Time = jump.Time, State = QuantumStates.Arrived }
-            : new() { Kind = LedgerKinds.Quantum, Time = jump.Time, State = QuantumStates.Targeted, Destination = jump.Destination });
+    private void Arrived(QuantumArrived arrived)
+    {
+        if (!SeenBefore(arrived.Time) && _session is not null)
+        {
+            Write(new() { Kind = LedgerKinds.Quantum, Time = arrived.Time, State = QuantumStates.Arrived });
+        }
     }
 
     private void ShipCall(ShipCalled call)

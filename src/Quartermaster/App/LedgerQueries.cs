@@ -96,7 +96,7 @@ internal sealed class LedgerQueries(
     {
         var report = LedgerMeasures.Report(await LoadAsync(cancellation), local);
         var runs = report.Runs
-            .Where(r => activity is null || r.Run.Activity == activity)
+            .Where(r => activity is null || r.Run.Activity.Name == activity)
             .OrderByDescending(r => r.Run.WorkEnd)
             .Take(count)
             .Select(r => Run(r, local))
@@ -121,7 +121,7 @@ internal sealed class LedgerQueries(
 
     /// <summary>The running costs of every ship together: by kind, in the order the ships give the kinds, and in all.</summary>
     private static CostTotalsResult Totals(List<ShipCosts> ships) => new(
-        [.. ships.SelectMany(s => s.ByKind).GroupBy(k => k.Kind).Select(g => new KindCostResult(g.Key, Figures.Aeuc(g.Sum(k => k.Amount))))],
+        [.. ships.SelectMany(s => s.ByKind).GroupBy(k => k.Kind).Select(g => new KindCostResult(g.Key.Name, Figures.Aeuc(g.Sum(k => k.Amount))))],
         Figures.Aeuc(ships.Sum(s => s.Total)),
         Figures.Aeuc(ships.Sum(s => s.AgainstRuns)),
         Figures.Aeuc(ships.Sum(s => s.OutsideRuns)));
@@ -132,7 +132,7 @@ internal sealed class LedgerQueries(
         var now = time.GetUtcNow();
         var open = report.OpenRuns.OrderByDescending(r => r.Costs).ToList();
         return new LedgerStatusResult(
-            [.. open.Select(r => new OpenRunResult(r.Activity, Figures.Aeuc(r.Costs), Figures.Count((long)(now - r.Start).TotalDays)))],
+            [.. open.Select(r => new OpenRunResult(r.Activity.Name, Figures.Aeuc(r.Costs), Figures.Count((long)(now - r.Start).TotalDays)))],
             null,
             Figures.Aeuc(report.ApartSpent),
             Figures.Aeuc(report.ApartReceived),
@@ -357,7 +357,7 @@ internal sealed class LedgerQueries(
 
         var records = await LoadAsync(cancellation);
         var costs = LedgerMeasures.Report(records, local).RunningCostFigures;
-        string? ledgerKind = kind == "any" ? null : kind;
+        var ledgerKind = kind == "any" ? null : RunningCostKind.FromName(kind);
         var stops = LedgerRunningCosts.ByStop(records, costs, local, month, ledgerKind, _stopKey, narrowed?.Names);
 
         // With a kind asked for, the payments of unknown kind at the same stops are counted, since on 4.10 a running cost
@@ -366,7 +366,7 @@ internal sealed class LedgerQueries(
         if (ledgerKind is not null)
         {
             var keys = stops.Select(s => s.Stop is { } stop ? _stopKey(stop) : null).ToHashSet();
-            unknown = LedgerRunningCosts.ByStop(records, costs, local, month, RunningCosts.Unknown, _stopKey, narrowed?.Names)
+            unknown = LedgerRunningCosts.ByStop(records, costs, local, month, RunningCostKind.Unknown, _stopKey, narrowed?.Names)
                 .Where(s => keys.Contains(s.Stop is { } stop ? _stopKey(stop) : null))
                 .Sum(s => s.Payments);
         }
@@ -471,7 +471,7 @@ internal sealed class LedgerQueries(
 
     /// <summary>A closed run as <c>recent_runs</c> and a run's debrief give it, its date in <paramref name="local"/> time.</summary>
     internal static RunResult Run(RunFigure figure, TimeZoneInfo local) => new(
-        figure.Run.Activity,
+        figure.Run.Activity.Name,
         figure.Ship is { } ship ? GameName.OfShip(ship) : null,
         figure.Run.Issuer is { } issuer ? GameName.Of(issuer) : null,
         LocalCalendar.DayOf(LocalCalendar.LocalDate(figure.Run.WorkEnd!.Value, local)),
@@ -482,7 +482,7 @@ internal sealed class LedgerQueries(
 
     private static ShipCostResult Ship(ShipCosts ship) => new(
         GameName.OfShip(ship.Ship),
-        [.. ship.ByKind.Select(k => new KindCostResult(k.Kind, Figures.Aeuc(k.Amount)))],
+        [.. ship.ByKind.Select(k => new KindCostResult(k.Kind.Name, Figures.Aeuc(k.Amount)))],
         Figures.Aeuc(ship.Total),
         Figures.Hours(ship.HoursFlown),
         ship.PerHourFlown is { } perHour ? Figures.Aeuc(perHour) : null,

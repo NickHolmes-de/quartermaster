@@ -134,7 +134,7 @@ public class LedgerRunsTests
         var set = LedgerRuns.Derive([.. Session(), Balance(At(1), 1000, InFlight), Balance(At(10), 51_000, InFlight)]);
 
         var run = Assert.Single(set.Runs);
-        Assert.Equal(Activities.Contract, run.Activity);
+        Assert.Equal(RunActivity.Contract, run.Activity);
         Assert.True(run.IsClosed);
         Assert.Equal(50_000, run.Earnings);
         Assert.Equal(0, run.Costs);
@@ -164,7 +164,7 @@ public class LedgerRunsTests
 
         var cost = Assert.Single(set.RunningCosts);
         Assert.IsType<RunningCostOf>(cost);
-        Assert.Equal(RunningCosts.Unknown, cost.Kind);
+        Assert.Equal(RunningCostKind.Unknown, cost.Kind);
         Assert.Equal("AEGS_Example", cost.Ship);
         Assert.Equal(-600, cost.Entry.Amount);
         Assert.Empty(set.Runs);
@@ -177,7 +177,7 @@ public class LedgerRunsTests
 
         var set = LedgerRuns.Derive([.. Session(), Balance(At(1), 10_000, refuel), Balance(At(2), 9_000, refuel)]);
 
-        Assert.Equal(RunningCosts.Fuel, Assert.Single(set.RunningCosts).Kind);
+        Assert.Equal(RunningCostKind.Fuel, Assert.Single(set.RunningCosts).Kind);
     }
 
     [Fact]
@@ -359,7 +359,7 @@ public class LedgerRunsTests
         ]);
 
         var run = Assert.Single(set.Runs);
-        Assert.Equal(Activities.Mining, run.Activity);
+        Assert.Equal(RunActivity.Mining, run.Activity);
         Assert.Equal(3, run.Entries.Count);
         Assert.True(run.IsClosed);
         Assert.Equal(At(61), run.WorkEnd);
@@ -386,7 +386,7 @@ public class LedgerRunsTests
         ]);
 
         Assert.Equal(2, set.Runs.Count);
-        Assert.All(set.Runs, run => Assert.Equal(Activities.Trade, run.Activity));
+        Assert.All(set.Runs, run => Assert.Equal(RunActivity.Trade, run.Activity));
         Assert.Equal(10_000, set.Runs[0].Costs);
         Assert.Equal(40_000, set.Runs[0].Earnings);
         Assert.Equal(10_000, set.Runs[1].Costs);
@@ -432,7 +432,7 @@ public class LedgerRunsTests
         ]);
 
         Assert.Equal(2, set.Runs.Count);
-        Assert.Equal([Activities.Trade, Activities.Mining], set.Runs.Select(run => run.Activity));
+        Assert.Equal([RunActivity.Trade, RunActivity.Mining], set.Runs.Select(run => run.Activity));
         Assert.Equal(40_000, set.Runs[0].Earnings - set.Runs[0].Costs);
         Assert.Equal(0, set.Runs[1].Earnings - set.Runs[1].Costs);
     }
@@ -496,7 +496,7 @@ public class LedgerRunsTests
         ]);
 
         Assert.Empty(set.Apart);
-        Assert.Equal(RunningCosts.Repair, Assert.Single(set.RunningCosts).Kind);
+        Assert.Equal(RunningCostKind.Repair, Assert.Single(set.RunningCosts).Kind);
     }
 
     [Fact]
@@ -512,7 +512,7 @@ public class LedgerRunsTests
 
         var cost = Assert.Single(set.RunningCosts);
         Assert.Equal("AEGS_Example", cost.Ship);
-        Assert.Equal(RunningCosts.Ammunition, cost.Kind);
+        Assert.Equal(RunningCostKind.Ammunition, cost.Kind);
     }
 
     [Fact]

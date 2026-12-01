@@ -24,23 +24,23 @@ internal static class LedgerInput
     public static GameEvent? Log(GameLogEvent line) => line switch
     {
         BuildNamedLine build => new BuildNamed(build.Build),
-        InGameLine inGame => new SessionPhase(PhaseKind.InGame, inGame.Time, inGame.Place),
-        JurisdictionEnteredLine jurisdiction => new ZoneCrossed(ZoneKind.Jurisdiction, Inside: true, jurisdiction.Time, jurisdiction.Jurisdiction),
-        QuantumTargetedLine target => new QuantumJump(Arrived: false, target.Time, target.Destination),
+        InGameLine inGame => new InUniverse(inGame.Time, inGame.Place),
+        JurisdictionEnteredLine jurisdiction => new JurisdictionEntered(jurisdiction.Time, jurisdiction.Jurisdiction),
+        QuantumTargetedLine target => new QuantumTargeted(target.Time, target.Destination),
         MarkerLine marker => Marker(marker),
     };
 
     private static GameEvent? Marker(MarkerLine line) => line.Kind switch
     {
-        GameLogKind.JoinedServer => new SessionPhase(PhaseKind.Joined, line.Time),
-        GameLogKind.LeftServer => new SessionPhase(PhaseKind.Left, line.Time),
-        GameLogKind.Quit => new SessionPhase(PhaseKind.Quit, line.Time),
-        GameLogKind.ArmisticeEntered => new ZoneCrossed(ZoneKind.Armistice, Inside: true, line.Time),
-        GameLogKind.ArmisticeLeft => new ZoneCrossed(ZoneKind.Armistice, Inside: false, line.Time),
-        GameLogKind.MonitoredSpaceEntered => new ZoneCrossed(ZoneKind.Monitored, Inside: true, line.Time),
-        GameLogKind.MonitoredSpaceLeft => new ZoneCrossed(ZoneKind.Monitored, Inside: false, line.Time),
+        GameLogKind.JoinedServer => new ServerJoined(line.Time),
+        GameLogKind.LeftServer => new ServerLeft(line.Time),
+        GameLogKind.Quit => new GameQuit(line.Time),
+        GameLogKind.ArmisticeEntered => new ArmisticeCrossed(Inside: true, line.Time),
+        GameLogKind.ArmisticeLeft => new ArmisticeCrossed(Inside: false, line.Time),
+        GameLogKind.MonitoredSpaceEntered => new MonitoredCrossed(Inside: true, line.Time),
+        GameLogKind.MonitoredSpaceLeft => new MonitoredCrossed(Inside: false, line.Time),
         GameLogKind.ShipCalled => new ShipCalled(line.Time),
-        GameLogKind.QuantumArrived => new QuantumJump(Arrived: true, line.Time),
+        GameLogKind.QuantumArrived => new QuantumArrived(line.Time),
         _ => null,
     };
 

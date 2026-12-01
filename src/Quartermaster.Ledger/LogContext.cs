@@ -19,32 +19,31 @@ internal sealed class LogContext
     /// <summary>The last quantum target's destination, until the next target.</summary>
     public string? Destination { get; private set; }
 
-    /// <summary>Follows a zone crossed, and returns the zone as the <c>zone</c> record names it (<see cref="Zones"/>).</summary>
-    public string Cross(ZoneCrossed zone)
+    /// <summary>Follows an armistice zone crossed, and returns the zone as the <c>zone</c> record names it (<see cref="Zones"/>).</summary>
+    public string Cross(ArmisticeCrossed zone)
     {
-        var state = zone.Inside ? ZoneStates.Inside : ZoneStates.Outside;
-        switch (zone.Zone)
-        {
-            case ZoneKind.Armistice:
-                Armistice = state;
-                return Zones.Armistice;
-            case ZoneKind.Monitored:
-                Monitored = state;
-                return Zones.Monitored;
-            default:
-                Jurisdiction = zone.Jurisdiction;
-                return Zones.Jurisdiction;
-        }
+        Armistice = State(zone.Inside);
+        return Zones.Armistice;
     }
 
-    /// <summary>Follows a jump: a target sets the destination, and an arrival keeps it.</summary>
-    public void Follow(QuantumJump jump)
+    /// <summary>Follows monitored space crossed, and returns the zone as the <c>zone</c> record names it.</summary>
+    public string Cross(MonitoredCrossed zone)
     {
-        if (!jump.Arrived)
-        {
-            Destination = jump.Destination;
-        }
+        Monitored = State(zone.Inside);
+        return Zones.Monitored;
     }
+
+    /// <summary>Follows a jurisdiction entered, and returns the zone as the <c>zone</c> record names it.</summary>
+    public string Cross(JurisdictionEntered zone)
+    {
+        Jurisdiction = zone.Jurisdiction;
+        return Zones.Jurisdiction;
+    }
+
+    /// <summary>Follows a target, which sets the destination; an arrival keeps it, so it needs nothing here.</summary>
+    public void Follow(QuantumTargeted target) => Destination = target.Destination;
+
+    private static string State(bool inside) => inside ? ZoneStates.Inside : ZoneStates.Outside;
 
     /// <summary>The zones and the destination are unknown again.</summary>
     public void Forget()

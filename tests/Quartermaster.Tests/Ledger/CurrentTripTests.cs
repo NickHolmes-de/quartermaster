@@ -13,9 +13,9 @@ public sealed class CurrentTripTests
     public void Take_AJumpThenANewTarget_GivesTheStopTheTargetTheShipAndTheFuel()
     {
         _trip.Take(new ShipFacts(Seats.Seated, CrewRoles.Pilot, "DRAK_Cutlass_Black", Landed: false, Power: true, T0));
-        _trip.Take(new QuantumJump(Arrived: false, T0, "Everus Harbor"));
-        _trip.Take(new QuantumJump(Arrived: true, T0.AddMinutes(2)));
-        _trip.Take(new QuantumJump(Arrived: false, T0.AddMinutes(10), "Lorville"));
+        _trip.Take(new QuantumTargeted(T0, "Everus Harbor"));
+        _trip.Take(new QuantumArrived(T0.AddMinutes(2)));
+        _trip.Take(new QuantumTargeted(T0.AddMinutes(10), "Lorville"));
         _trip.Take(new FuelRead(FuelKind.Hydrogen, new Sample(0.6, T0)));
         _trip.Take(new FuelRead(FuelKind.Quantum, new Sample(0.8, T0)));
 
@@ -25,8 +25,8 @@ public sealed class CurrentTripTests
     [Fact]
     public void Take_AnArrival_EndsTheTargetAndMakesItTheStop()
     {
-        _trip.Take(new QuantumJump(Arrived: false, T0, "Lorville"));
-        _trip.Take(new QuantumJump(Arrived: true, T0.AddMinutes(2)));
+        _trip.Take(new QuantumTargeted(T0, "Lorville"));
+        _trip.Take(new QuantumArrived(T0.AddMinutes(2)));
 
         Assert.Equal(("Lorville", null), (_trip.Now.Stop, _trip.Now.Target));
     }
@@ -34,17 +34,17 @@ public sealed class CurrentTripTests
     [Fact]
     public void Take_AJurisdictionEntered_IsKeptUntilTheNextAndForgottenWithTheStop()
     {
-        _trip.Take(new ZoneCrossed(ZoneKind.Jurisdiction, Inside: true, T0, "UEE"));
-        _trip.Take(new ZoneCrossed(ZoneKind.Armistice, Inside: true, T0));
+        _trip.Take(new JurisdictionEntered(T0, "UEE"));
+        _trip.Take(new ArmisticeCrossed(Inside: true, T0));
         Assert.Equal("UEE", _trip.Now.Jurisdiction);
 
-        _trip.Take(new ZoneCrossed(ZoneKind.Jurisdiction, Inside: true, T0.AddMinutes(5), "People's Alliance"));
+        _trip.Take(new JurisdictionEntered(T0.AddMinutes(5), "People's Alliance"));
         Assert.Equal("People's Alliance", _trip.Now.Jurisdiction);
 
         _trip.Take(new StreamChanged(Up: false));
         Assert.Equal("People's Alliance", _trip.Now.Jurisdiction);
 
-        _trip.Take(new SessionPhase(PhaseKind.Left, T0));
+        _trip.Take(new ServerLeft(T0));
         Assert.Null(_trip.Now.Jurisdiction);
     }
 
@@ -76,13 +76,13 @@ public sealed class CurrentTripTests
     public void Take_LeavingTheServerOrTheStreamEnding_ForgetsWhatItNoLongerKnows()
     {
         _trip.Take(new ShipFacts(Seats.Seated, CrewRoles.Pilot, "DRAK_Cutlass_Black", false, true, T0));
-        _trip.Take(new QuantumJump(Arrived: false, T0, "Lorville"));
+        _trip.Take(new QuantumTargeted(T0, "Lorville"));
         _trip.Take(new FuelRead(FuelKind.Hydrogen, new Sample(0.6, T0)));
 
         _trip.Take(new StreamChanged(Up: false));
         Assert.Equal(new TripNow(null, false, null, "Lorville", null, null), _trip.Now);
 
-        _trip.Take(new SessionPhase(PhaseKind.Left, T0));
+        _trip.Take(new ServerLeft(T0));
         Assert.Equal(new TripNow(null, false, null, null, null, null), _trip.Now);
     }
 }

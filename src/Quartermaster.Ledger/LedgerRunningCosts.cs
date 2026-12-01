@@ -3,16 +3,14 @@ using Quartermaster.Calendar;
 namespace Quartermaster.Ledger;
 
 /// <summary>An amount spent on one kind of running cost.</summary>
-/// <param name="Kind">One of <see cref="RunningCosts"/>.</param>
 /// <param name="Amount">In aUEC, as a positive number.</param>
-public sealed record KindCost(string Kind, long Amount);
+public sealed record KindCost(RunningCostKind Kind, long Amount);
 
 /// <summary>One running cost with the run or runs it counts against (docs/ledger.md "Running Costs").</summary>
 /// <param name="Ship">The ship it is kept against; <see cref="LedgerMeasures.NoShip"/> for none.</param>
-/// <param name="Kind">One of <see cref="RunningCosts"/>.</param>
 /// <param name="Amount">In aUEC, as a positive number.</param>
 /// <param name="Runs">The runs it counts against, the amount shared equally between them in whole aUEC (<see cref="LedgerMeasures.Share"/>); empty for a cost outside the runs.</param>
-public sealed record RunningCostFigure(DateTimeOffset Time, string Ship, string Kind, long Amount, IReadOnlyList<LedgerRun> Runs);
+public sealed record RunningCostFigure(DateTimeOffset Time, string Ship, RunningCostKind Kind, long Amount, IReadOnlyList<LedgerRun> Runs);
 
 /// <summary>One ship's running costs in one period.</summary>
 /// <param name="ByKind">Each kind with a cost, in the order fuel, ammunition, repair, unknown.</param>
@@ -40,12 +38,12 @@ public sealed record CostPeriod(string Period, IReadOnlyList<ShipCosts> Ships);
 /// own past payments, never a price per unit or the market's.
 /// </summary>
 /// <param name="Stop">The stop's raw name, as the ledger keeps it, of its first payment; null for "no stop".</param>
-/// <param name="Kind">One of <see cref="RunningCosts"/>, or null for every kind together.</param>
+/// <param name="Kind">The kind, or null for every kind together.</param>
 /// <param name="Payments">How many payments.</param>
 /// <param name="Total">Their total, in aUEC.</param>
 /// <param name="Median">The median payment, in aUEC.</param>
 /// <param name="Last">The time of the last payment.</param>
-public sealed record StopCosts(string? Stop, string? Kind, int Payments, long Total, double Median, DateTimeOffset Last);
+public sealed record StopCosts(string? Stop, RunningCostKind? Kind, int Payments, long Total, double Median, DateTimeOffset Last);
 
 /// <summary>
 /// Works out each ship's running costs over time (docs/ledger.md "Running Costs Over Time"), from the costs the runs
@@ -62,7 +60,7 @@ public static class LedgerRunningCosts
     /// <param name="costs">The running costs <see cref="LedgerMeasures.Report"/> placed.</param>
     /// <param name="local">Says which day and month a cost falls in.</param>
     /// <param name="period"><see cref="LedgerMeasures.AllTime"/>, a calendar month, <c>2026-01</c>, or a day, <c>2026-01-31</c>, in the PC's local time.</param>
-    /// <param name="kind">One of <see cref="RunningCosts"/>, or null for every kind together, unknown included.</param>
+    /// <param name="kind">The kind, or null for every kind together, unknown included.</param>
     /// <param name="stopKey">Maps a raw stop name to its key; without it, the key is the raw name.</param>
     /// <param name="keep">
     /// The raw stop names whose costs are kept, compared as the set compares them; without it, every cost is. A cost
@@ -73,7 +71,7 @@ public static class LedgerRunningCosts
         IReadOnlyList<RunningCostFigure> costs,
         TimeZoneInfo local,
         string period,
-        string? kind,
+        RunningCostKind? kind,
         Func<string, string>? stopKey = null,
         IReadOnlySet<string>? keep = null)
     {
@@ -99,8 +97,6 @@ public static class LedgerRunningCosts
             .OrderByDescending(stop => stop.Total)
             .ThenBy(stop => stop.Stop, StringComparer.Ordinal)];
     }
-
-    private static readonly string[] KindOrder = [RunningCosts.Fuel, RunningCosts.Ammunition, RunningCosts.Repair, RunningCosts.Unknown];
 
     /// <param name="costs">The running costs the runs placed.</param>
     /// <param name="runs">The closed runs, which a cost counts against.</param>
@@ -187,7 +183,7 @@ public static class LedgerRunningCosts
                     return new ShipCosts(
                         ship,
                         [
-                            .. KindOrder
+                            .. RunningCostKind.All
                                 .Select(kind => new KindCost(kind, own.Where(figure => figure.Kind == kind).Sum(figure => figure.Amount)))
                                 .Where(kind => kind.Amount > 0),
                         ],

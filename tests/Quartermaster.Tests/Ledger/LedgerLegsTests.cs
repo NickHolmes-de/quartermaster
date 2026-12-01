@@ -403,15 +403,15 @@ public class LedgerLegsTests
         ];
         List<RunningCostFigure> costs =
         [
-            new(At(0.5), Ship, RunningCosts.Repair, 900, []),
-            new(At(5), Ship, RunningCosts.Repair, 1_000, []),
-            new(At(8), Ship, RunningCosts.Unknown, 2_000, []),
-            new(At(22), Ship, RunningCosts.Repair, 3_000, []),
-            new(At(42), Ship, RunningCosts.Repair, 500, []),
-            new(At(43), Ship, RunningCosts.Fuel, 700, []),
+            new(At(0.5), Ship, RunningCostKind.Repair, 900, []),
+            new(At(5), Ship, RunningCostKind.Repair, 1_000, []),
+            new(At(8), Ship, RunningCostKind.Unknown, 2_000, []),
+            new(At(22), Ship, RunningCostKind.Repair, 3_000, []),
+            new(At(42), Ship, RunningCostKind.Repair, 500, []),
+            new(At(43), Ship, RunningCostKind.Fuel, 700, []),
         ];
 
-        var repair = LedgerRunningCosts.ByStop(records, costs, TimeZoneInfo.Utc, LedgerMeasures.AllTime, RunningCosts.Repair, OutpostKey);
+        var repair = LedgerRunningCosts.ByStop(records, costs, TimeZoneInfo.Utc, LedgerMeasures.AllTime, RunningCostKind.Repair, OutpostKey);
         var any = LedgerRunningCosts.ByStop(records, costs, TimeZoneInfo.Utc, LedgerMeasures.AllTime, null, OutpostKey);
 
         Assert.Equal([("OOC_Outpost_A", 2, 4_000L), (null, 1, 900L), (Site, 1, 500L)], repair.Select(s => (s.Stop, s.Payments, s.Total)));
@@ -419,7 +419,7 @@ public class LedgerLegsTests
         Assert.Equal(At(22), repair[0].Last);
         Assert.Equal([6_000L, 1_200L, 900L], any.Select(s => s.Total));
         Assert.Empty(LedgerRunningCosts.ByStop(records, costs, TimeZoneInfo.Utc, "2025-12", null, OutpostKey));
-        Assert.Equal(3, LedgerRunningCosts.ByStop(records, costs, TimeZoneInfo.Utc, "2026-01", RunningCosts.Repair).Count(s => s.Stop is not null));
+        Assert.Equal(3, LedgerRunningCosts.ByStop(records, costs, TimeZoneInfo.Utc, "2026-01", RunningCostKind.Repair).Count(s => s.Stop is not null));
     }
 
     [Theory]

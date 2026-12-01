@@ -31,7 +31,7 @@ internal sealed class DebriefTriggers(
     public static IReadOnlyList<string> DebriefedEnds { get; } = [SessionEnds.Left, SessionEnds.Quit];
 
     private readonly Lock _gate = new();
-    private readonly HashSet<(string Activity, DateTimeOffset Start)> _runsDebriefed = [];
+    private readonly HashSet<(RunActivity Activity, DateTimeOffset Start)> _runsDebriefed = [];
     private readonly HashSet<DateTimeOffset> _sessionsDebriefed = [];
     private readonly DebriefWaits _waits = new(time, post, wanted, log);
     private DateTimeOffset? _lastWorkEnd;
@@ -61,10 +61,10 @@ internal sealed class DebriefTriggers(
         }
     }
 
-    /// <summary>One input of the recorder's, on the dispatcher: a session's end as one of <see cref="DebriefedEnds"/> starts its wait.</summary>
+    /// <summary>One input of the recorder's, on the dispatcher: a leave or a quit, the ends of <see cref="DebriefedEnds"/>, starts its wait.</summary>
     public void Took(GameEvent input)
     {
-        if (input is SessionPhase phase && phase.Phase.SessionEnd() is { } end && DebriefedEnds.Contains(end))
+        if (input is ServerLeft or GameQuit)
         {
             _waits.SessionEnded(() => Give(SessionEndedAsync));
         }

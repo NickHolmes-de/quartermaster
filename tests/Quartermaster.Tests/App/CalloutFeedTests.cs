@@ -46,7 +46,7 @@ public sealed class CalloutFeedTests : IDisposable
         }
 
         Take(new GameStarted(T0, "LIVE", "4.10.0.1"));
-        Take(new SessionPhase(PhaseKind.Joined, At(1)));
+        Take(new ServerJoined(At(1)));
         Take(Seated(landed: true, at: 2));
         Moment(5);
         recorder.Confirm();
@@ -90,7 +90,7 @@ public sealed class CalloutFeedTests : IDisposable
         _feed.Take(Seated(landed: false, at: 0));
         Assert.Equal((Ship, true), (_feed.Reading(At(0)).Ship, _feed.Reading(At(0)).Pilot));
 
-        _feed.Take(new SessionPhase(PhaseKind.Left, At(10)));
+        _feed.Take(new ServerLeft(At(10)));
 
         var reading = _feed.Reading(At(10));
         Assert.Equal((null, false), (reading.Ship, reading.Pilot));
@@ -111,7 +111,7 @@ public sealed class CalloutFeedTests : IDisposable
     {
         _feed.Take(Seated(landed: false, at: 0));
         _feed.Take(Seated(landed: false, at: 5));
-        _feed.Take(new ZoneCrossed(ZoneKind.Armistice, Inside: true, At(6)));
+        _feed.Take(new ArmisticeCrossed(Inside: true, At(6)));
 
         Assert.Single(_fed.OfType<FlightState>());
     }

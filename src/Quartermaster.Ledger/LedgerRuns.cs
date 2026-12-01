@@ -1,10 +1,10 @@
 namespace Quartermaster.Ledger;
 
 /// <summary>An entry in a run, as its earning or as one of its activity's costs.</summary>
-/// <param name="Activity">Its activity (<see cref="Activities"/>).</param>
-/// <param name="Part">Its part (<see cref="RunParts"/>).</param>
+/// <param name="Activity">Its activity.</param>
+/// <param name="Part">Its part.</param>
 /// <param name="Contract">For an entry of a contract, which one, where the records say.</param>
-public sealed record InRun(LedgerEntry Entry, string Activity, string Part, ContractKey? Contract = null);
+public sealed record InRun(LedgerEntry Entry, RunActivity Activity, RunPart Part, ContractKey? Contract = null);
 
 /// <summary>
 /// What pairs the records of one contract (docs/ledger.md "A Contract"): its ID where the source gives one, else its
@@ -21,9 +21,9 @@ public readonly record struct ContractKey(string? Id, string? Title, string? Iss
 }
 
 /// <summary>A ship's running cost, kept against the ship.</summary>
-/// <param name="Kind">Its kind (<see cref="RunningCosts"/>).</param>
+/// <param name="Kind">Its kind.</param>
 /// <param name="Ship">The ship it is kept against; null for no ship.</param>
-public sealed record RunningCostOf(LedgerEntry Entry, string Kind, string? Ship);
+public sealed record RunningCostOf(LedgerEntry Entry, RunningCostKind Kind, string? Ship);
 
 /// <summary>An entry of no activity: spending or income kept apart.</summary>
 public sealed record KeptApart(LedgerEntry Entry);
@@ -71,7 +71,7 @@ public readonly record struct EntryKind(bool Credit, string? Seat, string? Role,
 /// <param name="Title">The contract's title, where the records name it.</param>
 /// <param name="Issuer">The faction that issued the contract, where the records name it.</param>
 public sealed record LedgerRun(
-    string Activity,
+    RunActivity Activity,
     IReadOnlyList<InRun> Entries,
     DateTimeOffset Start,
     bool StartIsImplied,
@@ -83,10 +83,10 @@ public sealed record LedgerRun(
     string? Issuer)
 {
     /// <summary>What the run earned, in aUEC.</summary>
-    public long Earnings => Entries.Where(entry => entry.Part == RunParts.Earning).Sum(entry => entry.Entry.Amount);
+    public long Earnings => Entries.Where(entry => entry.Part == RunPart.Earning).Sum(entry => entry.Entry.Amount);
 
     /// <summary>What the run's own costs came to, in aUEC, as a positive number.</summary>
-    public long Costs => -Entries.Where(entry => entry.Part != RunParts.Earning).Sum(entry => entry.Entry.Amount);
+    public long Costs => -Entries.Where(entry => entry.Part.IsCost).Sum(entry => entry.Entry.Amount);
 }
 
 /// <summary>What the ledger's entries come to: the runs, and each entry no run holds.</summary>
@@ -191,17 +191,18 @@ public static class LedgerRuns
     {
         switch (label?.Place)
         {
-            case LabelPlaces.Run when label.Activity is { } activity && Activities.All.Contains(activity):
+            case LabelPlaces.Run when RunActivity.FromName(label.Activity) is { } activity:
+                // The label's text is read here, where the JSON becomes a type; a part it doesn't name places nothing.
                 var part = label.Part switch
                 {
-                    RunParts.Earning => RunParts.Earning,
-                    RunParts.Refining when activity == Activities.Mining => RunParts.Refining,
-                    RunParts.Cost or RunParts.Refining => RunParts.Cost,
+                    RunParts.Earning => RunPart.Earning,
+                    RunParts.Refining when activity == RunActivity.Mining => RunPart.Refining,
+                    RunParts.Cost or RunParts.Refining => RunPart.Cost,
                     _ => null,
                 };
                 return part is null ? null : (Placement?)new InRun(entry, activity, part, ContractOf(entry));
             case LabelPlaces.Running:
-                return RunningCost(entry, label.Cost is RunningCosts.Fuel or RunningCosts.Ammunition or RunningCosts.Repair ? label.Cost : RunningCosts.Unknown);
+                return RunningCost(entry, RunningCostKind.FromName(label.Cost));
             case LabelPlaces.Apart:
                 return new KeptApart(entry);
             default:
@@ -220,16 +221,16 @@ public static class LedgerRuns
         {
             if (LastAtOrBefore(completions, entry.Time) is { } completed && entry.Time - completed.Time <= RewardWindow)
             {
-                return new InRun(entry, Activities.Contract, RunParts.Earning, completed.Key);
+                return new InRun(entry, RunActivity.Contract, RunPart.Earning, completed.Key);
             }
 
             return entry.Context is { IsPilotSeated: true, Landed: false }
-                ? (Placement?)new InRun(entry, Activities.Contract, RunParts.Earning, ContractOf(entry))
+                ? (Placement?)new InRun(entry, RunActivity.Contract, RunPart.Earning, ContractOf(entry))
                 : null;
         }
 
         return entry.Context is { IsPilotSeated: true, Landed: true, Armistice: ZoneStates.Inside } context
-            ? (Placement?)RunningCost(entry, string.Equals(context.Mode, Modes.Refuel, StringComparison.OrdinalIgnoreCase) ? RunningCosts.Fuel : RunningCosts.Unknown)
+            ? (Placement?)RunningCost(entry, string.Equals(context.Mode, Modes.Refuel, StringComparison.OrdinalIgnoreCase) ? RunningCostKind.Fuel : RunningCostKind.Unknown)
             : null;
     }
 
@@ -255,7 +256,7 @@ public static class LedgerRuns
     }
 
     /// <summary>A running cost is kept against the ship in its context, or on foot the last ship piloted in the session.</summary>
-    private static RunningCostOf RunningCost(LedgerEntry entry, string kind) =>
+    private static RunningCostOf RunningCost(LedgerEntry entry, RunningCostKind kind) =>
         new(entry, kind, entry.Context?.Ship ?? entry.PilotedShip);
 
     private static ContractKey? ContractOf(LedgerEntry entry) =>
@@ -288,9 +289,9 @@ public static class LedgerRuns
     }
 
     /// <summary>A run being made.</summary>
-    private sealed class Draft(string activity, ContractKey? contract)
+    private sealed class Draft(RunActivity activity, ContractKey? contract)
     {
-        public string Activity { get; } = activity;
+        public RunActivity Activity { get; } = activity;
 
         public ContractKey? Contract { get; } = contract;
 
@@ -302,15 +303,15 @@ public static class LedgerRuns
 
     private static List<LedgerRun> Group(IReadOnlyList<InRun> placed, IReadOnlyList<Mark> marks, IReadOnlyDictionary<DateTimeOffset, LedgerSession> sessions)
     {
-        var drafts = ContractDrafts(placed.Where(entry => entry.Activity == Activities.Contract), marks);
-        foreach (var activity in new[] { Activities.Trade, Activities.Mining, Activities.Salvage })
+        var drafts = ContractDrafts(placed.Where(entry => entry.Activity == RunActivity.Contract), marks);
+        foreach (var activity in new[] { RunActivity.Trade, RunActivity.Mining, RunActivity.Salvage })
         {
             // A run takes costs, then earnings, and the first cost after an earning opens the next run of its activity.
             Draft? current = null;
             var hasEarning = false;
             foreach (var entry in placed.Where(entry => entry.Activity == activity).OrderBy(entry => entry.Entry.Time))
             {
-                var isEarning = entry.Part == RunParts.Earning;
+                var isEarning = entry.Part == RunPart.Earning;
                 if (current is null || (!isEarning && hasEarning))
                 {
                     current = new Draft(activity, null);
@@ -345,7 +346,7 @@ public static class LedgerRuns
                 start,
                 recorded is null,
                 workEnd,
-                draft.Entries.Any(entry => entry.Part == RunParts.Earning) || draft.EndedAt is not null,
+                draft.Entries.Any(entry => entry.Part == RunPart.Earning) || draft.EndedAt is not null,
                 first.Session,
                 draft.Contract,
                 named?.Title ?? context?.Title,
@@ -366,7 +367,7 @@ public static class LedgerRuns
         var bySession = new Dictionary<DateTimeOffset, List<InRun>>();
         foreach (var entry in entries.OrderBy(entry => entry.Entry.Time))
         {
-            if (entry.Part != RunParts.Earning)
+            if (entry.Part != RunPart.Earning)
             {
                 var pending = entry.Contract is { } contract
                     ? byContract.TryGetValue(contract, out var own) ? own : byContract[contract] = []
@@ -375,7 +376,7 @@ public static class LedgerRuns
                 continue;
             }
 
-            var draft = new Draft(Activities.Contract, entry.Contract);
+            var draft = new Draft(RunActivity.Contract, entry.Contract);
             if (entry.Contract is { } id && byContract.Remove(id, out var costs))
             {
                 draft.Entries.AddRange(costs);
@@ -405,21 +406,21 @@ public static class LedgerRuns
             }
 
             costs.RemoveAll(entry => entry.Entry.Time <= end.Time);
-            var draft = new Draft(Activities.Contract, end.Key) { EndedAt = end.Time };
+            var draft = new Draft(RunActivity.Contract, end.Key) { EndedAt = end.Time };
             draft.Entries.AddRange(own);
             drafts.Add(draft);
         }
 
         foreach (var (contract, costs) in byContract.Where(pair => pair.Value.Count > 0))
         {
-            var draft = new Draft(Activities.Contract, contract);
+            var draft = new Draft(RunActivity.Contract, contract);
             draft.Entries.AddRange(costs);
             drafts.Add(draft);
         }
 
         foreach (var costs in bySession.Values)
         {
-            var draft = new Draft(Activities.Contract, null);
+            var draft = new Draft(RunActivity.Contract, null);
             draft.Entries.AddRange(costs);
             drafts.Add(draft);
         }
@@ -433,13 +434,13 @@ public static class LedgerRuns
     /// </summary>
     private static DateTimeOffset? WorkEnd(Draft draft)
     {
-        var earnings = draft.Entries.Where(entry => entry.Part == RunParts.Earning).ToList();
+        var earnings = draft.Entries.Where(entry => entry.Part == RunPart.Earning).ToList();
         if (draft.EndedAt is { } ended && earnings.Count == 0)
         {
             return ended;
         }
 
-        if (draft.Activity == Activities.Mining && draft.Entries.LastOrDefault(entry => entry.Part == RunParts.Refining) is { } fee)
+        if (draft.Activity == RunActivity.Mining && draft.Entries.LastOrDefault(entry => entry.Part == RunPart.Refining) is { } fee)
         {
             return fee.Entry.Time;
         }

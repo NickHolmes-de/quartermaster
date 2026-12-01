@@ -56,14 +56,14 @@ public sealed class CurrentTrip
             switch (input)
             {
                 case GameStarted or GameStopped:
-                case SessionPhase { Phase: PhaseKind.Joined or PhaseKind.Left or PhaseKind.Quit }:
+                case ServerJoined or ServerLeft or GameQuit:
                     Forget();
                     break;
-                case QuantumJump { Arrived: false } target:
+                case QuantumTargeted target:
                     _lastTarget = target.Destination;
                     _target = target.Destination;
                     break;
-                case QuantumJump:
+                case QuantumArrived:
                     // An arrival names no place: the stop is the target the jump was made to, as for a leg.
                     _stop = _lastTarget;
                     _target = null;
@@ -85,7 +85,7 @@ public sealed class CurrentTrip
                 case FuelRead fuel:
                     _quantum = fuel.Value?.Number;
                     break;
-                case ZoneCrossed { Zone: ZoneKind.Jurisdiction, Inside: true } zone:
+                case JurisdictionEntered zone:
                     _jurisdiction = zone.Jurisdiction;
                     break;
             }

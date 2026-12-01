@@ -45,11 +45,11 @@ public class LedgerRunningCostsTests
             TimeZoneInfo.Utc);
 
         var cost = Assert.Single(report.RunningCostFigures);
-        Assert.Equal(("AEGS_Example", RunningCosts.Fuel, 600d), (cost.Ship, cost.Kind, cost.Amount));
+        Assert.Equal(("AEGS_Example", RunningCostKind.Fuel, 600d), (cost.Ship, cost.Kind, cost.Amount));
         Assert.Same(Assert.Single(report.Runs).Run, Assert.Single(cost.Runs));
 
         var ship = Ship(report, LedgerMeasures.AllTime);
-        Assert.Equal([new KindCost(RunningCosts.Fuel, 600)], ship.ByKind);
+        Assert.Equal([new KindCost(RunningCostKind.Fuel, 600)], ship.ByKind);
         Assert.Equal((600d, 600d, 0d), (ship.Total, ship.AgainstRuns, ship.OutsideRuns));
 
         // Flown from the first record to the landing at 65 minutes: 65/60 hours, so 600 / (65/60) per hour.
@@ -72,10 +72,10 @@ public class LedgerRunningCostsTests
         ]);
 
         var cost = Assert.Single(report.RunningCostFigures);
-        Assert.Equal(RunningCosts.Unknown, cost.Kind);
+        Assert.Equal(RunningCostKind.Unknown, cost.Kind);
         Assert.Empty(cost.Runs);
         var ship = Ship(report, LedgerMeasures.AllTime);
-        Assert.Equal([new KindCost(RunningCosts.Unknown, 600)], ship.ByKind);
+        Assert.Equal([new KindCost(RunningCostKind.Unknown, 600)], ship.ByKind);
         Assert.Equal((600d, 0d, 600d), (ship.Total, ship.AgainstRuns, ship.OutsideRuns));
     }
 
@@ -94,7 +94,7 @@ public class LedgerRunningCostsTests
 
         var ship = Ship(report, LedgerMeasures.AllTime);
         Assert.Equal(
-            [new KindCost(RunningCosts.Fuel, 900), new KindCost(RunningCosts.Unknown, 100)],
+            [new KindCost(RunningCostKind.Fuel, 900), new KindCost(RunningCostKind.Unknown, 100)],
             ship.ByKind);
         Assert.Equal(1_000, ship.Total);
         Assert.Null(ship.PerHourFlown);

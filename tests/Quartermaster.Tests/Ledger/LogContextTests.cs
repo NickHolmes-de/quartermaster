@@ -11,9 +11,9 @@ public sealed class LogContextTests
     [Fact]
     public void ZonesCrossed_AreKeptAndNamedAsTheRecordNamesThem()
     {
-        Assert.Equal(Zones.Armistice, _context.Cross(new ZoneCrossed(ZoneKind.Armistice, Inside: true, T0)));
-        Assert.Equal(Zones.Monitored, _context.Cross(new ZoneCrossed(ZoneKind.Monitored, Inside: false, T0)));
-        Assert.Equal(Zones.Jurisdiction, _context.Cross(new ZoneCrossed(ZoneKind.Jurisdiction, Inside: true, T0, "UEE")));
+        Assert.Equal(Zones.Armistice, _context.Cross(new ArmisticeCrossed(Inside: true, T0)));
+        Assert.Equal(Zones.Monitored, _context.Cross(new MonitoredCrossed(Inside: false, T0)));
+        Assert.Equal(Zones.Jurisdiction, _context.Cross(new JurisdictionEntered(T0, "UEE")));
 
         Assert.Equal("inside", _context.Armistice);
         Assert.Equal("outside", _context.Monitored);
@@ -21,10 +21,9 @@ public sealed class LogContextTests
     }
 
     [Fact]
-    public void ATarget_SetsTheDestinationAndAnArrivalKeepsIt()
+    public void ATarget_SetsTheDestination()
     {
-        _context.Follow(new QuantumJump(Arrived: false, T0, "Example Station"));
-        _context.Follow(new QuantumJump(Arrived: true, T0));
+        _context.Follow(new QuantumTargeted(T0, "Example Station"));
 
         Assert.Equal("Example Station", _context.Destination);
     }
@@ -32,9 +31,9 @@ public sealed class LogContextTests
     [Fact]
     public void Forget_LeavesNothingKnown()
     {
-        _context.Cross(new ZoneCrossed(ZoneKind.Armistice, Inside: true, T0));
-        _context.Cross(new ZoneCrossed(ZoneKind.Jurisdiction, Inside: true, T0, "UEE"));
-        _context.Follow(new QuantumJump(Arrived: false, T0, "Example Station"));
+        _context.Cross(new ArmisticeCrossed(Inside: true, T0));
+        _context.Cross(new JurisdictionEntered(T0, "UEE"));
+        _context.Follow(new QuantumTargeted(T0, "Example Station"));
 
         _context.Forget();
 

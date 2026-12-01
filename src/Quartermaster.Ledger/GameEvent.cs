@@ -11,9 +11,15 @@ public union GameEvent(
     GameStarted,
     GameStopped,
     BuildNamed,
-    SessionPhase,
-    ZoneCrossed,
-    QuantumJump,
+    ServerJoined,
+    InUniverse,
+    ServerLeft,
+    GameQuit,
+    ArmisticeCrossed,
+    MonitoredCrossed,
+    JurisdictionEntered,
+    QuantumTargeted,
+    QuantumArrived,
     ShipCalled,
     ShipFacts,
     ContractTracked,
@@ -33,52 +39,37 @@ public readonly record struct GameStopped();
 /// <summary>The game's build, as the first line of its log names it.</summary>
 public readonly record struct BuildNamed(string? Build);
 
-/// <summary>A step of the session's lifecycle, with the time the game gave it.</summary>
-/// <param name="Spawn">The place the player came into the universe, for <see cref="PhaseKind.InGame"/>.</param>
-public readonly record struct SessionPhase(PhaseKind Phase, DateTimeOffset Time, string? Spawn = null);
+/// <summary>The player joined a server, which starts a session, at the time the game gave it.</summary>
+public readonly record struct ServerJoined(DateTimeOffset Time);
 
-public enum PhaseKind
-{
-    /// <summary>The player joins a server.</summary>
-    Joined,
+/// <summary>The loading screen closed and the player is in the universe.</summary>
+/// <param name="Spawn">The place the player came into the universe; null when the line names none.</param>
+public readonly record struct InUniverse(DateTimeOffset Time, string? Spawn = null);
 
-    /// <summary>The player is in the universe.</summary>
-    InGame,
+/// <summary>The player left the server, which ends the session as <see cref="SessionEnds.Left"/>.</summary>
+public readonly record struct ServerLeft(DateTimeOffset Time);
 
-    /// <summary>The player leaves the server.</summary>
-    Left,
+/// <summary>The game quits, which ends the session as <see cref="SessionEnds.Quit"/>.</summary>
+public readonly record struct GameQuit(DateTimeOffset Time);
 
-    /// <summary>The game quits.</summary>
-    Quit,
-}
+/// <summary>The player crossed into or out of an armistice zone.</summary>
+/// <param name="Inside">Whether the player is now inside it.</param>
+public readonly record struct ArmisticeCrossed(bool Inside, DateTimeOffset Time);
 
-public static class PhaseKinds
-{
-    /// <summary>How a session ends at <paramref name="phase"/>, as <c>session.end</c> writes it, or null for a phase that ends none.</summary>
-    public static string? SessionEnd(this PhaseKind phase) => phase switch
-    {
-        PhaseKind.Left => SessionEnds.Left,
-        PhaseKind.Quit => SessionEnds.Quit,
-        _ => null,
-    };
-}
+/// <summary>The player crossed into or out of monitored space.</summary>
+/// <param name="Inside">Whether the player is now inside it.</param>
+public readonly record struct MonitoredCrossed(bool Inside, DateTimeOffset Time);
 
-/// <summary>The player crossed into or out of a zone.</summary>
-/// <param name="Inside">Whether the player is now inside it; always true for a jurisdiction, which is only entered.</param>
-/// <param name="Jurisdiction">The jurisdiction's name, for <see cref="ZoneKind.Jurisdiction"/>.</param>
-public readonly record struct ZoneCrossed(ZoneKind Zone, bool Inside, DateTimeOffset Time, string? Jurisdiction = null);
+/// <summary>The player entered a jurisdiction, which is only ever entered.</summary>
+/// <param name="Jurisdiction">The jurisdiction's name, as the log gives it.</param>
+public readonly record struct JurisdictionEntered(DateTimeOffset Time, string? Jurisdiction);
 
-public enum ZoneKind
-{
-    Armistice,
+/// <summary>A quantum target was set.</summary>
+/// <param name="Destination">Its destination; null when the line names none.</param>
+public readonly record struct QuantumTargeted(DateTimeOffset Time, string? Destination);
 
-    Monitored,
-
-    Jurisdiction,
-}
-
-/// <summary>A quantum target was set, with its destination, or a jump arrived.</summary>
-public readonly record struct QuantumJump(bool Arrived, DateTimeOffset Time, string? Destination = null);
+/// <summary>A quantum jump arrived, which names no place.</summary>
+public readonly record struct QuantumArrived(DateTimeOffset Time);
 
 /// <summary>The player called a ship to a hangar or pad.</summary>
 public readonly record struct ShipCalled(DateTimeOffset Time);

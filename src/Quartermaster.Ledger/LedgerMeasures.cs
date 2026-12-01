@@ -183,7 +183,7 @@ public static class LedgerMeasures
     /// <summary>The day of a run's last earning, or for a run with none the end of its work, in the PC's local time.</summary>
     private static DateOnly EarnedOn(RunFigure figure, TimeZoneInfo local)
     {
-        var earned = figure.Run.Entries.Where(entry => entry.Part == RunParts.Earning).Select(entry => (DateTimeOffset?)entry.Entry.Time).Max();
+        var earned = figure.Run.Entries.Where(entry => entry.Part == RunPart.Earning).Select(entry => (DateTimeOffset?)entry.Entry.Time).Max();
         return LocalCalendar.LocalDate(earned ?? figure.Run.WorkEnd!.Value, local);
     }
 
@@ -195,9 +195,9 @@ public static class LedgerMeasures
 
     private static PeriodFigures Period(string period, IReadOnlyList<RunFigure> figures) => new(
         period,
-        Groups(figures, figure => figure.Run.Activity),
+        Groups(figures, figure => figure.Run.Activity.Name),
         Groups(figures, figure => figure.Ship ?? NoShip),
-        Groups(figures.Where(figure => figure.Run.Activity == Activities.Contract).ToList(), figure => figure.Run.Issuer ?? FactionUnknown));
+        Groups(figures.Where(figure => figure.Run.Activity == RunActivity.Contract).ToList(), figure => figure.Run.Issuer ?? FactionUnknown));
 
     private static List<GroupFigure> Groups(IReadOnlyList<RunFigure> figures, Func<RunFigure, string> by) =>
         [
