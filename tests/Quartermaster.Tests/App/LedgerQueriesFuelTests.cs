@@ -184,7 +184,7 @@ public sealed class LedgerQueriesFuelTests
         var yesterday = await queries.DayRouteAsync(yesterday: true, TestContext.Current.CancellationToken);
         var today = await queries.DayRouteAsync(yesterday: false, TestContext.Current.CancellationToken);
 
-        Assert.Equal("yesterday", yesterday.Day);
+        Assert.Equal("yesterday", yesterday.Period);
         Assert.Equal(
             [
                 ("Cutlass Black", Station, "Port Made-Up", "10%", (string?)null),

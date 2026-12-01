@@ -58,7 +58,7 @@ public sealed class LlmAllowListTests
     /// </summary>
     private static readonly string[] TextNotNames =
     [
-        "activity", "age_days", "against_runs", "amount", "by", "costs_so_far", "count", "date", "day", "days_ago",
+        "activity", "age_days", "against_runs", "amount", "by", "costs_so_far", "count", "date", "days_ago",
         "description", "distance", "error", "hours", "hours_flown", "hydrogen", "in_tank", "income_apart", "kind", "last",
         "lasts", "left_after_median", "left_after_most", "legs", "lower_quartile", "median", "more", "most", "note",
         "notes", "of", "open_runs", "open_runs_count", "outside_runs", "payments", "per_hour_flown", "period", "profit",

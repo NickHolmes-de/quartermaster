@@ -529,11 +529,11 @@ public sealed record EarningsByPlaceResult(
 /// <param name="Spoiled">The reason it is in no figure, from a fixed set in the code; null for a leg that counts.</param>
 public sealed record DayLegResult(GameName? Ship, GameName? From, GameName? To, string? Hydrogen, string? Spoiled);
 
-/// <summary>What <c>day_route</c> returns: the day asked for, and its legs in the order flown, with no time of day.</summary>
-/// <param name="Day"><c>today</c> or <c>yesterday</c>.</param>
+/// <summary>What <c>day_route</c> returns: the period asked for, and its legs in the order flown, with no time of day.</summary>
+/// <param name="Period">The period asked for, as the tool takes it, which for <c>day_route</c> is only <c>today</c> or <c>yesterday</c>.</param>
 /// <param name="MoreLegs">How many legs are left out past the most rows; null with none.</param>
 /// <param name="Count">How many legs there are, those left out included.</param>
-public sealed record DayRouteResult(string Day, IReadOnlyList<DayLegResult> Legs, int? MoreLegs, string? Note, string? Count = null) : IToolResult<DayRouteResult>
+public sealed record DayRouteResult(string Period, IReadOnlyList<DayLegResult> Legs, int? MoreLegs, string? Note, string? Count = null) : IToolResult<DayRouteResult>
 {
     static JsonTypeInfo<DayRouteResult> IToolResult<DayRouteResult>.Json => LlmJson.Default.DayRouteResult;
 
