@@ -64,6 +64,7 @@ A companion app for Star Citizen, written in C# and published as one NativeAOT e
 The order of work, by title, the current one first. A milestone's scope is its description on GitHub.
 
 - Phase 2: Voice (current)
+- The Setup App
 - Phase 3: The Overlay
 - Phase 4: Front Ends
 - Phase 5: Extending Capabilities
