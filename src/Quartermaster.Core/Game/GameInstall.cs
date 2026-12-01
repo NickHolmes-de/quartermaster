@@ -14,6 +14,9 @@ public sealed record GameInstall(string Folder, string Channel)
     /// </summary>
     public const string ExecutableName = "StarCitizen.exe";
 
+    /// <summary>The channel of the live game, and of the default install folder.</summary>
+    public const string Live = "LIVE";
+
     private const string BinFolder = "Bin64";
 
     /// <summary>

@@ -64,21 +64,8 @@ internal static class StopNames
     /// </summary>
     public static IReadOnlyList<PlaceIndex> Stores(string appFolder)
     {
-        var folder = Path.Combine(appFolder, PlaceStoreFile.FolderName);
-        string[] files;
-        try
-        {
-            files = Directory.Exists(folder) ? Directory.GetFiles(folder, "*.json") : [];
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            return [];
-        }
-
         var stores = new List<PlaceIndex>();
-        foreach (var file in files
-            .OrderBy(f => Path.GetFileNameWithoutExtension(f).Equals("LIVE", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
-            .ThenBy(f => f, StringComparer.OrdinalIgnoreCase))
+        foreach (var file in PlaceStoreFile.Paths(appFolder))
         {
             try
             {

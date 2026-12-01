@@ -8,7 +8,6 @@ using Quartermaster.Game.Input;
 using Quartermaster.Game.Telemetry;
 using Quartermaster.Game.Telemetry.Grpc;
 using Quartermaster.Game.Telemetry.Protobuf;
-using Quartermaster.Logging;
 using Quartermaster.Reports;
 
 namespace Quartermaster.ConsoleCommands.Telemetry;
@@ -64,7 +63,8 @@ internal static class WatchCommand
     /// </summary>
     private static async Task<int> RunAsync(Options options)
     {
-        var install = SchemaCommand.FindInstall(options.Folder);
+        using var log = ConsoleSession.Log(Console.Out);
+        var install = ConsoleSession.GameFolder(options.Folder, log);
         if (install is null)
         {
             await Console.Error.WriteLineAsync(SchemaCommand.NoGame(options.Folder));
@@ -86,7 +86,6 @@ internal static class WatchCommand
         }
 
         using var captureScope = capture;
-        using var log = new AppLog(Console.Out, TimeProvider.System, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
         var exe = TelemetryDefinitions.ExecutablePath(install);
         var build = File.Exists(exe) ? FileVersionInfo.GetVersionInfo(exe).ProductVersion : null;
         var schema = (await new TelemetryDefinitions(AppFolder.Cache, log).LoadAsync(install, CancellationToken.None)).Schema;

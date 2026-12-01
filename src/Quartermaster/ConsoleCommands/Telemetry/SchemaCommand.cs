@@ -2,10 +2,8 @@ using System.CommandLine;
 using System.Diagnostics;
 using System.Globalization;
 using Quartermaster.App;
-using Quartermaster.Game;
 using Quartermaster.Game.Telemetry;
 using Quartermaster.Game.Telemetry.Protobuf;
-using Quartermaster.Logging;
 
 namespace Quartermaster.ConsoleCommands.Telemetry;
 
@@ -43,7 +41,7 @@ internal static class SchemaCommand
         var folder = new Argument<string?>("folder")
         {
             Arity = ArgumentArity.ZeroOrOne,
-            Description = "The game's channel folder, its Bin64 folder or its StarCitizen.exe. The running game when left out.",
+            Description = "The game's channel folder, its Bin64 folder or its StarCitizen.exe. The running game's, the setting's or LIVE in the default install folder when left out.",
         };
         folder.Validators.Add(result =>
         {
@@ -57,7 +55,7 @@ internal static class SchemaCommand
 
     /// <summary>The error for a game that is not found, in the folder named or running.</summary>
     internal static string NoGame(string? folder) =>
-        folder is not null ? $"No game folder: {folder}" : "The game is not running, so name its folder. --help shows how.";
+        folder is not null ? $"No game folder: {folder}" : "No game folder was found, so name it. --help shows how.";
 
     /// <summary>
     /// Exits 0 when the service was found, 1 when it was not, and 2 when no game is found. With
@@ -65,17 +63,15 @@ internal static class SchemaCommand
     /// </summary>
     private static async Task<int> RunAsync(bool withFields, string? folder)
     {
-        var install = FindInstall(folder);
+        using var log = ConsoleSession.Log(Console.Out);
+        log.DebugEnabled = true;
+        var install = ConsoleSession.GameFolder(folder, log);
         if (install is null)
         {
             await Console.Error.WriteLineAsync(NoGame(folder));
             return AppCommands.WrongArguments;
         }
 
-        using var log = new AppLog(Console.Out, TimeProvider.System, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile))
-        {
-            DebugEnabled = true,
-        };
         var exe = TelemetryDefinitions.ExecutablePath(install);
         var build = File.Exists(exe) ? FileVersionInfo.GetVersionInfo(exe).ProductVersion : null;
         log.Info($"Reading the telemetry definitions of {install.Channel} {build}");
@@ -118,15 +114,6 @@ internal static class SchemaCommand
 
         return 0;
     }
-
-    /// <summary>
-    /// The install a command names: the folder given, as the override takes it, or else the running
-    /// game's; null when neither is found.
-    /// </summary>
-    internal static GameInstall? FindInstall(string? folder) =>
-        folder is not null
-            ? GameInstall.FromSetting(folder)
-            : new WindowsGameProcess().Find()?.ExecutablePath is { } path ? GameInstall.FromExecutable(path) : null;
 
     /// <summary>Prints each message with its fields, <c>name = number type</c>, and each enum with its values.</summary>
     private static void PrintFields(ProtoFile file)

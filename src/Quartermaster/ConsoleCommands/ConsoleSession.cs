@@ -1,6 +1,9 @@
 using System.CommandLine;
 using System.Runtime.InteropServices;
 using System.Text;
+using Quartermaster.App;
+using Quartermaster.Game;
+using Quartermaster.Logging;
 using Quartermaster.Reports;
 
 namespace Quartermaster.ConsoleCommands;
@@ -16,6 +19,33 @@ internal sealed partial class ConsoleSession
 
     /// <summary>The option, to add to a command.</summary>
     public Option<bool> KeepOpen { get; } = new(KeepOpenName) { Description = "Wait for Enter before the command exits, so that a window opened for it stays." };
+
+    /// <summary>
+    /// A command's log, to <paramref name="writer"/> and never to the app's log, with the user's profile, so that
+    /// every command's log scrubs paths the same way (DATA-6). Every command makes its log here.
+    /// </summary>
+    public static AppLog Log(TextWriter writer, TimeProvider? time = null) =>
+        new(writer, time ?? TimeProvider.System, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+
+    /// <summary>The settings in the app's folder, as every command reads and writes them.</summary>
+    public static SettingsStore Settings(AppLog log) => new(Path.Combine(AppFolder.Path, SettingsStore.FileName), log);
+
+    /// <summary>
+    /// The game's folder for a command, in <see cref="GameFolders.Find"/>'s order: <paramref name="given"/>, the running
+    /// game's, the setting's, then the default. Null when the folder given names no channel's folder.
+    /// </summary>
+    public static GameInstall? GameFolder(string? given, AppLog log) =>
+        GameFolders.Find(given, () => GameFolders.Of(new WindowsGameProcess().Find()), () => Settings(log).Load().GameFolder, GameFolders.Default);
+
+    /// <summary>
+    /// The running game's folder (<see cref="GameFolders.WhileRunning"/>): its process's, or the setting's when Windows
+    /// refuses the process's path; null while the game is not running.
+    /// </summary>
+    public static GameInstall? RunningGameFolder(AppLog log)
+    {
+        var game = new WindowsGameProcess().Find();
+        return GameFolders.WhileRunning(game is not null, GameFolders.Of(game), () => Settings(log).Load().GameFolder);
+    }
 
     /// <summary>
     /// Opens a console when the process has none, runs <paramref name="command"/>, and with <c>--keep-open</c> waits

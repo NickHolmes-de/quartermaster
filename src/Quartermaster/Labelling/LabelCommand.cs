@@ -337,8 +337,8 @@ internal static class LabelCommand
         {
             var seated = seat switch
             {
-                "ON_FOOT" => "on foot",
-                "SEATED" => "seated",
+                Seats.OnFoot => "on foot",
+                Seats.Seated => "seated",
                 _ => ConsoleText.Clean(seat.ToLowerInvariant().Replace('_', ' ')),
             };
             parts.Add(kind.Role is { } role ? $"{seated} as {RoleWords(role)}" : seated);
@@ -372,5 +372,5 @@ internal static class LabelCommand
     }
 
     private static string RoleWords(string role) =>
-        role == "PILOT" ? "the pilot" : "a " + ConsoleText.Clean(role.ToLowerInvariant().Replace('_', ' '));
+        role == CrewRoles.Pilot ? "the pilot" : "a " + ConsoleText.Clean(role.ToLowerInvariant().Replace('_', ' '));
 }

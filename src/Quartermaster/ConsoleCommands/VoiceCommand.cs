@@ -1,6 +1,5 @@
 using System.CommandLine;
 using Quartermaster.App;
-using Quartermaster.Game;
 using Quartermaster.Game.Bindings;
 using Quartermaster.Game.Input;
 using Quartermaster.Logging;
@@ -43,11 +42,11 @@ internal static class VoiceCommand
         };
         pick.SetAction((parse, cancellation) => session.RunAsync(parse, async () =>
         {
-            using var log = ConsoleLog();
+            using var log = ConsoleSession.Log(Console.Error);
             return await PickAsync(
                 Mode(parse.GetValue(pickMode)!),
                 new RawInputButtons(log),
-                new SettingsStore(Path.Combine(AppFolder.Path, SettingsStore.FileName), log),
+                ConsoleSession.Settings(log),
                 PlayerBindings(log),
                 Console.In,
                 Console.Out,
@@ -62,8 +61,8 @@ internal static class VoiceCommand
         };
         clear.SetAction((parse, _) => session.RunAsync(parse, () =>
         {
-            using var log = ConsoleLog();
-            return Task.FromResult(Clear(Mode(parse.GetValue(clearMode)!), new SettingsStore(Path.Combine(AppFolder.Path, SettingsStore.FileName), log), Console.Out));
+            using var log = ConsoleSession.Log(Console.Error);
+            return Task.FromResult(Clear(Mode(parse.GetValue(clearMode)!), ConsoleSession.Settings(log), Console.Out));
         }));
 
         var check = new Command("check", "List the fixed phrases whose action has no keyboard binding, so that you can bind them in the game.")
@@ -72,7 +71,7 @@ internal static class VoiceCommand
         };
         check.SetAction((parse, _) => session.RunAsync(parse, () =>
         {
-            using var log = ConsoleLog();
+            using var log = ConsoleSession.Log(Console.Error);
             var (bindings, players) = BindingsNow(log);
             return Task.FromResult(Check(PhraseTable.Commands, bindings(), players, Console.Out));
         }));
@@ -120,13 +119,13 @@ internal static class VoiceCommand
         };
         muteKey.SetAction((parse, cancellation) => session.RunAsync(parse, async () =>
         {
-            using var log = ConsoleLog();
+            using var log = ConsoleSession.Log(Console.Error);
 
             // Ctrl+C is handled here, not by ending the process, so that a key held for --test goes up first.
             using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
             using var ctrlC = CtrlC.OnConsole(stop);
             return await MuteKeyCommand.RunAsync(
-                new SettingsStore(Path.Combine(AppFolder.Path, SettingsStore.FileName), log),
+                ConsoleSession.Settings(log),
                 PlayerBindings(log),
                 new WindowsGameKeyboard(),
                 (time, token) => Task.Delay(time, token),
@@ -288,7 +287,7 @@ internal static class VoiceCommand
     /// <summary>Plays the test speech on the PC's speakers, as <c>voice test-speech</c> does.</summary>
     internal static int TestSpeechNow()
     {
-        using var log = ConsoleLog();
+        using var log = ConsoleSession.Log(Console.Error);
         using var speaker = new Speaker(new WasapiSpeakers(), Voice(), Clips(), _ => NativeMethods.Play(SystemSound.Warning), TimeProvider.System, log);
         return TestSpeech(speaker, Console.Out);
     }
@@ -395,10 +394,6 @@ internal static class VoiceCommand
 
     private static string Text(PushToTalkMode mode) => mode == PushToTalkMode.Private ? "private" : "shared";
 
-    /// <summary>A log to the console, as the other commands keep, never to the app's log.</summary>
-    private static AppLog ConsoleLog() =>
-        new(Console.Error, TimeProvider.System, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
-
     /// <summary>
     /// Lists each fixed phrase whose action has no keyboard binding in <paramref name="bindings"/>, a phrase and its
     /// variants on one line, with where the game's key-bindings screen shows the action and its action map and name
@@ -443,13 +438,16 @@ internal static class VoiceCommand
         return 0;
     }
 
-    /// <summary>The player's bindings while the game runs, and the defaults while it does not.</summary>
+    /// <summary>
+    /// The player's bindings while the game runs, from its folder or the setting's when Windows refuses its path
+    /// (<see cref="ConsoleSession.RunningGameFolder"/>), and the defaults while it does not.
+    /// </summary>
     private static Func<ActionBindings> PlayerBindings(AppLog log) => BindingsNow(log).Bindings;
 
     /// <summary>The bindings as <see cref="PlayerBindings"/> gives them, and whether they are the player's.</summary>
     private static (Func<ActionBindings> Bindings, bool Players) BindingsNow(AppLog log)
     {
-        var install = new WindowsGameProcess().Find()?.ExecutablePath is { } path ? GameInstall.FromExecutable(path) : null;
+        var install = ConsoleSession.RunningGameFolder(log);
         var store = new BindingStore(() => install, DefaultActions.All, log);
         return (() => store.Current, install is not null);
     }

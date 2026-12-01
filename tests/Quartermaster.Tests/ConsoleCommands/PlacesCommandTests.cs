@@ -127,17 +127,4 @@ public sealed class PlacesCommandTests : IDisposable
         Assert.StartsWith("PTU: the store can't be read", _output.ToString(), StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void FindFolder_TakesTheOneGivenThenTheRunningGamesThenTheSettingThenTheDefault()
-    {
-        var given = Path.Combine(_root, "Given", "PTU");
-        var running = Path.Combine(_root, "Running", "LIVE", "Bin64", "StarCitizen.exe");
-        var setting = Path.Combine(_root, "Setting", "EPTU");
-        var fallback = Path.Combine(_root, "Default", "LIVE");
-
-        Assert.Equal("PTU", PlacesCommand.FindFolder(given, () => running, () => setting, fallback)?.Channel);
-        Assert.Equal(Path.Combine(_root, "Running", "LIVE"), PlacesCommand.FindFolder(null, () => running, () => setting, fallback)?.Folder);
-        Assert.Equal("EPTU", PlacesCommand.FindFolder(null, () => null, () => setting, fallback)?.Channel);
-        Assert.Equal(fallback, PlacesCommand.FindFolder(null, () => null, () => null, fallback)?.Folder);
-    }
 }

@@ -4,7 +4,6 @@ using Quartermaster.App;
 using Quartermaster.Game;
 using Quartermaster.Game.GameLog;
 using Quartermaster.GameData.Extraction;
-using Quartermaster.Logging;
 using Quartermaster.Places;
 using Quartermaster.Reports;
 
@@ -36,9 +35,9 @@ internal static class PlacesCommand
         };
         update.SetAction((parse, _) => session.RunAsync(parse, () =>
         {
-            using var log = ConsoleLog();
+            using var log = ConsoleSession.Log(Console.Error);
             var given = parse.GetValue(updateFolder);
-            var install = FindFolder(given, RunningExecutable, () => SettingFolder(log), DefaultFolder());
+            var install = ConsoleSession.GameFolder(given, log);
             return Task.FromResult(install is null
                 ? NoFolder(given, Console.Out)
                 : Update(install, AppFolder.Path, TimeProvider.System, Console.Out));
@@ -52,32 +51,15 @@ internal static class PlacesCommand
         };
         status.SetAction((parse, _) => session.RunAsync(parse, () =>
         {
-            using var log = ConsoleLog();
+            using var log = ConsoleSession.Log(Console.Error);
             var given = parse.GetValue(statusFolder);
-            var install = FindFolder(given, RunningExecutable, () => SettingFolder(log), DefaultFolder());
+            var install = ConsoleSession.GameFolder(given, log);
             return Task.FromResult(install is null
                 ? NoFolder(given, Console.Out)
                 : Status(AppFolder.Path, channel => ChannelFolder(install, channel), Console.Out));
         }));
 
         return new Command(Name, "Build or check the store of places the voice's answers come from.") { update, status };
-    }
-
-    /// <summary>
-    /// The channel's folder: the one given; otherwise the running game's; otherwise the setting's override; otherwise
-    /// LIVE in the default install folder (docs/locations.md "The Command"). Null when the one given names no
-    /// channel's folder.
-    /// </summary>
-    internal static GameInstall? FindFolder(string? given, Func<string?> runningExecutable, Func<string?> setting, string defaultFolder)
-    {
-        if (!string.IsNullOrWhiteSpace(given))
-        {
-            return GameInstall.FromSetting(given);
-        }
-
-        return (runningExecutable() is { } executable ? GameInstall.FromExecutable(executable) : null)
-            ?? GameInstall.FromSetting(setting())
-            ?? GameInstall.FromSetting(defaultFolder);
     }
 
     /// <summary>
@@ -117,8 +99,7 @@ internal static class PlacesCommand
     /// <param name="channelFolder">The game's folder for a channel.</param>
     internal static int Status(string appFolder, Func<string, string> channelFolder, TextWriter output)
     {
-        var folder = Path.Combine(appFolder, PlaceStoreFile.FolderName);
-        var stores = Directory.Exists(folder) ? Directory.GetFiles(folder, "*.json").Order(StringComparer.OrdinalIgnoreCase).ToList() : [];
+        var stores = PlaceStoreFile.Paths(appFolder);
         if (stores.Count == 0)
         {
             output.WriteLine($"No store of places yet: run quartermaster {UpdateCommand}.");
@@ -143,12 +124,10 @@ internal static class PlacesCommand
 
             var built = store.BuiltAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
             var line = $"{ConsoleText.Clean(store.Channel)}: {ConsoleText.Clean(store.Version)} (build {ConsoleText.Clean(store.Build)}), built {built}";
-            output.WriteLine(LastBuild(channelFolder(store.Channel)) switch
-            {
-                null => $"{line}; no Game.log names the game's build.",
-                var build when build == store.Build => $"{line}; it matches the game's last build.",
-                var build => $"{line}; the game's last build is {ConsoleText.Clean(build)}: run quartermaster {UpdateCommand}.",
-            });
+            var build = LastBuild(channelFolder(store.Channel));
+            output.WriteLine(build is null ? $"{line}; no Game.log names the game's build."
+                : PlaceStoreFile.Stale(store, build) ? $"{line}; the game's last build is {ConsoleText.Clean(build)}: run quartermaster {UpdateCommand}."
+                : $"{line}; it matches the game's last build.");
         }
 
         return exit;
@@ -202,15 +181,4 @@ internal static class PlacesCommand
     /// <summary>The same channel's sibling for another channel: <c>...\StarCitizen\PTU</c> beside <c>...\StarCitizen\LIVE</c>.</summary>
     private static string ChannelFolder(GameInstall install, string channel) =>
         Path.Combine(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(install.Folder)) ?? install.Folder, channel);
-
-    private static string DefaultFolder() =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Roberts Space Industries", "StarCitizen", "LIVE");
-
-    private static string? RunningExecutable() => new WindowsGameProcess().Find()?.ExecutablePath;
-
-    private static string? SettingFolder(AppLog log) => new SettingsStore(Path.Combine(AppFolder.Path, SettingsStore.FileName), log).Load().GameFolder;
-
-    /// <summary>A log to the console, as the other commands keep, never to the app's log.</summary>
-    private static AppLog ConsoleLog() =>
-        new(Console.Error, TimeProvider.System, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
 }

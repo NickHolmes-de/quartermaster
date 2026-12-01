@@ -135,10 +135,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
         _detection = new GameDetection(scheduler, layer, process, TimeProvider.System, log);
 
-        // The folder while the game runs: from its process's path, or else the setting, for when Windows
-        // refuses the path. Null while the game is absent, as TelemetryRun expects.
-        GameInstall? Install() =>
-            _detection.IsRunning ? _detection.Install ?? GameInstall.FromSetting(_settings.GameFolder) : null;
+        // The folder while the game runs; null while it is absent, as TelemetryRun expects.
+        GameInstall? Install() => GameFolders.WhileRunning(_detection.IsRunning, _detection.Install, () => _settings.GameFolder);
 
         _gameLog = new GameLogSource(scheduler, layer, Install, () => _detection.StartedAt, log);
 
@@ -558,7 +556,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     /// <inheritdoc/>
     public void OpenPlacesUpdate() => PostUnlessStopped(() =>
     {
-        var install = _detection.Install ?? GameInstall.FromSetting(_settings.GameFolder);
+        var install = GameFolder();
         _launcher.OpenCommand(install is null
             ? ConsoleCommands.PlacesCommand.UpdateCommand
             : $"{ConsoleCommands.PlacesCommand.UpdateCommand} {ConsoleCommands.PlacesCommand.GameFolderName} \"{install.Folder}\"");
@@ -835,11 +833,11 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         }
     }
 
-    /// <summary>
-    /// The channel whose store of places voice reads: the running game's, else the setting's folder's, else LIVE.
-    /// </summary>
-    private string PlacesChannel() =>
-        _detection.Install?.Channel ?? GameInstall.FromSetting(_settings.GameFolder)?.Channel ?? "LIVE";
+    /// <summary>The game's folder in <see cref="GameFolders.Find"/>'s order: the running game's, the setting's, then the default.</summary>
+    private GameInstall? GameFolder() => GameFolders.Find(null, () => _detection.Install, () => _settings.GameFolder, GameFolders.Default);
+
+    /// <summary>The channel whose store of places voice reads: the game's folder's (<see cref="GameFolder"/>).</summary>
+    private string PlacesChannel() => GameFolder()?.Channel ?? GameInstall.Live;
 
     /// <summary>After a change to the store of places or the game's build: the menu's flag, and the tooltip when the note changed.</summary>
     private void PlacesChanged(bool noteChanged)

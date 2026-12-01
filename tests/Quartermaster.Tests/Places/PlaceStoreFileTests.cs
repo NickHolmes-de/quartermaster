@@ -16,6 +16,28 @@ public sealed class PlaceStoreFileTests : IDisposable
     }
 
     [Fact]
+    public void Paths_AreLivesFirstThenByChannel_AndNoneWithNoFolder()
+    {
+        Assert.Empty(PlaceStoreFile.Paths(_folder));
+        foreach (var channel in new[] { "PTU", "EPTU", "LIVE" })
+        {
+            PlaceStoreFile.Write(PlaceStoreFile.PathFor(_folder, channel), TestPlaces.Store());
+        }
+
+        Assert.Equal(["LIVE", "EPTU", "PTU"], PlaceStoreFile.Paths(_folder).Select(Path.GetFileNameWithoutExtension));
+    }
+
+    [Fact]
+    public void Stale_IsAnotherBuildThanTheGames_AndNeverWhileItIsNotKnown()
+    {
+        var store = TestPlaces.Store();
+
+        Assert.False(PlaceStoreFile.Stale(store, store.Build));
+        Assert.True(PlaceStoreFile.Stale(store, store.Build + "1"));
+        Assert.False(PlaceStoreFile.Stale(store, null));
+    }
+
+    [Fact]
     public void Write_ThenRead_GivesTheSameStore()
     {
         var path = PlaceStoreFile.PathFor(_folder, "LIVE");

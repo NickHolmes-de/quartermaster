@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using Quartermaster.Game.GameLog;
 using Quartermaster.Game.Telemetry;
+using Quartermaster.Ledger;
 
 namespace Quartermaster.Recordings;
 
@@ -269,8 +270,8 @@ internal sealed class SessionSummary
     private void Add(DateTimeOffset time, string text) => _timeline.Add((time, text));
 
     private static string? Seat(string value) =>
-        value.Contains("SEATED", StringComparison.Ordinal) ? "seated"
-        : value.Contains("ON_FOOT", StringComparison.Ordinal) ? "on foot"
+        value.Contains(Seats.Seated, StringComparison.Ordinal) ? "seated"
+        : value.Contains(Seats.OnFoot, StringComparison.Ordinal) ? "on foot"
         : null;
 
     private static decimal? Decimal(string? value) =>

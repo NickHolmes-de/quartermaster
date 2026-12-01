@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Quartermaster.Game;
 
 namespace Quartermaster.Places;
 
@@ -27,6 +28,38 @@ public static class PlaceStoreFile
         }
 
         return Path.Combine(appFolder, FolderName, channel.ToUpperInvariant() + ".json");
+    }
+
+    /// <summary>
+    /// The stores' files in the app's folder <paramref name="appFolder"/>, LIVE's first and then by channel, so that
+    /// a reader that takes the first store to know a name takes LIVE's. None when the folder is missing or can't be
+    /// listed.
+    /// </summary>
+    public static IReadOnlyList<string> Paths(string appFolder)
+    {
+        var folder = Path.Combine(appFolder, FolderName);
+        try
+        {
+            return Directory.Exists(folder)
+                ? [.. Directory.GetFiles(folder, "*.json")
+                    .OrderBy(f => Path.GetFileNameWithoutExtension(f).Equals(GameInstall.Live, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+                    .ThenBy(f => f, StringComparer.OrdinalIgnoreCase)]
+                : [];
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="store"/> is from another build than <paramref name="gameBuild"/>, the one the game's
+    /// <c>Game.log</c> named; false while the game's build is not known (docs/locations.md "Knowing When to Update").
+    /// </summary>
+    public static bool Stale(PlaceStore store, string? gameBuild)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        return gameBuild is not null && gameBuild != store.Build;
     }
 
     /// <summary>

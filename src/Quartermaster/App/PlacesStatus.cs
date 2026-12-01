@@ -49,7 +49,7 @@ internal sealed class PlacesStatus(string appFolder, AppLog log)
     /// <summary>Whether the menu offers "Update places"; any thread.</summary>
     public bool NeedsUpdate => Note is not null;
 
-    private bool Mismatched => _index is { } index && _gameBuild is { } build && _gameBuildChannel == _channel && build != index.Store.Build;
+    private bool Mismatched => _index is { } index && _gameBuildChannel == _channel && PlaceStoreFile.Stale(index.Store, _gameBuild);
 
     /// <summary>Loads <paramref name="channel"/>'s store, as when voice is switched on, and says whether the note changed.</summary>
     public bool Load(string channel)

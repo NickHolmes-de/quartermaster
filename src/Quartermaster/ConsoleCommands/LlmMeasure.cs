@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
 using Quartermaster.App;
-using Quartermaster.Logging;
 using Quartermaster.Places;
 using Quartermaster.Voice.Keys;
 using Quartermaster.Voice.Llm;
@@ -149,7 +148,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
         double? first = null;
         string? cutAt = null;
         // The exchange's log is not kept: what the line needs, AskAsync returns.
-        using var log = new AppLog(TextWriter.Null, time, profile: null);
+        using var log = ConsoleSession.Log(TextWriter.Null, time);
         var answers = new Answers(
             new LlmSender(client, keys, time, log),
             ledger,

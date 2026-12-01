@@ -315,6 +315,7 @@ internal static class ContractStates
 public static class Seats
 {
     public const string Seated = "SEATED";
+    public const string OnFoot = "ON_FOOT";
 
     /// <summary>
     /// The one rule for sitting as the pilot: seated, in the pilot's role. The ledger's context and

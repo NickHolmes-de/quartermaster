@@ -1,9 +1,7 @@
 using System.CommandLine;
 using System.Globalization;
-using Quartermaster.Game;
 using Quartermaster.Game.Bindings;
 using Quartermaster.Game.Input;
-using Quartermaster.Logging;
 
 namespace Quartermaster.ConsoleCommands;
 
@@ -73,11 +71,9 @@ internal static class SendCommand
     /// <summary>Exits 0 when the press was sent, and 1 when it was not.</summary>
     private static async Task<int> RunAsync(ActionId action, Press press, TimeSpan? heldFor)
     {
-        using var log = new AppLog(Console.Out, TimeProvider.System, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile))
-        {
-            DebugEnabled = true,
-        };
-        var install = new WindowsGameProcess().Find()?.ExecutablePath is { } path ? GameInstall.FromExecutable(path) : null;
+        using var log = ConsoleSession.Log(Console.Out);
+        log.DebugEnabled = true;
+        var install = ConsoleSession.RunningGameFolder(log);
         log.Info(install is null
             ? "The game is not running, so its default bindings are used"
             : $"The game runs ({install.Channel}), so the player's bindings are used");
