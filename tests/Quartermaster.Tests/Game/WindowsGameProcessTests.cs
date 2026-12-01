@@ -20,7 +20,7 @@ public class WindowsGameProcessTests
     [Fact]
     public void ReadImageName_AnotherFailure_GivesItsCode()
     {
-        var read = WindowsGameProcess.ReadImageName((char[] _, ref uint _) => (false, 5), out var error);
+        var read = WindowsGameProcess.ReadImageName((Span<char> _, ref uint _) => (false, 5), out var error);
 
         Assert.Null(read);
         Assert.Equal(5, error);
@@ -43,7 +43,7 @@ public class WindowsGameProcessTests
     /// buffer can't hold the path and its terminating null.
     /// </summary>
     private static WindowsGameProcess.ImageNameQuery Query(string path, List<int> sizes) =>
-        (char[] name, ref uint length) =>
+        (Span<char> name, ref uint length) =>
         {
             sizes.Add(name.Length);
             if (path.Length + 1 > length)

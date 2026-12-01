@@ -239,7 +239,7 @@ internal sealed class FakeGameKeyboard : IGameKeyboard
 
     public bool GameHasFocus() => HasFocus;
 
-    public bool Send(IReadOnlyList<InputStep> steps)
+    public bool Send(ReadOnlySpan<InputStep> steps)
     {
         if (Refuse)
         {

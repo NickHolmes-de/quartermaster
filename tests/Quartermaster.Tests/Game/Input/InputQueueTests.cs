@@ -412,7 +412,7 @@ public sealed class InputQueueTests : IDisposable
             return !Focus.TryDequeue(out var focus) || focus;
         }
 
-        public bool Send(IReadOnlyList<InputStep> steps)
+        public bool Send(ReadOnlySpan<InputStep> steps)
         {
             foreach (var step in steps)
             {

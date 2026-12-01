@@ -38,14 +38,39 @@ public sealed record KeyBinding(string Key, ModifierKeys Modifiers)
     /// The binding as the game writes it, without the device: its modifiers in the order shift, ctrl, alt,
     /// then the key, joined by <c>+</c> (<c>lshift+lalt+n</c>), so that the log and a command can show it.
     /// </summary>
-    public string Text =>
-        string.Join('+', ModifierNames.Where(m => Modifiers.HasFlag(m.Modifier)).Select(m => m.Name).Append(Key));
+    public string Text
+    {
+        get
+        {
+            var length = Key.Length;
+            foreach (var (modifier, name) in ModifierNames)
+            {
+                length += Modifiers.HasFlag(modifier) ? name.Length + 1 : 0;
+            }
+
+            return string.Create(length, this, static (text, binding) =>
+            {
+                var at = 0;
+                foreach (var (modifier, name) in ModifierNames)
+                {
+                    if (binding.Modifiers.HasFlag(modifier))
+                    {
+                        name.CopyTo(text[at..]);
+                        at += name.Length;
+                        text[at++] = '+';
+                    }
+                }
+
+                binding.Key.CopyTo(text[at..]);
+            });
+        }
+    }
 
     /// <summary>
     /// Whether <paramref name="text"/> is a keyboard binding's text, <c>kb1_…</c>, bound or not, rather than
     /// another device's (<c>js1_</c>, <c>mo1_</c>, <c>gp1_</c>).
     /// </summary>
-    public static bool IsKeyboard(string text) => DeviceEnd(text) > 0;
+    public static bool IsKeyboard(ReadOnlySpan<char> text) => DeviceEnd(text) > 0;
 
     /// <summary>
     /// The binding the game's text writes, such as <c>kb1_lalt+n</c> or <c>kb1_u+lshift</c>, with its
@@ -62,40 +87,62 @@ public sealed record KeyBinding(string Key, ModifierKeys Modifiers)
             return null;
         }
 
-        var parts = text[end..].Split('+', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length == 0)
+        var rest = text.AsSpan(end);
+        var count = 0;
+        foreach (var range in rest.Split('+'))
+        {
+            count += rest[range].Trim().IsEmpty ? 0 : 1;
+        }
+
+        if (count == 0)
         {
             return null;
         }
 
-        // A binding of modifiers only (kb1_lshift) is bound to its last one.
+        // A binding of modifiers only (kb1_lshift) is bound to its last one. Only the key is made a string.
         string? key = null;
         var modifiers = ModifierKeys.None;
-        for (var i = 0; i < parts.Length; i++)
+        var i = 0;
+        foreach (var range in rest.Split('+'))
         {
-            var part = parts[i].ToLowerInvariant();
+            var part = rest[range].Trim();
+            if (part.IsEmpty)
+            {
+                continue;
+            }
+
             var modifier = ModifierOf(part);
-            if (modifier != ModifierKeys.None && (i < parts.Length - 1 || key is not null))
+            if (modifier != ModifierKeys.None && (i < count - 1 || key is not null))
             {
                 modifiers |= modifier;
             }
             else if (key is null)
             {
-                key = part;
+                key = Lower(part);
             }
             else
             {
                 throw new FormatException($"The binding names two keys: {text}");
             }
+
+            i++;
         }
 
         return new KeyBinding(key!, modifiers);
     }
 
+    /// <summary><paramref name="part"/> in lower case, made a string once.</summary>
+    private static string Lower(ReadOnlySpan<char> part)
+    {
+        Span<char> lower = part.Length <= 64 ? stackalloc char[part.Length] : new char[part.Length];
+        part.ToLowerInvariant(lower);
+        return new string(lower);
+    }
+
     /// <summary>
     /// The index after a keyboard's device prefix, <c>kb</c>, its instance and <c>_</c>; -1 for another device.
     /// </summary>
-    private static int DeviceEnd(string text)
+    private static int DeviceEnd(ReadOnlySpan<char> text)
     {
         if (!text.StartsWith(KeyboardPrefix, StringComparison.OrdinalIgnoreCase))
         {
@@ -111,14 +158,16 @@ public sealed record KeyBinding(string Key, ModifierKeys Modifiers)
         return i > KeyboardPrefix.Length && i < text.Length && text[i] == '_' ? i + 1 : -1;
     }
 
-    private static ModifierKeys ModifierOf(string part) => part switch
+    private static ModifierKeys ModifierOf(ReadOnlySpan<char> part)
     {
-        "lshift" => ModifierKeys.LeftShift,
-        "rshift" => ModifierKeys.RightShift,
-        "lctrl" => ModifierKeys.LeftCtrl,
-        "rctrl" => ModifierKeys.RightCtrl,
-        "lalt" => ModifierKeys.LeftAlt,
-        "ralt" => ModifierKeys.RightAlt,
-        _ => ModifierKeys.None,
-    };
+        foreach (var (modifier, name) in ModifierNames)
+        {
+            if (part.Equals(name, StringComparison.OrdinalIgnoreCase))
+            {
+                return modifier;
+            }
+        }
+
+        return ModifierKeys.None;
+    }
 }

@@ -25,18 +25,25 @@ public sealed record GameInstall(string Folder, string Channel)
     /// </summary>
     public static GameInstall? FromExecutable(string executablePath)
     {
+        ArgumentNullException.ThrowIfNull(executablePath);
+        return FromExecutable(executablePath.AsSpan());
+    }
+
+    /// <summary>The checks on spans of the path, so that only the folder and the channel are made strings.</summary>
+    private static GameInstall? FromExecutable(ReadOnlySpan<char> executablePath)
+    {
         if (!Path.GetFileName(executablePath).Equals(ExecutableName, StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }
 
         var bin = Path.GetDirectoryName(executablePath);
-        if (bin is null || !Path.GetFileName(bin).Equals(BinFolder, StringComparison.OrdinalIgnoreCase))
+        if (bin.IsEmpty || !Path.GetFileName(bin).Equals(BinFolder, StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }
 
-        return FromChannelFolder(Path.GetDirectoryName(bin));
+        return FromParent(bin);
     }
 
     /// <summary>
@@ -50,20 +57,44 @@ public sealed record GameInstall(string Folder, string Channel)
             return null;
         }
 
-        var trimmed = Path.TrimEndingDirectorySeparator(path.Trim());
-        if (Path.GetFileName(trimmed).EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+        var trimmed = Path.TrimEndingDirectorySeparator(path.AsSpan().Trim());
+        var name = Path.GetFileName(trimmed);
+        if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
         {
             return FromExecutable(trimmed);
         }
 
-        return Path.GetFileName(trimmed).Equals(BinFolder, StringComparison.OrdinalIgnoreCase)
-            ? FromChannelFolder(Path.GetDirectoryName(trimmed))
-            : FromChannelFolder(trimmed);
+        return name.Equals(BinFolder, StringComparison.OrdinalIgnoreCase)
+            ? FromParent(trimmed)
+            : FromChannelFolder(trimmed, normalise: false);
     }
 
-    private static GameInstall? FromChannelFolder(string? folder)
+    /// <summary>The install whose channel's folder holds <paramref name="child"/>.</summary>
+    private static GameInstall? FromParent(ReadOnlySpan<char> child) => FromChannelFolder(Path.GetDirectoryName(child), normalise: true);
+
+    /// <param name="normalise">
+    /// Whether the folder is written with its separators made Windows' own, as the string overload of
+    /// <see cref="Path.GetDirectoryName(string)"/> writes a parent, and the span overload does not.
+    /// </param>
+    private static GameInstall? FromChannelFolder(ReadOnlySpan<char> folder, bool normalise)
     {
         var channel = Path.GetFileName(folder);
-        return folder is null || string.IsNullOrEmpty(channel) ? null : new GameInstall(folder, channel.ToUpperInvariant());
+        if (folder.IsEmpty || channel.IsEmpty)
+        {
+            return null;
+        }
+
+        Span<char> upper = channel.Length <= 64 ? stackalloc char[channel.Length] : new char[channel.Length];
+        channel.ToUpperInvariant(upper);
+        return new GameInstall(normalise ? Normalised(folder) : new string(folder), new string(upper));
     }
+
+    /// <summary>
+    /// The folder as a string, made once when it is already in Windows' form, else through the string overload, which
+    /// turns <c>/</c> into <c>\</c> and joins repeated separators.
+    /// </summary>
+    private static string Normalised(ReadOnlySpan<char> folder) =>
+        folder.Contains('/') || (folder.Length > 2 && folder[2..].Contains(@"\\", StringComparison.Ordinal))
+            ? Path.GetDirectoryName(Path.Join(folder, "_"))!
+            : new string(folder);
 }

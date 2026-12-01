@@ -12,5 +12,5 @@ public interface IGameKeyboard
     /// Sends the key downs and ups of <paramref name="steps"/>, in order and at once, so that no other input
     /// comes between them. Gives false when Windows took fewer than all.
     /// </summary>
-    bool Send(IReadOnlyList<InputStep> steps);
+    bool Send(ReadOnlySpan<InputStep> steps);
 }

@@ -15,6 +15,9 @@ public sealed partial class WindowsGameKeyboard : IGameKeyboard
     private const uint KeyUp = 0x0002;
     private const uint UseScanCode = 0x0008;
 
+    /// <summary>The most steps sent from the stack: 640 bytes of <c>INPUT</c>.</summary>
+    private const int LongestStackBatch = 16;
+
     public bool GameHasFocus()
     {
         var window = GetForegroundWindow();
@@ -44,11 +47,11 @@ public sealed partial class WindowsGameKeyboard : IGameKeyboard
         }
     }
 
-    public bool Send(IReadOnlyList<InputStep> steps)
+    public bool Send(ReadOnlySpan<InputStep> steps)
     {
-        ArgumentNullException.ThrowIfNull(steps);
-        var inputs = new Input[steps.Count];
-        for (var i = 0; i < steps.Count; i++)
+        // A press is a key and its modifiers, a handful of steps; a longer batch, which none is, goes on the heap.
+        Span<Input> inputs = steps.Length <= LongestStackBatch ? stackalloc Input[steps.Length] : new Input[steps.Length];
+        for (var i = 0; i < steps.Length; i++)
         {
             var step = steps[i];
             var flags = UseScanCode
@@ -88,7 +91,7 @@ public sealed partial class WindowsGameKeyboard : IGameKeyboard
     }
 
     [LibraryImport("user32.dll", SetLastError = true)]
-    private static partial uint SendInput(uint count, [In] Input[] inputs, int size);
+    private static partial uint SendInput(uint count, ReadOnlySpan<Input> inputs, int size);
 
     [LibraryImport("user32.dll")]
     private static partial nint GetForegroundWindow();

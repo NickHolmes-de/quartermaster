@@ -19,7 +19,8 @@ The check never touches the game's memory (ADR 0005), so that Easy Anti-Cheat ha
 
 - `Process.GetProcessesByName` lists the processes from the system's snapshot, which opens no handle to any of them.
 - `OpenProcess` asks only for `PROCESS_QUERY_LIMITED_INFORMATION`. On that handle, `QueryFullProcessImageName` gives the path and `GetProcessTimes` the start time. The calls are source-generated with `LibraryImport`, so that they need no reflection under NativeAOT.
-- **The path's buffer** starts at 1024 characters. When `QueryFullProcessImageName` fails with `ERROR_INSUFFICIENT_BUFFER`, the buffer is doubled and the call repeated, up to Windows' longest path of 32,768 characters, so that a long install path still finds the game.
+- **The path is read only at a process's start**: a check that finds the process it found last, by its id and start time, gives the path read then, so that the check every 5 s makes no path. The path's buffer starts at 1024 characters on the stack. When `QueryFullProcessImageName` fails with `ERROR_INSUFFICIENT_BUFFER`, a rented buffer twice as long is tried, and so on up to Windows' longest path of 32,768 characters, so that a long install path still finds the game. Only the path found is made a string.
+- **The path is taken apart as spans** (`GameInstall.FromExecutable`), so that only the folder and the channel are made strings. A folder written with `/` or with a doubled `\`, as a setting may be, is written in Windows' form, as `Path.GetDirectoryName` writes it.
 - When Windows refuses the handle, or the path can't be read, the game still counts as running and its path is unknown. The app's log has the call and its error's code, never the path (DATA-6), once until the code changes or a read succeeds, since the check runs every 5 s.
 
 ## The Folder and the Channel

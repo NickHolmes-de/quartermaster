@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using System.Text;
 
@@ -14,6 +15,13 @@ public sealed class AppLog : IDisposable
 
     private const string PreviousFileName = "quartermaster.1.log";
     private const string ProfileMarker = "%USERPROFILE%";
+    private const string TimeFormat = "yyyy-MM-dd'T'HH:mm:ss.fff'Z'";
+
+    /// <summary>The characters of a time as <see cref="TimeFormat"/> writes it.</summary>
+    private const int TimeLength = 24;
+
+    /// <summary>The longest line put together in the stack.</summary>
+    private const int LongestStackLine = 512;
 
     private readonly TextWriter _writer;
     private readonly TimeProvider _time;
@@ -160,7 +168,33 @@ public sealed class AppLog : IDisposable
             message = message.Replace(_profile, ProfileMarker, StringComparison.OrdinalIgnoreCase);
         }
 
-        var time = _time.GetUtcNow().ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
+        // The line is put together in the stack, or a rented buffer for a long one, and written in one call, since the
+        // writer flushes at each.
+        var length = TimeLength + 1 + level.Length + 1 + message.Length;
+        char[]? rented = null;
+        Span<char> line = length <= LongestStackLine ? stackalloc char[LongestStackLine] : (rented = ArrayPool<char>.Shared.Rent(length));
+        try
+        {
+            _time.GetUtcNow().TryFormat(line, out var written, TimeFormat, CultureInfo.InvariantCulture);
+            line[written++] = ' ';
+            level.CopyTo(line[written..]);
+            written += level.Length;
+            line[written++] = ' ';
+            message.CopyTo(line[written..]);
+            written += message.Length;
+            WriteLine(line[..written]);
+        }
+        finally
+        {
+            if (rented is not null)
+            {
+                ArrayPool<char>.Shared.Return(rented);
+            }
+        }
+    }
+
+    private void WriteLine(ReadOnlySpan<char> line)
+    {
         lock (_lock)
         {
             if (_closed)
@@ -172,7 +206,7 @@ public sealed class AppLog : IDisposable
             // own catch, never throws.
             try
             {
-                _writer.WriteLine($"{time} {level} {message}");
+                _writer.WriteLine(line);
             }
             catch (Exception e) when (e is IOException or ObjectDisposedException)
             {

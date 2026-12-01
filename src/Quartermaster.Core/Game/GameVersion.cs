@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Diagnostics;
 
 namespace Quartermaster.Game;
@@ -8,6 +9,10 @@ namespace Quartermaster.Game;
 /// </summary>
 public static class GameVersion
 {
+    /// <summary>The characters a version is made of: ASCII letters and digits, and the dot.</summary>
+    private static readonly SearchValues<char> VersionCharacters =
+        SearchValues.Create("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz.");
+
     /// <summary>The version of <c>Bin64\StarCitizen.exe</c> in the install; null when it can't be read.</summary>
     public static string? Read(GameInstall? install)
     {
@@ -33,7 +38,9 @@ public static class GameVersion
     /// </summary>
     internal static string? Clean(string? text)
     {
-        var word = text?.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
-        return word is { Length: > 0 and <= 40 } && word.All(c => char.IsAsciiLetterOrDigit(c) || c == '.') ? word : null;
+        var rest = text.AsSpan().TrimStart(' ');
+        var end = rest.IndexOf(' ');
+        var word = end < 0 ? rest : rest[..end];
+        return word.Length is > 0 and <= 40 && !word.ContainsAnyExcept(VersionCharacters) ? word.ToString() : null;
     }
 }

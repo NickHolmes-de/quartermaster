@@ -34,21 +34,32 @@ public static class UnsafeCharacters
             return string.Empty;
         }
 
-        if (text.AsSpan().IndexOfAny(All) < 0)
+        return text.AsSpan().IndexOfAny(All) < 0 ? text : Without(text);
+    }
+
+    /// <summary>The text with every character of <see cref="All"/> taken out, made a string once.</summary>
+    public static string Remove(ReadOnlySpan<char> text) => text.IndexOfAny(All) < 0 ? new string(text) : Without(text);
+
+    /// <summary>The runs of text between the characters of <see cref="All"/>, copied into one string.</summary>
+    private static string Without(ReadOnlySpan<char> text)
+    {
+        var removed = 0;
+        for (var rest = text; rest.IndexOfAny(All) is var at and >= 0; rest = rest[(at + 1)..])
         {
-            return text;
+            removed++;
         }
 
-        var kept = new System.Text.StringBuilder(text.Length);
-        foreach (var character in text)
+        return string.Create(text.Length - removed, text, static (kept, rest) =>
         {
-            if (!All.Contains(character))
+            while (rest.IndexOfAny(All) is var at and >= 0)
             {
-                kept.Append(character);
+                rest[..at].CopyTo(kept);
+                kept = kept[at..];
+                rest = rest[(at + 1)..];
             }
-        }
 
-        return kept.ToString();
+            rest.CopyTo(kept);
+        });
     }
 
     private static string Ranges(params (int From, int To)[] ranges)

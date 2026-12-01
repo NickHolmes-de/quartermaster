@@ -38,6 +38,8 @@ public class GameInstallTests
     [InlineData(@"C:\Program Files\Roberts Space Industries\StarCitizen\PTU\", "PTU")]
     [InlineData(@"C:\Program Files\Roberts Space Industries\StarCitizen\PTU\Bin64", "PTU")]
     [InlineData(@" C:\Program Files\Roberts Space Industries\StarCitizen\LIVE\Bin64\StarCitizen.exe ", "LIVE")]
+    [InlineData("C:/Program Files/Roberts Space Industries/StarCitizen/PTU/Bin64", "PTU")]
+    [InlineData(@"C:\Program Files\Roberts Space Industries\\StarCitizen\LIVE\Bin64\StarCitizen.exe", "LIVE")]
     public void FromSetting_AChannelsFolderItsBinOrItsExecutable_GivesTheChannelsFolder(string path, string channel)
     {
         var install = GameInstall.FromSetting(path);

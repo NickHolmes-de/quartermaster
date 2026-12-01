@@ -62,6 +62,16 @@ public sealed class AppLogTests : IDisposable
 
             base.WriteLine(value);
         }
+
+        public override void WriteLine(ReadOnlySpan<char> buffer)
+        {
+            if (Failure is { } failure)
+            {
+                throw failure;
+            }
+
+            base.WriteLine(buffer);
+        }
     }
 
     private static void ThrowWithMarker() =>

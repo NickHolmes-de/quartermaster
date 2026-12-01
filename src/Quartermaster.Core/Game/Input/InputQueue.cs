@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Threading.Channels;
 using Quartermaster.Game.Bindings;
 using Quartermaster.Logging;
@@ -25,6 +26,9 @@ public sealed class InputQueue
 
     // The holds whose keys are down, until their release is sent; read and changed only by the queue's loop.
     private readonly List<HeldPress> _holding = [];
+
+    // The key ups a letting go sends, reused; read and changed only by the queue's loop.
+    private readonly List<InputStep> _ups = [];
 
     /// <param name="bindings">The bindings at each press: <see cref="BindingStore.Current"/>.</param>
     /// <param name="service">The game's telemetry service, <c>TelemetryActions</c>; null to send every action as scan codes.</param>
@@ -325,7 +329,7 @@ public sealed class InputQueue
                 return SendOutcome.NoFocus;
             }
 
-            if (!_keyboard.Send(batch))
+            if (!_keyboard.Send(CollectionsMarshal.AsSpan(batch)))
             {
                 NotSent(action, "Windows refused the input");
                 return SendOutcome.Refused;
@@ -359,8 +363,15 @@ public sealed class InputQueue
             return;
         }
 
-        var ups = Enumerable.Reverse(down).Select(InputStep.KeyUp).ToList();
-        if (_keyboard.Send(ups))
+        _ups.Clear();
+        for (var i = down.Count - 1; i >= 0; i--)
+        {
+            _ups.Add(InputStep.KeyUp(down[i]));
+        }
+
+        var sent = _keyboard.Send(CollectionsMarshal.AsSpan(_ups));
+        _ups.Clear();
+        if (sent)
         {
             down.Clear();
         }

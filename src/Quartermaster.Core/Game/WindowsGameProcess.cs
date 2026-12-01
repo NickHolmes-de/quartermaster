@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
@@ -24,6 +25,9 @@ public sealed partial class WindowsGameProcess : IGameProcess
     private readonly AppLog? _log;
     private int _lastError;
 
+    // The process found last, by its id and creation time, so that its path is read, and its string made, only at its start.
+    private (int Id, long Created, RunningGame Game)? _last;
+
     /// <param name="log">Takes the code of a call that failed, once until another code or a success; none for a command.</param>
     public WindowsGameProcess(AppLog? log = null)
     {
@@ -34,31 +38,51 @@ public sealed partial class WindowsGameProcess : IGameProcess
     /// Asks for the path into <paramref name="name"/>, of <paramref name="length"/> characters, as
     /// <c>QueryFullProcessImageName</c> does: whether it succeeded, and the last error when it did not.
     /// </summary>
-    internal delegate (bool Ok, int Error) ImageNameQuery(char[] name, ref uint length);
+    internal delegate (bool Ok, int Error) ImageNameQuery(Span<char> name, ref uint length);
 
     /// <summary>
-    /// The path the query gives, with a buffer grown and the call repeated while it is too short, up to
-    /// <see cref="MaxPathLength"/>, so that a long install path still finds the game; null with the error's code when
-    /// it fails otherwise.
+    /// The path the query gives, read into the stack first and into a rented buffer, grown and the call repeated, while
+    /// it is too short, up to <see cref="MaxPathLength"/>, so that a long install path still finds the game; null with
+    /// the error's code when it fails otherwise.
     /// </summary>
     internal static string? ReadImageName(ImageNameQuery query, out int error)
     {
-        for (var size = FirstBufferLength; ; size *= 2)
+        Span<char> first = stackalloc char[FirstBufferLength];
+        if (Query(query, first, out error) is { } path)
         {
-            var name = new char[size];
-            var length = (uint)size;
-            (var ok, error) = query(name, ref length);
-            if (ok)
-            {
-                error = 0;
-                return new string(name, 0, (int)length);
-            }
+            return path;
+        }
 
-            if (error != ErrorInsufficientBuffer || size >= MaxPathLength)
+        for (var size = FirstBufferLength * 2; error == ErrorInsufficientBuffer && size <= MaxPathLength; size *= 2)
+        {
+            var rented = ArrayPool<char>.Shared.Rent(size);
+            try
             {
-                return null;
+                if (Query(query, rented.AsSpan(0, size), out error) is { } longer)
+                {
+                    return longer;
+                }
+            }
+            finally
+            {
+                ArrayPool<char>.Shared.Return(rented);
             }
         }
+
+        return null;
+    }
+
+    private static string? Query(ImageNameQuery query, Span<char> name, out int error)
+    {
+        var length = (uint)name.Length;
+        (var ok, error) = query(name, ref length);
+        if (!ok)
+        {
+            return null;
+        }
+
+        error = 0;
+        return new string(name[..(int)Math.Min(length, (uint)name.Length)]);
     }
 
     public RunningGame? Find()
@@ -100,9 +124,15 @@ public sealed partial class WindowsGameProcess : IGameProcess
             return null;
         }
 
-        var path = ReadImageName(
-            (char[] name, ref uint length) => QueryFullProcessImageName(handle, 0, name, ref length) ? (true, 0) : (false, Marshal.GetLastPInvokeError()),
-            out var error);
+        long? created = GetProcessTimes(handle, out var creation, out _, out _, out _) ? creation : null;
+        if (created is { } known && _last is { } last && last.Id == processId && last.Created == known)
+        {
+            // The same run as at the last check: its path is the one read at its start.
+            _lastError = 0;
+            return last.Game;
+        }
+
+        var path = PathOf(handle, out var error);
         if (path is null)
         {
             Failed("QueryFullProcessImageName", error);
@@ -110,11 +140,15 @@ public sealed partial class WindowsGameProcess : IGameProcess
         }
 
         _lastError = 0;
-        DateTimeOffset? started = GetProcessTimes(handle, out var creation, out _, out _, out _)
-            ? DateTimeOffset.FromFileTime(creation)
-            : null;
-        return new RunningGame(path, started);
+        var game = new RunningGame(path, created is { } time ? DateTimeOffset.FromFileTime(time) : null);
+        _last = created is { } run ? (processId, run, game) : null;
+        return game;
     }
+
+    // A method of its own, so that the closure over the handle is made only when a path is read, at a start.
+    private static string? PathOf(SafeProcessHandle handle, out int error) => ReadImageName(
+        (Span<char> name, ref uint length) => QueryFullProcessImageName(handle, 0, name, ref length) ? (true, 0) : (false, Marshal.GetLastPInvokeError()),
+        out error);
 
     /// <summary>
     /// Logs a call that failed by its error's code, never the path (DATA-6), once until another code or a success,
@@ -137,7 +171,7 @@ public sealed partial class WindowsGameProcess : IGameProcess
 
     [LibraryImport("kernel32.dll", EntryPoint = "QueryFullProcessImageNameW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool QueryFullProcessImageName(SafeProcessHandle process, uint flags, [Out] char[] name, ref uint size);
+    private static partial bool QueryFullProcessImageName(SafeProcessHandle process, uint flags, Span<char> name, ref uint size);
 
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

@@ -226,12 +226,15 @@ public sealed class MuteKeyCommandTests : IDisposable
     {
         public bool GameHasFocus() => inner.GameHasFocus();
 
-        public bool Send(IReadOnlyList<InputStep> steps)
+        public bool Send(ReadOnlySpan<InputStep> steps)
         {
             var sent = inner.Send(steps);
             if (sent)
             {
-                events.AddRange(steps.Select(s => s.ToString()));
+                foreach (var step in steps)
+                {
+                    events.Add(step.ToString());
+                }
             }
 
             return sent;
