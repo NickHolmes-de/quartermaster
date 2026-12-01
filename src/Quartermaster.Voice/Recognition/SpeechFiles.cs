@@ -68,8 +68,12 @@ public static class SpeechFiles
     {
         ArgumentNullException.ThrowIfNull(pin);
         using var stream = File.OpenRead(path);
-        var hash = Convert.ToHexStringLower(SHA256.HashData(stream));
-        return string.Equals(hash, pin.Sha256, StringComparison.Ordinal);
+
+        // Hashed and written as hex on the stack, and compared there, so that no string of the hash is made.
+        Span<byte> hash = stackalloc byte[SHA256.HashSizeInBytes];
+        SHA256.HashData(stream, hash);
+        Span<char> hex = stackalloc char[SHA256.HashSizeInBytes * 2];
+        return Convert.TryToHexStringLower(hash, hex, out var written) && hex[..written].SequenceEqual(pin.Sha256);
     }
 
     /// <summary>Checks one file against its pin, naming it by its pinned name when it is missing or differs.</summary>

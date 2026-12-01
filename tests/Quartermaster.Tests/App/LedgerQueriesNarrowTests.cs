@@ -136,9 +136,9 @@ public sealed class LedgerQueriesNarrowTests : IDisposable
 
         var result = Assert.IsType<ToolResultBlock>(Assert.Single(_llm.Requests[^1].Messages[^1].Content).Value);
         Assert.False(result.IsError);
-        Assert.DoesNotContain("MARKER", result.Content, StringComparison.Ordinal);
-        Assert.DoesNotContain("OOC_", result.Content, StringComparison.Ordinal);
-        return JsonElement.Parse(result.Content);
+        Assert.DoesNotContain("MARKER", result.Text(), StringComparison.Ordinal);
+        Assert.DoesNotContain("OOC_", result.Text(), StringComparison.Ordinal);
+        return JsonElement.Parse(result.Text());
     }
 
     private static string? Text(JsonElement element, string name) =>

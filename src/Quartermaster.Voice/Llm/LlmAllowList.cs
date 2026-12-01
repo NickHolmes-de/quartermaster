@@ -32,23 +32,30 @@ public static class LlmAllowList
     public const int MostPlacesAt = 10;
 
     /// <summary>
-    /// A tool's result as the allow-list's JSON, within its bound: capped at the most rows its tool gives, then its rows
-    /// cut from the end, each counted where the result counts them, until it fits <see cref="IToolResult{TSelf}.Largest"/>.
+    /// A tool's result as the allow-list's JSON in UTF-8, within its bound: capped at the most rows its tool gives, then
+    /// its rows cut from the end, each counted where the result counts them, until it fits
+    /// <see cref="IToolResult{TSelf}.Largest"/>.
     /// </summary>
-    public static string Bounded<T>(T result)
+    public static byte[] BoundedUtf8<T>(T result)
         where T : class, IToolResult<T>
     {
         ArgumentNullException.ThrowIfNull(result);
         result = result.Capped();
-        var json = JsonSerializer.Serialize(result, T.Json);
-        while (Encoding.UTF8.GetByteCount(json) > T.Largest && result.CutLast() is { } cut)
+
+        // Serialised straight to UTF-8 and measured as bytes, as the bound is, and again only after a row is cut.
+        var json = JsonSerializer.SerializeToUtf8Bytes(result, T.Json);
+        while (json.Length > T.Largest && result.CutLast() is { } cut)
         {
             result = cut;
-            json = JsonSerializer.Serialize(result, T.Json);
+            json = JsonSerializer.SerializeToUtf8Bytes(result, T.Json);
         }
 
         return json;
     }
+
+    /// <summary>The result <see cref="BoundedUtf8"/> writes, as text, for a reader of it as JSON text.</summary>
+    public static string Bounded<T>(T result)
+        where T : class, IToolResult<T> => Encoding.UTF8.GetString(BoundedUtf8(result));
 
     /// <summary>
     /// <paramref name="rows"/> cut to <see cref="MostRows"/>, and <paramref name="more"/> raised by the rows cut, so

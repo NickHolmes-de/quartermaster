@@ -500,7 +500,7 @@ public sealed class MessagesClientTests
             [
                 new("user", [new TextBlock("what did I make")]),
                 new("assistant", [new ToolUseBlock("toolu_1", "ledger_status", JsonElement.Parse("{}"))]),
-                new("user", [new ToolResultBlock("toolu_1", """{"error":"x"}""", true)]),
+                new("user", [new ToolResultBlock("toolu_1", """{"error":"x"}"""u8.ToArray(), true)]),
             ],
             ToolChoiceNone: true);
 
@@ -523,7 +523,7 @@ public sealed class MessagesClientTests
     {
         var request = new LlmRequest(LlmModels.Exchange, 1024, Answers.SystemPrompt, LlmTools.All, [new("user", [new TextBlock("Today is 2026-12-01.")])], ToolChoiceNone: false);
 
-        var written = Encoding.UTF8.GetString(MessagesClient.Write(request));
+        var written = Encoding.UTF8.GetString(MessagesClient.Write(request).Span);
         using var json = JsonDocument.Parse(written);
         var system = Assert.Single(json.RootElement.GetProperty("system").EnumerateArray());
 

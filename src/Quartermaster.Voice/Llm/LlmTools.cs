@@ -382,24 +382,18 @@ public static partial class LlmTools
         RunningCosts => PeriodOf(input) is { } period ? new RunningCostsCall(id, period) : NoQuery,
         LedgerStatus => new LedgerStatusCall(id),
         FuelRoutes => OptionalPlaceOf(input, "from", out var routeFrom) && OptionalPlaceOf(input, "to", out var routeTo)
-            ? String(input, "ship") switch
-            {
-                "current" => new FuelRoutesCall(id, CurrentShip: true, routeFrom, routeTo),
-                "all" => new FuelRoutesCall(id, CurrentShip: false, routeFrom, routeTo),
-                _ => NoQuery,
-            }
+            ? Is(input, "ship", "current"u8) ? new FuelRoutesCall(id, CurrentShip: true, routeFrom, routeTo)
+                : Is(input, "ship", "all"u8) ? new FuelRoutesCall(id, CurrentShip: false, routeFrom, routeTo)
+                : NoQuery
             : NoQuery,
         UsualFuel => new UsualFuelCall(id),
         HydrogenAtThisBurn => new HydrogenCall(id),
         LastVisit => PlaceOf(input, "place") is { } visited ? new LastVisitCall(id, visited) : NoQuery,
-        DayRoute => String(input, "period") switch
-        {
-            LedgerPeriod.Today => new DayRouteCall(id, Yesterday: false),
-            LedgerPeriod.Yesterday => new DayRouteCall(id, Yesterday: true),
-            _ => NoQuery,
-        },
-        EarningsByPlace => PeriodOf(input) is { } placePeriod && String(input, "by") is "stop" or "body" && OptionalPlaceOf(input, "place", out var earnedAt)
-            ? new EarningsByPlaceCall(id, placePeriod, String(input, "by") == "body", earnedAt)
+        DayRoute => Is(input, "period", "today"u8) ? new DayRouteCall(id, Yesterday: false)
+            : Is(input, "period", "yesterday"u8) ? new DayRouteCall(id, Yesterday: true)
+            : NoQuery,
+        EarningsByPlace => PeriodOf(input) is { } placePeriod && (Is(input, "by", "stop"u8) || Is(input, "by", "body"u8)) && OptionalPlaceOf(input, "place", out var earnedAt)
+            ? new EarningsByPlaceCall(id, placePeriod, Is(input, "by", "body"u8), earnedAt)
             : NoQuery,
         CostsByStop => PeriodOf(input) is { } costPeriod && String(input, "kind") is { } costKind && CostKinds.Contains(costKind, StringComparer.Ordinal) && OptionalPlaceOf(input, "place", out var paidAt)
             ? new CostsByStopCall(id, costPeriod, costKind, paidAt)
@@ -424,13 +418,10 @@ public static partial class LlmTools
 
     private static QueryCall? ParseEarnings(string id, JsonElement input)
     {
-        var by = String(input, "by") switch
-        {
-            "activity" => EarningsBy.Activity,
-            "ship" => EarningsBy.Ship,
-            "faction" => EarningsBy.Faction,
-            _ => (EarningsBy?)null,
-        };
+        EarningsBy? by = Is(input, "by", "activity"u8) ? EarningsBy.Activity
+            : Is(input, "by", "ship"u8) ? EarningsBy.Ship
+            : Is(input, "by", "faction"u8) ? EarningsBy.Faction
+            : null;
         return PeriodOf(input) is { } period && by is { } grouped ? new EarningsCall(id, period, grouped) : NoQuery;
     }
 
@@ -513,6 +504,10 @@ public static partial class LlmTools
 
     private static string? String(JsonElement input, string name) =>
         input.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    /// <summary>Whether the field is the string <paramref name="value"/>, one of a fixed set, compared in UTF-8 without decoding it.</summary>
+    private static bool Is(JsonElement input, string name, ReadOnlySpan<byte> value) =>
+        input.TryGetProperty(name, out var field) && field.ValueKind == JsonValueKind.String && field.ValueEquals(value);
 
 
     private static RefusedCall Refused(string id, string name) => new(id, name, "a value is missing or not allowed");

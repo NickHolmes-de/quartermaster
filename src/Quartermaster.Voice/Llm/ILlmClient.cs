@@ -11,8 +11,11 @@ internal sealed record TextBlock(string Text)
 /// <param name="Input">The tool's input, as the LLM wrote it, checked by <see cref="LlmTools.Parse"/> before use.</param>
 internal sealed record ToolUseBlock(string Id, string Name, JsonElement Input);
 
-/// <param name="Content">The result as JSON from <see cref="LlmJson"/>, the allow-list's context.</param>
-internal sealed record ToolResultBlock(string ToolUseId, string Content, bool IsError);
+/// <param name="Content">
+/// The result as UTF-8 JSON from <see cref="LlmJson"/>, the allow-list's context, as it was serialised and bounded,
+/// so that it is written into the request with no turn through a string.
+/// </param>
+internal sealed record ToolResultBlock(string ToolUseId, ReadOnlyMemory<byte> Content, bool IsError);
 
 /// <summary>
 /// The LLM's thinking before a tool call, sent back unchanged with the tool's results, as the API asks when thinking is

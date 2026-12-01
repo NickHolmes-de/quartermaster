@@ -139,6 +139,13 @@ internal sealed partial class NumberCheck
         AllowResult(json.AsMemory());
     }
 
+    /// <summary>Allows the numbers of a tool's result as the allow-list wrote it, in UTF-8, read without a string of it.</summary>
+    public void AllowResult(ReadOnlyMemory<byte> utf8)
+    {
+        using var document = JsonDocument.Parse(utf8);
+        Walk(document.RootElement, null);
+    }
+
     /// <summary>Allows the numbers of a tool's result given as part of a longer text, which is not copied to be read.</summary>
     public void AllowResult(ReadOnlyMemory<char> json)
     {

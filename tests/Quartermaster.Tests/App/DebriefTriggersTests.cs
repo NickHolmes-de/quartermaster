@@ -237,7 +237,7 @@ public sealed class DebriefTriggersTests : IDisposable
 
         await triggers.RunClosedAsync(TestContext.Current.CancellationToken);
 
-        var request = System.Text.Encoding.UTF8.GetString(MessagesClient.Write(Assert.Single(llm.Requests)));
+        var request = System.Text.Encoding.UTF8.GetString(MessagesClient.Write(Assert.Single(llm.Requests)).Span);
         Assert.Contains("Crusader Security", request, StringComparison.Ordinal);
         Assert.DoesNotContain("MARKER", request, StringComparison.Ordinal);
     }

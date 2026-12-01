@@ -255,41 +255,41 @@ public sealed class Answers(
     }
 
     /// <summary>What an action in an exchange that called a query is answered with, logged as <paramref name="line"/>.</summary>
-    private (string Json, bool Refused) NotCarriedOutFor(string line)
+    private (byte[] Json, bool Refused) NotCarriedOutFor(string line)
     {
         log.Info(line);
-        return (JsonSerializer.Serialize(new ToolError(NotCarriedOut), LlmJson.Default.ToolError), true);
+        return (JsonSerializer.SerializeToUtf8Bytes(new ToolError(NotCarriedOut), LlmJson.Default.ToolError), true);
     }
 
     /// <summary>A refused query's answer: its reason, from the code's fixed set.</summary>
-    private (string Json, bool Refused) RefusedWith(RefusedCall refused)
+    private (byte[] Json, bool Refused) RefusedWith(RefusedCall refused)
     {
         log.Info($"The tool {LogName(refused.Name)} was refused: {refused.Reason}");
-        return (JsonSerializer.Serialize(new ToolError(refused.Reason), LlmJson.Default.ToolError), true);
+        return (JsonSerializer.SerializeToUtf8Bytes(new ToolError(refused.Reason), LlmJson.Default.ToolError), true);
     }
 
     /// <summary>Runs one checked query, and gives its result as the allow-list's JSON.</summary>
-    private async Task<string> RunQueryAsync(QueryCall query, CancellationToken cancellation)
+    private async Task<byte[]> RunQueryAsync(QueryCall query, CancellationToken cancellation)
     {
         log.Info($"The tool {query.Checked.Name} was called");
         return query switch
         {
-            EarningsCall earnings => LlmAllowList.Bounded(await ledger.EarningsAsync(earnings.Period, earnings.By, cancellation).ConfigureAwait(false)),
-            RecentRunsCall recent => LlmAllowList.Bounded(await ledger.RecentRunsAsync(recent.Count, recent.Activity, cancellation).ConfigureAwait(false)),
-            RunningCostsCall costs => LlmAllowList.Bounded(await ledger.RunningCostsAsync(costs.Period, cancellation).ConfigureAwait(false)),
-            LedgerStatusCall => LlmAllowList.Bounded(await ledger.StatusAsync(cancellation).ConfigureAwait(false)),
-            FuelRoutesCall routes => LlmAllowList.Bounded(await ledger.FuelRoutesAsync(routes.CurrentShip, routes.From, routes.To, cancellation).ConfigureAwait(false)),
-            UsualFuelCall => LlmAllowList.Bounded(await ledger.UsualFuelAsync(cancellation).ConfigureAwait(false)),
-            HydrogenCall => JsonSerializer.Serialize(await readings.HydrogenAsync(cancellation).ConfigureAwait(false), LlmJson.Default.EnduranceResult),
-            LastVisitCall visit => JsonSerializer.Serialize(await ledger.LastVisitAsync(visit.Place, cancellation).ConfigureAwait(false), LlmJson.Default.LastVisitResult),
-            DayRouteCall day => LlmAllowList.Bounded(await ledger.DayRouteAsync(day.Yesterday, cancellation).ConfigureAwait(false)),
-            EarningsByPlaceCall byPlace => LlmAllowList.Bounded(await ledger.EarningsByPlaceAsync(byPlace.Period, byPlace.ByBody, byPlace.Place, cancellation).ConfigureAwait(false)),
-            CostsByStopCall costs => LlmAllowList.Bounded(await ledger.CostsByStopAsync(costs.Period, costs.Kind, costs.Place, cancellation).ConfigureAwait(false)),
-            WhereIsCall whereIs => LlmAllowList.Bounded(places.WhereIs(whereIs.Place)),
-            NearestCall nearest => LlmAllowList.Bounded(places.Nearest(nearest.Services, nearest.Kind, nearest.Near)),
-            DistanceCall distance => LlmAllowList.Bounded(places.Distance(distance.From, distance.To)),
-            WhereAmICall => JsonSerializer.Serialize(places.WhereAmI(), LlmJson.Default.WhereAmIResult),
-            PlacesAtCall at => LlmAllowList.Bounded(places.PlacesAt(at.Body, at.Kind, at.Service)),
+            EarningsCall earnings => LlmAllowList.BoundedUtf8(await ledger.EarningsAsync(earnings.Period, earnings.By, cancellation).ConfigureAwait(false)),
+            RecentRunsCall recent => LlmAllowList.BoundedUtf8(await ledger.RecentRunsAsync(recent.Count, recent.Activity, cancellation).ConfigureAwait(false)),
+            RunningCostsCall costs => LlmAllowList.BoundedUtf8(await ledger.RunningCostsAsync(costs.Period, cancellation).ConfigureAwait(false)),
+            LedgerStatusCall => LlmAllowList.BoundedUtf8(await ledger.StatusAsync(cancellation).ConfigureAwait(false)),
+            FuelRoutesCall routes => LlmAllowList.BoundedUtf8(await ledger.FuelRoutesAsync(routes.CurrentShip, routes.From, routes.To, cancellation).ConfigureAwait(false)),
+            UsualFuelCall => LlmAllowList.BoundedUtf8(await ledger.UsualFuelAsync(cancellation).ConfigureAwait(false)),
+            HydrogenCall => JsonSerializer.SerializeToUtf8Bytes(await readings.HydrogenAsync(cancellation).ConfigureAwait(false), LlmJson.Default.EnduranceResult),
+            LastVisitCall visit => JsonSerializer.SerializeToUtf8Bytes(await ledger.LastVisitAsync(visit.Place, cancellation).ConfigureAwait(false), LlmJson.Default.LastVisitResult),
+            DayRouteCall day => LlmAllowList.BoundedUtf8(await ledger.DayRouteAsync(day.Yesterday, cancellation).ConfigureAwait(false)),
+            EarningsByPlaceCall byPlace => LlmAllowList.BoundedUtf8(await ledger.EarningsByPlaceAsync(byPlace.Period, byPlace.ByBody, byPlace.Place, cancellation).ConfigureAwait(false)),
+            CostsByStopCall costs => LlmAllowList.BoundedUtf8(await ledger.CostsByStopAsync(costs.Period, costs.Kind, costs.Place, cancellation).ConfigureAwait(false)),
+            WhereIsCall whereIs => LlmAllowList.BoundedUtf8(places.WhereIs(whereIs.Place)),
+            NearestCall nearest => LlmAllowList.BoundedUtf8(places.Nearest(nearest.Services, nearest.Kind, nearest.Near)),
+            DistanceCall distance => LlmAllowList.BoundedUtf8(places.Distance(distance.From, distance.To)),
+            WhereAmICall => JsonSerializer.SerializeToUtf8Bytes(places.WhereAmI(), LlmJson.Default.WhereAmIResult),
+            PlacesAtCall at => LlmAllowList.BoundedUtf8(places.PlacesAt(at.Body, at.Kind, at.Service)),
         };
     }
 

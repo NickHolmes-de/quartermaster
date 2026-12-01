@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.Globalization;
 using System.Security.Cryptography;
@@ -30,8 +31,14 @@ public sealed class ClipFiles(string folder)
     public static string Line(Clip clip)
     {
         ArgumentNullException.ThrowIfNull(clip);
-        var words = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(clip.Words)));
-        return $"{clip.Name}\t{words}\t{Voice}";
+
+        // The words encoded and hashed on the stack; only the line is made a string.
+        var length = Encoding.UTF8.GetByteCount(clip.Words);
+        Span<byte> utf8 = length <= 512 ? stackalloc byte[length] : new byte[length];
+        Encoding.UTF8.GetBytes(clip.Words, utf8);
+        Span<byte> hash = stackalloc byte[SHA256.HashSizeInBytes];
+        SHA256.HashData(utf8, hash);
+        return $"{clip.Name}\t{Convert.ToHexStringLower(hash)}\t{Voice}";
     }
 
     /// <summary>The clips of the table whose file is missing or whose line in <c>clips.txt</c> doesn't match.</summary>
@@ -81,7 +88,25 @@ public sealed class ClipFiles(string folder)
     {
         try
         {
-            return ReadWave(File.ReadAllBytes(PathOf(name)));
+            // Read into a rented buffer, so that a clip over 85 KB is not put on the large object heap only to be
+            // turned into its samples.
+            using var file = File.OpenRead(PathOf(name));
+            if (file.Length > int.MaxValue)
+            {
+                return null;
+            }
+
+            var length = (int)file.Length;
+            var bytes = ArrayPool<byte>.Shared.Rent(length);
+            try
+            {
+                file.ReadExactly(bytes, 0, length);
+                return ReadWave(bytes.AsSpan(0, length));
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(bytes);
+            }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

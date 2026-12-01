@@ -97,6 +97,9 @@ public static class ClipTable
 /// <summary>The acknowledgement tone: a short sine, made by the code, so that it needs no file (docs/voice.md "The Clips").</summary>
 public static class Tone
 {
+    /// <summary>The tone at the clips' rate, made once, since every acknowledgement plays the same samples.</summary>
+    public static ReadOnlyMemory<float> AtClipRate { get; } = Samples(ClipFiles.SampleRate);
+
     /// <summary>The tone's samples at <paramref name="sampleRate"/>: 120 ms at 880 Hz, faded in and out over 10 ms.</summary>
     public static float[] Samples(int sampleRate)
     {

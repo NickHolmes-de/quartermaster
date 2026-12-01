@@ -113,14 +113,28 @@ internal sealed class WhisperSpeechToText : ISpeechToText
             throw new InvalidOperationException($"whisper_full failed with {result}");
         }
 
-        var text = new StringBuilder();
+        // One segment, as asked for, is decoded once from the library's own text; more, which it never gives with
+        // single_segment, are joined.
         var count = WhisperMethods.SegmentCount(_context);
+        if (count <= 1)
+        {
+            return count == 1 ? SegmentText(0) : string.Empty;
+        }
+
+        var text = new StringBuilder();
         for (var i = 0; i < count; i++)
         {
-            text.Append(Marshal.PtrToStringUTF8(WhisperMethods.SegmentText(_context, i)));
+            text.Append(SegmentText(i));
         }
 
         return text.ToString();
+    }
+
+    /// <summary>A segment's text, decoded from the library's null-terminated UTF-8 with no copy of its bytes.</summary>
+    private unsafe string SegmentText(int segment)
+    {
+        var text = (byte*)WhisperMethods.SegmentText(_context, segment);
+        return text is null ? string.Empty : Encoding.UTF8.GetString(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(text));
     }
 
     public void Dispose()

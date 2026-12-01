@@ -345,7 +345,7 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
             ClipSaying clip => () => PlayClip(clip, queuedAt, token),
             ToneSaying => () =>
             {
-                PlaySamples(Tone.Samples(ClipFiles.SampleRate), ClipFiles.SampleRate, token);
+                PlaySamples(Tone.AtClipRate.Span, ClipFiles.SampleRate, token);
                 log.Info("The tone played");
             },
             TextSaying text => () => Speak(text, token),
@@ -390,7 +390,7 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
         log.Info($"The clip {name} played");
     }
 
-    private void PlaySamples(float[] samples, int rate, CancellationToken token)
+    private void PlaySamples(ReadOnlySpan<float> samples, int rate, CancellationToken token)
     {
         using var stream = output.Open(rate);
         stream.Write(samples, token);
