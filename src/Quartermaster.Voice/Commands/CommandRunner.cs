@@ -26,17 +26,24 @@ namespace Quartermaster.Voice.Commands;
 /// <param name="ownPhrase">Carries out one of the app's own phrases (docs/voice.md "The App's Own Phrases"); with none, it does nothing.</param>
 public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Action<Action> post, TimeProvider time, AppLog log, Action<Unmatched, CancellationToken>? ask = null, Action<WholePhraseKind>? ownPhrase = null) : IDisposable
 {
-    /// <summary>How long a destructive command waits for its confirmation.</summary>
+    /// <summary>How long a destructive command waits for its confirmation, from the end of its question's clip.</summary>
     public static readonly TimeSpan ConfirmationTimeout = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// How long the question's clip may take to be done with, waiting in the speaker's queue and playing, before the
+    /// time-out runs out regardless, so that a confirmation is never open without end when the speaker never answers.
+    /// </summary>
+    public static readonly TimeSpan QuestionWait = TimeSpan.FromSeconds(30);
 
     /// <summary>The most commands one utterance carries out (GAME-17).</summary>
     public const int MostCommands = 3;
 
-    // The destructive command waiting for its confirmation, its time-out, and a count that tells a stale time-out from
-    // the current one.
+    // The destructive command waiting for its confirmation, its time-out, a count that tells a stale time-out from
+    // the current one, and the timestamp of its question.
     private FixedPhrase? _waiting;
     private ITimer? _timeout;
     private int _asked;
+    private long _askedAt;
 
     // The LLM's exchange in flight, cancelled once the player moves on; null when none is.
     private CancellationTokenSource? _exchange;
@@ -269,15 +276,40 @@ public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Actio
         }
     }
 
-    /// <summary>Asks for the confirmation of a destructive command, replacing one already waiting.</summary>
+    /// <summary>
+    /// Asks for the confirmation of a destructive command, replacing one already waiting. Its time-out is set once the
+    /// question's clip is done with (<see cref="QuestionEnded"/>); until then only <see cref="QuestionWait"/> bounds it.
+    /// </summary>
     private void Ask(FixedPhrase command)
     {
-        _timeout?.Dispose();
         _waiting = command;
         var asked = ++_asked;
-        _timeout = time.CreateTimer(_ => post(() => TimedOut(asked)), null, ConfirmationTimeout, Timeout.InfiniteTimeSpan);
+        _askedAt = time.GetTimestamp();
+        TimeOutIn(asked, QuestionWait + ConfirmationTimeout);
         log.Info($"A confirmation of {command.Name} was asked");
-        Say(new Question(command));
+        Say(new Question(command, began => post(() => QuestionEnded(asked, began))));
+    }
+
+    /// <summary>
+    /// The question's clip is done with: the time-out runs from now when its own clip played, so that a clip that
+    /// waited in the queue doesn't shorten the player's time, and from the question when a system sound stood in, the
+    /// clip was dropped, or the speaker was off.
+    /// </summary>
+    private void QuestionEnded(int asked, bool began)
+    {
+        if (asked != _asked || _waiting is null)
+        {
+            return;
+        }
+
+        var left = began ? ConfirmationTimeout : ConfirmationTimeout - time.GetElapsedTime(_askedAt);
+        TimeOutIn(asked, left > TimeSpan.Zero ? left : TimeSpan.Zero);
+    }
+
+    private void TimeOutIn(int asked, TimeSpan due)
+    {
+        _timeout?.Dispose();
+        _timeout = time.CreateTimer(_ => post(() => TimedOut(asked)), null, due, Timeout.InfiniteTimeSpan);
     }
 
     /// <summary>Sends the command waiting, as any other is sent; with nothing waiting, "confirm" is no command.</summary>

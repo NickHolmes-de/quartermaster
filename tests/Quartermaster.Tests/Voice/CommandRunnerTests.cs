@@ -250,7 +250,7 @@ public sealed class CommandRunnerTests : IDisposable
         var question = Assert.Single(_replies);
         Assert.IsType<Question>(question.Value);
         Assert.Equal("confirm_eject", question.Clip);
-        Assert.Equal(CommandRunner.ConfirmationTimeout, _time.LastDue);
+        Assert.Equal(CommandRunner.QuestionWait + CommandRunner.ConfirmationTimeout, _time.LastDue);
 
         Hear("Confirm.");
 
@@ -275,6 +275,79 @@ public sealed class CommandRunnerTests : IDisposable
         Assert.Empty(_game.Asked);
         Assert.Equal([typeof(Question), typeof(Cancelled), typeof(SayAgain)], Kinds());
         Assert.Contains("The confirmation of self_destruct timed out", _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    // The question's clip, done with as the speaker tells it: began is whether its own samples played.
+    private void QuestionEnded(bool began) => ((Question)_replies.Last(r => r.Value is Question).Value!).Ended!(began);
+
+    [Fact]
+    public void TheTimeOut_RunsFromTheEndOfTheQuestionsClip()
+    {
+        Hear("Eject.");
+
+        // The clip waits in the queue and plays: 25 s pass before it ends, longer than the time-out itself.
+        _time.Advance(TimeSpan.FromSeconds(25));
+        QuestionEnded(began: true);
+
+        Assert.Equal(CommandRunner.ConfirmationTimeout, _time.LastDue);
+        Assert.Equal(1, _time.Pending);
+        _time.FireAll();
+        Assert.Equal([typeof(Question), typeof(Cancelled)], Kinds());
+        Assert.Contains("The confirmation of eject timed out", _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheTimeOut_BehindAnotherClip_IsNotShortened()
+    {
+        Hear("Eject.");
+
+        // A long answer plays first, past the 10 s the question used to be given, and the question has not played.
+        _time.Advance(TimeSpan.FromSeconds(12));
+        Assert.True(_time.LastDue > TimeSpan.FromSeconds(12));
+        Assert.Equal([typeof(Question)], Kinds());
+
+        QuestionEnded(began: true);
+        Hear("Confirm.");
+
+        Assert.Equal(["eject"], _game.Sent);
+    }
+
+    [Theory]
+    [InlineData(0, 10)]
+    [InlineData(4, 6)]
+    [InlineData(12, 0)]
+    public void TheTimeOut_WithTheClipMissingOrNotPlayed_RunsFromTheQuestion(int secondsLater, int secondsLeft)
+    {
+        Hear("Eject.");
+
+        _time.Advance(TimeSpan.FromSeconds(secondsLater));
+        QuestionEnded(began: false);
+
+        Assert.Equal(TimeSpan.FromSeconds(secondsLeft), _time.LastDue);
+        Assert.Equal(1, _time.Pending);
+    }
+
+    [Fact]
+    public void TheQuestionsEnd_AfterTheConfirmation_SetsNoTimeOut()
+    {
+        Hear("Eject.");
+        Hear("Confirm.");
+
+        QuestionEnded(began: true);
+
+        Assert.Equal(0, _time.Pending);
+    }
+
+    [Fact]
+    public void AnEarlierQuestionsEnd_DoesNotTimeTheLaterOne()
+    {
+        Hear("Eject.");
+        var first = (Question)_replies[0].Value!;
+        Hear("Self destruct.");
+
+        first.Ended!(true);
+
+        Assert.Equal(CommandRunner.QuestionWait + CommandRunner.ConfirmationTimeout, _time.LastDue);
     }
 
     [Fact]

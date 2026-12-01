@@ -22,7 +22,13 @@ public enum SpeechPriority
 /// A prerecorded clip of <see cref="ClipTable"/>. <paramref name="StillDue"/>, for a callout, is asked just before it
 /// plays, and the clip is dropped when its condition no longer holds.
 /// </summary>
-public sealed record ClipSaying(string Clip, SpeechPriority Priority = SpeechPriority.Answer, Func<bool>? StillDue = null);
+/// <param name="Ended">
+/// Called once the clip is done with: true when its own samples began to play, and it then ended or was cut off by a
+/// press; false when a system sound stood in for it, it was dropped, or the speaker was off. It is called on the
+/// speaker's thread, or on the caller's for a clip dropped from the queue or never queued, so that a destructive
+/// command's question can time its confirmation from the clip's end (docs/voice.md "Destructive Actions").
+/// </param>
+public sealed record ClipSaying(string Clip, SpeechPriority Priority = SpeechPriority.Answer, Func<bool>? StillDue = null, Action<bool>? Ended = null);
 
 /// <summary>The acknowledgement tone, for a command sent.</summary>
 public sealed record ToneSaying;
@@ -158,11 +164,27 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
     /// </summary>
     public void Silence()
     {
+        List<(Saying Saying, long QueuedAt)> dropped;
         lock (_gate)
         {
+            dropped = [.. _queue];
             _queue.Clear();
             _held = true;
             _current?.Cancel();
+        }
+
+        Dropped(dropped);
+    }
+
+    /// <summary>Tells each clip dropped from the queue that it will not play.</summary>
+    private static void Dropped(List<(Saying Saying, long QueuedAt)> dropped)
+    {
+        foreach (var (saying, _) in dropped)
+        {
+            if (saying.Value is ClipSaying { Ended: { } ended })
+            {
+                ended(false);
+            }
         }
     }
 
@@ -170,6 +192,7 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
     public void Stop()
     {
         Task<ISpeechSynthesis?>? loading;
+        List<(Saying Saying, long QueuedAt)> dropped;
         lock (_gate)
         {
             if (!_running)
@@ -178,11 +201,13 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
             }
 
             _running = false;
+            dropped = [.. _queue];
             _queue.Clear();
             _current?.Cancel();
             loading = _loading;
         }
 
+        Dropped(dropped);
         _wake.Set();
         _thread?.Join();
         _thread = null;
@@ -211,18 +236,24 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
         _quiet.Dispose();
     }
 
-    /// <summary>Queues something to say; nothing while the queue is stopped.</summary>
+    /// <summary>Queues something to say; nothing while the queue is stopped, and a clip is then told it did not play.</summary>
     public void Say(Saying saying)
     {
+        bool queued;
         lock (_gate)
         {
-            if (!_running)
+            queued = _running;
+            if (queued)
             {
-                return;
+                _queue.Add((saying, time.GetTimestamp()));
+                _quiet.Reset();
             }
+        }
 
-            _queue.Add((saying, time.GetTimestamp()));
-            _quiet.Reset();
+        if (!queued)
+        {
+            Dropped([(saying, 0)]);
+            return;
         }
 
         _wake.Set();
@@ -353,25 +384,46 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
         play();
     }
 
-    /// <summary>Plays a clip, unless it is a callout that waited too long or whose condition is gone.</summary>
+    /// <summary>
+    /// Plays a clip, unless it is a callout that waited too long or whose condition is gone, and then tells its
+    /// <see cref="ClipSaying.Ended"/> whether its own samples began to play, whether it ended, was cut off or failed.
+    /// </summary>
     private void PlayClip(ClipSaying clip, long queuedAt, CancellationToken token)
     {
-        if (clip.Priority == SpeechPriority.Callout && time.GetElapsedTime(queuedAt) > CalloutWait)
+        var began = false;
+        try
         {
-            log.Info($"The callout {clip.Clip} was dropped, since it waited too long");
-            return;
-        }
+            if (clip.Priority == SpeechPriority.Callout && time.GetElapsedTime(queuedAt) > CalloutWait)
+            {
+                log.Info($"The callout {clip.Clip} was dropped, since it waited too long");
+                return;
+            }
 
-        if (clip.StillDue is { } due && !due())
+            if (clip.StillDue is { } due && !due())
+            {
+                log.Info($"The clip {clip.Clip} was dropped, since its condition is gone");
+                return;
+            }
+
+            if (Samples(clip.Clip) is not { } samples)
+            {
+                log.Info($"A system sound stood in for the clip {clip.Clip}");
+                standIn(clip.Clip);
+                return;
+            }
+
+            began = true;
+            PlaySamples(samples, ClipFiles.SampleRate, token);
+            log.Info($"The clip {clip.Clip} played");
+        }
+        finally
         {
-            log.Info($"The clip {clip.Clip} was dropped, since its condition is gone");
-            return;
+            clip.Ended?.Invoke(began);
         }
-
-        PlayClip(clip.Clip, token);
     }
 
-    private void PlayClip(string name, CancellationToken token)
+    /// <summary>A clip's samples, loaded once; null when it is missing or stale.</summary>
+    private float[]? Samples(string name)
     {
         if (!_clips.TryGetValue(name, out var samples))
         {
@@ -379,15 +431,7 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
             _clips[name] = samples;
         }
 
-        if (samples is null)
-        {
-            log.Info($"A system sound stood in for the clip {name}");
-            standIn(name);
-            return;
-        }
-
-        PlaySamples(samples, ClipFiles.SampleRate, token);
-        log.Info($"The clip {name} played");
+        return samples;
     }
 
     private void PlaySamples(ReadOnlySpan<float> samples, int rate, CancellationToken token)

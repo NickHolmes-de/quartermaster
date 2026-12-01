@@ -64,57 +64,58 @@ $checks = @(
             @('The confirmation of eject timed out', 'The clip cancelled played'),
             @('The confirmation of eject was cancelled'))
     }
-    @{ Step = 20; Title = 'Four at once'; Sequences = @(, @('Only the first 3 of [4-9] commands are carried out', 'The clip only_first_three played')) }
-    @{ Step = 21; Title = 'A press stops speech'; Sequences = @(, @('What played was stopped by a press')) }
-    @{ Step = 22; Title = "The LLM's command"; Sequences = @(, @('The LLM chose the actions deploy_landing_gear', 'The command deploy_landing_gear was sent', 'The tone played')) }
-    @{ Step = 23; Title = "The LLM's destructive command"; Sequences = @(, @('The LLM chose the actions eject', 'A confirmation of eject was asked')) }
-    @{ Step = 24; Title = 'A question and a command'; Sequences = @(, @('The action \w*lights\w* was not carried out, since the exchange called a query', 'The clip command_on_its_own played')) }
-    @{ Step = 25; Title = 'Will I make it'; Sequences = @(, @('The tool usual_fuel was called', 'The exchange ended: answered in')) }
-    @{ Step = 27; Title = 'Fuel for the trip'; Sequences = @(, @('The clip hydrogen_(not_enough|tight) played')) }
-    @{ Step = 29; Title = 'Hydrogen at this burn'; Sequences = @(, @('The clip hydrogen_ten_minutes played')) }
-    @{ Step = 31; Title = 'Mute callouts'; Sequences = @(
+    @{ Step = 20; Title = "The confirmation's time from the question's end"; Sequences = @(, @('A confirmation of eject was asked', 'The clip confirm_eject played', 'The confirmation of eject timed out', 'The clip cancelled played')) }
+    @{ Step = 21; Title = 'Four at once'; Sequences = @(, @('Only the first 3 of [4-9] commands are carried out', 'The clip only_first_three played')) }
+    @{ Step = 22; Title = 'A press stops speech'; Sequences = @(, @('What played was stopped by a press')) }
+    @{ Step = 23; Title = "The LLM's command"; Sequences = @(, @('The LLM chose the actions deploy_landing_gear', 'The command deploy_landing_gear was sent', 'The tone played')) }
+    @{ Step = 24; Title = "The LLM's destructive command"; Sequences = @(, @('The LLM chose the actions eject', 'A confirmation of eject was asked')) }
+    @{ Step = 25; Title = 'A question and a command'; Sequences = @(, @('The action \w*lights\w* was not carried out, since the exchange called a query', 'The clip command_on_its_own played')) }
+    @{ Step = 26; Title = 'Will I make it'; Sequences = @(, @('The tool usual_fuel was called', 'The exchange ended: answered in')) }
+    @{ Step = 28; Title = 'Fuel for the trip'; Sequences = @(, @('The clip hydrogen_(not_enough|tight) played')) }
+    @{ Step = 30; Title = 'Hydrogen at this burn'; Sequences = @(, @('The clip hydrogen_ten_minutes played')) }
+    @{ Step = 32; Title = 'Mute callouts'; Sequences = @(
             @('The callouts were muted', 'The clip callouts_muted played'),
             @("The callouts' mute ended", 'The clip callouts_on played'))
     }
-    @{ Step = 32; Title = "The run's debrief"; Sequences = @(, @("A run's debrief was given in the", 'Spoke [12] sentences of Debrief text')) }
-    @{ Step = 33; Title = 'A callout in a debrief'; Sequences = @(, @('debrief was given in the', 'The clip (hydrogen|quantum)_\w+ played', 'Spoke \d+ sentences of Debrief text')) }
-    @{ Step = 34; Title = "The session's debrief"; Sequences = @(, @("A session's debrief was given in the", 'Spoke [1-4] sentences of Debrief text')) }
-    @{ Step = 35; Title = 'The mute key bound'; Sequences = @(, @('A private press opened no microphone, since the mute key is bound in the game')) }
-    @{ Step = 36; Title = "The callouts' item"; Sequences = @(, @('The callouts were switched off', 'Quartermaster \S+ started', 'The callouts are off')) }
-    @{ Step = 39; Title = 'Where a place is'; Sequences = @(, @('The tool where_is was called', 'The exchange ended: answered in')) }
-    @{ Step = 40; Title = 'The nearest repair'; Sequences = @(, @('The tool nearest was called', 'The exchange ended: answered in')) }
-    @{ Step = 41; Title = 'How long at this burn'; Sequences = @(, @('The tool hydrogen_at_this_burn was called', 'The exchange ended: answered in')) }
-    @{ Step = 42; Title = 'Where am I'; Sequences = @(, @('The tool where_am_i was called', 'The exchange ended: answered in')) }
-    @{ Step = 44; Title = 'No game'; Sequences = @(, @("No command was carried out, since the game isn't running", 'The clip no_game played')) }
-    @{ Step = 46; Title = 'This month'; Sequences = @(, @('The tool earnings was called', 'The exchange ended: answered in [1-3] sentences')) }
-    @{ Step = 47; Title = 'The last run'; Sequences = @(, @('The tool recent_runs was called', 'The exchange ended: answered in [1-3] sentences')) }
-    @{ Step = 48; Title = 'What the log keeps'; Sequences = @(, @('An exchange started', 'A request to \S+ took \d+ ms, \d+ tokens in, \d+ read from the cache and \d+ written to it, \d+ out', 'The tool \w+ was called')) }
-    @{ Step = 49; Title = 'Debriefs asked for'; Sequences = @(@("A run's debrief was given in the"), @("A session's debrief was given in the")) }
-    @{ Step = 50; Title = 'Offline'; Sequences = @(
+    @{ Step = 33; Title = "The run's debrief"; Sequences = @(, @("A run's debrief was given in the", 'Spoke [12] sentences of Debrief text')) }
+    @{ Step = 34; Title = 'A callout in a debrief'; Sequences = @(, @('debrief was given in the', 'The clip (hydrogen|quantum)_\w+ played', 'Spoke \d+ sentences of Debrief text')) }
+    @{ Step = 35; Title = "The session's debrief"; Sequences = @(, @("A session's debrief was given in the", 'Spoke [1-4] sentences of Debrief text')) }
+    @{ Step = 36; Title = 'The mute key bound'; Sequences = @(, @('A private press opened no microphone, since the mute key is bound in the game')) }
+    @{ Step = 37; Title = "The callouts' item"; Sequences = @(, @('The callouts were switched off', 'Quartermaster \S+ started', 'The callouts are off')) }
+    @{ Step = 40; Title = 'Where a place is'; Sequences = @(, @('The tool where_is was called', 'The exchange ended: answered in')) }
+    @{ Step = 41; Title = 'The nearest repair'; Sequences = @(, @('The tool nearest was called', 'The exchange ended: answered in')) }
+    @{ Step = 42; Title = 'How long at this burn'; Sequences = @(, @('The tool hydrogen_at_this_burn was called', 'The exchange ended: answered in')) }
+    @{ Step = 43; Title = 'Where am I'; Sequences = @(, @('The tool where_am_i was called', 'The exchange ended: answered in')) }
+    @{ Step = 45; Title = 'No game'; Sequences = @(, @("No command was carried out, since the game isn't running", 'The clip no_game played')) }
+    @{ Step = 47; Title = 'This month'; Sequences = @(, @('The tool earnings was called', 'The exchange ended: answered in [1-3] sentences')) }
+    @{ Step = 48; Title = 'The last run'; Sequences = @(, @('The tool recent_runs was called', 'The exchange ended: answered in [1-3] sentences')) }
+    @{ Step = 49; Title = 'What the log keeps'; Sequences = @(, @('An exchange started', 'A request to \S+ took \d+ ms, \d+ tokens in, \d+ read from the cache and \d+ written to it, \d+ out', 'The tool \w+ was called')) }
+    @{ Step = 50; Title = 'Debriefs asked for'; Sequences = @(@("A run's debrief was given in the"), @("A session's debrief was given in the")) }
+    @{ Step = 51; Title = 'Offline'; Sequences = @(
             @('The exchange ended: (timed out|a request failed)', 'The clip no_answer played'),
             @("debrief was given in the fallback's words"))
     }
-    @{ Step = 51; Title = 'No key'; Sequences = @(
+    @{ Step = 52; Title = 'No key'; Sequences = @(
             @('Answers are off, since no Anthropic key is set'),
             @('No exchange was started, since no Anthropic key is set', 'The clip no_key played'))
     }
-    @{ Step = 52; Title = 'No speaking voice'; Sequences = @(, @("The speaking voice's files are missing", 'The clip \w+ played')) }
-    @{ Step = 56; Title = 'The distance between two places'; Sequences = @(, @('The tool distance was called', 'The exchange ended: answered in')) }
-    @{ Step = 57; Title = 'The nearest to a named place'; Sequences = @(, @('The tool nearest was called', 'The exchange ended: answered in')) }
-    @{ Step = 58; Title = 'The last visit'; Sequences = @(, @('The tool last_visit was called', 'The exchange ended: answered in')) }
-    @{ Step = 59; Title = "A place's description"; Sequences = @(, @('The tool where_is was called', 'The exchange ended: answered in')) }
-    @{ Step = 60; Title = 'The nearest of a kind'; Sequences = @(, @('The tool nearest was called', 'The exchange ended: answered in')) }
-    @{ Step = 61; Title = 'The nearest with several services'; Sequences = @(, @('The tool nearest was called', 'The exchange ended: answered in')) }
-    @{ Step = 62; Title = 'What is on or around a body'; Sequences = @(, @('The tool places_at was called', 'The exchange ended: answered in')) }
-    @{ Step = 63; Title = 'Where the player paid'; Sequences = @(, @('The tool costs_by_stop was called', 'The exchange ended: answered in')) }
-    @{ Step = 64; Title = 'Where the player earned most'; Sequences = @(, @('The tool earnings_by_place was called', 'The exchange ended: answered in')) }
-    @{ Step = 65; Title = "Today's route"; Sequences = @(, @('The tool day_route was called', 'The exchange ended: answered in')) }
-    @{ Step = 66; Title = 'A place to narrow by'; Sequences = @(
+    @{ Step = 53; Title = 'No speaking voice'; Sequences = @(, @("The speaking voice's files are missing", 'The clip \w+ played')) }
+    @{ Step = 57; Title = 'The distance between two places'; Sequences = @(, @('The tool distance was called', 'The exchange ended: answered in')) }
+    @{ Step = 58; Title = 'The nearest to a named place'; Sequences = @(, @('The tool nearest was called', 'The exchange ended: answered in')) }
+    @{ Step = 59; Title = 'The last visit'; Sequences = @(, @('The tool last_visit was called', 'The exchange ended: answered in')) }
+    @{ Step = 60; Title = "A place's description"; Sequences = @(, @('The tool where_is was called', 'The exchange ended: answered in')) }
+    @{ Step = 61; Title = 'The nearest of a kind'; Sequences = @(, @('The tool nearest was called', 'The exchange ended: answered in')) }
+    @{ Step = 62; Title = 'The nearest with several services'; Sequences = @(, @('The tool nearest was called', 'The exchange ended: answered in')) }
+    @{ Step = 63; Title = 'What is on or around a body'; Sequences = @(, @('The tool places_at was called', 'The exchange ended: answered in')) }
+    @{ Step = 64; Title = 'Where the player paid'; Sequences = @(, @('The tool costs_by_stop was called', 'The exchange ended: answered in')) }
+    @{ Step = 65; Title = 'Where the player earned most'; Sequences = @(, @('The tool earnings_by_place was called', 'The exchange ended: answered in')) }
+    @{ Step = 66; Title = "Today's route"; Sequences = @(, @('The tool day_route was called', 'The exchange ended: answered in')) }
+    @{ Step = 67; Title = 'A place to narrow by'; Sequences = @(
             @('The tool costs_by_stop was called', 'The exchange ended: answered in'),
             @('The tool earnings_by_place was called', 'The exchange ended: answered in'),
             @('The tool fuel_routes was called', 'The exchange ended: answered in'))
     }
-    @{ Step = 67; Title = 'A question cancelled'; Sequences = @(, @('The exchange in flight was ended, since the player moved on', 'The exchange ended: the player moved on', 'The clip cancelled played')) }
+    @{ Step = 68; Title = 'A question cancelled'; Sequences = @(, @('The exchange in flight was ended, since the player moved on', 'The exchange ended: the player moved on', 'The clip cancelled played')) }
 )
 
 # The first pattern of the sequence not found in order, or $null when all are.

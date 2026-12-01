@@ -25,7 +25,11 @@ public sealed record NoGame;
 public sealed record OnlyFirstThree;
 
 /// <summary>A destructive command waits for its confirmation: its question, such as "Eject? Say confirm."</summary>
-public sealed record Question(FixedPhrase Command);
+/// <param name="Ended">
+/// Told once the question's clip is done with, as <see cref="ClipSaying.Ended"/> is, so that the confirmation's
+/// time-out runs from the clip's end; null when nothing waits on it.
+/// </param>
+public sealed record Question(FixedPhrase Command, Action<bool>? Ended = null);
 
 /// <summary>A confirmation not given in time, or cancelled: "Cancelled."</summary>
 public sealed record Cancelled;

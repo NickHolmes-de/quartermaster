@@ -628,7 +628,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     /// that is missing.
     /// </summary>
     private void Reply(Reply reply) =>
-        _speaker.Say(reply.Value is Sent ? new ToneSaying() : new ClipSaying(reply.Clip));
+        _speaker.Say(reply.Value is Sent ? new ToneSaying() : new ClipSaying(reply.Clip, Ended: reply.Value is Question question ? question.Ended : null));
 
     /// <summary>
     /// A press that came to nothing: "Too long." for a clip cut at 15 seconds, and "Can't mute the chat." for a refused

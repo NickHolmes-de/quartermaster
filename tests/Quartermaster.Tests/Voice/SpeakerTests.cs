@@ -71,6 +71,55 @@ public sealed class SpeakerTests : IDisposable
     }
 
     [Fact]
+    public void AClipsEnd_IsToldOnceItHasPlayed_AfterTheClipAheadOfIt()
+    {
+        MakeClips();
+        _speaker.Start();
+        _speaker.Hold(true);
+
+        _speaker.Say(new ClipSaying("say_again", Ended: began => _events.Add($"say_again ended {began}")));
+        _speaker.Say(new ClipSaying("confirm_eject", Ended: began => _events.Add($"confirm_eject ended {began}")));
+        Assert.Empty(_events);
+        _speaker.Hold(false);
+        Quiet();
+
+        Assert.Equal(["say_again ended True", "confirm_eject ended True"], _events);
+        Assert.True(Log().IndexOf("The clip confirm_eject played", StringComparison.Ordinal) > Log().IndexOf("The clip say_again played", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AClipsEnd_WithASystemSoundStandingIn_SaysItDidNotPlay()
+    {
+        _speaker.Start();
+
+        _speaker.Say(new ClipSaying("confirm_eject", Ended: began => _events.Add($"ended {began}")));
+        Quiet();
+
+        Assert.Equal(["clip confirm_eject", "ended False"], _events);
+    }
+
+    [Fact]
+    public void AClipsEnd_WithTheSpeakerOff_IsToldAtOnce()
+    {
+        _speaker.Say(new ClipSaying("confirm_eject", Ended: began => _events.Add($"ended {began}")));
+
+        Assert.Equal(["ended False"], _events);
+    }
+
+    [Fact]
+    public void AClipsEnd_DroppedBySilence_SaysItDidNotPlay()
+    {
+        MakeClips();
+        _speaker.Start();
+        _speaker.Hold(true);
+        _speaker.Say(new ClipSaying("confirm_eject", Ended: began => _events.Add($"ended {began}")));
+
+        _speaker.Silence();
+
+        Assert.Equal(["ended False"], _events);
+    }
+
+    [Fact]
     public void Say_Text_SpeaksEachSentenceWithItsFiguresInWords()
     {
         _speaker.Start();
