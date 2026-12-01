@@ -13,27 +13,34 @@ namespace Quartermaster.App;
 /// <param name="requested">Asks for a debrief, of the session when true: <see cref="DebriefTriggers.Requested"/>.</param>
 internal sealed class OwnPhrases(Callouts callouts, Action<Saying> say, Action<bool> requested, AppLog log)
 {
-    /// <summary>Carries out one of the app's own phrases.</summary>
+    /// <summary>
+    /// Carries out one of the app's own phrases. Each kind is named, so that a new one is noticed here: the
+    /// confirmation's two are <c>CommandRunner</c>'s and never reach it, and one the enum doesn't name throws rather
+    /// than do nothing.
+    /// </summary>
     public void Said(WholePhraseKind kind)
     {
-        switch (kind)
+        Action carryOut = kind switch
         {
-            case WholePhraseKind.MuteCallouts:
+            WholePhraseKind.MuteCallouts => () =>
+            {
                 callouts.Muted = true;
                 log.Info("The callouts were muted");
                 say(new ClipSaying(ClipTable.CalloutsMuted));
-                break;
-            case WholePhraseKind.CalloutsOn:
+            },
+            WholePhraseKind.CalloutsOn => () =>
+            {
                 callouts.Muted = false;
                 log.Info("The callouts' mute ended");
                 say(new ClipSaying(ClipTable.CalloutsOn));
-                break;
-            case WholePhraseKind.Debrief:
-                requested(false);
-                break;
-            case WholePhraseKind.DebriefSession:
-                requested(true);
-                break;
-        }
+            },
+            WholePhraseKind.Debrief => () => requested(false),
+            WholePhraseKind.DebriefSession => () => requested(true),
+            WholePhraseKind.Confirm or WholePhraseKind.Cancel => throw new ArgumentOutOfRangeException(nameof(kind), kind, "The confirmation's phrases are the command runner's"),
+
+            // Only a value cast from a number no member has reaches here (CS8524).
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Not one of the app's own phrases"),
+        };
+        carryOut();
     }
 }

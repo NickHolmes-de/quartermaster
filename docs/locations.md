@@ -125,7 +125,7 @@ This is the design of #167, from a probe of LIVE 4.10 (`sc-alpha-4.10.0`, 4.10.2
 
 ## Knowing When to Update
 
-- **At each game start**, the build `Game.log` names (`BuildNamedLine.Build`) is compared with the store's for the game's channel (`PlacesStatus`, `docs/app.md` "The Wiring"), by one check, `PlaceStoreFile.Stale`, which `places status` uses too. The store is loaded only while voice is on, since only voice's answers read it, so the note shows only then.
+- **At each game start**, the build `Game.log` names (`BuildNamedLine.Build`) is compared with the store's for the game's channel (`PlacesStatus`, `docs/app.md` "The Wiring"), by one check, `PlaceStoreFile.Stale`, which `places status` uses too. `PlacesStatus` keeps the outcome as the union `PlacesState(NotWanted, NotBuilt, Refused, Stale, Matches)`, each case holding only its own details (the refusal's reason, the two builds), and the tray's note and the log's reason are exhaustive switches over it. The store is loaded only while voice is on, since only voice's answers read it, so the note shows only then.
 - **On a mismatch, or with no store**:
   - the tray shows a note on its own line ("Places: update after the patch", or "Places: not built yet"), as a note, not a problem
   - the tray menu offers "Update places", which opens `quartermaster places update` in a terminal (`Launcher`), with the folder the app knows

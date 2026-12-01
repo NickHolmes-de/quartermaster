@@ -121,7 +121,7 @@ internal static class ReportWriter
         if (legs.Spoiled.Count > 0)
         {
             output.WriteLine();
-            output.WriteLine("Spoiled legs, in no figure: " + string.Join(", ", legs.Spoiled.Select(item => $"{item.Legs.ToString(CultureInfo.InvariantCulture)} {Spoiler(item.Reason)}")) + ".");
+            output.WriteLine("Spoiled legs, in no figure: " + string.Join(", ", legs.Spoiled.Select(item => $"{item.Legs.ToString(CultureInfo.InvariantCulture)} {item.Reason.Words}")) + ".");
         }
     }
 
@@ -129,16 +129,6 @@ internal static class ReportWriter
         kind.Spread is { } spread
             ? $"median {Share(spread.Median)}, quartiles {Share(spread.LowerQuartile)} to {Share(spread.UpperQuartile)}"
             : "legs " + string.Join(", ", kind.Used.Select(Share));
-
-    private static string Spoiler(LegSpoiler reason) => reason switch
-    {
-        LegSpoiler.RefilledOnTheWay => "refilled on the way",
-        LegSpoiler.CutShort => "cut short",
-        LegSpoiler.NotWatched => "not watched",
-        LegSpoiler.ShipChanged => "with the ship changed",
-        LegSpoiler.AsCrew => "as crew",
-        _ => "unnamed",
-    };
 
     private static string Share(double fraction) => Decimals.Fixed(fraction * 100, 1) + "%";
 

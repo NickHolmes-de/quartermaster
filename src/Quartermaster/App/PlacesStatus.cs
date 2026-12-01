@@ -3,6 +3,37 @@ using Quartermaster.Places;
 
 namespace Quartermaster.App;
 
+/// <summary>No store is wanted, as while voice is off.</summary>
+internal sealed record NotWanted;
+
+/// <summary>The channel has no store yet.</summary>
+internal sealed record NotBuilt;
+
+/// <summary>The store can't be taken, as one of an older format after an update of the app, for <paramref name="Why"/>, which names no place.</summary>
+internal sealed record Refused(string Why);
+
+/// <summary>The store is of <paramref name="StoreBuild"/>, and the game's <c>Game.log</c> named <paramref name="GameBuild"/>.</summary>
+internal sealed record Stale(string StoreBuild, string GameBuild);
+
+/// <summary>The store matches the game's build, or the build is not known yet.</summary>
+internal sealed record Matches;
+
+/// <summary>
+/// The store's state (docs/locations.md "Knowing When to Update"), a case of its own for each, so that the tray's
+/// note and the log's reason are exhaustive switches.
+/// </summary>
+internal union PlacesState(NotWanted, NotBuilt, Refused, Stale, Matches)
+{
+    /// <summary>The tray's note: null while the store matches or none is wanted.</summary>
+    public string? Note => this switch
+    {
+        NotWanted or Matches => null,
+        NotBuilt => PlacesStatus.NotBuiltNote,
+        Refused => PlacesStatus.UpdateNeededNote,
+        Stale => PlacesStatus.PatchNote,
+    };
+}
+
 /// <summary>
 /// The background app's store of places for the game's channel, and whether it needs updating (docs/locations.md
 /// "Knowing When to Update"): loaded when voice is switched on, again when its file changes, and compared with the
@@ -32,7 +63,7 @@ internal sealed class PlacesStatus(string appFolder, AppLog log)
     private string? _logged;
 
     // What the readers see, replaced whole after each change.
-    private volatile Snapshot _snapshot = new(null, null, null);
+    private volatile Snapshot _snapshot = new(null, null, new NotWanted());
 
     /// <summary>The channel whose store is loaded, or null while none is wanted, as while voice is off; any thread.</summary>
     public string? Channel => _snapshot.Channel;
@@ -44,14 +75,12 @@ internal sealed class PlacesStatus(string appFolder, AppLog log)
     /// The tray's note: null while the store matches, or no channel is wanted, or the game's build is not known yet
     /// and there is a store; any thread.
     /// </summary>
-    public string? Note => _snapshot.Note;
+    public string? Note => _snapshot.State.Note;
 
     /// <summary>Whether the menu offers "Update places"; any thread.</summary>
     public bool NeedsUpdate => Note is not null;
 
-    private bool Mismatched => _index is { } index && _gameBuildChannel == _channel && PlaceStoreFile.Stale(index.Store, _gameBuild);
-
-    /// <summary>Loads <paramref name="channel"/>'s store, as when voice is switched on, and says whether the note changed.</summary>
+        /// <summary>Loads <paramref name="channel"/>'s store, as when voice is switched on, and says whether the note changed.</summary>
     public bool Load(string channel)
     {
         var before = Note;
@@ -128,23 +157,38 @@ internal sealed class PlacesStatus(string appFolder, AppLog log)
         return Publish(before);
     }
 
-    /// <summary>The note from the state on the dispatcher.</summary>
-    private string? CurrentNote => _channel is null ? null
-        : _index is null ? (_refused is null ? NotBuiltNote : UpdateNeededNote)
-        : Mismatched ? PatchNote
-        : null;
+    /// <summary>The state on the dispatcher.</summary>
+    private PlacesState CurrentState
+    {
+        get
+        {
+            if (_channel is null)
+            {
+                return new NotWanted();
+            }
+
+            if (_index is not { } index)
+            {
+                return _refused is { } why ? new Refused(why) : new NotBuilt();
+            }
+
+            return _gameBuildChannel == _channel && _gameBuild is { } build && PlaceStoreFile.Stale(index.Store, build)
+                ? new Stale(index.Store.Build, build)
+                : new Matches();
+        }
+    }
 
     /// <summary>Publishes the state as one snapshot, logs the note's reason, and says whether the note changed.</summary>
     private bool Publish(string? before, bool report = true)
     {
-        var note = CurrentNote;
-        _snapshot = new Snapshot(_channel, _index, note);
+        var state = CurrentState;
+        _snapshot = new Snapshot(_channel, _index, state);
         if (report)
         {
-            Report(note);
+            Report(state);
         }
 
-        return note != before;
+        return state.Note != before;
     }
 
     private string Path => PlaceStoreFile.PathFor(appFolder, _channel!);
@@ -201,14 +245,14 @@ internal sealed class PlacesStatus(string appFolder, AppLog log)
     }
 
     /// <summary>Logs the note's reason once each time it changes: the two builds, or that there is no store.</summary>
-    private void Report(string? note)
+    private void Report(PlacesState state)
     {
-        var reason = note switch
+        var reason = state switch
         {
-            NotBuiltNote => $"There is no store of places for {_channel}",
-            UpdateNeededNote => $"The store of places for {_channel} is refused: {_refused}",
-            PatchNote => $"The store of places for {_channel} is from build {_index!.Store.Build}, and the game is build {_gameBuild}",
-            _ => null,
+            NotBuilt => $"There is no store of places for {_channel}",
+            Refused refused => $"The store of places for {_channel} is refused: {refused.Why}",
+            Stale stale => $"The store of places for {_channel} is from build {stale.StoreBuild}, and the game is build {stale.GameBuild}",
+            NotWanted or Matches => null,
         };
         if (reason is not null && reason != _logged)
         {
@@ -218,5 +262,5 @@ internal sealed class PlacesStatus(string appFolder, AppLog log)
         _logged = reason;
     }
 
-    private sealed record Snapshot(string? Channel, PlaceIndex? Index, string? Note);
+    private sealed record Snapshot(string? Channel, PlaceIndex? Index, PlacesState State);
 }

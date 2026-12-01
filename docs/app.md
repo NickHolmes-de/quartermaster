@@ -85,7 +85,7 @@ The report is not derived by the background app in Phase 1: the console commands
 - **Each line of `Game.log`** is matched once, in `BackgroundApp.LogLine`: the recorder's input goes to the recorder, the callouts' feed and the debriefs, in that order, a quantum target set then to the trip's fuel, and a build named to the store of places.
 - **The debriefs' scheduling** is `DebriefTriggers`: a rise of the balance is a credit (`Balance`), a session's end as `left` or `quit` is matched against its `DebriefedEnds` (`Took`), and "debrief" and "debrief session" ask for one (`Requested`). It holds the waits (`DebriefWaits`), gives each debrief off the dispatcher, and says whether one may be given unasked (`Wanted`) (`docs/voice.md` "The Debriefs").
 - **The trip's fuel** is `TripFuelCheck`: at a target set, it works the fuel out off the dispatcher and posts the callouts' `TripFuel` back (`docs/voice.md` "Fuel for the Trip").
-- **The app's own phrases** are `OwnPhrases`: the callouts' mute, and the debriefs asked for (`docs/voice.md` "The App's Own Phrases").
+- **The app's own phrases** are `OwnPhrases`: the callouts' mute, and the debriefs asked for (`docs/voice.md` "The App's Own Phrases"), each phrase named, so that a new one is noticed there rather than doing nothing.
 - **The tooltip's voice line** is `VoiceStatus.Line`, beside the status it extends, with the notes on the key, the clips and the speaking voice (`docs/voice.md` "The App's States").
 - **The stand-in for a missing clip** is `SystemSounds.StandIn`, by `ClipTable.IsQuestion`, the clips' own rule for a destructive command's question (`docs/voice.md` "The Clips").
 - **The store of places' watcher** is `PlacesStatus.Watch`, above.

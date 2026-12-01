@@ -107,26 +107,14 @@ internal sealed class PlaceQueries(Func<PlaceIndex?> index, Func<bool> stale, Fu
             return new PlacesAtResult(null, kind, service, [], null, Notes(NoSuchPlaceNote));
         }
 
-        var under = places.Under(named, KindOf(kind), service);
+        var under = places.Under(named, PlaceKind.FromTool(kind), service);
         var shown = under.Select(p =>
         {
             var parent = places.Get(p.Parent);
-            return new PlaceUnderResult(GameName.Of(p.Name), KindName(p.Kind), parent is null || parent == named ? null : GameName.Of(parent.Name));
+            return new PlaceUnderResult(GameName.Of(p.Name), p.Kind.Words, parent is null || parent == named ? null : GameName.Of(parent.Name));
         });
         return new PlacesAtResult(Result(places.Describe(named), null, null), kind, service, [.. shown], null, Notes(), Figures.Count(under.Count));
     }
-
-    /// <summary>The place kind a tool's kind names (<c>jump_point</c> is <see cref="PlaceKind.JumpPoint"/>); null for none or one it doesn't.</summary>
-    internal static PlaceKind? KindOf(string? kind) =>
-        kind is null ? null : Enum.GetValues<PlaceKind>().Cast<PlaceKind?>().FirstOrDefault(k => ToolKind(k!.Value) == kind);
-
-    /// <summary>A place kind as the tool's enum names it, in snake case: <c>point_of_interest</c>.</summary>
-    internal static string ToolKind(PlaceKind kind) => kind switch
-    {
-        PlaceKind.JumpPoint => "jump_point",
-        PlaceKind.PointOfInterest => "point_of_interest",
-        _ => kind.ToString().ToLowerInvariant(),
-    };
 
     public DistanceResult Distance(string first, string second)
     {
@@ -173,7 +161,7 @@ internal sealed class PlaceQueries(Func<PlaceIndex?> index, Func<bool> stale, Fu
     /// </summary>
     private NearestResult Nearest(PlaceIndex places, Place from, IReadOnlyList<string> services, string? kind, string offeredNote)
     {
-        var placeKind = KindOf(kind);
+        var placeKind = PlaceKind.FromTool(kind);
         var nearest = places.Nearest(from, services, placeKind);
         var offered = PlaceIndex.Matches(from, services, placeKind);
         return new NearestResult(
@@ -199,14 +187,6 @@ internal sealed class PlaceQueries(Func<PlaceIndex?> index, Func<bool> stale, Fu
         return clean.Length == 0 ? null : clean;
     }
 
-    /// <summary>A place's kind in words, as it is spoken.</summary>
-    internal static string KindName(PlaceKind kind) => kind switch
-    {
-        PlaceKind.JumpPoint => "jump point",
-        PlaceKind.PointOfInterest => "point of interest",
-        _ => kind.ToString().ToLowerInvariant(),
-    };
-
     private static PlaceResult Result(PlaceIndex places, Place? here, Place place)
     {
         if (here is not null && here != place && places.Between(here, place) is { } nearby)
@@ -223,7 +203,7 @@ internal sealed class PlaceQueries(Func<PlaceIndex?> index, Func<bool> stale, Fu
 
     private static PlaceResult Result(PlaceDescription description, string? distance, GameName? alsoAt) => new(
         GameName.Of(description.Place.Name),
-        KindName(description.Place.Kind),
+        description.Place.Kind.Words,
         description.On is { } on ? GameName.Of(on.Name) : null,
         description.System is { } system ? GameName.Of(system.Name) : null,
         description.Services,
@@ -240,5 +220,38 @@ internal sealed class PlaceQueries(Func<PlaceIndex?> index, Func<bool> stale, Fu
         }
 
         return all.Count == 0 ? null : all;
+    }
+}
+
+/// <summary>
+/// A place's kind as the LLM's tools name it (docs/voice.md "The Places as Tools"): in snake case for a tool's enum,
+/// and in words as it is spoken.
+/// </summary>
+internal static class PlaceKindNames
+{
+    extension(PlaceKind)
+    {
+        /// <summary>The place kind a tool's kind names (<c>jump_point</c> is <see cref="PlaceKind.JumpPoint"/>); null for none or one it doesn't.</summary>
+        public static PlaceKind? FromTool(string? kind) =>
+            kind is null ? null : Enum.GetValues<PlaceKind>().Cast<PlaceKind?>().FirstOrDefault(k => k!.Value.ToolKind == kind);
+    }
+
+    extension(PlaceKind kind)
+    {
+        /// <summary>The kind as the tool's enum names it, in snake case: <c>point_of_interest</c>.</summary>
+        public string ToolKind => kind switch
+        {
+            PlaceKind.JumpPoint => "jump_point",
+            PlaceKind.PointOfInterest => "point_of_interest",
+            _ => kind.ToString().ToLowerInvariant(),
+        };
+
+        /// <summary>The kind in words, as it is spoken: <c>point of interest</c>.</summary>
+        public string Words => kind switch
+        {
+            PlaceKind.JumpPoint => "jump point",
+            PlaceKind.PointOfInterest => "point of interest",
+            _ => kind.ToString().ToLowerInvariant(),
+        };
     }
 }

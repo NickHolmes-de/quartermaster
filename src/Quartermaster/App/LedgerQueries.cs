@@ -61,7 +61,10 @@ internal sealed class LedgerQueries(
         {
             EarningsBy.Activity => figures.ByActivity,
             EarningsBy.Ship => figures.ByShip,
-            _ => figures.ByFaction,
+            EarningsBy.Faction => figures.ByFaction,
+
+            // Only a value cast from a number no member has reaches here (CS8524).
+            _ => throw new ArgumentOutOfRangeException(nameof(by), by, "Not a grouping of the runs"),
         }).OrderByDescending(g => g.Profit).ToList();
         var profit = figures.ByActivity.Sum(g => g.Profit);
         var hours = figures.ByActivity.Sum(g => g.Hours);
@@ -158,7 +161,7 @@ internal sealed class LedgerQueries(
             .Where(l => l.Spoiled is not null && (ship is null || l.Ship == ship) && LedgerLegs.Between(l.Departure.Name, l.Arrival?.Name, fromNames, toNames))
             .GroupBy(l => l.Spoiled!.Value)
             .OrderBy(g => g.Key)
-            .Select(g => new SpoiledResult(Reason(g.Key), Figures.Count(g.Count())))
+            .Select(g => new SpoiledResult(g.Key.Words, Figures.Count(g.Count())))
             .ToList();
         return new FuelRoutesResult(
             ship is null ? null : GameName.OfShip(ship),
@@ -325,7 +328,7 @@ internal sealed class LedgerQueries(
                 Stop(leg.Departure.Name),
                 Stop(leg.Arrival?.Name),
                 leg.Spoiled is null && leg.Hydrogen is { } used ? Figures.Share(used) : null,
-                leg.Spoiled is { } reason ? Reason(reason) : null))],
+                leg.Spoiled is { } reason ? reason.Words : null))],
             null,
             legs.Count == 0 ? NoDayLegNote : null,
             Figures.Count(legs.Count));
@@ -394,15 +397,6 @@ internal sealed class LedgerQueries(
     }
 
     /// <summary>A spoiled leg's reason, as the tool gives it: from a fixed set in the code.</summary>
-    internal static string Reason(LegSpoiler reason) => reason switch
-    {
-        LegSpoiler.RefilledOnTheWay => "refilled on the way",
-        LegSpoiler.CutShort => "cut short",
-        LegSpoiler.NotWatched => "not watched",
-        LegSpoiler.ShipChanged => "ship changed",
-        LegSpoiler.AsCrew => "flown as crew",
-        _ => "a stop with no name",
-    };
 
     private static RouteResult Route(RouteFigure route, Func<string, string> stopName) => new(
         GameName.OfShip(route.Ship),

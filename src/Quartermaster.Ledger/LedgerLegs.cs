@@ -15,6 +15,27 @@ public enum LegSpoiler
     Unnamed,
 }
 
+/// <summary>What spoils a leg, in words, kept here once for the report and the LLM's tools alike.</summary>
+public static class LegSpoilers
+{
+    extension(LegSpoiler reason)
+    {
+        /// <summary>The reason as the report and the tools' results say it: <c>refilled on the way</c>.</summary>
+        public string Words => reason switch
+        {
+            LegSpoiler.RefilledOnTheWay => "refilled on the way",
+            LegSpoiler.CutShort => "cut short",
+            LegSpoiler.NotWatched => "not watched",
+            LegSpoiler.ShipChanged => "ship changed",
+            LegSpoiler.AsCrew => "flown as crew",
+            LegSpoiler.Unnamed => "a stop with no name",
+
+            // Only a value cast from a number no member has reaches here (CS8524); it throws rather than borrow a reason's words.
+            _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, "Not a reason a leg is spoiled"),
+        };
+    }
+}
+
 /// <summary>One end of a leg: a stop's departure or arrival.</summary>
 /// <param name="Name">The stop's name, as the game writes it; null when it has none (docs/ledger.md "A Stop's Name").</param>
 /// <param name="Hydrogen">The hydrogen in the tank, as a fraction; null with no reading.</param>

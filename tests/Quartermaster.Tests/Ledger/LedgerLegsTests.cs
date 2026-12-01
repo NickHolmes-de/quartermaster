@@ -430,4 +430,14 @@ public class LedgerLegsTests
     [InlineData(null, null)]
     public void VersionOf_KeepsTheMajorAndMinorWithoutTheChannelOrBuild(string? game, string? expected) =>
         Assert.Equal(expected, LedgerLegs.VersionOf(game));
+
+    /// <summary>Each reason has words of its own, kept once for the report and the LLM's tools (#248).</summary>
+    [Fact]
+    public void Words_EachReasonHasItsOwn()
+    {
+        var words = Enum.GetValues<LegSpoiler>().Select(reason => reason.Words).ToList();
+
+        Assert.Equal(words.Count, words.Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal("a stop with no name", LegSpoiler.Unnamed.Words);
+    }
 }

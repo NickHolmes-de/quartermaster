@@ -292,9 +292,9 @@ public sealed class PlaceQueriesTests
     [Fact]
     public void Kinds_AreEachAPlaceKind()
     {
-        Assert.All(LlmTools.Kinds, kind => Assert.NotNull(PlaceQueries.KindOf(kind)));
-        Assert.Equal(PlaceKind.JumpPoint, PlaceQueries.KindOf("jump_point"));
-        Assert.Null(PlaceQueries.KindOf("spaceport"));
+        Assert.All(LlmTools.Kinds, kind => Assert.NotNull(PlaceKind.FromTool(kind)));
+        Assert.Equal(PlaceKind.JumpPoint, PlaceKind.FromTool("jump_point"));
+        Assert.Null(PlaceKind.FromTool("spaceport"));
     }
 
     [Fact]
