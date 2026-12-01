@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Quartermaster.Calendar;
 
 namespace Quartermaster.Voice.Llm;
 
@@ -81,8 +82,8 @@ internal sealed partial class NumberCheck
     /// <summary>Allows today's date and its month, as the opening of the exchange gives them.</summary>
     public void AllowToday(DateOnly today)
     {
-        _allowedDates.Add(today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
-        _allowedDates.Add(today.ToString("yyyy-MM", CultureInfo.InvariantCulture));
+        _allowedDates.Add(LocalCalendar.DayOf(today));
+        _allowedDates.Add(LocalCalendar.MonthOf(today));
     }
 
     /// <summary>

@@ -1,11 +1,13 @@
 using System.Globalization;
+using Quartermaster.Text;
 
 namespace Quartermaster.Voice.Llm;
 
 /// <summary>
 /// The figures a query returns, rounded and written as they are to be spoken (docs/voice.md "The Ledger's Queries as
 /// Tools", CLOUD-10), so that the LLM rounds nothing: an amount of aUEC to three significant figures (12,437 is
-/// 12,400, and 845 stays 845), hours to one decimal place, and a share of the tank to a whole percent.
+/// 12,400, and 845 stays 845), hours to one decimal place, and a share of the tank to a whole percent. Hours and shares are written by
+/// <see cref="Decimals.Fixed"/>, as the console report writes them, so that a figure spoken and printed agree.
 /// </summary>
 public static class Figures
 {
@@ -24,16 +26,13 @@ public static class Figures
     }
 
     /// <summary>Hours to one decimal place: <c>0.6</c>.</summary>
-    public static string Hours(double hours) => Unsigned(Math.Round(hours, 1, MidpointRounding.AwayFromZero)).ToString("0.0", CultureInfo.InvariantCulture);
+    public static string Hours(double hours) => Decimals.Fixed(hours, 1);
 
     /// <summary>
     /// A share of the tank, given as a fraction, to a whole percent: <c>12%</c>, and <c>-12%</c> below 0, a tank that
     /// would run dry. A share that rounds to 0 is <c>0%</c>, never <c>-0%</c>.
     /// </summary>
-    public static string Share(double fraction) => Unsigned(Math.Round(fraction * 100, MidpointRounding.AwayFromZero)).ToString("0", CultureInfo.InvariantCulture) + "%";
-
-    /// <summary>A value rounded to 0 from below as plain 0, which formats with no minus sign.</summary>
-    private static double Unsigned(double rounded) => rounded == 0 ? 0 : rounded;
+    public static string Share(double fraction) => Decimals.Fixed(fraction * 100, 0) + "%";
 
     /// <summary>
     /// A time in minutes as it is to be spoken: "under a minute", whole minutes up to 90 (<c>1 minute</c>,

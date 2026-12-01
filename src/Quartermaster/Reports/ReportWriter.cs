@@ -1,5 +1,6 @@
 using System.Globalization;
 using Quartermaster.Ledger;
+using Quartermaster.Text;
 
 namespace Quartermaster.Reports;
 
@@ -138,7 +139,7 @@ internal static class ReportWriter
         _ => "unnamed",
     };
 
-    private static string Share(double fraction) => (fraction * 100).ToString("0.0", CultureInfo.InvariantCulture) + "%";
+    private static string Share(double fraction) => Decimals.Fixed(fraction * 100, 1) + "%";
 
     private static string Records(LedgerLoad loaded) =>
         loaded.SetAside == 0
@@ -293,7 +294,7 @@ internal static class ReportWriter
     private static string Local(DateTimeOffset time, TimeZoneInfo local) =>
         TimeZoneInfo.ConvertTime(time, local).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
 
-    private static string Hours(double hours) => hours.ToString("0.0", CultureInfo.InvariantCulture) + " h";
+    internal static string Hours(double hours) => Decimals.Fixed(hours, 1) + " h";
 
     /// <summary>An amount, in whole aUEC.</summary>
     private static string Whole(long value) => value.ToString("#,##0", CultureInfo.InvariantCulture);
