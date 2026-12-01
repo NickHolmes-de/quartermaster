@@ -37,7 +37,7 @@ Start the app, switch voice on from the tray, start the game, and sit as the pil
 21. **Four at once** [#139] `log`: four commands in one utterance carry out the first three, and "Only the first three." plays. ☐
 22. **A press stops speech** [#141] `log`: a push-to-talk press while a clip or an answer plays stops it at once. ☐
 23. **The LLM's command** [#143] `log`: "put the wheels down" puts the landing gear down, and the tone plays. ☐
-24. **The LLM's destructive command** [#143] `log`: "get me out of here" chooses eject and asks "Eject? Say confirm."; nothing happens until "confirm". Say "cancel". ☐
+24. **The LLM's destructive command** [#143] `log`: "eject me from the ship" chooses eject and asks "Eject? Say confirm."; nothing happens until "confirm". Say "cancel". ☐
 25. **A question and a command** [#143] `log`: "how much did I make, and turn the lights on" answers the question, plays "Say the command on its own.", and leaves the lights as they were. ☐
 26. **Will I make it** [#158] `log`: seated as pilot at a stop flown from before, with a quantum target set to a stop of a route flown three times or more, "will I make it" is answered with the median and what would be left, as `quartermaster report`'s fuel between stops has them. The figures are `yours`. ☐
 27. **The usual fuel** [#158] `yours`: "how much fuel does the run to <a stop> usually take" names the route and its share of the tank, as the report has it; on foot, "will I make it" says there is no ship seated. ☐
