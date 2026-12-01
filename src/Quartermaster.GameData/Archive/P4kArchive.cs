@@ -125,6 +125,8 @@ public sealed class P4kArchive : IDisposable
     /// The decompressed bytes of <paramref name="entry"/>.
     /// </summary>
     /// <exception cref="NotSupportedException">The entry is encrypted, or compressed by a method the reader does not read.</exception>
+    /// <exception cref="InvalidDataException">The entry's offset or sizes lie outside the archive or what an array
+    /// holds, checked before any seek or allocation.</exception>
     public byte[] Read(P4kEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
@@ -133,6 +135,8 @@ public sealed class P4kArchive : IDisposable
             throw new NotSupportedException($"{entry.Name} is encrypted, which the reader does not read");
         }
 
+        var length = _file.Length;
+        CheckRange(entry.LocalHeaderOffset, LocalHeaderLength, length, $"{entry.Name}'s local header");
         var local = new byte[LocalHeaderLength];
         _file.Position = entry.LocalHeaderOffset;
         _file.ReadExactly(local);
@@ -143,7 +147,11 @@ public sealed class P4kArchive : IDisposable
 
         // The local header's own name and extra field, which the game pads, come before the data.
         var skip = BinaryPrimitives.ReadUInt16LittleEndian(local.AsSpan(26)) + BinaryPrimitives.ReadUInt16LittleEndian(local.AsSpan(28));
-        _file.Position = entry.LocalHeaderOffset + LocalHeaderLength + skip;
+        var dataOffset = entry.LocalHeaderOffset + LocalHeaderLength + skip;
+        CheckRange(dataOffset, entry.CompressedSize, length, $"{entry.Name}'s data");
+        CheckSize(entry.CompressedSize, entry.Name);
+        CheckSize(entry.Size, entry.Name);
+        _file.Position = dataOffset;
         var compressed = new byte[entry.CompressedSize];
         _file.ReadExactly(compressed);
 
@@ -187,7 +195,9 @@ public sealed class P4kArchive : IDisposable
         }
 
         var record = new byte[Zip64EndOfDirectoryLength];
-        file.Position = BinaryPrimitives.ReadInt64LittleEndian(tail.AsSpan(locator + 8));
+        var recordOffset = BinaryPrimitives.ReadInt64LittleEndian(tail.AsSpan(locator + 8));
+        CheckRange(recordOffset, Zip64EndOfDirectoryLength, file.Length, "The ZIP64 end-of-directory record");
+        file.Position = recordOffset;
         file.ReadExactly(record);
         if (BinaryPrimitives.ReadUInt32LittleEndian(record) != Zip64EndOfDirectorySignature)
         {
@@ -197,7 +207,35 @@ public sealed class P4kArchive : IDisposable
         var count = BinaryPrimitives.ReadInt64LittleEndian(record.AsSpan(32));
         var length = BinaryPrimitives.ReadInt64LittleEndian(record.AsSpan(40));
         var offset = BinaryPrimitives.ReadInt64LittleEndian(record.AsSpan(48));
+        CheckRange(offset, length, file.Length, "The directory");
+        if (count < 0)
+        {
+            throw new InvalidDataException($"A directory of {count} entries");
+        }
+
         return (offset, length, count);
+    }
+
+    /// <summary>
+    /// Checks that <paramref name="length"/> bytes from <paramref name="offset"/> lie within a file of
+    /// <paramref name="fileLength"/> bytes, so that a bad value from the archive is a format fault, never a seek or a
+    /// read elsewhere.
+    /// </summary>
+    private static void CheckRange(long offset, long length, long fileLength, string what)
+    {
+        if (offset < 0 || length < 0 || offset > fileLength || length > fileLength - offset)
+        {
+            throw new InvalidDataException($"{what}, at {offset} and {length} bytes long, lies outside the archive's {fileLength} bytes");
+        }
+    }
+
+    /// <summary>Checks that a size from the directory fits one array, before it is allocated.</summary>
+    private static void CheckSize(long size, string name)
+    {
+        if (size < 0 || size > Array.MaxLength)
+        {
+            throw new InvalidDataException($"{name} has a size of {size} bytes, which no entry the reader reads has");
+        }
     }
 
     private static int LastIndexOf(byte[] data, uint signature, int start)

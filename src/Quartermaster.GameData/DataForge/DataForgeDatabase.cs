@@ -294,6 +294,13 @@ public sealed class DataForgeDatabase
     {
         var count = CheckSize(ReadUInt32(at));
         var first = CheckSize(ReadUInt32(at + 4));
+
+        // Checked before the array is allocated, so that a count the file can't hold is a format fault, not a huge allocation.
+        if ((long)first + count > _instanceCount[structIndex])
+        {
+            throw new InvalidDataException($"A DataForge class array of {count} {_structs[structIndex].Name} from {first}, past its {_instanceCount[structIndex]}");
+        }
+
         var result = new DataForgeInstance[count];
         for (var i = 0; i < count; i++)
         {

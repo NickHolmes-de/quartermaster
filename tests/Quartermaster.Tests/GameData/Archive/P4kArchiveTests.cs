@@ -68,6 +68,44 @@ public sealed class P4kArchiveTests : IDisposable
         Assert.Throws<NotSupportedException>(() => archive.Read(entry));
     }
 
+    [Theory]
+    [InlineData(-1L, 0L, 0L)]
+    [InlineData(long.MaxValue, 0L, 0L)]
+    [InlineData(0L, 1L << 40, 0L)]
+    [InlineData(0L, -5L, 0L)]
+    [InlineData(0L, 0L, 1L << 40)]
+    [InlineData(0L, 0L, -5L)]
+    public void Read_AnEntryWithAnOffsetOrSizeOutsideTheArchive_ThrowsInvalidDataBeforeReading(long offset, long compressedSize, long size)
+    {
+        File.WriteAllBytes(_path, TestArchive.Write(new TestArchive.File(@"Data\a.txt", "aaaa"u8.ToArray(), Method: 0)));
+        using var archive = P4kArchive.Open(_path);
+        var entry = archive.ReadDirectory().Single();
+
+        // A negative offset, or a size past the file or past what an array holds, as a damaged directory gives.
+        var damaged = entry with
+        {
+            LocalHeaderOffset = offset == 0 ? entry.LocalHeaderOffset : offset,
+            CompressedSize = compressedSize == 0 ? entry.CompressedSize : compressedSize,
+            Size = size == 0 ? entry.Size : size,
+        };
+
+        Assert.Throws<InvalidDataException>(() => archive.Read(damaged));
+    }
+
+    [Fact]
+    public void Open_ADirectoryOutsideTheArchive_ThrowsInvalidData()
+    {
+        var bytes = TestArchive.Write(new TestArchive.File(@"Data\a.txt", "a"u8.ToArray()));
+
+        // The ZIP64 end-of-directory record's offset of the directory, 48 bytes into the record, points past the end.
+        var record = bytes.AsSpan().LastIndexOf(new byte[] { 0x50, 0x4B, 0x06, 0x06 });
+        Assert.True(record >= 0);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt64LittleEndian(bytes.AsSpan(record + 48), bytes.Length + 1000L);
+        File.WriteAllBytes(_path, bytes);
+
+        Assert.Throws<InvalidDataException>(() => P4kArchive.Open(_path).Dispose());
+    }
+
     [Fact]
     public void Open_AFileThatIsNoArchive_Throws()
     {

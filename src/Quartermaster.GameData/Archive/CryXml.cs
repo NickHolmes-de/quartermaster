@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using System.Xml;
 using System.Xml.Linq;
 
 namespace Quartermaster.GameData.Archive;
@@ -19,14 +20,22 @@ public static class CryXml
     /// <summary>
     /// The document in <paramref name="data"/>, binary or text.
     /// </summary>
-    /// <exception cref="InvalidDataException">The binary form is cut short or points outside itself.</exception>
+    /// <exception cref="InvalidDataException">The text is not XML, or the binary form is cut short, points outside
+    /// itself or names an element or attribute with a name XML can't hold.</exception>
     public static XElement Read(byte[] data)
     {
         ArgumentNullException.ThrowIfNull(data);
         if (!data.AsSpan().StartsWith(Magic))
         {
-            using var text = new MemoryStream(data);
-            return XElement.Load(text);
+            try
+            {
+                using var text = new MemoryStream(data);
+                return XElement.Load(text);
+            }
+            catch (XmlException e)
+            {
+                throw new InvalidDataException($"An XML file that can't be read, at line {e.LineNumber}", e);
+            }
         }
 
         if (data.Length < HeaderLength)
@@ -51,7 +60,7 @@ public static class CryXml
         for (var i = 0; i < nodeCount; i++)
         {
             var node = data.AsSpan(nodeOffset + (i * NodeLength), NodeLength);
-            var element = new XElement(ReadString(strings, ReadInt(node)));
+            var element = new XElement(Name(ReadString(strings, ReadInt(node)), i));
             var content = ReadString(strings, ReadInt(node[4..]));
             if (content.Length > 0)
             {
@@ -64,7 +73,7 @@ public static class CryXml
             for (var a = 0; a < attributeCount; a++)
             {
                 var attribute = data.AsSpan(attributeOffset + ((firstAttribute + a) * AttributeLength), AttributeLength);
-                element.SetAttributeValue(ReadString(strings, ReadInt(attribute)), ReadString(strings, ReadInt(attribute[4..])));
+                element.SetAttributeValue(Name(ReadString(strings, ReadInt(attribute)), i), ReadString(strings, ReadInt(attribute[4..])));
             }
 
             elements[i] = element;
@@ -84,6 +93,22 @@ public static class CryXml
         }
 
         return root ?? throw new InvalidDataException("A CryXmlB file with no root node");
+    }
+
+    /// <summary>
+    /// An element's or attribute's name from the string table, checked as XML's, so that an empty or invalid one is a
+    /// format fault rather than XML's own exception. The name is not in the message, since it comes from the file.
+    /// </summary>
+    private static XName Name(string name, int node)
+    {
+        try
+        {
+            return XName.Get(XmlConvert.VerifyName(name));
+        }
+        catch (Exception e) when (e is XmlException or ArgumentException)
+        {
+            throw new InvalidDataException($"CryXmlB node {node} has a name XML can't hold", e);
+        }
     }
 
     private static int ReadInt(ReadOnlySpan<byte> data)

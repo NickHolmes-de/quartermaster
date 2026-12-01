@@ -19,6 +19,11 @@ internal sealed class ObjectContainers(P4kArchive archive, IReadOnlyDictionary<s
     /// </summary>
     public const int Depth = 1;
 
+    /// <summary>
+    /// The most of a container's main file that is read, so that a malformed entry's size can't make the copy
+    /// unbounded; a file over it ends the extraction as a format fault.
+    /// </summary>
+    public const int LargestMainFile = 512 * 1024 * 1024;
     private readonly Dictionary<Guid, Position> _positions = [];
     private readonly Dictionary<Guid, List<string>> _entities = [];
 
@@ -103,19 +108,40 @@ internal sealed class ObjectContainers(P4kArchive archive, IReadOnlyDictionary<s
             return;
         }
 
-        byte[] bytes;
-        using (var stream = main.Open())
-        using (var copy = new MemoryStream())
-        {
-            stream.CopyTo(copy);
-            bytes = copy.ToArray();
-        }
-
-        if (CryXml.Read(bytes).Element("ChildObjectContainers") is { } children)
+        if (CryXml.Read(ReadBounded(main)).Element("ChildObjectContainers") is { } children)
         {
             WalkChildren(children, origin, rotation, depth);
         }
     }
+
+    /// <summary>
+    /// The bytes of a container's main file, read up to <see cref="LargestMainFile"/> whatever its entry says, so that a
+    /// malformed container is a format fault, not an unbounded copy.
+    /// </summary>
+    internal static byte[] ReadBounded(ZipArchiveEntry entry)
+    {
+        if (entry.Length > LargestMainFile)
+        {
+            throw new InvalidDataException($"An object container's main file of {entry.Length} bytes, over the {LargestMainFile} read");
+        }
+
+        using var stream = entry.Open();
+        using var copy = new MemoryStream();
+        var buffer = new byte[81920];
+        int read;
+        while ((read = stream.Read(buffer)) > 0)
+        {
+            if (copy.Length + read > LargestMainFile)
+            {
+                throw new InvalidDataException($"An object container's main file longer than the {LargestMainFile} bytes read");
+            }
+
+            copy.Write(buffer, 0, read);
+        }
+
+        return copy.ToArray();
+    }
+
 
     private void WalkChildren(XElement children, Position origin, Rotation rotation, int depth)
     {
