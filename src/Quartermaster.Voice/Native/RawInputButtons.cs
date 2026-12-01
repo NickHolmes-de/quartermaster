@@ -66,13 +66,23 @@ public sealed class RawInputButtons(AppLog log) : IButtonReader, IButtonPicker
 
         // The controllers present at the start are known before the first report, so that a button whose device is
         // missing says so at once.
-        if (matcher.WatchesControllers)
+        try
         {
-            data.Refresh();
-            Raise(matcher.Devices(data.Controllers));
-        }
+            if (matcher.WatchesControllers)
+            {
+                data.Refresh();
+                Raise(matcher.Devices(data.Controllers));
+            }
 
-        window.Start();
+            window.Start();
+        }
+        catch
+        {
+            // A start that failed leaves nothing behind: the window's thread has ended, and the controllers' data,
+            // with its unmanaged memory, is freed, so that the next start doesn't overwrite it unfreed.
+            StopReading();
+            throw;
+        }
     }
 
     /// <inheritdoc/>

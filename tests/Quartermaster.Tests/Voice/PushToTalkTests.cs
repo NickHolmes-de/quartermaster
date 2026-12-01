@@ -68,6 +68,54 @@ public sealed class PushToTalkTests : IDisposable
     }
 
     [Fact]
+    public async Task Status_WhileAMicrophoneOpenIsHeld_AnswersAtOnce()
+    {
+        _pushToTalk.SwitchOn(Both);
+        using var opening = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        _microphone.Opening = () =>
+        {
+            opening.Set();
+            release.Wait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        };
+
+        // A headset slow to wake holds the open on the reader's thread, under push-to-talk's lock.
+        var press = Task.Run(() => _reader.Raise(PushToTalkMode.Shared, ButtonEventKind.Pressed), TestContext.Current.CancellationToken);
+        Assert.True(opening.Wait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+
+        VoiceStatus? read = null;
+        try
+        {
+            read = await Task.Run(() => _pushToTalk.Status, TestContext.Current.CancellationToken)
+                .WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+        }
+        catch (TimeoutException)
+        {
+        }
+        finally
+        {
+            release.Set();
+        }
+
+        await press.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.NotNull(read);
+        Assert.True(read.Value.IsOn);
+    }
+
+    [Fact]
+    public void SwitchOn_TheReaderFailsPartWay_LeavesNoReadingBehind()
+    {
+        _reader.FailPartWay = true;
+
+        Assert.False(_pushToTalk.SwitchOn(Both));
+
+        Assert.False(_reader.Reading);
+        Assert.Equal("Voice off", _pushToTalk.Status.Text);
+        Assert.Contains("Voice was left off, since the push-to-talk buttons can't be read", _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void SwitchOn_NoButtonPicked_LeavesVoiceOffWithTheReason()
     {
         Assert.False(_pushToTalk.SwitchOn(new PushToTalkButtons(null, null)));

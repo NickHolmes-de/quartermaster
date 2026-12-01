@@ -20,6 +20,9 @@ internal sealed class FakeButtonReader : IButtonReader
 
     public bool FailToStart { get; set; }
 
+    /// <summary>Whether the start fails after it has set up its reading, as Raw Input's window that can't register does.</summary>
+    public bool FailPartWay { get; set; }
+
     public void Start(PushToTalkButtons buttons, Action<ButtonEvent> changed)
     {
         if (FailToStart)
@@ -30,6 +33,10 @@ internal sealed class FakeButtonReader : IButtonReader
         Buttons = buttons;
         Starts++;
         _changed = changed;
+        if (FailPartWay)
+        {
+            throw new System.ComponentModel.Win32Exception(5);
+        }
     }
 
     /// <summary>Whether stopping fails, as a reader whose thread Windows refuses to end would.</summary>
@@ -63,6 +70,9 @@ internal sealed class FakeMicrophone : IMicrophone
     /// <summary>What happened to the microphone and the mute key, in order, shared with <see cref="FakeChatMute"/>.</summary>
     public List<string>? Order { get; set; }
 
+    /// <summary>Called as the microphone opens, so that a test can hold the open, as a headset slow to wake does.</summary>
+    public Action? Opening { get; set; }
+
     public IDisposable Open(SamplesHandler samples)
     {
         if (Failure is { } failure)
@@ -70,6 +80,7 @@ internal sealed class FakeMicrophone : IMicrophone
             throw failure;
         }
 
+        Opening?.Invoke();
         Opens++;
         _samples = samples;
         Order?.Add("microphone open");

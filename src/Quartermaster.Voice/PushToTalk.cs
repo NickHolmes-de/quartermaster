@@ -41,7 +41,10 @@ public sealed class PushToTalk : IDisposable
     private readonly AppLog _log;
     private readonly Lock _gate = new();
 
+    // Changed under the lock, and published whole to _published, which is read without it, so that the frames, the
+    // tray's menu and the tools never wait on a press, whose microphone open can take seconds.
     private VoiceStatus _status = new VoiceOff();
+    private volatile PublishedStatus _published = new(new VoiceOff());
     private ClipBuffer? _buffer;
 
     // The mode whose button is held, the only one listened to until it is released; null while none is.
@@ -95,16 +98,8 @@ public sealed class PushToTalk : IDisposable
     /// </summary>
     public event Action<PressDropped>? Dropped;
 
-    public VoiceStatus Status
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return _status;
-            }
-        }
-    }
+    /// <summary>Voice's state, on any thread, without taking the lock.</summary>
+    public VoiceStatus Status => _published.Status;
 
     /// <summary>
     /// Switches voice on with the buttons picked: allocates the buffer and starts reading the buttons. With no button
@@ -162,6 +157,8 @@ public sealed class PushToTalk : IDisposable
                 SetStatus(new VoiceOff());
             }
 
+            // Whatever the reader set up before it failed is undone, since SwitchOff does nothing while voice is off.
+            _reader.StopReading();
             _recogniser.Unload();
             return false;
         }
@@ -474,6 +471,10 @@ public sealed class PushToTalk : IDisposable
         }
 
         _status = status;
+        _published = new PublishedStatus(status);
         StatusChanged?.Invoke();
     }
+
+    /// <summary>The status as one reference, so that a reader without the lock never sees half of one.</summary>
+    private sealed record PublishedStatus(VoiceStatus Status);
 }
