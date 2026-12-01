@@ -198,6 +198,14 @@ public sealed class LlmToolsTests
     }
 
     [Fact]
+    public void UsualFuel_PointsToNearestWithVehicleServices()
+    {
+        var description = LlmTools.All.Single(t => t.Name == LlmTools.UsualFuel).Description;
+
+        Assert.Contains("call nearest with the vehicle_services service in the same response", description, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void EveryPlaceParameter_NamesTheToolsWhoseNamesFeedIt()
     {
         string[] places = ["place", "near", "from", "to", "body"];
