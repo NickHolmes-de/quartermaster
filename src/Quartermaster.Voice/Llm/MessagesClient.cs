@@ -110,8 +110,15 @@ public sealed class MessagesClient : ILlmClient, IDisposable
             json.WriteString("model", request.Model);
             json.WriteNumber("max_tokens", request.MaxTokens);
             json.WriteStartObject("thinking");
-            json.WriteString("type", LlmModels.ThinkingOff(request.Model));
+            json.WriteString("type", request.Thinking == LlmThinking.AdaptiveLow ? "adaptive" : LlmModels.ThinkingOff(request.Model));
             json.WriteEndObject();
+            if (request.Thinking == LlmThinking.AdaptiveLow)
+            {
+                json.WriteStartObject("output_config");
+                json.WriteString("effort", "low");
+                json.WriteEndObject();
+            }
+
             json.WriteBoolean("stream", true);
 
             // One cache breakpoint, after the system prompt: a request renders the tools, then the system prompt, then
@@ -183,6 +190,15 @@ public sealed class MessagesClient : ILlmClient, IDisposable
                 json.WritePropertyName("input");
                 use.Input.WriteTo(json);
                 break;
+            case ThinkingBlock thinking:
+                json.WriteString("type", "thinking");
+                json.WriteString("thinking", thinking.Thinking);
+                json.WriteString("signature", thinking.Signature);
+                break;
+            case RedactedThinkingBlock redacted:
+                json.WriteString("type", "redacted_thinking");
+                json.WriteString("data", redacted.Data);
+                break;
             case ToolResultBlock result:
                 json.WriteString("type", "tool_result");
                 json.WriteString("tool_use_id", result.ToolUseId);
@@ -237,7 +253,9 @@ public sealed class MessagesClient : ILlmClient, IDisposable
                     {
                         "tool_use" => new BlockBuilder(block.GetProperty("id").GetString(), block.GetProperty("name").GetString()),
                         "text" => new BlockBuilder(null, null),
-                        _ => new BlockBuilder(null, null) { Ignored = true },
+                        "thinking" => new BlockBuilder(null, null) { Kind = BlockKind.Thinking },
+                        "redacted_thinking" => new BlockBuilder(null, null) { Kind = BlockKind.RedactedThinking, Data = block.GetProperty("data").GetString() },
+                        _ => new BlockBuilder(null, null) { Kind = BlockKind.Ignored },
                     };
                     break;
                 case "content_block_delta":
@@ -252,6 +270,12 @@ public sealed class MessagesClient : ILlmClient, IDisposable
                             break;
                         case "input_json_delta":
                             builder.Text.Append(delta.GetProperty("partial_json").GetString());
+                            break;
+                        case "thinking_delta":
+                            builder.Text.Append(delta.GetProperty("thinking").GetString());
+                            break;
+                        case "signature_delta":
+                            builder.Signature.Append(delta.GetProperty("signature").GetString());
                             break;
                     }
 
@@ -277,21 +301,43 @@ public sealed class MessagesClient : ILlmClient, IDisposable
             throw new InvalidOperationException("The stream ended early");
         }
 
-        return new LlmResponse([.. blocks.Values.Where(b => !b.Ignored).Select(b => b.Build())], stopReason, input, output, cacheRead, cacheWrite);
+        return new LlmResponse([.. blocks.Values.Where(b => b.Kind != BlockKind.Ignored).Select(b => b.Build())], stopReason, input, output, cacheRead, cacheWrite);
     }
 
     private static int TokenCount(JsonElement holder, string name) =>
         holder.TryGetProperty("usage", out var usage) && usage.TryGetProperty(name, out var count) && count.TryGetInt32(out var value) ? value : 0;
+
+    private enum BlockKind
+    {
+        TextOrToolUse,
+        Thinking,
+        RedactedThinking,
+        Ignored,
+    }
 
     /// <summary>A block as its events build it.</summary>
     private sealed class BlockBuilder(string? id, string? name)
     {
         public StringBuilder Text { get; } = new();
 
-        public bool Ignored { get; init; }
+        public StringBuilder Signature { get; } = new();
+
+        public BlockKind Kind { get; init; }
+
+        public string? Data { get; init; }
 
         public LlmBlock Build()
         {
+            if (Kind == BlockKind.Thinking)
+            {
+                return new ThinkingBlock(Text.ToString(), Signature.ToString());
+            }
+
+            if (Kind == BlockKind.RedactedThinking)
+            {
+                return new RedactedThinkingBlock(Data ?? string.Empty);
+            }
+
             if (id is null || name is null)
             {
                 return new TextBlock(Text.ToString());

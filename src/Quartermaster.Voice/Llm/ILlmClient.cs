@@ -17,18 +17,46 @@ public sealed record ToolUseBlock(string Id, string Name, JsonElement Input) : L
 /// <param name="Content">The result as JSON from <see cref="LlmJson"/>, the allow-list's context.</param>
 public sealed record ToolResultBlock(string ToolUseId, string Content, bool IsError) : LlmBlock;
 
+/// <summary>
+/// The LLM's thinking before a tool call, sent back unchanged with the tool's results, as the API asks when thinking is
+/// on (<see cref="LlmThinking.AdaptiveLow"/>). Its text is empty unless a summary is asked for, which the app never does.
+/// </summary>
+public sealed record ThinkingBlock(string Thinking, string Signature) : LlmBlock
+{
+    /// <summary>Never the text, so that a block printed by mistake can't put it in the log (DATA-19).</summary>
+    public override string ToString() => "ThinkingBlock";
+}
+
+/// <summary>Thinking the API returns encrypted, sent back unchanged as <see cref="ThinkingBlock"/> is.</summary>
+public sealed record RedactedThinkingBlock(string Data) : LlmBlock
+{
+    public override string ToString() => "RedactedThinkingBlock";
+}
+
+/// <summary>How a request asks the model to think (docs/voice.md "The Models").</summary>
+public enum LlmThinking
+{
+    /// <summary>Thinking off, as the app sends every request: <see cref="LlmModels.ThinkingOff"/>.</summary>
+    Off,
+
+    /// <summary>Adaptive thinking at <c>low</c> effort, which only <c>measure-llm</c> sends, to compare it with off.</summary>
+    AdaptiveLow,
+}
+
 /// <summary>A message of the conversation, the player's (<c>user</c>) or the LLM's (<c>assistant</c>).</summary>
 public sealed record LlmMessage(string Role, IReadOnlyList<LlmBlock> Content);
 
 /// <summary>One request to the Messages API (ADR 0012).</summary>
 /// <param name="ToolChoiceNone">Whether the LLM may call no tool, as the last request of an exchange is sent (CLOUD-5).</param>
+/// <param name="Thinking">How the model is to think: off, as the app sends it, unless <c>measure-llm</c> asks otherwise.</param>
 public sealed record LlmRequest(
     string Model,
     int MaxTokens,
     string System,
     IReadOnlyList<ToolDefinition> Tools,
     IReadOnlyList<LlmMessage> Messages,
-    bool ToolChoiceNone);
+    bool ToolChoiceNone,
+    LlmThinking Thinking = LlmThinking.Off);
 
 /// <summary>What one request returned: the LLM's blocks, why it stopped, and its token counts from <c>usage</c>.</summary>
 /// <param name="InputTokens">The input read anew, past the cache: <c>input_tokens</c>.</param>

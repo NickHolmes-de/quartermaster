@@ -18,11 +18,74 @@ public sealed class LlmMeasureTests : IDisposable
     {
         var set = LlmMeasure.ReadSet(File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "Voice", "llm-measure-set.txt")));
 
-        Assert.Equal(24, set.Count(u => u.IsCommand));
-        Assert.Equal(36, set.Count(u => !u.IsCommand));
+        Assert.Equal(23, set.Count(u => u.IsCommand));
+        Assert.Equal(37, set.Count(u => !u.IsCommand));
         Assert.True(set.Count <= ExchangeBudget.Most);
         Assert.All(set.Where(u => u.IsCommand), u => Assert.True(PhraseMatcher.Match(u.Words) is Unmatched, u.Words));
         Assert.All(LlmTools.Queries, tool => Assert.Contains(set, u => u.Expected.Contains(tool.Name)));
+        Assert.All(PhraseTable.Commands, action => Assert.Contains(set, u => u.IsCommand && u.Expected.Contains(action.Name)));
+        Assert.Equal(
+            ["earnings_by_place+where_is", "day_route+costs_by_stop", "earnings_by_place+places_at", "nearest+last_visit", "usual_fuel+nearest", "where_am_i+costs_by_stop"],
+            set.Where(u => u.IsComposed).Select(u => string.Join("+", u.Expected)));
+        Assert.Contains(set, u => u.Words == "how many stations orbit Hurston" && u.Expected.SequenceEqual(["places_at"]));
+        Assert.Contains(set, u => u.Words == "how much did I spend on fuel this month in all" && u.Expected.SequenceEqual(["running_costs"]));
+    }
+
+    [Fact]
+    public async Task TheMadeUpRunningCosts_GiveTheirCountAndTotals_WhichTheCheckPasses()
+    {
+        var costs = await new MadeUpLedger().RunningCostsAsync(new LedgerPeriod(LedgerPeriod.ThisMonth), TestContext.Current.CancellationToken);
+        var check = new NumberCheck();
+        check.AllowResult(Answers.Bounded(costs));
+
+        Assert.Equal("2", costs.Count);
+        Assert.True(check.Passes("Your 2 ships spent 4,300 aUEC on fuel this month."));
+    }
+
+    [Fact]
+    public async Task Run_PrintsEachQuestionsRounds_AndTheComposedQuestionsThatCalledEveryTool()
+    {
+        var set = LlmMeasure.ReadSet(
+        [
+            "question | where_am_i+costs_by_stop | what did I pay for repairs here before",
+            "question | earnings_by_place+where_is | how far is the place I earn most from here",
+            "question | ledger_status | is anything waiting for a label",
+        ]);
+        _llm.Call(("where_am_i", "{}"));
+        _llm.Call(("costs_by_stop", """{"period": "all", "kind": "repair", "place": "Everus Harbor"}"""));
+        _llm.Answer("You paid 6,100 aUEC at Everus Harbor.");
+        _llm.Call(("earnings_by_place", """{"period": "all", "by": "stop"}"""));
+        _llm.Answer("Lorville.");
+        for (var i = 0; i < 3; i++)
+        {
+            _llm.Call(("ledger_status", "{}"));
+        }
+
+        _llm.Answer("3 entries wait for a label.");
+
+        var results = await new LlmMeasure(_llm, _keys, TimeProvider.System, _output).RunAsync(set, TestContext.Current.CancellationToken);
+
+        Assert.Equal([3, 2, 4], results.Select(r => r.Rounds));
+        var printed = _output.ToString();
+        Assert.Contains("composed question right, ", printed, StringComparison.Ordinal);
+        Assert.Contains("3 rounds: \"what did I pay for repairs here before\"", printed, StringComparison.Ordinal);
+        Assert.Contains("composed question WRONG", printed, StringComparison.Ordinal);
+        Assert.Contains("4 rounds, the last with tool_choice none", printed, StringComparison.Ordinal);
+        Assert.Contains("thinking off", printed, StringComparison.Ordinal);
+        Assert.Contains("composed questions calling every tool they need 1 of 2", printed, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Run_WithLowEffortThinking_SendsItInEveryRequest()
+    {
+        var set = LlmMeasure.ReadSet(["question | usual_fuel | will I make it"]);
+        _llm.Call(("usual_fuel", "{}"));
+        _llm.Answer("You usually use 12% of your hydrogen.");
+
+        await new LlmMeasure(_llm, _keys, TimeProvider.System, _output, LlmThinking.AdaptiveLow).RunAsync(set, TestContext.Current.CancellationToken);
+
+        Assert.All(_llm.Requests, r => Assert.Equal(LlmThinking.AdaptiveLow, r.Thinking));
+        Assert.Contains("adaptive thinking at low effort", _output.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -77,6 +140,6 @@ public sealed class LlmMeasureTests : IDisposable
         Assert.Equal([true, false, true, false], results.Select(r => r.Right));
         Assert.Equal([true, false], results.Where(r => !r.Utterance.IsCommand).Select(r => r.Checked));
         Assert.All(results.Take(3), r => Assert.NotNull(r.Milliseconds));
-        Assert.Contains("commands right 1 of 2, questions given the right queries 1 of 2, answers passing the number check 1 of 2", _output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("commands right 1 of 2, questions given the right queries 1 of 2, composed questions calling every tool they need -, answers passing the number check 1 of 2", _output.ToString(), StringComparison.Ordinal);
     }
 }

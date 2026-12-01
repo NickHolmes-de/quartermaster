@@ -13,14 +13,19 @@ namespace Quartermaster.ConsoleCommands;
 /// <summary>One made-up utterance of the measuring set, with what it should lead to.</summary>
 /// <param name="IsCommand">A command in free phrasing; else a question.</param>
 /// <param name="Expected">A command's actions by the phrase table's names, or a question's tools, each of which it must call.</param>
-internal sealed record MeasuredUtterance(bool IsCommand, IReadOnlyList<string> Expected, string Words);
+internal sealed record MeasuredUtterance(bool IsCommand, IReadOnlyList<string> Expected, string Words)
+{
+    /// <summary>A question that needs more than one tool, so that it shows whether the model chains them.</summary>
+    public bool IsComposed => !IsCommand && Expected.Count > 1;
+}
 
 /// <summary>How one utterance went.</summary>
 /// <param name="Right">A command given exactly its actions; a question that called each tool it needs.</param>
 /// <param name="Checked">A question's answer spoken whole, every sentence passing the number check.</param>
 /// <param name="Milliseconds">From the words to the actions handed on or the first sentence; null with neither.</param>
 /// <param name="Ending">How the exchange ended, as the app's log says it, which holds no word of the utterance or the answer (DATA-19).</param>
-internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, bool Checked, IReadOnlyList<string> Got, double? Milliseconds, string? Ending = null);
+/// <param name="Rounds">The requests the exchange made, at most <see cref="Answers.MostRequests"/>.</param>
+internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, bool Checked, IReadOnlyList<string> Got, double? Milliseconds, string? Ending = null, int Rounds = 0);
 
 /// <summary>
 /// <c>quartermaster voice measure-llm --set &lt;file&gt;</c>: runs the made-up commands and questions of the measuring
@@ -28,9 +33,11 @@ internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, b
 /// key and a made-up ledger (<see cref="MadeUpLedger"/>), and prints the share of commands given the right actions, of
 /// questions given the right queries, of answers passing the number check, and the time to the actions or the first
 /// sentence (docs/voice.md "The Models"). The developer runs it, never the tests, so that the tests call no service. Its
-/// exchanges count against the hourly bound like any (CLOUD-7), so a set holds at most 60.
+/// exchanges count against the hourly bound like any (CLOUD-7), so a set holds at most 60. Each line gives the rounds
+/// the exchange took, and the summary how many composed questions called every tool they need. <paramref name="thinking"/>
+/// runs it with thinking off, as the app does, or adaptive at low effort, to compare the two.
 /// </summary>
-internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider time, TextWriter output)
+internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider time, TextWriter output, LlmThinking thinking = LlmThinking.Off)
 {
     /// <summary>
     /// Reads the set: a line an utterance, <c>command | deploy_landing_gear | put the wheels down</c> or
@@ -83,7 +90,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
             var verdict = result.Right ? "right" : "WRONG";
             var timing = result.Milliseconds is { } ms ? string.Create(CultureInfo.InvariantCulture, $"{ms:F0} ms") : "no answer";
             var checkedText = utterance.IsCommand || result.Checked ? string.Empty : ", failed the number check";
-            output.WriteLine($"{(utterance.IsCommand ? "command" : "question")} {verdict}{checkedText}, {timing}: \"{utterance.Words}\" -> {string.Join("+", result.Got)}");
+            output.WriteLine($"{(utterance.IsCommand ? "command" : utterance.IsComposed ? "composed question" : "question")} {verdict}{checkedText}, {timing}, {Rounds(result.Rounds)}: \"{utterance.Words}\" -> {string.Join("+", result.Got)}");
             if (result.Milliseconds is null && result.Ending is { } ending)
             {
                 output.WriteLine($"  {ending}");
@@ -91,18 +98,31 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
         }
 
         output.WriteLine();
-        output.WriteLine(Summary(results));
+        output.WriteLine(Summary(results, thinking));
         return results;
     }
 
-    /// <summary>The summary line: the shares right and checked, and the median times.</summary>
-    internal static string Summary(IReadOnlyList<MeasuredResult> results)
+    /// <summary>
+    /// The rounds an exchange took, and, for the fourth, that it was sent with <c>tool_choice</c> <c>none</c>, so that a
+    /// chain the bound cut shows as such.
+    /// </summary>
+    internal static string Rounds(int rounds) => rounds switch
+    {
+        1 => "1 round",
+        Answers.MostRequests => string.Create(CultureInfo.InvariantCulture, $"{rounds} rounds, the last with tool_choice none"),
+        _ => string.Create(CultureInfo.InvariantCulture, $"{rounds} rounds"),
+    };
+
+    /// <summary>The summary line: the shares right and checked, the composed questions, and the median times.</summary>
+    internal static string Summary(IReadOnlyList<MeasuredResult> results, LlmThinking thinking = LlmThinking.Off)
     {
         var commands = results.Where(r => r.Utterance.IsCommand).ToList();
         var questions = results.Where(r => !r.Utterance.IsCommand).ToList();
+        var composed = results.Where(r => r.Utterance.IsComposed).ToList();
+        var thought = thinking == LlmThinking.AdaptiveLow ? "adaptive thinking at low effort" : "thinking off";
         return string.Create(
             CultureInfo.InvariantCulture,
-            $"Model {LlmModels.Exchange}: commands right {Share(commands, r => r.Right)}, questions given the right queries {Share(questions, r => r.Right)}, answers passing the number check {Share(questions, r => r.Checked)}; median time to the actions {Median(commands)}, to the first sentence {Median(questions)}.");
+            $"Model {LlmModels.Exchange}, {thought}: commands right {Share(commands, r => r.Right)}, questions given the right queries {Share(questions, r => r.Right)}, composed questions calling every tool they need {Share(composed, r => r.Right)}, answers passing the number check {Share(questions, r => r.Checked)}; median time to the actions {Median(commands)}, to the first sentence {Median(questions)}.");
     }
 
     private async Task<MeasuredResult> RunOneAsync(MeasuredUtterance utterance, ExchangeBudget budget, CancellationToken cancellation)
@@ -137,9 +157,12 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
                 carried.AddRange(phrases.Select(p => p.Name));
             },
             time,
-            log);
+            log,
+            thinking);
         await answers.AskAsync(utterance.Words, cancellation).ConfigureAwait(false);
-        var ending = logText.ToString().Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Contains("failed", StringComparison.Ordinal) || l.Contains("exchange ended", StringComparison.Ordinal));
+        var lines = logText.ToString().Split('\n').Select(l => l.Trim()).ToList();
+        var ending = lines.LastOrDefault(l => l.Contains("failed", StringComparison.Ordinal) || l.Contains("exchange ended", StringComparison.Ordinal));
+        var rounds = lines.Count(l => l.Contains("A request to ", StringComparison.Ordinal));
 
         List<Saying> heard;
         lock (said)
@@ -149,14 +172,14 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
 
         if (utterance.IsCommand)
         {
-            return new MeasuredResult(utterance, carried.SequenceEqual(utterance.Expected, StringComparer.Ordinal), true, carried, first, ending);
+            return new MeasuredResult(utterance, carried.SequenceEqual(utterance.Expected, StringComparer.Ordinal), true, carried, first, ending, rounds);
         }
 
         var tools = ledger.Called;
         var right = utterance.Expected.All(e => tools.Contains(e, StringComparer.Ordinal));
         var answered = heard.Any(s => s is TextSaying);
         var cut = heard.Any(s => s is ClipSaying { Clip: "couldnt_check" or "no_answer" });
-        return new MeasuredResult(utterance, right, answered && !cut, tools, first, ending);
+        return new MeasuredResult(utterance, right, answered && !cut, tools, first, ending, rounds);
     }
 
     private static string Share(List<MeasuredResult> results, Func<MeasuredResult, bool> counts) =>
@@ -303,7 +326,9 @@ internal sealed class MadeUpLedger : ILedgerQueries, IPlaceQueries, IGameReading
                 new("Prospector", [new("fuel", "1,100")], "1,100", "1.6", "688", "1,100", "0"),
             ],
             null,
-            null));
+            null,
+            "2",
+            new CostTotalsResult([new("fuel", "4,300"), new("repair", "1,800"), new("ammunition", "950")], "7,050", "5,200", "1,850")));
     }
 
     public Task<LedgerStatusResult> StatusAsync(CancellationToken cancellation)

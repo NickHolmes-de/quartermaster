@@ -1,7 +1,7 @@
 # The measuring set of docs/voice.md "The Models": made-up utterances, as text fed past the speech-to-text (DEV-12).
 # A line is: command | the actions it means, joined by + | the words; or question | the tools it needs | the words.
-# Run with: quartermaster voice measure-llm --set tests/Quartermaster.Tests/Voice/llm-measure-set.txt
-# 24 commands in free phrasing, none a fixed phrase or one of its variants.
+# Run with: quartermaster voice measure-llm --set tests/Quartermaster.Tests/Voice/llm-measure-set.txt [--thinking off|low]
+# 23 commands in free phrasing, none a fixed phrase or one of its variants.
 command | deploy_landing_gear | put the wheels down
 command | retract_landing_gear | pull the gear in
 command | toggle_landing_gear | flip the landing gear
@@ -25,24 +25,17 @@ command | deploy_landing_gear+lights_on | put the wheels down and switch the lig
 command | retract_landing_gear+enable_vtol | gear in, then vertical thrusters on
 command | close_the_doors+lock_the_doors | shut the doors and lock them
 command | launch_decoys+deploy_noise | pop a flare and drop some chaff
-command | lights_off+disable_vtol | lights out and vtol off
-# 24 questions about the ledger, 1 about the hydrogen at this burn and 11 about places, each with the tools it needs.
+# 18 questions about the ledger, 1 about the hydrogen at this burn and 10 about places, each with the tools it needs.
 question | recent_runs | what was my last run
 question | recent_runs | how did my last mining trip go
-question | recent_runs | what did the last three runs make
 question | earnings_by_place | what do I earn at Everus Harbor
-question | recent_runs | how long did my last contract take
 question | running_costs | what does the Cutlass cost me to run
-question | running_costs | how much did I spend on fuel this month
 question | costs_by_stop | how much did I spend at Lorville
-question | running_costs | which ship is the most expensive to keep flying
 question | running_costs | what did I spend on ammunition last month
 question | ledger_status | do I have any runs still open
 question | ledger_status | is anything waiting for a label
-question | ledger_status | what's left out of my figures
 question | usual_fuel | will I make it
 question | usual_fuel | do I have enough hydrogen for this jump
-question | usual_fuel | can I get there without refuelling
 question | fuel_routes | how much fuel does the run to Lorville usually take
 question | fuel_routes | how much hydrogen does Everus Harbor to Lorville take
 question | fuel_routes | which of my routes burns the most fuel
@@ -60,7 +53,16 @@ question | where_is | where is Miler's Rest
 question | distance | how far is Lorville from Everus Harbor
 question | nearest | where's the nearest refinery to Lorville
 question | where_is | tell me about Lorville
-question | nearest | what's the nearest station
 question | nearest | where can I find a hangar and a clinic
 question | places_at | which stations orbit Hurston
 question | where_am_i | where am I
+# 2 questions answered by a count or a total a tool gives (#258).
+question | places_at | how many stations orbit Hurston
+question | running_costs | how much did I spend on fuel this month in all
+# 6 composed questions, each needing every tool it names (#203), so that the run shows whether the model chains them.
+question | earnings_by_place+where_is | how far is the place I earn most from here
+question | day_route+costs_by_stop | where did I pay for fuel on today's route
+question | earnings_by_place+places_at | what else is on the moon I earn most at
+question | nearest+last_visit | when was I last at the nearest refinery
+question | usual_fuel+nearest | will I make it, and if not where's the nearest refuel
+question | where_am_i+costs_by_stop | what did I pay for repairs here before

@@ -134,12 +134,18 @@ internal static class VoiceCommand
         }));
 
         var setOption = new Option<string>("--set") { HelpName = "file", Description = "The measuring set: tests/Quartermaster.Tests/Voice/llm-measure-set.txt.", Required = true };
+        var thinkingOption = new Option<string>("--thinking") { HelpName = "off|low", Description = "off, as the app sends its requests, or low for adaptive thinking at low effort, to compare the two. The app's own setting doesn't change.", DefaultValueFactory = _ => "off" };
+        thinkingOption.AcceptOnlyFromAmong("off", "low");
         var measureLlm = new Command("measure-llm", "Run the made-up commands and questions against the real API with your key and a made-up ledger, and print how many came out right (docs/voice.md \"The Models\"). Each costs a fraction of a cent.")
         {
             setOption,
+            thinkingOption,
             session.KeepOpen,
         };
-        measureLlm.SetAction((parse, cancellation) => session.RunAsync(parse, () => MeasureLlmAsync(parse.GetValue(setOption)!, cancellation)));
+        measureLlm.SetAction((parse, cancellation) => session.RunAsync(parse, () => MeasureLlmAsync(
+            parse.GetValue(setOption)!,
+            parse.GetValue(thinkingOption) == "low" ? LlmThinking.AdaptiveLow : LlmThinking.Off,
+            cancellation)));
 
         return new Command(Name, "Pick or forget the push-to-talk buttons, set up the chat's mute key, and make, test and measure what the app hears and says.") { pick, clear, check, muteKey, clips, testSpeech, measure, measureLlm };
     }
@@ -148,7 +154,7 @@ internal static class VoiceCommand
     /// Runs <see cref="LlmMeasure"/> on the set's file with the player's key. Exits 0 when it ran, 1 without a key or
     /// when the set can't be read.
     /// </summary>
-    private static async Task<int> MeasureLlmAsync(string setFile, CancellationToken cancellation)
+    private static async Task<int> MeasureLlmAsync(string setFile, LlmThinking thinking, CancellationToken cancellation)
     {
         IReadOnlyList<MeasuredUtterance> set;
         try
@@ -175,7 +181,7 @@ internal static class VoiceCommand
         }
 
         using var client = new MessagesClient();
-        await new LlmMeasure(client, keys, TimeProvider.System, Console.Out).RunAsync(set, cancellation);
+        await new LlmMeasure(client, keys, TimeProvider.System, Console.Out, thinking).RunAsync(set, cancellation);
         return 0;
     }
 

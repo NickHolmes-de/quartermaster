@@ -414,6 +414,46 @@ public sealed class MessagesClientTests
         Assert.DoesNotContain("2026-12-01", system.GetProperty("text").GetString(), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(LlmThinking.Off, "disabled", null)]
+    [InlineData(LlmThinking.AdaptiveLow, "adaptive", "low")]
+    public void Write_SendsTheThinkingAsked(LlmThinking thinking, string type, string? effort)
+    {
+        var request = new LlmRequest(LlmModels.Exchange, 1024, "system", LlmTools.All, [new("user", [new TextBlock("will I make it")])], ToolChoiceNone: false, thinking);
+
+        using var json = JsonDocument.Parse(MessagesClient.Write(request));
+        var root = json.RootElement;
+
+        Assert.Equal(type, root.GetProperty("thinking").GetProperty("type").GetString());
+        Assert.Equal(effort, root.TryGetProperty("output_config", out var config) ? config.GetProperty("effort").GetString() : null);
+    }
+
+    [Fact]
+    public async Task ThinkingBlocks_AreReadAndSentBackUnchanged()
+    {
+        var events = string.Join("\n",
+            Event("""{"type":"message_start","message":{"usage":{"input_tokens":40}}}"""),
+            Event("""{"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}}"""),
+            Event("""{"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"c2lnbmF0dXJl"}}"""),
+            Event("""{"type":"content_block_start","index":1,"content_block":{"type":"redacted_thinking","data":"ZW5jcnlwdGVk"}}"""),
+            Event("""{"type":"content_block_start","index":2,"content_block":{"type":"tool_use","id":"toolu_1","name":"usual_fuel","input":{}}}"""),
+            Event("""{"type":"message_delta","delta":{"stop_reason":"tool_use"},"usage":{"output_tokens":20}}"""),
+            Event("""{"type":"message_stop"}"""));
+        var streamed = new StringBuilder();
+
+        var response = await MessagesClient.ReadEventsAsync(new MemoryStream(Encoding.UTF8.GetBytes(events)), piece => streamed.Append(piece), TestContext.Current.CancellationToken);
+        var request = new LlmRequest(LlmModels.Exchange, 1024, "system", LlmTools.All, [new("user", [new TextBlock("will I make it")]), new("assistant", response.Content)], ToolChoiceNone: false, LlmThinking.AdaptiveLow);
+        using var json = JsonDocument.Parse(MessagesClient.Write(request));
+        var sent = json.RootElement.GetProperty("messages")[1].GetProperty("content");
+
+        Assert.Empty(streamed.ToString());
+        Assert.Equal(new ThinkingBlock("", "c2lnbmF0dXJl"), response.Content[0]);
+        Assert.Equal(new RedactedThinkingBlock("ZW5jcnlwdGVk"), response.Content[1]);
+        Assert.Equal(("thinking", "", "c2lnbmF0dXJl"), (sent[0].GetProperty("type").GetString(), sent[0].GetProperty("thinking").GetString(), sent[0].GetProperty("signature").GetString()));
+        Assert.Equal(("redacted_thinking", "ZW5jcnlwdGVk"), (sent[1].GetProperty("type").GetString(), sent[1].GetProperty("data").GetString()));
+        Assert.Equal("tool_use", sent[2].GetProperty("type").GetString());
+    }
+
     [Fact]
     public async Task ReadEvents_GivesTheCacheCounts()
     {

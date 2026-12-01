@@ -41,6 +41,7 @@ public static class LlmModels
 /// Carries out the game's actions the LLM chose, as a matched utterance's commands are carried out: on the dispatcher,
 /// through <c>CommandRunner</c>, with its limit of three, the focus check and the confirmation of a destructive one.
 /// </param>
+/// <param name="thinking">How the requests ask the model to think: off in the app; <c>measure-llm</c> may ask otherwise.</param>
 public sealed class Answers(
     LlmSender sender,
     ILedgerQueries ledger,
@@ -50,7 +51,8 @@ public sealed class Answers(
     Action<Saying> say,
     Action<IReadOnlyList<FixedPhrase>> carryOut,
     TimeProvider time,
-    AppLog log)
+    AppLog log,
+    LlmThinking thinking = LlmThinking.Off)
 {
     public static readonly TimeSpan ExchangeTimeout = TimeSpan.FromSeconds(30);
 
@@ -143,7 +145,7 @@ public sealed class Answers(
             // Only the last round, which can call no tool, speaks as it comes; every other round holds its text until the
             // response ends, so that a preamble before a call is never spoken.
             var last = round == MostRequests;
-            var request = new LlmRequest(LlmModels.Exchange, MaxTokens, SystemPrompt, LlmTools.All, [.. messages], ToolChoiceNone: last);
+            var request = new LlmRequest(LlmModels.Exchange, MaxTokens, SystemPrompt, LlmTools.All, [.. messages], ToolChoiceNone: last, thinking);
             var answer = new SpokenAnswer(check, say, speakAsItComes: last);
             var response = await sender.SendAsync(request, answer.Take, cancellation).ConfigureAwait(false);
             var uses = response.Content.OfType<ToolUseBlock>().ToList();
