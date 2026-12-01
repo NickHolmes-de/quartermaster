@@ -35,12 +35,13 @@ public sealed class RawInputButtons(AppLog log) : IButtonReader, IButtonPicker
         {
             try
             {
-                switch (data.Header(rawInput))
+                // Only the header is read first, so that a report of a device not watched is never copied.
+                switch (RawInputData.Header(rawInput))
                 {
-                    case (RawInputMethods.RIM_TYPEKEYBOARD, _) when data.Key() is var (scanCode, extended, down):
+                    case (RawInputMethods.RIM_TYPEKEYBOARD, _) when data.Read(rawInput) && data.Key() is var (scanCode, extended, down):
                         Raise(matcher.Key(scanCode, extended, down));
                         break;
-                    case (RawInputMethods.RIM_TYPEHID, var device) when matcher.Watches(device):
+                    case (RawInputMethods.RIM_TYPEHID, var device) when matcher.Watches(device) && data.Read(rawInput):
                         Raise(matcher.Report(device, data.HeldButtons(device)));
                         break;
                 }
@@ -118,13 +119,14 @@ public sealed class RawInputButtons(AppLog log) : IButtonReader, IButtonPicker
         {
             try
             {
-                switch (data.Header(rawInput))
+                switch (RawInputData.Header(rawInput))
                 {
-                    case (RawInputMethods.RIM_TYPEKEYBOARD, _) when data.Key() is (var scanCode, var extended, true):
+                    case (RawInputMethods.RIM_TYPEKEYBOARD, _) when data.Read(rawInput) && data.Key() is (var scanCode, var extended, true):
                         picked.TrySetResult(new PickedButton(PushToTalkButton.Key(scanCode, extended), KeyName(scanCode, extended)));
                         break;
-                    case (RawInputMethods.RIM_TYPEHID, var device):
-                        var held = data.HeldButtons(device);
+                    case (RawInputMethods.RIM_TYPEHID, var device) when data.Read(rawInput):
+                        // Kept until the next report, so copied: the picking runs for seconds only.
+                        var held = data.HeldButtons(device).ToArray();
                         var before = heldBefore.GetValueOrDefault(device, []);
                         heldBefore[device] = held;
                         if (held.FirstOrDefault(usage => !before.Contains(usage)) is var usage and > 0
@@ -160,10 +162,10 @@ public sealed class RawInputButtons(AppLog log) : IButtonReader, IButtonPicker
     /// <summary>The key's name as Windows gives it, such as "Right Ctrl".</summary>
     private static string KeyName(ushort scanCode, bool extended)
     {
-        var text = new char[64];
+        Span<char> text = stackalloc char[64];
         var length = RawInputMethods.GetKeyNameText((scanCode << 16) | (extended ? 1 << 24 : 0), text, text.Length);
         return length > 0
-            ? new string(text, 0, length)
+            ? new string(text[..Math.Min(length, text.Length)])
             : string.Create(CultureInfo.InvariantCulture, $"the key with scan code {(extended ? "E0 " : string.Empty)}{scanCode:X2}");
     }
 

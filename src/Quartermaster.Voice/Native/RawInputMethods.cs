@@ -22,6 +22,7 @@ internal static partial class RawInputMethods
     public const uint RIDEV_REMOVE = 0x00000001;
 
     public const uint RID_INPUT = 0x10000003;
+    public const uint RID_HEADER = 0x10000005;
     public const uint RIDI_PREPARSEDDATA = 0x20000005;
     public const uint RIDI_DEVICENAME = 0x20000007;
     public const uint RIDI_DEVICEINFO = 0x2000000B;
@@ -148,33 +149,37 @@ internal static partial class RawInputMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool RegisterRawInputDevices([In] RawInputDevice[] devices, uint count, uint size);
 
+    /// <summary>The size of an input's data in <paramref name="size"/>, when <paramref name="data"/> is 0.</summary>
     [LibraryImport("user32.dll", SetLastError = true)]
-    public static partial uint GetRawInputData(nint rawInput, uint command, [Out] byte[]? data, ref uint size, uint headerSize);
+    public static partial uint GetRawInputData(nint rawInput, uint command, nint data, ref uint size, uint headerSize);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial uint GetRawInputData(nint rawInput, uint command, Span<byte> data, ref uint size, uint headerSize);
 
     [LibraryImport("user32.dll", EntryPoint = "GetRawInputDeviceInfoW", SetLastError = true)]
     public static partial uint GetRawInputDeviceInfo(nint device, uint command, nint data, ref uint size);
 
     [LibraryImport("user32.dll", EntryPoint = "GetRawInputDeviceInfoW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
-    public static partial uint GetRawInputDeviceInfo(nint device, uint command, [Out] char[]? data, ref uint size);
+    public static partial uint GetRawInputDeviceInfo(nint device, uint command, Span<char> data, ref uint size);
 
     [LibraryImport("user32.dll", EntryPoint = "GetRawInputDeviceInfoW", SetLastError = true)]
-    public static partial uint GetRawInputDeviceInfo(nint device, uint command, [In, Out] byte[]? data, ref uint size);
+    public static partial uint GetRawInputDeviceInfo(nint device, uint command, Span<byte> data, ref uint size);
 
     [LibraryImport("user32.dll", SetLastError = true)]
     public static partial uint GetRawInputDeviceList([Out] RawInputDeviceListItem[]? devices, ref uint count, uint size);
 
     [LibraryImport("user32.dll", EntryPoint = "GetKeyNameTextW", StringMarshalling = StringMarshalling.Utf16)]
-    public static partial int GetKeyNameText(int lParam, [Out] char[] text, int size);
+    public static partial int GetKeyNameText(int lParam, Span<char> text, int size);
 
     [LibraryImport("hid.dll")]
     public static partial int HidP_GetUsages(
         int reportType,
         ushort usagePage,
         ushort linkCollection,
-        [In, Out] ushort[] usages,
+        Span<ushort> usages,
         ref uint usageLength,
         nint preparsedData,
-        [In] byte[] report,
+        ReadOnlySpan<byte> report,
         uint reportLength);
 
     [LibraryImport("hid.dll")]
@@ -182,7 +187,7 @@ internal static partial class RawInputMethods
 
     [LibraryImport("hid.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    public static partial bool HidD_GetProductString(Microsoft.Win32.SafeHandles.SafeFileHandle device, [Out] char[] buffer, uint length);
+    public static partial bool HidD_GetProductString(Microsoft.Win32.SafeHandles.SafeFileHandle device, Span<char> buffer, uint length);
 
     [LibraryImport("kernel32.dll", EntryPoint = "CreateFileW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
     public static partial Microsoft.Win32.SafeHandles.SafeFileHandle CreateFile(
