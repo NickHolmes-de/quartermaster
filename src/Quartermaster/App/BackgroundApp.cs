@@ -631,7 +631,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     /// mute (docs/voice.md "What the Player Hears"). The button is still held, so the speaker plays it at the release.
     /// </summary>
     private void Dropped(PressDropped why) =>
-        _speaker.Say(new ClipSaying(why == PressDropped.TooLong ? "too_long" : "cant_mute"));
+        _speaker.Say(new ClipSaying(why == PressDropped.TooLong ? ClipTable.TooLong : ClipTable.CantMute));
 
     /// <summary>
     /// One line of <c>Game.log</c>, on the dispatcher, matched once: the recorder's input goes to the recorder, the

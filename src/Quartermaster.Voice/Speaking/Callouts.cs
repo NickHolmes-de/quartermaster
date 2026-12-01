@@ -50,19 +50,22 @@ public sealed class Callouts
     /// <summary>The hydrogen's thresholds in minutes, most urgent last, each with its clip.</summary>
     public static IReadOnlyList<(double Minutes, string Clip)> HydrogenThresholds { get; } =
     [
-        (10, "hydrogen_ten_minutes"),
-        (5, "hydrogen_five_minutes"),
-        (2, "hydrogen_two_minutes"),
+        (10, ClipTable.HydrogenTenMinutes),
+        (5, ClipTable.HydrogenFiveMinutes),
+        (2, ClipTable.HydrogenTwoMinutes),
     ];
 
     /// <summary>How long after a destination's callout a target set to it again calls again, without a refill between.</summary>
     public static readonly TimeSpan TripRepeat = TimeSpan.FromMinutes(10);
 
-    /// <summary>The trip's clips by kind: when a usual leg would run the tank dry, and when only the leg that used the most would.</summary>
+    /// <summary>
+    /// The trip's clips by kind: when a usual leg would run the tank dry, and when only the leg that used the most would.
+    /// Keyed by the ledger's <c>FuelKinds</c>, which voice does not reference; a test checks that the keys are those kinds.
+    /// </summary>
     public static IReadOnlyDictionary<string, (string NotEnough, string Tight)> TripClips { get; } = new Dictionary<string, (string, string)>(StringComparer.Ordinal)
     {
-        ["hydrogen"] = ("hydrogen_not_enough", "hydrogen_tight"),
-        ["quantum"] = ("quantum_not_enough", "quantum_tight"),
+        ["hydrogen"] = (ClipTable.HydrogenNotEnough, ClipTable.HydrogenTight),
+        ["quantum"] = (ClipTable.QuantumNotEnough, ClipTable.QuantumTight),
     };
 
     private readonly Dictionary<string, DateTimeOffset> _tripsCalled = new(StringComparer.Ordinal);

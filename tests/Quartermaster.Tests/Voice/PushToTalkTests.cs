@@ -1,3 +1,4 @@
+using Quartermaster.Game.Input;
 using Quartermaster.Logging;
 using Quartermaster.Voice;
 using Quartermaster.Voice.Audio;
@@ -176,9 +177,9 @@ public sealed class PushToTalkTests : IDisposable
     }
 
     [Theory]
-    [InlineData(MuteOutcome.Refused, "Voice: the chat's mute key can't be sent (quartermaster voice mute-key)")]
-    [InlineData(MuteOutcome.BoundInGame, "Voice: the chat's mute key is bound in the game (quartermaster voice mute-key)")]
-    public void Press_PrivateWithTheMuteFailing_OpensNoMicrophone(MuteOutcome outcome, string status)
+    [InlineData(ChatMuteOutcome.Refused, "Voice: the chat's mute key can't be sent (quartermaster voice mute-key)")]
+    [InlineData(ChatMuteOutcome.BoundInGame, "Voice: the chat's mute key is bound in the game (quartermaster voice mute-key)")]
+    public void Press_PrivateWithTheMuteFailing_OpensNoMicrophone(ChatMuteOutcome outcome, string status)
     {
         _mute.Outcome = outcome;
         var events = Events();

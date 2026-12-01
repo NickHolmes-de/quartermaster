@@ -1,3 +1,5 @@
+using Quartermaster.Game.Input;
+
 namespace Quartermaster.Voice.Buttons;
 
 /// <summary>
@@ -29,24 +31,12 @@ public interface IButtonPicker
     Task<PickedButton?> PickAsync(TimeSpan wait, CancellationToken cancellation);
 }
 
-/// <summary>How a press of the mute key went (docs/voice.md "Muting the Chat").</summary>
-public enum MuteOutcome
-{
-    /// <summary>The key went down.</summary>
-    Sent,
-
-    /// <summary>The key is bound to an action in the game, so it was not sent, since holding it would act in the game.</summary>
-    BoundInGame,
-
-    /// <summary>Windows refused the key, or the setting names no key the app can send.</summary>
-    Refused,
-}
 
 /// <summary>Holds the voice chat's push-to-mute key while a private press is held, so that a test stands in for <c>SendInput</c>.</summary>
 public interface IChatMute
 {
-    /// <summary>Puts the mute key down.</summary>
-    MuteOutcome Down();
+    /// <summary>Puts the mute key down, and says how that went (docs/voice.md "Muting the Chat").</summary>
+    ChatMuteOutcome Down();
 
     /// <summary>Lets the mute key up; nothing when it is not down.</summary>
     void Up();

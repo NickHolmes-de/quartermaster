@@ -1,4 +1,5 @@
 using Quartermaster.Voice.Phrases;
+using Quartermaster.Voice.Speaking;
 
 namespace Quartermaster.Voice.Commands;
 
@@ -42,15 +43,15 @@ public sealed record Reply(ReplyKind Kind, FixedPhrase? Command = null)
     /// </summary>
     public string Clip => Kind switch
     {
-        ReplyKind.Sent => "tone",
-        ReplyKind.SayAgain => "say_again",
-        ReplyKind.NoFocus => "no_focus",
-        ReplyKind.NotBound => "not_bound",
-        ReplyKind.Refused => "refused",
-        ReplyKind.NoGame => "no_game",
-        ReplyKind.OnlyFirstThree => "only_first_three",
-        ReplyKind.Question => Speaking.ClipTable.QuestionPrefix + Command?.Name,
-        ReplyKind.Cancelled => "cancelled",
+        ReplyKind.Sent => ClipTable.ToneName,
+        ReplyKind.SayAgain => ClipTable.SayAgain,
+        ReplyKind.NoFocus => ClipTable.NoFocus,
+        ReplyKind.NotBound => ClipTable.NotBound,
+        ReplyKind.Refused => ClipTable.Refused,
+        ReplyKind.NoGame => ClipTable.NoGame,
+        ReplyKind.OnlyFirstThree => ClipTable.OnlyFirstThree,
+        ReplyKind.Question => ClipTable.Question(Command ?? throw new InvalidOperationException("A question names its command.")),
+        ReplyKind.Cancelled => ClipTable.Cancelled,
         _ => Kind.ToString(),
     };
 }

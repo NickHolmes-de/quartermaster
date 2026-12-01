@@ -121,6 +121,33 @@ public sealed class ClipTableTests
     }
 
     [Fact]
+    public void Question_IsADestructiveCommandsClip_AndOnlyItIsAQuestion()
+    {
+        var eject = PhraseTable.Commands.First(p => p.Destructive);
+
+        Assert.NotNull(ClipTable.Find(ClipTable.Question(eject)));
+        Assert.True(ClipTable.IsQuestion(ClipTable.Question(eject)));
+        Assert.False(ClipTable.IsQuestion(ClipTable.SayAgain));
+    }
+
+    /// <summary>
+    /// No clip's name is a string literal outside the table, so that a renamed clip is a compile error and not a
+    /// system sound with a log line (#226).
+    /// </summary>
+    [Fact]
+    public void ClipNames_AreLiteralsOnlyInTheTable()
+    {
+        var names = ClipTable.All.Select(c => c.Name).Append(ClipTable.ToneName).ToList();
+        var found = RepoFiles.SourceFiles()
+            .Where(path => Path.GetFileName(path) != "ClipTable.cs")
+            .SelectMany(path => names.Where(name => File.ReadAllText(path).Contains($"\"{name}\"", StringComparison.Ordinal)).Select(name => $"{Path.GetFileName(path)}: {name}"))
+            .ToList();
+
+        // CommandRunner logs a command Windows or the game refused as "refused": a word of the log, not a clip.
+        Assert.Equal(["CommandRunner.cs: refused"], found);
+    }
+
+    [Fact]
     public void Tone_IsShortAndQuietAtItsEnds()
     {
         var tone = Tone.Samples(ClipFiles.SampleRate);

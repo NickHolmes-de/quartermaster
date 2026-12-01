@@ -95,7 +95,7 @@ public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Actio
             return;
         }
 
-        Drop("cancelled");
+        Drop();
         Carry(commands);
     }
 
@@ -136,7 +136,7 @@ public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Actio
                 return;
             case HeardWholePhrase { Phrase.Kind: WholePhraseKind.Cancel }:
                 // "Cancel" with an exchange ended and nothing waiting is answered as a cancel, since it was one.
-                if (!Drop("cancelled"))
+                if (!Drop())
                 {
                     Say(new Reply(ended ? ReplyKind.Cancelled : ReplyKind.SayAgain));
                 }
@@ -144,7 +144,7 @@ public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Actio
                 return;
             case HeardWholePhrase whole:
                 // The app's own phrases drop a command waiting, as any utterance does, and send nothing to the game.
-                Drop("cancelled");
+                Drop();
                 if (ownPhrase is null)
                 {
                     log.Info($"The phrase {whole.Phrase.Name} does nothing here");
@@ -157,7 +157,7 @@ public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Actio
 
                 return;
             case Unmatched unmatched:
-                Drop("cancelled");
+                Drop();
                 if (ask is null)
                 {
                     Say(new Reply(ReplyKind.SayAgain));
@@ -170,7 +170,7 @@ public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Actio
 
                 return;
             case HeardCommands commands:
-                Drop("cancelled");
+                Drop();
                 Carry(commands.Phrases);
                 return;
         }
@@ -315,7 +315,7 @@ public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Actio
     }
 
     /// <summary>Drops the command waiting, if one is, and says so; false when none was.</summary>
-    private bool Drop(string how)
+    private bool Drop()
     {
         if (_waiting is not { } command)
         {
@@ -323,7 +323,7 @@ public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Actio
         }
 
         Clear();
-        log.Info($"The confirmation of {command.Name} was {how}");
+        log.Info($"The confirmation of {command.Name} was cancelled");
         Say(new Reply(ReplyKind.Cancelled));
         return true;
     }

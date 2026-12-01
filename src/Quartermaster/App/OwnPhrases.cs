@@ -21,12 +21,12 @@ internal sealed class OwnPhrases(Callouts callouts, Action<Saying> say, Action<b
             case WholePhraseKind.MuteCallouts:
                 callouts.Muted = true;
                 log.Info("The callouts were muted");
-                say(new ClipSaying("callouts_muted"));
+                say(new ClipSaying(ClipTable.CalloutsMuted));
                 break;
             case WholePhraseKind.CalloutsOn:
                 callouts.Muted = false;
                 log.Info("The callouts' mute ended");
-                say(new ClipSaying("callouts_on"));
+                say(new ClipSaying(ClipTable.CalloutsOn));
                 break;
             case WholePhraseKind.Debrief:
                 requested(false);

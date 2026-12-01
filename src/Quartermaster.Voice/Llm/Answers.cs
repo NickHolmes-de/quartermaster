@@ -84,20 +84,20 @@ public sealed class Answers(
 
         if (!sender.HasKey())
         {
-            say(new ClipSaying("no_key"));
+            say(new ClipSaying(ClipTable.NoKey));
             return Ended(new(ExchangeOutcome.NotStartedNoKey));
         }
 
         var left = ExchangeTimeout - time.GetElapsedTime(releasedAt);
         if (left <= TimeSpan.Zero)
         {
-            say(new ClipSaying("no_answer"));
+            say(new ClipSaying(ClipTable.NoAnswer));
             return Ended(new(ExchangeOutcome.NotStartedTimedOut));
         }
 
         if (!budget.TryStart())
         {
-            say(new ClipSaying("answers_paused"));
+            say(new ClipSaying(ClipTable.AnswersPaused));
             return Ended(new(ExchangeOutcome.NotStartedPaused));
         }
 
@@ -117,12 +117,12 @@ public sealed class Answers(
         }
         catch (OperationCanceledException)
         {
-            say(new ClipSaying("no_answer"));
+            say(new ClipSaying(ClipTable.NoAnswer));
             return Ended(new(ExchangeOutcome.TimedOut, sent.Requests));
         }
         catch (LlmException e)
         {
-            say(new ClipSaying("no_answer"));
+            say(new ClipSaying(ClipTable.NoAnswer));
             return Ended(new(ExchangeOutcome.RequestFailed, sent.Requests, Failure: e.Message));
         }
         catch (Exception e)
@@ -130,7 +130,7 @@ public sealed class Answers(
             // Any other failure, such as a query's computation that throws, ends the exchange as a failed request does,
             // so that the player always hears why there is no answer. The log names its type only (DATA-6).
             log.Error("The exchange ended: it failed", e);
-            say(new ClipSaying("no_answer"));
+            say(new ClipSaying(ClipTable.NoAnswer));
             return new(ExchangeOutcome.Failed, sent.Requests, Failure: e.GetType().Name);
         }
     }
@@ -175,7 +175,7 @@ public sealed class Answers(
                 // An answer with no sentence would leave the player in silence: they hear that none came, as for a timeout.
                 if (answer.Sentences == 0)
                 {
-                    say(new ClipSaying("no_answer"));
+                    say(new ClipSaying(ClipTable.NoAnswer));
                     return new(ExchangeOutcome.NoText, round);
                 }
 
@@ -221,13 +221,13 @@ public sealed class Answers(
             if (actions.Count > 0 && !onItsOwn)
             {
                 onItsOwn = true;
-                say(new ClipSaying("command_on_its_own"));
+                say(new ClipSaying(ClipTable.CommandOnItsOwn));
             }
 
             messages.Add(new LlmMessage("user", results));
         }
 
-        say(new ClipSaying("no_answer"));
+        say(new ClipSaying(ClipTable.NoAnswer));
         return new(ExchangeOutcome.NoAnswerAfterLastRequest, MostRequests);
     }
 
@@ -248,7 +248,7 @@ public sealed class Answers(
 
         if (chosen.Count == 0)
         {
-            say(new ClipSaying("say_again"));
+            say(new ClipSaying(ClipTable.SayAgain));
             return 0;
         }
 

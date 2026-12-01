@@ -133,10 +133,13 @@ public static partial class LlmTools
     /// <summary>The most services <c>nearest</c> takes at once.</summary>
     public const int MostServices = 3;
 
-    /// <summary>The kinds of running cost <c>costs_by_stop</c> takes; <c>any</c> is every kind, unknown included.</summary>
+    /// <summary>
+    /// The kinds of running cost <c>costs_by_stop</c> takes; <c>any</c> is every kind, unknown included. A test checks
+    /// each against the ledger's <c>RunningCosts</c>, which voice does not reference.
+    /// </summary>
     public static IReadOnlyList<string> CostKinds { get; } = ["fuel", "repair", "ammunition", "any"];
 
-    /// <summary>The activities, as the ledger names them.</summary>
+    /// <summary>The activities, as the ledger names them; a test checks them against the ledger's <c>Activities.All</c>.</summary>
     public static IReadOnlyList<string> Activities { get; } = ["contract", "trade", "mining", "salvage"];
 
     /// <summary>The span every tool that takes one shares (#201), so that their figures compose over the same period.</summary>
@@ -157,7 +160,7 @@ public static partial class LlmTools
         new(
             RecentRuns,
             "Call for the player's last run or last few runs, or the last of one activity, such as how their last mining trip went or when they last traded. Each run's profit is already net of the running costs counted against it. Returns the latest closed runs, newest first: each one's activity, ship, faction, the date its work ended, profit, hours, rate and the running costs counted against it; then how many runs it gives (count).",
-            """{"type": "object", "properties": {"count": {"type": "integer", "minimum": 1, "maximum": 5, "description": "how many of the latest runs: 1 for the last, up to 5"}, "activity": {"type": "string", "enum": ["contract", "trade", "mining", "salvage", "any"], "description": "only runs of this activity, or any"}}, "required": ["count", "activity"], "additionalProperties": false}"""),
+            $$$"""{"type": "object", "properties": {"count": {"type": "integer", "minimum": 1, "maximum": 5, "description": "how many of the latest runs: 1 for the last, up to 5"}, "activity": {"type": "string", "enum": [{{{Quoted([.. Activities, "any"])}}}], "description": "only runs of this activity, or any"}}, "required": ["count", "activity"], "additionalProperties": false}"""),
         new(
             RunningCosts,
             "Call for what the player's ships cost to run, or what they spent on fuel, repair or ammunition in a period from today to all time, by ship or in all; for where they paid it, call costs_by_stop. Returns each ship's running costs by kind (fuel, ammunition, repair, unknown) and in all, its hours flown, its cost per hour flown, and how much counted against runs and how much fell outside them; then how many ships (count) and the same totals over every ship (totals).",

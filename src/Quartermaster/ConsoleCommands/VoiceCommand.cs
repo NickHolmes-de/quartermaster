@@ -260,7 +260,7 @@ internal static class VoiceCommand
     internal static int TestSpeech(Speaker speaker, TextWriter output)
     {
         speaker.Start();
-        speaker.Say(new ClipSaying("say_again"));
+        speaker.Say(new ClipSaying(ClipTable.SayAgain));
         speaker.Say(new TextSaying(TestAnswer));
         var quiet = speaker.WaitUntilQuiet(TimeSpan.FromSeconds(60));
         speaker.Stop();

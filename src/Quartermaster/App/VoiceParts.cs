@@ -59,12 +59,8 @@ internal sealed class SettingsChatMute(IGameKeyboard keyboard, Func<ActionBindin
     /// <summary>Uses <paramref name="key"/>, the game's name of the mute key, from the next press on.</summary>
     public void Use(string key) => _mute = new ChatMute(keyboard, bindings, key);
 
-    public MuteOutcome Down() => _mute?.Down() switch
-    {
-        ChatMuteOutcome.Sent => MuteOutcome.Sent,
-        ChatMuteOutcome.BoundInGame => MuteOutcome.BoundInGame,
-        _ => MuteOutcome.Refused,
-    };
+    /// <summary>Puts the mute key down; refused when no key is in use yet.</summary>
+    public ChatMuteOutcome Down() => _mute?.Down() ?? ChatMuteOutcome.Refused;
 
     public void Up() => _mute?.Up();
 }

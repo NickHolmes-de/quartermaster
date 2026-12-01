@@ -108,15 +108,15 @@ internal sealed class FakeMicrophone : IMicrophone
 /// <summary>Stands in for the mute key.</summary>
 internal sealed class FakeChatMute : IChatMute
 {
-    public MuteOutcome Outcome { get; set; } = MuteOutcome.Sent;
+    public ChatMuteOutcome Outcome { get; set; } = ChatMuteOutcome.Sent;
 
     public bool IsDown { get; private set; }
 
     public List<string>? Order { get; set; }
 
-    public MuteOutcome Down()
+    public ChatMuteOutcome Down()
     {
-        if (Outcome == MuteOutcome.Sent)
+        if (Outcome == ChatMuteOutcome.Sent)
         {
             IsDown = true;
             Order?.Add("mute down");

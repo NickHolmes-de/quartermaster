@@ -1,4 +1,5 @@
 using System.Globalization;
+using Quartermaster.Game.Input;
 using Quartermaster.Logging;
 using Quartermaster.Voice.Audio;
 using Quartermaster.Voice.Buttons;
@@ -268,12 +269,12 @@ public sealed class PushToTalk : IDisposable
             if (mode == PushToTalkMode.Private)
             {
                 var outcome = _mute.Down();
-                if (outcome != MuteOutcome.Sent)
+                if (outcome != ChatMuteOutcome.Sent)
                 {
-                    _log.Info(outcome == MuteOutcome.BoundInGame
+                    _log.Info(outcome == ChatMuteOutcome.BoundInGame
                         ? "A private press opened no microphone, since the mute key is bound in the game"
                         : "A private press opened no microphone, since the mute key was refused");
-                    PressProblem(outcome == MuteOutcome.BoundInGame ? new MuteKeyBound() : new MuteKeyRefused());
+                    PressProblem(outcome == ChatMuteOutcome.BoundInGame ? new MuteKeyBound() : new MuteKeyRefused());
                     return PressDropped.CantMute;
                 }
             }

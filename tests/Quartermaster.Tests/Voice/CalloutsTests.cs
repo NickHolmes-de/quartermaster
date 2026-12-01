@@ -234,6 +234,10 @@ public sealed class CalloutsTests
     public void TripClips_AreEachInTheClipTable() =>
         Assert.All(Callouts.TripClips.Values.SelectMany(c => new[] { c.NotEnough, c.Tight }), clip => Assert.Contains(ClipTable.All, c => c.Name == clip));
 
+    [Fact]
+    public void TripClips_AreKeyedByTheLedgersFuelKinds() =>
+        Assert.Equal(Quartermaster.Ledger.FuelKinds.All.Order(StringComparer.Ordinal), Callouts.TripClips.Keys.Order(StringComparer.Ordinal));
+
     private static TripFuel Trip(DateTimeOffset time, string destination, double afterMedian, double afterMost) =>
         new(time, destination, [new("hydrogen", afterMedian, afterMost)]);
 }

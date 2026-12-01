@@ -194,7 +194,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
         var tools = ledger.Called;
         var right = utterance.Expected.All(e => tools.Contains(e, StringComparer.Ordinal));
         var answered = heard.Any(s => s is TextSaying);
-        var cut = heard.Any(s => s is ClipSaying { Clip: "couldnt_check" or "no_answer" });
+        var cut = heard.Any(s => s is ClipSaying { Clip: ClipTable.CouldntCheck or ClipTable.NoAnswer });
         return new MeasuredResult(utterance, right, answered && !cut, tools, first, ending, rounds, cutAt);
     }
 

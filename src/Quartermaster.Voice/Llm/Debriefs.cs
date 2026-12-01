@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Quartermaster.Logging;
+using Quartermaster.Text;
 using Quartermaster.Voice.Speaking;
 
 namespace Quartermaster.Voice.Llm;
@@ -66,7 +67,7 @@ public sealed class Debriefs(LlmSender sender, ExchangeBudget budget, Action<Say
     {
         ArgumentNullException.ThrowIfNull(figures);
         var run = figures.Run;
-        var text = new StringBuilder(string.Create(CultureInfo.InvariantCulture, $"{Capital(run.Activity)} run done. Profit {run.Profit} aUEC in {run.Hours} hours"));
+        var text = new StringBuilder(string.Create(CultureInfo.InvariantCulture, $"{Sentence.Capital(run.Activity)} run done. Profit {run.Profit} aUEC in {run.Hours} hours"));
         if (run.Rate is { } rate)
         {
             text.Append(CultureInfo.InvariantCulture, $", {rate} an hour");
@@ -169,8 +170,6 @@ public sealed class Debriefs(LlmSender sender, ExchangeBudget budget, Action<Say
 
         return spoken.All(check.Passes) ? (text, string.Empty) : (null, "a number was not one of the figures");
     }
-
-    private static string Capital(string word) => word.Length == 0 ? word : char.ToUpperInvariant(word[0]) + word[1..];
 
     private static string Plural(string count, string word) => count == "1" ? word : word + "s";
 }

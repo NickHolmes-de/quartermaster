@@ -16,9 +16,6 @@ public static partial class SpokenText
     [GeneratedRegex("^[A-Z]{4}_", RegexOptions.CultureInvariant)]
     private static partial Regex MakerCode();
 
-    /// <summary>A sentence's end: its stop, and the spaces after it.</summary>
-    [GeneratedRegex(@"(?<=[.!?])\s+", RegexOptions.CultureInvariant)]
-    private static partial Regex SentenceEnd();
 
     [GeneratedRegex(@"\s+", RegexOptions.CultureInvariant)]
     private static partial Regex Spaces();
@@ -115,10 +112,6 @@ public static partial class SpokenText
                 : $"the {NumberWords.Ordinal(NumberWords.Whole(day))} of {monthAndYear}";
         });
 
-    /// <summary>The sentences of text made ready by <see cref="ForVoice"/>, each with its stop, empty ones left out.</summary>
-    public static IReadOnlyList<string> Sentences(string text)
-    {
-        ArgumentNullException.ThrowIfNull(text);
-        return [.. SentenceEnd().Split(text).Select(s => s.Trim()).Where(s => s.Length > 0)];
-    }
+    /// <summary>The sentences of text made ready by <see cref="ForVoice"/>, each with its stop, empty ones left out (<see cref="Sentence.Split"/>).</summary>
+    public static IReadOnlyList<string> Sentences(string text) => Sentence.Split(text);
 }

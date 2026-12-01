@@ -145,6 +145,26 @@ public sealed class LlmToolsTests
         Assert.Equal(Quartermaster.Places.Services.All, LlmTools.Services);
 
     [Fact]
+    public void Activities_AreTheLedgersActivities() =>
+        Assert.Equal(Quartermaster.Ledger.Activities.All, LlmTools.Activities);
+
+    [Fact]
+    public void CostKinds_AreTheLedgersRunningCostsAndAny() =>
+        Assert.Equal(
+            [Quartermaster.Ledger.RunningCosts.Fuel, Quartermaster.Ledger.RunningCosts.Repair, Quartermaster.Ledger.RunningCosts.Ammunition, "any"],
+            LlmTools.CostKinds);
+
+    [Fact]
+    public void RecentRuns_SchemaListsTheActivitiesAndAny()
+    {
+        var schema = LlmTools.Ledger.Single(tool => tool.Name == LlmTools.RecentRuns).InputSchema;
+        using var document = JsonDocument.Parse(schema);
+        var activities = document.RootElement.GetProperty("properties").GetProperty("activity").GetProperty("enum").EnumerateArray().Select(e => e.GetString());
+
+        Assert.Equal([.. Quartermaster.Ledger.Activities.All, "any"], activities);
+    }
+
+    [Fact]
     public void Parse_RecentRuns_TakesTheActivity()
     {
         var call = Assert.IsType<RecentRunsCall>(LlmTools.Parse("toolu_1", "recent_runs", Json("""{"count": 2, "activity": "mining"}""")));

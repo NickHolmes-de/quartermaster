@@ -84,20 +84,9 @@ public class ConsoleTextTests
     [InlineData("Quartermaster.Core", "Text", "UnsafeCharacters.cs")]
     public void Source_HoldsNoLiteralInvisibleCharacter(string project, string folder, string file)
     {
-        var source = File.ReadAllText(Path.Combine(Root(), "src", project, folder, file));
+        var source = File.ReadAllText(Path.Combine(RepoFiles.Root(), "src", project, folder, file));
 
         Assert.DoesNotContain(source, character => character > '~' || (character < ' ' && character is not ('\r' or '\n')));
-    }
-
-    private static string Root()
-    {
-        var folder = new DirectoryInfo(AppContext.BaseDirectory);
-        while (folder is not null && !File.Exists(Path.Combine(folder.FullName, "Quartermaster.slnx")))
-        {
-            folder = folder.Parent;
-        }
-
-        return folder?.FullName ?? throw new DirectoryNotFoundException("The repo's root is not above the tests.");
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using System.Text;
+using Quartermaster.Text;
 using Quartermaster.Voice.Speaking;
 
 namespace Quartermaster.Voice.Llm;
@@ -65,7 +66,7 @@ internal sealed class SpokenAnswer(NumberCheck check, Action<Saying> say, Action
         if (check.FirstFailure(sentence) is { } failed)
         {
             Cut = true;
-            say(new ClipSaying("couldnt_check"));
+            say(new ClipSaying(ClipTable.CouldntCheck));
             cutAt?.Invoke(failed);
             return;
         }
@@ -74,12 +75,12 @@ internal sealed class SpokenAnswer(NumberCheck check, Action<Saying> say, Action
         say(new TextSaying(sentence));
     }
 
-    /// <summary>The first complete sentence, taken from the text: up to a stop followed by a space.</summary>
+    /// <summary>The first complete sentence, taken from the text: up to where <see cref="Sentence.EndsAt"/> says it ends.</summary>
     private string? NextSentence()
     {
         for (var i = 0; i + 1 < _text.Length; i++)
         {
-            if (_text[i] is '.' or '!' or '?' && char.IsWhiteSpace(_text[i + 1]))
+            if (Sentence.EndsAt(_text[i], _text[i + 1]))
             {
                 var sentence = _text.ToString(0, i + 1).Trim();
                 _text.Remove(0, i + 2);
