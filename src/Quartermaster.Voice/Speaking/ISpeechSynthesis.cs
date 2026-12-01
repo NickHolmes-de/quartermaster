@@ -16,11 +16,16 @@ public interface ISpeechSynthesis : IDisposable
 
     /// <summary>
     /// Speaks one sentence prepared by <see cref="Lexicon.Prepare"/>, handing its mono samples between -1 and 1 to
-    /// <paramref name="samples"/> as they are made; the span is valid only during the call. False from it stops the
-    /// sentence.
+    /// <paramref name="samples"/> as they are made. False from it stops the sentence.
     /// </summary>
-    void Speak(string sentence, Func<ReadOnlyMemory<float>, bool> samples);
+    void Speak(string sentence, SampleSink samples);
 }
+
+/// <summary>
+/// Takes a sentence's samples as the voice makes them, over the voice's own memory, so that none is copied: the span
+/// is valid only during the call. False stops the sentence.
+/// </summary>
+public delegate bool SampleSink(ReadOnlySpan<float> samples);
 
 /// <summary>Checks the voice's files and loads its model, when dynamic text is first to be spoken (ADR 0015).</summary>
 public interface ISynthesisLoader

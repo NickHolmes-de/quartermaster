@@ -63,7 +63,7 @@ public sealed class ClipFiles(string folder)
             {
                 voice.Speak(sentence, chunk =>
                 {
-                    samples.AddRange(chunk.Span);
+                    samples.AddRange(chunk);
                     return true;
                 });
             }

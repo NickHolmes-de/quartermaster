@@ -393,7 +393,7 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
     private void PlaySamples(float[] samples, int rate, CancellationToken token)
     {
         using var stream = output.Open(rate);
-        stream.Write(samples);
+        stream.Write(samples, token);
         stream.Drain(token);
     }
 
@@ -423,7 +423,7 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
                         return false;
                     }
 
-                    stream.Write(chunk.Span);
+                    stream.Write(chunk, token);
                     return true;
                 });
                 token.ThrowIfCancellationRequested();

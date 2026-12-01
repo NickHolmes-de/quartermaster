@@ -24,6 +24,9 @@ public sealed partial class WasapiMicrophone : IMicrophone
     private const long BufferDuration = 2_000_000;
 
     private static readonly TimeSpan Poll = TimeSpan.FromMilliseconds(10);
+
+    /// <summary>Zeros handed on for a packet the client marks silent: a tenth of a second, in as many calls as it takes.</summary>
+    private static readonly short[] Silence = new short[ClipBuffer.SampleRate / 10];
     private static readonly TimeSpan OpenWait = TimeSpan.FromSeconds(5);
 
     internal static readonly Guid EnumeratorClass = new("BCDE0395-E52F-467C-8E3D-C4579291692E");
@@ -180,10 +183,13 @@ public sealed partial class WasapiMicrophone : IMicrophone
             }
         }
 
-        /// <summary>Reads the client's packets until the capture is stopped, each one's samples copied and handed on.</summary>
-        private void Read(IAudioCaptureClient capture)
+        /// <summary>
+        /// Reads the client's packets until the capture is stopped, each one's samples handed on as a span over the
+        /// client's own memory before it is released, so that nothing of what was said is copied here; a packet marked
+        /// silent is handed on as zeros.
+        /// </summary>
+        private unsafe void Read(IAudioCaptureClient capture)
         {
-            var copy = new short[ClipBuffer.SampleRate];
             while (!_stop.Wait(Poll))
             {
                 while (capture.GetNextPacketSize(out var packet) >= 0 && packet > 0)
@@ -193,22 +199,26 @@ public sealed partial class WasapiMicrophone : IMicrophone
                         return;
                     }
 
-                    var count = (int)Math.Min(frames, (uint)copy.Length);
-                    if ((flags & BufferSilent) != 0)
+                    try
                     {
-                        Array.Clear(copy, 0, count);
+                        if ((flags & BufferSilent) != 0 || data == 0)
+                        {
+                            for (var left = (int)frames; left > 0; left -= Silence.Length)
+                            {
+                                samples(Silence.AsSpan(0, Math.Min(left, Silence.Length)));
+                            }
+                        }
+                        else
+                        {
+                            samples(new ReadOnlySpan<short>((void*)data, (int)frames));
+                        }
                     }
-                    else
+                    finally
                     {
-                        Marshal.Copy(data, copy, 0, count);
+                        capture.ReleaseBuffer(frames);
                     }
-
-                    capture.ReleaseBuffer(frames);
-                    samples(copy.AsSpan(0, count));
                 }
             }
-
-            Array.Clear(copy);
         }
     }
 

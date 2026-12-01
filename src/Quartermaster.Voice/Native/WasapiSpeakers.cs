@@ -19,6 +19,9 @@ public sealed partial class WasapiSpeakers : IAudioOutput
     /// <summary>The client's buffer: 200 ms, in units of 100 ns.</summary>
     private const long BufferDuration = 2_000_000;
 
+    /// <summary>The samples a stream holds waiting for the client, in milliseconds: twice the client's buffer.</summary>
+    private const int RingMilliseconds = 400;
+
     private static readonly TimeSpan Poll = TimeSpan.FromMilliseconds(10);
     private static readonly TimeSpan OpenWait = TimeSpan.FromSeconds(5);
     private static readonly Guid RenderClientInterface = new("F294ACFC-3146-4483-A7BF-ADDCA7C260E2");
@@ -39,16 +42,15 @@ public sealed partial class WasapiSpeakers : IAudioOutput
         }
     }
 
-    /// <summary>One stream, on a thread of its own: samples written are queued, and the thread feeds them to the client.</summary>
+    /// <summary>
+    /// One stream, on a thread of its own: samples written wait in a ring of fixed size, and the thread feeds them to the
+    /// client.
+    /// </summary>
     private sealed class RenderThread(int sampleRate) : IAudioStream
     {
-        private readonly Lock _gate = new();
         private readonly ManualResetEventSlim _started = new();
         private readonly ManualResetEventSlim _stop = new();
-        private readonly ManualResetEventSlim _drained = new(true);
-        private readonly List<float> _pending = [];
-        private int _read;
-        private bool _ended;
+        private readonly SampleRing _ring = new(sampleRate * RingMilliseconds / 1000);
         private Thread? _thread;
         private AudioOutputException? _failure;
 
@@ -69,32 +71,11 @@ public sealed partial class WasapiSpeakers : IAudioOutput
             }
         }
 
-        public void Write(ReadOnlySpan<float> samples)
-        {
-            if (samples.IsEmpty)
-            {
-                return;
-            }
-
-            lock (_gate)
-            {
-                if (_ended)
-                {
-                    return;
-                }
-
-                foreach (var sample in samples)
-                {
-                    _pending.Add(sample);
-                }
-
-                _drained.Reset();
-            }
-        }
+        public void Write(ReadOnlySpan<float> samples, CancellationToken cancellation) => _ring.Write(samples, cancellation);
 
         public void Drain(CancellationToken cancellation)
         {
-            WaitHandle.WaitAny([_drained.WaitHandle, _stop.WaitHandle, cancellation.WaitHandle]);
+            WaitHandle.WaitAny([_ring.Drained, _stop.WaitHandle, cancellation.WaitHandle]);
             cancellation.ThrowIfCancellationRequested();
         }
 
@@ -102,9 +83,12 @@ public sealed partial class WasapiSpeakers : IAudioOutput
         {
             _stop.Set();
             _thread?.Join();
+
+            // A thread that never started has not ended the ring, which a writer may still wait on.
+            _ring.End();
             _started.Dispose();
             _stop.Dispose();
-            _drained.Dispose();
+            _ring.Dispose();
         }
 
         private void Run()
@@ -175,21 +159,14 @@ public sealed partial class WasapiSpeakers : IAudioOutput
                     CoUninitialize();
                 }
 
-                // A stream that ended, as when the device went away, has nothing more to play.
-                lock (_gate)
-                {
-                    _pending.Clear();
-                    _read = 0;
-                    _ended = true;
-                    _drained.Set();
-                }
+                // A stream that ended, as when the device went away, has nothing more to play, and its ring is zeroed.
+                _ring.End();
             }
         }
 
-        /// <summary>Feeds the client what is queued, every 10 ms, until the stream is stopped.</summary>
-        private void Feed(IAudioClient client, IAudioRenderClient render, uint size)
+        /// <summary>Feeds the client what waits in the ring, every 10 ms, until the stream is stopped.</summary>
+        private unsafe void Feed(IAudioClient client, IAudioRenderClient render, uint size)
         {
-            var copy = new short[size];
             while (!_stop.Wait(Poll))
             {
                 if (client.GetCurrentPadding(out var padding) < 0)
@@ -197,29 +174,10 @@ public sealed partial class WasapiSpeakers : IAudioOutput
                     return;
                 }
 
-                int count;
-                lock (_gate)
-                {
-                    count = (int)Math.Min(size - padding, (uint)(_pending.Count - _read));
-                    for (var i = 0; i < count; i++)
-                    {
-                        copy[i] = (short)Math.Round(Math.Clamp(_pending[_read + i], -1f, 1f) * short.MaxValue);
-                    }
-
-                    _read += count;
-                    if (_read == _pending.Count)
-                    {
-                        _pending.Clear();
-                        _read = 0;
-                        if (padding == 0 && count == 0)
-                        {
-                            _drained.Set();
-                        }
-                    }
-                }
-
+                var count = (int)Math.Min(size - padding, (uint)_ring.Count);
                 if (count == 0)
                 {
+                    _ring.Settle(devicePlaying: padding > 0);
                     continue;
                 }
 
@@ -228,8 +186,9 @@ public sealed partial class WasapiSpeakers : IAudioOutput
                     return;
                 }
 
-                Marshal.Copy(copy, 0, data, count);
-                render.ReleaseBuffer((uint)count, 0);
+                // Straight into the client's memory, which holds mono 16-bit samples.
+                var written = _ring.Read(new Span<short>((void*)data, count));
+                render.ReleaseBuffer((uint)written, 0);
             }
         }
     }

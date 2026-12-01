@@ -210,7 +210,7 @@ internal sealed class VoiceMeasure(
         var samples = new List<float>();
         synthesis.Speak(synthesis.Words.Prepare(SpokenText.ForVoice(text), out _), chunk =>
         {
-            samples.AddRange(chunk.Span);
+            samples.AddRange(chunk);
             return true;
         });
         return Resample(samples, synthesis.SampleRate, SpeechRate);

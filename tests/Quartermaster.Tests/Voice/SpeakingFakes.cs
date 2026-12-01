@@ -40,7 +40,7 @@ internal sealed class FakeAudioOutput : IAudioOutput
 
     private sealed class Stream(FakeAudioOutput output) : IAudioStream
     {
-        public void Write(ReadOnlySpan<float> samples)
+        public void Write(ReadOnlySpan<float> samples, CancellationToken cancellation)
         {
             lock (output._gate)
             {
@@ -73,7 +73,7 @@ internal sealed class FakeSynthesis(Lexicon words, List<string> events) : ISpeec
     /// <summary>Run as each sentence is spoken, before its samples, so that a test can act part-way.</summary>
     public Action<string>? Speaking { get; set; }
 
-    public void Speak(string sentence, Func<ReadOnlyMemory<float>, bool> samples)
+    public void Speak(string sentence, SampleSink samples)
     {
         lock (events)
         {

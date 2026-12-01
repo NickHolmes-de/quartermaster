@@ -118,7 +118,7 @@ internal sealed class SherpaSynthesis : ISpeechSynthesis
         }
     }
 
-    public void Speak(string sentence, Func<ReadOnlyMemory<float>, bool> samples)
+    public void Speak(string sentence, SampleSink samples)
     {
         ArgumentNullException.ThrowIfNull(sentence);
         ObjectDisposedException.ThrowIf(_tts == 0, this);
@@ -145,7 +145,6 @@ internal sealed class SherpaSynthesis : ISpeechSynthesis
         finally
         {
             handle.Free();
-            sink.Clear();
         }
     }
 
@@ -179,34 +178,27 @@ internal sealed class SherpaSynthesis : ISpeechSynthesis
         }
     }
 
-    /// <summary>Where one sentence's samples go, copied from the library's buffer, which is valid only during its call.</summary>
-    private sealed class Sink(Func<ReadOnlyMemory<float>, bool> samples)
+    /// <summary>
+    /// Where one sentence's samples go: handed on as a span over the library's buffer, which is valid only during its
+    /// call, so that nothing is copied and nothing of what was said is left on the heap.
+    /// </summary>
+    private sealed class Sink(SampleSink samples)
     {
-        private float[] _buffer = [];
-
         /// <summary>What the samples' handler threw, thrown again once the library returns.</summary>
         public Exception? Failure { get; set; }
 
         /// <summary>Whether the handler asked the sentence to stop.</summary>
         public bool Stopped { get; private set; }
 
-        public bool Take(nint pointer, int count)
+        public unsafe bool Take(nint pointer, int count)
         {
-            if (count <= 0)
+            if (count <= 0 || pointer == 0)
             {
                 return true;
             }
 
-            if (_buffer.Length < count)
-            {
-                _buffer = new float[count];
-            }
-
-            Marshal.Copy(pointer, _buffer, 0, count);
-            Stopped = !samples(_buffer.AsMemory(0, count));
+            Stopped = !samples(new ReadOnlySpan<float>((void*)pointer, count));
             return !Stopped;
         }
-
-        public void Clear() => Array.Clear(_buffer);
     }
 }
