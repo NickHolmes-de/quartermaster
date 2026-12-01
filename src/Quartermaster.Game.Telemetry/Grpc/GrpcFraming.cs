@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 
 namespace Quartermaster.Game.Telemetry.Grpc;
@@ -21,10 +22,20 @@ internal static class GrpcFraming
     /// <summary>A message with its prefix, uncompressed.</summary>
     public static byte[] Frame(ReadOnlySpan<byte> message)
     {
-        var framed = new byte[PrefixLength + message.Length];
-        BinaryPrimitives.WriteUInt32BigEndian(framed.AsSpan(1), (uint)message.Length);
-        message.CopyTo(framed.AsSpan(PrefixLength));
-        return framed;
+        var framed = new ArrayBufferWriter<byte>(PrefixLength + message.Length);
+        Frame(message, framed);
+        return framed.WrittenSpan.ToArray();
+    }
+
+    /// <summary>Writes a message with its prefix, uncompressed, to <paramref name="into"/>, in one copy of the message.</summary>
+    public static void Frame(ReadOnlySpan<byte> message, IBufferWriter<byte> into)
+    {
+        ArgumentNullException.ThrowIfNull(into);
+        var framed = into.GetSpan(PrefixLength + message.Length);
+        framed[0] = 0;
+        BinaryPrimitives.WriteUInt32BigEndian(framed[1..], (uint)message.Length);
+        message.CopyTo(framed[PrefixLength..]);
+        into.Advance(PrefixLength + message.Length);
     }
 }
 

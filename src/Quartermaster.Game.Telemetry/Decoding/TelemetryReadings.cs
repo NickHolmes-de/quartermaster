@@ -129,7 +129,7 @@ internal sealed class TelemetryReadings
         }
 
         var leaf = path[^1];
-        int[] parent = [.. path.SkipLast(1).Select(part => part.Number)];
+        var parent = FrameTree.ParentNumbers(path, stackalloc int[path.Count - 1]);
         Shape? shape = field.Shape switch
         {
             ReadingShape.Number => ResolveNumber(tree, parent, leaf),
@@ -142,10 +142,10 @@ internal sealed class TelemetryReadings
 
     // Each registers its fields in the tree only once the schema has them all, so that a field the build lacks costs
     // the walk nothing.
-    private static NumberField? ResolveNumber(FrameTree tree, int[] parent, ProtoField leaf) =>
+    private static NumberField? ResolveNumber(FrameTree tree, ReadOnlySpan<int> parent, ProtoField leaf) =>
         IsNumber(leaf.Type) && !leaf.Repeated ? new NumberField(tree.Scalar(tree.Node(parent), leaf.Number, leaf.Type)) : null;
 
-    private static GaugeField? ResolveGauge(ProtoSchema schema, FrameTree tree, int[] parent, ProtoField leaf)
+    private static GaugeField? ResolveGauge(ProtoSchema schema, FrameTree tree, ReadOnlySpan<int> parent, ProtoField leaf)
     {
         if (leaf.Repeated
             || leaf.Type != ProtoFieldType.TypeMessage
@@ -162,7 +162,7 @@ internal sealed class TelemetryReadings
         return new GaugeField(tree.Scalar(node, current.Number, current.Type), tree.Scalar(node, max.Number, max.Type));
     }
 
-    private static CountField? ResolveCount(ProtoSchema schema, FrameTree tree, int[] parent, ProtoField leaf, string? wanted)
+    private static CountField? ResolveCount(ProtoSchema schema, FrameTree tree, ReadOnlySpan<int> parent, ProtoField leaf, string? wanted)
     {
         if (wanted is null
             || !leaf.Repeated

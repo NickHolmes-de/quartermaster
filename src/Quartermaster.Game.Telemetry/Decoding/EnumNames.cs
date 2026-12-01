@@ -8,30 +8,25 @@ namespace Quartermaster.Game.Telemetry.Decoding;
 internal static class EnumNames
 {
     /// <summary>
-    /// The prefix the names share, up to and including its last underscore; empty for fewer than two names, which
-    /// show no prefix.
+    /// The length of the prefix the values' names share, up to and including its last underscore; 0 for fewer than
+    /// two values, which show no prefix.
     /// </summary>
-    public static string CommonPrefix(IReadOnlyList<string> names)
+    public static int CommonPrefixLength(IReadOnlyList<(string Name, int Number)> values)
     {
-        if (names.Count < 2)
+        ArgumentNullException.ThrowIfNull(values);
+        if (values.Count < 2)
         {
-            return "";
+            return 0;
         }
 
-        var first = names[0];
+        var first = values[0].Name.AsSpan();
         var length = first.Length;
-        foreach (var name in names)
+        foreach (var (name, _) in values)
         {
-            var same = 0;
-            while (same < length && same < name.Length && name[same] == first[same])
-            {
-                same++;
-            }
-
-            length = same;
+            length = first[..length].CommonPrefixLength(name);
         }
 
-        var cut = first.LastIndexOf('_', Math.Max(length - 1, 0));
-        return cut < 0 || length == 0 ? "" : first[..(cut + 1)];
+        var cut = first[..Math.Max(length, 0)].LastIndexOf('_');
+        return cut < 0 || length == 0 ? 0 : cut + 1;
     }
 }

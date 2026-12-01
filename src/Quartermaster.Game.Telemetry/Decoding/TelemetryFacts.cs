@@ -137,15 +137,15 @@ internal sealed class TelemetryFacts
             }
 
             // An enum with allow_alias holds a number more than once: the first name is the one taken.
-            var prefix = EnumNames.CommonPrefix([.. values.Values.Select(value => value.Name)]);
+            var prefix = EnumNames.CommonPrefixLength(values.Values);
             names = [];
             foreach (var value in values.Values)
             {
-                names.TryAdd(value.Number, value.Name[prefix.Length..]);
+                names.TryAdd(value.Number, value.Name[prefix..]);
             }
         }
 
-        var node = tree.Node([.. fields.SkipLast(1).Select(part => part.Number)]);
+        var node = tree.Node(FrameTree.ParentNumbers(fields, stackalloc int[fields.Count - 1]));
         var slot = type == ProtoFieldType.TypeString ? tree.Text(node, leaf.Number) : tree.Varint(node, leaf.Number);
         return new Resolved(node, slot, names);
     }
@@ -190,6 +190,7 @@ internal sealed class TelemetryFacts
     private sealed class LastText
     {
         private byte[] _bytes = [];
+        private int _length;
         private string? _text;
 
         /// <summary>The text of these UTF-8 bytes; null when there are none, as for a string left at its default.</summary>
@@ -200,9 +201,16 @@ internal sealed class TelemetryFacts
                 return null;
             }
 
-            if (_text is null || !utf8.SequenceEqual(_bytes))
+            if (_text is null || !utf8.SequenceEqual(_bytes.AsSpan(0, _length)))
             {
-                _bytes = utf8.ToArray();
+                // The buffer only grows, so that a text that changes often allocates only its string.
+                if (utf8.Length > _bytes.Length)
+                {
+                    _bytes = new byte[Math.Max(utf8.Length, 2 * _bytes.Length)];
+                }
+
+                utf8.CopyTo(_bytes);
+                _length = utf8.Length;
                 _text = Encoding.UTF8.GetString(utf8);
             }
 

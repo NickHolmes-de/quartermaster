@@ -37,21 +37,37 @@ public static class TelemetryPorts
     /// </summary>
     public static int? FromLines(IEnumerable<string> lines)
     {
+        ArgumentNullException.ThrowIfNull(lines);
         int? port = null;
-        foreach (var value in UserConfig.Values(lines, PortSetting))
+        foreach (var line in lines)
         {
-            if (Parse(value) is { } number)
-            {
-                port = number;
-            }
+            port = FromLine(line) ?? port;
+        }
+
+        return port;
+    }
+
+    /// <summary>The port the file's <paramref name="text"/> names, its lines split at <c>\n</c>, as <see cref="FromLines"/> finds it.</summary>
+    public static int? FromText(ReadOnlySpan<char> text)
+    {
+        int? port = null;
+        foreach (var line in text.Split('\n'))
+        {
+            port = FromLine(text[line]) ?? port;
         }
 
         return port;
     }
 
     /// <summary>A port from 1 to 65535; null for any other text.</summary>
-    public static int? Parse(string value) =>
+    public static int? Parse(string value) => Parse(value.AsSpan());
+
+    /// <summary>A port from 1 to 65535; null for any other text.</summary>
+    public static int? Parse(ReadOnlySpan<char> value) =>
         int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number is >= 1 and <= 65535
             ? number
             : null;
+
+    private static int? FromLine(ReadOnlySpan<char> line) =>
+        UserConfig.TryValue(line, PortSetting, out var value) ? Parse(line[value]) : null;
 }

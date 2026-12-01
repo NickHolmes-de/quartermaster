@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
@@ -89,11 +90,14 @@ public sealed class GrpcClient : IDisposable
 
     private static HttpRequestMessage Request(Uri method, ReadOnlyMemory<byte> request)
     {
+        // The request framed in one buffer and sent from it, with no copy to an array of its own.
+        var framed = new ArrayBufferWriter<byte>(GrpcFraming.PrefixLength + request.Length);
+        GrpcFraming.Frame(request.Span, framed);
         var message = new HttpRequestMessage(HttpMethod.Post, method)
         {
             Version = HttpVersion.Version20,
             VersionPolicy = HttpVersionPolicy.RequestVersionExact,
-            Content = new ByteArrayContent(GrpcFraming.Frame(request.Span)),
+            Content = new ReadOnlyMemoryContent(framed.WrittenMemory),
         };
         message.Content.Headers.ContentType = new MediaTypeHeaderValue(ContentType);
         message.Headers.TE.Add(new TransferCodingWithQualityHeaderValue("trailers"));

@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace Quartermaster.Game.Telemetry.Protobuf;
 
 /// <summary>
@@ -55,9 +57,6 @@ internal static class DescriptorDecoder
     /// <summary>FileDescriptorSet's one field, the files.</summary>
     public const int SetFile = 1;
 
-    /// <summary>The syntaxes a file may name in its <c>syntax</c> field.</summary>
-    private static readonly string[] Syntaxes = ["proto2", "proto3", "editions"];
-
     /// <summary>Decodes one <c>FileDescriptorProto</c>. A file with no name throws.</summary>
     public static ProtoFile DecodeFile(ReadOnlySpan<byte> data)
     {
@@ -65,9 +64,11 @@ internal static class DescriptorDecoder
         string? name = null;
         var package = "";
         var dependencies = new List<string>();
-        var messageData = new List<byte[]>();
-        var enumData = new List<byte[]>();
-        var serviceData = new List<byte[]>();
+
+        // Where each nested part is in the data, decoded once the file's package is known, with no copy of its bytes.
+        var messageData = new List<Range>();
+        var enumData = new List<Range>();
+        var serviceData = new List<Range>();
         while (reader.TryReadTag(out var number, out var wireType))
         {
             switch (number, wireType)
@@ -82,19 +83,19 @@ internal static class DescriptorDecoder
                     dependencies.Add(reader.ReadString());
                     break;
                 case (FileMessageType, WireType.LengthDelimited):
-                    messageData.Add(reader.ReadBytes().ToArray());
+                    messageData.Add(RangeOf(ref reader));
                     break;
                 case (FileEnumType, WireType.LengthDelimited):
-                    enumData.Add(reader.ReadBytes().ToArray());
+                    enumData.Add(RangeOf(ref reader));
                     break;
                 case (FileService, WireType.LengthDelimited):
-                    serviceData.Add(reader.ReadBytes().ToArray());
+                    serviceData.Add(RangeOf(ref reader));
                     break;
                 case (FileSyntax, WireType.LengthDelimited):
-                    var syntax = reader.ReadString();
-                    if (!Syntaxes.Contains(syntax, StringComparer.Ordinal))
+                    var syntax = reader.ReadBytes();
+                    if (!syntax.SequenceEqual("proto2"u8) && !syntax.SequenceEqual("proto3"u8) && !syntax.SequenceEqual("editions"u8))
                     {
-                        throw new InvalidDataException($"A file names the syntax \"{syntax}\".");
+                        throw new InvalidDataException($"A file names the syntax \"{Encoding.UTF8.GetString(syntax)}\".");
                     }
 
                     break;
@@ -112,34 +113,59 @@ internal static class DescriptorDecoder
         var scope = package.Length == 0 ? "" : package + ".";
         var messages = new List<ProtoMessage>();
         var enums = new List<ProtoEnumType>();
-        foreach (var bytes in messageData)
+        foreach (var range in messageData)
         {
-            DecodeMessage(bytes, scope, messages, enums);
+            DecodeMessage(data[range], scope, messages, enums);
         }
 
-        foreach (var bytes in enumData)
+        foreach (var range in enumData)
         {
-            enums.Add(DecodeEnum(bytes, scope));
+            enums.Add(DecodeEnum(data[range], scope));
         }
 
-        var services = serviceData.Select(bytes => DecodeService(bytes, scope)).ToList();
+        var services = new List<ProtoService>(serviceData.Count);
+        foreach (var range in serviceData)
+        {
+            services.Add(DecodeService(data[range], scope));
+        }
+
         return new ProtoFile(name, package, dependencies, messages, enums, services);
     }
 
     /// <summary>Decodes a <c>FileDescriptorSet</c>, the form <c>protoc</c> and <c>grpcurl -protoset</c> use.</summary>
-    public static IReadOnlyList<ProtoFile> DecodeSet(ReadOnlySpan<byte> data) =>
-        SplitSet(data).Select(bytes => DecodeFile(bytes)).ToList();
+    public static IReadOnlyList<ProtoFile> DecodeSet(ReadOnlySpan<byte> data)
+    {
+        var files = new List<ProtoFile>();
+        foreach (var range in FileRanges(data))
+        {
+            files.Add(DecodeFile(data[range]));
+        }
 
-    /// <summary>The <c>FileDescriptorProto</c>s of a <c>FileDescriptorSet</c>, each still encoded.</summary>
+        return files;
+    }
+
+    /// <summary>The <c>FileDescriptorProto</c>s of a <c>FileDescriptorSet</c>, each still encoded, as arrays a cache keeps.</summary>
     public static IReadOnlyList<byte[]> SplitSet(ReadOnlySpan<byte> data)
     {
         var files = new List<byte[]>();
+        foreach (var range in FileRanges(data))
+        {
+            files.Add(data[range].ToArray());
+        }
+
+        return files;
+    }
+
+    /// <summary>Where each <c>FileDescriptorProto</c> of a <c>FileDescriptorSet</c> is in its data.</summary>
+    private static List<Range> FileRanges(ReadOnlySpan<byte> data)
+    {
+        var files = new List<Range>();
         var reader = new ProtoReader(data);
         while (reader.TryReadTag(out var number, out var wireType))
         {
             if (number == SetFile && wireType == WireType.LengthDelimited)
             {
-                files.Add(reader.ReadBytes().ToArray());
+                files.Add(RangeOf(ref reader));
             }
             else
             {
@@ -148,6 +174,20 @@ internal static class DescriptorDecoder
         }
 
         return files;
+    }
+
+    /// <summary>Reads a length-delimited value and gives where it is in the reader's data.</summary>
+    private static Range RangeOf(ref ProtoReader reader)
+    {
+        var bytes = reader.ReadBytes();
+        return (reader.Position - bytes.Length)..reader.Position;
+    }
+
+    /// <summary>A type's name as a descriptor writes it, with its leading <c>.</c> left out before it is decoded.</summary>
+    private static string TypeName(ref ProtoReader reader)
+    {
+        var bytes = reader.ReadBytes();
+        return Encoding.UTF8.GetString(bytes.StartsWith((byte)'.') ? bytes[1..] : bytes);
     }
 
     /// <summary>A <c>FileDescriptorSet</c> of encoded <c>FileDescriptorProto</c>s.</summary>
@@ -211,8 +251,8 @@ internal static class DescriptorDecoder
         var reader = new ProtoReader(data);
         string? name = null;
         var fields = new List<ProtoField>();
-        var nestedData = new List<byte[]>();
-        var enumData = new List<byte[]>();
+        var nestedData = new List<Range>();
+        var enumData = new List<Range>();
         while (reader.TryReadTag(out var number, out var wireType))
         {
             switch (number, wireType)
@@ -224,10 +264,10 @@ internal static class DescriptorDecoder
                     fields.Add(DecodeField(reader.ReadBytes()));
                     break;
                 case (MessageNestedType, WireType.LengthDelimited):
-                    nestedData.Add(reader.ReadBytes().ToArray());
+                    nestedData.Add(RangeOf(ref reader));
                     break;
                 case (MessageEnumType, WireType.LengthDelimited):
-                    enumData.Add(reader.ReadBytes().ToArray());
+                    enumData.Add(RangeOf(ref reader));
                     break;
                 default:
                     reader.Skip(wireType);
@@ -237,14 +277,14 @@ internal static class DescriptorDecoder
 
         var fullName = scope + Required(name, "A message");
         messages.Add(new ProtoMessage(fullName, fields));
-        foreach (var bytes in nestedData)
+        foreach (var range in nestedData)
         {
-            DecodeMessage(bytes, fullName + ".", messages, enums);
+            DecodeMessage(data[range], fullName + ".", messages, enums);
         }
 
-        foreach (var bytes in enumData)
+        foreach (var range in enumData)
         {
-            enums.Add(DecodeEnum(bytes, fullName + "."));
+            enums.Add(DecodeEnum(data[range], fullName + "."));
         }
     }
 
@@ -274,7 +314,7 @@ internal static class DescriptorDecoder
                     type = Enum.IsDefined((ProtoFieldType)value) ? (ProtoFieldType)value : ProtoFieldType.Unknown;
                     break;
                 case (FieldTypeName, WireType.LengthDelimited):
-                    typeName = reader.ReadString().TrimStart('.');
+                    typeName = TypeName(ref reader);
                     break;
                 default:
                     reader.Skip(wireType);
@@ -378,10 +418,10 @@ internal static class DescriptorDecoder
                     name = reader.ReadString();
                     break;
                 case (MethodInputType, WireType.LengthDelimited):
-                    input = reader.ReadString().TrimStart('.');
+                    input = TypeName(ref reader);
                     break;
                 case (MethodOutputType, WireType.LengthDelimited):
-                    output = reader.ReadString().TrimStart('.');
+                    output = TypeName(ref reader);
                     break;
                 case (MethodClientStreaming, WireType.Varint):
                     clientStreaming = reader.ReadBool();

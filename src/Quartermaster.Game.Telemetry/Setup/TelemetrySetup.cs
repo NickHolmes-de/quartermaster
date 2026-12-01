@@ -161,8 +161,7 @@ internal sealed class TelemetrySetup
     }
 
     /// <summary>The lines of <see cref="Lines"/> that <c>user.cfg</c>'s lines do not put in effect.</summary>
-    public static IReadOnlyList<SetupLine> MissingLines(IReadOnlyList<string> lines) =>
-        [.. Lines.Where(line => !InEffect(lines, line))];
+    public static IReadOnlyList<SetupLine> MissingLines(IReadOnlyList<string> lines) => MissingLinesIn(string.Join('\n', lines));
 
     /// <summary>Whether the variable's value switches the service on.</summary>
     public static bool IsVariableSet(string? value) => string.Equals(value?.Trim(), VariableValue, StringComparison.OrdinalIgnoreCase);
@@ -201,7 +200,7 @@ internal sealed class TelemetrySetup
         string? error = null;
         try
         {
-            missing = MissingLines(SplitLines(ReadText(UserConfig.PathOf(install))?.Text ?? string.Empty));
+            missing = MissingLinesIn(ReadText(UserConfig.PathOf(install))?.Text ?? string.Empty);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or SecurityException)
         {
@@ -220,7 +219,7 @@ internal sealed class TelemetrySetup
     {
         var path = UserConfig.PathOf(install);
         var (text, encoding) = ReadText(path) ?? (string.Empty, Utf8);
-        var missing = MissingLines(SplitLines(text));
+        var missing = MissingLinesIn(text);
         if (missing.Count > 0)
         {
             using var file = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read);
@@ -238,12 +237,13 @@ internal sealed class TelemetrySetup
         return missing.Count > 0 || variableMissing;
     }
 
-    private static bool InEffect(IReadOnlyList<string> lines, SetupLine line) =>
-        line.Setting == TelemetryPorts.PortSetting
-            ? TelemetryPorts.FromLines(lines) is not null
-            : UserConfig.Values(lines, line.Setting).LastOrDefault() == line.Value;
+    /// <summary>The lines missing from the file's <paramref name="text"/>, read as spans, its lines split at <c>\n</c>.</summary>
+    private static List<SetupLine> MissingLinesIn(string text) => [.. Lines.Where(line => !InEffect(text, line))];
 
-    private static string[] SplitLines(string text) => text.Split('\n');
+    private static bool InEffect(string text, SetupLine line) =>
+        line.Setting == TelemetryPorts.PortSetting
+            ? TelemetryPorts.FromText(text) is not null
+            : UserConfig.TryLast(text, line.Setting, out var value) && text.AsSpan(value).SequenceEqual(line.Value);
 
     /// <summary>The file's text and its encoding, from its byte order mark; null when it is missing.</summary>
     private static (string Text, Encoding Encoding)? ReadText(string path)

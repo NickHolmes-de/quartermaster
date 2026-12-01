@@ -83,8 +83,21 @@ internal static class DescriptorSearch
     {
         // Each chunk starts with the end of the one before, so that a name across two chunks, with its
         // tag and length, is found whole.
+        // Rented, as the window is, so that a search puts no 4 MB array on the large object heap.
         var overlap = 2 + MaxNameLength;
-        var buffer = new byte[chunkSize + overlap];
+        var buffer = ArrayPool<byte>.Shared.Rent(chunkSize + overlap);
+        try
+        {
+            return Candidates(exe, chunkSize, overlap, buffer, cancellationToken);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
+    private static List<long> Candidates(Stream exe, int chunkSize, int overlap, byte[] buffer, CancellationToken cancellationToken)
+    {
         var candidates = new List<long>();
         exe.Position = 0;
         long bufferStart = 0;

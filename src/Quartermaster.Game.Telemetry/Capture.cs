@@ -48,14 +48,38 @@ public static class Capture
     /// <summary>One line of the capture, without the line end.</summary>
     public static string Line(TimeSpan elapsed, string path, string? value)
     {
-        var time = elapsed.TotalSeconds.ToString("0.000", CultureInfo.InvariantCulture);
-        return value is null ? $"{time}\t{path}" : $"{time}\t{path}\t{Clean(value)}";
+        ArgumentNullException.ThrowIfNull(path);
+        Span<char> time = stackalloc char[32];
+        if (!elapsed.TotalSeconds.TryFormat(time, out var timeLength, "0.000", CultureInfo.InvariantCulture))
+        {
+            // Only a time of more digits than any session has.
+            return Line(elapsed.TotalSeconds.ToString("0.000", CultureInfo.InvariantCulture), path, value);
+        }
+
+        return Line(time[..timeLength], path, value);
     }
 
-    private static string Clean(string value) =>
-        value.Contains('\t', StringComparison.Ordinal) || value.Contains('\n', StringComparison.Ordinal) || value.Contains('\r', StringComparison.Ordinal)
-            ? value.Replace('\t', ' ').Replace('\n', ' ').Replace('\r', ' ')
-            : value;
+    /// <summary>The line put together in one buffer, the value cleaned of tabs and line ends as it is copied.</summary>
+    private static string Line(ReadOnlySpan<char> time, string path, string? value)
+    {
+        var length = time.Length + 1 + path.Length + (value is null ? 0 : 1 + value.Length);
+        Span<char> line = length <= 256 ? stackalloc char[length] : new char[length];
+        time.CopyTo(line);
+        var at = time.Length;
+        line[at++] = '\t';
+        path.CopyTo(line[at..]);
+        at += path.Length;
+        if (value is not null)
+        {
+            line[at++] = '\t';
+            foreach (var character in value)
+            {
+                line[at++] = character is '\t' or '\n' or '\r' ? ' ' : character;
+            }
+        }
+
+        return new string(line);
+    }
 }
 
 /// <summary>One change in a capture: when, the path, and its new value, or null when it went missing.</summary>
@@ -88,7 +112,7 @@ public sealed record CaptureContent(DateTimeOffset Started, IReadOnlyList<Captur
                     headed = true;
                 }
                 else if (line.StartsWith(Capture.StartedPrefix, StringComparison.Ordinal)
-                    && DateTimeOffset.TryParse(line[Capture.StartedPrefix.Length..], CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var time))
+                    && DateTimeOffset.TryParse(line.AsSpan(Capture.StartedPrefix.Length), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var time))
                 {
                     started = time;
                 }
@@ -96,14 +120,9 @@ public sealed record CaptureContent(DateTimeOffset Started, IReadOnlyList<Captur
                 continue;
             }
 
-            var parts = line.Split('\t');
-            if (parts.Length is 2 or 3
-                && parts[1].Length > 0
-                && double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds)
-                && double.IsFinite(seconds)
-                && seconds >= 0)
+            if (Record(line) is { } record)
             {
-                records.Add(new CaptureRecord(TimeSpan.FromSeconds(seconds), parts[1], parts.Length == 3 ? parts[2] : null));
+                records.Add(record);
             }
             else
             {
@@ -119,6 +138,27 @@ public sealed record CaptureContent(DateTimeOffset Started, IReadOnlyList<Captur
         return started is { } at
             ? new CaptureContent(at, records, bad)
             : throw new InvalidDataException("The capture has no start time.");
+    }
+
+    /// <summary>
+    /// A line of a change, split into ranges and parsed from spans, so that only the path and the value are made
+    /// strings; null for a line that is not one: two or three parts, a path, and a time of 0 or more.
+    /// </summary>
+    private static CaptureRecord? Record(string line)
+    {
+        // A fourth range holds the rest of a line with more parts than a change has.
+        Span<Range> parts = stackalloc Range[4];
+        var count = line.AsSpan().Split(parts, '\t');
+        if (count is not (2 or 3)
+            || line.AsSpan(parts[1]).IsEmpty
+            || !double.TryParse(line.AsSpan(parts[0]), NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds)
+            || !double.IsFinite(seconds)
+            || seconds < 0)
+        {
+            return null;
+        }
+
+        return new CaptureRecord(TimeSpan.FromSeconds(seconds), line[parts[1]], count == 3 ? line[parts[2]] : null);
     }
 }
 

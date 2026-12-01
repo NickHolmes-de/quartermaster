@@ -47,11 +47,22 @@ internal sealed class ProtoWriter
         return this;
     }
 
-    /// <summary>Writes a string field, as UTF-8.</summary>
-    public ProtoWriter String(int fieldNumber, string value) => Bytes(fieldNumber, Encoding.UTF8.GetBytes(value));
+    /// <summary>Writes a string field, encoded as UTF-8 straight into the buffer.</summary>
+    public ProtoWriter String(int fieldNumber, string value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        Tag(fieldNumber, WireType.LengthDelimited);
+        var length = Encoding.UTF8.GetByteCount(value);
+        RawVarint((ulong)length);
+        _buffer.Advance(Encoding.UTF8.GetBytes(value, _buffer.GetSpan(length)));
+        return this;
+    }
 
     /// <summary>Writes a message field.</summary>
     public ProtoWriter Message(int fieldNumber, ProtoWriter message) => Bytes(fieldNumber, message.WrittenSpan);
+
+    /// <summary>The bytes written, without a copy, valid until the next write; for an <c>async</c> send.</summary>
+    public ReadOnlyMemory<byte> WrittenMemory => _buffer.WrittenMemory;
 
     /// <summary>The bytes written, as a new array.</summary>
     public byte[] ToArray() => _buffer.WrittenSpan.ToArray();

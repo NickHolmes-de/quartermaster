@@ -38,6 +38,22 @@ internal sealed class FrameTree
         Text,
     }
 
+    /// <summary>
+    /// The numbers of every field of <paramref name="path"/> but its last, the path to the message that holds the leaf,
+    /// written into <paramref name="into"/>, of at least that many, so that a caller passes a span on its stack.
+    /// </summary>
+    public static ReadOnlySpan<int> ParentNumbers(IReadOnlyList<ProtoField> path, Span<int> into)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        var count = path.Count - 1;
+        for (var i = 0; i < count; i++)
+        {
+            into[i] = path[i].Number;
+        }
+
+        return into[..count];
+    }
+
     /// <summary>The node of the message at the end of a path of field numbers from the root, made where it is missing.</summary>
     public int Node(ReadOnlySpan<int> numbers)
     {

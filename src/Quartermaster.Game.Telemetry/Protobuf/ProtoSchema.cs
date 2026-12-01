@@ -60,12 +60,12 @@ public sealed class ProtoSchema
     /// </summary>
     public IReadOnlyList<ProtoField>? FieldPath(string messageFullName, string path)
     {
+        ArgumentNullException.ThrowIfNull(path);
         var message = Message(messageFullName);
-        var names = path.Split('.');
-        var fields = new List<ProtoField>(names.Length);
-        foreach (var name in names)
+        var fields = new List<ProtoField>(path.AsSpan().Count('.') + 1);
+        foreach (var range in path.AsSpan().Split('.'))
         {
-            if (message?.Field(name) is not { } field)
+            if (message?.Field(path.AsSpan(range)) is not { } field)
             {
                 return null;
             }
@@ -94,6 +94,7 @@ public sealed record ProtoFile(
 public sealed class ProtoMessage
 {
     private readonly Dictionary<string, ProtoField> _byName = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ProtoField>.AlternateLookup<ReadOnlySpan<char>> _byNameSpan;
     private readonly Dictionary<int, ProtoField> _byNumber = [];
 
     public ProtoMessage(string fullName, IEnumerable<ProtoField> fields)
@@ -105,6 +106,8 @@ public sealed class ProtoMessage
             _byName.TryAdd(field.Name, field);
             _byNumber.TryAdd(field.Number, field);
         }
+
+        _byNameSpan = _byName.GetAlternateLookup<ReadOnlySpan<char>>();
     }
 
     /// <summary>Its full name, such as <c>sc.game.telemetry.v1.TelemetryStreamResponse</c>.</summary>
@@ -115,6 +118,9 @@ public sealed class ProtoMessage
 
     /// <summary>The field of that name; null when missing.</summary>
     public ProtoField? Field(string name) => _byName.GetValueOrDefault(name);
+
+    /// <summary>The field of that name, looked up from a span of a longer text; null when missing.</summary>
+    public ProtoField? Field(ReadOnlySpan<char> name) => _byNameSpan.TryGetValue(name, out var field) ? field : null;
 
     /// <summary>The field of that number, for decoding a frame; null when missing.</summary>
     public ProtoField? Field(int number) => _byNumber.GetValueOrDefault(number);

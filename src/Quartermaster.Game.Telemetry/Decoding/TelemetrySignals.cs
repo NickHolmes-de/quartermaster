@@ -172,10 +172,10 @@ internal sealed class TelemetrySignals
         {
             // A value is matched by its whole name after the prefix the enum's names share, never by how it ends, so that
             // two names that end alike (MINOR_ON and ON) can't both match and the table's order decides nothing.
-            var prefix = EnumNames.CommonPrefix([.. values.Values.Select(value => value.Name)]);
+            var prefix = EnumNames.CommonPrefixLength(values.Values);
             foreach (var (name, number) in values.Values)
             {
-                states[unchecked((ulong)(long)number)] = new TelemetryState(field.States.GetValueOrDefault(name[prefix.Length..]), name);
+                states[unchecked((ulong)(long)number)] = new TelemetryState(field.States.GetValueOrDefault(name[prefix..]), name);
             }
         }
         else
@@ -183,7 +183,7 @@ internal sealed class TelemetrySignals
             return null;
         }
 
-        var node = tree.Node([.. path.SkipLast(1).Select(part => part.Number)]);
+        var node = tree.Node(FrameTree.ParentNumbers(path, stackalloc int[path.Count - 1]));
         return new Resolved(field.Signal, node, tree.Varint(node, leaf.Number), states);
     }
 

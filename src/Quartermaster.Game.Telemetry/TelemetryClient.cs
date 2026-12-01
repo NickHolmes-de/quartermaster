@@ -22,6 +22,11 @@ public sealed class TelemetryClient
     /// <summary>The frame's message.</summary>
     public const string FrameMessage = TelemetryDefinitions.Package + ".TelemetryStreamResponse";
 
+    // The three methods' paths, made once, so that a call builds no string or Uri.
+    private static readonly Uri StreamPath = GrpcClient.MethodPath(TelemetryDefinitions.ServiceName, StreamMethod);
+    private static readonly Uri ListActionsPath = GrpcClient.MethodPath(TelemetryDefinitions.ServiceName, ListActionsMethod);
+    private static readonly Uri TriggerPath = GrpcClient.MethodPath(TelemetryDefinitions.ServiceName, TriggerMethod);
+
     private readonly GrpcClient _grpc;
     private readonly ProtoSchema _schema;
 
@@ -44,7 +49,7 @@ public sealed class TelemetryClient
     /// </summary>
     /// <param name="answered">Called when the service answers, before its first frame.</param>
     public IAsyncEnumerable<ReadOnlyMemory<byte>> StreamAsync(Action? answered, CancellationToken cancellationToken) =>
-        _grpc.ServerStreamAsync(GrpcClient.MethodPath(TelemetryDefinitions.ServiceName, StreamMethod), ReadOnlyMemory<byte>.Empty, answered, cancellationToken);
+        _grpc.ServerStreamAsync(StreamPath, ReadOnlyMemory<byte>.Empty, answered, cancellationToken);
 
     /// <summary>
     /// The actions the build takes; null without a call when the schema has no
@@ -57,7 +62,7 @@ public sealed class TelemetryClient
             return null;
         }
 
-        var response = await _grpc.UnaryAsync(GrpcClient.MethodPath(TelemetryDefinitions.ServiceName, ListActionsMethod), ReadOnlyMemory<byte>.Empty, cancellationToken);
+        var response = await _grpc.UnaryAsync(ListActionsPath, ReadOnlyMemory<byte>.Empty, cancellationToken);
         return DecodeActions(_schema, method.OutputType, response);
     }
 
@@ -86,7 +91,7 @@ public sealed class TelemetryClient
             writer.Varint(holdMs.Number, (ulong)Math.Clamp(Math.Round(time.TotalMilliseconds), 0, uint.MaxValue));
         }
 
-        var response = await _grpc.UnaryAsync(GrpcClient.MethodPath(TelemetryDefinitions.ServiceName, TriggerMethod), writer.ToArray(), cancellationToken);
+        var response = await _grpc.UnaryAsync(TriggerPath, writer.WrittenMemory, cancellationToken);
         return DecodeAnswer(_schema, method.OutputType, response);
     }
 
@@ -115,16 +120,21 @@ public sealed class TelemetryClient
 
         var name = (field?.TypeName is { } type ? schema.Enum(type)?.Name(number) : null)
             ?? number.ToString(CultureInfo.InvariantCulture);
-        name = name.StartsWith(StatusPrefix, StringComparison.Ordinal) ? name[StatusPrefix.Length..] : name;
-        var status = name switch
+        // Matched as a span, so that only a status the app doesn't know has its name cut into a string of its own.
+        var shown = name.AsSpan();
+        if (shown.StartsWith(StatusPrefix, StringComparison.Ordinal))
         {
-            "OK" => TriggerStatus.Ok,
-            "FILTERED" => TriggerStatus.Filtered,
-            "MAP_INACTIVE" => TriggerStatus.MapInactive,
-            "FAILED" => TriggerStatus.Failed,
-            _ => TriggerStatus.Other,
+            shown = shown[StatusPrefix.Length..];
+        }
+
+        return shown switch
+        {
+            "OK" => new TriggerAnswer(TriggerStatus.Ok, "OK"),
+            "FILTERED" => new TriggerAnswer(TriggerStatus.Filtered, "FILTERED"),
+            "MAP_INACTIVE" => new TriggerAnswer(TriggerStatus.MapInactive, "MAP_INACTIVE"),
+            "FAILED" => new TriggerAnswer(TriggerStatus.Failed, "FAILED"),
+            _ => new TriggerAnswer(TriggerStatus.Other, shown.Length == name.Length ? name : new string(shown)),
         };
-        return new TriggerAnswer(status, name);
     }
 
     /// <summary>
