@@ -10,7 +10,7 @@ namespace Quartermaster.Voice.Speaking;
 /// "third", and <c>45%</c> "forty five percent". British English, with "and" after the hundreds. The words of a figure
 /// are written apart, never hyphenated, so that each is a word of the voice's lexicon.
 /// </summary>
-public static partial class NumberWords
+internal static partial class NumberWords
 {
     private static readonly string[] Small =
     [

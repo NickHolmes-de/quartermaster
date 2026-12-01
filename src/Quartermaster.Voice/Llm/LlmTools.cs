@@ -32,58 +32,58 @@ public sealed record LedgerPeriod(string Value)
 /// <summary>A call of a tool, its input checked by the code; a case of its own for each tool, and for one refused.</summary>
 public abstract record ToolCall(string Id, string Name);
 
-public sealed record EarningsCall(string Id, LedgerPeriod Period, EarningsBy By) : ToolCall(Id, LlmTools.Earnings);
+internal sealed record EarningsCall(string Id, LedgerPeriod Period, EarningsBy By) : ToolCall(Id, LlmTools.Earnings);
 
 /// <param name="Activity">One of the four activities, or null for any.</param>
-public sealed record RecentRunsCall(string Id, int Count, string? Activity) : ToolCall(Id, LlmTools.RecentRuns);
+internal sealed record RecentRunsCall(string Id, int Count, string? Activity) : ToolCall(Id, LlmTools.RecentRuns);
 
-public sealed record RunningCostsCall(string Id, LedgerPeriod Period) : ToolCall(Id, LlmTools.RunningCosts);
+internal sealed record RunningCostsCall(string Id, LedgerPeriod Period) : ToolCall(Id, LlmTools.RunningCosts);
 
-public sealed record LedgerStatusCall(string Id) : ToolCall(Id, LlmTools.LedgerStatus);
+internal sealed record LedgerStatusCall(string Id) : ToolCall(Id, LlmTools.LedgerStatus);
 
 /// <param name="CurrentShip">Only the ship the player sits in; else every ship.</param>
-public sealed record FuelRoutesCall(string Id, bool CurrentShip, string? From = null, string? To = null) : ToolCall(Id, LlmTools.FuelRoutes);
+internal sealed record FuelRoutesCall(string Id, bool CurrentShip, string? From = null, string? To = null) : ToolCall(Id, LlmTools.FuelRoutes);
 
-public sealed record UsualFuelCall(string Id) : ToolCall(Id, LlmTools.UsualFuel);
+internal sealed record UsualFuelCall(string Id) : ToolCall(Id, LlmTools.UsualFuel);
 
-public sealed record HydrogenCall(string Id) : ToolCall(Id, LlmTools.HydrogenAtThisBurn);
+internal sealed record HydrogenCall(string Id) : ToolCall(Id, LlmTools.HydrogenAtThisBurn);
 
 /// <param name="Place">The name as the player said it, at most 64 characters, matched against the store of places alone.</param>
-public sealed record LastVisitCall(string Id, string Place) : ToolCall(Id, LlmTools.LastVisit);
+internal sealed record LastVisitCall(string Id, string Place) : ToolCall(Id, LlmTools.LastVisit);
 
 /// <param name="Yesterday">Yesterday, in the PC's local time; else today.</param>
-public sealed record DayRouteCall(string Id, bool Yesterday) : ToolCall(Id, LlmTools.DayRoute);
+internal sealed record DayRouteCall(string Id, bool Yesterday) : ToolCall(Id, LlmTools.DayRoute);
 
 /// <param name="ByBody">By the planet or moon a stop is on or around; else by the stop.</param>
-public sealed record EarningsByPlaceCall(string Id, LedgerPeriod Period, bool ByBody, string? Place = null) : ToolCall(Id, LlmTools.EarningsByPlace);
+internal sealed record EarningsByPlaceCall(string Id, LedgerPeriod Period, bool ByBody, string? Place = null) : ToolCall(Id, LlmTools.EarningsByPlace);
 
 /// <param name="Kind">One of <see cref="LlmTools.CostKinds"/>.</param>
-public sealed record CostsByStopCall(string Id, LedgerPeriod Period, string Kind, string? Place = null) : ToolCall(Id, LlmTools.CostsByStop);
+internal sealed record CostsByStopCall(string Id, LedgerPeriod Period, string Kind, string? Place = null) : ToolCall(Id, LlmTools.CostsByStop);
 
 /// <param name="Place">The name as the player said it, at most 64 characters, matched against the store of places alone (#169).</param>
-public sealed record WhereIsCall(string Id, string Place) : ToolCall(Id, LlmTools.WhereIs);
+internal sealed record WhereIsCall(string Id, string Place) : ToolCall(Id, LlmTools.WhereIs);
 
 /// <param name="Services">0 to 3 of <see cref="LlmTools.Services"/>, each a place must offer, none twice.</param>
 /// <param name="Kind">One of <see cref="LlmTools.Kinds"/>, or null for any; given when no service is.</param>
 /// <param name="Near">A place's name to search around, as the player said it; null for where the player is.</param>
-public sealed record NearestCall(string Id, IReadOnlyList<string> Services, string? Kind, string? Near = null) : ToolCall(Id, LlmTools.Nearest);
+internal sealed record NearestCall(string Id, IReadOnlyList<string> Services, string? Kind, string? Near = null) : ToolCall(Id, LlmTools.Nearest);
 
 /// <param name="From">The first place's name, as the player said it.</param>
 /// <param name="To">The second place's name, as the player said it.</param>
-public sealed record DistanceCall(string Id, string From, string To) : ToolCall(Id, LlmTools.Distance);
+internal sealed record DistanceCall(string Id, string From, string To) : ToolCall(Id, LlmTools.Distance);
 
 /// <param name="Body">The place's name, as the player said it.</param>
 /// <param name="Kind">One of <see cref="LlmTools.Kinds"/>, or null for any.</param>
 /// <param name="Service">One of <see cref="LlmTools.Services"/>, or null for any.</param>
-public sealed record PlacesAtCall(string Id, string Body, string? Kind, string? Service) : ToolCall(Id, LlmTools.PlacesAt);
+internal sealed record PlacesAtCall(string Id, string Body, string? Kind, string? Service) : ToolCall(Id, LlmTools.PlacesAt);
 
-public sealed record WhereAmICall(string Id) : ToolCall(Id, LlmTools.WhereAmI);
+internal sealed record WhereAmICall(string Id) : ToolCall(Id, LlmTools.WhereAmI);
 
 /// <summary>A game action the LLM chose, found among the phrase table's actions (GAME-11).</summary>
-public sealed record GameActionCall(string Id, FixedPhrase Phrase) : ToolCall(Id, LlmTools.GameAction);
+internal sealed record GameActionCall(string Id, FixedPhrase Phrase) : ToolCall(Id, LlmTools.GameAction);
 
 /// <summary>A call the code refused, so that no query runs: its reason is from a fixed set in the code.</summary>
-public sealed record RefusedCall(string Id, string Name, string Reason) : ToolCall(Id, Name);
+internal sealed record RefusedCall(string Id, string Name, string Reason) : ToolCall(Id, Name);
 
 /// <summary>
 /// The ledger's queries as the LLM's tools (docs/voice.md "The Ledger's Queries as Tools"). No parameter is free text:

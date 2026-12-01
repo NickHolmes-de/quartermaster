@@ -3,7 +3,7 @@ namespace Quartermaster.GameData.DataForge;
 /// <summary>
 /// One record of the DataForge database: a named instance of a struct (docs/locations.md "The DataForge Database").
 /// </summary>
-public sealed class DataForgeRecord
+internal sealed class DataForgeRecord
 {
     internal DataForgeRecord(string name, string fileName, Guid id, DataForgeInstance instance)
     {

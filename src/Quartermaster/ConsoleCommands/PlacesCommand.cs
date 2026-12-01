@@ -3,6 +3,7 @@ using System.Globalization;
 using Quartermaster.App;
 using Quartermaster.Game;
 using Quartermaster.Game.GameLog;
+using Quartermaster.GameData.Archive;
 using Quartermaster.GameData.Extraction;
 using Quartermaster.Places;
 using Quartermaster.Reports;
@@ -69,9 +70,9 @@ internal static class PlacesCommand
     /// </summary>
     internal static int Update(GameInstall install, string appFolder, TimeProvider time, TextWriter output)
     {
-        if (!File.Exists(Path.Combine(install.Folder, PlacesExtraction.ArchiveName)))
+        if (!File.Exists(Path.Combine(install.Folder, P4kArchive.FileName)))
         {
-            output.WriteLine($"No {PlacesExtraction.ArchiveName} in the game's {install.Channel} folder: give the channel's folder with {GameFolderName}.");
+            output.WriteLine($"No {P4kArchive.FileName} in the game's {install.Channel} folder: give the channel's folder with {GameFolderName}.");
             return AppCommands.WrongArguments;
         }
 

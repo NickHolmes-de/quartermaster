@@ -5,30 +5,30 @@ namespace Quartermaster.Voice.Llm;
 /// <summary>A block of a message: a case of its own for text, a tool's use and a tool's result.</summary>
 public abstract record LlmBlock;
 
-public sealed record TextBlock(string Text) : LlmBlock
+internal sealed record TextBlock(string Text) : LlmBlock
 {
     /// <summary>Never the text, so that a block printed by mistake can't put it in the log (DATA-19).</summary>
     public override string ToString() => "TextBlock";
 }
 
 /// <param name="Input">The tool's input, as the LLM wrote it, checked by <see cref="LlmTools.Parse"/> before use.</param>
-public sealed record ToolUseBlock(string Id, string Name, JsonElement Input) : LlmBlock;
+internal sealed record ToolUseBlock(string Id, string Name, JsonElement Input) : LlmBlock;
 
 /// <param name="Content">The result as JSON from <see cref="LlmJson"/>, the allow-list's context.</param>
-public sealed record ToolResultBlock(string ToolUseId, string Content, bool IsError) : LlmBlock;
+internal sealed record ToolResultBlock(string ToolUseId, string Content, bool IsError) : LlmBlock;
 
 /// <summary>
 /// The LLM's thinking before a tool call, sent back unchanged with the tool's results, as the API asks when thinking is
 /// on (<see cref="LlmThinking.AdaptiveLow"/>). Its text is empty unless a summary is asked for, which the app never does.
 /// </summary>
-public sealed record ThinkingBlock(string Thinking, string Signature) : LlmBlock
+internal sealed record ThinkingBlock(string Thinking, string Signature) : LlmBlock
 {
     /// <summary>Never the text, so that a block printed by mistake can't put it in the log (DATA-19).</summary>
     public override string ToString() => "ThinkingBlock";
 }
 
 /// <summary>Thinking the API returns encrypted, sent back unchanged as <see cref="ThinkingBlock"/> is.</summary>
-public sealed record RedactedThinkingBlock(string Data) : LlmBlock
+internal sealed record RedactedThinkingBlock(string Data) : LlmBlock
 {
     public override string ToString() => "RedactedThinkingBlock";
 }
@@ -90,7 +90,7 @@ public enum LlmFailure
 }
 
 /// <summary>A request failed; the message names the kind and the HTTP status at most, never what was sent or returned.</summary>
-public sealed class LlmException : Exception
+internal sealed class LlmException : Exception
 {
     public LlmException()
     {

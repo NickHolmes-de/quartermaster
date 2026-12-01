@@ -36,7 +36,7 @@ public sealed record LegEnd(DateTimeOffset Time, string? Name, double? Hydrogen,
 /// <param name="Version">The game's version it was flown on, as <c>4.10</c>; null when the record names none.</param>
 /// <param name="Hydrogen">The hydrogen it used, as a fraction of the tank; null with no reading at either end.</param>
 /// <param name="Quantum">The quantum fuel it used, the same way.</param>
-public sealed record CountedLeg(string Ship, string From, string To, string? Version, LegEnd Departure, LegEnd Arrival, double? Hydrogen, double? Quantum)
+internal sealed record CountedLeg(string Ship, string From, string To, string? Version, LegEnd Departure, LegEnd Arrival, double? Hydrogen, double? Quantum)
 {
     /// <summary>The fuel of one kind it used, as a fraction of the tank; null with no reading.</summary>
     public double? Used(string kind) => kind == FuelKinds.Hydrogen ? Hydrogen : Quantum;

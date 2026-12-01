@@ -11,6 +11,9 @@ namespace Quartermaster.GameData.Archive;
 /// </summary>
 public sealed class P4kArchive : IDisposable
 {
+    /// <summary>The archive's file in a channel's folder, which the places and the default bindings are read from.</summary>
+    public const string FileName = "Data.p4k";
+
     private const uint EndOfDirectorySignature = 0x06054B50;
     private const uint Zip64LocatorSignature = 0x07064B50;
     private const uint Zip64EndOfDirectorySignature = 0x06064B50;

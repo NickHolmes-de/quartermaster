@@ -548,7 +548,7 @@ public sealed record DayRouteResult(string Day, IReadOnlyList<DayLegResult> Legs
 public sealed record EnduranceResult(GameName? Ship, string? InTank, string? Lasts, string? Note);
 
 /// <summary>A tool's input the code refused, so that no query ran: the reason from a fixed set in the code.</summary>
-public sealed record ToolError(string Error);
+internal sealed record ToolError(string Error);
 
 /// <summary>
 /// The source-generated JSON context of the allow-list's records, and of nothing else, so that a tool result can hold
@@ -574,4 +574,4 @@ public sealed record ToolError(string Error);
 [JsonSerializable(typeof(ToolError))]
 [JsonSerializable(typeof(RunDebriefFigures))]
 [JsonSerializable(typeof(SessionDebriefFigures))]
-public sealed partial class LlmJson : JsonSerializerContext;
+internal sealed partial class LlmJson : JsonSerializerContext;

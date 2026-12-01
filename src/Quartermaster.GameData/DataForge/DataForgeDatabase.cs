@@ -9,7 +9,7 @@ namespace Quartermaster.GameData.DataForge;
 /// Only version 8 is read, and the data section must end at the file's end, so that a patch that changes the
 /// format fails with a message rather than giving wrong places.
 /// </summary>
-public sealed class DataForgeDatabase
+internal sealed class DataForgeDatabase
 {
     /// <summary>
     /// The one version the reader takes.

@@ -23,7 +23,7 @@ public interface IAudioStream : IDisposable
 }
 
 /// <summary>The playback device can't be opened; the error code alone says why.</summary>
-public sealed class AudioOutputException : Exception
+internal sealed class AudioOutputException : Exception
 {
     public AudioOutputException()
     {

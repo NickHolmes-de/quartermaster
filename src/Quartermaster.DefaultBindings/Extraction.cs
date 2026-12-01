@@ -37,7 +37,7 @@ internal static class Extraction
         }
 
         var build = ReadBuild(folder);
-        using var archive = P4kArchive.Open(Path.Combine(folder, "Data.p4k"));
+        using var archive = P4kArchive.Open(Path.Combine(folder, P4kArchive.FileName));
         var entries = archive.Find([ProfileEntry, LabelsEntry]);
         if (!entries.TryGetValue(ProfileEntry, out var profileEntry))
         {

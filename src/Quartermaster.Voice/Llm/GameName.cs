@@ -51,7 +51,7 @@ public sealed class GameName : IEquatable<GameName>
 /// Writes a <see cref="GameName"/> as its text, and reads one through <see cref="GameName.Of"/>, so that a name read
 /// back is cleaned and cut again.
 /// </summary>
-public sealed class GameNameConverter : JsonConverter<GameName>
+internal sealed class GameNameConverter : JsonConverter<GameName>
 {
     public override GameName? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
         GameName.Of(reader.GetString());

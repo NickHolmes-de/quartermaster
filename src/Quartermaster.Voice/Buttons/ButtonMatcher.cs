@@ -2,7 +2,7 @@ namespace Quartermaster.Voice.Buttons;
 
 /// <summary>A game controller Raw Input reports, by its handle, model and interface path.</summary>
 /// <param name="Handle">Raw Input's handle of the device, which lasts while it is connected.</param>
-public readonly record struct ControllerDevice(nint Handle, ushort VendorId, ushort ProductId, string Path);
+internal readonly record struct ControllerDevice(nint Handle, ushort VendorId, ushort ProductId, string Path);
 
 /// <summary>What happened to a push-to-talk button.</summary>
 public enum ButtonEventKind
@@ -26,7 +26,7 @@ public readonly record struct ButtonEvent(PushToTalkMode Mode, ButtonEventKind K
 /// other key or button is dropped at once and nothing of it is kept or passed on (DATA-21). It is not thread-safe:
 /// the reader calls it on voice's own thread.
 /// </summary>
-public sealed class ButtonMatcher
+internal sealed class ButtonMatcher
 {
     private readonly (PushToTalkMode Mode, PushToTalkButton Button)[] _buttons;
     private readonly bool[] _held;

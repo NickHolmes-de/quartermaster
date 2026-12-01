@@ -5,11 +5,14 @@ using Quartermaster.Game.Input;
 using Quartermaster.Logging;
 using Quartermaster.Tests.Game.Bindings;
 using Quartermaster.Tests.Voice;
+using Quartermaster.Voice.Buttons;
 
 namespace Quartermaster.Tests.ConsoleCommands;
 
 public sealed class MuteKeyCommandTests : IDisposable
 {
+    private static readonly PushToTalkButtons NoButtons = new(null, null);
+
     private readonly string _folder = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
     private readonly StringWriter _logText = new();
     private readonly StringWriter _output = new();
@@ -77,10 +80,38 @@ public sealed class MuteKeyCommandTests : IDisposable
     {
         _bindings = Bind(("v_toggle_landing_system", "kb1_f13"), ("v_flightready", "kb1_f24"));
 
-        Assert.Equal("f14", MuteKeyCommand.NextFree(_bindings, "f24"));
-        Assert.Equal("f14", MuteKeyCommand.NextFree(_bindings, "f13"));
-        Assert.Equal("f22", MuteKeyCommand.NextFree(_bindings, "f21"));
-        Assert.Equal("f14", MuteKeyCommand.NextFree(_bindings, "f99"));
+        Assert.Equal("f14", MuteKeyCommand.NextFree(_bindings, NoButtons, "f24"));
+        Assert.Equal("f14", MuteKeyCommand.NextFree(_bindings, NoButtons, "f13"));
+        Assert.Equal("f22", MuteKeyCommand.NextFree(_bindings, NoButtons, "f21"));
+        Assert.Equal("f14", MuteKeyCommand.NextFree(_bindings, NoButtons, "f99"));
+    }
+
+    /// <summary>The pick refuses the mute key; the other way round, a mute key can't be a picked push-to-talk button (#227).</summary>
+    [Fact]
+    public async Task Check_AKeyThatIsAPushToTalkButton_NamesItAndKeepsTheNextKeyNoButtonHolds()
+    {
+        var f13 = GameKeys.Of("f13")!.Value;
+        var f14 = GameKeys.Of("f14")!.Value;
+        _store.Save(new Settings { PrivateButton = PushToTalkButton.Key(f13.Code, f13.IsExtended), SharedButton = PushToTalkButton.Key(f14.Code, f14.IsExtended) });
+
+        Assert.Equal(0, await Run(send: false, test: false, input: "\n"));
+
+        var output = _output.ToString();
+        Assert.Contains("F13 is the private push-to-talk button.", output, StringComparison.Ordinal);
+        Assert.Contains("Use F15, which nothing in the game is bound to?", output, StringComparison.Ordinal);
+        Assert.Equal("f15", _store.Load().MuteKey);
+    }
+
+    [Fact]
+    public async Task Send_AKeyThatIsAPushToTalkButton_SendsNothing()
+    {
+        var f13 = GameKeys.Of("f13")!.Value;
+        _store.Save(new Settings { SharedButton = PushToTalkButton.Key(f13.Code, f13.IsExtended) });
+
+        Assert.Equal(1, await Run(send: true, test: false));
+
+        Assert.Empty(_keyboard.Sent);
+        Assert.Contains("F13 is the shared push-to-talk button. So it is not sent", _output.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

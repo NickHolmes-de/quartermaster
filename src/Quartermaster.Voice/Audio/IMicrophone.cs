@@ -19,7 +19,7 @@ public interface IMicrophone
 }
 
 /// <summary>The microphone can't be opened; <see cref="Exception.HResult"/> is Windows' error code, and nothing else is kept.</summary>
-public sealed class MicrophoneException : Exception
+internal sealed class MicrophoneException : Exception
 {
     public MicrophoneException()
     {

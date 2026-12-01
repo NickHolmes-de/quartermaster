@@ -14,7 +14,7 @@ namespace Quartermaster.Voice.Llm;
 /// lone "one" is not read as a number, since it is so often a pronoun ("the best one"); every other word of a number
 /// is.
 /// </summary>
-public sealed partial class NumberCheck
+internal sealed partial class NumberCheck
 {
     /// <summary>The fields whose values are names from the game, taken out before a sentence is checked.</summary>
     public static IReadOnlyList<string> NameFields { get; } = ["faction", "ship", "stop", "from", "to", "place", "at", "system", "also_at", "player_at", "body", "jurisdiction"];

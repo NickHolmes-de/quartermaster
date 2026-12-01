@@ -1,13 +1,13 @@
 namespace Quartermaster.Voice.Phrases;
 
 /// <summary>The clip held no speech: its text was empty or only the model's noise markers.</summary>
-public sealed record NoSpeech;
+internal sealed record NoSpeech;
 
 /// <summary>Every part of the utterance matched a fixed phrase: its commands, in the order spoken.</summary>
 public sealed record HeardCommands(IReadOnlyList<FixedPhrase> Phrases);
 
 /// <summary>The whole utterance was a confirmation or one of the app's own phrases.</summary>
-public sealed record HeardWholePhrase(WholePhrase Phrase);
+internal sealed record HeardWholePhrase(WholePhrase Phrase);
 
 /// <summary>
 /// A part of the utterance matched nothing, so that the whole text is handed on, for the LLM (docs/voice.md

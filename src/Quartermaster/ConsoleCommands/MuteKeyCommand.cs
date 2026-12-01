@@ -3,6 +3,7 @@ using Quartermaster.App;
 using Quartermaster.Game.Bindings;
 using Quartermaster.Game.Input;
 using Quartermaster.Reports;
+using Quartermaster.Voice.Buttons;
 
 namespace Quartermaster.ConsoleCommands;
 
@@ -37,13 +38,14 @@ internal static class MuteKeyCommand
         TextWriter output,
         CancellationToken cancellation)
     {
-        var key = store.Load().MuteKey;
+        var settings = store.Load();
+        var key = settings.MuteKey;
         if (!send && !test)
         {
-            return Check(store, bindings(), key, input, output);
+            return Check(store, bindings(), settings.Buttons, key, input, output);
         }
 
-        if (Problem(bindings(), key) is { } problem)
+        if (Problem(bindings(), settings.Buttons, key) is { } problem)
         {
             output.WriteLine($"{problem} So it is not sent: run \"quartermaster voice mute-key\" to pick a free one.");
             return 1;
@@ -110,15 +112,15 @@ internal static class MuteKeyCommand
 
     /// <summary>
     /// The next key of <see cref="Keys"/> after <paramref name="key"/>, going round, that nothing in the game is bound
-    /// to; null when every one is bound.
+    /// to and that is no push-to-talk button; null when every one is taken.
     /// </summary>
-    internal static string? NextFree(ActionBindings bindings, string key)
+    internal static string? NextFree(ActionBindings bindings, PushToTalkButtons buttons, string key)
     {
         var start = Keys.ToList().IndexOf(key);
         for (var i = 1; i <= Keys.Count; i++)
         {
             var candidate = Keys[(start + i + Keys.Count) % Keys.Count];
-            if (candidate != key && Problem(bindings, candidate) is null)
+            if (candidate != key && Problem(bindings, buttons, candidate) is null)
             {
                 return candidate;
             }
@@ -137,9 +139,9 @@ internal static class MuteKeyCommand
     internal static string ActionName(BoundAction bound) =>
         ConsoleText.Clean(bound.Action.DisplayName is { Length: > 0 } shown ? shown : $"{bound.Action.ActionMap}/{bound.Action.Name}");
 
-    private static int Check(SettingsStore store, ActionBindings bindings, string key, TextReader input, TextWriter output)
+    private static int Check(SettingsStore store, ActionBindings bindings, PushToTalkButtons buttons, string key, TextReader input, TextWriter output)
     {
-        if (Problem(bindings, key) is not { } problem)
+        if (Problem(bindings, buttons, key) is not { } problem)
         {
             output.WriteLine($"{Name(key)} is the voice chat's mute key, and nothing in the game is bound to it.");
             output.WriteLine("Set it up in Discord with \"quartermaster voice mute-key --send\", and try it with \"--test\".");
@@ -147,9 +149,9 @@ internal static class MuteKeyCommand
         }
 
         output.WriteLine($"{problem} So a private press opens no microphone.");
-        if (NextFree(bindings, key) is not { } free)
+        if (NextFree(bindings, buttons, key) is not { } free)
         {
-            output.WriteLine("Every key of F13 to F24 is bound in the game: unbind one in the game's options, then run this again.");
+            output.WriteLine("Every key of F13 to F24 is bound in the game or a push-to-talk button: unbind one in the game's options, then run this again.");
             return 1;
         }
 
@@ -171,16 +173,23 @@ internal static class MuteKeyCommand
         return 0;
     }
 
-    /// <summary>Why the key can't be the mute key, or null when it can.</summary>
-    private static string? Problem(ActionBindings bindings, string key)
+    /// <summary>
+    /// Why the key can't be the mute key, or null when it can: the rule of <see cref="ChatMute.Problem"/>, then
+    /// <see cref="PushToTalkButtons.Holding"/>, the pick's rule the other way round.
+    /// </summary>
+    private static string? Problem(ActionBindings bindings, PushToTalkButtons buttons, string key)
     {
-        if (GameKeys.Of(key) is not { } code)
+        if (ChatMute.Problem(bindings, key) is { } problem)
         {
-            return $"{Name(key)} is not a key the app can send.";
+            return problem switch
+            {
+                KeyNotSendable => $"{Name(key)} is not a key the app can send.",
+                KeyBoundInGame bound => $"{Name(key)} is bound in the game to {ActionName(bound.Action)}.",
+            };
         }
 
-        return GameKeys.BoundTo(bindings, code.Code, code.IsExtended) is { } bound
-            ? $"{Name(key)} is bound in the game to {ActionName(bound)}."
+        return buttons.Holding(key) is { } mode
+            ? $"{Name(key)} is the {(mode == PushToTalkMode.Private ? "private" : "shared")} push-to-talk button."
             : null;
     }
 

@@ -1,40 +1,40 @@
 namespace Quartermaster.Voice;
 
 /// <summary>Voice is off, as the player chose.</summary>
-public sealed record VoiceOff;
+internal sealed record VoiceOff;
 
 /// <summary>Voice is on and listens for a press.</summary>
 public sealed record VoiceOn;
 
 /// <summary>Voice was left off: no push-to-talk button is picked.</summary>
-public sealed record NoButtonPicked;
+internal sealed record NoButtonPicked;
 
 /// <summary>A picked controller button's device is not connected, so that the button can't be held.</summary>
-public sealed record ButtonDeviceMissing;
+internal sealed record ButtonDeviceMissing;
 
 /// <summary>Windows' privacy settings deny the app the microphone.</summary>
-public sealed record MicrophoneDenied;
+internal sealed record MicrophoneDenied;
 
 /// <summary>The microphone can't be opened for another reason.</summary>
-public sealed record MicrophoneUnavailable;
+internal sealed record MicrophoneUnavailable;
 
 /// <summary>The voice chat's mute key was refused by Windows or is not one the app can send, so a private press opens no microphone.</summary>
-public sealed record MuteKeyRefused;
+internal sealed record MuteKeyRefused;
 
 /// <summary>The voice chat's mute key is bound to an action in the game, so a private press opens no microphone.</summary>
-public sealed record MuteKeyBound;
+internal sealed record MuteKeyBound;
 
 /// <summary>Voice was left off: a DLL of the speech-to-text is not beside the executable.</summary>
-public sealed record SpeechLibraryMissing;
+internal sealed record SpeechLibraryMissing;
 
 /// <summary>Voice was left off: the speech model is not in the app's folder.</summary>
-public sealed record SpeechModelMissing;
+internal sealed record SpeechModelMissing;
 
 /// <summary>Voice was left off: a DLL or the model of the speech-to-text is not the file pinned (DEV-13).</summary>
-public sealed record SpeechFileFailedCheck;
+internal sealed record SpeechFileFailedCheck;
 
 /// <summary>Voice was left off: the speech-to-text's library or model failed to load.</summary>
-public sealed record SpeechModelFailed;
+internal sealed record SpeechModelFailed;
 
 /// <summary>
 /// Voice's state, which the tray shows beside the app's (docs/voice.md "The App's States"). Each problem is a case of

@@ -111,4 +111,28 @@ public sealed class ButtonMatcherTests
         Assert.False(Trigger.SameButtonAs(PushToTalkButton.Controller(0xBEEF, 0xCAFE, Trigger.DevicePath, 6)));
         Assert.False(Trigger.SameButtonAs(RightCtrl));
     }
+
+    [Fact]
+    public void Clash_TheOtherModesButton_IsRefused()
+    {
+        var buttons = new PushToTalkButtons(RightCtrl, Trigger);
+
+        Assert.Equal(new OtherModesButton(PushToTalkMode.Private), buttons.Clash(PushToTalkMode.Shared, RightCtrl, "f13")?.Value);
+        Assert.Equal(new OtherModesButton(PushToTalkMode.Shared), buttons.Clash(PushToTalkMode.Private, Trigger, "f13")?.Value);
+        Assert.Null(buttons.Clash(PushToTalkMode.Private, RightCtrl, "f13"));
+    }
+
+    /// <summary>The pick refuses the mute key; <see cref="PushToTalkButtons.Holding"/> is the same rule the other way round (#227).</summary>
+    [Fact]
+    public void Clash_TheMuteKey_IsRefused_AndHoldingNamesTheModeWhoseButtonItIs()
+    {
+        var f13 = PushToTalkButton.Key(0x64, extended: false);
+        var buttons = new PushToTalkButtons(null, f13);
+
+        Assert.IsType<TheMuteKey>(new PushToTalkButtons(null, null).Clash(PushToTalkMode.Private, f13, "f13")?.Value);
+        Assert.Null(new PushToTalkButtons(null, null).Clash(PushToTalkMode.Private, f13, "f14"));
+        Assert.Equal(PushToTalkMode.Shared, buttons.Holding("f13"));
+        Assert.Null(buttons.Holding("f14"));
+        Assert.Null(new PushToTalkButtons(Trigger, null).Holding("f13"));
+    }
 }

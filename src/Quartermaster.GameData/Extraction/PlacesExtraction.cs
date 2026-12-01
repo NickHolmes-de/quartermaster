@@ -15,19 +15,14 @@ namespace Quartermaster.GameData.Extraction;
 public static partial class PlacesExtraction
 {
     /// <summary>
-    /// The archive's file name in the channel's folder.
-    /// </summary>
-    public const string ArchiveName = "Data.p4k";
-
-    /// <summary>
     /// The DataForge database's path in the archive.
     /// </summary>
-    public const string DatabaseEntry = @"Data\Game2.dcb";
+    internal const string DatabaseEntry = @"Data\Game2.dcb";
 
     /// <summary>
     /// The English text's path in the archive.
     /// </summary>
-    public const string TextEntry = @"Data\Localization\english\global.ini";
+    internal const string TextEntry = @"Data\Localization\english\global.ini";
 
     private const string ContainersFolder = @"data\objectcontainers\pu\";
 
@@ -58,7 +53,7 @@ public static partial class PlacesExtraction
     {
         ArgumentNullException.ThrowIfNull(install);
         var manifest = BuildManifest.Read(install.Folder);
-        using var archive = P4kArchive.Open(Path.Combine(install.Folder, ArchiveName));
+        using var archive = P4kArchive.Open(Path.Combine(install.Folder, P4kArchive.FileName));
 
         // One pass over the directory finds the database, the text and every container of the systems.
         P4kEntry? database = null;

@@ -352,25 +352,19 @@ internal static class VoiceCommand
         }
 
         var settings = store.Load();
-        var other = mode == PushToTalkMode.Private ? PushToTalkMode.Shared : PushToTalkMode.Private;
-        if (settings.Button(other) is { } otherButton && otherButton.SameButtonAs(picked.Button))
+        if (settings.Buttons.Clash(mode, picked.Button, settings.MuteKey) is { } clash)
         {
-            output.WriteLine($"{picked.Name} is the {Text(other)} button already, so it can't be both. Pick another.");
+            output.WriteLine(clash switch
+            {
+                OtherModesButton other => $"{picked.Name} is the {Text(other.Mode)} button already, so it can't be both. Pick another.",
+                TheMuteKey => $"{picked.Name} is the voice chat's mute key, so it can't be a push-to-talk button. Pick another.",
+            });
             return 1;
         }
 
-        if (picked.Button.Kind == ButtonKind.Key)
+        if (picked.Button.Kind == ButtonKind.Key && GameKeys.BoundTo(bindings(), picked.Button.ScanCode, picked.Button.Extended) is { } bound)
         {
-            if (GameKeys.Of(settings.MuteKey) is { } mute && mute.Code == picked.Button.ScanCode && mute.IsExtended == picked.Button.Extended)
-            {
-                output.WriteLine($"{picked.Name} is the voice chat's mute key, so it can't be a push-to-talk button. Pick another.");
-                return 1;
-            }
-
-            if (GameKeys.BoundTo(bindings(), picked.Button.ScanCode, picked.Button.Extended) is { } bound)
-            {
-                output.WriteLine($"Note: {picked.Name} is bound in the game to {MuteKeyCommand.ActionName(bound)}, so the game sees the press too.");
-            }
+            output.WriteLine($"Note: {picked.Name} is bound in the game to {MuteKeyCommand.ActionName(bound)}, so the game sees the press too.");
         }
 
         if (store.Update(current => current.WithButton(mode, picked.Button)) is null)

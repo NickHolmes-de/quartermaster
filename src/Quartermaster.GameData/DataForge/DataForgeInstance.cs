@@ -5,7 +5,7 @@ namespace Quartermaster.GameData.DataForge;
 /// then its own (docs/locations.md "The DataForge Database"). A field the struct lacks, or one read as a type it
 /// is not, throws <see cref="InvalidDataException"/>, so that a patch that renames a field fails with its name.
 /// </summary>
-public sealed class DataForgeInstance
+internal sealed class DataForgeInstance
 {
     private readonly DataForgeDatabase _database;
     private readonly int _struct;

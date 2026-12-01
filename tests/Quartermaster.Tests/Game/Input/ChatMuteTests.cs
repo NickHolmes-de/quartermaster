@@ -38,6 +38,14 @@ public sealed class ChatMuteTests : IDisposable
     }
 
     [Fact]
+    public void Problem_IsNoneForAFreeKey_TheActionForABoundOne_AndUnsendableForAnUnknownName()
+    {
+        Assert.Null(ChatMute.Problem(_bindings, "f13"));
+        Assert.Equal("v_view_cycle_fwd", Assert.IsType<KeyBoundInGame>(ChatMute.Problem(_bindings, "f4")?.Value).Action.Action.Name);
+        Assert.IsType<KeyNotSendable>(ChatMute.Problem(_bindings, "no_such_key")?.Value);
+    }
+
+    [Fact]
     public void Down_AKeyBoundInTheGame_SendsNothing()
     {
         // The sample defaults bind f4 to cycling the camera view.

@@ -32,7 +32,7 @@ public sealed record KeptApart(LedgerEntry Entry);
 public sealed record NotPlaced(LedgerEntry Entry);
 
 /// <summary>An entry and where it stands (docs/ledger.md "How an Entry Is Placed"): each place with only its own fields.</summary>
-public union Placement(InRun, RunningCostOf, KeptApart, NotPlaced)
+internal union Placement(InRun, RunningCostOf, KeptApart, NotPlaced)
 {
     public LedgerEntry Entry => this switch
     {
