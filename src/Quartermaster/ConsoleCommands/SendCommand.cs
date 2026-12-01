@@ -83,7 +83,11 @@ internal static class SendCommand
             : $"The game runs ({install.Channel}), so the player's bindings are used");
 
         var bindings = new BindingStore(() => install, DefaultActions.All, log);
+
+        // Ctrl+C cancels the queue rather than ending the process, so that the queue lets go of a key it holds
+        // (docs/bindings.md "Sending").
         using var stop = new CancellationTokenSource();
+        using var ctrlC = CtrlC.OnConsole(stop);
 
         // Scan codes only, never through the telemetry service, since it tries a binding.
         var queue = new InputQueue(
@@ -98,28 +102,46 @@ internal static class SendCommand
         var running = queue.RunAsync(stop.Token);
 
         log.Info(string.Create(CultureInfo.InvariantCulture, $"Sending {action.ActionMap}/{action.Name} in {Countdown.TotalSeconds:0} s: switch to the game"));
-        await Task.Delay(Countdown);
-
-        var result = new TaskCompletionSource<bool>();
-        if (heldFor is { } holdTime)
+        try
         {
-            var held = queue.Hold(action, result.SetResult);
-            if (await result.Task)
+            await Task.Delay(Countdown, stop.Token);
+
+            var result = new TaskCompletionSource<bool>();
+            if (heldFor is { } holdTime)
             {
-                await Task.Delay(holdTime);
+                var held = queue.Hold(action, result.SetResult);
+                if (await result.Task.WaitAsync(stop.Token))
+                {
+                    await Task.Delay(holdTime, stop.Token);
+                }
+
+                held.Release();
+            }
+            else
+            {
+                queue.Send(action, press, result.SetResult);
             }
 
-            held.Release();
+            var sent = await result.Task.WaitAsync(stop.Token);
+            queue.Complete();
+            await running;
+            return sent ? 0 : 1;
         }
-        else
+        catch (OperationCanceledException)
         {
-            queue.Send(action, press, result.SetResult);
-        }
+            // The queue was cancelled with the rest, and lets go of every key it holds as its loop ends.
+            await stop.CancelAsync();
+            try
+            {
+                await running;
+            }
+            catch (OperationCanceledException)
+            {
+            }
 
-        var sent = await result.Task;
-        queue.Complete();
-        await running;
-        return sent ? 0 : 1;
+            log.Info("Stopped by Ctrl+C, with every key up");
+            return 1;
+        }
     }
 
     private static TimeSpan? Milliseconds(string text, string prefix) =>

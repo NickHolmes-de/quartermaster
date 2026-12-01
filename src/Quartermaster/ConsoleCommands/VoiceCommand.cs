@@ -121,6 +121,10 @@ internal static class VoiceCommand
         muteKey.SetAction((parse, cancellation) => session.RunAsync(parse, async () =>
         {
             using var log = ConsoleLog();
+
+            // Ctrl+C is handled here, not by ending the process, so that a key held for --test goes up first.
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+            using var ctrlC = CtrlC.OnConsole(stop);
             return await MuteKeyCommand.RunAsync(
                 new SettingsStore(Path.Combine(AppFolder.Path, SettingsStore.FileName), log),
                 PlayerBindings(log),
@@ -130,7 +134,7 @@ internal static class VoiceCommand
                 parse.GetValue(testOption),
                 Console.In,
                 Console.Out,
-                cancellation);
+                stop.Token);
         }));
 
         var setOption = new Option<string>("--set") { HelpName = "file", Description = "The measuring set: tests/Quartermaster.Tests/Voice/llm-measure-set.txt.", Required = true };

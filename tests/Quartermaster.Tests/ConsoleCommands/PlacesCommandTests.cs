@@ -89,6 +89,33 @@ public sealed class PlacesCommandTests : IDisposable
     }
 
     [Fact]
+    public void Status_AStoresFieldsFromTheGame_AreCleaned()
+    {
+        // A store any program could have written, with control characters in its build's fields.
+        PlaceStoreFile.Write(
+            PlaceStoreFile.PathFor(_appFolder, "LIVE"),
+            TestPlaces.Store() with { Channel = "LIVE", Version = "9.9\u001b[2J", Build = "123\u0007" });
+
+        PlacesCommand.Status(_appFolder, _ => "nowhere", _output);
+
+        Assert.StartsWith("LIVE: 9.9?[2J (build 123?), built ", _output.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain('\u001b', _output.ToString());
+    }
+
+    [Fact]
+    public void Update_AnErrorsMessage_IsCleaned()
+    {
+        // An archive that is not one: the error's message is printed, cleaned, in the one line.
+        File.WriteAllBytes(Path.Combine(_install.Folder, "Data.p4k"), new byte[1000]);
+
+        var exit = PlacesCommand.Update(_install, _appFolder, new ManualTime(DateTimeOffset.UnixEpoch), _output);
+
+        Assert.Equal(1, exit);
+        Assert.StartsWith("The places were not updated, and the store stays as it was: ", _output.ToString(), StringComparison.Ordinal);
+        Assert.Single(_output.ToString().Trim().Split('\n'));
+    }
+
+    [Fact]
     public void Status_AStoreThatCantBeRead_Exits1()
     {
         Directory.CreateDirectory(Path.Combine(_appFolder, PlaceStoreFile.FolderName));

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Quartermaster.Game.Telemetry;
+using Quartermaster.Reports;
 
 namespace Quartermaster.ConsoleCommands.Telemetry;
 
@@ -86,19 +87,22 @@ internal sealed class FrameTally
         return changed;
     }
 
-    /// <summary>The summary, one line per path: path, type, frames present, changes, values.</summary>
+    /// <summary>
+    /// The summary, one line per path: path, type, frames present, changes, values. The paths, types and values come
+    /// from the game, so each is cleaned for the terminal (ADR 0008).
+    /// </summary>
     /// <param name="withText">Whether a string's values are shown, which may be personal data; else only their count.</param>
     public string Summary(bool withText)
     {
-        var rows = Paths.Select(path => (Path: path, Entry: _entries[path])).ToList();
+        var rows = Paths.Select(path => (Path: ConsoleText.Clean(path), Type: ConsoleText.Clean(_entries[path].Type), Entry: _entries[path])).ToList();
         var pathWidth = Math.Max(4, rows.Count == 0 ? 0 : rows.Max(row => row.Path.Length));
-        var typeWidth = Math.Max(4, rows.Count == 0 ? 0 : rows.Max(row => row.Entry.Type.Length));
+        var typeWidth = Math.Max(4, rows.Count == 0 ? 0 : rows.Max(row => row.Type.Length));
         var text = new StringBuilder();
         var invariant = CultureInfo.InvariantCulture;
         text.AppendLine(invariant, $"{"path".PadRight(pathWidth)}  {"type".PadRight(typeWidth)}  {"present",9}  {"changes",7}  values");
-        foreach (var (path, entry) in rows)
+        foreach (var (path, type, entry) in rows)
         {
-            text.AppendLine(invariant, $"{path.PadRight(pathWidth)}  {entry.Type.PadRight(typeWidth)}  {entry.Present,9}  {entry.Changes,7}  {entry.Values(withText)}");
+            text.AppendLine(invariant, $"{path.PadRight(pathWidth)}  {type.PadRight(typeWidth)}  {entry.Present,9}  {entry.Changes,7}  {entry.Values(withText)}");
         }
 
         return text.ToString();
@@ -156,7 +160,7 @@ internal sealed class FrameTally
                 FieldKind.Number when _min == _max => _min.ToString("R", invariant),
                 FieldKind.Number => $"{_min.ToString("R", invariant)} .. {_max.ToString("R", invariant)}",
                 FieldKind.Text when !withText => string.Create(invariant, $"{_values.Count}{(_moreValues ? "+" : "")} distinct"),
-                _ => string.Join(", ", _values) + (_moreValues ? ", ..." : ""),
+                _ => string.Join(", ", _values.Select(ConsoleText.Clean)) + (_moreValues ? ", ..." : ""),
             };
         }
     }

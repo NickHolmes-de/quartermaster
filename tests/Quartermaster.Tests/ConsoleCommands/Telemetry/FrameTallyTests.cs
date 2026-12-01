@@ -48,6 +48,22 @@ public class FrameTallyTests
     }
 
     [Fact]
+    public void Summary_TheGamesText_IsCleaned()
+    {
+        var tally = new FrameTally();
+        tally.Add([new FieldValue("name\u001b[2J", "string\u0007", "Ship\u001b]52;c;AAAA\u0007", FieldKind.Text), GearIs("DOWN‮")], 1);
+
+        var shown = tally.Summary(withText: true);
+
+        Assert.DoesNotContain('\u001b', shown);
+        Assert.DoesNotContain('\u0007', shown);
+        Assert.DoesNotContain('‮', shown);
+        Assert.Contains("name?[2J", shown, StringComparison.Ordinal);
+        Assert.Contains("Ship?]52;c;AAAA?", shown, StringComparison.Ordinal);
+        Assert.Contains("DOWN?", shown, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void FramesPerSecond_FramesOverTwoSeconds_IsTheirRateFromTheFirstToTheLast()
     {
         var tally = new FrameTally();

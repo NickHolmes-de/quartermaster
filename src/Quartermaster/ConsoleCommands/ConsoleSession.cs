@@ -1,6 +1,7 @@
 using System.CommandLine;
 using System.Runtime.InteropServices;
 using System.Text;
+using Quartermaster.Reports;
 
 namespace Quartermaster.ConsoleCommands;
 
@@ -18,14 +19,34 @@ internal sealed partial class ConsoleSession
 
     /// <summary>
     /// Opens a console when the process has none, runs <paramref name="command"/>, and with <c>--keep-open</c> waits
-    /// for Enter. The command reads the console's streams only once it runs, so that it gets the new console's.
+    /// for Enter, even when the command failed. The command reads the console's streams only once it runs, so that it
+    /// gets the new console's.
     /// </summary>
-    public async Task<int> RunAsync(ParseResult parse, Func<Task<int>> command)
+    public Task<int> RunAsync(ParseResult parse, Func<Task<int>> command)
     {
         Ensure();
-        var exit = await command();
-        WaitIfAsked(parse, Console.In, Console.Out);
-        return exit;
+        return RunAsync(parse, command, Console.In, Console.Out, Console.Error);
+    }
+
+    /// <summary>
+    /// Runs <paramref name="command"/>; one that throws has its error printed, cleaned (ADR 0008), and exits 1, and the
+    /// wait for Enter comes after it, so that a window the tray opened stays until the player has read the error.
+    /// </summary>
+    internal async Task<int> RunAsync(ParseResult parse, Func<Task<int>> command, TextReader input, TextWriter output, TextWriter error)
+    {
+        try
+        {
+            return await command();
+        }
+        catch (Exception e)
+        {
+            await error.WriteLineAsync($"The command failed: {ConsoleText.Clean(e.Message)}");
+            return 1;
+        }
+        finally
+        {
+            WaitIfAsked(parse, input, output);
+        }
     }
 
     /// <summary>With <c>--keep-open</c>, says so and waits for a line, or the end of the input.</summary>

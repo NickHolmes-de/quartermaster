@@ -185,7 +185,8 @@ pwsh scripts/publish.ps1
 - **Switch to the game** in the five seconds; otherwise the press is not sent, since the game lacks the focus.
 - **The bindings** are the player's when the game runs, and the defaults otherwise.
 - **It sends scan codes only**, never through the telemetry service, since it tries a binding.
-- **It logs to the console**, debug lines and the steps sent included, never to the app's log. It exits 0 when the press was sent, 1 when it was not, and 2 when the arguments are wrong.
+- **Ctrl+C stops it** without ending the process at once: the countdown or the hold is cancelled, and so is the queue, which lets go of every key it holds as its loop ends ("Sending"), so that a hold is never left down. It then exits 1.
+- **It logs to the console**, debug lines and the steps sent included, never to the app's log. It exits 0 when the press was sent, 1 when it was not or Ctrl+C stopped it, and 2 when the arguments are wrong.
 
 ## When to Run It Again
 

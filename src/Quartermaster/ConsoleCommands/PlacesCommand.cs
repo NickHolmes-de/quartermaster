@@ -6,13 +6,14 @@ using Quartermaster.Game.GameLog;
 using Quartermaster.GameData.Extraction;
 using Quartermaster.Logging;
 using Quartermaster.Places;
+using Quartermaster.Reports;
 
 namespace Quartermaster.ConsoleCommands;
 
 /// <summary>
 /// <c>Quartermaster.exe places update</c> builds the store of places for one channel from its own <c>Data.p4k</c>,
 /// and <c>places status</c> says each store's build and whether it matches the game's (ADR 0018, docs/locations.md
-/// "The Command"). It reads the game's folder only, and writes only the store. It prints counts, never a place.
+/// "The Command"). It reads the game's folder only, and writes only the store. It prints counts, never a place, and the
 /// </summary>
 internal static class PlacesCommand
 {
@@ -99,12 +100,12 @@ internal static class PlacesCommand
             PlaceStoreFile.Write(PlaceStoreFile.PathFor(appFolder, install.Channel), result.Store);
             var store = result.Store;
             var seconds = time.GetElapsedTime(started).TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture);
-            output.WriteLine($"Wrote {store.Places.Count} places from {store.Channel}, {store.Version} (build {store.Build}) in {seconds} s{Unknown(result)}");
+            output.WriteLine($"Wrote {store.Places.Count} places from {ConsoleText.Clean(store.Channel)}, {ConsoleText.Clean(store.Version)} (build {ConsoleText.Clean(store.Build)}) in {seconds} s{Unknown(result)}");
             return 0;
         }
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or NotSupportedException)
         {
-            output.WriteLine($"The places were not updated, and the store stays as it was: {e.Message}");
+            output.WriteLine($"The places were not updated, and the store stays as it was: {ConsoleText.Clean(e.Message)}");
             return 1;
         }
     }
@@ -135,18 +136,18 @@ internal static class PlacesCommand
             }
             catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
             {
-                output.WriteLine($"{channel}: the store can't be read ({e.Message}): run quartermaster {UpdateCommand}.");
+                output.WriteLine($"{ConsoleText.Clean(channel)}: the store can't be read ({ConsoleText.Clean(e.Message)}): run quartermaster {UpdateCommand}.");
                 exit = 1;
                 continue;
             }
 
             var built = store.BuiltAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
-            var line = $"{store.Channel}: {store.Version} (build {store.Build}), built {built}";
+            var line = $"{ConsoleText.Clean(store.Channel)}: {ConsoleText.Clean(store.Version)} (build {ConsoleText.Clean(store.Build)}), built {built}";
             output.WriteLine(LastBuild(channelFolder(store.Channel)) switch
             {
                 null => $"{line}; no Game.log names the game's build.",
                 var build when build == store.Build => $"{line}; it matches the game's last build.",
-                var build => $"{line}; the game's last build is {build}: run quartermaster {UpdateCommand}.",
+                var build => $"{line}; the game's last build is {ConsoleText.Clean(build)}: run quartermaster {UpdateCommand}.",
             });
         }
 

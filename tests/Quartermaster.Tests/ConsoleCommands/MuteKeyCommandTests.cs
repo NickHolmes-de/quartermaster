@@ -132,7 +132,35 @@ public sealed class MuteKeyCommandTests : IDisposable
         Assert.Contains("Windows refused to send F13", _output.ToString(), StringComparison.Ordinal);
     }
 
-    private Task<int> Run(bool send, bool test, string input = "") =>
+    [Fact]
+    public async Task Test_StoppedByCtrlC_LetsTheKeyUpAndExits1()
+    {
+        // Ctrl+C cancels the wait while the key is held, as CtrlC does to the command's token.
+        Assert.Equal(1, await Run(send: false, test: true, stopped: true));
+
+        Assert.Equal(["f13 down", "wait 5", "f13 up"], Events());
+        Assert.Contains("Stopped: F13 is up again.", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Send_StoppedByCtrlC_SendsNothing()
+    {
+        Assert.Equal(1, await Run(send: true, test: false, stopped: true));
+
+        Assert.Equal(["wait 5"], Events());
+        Assert.Contains("Stopped: F13 was not sent.", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ActionName_TextFromTheGame_IsCleaned()
+    {
+        var bound = _bindings.Find("spaceship_movement", "v_toggle_landing_system")!;
+        var named = bound with { Action = bound.Action with { DisplayName = "Landing\u001b]52;c;AAAA\u0007 Gear" } };
+
+        Assert.Equal("Landing?]52;c;AAAA? Gear", MuteKeyCommand.ActionName(named));
+    }
+
+    private Task<int> Run(bool send, bool test, string input = "", bool stopped = false) =>
         MuteKeyCommand.RunAsync(
             _store,
             () => _bindings,
@@ -140,7 +168,7 @@ public sealed class MuteKeyCommandTests : IDisposable
             (time, _) =>
             {
                 _events.Add($"wait {time.TotalSeconds}");
-                return Task.CompletedTask;
+                return stopped ? Task.FromCanceled(new CancellationToken(canceled: true)) : Task.CompletedTask;
             },
             send,
             test,

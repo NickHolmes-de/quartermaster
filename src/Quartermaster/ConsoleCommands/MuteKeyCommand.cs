@@ -2,6 +2,7 @@ using System.Globalization;
 using Quartermaster.App;
 using Quartermaster.Game.Bindings;
 using Quartermaster.Game.Input;
+using Quartermaster.Reports;
 
 namespace Quartermaster.ConsoleCommands;
 
@@ -52,7 +53,16 @@ internal static class MuteKeyCommand
         if (send)
         {
             output.WriteLine($"{Name(key)} is sent in 5 seconds. In Discord's settings, \"Keybinds\", add the action \"Push to Mute\" and click \"Record Keybind\" now.");
-            await wait(Wait, cancellation);
+            try
+            {
+                await wait(Wait, cancellation);
+            }
+            catch (OperationCanceledException)
+            {
+                output.WriteLine($"Stopped: {Name(key)} was not sent.");
+                return 1;
+            }
+
             if (mute.Down() != ChatMuteOutcome.Sent)
             {
                 return Refused(key, output);
@@ -70,13 +80,26 @@ internal static class MuteKeyCommand
             }
 
             output.WriteLine($"{Name(key)} is held for 5 seconds: Discord's mute icon should come on, and go off after.");
+            // Ctrl+C ends the wait, and the key goes up all the same, so that the chat is never left muted by a key no
+            // keyboard has.
+            var stopped = false;
             try
             {
                 await wait(Wait, cancellation);
             }
+            catch (OperationCanceledException)
+            {
+                stopped = true;
+            }
             finally
             {
                 mute.Up();
+            }
+
+            if (stopped)
+            {
+                output.WriteLine($"Stopped: {Name(key)} is up again.");
+                return 1;
             }
 
             output.WriteLine($"{Name(key)} is up again. If the icon did not come on, set the keybind up again with --send.");
@@ -107,9 +130,12 @@ internal static class MuteKeyCommand
     /// <summary>A key as the player reads it: <c>F13</c>.</summary>
     internal static string Name(string key) => key.ToUpperInvariant();
 
-    /// <summary>The action bound to the key, as the player knows it from the game's options.</summary>
+    /// <summary>
+    /// The action bound to the key, as the player knows it from the game's options, cleaned for the terminal, since it
+    /// comes from the game's files (ADR 0008).
+    /// </summary>
     internal static string ActionName(BoundAction bound) =>
-        bound.Action.DisplayName is { Length: > 0 } shown ? shown : $"{bound.Action.ActionMap}/{bound.Action.Name}";
+        ConsoleText.Clean(bound.Action.DisplayName is { Length: > 0 } shown ? shown : $"{bound.Action.ActionMap}/{bound.Action.Name}");
 
     private static int Check(SettingsStore store, ActionBindings bindings, string key, TextReader input, TextWriter output)
     {

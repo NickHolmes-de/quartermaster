@@ -4,10 +4,12 @@ using System.Diagnostics;
 using System.Globalization;
 using Quartermaster.App;
 using Quartermaster.Game;
+using Quartermaster.Game.Input;
 using Quartermaster.Game.Telemetry;
 using Quartermaster.Game.Telemetry.Grpc;
 using Quartermaster.Game.Telemetry.Protobuf;
 using Quartermaster.Logging;
+using Quartermaster.Reports;
 
 namespace Quartermaster.ConsoleCommands.Telemetry;
 
@@ -103,7 +105,7 @@ internal static class WatchCommand
             stop.CancelAfter(TimeSpan.FromSeconds(seconds));
         }
 
-        using var ctrlC = new CtrlC(stop, handler => Console.CancelKeyPress += handler, handler => Console.CancelKeyPress -= handler);
+        using var ctrlC = CtrlC.OnConsole(stop);
 
         var tally = new FrameTally();
         var timer = Stopwatch.StartNew();
@@ -181,11 +183,31 @@ internal static class WatchCommand
                 || (kind == FieldKind.Text && withText);
             if (shown)
             {
-                var time = elapsed.ToString(@"mm\:ss\.f", CultureInfo.InvariantCulture);
-                Console.WriteLine(value is null ? $"{time}  {path} missing" : kind == FieldKind.Message ? $"{time}  {path}" : $"{time}  {path} = {value}");
+                Console.WriteLine(Line(elapsed, path, kind, value));
             }
         }
     }
+
+    /// <summary>
+    /// A field's line as the watch prints it, with the time; its path and value come from the game, so both are cleaned
+    /// for the terminal (ADR 0008).
+    /// </summary>
+    internal static string Line(TimeSpan elapsed, string path, FieldKind kind, string? value)
+    {
+        var time = elapsed.ToString(@"mm\:ss\.f", CultureInfo.InvariantCulture);
+        var shownPath = ConsoleText.Clean(path);
+        return value is null ? $"{time}  {shownPath} missing"
+            : kind == FieldKind.Message ? $"{time}  {shownPath}"
+            : $"{time}  {shownPath} = {ConsoleText.Clean(value)}";
+    }
+
+    /// <summary>The service's actions as the watch prints them, by category; the names come from the game, so each is cleaned.</summary>
+    internal static IEnumerable<string> ActionLines(IReadOnlyList<TriggerableAction> actions) =>
+        actions.GroupBy(action => action.Category).Select(group =>
+        {
+            var names = group.Select(action => ConsoleText.Clean(action.Holdable ? action.Name + " (holdable)" : action.Name));
+            return $"  {(group.Key.Length == 0 ? "(no category)" : ConsoleText.Clean(group.Key))}: {string.Join(", ", names)}";
+        });
 
     /// <summary>
     /// Lists the actions the service takes. When the definitions have no <c>ListTriggerableActions</c>, it
@@ -207,15 +229,14 @@ internal static class WatchCommand
             }
 
             Console.WriteLine($"{actions.Count} actions:");
-            foreach (var group in actions.GroupBy(action => action.Category))
+            foreach (var line in ActionLines(actions))
             {
-                var names = group.Select(action => action.Holdable ? action.Name + " (holdable)" : action.Name);
-                Console.WriteLine($"  {(group.Key.Length == 0 ? "(no category)" : group.Key)}: {string.Join(", ", names)}");
+                Console.WriteLine(line);
             }
         }
         catch (Exception e) when (e is GrpcException or HttpRequestException or IOException or InvalidDataException)
         {
-            Console.WriteLine($"{TelemetryClient.ListActionsMethod} failed: {e.Message}");
+            Console.WriteLine($"{TelemetryClient.ListActionsMethod} failed: {ConsoleText.Clean(e.Message)}");
         }
         catch (OperationCanceledException)
         {
@@ -237,31 +258,6 @@ internal static class WatchCommand
         var option = (result.Parent as OptionResult)?.Option.Name;
         result.AddError(string.Create(CultureInfo.InvariantCulture, $"{option} takes a number from {minimum} to {maximum}, not '{text}'."));
         return null;
-    }
-
-    /// <summary>
-    /// Cancels the stop at Ctrl+C until disposed, when its handler is removed, so that a later Ctrl+C does not cancel
-    /// a source that is disposed. It is declared after the source, so that it is disposed first.
-    /// </summary>
-    internal sealed class CtrlC : IDisposable
-    {
-        private readonly ConsoleCancelEventHandler _handler;
-        private readonly Action<ConsoleCancelEventHandler> _remove;
-
-        /// <param name="add">Adds the handler, as <c>Console.CancelKeyPress +=</c> does.</param>
-        /// <param name="remove">Removes it, as <c>Console.CancelKeyPress -=</c> does.</param>
-        public CtrlC(CancellationTokenSource stop, Action<ConsoleCancelEventHandler> add, Action<ConsoleCancelEventHandler> remove)
-        {
-            _handler = (_, e) =>
-            {
-                e.Cancel = true;
-                stop.Cancel();
-            };
-            _remove = remove;
-            add(_handler);
-        }
-
-        public void Dispose() => _remove(_handler);
     }
 
     private sealed record Options(int? Seconds, int? Port, bool Strings, string? Record, string? Folder);
