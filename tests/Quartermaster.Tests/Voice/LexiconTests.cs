@@ -87,6 +87,22 @@ public sealed class LexiconTests
     [InlineData("Baijini")]
     [InlineData("callouts")]
     [InlineData("answers")]
+    [InlineData("Aopoa")]
+    [InlineData("Greycat")]
+    [InlineData("Kruger")]
+    [InlineData("Vanduul")]
+    [InlineData("Esperia")]
+    [InlineData("Heartseeker")]
+    [InlineData("Starlifter")]
+    [InlineData("Yellowjacket")]
+    [InlineData("Tiburon")]
+    [InlineData("Mk")]
+    [InlineData("MPUV")]
+    [InlineData("Quantainium")]
+    [InlineData("Lindinium")]
+    [InlineData("Janalite")]
+    [InlineData("Riccite")]
+    [InlineData("Stileron")]
     public void GameLexicon_HoldsTheWordsKokoroLacks(string word) =>
         Assert.True(GameLexicon().Knows(word));
 

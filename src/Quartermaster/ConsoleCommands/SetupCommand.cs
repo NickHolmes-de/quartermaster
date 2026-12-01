@@ -45,7 +45,7 @@ internal sealed class SetupCommand(
         {
             using var downloader = new ModelDownloader(ModelDownloader.Handler());
             var setup = new SetupCommand(SetupFiles.Pinned, AppFolder.Path, downloader, new TarExtractor(), !Console.IsInputRedirected, Console.In, Console.Out);
-            return await setup.RunAsync(VoiceCommand.MakeClipsNow, VoiceCommand.TestSpeechNow, cancellation);
+            return await setup.RunAsync(VoiceCommand.MakeClipsNow, () => VoiceCommand.TestSpeechNow(), cancellation);
         }));
         return command;
     }

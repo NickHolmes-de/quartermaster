@@ -83,11 +83,13 @@ internal static class VoiceCommand
         };
         clips.SetAction((parse, _) => session.RunAsync(parse, () => Task.FromResult(MakeClipsNow())));
 
+        var textOption = new Option<string?>("--text") { HelpName = "text", Description = "The text to speak in place of the made-up answer, such as names to hear said." };
         var testSpeech = new Command("test-speech", "Play a clip, then speak a made-up answer, as the background app would.")
         {
+            textOption,
             session.KeepOpen,
         };
-        testSpeech.SetAction((parse, _) => session.RunAsync(parse, () => Task.FromResult(TestSpeechNow())));
+        testSpeech.SetAction((parse, _) => session.RunAsync(parse, () => Task.FromResult(TestSpeechNow(parse.GetValue(textOption)))));
 
         var clipOption = new Option<string?>("--clip") { HelpName = "file", Description = "A 16 kHz mono 16-bit WAV file of a command to recognise; without one, the voice speaks \"Deploy landing gear.\"" };
         var modelOption = new Option<string?>("--speech-model") { HelpName = "file", Description = "The speech model, when it is not in the app's folder; it is checked against its pin all the same." };
@@ -262,14 +264,15 @@ internal static class VoiceCommand
     }
 
     /// <summary>
-    /// Plays the clip "Say again.", then speaks <see cref="TestAnswer"/>, through the speaker as the background app
-    /// does, and says which parts are missing. Exits 0 when both could play, and 1 when one could not.
+    /// Plays the clip "Say again.", then speaks <paramref name="text"/>, or <see cref="TestAnswer"/> without one,
+    /// through the speaker as the background app does, and says which parts are missing. Exits 0 when both could play,
+    /// and 1 when one could not.
     /// </summary>
-    internal static int TestSpeech(Speaker speaker, TextWriter output)
+    internal static int TestSpeech(Speaker speaker, TextWriter output, string? text = null)
     {
         speaker.Start();
         speaker.Say(new ClipSaying(ClipTable.SayAgain));
-        speaker.Say(new TextSaying(TestAnswer));
+        speaker.Say(new TextSaying(string.IsNullOrWhiteSpace(text) ? TestAnswer : text));
         var quiet = speaker.WaitUntilQuiet(TimeSpan.FromSeconds(60));
         speaker.Stop();
         if (speaker.ClipsMissing)
@@ -293,12 +296,12 @@ internal static class VoiceCommand
     /// <summary>Makes the clips in the app's folder with the player's voice, as <c>voice clips</c> does.</summary>
     internal static int MakeClipsNow() => MakeClips(Voice(), Clips(), Console.Out);
 
-    /// <summary>Plays the test speech on the PC's speakers, as <c>voice test-speech</c> does.</summary>
-    internal static int TestSpeechNow()
+    /// <summary>Plays the test speech on the PC's speakers, as <c>voice test-speech</c> does, with the text given or the made-up answer.</summary>
+    internal static int TestSpeechNow(string? text = null)
     {
         using var log = ConsoleSession.Log(Console.Error);
         using var speaker = new Speaker(new WasapiSpeakers(), Voice(), Clips(), _ => NativeMethods.Play(SystemSound.Warning), TimeProvider.System, log);
-        return TestSpeech(speaker, Console.Out);
+        return TestSpeech(speaker, Console.Out, text);
     }
 
     private static SherpaLoader Voice() => new(AppContext.BaseDirectory, Path.Combine(AppFolder.Path, SynthesisFiles.FolderName));

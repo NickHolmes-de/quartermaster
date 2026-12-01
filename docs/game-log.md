@@ -99,7 +99,7 @@ Sample, from build 13220821:
 ```
 
 - **Unknown until the first notification**: on joining in a hangar, the game announced monitored space but no armistice zone. After a respawn it announced both. So both signals start unknown at each join, and are set by the first notification.
-- **The texts are English**, as the game shows them. A game set to another language may log other texts; this was not tried. `docs/acceptance.md` step 73 tries it: the app's counts of that run of the game name its zone crossings, which are none when the parser does not know the notices.
+- **The texts are English**, as the game shows them. A game set to another language may log other texts; this was not tried. `docs/acceptance.md` step 74 tries it: the app's counts of that run of the game name its zone crossings, which are none when the parser does not know the notices.
 
 ### The Ship
 

@@ -92,9 +92,11 @@ Quit the game; leave the app running with voice on.
 71. **A controller's button** [#302] `yours`: pick a controller button as the private button (`quartermaster voice pick private`, which names the button pressed) and switch voice off and on. A press of it captures a clip and its release ends it, moving the stick meanwhile changes nothing, and a key pressed while it is held is not taken. Pick the key back after. ☐
 72. **Playback without a gap** [#303] `yours`: a clip ("gear down" with another window focused, which plays "The game needs the focus."), a callout and a session's debrief ("debrief session") each play through without a gap, a click or a cut-off end; a push-to-talk press during the debrief still stops it at once. ☐
 
+73. **The ships' and minerals' names spoken** [#336] `yours`: `quartermaster voice test-speech --text "<names>"` with each of these three lines: "Aopoa, Banu Souli, Greycat, Kruger, Musashi, Vanduul, Esperia, Gatac, Mirai, RSI."; "Heartseeker, Starlifter, Yellowjacket, Tiburon, Pitbull, Medivac, Ursa, Hornet Mk II, MPUV."; "Quantainium, Lindinium, Janalite, Riccite, Stileron, Savrilium, Aslarite, Hadanite.". Each name is said as a word, not spelled out, and none sounds wrong; "Mk II" is "mark two", and "RSI" and "MPUV" are their letters. Note any that sounds wrong: it is fixed in `src/Quartermaster.Voice/Speaking/game-lexicon.txt`. ☐
+
 ## Part 4: A Game in Another Language
 
 Leave the app running. This part comes last, so that its run of the game is the last one the app's log counts.
 
-73. **Zones in another language** [#320] `log`: set the game to a language other than English, start it, join, and cross into and out of an armistice zone, at a station's edge. Quit the game, and set its language back. The log's counts for that run name two zone crossings or more. If they name none, the parser does not know the notices in that language: the check fails, and is filed against `docs/game-log.md` "Zones". ☐
-74. **Run the script**: `pwsh scripts/check-acceptance.ps1`, and paste its output, and Part 2's, into the session with Claude. ☐
+74. **Zones in another language** [#320] `log`: set the game to a language other than English, start it, join, and cross into and out of an armistice zone, at a station's edge. Quit the game, and set its language back. The log's counts for that run name two zone crossings or more. If they name none, the parser does not know the notices in that language: the check fails, and is filed against `docs/game-log.md` "Zones". ☐
+75. **Run the script**: `pwsh scripts/check-acceptance.ps1`, and paste its output, and Part 2's, into the session with Claude. ☐

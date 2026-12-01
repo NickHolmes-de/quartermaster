@@ -1,12 +1,10 @@
 auec ˌ A j ˌ u ː ˌ i ː s ˈ i ː
-stanton s t ˈ æ n t ə n
-pyro p ˈ I ɹ Q
+stanton s t ˈ a n t ə n
 lorville l ˈ ɔ ː v ɪ l
 everus ˈ ɛ v ə ɹ ə s
-harbor h ˈ ɑ ː b ə
 arccorp ˈ ɑ ː k k ˌ ɔ ː p
 microtech m ˈ I k ɹ Q t ˌ ɛ k
-babbage b ˈ æ b ɪ ʤ
+babbage b ˈ a b ɪ ʤ
 tressler t ɹ ˈ ɛ s l ə
 baijini b I ʤ ˈ i ː n i
 riker ɹ ˈ I k ə
@@ -16,11 +14,9 @@ yela j ˈ ɛ l ə
 daymar d ˈ A m ɑ ː
 cellin s ˈ ɛ l ɪ n
 ita ˈ i ː t ə
-gladius ɡ l ˈ æ d i ə s
 starfarer s t ˈ ɑ ː f ɛ ː ɹ ə
 starlancer s t ˈ ɑ ː l ɑ ː n s ə
-retaliator ɹ ɪ t ˈ æ l i A t ə
-carrack k ˈ æ ɹ ə k
+retaliator ɹ ɪ t ˈ a l i A t ə
 idris ˈ ɪ d ɹ ɪ s
 syulen s j ˈ u ː l ə n
 northrock n ˈ ɔ ː θ ɹ ɒ k
@@ -34,14 +30,133 @@ ruto ɹ ˈ u ː t Q
 clovus k l ˈ Q v ə s
 foxwell f ˈ ɒ k s w ɛ l
 quantanium k w ɒ n t ˈ A n i ə m
-laranite l ˈ æ ɹ ə n I t
+laranite l ˈ a ɹ ə n I t
 agricium ə ɡ ɹ ˈ ɪ s i ə m
-hadanite h ˈ æ d ə n I t
+hadanite h ˈ a d ə n I t
 bexalite b ˈ ɛ k s ə l I t
-taranite t ˈ æ ɹ ə n I t
+taranite t ˈ a ɹ ə n I t
 borase b ˈ ɔ ː ɹ A s
 hephaestanite h ɪ f ˈ i ː s t ə n I t
-aphorite ˈ æ f ə ɹ I t
+aphorite ˈ a f ə ɹ I t
 dolivine d ˈ ɒ l ɪ v i ː n
 callouts k ˈ ɔ ː l ˌ W t s
 answers ˈ ɑ ː n s ə z
+aopoa ˌ ɑ ː Q p ˈ Q ə
+banu b ˈ ɑ ː n u ː
+souli s ˈ u ː l i
+consolidated k ə n s ˈ ɒ l ɪ d A t ɪ d
+industries ˈ ɪ n d ə s t ɹ i z
+esperia ɛ s p ˈ ɪ ə ɹ ɪ ə
+gatac ɡ ˈ a t a k
+grey's ɡ ɹ ˈ A z
+greycat ɡ ɹ ˈ A k ˌ a t
+kruger k ɹ ˈ u ː ɡ ə
+mirai m ɪ ɹ ˈ I
+musashi m u ː s ˈ ɑ ː ʃ i
+starflight s t ˈ ɑ ː f l ˌ I t
+misc m ˈ ɪ s k
+jumpworks ʤ ˈ ʌ m p w ˌ ɜ ː k s
+rsi ˌ ɑ ː ˌ ɛ s ˈ I
+systems s ˈ ɪ s t ɪ m z
+vanduul v a n d ˈ u ː l
+akuma ə k ˈ u ː m ə
+alphawolf ˈ a l f ə w ˌ ʊ l f
+atls ˈ a t l ə s
+btala b ə t ˈ ɑ ː l ə
+citizencon s ˈ ɪ t ɪ z ᵊ n k ˌ ɒ n
+dunestalker d j ˈ u ː n s t ˌ ɔ ː k ə
+firebird f ˈ I ə b ˌ ɜ ː d
+fortuna f ɔ ː t j ˈ u ː n ə
+heartseeker h ˈ ɑ ː t s ˌ i ː k ə
+hoverquad h ˈ ɒ v ə k w ˌ ɒ d
+hyun h j ˈ u ː n
+ikti ˈ ɪ k t i
+indust ɪ n d ˈ ʌ s t ɹ ɪ ə l
+khartu k ɑ ː t ˈ u ː
+al ˈ a l
+kue k j ˈ u ː
+medivac m ˈ ɛ d ɪ v ˌ a k
+miru m ˈ i ː ɹ u ː
+pitbull p ˈ ɪ t b ˌ ʊ l
+pyam p ˈ I a m
+railen ɹ ˈ A l ə n
+san'tok s ˈ a n t ɒ k
+yāi j ˈ I
+santokyai s ˌ a n t ɒ k j ˈ I
+shatteredblade ʃ ˈ a t ə d b l ˌ A d
+snowblind s n ˈ Q b l ˌ I n d
+starfighter s t ˈ ɑ ː f ˌ I t ə
+starlifter s t ˈ ɑ ː l ˌ ɪ f t ə
+starlite s t ˈ ɑ ː l ˌ I t
+stealthindustrial s t ˈ ɛ l θ ɪ n d ˌ ʌ s t ɹ ɪ ə l
+tac t ˈ a k
+tiburon t ˈ ɪ b ə ɹ ɒ n
+tyilui t I l ˈ u ː i
+ursa ˈ ɜ ː s ə
+wikelo w ˈ ɪ k ə l Q
+yellowjacket j ˈ ɛ l Q ʤ ˌ a k ɪ t
+mk m ˈ ɑ ː k
+ii t ˈ u ː
+iv f ˈ ɔ ː
+cl s ˌ i ː ˈ ɛ l
+cm s ˌ i ː ˈ ɛ m
+cr s ˌ i ː ˈ ɑ ː
+cs s ˌ i ː ˈ ɛ s
+csv s ˌ i ː ˌ ɛ s v ˈ i ː
+ds d ˌ i ː ˈ ɛ s
+es ˌ i ː ˈ ɛ s
+fw ˌ ɛ f d ˈ ʌ b ᵊ l j u ː
+gs ʤ ˌ i ː ˈ ɛ s
+ln ˌ ɛ l ˈ ɛ n
+lx ˌ ɛ l ˈ ɛ k s
+mdc ˌ ɛ m d ˌ i ː s ˈ i ː
+mis ˌ ɛ m ˌ I ˈ ɛ s
+mpuv ˌ ɛ m p ˌ i ː j ˌ u ː v ˈ i ː
+mt ˌ ɛ m t ˈ i ː
+mtc ˌ ɛ m t ˌ i ː s ˈ i ː
+mx ˌ ɛ m ˈ ɛ k s
+ntls ˌ ɛ n t ˌ i ː ˌ ɛ l ˈ ɛ s
+ptv p ˌ i ː t ˌ i ː v ˈ i ː
+qi k j ˌ u ː ˈ I
+rc ˌ ɑ ː s ˈ i ː
+rn ˌ ɑ ː ˈ ɛ n
+se ˌ ɛ s ˈ i ː
+sm ˌ ɛ s ˈ ɛ m
+srv ˌ ɛ s ˌ ɑ ː v ˈ i ː
+stv ˌ ɛ s t ˌ i ː v ˈ i ː
+tr t ˌ i ː ˈ ɑ ː
+tsg t ˌ i ː ˌ ɛ s ʤ ˈ i ː
+utv j ˌ u ː t ˌ i ː v ˈ i ː
+quantainium k w ɒ n t ˈ A n ɪ ə m
+altruciatoxin ˌ a l t ɹ u ː s ɪ ə t ˈ ɒ k s ɪ n
+amioshi ˌ a m i ˈ Q ʃ i
+aslarite ˈ a s l ə ɹ I t
+beradom b ˈ ɛ ɹ ə d ɒ m
+berries b ˈ ɛ ɹ i z
+bluemoon b l ˈ u ː m ˌ u ː n
+carinite k ˈ a ɹ ɪ n I t
+compboard k ˈ ɒ m p b ˌ ɔ ː d
+decari d ɪ k ˈ ɑ ː ɹ i
+degnous d ˈ ɛ ɡ n ə s
+e'tam ˈ i ː t a m
+feynmaline f ˈ A n m ə l i ː n
+fotia f ˈ Q t ɪ ə
+glacosite ɡ l ˈ a k ə s I t
+jaclium ʤ ˈ a k l ɪ ə m
+janalite ʤ ˈ a n ə l I t
+lindinium l ɪ n d ˈ ɪ n ɪ ə m
+materials m ə t ˈ ɪ ə ɹ ɪ ə l z
+medmon m ˈ ɛ d m ɒ n
+neograph n ˈ i ː Q ɡ ɹ ˌ ɑ ː f
+ouratite ˈ ɔ ː ɹ ə t I t
+pingala p ɪ ŋ ɡ ˈ ɑ ː l ə
+pitambu p ɪ t ˈ a m b u ː
+prota p ɹ ˈ Q t ə
+ranta ɹ ˈ a n t ə
+recycled ɹ ɪ s ˈ I k ᵊ l d
+riccite ɹ ˈ ɪ k I t
+sadaryx s ˈ a d ə ɹ ɪ k s
+saldynium s a l d ˈ ɪ n ɪ ə m
+savrilium s ə v ɹ ˈ ɪ l ɪ ə m
+stileron s t ˈ ɪ l ə ɹ ɒ n
+torite t ˈ ɔ ː ɹ I t
