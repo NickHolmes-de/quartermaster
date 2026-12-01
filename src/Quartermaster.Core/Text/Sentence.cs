@@ -20,12 +20,12 @@ public static class Sentence
         {
             if (EndsAt(text[i], text[i + 1]))
             {
-                Add(sentences, text[start..(i + 1)]);
+                Add(sentences, text.AsSpan(start, i + 1 - start));
                 start = i + 1;
             }
         }
 
-        Add(sentences, text[start..]);
+        Add(sentences, text.AsSpan(start));
         return sentences;
     }
 
@@ -36,12 +36,13 @@ public static class Sentence
         return word.Length == 0 ? word : char.ToUpperInvariant(word[0]) + word[1..];
     }
 
-    private static void Add(List<string> sentences, string sentence)
+    /// <summary>Adds a sentence trimmed, made a string once.</summary>
+    private static void Add(List<string> sentences, ReadOnlySpan<char> sentence)
     {
         var trimmed = sentence.Trim();
-        if (trimmed.Length > 0)
+        if (!trimmed.IsEmpty)
         {
-            sentences.Add(trimmed);
+            sentences.Add(new string(trimmed));
         }
     }
 }

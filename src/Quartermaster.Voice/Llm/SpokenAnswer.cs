@@ -17,6 +17,9 @@ internal sealed class SpokenAnswer(NumberCheck check, Action<Saying> say, Action
     private readonly StringBuilder _text = new();
     private readonly List<string> _held = [];
 
+    // Where the next scan for a sentence's end starts: every pair before it was checked and ends none.
+    private int _scanned;
+
     /// <summary>The sentences spoken.</summary>
     public int Sentences { get; private set; }
 
@@ -50,6 +53,7 @@ internal sealed class SpokenAnswer(NumberCheck check, Action<Saying> say, Action
 
         var rest = _text.ToString().Trim();
         _text.Clear();
+        _scanned = 0;
         if (rest.Length > 0)
         {
             Speak(rest);
@@ -75,19 +79,25 @@ internal sealed class SpokenAnswer(NumberCheck check, Action<Saying> say, Action
         say(new TextSaying(sentence));
     }
 
-    /// <summary>The first complete sentence, taken from the text: up to where <see cref="Sentence.EndsAt"/> says it ends.</summary>
+    /// <summary>
+    /// The first complete sentence, taken from the text: up to where <see cref="Sentence.EndsAt"/> says it ends. The
+    /// scan goes on from where the last one stopped, so that a long sentence is not read again for each piece.
+    /// </summary>
     private string? NextSentence()
     {
-        for (var i = 0; i + 1 < _text.Length; i++)
+        for (var i = _scanned; i + 1 < _text.Length; i++)
         {
             if (Sentence.EndsAt(_text[i], _text[i + 1]))
             {
                 var sentence = _text.ToString(0, i + 1).Trim();
                 _text.Remove(0, i + 2);
+                _scanned = 0;
                 return sentence;
             }
         }
 
+        // The last character is checked again with the next piece's first.
+        _scanned = Math.Max(_text.Length - 1, 0);
         return null;
     }
 }

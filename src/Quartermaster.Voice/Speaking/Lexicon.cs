@@ -11,12 +11,17 @@ namespace Quartermaster.Voice.Speaking;
 /// </summary>
 public sealed partial class Lexicon
 {
+    /// <summary>The longest word lowered on the stack; a longer one is lowered into an array.</summary>
+    private const int LongestStackWord = 128;
+
     private readonly HashSet<string> _words;
+    private readonly HashSet<string>.AlternateLookup<ReadOnlySpan<char>> _lookup;
 
     public Lexicon(IEnumerable<string> words)
     {
         ArgumentNullException.ThrowIfNull(words);
         _words = new HashSet<string>(words.Select(w => w.ToLowerInvariant()), StringComparer.Ordinal);
+        _lookup = _words.GetAlternateLookup<ReadOnlySpan<char>>();
     }
 
     /// <summary>A word, as the voice splits text into them: letters, with apostrophes inside.</summary>
@@ -48,31 +53,53 @@ public sealed partial class Lexicon
     public bool Knows(string word)
     {
         ArgumentNullException.ThrowIfNull(word);
-        return _words.Contains(word.ToLowerInvariant());
+        return Knows(word.AsSpan());
+    }
+
+    /// <summary>Whether a word is one of the lexicons', lowered into the stack and looked up without a string.</summary>
+    public bool Knows(ReadOnlySpan<char> word)
+    {
+        Span<char> lower = word.Length <= LongestStackWord ? stackalloc char[word.Length] : new char[word.Length];
+        var length = word.ToLowerInvariant(lower);
+        return _lookup.Contains(lower[..length]);
     }
 
     /// <summary>
     /// Text made by <see cref="SpokenText.ForVoice"/> with every word the lexicons lack spelled out, a letter a word.
     /// A letter that is no word of the lexicons either is left out, so that nothing reaches the voice that it would
-    /// skip. <paramref name="spelled"/> is the count of words spelled out.
+    /// skip. <paramref name="spelled"/> is the count of words spelled out. Built in one pass over the words' matches.
     /// </summary>
     public string Prepare(string text, out int spelled)
     {
         ArgumentNullException.ThrowIfNull(text);
-        var count = 0;
-        var prepared = Word().Replace(text, match =>
+        spelled = 0;
+        StringBuilder? prepared = null;
+        var copied = 0;
+        foreach (var match in Word().EnumerateMatches(text))
         {
-            if (Knows(match.Value))
+            var word = text.AsSpan(match.Index, match.Length);
+            if (Knows(word))
             {
-                return match.Value;
+                continue;
             }
 
-            count++;
-            var letters = match.Value.Where(char.IsLetter).Select(c => c.ToString()).Where(Knows);
-            return string.Join(' ', letters);
-        });
-        spelled = count;
-        return prepared;
+            // Only a text with a word to spell is built anew; the rest is returned as it is.
+            prepared ??= new StringBuilder(text.Length);
+            prepared.Append(text, copied, match.Index - copied);
+            copied = match.Index + match.Length;
+            spelled++;
+            var first = true;
+            foreach (var letter in word)
+            {
+                if (char.IsLetter(letter) && Knows(new ReadOnlySpan<char>(in letter)))
+                {
+                    prepared.Append(first ? string.Empty : " ").Append(letter);
+                    first = false;
+                }
+            }
+        }
+
+        return prepared is null ? text : prepared.Append(text, copied, text.Length - copied).ToString();
     }
 
     /// <summary>Whether the text holds a word, so that the voice is never handed text of which nothing converts.</summary>

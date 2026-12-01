@@ -161,7 +161,7 @@ public sealed class Debriefs(LlmSender sender, ExchangeBudget budget, Action<Say
 
         var text = string.Concat(response.Content.Select(b => b.Value).OfType<TextBlock>().Select(b => b.Text)).Trim();
         var check = new NumberCheck();
-        check.AllowResult(figures[figures.IndexOf('{', StringComparison.Ordinal)..]);
+        check.AllowResult(figures.AsMemory(figures.IndexOf('{', StringComparison.Ordinal)));
         var spoken = SpokenText.Sentences(text);
         if (spoken.Count == 0 || spoken.Count > sentences)
         {

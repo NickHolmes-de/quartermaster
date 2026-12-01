@@ -1,5 +1,5 @@
+using System.Buffers;
 using System.Globalization;
-using System.Text;
 using System.Text.RegularExpressions;
 using Quartermaster.Text;
 
@@ -15,10 +15,6 @@ public static partial class SpokenText
     /// <summary>A maker's code at the start of a ship's class: four capitals and an underscore, as in <c>DRAK_</c>.</summary>
     [GeneratedRegex("^[A-Z]{4}_", RegexOptions.CultureInvariant)]
     private static partial Regex MakerCode();
-
-
-    [GeneratedRegex(@"\s+", RegexOptions.CultureInvariant)]
-    private static partial Regex Spaces();
 
     /// <summary>
     /// A name from the game, as it may be spoken or sent: cleaned of GAME-13's characters, and cut at
@@ -46,30 +42,61 @@ public static partial class SpokenText
     public static string ForVoice(string? text)
     {
         var words = NumberWords.Write(Dates(UnsafeCharacters.Remove(text)));
-        var kept = new StringBuilder(words.Length);
-        foreach (var character in words)
+
+        // One pass into one buffer: a space only between two words, so that runs of spaces are one and none starts or
+        // ends the text, and none before a sign, so that a sign set apart from its word by the replacements above is
+        // joined to it again: "hundred ." is "hundred.". An ampersand is " and ", so the buffer may need more room.
+        var most = words.Length + (2 * words.AsSpan().Count('&'));
+        char[]? rented = null;
+        Span<char> kept = most <= 512 ? stackalloc char[most] : (rented = ArrayPool<char>.Shared.Rent(most));
+        try
         {
-            if (char.IsLetter(character) || character is '\'' or '.' or ',' or '!' or '?' or ';' or ':')
+            var length = 0;
+            var space = false;
+            foreach (var character in words)
             {
-                kept.Append(character);
+                if (char.IsLetter(character) || character == '\'')
+                {
+                    if (space && length > 0)
+                    {
+                        kept[length++] = ' ';
+                    }
+
+                    space = false;
+                    kept[length++] = character;
+                }
+                else if (character is '.' or ',' or '!' or '?' or ';' or ':')
+                {
+                    space = false;
+                    kept[length++] = character;
+                }
+                else if (character == '&')
+                {
+                    if (length > 0)
+                    {
+                        kept[length++] = ' ';
+                    }
+
+                    "and".CopyTo(kept[length..]);
+                    length += 3;
+                    space = true;
+                }
+                else
+                {
+                    space = true;
+                }
             }
-            else if (character == '&')
+
+            return new string(kept[..length]);
+        }
+        finally
+        {
+            if (rented is not null)
             {
-                kept.Append(" and ");
-            }
-            else
-            {
-                kept.Append(' ');
+                ArrayPool<char>.Shared.Return(rented);
             }
         }
-
-        // A sign set apart from its word by the replacements above is joined to it again: "hundred ." is "hundred.".
-        var joined = Spaces().Replace(kept.ToString(), " ").Trim();
-        return PunctuationAfterSpace().Replace(joined, "$1");
     }
-
-    [GeneratedRegex(@" ([.,!?;:])", RegexOptions.CultureInvariant)]
-    private static partial Regex PunctuationAfterSpace();
 
     private static readonly string[] MonthNames =
     [

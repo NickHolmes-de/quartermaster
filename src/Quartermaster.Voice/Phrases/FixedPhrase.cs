@@ -14,8 +14,8 @@ namespace Quartermaster.Voice.Phrases;
 /// </param>
 public sealed record FixedPhrase(string Phrase, IReadOnlyList<string> Variants, string ActionMap, string Action, bool Destructive = false)
 {
-    /// <summary>The name the log and the LLM's tool know it by: <c>deploy_landing_gear</c>.</summary>
-    public string Name => Phrase.Replace(' ', '_');
+    /// <summary>The name the log and the LLM's tool know it by: <c>deploy_landing_gear</c>, made once.</summary>
+    public string Name { get; } = Phrase.Replace(' ', '_');
 }
 
 /// <summary>What a phrase spoken as a whole utterance of its own asks of the app.</summary>
@@ -47,6 +47,6 @@ public enum WholePhraseKind
 /// </summary>
 public sealed record WholePhrase(string Phrase, IReadOnlyList<string> Variants, WholePhraseKind Kind)
 {
-    /// <summary>The name the log knows it by: <c>mute_callouts</c>.</summary>
-    public string Name => Phrase.Replace(' ', '_');
+    /// <summary>The name the log knows it by: <c>mute_callouts</c>, made once.</summary>
+    public string Name { get; } = Phrase.Replace(' ', '_');
 }

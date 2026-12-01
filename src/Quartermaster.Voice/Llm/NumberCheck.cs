@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -55,6 +56,11 @@ internal sealed partial class NumberCheck
     {
         ["half"] = 0.5m, ["halves"] = 0.5m, ["quarter"] = 0.25m, ["quarters"] = 0.25m, ["thirds"] = 1m / 3,
     };
+
+    // The word tables looked up by a span of the text, so that no word is made a string to be looked up.
+    private static readonly Dictionary<string, long>.AlternateLookup<ReadOnlySpan<char>> UnitsBySpan = Units.GetAlternateLookup<ReadOnlySpan<char>>();
+    private static readonly Dictionary<string, long>.AlternateLookup<ReadOnlySpan<char>> ScalesBySpan = Scales.GetAlternateLookup<ReadOnlySpan<char>>();
+    private static readonly Dictionary<string, decimal>.AlternateLookup<ReadOnlySpan<char>> FractionsBySpan = Fractions.GetAlternateLookup<ReadOnlySpan<char>>();
 
     private readonly HashSet<decimal> _allowed = [];
     private readonly HashSet<string> _allowedDates = new(StringComparer.Ordinal);
@@ -130,6 +136,12 @@ internal sealed partial class NumberCheck
     public void AllowResult(string json)
     {
         ArgumentNullException.ThrowIfNull(json);
+        AllowResult(json.AsMemory());
+    }
+
+    /// <summary>Allows the numbers of a tool's result given as part of a longer text, which is not copied to be read.</summary>
+    public void AllowResult(ReadOnlyMemory<char> json)
+    {
         using var document = JsonDocument.Parse(json);
         Walk(document.RootElement, null);
     }
@@ -164,90 +176,130 @@ internal sealed partial class NumberCheck
     /// <summary>A figure of a text: a number with its value, or a date or month, each as written and where it starts.</summary>
     private sealed record Figure(int Index, string Written, decimal Value, bool IsDate);
 
-    /// <summary>The dates, months and numbers of the text, in the order they are written.</summary>
+    /// <summary>
+    /// The dates, months and numbers of the text, in the order they are written. The text is read from one copy, its
+    /// dates blanked and then lower-cased in place, by the matches' positions, so that only a figure's written form is
+    /// made a string.
+    /// </summary>
     private static List<Figure> Figures(string text)
     {
-        var figures = new List<Figure>();
-        foreach (Match date in DateOrMonth().Matches(text))
+        char[]? rented = null;
+        Span<char> copy = text.Length <= 512 ? stackalloc char[text.Length] : (rented = ArrayPool<char>.Shared.Rent(text.Length)).AsSpan(0, text.Length);
+        try
         {
-            figures.Add(new Figure(date.Index, date.Value, 0, true));
+            text.CopyTo(copy);
+            return Figures(text, copy);
+        }
+        finally
+        {
+            if (rented is not null)
+            {
+                ArrayPool<char>.Shared.Return(rented);
+            }
+        }
+    }
+
+    private static List<Figure> Figures(string text, Span<char> copy)
+    {
+        var figures = new List<Figure>();
+        foreach (var date in DateOrMonth().EnumerateMatches(text))
+        {
+            figures.Add(new Figure(date.Index, text.Substring(date.Index, date.Length), 0, true));
+
+            // Each date is blanked to as many spaces, so that the positions of the numbers stay the text's.
+            copy.Slice(date.Index, date.Length).Fill(' ');
         }
 
-        // Each date is blanked to as many spaces, so that the positions of the numbers stay the text's.
-        text = DateOrMonth().Replace(text, d => new string(' ', d.Length));
-        foreach (Match match in Digits().Matches(text))
+        foreach (var match in Digits().EnumerateMatches(copy))
         {
-            var number = decimal.Parse(match.Groups["number"].Value.Replace(",", string.Empty, StringComparison.Ordinal), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture);
+            // The sign, a minus or a word, holds no digit: the number starts at the match's first digit.
+            var matched = copy.Slice(match.Index, match.Length);
+            var digitAt = matched.IndexOfAnyInRange('0', '9');
+            var number = decimal.Parse(matched[digitAt..], NumberStyles.AllowDecimalPoint | NumberStyles.AllowThousands, CultureInfo.InvariantCulture);
             var end = match.Index + match.Length;
             var written = text[match.Index..(end < text.Length && text[end] == '%' ? end + 1 : end)];
-            figures.Add(new Figure(match.Index, written, match.Groups["sign"].Success && number != 0 ? -number : number, false));
+            figures.Add(new Figure(match.Index, written, digitAt > 0 && number != 0 ? -number : number, false));
         }
 
-        // ToLowerInvariant maps each character to one, so the matches' positions are the text's.
-        var lowered = text.ToLowerInvariant();
-        var words = Word().Matches(lowered);
+        // Lowering maps each character to one, so the matches' positions are the text's.
+        foreach (ref var character in copy)
+        {
+            character = char.ToLowerInvariant(character);
+        }
+
+        ReadOnlySpan<char> lowered = copy;
+        var words = new List<Range>();
+        foreach (var word in Word().EnumerateMatches(lowered))
+        {
+            words.Add(word.Index..(word.Index + word.Length));
+        }
+
         for (var i = 0; i < words.Count; i++)
         {
-            if (!IsNumberWord(words[i].Value))
+            if (!IsNumberWord(lowered[words[i]]))
             {
                 continue;
             }
 
-            var signed = i > 0 && words[i - 1].Value is "minus" or "negative" && Between(lowered, words[i - 1], words[i]).Trim().Length == 0;
-            var start = signed ? words[i - 1].Index : words[i].Index;
-            var run = new List<string>();
-            while (i < words.Count && (IsNumberWord(words[i].Value) || (words[i].Value is "and" or "point" && i + 1 < words.Count && IsNumberWord(words[i + 1].Value) && run.Count > 0)))
+            var signed = i > 0 && lowered[words[i - 1]] is "minus" or "negative" && lowered[words[i - 1].End..words[i].Start].Trim().IsEmpty;
+            var start = signed ? words[i - 1].Start.Value : words[i].Start.Value;
+            var first = i;
+            while (i < words.Count && (IsNumberWord(lowered[words[i]]) || (lowered[words[i]] is "and" or "point" && i + 1 < words.Count && IsNumberWord(lowered[words[i + 1]]) && i > first)))
             {
-                run.Add(words[i++].Value);
+                i++;
             }
 
-            if (run is ["one"] && !signed)
+            if (i - first == 1 && lowered[words[first]] is "one" && !signed)
             {
                 continue;
             }
 
-            var value = Value(run);
-            var last = words[i - 1];
-            figures.Add(new Figure(start, text[start..(last.Index + last.Length)], signed && value != 0 ? -value : value, false));
+            var value = Value(lowered, words, first, i);
+            figures.Add(new Figure(start, text[start..words[i - 1].End.Value], signed && value != 0 ? -value : value, false));
         }
 
         figures.Sort((a, b) => a.Index.CompareTo(b.Index));
         return figures;
     }
 
-    private static string Between(string text, Match before, Match after) =>
-        text[(before.Index + before.Length)..after.Index];
+    private static bool IsNumberWord(ReadOnlySpan<char> word) =>
+        UnitsBySpan.ContainsKey(word) || ScalesBySpan.ContainsKey(word) || FractionsBySpan.ContainsKey(word);
 
-    private static bool IsNumberWord(string word) => Units.ContainsKey(word) || Scales.ContainsKey(word) || Fractions.ContainsKey(word);
-
-    /// <summary>The value of a run of number words: "twelve thousand four hundred", "zero point six", "three quarters".</summary>
-    private static decimal Value(List<string> run)
+    /// <summary>
+    /// The value of a run of number words, <paramref name="words"/> from <paramref name="from"/> up to
+    /// <paramref name="to"/>: "twelve thousand four hundred", "zero point six", "three quarters". The digits after
+    /// "point" are added by arithmetic, a tenth, a hundredth and so on.
+    /// </summary>
+    private static decimal Value(ReadOnlySpan<char> text, List<Range> words, int from, int to)
     {
         long total = 0;
         long current = 0;
         decimal parts = 0;
-        var fraction = string.Empty;
+        decimal fraction = 0;
+        var place = 1m;
         var afterPoint = false;
-        foreach (var word in run)
+        for (var i = from; i < to; i++)
         {
-            if (word == "point")
+            var word = text[words[i]];
+            if (word is "point")
             {
                 afterPoint = true;
             }
-            else if (Fractions.TryGetValue(word, out var share))
+            else if (FractionsBySpan.TryGetValue(word, out var share))
             {
                 parts += Math.Max(current, 1) * share;
                 current = 0;
             }
-            else if (afterPoint && Units.TryGetValue(word, out var digit) && digit < 10)
+            else if (afterPoint && UnitsBySpan.TryGetValue(word, out var digit) && digit < 10)
             {
-                fraction += digit.ToString(CultureInfo.InvariantCulture);
+                place /= 10;
+                fraction += digit * place;
             }
-            else if (Units.TryGetValue(word, out var unit))
+            else if (UnitsBySpan.TryGetValue(word, out var unit))
             {
                 current += unit;
             }
-            else if (Scales.TryGetValue(word, out var scale))
+            else if (ScalesBySpan.TryGetValue(word, out var scale))
             {
                 if (scale == 100)
                 {
@@ -261,8 +313,7 @@ internal sealed partial class NumberCheck
             }
         }
 
-        var whole = total + current;
-        return parts + (fraction.Length == 0 ? whole : decimal.Parse($"{whole}.{fraction}", CultureInfo.InvariantCulture));
+        return parts + total + current + fraction;
     }
 
     private void Walk(JsonElement element, string? field)
