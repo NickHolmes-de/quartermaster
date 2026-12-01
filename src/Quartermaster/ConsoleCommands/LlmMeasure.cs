@@ -306,10 +306,12 @@ internal sealed class MadeUpLedger : ILedgerQueries, IPlaceQueries, IGameReading
                 new("contract", null, null, "6", "128,000", "5.5", "23,300", new("21,000", "17,500", "26,000"), null),
                 new("mining", null, null, "3", "41,000", "2.5", "16,400", null, ["12,000", "16,000", "20,000"]),
             ],
+            // By ship, the running costs outside runs are running_costs' made-up OutsideRuns, and the profit after them is
+            // worked out and rounded as LedgerQueries does, so that the two tools agree.
             EarningsBy.Ship =>
             [
-                new(null, "Cutlass Black", null, "7", "139,000", "6.4", "21,700", new("20,500", "16,800", "25,100"), null),
-                new(null, "Prospector", null, "2", "30,000", "1.6", "18,800", null, ["15,000", "22,000"]),
+                new(null, "Cutlass Black", null, "7", "139,000", "6.4", "21,700", new("20,500", "16,800", "25,100"), null, Figures.Aeuc(1_850), Figures.Aeuc(139_000 - 1_850)),
+                new(null, "Prospector", null, "2", "30,000", "1.6", "18,800", null, ["15,000", "22,000"], Figures.Aeuc(0), Figures.Aeuc(30_000)),
             ],
             _ =>
             [
@@ -317,7 +319,7 @@ internal sealed class MadeUpLedger : ILedgerQueries, IPlaceQueries, IGameReading
                 new(null, null, "faction unknown", "2", "36,000", "1.9", "18,900", null, ["17,000", "21,000"]),
             ],
         };
-        return Task.FromResult(new EarningsResult($"{period.Value} (2026-11)", name, groups, null, "9", "169,000", "8.0", "21,100", null));
+        return Task.FromResult(new EarningsResult($"{period.Value} (2026-11)", name, groups, null, "9", "169,000", "8.0", "21,100", null, Figures.Count(groups.Count)));
     }
 
     public Task<RecentRunsResult> RecentRunsAsync(int count, string? activity, CancellationToken cancellation)
@@ -330,7 +332,7 @@ internal sealed class MadeUpLedger : ILedgerQueries, IPlaceQueries, IGameReading
             new("trade", "Cutlass Black", null, "2026-11-25", "8,450", "0.8", "10,600", "150"),
         ];
         var chosen = runs.Where(r => activity is null || r.Activity == activity).Take(count).ToList();
-        return Task.FromResult(new RecentRunsResult(chosen, chosen.Count == 0 ? "no closed run" : null));
+        return Task.FromResult(new RecentRunsResult(chosen, chosen.Count == 0 ? "no closed run" : null, Figures.Count(chosen.Count)));
     }
 
     public Task<RunningCostsResult> RunningCostsAsync(LedgerPeriod period, CancellationToken cancellation)
@@ -351,7 +353,7 @@ internal sealed class MadeUpLedger : ILedgerQueries, IPlaceQueries, IGameReading
     public Task<LedgerStatusResult> StatusAsync(CancellationToken cancellation)
     {
         Call(LlmTools.LedgerStatus);
-        return Task.FromResult(new LedgerStatusResult([new("contract", "2,300", "1")], null, "45,000", "0", "3"));
+        return Task.FromResult(new LedgerStatusResult([new("contract", "2,300", "1")], null, "45,000", "0", "3", "1"));
     }
 
     public Task<FuelRoutesResult> FuelRoutesAsync(bool currentShip, string? fromName, string? toName, CancellationToken cancellation)
@@ -395,15 +397,13 @@ internal sealed class MadeUpLedger : ILedgerQueries, IPlaceQueries, IGameReading
     public Task<DayRouteResult> DayRouteAsync(bool yesterday, CancellationToken cancellation)
     {
         Call(LlmTools.DayRoute);
-        return Task.FromResult(new DayRouteResult(
-            yesterday ? "yesterday" : "today",
-            [
-                new("Cutlass Black", "Everus Harbor", "Lorville", "9%", null),
-                new("Cutlass Black", "Lorville", "Miller's Rest", null, "refilled on the way"),
-                new("Cutlass Black", "Miller's Rest", "Everus Harbor", "11%", null),
-            ],
-            null,
-            null));
+        DayLegResult[] legs =
+        [
+            new("Cutlass Black", "Everus Harbor", "Lorville", "9%", null),
+            new("Cutlass Black", "Lorville", "Miller's Rest", null, "refilled on the way"),
+            new("Cutlass Black", "Miller's Rest", "Everus Harbor", "11%", null),
+        ];
+        return Task.FromResult(new DayRouteResult(yesterday ? "yesterday" : "today", legs, null, null, Figures.Count(legs.Length)));
     }
 
     public Task<EarningsByPlaceResult> EarningsByPlaceAsync(LedgerPeriod period, bool byBody, string? place, CancellationToken cancellation)
@@ -431,22 +431,35 @@ internal sealed class MadeUpLedger : ILedgerQueries, IPlaceQueries, IGameReading
             return Task.FromResult(new CostsByStopResult($"{period.Value} (2026-11)", kind, [], null, null, [LedgerQueries.OwnPaymentsNote, PlaceQueries.NoSuchPlaceNote]));
         }
 
-        StopCostResult[] stops =
+        // Each stop with its payments and total unrounded, so that the totals are worked out as LedgerQueries does.
+        (StopCostResult Row, int Payments, long Total)[] stops =
         [
-            new("Lorville", kind, "4", "18,400", "4,200", "2026-11-27"),
-            new("Everus Harbor", kind, "2", "6,100", "3,050", "2026-11-20"),
+            (new("Lorville", kind, "4", "18,400", "4,200", "2026-11-27"), 4, 18_400),
+            (new("Everus Harbor", kind, "2", "6,100", "3,050", "2026-11-20"), 2, 6_100),
         ];
-        var kept = stops.Where(s => found is null || Under(s.Stop, found)).ToList();
+        var kept = stops.Where(s => found is null || Under(s.Row.Stop, found)).ToList();
+        var unknown = kind != "any" && kept.Count > 0;
+        List<string> notes = [LedgerQueries.OwnPaymentsNote];
+        if (unknown)
+        {
+            notes.Add(LedgerQueries.NoKindYetNote);
+        }
+
+        if (kept.Count == 0)
+        {
+            notes.Add(LedgerQueries.NoCostNote);
+        }
+
         return Task.FromResult(new CostsByStopResult(
             $"{period.Value} (2026-11)",
             kind,
-            kept,
+            [.. kept.Select(s => s.Row)],
             null,
-            kind == "any" ? null : "3",
-            kind == "any" ? [LedgerQueries.OwnPaymentsNote] : [LedgerQueries.OwnPaymentsNote, LedgerQueries.NoKindYetNote],
-            kept.Count.ToString(CultureInfo.InvariantCulture),
-            null,
-            null,
+            unknown ? "3" : null,
+            notes,
+            Figures.Count(kept.Count),
+            kept.Count == 0 ? null : Figures.Count(kept.Sum(s => s.Payments)),
+            kept.Count == 0 ? null : Figures.Aeuc(kept.Sum(s => s.Total)),
             found?.Place,
             found?.System));
     }

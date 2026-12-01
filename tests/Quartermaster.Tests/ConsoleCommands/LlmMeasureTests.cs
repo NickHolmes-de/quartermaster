@@ -43,6 +43,47 @@ public sealed class LlmMeasureTests : IDisposable
     }
 
     [Fact]
+    public async Task TheMadeUpDayRoute_GivesItsCount_WhichTheCheckPasses()
+    {
+        var route = await new MadeUpLedger().DayRouteAsync(yesterday: false, TestContext.Current.CancellationToken);
+        var check = new NumberCheck();
+        check.AllowResult(Answers.Bounded(route));
+
+        Assert.Equal("3", route.Count);
+        Assert.True(check.Passes("You flew 3 legs today."));
+    }
+
+    [Fact]
+    public async Task TheMadeUpEarningsByShip_GiveTheProfitAfterRunningCosts_WhichTheCheckPasses()
+    {
+        var ledger = new MadeUpLedger();
+        var earnings = await ledger.EarningsAsync(new LedgerPeriod(LedgerPeriod.ThisMonth), EarningsBy.Ship, TestContext.Current.CancellationToken);
+        var costs = await ledger.RunningCostsAsync(new LedgerPeriod(LedgerPeriod.ThisMonth), TestContext.Current.CancellationToken);
+        var check = new NumberCheck();
+        check.AllowResult(Answers.Bounded(earnings));
+
+        var cutlass = earnings.Groups.Single(g => g.Ship == "Cutlass Black");
+        Assert.Equal(costs.Ships.Single(s => s.Ship == "Cutlass Black").OutsideRuns, cutlass.RunningCostsOutsideRuns);
+        Assert.Equal("137,000", cutlass.ProfitAfterRunningCosts);
+        Assert.Equal("2", earnings.Count);
+        Assert.True(check.Passes("After 1,850 aUEC of running costs, the Cutlass Black made 137,000 aUEC this month."));
+    }
+
+    [Fact]
+    public async Task TheMadeUpResults_FillTheCountsAndTotalsTheRealQueriesFill()
+    {
+        var ledger = new MadeUpLedger();
+        var period = new LedgerPeriod(LedgerPeriod.ThisMonth);
+        var cancellation = TestContext.Current.CancellationToken;
+
+        Assert.Equal("3", (await ledger.RecentRunsAsync(5, null, cancellation)).Count);
+        Assert.Equal("1", (await ledger.StatusAsync(cancellation)).OpenRunsCount);
+        var costs = await ledger.CostsByStopAsync(period, "repair", null, cancellation);
+        Assert.Equal(("2", "6", "24,500"), (costs.Count, costs.TotalPayments, costs.TotalPaid));
+        Assert.All((await ledger.EarningsAsync(period, EarningsBy.Activity, cancellation)).Groups, g => Assert.Null(g.ProfitAfterRunningCosts));
+    }
+
+    [Fact]
     public async Task Run_PrintsEachQuestionsRounds_AndTheComposedQuestionsThatCalledEveryTool()
     {
         var set = LlmMeasure.ReadSet(

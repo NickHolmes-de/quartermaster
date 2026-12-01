@@ -206,6 +206,14 @@ public sealed class LlmToolsTests
     }
 
     [Fact]
+    public void FuelRoutes_SaysASpreadByItsQuartiles()
+    {
+        var description = LlmTools.All.Single(t => t.Name == LlmTools.FuelRoutes).Description;
+
+        Assert.EndsWith("Say a spread as from the lower to the upper quartile, never as a share of the legs.", description, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void EveryPlaceParameter_NamesTheToolsWhoseNamesFeedIt()
     {
         string[] places = ["place", "near", "from", "to", "body"];
