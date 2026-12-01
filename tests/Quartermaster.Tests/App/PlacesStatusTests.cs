@@ -26,6 +26,19 @@ public sealed class PlacesStatusTests : IDisposable
     }
 
     [Fact]
+    public async Task Watch_AStoreWritten_CallsChanged()
+    {
+        // A write raises more than one event, and one may come after the watcher is gone, so nothing it calls is disposed.
+        var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var watcher = _status.Watch(() => changed.TrySetResult());
+        Assert.NotNull(watcher);
+
+        await File.WriteAllTextAsync(Path.Combine(_folder, PlaceStoreFile.FolderName, "LIVE.json"), "{}", TestContext.Current.CancellationToken);
+
+        await changed.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
     public void Note_NothingLoaded_IsNone()
     {
         Assert.Null(_status.Note);

@@ -1,7 +1,9 @@
 using Quartermaster.App;
 using Quartermaster.Ledger;
+using Quartermaster.Logging;
 using Quartermaster.Places;
 using Quartermaster.Voice.Llm;
+using Quartermaster.Voice.Speaking;
 
 namespace Quartermaster.Tests.App;
 
@@ -158,8 +160,8 @@ public sealed class LedgerQueriesFuelTests
         Assert.Equal(["10%", "20%", "30%"], port.Kinds[0].Used);
         Assert.Equal("1", routes.Single(r => r.To == "beacon_42").Legs);
         Assert.Equal(("Made-Up Port", "3", "20%"), (usual.To, usual.Kinds[0].Legs, usual.Kinds[0].Median));
-        Assert.Single(BackgroundApp.TripKinds(_records, Ship, Station, "OOC_Port_B", _trip, StopNames.KeysThrough(() => store)));
-        Assert.Empty(BackgroundApp.TripKinds(_records, Ship, Station, "OOC_Port_B", _trip));
+        Assert.Single(TripFuelCheck.Kinds(_records, Ship, Station, "OOC_Port_B", _trip, StopNames.KeysThrough(() => store)));
+        Assert.Empty(TripFuelCheck.Kinds(_records, Ship, Station, "OOC_Port_B", _trip));
     }
 
     [Fact]
@@ -233,7 +235,7 @@ public sealed class LedgerQueriesFuelTests
     {
         Legs(0.40, 0.60, 0.50);
 
-        var kind = Assert.Single(BackgroundApp.TripKinds(_records, Ship, Station, Outpost, _trip with { Hydrogen = 0.55 }));
+        var kind = Assert.Single(TripFuelCheck.Kinds(_records, Ship, Station, Outpost, _trip with { Hydrogen = 0.55 }));
 
         // 0.55 in the tank less the median 0.50, and less the most 0.60.
         Assert.Equal("hydrogen", kind.Kind);
@@ -245,10 +247,55 @@ public sealed class LedgerQueriesFuelTests
     public void TripKinds_FewerThanThreeLegsOrNoReading_GiveNone()
     {
         Legs(0.40, 0.60);
-        Assert.Empty(BackgroundApp.TripKinds(_records, Ship, Station, Outpost, _trip));
+        Assert.Empty(TripFuelCheck.Kinds(_records, Ship, Station, Outpost, _trip));
 
         Legs(0.50);
-        Assert.Empty(BackgroundApp.TripKinds(_records, Ship, Station, Outpost, _trip with { Hydrogen = null }));
+        Assert.Empty(TripFuelCheck.Kinds(_records, Ship, Station, Outpost, _trip with { Hydrogen = null }));
+    }
+
+    [Fact]
+    public async Task TripFuelCheck_ThePilotAtANamedStop_HandsTheCalloutsTheTrip()
+    {
+        Legs(0.40, 0.60, 0.50);
+        var callouts = new List<CalloutInput>();
+        using var log = new AppLog(new StringWriter(), TimeProvider.System, profile: null);
+        var check = new TripFuelCheck(_ => Task.FromResult<IReadOnlyList<LedgerRecord>>(_records), () => _trip with { Hydrogen = 0.55 }, () => true, stop => stop, action => action(), callouts.Add, TimeProvider.System, log);
+
+        await check.Targeted();
+
+        var fuel = Assert.IsType<TripFuel>(Assert.Single(callouts));
+        Assert.Equal(Outpost, fuel.Destination);
+        Assert.Equal("hydrogen", Assert.Single(fuel.Kinds).Kind);
+    }
+
+    [Theory]
+    [InlineData(false, true, Station)]
+    [InlineData(true, false, Station)]
+    [InlineData(true, true, null)]
+    public async Task TripFuelCheck_VoiceOffNotThePilotOrNoStop_WorksNothingOut(bool voiceOn, bool pilot, string? stop)
+    {
+        Legs(0.40, 0.60, 0.50);
+        var callouts = new List<CalloutInput>();
+        var read = 0;
+        using var log = new AppLog(new StringWriter(), TimeProvider.System, profile: null);
+        var check = new TripFuelCheck(
+            _ =>
+            {
+                read++;
+                return Task.FromResult<IReadOnlyList<LedgerRecord>>(_records);
+            },
+            () => _trip with { Pilot = pilot, Stop = stop, Hydrogen = 0.55 },
+            () => voiceOn,
+            s => s,
+            action => action(),
+            callouts.Add,
+            TimeProvider.System,
+            log);
+
+        await check.Targeted();
+
+        Assert.Equal(0, read);
+        Assert.Empty(callouts);
     }
 
     /// <summary>A leg from the station to the outpost for each share of the tank used, an hour apart.</summary>

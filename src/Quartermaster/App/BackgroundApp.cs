@@ -11,7 +11,6 @@ using Quartermaster.Game.Telemetry.Layer;
 using Quartermaster.GameState;
 using Quartermaster.Ledger;
 using Quartermaster.Logging;
-using Quartermaster.Places;
 using Quartermaster.Scheduling;
 using Quartermaster.Voice;
 using Quartermaster.Voice.Commands;
@@ -83,16 +82,13 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     // The callouts' input, which hands every input to the trip after the recorder.
     private readonly CalloutFeed _feed;
     private readonly DebriefTriggers _debriefs;
+    private readonly TripFuelCheck _tripFuel;
     private readonly CollectionCounts _collections;
 
     // The store of places and whether it needs updating, on the dispatcher; the flag the tray's menu reads, from any thread.
     private readonly PlacesStatus _places;
     private readonly FileSystemWatcher? _placesWatcher;
     private volatile bool _placesNeedUpdate;
-
-    // The balance last read, so that a rise is a credit; on the dispatcher only.
-    private double? _balance;
-    private readonly DebriefWaits _debriefWaits;
 
     private readonly IKeyStore _keys;
 
@@ -156,13 +152,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
         // The callouts count a refill by the recorder's rule alone (docs/voice.md "Hydrogen at This Burn").
         _recorder.Refilled += _feed.Refilled;
-        _gameLog.EventRead += line =>
-        {
-            if (LedgerInput.Log(line) is { } input)
-            {
-                Record(input);
-            }
-        };
+        _gameLog.EventRead += LogLine;
 
         var definitions = new TelemetryDefinitions(Path.Combine(folder, AppFolder.CacheName), log);
         var feed = new TelemetryFeed(
@@ -241,7 +231,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             voice.Output,
             voice.Voice,
             new ClipFiles(Path.Combine(folder, ClipFiles.FolderName)),
-            clip => voice.Sound(clip.StartsWith("confirm_", StringComparison.Ordinal) ? SystemSound.Question : SystemSound.Warning),
+            clip => voice.Sound(SystemSounds.StandIn(clip)),
             TimeProvider.System,
             log);
         _speaker.NotesChanged += PostTooltip;
@@ -250,6 +240,25 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _keys = voice.Keys;
         _mute = new SettingsChatMute(voice.Keyboard, () => bindings.Current);
         _queue = new InputQueue(voice.Keyboard, () => bindings.Current, _actions, Task.Delay, _dispatcher.Post, (_, _) => { }, TimeProvider.System, log);
+
+        // One hourly bound for the questions and the debriefs together (CLOUD-7).
+        // One sender for both, so that a key refused or accepted by either shows on the tray.
+        var budget = new ExchangeBudget(TimeProvider.System);
+        _llm = new LlmSender(voice.Llm, voice.Keys, TimeProvider.System, log);
+        _llm.KeyRefusedChanged += PostTooltip;
+        var ledgerRecords = LedgerQueries.FromFile(Path.Combine(folder, LedgerFile.FileName));
+
+        // The debriefs: the rules decide when one is due, the code works out its figures, and the LLM or the fallback
+        // words them (docs/voice.md "The Debriefs").
+        _debriefs = new DebriefTriggers(
+            ledgerRecords,
+            new Debriefs(_llm, budget, _speaker.Say, TimeProvider.System, log),
+            TimeZoneInfo.Local,
+            TimeProvider.System,
+            PostUnlessStopped,
+            () => DebriefTriggers.Wanted(VoiceIsOn, _settings.Debriefs, _callouts.Muted),
+            log);
+        var ownPhrases = new OwnPhrases(_callouts, _speaker.Say, _debriefs.Requested, log);
         _commands = new CommandRunner(
             new GameCommands(_queue, () => bindings.Current, () => _detection.IsRunning),
             Reply,
@@ -257,17 +266,11 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             TimeProvider.System,
             log,
             Ask,
-            OwnPhrase);
+            ownPhrases.Said);
 
         // An utterance no fixed phrase matched goes to the LLM, with the ledger's queries, the store of places' and the
         // game's actions as its tools, off the dispatcher; its answer goes through the speaker's queue, and the actions it chose, once checked,
         // through the command runner, as a matched utterance's commands do.
-        // One hourly bound for the questions and the debriefs together (CLOUD-7).
-        // One sender for both, so that a key refused or accepted by either shows on the tray.
-        var budget = new ExchangeBudget(TimeProvider.System);
-        _llm = new LlmSender(voice.Llm, voice.Keys, TimeProvider.System, log);
-        _llm.KeyRefusedChanged += PostTooltip;
-        var ledgerRecords = LedgerQueries.FromFile(Path.Combine(folder, LedgerFile.FileName));
         _answers = new Answers(
             _llm,
             new LedgerQueries(ledgerRecords, TimeZoneInfo.Local, TimeProvider.System, () => _trip.Now, StopNames.Through(() => _places.Index), () => _places.Index),
@@ -280,31 +283,17 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             log);
 
         // Fuel for the trip: a quantum target set at a named stop, seated as the pilot, is checked against the fuel its
-        // route usually takes in this ship (docs/voice.md "Fuel for the Trip"). The trip has followed the line already,
-        // since its handler was added first.
-        _gameLog.EventRead += line =>
-        {
-            if (line is QuantumTargetedLine { Destination: not null })
-            {
-                TripFuel(ledgerRecords);
-            }
-        };
-
-        // The debriefs: the rules decide when one is due, the code works out its figures, and the LLM or the fallback
-        // words them (docs/voice.md "The Debriefs").
-        _debriefWaits = new DebriefWaits(TimeProvider.System, PostUnlessStopped, () => DebriefsWanted, log);
-        _debriefs = new DebriefTriggers(
+        // route usually takes in this ship (docs/voice.md "Fuel for the Trip").
+        _tripFuel = new TripFuelCheck(
             ledgerRecords,
-            new Debriefs(_llm, budget, _speaker.Say, TimeProvider.System, log),
-            TimeZoneInfo.Local,
+            () => _trip.Now,
+            () => VoiceIsOn,
+            StopNames.KeysThrough(() => _places.Index),
+            PostUnlessStopped,
+            Callout,
+            TimeProvider.System,
             log);
-        _gameLog.EventRead += line =>
-        {
-            if (LedgerInput.Log(line) is SessionPhase { Phase: PhaseKind.Left or PhaseKind.Quit })
-            {
-                _debriefWaits.SessionEnded(() => GiveDebrief(debriefs => debriefs.SessionEndedAsync()));
-            }
-        };
+
         // An utterance carries the voice session it was recognised in, and a press ends the LLM's exchange in flight, so
         // that nothing reaches the game once the player has moved on (docs/voice.md "One Exchange").
         var recogniser = new Recogniser(
@@ -329,7 +318,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _pushToTalk.Dropped += Dropped;
 
         // A credit starts the 2 minutes after which a run's debrief may be due.
-        _readingSubscriptions.Add(layer.SubscribeReading(GameReadings.Balance, Balance));
+        _readingSubscriptions.Add(layer.SubscribeReading(GameReadings.Balance, _debriefs.Balance));
 
         _shutdown = new AppShutdown(
             _dispatcher,
@@ -348,7 +337,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                 new("push-to-talk", _pushToTalk.SwitchOff),
                 new("the speaker", _speaker.Silence),
                 new("the callouts", () => _calloutClock.Voice(on: false)),
-                new("the debriefs", _debriefWaits.Cancel),
+                new("the debriefs", _debriefs.Cancel),
                 new("the exchanges", _commands.Dispose),
                 new("the input queue", _queue.Complete),
                 new("the collection counts", _collections.Stop),
@@ -359,15 +348,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             closeTray: _tray.Close);
 
         // The store of places is read again when its file changes, so that an update made while the app runs takes effect
-        // (docs/locations.md "Knowing When to Update"), and compared with the build each new Game.log names.
-        _placesWatcher = PlacesWatcher(folder);
-        _gameLog.EventRead += line =>
-        {
-            if (line is BuildNamedLine build && _detection.Install?.Channel is { } channel)
-            {
-                PlacesChanged(_places.GameBuild(channel, build.Build));
-            }
-        };
+        // (docs/locations.md "Knowing When to Update"), and compared with the build each new Game.log names (LogLine).
+        _placesWatcher = _places.Watch(() => PostUnlessStopped(() => PlacesChanged(_places.Refresh())));
     }
 
     /// <inheritdoc/>
@@ -623,7 +605,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _placesWatcher?.Dispose();
         _pushToTalk.Dispose();
         _collections.Dispose();
-        _debriefWaits.Dispose();
+        _debriefs.Dispose();
         _speaker.Dispose();
         _commands.Dispose();
         _actions.Dispose();
@@ -655,64 +637,28 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _speaker.Say(new ClipSaying(why == PressDropped.TooLong ? "too_long" : "cant_mute"));
 
     /// <summary>
-    /// One of the app's own phrases (docs/voice.md "The App's Own Phrases"): "mute callouts" silences the callouts until
-    /// "callouts on" or the game's stop, held in memory only, and each plays its clip. The debriefs' phrases are #145's.
+    /// One line of <c>Game.log</c>, on the dispatcher, matched once: the recorder's input goes to the recorder, the
+    /// callouts' feed and the debriefs, in that order, so that the trip has followed a quantum target before its fuel is
+    /// checked; and a build named is compared with the store of places.
     /// </summary>
-    private void OwnPhrase(WholePhraseKind kind)
+    private void LogLine(GameLogEvent line)
     {
-        switch (kind)
+        if (LedgerInput.Log(line) is { } input)
         {
-            case WholePhraseKind.MuteCallouts:
-                _callouts.Muted = true;
-                _log.Info("The callouts were muted");
-                _speaker.Say(new ClipSaying("callouts_muted"));
+            Record(input);
+            _debriefs.Took(input);
+        }
+
+        switch (line)
+        {
+            case QuantumTargetedLine { Destination: not null }:
+                _ = _tripFuel.Targeted();
                 break;
-            case WholePhraseKind.CalloutsOn:
-                _callouts.Muted = false;
-                _log.Info("The callouts' mute ended");
-                _speaker.Say(new ClipSaying("callouts_on"));
-                break;
-            case WholePhraseKind.Debrief:
-                GiveDebrief(debriefs => debriefs.RequestedAsync(session: false));
-                break;
-            case WholePhraseKind.DebriefSession:
-                GiveDebrief(debriefs => debriefs.RequestedAsync(session: true));
+            case BuildNamedLine build when _detection.Install?.Channel is { } channel:
+                PlacesChanged(_places.GameBuild(channel, build.Build));
                 break;
         }
     }
-
-
-    /// <summary>Whether a debrief may be given unasked: voice on, the debriefs switched on and not muted.</summary>
-    private bool DebriefsWanted => _pushToTalk.Status.IsOn && _settings.Debriefs && !_callouts.Muted;
-
-    /// <summary>A new balance: a rise is a credit, which starts the 2 minutes again.</summary>
-    private void Balance(ReadingValue? value)
-    {
-        if (value is null)
-        {
-            return;
-        }
-
-        var credit = _balance is { } before && value.Number > before;
-        _balance = value.Number;
-        if (credit)
-        {
-            _debriefWaits.Credit(() => GiveDebrief(debriefs => debriefs.RunClosedAsync()));
-        }
-    }
-
-    /// <summary>Gives a debrief off the dispatcher; a failure is logged by its type.</summary>
-    private void GiveDebrief(Func<DebriefTriggers, Task> give) => _ = Task.Run(async () =>
-    {
-        try
-        {
-            await give(_debriefs);
-        }
-        catch (Exception e)
-        {
-            _log.Error("A debrief failed", e);
-        }
-    });
 
     /// <summary>
     /// One input to the recorder, then to the callouts' feed, which hands it to the current trip, so that all three see
@@ -739,46 +685,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         }
     }
 
-    /// <summary>
-    /// Works out the fuel the trip to the target set now usually takes, off the dispatcher, from the ledger's records and
-    /// what the game shows now (<see cref="CurrentTrip"/>), and hands each kind with a median and a reading now to the
-    /// callouts' rules on the dispatcher. Nothing is done while voice is off, or unless the player sits as the pilot at a
-    /// named stop.
-    /// </summary>
-    /// <summary>
-    /// For each kind of fuel with a reading now and three legs or more of the route in this ship, what the tank would
-    /// hold after the median leg and after the one that used the most (<see cref="LedgerLegs.Usual"/>).
-    /// </summary>
-    internal static List<TripKind> TripKinds(IReadOnlyList<LedgerRecord> records, string ship, string stop, string target, TripNow now, Func<string, string>? stopKey = null) =>
-        [.. (LedgerLegs.Usual(records, ship, stop, target, now.Hydrogen, now.Quantum, stopKey) ?? [])
-            .Where(u => u.LeftAfterMedian is not null && u.LeftAfterMost is not null)
-            .Select(u => new TripKind(u.Kind, u.LeftAfterMedian!.Value, u.LeftAfterMost!.Value))];
 
-    private void TripFuel(Func<CancellationToken, Task<IReadOnlyList<LedgerRecord>>> records)
-    {
-        var now = _trip.Now;
-        if (!_pushToTalk.Status.IsOn || !now.Pilot || now.Ship is not { } ship || now.Stop is not { } stop || now.Target is not { } target)
-        {
-            return;
-        }
-
-        var time = DateTimeOffset.UtcNow;
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                var kinds = TripKinds(await records(CancellationToken.None), ship, stop, target, now, StopNames.KeysThrough(() => _places.Index));
-                if (kinds.Count > 0)
-                {
-                    PostUnlessStopped(() => Callout(new TripFuel(time, target, kinds)));
-                }
-            }
-            catch (Exception e)
-            {
-                _log.Error("The fuel for the trip could not be worked out", e);
-            }
-        });
-    }
     /// <summary>
     /// Hands an utterance no fixed phrase matched to the LLM, off the dispatcher, with the token the command runner ends
     /// its exchange by; a failure is logged by its type. Its end is posted back, so that "cancel" knows none is in flight,
@@ -809,36 +716,12 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private void PostTooltip() => _dispatcher.Post(() => _tray.SetTooltip(Tooltip()));
 
     /// <summary>
-    /// The tooltip: the app's state, and voice's on a second line (docs/voice.md "The App's States"), with its notes
-    /// while voice is on: answers off without the LLM's key, since voice works without it ("Offline"), clips missing,
-    /// and no speaking voice.
+    /// The tooltip: the app's state, voice's on a second line with its notes (<see cref="VoiceStatus.Line"/>,
+    /// docs/voice.md "The App's States"), and the store of places' note on a third.
     /// </summary>
     private string Tooltip()
     {
-        var voice = _pushToTalk.Status;
-        var line = voice.Text;
-        if (voice is VoiceOn)
-        {
-            if (!_answerKeySet)
-            {
-                line += ", answers off: no Anthropic key";
-            }
-            else if (_llm.KeyRefused)
-            {
-                line += ", answers off: the Anthropic key was refused";
-            }
-
-            if (_speaker.ClipsMissing)
-            {
-                line += ", clips missing";
-            }
-
-            if (_speaker.VoiceMissing)
-            {
-                line += ", no speaking voice";
-            }
-        }
-
+        var line = _pushToTalk.Status.Line(_answerKeySet, _llm.KeyRefused, _speaker.ClipsMissing, _speaker.VoiceMissing);
         return _places.Note is { } places ? $"{Status().Tooltip}\n{line}\n{places}" : $"{Status().Tooltip}\n{line}";
     }
 
@@ -948,7 +831,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             _commands.SwitchedOff();
             _pushToTalk.SwitchOff();
             _calloutClock.Voice(on: false);
-            _debriefWaits.Cancel();
+            _debriefs.Cancel();
             SpeakerThen("Stopping the speaker", _speaker.Stop);
             PlacesChanged(_places.Clear());
         }
@@ -976,31 +859,6 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         if (noteChanged)
         {
             _tray.SetTooltip(Tooltip());
-        }
-    }
-
-    /// <summary>
-    /// Watches the stores' folder, posting a check of the store to the dispatcher at each change; null when the folder
-    /// can't be watched, and then the store is read again only at each game start and each switch-on.
-    /// </summary>
-    private FileSystemWatcher? PlacesWatcher(string folder)
-    {
-        try
-        {
-            var places = Directory.CreateDirectory(Path.Combine(folder, PlaceStoreFile.FolderName)).FullName;
-            var watcher = new FileSystemWatcher(places, "*.json") { NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName };
-            FileSystemEventHandler changed = (_, _) => PostUnlessStopped(() => PlacesChanged(_places.Refresh()));
-            watcher.Changed += changed;
-            watcher.Created += changed;
-            watcher.Deleted += changed;
-            watcher.Renamed += (_, _) => PostUnlessStopped(() => PlacesChanged(_places.Refresh()));
-            watcher.EnableRaisingEvents = true;
-            return watcher;
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
-        {
-            _log.Warning($"The store of places' folder can't be watched: {e.GetType().Name}");
-            return null;
         }
     }
 

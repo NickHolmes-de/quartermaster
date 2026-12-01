@@ -49,7 +49,7 @@ public sealed record Reply(ReplyKind Kind, FixedPhrase? Command = null)
         ReplyKind.Refused => "refused",
         ReplyKind.NoGame => "no_game",
         ReplyKind.OnlyFirstThree => "only_first_three",
-        ReplyKind.Question => $"confirm_{Command?.Name}",
+        ReplyKind.Question => Speaking.ClipTable.QuestionPrefix + Command?.Name,
         ReplyKind.Cancelled => "cancelled",
         _ => Kind.ToString(),
     };

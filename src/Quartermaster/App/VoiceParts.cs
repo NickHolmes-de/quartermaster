@@ -42,6 +42,12 @@ internal enum SystemSound : uint
     Warning = 0x30,
 }
 
+internal static class SystemSounds
+{
+    /// <summary>The system sound that stands in for the clip of a name: the question's for a question, else the warning's.</summary>
+    public static SystemSound StandIn(string clip) => ClipTable.IsQuestion(clip) ? SystemSound.Question : SystemSound.Warning;
+}
+
 /// <summary>
 /// The chat's mute key for <see cref="Voice.PushToTalk"/>: a <see cref="ChatMute"/> on the key the settings name,
 /// replaced at each switch-on, since the settings are read again then.

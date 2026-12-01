@@ -1,4 +1,5 @@
 using System.Globalization;
+using Quartermaster.GameState;
 using Quartermaster.Ledger;
 using Quartermaster.Logging;
 using Quartermaster.Voice.Llm;
@@ -7,14 +8,24 @@ namespace Quartermaster.App;
 
 /// <summary>
 /// When a debrief is given, and its figures (docs/voice.md "When One Is Given", "What It Covers"): the rules decide,
-/// never the LLM. A run's debrief follows a check that <c>BackgroundApp</c> schedules 2 minutes after each credit,
-/// for the newest run closed in the last session after the last one debriefed, so that a run is debriefed once. A
-/// session's follows its end as <c>left</c> or <c>quit</c>, when it closed a run. "Debrief" and "debrief session" ask
-/// for one at any time. The figures come from <see cref="LedgerMeasures"/> and <see cref="LedgerDebriefs"/>, rounded as
-/// the queries' are, and reach the LLM only as the allow-list's records.
+/// never the LLM. A run's debrief follows a check 2 minutes after each credit (<see cref="Balance"/>), for the newest
+/// run closed in the last session after the last one debriefed, so that a run is debriefed once. A session's follows
+/// its end as <c>left</c> or <c>quit</c> (<see cref="Took"/>), when it closed a run. "Debrief" and "debrief session"
+/// ask for one at any time (<see cref="Requested"/>). The waits are <see cref="DebriefWaits"/>'s, and each debrief is
+/// given off the dispatcher. The figures come from <see cref="LedgerMeasures"/> and <see cref="LedgerDebriefs"/>,
+/// rounded as the queries' are, and reach the LLM only as the allow-list's records.
 /// </summary>
 /// <param name="load">Reads the ledger's records: <see cref="LedgerQueries.FromFile"/>.</param>
-internal sealed class DebriefTriggers(Func<CancellationToken, Task<IReadOnlyList<LedgerRecord>>> load, Debriefs debriefs, TimeZoneInfo local, AppLog log)
+/// <param name="post">Posts to the dispatcher, where the waits end.</param>
+/// <param name="wanted">Whether a debrief may be given unasked: <see cref="Wanted"/> of the app's state now.</param>
+internal sealed class DebriefTriggers(
+    Func<CancellationToken, Task<IReadOnlyList<LedgerRecord>>> load,
+    Debriefs debriefs,
+    TimeZoneInfo local,
+    TimeProvider time,
+    Action<Action> post,
+    Func<bool> wanted,
+    AppLog log) : IDisposable
 {
     /// <summary>The ends a session's debrief follows; one that ends as <c>game_stopped</c>, as after a crash, gets none.</summary>
     public static IReadOnlyList<string> DebriefedEnds { get; } = ["left", "quit"];
@@ -22,7 +33,50 @@ internal sealed class DebriefTriggers(Func<CancellationToken, Task<IReadOnlyList
     private readonly Lock _gate = new();
     private readonly HashSet<(string Activity, DateTimeOffset Start)> _runsDebriefed = [];
     private readonly HashSet<DateTimeOffset> _sessionsDebriefed = [];
+    private readonly DebriefWaits _waits = new(time, post, wanted, log);
     private DateTimeOffset? _lastWorkEnd;
+
+    // The balance last read, so that a rise is a credit; on the dispatcher only.
+    private double? _balance;
+
+    /// <summary>The last debrief handed off the dispatcher, so that a test can wait for it.</summary>
+    internal Task Giving { get; private set; } = Task.CompletedTask;
+
+    /// <summary>Whether a debrief may be given unasked: voice on, the debriefs switched on and not muted.</summary>
+    public static bool Wanted(bool voiceOn, bool switchedOn, bool muted) => voiceOn && switchedOn && !muted;
+
+    /// <summary>A new balance, on the dispatcher: a rise is a credit, which starts the 2 minutes again.</summary>
+    public void Balance(ReadingValue? value)
+    {
+        if (value is null)
+        {
+            return;
+        }
+
+        var credit = _balance is { } before && value.Number > before;
+        _balance = value.Number;
+        if (credit)
+        {
+            _waits.Credit(() => Give(RunClosedAsync));
+        }
+    }
+
+    /// <summary>One input of the recorder's, on the dispatcher: a session's end as one of <see cref="DebriefedEnds"/> starts its wait.</summary>
+    public void Took(GameEvent input)
+    {
+        if (input is SessionPhase phase && phase.Phase.SessionEnd() is { } end && DebriefedEnds.Contains(end))
+        {
+            _waits.SessionEnded(() => Give(SessionEndedAsync));
+        }
+    }
+
+    /// <summary>"Debrief" or "debrief session", on the dispatcher.</summary>
+    public void Requested(bool session) => Give(cancellation => RequestedAsync(session, cancellation));
+
+    /// <summary>Ends both waits, as at voice's switch-off and at shutdown.</summary>
+    public void Cancel() => _waits.Cancel();
+
+    public void Dispose() => _waits.Dispose();
 
     /// <summary>The check 2 minutes after a credit: a run's debrief for the newest run closed since the last one.</summary>
     public async Task RunClosedAsync(CancellationToken cancellation = default)
@@ -130,6 +184,19 @@ internal sealed class DebriefTriggers(Func<CancellationToken, Task<IReadOnlyList
         };
         return number.ToString(CultureInfo.InvariantCulture) + suffix;
     }
+
+    /// <summary>Gives a debrief off the dispatcher; a failure is logged by its type.</summary>
+    private void Give(Func<CancellationToken, Task> give) => Giving = Task.Run(async () =>
+    {
+        try
+        {
+            await give(CancellationToken.None);
+        }
+        catch (Exception e)
+        {
+            log.Error("A debrief failed", e);
+        }
+    });
 
     private async Task<(IReadOnlyList<LedgerRecord> Records, MoneyReport Report)> LoadAsync(CancellationToken cancellation)
     {

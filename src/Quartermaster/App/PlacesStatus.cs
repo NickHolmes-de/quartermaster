@@ -60,6 +60,31 @@ internal sealed class PlacesStatus(string appFolder, AppLog log)
         return Publish(before);
     }
 
+    /// <summary>
+    /// Watches the stores' folder, so that an update made while the app runs takes effect: <paramref name="changed"/> is
+    /// called, on the watcher's thread, at each change, so that it posts <see cref="Refresh"/> to the dispatcher. Null when the
+    /// folder can't be watched, and then the store is read again only at each game start and each switch-on.
+    /// </summary>
+    public FileSystemWatcher? Watch(Action changed)
+    {
+        try
+        {
+            var places = Directory.CreateDirectory(System.IO.Path.Combine(appFolder, PlaceStoreFile.FolderName)).FullName;
+            var watcher = new FileSystemWatcher(places, "*.json") { NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName };
+            watcher.Changed += (_, _) => changed();
+            watcher.Created += (_, _) => changed();
+            watcher.Deleted += (_, _) => changed();
+            watcher.Renamed += (_, _) => changed();
+            watcher.EnableRaisingEvents = true;
+            return watcher;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            log.Warning($"The store of places' folder can't be watched: {e.GetType().Name}");
+            return null;
+        }
+    }
+
     /// <summary>Forgets the store, as when voice is switched off, so that no note shows.</summary>
     public bool Clear()
     {

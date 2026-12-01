@@ -1,4 +1,5 @@
 using Quartermaster.App;
+using Quartermaster.GameState;
 using Quartermaster.Ledger;
 using Quartermaster.Logging;
 using Quartermaster.Tests.Voice;
@@ -22,17 +23,23 @@ public sealed class DebriefTriggersTests : IDisposable
 
     private readonly List<Saying> _said = [];
     private readonly StringWriter _logText = new();
+    private readonly TimerTime _time = new();
     private readonly DebriefTriggers _triggers;
+    private bool _wanted = true;
 
     public DebriefTriggersTests()
     {
         var log = new AppLog(_logText, TimeProvider.System, profile: null);
         var time = new TimerTime();
         var debriefs = new Debriefs(new LlmSender(new FakeLlmClient(), new FakeKeyStore(), time, log), new ExchangeBudget(TimeProvider.System), _said.Add, time, log);
-        _triggers = new DebriefTriggers(_ => Task.FromResult<IReadOnlyList<LedgerRecord>>(_records), debriefs, TimeZoneInfo.Utc, log);
+        _triggers = new DebriefTriggers(_ => Task.FromResult<IReadOnlyList<LedgerRecord>>(_records), debriefs, TimeZoneInfo.Utc, _time, action => action(), () => _wanted, log);
     }
 
-    public void Dispose() => _logText.Dispose();
+    public void Dispose()
+    {
+        _triggers.Dispose();
+        _logText.Dispose();
+    }
 
     [Fact]
     public async Task RunClosed_DebriefsTheRunOnce()
@@ -74,6 +81,103 @@ public sealed class DebriefTriggersTests : IDisposable
 
         Assert.StartsWith("Contract run done.", Assert.IsType<TextSaying>(_said[0]).Text, StringComparison.Ordinal);
         Assert.StartsWith("Session over:", Assert.IsType<TextSaying>(_said[1]).Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Balance_ARise_LooksForTheRunsDebriefTwoMinutesLater()
+    {
+        _triggers.Balance(new ReadingValue(1_000, T0));
+        Assert.Equal(0, _time.Pending);
+
+        _triggers.Balance(new ReadingValue(13_437, T0.AddMinutes(36)));
+        Assert.Equal(DebriefWaits.RunWait, _time.LastDue);
+        _time.FireAll();
+        await _triggers.Giving;
+
+        Assert.StartsWith("Contract run done.", Assert.IsType<TextSaying>(Assert.Single(_said)).Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Balance_AFallOrAnUnknown_IsNoCredit()
+    {
+        _triggers.Balance(new ReadingValue(1_000, T0));
+        _triggers.Balance(new ReadingValue(500, T0));
+        _triggers.Balance(null);
+        _triggers.Balance(new ReadingValue(500, T0));
+
+        Assert.Equal(0, _time.Pending);
+    }
+
+    [Fact]
+    public void Balance_NotWanted_StartsNoWait()
+    {
+        _wanted = false;
+
+        _triggers.Balance(new ReadingValue(1_000, T0));
+        _triggers.Balance(new ReadingValue(2_000, T0));
+
+        Assert.Equal(0, _time.Pending);
+    }
+
+    [Theory]
+    [InlineData(PhaseKind.Left, true)]
+    [InlineData(PhaseKind.Quit, true)]
+    [InlineData(PhaseKind.Joined, false)]
+    [InlineData(PhaseKind.InGame, false)]
+    public void Took_ASessionsEnd_StartsItsWait_OnlyAsLeftOrQuit(PhaseKind phase, bool waits)
+    {
+        _triggers.Took(new SessionPhase(phase, T0));
+
+        Assert.Equal(waits ? 1 : 0, _time.Pending);
+    }
+
+    [Fact]
+    public async Task Took_LeftAndTheWaitEnds_DebriefsTheSession()
+    {
+        _records.Add(new() { Kind = LedgerKinds.SessionEnd, Time = T0.AddMinutes(90), Session = T0, How = "left" });
+
+        _triggers.Took(new SessionPhase(PhaseKind.Left, T0.AddMinutes(90)));
+        Assert.Equal(DebriefWaits.SessionEndWait, _time.LastDue);
+        _time.FireAll();
+        await _triggers.Giving;
+
+        Assert.StartsWith("Session over:", Assert.IsType<TextSaying>(Assert.Single(_said)).Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Requested_GivesTheDebriefOffTheCaller()
+    {
+        _triggers.Requested(session: true);
+        await _triggers.Giving;
+
+        Assert.StartsWith("Session over:", Assert.IsType<TextSaying>(Assert.Single(_said)).Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Cancel_EndsTheWaits()
+    {
+        _triggers.Balance(new ReadingValue(1_000, T0));
+        _triggers.Balance(new ReadingValue(2_000, T0));
+        _triggers.Took(new SessionPhase(PhaseKind.Quit, T0));
+
+        _triggers.Cancel();
+
+        Assert.Equal(0, _time.Pending);
+    }
+
+    [Theory]
+    [InlineData(true, true, false, true)]
+    [InlineData(false, true, false, false)]
+    [InlineData(true, false, false, false)]
+    [InlineData(true, true, true, false)]
+    public void Wanted_NeedsVoiceOnTheDebriefsOnAndNoMute(bool voiceOn, bool switchedOn, bool muted, bool wanted) =>
+        Assert.Equal(wanted, DebriefTriggers.Wanted(voiceOn, switchedOn, muted));
+
+    [Fact]
+    public void SessionEnd_NamesTheEndsTheRecorderWrites()
+    {
+        Assert.Equal(DebriefTriggers.DebriefedEnds, [PhaseKind.Left.SessionEnd()!, PhaseKind.Quit.SessionEnd()!]);
+        Assert.Null(PhaseKind.Joined.SessionEnd());
     }
 
     [Theory]
@@ -128,7 +232,7 @@ public sealed class DebriefTriggersTests : IDisposable
         var time = new TimerTime();
         var keys = new FakeKeyStore { Keys = { ["anthropic"] = "sk-ant-api03-key000000000000" } };
         var debriefs = new Debriefs(new LlmSender(llm, keys, time, log), new ExchangeBudget(TimeProvider.System), _said.Add, time, log);
-        var triggers = new DebriefTriggers(_ => Task.FromResult(records), debriefs, TimeZoneInfo.Utc, log);
+        using var triggers = new DebriefTriggers(_ => Task.FromResult(records), debriefs, TimeZoneInfo.Utc, time, action => action(), () => true, log);
 
         await triggers.RunClosedAsync(TestContext.Current.CancellationToken);
 

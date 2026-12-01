@@ -15,6 +15,9 @@ public static class ClipTable
     /// <summary>The name of the acknowledgement tone, which <see cref="Tone"/> makes.</summary>
     public const string ToneName = "tone";
 
+    /// <summary>The start of a destructive command's question's name.</summary>
+    public const string QuestionPrefix = "confirm_";
+
     public static IReadOnlyList<Clip> All { get; } =
     [
         // What the player hears back (docs/voice.md "What the Player Hears").
@@ -32,7 +35,7 @@ public static class ClipTable
         new("too_long", "Too long."),
         new("cant_mute", "Can't mute the chat."),
         new("cancelled", "Cancelled."),
-        .. PhraseTable.Commands.Where(p => p.Destructive).Select(p => new Clip($"confirm_{p.Name}", $"{Capital(p.Phrase)}? Say confirm.")),
+        .. PhraseTable.Commands.Where(p => p.Destructive).Select(p => new Clip(QuestionPrefix + p.Name,$"{Capital(p.Phrase)}? Say confirm.")),
 
         // The callouts (docs/voice.md "The Callouts").
         new("hydrogen_ten_minutes", "Hydrogen for ten minutes at this burn."),
@@ -50,6 +53,12 @@ public static class ClipTable
 
     /// <summary>The clip of a name, or null when the table has none.</summary>
     public static Clip? Find(string name) => All.FirstOrDefault(c => string.Equals(c.Name, name, StringComparison.Ordinal));
+
+    /// <summary>
+    /// Whether the clip of a name is a destructive command's question, so that a system sound standing in for it, when
+    /// it is missing, is the question's and not the warning's.
+    /// </summary>
+    public static bool IsQuestion(string name) => name.StartsWith(QuestionPrefix, StringComparison.Ordinal);
 
     private static string Capital(string phrase) => char.ToUpperInvariant(phrase[0]) + phrase[1..];
 }

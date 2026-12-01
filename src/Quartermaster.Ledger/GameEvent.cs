@@ -50,6 +50,17 @@ public enum PhaseKind
     Quit,
 }
 
+public static class PhaseKinds
+{
+    /// <summary>How a session ends at <paramref name="phase"/>, as <c>session.end</c> writes it, or null for a phase that ends none.</summary>
+    public static string? SessionEnd(this PhaseKind phase) => phase switch
+    {
+        PhaseKind.Left => SessionEnds.Left,
+        PhaseKind.Quit => SessionEnds.Quit,
+        _ => null,
+    };
+}
+
 /// <summary>The player crossed into or out of a zone.</summary>
 /// <param name="Inside">Whether the player is now inside it; always true for a jurisdiction, which is only entered.</param>
 /// <param name="Jurisdiction">The jurisdiction's name, for <see cref="ZoneKind.Jurisdiction"/>.</param>

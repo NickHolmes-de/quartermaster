@@ -73,4 +73,40 @@ public union VoiceStatus(
         SpeechFileFailedCheck => "Voice off: a speech-to-text file failed its check",
         SpeechModelFailed => "Voice off: the speech-to-text failed to load",
     };
+
+    /// <summary>
+    /// The tooltip's voice line: <see cref="Text"/>, with its notes while voice is on: answers off without the LLM's key,
+    /// since voice works without it, or with the key refused; clips missing; and no speaking voice.
+    /// </summary>
+    /// <param name="keySet">Whether the LLM's key was set at voice's last switch-on.</param>
+    /// <param name="keyRefused">Whether the LLM refused the key at its last request.</param>
+    public string Line(bool keySet, bool keyRefused, bool clipsMissing, bool voiceMissing)
+    {
+        var line = Text;
+        if (this is not VoiceOn)
+        {
+            return line;
+        }
+
+        if (!keySet)
+        {
+            line += ", answers off: no Anthropic key";
+        }
+        else if (keyRefused)
+        {
+            line += ", answers off: the Anthropic key was refused";
+        }
+
+        if (clipsMissing)
+        {
+            line += ", clips missing";
+        }
+
+        if (voiceMissing)
+        {
+            line += ", no speaking voice";
+        }
+
+        return line;
+    }
 }
