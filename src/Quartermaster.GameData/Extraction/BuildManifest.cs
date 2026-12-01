@@ -7,7 +7,7 @@ namespace Quartermaster.GameData.Extraction;
 /// <c>RequestedP4ChangeNum</c>, the number <c>Game.log</c>'s first line names as <c>Build(&lt;n&gt;)</c>
 /// (docs/locations.md "What Is Read").
 /// </summary>
-internal sealed record BuildManifest(string Branch, string Version, string Build)
+public sealed record BuildManifest(string Branch, string Version, string Build)
 {
     /// <summary>
     /// The file's name in the channel's folder.

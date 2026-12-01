@@ -21,7 +21,7 @@ The bindings and the input code are in `src/Quartermaster.Core/` (`Game/Bindings
 
 The tool's folders:
 
-- **`Profile/`**: the actions of the default profile (`DefaultProfile`) and the English text that names them (`Labels`).
+- **`Profile/`**: the actions of the default profile (`DefaultProfile`) and the English text that names them (`Labels`, over GameData's `GlobalIni`).
 - **`Table/`**: the C# source of the table (`TableWriter`).
 - **`Extraction.cs`** runs the command: it finds the two entries, reads the profile and the text, and writes the table. **`Program.cs`** takes the channel's folder and the table's path, and prints one line or the error.
 
@@ -38,7 +38,7 @@ The tool's folders:
 The entries it reads:
 
 - **`Data\Libs\Config\defaultProfile.xml`**, the default profile, stored as **CryXmlB**, the engine's binary XML (`CryXml` in `Quartermaster.GameData`): a header, then tables of nodes, children, attributes and null-terminated strings. Each node names its parent, which comes before it, so the child table is not read. A text XML file is read as it is, in place. The names of a binary file's elements and attributes are decoded and checked once for each offset.
-- **`Data\Localization\english\global.ini`**, the English text, `key=value` lines (`Labels` in `Profile/`). A key may carry a suffix after a comma (`ASD_01,P=01`). If the archive lacks it, the table is written without display names, and the tool says so.
+- **`Data\Localization\english\global.ini`**, the English text, `key=value` lines, read by GameData's `GlobalIni`, the one parser the places' extraction uses too (`docs/locations.md` "The Command"): it indexes the file's UTF-8 and decodes only the texts asked for, which `Labels` in `Profile/` resolves. A key may carry a suffix after a comma (`ASD_01,P=01`). If the archive lacks it, the table is written without display names, and the tool says so.
 
 ## The Default Profile
 
@@ -59,7 +59,7 @@ The entries it reads:
   new("spaceship_movement", "v_toggle_landing_system", "kb1_n", "tap", "Flight - Movement", "Landing System (Toggle)"),
   ```
 
-- **It is C# source**, so that the app reads it with no file, no parser and no reflection under NativeAOT. The list is built at its first use.
+- **It is C# source**, so that the app reads it with no file, no parser and no reflection under NativeAOT. The list is built at its first use. The tool appends each literal straight into the file's text, escaping only a text that holds a quote, a backslash or a control character.
 - **Its header names the build it came from** (from the channel's `build_manifest.id`) and the count, so that a diff of the file shows what a patch changed.
 - **It is committed**, and never edited by hand. The `.g.cs` name keeps the analysers off it, as generated code.
 - **`DefaultAction`**, the record, is hand-written beside it; the tool writes only the list.

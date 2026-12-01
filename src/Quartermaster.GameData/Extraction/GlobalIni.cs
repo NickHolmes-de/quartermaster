@@ -7,9 +7,9 @@ namespace Quartermaster.GameData.Extraction;
 /// The game's English text, <c>Data\Localization\english\global.ini</c>: <c>key=value</c> lines, by which a
 /// locale such as <c>@Stanton1b</c> becomes the name the game shows (docs/bindings.md "The Table"). The file's
 /// UTF-8 is kept and indexed by where each key and value lie in it, so that no line becomes a string, and a value
-/// is decoded only when it is asked for.
+/// is decoded only when it is asked for. The places' extraction and the default bindings' tool both read it.
 /// </summary>
-internal sealed class GlobalIni
+public sealed class GlobalIni
 {
     private readonly byte[] _utf8;
     private readonly Dictionary<Line, Range>.AlternateLookup<ReadOnlySpan<char>> _values;

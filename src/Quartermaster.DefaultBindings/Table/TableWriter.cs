@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using System.Text;
 using Quartermaster.DefaultBindings.Profile;
@@ -43,7 +44,13 @@ internal static class TableWriter
             .Append("    [\n");
         foreach (var action in actions)
         {
-            text.Append(CultureInfo.InvariantCulture, $"        new({Literal(action.ActionMap)}, {Literal(action.Name)}, {Literal(action.Binding)}, {Literal(action.ActivationMode)}, {Literal(action.Category)}, {Literal(action.DisplayName)}),\n");
+            text.Append("        new(");
+            AppendLiteral(text, action.ActionMap).Append(", ");
+            AppendLiteral(text, action.Name).Append(", ");
+            AppendLiteral(text, action.Binding).Append(", ");
+            AppendLiteral(text, action.ActivationMode).Append(", ");
+            AppendLiteral(text, action.Category).Append(", ");
+            AppendLiteral(text, action.DisplayName).Append("),\n");
         }
 
         text.Append("    ];\n")
@@ -54,10 +61,28 @@ internal static class TableWriter
     /// <summary>
     /// <paramref name="value"/> as a C# string literal.
     /// </summary>
-    public static string Literal(string value)
+    public static string Literal(string value) => AppendLiteral(new StringBuilder(), value).ToString();
+
+    /// <summary>
+    /// The characters a literal escapes: a quote, a backslash, and every control character, which are U+0000 to U+001F
+    /// and U+007F to U+009F (<see cref="char.IsControl(char)"/>).
+    /// </summary>
+    private static readonly SearchValues<char> Escaped = SearchValues.Create(
+        [.. "\"\\", .. Enumerable.Range(0, 0x20).Concat(Enumerable.Range(0x7F, 0x21)).Select(c => (char)c)]);
+
+    /// <summary>
+    /// Appends <paramref name="value"/> as a C# string literal straight to <paramref name="text"/>, in one append when
+    /// it needs no escape, so that no string is made for it.
+    /// </summary>
+    private static StringBuilder AppendLiteral(StringBuilder text, string value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        var text = new StringBuilder(value.Length + 2).Append('"');
+        text.Append('"');
+        if (!value.AsSpan().ContainsAny(Escaped))
+        {
+            return text.Append(value).Append('"');
+        }
+
         foreach (var c in value)
         {
             _ = c switch
@@ -72,6 +97,6 @@ internal static class TableWriter
             };
         }
 
-        return text.Append('"').ToString();
+        return text.Append('"');
     }
 }

@@ -1,49 +1,26 @@
+using Quartermaster.GameData.Extraction;
+
 namespace Quartermaster.DefaultBindings.Profile;
 
 /// <summary>
-/// The game's English text, from <c>Data\Localization\english\global.ini</c>, by which the profile's
-/// <c>@ui_…</c> references become the names the game shows (docs/bindings.md "The Table").
+/// The English text the profile's references name (docs/bindings.md "The Archive"), read through GameData's
+/// <see cref="GlobalIni"/>, the one parser of <c>global.ini</c>, so that only the texts asked for are decoded.
 /// </summary>
 internal sealed class Labels
 {
-    private readonly Dictionary<string, string> _text;
+    private readonly GlobalIni? _text;
 
-    private Labels(Dictionary<string, string> text) => _text = text;
+    private Labels(GlobalIni? text) => _text = text;
 
     /// <summary>
     /// No text at all, so that every reference resolves to nothing.
     /// </summary>
-    public static Labels Empty { get; } = new([]);
+    public static Labels Empty { get; } = new(null);
 
     /// <summary>
-    /// The text of an <c>.ini</c> file of <c>key=value</c> lines. A key may carry a suffix after a comma
-    /// (<c>ASD_01,P=01</c>), which is not part of it. The first of two lines with one key wins, as in the game.
+    /// The text of an <c>.ini</c> file of <c>key=value</c> lines, in UTF-8, as <see cref="GlobalIni.Parse"/> reads it.
     /// </summary>
-    public static Labels Parse(string ini)
-    {
-        ArgumentNullException.ThrowIfNull(ini);
-        var text = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        // The game's file starts with a byte-order mark, which a decoder of the bytes leaves in.
-        foreach (var line in ini.AsSpan().TrimStart('\uFEFF').EnumerateLines())
-        {
-            var equals = line.IndexOf('=');
-            if (equals <= 0)
-            {
-                continue;
-            }
-
-            var key = line[..equals];
-            var comma = key.IndexOf(',');
-            if (comma >= 0)
-            {
-                key = key[..comma];
-            }
-
-            text.TryAdd(key.Trim().ToString(), line[(equals + 1)..].Trim().ToString());
-        }
-
-        return new Labels(text);
-    }
+    public static Labels Parse(byte[] utf8) => new(GlobalIni.Parse(utf8));
 
     /// <summary>
     /// The text a profile's reference names: <c>@ui_CIEject</c> gives <c>Eject</c>. A reference the file does
@@ -61,6 +38,6 @@ internal sealed class Labels
             return reference.Trim();
         }
 
-        return _text.GetValueOrDefault(reference[1..], "");
+        return _text?.Value(reference.AsSpan(1)) ?? "";
     }
 }

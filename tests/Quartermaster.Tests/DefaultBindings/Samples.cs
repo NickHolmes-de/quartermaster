@@ -14,5 +14,5 @@ internal static class Samples
 
     public static XElement Profile => XElement.Load(ProfilePath);
 
-    public static Labels Labels => Labels.Parse(File.ReadAllText(LabelsPath));
+    public static Labels Labels => Labels.Parse(File.ReadAllBytes(LabelsPath));
 }

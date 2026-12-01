@@ -3,6 +3,7 @@ using System.Text.Json;
 using Quartermaster.DefaultBindings.Profile;
 using Quartermaster.DefaultBindings.Table;
 using Quartermaster.GameData.Archive;
+using Quartermaster.GameData.Extraction;
 
 namespace Quartermaster.DefaultBindings;
 
@@ -31,7 +32,9 @@ internal static class Extraction
     {
         var folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(channelFolder));
         var table = Path.GetFullPath(tableFile);
-        if (table.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+        if (table.Length > folder.Length
+            && table.AsSpan(0, folder.Length).Equals(folder, StringComparison.OrdinalIgnoreCase)
+            && table[folder.Length] == Path.DirectorySeparatorChar)
         {
             throw new ArgumentException($"The table file {table} is in the game's folder, which the tool never writes to");
         }
@@ -45,7 +48,7 @@ internal static class Extraction
         }
 
         var labels = entries.TryGetValue(LabelsEntry, out var labelsEntry)
-            ? Labels.Parse(Encoding.UTF8.GetString(archive.Read(labelsEntry)))
+            ? Labels.Parse(archive.Read(labelsEntry))
             : Labels.Empty;
         var actions = DefaultProfile.Read(CryXml.Read(archive.Read(profileEntry)), labels);
 
@@ -61,7 +64,7 @@ internal static class Extraction
     public static string ReadBuild(string channelFolder)
     {
         var channel = Path.GetFileName(Path.TrimEndingDirectorySeparator(channelFolder)).ToUpperInvariant();
-        var manifest = Path.Combine(channelFolder, "build_manifest.id");
+        var manifest = Path.Combine(channelFolder, BuildManifest.FileName);
         if (!File.Exists(manifest))
         {
             return channel;
@@ -69,7 +72,9 @@ internal static class Extraction
 
         try
         {
-            using var document = JsonDocument.Parse(File.ReadAllText(manifest));
+            // Parsed from the file's UTF-8, as BuildManifest reads it, with no string of the whole.
+            using var file = new FileStream(manifest, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var document = JsonDocument.Parse(file);
             var data = document.RootElement.GetProperty("Data");
             return $"{channel}, {data.GetProperty("Branch").GetString()}, {data.GetProperty("Version").GetString()}";
         }

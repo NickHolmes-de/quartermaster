@@ -1,3 +1,4 @@
+using System.Text;
 using Quartermaster.DefaultBindings.Profile;
 
 namespace Quartermaster.Tests.DefaultBindings.Profile;
@@ -26,7 +27,7 @@ public class LabelsTests
     [Fact]
     public void Parse_ATextWithAByteOrderMarkAndCarriageReturns_ReadsTheFirstKey()
     {
-        var labels = Labels.Parse("\uFEFFui_A=First \r\nui_B=Second\r\n");
+        var labels = Labels.Parse(Encoding.UTF8.GetBytes("\uFEFFui_A=First \r\nui_B=Second\r\n"));
 
         Assert.Equal(("First", "Second"), (labels.Resolve("@ui_A"), labels.Resolve("@ui_B")));
     }
