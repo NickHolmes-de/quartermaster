@@ -165,8 +165,10 @@ public sealed class AppShutdownTests : IDisposable
         await shutdown.ShutdownAsync().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         shutdown.Dispose();
 
-        // The ledger's write came first, and the key went up before the tray closed.
-        Assert.InRange(timer.Elapsed, deadline, deadline + AppShutdown.LetGoWait + TimeSpan.FromSeconds(1));
+        // The ledger's write came first, and the key went up before the tray closed. The deadline's timer
+        // runs on Windows' timer tick (about 15.6 ms), not on the stopwatch's clock, so it may fire a little early.
+        var timerTick = TimeSpan.FromMilliseconds(50);
+        Assert.InRange(timer.Elapsed, deadline - timerTick, deadline + AppShutdown.LetGoWait + TimeSpan.FromSeconds(1));
         Assert.Equal(["stop reading", "stop recording", "key up", "tray closed"], StepsAfterTheKeyDown());
     }
 
