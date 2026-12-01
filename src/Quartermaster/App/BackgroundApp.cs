@@ -302,12 +302,13 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             log);
         _pushToTalk = new PushToTalk(voice.Reader, voice.Microphone, _mute, recogniser, TimeProvider.System, log);
         _pushToTalk.StatusChanged += PostTooltip;
-        _pushToTalk.Held += _speaker.Hold;
         _pushToTalk.Held += held =>
         {
+            // The speaker first, so that it says whether the press cut an answer still to be spoken.
+            var answerCut = _speaker.Hold(held);
             if (held)
             {
-                PostUnlessStopped(_commands.Pressed);
+                PostUnlessStopped(() => _commands.Pressed(answerCut));
             }
         };
         _pushToTalk.Dropped += Dropped;

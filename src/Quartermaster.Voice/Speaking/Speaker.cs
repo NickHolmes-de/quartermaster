@@ -86,6 +86,9 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
     private bool _held;
     private CancellationTokenSource? _current;
 
+    // What plays: within a debrief, what plays between two of its sentences.
+    private Saying? _playing;
+
     private ISpeechSynthesis? _voice;
     private Task<ISpeechSynthesis?>? _loading;
 
@@ -265,15 +268,19 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
 
     /// <summary>
     /// A push-to-talk button pressed or released: while one is held nothing starts, and a press stops what plays at
-    /// once, which is then dropped.
+    /// once, which is then dropped. True when a press found an answer of an exchange not yet ended playing or waiting,
+    /// so that a "cancel" spoken in it is answered as one even when the exchange had ended of itself (docs/voice.md
+    /// "One Exchange").
     /// </summary>
-    public void Hold(bool held)
+    public bool Hold(bool held)
     {
+        var cut = false;
         lock (_gate)
         {
             _held = held;
             if (held)
             {
+                cut = (_playing is { } playing && IsLiveAnswer(playing)) || _queue.Exists(q => IsLiveAnswer(q.Saying));
                 _current?.Cancel();
             }
         }
@@ -282,7 +289,13 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
         {
             _wake.Set();
         }
+
+        return cut;
     }
+
+    /// <summary>Whether a saying is an answer whose exchange has not yet ended, so that it would still be spoken.</summary>
+    private static bool IsLiveAnswer(Saying saying) =>
+        saying.Value is TextSaying { Exchange: { CanBeCanceled: true, IsCancellationRequested: false } };
 
     /// <summary>Waits until nothing plays or waits; false when it timed out.</summary>
     public bool WaitUntilQuiet(TimeSpan timeout) => _quiet.Wait(timeout);
@@ -385,7 +398,24 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
             },
             TextSaying text => () => Speak(text, token),
         };
-        play();
+        Saying? outer;
+        lock (_gate)
+        {
+            outer = _playing;
+            _playing = saying;
+        }
+
+        try
+        {
+            play();
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                _playing = outer;
+            }
+        }
     }
 
     /// <summary>

@@ -244,6 +244,58 @@ public sealed class SpeakerTests : IDisposable
     }
 
     [Fact]
+    public void Hold_InAnAnswerOfAnExchangeNotEnded_SaysItCutAnAnswer()
+    {
+        using var exchange = new CancellationTokenSource();
+        using var cut = new ManualResetEventSlim();
+        var pressCut = false;
+        _voice.Loaded = voice => voice.Speaking = sentence =>
+        {
+            if (sentence == "First one.")
+            {
+                pressCut = _speaker.Hold(true);
+                cut.Set();
+            }
+        };
+        _speaker.Start();
+
+        _speaker.Say(new TextSaying("First one.", Exchange: exchange.Token));
+        Assert.True(cut.Wait(Wait, TestContext.Current.CancellationToken));
+        _speaker.Hold(false);
+        Quiet();
+
+        Assert.True(pressCut);
+    }
+
+    [Fact]
+    public void Hold_WithAnAnswerOfAnExchangeNotEndedWaiting_SaysItCutAnAnswer()
+    {
+        using var exchange = new CancellationTokenSource();
+        _speaker.Start();
+        _speaker.Hold(true);
+        _speaker.Say(new TextSaying("First one.", Exchange: exchange.Token));
+
+        Assert.True(_speaker.Hold(true));
+    }
+
+    [Fact]
+    public void Hold_WithNoAnswerToSpeak_SaysItCutNone()
+    {
+        using var exchange = new CancellationTokenSource();
+        _speaker.Start();
+        _speaker.Say(new TextSaying("First one.", Exchange: exchange.Token));
+        Quiet();
+
+        // Spoken in full, then a debrief and an answer whose exchange ended wait: none is an answer still to be spoken.
+        _speaker.Hold(true);
+        _speaker.Say(new TextSaying("Second two.", SpeechPriority.Debrief));
+        exchange.Cancel();
+        _speaker.Say(new TextSaying("Two one.", Exchange: exchange.Token));
+
+        Assert.False(_speaker.Hold(true));
+    }
+
+    [Fact]
     public void AnAnswerWhoseExchangeRuns_PlaysInFull()
     {
         using var exchange = new CancellationTokenSource();

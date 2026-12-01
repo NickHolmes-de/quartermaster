@@ -118,6 +118,21 @@ public sealed class CommandRunnerTests : IDisposable
     }
 
     [Fact]
+    public void Cancel_InAPressThatCutTheAnswerOfAnExchangeEndedOfItself_IsCancelled()
+    {
+        // #321: a round-2 answer is queued whole as its exchange ends; the press cuts it, and "cancel" answers as one.
+        var runner = Asking();
+        Hear(runner, "Put the wheels down.");
+        runner.ExchangeDone(_exchanges[0]);
+
+        runner.Pressed(answerCut: true);
+        Hear(runner, "Cancel.");
+
+        Assert.True(_exchanges[0].IsCancellationRequested);
+        Assert.Equal([typeof(Cancelled)], Kinds());
+    }
+
+    [Fact]
     public void APress_AfterTheExchangeEndedOfItself_EndsItsAnswer()
     {
         var runner = Asking();

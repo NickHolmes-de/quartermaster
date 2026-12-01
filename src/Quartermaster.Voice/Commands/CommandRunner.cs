@@ -90,8 +90,12 @@ public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Actio
         }
     }
 
-    /// <summary>A push-to-talk button was pressed: the player is moving on, so the exchange in flight ends.</summary>
-    public void Pressed() => _pressEnded = EndExchange();
+    /// <summary>
+    /// A push-to-talk button was pressed: the player is moving on, so the exchange in flight ends.
+    /// <paramref name="answerCut"/> says that the press cut an answer still to be spoken (<c>Speaker.Hold</c>), so that
+    /// the press counts as ending its exchange even when that exchange had ended of itself.
+    /// </summary>
+    public void Pressed(bool answerCut = false) => _pressEnded = EndExchange() | answerCut;
 
     /// <summary>
     /// The actions an exchange chose, on the dispatcher: carried out as a matched utterance's commands are, unless the
