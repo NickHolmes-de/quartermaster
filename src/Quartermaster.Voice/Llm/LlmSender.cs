@@ -53,7 +53,7 @@ public sealed class LlmSender(ILlmClient client, IKeyStore keys, TimeProvider ti
         try
         {
             var response = await client.SendAsync(request, key, text, linked.Token).ConfigureAwait(false);
-            log.Info(string.Create(CultureInfo.InvariantCulture, $"A request to {request.Model} took {(long)Stopwatch.GetElapsedTime(started).TotalMilliseconds} ms, {response.InputTokens} tokens in and {response.OutputTokens} out, and stopped at {response.StopReason}"));
+            log.Info(string.Create(CultureInfo.InvariantCulture, $"A request to {request.Model} took {(long)Stopwatch.GetElapsedTime(started).TotalMilliseconds} ms, {response.InputTokens} tokens in, {response.CacheReadTokens} read from the cache and {response.CacheWriteTokens} written to it, {response.OutputTokens} out, and stopped at {response.StopReason}"));
             SetKeyRefused(false);
             return response;
         }

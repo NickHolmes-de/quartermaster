@@ -410,6 +410,23 @@ public sealed class AnswersTests : IDisposable
     }
 
     [Fact]
+    public async Task Ask_LogsTheCacheCounts_AndNoWord()
+    {
+        _llm.Responses.Enqueue((_, stream, _) =>
+        {
+            stream?.Invoke("I can answer questions about your ledger.");
+            return Task.FromResult(new LlmResponse([new TextBlock("I can answer questions about your ledger.")], "end_turn", 40, 12, CacheReadTokens: 3100, CacheWriteTokens: 0));
+        });
+
+        await _answers.AskAsync("sing me a song", TestContext.Current.CancellationToken);
+
+        var log = _logText.ToString();
+        Assert.Contains("40 tokens in, 3100 read from the cache and 0 written to it, 12 out", log, StringComparison.Ordinal);
+        Assert.DoesNotContain("song", log, StringComparison.Ordinal);
+        Assert.DoesNotContain("ledger", log, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void SystemPrompt_SaysToolsMayBeCombined()
     {
         Assert.Contains("One response may call several tools at once", Answers.SystemPrompt, StringComparison.Ordinal);

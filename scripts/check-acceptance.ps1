@@ -88,7 +88,7 @@ $checks = @(
     @{ Step = 43; Title = 'No game'; Sequences = @(, @("No command was carried out, since the game isn't running", 'The clip no_game played')) }
     @{ Step = 45; Title = 'This month'; Sequences = @(, @('The tool earnings was called', 'The exchange ended: answered in [1-3] sentences')) }
     @{ Step = 46; Title = 'The last run'; Sequences = @(, @('The tool recent_runs was called', 'The exchange ended: answered in [1-3] sentences')) }
-    @{ Step = 47; Title = 'What the log keeps'; Sequences = @(, @('An exchange started', 'A request to \S+ took \d+ ms, \d+ tokens in and \d+ out', 'The tool \w+ was called')) }
+    @{ Step = 47; Title = 'What the log keeps'; Sequences = @(, @('An exchange started', 'A request to \S+ took \d+ ms, \d+ tokens in, \d+ read from the cache and \d+ written to it, \d+ out', 'The tool \w+ was called')) }
     @{ Step = 48; Title = 'Debriefs asked for'; Sequences = @(@("A run's debrief was given in the"), @("A session's debrief was given in the")) }
     @{ Step = 49; Title = 'Offline'; Sequences = @(
             @('The exchange ended: (timed out|a request failed)', 'The clip no_answer played'),

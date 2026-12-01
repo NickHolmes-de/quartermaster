@@ -196,6 +196,8 @@ An exchange is all the requests made for one utterance, as `docs/security/cloud-
    - **The fourth**, sent with `tool_choice` `none`, can call none, so each sentence is queued as an answer to the speaker as soon as it is complete and checked.
    - This costs the streaming of the second and third rounds: their answer is heard only once it is whole.
 
+Every request carries one `cache_control` breakpoint, after the system prompt, written in `MessagesClient.Write` (#204). A request renders its tools, then its system prompt, then its messages, and the tools and the prompt never change, so the breakpoint caches both, about 3,000 tokens, across an exchange's rounds and across exchanges: each later round of a chain reads them from the cache rather than anew, and starts sooner. Haiku 5.5 caches a prefix of 512 tokens or more, and the cache lasts 5 minutes after each use, which a session of questions keeps warm. Today's date is in the first message, after the breakpoint, so that it doesn't break the cache. The log gives each request's cache reads and writes beside its other counts ("The App's Log"); the time it saves is compared in the measuring, against the last median of 1.6 s to the first sentence ("The Models").
+
 The requests switch thinking off, so that an answer comes as fast as the model gives it: `disabled` on Claude Haiku 5.5, and `between_tools` on Claude Sonnet 5.5, which refuses `disabled` (`LlmModels.ThinkingOff`). They set no `temperature`: both models refuse any but the default with a 400, so the measuring ("The Models") is repeatable only as far as the model's own sampling allows, and is run once per model kept.
 
 ### The Ledger's Queries as Tools
@@ -370,6 +372,9 @@ CLOUD-5 to CLOUD-7 bound the worst hour at 240 requests to the LLM. A request is
 | Haiku 5.5 for the first of each exchange, Sonnet 5.5 for the rest | Haiku $0.10, Sonnet $5.90 | Haiku $0.03, Sonnet $1.84 | **$7.87** |
 
 A usual exchange, a command or a question of two requests of about 3,000 input tokens and 150 output tokens each on Haiku 5.5, costs well under a tenth of a cent. The worst hour is a loop that the hourly bound ends, and the service's spending limit bounds the month (CLOUD-8).
+
+- **Cached reads lower it** ("One Exchange", #204): the tools and the system prompt, about 3,000 tokens, are written to the cache at about 1.25 times the input price and read from it at about a tenth, for 5 minutes after each use. In a loop the hourly bound ends, every request after the first in 5 minutes reads them, so the table above, which prices all input as read anew, stays an upper bound.
+- **The one case it can raise** is a cache write on every request, the premium on the cached prefix alone: at most 0.25 × 3,000 tokens × 240 requests, under $0.02 on Haiku 5.5 and under $0.30 on Sonnet 5.5's share, well inside what the reads save. A debrief's prompt is under the 512 tokens the cache needs, so it is neither written nor read, and costs as before.
 
 ### The Models
 
@@ -632,7 +637,7 @@ What happened, never what was said or answered (DATA-5, DATA-19):
 - **A clip**: its length in milliseconds and the time from the press to its first sample, dropped as too short or too long, or the microphone failing by its error code.
 - **Recognition**: the time from the release to the text, and from the release to the commands, so that they can be set beside `voice measure`'s (`docs/app.md` "With Voice"); the count of parts; each command matched, by the phrase table's name for it (`deploy_landing_gear`); or that the text matched nothing and was handed on.
 - **Carrying out**: each command sent, or not sent and why; a confirmation asked, given, cancelled or timed out; the limit of three reached.
-- **The LLM**: an exchange started, or refused by the hourly bound or for want of a key; for each request, its model, its time, its input and output token counts from the response's `usage`, and its HTTP status or the kind of failure; each tool called, by its name only, and each action refused and why; how the exchange ended (actions sent, answered, an answer cut by the number check, timed out, failed).
+- **The LLM**: an exchange started, or refused by the hourly bound or for want of a key; for each request, its model, its time, its token counts from the response's `usage` (the input read anew, the input read from the cache and written to it, and the output: counts only, so that the cache's hits show beside the time), and its HTTP status or the kind of failure; each tool called, by its name only, and each action refused and why; how the exchange ended (actions sent, answered, an answer cut by the number check, timed out, failed).
 - **What the player hears**: each clip played, by its name, and the tone; text spoken, by its kind and its count of sentences; what a press stopped.
 - **Speaking unasked**: each callout played, by its clip's name, or dropped and why (waited too long, its condition gone, a press); each debrief given, by its kind, whether it was the LLM's or the fallback and why, or not looked for since debriefs were silenced while it waited; the mute and its end; the callouts and the debriefs switched on or off from the tray, and whether each is on at the start; a clip missing, by its name; and the count of words spelled out.
 - **These lines are what `scripts/check-acceptance.ps1` looks for** in Phase 2's in-game checks (`docs/acceptance.md`), so a line changed here is changed in its patterns too.

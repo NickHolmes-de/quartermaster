@@ -113,7 +113,19 @@ public sealed class MessagesClient : ILlmClient, IDisposable
             json.WriteString("type", LlmModels.ThinkingOff(request.Model));
             json.WriteEndObject();
             json.WriteBoolean("stream", true);
-            json.WriteString("system", request.System);
+
+            // One cache breakpoint, after the system prompt: a request renders the tools, then the system prompt, then
+            // the messages, and the first two are fixed, so both are cached across an exchange's rounds and across
+            // exchanges. Today's date is in the first message, after the breakpoint, so that it doesn't break the cache.
+            json.WriteStartArray("system");
+            json.WriteStartObject();
+            json.WriteString("type", "text");
+            json.WriteString("text", request.System);
+            json.WriteStartObject("cache_control");
+            json.WriteString("type", "ephemeral");
+            json.WriteEndObject();
+            json.WriteEndObject();
+            json.WriteEndArray();
             if (request.Tools.Count > 0)
             {
                 json.WriteStartArray("tools");
@@ -196,6 +208,8 @@ public sealed class MessagesClient : ILlmClient, IDisposable
         var blocks = new SortedDictionary<int, BlockBuilder>();
         string? stopReason = null;
         var input = 0;
+        var cacheRead = 0;
+        var cacheWrite = 0;
         var output = 0;
         var ended = false;
         string? line;
@@ -211,7 +225,10 @@ public sealed class MessagesClient : ILlmClient, IDisposable
             switch (root.GetProperty("type").GetString())
             {
                 case "message_start":
-                    input = TokenCount(root.GetProperty("message"), "input_tokens");
+                    var message = root.GetProperty("message");
+                    input = TokenCount(message, "input_tokens");
+                    cacheRead = TokenCount(message, "cache_read_input_tokens");
+                    cacheWrite = TokenCount(message, "cache_creation_input_tokens");
                     break;
                 case "content_block_start":
                     var block = root.GetProperty("content_block");
@@ -260,7 +277,7 @@ public sealed class MessagesClient : ILlmClient, IDisposable
             throw new InvalidOperationException("The stream ended early");
         }
 
-        return new LlmResponse([.. blocks.Values.Where(b => !b.Ignored).Select(b => b.Build())], stopReason, input, output);
+        return new LlmResponse([.. blocks.Values.Where(b => !b.Ignored).Select(b => b.Build())], stopReason, input, output, cacheRead, cacheWrite);
     }
 
     private static int TokenCount(JsonElement holder, string name) =>

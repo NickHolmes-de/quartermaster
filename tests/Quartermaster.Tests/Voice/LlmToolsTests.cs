@@ -399,6 +399,37 @@ public sealed class MessagesClientTests
     }
 
     [Fact]
+    public void Write_PutsTheOneCacheBreakpointAfterTheSystemPrompt_AfterTheTools()
+    {
+        var request = new LlmRequest(LlmModels.Exchange, 1024, Answers.SystemPrompt, LlmTools.All, [new("user", [new TextBlock("Today is 2026-12-01.")])], ToolChoiceNone: false);
+
+        var written = Encoding.UTF8.GetString(MessagesClient.Write(request));
+        using var json = JsonDocument.Parse(written);
+        var system = Assert.Single(json.RootElement.GetProperty("system").EnumerateArray());
+
+        Assert.Equal(("text", Answers.SystemPrompt), (system.GetProperty("type").GetString(), system.GetProperty("text").GetString()));
+        Assert.Equal("ephemeral", system.GetProperty("cache_control").GetProperty("type").GetString());
+        Assert.Equal(1, written.Split("cache_control").Length - 1);
+        Assert.DoesNotContain(json.RootElement.GetProperty("tools").EnumerateArray(), t => t.TryGetProperty("cache_control", out _));
+        Assert.DoesNotContain("2026-12-01", system.GetProperty("text").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ReadEvents_GivesTheCacheCounts()
+    {
+        var events = string.Join("\n",
+            Event("""{"type":"message_start","message":{"usage":{"input_tokens":40,"cache_read_input_tokens":3100,"cache_creation_input_tokens":0}}}"""),
+            Event("""{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}"""),
+            Event("""{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Yes."}}"""),
+            Event("""{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":3}}"""),
+            Event("""{"type":"message_stop"}"""));
+
+        var response = await MessagesClient.ReadEventsAsync(new MemoryStream(Encoding.UTF8.GetBytes(events)), null, TestContext.Current.CancellationToken);
+
+        Assert.Equal((40, 3100, 0, 3), (response.InputTokens, response.CacheReadTokens, response.CacheWriteTokens, response.OutputTokens));
+    }
+
+    [Fact]
     public async Task ReadEvents_BuildsTextAndToolUses_AndStreamsTheText()
     {
         var events = string.Join("\n",
