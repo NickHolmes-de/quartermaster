@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using Quartermaster.Voice.Llm;
+using Quartermaster.Voice.Phrases;
 
 namespace Quartermaster.Tests.Voice;
 
@@ -283,6 +284,24 @@ public sealed class LlmToolsTests
         var description = LlmTools.All.Single(t => t.Name == LlmTools.UsualFuel).Description;
 
         Assert.Contains("call nearest with the vehicle_services service in the same response", description, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EarningsByPlace_PointsToWhereIsForHowFar()
+    {
+        var description = LlmTools.All.Single(t => t.Name == LlmTools.EarningsByPlace).Description;
+
+        Assert.Contains("For how far such a place is from the player, pass its name to where_is.", description, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GameAction_NamesTheActionsThatAreMisread()
+    {
+        var description = LlmTools.GameActionTool.Description;
+
+        Assert.EndsWith("Chaff is noise: deploy_noise. Decoys are flares: launch_decoys. Gear in or up is retract_landing_gear.", description, StringComparison.Ordinal);
+        string[] actions = ["deploy_noise", "launch_decoys", "retract_landing_gear"];
+        Assert.All(actions, action => Assert.Contains(PhraseTable.Commands, command => command.Name == action));
     }
 
     [Fact]

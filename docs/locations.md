@@ -110,7 +110,7 @@ This is the design of #167, from a probe of LIVE 4.10 (`sc-alpha-4.10.0`, 4.10.2
   | `garage` | Garage |
   | `food` | Food Court |
 
-  That Vehicle Services is where a ship is repaired, refuelled and rearmed is the game's icon and common knowledge. `docs/acceptance.md` step 39 checks it in game.
+  That Vehicle Services is where a ship is repaired, refuelled and rearmed is the game's icon and common knowledge. `docs/acceptance.md` step 40 checks it in game.
 - **The hierarchy is the game's**, quirks included: on 4.10 Pyro IV's parent is Pyro V, and the Lagrange stations' parent is the star, not a planet.
 
 ## The Store

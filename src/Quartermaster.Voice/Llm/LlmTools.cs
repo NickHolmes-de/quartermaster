@@ -251,7 +251,7 @@ public static partial class LlmTools
             $$$"""{"type": "object", "properties": {"period": {{{Period}}}, "kind": {"type": "string", "enum": [{{{Quoted(CostKinds)}}}], "description": "the kind of running cost, or any for every kind, those with no kind yet included"}, "place": {{{PlaceName("a place to narrow to: " + PlaceSources + "; its stops and those on or around it are kept; leave it out for every stop")}}}}, "required": ["period", "kind"], "additionalProperties": false}"""),
         new(
             EarningsByPlace,
-            "Call for where the player earns most, or what they earn at a place, in a period from today to all time, with place when they name one. Returns, with a place, the place found first (place, system); the places where runs' work ended, the largest profit first, each with its name, runs, profit, hours and pooled rate per hour; then how many places there are (count).",
+            "Call for where the player earns most, or what they earn at a place, in a period from today to all time, with place when they name one. For how far such a place is from the player, pass its name to where_is. Returns, with a place, the place found first (place, system); the places where runs' work ended, the largest profit first, each with its name, runs, profit, hours and pooled rate per hour; then how many places there are (count).",
             $$$"""{"type": "object", "properties": {"period": {{{Period}}}, "by": {"type": "string", "enum": ["stop", "body"], "description": "stop for a station, city or outpost; body for the planet or moon a stop is on or around"}, "place": {{{PlaceName("a place to narrow to: " + PlaceSources + "; its stops and those on or around it, or their bodies, are kept; leave it out for every place")}}}}, "required": ["period", "by"], "additionalProperties": false}"""),
         new(
             DayRoute,
@@ -266,7 +266,7 @@ public static partial class LlmTools
     /// </summary>
     public static ToolDefinition GameActionTool { get; } = new(
         GameAction,
-        "Call when the player asks for something to be done in their ship, such as putting the landing gear down: once for each command they asked for, in the order spoken, and only for what they asked.",
+        "Call when the player asks for something to be done in their ship, such as putting the landing gear down: once for each command they asked for, in the order spoken, and only for what they asked. Chaff is noise: deploy_noise. Decoys are flares: launch_decoys. Gear in or up is retract_landing_gear.",
         $$$"""{"type": "object", "properties": {"action": {"type": "string", "enum": [{{{string.Join(", ", PhraseTable.Commands.Select(c => $"\"{c.Name}\""))}}}], "description": "the command the player asked for"}}, "required": ["action"], "additionalProperties": false}""");
 
     /// <summary>
