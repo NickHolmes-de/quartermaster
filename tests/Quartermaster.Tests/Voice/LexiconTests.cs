@@ -72,7 +72,7 @@ public sealed class LexiconTests
     }
 
     /// <summary>
-    /// The game's words Kokoro's lexicon lacks (ADR 0015), each in the game's lexicon, so that a word the app is known
+    /// The words the app says that Kokoro's lexicon lacks, the game's and the clips' (ADR 0015), each in the game's lexicon, so that a word the app is known
     /// to say is spoken, not spelled out. A word found missing is added here and to the file together.
     /// </summary>
     [Theory]
@@ -85,6 +85,8 @@ public sealed class LexiconTests
     [InlineData("Babbage")]
     [InlineData("Tressler")]
     [InlineData("Baijini")]
+    [InlineData("callouts")]
+    [InlineData("answers")]
     public void GameLexicon_HoldsTheWordsKokoroLacks(string word) =>
         Assert.True(GameLexicon().Knows(word));
 
