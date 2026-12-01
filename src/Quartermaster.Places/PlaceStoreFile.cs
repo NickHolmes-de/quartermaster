@@ -98,10 +98,9 @@ public static class PlaceStoreFile
         var bytes = File.ReadAllBytes(path);
         try
         {
-            var header = JsonSerializer.Deserialize(bytes, PlaceStoreJsonContext.Default.StoreHeader);
-            if (header?.Format != PlaceStore.CurrentFormat)
+            if (FormatOf(bytes) is { } format && format != PlaceStore.CurrentFormat)
             {
-                throw new InvalidDataException($"A store of places of format {header?.Format}; the app reads format {PlaceStore.CurrentFormat}");
+                throw new InvalidDataException($"A store of places of format {format}; the app reads format {PlaceStore.CurrentFormat}");
             }
 
             return JsonSerializer.Deserialize(bytes, PlaceStoreJsonContext.Default.PlaceStore)
@@ -112,12 +111,35 @@ public static class PlaceStoreFile
             throw new InvalidDataException($"A store of places that can't be read, at line {e.LineNumber}", e);
         }
     }
-}
 
-/// <summary>
-/// Only the format of a store, read first, so that a store of another format is refused by its number.
-/// </summary>
-internal sealed record StoreHeader(int Format);
+    /// <summary>
+    /// The store's <c>format</c>, read first and alone, so that a store of another format is refused by its number
+    /// without being parsed; the reader stops there, and the writer puts it first. Null when the top-level object
+    /// gives none as a whole number, which the deserialisation then refuses.
+    /// </summary>
+    private static int? FormatOf(ReadOnlySpan<byte> bytes)
+    {
+        var reader = new Utf8JsonReader(bytes);
+        if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+        {
+            return null;
+        }
+
+        while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+        {
+            var isFormat = reader.ValueTextEquals("format"u8);
+            reader.Read();
+            if (isFormat)
+            {
+                return reader.TokenType == JsonTokenType.Number && reader.TryGetInt32(out var format) ? format : null;
+            }
+
+            reader.Skip();
+        }
+
+        return null;
+    }
+}
 
 /// <summary>
 /// The store's JSON, generated at build time so that no reflection is needed under NativeAOT. A null where the records
@@ -125,5 +147,4 @@ internal sealed record StoreHeader(int Format);
 /// </summary>
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower, UseStringEnumConverter = true, RespectRequiredConstructorParameters = true, RespectNullableAnnotations = true)]
 [JsonSerializable(typeof(PlaceStore))]
-[JsonSerializable(typeof(StoreHeader))]
 internal sealed partial class PlaceStoreJsonContext : JsonSerializerContext;

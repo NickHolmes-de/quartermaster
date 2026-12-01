@@ -31,5 +31,7 @@ public static class Services
     /// <summary>
     /// Whether <paramref name="service"/> is one of the table's keys.
     /// </summary>
-    public static bool IsKnown(string service) => All.Contains(service, StringComparer.Ordinal);
+    public static bool IsKnown(string service) => Known.Contains(service);
+
+    private static readonly HashSet<string> Known = new(All, StringComparer.Ordinal);
 }

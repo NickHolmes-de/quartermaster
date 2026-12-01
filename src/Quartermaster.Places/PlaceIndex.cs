@@ -10,7 +10,10 @@ public sealed class PlaceIndex
 
     private readonly Dictionary<string, Place> _byKey = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Place> _byEntity = new(StringComparer.OrdinalIgnoreCase);
-    private readonly List<(Place Place, string Normalised)> _names = [];
+    private readonly List<NamedPlace> _names = [];
+
+    /// <summary>Each place's chain of parents, system and body, by its key, worked out once when the index is built.</summary>
+    private readonly Dictionary<string, Lineage> _lineage = new(StringComparer.Ordinal);
 
     public PlaceIndex(PlaceStore store)
     {
@@ -23,11 +26,16 @@ public sealed class PlaceIndex
                 continue;
             }
 
-            _names.Add((place, PlaceNames.Normalise(place.Name)));
+            _names.Add(NamedPlace.Of(place));
             foreach (var entity in place.EntityNames)
             {
                 _byEntity.TryAdd(entity, place);
             }
+        }
+
+        foreach (var place in _byKey.Values)
+        {
+            _lineage.Add(place.Key, Trace(place));
         }
     }
 
@@ -83,7 +91,7 @@ public sealed class PlaceIndex
     {
         ArgumentNullException.ThrowIfNull(from);
         ArgumentNullException.ThrowIfNull(services);
-        if ((services.Count == 0 && kind is null) || !services.All(Services.IsKnown) || from.Position is not { } origin || SystemOf(from) is not { } system)
+        if ((services.Count == 0 && kind is null) || !AllKnown(services) || from.Position is not { } origin || SystemOf(from) is not { } system)
         {
             return [];
         }
@@ -104,7 +112,48 @@ public sealed class PlaceIndex
     {
         ArgumentNullException.ThrowIfNull(place);
         ArgumentNullException.ThrowIfNull(services);
-        return (kind is null || place.Kind == kind) && services.All(s => place.Services.Contains(s, StringComparer.Ordinal));
+        if (kind is not null && place.Kind != kind)
+        {
+            return false;
+        }
+
+        foreach (var service in services)
+        {
+            if (!Offers(place, service))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Whether <paramref name="place"/> offers <paramref name="service"/>, by its key.</summary>
+    private static bool Offers(Place place, string service)
+    {
+        var offered = place.Services;
+        for (var i = 0; i < offered.Count; i++)
+        {
+            if (string.Equals(offered[i], service, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool AllKnown(IReadOnlyCollection<string> services)
+    {
+        foreach (var service in services)
+        {
+            if (!Services.IsKnown(service))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -134,7 +183,7 @@ public sealed class PlaceIndex
     public IEnumerable<Place> Within(Place place)
     {
         ArgumentNullException.ThrowIfNull(place);
-        return _byKey.Values.Where(p => Chain(p).Contains(place));
+        return _byKey.Values.Where(p => InChain(p, place));
     }
 
     /// <summary>
@@ -146,7 +195,7 @@ public sealed class PlaceIndex
     {
         ArgumentNullException.ThrowIfNull(body);
         return [.. _byKey.Values
-            .Where(p => p != body && p.Shown && Chain(p).Contains(body) && Matches(p, service is null ? [] : [service], kind))
+            .Where(p => p != body && p.Shown && InChain(p, body) && (kind is null || p.Kind == kind) && (service is null || Offers(p, service)))
             .OrderBy(p => p.Kind == PlaceKind.Place ? int.MaxValue : (int)p.Kind)
             .ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(p => p.Key, StringComparer.Ordinal)];
@@ -159,8 +208,7 @@ public sealed class PlaceIndex
     public Place? SystemOf(Place place)
     {
         ArgumentNullException.ThrowIfNull(place);
-        var chain = Chain(place).ToList();
-        return chain.FirstOrDefault(p => p.Kind == PlaceKind.System) ?? chain.FirstOrDefault(p => p.Kind == PlaceKind.Star);
+        return LineageOf(place).System;
     }
 
     /// <summary>
@@ -168,17 +216,61 @@ public sealed class PlaceIndex
     /// A place on a body's surface turns with it, so that a distance between two places around one body means
     /// little (docs/locations.md "Distances").
     /// </summary>
-    public Place? BodyOf(Place place) => Chain(place).FirstOrDefault(p => p.Kind is PlaceKind.Planet or PlaceKind.Moon);
-
-    // The place and its parents, nearest first, stopping at a parent the store lacks or a cycle.
-    private IEnumerable<Place> Chain(Place place)
+    public Place? BodyOf(Place place)
     {
+        ArgumentNullException.ThrowIfNull(place);
+        return LineageOf(place).Body;
+    }
+
+    /// <summary>Whether <paramref name="ancestor"/> is <paramref name="place"/> or one of its parents, at any depth.</summary>
+    private bool InChain(Place place, Place ancestor)
+    {
+        foreach (var link in LineageOf(place).Chain)
+        {
+            if (link == ancestor)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// The place's lineage as the index worked it out; for a place the index holds not, such as an equal copy, worked
+    /// out now, so that the chain starts with the place given.
+    /// </summary>
+    private Lineage LineageOf(Place place) =>
+        _lineage.TryGetValue(place.Key, out var lineage) && ReferenceEquals(lineage.Chain[0], place) ? lineage : Trace(place);
+
+    /// <summary>
+    /// The place and its parents, nearest first, stopping at a parent the store lacks or a cycle; its system, the nearest
+    /// that is a system, else the nearest that is a star; and its body, the nearest planet or moon.
+    /// </summary>
+    private Lineage Trace(Place place)
+    {
+        var chain = new List<Place>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         for (var current = place; current is not null && seen.Add(current.Key); current = Get(current.Parent))
         {
-            yield return current;
+            chain.Add(current);
         }
+
+        Place? system = null;
+        Place? star = null;
+        Place? body = null;
+        foreach (var link in chain)
+        {
+            system ??= link.Kind == PlaceKind.System ? link : null;
+            star ??= link.Kind == PlaceKind.Star ? link : null;
+            body ??= link.Kind is PlaceKind.Planet or PlaceKind.Moon ? link : null;
+        }
+
+        return new Lineage([.. chain], system ?? star, body);
     }
+
+    /// <summary>A place's chain of parents, nearest first and starting with the place, its system and its body.</summary>
+    private sealed record Lineage(Place[] Chain, Place? System, Place? Body);
 }
 
 /// <summary>
