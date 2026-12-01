@@ -183,12 +183,13 @@ public sealed class LlmMeasureTests : IDisposable
         Assert.Contains("armour", places.Nearest(["armour"], null).Places[0].Services);
         var refinery = places.Nearest(["refinery"], null, "Lorville").Places[0];
         Assert.Equal(("Everus Harbor", "Hurston"), (refinery.Place, refinery.AlsoAt));
+        Assert.Equal("Green Glade Station", places.Nearest(["refinery"], null).Places[0].Place);
         Assert.Equal("Green Glade Station", places.Nearest([], "station").Places[0].Place);
         Assert.Equal("Lorville", places.Nearest(["hangar", "medical"], null).Places[0].Place);
         Assert.Equal("Hurston", places.Distance("Lorville", "Everus Harbor").AlsoAt);
         Assert.Equal(["Everus Harbor"], places.PlacesAt("Hurston", "station", null).Places.Select(p => p.Place));
         Assert.Equal(("Everus Harbor", "UEE"), (places.WhereAmI().Place?.Place, places.WhereAmI().Jurisdiction));
-        Assert.Equal(["where_is", "where_is", "nearest", "nearest", "nearest", "nearest", "nearest", "distance", "places_at", "where_am_i", "where_am_i"], places.Called);
+        Assert.Equal(["where_is", "where_is", "nearest", "nearest", "nearest", "nearest", "nearest", "nearest", "distance", "places_at", "where_am_i", "where_am_i"], places.Called);
     }
 
     [Theory]
