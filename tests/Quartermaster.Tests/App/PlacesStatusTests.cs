@@ -130,6 +130,49 @@ public sealed class PlacesStatusTests : IDisposable
     }
 
     [Fact]
+    public void Refresh_AStoreAPassingLockKeptFromBeingRead_ReadsItAgain()
+    {
+        WriteStore("LIVE", "1234567");
+        var path = PlaceStoreFile.PathFor(_folder, "LIVE");
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            _status.Load("LIVE");
+        }
+
+        Assert.Null(_status.Index);
+        Assert.Contains("The store of places for LIVE can't be read: IOException", _logText.ToString(), StringComparison.Ordinal);
+
+        // The file's time is unchanged, but the read failed, so the next refresh reads it.
+        Assert.True(_status.Refresh());
+        Assert.Equal("1234567", _status.Index?.Store.Build);
+        Assert.Null(_status.Note);
+    }
+
+    [Theory]
+    [InlineData(false, "places")]
+    [InlineData(true, "entity_names")]
+    [InlineData(true, "key")]
+    public void Load_AStoreWithANullPart_IsRefusedNotThrown(bool inAPlace, string part)
+    {
+        WriteStore("LIVE", "1234567");
+        var path = PlaceStoreFile.PathFor(_folder, "LIVE");
+        var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!;
+        var owner = inAPlace ? json["places"]![0]! : json;
+        Assert.NotNull(owner[part]);
+        owner[part] = null;
+        File.WriteAllText(path, json.ToJsonString());
+
+        _status.Load("LIVE");
+
+        Assert.Null(_status.Index);
+        Assert.Equal(PlacesStatus.UpdateNeededNote, _status.Note);
+        Assert.Contains("The store of places for LIVE is refused: A store of places that can't be read", _logText.ToString(), StringComparison.Ordinal);
+
+        // A refused store is read again only once it changes.
+        Assert.False(_status.Refresh());
+    }
+
+    [Fact]
     public void GameBuild_AnotherChannel_LoadsThatChannelsStore()
     {
         WriteStore("LIVE", "1234567");

@@ -87,9 +87,10 @@ public static class PlaceStoreFile
 internal sealed record StoreHeader(int Format);
 
 /// <summary>
-/// The store's JSON, generated at build time so that no reflection is needed under NativeAOT.
+/// The store's JSON, generated at build time so that no reflection is needed under NativeAOT. A null where the records
+/// say there is none, as a list that is null, is a format error, so that it is refused rather than thrown by the index.
 /// </summary>
-[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower, UseStringEnumConverter = true, RespectRequiredConstructorParameters = true)]
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower, UseStringEnumConverter = true, RespectRequiredConstructorParameters = true, RespectNullableAnnotations = true)]
 [JsonSerializable(typeof(PlaceStore))]
 [JsonSerializable(typeof(StoreHeader))]
 internal sealed partial class PlaceStoreJsonContext : JsonSerializerContext;

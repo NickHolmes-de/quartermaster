@@ -7,7 +7,9 @@ namespace Quartermaster.App;
 /// The background app's store of places for the game's channel, and whether it needs updating (docs/locations.md
 /// "Knowing When to Update"): loaded when voice is switched on, again when its file changes, and compared with the
 /// build <c>Game.log</c> names at each game start. A store of another format counts as no store. The log says which
-/// builds differ, and names no place. Called on the dispatcher only.
+/// builds differ, and names no place. Changed on the dispatcher only; <see cref="Channel"/>, <see cref="Index"/>,
+/// <see cref="Note"/> and <see cref="NeedsUpdate"/> are read from one immutable snapshot, published after each change,
+/// so that the LLM's tools and the tray's menu, off the dispatcher, see a whole state.
 /// </summary>
 internal sealed class PlacesStatus(string appFolder, AppLog log)
 {
@@ -20,65 +22,67 @@ internal sealed class PlacesStatus(string appFolder, AppLog log)
     /// <summary>The note while the store can't be read, as one of an older format after an update of the app.</summary>
     public const string UpdateNeededNote = "Places: update needed";
 
+    // On the dispatcher only.
+    private string? _channel;
+    private PlaceIndex? _index;
     private DateTime? _loadedWrite;
     private string? _refused;
     private string? _gameBuild;
     private string? _gameBuildChannel;
     private string? _logged;
 
-    /// <summary>The channel whose store is loaded, or null while none is wanted, as while voice is off.</summary>
-    public string? Channel { get; private set; }
+    // What the readers see, replaced whole after each change.
+    private volatile Snapshot _snapshot = new(null, null, null);
 
-    /// <summary>The store's queries, or null while there is no store.</summary>
-    public PlaceIndex? Index { get; private set; }
+    /// <summary>The channel whose store is loaded, or null while none is wanted, as while voice is off; any thread.</summary>
+    public string? Channel => _snapshot.Channel;
+
+    /// <summary>The store's queries, or null while there is no store; any thread.</summary>
+    public PlaceIndex? Index => _snapshot.Index;
 
     /// <summary>
     /// The tray's note: null while the store matches, or no channel is wanted, or the game's build is not known yet
-    /// and there is a store.
+    /// and there is a store; any thread.
     /// </summary>
-    public string? Note => Channel is null ? null
-        : Index is null ? (_refused is null ? NotBuiltNote : UpdateNeededNote)
-        : Mismatched ? PatchNote
-        : null;
+    public string? Note => _snapshot.Note;
 
-    /// <summary>Whether the menu offers "Update places".</summary>
+    /// <summary>Whether the menu offers "Update places"; any thread.</summary>
     public bool NeedsUpdate => Note is not null;
 
-    private bool Mismatched => Index is { } index && _gameBuild is { } build && _gameBuildChannel == Channel && build != index.Store.Build;
+    private bool Mismatched => _index is { } index && _gameBuild is { } build && _gameBuildChannel == _channel && build != index.Store.Build;
 
     /// <summary>Loads <paramref name="channel"/>'s store, as when voice is switched on, and says whether the note changed.</summary>
     public bool Load(string channel)
     {
         var before = Note;
-        Channel = channel;
+        _channel = channel;
         Read();
-        Report();
-        return Note != before;
+        return Publish(before);
     }
 
     /// <summary>Forgets the store, as when voice is switched off, so that no note shows.</summary>
     public bool Clear()
     {
         var before = Note;
-        (Channel, Index, _loadedWrite, _logged, _refused) = (null, null, null, null, null);
-        return Note != before;
+        (_channel, _index, _loadedWrite, _logged, _refused) = (null, null, null, null, null);
+        return Publish(before, report: false);
     }
 
     /// <summary>
-    /// Reads the store again when its file's last-write time changed since it was read, so that an update made while
-    /// the app runs takes effect, and says whether the note changed.
+    /// Reads the store again when its file's last-write time changed since it was last read whole, or when the last
+    /// read failed, so that an update made while the app runs takes effect, and a read a passing lock failed is made
+    /// again; says whether the note changed.
     /// </summary>
     public bool Refresh()
     {
-        if (Channel is null || LastWrite() == _loadedWrite)
+        if (_channel is null || LastWrite() == _loadedWrite)
         {
             return false;
         }
 
         var before = Note;
         Read();
-        Report();
-        return Note != before;
+        return Publish(before);
     }
 
     /// <summary>
@@ -90,17 +94,35 @@ internal sealed class PlacesStatus(string appFolder, AppLog log)
     {
         var before = Note;
         (_gameBuild, _gameBuildChannel) = (build, channel);
-        if (Channel is not null && Channel != channel)
+        if (_channel is not null && _channel != channel)
         {
-            Channel = channel;
+            _channel = channel;
             Read();
         }
 
-        Report();
-        return Note != before;
+        return Publish(before);
     }
 
-    private string Path => PlaceStoreFile.PathFor(appFolder, Channel!);
+    /// <summary>The note from the state on the dispatcher.</summary>
+    private string? CurrentNote => _channel is null ? null
+        : _index is null ? (_refused is null ? NotBuiltNote : UpdateNeededNote)
+        : Mismatched ? PatchNote
+        : null;
+
+    /// <summary>Publishes the state as one snapshot, logs the note's reason, and says whether the note changed.</summary>
+    private bool Publish(string? before, bool report = true)
+    {
+        var note = CurrentNote;
+        _snapshot = new Snapshot(_channel, _index, note);
+        if (report)
+        {
+            Report(note);
+        }
+
+        return note != before;
+    }
+
+    private string Path => PlaceStoreFile.PathFor(appFolder, _channel!);
 
     private DateTime? LastWrite()
     {
@@ -114,41 +136,53 @@ internal sealed class PlacesStatus(string appFolder, AppLog log)
         }
     }
 
+    /// <summary>
+    /// Reads the store. The file's time is kept only once the read gave an answer, a store or a refusal, so that one a
+    /// passing lock kept from being read is read again at the next <see cref="Refresh"/>.
+    /// </summary>
     private void Read()
     {
-        _loadedWrite = LastWrite();
+        var write = LastWrite();
+        _loadedWrite = null;
         _refused = null;
-        if (_loadedWrite is null)
+        _index = null;
+        if (write is null)
         {
-            Index = null;
+            _loadedWrite = write;
             return;
         }
 
         try
         {
-            Index = new PlaceIndex(PlaceStoreFile.Read(Path));
+            _index = new PlaceIndex(PlaceStoreFile.Read(Path));
+            _loadedWrite = write;
         }
         catch (InvalidDataException e)
         {
             // An older format, or not a store: the message names the formats or the line, and no place.
             _refused = e.Message;
-            Index = null;
+            _loadedWrite = write;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            log.Warning($"The store of places for {Channel} can't be read: {e.GetType().Name}");
-            Index = null;
+            log.Warning($"The store of places for {_channel} can't be read: {e.GetType().Name}");
+        }
+        catch (Exception e)
+        {
+            // A store the index can't take, as one with a part missing: refused, named by the exception's type alone.
+            _refused = $"A store of places that can't be indexed: {e.GetType().Name}";
+            _loadedWrite = write;
         }
     }
 
     /// <summary>Logs the note's reason once each time it changes: the two builds, or that there is no store.</summary>
-    private void Report()
+    private void Report(string? note)
     {
-        var reason = Note switch
+        var reason = note switch
         {
-            NotBuiltNote => $"There is no store of places for {Channel}",
-            UpdateNeededNote => $"The store of places for {Channel} is refused: {_refused}",
-            PatchNote => $"The store of places for {Channel} is from build {Index!.Store.Build}, and the game is build {_gameBuild}",
+            NotBuiltNote => $"There is no store of places for {_channel}",
+            UpdateNeededNote => $"The store of places for {_channel} is refused: {_refused}",
+            PatchNote => $"The store of places for {_channel} is from build {_index!.Store.Build}, and the game is build {_gameBuild}",
             _ => null,
         };
         if (reason is not null && reason != _logged)
@@ -158,4 +192,6 @@ internal sealed class PlacesStatus(string appFolder, AppLog log)
 
         _logged = reason;
     }
+
+    private sealed record Snapshot(string? Channel, PlaceIndex? Index, string? Note);
 }

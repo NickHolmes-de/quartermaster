@@ -104,7 +104,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private readonly Lock _speakerGate = new();
     private Task _speakerWork = Task.CompletedTask;
 
-    private Settings _settings;
+    // Changed on the dispatcher; read by the tray's menu on its own thread (CalloutsOn, DebriefsOn).
+    private volatile Settings _settings;
     private volatile bool _startsWithWindows;
 
     // Whether the LLM's key was set at voice's last switch-on, for the note on voice's line; read again at each.
@@ -151,7 +152,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _gameLog = new GameLogSource(scheduler, layer, Install, () => _detection.StartedAt, log);
 
         _writer = new LedgerWriter(Path.Combine(folder, LedgerFile.FileName), Task.Delay, log);
-        _writer.FailingChanged += () => _tray.SetTooltip(Tooltip());
+        _writer.FailingChanged += PostTooltip;
         // The recorder takes every source through its own input, each translated by an adapter of LedgerInput
         // (ADR 0010), so that the ledger knows no source.
         _recorder = new Recorder(_writer, TimeProvider.System, scheduler);
@@ -241,7 +242,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             clip => voice.Sound(clip.StartsWith("confirm_", StringComparison.Ordinal) ? SystemSound.Question : SystemSound.Warning),
             TimeProvider.System,
             log);
-        _speaker.NotesChanged += () => _tray.SetTooltip(Tooltip());
+        _speaker.NotesChanged += PostTooltip;
 
         var bindings = new BindingStore(Install, DefaultActions.All, log);
         _keys = voice.Keys;
@@ -263,7 +264,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         // One sender for both, so that a key refused or accepted by either shows on the tray.
         var budget = new ExchangeBudget(TimeProvider.System);
         _llm = new LlmSender(voice.Llm, voice.Keys, TimeProvider.System, log);
-        _llm.KeyRefusedChanged += () => _tray.SetTooltip(Tooltip());
+        _llm.KeyRefusedChanged += PostTooltip;
         var ledgerRecords = LedgerQueries.FromFile(Path.Combine(folder, LedgerFile.FileName));
         _answers = new Answers(
             _llm,
@@ -314,7 +315,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             TimeProvider.System,
             log);
         _pushToTalk = new PushToTalk(voice.Reader, voice.Microphone, _mute, recogniser, TimeProvider.System, log);
-        _pushToTalk.StatusChanged += () => _tray.SetTooltip(Tooltip());
+        _pushToTalk.StatusChanged += PostTooltip;
         _pushToTalk.Held += _speaker.Hold;
         _pushToTalk.Held += held =>
         {
@@ -843,6 +844,12 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             PostUnlessStopped(() => _commands.ExchangeDone(exchange));
         }
     }, CancellationToken.None);
+
+    /// <summary>
+    /// Works the tooltip out on the dispatcher, for a change raised on another thread, so that the state it reads stays
+    /// on the dispatcher and the tooltips reach the tray in the order of the changes (docs/app.md "The Tray Icon").
+    /// </summary>
+    private void PostTooltip() => _dispatcher.Post(() => _tray.SetTooltip(Tooltip()));
 
     /// <summary>
     /// The tooltip: the app's state, and voice's on a second line (docs/voice.md "The App's States"), with its notes
