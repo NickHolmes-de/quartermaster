@@ -72,7 +72,7 @@ internal sealed class FrameTally
                 changed.Add((value.Path, value.Kind, value.Value));
             }
 
-            entry.See(value.Value, frame);
+            entry.See(value.Value, value.Number, frame);
         }
 
         foreach (var (path, entry) in _entries)
@@ -127,15 +127,17 @@ internal sealed class FrameTally
 
         public string? Last { get; private set; }
 
-        public void See(string value, long frame)
+        /// <param name="value">The value as text.</param>
+        /// <param name="number">A number's value as <see cref="FrameFields"/> read it; without it, the text is parsed.</param>
+        public void See(string value, double? number, long frame)
         {
             Present++;
             LastFrame = frame;
             Last = value;
-            if (Kind == FieldKind.Number && double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number))
+            if (Kind == FieldKind.Number && (number ?? Parsed(value)) is { } seen)
             {
-                _min = Math.Min(_min, number);
-                _max = Math.Max(_max, number);
+                _min = Math.Min(_min, seen);
+                _max = Math.Max(_max, seen);
             }
             else if (!_values.Contains(value))
             {
@@ -149,6 +151,9 @@ internal sealed class FrameTally
                 }
             }
         }
+
+        private static double? Parsed(string value) =>
+            double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) ? number : null;
 
         public string Values(bool withText)
         {

@@ -35,6 +35,22 @@ public sealed class GameLogSource
 
     private readonly GameStateLayer _layer;
     private readonly Func<GameInstall?> _install;
+
+    /// <summary>The install the log's path was last made for, and the path, so that a read each second makes none.</summary>
+    private (GameInstall Install, string Path)? _logPath;
+
+    /// <summary>The log's path in <paramref name="install"/>'s folder, made once for each install.</summary>
+    private string LogPath(GameInstall install)
+    {
+        // Compared as the record it is, so that an install found again, equal to the last, keeps its path.
+        if (_logPath is not { } cached || cached.Install != install)
+        {
+            cached = (install, Path.Combine(install.Folder, FileName));
+            _logPath = cached;
+        }
+
+        return cached.Path;
+    }
     private readonly Func<DateTimeOffset?> _startedAt;
     private readonly AppLog _log;
     private readonly GameLogReader _reader = new();
@@ -145,7 +161,7 @@ public sealed class GameLogSource
         _events.Clear();
         try
         {
-            _reader.Read(Path.Combine(install.Folder, FileName), _take);
+            _reader.Read(LogPath(install), _take);
             _warned = false;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

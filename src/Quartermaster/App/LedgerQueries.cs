@@ -51,7 +51,13 @@ internal sealed class LedgerQueries(
         var records = await LoadAsync(cancellation);
         var report = LedgerMeasures.Report(records, local);
         var month = Span(period);
-        var grouping = by.ToString().ToLowerInvariant();
+        var grouping = by switch
+        {
+            EarningsBy.Activity => "activity",
+            EarningsBy.Ship => "ship",
+            EarningsBy.Faction => "faction",
+            _ => by.ToString().ToLowerInvariant(),
+        };
         if (LedgerMeasures.Over(report, local, month) is not { } figures)
         {
             return new EarningsResult(Label(period, month), grouping, [], null, "0", "0", "0.0", null, NoRunNote, "0");

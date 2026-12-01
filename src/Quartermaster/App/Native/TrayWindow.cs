@@ -21,6 +21,9 @@ internal sealed class TrayWindow(AppLog log) : ITray
     private const uint TooltipMessage = NativeMethods.WM_APP + 2;
     private const uint StatusItemId = 100;
 
+    /// <summary>The characters of a status line copied onto the stack for the menu, its null character included.</summary>
+    private const int StatusLineRoom = 512;
+
     private readonly AppLog _log = log;
 
     // Written by SetTooltip on any thread and read on the UI thread, so that the UI thread sees the newest text.
@@ -232,10 +235,23 @@ internal sealed class TrayWindow(AppLog log) : ITray
 
         try
         {
-            // The tooltip's lines, the app's state and voice's, each a status line of its own.
-            foreach (var line in _tooltip.Split('\n'))
+            // The tooltip's lines, the app's state and voice's, each a status line of its own, copied with its null
+            // character onto the stack; a line too long for it, which the app never writes, is passed as a string.
+            const uint status = NativeMethods.MF_STRING | NativeMethods.MF_GRAYED | NativeMethods.MF_DISABLED;
+            var tooltip = _tooltip;
+            Span<char> text = stackalloc char[StatusLineRoom];
+            foreach (var range in tooltip.AsSpan().Split('\n'))
             {
-                NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING | NativeMethods.MF_GRAYED | NativeMethods.MF_DISABLED, StatusItemId, line);
+                var line = tooltip.AsSpan(range);
+                if (line.Length >= StatusLineRoom)
+                {
+                    NativeMethods.AppendMenu(menu, status, StatusItemId, line.ToString());
+                    continue;
+                }
+
+                line.CopyTo(text);
+                text[line.Length] = '\0';
+                NativeMethods.AppendMenuText(menu, status, StatusItemId, text[..(line.Length + 1)]);
             }
 
             NativeMethods.AppendMenu(menu, NativeMethods.MF_SEPARATOR, 0, null);

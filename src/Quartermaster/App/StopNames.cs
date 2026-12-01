@@ -10,52 +10,62 @@ namespace Quartermaster.App;
 internal static class StopNames
 {
     /// <summary>The name of the first store's place that <paramref name="stop"/> stands for, else <paramref name="stop"/>.</summary>
-    public static string Of(string stop, IEnumerable<PlaceIndex> stores)
-    {
-        ArgumentNullException.ThrowIfNull(stop);
-        ArgumentNullException.ThrowIfNull(stores);
-        foreach (var store in stores)
-        {
-            if (store.ForEntity(stop) is { } place)
-            {
-                return place.Name;
-            }
-        }
+    public static string Of(string stop, params ReadOnlySpan<PlaceIndex> stores) => Find(stop, stores)?.Name ?? stop;
 
-        return stop;
-    }
+    /// <inheritdoc cref="Of(string, ReadOnlySpan{PlaceIndex})"/>
+    public static string Of(string stop, IReadOnlyList<PlaceIndex> stores) => Find(stop, stores)?.Name ?? stop;
 
     /// <summary>
     /// A stop's key, which the legs' routes are worked out on (docs/ledger.md "Routes"): the key of the first store's
     /// place that <paramref name="stop"/> stands for, else <paramref name="stop"/>, so that two entity names of one place
     /// are one stop.
     /// </summary>
-    public static string KeyOf(string stop, IEnumerable<PlaceIndex> stores)
-    {
-        ArgumentNullException.ThrowIfNull(stop);
-        ArgumentNullException.ThrowIfNull(stores);
-        foreach (var store in stores)
-        {
-            if (store.ForEntity(stop) is { } place)
-            {
-                return place.Key;
-            }
-        }
+    public static string KeyOf(string stop, params ReadOnlySpan<PlaceIndex> stores) => Find(stop, stores)?.Key ?? stop;
 
-        return stop;
-    }
+    /// <inheritdoc cref="KeyOf(string, ReadOnlySpan{PlaceIndex})"/>
+    public static string KeyOf(string stop, IReadOnlyList<PlaceIndex> stores) => Find(stop, stores)?.Key ?? stop;
 
     /// <summary>Gives stops' keys through <paramref name="stores"/>, in that order.</summary>
     public static Func<string, string> KeysThrough(IReadOnlyList<PlaceIndex> stores) => stop => KeyOf(stop, stores);
 
     /// <summary>Gives stops' keys through the store <paramref name="index"/> gives at each call, or the raw names while it gives none.</summary>
-    public static Func<string, string> KeysThrough(Func<PlaceIndex?> index) => stop => index() is { } store ? KeyOf(stop, [store]) : stop;
+    public static Func<string, string> KeysThrough(Func<PlaceIndex?> index) => stop => index() is { } store ? KeyOf(stop, store) : stop;
 
     /// <summary>Names stops through <paramref name="stores"/>, in that order.</summary>
     public static Func<string, string> Through(IReadOnlyList<PlaceIndex> stores) => stop => Of(stop, stores);
 
     /// <summary>Names stops through the store <paramref name="index"/> gives at each call, or as they are while it gives none.</summary>
-    public static Func<string, string> Through(Func<PlaceIndex?> index) => stop => index() is { } store ? Of(stop, [store]) : stop;
+    public static Func<string, string> Through(Func<PlaceIndex?> index) => stop => index() is { } store ? Of(stop, store) : stop;
+
+    /// <summary>The first store's place that <paramref name="stop"/> stands for; null for none.</summary>
+    private static Place? Find(string stop, ReadOnlySpan<PlaceIndex> stores)
+    {
+        ArgumentNullException.ThrowIfNull(stop);
+        foreach (var store in stores)
+        {
+            if (store.ForEntity(stop) is { } place)
+            {
+                return place;
+            }
+        }
+
+        return null;
+    }
+
+    private static Place? Find(string stop, IReadOnlyList<PlaceIndex> stores)
+    {
+        ArgumentNullException.ThrowIfNull(stop);
+        ArgumentNullException.ThrowIfNull(stores);
+        for (var i = 0; i < stores.Count; i++)
+        {
+            if (stores[i].ForEntity(stop) is { } place)
+            {
+                return place;
+            }
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// Every store of places in the app's folder that can be read, LIVE's first and then by channel, so that the report,

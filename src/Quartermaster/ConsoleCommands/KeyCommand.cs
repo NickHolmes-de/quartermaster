@@ -31,23 +31,40 @@ internal static class KeyCommand
     }
 
     /// <summary>
+    /// Reads a key into <paramref name="buffer"/> and gives its length; -1 when the input can't be read without echo.
+    /// </summary>
+    internal delegate int SecretReader(Span<char> buffer);
+
+    /// <summary>The longest key read; a longer one is cut there, and fails its shape.</summary>
+    internal const int SecretRoom = 512;
+
+    /// <summary>
     /// Reads the key, checks its shape, and keeps it, replacing one set before. Then tells the player to set a monthly
     /// spending limit at the service (CLOUD-8). Sends nothing. Exits 0 when kept, 1 when not, and 2 for a key of the
-    /// wrong shape. The buffer the key was read into is cleared.
+    /// wrong shape. The key is read into a buffer on the stack, so that it is never on the heap, where a compaction
+    /// can leave copies no clearing reaches, and the buffer is cleared.
     /// </summary>
-    /// <param name="readSecret">Reads the key without echo; null when the input can't be read that way.</param>
-    internal static int Set(string service, Func<char[]?> readSecret, IKeyStore store, TextWriter output)
+    /// <param name="readSecret">Reads the key without echo.</param>
+    internal static int Set(string service, SecretReader readSecret, IKeyStore store, TextWriter output)
+    {
+        Span<char> buffer = stackalloc char[SecretRoom];
+        return Set(service, readSecret, store, output, buffer);
+    }
+
+    /// <summary>The same, reading into <paramref name="buffer"/>, which is cleared, for the tests to see that it is.</summary>
+    internal static int Set(string service, SecretReader readSecret, IKeyStore store, TextWriter output, Span<char> buffer)
     {
         output.WriteLine($"Paste the {service} API key and press Enter. It is not shown.");
-        if (readSecret() is not { } secret)
-        {
-            output.WriteLine("The key must be typed or pasted into the console, not read from a file or a pipe.");
-            return 1;
-        }
-
         try
         {
-            var key = secret.AsSpan().Trim();
+            var length = readSecret(buffer);
+            if (length < 0)
+            {
+                output.WriteLine("The key must be typed or pasted into the console, not read from a file or a pipe.");
+                return 1;
+            }
+
+            var key = buffer[..length].Trim();
             if (key.IsEmpty)
             {
                 output.WriteLine("No key was given, so nothing changed.");
@@ -69,7 +86,7 @@ internal static class KeyCommand
         }
         finally
         {
-            Array.Clear(secret);
+            buffer.Clear();
         }
 
         output.WriteLine($"The {service} key is kept by Windows' Credential Manager, on this PC only.");
@@ -113,39 +130,32 @@ internal static class KeyCommand
     }
 
     /// <summary>
-    /// Reads a line from the console without echoing it, with Backspace working; null when the input is redirected,
-    /// so that a key is never read from a file or a pipe (DATA-22).
+    /// Reads a line from the console into <paramref name="buffer"/> without echoing it, with Backspace working, and
+    /// gives its length; -1 when the input is redirected, so that a key is never read from a file or a pipe (DATA-22).
+    /// The caller clears the buffer.
     /// </summary>
-    private static char[]? ReadSecret()
+    private static int ReadSecret(Span<char> buffer)
     {
         if (Console.IsInputRedirected)
         {
-            return null;
+            return -1;
         }
 
-        var buffer = new char[512];
         var length = 0;
-        try
+        while (Console.ReadKey(intercept: true) is var key && key.Key != ConsoleKey.Enter)
         {
-            while (Console.ReadKey(intercept: true) is var key && key.Key != ConsoleKey.Enter)
+            if (key.Key == ConsoleKey.Backspace)
             {
-                if (key.Key == ConsoleKey.Backspace)
-                {
-                    length = Math.Max(0, length - 1);
-                }
-                else if (!char.IsControl(key.KeyChar) && length < buffer.Length)
-                {
-                    buffer[length++] = key.KeyChar;
-                }
+                length = Math.Max(0, length - 1);
             }
+            else if (!char.IsControl(key.KeyChar) && length < buffer.Length)
+            {
+                buffer[length++] = key.KeyChar;
+            }
+        }
 
-            Console.WriteLine();
-            return buffer[..length];
-        }
-        finally
-        {
-            Array.Clear(buffer);
-        }
+        Console.WriteLine();
+        return length;
     }
 
     private static Argument<string> ServiceArgument()

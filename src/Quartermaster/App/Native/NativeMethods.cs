@@ -179,6 +179,14 @@ internal static partial class NativeMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool AppendMenu(nint menu, uint flags, nuint id, string? text);
 
+    /// <summary>
+    /// <see cref="AppendMenu"/> with its text in a span, pinned and passed as it is, so that no string is made for it.
+    /// The span must end with a null character.
+    /// </summary>
+    [LibraryImport("user32.dll", EntryPoint = "AppendMenuW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool AppendMenuText(nint menu, uint flags, nuint id, ReadOnlySpan<char> nullTerminated);
+
     [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool DestroyMenu(nint menu);

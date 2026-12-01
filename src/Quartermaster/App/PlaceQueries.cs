@@ -214,9 +214,17 @@ internal sealed class PlaceQueries(Func<PlaceIndex?> index, Func<bool> stale, Fu
         alsoAt);
 
     /// <summary>The notes given, and "from an older patch" while the store is stale; null with none.</summary>
-    private List<string>? Notes(params string?[] notes)
+    private List<string>? Notes(params ReadOnlySpan<string?> notes)
     {
-        List<string> all = [.. notes.OfType<string>()];
+        List<string> all = [];
+        foreach (var note in notes)
+        {
+            if (note is not null)
+            {
+                all.Add(note);
+            }
+        }
+
         if (stale())
         {
             all.Add(OlderPatchNote);
@@ -235,26 +243,47 @@ internal static class PlaceKindNames
     extension(PlaceKind)
     {
         /// <summary>The place kind a tool's kind names (<c>jump_point</c> is <see cref="PlaceKind.JumpPoint"/>); null for none or one it doesn't.</summary>
-        public static PlaceKind? FromTool(string? kind) =>
-            kind is null ? null : Enum.GetValues<PlaceKind>().Cast<PlaceKind?>().FirstOrDefault(k => k!.Value.ToolKind == kind);
+        public static PlaceKind? FromTool(string? kind)
+        {
+            if (kind is null)
+            {
+                return null;
+            }
+
+            for (var i = 0; i < ToolKinds.Length; i++)
+            {
+                if (ToolKinds[i] == kind)
+                {
+                    return (PlaceKind)i;
+                }
+            }
+
+            return null;
+        }
     }
 
     extension(PlaceKind kind)
     {
         /// <summary>The kind as the tool's enum names it, in snake case: <c>point_of_interest</c>.</summary>
-        public string ToolKind => kind switch
-        {
-            PlaceKind.JumpPoint => "jump_point",
-            PlaceKind.PointOfInterest => "point_of_interest",
-            _ => kind.ToString().ToLowerInvariant(),
-        };
+        public string ToolKind => ToolKinds[(int)kind];
 
         /// <summary>The kind in words, as it is spoken: <c>point of interest</c>.</summary>
-        public string Words => kind switch
-        {
-            PlaceKind.JumpPoint => "jump point",
-            PlaceKind.PointOfInterest => "point of interest",
-            _ => kind.ToString().ToLowerInvariant(),
-        };
+        public string Words => SpokenKinds[(int)kind];
     }
+
+    /// <summary>Each kind's tool name, by the kind's value, made once so that no name is made to compare.</summary>
+    private static readonly string[] ToolKinds = [.. Enum.GetValues<PlaceKind>().Select(kind => kind switch
+    {
+        PlaceKind.JumpPoint => "jump_point",
+        PlaceKind.PointOfInterest => "point_of_interest",
+        _ => kind.ToString().ToLowerInvariant(),
+    })];
+
+    /// <summary>Each kind in words, by the kind's value.</summary>
+    private static readonly string[] SpokenKinds = [.. Enum.GetValues<PlaceKind>().Select(kind => kind switch
+    {
+        PlaceKind.JumpPoint => "jump point",
+        PlaceKind.PointOfInterest => "point of interest",
+        _ => kind.ToString().ToLowerInvariant(),
+    })];
 }

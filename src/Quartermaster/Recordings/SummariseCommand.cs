@@ -50,7 +50,7 @@ internal static class SummariseCommand
         try
         {
             var capture = telemetryPath is null ? null : CaptureContentFromFile(telemetryPath);
-            summary = SessionSummary.Build(capture, logPath is null ? null : File.ReadLines(logPath));
+            summary = SessionSummary.BuildFromReader(capture, logPath is null ? null : feed => ReadLog(logPath, feed));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or NotSupportedException)
         {
@@ -77,6 +77,24 @@ internal static class SummariseCommand
         }
 
         return 0;
+    }
+
+    /// <summary>
+    /// Hands on each line of the log at <paramref name="path"/> as a span, read as the app reads <c>Game.log</c>
+    /// (<see cref="Game.GameLog.GameLogReader"/>), the last line too though it has no line end.
+    /// </summary>
+    /// <exception cref="FileNotFoundException">There is no such log.</exception>
+    private static void ReadLog(string path, Game.GameLog.GameLogReader.LineHandler feed)
+    {
+        // The reader takes a missing file as one not written yet; here it is a name given wrongly.
+        if (!File.Exists(path))
+        {
+            throw new FileNotFoundException($"Could not find file '{Path.GetFileName(path)}'.");
+        }
+
+        var reader = new Game.GameLog.GameLogReader();
+        reader.Read(path, feed);
+        reader.Flush(feed);
     }
 
     private static Game.Telemetry.CaptureContent CaptureContentFromFile(string path) =>

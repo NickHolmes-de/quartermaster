@@ -6,54 +6,54 @@ namespace Quartermaster.Recordings;
 /// <summary>
 /// Says what a <c>Game.log</c> line of a known kind says, in the line's own wording where that holds no value
 /// and with a placeholder for every identifier, name, address and free-text value (docs/game-log.md "Personal
-/// Data"). A line whose values can't be found is described by its kind alone, so that nothing of it leaks.
+/// Data"). A line whose values can't be found is described by its kind alone, so that nothing of it leaks. The line
+/// is read as a span, so that only the description is a string.
 /// </summary>
 internal static class LogLineDescriber
 {
-    public static string Describe(GameLogKind kind, ReadOnlySpan<char> line, Placeholders placeholders)
+    public static string Describe(GameLogKind kind, ReadOnlySpan<char> line, Placeholders placeholders) => kind switch
     {
-        var text = line.ToString();
-        return kind switch
-        {
-            GameLogKind.LoadingScreenOpened => "loading screen opened",
-            GameLogKind.MenuReady => $"main menu ready{Seconds(text)}",
-            GameLogKind.InGame => $"in the universe{Place(text, placeholders)}{Seconds(text)}",
-            GameLogKind.JoinedServer => $"joined a server{Join(text, placeholders)}",
-            GameLogKind.LeftServer => "left the server",
-            GameLogKind.ArmisticeEntered => "entered an armistice zone",
-            GameLogKind.ArmisticeLeft => "left an armistice zone",
-            GameLogKind.MonitoredSpaceEntered => "entered monitored space",
-            GameLogKind.MonitoredSpaceLeft => "left monitored space",
-            GameLogKind.ShipCalled => $"ship called{Called(text, placeholders)}",
-            GameLogKind.QuantumTargeted => $"quantum target set{Ship(text, placeholders)}{Destination(text, placeholders)}",
-            GameLogKind.QuantumArrived => $"quantum drive arrived{Ship(text, placeholders)}",
-            GameLogKind.PlayerUnbound => "player unbound",
-            GameLogKind.ClientSpawned => "client spawned",
-            GameLogKind.BuildNamed => "build named",
-            GameLogKind.Quit => "game quit",
-            GameLogKind.JurisdictionEntered => "entered a jurisdiction",
-            _ => kind.ToString(),
-        };
-    }
+        GameLogKind.LoadingScreenOpened => "loading screen opened",
+        GameLogKind.MenuReady => $"main menu ready{Seconds(line)}",
+        GameLogKind.InGame => $"in the universe{Place(line, placeholders)}{Seconds(line)}",
+        GameLogKind.JoinedServer => $"joined a server{Join(line, placeholders)}",
+        GameLogKind.LeftServer => "left the server",
+        GameLogKind.ArmisticeEntered => "entered an armistice zone",
+        GameLogKind.ArmisticeLeft => "left an armistice zone",
+        GameLogKind.MonitoredSpaceEntered => "entered monitored space",
+        GameLogKind.MonitoredSpaceLeft => "left monitored space",
+        GameLogKind.ShipCalled => $"ship called{Called(line, placeholders)}",
+        GameLogKind.QuantumTargeted => $"quantum target set{Ship(line, placeholders)}{Destination(line, placeholders)}",
+        GameLogKind.QuantumArrived => $"quantum drive arrived{Ship(line, placeholders)}",
+        GameLogKind.PlayerUnbound => "player unbound",
+        GameLogKind.ClientSpawned => "client spawned",
+        GameLogKind.BuildNamed => "build named",
+        GameLogKind.Quit => "game quit",
+        GameLogKind.JurisdictionEntered => "entered a jurisdiction",
+        _ => kind.ToString(),
+    };
 
     /// <summary>The seconds a loading screen took, a number with no value of the player in it.</summary>
-    private static string Seconds(string text)
-    {
-        var value = Between(text, " closed after ", " seconds");
-        return value is not null && double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds)
+    private static string Seconds(ReadOnlySpan<char> text) =>
+        Between(text, " closed after ", " seconds", out var value) && double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds)
             ? string.Create(CultureInfo.InvariantCulture, $", loading took {seconds:0.0} s")
             : "";
-    }
 
-    private static string Place(string text, Placeholders placeholders) =>
-        Between(text, "Loading screen for ", " : ") is { Length: > 0 } place ? $", spawn {placeholders.For("location", place)}" : "";
+    private static string Place(ReadOnlySpan<char> text, Placeholders placeholders) =>
+        Between(text, "Loading screen for ", " : ", out var place) && place.Length > 0 ? $", spawn {placeholders.For("location", place)}" : "";
 
-    private static string Join(string text, Placeholders placeholders)
+    /// <summary>The values a join names: each one's marker in the line, its placeholder's kind, and its label.</summary>
+    private static readonly (string Marker, string Kind, string Label)[] JoinValues =
+    [
+        ("address[", "address", "address"), ("port[", "port", "port"), ("shard[", "shard", "shard"), ("locationId[", "location", "location"),
+    ];
+
+    private static string Join(ReadOnlySpan<char> text, Placeholders placeholders)
     {
         var parts = new List<string>();
-        foreach (var (name, kind, label) in new[] { ("address", "address", "address"), ("port", "port", "port"), ("shard", "shard", "shard"), ("locationId", "location", "location") })
+        foreach (var (marker, kind, label) in JoinValues)
         {
-            if (Between(text, name + "[", "]") is { } value)
+            if (Between(text, marker, "]", out var value))
             {
                 parts.Add($"{label} {placeholders.For(kind, value)}");
             }
@@ -62,10 +62,10 @@ internal static class LogLineDescriber
         return parts.Count == 0 ? "" : $" ({string.Join(", ", parts)})";
     }
 
-    private static string Called(string text, Placeholders placeholders)
+    private static string Called(ReadOnlySpan<char> text, Placeholders placeholders)
     {
         var parts = new List<string>();
-        if (Between(text, "VehicleEntityId: [", "]") is { } vehicle)
+        if (Between(text, "VehicleEntityId: [", "]", out var vehicle))
         {
             parts.Add($"vehicle {placeholders.For("vehicle", vehicle)}");
         }
@@ -88,7 +88,7 @@ internal static class LogLineDescriber
         return parts.Count == 0 ? "" : $" ({string.Join(", ", parts)})";
     }
 
-    private static string Ship(string text, Placeholders placeholders)
+    private static string Ship(ReadOnlySpan<char> text, Placeholders placeholders)
     {
         var navigation = text.IndexOf("|CSCItemNavigation", StringComparison.Ordinal);
         if (navigation <= 0)
@@ -96,25 +96,34 @@ internal static class LogLineDescriber
             return "";
         }
 
-        var bar = text.LastIndexOf('|', navigation - 1);
-        var ship = bar < 0 ? "" : text[(bar + 1)..navigation].Trim();
+        var bar = text[..navigation].LastIndexOf('|');
+        var ship = bar < 0 ? [] : text[(bar + 1)..navigation].Trim();
         return ship.Length == 0 ? "" : $", ship {placeholders.For("ship", ship)}";
     }
 
-    private static string Destination(string text, Placeholders placeholders) =>
-        Between(text, "Player has selected point ", " as their destination") is { Length: > 0 } point ? $", destination {placeholders.For("location", point)}" : "";
+    private static string Destination(ReadOnlySpan<char> text, Placeholders placeholders) =>
+        Between(text, "Player has selected point ", " as their destination", out var point) && point.Length > 0
+            ? $", destination {placeholders.For("location", point)}"
+            : "";
 
-    /// <summary>The text between two markers, or null when either is missing.</summary>
-    private static string? Between(string text, string start, string end)
+    /// <summary>Finds the text between two markers; false when either is missing.</summary>
+    private static bool Between(ReadOnlySpan<char> text, string start, string end, out ReadOnlySpan<char> value)
     {
+        value = [];
         var from = text.IndexOf(start, StringComparison.Ordinal);
         if (from < 0)
         {
-            return null;
+            return false;
         }
 
         from += start.Length;
-        var to = text.IndexOf(end, from, StringComparison.Ordinal);
-        return to < 0 ? null : text[from..to];
+        var to = text[from..].IndexOf(end, StringComparison.Ordinal);
+        if (to < 0)
+        {
+            return false;
+        }
+
+        value = text.Slice(from, to);
+        return true;
     }
 }

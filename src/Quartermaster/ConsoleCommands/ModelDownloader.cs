@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Security.Cryptography;
 using Quartermaster.Voice.Recognition;
 
@@ -82,28 +83,36 @@ internal sealed class ModelDownloader(HttpMessageHandler handler) : IDisposable
 
             using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             await using (var body = await response.Content.ReadAsStreamAsync(cancellation))
-            await using (var file = new FileStream(part, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, FileOptions.Asynchronous))
+            await using (var file = new FileStream(part, FileMode.CreateNew, FileAccess.Write, FileShare.None, BufferSize, FileOptions.Asynchronous))
             {
-                var buffer = new byte[81920];
-                long written = 0;
-                int read;
-                while ((read = await body.ReadAsync(buffer, cancellation)) > 0)
+                // Pooled, since a download is the model's file, and nothing of the player's passes through it.
+                var buffer = ArrayPool<byte>.Shared.Rent(BufferSize);
+                try
                 {
-                    written += read;
-                    if (written > download.Size)
+                    long written = 0;
+                    int read;
+                    while ((read = await body.ReadAsync(buffer.AsMemory(0, BufferSize), cancellation)) > 0)
                     {
-                        return new(DownloadOutcome.TooLarge, null);
-                    }
+                        written += read;
+                        if (written > download.Size)
+                        {
+                            return new(DownloadOutcome.TooLarge, null);
+                        }
 
-                    hash.AppendData(buffer, 0, read);
-                    await file.WriteAsync(buffer.AsMemory(0, read), cancellation);
-                    progress(written);
+                        hash.AppendData(buffer, 0, read);
+                        await file.WriteAsync(buffer.AsMemory(0, read), cancellation);
+                        progress(written);
+                    }
+                }
+                finally
+                {
+                    ArrayPool<byte>.Shared.Return(buffer);
                 }
 
                 file.Flush(flushToDisk: true);
             }
 
-            if (!string.Equals(Convert.ToHexStringLower(hash.GetHashAndReset()), download.File.Sha256, StringComparison.Ordinal))
+            if (!MatchesPin(hash, download.File.Sha256))
             {
                 return new(DownloadOutcome.FailedPin, null);
             }
@@ -126,6 +135,18 @@ internal sealed class ModelDownloader(HttpMessageHandler handler) : IDisposable
                 Delete(part);
             }
         }
+    }
+
+    private const int BufferSize = 81920;
+
+    /// <summary>Whether the hash is the pin's SHA-256, in lower-case hex, compared on the stack with no string made.</summary>
+    private static bool MatchesPin(IncrementalHash hash, string sha256)
+    {
+        Span<byte> digest = stackalloc byte[32];
+        hash.GetHashAndReset(digest);
+        Span<char> hex = stackalloc char[64];
+        Convert.TryToHexStringLower(digest, hex, out _);
+        return hex.SequenceEqual(sha256);
     }
 
     /// <summary>Deletes a file if it is there; one that can't be deleted is left, and cleared at the next setup.</summary>

@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using Quartermaster.GameState;
 using Quartermaster.Ledger;
@@ -311,7 +312,13 @@ internal static class ReportWriter
             return;
         }
 
-        var widths = new int[rows.Max(row => row.Length)];
+        var columns = 0;
+        foreach (var row in rows)
+        {
+            columns = Math.Max(columns, row.Length);
+        }
+
+        Span<int> widths = columns <= 64 ? stackalloc int[columns] : new int[columns];
         foreach (var row in rows)
         {
             for (var column = 0; column < row.Length; column++)
@@ -320,17 +327,66 @@ internal static class ReportWriter
             }
         }
 
-        foreach (var row in rows)
+        // Each line is put together in one reused buffer, so that the trailing spaces can be cut, and written at once.
+        var line = ArrayPool<char>.Shared.Rent(256);
+        try
         {
-            var line = string.Join(
-                Gap,
-                row.Select((cell, column) => (Cell: cell, Column: column))
-                    .Where(item => widths[item.Column] > 0)
-                    .Select(item => item.Cell + new string(' ', widths[item.Column] - Width(item.Cell))));
-            output.WriteLine(indent + line.TrimEnd());
+            foreach (var row in rows)
+            {
+                var length = 0;
+                var first = true;
+                for (var column = 0; column < row.Length; column++)
+                {
+                    if (widths[column] == 0)
+                    {
+                        continue;
+                    }
+
+                    var cell = row[column];
+                    var padding = widths[column] - Width(cell);
+                    var needed = length + (first ? 0 : Gap.Length) + cell.Length + padding;
+                    if (needed > line.Length)
+                    {
+                        var larger = ArrayPool<char>.Shared.Rent(Math.Max(needed, 2 * line.Length));
+                        line.AsSpan(0, length).CopyTo(larger);
+                        ArrayPool<char>.Shared.Return(line, clearArray: true);
+                        line = larger;
+                    }
+
+                    if (!first)
+                    {
+                        Gap.CopyTo(line.AsSpan(length));
+                        length += Gap.Length;
+                    }
+
+                    cell.CopyTo(line.AsSpan(length));
+                    length += cell.Length;
+                    line.AsSpan(length, padding).Fill(' ');
+                    length += padding;
+                    first = false;
+                }
+
+                output.Write(indent);
+                output.Write(line.AsSpan(0, length).TrimEnd());
+                output.WriteLine();
+            }
+        }
+        finally
+        {
+            // Cleared, since the report's lines are the player's data and the pool's next user is any code.
+            ArrayPool<char>.Shared.Return(line, clearArray: true);
         }
     }
 
-    /// <summary>The columns a cell takes: its text elements.</summary>
-    private static int Width(string cell) => new StringInfo(cell).LengthInTextElements;
+    /// <summary>The columns a cell takes: its text elements, counted with no allocation.</summary>
+    private static int Width(string cell)
+    {
+        var count = 0;
+        for (var rest = cell.AsSpan(); !rest.IsEmpty; rest = rest[StringInfo.GetNextTextElementLength(rest)..])
+        {
+            count++;
+        }
+
+        return count;
+    }
 }

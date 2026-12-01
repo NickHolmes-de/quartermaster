@@ -43,14 +43,28 @@ internal sealed class SessionSummary
     private int _logUnrecognised;
     private int _logNoTime;
 
-    /// <summary>Builds the summary text. Either source may be null, but not both.</summary>
-    public static string Build(CaptureContent? capture, IEnumerable<string>? logLines)
+    /// <summary>Builds the summary text from the log's lines as strings. Either source may be null, but not both.</summary>
+    public static string Build(CaptureContent? capture, IEnumerable<string>? logLines) =>
+        BuildFromReader(capture, logLines is null ? null : feed =>
+        {
+            foreach (var line in logLines)
+            {
+                feed(line);
+            }
+        });
+
+    /// <summary>
+    /// Builds the summary text, with the log's lines handed on as spans by <paramref name="readLog"/>, as
+    /// <see cref="GameLogReader"/> hands them on, so that no line becomes a string. Either source may be null, but
+    /// not both.
+    /// </summary>
+    public static string BuildFromReader(CaptureContent? capture, Action<GameLogReader.LineHandler>? readLog)
     {
         var summary = new SessionSummary();
-        return summary.Run(capture, logLines);
+        return summary.Run(capture, readLog);
     }
 
-    private string Run(CaptureContent? capture, IEnumerable<string>? logLines)
+    private string Run(CaptureContent? capture, Action<GameLogReader.LineHandler>? readLog)
     {
         var telemetry = new List<(DateTimeOffset Time, CaptureRecord Record)>();
         if (capture is not null)
@@ -59,13 +73,7 @@ internal sealed class SessionSummary
         }
 
         var log = new List<LoggedLine>();
-        if (logLines is not null)
-        {
-            foreach (var line in logLines)
-            {
-                ReadLogLine(line, log);
-            }
-        }
+        readLog?.Invoke(line => ReadLogLine(line, log));
 
         if (telemetry.Count == 0 && log.Count == 0)
         {
@@ -98,7 +106,7 @@ internal sealed class SessionSummary
         return Render(start, capture, telemetry.Count > 0 ? telemetry[^1].Time : null);
     }
 
-    private void ReadLogLine(string line, List<LoggedLine> events)
+    private void ReadLogLine(ReadOnlySpan<char> line, List<LoggedLine> events)
     {
         if (line.Length > GameLogReader.LongestLine)
         {

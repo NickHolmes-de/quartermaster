@@ -9,17 +9,26 @@ namespace Quartermaster.Recordings;
 /// </summary>
 internal sealed class Placeholders
 {
-    private readonly Dictionary<(string Kind, string Value), int> _numbers = [];
-    private readonly Dictionary<string, int> _counts = [];
+    /// <summary>Each kind's values, trimmed, with their numbers, which count from 1 in the order seen.</summary>
+    private readonly Dictionary<string, Dictionary<string, int>> _numbers = [];
 
-    public string For(string kind, string value)
+    /// <summary>
+    /// The placeholder for <paramref name="value"/>, trimmed, of <paramref name="kind"/>. A value seen before is
+    /// looked up by its span, so that only a new value becomes a string.
+    /// </summary>
+    public string For(string kind, ReadOnlySpan<char> value)
     {
-        var key = (kind, value.Trim());
-        if (!_numbers.TryGetValue(key, out var number))
+        if (!_numbers.TryGetValue(kind, out var values))
         {
-            number = _counts.GetValueOrDefault(kind) + 1;
-            _counts[kind] = number;
-            _numbers[key] = number;
+            _numbers[kind] = values = new Dictionary<string, int>(StringComparer.Ordinal);
+        }
+
+        var trimmed = value.Trim();
+        var lookup = values.GetAlternateLookup<ReadOnlySpan<char>>();
+        if (!lookup.TryGetValue(trimmed, out var number))
+        {
+            number = values.Count + 1;
+            values[trimmed.ToString()] = number;
         }
 
         return string.Create(CultureInfo.InvariantCulture, $"<{kind}-{number}>");
