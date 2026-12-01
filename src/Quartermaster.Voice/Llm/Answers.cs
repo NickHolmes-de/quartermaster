@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using Quartermaster.Calendar;
 using Quartermaster.Logging;
 using Quartermaster.Voice.Phrases;
 using Quartermaster.Voice.Speaking;
@@ -132,9 +133,9 @@ public sealed class Answers(
     {
         // CLOUD-10: neither the player's words nor the opening allow a number; only today's date and month do, whole.
         var check = new NumberCheck();
-        var today = DateOnly.FromDateTime(time.GetLocalNow().DateTime);
+        var today = LocalCalendar.LocalDate(time.GetUtcNow(), time.LocalTimeZone);
         check.AllowToday(today);
-        var opening = string.Create(CultureInfo.InvariantCulture, $"Today is {today:yyyy-MM-dd}, in the month {today:yyyy-MM}. The player said: {words}");
+        var opening = $"Today is {LocalCalendar.DayOf(today)}, in the month {LocalCalendar.MonthOf(today)}. The player said: {words}";
         var messages = new List<LlmMessage> { new("user", [new TextBlock(opening)]) };
         var onItsOwn = false;
         for (var round = 1; round <= MostRequests; round++)

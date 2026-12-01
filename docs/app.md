@@ -84,7 +84,7 @@ The code is split into projects by layer, each referencing only those below it, 
 
 | Project | Folder | Holds | References |
 | --- | --- | --- | --- |
-| `Quartermaster.Core` | `src/Quartermaster.Core/` | `Logging`, `Scheduling`, `GameState`, and `Game` without its sources: finding the game (`GameDetection`, `WindowsGameProcess`), `GameInstall`, `GameVersion`, `Bindings` and `Input` (`docs/bindings.md`) | nothing |
+| `Quartermaster.Core` | `src/Quartermaster.Core/` | `Logging`, `Scheduling`, `GameState`, `Calendar` (the local calendar the ledger's periods and the LLM's prompt share, `docs/ledger.md` "aUEC per Hour"), and `Game` without its sources: finding the game (`GameDetection`, `WindowsGameProcess`), `GameInstall`, `GameVersion`, `Bindings` and `Input` (`docs/bindings.md`) | nothing |
 | `Quartermaster.Game.Telemetry` | `src/Quartermaster.Game.Telemetry/` | the telemetry code (`docs/telemetry.md`), with the capture's format and without its commands | `Quartermaster.Core` |
 | `Quartermaster.Game.GameLog` | `src/Quartermaster.Game.GameLog/` | the `Game.log` code (`docs/game-log.md`) | `Quartermaster.Core` |
 | `Quartermaster.Ledger` | `src/Quartermaster.Ledger/` | the ledger (`docs/ledger.md`): its input, the recorder, the file with its source-generated JSON, and what is derived from the records | `Quartermaster.Core` |

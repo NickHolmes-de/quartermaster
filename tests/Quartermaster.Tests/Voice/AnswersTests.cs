@@ -103,7 +103,7 @@ public sealed class AnswersTests : IDisposable
     [Fact]
     public async Task Ask_WhereHaveIBeenToday_CallsDayRoute_AndSpeaksIt()
     {
-        _llm.Call(("day_route", """{"day": "today"}"""));
+        _llm.Call(("day_route", """{"period": "today"}"""));
         _llm.Answer("Today you flew the Cutlass Black from Everus Harbor to Lorville, using 9% of your hydrogen.");
 
         await _answers.AskAsync("where have I been today", TestContext.Current.CancellationToken);

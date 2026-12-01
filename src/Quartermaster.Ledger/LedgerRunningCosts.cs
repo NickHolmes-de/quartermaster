@@ -1,4 +1,4 @@
-using System.Globalization;
+using Quartermaster.Calendar;
 
 namespace Quartermaster.Ledger;
 
@@ -31,7 +31,7 @@ public sealed record ShipCosts(
     double? PerHourFlown);
 
 /// <summary>The ships' running costs over one period.</summary>
-/// <param name="Period"><see cref="LedgerMeasures.AllTime"/>, or a calendar month in the PC's local time, <c>2026-01</c>.</param>
+/// <param name="Period"><see cref="LedgerMeasures.AllTime"/>, a calendar month, <c>2026-01</c>, or a day, <c>2026-01-31</c>, in the PC's local time.</param>
 /// <param name="Ships">Each ship with a cost or flown time in it, by name.</param>
 public sealed record CostPeriod(string Period, IReadOnlyList<ShipCosts> Ships);
 
@@ -60,8 +60,8 @@ public static class LedgerRunningCosts
     /// </summary>
     /// <param name="records">The ledger's records, which say where the player was.</param>
     /// <param name="costs">The running costs <see cref="LedgerMeasures.Report"/> placed.</param>
-    /// <param name="local">Says which calendar month a cost falls in.</param>
-    /// <param name="period"><see cref="LedgerMeasures.AllTime"/>, or a calendar month in the PC's local time, <c>2026-01</c>.</param>
+    /// <param name="local">Says which day and month a cost falls in.</param>
+    /// <param name="period"><see cref="LedgerMeasures.AllTime"/>, a calendar month, <c>2026-01</c>, or a day, <c>2026-01-31</c>, in the PC's local time.</param>
     /// <param name="kind">One of <see cref="RunningCosts"/>, or null for every kind together, unknown included.</param>
     /// <param name="stopKey">Maps a raw stop name to its key; without it, the key is the raw name.</param>
     /// <param name="keep">
@@ -81,7 +81,7 @@ public static class LedgerRunningCosts
         var stopAt = LedgerLegs.StopAt(records);
         var key = stopKey ?? (stop => stop);
         return [.. costs
-            .Where(cost => (kind is null || cost.Kind == kind) && (period == LedgerMeasures.AllTime || Month(cost.Time, local) == period))
+            .Where(cost => (kind is null || cost.Kind == kind) && LocalCalendar.InPeriod(cost.Time, local, period))
             .Select(cost => (Cost: cost, Stop: stopAt(cost.Time)))
             .Where(paid => keep is null || (paid.Stop is { } stop && keep.Contains(stop)))
             .GroupBy(paid => paid.Stop is { } stop ? key(stop) : null)
@@ -123,32 +123,58 @@ public static class LedgerRunningCosts
                 [.. runsAt[index].Select(run => runs[run])]))
             .ToList();
 
-        var flown = new List<(string Month, string Ship, double Hours)>();
-        foreach (var (from, to, ship) in piloted)
-        {
-            foreach (var (month, hours) in Months(from, to, local))
-            {
-                flown.Add((month, ship, hours));
-            }
-        }
-
+        var flown = Flown(piloted, local);
         var periods = new List<CostPeriod> { Period(LedgerMeasures.AllTime, figures, flown) };
-        var months = figures.Select(figure => Month(figure.Time, local)).Concat(flown.Select(item => item.Month)).Distinct().Order(StringComparer.Ordinal);
+        var months = figures.Select(figure => LocalCalendar.MonthOf(figure.Time, local)).Concat(flown.Select(item => LocalCalendar.MonthOf(item.Day))).Distinct().Order(StringComparer.Ordinal);
         foreach (var month in months)
         {
             periods.Add(Period(
                 month,
-                [.. figures.Where(figure => Month(figure.Time, local) == month)],
-                [.. flown.Where(item => item.Month == month)]));
+                [.. figures.Where(figure => LocalCalendar.InPeriod(figure.Time, local, month))],
+                [.. flown.Where(item => LocalCalendar.InPeriod(item.Day, month))]));
         }
 
         return (figures, periods);
     }
 
+    /// <summary>
+    /// The ships' running costs over <paramref name="period"/>, worked out as the report's months are: <see
+    /// cref="LedgerMeasures.AllTime"/>, a calendar month, <c>2026-01</c>, or a day, <c>2026-01-31</c>, in the PC's local
+    /// time, so that a day has its costs and its hours flown as a month has.
+    /// </summary>
+    /// <param name="records">The ledger's records, which say when each ship was piloted.</param>
+    /// <param name="report">The report <see cref="LedgerMeasures.Report"/> gave for the same records.</param>
+    public static CostPeriod Over(IReadOnlyList<LedgerRecord> records, MoneyReport report, TimeZoneInfo local, string period)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        var flown = Flown(LedgerMeasures.PilotedTime(records), local);
+        return Period(
+            period,
+            [.. report.RunningCostFigures.Where(figure => LocalCalendar.InPeriod(figure.Time, local, period))],
+            [.. flown.Where(item => LocalCalendar.InPeriod(item.Day, period))]);
+    }
+
+    /// <summary>The time each ship was piloted, cut at the local midnights, with the hours on each day.</summary>
+    private static List<(DateOnly Day, string Ship, double Hours)> Flown(
+        IReadOnlyList<(DateTimeOffset From, DateTimeOffset To, string Ship)> piloted,
+        TimeZoneInfo local)
+    {
+        var flown = new List<(DateOnly Day, string Ship, double Hours)>();
+        foreach (var (from, to, ship) in piloted)
+        {
+            foreach (var (day, hours) in LocalCalendar.Days(from, to, local))
+            {
+                flown.Add((day, ship, hours));
+            }
+        }
+
+        return flown;
+    }
+
     private static CostPeriod Period(
         string period,
         IReadOnlyList<RunningCostFigure> figures,
-        IReadOnlyList<(string Month, string Ship, double Hours)> flown)
+        IReadOnlyList<(DateOnly Day, string Ship, double Hours)> flown)
     {
         var ships = figures.Select(figure => figure.Ship).Concat(flown.Select(item => item.Ship)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
         return new CostPeriod(
@@ -175,21 +201,4 @@ public static class LedgerRunningCosts
             ]);
     }
 
-    private static string Month(DateTimeOffset time, TimeZoneInfo local) =>
-        TimeZoneInfo.ConvertTime(time, local).ToString("yyyy-MM", CultureInfo.InvariantCulture);
-
-    /// <summary>The span cut at the calendar months of the PC's local time, with the hours in each.</summary>
-    private static IEnumerable<(string Month, double Hours)> Months(DateTimeOffset from, DateTimeOffset to, TimeZoneInfo local)
-    {
-        var at = from;
-        while (at < to)
-        {
-            var month = TimeZoneInfo.ConvertTime(at, local);
-            var next = new DateTime(month.Year, month.Month, 1).AddMonths(1);
-            var end = new DateTimeOffset(next, local.GetUtcOffset(next));
-            var stop = end < to ? end : to;
-            yield return (Month(at, local), (stop - at).TotalHours);
-            at = stop;
-        }
-    }
 }

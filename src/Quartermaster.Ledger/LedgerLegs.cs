@@ -1,4 +1,5 @@
 using System.Globalization;
+using Quartermaster.Calendar;
 
 namespace Quartermaster.Ledger;
 
@@ -297,7 +298,7 @@ public static class LedgerLegs
         ArgumentNullException.ThrowIfNull(report);
         ArgumentNullException.ThrowIfNull(local);
         return [.. report.Legs
-            .Where(leg => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(leg.Departure.Time, local).DateTime) == day)
+            .Where(leg => LocalCalendar.LocalDate(leg.Departure.Time, local) == day)
             .OrderBy(leg => leg.Departure.Time)];
     }
 

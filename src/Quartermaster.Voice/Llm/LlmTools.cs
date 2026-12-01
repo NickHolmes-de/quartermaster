@@ -16,12 +16,14 @@ public enum EarningsBy
 }
 
 /// <summary>
-/// A period as the tools take it: <c>all</c>, <c>this_month</c>, <c>last_month</c>, or a month as <c>YYYY-MM</c>, in
-/// the PC's local time (docs/voice.md "The Ledger's Queries as Tools").
+/// A period as the tools take it: <c>today</c>, <c>yesterday</c>, <c>this_month</c>, <c>last_month</c>, a month as
+/// <c>YYYY-MM</c>, or <c>all</c>, in the PC's local time (docs/voice.md "The Ledger's Queries as Tools").
 /// </summary>
 public sealed record LedgerPeriod(string Value)
 {
     public const string All = "all";
+    public const string Today = "today";
+    public const string Yesterday = "yesterday";
     public const string ThisMonth = "this_month";
     public const string LastMonth = "last_month";
 }
@@ -139,8 +141,9 @@ public static partial class LlmTools
     /// <summary>The activities, as the ledger names them.</summary>
     public static IReadOnlyList<string> Activities { get; } = ["contract", "trade", "mining", "salvage"];
 
+    /// <summary>The span every tool that takes one shares (#201), so that their figures compose over the same period.</summary>
     private const string Period = """
-        {"type": "string", "description": "all, this_month, last_month, or a month as YYYY-MM, in the player's local time", "pattern": "^(all|this_month|last_month|[0-9]{4}-(0[1-9]|1[0-2]))$"}
+        {"type": "string", "description": "the span, in the player's local time: today, yesterday, this_month, last_month, a month as YYYY-MM, or all", "pattern": "^(today|yesterday|this_month|last_month|[0-9]{4}-(0[1-9]|1[0-2])|all)$"}
         """;
 
     /// <summary>What feeds a place's name besides the player's words: the names other tools return (#199).</summary>
@@ -151,7 +154,7 @@ public static partial class LlmTools
     [
         new(
             Earnings,
-            "Call for what the player earned or made, in all or per hour, in a period, or which activity, ship or faction pays best. Profit is already net of the running costs counted against runs. For what a ship made after all its running costs, group by ship: each ship's group also has its running costs outside runs in the period (running_costs_outside_runs) and its profit after them (profit_after_running_costs). Returns for each group its runs, profit, hours, pooled rate per hour, and the spread of its runs' rates; then how many groups there are (count) and the total of the period.",
+            "Call for what the player earned or made, in all or per hour, in a period from today to all time, or which activity, ship or faction pays best. Profit is already net of the running costs counted against runs. For what a ship made after all its running costs, group by ship: each ship's group also has its running costs outside runs in the period (running_costs_outside_runs) and its profit after them (profit_after_running_costs). Returns for each group its runs, profit, hours, pooled rate per hour, and the spread of its runs' rates; then how many groups there are (count) and the total of the period.",
             $$$"""{"type": "object", "properties": {"period": {{{Period}}}, "by": {"type": "string", "enum": ["activity", "ship", "faction"], "description": "what to group the runs by"}}, "required": ["period", "by"], "additionalProperties": false}"""),
         new(
             RecentRuns,
@@ -159,7 +162,7 @@ public static partial class LlmTools
             """{"type": "object", "properties": {"count": {"type": "integer", "minimum": 1, "maximum": 5, "description": "how many of the latest runs: 1 for the last, up to 5"}, "activity": {"type": "string", "enum": ["contract", "trade", "mining", "salvage", "any"], "description": "only runs of this activity, or any"}}, "required": ["count", "activity"], "additionalProperties": false}"""),
         new(
             RunningCosts,
-            "Call for what the player's ships cost to run, or what they spent on fuel, repair or ammunition in a period, by ship or in all; for where they paid it, call costs_by_stop. Returns each ship's running costs by kind (fuel, ammunition, repair, unknown) and in all, its hours flown, its cost per hour flown, and how much counted against runs and how much fell outside them; then how many ships (count) and the same totals over every ship (totals).",
+            "Call for what the player's ships cost to run, or what they spent on fuel, repair or ammunition in a period from today to all time, by ship or in all; for where they paid it, call costs_by_stop. Returns each ship's running costs by kind (fuel, ammunition, repair, unknown) and in all, its hours flown, its cost per hour flown, and how much counted against runs and how much fell outside them; then how many ships (count) and the same totals over every ship (totals).",
             $$$"""{"type": "object", "properties": {"period": {{{Period}}}}, "required": ["period"], "additionalProperties": false}"""),
         new(
             LedgerStatus,
@@ -179,16 +182,16 @@ public static partial class LlmTools
             $$$"""{"type": "object", "properties": {"place": {{{PlaceName(PlaceSources)}}}}, "required": ["place"], "additionalProperties": false}"""),
         new(
             CostsByStop,
-            "Call for where the player paid for fuel, repair or ammunition, or how much they spent at a place, with place when they name one. Its figures are the player's own past payments: say so, and never call them today's prices; say the note when some costs have no kind yet. Returns, with a place, the place found first (place, system); for each stop, the most paid first, its name, the payments, their total, the median payment and the date of the last; then how many stops there are (count), the payments at every stop together (total_payments) and what they came to (total_paid), and, for a kind, how many payments at those stops have no kind yet.",
+            "Call for where the player paid for fuel, repair or ammunition, or how much they spent at a place, in a period from today to all time, with place when they name one. Its figures are the player's own past payments: say so, and never call them today's prices; say the note when some costs have no kind yet. Returns, with a place, the place found first (place, system); for each stop, the most paid first, its name, the payments, their total, the median payment and the date of the last; then how many stops there are (count), the payments at every stop together (total_payments) and what they came to (total_paid), and, for a kind, how many payments at those stops have no kind yet.",
             $$$"""{"type": "object", "properties": {"period": {{{Period}}}, "kind": {"type": "string", "enum": [{{{Quoted(CostKinds)}}}], "description": "the kind of running cost, or any for every kind, those with no kind yet included"}, "place": {{{PlaceName("a place to narrow to: " + PlaceSources + "; its stops and those on or around it are kept; leave it out for every stop")}}}}, "required": ["period", "kind"], "additionalProperties": false}"""),
         new(
             EarningsByPlace,
-            "Call for where the player earns most, or what they earn at a place, with place when they name one. Returns, with a place, the place found first (place, system); the places where runs' work ended, the largest profit first, each with its name, runs, profit, hours and pooled rate per hour; then how many places there are (count).",
+            "Call for where the player earns most, or what they earn at a place, in a period from today to all time, with place when they name one. Returns, with a place, the place found first (place, system); the places where runs' work ended, the largest profit first, each with its name, runs, profit, hours and pooled rate per hour; then how many places there are (count).",
             $$$"""{"type": "object", "properties": {"period": {{{Period}}}, "by": {"type": "string", "enum": ["stop", "body"], "description": "stop for a station, city or outpost; body for the planet or moon a stop is on or around"}, "place": {{{PlaceName("a place to narrow to: " + PlaceSources + "; its stops and those on or around it, or their bodies, are kept; leave it out for every place")}}}}, "required": ["period", "by"], "additionalProperties": false}"""),
         new(
             DayRoute,
-            "Call for where the player has been today or yesterday. Returns the legs in the order flown, each with its ship, the stop it left and the stop it reached, and the hydrogen it used as a share of the tank, or why it is left out of the figures; then how many legs there are (count); no time of day.",
-            """{"type": "object", "properties": {"day": {"type": "string", "enum": ["today", "yesterday"], "description": "today or yesterday, in the player's local time"}}, "required": ["day"], "additionalProperties": false}"""),
+            "Call for where the player has been today or yesterday; it takes only those two periods. Returns the legs in the order flown, each with its ship, the stop it left and the stop it reached, and the hydrogen it used as a share of the tank, or why it is left out of the figures; then how many legs there are (count); no time of day.",
+            """{"type": "object", "properties": {"period": {"type": "string", "enum": ["today", "yesterday"], "description": "the span, in the player's local time: today or yesterday only"}}, "required": ["period"], "additionalProperties": false}"""),
     ];
 
     /// <summary>
@@ -251,7 +254,7 @@ public static partial class LlmTools
     /// <summary>The queries, of the ledger, the places and the game's readings: every tool but the game's actions.</summary>
     public static IReadOnlyList<ToolDefinition> Queries { get; } = [.. Ledger, .. Places, .. Readings];
 
-    [GeneratedRegex("^(all|this_month|last_month|[0-9]{4}-(0[1-9]|1[0-2]))$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^(today|yesterday|this_month|last_month|[0-9]{4}-(0[1-9]|1[0-2])|all)$", RegexOptions.CultureInvariant)]
     private static partial Regex PeriodValue();
 
     /// <summary>A call of one of <see cref="Ledger"/>'s tools, checked against its schema.</summary>
@@ -273,7 +276,7 @@ public static partial class LlmTools
             LastVisit => ["place"],
             CostsByStop => ["period", "kind", "place"],
             EarningsByPlace => ["period", "by", "place"],
-            DayRoute => ["day"],
+            DayRoute => ["period"],
             GameAction => ["action"],
             WhereIs => ["place"],
             Nearest => ["services", "kind", "near"],
@@ -309,10 +312,10 @@ public static partial class LlmTools
             UsualFuel => new UsualFuelCall(id),
             HydrogenAtThisBurn => new HydrogenCall(id),
             LastVisit => PlaceOf(input, "place") is { } visited ? new LastVisitCall(id, visited) : Refused(id, name),
-            DayRoute => String(input, "day") switch
+            DayRoute => String(input, "period") switch
             {
-                "today" => new DayRouteCall(id, Yesterday: false),
-                "yesterday" => new DayRouteCall(id, Yesterday: true),
+                LedgerPeriod.Today => new DayRouteCall(id, Yesterday: false),
+                LedgerPeriod.Yesterday => new DayRouteCall(id, Yesterday: true),
                 _ => Refused(id, name),
             },
             EarningsByPlace => PeriodOf(input) is { } placePeriod && String(input, "by") is "stop" or "body" && OptionalPlaceOf(input, "place", out var earnedAt)

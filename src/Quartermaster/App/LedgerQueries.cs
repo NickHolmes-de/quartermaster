@@ -1,4 +1,4 @@
-using System.Globalization;
+using Quartermaster.Calendar;
 using Quartermaster.Ledger;
 using Quartermaster.Places;
 using Quartermaster.Voice.Llm;
@@ -47,10 +47,11 @@ internal sealed class LedgerQueries(
 
     public async Task<EarningsResult> EarningsAsync(LedgerPeriod period, EarningsBy by, CancellationToken cancellation)
     {
-        var report = LedgerMeasures.Report(await LoadAsync(cancellation), local);
-        var month = Month(period);
+        var records = await LoadAsync(cancellation);
+        var report = LedgerMeasures.Report(records, local);
+        var month = Span(period);
         var grouping = by.ToString().ToLowerInvariant();
-        if (report.Periods.FirstOrDefault(p => p.Period == month) is not { } figures)
+        if (LedgerMeasures.Over(report, local, month) is not { } figures)
         {
             return new EarningsResult(Label(period, month), grouping, [], null, "0", "0", "0.0", null, NoRunNote, "0");
         }
@@ -66,7 +67,7 @@ internal sealed class LedgerQueries(
 
         // By ship, each group carries what the ship paid outside runs in the period, and its profit after it.
         var outside = by == EarningsBy.Ship
-            ? report.CostPeriods.FirstOrDefault(p => p.Period == month)?.Ships.ToDictionary(s => s.Ship, s => s.OutsideRuns, StringComparer.Ordinal) ?? []
+            ? LedgerRunningCosts.Over(records, report, local, month).Ships.ToDictionary(s => s.Ship, s => s.OutsideRuns, StringComparer.Ordinal)
             : null;
         return new EarningsResult(
             Label(period, month),
@@ -95,9 +96,10 @@ internal sealed class LedgerQueries(
 
     public async Task<RunningCostsResult> RunningCostsAsync(LedgerPeriod period, CancellationToken cancellation)
     {
-        var report = LedgerMeasures.Report(await LoadAsync(cancellation), local);
-        var month = Month(period);
-        var ships = report.CostPeriods.FirstOrDefault(p => p.Period == month)?.Ships.OrderByDescending(s => s.Total).ToList() ?? [];
+        var records = await LoadAsync(cancellation);
+        var report = LedgerMeasures.Report(records, local);
+        var month = Span(period);
+        var ships = LedgerRunningCosts.Over(records, report, local, month).Ships.OrderByDescending(s => s.Total).ToList();
         return new RunningCostsResult(
             Label(period, month),
             [.. ships.Take(LlmAllowList.MostRows).Select(Ship)],
@@ -244,12 +246,12 @@ internal sealed class LedgerQueries(
             return new LastVisitResult(name, system, null, null, null, Figures.Count(0), NeverVisitedNote);
         }
 
-        var date = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(visits.Last, local).DateTime);
-        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(time.GetUtcNow(), local).DateTime);
+        var date = LocalCalendar.LocalDate(visits.Last, local);
+        var today = Today();
         return new LastVisitResult(
             name,
             system,
-            date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            LocalCalendar.DayOf(date),
             Figures.Count(today.DayNumber - date.DayNumber),
             visits.Ship is { } ship ? SpokenText.ShipName(ship) : null,
             Figures.Count(visits.Visits),
@@ -259,7 +261,7 @@ internal sealed class LedgerQueries(
     public async Task<EarningsByPlaceResult> EarningsByPlaceAsync(LedgerPeriod period, bool byBody, string? place, CancellationToken cancellation)
     {
         ArgumentNullException.ThrowIfNull(period);
-        var month = Month(period);
+        var month = Span(period);
         var narrowed = place is null ? null : Narrow(place);
         if (narrowed?.Note is { } note)
         {
@@ -312,7 +314,7 @@ internal sealed class LedgerQueries(
 
     public async Task<DayRouteResult> DayRouteAsync(bool yesterday, CancellationToken cancellation)
     {
-        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(time.GetUtcNow(), local).DateTime);
+        var today = Today();
         var legs = LedgerLegs.Day(LedgerLegs.Report(await LoadAsync(cancellation)), yesterday ? today.AddDays(-1) : today, local);
         string? Stop(string? raw) => raw is null ? null : SpokenText.Name(_stopName(raw));
         return new DayRouteResult(
@@ -336,7 +338,7 @@ internal sealed class LedgerQueries(
     {
         ArgumentNullException.ThrowIfNull(period);
         ArgumentNullException.ThrowIfNull(kind);
-        var month = Month(period);
+        var month = Span(period);
         var narrowed = place is null ? null : Narrow(place);
         if (narrowed?.Note is { } note)
         {
@@ -379,7 +381,7 @@ internal sealed class LedgerQueries(
                 Figures.Count(s.Payments),
                 Figures.Aeuc(s.Total),
                 Figures.Aeuc(s.Median),
-                DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(s.Last, local).DateTime).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)))],
+                LocalCalendar.DayOf(LocalCalendar.LocalDate(s.Last, local))))],
             stops.Count > LlmAllowList.MostRows ? stops.Count - LlmAllowList.MostRows : null,
             unknown > 0 ? Figures.Count(unknown.Value) : null,
             notes,
@@ -423,18 +425,26 @@ internal sealed class LedgerQueries(
         usual.LeftAfterMedian is { } afterMedian ? Figures.Share(afterMedian) : null,
         usual.LeftAfterMost is { } afterMost ? Figures.Share(afterMost) : null);
 
-    /// <summary>The month a period stands for, as the report names it: <c>all</c> or <c>yyyy-MM</c>.</summary>
-    internal string Month(LedgerPeriod period)
+    /// <summary>
+    /// The span a period stands for, as the ledger's measures name it: <c>all</c>, a month as <c>yyyy-MM</c>, or a day
+    /// as <c>yyyy-MM-dd</c>, in the PC's local time.
+    /// </summary>
+    internal string Span(LedgerPeriod period)
     {
-        var today = TimeZoneInfo.ConvertTime(time.GetUtcNow(), local);
+        var today = Today();
         return period.Value switch
         {
             LedgerPeriod.All => LedgerMeasures.AllTime,
-            LedgerPeriod.ThisMonth => today.ToString("yyyy-MM", CultureInfo.InvariantCulture),
-            LedgerPeriod.LastMonth => today.AddMonths(-1).ToString("yyyy-MM", CultureInfo.InvariantCulture),
+            LedgerPeriod.Today => LocalCalendar.DayOf(today),
+            LedgerPeriod.Yesterday => LocalCalendar.DayOf(today.AddDays(-1)),
+            LedgerPeriod.ThisMonth => LocalCalendar.MonthOf(today),
+            LedgerPeriod.LastMonth => LocalCalendar.MonthOf(today.AddMonths(-1)),
             var month => month,
         };
     }
+
+    /// <summary>Today, in the PC's local time.</summary>
+    private DateOnly Today() => LocalCalendar.LocalDate(time.GetUtcNow(), local);
 
     private static string Label(LedgerPeriod period, string month) =>
         period.Value == month ? month : $"{period.Value} ({month})";
@@ -463,7 +473,7 @@ internal sealed class LedgerQueries(
         figure.Run.Activity,
         figure.Ship is { } ship ? SpokenText.ShipName(ship) : null,
         figure.Run.Issuer is { } issuer ? SpokenText.Name(issuer) : null,
-        TimeZoneInfo.ConvertTime(figure.Run.WorkEnd!.Value, local).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+        LocalCalendar.DayOf(LocalCalendar.LocalDate(figure.Run.WorkEnd!.Value, local)),
         Figures.Aeuc(figure.Profit),
         Figures.Hours(figure.Hours),
         figure.Rate is { } rate ? Figures.Aeuc(rate) : null,

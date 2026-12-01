@@ -1,4 +1,4 @@
-using System.Globalization;
+using Quartermaster.Calendar;
 
 namespace Quartermaster.Ledger;
 
@@ -29,7 +29,7 @@ public sealed record GroupFigure(string Name, int Runs, long Profit, double Hour
 public sealed record StopEarnings(string? Stop, GroupFigure Figures);
 
 /// <summary>The figures of one period, in three cuts.</summary>
-/// <param name="Period"><see cref="LedgerMeasures.AllTime"/>, or a calendar month in the PC's local time, <c>2026-01</c>.</param>
+/// <param name="Period"><see cref="LedgerMeasures.AllTime"/>, a calendar month, <c>2026-01</c>, or a day, <c>2026-01-31</c>, in the PC's local time.</param>
 public sealed record PeriodFigures(
     string Period,
     IReadOnlyList<GroupFigure> ByActivity,
@@ -68,7 +68,7 @@ public sealed record MoneyReport(
 /// </summary>
 public static class LedgerMeasures
 {
-    public const string AllTime = "all";
+    public const string AllTime = LocalCalendar.AllTime;
     public const string NoShip = "no ship";
     public const string FactionUnknown = "faction unknown";
 
@@ -108,7 +108,7 @@ public static class LedgerMeasures
         }
 
         var periods = new List<PeriodFigures> { Period(AllTime, figures) };
-        foreach (var month in figures.GroupBy(figure => Month(figure, local)).OrderBy(group => group.Key, StringComparer.Ordinal))
+        foreach (var month in figures.GroupBy(figure => LocalCalendar.MonthOf(EarnedOn(figure, local))).OrderBy(group => group.Key, StringComparer.Ordinal))
         {
             periods.Add(Period(month.Key, [.. month]));
         }
@@ -136,8 +136,8 @@ public static class LedgerMeasures
     /// </summary>
     /// <param name="records">The ledger's records, which say where the player was.</param>
     /// <param name="report">The report <see cref="Report"/> gave for the same records.</param>
-    /// <param name="local">Says which calendar month a run falls in, as the report's periods do.</param>
-    /// <param name="period"><see cref="AllTime"/>, or a calendar month in the PC's local time, <c>2026-01</c>.</param>
+    /// <param name="local">Says which day and month a run falls in, as the report's periods do.</param>
+    /// <param name="period"><see cref="AllTime"/>, a calendar month, <c>2026-01</c>, or a day, <c>2026-01-31</c>, in the PC's local time.</param>
     /// <param name="stopKey">Maps a raw stop name to its key; without it, the key is the raw name.</param>
     /// <param name="keep">
     /// The raw stop names whose runs are kept, compared as the set compares them; without it, every run is. A run with
@@ -155,7 +155,7 @@ public static class LedgerMeasures
         var stopAt = LedgerLegs.StopAt(records);
         var key = stopKey ?? (stop => stop);
         return [.. report.Runs
-            .Where(figure => period == AllTime || Month(figure, local) == period)
+            .Where(figure => LocalCalendar.InPeriod(EarnedOn(figure, local), period))
             .Select(figure => (Figure: figure, Stop: stopAt(figure.Run.WorkEnd!.Value)))
             .Where(run => keep is null || (run.Stop is { } stop && keep.Contains(stop)))
             .GroupBy(run => run.Stop is { } stop ? key(stop) : null)
@@ -168,12 +168,23 @@ public static class LedgerMeasures
             .ThenBy(stop => stop.Stop, StringComparer.Ordinal)];
     }
 
-    /// <summary>The month of a run's last earning, or for a run with none the end of its work, in the PC's local time.</summary>
-    private static string Month(RunFigure figure, TimeZoneInfo local)
+    /// <summary>
+    /// The figures of the closed runs of <paramref name="report"/> in <paramref name="period"/>: <see cref="AllTime"/>, a
+    /// calendar month, <c>2026-01</c>, or a day, <c>2026-01-31</c>, in the PC's local time. A run falls on the day of its
+    /// last earning, as it falls in that month. Null when no run falls in it.
+    /// </summary>
+    public static PeriodFigures? Over(MoneyReport report, TimeZoneInfo local, string period)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        var figures = report.Runs.Where(figure => LocalCalendar.InPeriod(EarnedOn(figure, local), period)).ToList();
+        return figures.Count == 0 ? null : Period(period, figures);
+    }
+
+    /// <summary>The day of a run's last earning, or for a run with none the end of its work, in the PC's local time.</summary>
+    private static DateOnly EarnedOn(RunFigure figure, TimeZoneInfo local)
     {
         var earned = figure.Run.Entries.Where(entry => entry.Part == RunParts.Earning).Select(entry => (DateTimeOffset?)entry.Entry.Time).Max();
-        var time = earned ?? figure.Run.WorkEnd!.Value;
-        return TimeZoneInfo.ConvertTime(time, local).ToString("yyyy-MM", CultureInfo.InvariantCulture);
+        return LocalCalendar.LocalDate(earned ?? figure.Run.WorkEnd!.Value, local);
     }
 
     private static PeriodFigures Period(string period, IReadOnlyList<RunFigure> figures) => new(

@@ -367,14 +367,15 @@ The time the player pilots a ship and it is not landed: seated, with `role` `PIL
 - **A run's rate** is its profit over its hours. A run of less than a minute's work has no rate of its own, and still counts in the pooled rate.
 - **By activity, by ship and by contract faction**: for each group, the pooled rate (the profit of its runs over their hours, so that a long run weighs more than a short one), the number of runs, and the spread.
 - **The spread** is the runs' rates as their median and quartiles, so that a few odd runs don't skew it as a standard deviation would. With fewer than four runs, each run's rate is shown instead.
-- **Over time**: all time, and each calendar month in the PC's local time, a run in the month of its last earning.
+- **Over time**: all time, and each calendar month in the PC's local time, a run in the month of its last earning. The LLM's tools also ask for one day (`docs/voice.md` "The Ledger's Queries as Tools"): a run falls on the day of its last earning, as it falls in that month. `LedgerMeasures.Over` gives the figures of any one period, all time, a month or a day.
+- **The calendar** is worked out in one place, `LocalCalendar` in `Quartermaster.Core`, so that the measures, the queries and the LLM's prompt agree on which day and month a moment falls in: `LocalDate` and `MonthOf` give a moment's local date and month, `InPeriod` says whether it falls in a period named as the measures name it (`all`, `2026-01` or `2026-01-31`), and `Days` cuts a span at the local midnights. It is in Core, not the ledger, since the voice project, which builds the prompt, references only Core.
 
 ### Running Costs Over Time
 
-- **For each ship**, by kind (fuel, ammunition, repair, unknown), all time and each calendar month in the PC's local time, a cost in the month it was paid.
+- **For each ship**, by kind (fuel, ammunition, repair, unknown), all time and each calendar month in the PC's local time, a cost in the month it was paid. `LedgerRunningCosts.Over` gives one period the same way, a day included, for the LLM's tools.
 - **Per hour flown**: a ship's running costs over its hours flown in the same period.
 - **Beside its runs**: a ship's running costs counted against runs, and those outside runs, so that what a ship costs to keep shows beside what it earns. Each cost also names the runs it counts against, and the report shows a run's total beside its profit.
-- **The code** is `LedgerRunningCosts`, which `LedgerMeasures.Report` calls. The runs each cost counts against are worked out once, by `LedgerMeasures.RunsAt`, and shared by the runs' profit and the ships' costs. The report holds each cost and, for all time and each month, each ship's costs by kind, hours flown and cost per hour flown. A ship with flown time and no costs is in it with a total of 0. A flight across the end of a month is split at it, and a ship that was not flown has no cost per hour.
+- **The code** is `LedgerRunningCosts`, which `LedgerMeasures.Report` calls. The runs each cost counts against are worked out once, by `LedgerMeasures.RunsAt`, and shared by the runs' profit and the ships' costs. The report holds each cost and, for all time and each month, each ship's costs by kind, hours flown and cost per hour flown. A ship with flown time and no costs is in it with a total of 0. A flight is split at each local midnight, so that a flight across the end of a day or a month counts in each, and a ship that was not flown has no cost per hour.
 
 ### Fuel Between Stops
 
@@ -414,7 +415,7 @@ What `costs_by_stop` asks (`docs/voice.md` "The Ledger's Queries as Tools").
 
 - **Each running cost** ("Running Costs") is placed at the stop at its time ("The Stop at a Time"); one paid before the session's first arrival is at "no stop".
 - **By the stop's key**, as the routes are ("Routes"): two entity names the store of places maps to one place are one stop, shown by the raw name of its first payment.
-- **By stop and kind**, over a period as the report's (all time, or a calendar month in the PC's local time, a cost in the month it was paid): the payments, their total, the median payment, and the time of the last. A kind may be one of fuel, repair and ammunition, or all of them with unknown.
+- **By stop and kind**, over a period (all time, a calendar month or a day in the PC's local time, a cost in the month or on the day it was paid): the payments, their total, the median payment, and the time of the last. A kind may be one of fuel, repair and ammunition, or all of them with unknown.
 - **The unknown** are counted at each stop beside the kind asked for, since on 4.10 the rules can't tell the kinds apart until the player labels them.
 - **What it is**: the amounts the player paid, each a whole refill, repair or rearm as the game charged it. The ledger holds no amount of fuel bought, so it gives no price per unit, and it is never the market's price.
 - **The code** is `LedgerRunningCosts.ByStop`, which takes the records, the costs `LedgerMeasures.Report` places, the period, the kind (or none for every kind together) and the mapping to the stops' keys, and gives each stop's payments, total, median and last time, the most paid first. `LedgerQueries` calls it once for the kind asked and once for unknown, and counts the unknown at the stops the first gave.
@@ -424,7 +425,7 @@ What `costs_by_stop` asks (`docs/voice.md` "The Ledger's Queries as Tools").
 What `earnings_by_place` asks (`docs/voice.md` "The Ledger's Queries as Tools").
 
 - **A closed run belongs** to the stop in effect at the end of its work ("The Activities", "The Stop at a Time"): where a trade's goods were sold, a mining run's refined ore was sold, or a contract's reward was paid. That is where the money came in, which is the place the player asks about; the stops it flew through on the way are left out, since splitting a run's profit between them would be a figure the ledger can't stand behind.
-- **By stop**, over a period as the report's: each stop's runs, profit, hours and pooled rate, as "aUEC per Hour" works them out for a group, with the spread from four runs. A run with no stop at its end is in the group "no stop". The stops are told apart by their keys, as the routes are ("Routes"), and a stop is shown by the raw name of the run whose work ended there first.
+- **By stop**, over a period, all time, a month or a day, a run in it as in "aUEC per Hour": each stop's runs, profit, hours and pooled rate, as "aUEC per Hour" works them out for a group, with the spread from four runs. A run with no stop at its end is in the group "no stop". The stops are told apart by their keys, as the routes are ("Routes"), and a stop is shown by the raw name of the run whose work ended there first.
 - **By body**: the caller sums the groups by stop through the store of places, each stop to the planet or moon it is on or around (`PlaceIndex.BodyOf`), with the pooled rate from the sums and no spread. A stop the store doesn't know, or one around no planet or moon, stays a group of its own.
 - **The code** is `LedgerMeasures.ByStop`, which takes the records, the report `LedgerMeasures.Report` gave for them, the period and the mapping to the stops' keys, and gives each stop's group of runs, the largest profit first. `LedgerQueries` sums the groups by body.
 
