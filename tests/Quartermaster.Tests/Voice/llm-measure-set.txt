@@ -9,7 +9,7 @@ command | enable_vtol | switch on the vertical thrusters
 command | disable_vtol | turn vtol mode off please
 command | toggle_vtol | swap the vtol mode
 command | request_landing | ask the tower for a pad
-command | open_the_doors | open her up
+command | open_the_doors | pop the doors open
 command | close_the_doors | shut the doors please
 command | lock_the_doors | lock her down
 command | unlock_the_doors | unlock everything
