@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Quartermaster.App;
 using Quartermaster.Places;
 using Quartermaster.Voice.Keys;
@@ -28,7 +29,11 @@ internal sealed record MeasuredUtterance(bool IsCommand, IReadOnlyList<string> E
 /// The number or date that failed the number check, as written in the answer, when it was cut. It is the made-up
 /// ledger's, never the player's, and is printed to the console only (DATA-19).
 /// </param>
-internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, bool Checked, IReadOnlyList<string> Got, double? Milliseconds, string? Ending = null, int Rounds = 0, string? CutAt = null);
+/// <param name="OutOfWorld">
+/// The first word of an answer's spoken text that breaks the crew member's fourth wall (<see cref="LlmMeasure.OutOfWorld"/>),
+/// in lower case; null when none. The answer is the made-up ledger's, and only the word is printed (DATA-19).
+/// </param>
+internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, bool Checked, IReadOnlyList<string> Got, double? Milliseconds, string? Ending = null, int Rounds = 0, string? CutAt = null, string? OutOfWorld = null);
 
 /// <summary>
 /// <c>quartermaster voice measure-llm --set &lt;file&gt;</c>: runs the made-up commands and questions of the measuring
@@ -37,7 +42,9 @@ internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, b
 /// questions given the right queries, of answers passing the number check, and the time to the actions or the first
 /// sentence (docs/voice.md "The Models"). The developer runs it, never the tests, so that the tests call no service. Its
 /// exchanges count against the hourly bound like any (CLOUD-7), so a set holds at most 60. Each line gives the rounds
-/// the exchange took and, for an answer the number check cut, the number that failed, and the summary how many composed questions called every tool they need. <paramref name="thinking"/>
+/// the exchange took and, for an answer the number check cut, the number that failed, and, for an answer that names the
+/// game, the app or a patch, the word (docs/voice.md "The Crew Member"); the summary says how many composed questions
+/// called every tool they need, and how many answers stayed in the world. <paramref name="thinking"/>
 /// runs it with thinking off, as the app does, or adaptive at low effort, to compare the two.
 /// </summary>
 internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider time, TextWriter output, LlmThinking thinking = LlmThinking.Off)
@@ -94,7 +101,8 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
             var timing = result.Milliseconds is { } ms ? string.Create(CultureInfo.InvariantCulture, $"{ms:F0} ms") : "no answer";
             var checkedText = Checked(result);
             var cutAt = result.CutAt is { } failed ? $", cut at \"{failed}\"" : string.Empty;
-            output.WriteLine($"{(utterance.IsCommand ? "command" : utterance.IsComposed ? "composed question" : "question")} {verdict}{checkedText}, {timing}, {Rounds(result.Rounds)}: \"{utterance.Words}\" -> {string.Join("+", result.Got)}{cutAt}");
+            var outOfWorld = result.OutOfWorld is { } word ? $", out of the world at \"{word}\"" : string.Empty;
+            output.WriteLine($"{(utterance.IsCommand ? "command" : utterance.IsComposed ? "composed question" : "question")} {verdict}{checkedText}, {timing}, {Rounds(result.Rounds)}: \"{utterance.Words}\" -> {string.Join("+", result.Got)}{cutAt}{outOfWorld}");
             if (result.Milliseconds is null && result.Ending is { } ending)
             {
                 output.WriteLine($"  {ending}");
@@ -136,7 +144,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
         var thought = thinking == LlmThinking.AdaptiveLow ? "adaptive thinking at low effort" : "thinking off";
         return string.Create(
             CultureInfo.InvariantCulture,
-            $"Model {LlmModels.Exchange}, {thought}: commands right {Share(commands, r => r.Right)}, questions given the right queries {Share(questions, r => r.Right)}, composed questions calling every tool they need {Share(composed, r => r.Right)}, answers passing the number check {Share(questions, r => r.Checked)}; median time to the actions {Median(commands)}, to the first sentence {Median(questions)}.");
+            $"Model {LlmModels.Exchange}, {thought}: commands right {Share(commands, r => r.Right)}, questions given the right queries {Share(questions, r => r.Right)}, composed questions calling every tool they need {Share(composed, r => r.Right)}, answers passing the number check {Share(questions, r => r.Checked)}, answers in the world {Share(questions, r => r.OutOfWorld is null)}; median time to the actions {Median(commands)}, to the first sentence {Median(questions)}.");
     }
 
     private async Task<MeasuredResult> RunOneAsync(MeasuredUtterance utterance, ExchangeBudget budget, CancellationToken cancellation)
@@ -194,8 +202,20 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
         var right = utterance.Expected.All(e => tools.Contains(e, StringComparer.Ordinal));
         var answered = heard.Any(s => s is TextSaying);
         var cut = heard.Any(s => s is ClipSaying { Clip: ClipTable.CouldntCheck or ClipTable.NoAnswer });
-        return new MeasuredResult(utterance, right, answered && !cut, tools, first, ending, rounds, cutAt);
+        var spoken = string.Join(" ", heard.Select(s => s.Value).OfType<TextSaying>().Select(s => s.Text));
+        return new MeasuredResult(utterance, right, answered && !cut, tools, first, ending, rounds, cutAt, OutOfWorld(spoken));
     }
+
+    /// <summary>
+    /// The words an answer in the crew member's voice never says, since each names what is outside the world: the game,
+    /// the app, a patch, or the model (docs/voice.md "The Crew Member").
+    /// </summary>
+    internal static IReadOnlyList<string> OutOfWorldWords { get; } =
+        ["star citizen", "game", "games", "app", "apps", "application", "patch", "patches", "ai", "language model", "tool", "tools"];
+
+    /// <summary>The first of <see cref="OutOfWorldWords"/> in the text, as a whole word and in any case, or null.</summary>
+    internal static string? OutOfWorld(string text) =>
+        OutOfWorldWords.FirstOrDefault(word => Regex.IsMatch(text, $@"\b{Regex.Escape(word)}\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant));
 
     private static string Share(List<MeasuredResult> results, Func<MeasuredResult, bool> counts) =>
         results.Count == 0 ? "-" : string.Create(CultureInfo.InvariantCulture, $"{results.Count(counts)} of {results.Count}");

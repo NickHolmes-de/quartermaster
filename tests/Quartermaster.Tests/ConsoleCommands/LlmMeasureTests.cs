@@ -138,6 +138,38 @@ public sealed class LlmMeasureTests : IDisposable
     }
 
     [Fact]
+    public async Task Run_PrintsTheWordOfAnAnswerThatLeavesTheWorld_NeverItsSentence()
+    {
+        var set = LlmMeasure.ReadSet(
+        [
+            "question | ledger_status | is anything waiting for a label",
+            "question | ledger_status | is anything still waiting",
+        ]);
+        _llm.Call(("ledger_status", "{}"));
+        _llm.Answer("The game says 3 entries wait for a label.");
+        _llm.Call(("ledger_status", "{}"));
+        _llm.Answer("My books have 3 entries waiting on your label.");
+
+        var results = await new LlmMeasure(_llm, _keys, TimeProvider.System, _output).RunAsync(set, TestContext.Current.CancellationToken);
+
+        Assert.Equal(["game", null], results.Select(r => r.OutOfWorld));
+        var printed = _output.ToString();
+        Assert.Contains("-> ledger_status, out of the world at \"game\"", printed, StringComparison.Ordinal);
+        Assert.DoesNotContain("entries wait", printed, StringComparison.Ordinal);
+        Assert.Contains("answers in the world 1 of 2", printed, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Lorville is from an older patch.", "patch")]
+    [InlineData("In Star Citizen, Lorville is a city.", "star citizen")]
+    [InlineData("The app has no figure for that.", "app")]
+    [InlineData("As an AI, I can't say.", "ai")]
+    [InlineData("My charts say Lorville is a city of grey towers.", null)]
+    [InlineData("Your gameplan held: 12,400 aUEC, and the apparent loss was nothing.", null)]
+    public void OutOfWorld_FindsAWholeWordOnly(string text, string? word) =>
+        Assert.Equal(word, LlmMeasure.OutOfWorld(text));
+
+    [Fact]
     public async Task Run_AnEmptyAnswer_IsPrintedAsNoAnswer_NotAsAFailedCheck()
     {
         var set = LlmMeasure.ReadSet(["question | ledger_status | is anything waiting for a label"]);
