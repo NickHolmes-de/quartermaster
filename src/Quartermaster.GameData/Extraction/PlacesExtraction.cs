@@ -44,6 +44,41 @@ public static partial class PlacesExtraction
         ["PointOfInterest"] = PlaceKind.PointOfInterest,
     };
 
+    // The services each of the game's amenities stands for (docs/locations.md "What Is Kept"). An amenity the table
+    // lacks is kept by its own name, and offered by no tool.
+    private static readonly Dictionary<string, string[]> Amenities = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Vehicle Services"] = [Services.VehicleServices],
+        ["Docking"] = [Services.Docking],
+        ["Hospital"] = [Services.Medical],
+        ["Clinic"] = [Services.Medical],
+        ["Refinery"] = [Services.Refinery],
+        ["Commodity Trading - Freight Elevator"] = [Services.Cargo],
+        ["Commodity Trading - Loading Dock"] = [Services.Cargo],
+        ["Buy Weapons"] = [Services.Weapons],
+        ["Buy Ship Items and Weapons"] = [Services.ShipItems],
+        ["Buy Armor"] = [Services.Armour],
+        ["Buy Clothing"] = [Services.Clothing],
+        ["Buy Vehicles"] = [Services.BuyShip],
+        ["Rent Vehicles"] = [Services.RentShip],
+        ["Buy and Rent Vehicles"] = [Services.BuyShip, Services.RentShip],
+        ["Hangar S"] = [Services.Hangar],
+        ["Hangar M"] = [Services.Hangar],
+        ["Hangar L"] = [Services.Hangar],
+        ["Hangar XL"] = [Services.Hangar],
+        ["Landing Pad S"] = [Services.LandingPad],
+        ["Landing Pad M"] = [Services.LandingPad],
+        ["Landing Pad L"] = [Services.LandingPad],
+        ["Landing Pad XL"] = [Services.LandingPad],
+        ["Garage"] = [Services.Garage],
+        ["Food Court"] = [Services.Food],
+    };
+
+    /// <summary>
+    /// The services the game's amenity <paramref name="amenity"/> stands for, or none when the table lacks it.
+    /// </summary>
+    internal static IReadOnlyList<string> ForAmenity(string amenity) => Amenities.GetValueOrDefault(amenity) ?? [];
+
     /// <summary>
     /// The store for the channel <paramref name="install"/> names, built at <paramref name="builtAt"/>.
     /// </summary>
@@ -121,7 +156,7 @@ public static partial class PlacesExtraction
                     continue;
                 }
 
-                var known = Services.ForAmenity(amenityName);
+                var known = ForAmenity(amenityName);
                 if (known.Count == 0)
                 {
                     unknownServices.Add(amenityName);

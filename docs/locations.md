@@ -155,10 +155,10 @@ The LLM passes the name as the player said it, and the code finds it (#169):
 
 - **Straight-line**, in kilometres, between the two places' positions. That is not the quantum route, which goes around bodies, so the answer says "about".
 - **Within the player's system only**: the systems are joined by jump points, and a distance across one means nothing. A place's system is the nearest of it and its parents that is a system, else the nearest that is a star.
-- **Rounded to two significant figures** in code (780 km, 1,200 km, 1.2 million km), as `Figures` rounds, so that the LLM rounds nothing (CLOUD-10).
+- **Rounded to two significant figures** in code (780 km, 1,200 km, 1.2 million km), by `Figures.Kilometres` in Voice beside the other spoken figures, so that the LLM rounds nothing (CLOUD-10). The store's queries give metres, so that a front end that doesn't speak rounds as it needs.
 - **A place on a body's surface turns with it**, so its distance to anything off the body changes by up to the body's diameter. When both places are around the same planet or moon (the nearest of each and its parents that is a planet or moon, so that a station in orbit counts), the result gives no figure, only "also at microTech". Across bodies, the rounding covers it.
 - **A place with no position** is left out of "nearest", and "where is" gives it without a distance.
-- **Between two named places** (`distance`, #182) the same rules hold: one system, the same-body rule, two significant figures. `PlaceIndex.Between` gives it, as it gives a place's distance from the player.
+- **Between two named places** (`distance`, #182) the same rules hold: one system, the same-body rule, two significant figures. `PlaceIndex.Between` gives it, as it gives a place's distance from the player: a `NearbyPlace` whose `Proximity` is the union of `Away(Metres)` and `AlsoAt(Body)`, so that a result is one or the other. The allow-list's `PlaceResult` and `DistanceResult` stay flat, with the spoken distance or the body.
 
 ### Nearest With a Service
 
@@ -173,11 +173,12 @@ The LLM passes the name as the player said it, and the code finds it (#169):
 
 ## The Code
 
-- **`Quartermaster.GameData`** (`src/Quartermaster.GameData/`, #170): the archive (`P4kArchive`, moved from the bindings tool), CryXmlB, the DataForge database (#171), the object containers, and the extraction (#173).
+- **`Quartermaster.GameData`** (`src/Quartermaster.GameData/`, #170): the archive (`P4kArchive`, moved from the bindings tool), CryXmlB, the DataForge database (#171), the object containers, and the extraction (#173), with the tables from the game's types and amenities to the store's kinds and services (`PlacesExtraction`'s `Kinds` and `Amenities`).
   - It is a library with `IsAotCompatible`, since the command that runs it ships in the executable.
   - It references `Quartermaster.Places` for the store it writes.
   - The JIT bindings tool references it too, instead of keeping its own copy.
-- **`Quartermaster.Places`** (`src/Quartermaster.Places/`): the store's records (`PlaceStore`, `Place`), its file (`PlaceStoreFile`) and the queries (`PlaceIndex`: finding by name, a place's description, the place an entity name stands for, the nearest with a service, one place as seen from another, `Between`, a place with every place under it, `Within`, and the places the starmap shows under one, `Under`), with `Services` and `Distances`. It references only `Quartermaster.Core`, and holds no archive code, so that what runs all day reads only the store.
+- **`Quartermaster.Places`** (`src/Quartermaster.Places/`): the store's records (`PlaceStore`, `Place`), its file (`PlaceStoreFile`) and the queries (`PlaceIndex`: finding by name, a place's description, the place an entity name stands for, the nearest with a service, one place as seen from another, `Between`, a place with every place under it, `Within`, and the places the starmap shows under one, `Under`), with the services' keys (`Services`). Distances are in metres. It references only `Quartermaster.Core`, and holds no archive code and no spoken rounding, so that what runs all day reads only the store.
+- **`Quartermaster.Voice`** rounds a distance for speech (`Figures.Kilometres`), beside its other figures.
 - **The executable** holds `PlacesCommand` (#173), and joins the store to voice's tools (`PlaceQueries`) and to the tray (`PlacesStatus`) in `App`. `Quartermaster.Voice` sees the store through `IPlaceQueries`, as it sees the ledger through `ILedgerQueries`.
 - **The tests** build made-up archives, databases, containers and stores, never from the game's bytes (DEV-7).
 

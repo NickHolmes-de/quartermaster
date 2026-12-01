@@ -124,7 +124,7 @@ public sealed class PlaceIndex
         var metres = origin.DistanceTo(target);
         var fromBody = BodyOf(from);
         var sharedBody = fromBody is not null && BodyOf(to) == fromBody ? fromBody : null;
-        return new NearbyPlace(Describe(to), metres, sharedBody, sharedBody is null ? Distances.Kilometres(metres) : null);
+        return new NearbyPlace(Describe(to), sharedBody is null ? new Away(metres) : new AlsoAt(sharedBody));
     }
 
     /// <summary>
@@ -188,8 +188,15 @@ public sealed class PlaceIndex
 public sealed record PlaceDescription(Place Place, Place? On, Place? System, IReadOnlyList<string> Services);
 
 /// <summary>
-/// A place near the player that offers a service: what it is, its straight-line distance in metres, and the body
-/// both places are on or around, if they share one. When they do, the distance is not spoken, only "also at" the body,
-/// so <paramref name="Distance"/> is null; otherwise it is the distance as it is to be spoken.
+/// A place as seen from another: what it is, and how far it is (docs/locations.md "Distances").
 /// </summary>
-public sealed record NearbyPlace(PlaceDescription Description, double Metres, Place? SharedBody, string? Distance);
+public sealed record NearbyPlace(PlaceDescription Description, Proximity Proximity);
+
+/// <summary>The place is <paramref name="Metres"/> away in a straight line, and on or around no body the other shares.</summary>
+public sealed record Away(double Metres);
+
+/// <summary>Both places are on or around <paramref name="Body"/>, so no distance is given, since it turns with the body.</summary>
+public sealed record AlsoAt(Place Body);
+
+/// <summary>How far a place is from another: a distance, or the body both are on or around instead.</summary>
+public union Proximity(Away, AlsoAt);

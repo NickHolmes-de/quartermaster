@@ -149,8 +149,8 @@ internal sealed class PlaceQueries(Func<PlaceIndex?> index, Func<bool> stale, Fu
         return new DistanceResult(
             Result(places.Describe(pair.From), null, null),
             Result(places.Describe(pair.To), null, null),
-            between?.Distance,
-            between?.SharedBody is { } body ? GameName.Of(body.Name) : null,
+            between?.Proximity is Away(var metres) ? Figures.Kilometres(metres) : null,
+            between?.Proximity is AlsoAt(var body) ? GameName.Of(body.Name) : null,
             Notes(sameSystem ? null : DifferentSystemsNote));
     }
 
@@ -198,8 +198,11 @@ internal sealed class PlaceQueries(Func<PlaceIndex?> index, Func<bool> stale, Fu
         return Result(description, null, null);
     }
 
-    private static PlaceResult Result(NearbyPlace nearby) =>
-        Result(nearby.Description, nearby.Distance, nearby.SharedBody is { } body ? GameName.Of(body.Name) : null);
+    private static PlaceResult Result(NearbyPlace nearby) => nearby.Proximity switch
+    {
+        Away(var metres) => Result(nearby.Description, Figures.Kilometres(metres), null),
+        AlsoAt(var body) => Result(nearby.Description, null, GameName.Of(body.Name)),
+    };
 
     private static PlaceResult Result(PlaceDescription description, string? distance, GameName? alsoAt) => new(
         GameName.Of(description.Place.Name),

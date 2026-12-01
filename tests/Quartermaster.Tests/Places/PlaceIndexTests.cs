@@ -1,4 +1,5 @@
 using Quartermaster.Places;
+using Quartermaster.Voice.Llm;
 
 namespace Quartermaster.Tests.Places;
 
@@ -114,8 +115,7 @@ public class PlaceIndexTests
         var nearby = _index.Nearest(_index.Get("HaldenPoint")!, Services.VehicleServices);
 
         Assert.Equal(["Lowport", "KeshGateway", "CorvidGatewayOstrin"], nearby.Take(3).Select(n => n.Description.Place.Key));
-        Assert.Equal("880 km", nearby[0].Distance);
-        Assert.Null(nearby[0].SharedBody);
+        Assert.Equal("880 km", Figures.Kilometres(Assert.IsType<Away>(nearby[0].Proximity.Value).Metres));
         Assert.Equal("Kesh", nearby[0].Description.On?.Key);
     }
 
@@ -125,10 +125,9 @@ public class PlaceIndexTests
         var nearby = _index.Nearest(_index.Get("Lowport")!, Services.VehicleServices);
 
         Assert.Equal("KeshGateway", nearby[0].Description.Place.Key);
-        Assert.Equal("Kesh", nearby[0].SharedBody?.Key);
-        Assert.Null(nearby[0].Distance);
+        Assert.Equal("Kesh", Assert.IsType<AlsoAt>(nearby[0].Proximity.Value).Body.Key);
         Assert.Equal("HaldenPoint", nearby[1].Description.Place.Key);
-        Assert.NotNull(nearby[1].Distance);
+        Assert.IsType<Away>(nearby[1].Proximity.Value);
     }
 
     [Fact]

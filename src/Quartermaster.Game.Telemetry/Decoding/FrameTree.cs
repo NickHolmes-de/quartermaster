@@ -142,7 +142,10 @@ internal sealed class FrameTree
         {
             Kind.Varint => owner.Varints,
             Kind.Scalar => owner.Scalars,
-            _ => owner.Texts,
+            Kind.Text => owner.Texts,
+
+            // Only a value cast from a number no member has reaches here (CS8524); it throws rather than borrow a list.
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Not a kind of leaf"),
         }).Add(slot);
         return slot;
     }

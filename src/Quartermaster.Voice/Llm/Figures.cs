@@ -6,7 +6,8 @@ namespace Quartermaster.Voice.Llm;
 /// <summary>
 /// The figures a query returns, rounded and written as they are to be spoken (docs/voice.md "The Ledger's Queries as
 /// Tools", CLOUD-10), so that the LLM rounds nothing: an amount of aUEC to three significant figures (12,437 is
-/// 12,400, and 845 stays 845), hours to one decimal place, and a share of the tank to a whole percent. Hours and shares are written by
+/// 12,400, and 845 stays 845), hours to one decimal place, a share of the tank to a whole percent, and a distance in
+/// kilometres to two significant figures. Hours and shares are written by
 /// <see cref="Decimals.Fixed"/>, as the console report writes them, so that a figure spoken and printed agree.
 /// </summary>
 public static class Figures
@@ -54,6 +55,34 @@ public static class Figures
         };
     }
 
+    /// <summary>
+    /// A distance in metres as kilometres to two significant figures, with thousands' commas, and millions of
+    /// kilometres in words: <c>780 km</c>, <c>1,200 km</c>, <c>1.2 million km</c> (docs/locations.md "Distances").
+    /// </summary>
+    public static string Kilometres(double metres)
+    {
+        var kilometres = Math.Abs(metres) / 1000;
+        if (kilometres == 0)
+        {
+            return "0 km";
+        }
+
+        var rounded = TwoFigures(kilometres);
+        return rounded >= 1_000_000
+            ? Digits(TwoFigures(rounded / 1_000_000)) + " million km"
+            : Digits(rounded) + " km";
+    }
+
     /// <summary>A whole count, as digits: <c>4</c>.</summary>
     public static string Count(long count) => count.ToString(CultureInfo.InvariantCulture);
+
+    private static double TwoFigures(double value)
+    {
+        var magnitude = (int)Math.Floor(Math.Log10(value));
+        var scale = Math.Pow(10, magnitude - 1);
+        var rounded = Math.Round(value / scale, MidpointRounding.AwayFromZero) * scale;
+        return Math.Round(rounded, Math.Clamp(1 - magnitude, 0, 15));
+    }
+
+    private static string Digits(double value) => value.ToString("#,0.##########", CultureInfo.InvariantCulture);
 }

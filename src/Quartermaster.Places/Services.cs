@@ -1,8 +1,8 @@
 namespace Quartermaster.Places;
 
 /// <summary>
-/// The services a place offers, by their keys, and the game's amenities each stands for (docs/locations.md
-/// "What Is Kept"). An amenity the table lacks is kept by its own name, and offered by no tool.
+/// The services a place offers, by their keys (docs/locations.md "What Is Kept"). The game's amenities each stands
+/// for are the extraction's table, <c>PlacesExtraction</c>'s, so that the store's project holds nothing of the archive.
 /// </summary>
 public static class Services
 {
@@ -22,44 +22,11 @@ public static class Services
     public const string Garage = "garage";
     public const string Food = "food";
 
-    private static readonly Dictionary<string, string[]> ByAmenity = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["Vehicle Services"] = [VehicleServices],
-        ["Docking"] = [Docking],
-        ["Hospital"] = [Medical],
-        ["Clinic"] = [Medical],
-        ["Refinery"] = [Refinery],
-        ["Commodity Trading - Freight Elevator"] = [Cargo],
-        ["Commodity Trading - Loading Dock"] = [Cargo],
-        ["Buy Weapons"] = [Weapons],
-        ["Buy Ship Items and Weapons"] = [ShipItems],
-        ["Buy Armor"] = [Armour],
-        ["Buy Clothing"] = [Clothing],
-        ["Buy Vehicles"] = [BuyShip],
-        ["Rent Vehicles"] = [RentShip],
-        ["Buy and Rent Vehicles"] = [BuyShip, RentShip],
-        ["Hangar S"] = [Hangar],
-        ["Hangar M"] = [Hangar],
-        ["Hangar L"] = [Hangar],
-        ["Hangar XL"] = [Hangar],
-        ["Landing Pad S"] = [LandingPad],
-        ["Landing Pad M"] = [LandingPad],
-        ["Landing Pad L"] = [LandingPad],
-        ["Landing Pad XL"] = [LandingPad],
-        ["Garage"] = [Garage],
-        ["Food Court"] = [Food],
-    };
-
     /// <summary>
     /// Every service's key.
     /// </summary>
     public static IReadOnlyList<string> All { get; } =
         [VehicleServices, Docking, Medical, Refinery, Cargo, Weapons, ShipItems, Armour, Clothing, BuyShip, RentShip, Hangar, LandingPad, Garage, Food];
-
-    /// <summary>
-    /// The services the game's amenity <paramref name="amenity"/> stands for, or none when the table lacks it.
-    /// </summary>
-    public static IReadOnlyList<string> ForAmenity(string amenity) => ByAmenity.GetValueOrDefault(amenity) ?? [];
 
     /// <summary>
     /// Whether <paramref name="service"/> is one of the table's keys.
