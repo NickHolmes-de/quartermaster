@@ -42,7 +42,7 @@ public sealed class LedgerQueriesTests
         Assert.Equal(["20,700"], group.RunRates);
         Assert.Equal(("1", "12,400", "20,700"), (result.TotalRuns, result.TotalProfit, result.TotalRate));
         Assert.Equal("1", result.Count);
-        NoMarker(Answers.Bounded(result));
+        NoMarker(LlmAllowList.Bounded(result));
     }
 
     [Fact]
@@ -77,7 +77,7 @@ public sealed class LedgerQueriesTests
         Assert.Equal(("Cutlass Black", "12,400", "0", "12,400"), (withoutCosts.Ship, withoutCosts.Profit, withoutCosts.RunningCostsOutsideRuns, withoutCosts.ProfitAfterRunningCosts));
         Assert.Equal(("Cutlass Black", "12,400", "500", "11,900"), (withCosts.Ship, withCosts.Profit, withCosts.RunningCostsOutsideRuns, withCosts.ProfitAfterRunningCosts));
         Assert.All([byActivity, byFaction], g => Assert.Equal(((string?)null, (string?)null), (g.RunningCostsOutsideRuns, g.ProfitAfterRunningCosts)));
-        Assert.DoesNotContain("outside_runs", Answers.Bounded(await queries.EarningsAsync(new LedgerPeriod(LedgerPeriod.ThisMonth), EarningsBy.Activity, TestContext.Current.CancellationToken)), StringComparison.Ordinal);
+        Assert.DoesNotContain("outside_runs", LlmAllowList.Bounded(await queries.EarningsAsync(new LedgerPeriod(LedgerPeriod.ThisMonth), EarningsBy.Activity, TestContext.Current.CancellationToken)), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -87,7 +87,7 @@ public sealed class LedgerQueriesTests
 
         var run = Assert.Single(result.Runs);
         Assert.Equal(("contract", "Cutlass Black", "Crusader Security", "2026-11-02", "12,400", "0.6", "20,700", "0"), (run.Activity, run.Ship, run.Faction, run.Date, run.Profit, run.Hours, run.Rate, run.RunningCosts));
-        NoMarker(Answers.Bounded(result));
+        NoMarker(LlmAllowList.Bounded(result));
         Assert.Empty((await _queries.RecentRunsAsync(5, "mining", TestContext.Current.CancellationToken)).Runs);
     }
 
@@ -97,8 +97,8 @@ public sealed class LedgerQueriesTests
         var costs = await _queries.RunningCostsAsync(new LedgerPeriod(LedgerPeriod.All), TestContext.Current.CancellationToken);
         var status = await _queries.StatusAsync(TestContext.Current.CancellationToken);
 
-        NoMarker(Answers.Bounded(costs));
-        NoMarker(Answers.Bounded(status));
+        NoMarker(LlmAllowList.Bounded(costs));
+        NoMarker(LlmAllowList.Bounded(status));
         Assert.Equal("0", status.WaitingForLabel);
         Assert.Equal("0", status.OpenRunsCount);
         Assert.Equal("1", (await _queries.RecentRunsAsync(5, null, TestContext.Current.CancellationToken)).Count);
@@ -142,7 +142,7 @@ public sealed class LedgerQueriesTests
         Assert.Equal("2", repair.UnknownPayments);
         Assert.Equal([LedgerQueries.OwnPaymentsNote, LedgerQueries.NoKindYetNote], repair.Notes);
         Assert.Contains(LedgerQueries.NoCostNote, (await queries.CostsByStopAsync(new LedgerPeriod(LedgerPeriod.LastMonth), "fuel", null, TestContext.Current.CancellationToken)).Notes);
-        var json = Answers.Bounded(repair);
+        var json = LlmAllowList.Bounded(repair);
         Assert.DoesNotContain("MARKERCHANNEL", json, StringComparison.Ordinal);
         Assert.DoesNotContain("MARKERKEY", json, StringComparison.Ordinal);
         Assert.DoesNotContain("OOC_", json, StringComparison.Ordinal);
@@ -179,8 +179,8 @@ public sealed class LedgerQueriesTests
         Assert.Equal(("2", "3", "3,500"), (stops.Count, stops.TotalPayments, stops.TotalPaid));
 
         var check = new NumberCheck();
-        check.AllowResult(Answers.Bounded(costs));
-        check.AllowResult(Answers.Bounded(stops));
+        check.AllowResult(LlmAllowList.Bounded(costs));
+        check.AllowResult(LlmAllowList.Bounded(stops));
         Assert.True(check.Passes("Your 2 ships spent 3,500 aUEC, 2,500 of it on repairs, all outside runs."));
         Assert.True(check.Passes("You paid 3 times at 2 stops, 3,500 aUEC in all."));
         Assert.False(check.Passes("You paid 4,000 aUEC."));
@@ -228,9 +228,9 @@ public sealed class LedgerQueriesTests
         Assert.All(byBody.Places, p => Assert.NotNull(p.Rate));
         Assert.Equal(("2", "2"), (byStop.Count, byBody.Count));
         Assert.Equal(LedgerQueries.NoRunNote, (await queries.EarningsByPlaceAsync(new LedgerPeriod(LedgerPeriod.LastMonth), byBody: false, null, TestContext.Current.CancellationToken)).Note);
-        NoMarker(Answers.Bounded(byStop));
-        NoMarker(Answers.Bounded(byBody));
-        Assert.DoesNotContain("OOC_", Answers.Bounded(byStop), StringComparison.Ordinal);
+        NoMarker(LlmAllowList.Bounded(byStop));
+        NoMarker(LlmAllowList.Bounded(byBody));
+        Assert.DoesNotContain("OOC_", LlmAllowList.Bounded(byStop), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -247,7 +247,7 @@ public sealed class LedgerQueriesTests
         var group = new EarningsGroup(null, null, new string('x', 64), "1", "1", "1.0", null, null, [.. Enumerable.Repeat("12,400", 40)]);
         var result = new EarningsResult("all", "faction", [.. Enumerable.Repeat(group, 20)], null, "20", "1", "1.0", null, null);
 
-        var json = Answers.Bounded(result);
+        var json = LlmAllowList.Bounded(result);
 
         Assert.True(System.Text.Encoding.UTF8.GetByteCount(json) <= Quartermaster.Voice.Llm.LlmAllowList.LargestResult);
         using var document = JsonDocument.Parse(json);

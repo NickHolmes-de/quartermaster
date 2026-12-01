@@ -477,6 +477,67 @@ public sealed class AnswersTests : IDisposable
     }
 
     [Fact]
+    public async Task Ask_ReturnsHowTheExchangeEnded_AsTheLogSaysIt()
+    {
+        _llm.Call(("earnings", """{"period": "this_month", "by": "activity"}"""));
+        _llm.Answer("Mining made 41,000 aUEC this month. That is 16,400 an hour.");
+
+        var ending = await _answers.AskAsync("what did mining make this month", TestContext.Current.CancellationToken);
+
+        Assert.Equal(new ExchangeEnding(ExchangeOutcome.Answered, Requests: 2, Count: 2), ending);
+        Assert.True(ending.Started);
+        Assert.Equal("The exchange ended: answered in 2 sentences", ending.Text);
+        Assert.Contains(ending.Text, _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Ask_ActionsHandedOn_ReturnsTheirCount()
+    {
+        _llm.Call(("game_action", """{"action": "deploy_landing_gear"}"""), ("game_action", """{"action": "lights_on"}"""));
+
+        var ending = await _answers.AskAsync("wheels down and lights on", TestContext.Current.CancellationToken);
+
+        Assert.Equal(new ExchangeEnding(ExchangeOutcome.ActionsHandedOn, Requests: 1, Count: 2), ending);
+        Assert.Contains("The exchange ended: 2 actions handed on to be carried out", _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Ask_ARequestThatFails_ReturnsTheFailureAndTheRequestsSent()
+    {
+        _llm.Call(("earnings", """{"period": "this_month", "by": "activity"}"""));
+        _llm.Fail(LlmFailure.Failed, 529);
+
+        var ending = await _answers.AskAsync("what did I make", TestContext.Current.CancellationToken);
+
+        Assert.Equal((ExchangeOutcome.RequestFailed, 2), (ending.Outcome, ending.Requests));
+        Assert.Contains(ending.Text, _logText.ToString(), StringComparison.Ordinal);
+        Assert.StartsWith("The exchange ended: a request failed, ", ending.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Ask_WithNoKey_ReturnsThatNoneStarted()
+    {
+        _keys.Keys.Clear();
+
+        var ending = await _answers.AskAsync("what did I make", TestContext.Current.CancellationToken);
+
+        Assert.Equal(new ExchangeEnding(ExchangeOutcome.NotStartedNoKey), ending);
+        Assert.False(ending.Started);
+        Assert.Equal("No exchange was started, since no Anthropic key is set", ending.Text);
+    }
+
+    [Fact]
+    public async Task Ask_AnUnexpectedException_ReturnsItsTypeOnly()
+    {
+        _llm.Responses.Enqueue((_, _, _) => throw new FormatException("MARKER"));
+
+        var ending = await _answers.AskAsync("what did I make", TestContext.Current.CancellationToken);
+
+        Assert.Equal(new ExchangeEnding(ExchangeOutcome.Failed, Requests: 1, Failure: "FormatException"), ending);
+        Assert.Equal("The exchange ended: it failed: FormatException", ending.Text);
+    }
+
+    [Fact]
     public async Task Ask_ARequestThatFails_IsNotRetried_AndSaysNoAnswerCame()
     {
         _llm.Fail(LlmFailure.Failed, 529);

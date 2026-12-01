@@ -23,7 +23,7 @@ internal sealed record MeasuredUtterance(bool IsCommand, IReadOnlyList<string> E
 /// <param name="Right">A command given exactly its actions; a question that called each tool it needs.</param>
 /// <param name="Checked">A question's answer spoken whole, every sentence passing the number check.</param>
 /// <param name="Milliseconds">From the words to the actions handed on or the first sentence; null with neither.</param>
-/// <param name="Ending">How the exchange ended, as the app's log says it, which holds no word of the utterance or the answer (DATA-19).</param>
+/// <param name="Ending">How the exchange ended, as <see cref="ExchangeEnding.Text"/> says it, which holds no word of the utterance or the answer (DATA-19).</param>
 /// <param name="Rounds">The requests the exchange made, at most <see cref="Answers.MostRequests"/>.</param>
 /// <param name="CutAt">
 /// The number or date that failed the number check, as written in the answer, when it was cut. It is the made-up
@@ -142,14 +142,14 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
 
     private async Task<MeasuredResult> RunOneAsync(MeasuredUtterance utterance, ExchangeBudget budget, CancellationToken cancellation)
     {
-        using var logText = new StringWriter(CultureInfo.InvariantCulture);
         var ledger = new MadeUpLedger();
         var carried = new List<string>();
         var said = new List<Saying>();
         var started = Stopwatch.GetTimestamp();
         double? first = null;
         string? cutAt = null;
-        var log = new AppLog(logText, time, profile: null);
+        // The exchange's log is not kept: what the line needs, AskAsync returns.
+        using var log = new AppLog(TextWriter.Null, time, profile: null);
         var answers = new Answers(
             new LlmSender(client, keys, time, log),
             ledger,
@@ -176,10 +176,9 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
             log,
             thinking,
             failed => cutAt ??= failed);
-        await answers.AskAsync(utterance.Words, cancellation).ConfigureAwait(false);
-        var lines = logText.ToString().Split('\n').Select(l => l.Trim()).ToList();
-        var ending = lines.LastOrDefault(l => l.Contains("failed", StringComparison.Ordinal) || l.Contains("exchange ended", StringComparison.Ordinal));
-        var rounds = lines.Count(l => l.Contains("A request to ", StringComparison.Ordinal));
+        var exchange = await answers.AskAsync(utterance.Words, cancellation).ConfigureAwait(false);
+        var ending = exchange.Text;
+        var rounds = exchange.Requests;
 
         List<Saying> heard;
         lock (said)

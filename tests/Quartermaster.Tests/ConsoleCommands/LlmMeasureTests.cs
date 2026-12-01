@@ -36,7 +36,7 @@ public sealed class LlmMeasureTests : IDisposable
     {
         var costs = await new MadeUpLedger().RunningCostsAsync(new LedgerPeriod(LedgerPeriod.ThisMonth), TestContext.Current.CancellationToken);
         var check = new NumberCheck();
-        check.AllowResult(Answers.Bounded(costs));
+        check.AllowResult(LlmAllowList.Bounded(costs));
 
         Assert.Equal("2", costs.Count);
         Assert.True(check.Passes("Your 2 ships spent 4,300 aUEC on fuel this month."));
@@ -47,7 +47,7 @@ public sealed class LlmMeasureTests : IDisposable
     {
         var route = await new MadeUpLedger().DayRouteAsync(yesterday: false, TestContext.Current.CancellationToken);
         var check = new NumberCheck();
-        check.AllowResult(Answers.Bounded(route));
+        check.AllowResult(LlmAllowList.Bounded(route));
 
         Assert.Equal("3", route.Count);
         Assert.True(check.Passes("You flew 3 legs today."));
@@ -60,7 +60,7 @@ public sealed class LlmMeasureTests : IDisposable
         var earnings = await ledger.EarningsAsync(new LedgerPeriod(LedgerPeriod.ThisMonth), EarningsBy.Ship, TestContext.Current.CancellationToken);
         var costs = await ledger.RunningCostsAsync(new LedgerPeriod(LedgerPeriod.ThisMonth), TestContext.Current.CancellationToken);
         var check = new NumberCheck();
-        check.AllowResult(Answers.Bounded(earnings));
+        check.AllowResult(LlmAllowList.Bounded(earnings));
 
         var cutlass = earnings.Groups.Single(g => g.Ship == "Cutlass Black");
         Assert.Equal(costs.Ships.Single(s => s.Ship == "Cutlass Black").OutsideRuns, cutlass.RunningCostsOutsideRuns);

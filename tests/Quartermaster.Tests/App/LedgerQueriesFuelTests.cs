@@ -38,7 +38,7 @@ public sealed class LedgerQueriesFuelTests
         var hydrogen = Assert.Single(result.Kinds);
         Assert.Equal(("hydrogen", "3", "20%", "30%", "50%", "30%", "20%"), (hydrogen.Kind, hydrogen.Legs, hydrogen.Median, hydrogen.Most, hydrogen.InTank, hydrogen.LeftAfterMedian, hydrogen.LeftAfterMost));
         Assert.Null(hydrogen.Used);
-        NoMarker(Answers.Bounded(result));
+        NoMarker(LlmAllowList.Bounded(result));
     }
 
     [Fact]
@@ -96,7 +96,7 @@ public sealed class LedgerQueriesFuelTests
         Assert.Equal(("hydrogen", "4"), (hydrogen.Kind, hydrogen.Legs));
         Assert.NotNull(hydrogen.Spread);
         Assert.Null(hydrogen.Used);
-        NoMarker(Answers.Bounded(result));
+        NoMarker(LlmAllowList.Bounded(result));
     }
 
     [Fact]
@@ -195,7 +195,7 @@ public sealed class LedgerQueriesFuelTests
         Assert.Equal(("3", "0"), (yesterday.Count, today.Count));
         Assert.Empty(today.Legs);
         Assert.Equal(LedgerQueries.NoDayLegNote, today.Note);
-        var json = Answers.Bounded(yesterday);
+        var json = LlmAllowList.Bounded(yesterday);
         NoMarker(json);
         Assert.DoesNotContain("T1", json, StringComparison.Ordinal);
         Assert.DoesNotContain("2026", json, StringComparison.Ordinal);

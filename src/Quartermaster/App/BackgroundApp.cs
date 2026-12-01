@@ -14,7 +14,6 @@ using Quartermaster.Logging;
 using Quartermaster.Scheduling;
 using Quartermaster.Voice;
 using Quartermaster.Voice.Commands;
-using Quartermaster.Voice.Keys;
 using Quartermaster.Voice.Llm;
 using Quartermaster.Voice.Native;
 using Quartermaster.Voice.Phrases;
@@ -90,7 +89,6 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private readonly FileSystemWatcher? _placesWatcher;
     private volatile bool _placesNeedUpdate;
 
-    private readonly IKeyStore _keys;
 
     // The speaker's last start or stop, run one after another off the dispatcher (SpeakerThen).
     private readonly Lock _speakerGate = new();
@@ -237,7 +235,6 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _speaker.NotesChanged += PostTooltip;
 
         var bindings = new BindingStore(Install, DefaultActions.All, log);
-        _keys = voice.Keys;
         _mute = new SettingsChatMute(voice.Keyboard, () => bindings.Current);
         _queue = new InputQueue(voice.Keyboard, () => bindings.Current, _actions, Task.Delay, _dispatcher.Post, (_, _) => { }, TimeProvider.System, log);
 
@@ -726,26 +723,18 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     }
 
     /// <summary>
-    /// Whether the LLM's key is set, checked without keeping it. A store Windows refuses counts as no key, and is
-    /// logged by its error code alone.
+    /// Whether the LLM's key is set, checked by the sender without reading it (<see cref="LlmSender.HasKey"/>), which logs
+    /// a store Windows refuses by its error code alone.
     /// </summary>
     private bool AnswerKeySet()
     {
-        try
+        if (_llm.HasKey())
         {
-            if (_keys.Has(ApiKeys.Anthropic))
-            {
-                return true;
-            }
+            return true;
+        }
 
-            _log.Info("Answers are off, since no Anthropic key is set");
-            return false;
-        }
-        catch (KeyStoreException e)
-        {
-            _log.Warning($"Answers are off, since the keys can't be read: {e.Message}");
-            return false;
-        }
+        _log.Info("Answers are off, since no Anthropic key is set or the keys can't be read");
+        return false;
     }
 
     /// <summary>

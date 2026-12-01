@@ -30,7 +30,7 @@ public sealed class PlaceQueriesTests
         Assert.Equal(("Halden Point", "station", "Ostrin", "Ostrin", "880 km", (string?)null), (place.Place, place.Kind, place.At, place.System, place.Distance, place.AlsoAt));
         Assert.Equal(["vehicle_services"], place.Services);
         Assert.Null(result.Notes);
-        NoMarker(Answers.Bounded(result));
+        NoMarker(LlmAllowList.Bounded(result));
     }
 
     [Fact]
@@ -70,7 +70,7 @@ public sealed class PlaceQueriesTests
         Assert.Equal(2, places.Count);
         Assert.Contains(places, p => p.System == "Ostrin" && p.Distance == "20 million km");
         Assert.Contains(places, p => p.System == "Tarn" && p.Distance is null);
-        NoMarker(Answers.Bounded(Queries.WhereIs("Corvid Gateway")));
+        NoMarker(LlmAllowList.Bounded(Queries.WhereIs("Corvid Gateway")));
     }
 
     [Fact]
@@ -80,7 +80,7 @@ public sealed class PlaceQueriesTests
 
         Assert.Empty(result.Places);
         Assert.Equal([PlaceQueries.NoSuchPlaceNote], result.Notes);
-        Assert.DoesNotContain("Zzyzx", Answers.Bounded(result), StringComparison.Ordinal);
+        Assert.DoesNotContain("Zzyzx", LlmAllowList.Bounded(result), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -92,7 +92,7 @@ public sealed class PlaceQueriesTests
 
         Assert.Null(result.PlayerAt);
         Assert.Null(Assert.Single(result.Places).Distance);
-        NoMarker(Answers.Bounded(result));
+        NoMarker(LlmAllowList.Bounded(result));
     }
 
     [Fact]
@@ -106,7 +106,7 @@ public sealed class PlaceQueriesTests
         Assert.Equal(("Ostrin II", null), (result.Places[0].AlsoAt, result.Places[0].Distance));
         Assert.Equal("880 km", result.Places[1].Distance);
         Assert.Equal([PlaceQueries.OfferedHereNote], result.Notes);
-        NoMarker(Answers.Bounded(result));
+        NoMarker(LlmAllowList.Bounded(result));
     }
 
     [Fact]
@@ -119,7 +119,7 @@ public sealed class PlaceQueriesTests
         Assert.Equal(["Lowport", "Kesh Gateway", "Corvid Gateway"], result.Places.Select(p => p.Place));
         Assert.Equal("880 km", result.Places[0].Distance);
         Assert.Equal([PlaceQueries.OfferedThereNote], result.Notes);
-        NoMarker(Answers.Bounded(result));
+        NoMarker(LlmAllowList.Bounded(result));
     }
 
     [Fact]
@@ -129,7 +129,7 @@ public sealed class PlaceQueriesTests
 
         Assert.Empty(result.Places);
         Assert.Equal([PlaceQueries.NoSuchPlaceNote], result.Notes);
-        Assert.DoesNotContain("Zzyzx", Answers.Bounded(result), StringComparison.Ordinal);
+        Assert.DoesNotContain("Zzyzx", LlmAllowList.Bounded(result), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -142,7 +142,7 @@ public sealed class PlaceQueriesTests
         Assert.Equal(["Kesh Gateway", "Halden Point", "Corvid Gateway"], result.Places.Select(p => p.Place));
         Assert.Null(result.Notes);
         Assert.Equal([PlaceQueries.OfferedHereNote], Queries.Nearest([], "city").Notes);
-        NoMarker(Answers.Bounded(result));
+        NoMarker(LlmAllowList.Bounded(result));
     }
 
     [Fact]
@@ -156,7 +156,7 @@ public sealed class PlaceQueriesTests
         Assert.Equal(["Kesh Gateway", "Halden Point", "Corvid Gateway"], station.Places.Select(p => p.Place));
         Assert.Null(station.Notes);
         Assert.Equal([PlaceQueries.NoneInSystemNote], Queries.Nearest([Services.VehicleServices, Services.Medical], "station").Notes);
-        NoMarker(Answers.Bounded(both));
+        NoMarker(LlmAllowList.Bounded(both));
     }
 
     [Fact]
@@ -171,7 +171,7 @@ public sealed class PlaceQueriesTests
         Assert.Equal([null, null, null, "Varra", "Varra"], result.Places.Select(p => p.At));
         Assert.Null(result.More);
         Assert.Null(result.Notes);
-        NoMarker(Answers.Bounded(result));
+        NoMarker(LlmAllowList.Bounded(result));
     }
 
     [Fact]
@@ -216,7 +216,7 @@ public sealed class PlaceQueriesTests
         Assert.Equal(LlmAllowList.MostPlacesAt, result.Places.Count);
         Assert.Equal(16 - LlmAllowList.MostPlacesAt, result.More);
         Assert.Equal("16", result.Count);
-        Assert.Contains("\"more\":6", Answers.Bounded(result), StringComparison.Ordinal);
+        Assert.Contains("\"more\":6", LlmAllowList.Bounded(result), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -226,7 +226,7 @@ public sealed class PlaceQueriesTests
 
         Assert.Null(result.BodyPlace);
         Assert.Equal([PlaceQueries.NoSuchPlaceNote], result.Notes);
-        Assert.DoesNotContain("Zzyzx", Answers.Bounded(result), StringComparison.Ordinal);
+        Assert.DoesNotContain("Zzyzx", LlmAllowList.Bounded(result), StringComparison.Ordinal);
         _index = null;
         Assert.Equal([PlaceQueries.NoPlaceDataNote], Queries.PlacesAt("Varra", null, null).Notes);
     }
@@ -237,7 +237,7 @@ public sealed class PlaceQueriesTests
         var place = new PlaceUnderResult(new string('x', 64), "point of interest", new string('y', 64));
         var result = new PlacesAtResult(null, null, null, [.. Enumerable.Repeat(place, 10)], 2, null);
 
-        var json = Answers.Bounded(result);
+        var json = LlmAllowList.Bounded(result);
 
         Assert.True(System.Text.Encoding.UTF8.GetByteCount(json) <= LlmAllowList.LargestPlaceResult);
         using var parsed = System.Text.Json.JsonDocument.Parse(json);
@@ -302,7 +302,7 @@ public sealed class PlaceQueriesTests
         Assert.Equal(("Halden Point", "Lowport"), (result.FromPlace?.Place, result.ToPlace?.Place));
         Assert.Equal(("880 km", (string?)null, (string?)null), (result.Distance, result.AlsoAt, result.FromPlace?.Distance));
         Assert.Null(result.Notes);
-        NoMarker(Answers.Bounded(result));
+        NoMarker(LlmAllowList.Bounded(result));
     }
 
     [Fact]
@@ -341,7 +341,7 @@ public sealed class PlaceQueriesTests
         Assert.Null(result.FromPlace);
         Assert.Equal("Lowport", result.ToPlace?.Place);
         Assert.Equal([PlaceQueries.NoSuchPlaceNote, PlaceQueries.OlderPatchNote], result.Notes);
-        Assert.DoesNotContain("Zzyzx", Answers.Bounded(result), StringComparison.Ordinal);
+        Assert.DoesNotContain("Zzyzx", LlmAllowList.Bounded(result), StringComparison.Ordinal);
         _index = null;
         Assert.Equal([PlaceQueries.NoPlaceDataNote], Queries.Distance("Lowport", "Halden Point").Notes);
     }
@@ -390,7 +390,7 @@ public sealed class PlaceQueriesTests
         var place = new PlaceResult(new string('x', 64), "station", new string('y', 64), new string('z', 64), [.. Enumerable.Repeat("vehicle_services", 40)], "1 km", null);
         var result = new WhereIsResult("Lowport", [place, place, place, place], null);
 
-        var json = Answers.Bounded(result);
+        var json = LlmAllowList.Bounded(result);
 
         Assert.True(System.Text.Encoding.UTF8.GetByteCount(json) <= LlmAllowList.LargestPlaceResult);
         Assert.Contains("player_at", json, StringComparison.Ordinal);
