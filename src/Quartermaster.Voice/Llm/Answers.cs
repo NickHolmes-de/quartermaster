@@ -62,7 +62,7 @@ public sealed class Answers(
     /// <summary>The fixed system prompt of a question (docs/voice.md "One Exchange", "The Places as Tools", "Text From the Game").</summary>
     public const string SystemPrompt =
         "You answer a Star Citizen player's spoken question about their own ledger of earnings, costs and fuel, or about where a place in the game is. They are flying, and hear your answer read aloud. " +
-        "Each tool's description says when to call it and what feeds its inputs; a name one tool returns may be passed to another. " +
+        "Each tool's description says when to call it and what feeds its inputs. One response may call several tools at once, and a later response may pass a name an earlier result returned to another tool. " +
         "If the player asks for something to be done in their ship, call game_action and write no text; never call it for anything they did not ask for, and never together with another tool. " +
         "Call the tools for every figure, with no text before the calls. Never work out, estimate, round or convert a number yourself, and never state a number no tool returned: copy each figure exactly as a tool gives it, in digits. Where a tool gives a count or a total, say it rather than counting or adding rows. " +
         "Answer in one to three short sentences of plain spoken English, with no lists and no markup. " +
@@ -136,12 +136,14 @@ public sealed class Answers(
         check.AllowToday(today);
         var opening = string.Create(CultureInfo.InvariantCulture, $"Today is {today:yyyy-MM-dd}, in the month {today:yyyy-MM}. The player said: {words}");
         var messages = new List<LlmMessage> { new("user", [new TextBlock(opening)]) };
-        var queried = false;
         var onItsOwn = false;
         for (var round = 1; round <= MostRequests; round++)
         {
-            var request = new LlmRequest(LlmModels.Exchange, MaxTokens, SystemPrompt, LlmTools.All, [.. messages], ToolChoiceNone: round == MostRequests);
-            var answer = new SpokenAnswer(check, say, speakAsItComes: queried || round == MostRequests);
+            // Only the last round, which can call no tool, speaks as it comes; every other round holds its text until the
+            // response ends, so that a preamble before a call is never spoken.
+            var last = round == MostRequests;
+            var request = new LlmRequest(LlmModels.Exchange, MaxTokens, SystemPrompt, LlmTools.All, [.. messages], ToolChoiceNone: last);
+            var answer = new SpokenAnswer(check, say, speakAsItComes: last);
             var response = await sender.SendAsync(request, answer.Take, cancellation).ConfigureAwait(false);
             var uses = response.Content.OfType<ToolUseBlock>().ToList();
             if (uses.Count == 0)
@@ -179,7 +181,6 @@ public sealed class Answers(
                 {
                     check.AllowInputs(call);
                     check.AllowResult(json);
-                    queried = true;
                 }
 
                 results.Add(new ToolResultBlock(call.Id, json, refused));
@@ -436,8 +437,8 @@ public sealed class Answers(
 
     /// <summary>
     /// The answer as it streams in, split into sentences, each checked before it is queued to be spoken. In a round
-    /// that may yet call a tool, the sentences wait for the response's end, so that no preamble is spoken; once a query
-    /// has answered, each is spoken as it is complete.
+    /// that may yet call a tool, the sentences wait for the response's end, so that no preamble is spoken; in the last
+    /// round, which can call none, each is spoken as it is complete.
     /// </summary>
     private sealed class SpokenAnswer(NumberCheck check, Action<Saying> say, bool speakAsItComes)
     {

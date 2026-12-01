@@ -28,6 +28,30 @@ internal sealed class FakeLlmClient : ILlmClient
         return Task.FromResult(new LlmResponse([new TextBlock(text)], "end_turn", 100, 20));
     });
 
+    /// <summary>
+    /// Answers with text streamed in two pieces, the first up to and with its first sentence's stop and space, and calls
+    /// <paramref name="between"/> between them, so that a test can see what was spoken before the response ended.
+    /// </summary>
+    public void Answer(string text, Action between) => Responses.Enqueue((_, stream, _) =>
+    {
+        var cut = text.IndexOf(". ", StringComparison.Ordinal) + 2;
+        stream?.Invoke(text[..cut]);
+        between();
+        stream?.Invoke(text[cut..]);
+        return Task.FromResult(new LlmResponse([new TextBlock(text)], "end_turn", 100, 20));
+    });
+
+    /// <summary>Answers with text streamed whole, then tool calls, each a name and its input as JSON.</summary>
+    public void TextThenCall(string text, params (string Name, string Input)[] calls) => Responses.Enqueue((_, stream, _) =>
+    {
+        stream?.Invoke(text);
+        return Task.FromResult(new LlmResponse(
+            [new TextBlock(text), .. calls.Select((c, i) => (LlmBlock)new ToolUseBlock($"toolu_{i}", c.Name, JsonElement.Parse(c.Input)))],
+            "tool_use",
+            100,
+            20));
+    });
+
     /// <summary>Answers with tool calls, each a name and its input as JSON.</summary>
     public void Call(params (string Name, string Input)[] calls) => Responses.Enqueue((_, _, _) =>
         Task.FromResult(new LlmResponse(

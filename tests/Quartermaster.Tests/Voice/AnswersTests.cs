@@ -355,6 +355,68 @@ public sealed class AnswersTests : IDisposable
     }
 
     [Fact]
+    public async Task Ask_APreambleBeforeACallInRoundTwo_IsNotSpoken()
+    {
+        _llm.Call(("where_am_i", "{}"));
+        _llm.TextThenCall("Let me check the distance. ", ("where_is", """{"place": "Lorville"}"""));
+        _llm.Answer("Lorville is about 1,700 km away.");
+
+        await _answers.AskAsync("how far is Lorville from here", TestContext.Current.CancellationToken);
+
+        Assert.Equal(["where_am_i", "where_is Lorville"], _places.Calls);
+        Assert.Equal(["Lorville is about 1,700 km away."], Texts());
+    }
+
+    [Fact]
+    public async Task Ask_RoundTwoEndingWithoutACall_IsHeldUntilItEnds_ThenSpokenWhole()
+    {
+        var spokenMidway = -1;
+        _llm.Call(("earnings", """{"period": "this_month", "by": "activity"}"""));
+        _llm.Answer("Mining made 41,000 aUEC this month. That is 16,400 an hour.", () => spokenMidway = _said.Count);
+
+        await _answers.AskAsync("what did mining make this month", TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, spokenMidway);
+        Assert.Equal(["Mining made 41,000 aUEC this month.", "That is 16,400 an hour."], Texts());
+    }
+
+    [Fact]
+    public async Task Ask_RoundTwoEndingWithoutACall_IsChecked()
+    {
+        _llm.Call(("earnings", """{"period": "this_month", "by": "activity"}"""));
+        _llm.Answer("That is about 25,000 an hour. Mining made 41,000 aUEC.");
+
+        await _answers.AskAsync("what did mining make", TestContext.Current.CancellationToken);
+
+        Assert.Empty(Texts());
+        Assert.Equal("couldnt_check", Assert.IsType<ClipSaying>(Assert.Single(_said)).Clip);
+    }
+
+    [Fact]
+    public async Task Ask_TheLastRound_SpeaksAsItComes()
+    {
+        var spokenMidway = -1;
+        for (var i = 0; i < 3; i++)
+        {
+            _llm.Call(("ledger_status", "{}"));
+        }
+
+        _llm.Answer("2 entries wait for a label. Say report to see them.", () => spokenMidway = _said.Count);
+
+        await _answers.AskAsync("how is my ledger", TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, spokenMidway);
+        Assert.Equal(["2 entries wait for a label.", "Say report to see them."], Texts());
+    }
+
+    [Fact]
+    public void SystemPrompt_SaysToolsMayBeCombined()
+    {
+        Assert.Contains("One response may call several tools at once", Answers.SystemPrompt, StringComparison.Ordinal);
+        Assert.Contains("a later response may pass a name an earlier result returned", Answers.SystemPrompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Ask_ARequestThatFails_IsNotRetried_AndSaysNoAnswerCame()
     {
         _llm.Fail(LlmFailure.Failed, 529);
