@@ -100,6 +100,10 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
     private readonly IKeyStore _keys;
 
+    // The speaker's last start or stop, run one after another off the dispatcher (SpeakerThen).
+    private readonly Lock _speakerGate = new();
+    private Task _speakerWork = Task.CompletedTask;
+
     private Settings _settings;
     private volatile bool _startsWithWindows;
 
@@ -204,25 +208,26 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         // outright while the game runs.
         _run = new TelemetryRun(layer, Install, () => true, _connection.Start, _connection.Stop, Task.Delay, _dispatcher.Post);
 
+        // Each part's step on its own, so that one that throws still leaves the game's run tailed and streamed.
         _detection.Changed += () =>
         {
             if (!_detection.IsRunning)
             {
-                _actions.Reset();
+                AppShutdown.Guarded(log, "Forgetting the game's actions", _actions.Reset);
 
                 // "Mute callouts" lasts until the game stops, so that a mute forgotten does not silence the next session.
                 _callouts.Muted = false;
             }
 
-            Record(LedgerInput.Detection(_detection, GameVersion.Read));
+            AppShutdown.Guarded(log, "Recording the game's start or stop", () => Record(LedgerInput.Detection(_detection, GameVersion.Read)));
             if (_detection.IsRunning)
             {
-                PlacesChanged(_places.Refresh());
+                AppShutdown.Guarded(log, "Reading the store of places again", () => PlacesChanged(_places.Refresh()));
             }
 
-            _gameLog.Update();
-            _run.Update();
-            _tray.SetTooltip(Tooltip());
+            AppShutdown.Guarded(log, "Following Game.log", _gameLog.Update);
+            AppShutdown.Guarded(log, "Following the telemetry", _run.Update);
+            AppShutdown.Guarded(log, "Showing the state", () => _tray.SetTooltip(Tooltip()));
         };
 
         // Voice: the mute key and the commands are checked against the player's bindings, from the game's folder while
@@ -331,22 +336,26 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             scheduler,
             _writer,
             log,
-            stopReading: () =>
-            {
-                _detection.Stop();
-                _gameLog.Stop();
-                _connection.Stop();
-                _commands.SwitchedOff();
-                _pushToTalk.SwitchOff();
-                _calloutClock.Voice(on: false);
-                _debriefWaits.Cancel();
-                _speaker.Stop();
-                _commands.Dispose();
-                _queue.Complete();
-                _collections.Stop();
-            },
+            stopReading:
+            [
+                // The ledger's sources first, then what voice must do at once: the command runner before push-to-talk,
+                // so that a clip recognised meanwhile carries the session that ends, and push-to-talk lets the mute key
+                // up, closes the capture and stops reading the buttons.
+                new("the detection", _detection.Stop),
+                new("Game.log", _gameLog.Stop),
+                new("the telemetry", _connection.Stop),
+                new("the command runner", _commands.SwitchedOff),
+                new("push-to-talk", _pushToTalk.SwitchOff),
+                new("the speaker", _speaker.Silence),
+                new("the callouts", () => _calloutClock.Voice(on: false)),
+                new("the debriefs", _debriefWaits.Cancel),
+                new("the exchanges", _commands.Dispose),
+                new("the input queue", _queue.Complete),
+                new("the collection counts", _collections.Stop),
+            ],
             readingStopped: () => _connection.Running,
             stopRecording: _recorder.Stop,
+            releaseVoice: () => SpeakerThen("Stopping the speaker", _speaker.Stop),
             closeTray: _tray.Close);
 
         // The store of places is read again when its file changes, so that an update made while the app runs takes effect
@@ -360,9 +369,6 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             }
         };
     }
-
-    /// <summary>How long the app waits for the input queue to send the presses queued at its end.</summary>
-    private static readonly TimeSpan QueueEndWait = TimeSpan.FromSeconds(1);
 
     /// <inheritdoc/>
     public bool StartsWithWindows => _startsWithWindows;
@@ -476,10 +482,10 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         var exitCode = 0;
 
         // The loops run before the ledger is read, so that a shutdown that begins meanwhile takes its steps. The input
-        // queue's loop ends once the shutdown's first step completes it and the presses queued are sent.
-        _shutdown.StartLoops(_writer.WriteAsync);
+        // queue's loop ends once the shutdown's first step completes it and the presses queued are sent, or is
+        // cancelled at the deadline.
+        _shutdown.StartLoops(_writer.WriteAsync, _queue.RunAsync);
         _collections.Start();
-        var queueRun = Task.Run(() => _queue.RunAsync(CancellationToken.None));
 
         var load = await LoadLedgerAsync();
 
@@ -517,15 +523,6 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
         await ShutdownAsync();
         await _shutdown.LoopsEnded;
-        try
-        {
-            await queueRun.WaitAsync(QueueEndWait);
-        }
-        catch (TimeoutException)
-        {
-            _log.Warning("The input queue did not end in time");
-        }
-
         return exitCode;
     }
 
@@ -920,12 +917,47 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             _callouts.Enabled = _settings.Callouts;
             _callouts.Muted = false;
             _calloutClock.Voice(on: true);
-            _speaker.Start();
+            StartSpeaker();
             PlacesChanged(_places.Load(PlacesChannel()));
         }
 
         _tray.SetTooltip(Tooltip());
         return on;
+    }
+
+    /// <summary>
+    /// Starts the speaker: at once when no stop is still under way, as at the app's start, so that its notes are known
+    /// with voice's state; else after that stop, off the dispatcher, so that the two never overlap.
+    /// </summary>
+    private void StartSpeaker()
+    {
+        lock (_speakerGate)
+        {
+            if (_speakerWork.IsCompleted)
+            {
+                _speaker.Start();
+                return;
+            }
+        }
+
+        SpeakerThen("Starting the speaker", _speaker.Start);
+    }
+
+    /// <summary>
+    /// Runs a start or a stop of the speaker after the last one, off the dispatcher, so that a switch-off never holds the
+    /// dispatcher while the speaker's thread ends or the voice's load is waited for (docs/app.md "Shutting Down"). A
+    /// failure is logged by its type. Returns when this one is done.
+    /// </summary>
+    private Task SpeakerThen(string what, Action action)
+    {
+        lock (_speakerGate)
+        {
+            return _speakerWork = _speakerWork.ContinueWith(
+                _ => AppShutdown.Guarded(_log, what, action),
+                CancellationToken.None,
+                TaskContinuationOptions.None,
+                TaskScheduler.Default);
+        }
     }
 
     /// <summary>
@@ -949,7 +981,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             _pushToTalk.SwitchOff();
             _calloutClock.Voice(on: false);
             _debriefWaits.Cancel();
-            _speaker.Stop();
+            SpeakerThen("Stopping the speaker", _speaker.Stop);
             PlacesChanged(_places.Clear());
         }
 

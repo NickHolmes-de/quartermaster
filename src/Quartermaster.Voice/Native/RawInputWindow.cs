@@ -53,8 +53,15 @@ internal sealed class RawInputWindow : IDisposable
         }
     }
 
-    /// <summary>Closes the window and ends the thread; nothing is read once it returns.</summary>
-    public void Dispose()
+    /// <summary>How long <see cref="Close"/> waits for the window's thread to end.</summary>
+    public static readonly TimeSpan EndWait = TimeSpan.FromSeconds(1);
+
+    /// <summary>
+    /// Closes the window and waits up to <see cref="EndWait"/> for the thread to end, so that a switch-off or a
+    /// shutdown is never held up for longer. True when it ended, and nothing is read once it returns; false when it
+    /// is still running, and then its callbacks may still be called.
+    /// </summary>
+    public bool Close()
     {
         var window = Volatile.Read(ref _window);
         if (window != 0)
@@ -62,13 +69,17 @@ internal sealed class RawInputWindow : IDisposable
             RawInputMethods.PostMessage(window, RawInputMethods.WM_CLOSE, 0, 0);
         }
 
-        if (_thread is { } thread && thread != Thread.CurrentThread)
+        var ended = _thread is not { } thread || thread == Thread.CurrentThread || thread.Join(EndWait);
+        if (ended)
         {
-            thread.Join();
+            _ready.Dispose();
         }
 
-        _ready.Dispose();
+        return ended;
     }
+
+    /// <summary>Closes the window as <see cref="Close"/> does.</summary>
+    public void Dispose() => Close();
 
     private void Run()
     {

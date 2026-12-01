@@ -171,7 +171,9 @@ public sealed class PushToTalk : IDisposable
     }
 
     /// <summary>
-    /// Switches voice off: ends a press, letting the mute key up, stops reading the buttons, and frees the buffer.
+    /// Switches voice off: ends a press, closing the capture and letting the mute key up, stops reading the buttons,
+    /// and frees the model and the buffer, without waiting for a clip being recognised, so that the dispatcher is
+    /// never held up by it (docs/app.md "Shutting Down"). A press that comes meanwhile does nothing, since voice is off.
     /// </summary>
     public void SwitchOff()
     {
@@ -187,15 +189,20 @@ public sealed class PushToTalk : IDisposable
             return;
         }
 
-        _reader.StopReading();
         End(cut: false, dropped: true);
-        // The model is freed once a clip being recognised is done with it, and the buffer only then, since that clip
-        // is still in it.
+        _reader.StopReading();
+
+        // The model is freed once a clip being recognised is done with it, and that clip's buffer is cleared by its
+        // worker, since the clip is still in it.
         _recogniser.Unload();
         lock (_gate)
         {
             _held = null;
-            _buffer?.Clear();
+            if (!_recognising)
+            {
+                _buffer?.Clear();
+            }
+
             _buffer = null;
         }
 

@@ -77,6 +77,30 @@ public sealed class BackgroundAppTests : IDisposable
     }
 
     [Fact]
+    public async Task ShutdownAsync_VoicesStepThrows_TheOthersRunAndTheRecorderWritesItsStop()
+    {
+        _process.Game = new RunningGame(@"C:\Games\StarCitizen\LIVE\Bin64\StarCitizen.exe", null);
+        _reader.FailToStop = true;
+        var store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
+        store.Save(new Settings { StartWithWindows = false, SharedButton = PushToTalkButton.Key(0x1D, extended: true) });
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Commands.ToggleVoice();
+        await Eventually(() => _tray.Tooltips.Any(t => t.StartsWith("Quartermaster: recording (LIVE)\nVoice on", StringComparison.Ordinal)));
+
+        await _app.ShutdownAsync();
+        Assert.Equal(0, await run.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+
+        var log = _logText.ToString();
+        Assert.Contains("The shutdown's step for push-to-talk failed: InvalidOperationException", log, StringComparison.Ordinal);
+        // The collection counts, a later part's step, are logged at the start and at the shutdown's first step.
+        Assert.Equal(2, Count(CollectionCounts.Prefix));
+        Assert.Contains("\"kind\":\"app.stop\"", await File.ReadAllTextAsync(Path.Combine(_folder, Quartermaster.Ledger.LedgerFile.FileName), TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        Assert.Contains("The app stopped, with", log, StringComparison.Ordinal);
+        Assert.True(_tray.Closed);
+    }
+
+    [Fact]
     public async Task ShutdownAsync_CalledTwice_StopsOnce()
     {
         var run = _app.RunAsync();

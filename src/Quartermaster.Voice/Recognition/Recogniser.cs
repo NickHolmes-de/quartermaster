@@ -19,7 +19,10 @@ public interface IClipRecogniser
     /// </summary>
     void Recognise(ReadOnlyMemory<float> clip, long releasedAt);
 
-    /// <summary>Frees the model, once a clip being recognised is done.</summary>
+    /// <summary>
+    /// Frees the model now, or, while a clip is with it, once that clip is done, without waiting for it; that clip is
+    /// then dropped, not handed on.
+    /// </summary>
     void Unload();
 }
 
@@ -28,11 +31,21 @@ public interface IClipRecogniser
 /// <c>heard</c>. The text is held in memory only, until it is handed on (DATA-19): the log names the times, the count
 /// of parts and each command matched by its name, never the words.
 /// </summary>
-/// <remarks>One lock keeps the model from being freed while a clip is with it.</remarks>
+/// <remarks>
+/// One lock guards the model and whether a clip is with it, held only briefly, so that <see cref="Unload"/> never waits
+/// for a clip: the model is then freed by the clip's worker once it is done (docs/app.md "Shutting Down").
+/// </remarks>
 public sealed class Recogniser(ISpeechLoader loader, Action<Utterance> heard, TimeProvider time, AppLog log) : IClipRecogniser
 {
     private readonly Lock _gate = new();
     private ISpeechToText? _speech;
+
+    // Raised by each Unload, so that a clip recognised across a switch-off is dropped.
+    private int _generation;
+
+    // Whether a clip is with the model, and whether it is to be freed once that clip is done.
+    private bool _busy;
+    private bool _freeWhenDone;
 
     public VoiceStatus? Load()
     {
@@ -40,6 +53,8 @@ public sealed class Recogniser(ISpeechLoader loader, Action<Utterance> heard, Ti
         {
             if (_speech is not null)
             {
+                // A switch-on while the clip of the last switch-off is still with the model keeps the model.
+                _freeWhenDone = false;
                 return null;
             }
 
@@ -66,19 +81,29 @@ public sealed class Recogniser(ISpeechLoader loader, Action<Utterance> heard, Ti
     }
 
     /// <summary>
-    /// Recognises a clip and hands what it said on, inside the lock, so that <see cref="Unload"/> returns only once a
-    /// clip recognised during a switch-off has been handed on, with that switch-off's voice session (docs/voice.md "One
-    /// Exchange"). <c>heard</c> only posts, so the lock is held no longer for it.
+    /// Recognises a clip, outside the lock, and hands what it said on, inside it, unless voice was switched off
+    /// meanwhile, so that a clip recognised across a switch-off is never carried out, even after voice is switched on
+    /// again (docs/voice.md "One Exchange"). <c>heard</c> only posts, so the lock is held no longer for it.
     /// </summary>
     public void Recognise(ReadOnlyMemory<float> clip, long releasedAt)
     {
+        ISpeechToText speech;
+        int generation;
         lock (_gate)
         {
-            if (_speech is not { } speech)
+            if (_speech is null || _freeWhenDone)
             {
                 return;
             }
 
+            speech = _speech;
+            generation = _generation;
+            _busy = true;
+        }
+
+        ISpeechToText? free = null;
+        try
+        {
             var text = speech.Transcribe(clip.Span);
             var toText = Milliseconds(releasedAt);
             var utterance = PhraseMatcher.Match(text);
@@ -89,21 +114,57 @@ public sealed class Recogniser(ISpeechLoader loader, Action<Utterance> heard, Ti
 
             var toCommands = Milliseconds(releasedAt);
             log.Info(string.Create(CultureInfo.InvariantCulture, $"Recognised {toText} ms after the release, matched {toCommands} ms after: {Describe(utterance)}"));
-            heard(utterance);
+            lock (_gate)
+            {
+                if (generation == _generation)
+                {
+                    heard(utterance);
+                }
+                else
+                {
+                    log.Info("A clip recognised as voice switched off was dropped");
+                }
+            }
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                _busy = false;
+                if (_freeWhenDone)
+                {
+                    (free, _speech, _freeWhenDone) = (_speech, null, false);
+                }
+            }
+
+            Free(free);
         }
     }
 
     public void Unload()
     {
+        ISpeechToText? free = null;
         lock (_gate)
         {
-            if (_speech is null)
+            _generation++;
+            if (_busy)
             {
-                return;
+                _freeWhenDone = _speech is not null;
             }
+            else
+            {
+                (free, _speech) = (_speech, null);
+            }
+        }
 
-            _speech.Dispose();
-            _speech = null;
+        Free(free);
+    }
+
+    private void Free(ISpeechToText? speech)
+    {
+        if (speech is not null)
+        {
+            speech.Dispose();
             log.Info("The speech model was freed");
         }
     }

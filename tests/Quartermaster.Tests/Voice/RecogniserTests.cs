@@ -76,29 +76,47 @@ public sealed class RecogniserTests : IDisposable
     }
 
     [Fact]
-    public async Task Unload_WhileAClipIsHandedOn_ReturnsOnlyOnceItHasBeen()
+    public void Unload_WhileAClipIsWithTheModel_ReturnsAtOnceDropsTheClipAndFreesTheModelAfterIt()
     {
-        // A switch-off that frees the model during a recognition returns only once the clip is handed on, so that it is
-        // handed on with the voice session that ends (docs/voice.md "One Exchange").
-        Task? unload = null;
-        var unloadedBeforeHandedOn = true;
-        Recogniser? recogniser = null;
-        recogniser = new Recogniser(
-            _loader,
-            _ =>
-            {
-                unload = Task.Run(() => recogniser!.Unload(), TestContext.Current.CancellationToken);
-                unloadedBeforeHandedOn = unload.Wait(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
-            },
-            _time,
-            _log);
-        recogniser.Load();
-        _loader.Speech.Texts.Enqueue(" Deploy landing gear.");
+        // A switch-off never waits for a clip (docs/app.md "Shutting Down"), and that clip is not carried out
+        // (docs/voice.md "One Exchange").
+        _recogniser.Load();
+        var speech = _loader.Speech;
+        speech.Texts.Enqueue(" Deploy landing gear.");
+        var unloaded = false;
+        var disposedDuring = true;
+        speech.Transcribing = () =>
+        {
+            unloaded = Task.Run(_recogniser.Unload, TestContext.Current.CancellationToken).Wait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+            disposedDuring = speech.Disposed;
+        };
 
-        recogniser.Recognise(new float[16_000], _time.GetTimestamp());
+        _recogniser.Recognise(new float[16_000], _time.GetTimestamp());
 
-        Assert.False(unloadedBeforeHandedOn);
-        await unload!.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.True(unloaded);
+        Assert.False(disposedDuring);
+        Assert.True(speech.Disposed);
+        Assert.Empty(_heard);
+        Assert.Contains("A clip recognised as voice switched off was dropped", _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Load_WhileTheClipOfASwitchOffIsWithTheModel_KeepsTheModelAndStillDropsTheClip()
+    {
+        _recogniser.Load();
+        var speech = _loader.Speech;
+        speech.Texts.Enqueue(" Deploy landing gear.");
+        speech.Transcribing = () =>
+        {
+            Task.Run(_recogniser.Unload, TestContext.Current.CancellationToken).Wait(TestContext.Current.CancellationToken);
+            Task.Run(_recogniser.Load, TestContext.Current.CancellationToken).Wait(TestContext.Current.CancellationToken);
+        };
+
+        _recogniser.Recognise(new float[16_000], _time.GetTimestamp());
+
+        Assert.Empty(_heard);
+        Assert.False(speech.Disposed);
+        Assert.Equal(1, _loader.Loads);
     }
 
     [Fact]

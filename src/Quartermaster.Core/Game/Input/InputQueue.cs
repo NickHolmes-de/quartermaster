@@ -23,6 +23,9 @@ public sealed class InputQueue
     private readonly TimeProvider _time;
     private readonly AppLog _log;
 
+    // The holds whose keys are down, until their release is sent; read and changed only by the queue's loop.
+    private readonly List<HeldPress> _holding = [];
+
     /// <param name="bindings">The bindings at each press: <see cref="BindingStore.Current"/>.</param>
     /// <param name="service">The game's telemetry service, <c>TelemetryActions</c>; null to send every action as scan codes.</param>
     /// <param name="wait">Waits for the time given: <see cref="Task.Delay(TimeSpan, CancellationToken)"/>.</param>
@@ -89,20 +92,33 @@ public sealed class InputQueue
 
     /// <summary>
     /// Sends the queued presses one at a time until <see cref="Complete"/> or the cancellation. A press that
-    /// throws is logged, and the queue goes on.
+    /// throws is logged, and the queue goes on. At the cancellation, the press being sent lets go of its keys, and
+    /// so does each hold whose release had not been sent, so that no key is left down when the app ends.
     /// </summary>
     public async Task RunAsync(CancellationToken cancellationToken)
     {
-        await foreach (var item in _items.Reader.ReadAllAsync(cancellationToken))
+        try
         {
-            try
+            await foreach (var item in _items.Reader.ReadAllAsync(cancellationToken))
             {
-                await item(cancellationToken);
+                try
+                {
+                    await item(cancellationToken);
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    _log.Error("A press failed", e);
+                }
             }
-            catch (Exception e) when (e is not OperationCanceledException)
+        }
+        finally
+        {
+            foreach (var held in _holding)
             {
-                _log.Error("A press failed", e);
+                LetGo(held.Action, held.Down);
             }
+
+            _holding.Clear();
         }
     }
 
@@ -151,6 +167,11 @@ public sealed class InputQueue
 
         var (key, _) = Resolve(held.Action);
         var sent = key is not null && await RunAsync(held.Action, InputSequence.Down(key), held.Down, cancellationToken) == SendOutcome.Sent;
+        if (sent)
+        {
+            _holding.Add(held);
+        }
+
         Finish(held.Action, sent, done);
     }
 
@@ -167,6 +188,7 @@ public sealed class InputQueue
             return;
         }
 
+        _holding.Remove(held);
         LetGo(held.Action, held.Down);
     }
 

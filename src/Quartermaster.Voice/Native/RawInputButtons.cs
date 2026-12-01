@@ -85,8 +85,16 @@ public sealed class RawInputButtons(AppLog log) : IButtonReader, IButtonPicker
             (window, data, _window, _data) = (_window, _data, null, null);
         }
 
-        window?.Dispose();
-        data?.Dispose();
+        // The controllers' data is freed only once the thread that reads it has ended; one that did not end in time keeps
+        // it until the process ends, so that nothing reads freed memory.
+        if (window is null || window.Close())
+        {
+            data?.Dispose();
+        }
+        else
+        {
+            log.Warning("The push-to-talk buttons' reader did not end in time, and is left to end on its own");
+        }
     }
 
     /// <inheritdoc/>

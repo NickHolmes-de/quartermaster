@@ -313,6 +313,72 @@ public sealed class InputQueueTests : IDisposable
             outcomes);
     }
 
+    [Fact]
+    public async Task RunAsync_CancelledDuringAPress_LetsGoOfItsKeys()
+    {
+        var (queue, keyboard) = QueueThatWaits();
+        queue.Send(Boost, new HoldFor(TimeSpan.FromSeconds(1.6)), Done);
+        using var stop = new CancellationTokenSource();
+        var running = queue.RunAsync(stop.Token);
+        await WaitUntil(() => keyboard.Log.Contains("lshift down"));
+
+        await stop.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => running);
+
+        Assert.Equal(["focus?", "lalt down", "focus?", "lshift down", "lshift up", "lalt up"], keyboard.Log);
+    }
+
+    [Fact]
+    public async Task RunAsync_CancelledBeforeAHoldsRelease_LetsGoOfItsKeys()
+    {
+        var (queue, keyboard) = QueueThatWaits();
+        var held = queue.Hold(Gear, Done);
+        using var stop = new CancellationTokenSource();
+        var running = queue.RunAsync(stop.Token);
+        await WaitUntil(() => _events.Count > 0);
+
+        await stop.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => running);
+        held.Release();
+
+        Assert.Equal(["focus?", "n down", "n up"], keyboard.Log);
+    }
+
+    [Fact]
+    public async Task RunAsync_CompletedBeforeAHoldsRelease_LetsGoOfItsKeys()
+    {
+        _queue.Hold(Gear, Done);
+        await RunQueue();
+
+        Assert.Equal(["focus?", "n down", "n up"], _keyboard.Log);
+    }
+
+    /// <summary>A queue whose waits last until they are cancelled, but for the modifiers' 20 ms, as the app's at the shutdown.</summary>
+    private (InputQueue Queue, FakeKeyboard Keyboard) QueueThatWaits()
+    {
+        var keyboard = new FakeKeyboard();
+        var log = new AppLog(_logText, TimeProvider.System, profile: null);
+        var bindings = ActionBindings.Merge(
+            [
+                new("spaceship_movement", "v_toggle_landing_system", "kb1_n", "tap", "Flight", "Landing Gear"),
+                new("spaceship_movement", "v_afterburner", "kb1_lalt+lshift", "hold", "Flight", "Boost"),
+            ],
+            new Dictionary<ActionId, PlayerRebind>(),
+            log);
+        var queue = new InputQueue(
+            keyboard,
+            () => bindings,
+            null,
+            (time, cancellation) => time < TimeSpan.FromMilliseconds(50)
+                ? Task.CompletedTask
+                : Task.Delay(Timeout.InfiniteTimeSpan, cancellation),
+            work => work(),
+            (_, _) => { },
+            _time,
+            log);
+        return (queue, keyboard);
+    }
+
     private void Done(bool sent) => _events.Add($"done {sent}");
 
     /// <summary>Waits until the queue, running on another thread, has got as far as the condition says.</summary>

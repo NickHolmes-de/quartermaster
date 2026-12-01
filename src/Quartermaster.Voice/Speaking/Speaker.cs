@@ -138,6 +138,21 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
         _thread.Start();
     }
 
+    /// <summary>
+    /// Stops what plays and drops what waits, and nothing starts until <see cref="Stop"/>, without waiting for
+    /// anything, so that the shutdown's first step silences the app at once and leaves the waits to <see cref="Stop"/>
+    /// (docs/app.md "Shutting Down").
+    /// </summary>
+    public void Silence()
+    {
+        lock (_gate)
+        {
+            _queue.Clear();
+            _held = true;
+            _current?.Cancel();
+        }
+    }
+
     /// <summary>Stops what plays, drops what waits, ends the thread and frees the voice and the clips.</summary>
     public void Stop()
     {

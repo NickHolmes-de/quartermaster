@@ -32,7 +32,17 @@ internal sealed class FakeButtonReader : IButtonReader
         _changed = changed;
     }
 
-    public void StopReading() => _changed = null;
+    /// <summary>Whether stopping fails, as a reader whose thread Windows refuses to end would.</summary>
+    public bool FailToStop { get; set; }
+
+    public void StopReading()
+    {
+        _changed = null;
+        if (FailToStop)
+        {
+            throw new InvalidOperationException("stuck");
+        }
+    }
 
     /// <summary>Raises an event, as the reader's thread would; nothing while the reader is stopped.</summary>
     public void Raise(PushToTalkMode mode, ButtonEventKind kind) => _changed?.Invoke(new ButtonEvent(mode, kind));
@@ -123,9 +133,13 @@ internal sealed class FakeSpeechToText : ISpeechToText
 
     public bool Disposed { get; private set; }
 
+    /// <summary>Called as a clip is transcribed, so that a test can act while the clip is with the model.</summary>
+    public Action? Transcribing { get; set; }
+
     public string Transcribe(ReadOnlySpan<float> samples)
     {
         Clips++;
+        Transcribing?.Invoke();
         return Texts.TryDequeue(out var text) ? text : string.Empty;
     }
 
