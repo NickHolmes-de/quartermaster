@@ -79,7 +79,9 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private readonly Answers _answers;
     private readonly Callouts _callouts = new();
     private readonly CalloutClock _calloutClock;
-    private readonly HydrogenEndurance _hydrogen = new();
+
+    // The callouts' input, which hands every input to the trip after the recorder.
+    private readonly CalloutFeed _feed;
     private readonly DebriefTriggers _debriefs;
     private readonly CollectionCounts _collections;
 
@@ -91,12 +93,6 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     // The balance last read, so that a rise is a credit; on the dispatcher only.
     private double? _balance;
     private readonly DebriefWaits _debriefWaits;
-
-    // The last frame's ship, and whether the player sat as its pilot and had landed, so that a change restarts the
-    // hydrogen's measuring; on the dispatcher only.
-    private string? _ship;
-    private bool _pilot;
-    private bool _landed;
 
     private readonly IKeyStore _keys;
 
@@ -140,6 +136,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _collections = new CollectionCounts(log, TimeProvider.System);
         var scheduler = new Scheduler(_dispatcher, TimeProvider.System, log);
         _calloutClock = new CalloutClock(scheduler, TimeProvider.System, Callout);
+        _feed = new CalloutFeed(_trip, TimeProvider.System, Callout);
         var layer = new GameStateLayer(GameSignals.All, log, GameReadings.All);
 
         _detection = new GameDetection(scheduler, layer, process, TimeProvider.System, log);
@@ -156,6 +153,9 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         // The recorder takes every source through its own input, each translated by an adapter of LedgerInput
         // (ADR 0010), so that the ledger knows no source.
         _recorder = new Recorder(_writer, TimeProvider.System, scheduler);
+
+        // The callouts count a refill by the recorder's rule alone (docs/voice.md "Hydrogen at This Burn").
+        _recorder.Refilled += _feed.Refilled;
         _gameLog.EventRead += line =>
         {
             if (LedgerInput.Log(line) is { } input)
@@ -172,7 +172,6 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             TimeProvider.System,
             (facts, time) =>
             {
-                Frame(facts, time);
                 foreach (var input in LedgerInput.Frame(facts, time))
                 {
                     Record(input);
@@ -201,8 +200,11 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _connection.StreamEnded += () =>
         {
             feed.Ended();
-            _dispatcher.Post(StreamDown);
-            _dispatcher.Post(() => Record(new StreamChanged(Up: false)));
+            _dispatcher.Post(() =>
+            {
+                _calloutClock.Stream(up: false);
+                Record(new StreamChanged(Up: false));
+            });
         };
 
         // Nothing subscribes to the layer until the recorder exists, so the stream is asked for
@@ -270,7 +272,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             _llm,
             new LedgerQueries(ledgerRecords, TimeZoneInfo.Local, TimeProvider.System, () => _trip.Now, StopNames.Through(() => _places.Index), () => _places.Index),
             new PlaceQueries(() => _places.Index, () => _places.Note == PlacesStatus.PatchNote, () => _trip.Now.Stop, () => _trip.Now.Jurisdiction),
-            new ReadingQueries(_dispatcher.Post, () => new HydrogenNow(_ship, _pilot, _landed, _hydrogen.Now, _hydrogen.MinutesLeft(DateTimeOffset.UtcNow))),
+            new ReadingQueries(_dispatcher.Post, () => _feed.Reading(DateTimeOffset.UtcNow)),
             budget,
             _speaker.Say,
             (phrases, exchange) => PostUnlessStopped(() => _commands.Chosen(phrases, exchange)),
@@ -325,9 +327,6 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             }
         };
         _pushToTalk.Dropped += Dropped;
-
-        // The callouts' derived reading, hydrogen at this burn, from the layer's hydrogen (docs/voice.md "The Callouts").
-        _readingSubscriptions.Add(layer.SubscribeReading(GameReadings.HydrogenFuel, Hydrogen));
 
         // A credit starts the 2 minutes after which a run's debrief may be due.
         _readingSubscriptions.Add(layer.SubscribeReading(GameReadings.Balance, Balance));
@@ -715,56 +714,14 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         }
     });
 
-    /// <summary>A new value of the hydrogen, into its derived reading and on to the callouts' rules.</summary>
-    private void Hydrogen(ReadingValue? value)
-    {
-        var now = value?.Time ?? DateTimeOffset.UtcNow;
-        if (value is null)
-        {
-            _hydrogen.Reset();
-        }
-        else if (_hydrogen.Take(value.Number, value.Time))
-        {
-            Callout(new Refilled(now));
-        }
-
-        Callout(new HydrogenMinutes(now, _hydrogen.MinutesLeft(now)));
-    }
-
-    /// <summary>One input to the recorder, which the current trip follows too, so that both see the same game.</summary>
+    /// <summary>
+    /// One input to the recorder, then to the callouts' feed, which hands it to the current trip, so that all three see
+    /// the same game. The feed passes on only what changed, so <see cref="CalloutClock"/> lets time pass for the rules.
+    /// </summary>
     private void Record(GameEvent input)
     {
         _recorder.Take(input);
-        _trip.Take(input);
-    }
-
-    /// <summary>
-    /// A telemetry frame's facts: where the player sits and whether the ship has landed. A change of ship, leaving the
-    /// pilot's seat or a landing starts the hydrogen's measuring again, so that a rate from another moment is never
-    /// used. A frame reaches here only when its facts changed, so <see cref="CalloutClock"/> lets time pass for the
-    /// rules between them.
-    /// </summary>
-    private void Frame(FrameFacts facts, DateTimeOffset time)
-    {
-        var pilot = facts.Seat == Seats.Seated && facts.Role == CrewRoles.Pilot;
-        var landed = facts.Landed ?? false;
-        if (facts.Ship != _ship || (_pilot && !pilot) || (landed && !_landed))
-        {
-            _hydrogen.Reset();
-        }
-
-        (_ship, _pilot, _landed) = (facts.Ship, pilot, landed);
-        Callout(new FlightState(time, pilot, landed, InUniverse: true));
-        Callout(new HydrogenMinutes(time, _hydrogen.MinutesLeft(time)));
-    }
-
-    /// <summary>The stream went down: the ship is no longer known, so no callout plays and the measuring starts again.</summary>
-    private void StreamDown()
-    {
-        _calloutClock.Stream(up: false);
-        _hydrogen.Reset();
-        (_ship, _pilot, _landed) = (null, false, false);
-        Callout(new FlightState(DateTimeOffset.UtcNow, Pilot: false, Landed: false, InUniverse: false));
+        _feed.Take(input);
     }
 
     /// <summary>Feeds the callouts' rules while voice is on, and queues each callout due, checked again before it plays.</summary>
@@ -925,6 +882,9 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             _callouts.Enabled = _settings.Callouts;
             _callouts.Muted = false;
             _calloutClock.Voice(on: true);
+
+            // The callouts were fed nothing while voice was off, so they are told the flight as it is.
+            _feed.Again();
             StartSpeaker();
             PlacesChanged(_places.Load(PlacesChannel()));
         }

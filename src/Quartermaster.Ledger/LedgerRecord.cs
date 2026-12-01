@@ -315,6 +315,12 @@ internal static class ContractStates
 public static class Seats
 {
     public const string Seated = "SEATED";
+
+    /// <summary>
+    /// The one rule for sitting as the pilot: seated, in the pilot's role. The ledger's context and
+    /// <see cref="CurrentTrip"/> both read it, so that the reports, the tools and the callouts agree.
+    /// </summary>
+    public static bool IsPilotSeated(string? seat, string? role) => seat == Seated && role == CrewRoles.Pilot;
 }
 
 /// <summary>The crew roles of a context's <c>role</c> that the rules read, as the game names them.</summary>
@@ -425,7 +431,7 @@ public sealed record LedgerContext
 
     /// <summary>Whether the player sits in the ship as its pilot. Worked out from the fields, never written.</summary>
     [JsonIgnore]
-    public bool IsPilotSeated => Seat == Seats.Seated && Role == CrewRoles.Pilot;
+    public bool IsPilotSeated => Seats.IsPilotSeated(Seat, Role);
 }
 
 /// <summary>

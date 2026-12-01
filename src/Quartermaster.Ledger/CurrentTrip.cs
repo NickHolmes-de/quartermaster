@@ -8,14 +8,16 @@ namespace Quartermaster.Ledger;
 /// <param name="Hydrogen">The hydrogen in the tank, as a fraction; null with no reading.</param>
 /// <param name="Quantum">The quantum fuel in the tank, as a fraction; null with no reading.</param>
 /// <param name="Jurisdiction">The name of the jurisdiction <c>Game.log</c> last said the player entered in this session; null with none.</param>
-public sealed record TripNow(string? Ship, bool Pilot, string? Stop, string? Target, double? Hydrogen, double? Quantum, string? Jurisdiction = null);
+/// <param name="Landed">Whether the ship the player sits in has landed, by the frame's flag as it is, not held for 2 s as the ledger's is, so that the callouts see a landing at once; false with no ship.</param>
+public sealed record TripNow(string? Ship, bool Pilot, string? Stop, string? Target, double? Hydrogen, double? Quantum, string? Jurisdiction = null, bool Landed = false);
 
 /// <summary>
 /// Follows what the recorder takes (ADR 0010) to know what the game shows now for the next trip (docs/ledger.md "The
-/// Fuel a Leg Usually Takes"): the ship the player sits in, the stop it is at, the quantum target's destination and the
+/// Fuel a Leg Usually Takes"): the ship the player sits in, whether as its pilot and landed, the stop it is at, the quantum target's destination and the
 /// fuel in the tank, and the jurisdiction last entered (docs/voice.md "The Places as Tools"). The game-state layer holds only states and numbers, never a name (docs/game.md "The Game-State
-/// Layer"), so the names come from the same input as the ledger's, and a stop is named the way a leg's is. It is fed on
-/// the dispatcher and read from any thread.
+/// Layer"), so the names come from the same input as the ledger's, and a stop is named the way a leg's is. It is the one
+/// owner of the seat, the role, the ship and the landing for the tools and the callouts (docs/app.md "The Wiring"), so that
+/// they agree and forget at the same moment. It is fed on the dispatcher and read from any thread.
 /// </summary>
 public sealed class CurrentTrip
 {
@@ -23,6 +25,7 @@ public sealed class CurrentTrip
     private string? _seat;
     private string? _role;
     private string? _ship;
+    private bool _landed;
     private string? _lastTarget;
     private string? _stop;
     private string? _target;
@@ -38,7 +41,7 @@ public sealed class CurrentTrip
             lock (_gate)
             {
                 var seated = _seat == Seats.Seated ? _ship : null;
-                return new TripNow(seated, seated is not null && _role == CrewRoles.Pilot, _stop, _target, _hydrogen, _quantum, _jurisdiction);
+                return new TripNow(seated, seated is not null && Seats.IsPilotSeated(_seat, _role), _stop, _target, _hydrogen, _quantum, _jurisdiction, seated is not null && _landed);
             }
         }
     }
@@ -67,9 +70,11 @@ public sealed class CurrentTrip
                     _seat = facts.Seat;
                     _role = facts.Role;
                     _ship = facts.Ship;
+                    _landed = facts.Landed ?? false;
                     break;
                 case StreamChanged { Up: false }:
                     _seat = _role = _ship = null;
+                    _landed = false;
                     _hydrogen = _quantum = null;
                     break;
                 case FuelRead { Fuel: FuelKind.Hydrogen } fuel:
@@ -88,6 +93,7 @@ public sealed class CurrentTrip
     private void Forget()
     {
         _seat = _role = _ship = null;
+        _landed = false;
         _lastTarget = _stop = _target = _jurisdiction = null;
         _hydrogen = _quantum = null;
     }

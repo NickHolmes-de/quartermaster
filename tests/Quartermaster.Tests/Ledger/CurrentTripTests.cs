@@ -48,6 +48,20 @@ public sealed class CurrentTripTests
     }
 
     [Fact]
+    public void Take_TheFramesLandedFlag_IsTheLandingWhileSeated()
+    {
+        _trip.Take(new ShipFacts(Seats.Seated, CrewRoles.Pilot, "DRAK_Cutlass_Black", Landed: true, Power: true, T0));
+        Assert.True(_trip.Now.Landed);
+
+        _trip.Take(new ShipFacts("ON_FOOT", null, "DRAK_Cutlass_Black", Landed: true, Power: true, T0));
+        Assert.False(_trip.Now.Landed);
+
+        _trip.Take(new ShipFacts(Seats.Seated, CrewRoles.Pilot, "DRAK_Cutlass_Black", Landed: true, Power: true, T0));
+        _trip.Take(new StreamChanged(Up: false));
+        Assert.False(_trip.Now.Landed);
+    }
+
+    [Fact]
     public void Take_OnFootOrAsCrew_IsNoShipOrNoPilot()
     {
         _trip.Take(new ShipFacts("ON_FOOT", null, "DRAK_Cutlass_Black", null, null, T0));

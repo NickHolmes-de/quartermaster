@@ -78,6 +78,8 @@ Beside the parts, `BackgroundApp` opens Explorer and the console commands throug
 
 The report is not derived by the background app in Phase 1: the console commands derive it from the file. The derived readings that later phases show are computed by the background app: from the game-state layer, as the hydrogen at this burn (`HydrogenEndurance`), or from the same records, as the fuel a leg usually takes (`docs/voice.md` "The Callouts").
 
+**What the game shows now** has one owner, `CurrentTrip` in the ledger's project: the ship the player sits in, whether as its pilot (`Seats.IsPilotSeated`, the rule the ledger's context reads too) and landed, the stop, the target, the fuel and the jurisdiction. `BackgroundApp.Record` hands each input to the recorder and then to **`CalloutFeed`**, which hands it to `CurrentTrip` and turns what changed into the callouts' input, with the hydrogen at this burn; the recorder's `Refilled` event, raised at each refill it confirms, reaches the feed too, so that the callouts count a refill by the ledger's one rule. The LLM's tools and the trip's callout read `CurrentTrip`, and `hydrogen_at_this_burn` reads the feed, so that none of them can disagree about the ship (`docs/voice.md` "Hydrogen at This Burn").
+
 ## The Projects
 
 The code is split into projects by layer, each referencing only those below it, and all linked into the one native executable (ADR 0011). A `using` that crosses a layer is then a build error, not a matter of care.

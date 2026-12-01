@@ -305,14 +305,27 @@ public sealed class Recorder
 
         foreach (var fuel in (ReadOnlySpan<FuelLevel>)[_hydrogen, _quantum])
         {
-            if (fuel.Refill.Confirm(now) is { } refill && _session is not null)
+            if (fuel.Refill.Confirm(now) is not { } refill)
+            {
+                continue;
+            }
+
+            if (_session is not null)
             {
                 Write(new() { Kind = LedgerKinds.Fuel, Time = Truncate(refill), Why = FuelReasons.Refill });
             }
+
+            Refilled?.Invoke(fuel == _hydrogen ? FuelKind.Hydrogen : FuelKind.Quantum, Truncate(refill));
         }
 
         Waiting();
     }
+
+    /// <summary>
+    /// A refill confirmed, with its fuel and the time of its last rise, raised on the dispatcher in or out of a session,
+    /// so that the callouts count a refill by the ledger's one rule (docs/voice.md "Hydrogen at This Burn").
+    /// </summary>
+    public event Action<FuelKind, DateTimeOffset>? Refilled;
 
     /// <summary>Whether the job is on: only while a stop or a refill waits to be confirmed, so that it costs nothing otherwise.</summary>
     public bool IsConfirming => _confirm.IsActive;

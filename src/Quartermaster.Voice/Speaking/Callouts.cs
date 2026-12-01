@@ -9,7 +9,7 @@ public sealed record HydrogenMinutes(DateTimeOffset Time, double? Minutes) : Cal
 /// <summary>Where the player is: seated as the pilot or not, landed or not, and in the universe with the game running.</summary>
 public sealed record FlightState(DateTimeOffset Time, bool Pilot, bool Landed, bool InUniverse) : CalloutInput(Time);
 
-/// <summary>The tank was refilled: a rise of 0.02 or more.</summary>
+/// <summary>A tank was refilled, of either fuel, as the recorder confirmed it: a rise of 0.02 or more in all while landed, settled for 5 s.</summary>
 public sealed record Refilled(DateTimeOffset Time) : CalloutInput(Time);
 
 /// <summary>Time passing, so that a callout waiting on a rule's 15 seconds or on the gap between callouts can be due.</summary>

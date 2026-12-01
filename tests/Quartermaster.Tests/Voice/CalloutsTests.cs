@@ -43,14 +43,15 @@ public sealed class HydrogenEnduranceTests
     }
 
     [Fact]
-    public void Take_ARiseOfTwoHundredthsOrMore_IsARefill_AndStartsAgain()
+    public void Reset_StartsTheMeasuringAgain()
     {
         var endurance = new HydrogenEndurance();
         endurance.Take(0.30, T0);
         endurance.Take(0.29, T0.AddMinutes(1));
+        Assert.NotNull(endurance.MinutesLeft(T0.AddMinutes(1)));
 
-        Assert.False(endurance.Take(0.30, T0.AddMinutes(1.1)));
-        Assert.True(endurance.Take(0.90, T0.AddMinutes(2)));
+        endurance.Reset();
+        endurance.Take(0.90, T0.AddMinutes(2));
         Assert.Null(endurance.MinutesLeft(T0.AddMinutes(2)));
     }
 }

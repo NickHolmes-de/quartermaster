@@ -666,6 +666,23 @@ public sealed class RecorderTests : IDisposable
     }
 
     [Fact]
+    public void ARefillConfirmed_IsRaisedWithItsFuelAndTheTimeOfItsLastRise()
+    {
+        var raised = new List<(FuelKind, DateTimeOffset)>();
+        _recorder.Refilled += (fuel, time) => raised.Add((fuel, time));
+        InSession();
+        Landed();
+        Take(Quantum(0.10, 60));
+        Take(Quantum(0.11, 61));
+        Take(Quantum(0.12, 62));
+
+        ClockAt(70);
+        _recorder.Confirm();
+
+        Assert.Equal([(FuelKind.Quantum, At(62))], raised);
+    }
+
+    [Fact]
     public async Task ARiseOfLessThanTwoPercent_IsNoRefill()
     {
         InSession();
