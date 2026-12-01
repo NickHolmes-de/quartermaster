@@ -19,7 +19,7 @@ command | toggle_lights | flip the headlights
 command | launch_decoys | pop some flares
 command | panic_decoys | dump all the decoys now
 command | deploy_noise | fire off the noise
-command | eject | get me out of here
+command | eject | eject me from the ship
 command | self_destruct | blow the ship up
 command | deploy_landing_gear+lights_on | put the wheels down and switch the lights on
 command | retract_landing_gear+enable_vtol | gear in, then vertical thrusters on
