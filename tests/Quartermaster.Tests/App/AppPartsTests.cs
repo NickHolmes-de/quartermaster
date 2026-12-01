@@ -125,6 +125,61 @@ public sealed class AppPartsTests : IDisposable
         Assert.Equal("{ not json", File.ReadAllText(path));
     }
 
+    [Fact]
+    public void Update_AFileHeldByAnotherProgram_WritesNothingAndGivesNull()
+    {
+        var path = Path.Combine(_folder, SettingsStore.FileName);
+        var store = new SettingsStore(path, _log);
+        store.Save(new Settings { StartWithWindows = false, GameFolder = @"D:\Games\LIVE" });
+        var before = File.ReadAllText(path);
+
+        // A sharing violation, as an antivirus or backup tool holding the file gives, for longer than the retry.
+        Settings? changed;
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            changed = store.Update(settings => settings with { Voice = true });
+            Assert.Null(store.Read());
+        }
+
+        Assert.Null(changed);
+        Assert.Equal(before, File.ReadAllText(path));
+        Assert.Contains("The settings can't be read: IOException", _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Update_AFileHeldForAMoment_ReadsItAgainAndKeepsTheOtherSettings()
+    {
+        var path = Path.Combine(_folder, SettingsStore.FileName);
+        var store = new SettingsStore(path, _log);
+        store.Save(new Settings { StartWithWindows = false, GameFolder = @"D:\Games\LIVE" });
+
+        var held = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None);
+        var release = Task.Run(async () =>
+        {
+            await Task.Delay(30, TestContext.Current.CancellationToken);
+            await held.DisposeAsync();
+        }, TestContext.Current.CancellationToken);
+        var changed = store.Update(settings => settings with { Voice = true });
+        await release;
+
+        Assert.NotNull(changed);
+        Assert.True(store.Load().Voice);
+        Assert.Equal(@"D:\Games\LIVE", store.Load().GameFolder);
+    }
+
+    [Fact]
+    public void Update_AFileThatIsNotSettings_IsReplaced()
+    {
+        Directory.CreateDirectory(_folder);
+        var path = Path.Combine(_folder, SettingsStore.FileName);
+        File.WriteAllText(path, "{ not json");
+
+        var changed = new SettingsStore(path, _log).Update(settings => settings with { Voice = true });
+
+        Assert.NotNull(changed);
+        Assert.True(new SettingsStore(path, _log).Load().Voice);
+    }
+
     private sealed class RefusingRunKey : IRunKey
     {
         public string? Get(string name) => null;

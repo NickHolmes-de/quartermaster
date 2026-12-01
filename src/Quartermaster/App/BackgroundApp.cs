@@ -903,11 +903,12 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
     /// <summary>
     /// Switches voice on, reading the settings again so that a button picked meanwhile takes effect (docs/voice.md
-    /// "Switching Voice On and Off"). False when it was left off, as with no button picked.
+    /// "Switching Voice On and Off"). A file that can't be read for now leaves the settings the app holds as they are.
+    /// False when it was left off, as with no button picked.
     /// </summary>
     private bool SwitchVoiceOn()
     {
-        _settings = _store.Load();
+        _settings = _store.Read() ?? _settings;
         _mute.Use(_settings.MuteKey);
         _answerKeySet = AnswerKeySet();
         var on = _pushToTalk.SwitchOn(_settings.Buttons);

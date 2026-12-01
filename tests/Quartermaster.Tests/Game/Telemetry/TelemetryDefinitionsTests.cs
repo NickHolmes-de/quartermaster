@@ -84,6 +84,24 @@ public sealed class TelemetryDefinitionsTests : IDisposable
     }
 
     [Fact]
+    public void Load_ACacheWithoutTheService_ReadsTheExeAgain()
+    {
+        WriteExe(gearNumber: 2, DateTime.UtcNow.AddDays(-1));
+        var first = _definitions.Load(_live, CancellationToken.None);
+
+        // An empty file decodes to an empty set, as a power cut just after the move can leave it.
+        File.WriteAllBytes(first.CachePath!, []);
+        var load = _definitions.Load(_live, CancellationToken.None);
+
+        Assert.Equal(TelemetrySource.Executable, load.Source);
+        Assert.NotNull(load.Schema.Service(TelemetryDefinitions.ServiceName));
+        Assert.Contains("The cached telemetry definitions lack the service", _logText.ToString(), StringComparison.Ordinal);
+
+        // The cache written again holds the service.
+        Assert.Equal(TelemetrySource.Cache, _definitions.Load(_live, CancellationToken.None).Source);
+    }
+
+    [Fact]
     public void Load_AnExeWithoutTheDefinitions_GivesASchemaInWhichEverythingIsMissing()
     {
         File.WriteAllBytes(TelemetryDefinitions.ExecutablePath(_live), new byte[4096]);

@@ -30,6 +30,40 @@ public sealed class AppLogTests : IDisposable
         log.Error("after", new InvalidOperationException());
     }
 
+    [Fact]
+    public void Info_ALineThatCantBeWritten_IsDroppedAndTheNextIsWritten()
+    {
+        using var writer = new FailingWriter();
+        var log = new AppLog(writer, TimeProvider.System, profile: null);
+
+        // A full disk, as the ledger's warning would meet, must not throw into the caller's catch.
+        writer.Failure = new IOException("There is not enough space on the disk.");
+        log.Warning("dropped");
+        writer.Failure = new ObjectDisposedException("writer");
+        log.Error("dropped too", new InvalidOperationException());
+        writer.Failure = null;
+        log.Info("written");
+
+        Assert.EndsWith("INFO written" + Environment.NewLine, writer.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("dropped", writer.ToString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>A writer whose next line fails with <see cref="Failure"/> while one is set.</summary>
+    private sealed class FailingWriter : StringWriter
+    {
+        public Exception? Failure { get; set; }
+
+        public override void WriteLine(string? value)
+        {
+            if (Failure is { } failure)
+            {
+                throw failure;
+            }
+
+            base.WriteLine(value);
+        }
+    }
+
     private static void ThrowWithMarker() =>
         throw new InvalidDataException("A message with MARKER-VALUE in it") { Data = { ["key"] = "MARKER-DATA" } };
 

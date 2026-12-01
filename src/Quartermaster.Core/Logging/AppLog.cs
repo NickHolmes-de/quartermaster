@@ -142,7 +142,14 @@ public sealed class AppLog : IDisposable
             }
 
             _closed = true;
-            _writer.Dispose();
+            try
+            {
+                _writer.Dispose();
+            }
+            catch (IOException)
+            {
+                // The last flush failed, as on a full disk; the lines it held are lost, and the log is closed all the same.
+            }
         }
     }
 
@@ -156,9 +163,19 @@ public sealed class AppLog : IDisposable
         var time = _time.GetUtcNow().ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
         lock (_lock)
         {
-            if (!_closed)
+            if (_closed)
+            {
+                return;
+            }
+
+            // A line that can't be written, as on a full disk, is dropped, so that a thread that logs, often inside its
+            // own catch, never throws.
+            try
             {
                 _writer.WriteLine($"{time} {level} {message}");
+            }
+            catch (Exception e) when (e is IOException or ObjectDisposedException)
+            {
             }
         }
     }

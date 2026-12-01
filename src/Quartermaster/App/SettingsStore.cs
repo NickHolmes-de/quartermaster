@@ -12,11 +12,21 @@ internal sealed class SettingsStore(string path, AppLog log)
     /// <summary>The settings' file name in the app's folder.</summary>
     public const string FileName = "settings.json";
 
+    /// <summary>How long <see cref="Update"/> waits before it reads a file that could not be opened once more.</summary>
+    private static readonly TimeSpan RetryWait = TimeSpan.FromMilliseconds(100);
+
     /// <summary>
-    /// The settings in the file. A file that is missing gives the defaults; one that can't be read gives the
-    /// defaults too, is logged by the exception's type, and is left as it is until a setting changes.
+    /// The settings in the file, or the defaults when it is missing, can't be read, or is not settings. Each failure
+    /// is logged by the exception's type, and the file is left as it is.
     /// </summary>
-    public Settings Load()
+    public Settings Load() => Read() ?? new Settings();
+
+    /// <summary>
+    /// The settings in the file: the defaults when it is missing or is not settings, which a change then replaces; null,
+    /// logged by the exception's type, when it can't be read for now, as while another program holds it, so that the
+    /// caller keeps what it has rather than take the defaults for the player's settings.
+    /// </summary>
+    public Settings? Read()
     {
         if (!File.Exists(path))
         {
@@ -28,22 +38,40 @@ internal sealed class SettingsStore(string path, AppLog log)
             using var stream = File.OpenRead(path);
             return JsonSerializer.Deserialize(stream, SettingsJsonContext.Default.Settings) ?? new Settings();
         }
-        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
+        catch (JsonException e)
         {
-            log.Warning($"The settings can't be read, so the defaults are used: {e.GetType().Name}");
+            log.Warning($"The settings are not settings, so the defaults are used: {e.GetType().Name}");
             return new Settings();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            log.Warning($"The settings can't be read: {e.GetType().Name}");
+            return null;
         }
     }
 
     /// <summary>
     /// Reads the file again, changes only the setting <paramref name="change"/> is for, and writes it, so that a change
-    /// the background app or a console command made meanwhile is kept (docs/voice.md "Picking a Button"). The
-    /// settings as written; null when they can't be written.
+    /// the background app or a console command made meanwhile is kept (docs/voice.md "Picking a Button"). A file that
+    /// can't be read is read once more after a moment, and when it still can't, nothing is written, so that a passing
+    /// lock never costs the player's other settings. The settings as written; null when they can't be read or written.
     /// </summary>
     public Settings? Update(Func<Settings, Settings> change)
     {
         ArgumentNullException.ThrowIfNull(change);
-        var changed = change(Load());
+        var current = Read();
+        if (current is null)
+        {
+            Thread.Sleep(RetryWait);
+            current = Read();
+        }
+
+        if (current is null)
+        {
+            return null;
+        }
+
+        var changed = change(current);
         return Save(changed) ? changed : null;
     }
 

@@ -102,11 +102,27 @@ public sealed class TelemetryDefinitions
     internal static string CacheName(string channel, FileInfo exe) =>
         string.Create(CultureInfo.InvariantCulture, $"telemetry-{channel}-{exe.Length}-{exe.LastWriteTimeUtc.Ticks}{CacheExtension}");
 
+    /// <summary>
+    /// The cached schema; null when there is none, it can't be read, or it lacks the service, as a file a power cut
+    /// left empty would, so that the exe is read again rather than telemetry left off until the next patch.
+    /// </summary>
     private ProtoSchema? FromCache(string path)
     {
         try
         {
-            return File.Exists(path) ? new ProtoSchema(DescriptorDecoder.DecodeSet(File.ReadAllBytes(path))) : null;
+            if (!File.Exists(path))
+            {
+                return null;
+            }
+
+            var schema = new ProtoSchema(DescriptorDecoder.DecodeSet(File.ReadAllBytes(path)));
+            if (schema.Service(ServiceName) is null)
+            {
+                _log.Info("The cached telemetry definitions lack the service, so the game's are read again");
+                return null;
+            }
+
+            return schema;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
         {
@@ -116,9 +132,10 @@ public sealed class TelemetryDefinitions
     }
 
     /// <summary>
-    /// Writes the cache, through a temporary file so that a half-written one is never read, and deletes
-    /// the channel's older ones. False when it can't be written, which costs only a read of the exe at
-    /// the next start.
+    /// Writes the cache, through a temporary file that is flushed to disk before the move, as the settings
+    /// and the ledger are, so that neither a half-written file nor, after a power cut, an empty one is
+    /// read, and deletes the channel's older ones. False when it can't be written, which costs only a read
+    /// of the exe at the next start.
     /// </summary>
     private bool Save(string path, string channel, IReadOnlyList<byte[]> descriptors)
     {
@@ -126,7 +143,12 @@ public sealed class TelemetryDefinitions
         {
             Directory.CreateDirectory(_cacheFolder);
             var temporary = path + ".tmp";
-            File.WriteAllBytes(temporary, DescriptorDecoder.EncodeSet(descriptors));
+            using (var file = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                file.Write(DescriptorDecoder.EncodeSet(descriptors));
+                file.Flush(flushToDisk: true);
+            }
+
             File.Move(temporary, path, overwrite: true);
             foreach (var old in Directory.EnumerateFiles(_cacheFolder, $"telemetry-{channel}-*{CacheExtension}"))
             {
