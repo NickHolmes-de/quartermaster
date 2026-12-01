@@ -61,9 +61,9 @@ public interface IPlaceQueries
     /// <param name="near">A place's name to search around, at most 64 characters; null for where the player is.</param>
     NearestResult Nearest(IReadOnlyList<string> services, string? kind, string? near = null);
 
-    /// <param name="first">The first place's name as the player said it (<c>from</c>), at most 64 characters.</param>
+    /// <param name="first">The first place's name as the player said it (<c>from</c>), at most 64 characters; null for where the player is.</param>
     /// <param name="second">The second place's name as the player said it (<c>to</c>), at most 64 characters.</param>
-    DistanceResult Distance(string first, string second);
+    DistanceResult Distance(string? first, string second);
 
     /// <param name="body">The place's name as the player said it, at most 64 characters; used for the match alone.</param>
     /// <param name="kind">One of <see cref="LlmTools.Kinds"/>, or null for any.</param>

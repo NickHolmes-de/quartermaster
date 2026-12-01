@@ -25,7 +25,7 @@ public sealed class LlmMeasureTests : IDisposable
         Assert.All(LlmTools.Queries, tool => Assert.Contains(set, u => u.Expected.Contains(tool.Name)));
         Assert.All(PhraseTable.Commands, action => Assert.Contains(set, u => u.IsCommand && u.Expected.Contains(action.Name)));
         Assert.Equal(
-            ["earnings_by_place+where_is", "day_route+costs_by_stop", "earnings_by_place+places_at", "nearest+last_visit", "usual_fuel+nearest", "where_am_i+costs_by_stop"],
+            ["earnings_by_place+distance", "day_route+costs_by_stop", "earnings_by_place+places_at", "nearest+last_visit", "usual_fuel+nearest", "where_am_i+costs_by_stop"],
             set.Where(u => u.IsComposed).Select(u => string.Join("+", u.Expected)));
         Assert.Contains(set, u => u.Words == "how many stations orbit Hurston" && u.Expected.SequenceEqual(["places_at"]));
         Assert.Contains(set, u => u.Words == "how much did I spend on fuel this month in all" && u.Expected.SequenceEqual(["running_costs"]));
@@ -89,7 +89,7 @@ public sealed class LlmMeasureTests : IDisposable
         var set = LlmMeasure.ReadSet(
         [
             "question | where_am_i+costs_by_stop | what did I pay for repairs here before",
-            "question | earnings_by_place+where_is | how far is the place I earn most from here",
+            "question | earnings_by_place+distance | how far is the place I earn most from here",
             "question | ledger_status | is anything waiting for a label",
         ]);
         _llm.Call(("where_am_i", "{}"));

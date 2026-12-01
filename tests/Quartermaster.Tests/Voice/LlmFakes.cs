@@ -116,9 +116,9 @@ internal sealed class FakePlaceQueries : IPlaceQueries
         null,
         null);
 
-    public DistanceResult Distance(string first, string second)
+    public DistanceResult Distance(string? first, string second)
     {
-        Calls.Add($"distance {first} {second}");
+        Calls.Add(first is null ? $"distance here {second}" : $"distance {first} {second}");
         return Apart;
     }
 

@@ -34,6 +34,7 @@ public sealed class LlmToolsTests
     [InlineData("nearest", """{"services": [], "kind": "jump_point"}""", "NearestCall")]
     [InlineData("nearest", """{"services": ["refinery"], "kind": "station", "near": "Port Tressler"}""", "NearestCall")]
     [InlineData("distance", """{"from": "Orbituary", "to": "Shepherd's Rest"}""", "DistanceCall")]
+    [InlineData("distance", """{"to": "Shepherd's Rest"}""", "DistanceCall")]
     [InlineData("last_visit", """{"place": "Lorville"}""", "LastVisitCall")]
     [InlineData("places_at", """{"body": "Hurston"}""", "PlacesAtCall")]
     [InlineData("where_am_i", "{}", "WhereAmICall")]
@@ -93,6 +94,8 @@ public sealed class LlmToolsTests
     [InlineData("last_visit", "{}")]
     [InlineData("last_visit", """{"place": "Lorville", "period": "all"}""")]
     [InlineData("distance", """{"from": "Orbituary", "to": " "}""")]
+    [InlineData("distance", """{"from": "", "to": "Lorville"}""")]
+    [InlineData("distance", """{"from": null, "to": "Lorville"}""")]
     [InlineData("distance", """{"from": "Orbituary", "to": "Lorville", "via": "Area18"}""")]
     [InlineData("places_at", "{}")]
     [InlineData("where_am_i", """{"stop": "OOC_Stanton_1b"}""")]
@@ -144,6 +147,8 @@ public sealed class LlmToolsTests
         Assert.Equal(("outpost", (string?)null), (alone.Kind, alone.Near));
         Assert.Empty(alone.Services);
         Assert.Equal(("Orbituary", "Shepherd's Rest"), (distance.From, distance.To));
+        var fromHere = Assert.IsType<DistanceCall>(Parse("toolu_1", "distance", Json("""{"to": "Shepherd's Rest"}""")));
+        Assert.Equal(((string?)null, "Shepherd's Rest"), (fromHere.From, fromHere.To));
         var at = Assert.IsType<PlacesAtCall>(Parse("toolu_1", "places_at", Json("""{"body": "Daymar", "service": "cargo"}""")));
         Assert.Equal(("Daymar", (string?)null, "cargo"), (at.Body, at.Kind, at.Service));
     }
@@ -287,11 +292,14 @@ public sealed class LlmToolsTests
     }
 
     [Fact]
-    public void EarningsByPlace_PointsToWhereIsForHowFar()
+    public void EarningsByPlace_PointsToDistanceFromThePlayerForHowFar()
     {
         var description = LlmTools.All.Single(t => t.Name == LlmTools.EarningsByPlace).Description;
+        var distance = LlmTools.All.Single(t => t.Name == LlmTools.Distance);
 
-        Assert.Contains("For how far such a place is from the player, pass its name to where_is.", description, StringComparison.Ordinal);
+        Assert.Contains("For how far such a place is from the player, pass its name to distance as to, with no from.", description, StringComparison.Ordinal);
+        Assert.Contains("leave from out for where the player is", distance.Description, StringComparison.Ordinal);
+        Assert.Equal("""["to"]""", Json(distance.InputSchema).GetProperty("required").GetRawText());
     }
 
     [Fact]

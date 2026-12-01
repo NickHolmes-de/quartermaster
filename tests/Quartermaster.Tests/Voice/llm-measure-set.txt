@@ -60,7 +60,7 @@ question | where_am_i | where am I
 question | places_at | how many stations orbit Hurston
 question | running_costs | how much did I spend on fuel this month in all
 # 6 composed questions, each needing every tool it names (#203), so that the run shows whether the model chains them.
-question | earnings_by_place+where_is | how far is the place I earn most from here
+question | earnings_by_place+distance | how far is the place I earn most from here
 question | day_route+costs_by_stop | where did I pay for fuel on today's route
 question | earnings_by_place+places_at | what else is on the moon I earn most at
 question | nearest+last_visit | when was I last at the nearest refinery

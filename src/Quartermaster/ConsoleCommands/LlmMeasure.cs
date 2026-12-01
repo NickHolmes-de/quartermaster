@@ -240,7 +240,7 @@ internal sealed class MadeUpLedger : ILedgerQueries, IPlaceQueries, IGameReading
         return _places.Nearest(services, kind, near);
     }
 
-    public DistanceResult Distance(string first, string second)
+    public DistanceResult Distance(string? first, string second)
     {
         Call(LlmTools.Distance);
         return _places.Distance(first, second);

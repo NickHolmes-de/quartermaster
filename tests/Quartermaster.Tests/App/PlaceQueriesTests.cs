@@ -309,6 +309,30 @@ public sealed class PlaceQueriesTests
     }
 
     [Fact]
+    public void Distance_FromLeftOut_IsFromWhereThePlayerIs()
+    {
+        var result = Queries.Distance(null, "Haldon Point");
+
+        Assert.Equal(("Lowport", "Halden Point"), (result.FromPlace?.Place, result.ToPlace?.Place));
+        Assert.Equal("880 km", result.Distance);
+        Assert.Null(result.Notes);
+        NoMarker(LlmAllowList.Bounded(result));
+    }
+
+    [Fact]
+    public void Distance_FromLeftOut_WithThePlayersPlaceUnknown_GivesThePlace_AndSaysSo()
+    {
+        _stop = "MARKER_beacon_42";
+
+        var result = Queries.Distance(null, "Halden Point");
+
+        Assert.Null(result.FromPlace);
+        Assert.Equal(("Halden Point", (string?)null), (result.ToPlace?.Place, result.Distance));
+        Assert.Equal([PlaceQueries.NotKnownNote], result.Notes);
+        NoMarker(LlmAllowList.Bounded(result));
+    }
+
+    [Fact]
     public void Distance_OnOneBody_GivesTheBodyAndNoDistance()
     {
         var result = Queries.Distance("Lowport", "Kesh Gateway");

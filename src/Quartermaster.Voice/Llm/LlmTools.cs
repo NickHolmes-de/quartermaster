@@ -68,9 +68,9 @@ internal sealed record WhereIsCall(string Id, string Place) : CheckedCall(Id, Ll
 /// <param name="Near">A place's name to search around, as the player said it; null for where the player is.</param>
 internal sealed record NearestCall(string Id, IReadOnlyList<string> Services, string? Kind, string? Near = null) : CheckedCall(Id, LlmTools.Nearest);
 
-/// <param name="From">The first place's name, as the player said it.</param>
+/// <param name="From">The first place's name, as the player said it; null for where the player is (#323).</param>
 /// <param name="To">The second place's name, as the player said it.</param>
-internal sealed record DistanceCall(string Id, string From, string To) : CheckedCall(Id, LlmTools.Distance);
+internal sealed record DistanceCall(string Id, string? From, string To) : CheckedCall(Id, LlmTools.Distance);
 
 /// <param name="Body">The place's name, as the player said it.</param>
 /// <param name="Kind">One of <see cref="LlmTools.Kinds"/>, or null for any.</param>
@@ -251,7 +251,7 @@ public static partial class LlmTools
             $$$"""{"type": "object", "properties": {"period": {{{Period}}}, "kind": {"type": "string", "enum": [{{{Quoted(CostKinds)}}}], "description": "the kind of running cost, or any for every kind, those with no kind yet included"}, "place": {{{PlaceName("a place to narrow to: " + PlaceSources + "; its stops and those on or around it are kept; leave it out for every stop")}}}}, "required": ["period", "kind"], "additionalProperties": false}"""),
         new(
             EarningsByPlace,
-            "Call for where the player earns most, or what they earn at a place, in a period from today to all time, with place when they name one. For how far such a place is from the player, pass its name to where_is. Returns, with a place, the place found first (place, system); the places where runs' work ended, the largest profit first, each with its name, runs, profit, hours and pooled rate per hour; then how many places there are (count).",
+            "Call for where the player earns most, or what they earn at a place, in a period from today to all time, with place when they name one. For how far such a place is from the player, pass its name to distance as to, with no from. Returns, with a place, the place found first (place, system); the places where runs' work ended, the largest profit first, each with its name, runs, profit, hours and pooled rate per hour; then how many places there are (count).",
             $$$"""{"type": "object", "properties": {"period": {{{Period}}}, "by": {"type": "string", "enum": ["stop", "body"], "description": "stop for a station, city or outpost; body for the planet or moon a stop is on or around"}, "place": {{{PlaceName("a place to narrow to: " + PlaceSources + "; its stops and those on or around it, or their bodies, are kept; leave it out for every place")}}}}, "required": ["period", "by"], "additionalProperties": false}"""),
         new(
             DayRoute,
@@ -285,8 +285,8 @@ public static partial class LlmTools
             $$$"""{"type": "object", "properties": {"services": {"type": "array", "items": {"type": "string", "enum": [{{{Quoted(Services)}}}]}, "maxItems": {{{MostServices}}}, "uniqueItems": true, "description": "every service a place must offer"}, "kind": {"type": "string", "enum": [{{{Quoted(Kinds)}}}], "description": "the kind of place; leave it out for any"}, "near": {{{PlaceName("a place to search around: " + PlaceSources + "; leave it out to search around the player")}}}}, "additionalProperties": false}"""),
         new(
             Distance,
-            "Call for how far one named place is from another; for how far a place is from the player, call where_is instead. Returns each place found, with its kind, what it is on or at and its system, then the straight-line distance between them, or also_at when both are on or around the same planet or moon.",
-            $$$"""{"type": "object", "properties": {"from": {{{PlaceName("the first place: " + PlaceSources)}}}, "to": {{{PlaceName("the second place: " + PlaceSources)}}}}, "required": ["from", "to"], "additionalProperties": false}"""),
+            "Call for how far one place is from another, or from the player, such as how far is it from here: leave from out for where the player is, which the game gives. Returns each place found, the player's place as from_place when from is left out, with its kind, what it is on or at and its system, then the straight-line distance between them, or also_at when both are on or around the same planet or moon.",
+            $$$"""{"type": "object", "properties": {"from": {{{PlaceName("the first place: " + PlaceSources + "; leave it out for where the player is")}}}, "to": {{{PlaceName("the second place: " + PlaceSources)}}}}, "required": ["to"], "additionalProperties": false}"""),
         new(
             PlacesAt,
             "Call for what is on or around a place, such as the stations orbiting a planet or the outposts on a moon, with the kind and the service when the player names them. When it gives more, say that more were left out and offer to narrow by kind or service. Returns the place found, then the places the starmap shows under it, of the kind and with the service given, ordered by kind and then name, each with its kind and what it is on when that is not the place named; at most 10, and more, the count of the rest, and count, how many there are in all.",
@@ -405,7 +405,7 @@ public static partial class LlmTools
             OptionalOf(input, "kind", Kinds, out var kind) && OptionalOf(input, "service", Services, out var service)
             ? new PlacesAtCall(id, body, kind, service)
             : NoQuery,
-        Distance => PlaceOf(input, "from") is { } from && PlaceOf(input, "to") is { } to
+        Distance => OptionalPlaceOf(input, "from", out var from) && PlaceOf(input, "to") is { } to
             ? new DistanceCall(id, from, to)
             : NoQuery,
 

@@ -116,17 +116,30 @@ internal sealed class PlaceQueries(Func<PlaceIndex?> index, Func<bool> stale, Fu
         return new PlacesAtResult(Result(places.Describe(named), null, null), kind, service, [.. shown], null, Notes(), Figures.Count(under.Count));
     }
 
-    public DistanceResult Distance(string first, string second)
+    public DistanceResult Distance(string? first, string second)
     {
-        ArgumentNullException.ThrowIfNull(first);
         ArgumentNullException.ThrowIfNull(second);
         if (index() is not { } places)
         {
             return new DistanceResult(null, null, null, null, [NoPlaceDataNote]);
         }
 
-        var froms = places.Find(first);
         var tos = places.Find(second);
+        IReadOnlyList<Place> froms;
+        if (first is not null)
+        {
+            froms = places.Find(first);
+        }
+        else if (places.ForEntity(stop()) is { Position: not null } here)
+        {
+            // From left out: from where the player is, as the game shows it, never a name the LLM gave (#323).
+            froms = [here];
+        }
+        else
+        {
+            return new DistanceResult(null, tos.Count == 0 ? null : Result(places.Describe(tos[0]), null, null), null, null, Notes(NotKnownNote));
+        }
+
         if (froms.Count == 0 || tos.Count == 0)
         {
             return new DistanceResult(

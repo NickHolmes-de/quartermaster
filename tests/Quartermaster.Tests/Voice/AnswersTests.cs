@@ -104,6 +104,18 @@ public sealed class AnswersTests : IDisposable
     }
 
     [Fact]
+    public async Task Ask_HowFarAPlaceIsFromHere_CallsDistanceWithNoFrom_AndSpeaksTheDistance()
+    {
+        _llm.Call(("distance", """{"to": "Orison"}"""));
+        _llm.Answer("Orison is about 32 million km from Lorville.");
+
+        await _answers.AskAsync("how far is Orison from here", TestContext.Current.CancellationToken);
+
+        Assert.Equal(["distance here Orison"], _places.Calls);
+        Assert.Equal(["Orison is about 32 million km from Lorville."], Texts());
+    }
+
+    [Fact]
     public async Task Ask_TheNearestRepair_CallsNearest_AndAFigureNoToolGaveIsCut()
     {
         _llm.Call(("nearest", """{"services": ["vehicle_services"]}"""));
