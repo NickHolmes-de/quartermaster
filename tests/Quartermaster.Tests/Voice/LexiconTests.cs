@@ -38,6 +38,14 @@ public sealed class LexiconTests
     }
 
     [Fact]
+    public void Unknown_SplitsAsPrepareDoes_AndLowersEachWord()
+    {
+        var unknown = Words.Unknown("Contract run done at Xbc, Isn't Kel'tar.");
+
+        Assert.Equal(["xbc", "kel'tar"], unknown);
+    }
+
+    [Fact]
     public void HasWord_IsFalseForPunctuationAlone()
     {
         Assert.False(Lexicon.HasWord(" . , "));

@@ -19,7 +19,8 @@ namespace Quartermaster.ConsoleCommands;
 /// press, or forgets it (docs/voice.md "Picking a Button"). The button's name is shown only here, never logged.
 /// The choice takes effect at voice's next switch-on. <c>voice mute-key</c> sets up the chat's mute key
 /// (<see cref="MuteKeyCommand"/>). <c>voice clips</c> makes the prerecorded clips, <c>voice test-speech</c> plays one
-/// and speaks a made-up answer (docs/voice.md "The Clips"), and <c>voice measure</c> measures the models (<see cref="VoiceMeasure"/>).
+/// and speaks a made-up answer (docs/voice.md "The Clips"), <c>voice measure</c> measures the models (<see cref="VoiceMeasure"/>),
+/// and <c>voice lexicon-gaps</c> counts the words neither lexicon holds (<see cref="LexiconGaps"/>).
 /// </summary>
 internal static class VoiceCommand
 {
@@ -150,7 +151,15 @@ internal static class VoiceCommand
             parse.GetValue(thinkingOption) == "low" ? LlmThinking.AdaptiveLow : LlmThinking.Off,
             cancellation)));
 
-        return new Command(Name, "Pick or forget the push-to-talk buttons, set up the chat's mute key, and make, test and measure what the app hears and says.") { pick, clear, check, muteKey, clips, testSpeech, measure, measureLlm };
+        var listOption = new Option<bool>("--list") { Description = "Print the words too, one a line, by source. They are shown here only, never written to a file or the log." };
+        var lexiconGaps = new Command("lexicon-gaps", "Count the words of the names the app can speak that neither lexicon holds, by source.")
+        {
+            listOption,
+            session.KeepOpen,
+        };
+        lexiconGaps.SetAction((parse, cancellation) => session.RunAsync(parse, () => LexiconGaps.RunNowAsync(parse.GetValue(listOption), cancellation)));
+
+        return new Command(Name, "Pick or forget the push-to-talk buttons, set up the chat's mute key, and make, test and measure what the app hears and says.") { pick, clear, check, muteKey, clips, testSpeech, measure, measureLlm, lexiconGaps };
     }
 
     /// <summary>

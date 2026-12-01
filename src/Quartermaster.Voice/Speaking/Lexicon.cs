@@ -102,6 +102,23 @@ public sealed partial class Lexicon
         return prepared is null ? text : prepared.Append(text, copied, text.Length - copied).ToString();
     }
 
+    /// <summary>
+    /// The words of text made by <see cref="SpokenText.ForVoice"/> that the lexicons lack, lower-cased, split as
+    /// <see cref="Prepare"/> splits them, so that <c>voice lexicon-gaps</c> counts the words <see cref="Prepare"/> would
+    /// spell out (docs/voice.md "The Speaking Voice").
+    /// </summary>
+    public IEnumerable<string> Unknown(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        foreach (Match match in Word().Matches(text))
+        {
+            if (!Knows(match.ValueSpan))
+            {
+                yield return match.Value.ToLowerInvariant();
+            }
+        }
+    }
+
     /// <summary>Whether the text holds a word, so that the voice is never handed text of which nothing converts.</summary>
     public static bool HasWord(string text) => Word().IsMatch(text ?? string.Empty);
 }
