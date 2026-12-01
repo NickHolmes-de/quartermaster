@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.RegularExpressions;
 using Quartermaster.Game;
 using Quartermaster.GameData.Archive;
@@ -94,7 +93,7 @@ public static partial class PlacesExtraction
         P4kEntry? database = null;
         P4kEntry? text = null;
         var containers = new Dictionary<string, P4kEntry>(StringComparer.Ordinal);
-        foreach (var entry in archive.ReadDirectory())
+        foreach (var entry in archive.ReadDirectory(IsWanted))
         {
             if (entry.Name.Equals(DatabaseEntry, StringComparison.OrdinalIgnoreCase))
             {
@@ -111,7 +110,7 @@ public static partial class PlacesExtraction
         }
 
         var records = DataForgeDatabase.Read(archive.Read(database ?? throw new InvalidDataException($"The archive holds no {DatabaseEntry}")));
-        var names = GlobalIni.Parse(Encoding.UTF8.GetString(archive.Read(text ?? throw new InvalidDataException($"The archive holds no {TextEntry}"))));
+        var names = GlobalIni.Parse(archive.Read(text ?? throw new InvalidDataException($"The archive holds no {TextEntry}")));
 
         var walker = new ObjectContainers(archive, containers);
         foreach (var system in containers.Keys.Where(key => SystemContainer().IsMatch(key)).Order(StringComparer.Ordinal))
@@ -189,12 +188,18 @@ public static partial class PlacesExtraction
         return new PlacesResult(store, walker.Opened, [.. unknownKinds], [.. unknownServices]);
     }
 
+    /// <summary>Whether <see cref="Run"/> wants a directory entry: the database, the text or a container of the systems.</summary>
+    private static bool IsWanted(ReadOnlySpan<char> name) =>
+        name.Equals(DatabaseEntry, StringComparison.OrdinalIgnoreCase)
+        || name.Equals(TextEntry, StringComparison.OrdinalIgnoreCase)
+        || (name.EndsWith(".socpak", StringComparison.OrdinalIgnoreCase) && name.StartsWith(ContainersFolder, StringComparison.OrdinalIgnoreCase));
+
     private static bool LeadsToAStar(DataForgeRecord record)
     {
         var seen = new HashSet<Guid>();
         for (DataForgeRecord? current = record; current is not null && seen.Add(current.Id); current = current.Instance.GetReference("parent"))
         {
-            if (current.Instance.GetReference("type")?.Instance.GetString("name") == "Star")
+            if (current.Instance.GetReference("type")?.Instance.StringIs("name", "Star"u8) == true)
             {
                 return true;
             }

@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using System.IO.Compression;
 using System.Xml.Linq;
@@ -48,14 +49,32 @@ internal sealed class ObjectContainers(P4kArchive archive, IReadOnlyDictionary<s
     /// </summary>
     public static string Key(string path)
     {
-        var name = path.Replace('/', '\\').TrimStart('\\');
-        if (!name.StartsWith(@"Data\", StringComparison.OrdinalIgnoreCase))
+        ArgumentNullException.ThrowIfNull(path);
+        var name = path.AsSpan().TrimStart(@"\/");
+        var prefixed = !(name.Length >= 5 && name[..4].Equals("Data", StringComparison.OrdinalIgnoreCase) && name[4] is '\\' or '/');
+        var length = (prefixed ? 5 : 0) + name.Length;
+        if (length > KeyOnStack)
         {
-            name = @"Data\" + name;
+            // A path longer than any the game names: the same, through strings.
+            var whole = path.Replace('/', '\\').TrimStart('\\');
+            return (prefixed ? @"Data\" + whole : whole).ToLowerInvariant();
         }
 
-        return name.ToLowerInvariant();
+        Span<char> key = stackalloc char[KeyOnStack];
+        var written = 0;
+        if (prefixed)
+        {
+            @"Data\".CopyTo(key);
+            written = 5;
+        }
+
+        name.Replace(key[written..], '/', '\\');
+        written += name.Length;
+        Span<char> lower = stackalloc char[KeyOnStack];
+        return new string(lower[..key[..written].ToLowerInvariant(lower)]);
     }
+
+    private const int KeyOnStack = 512;
 
     /// <summary>
     /// Walks the container at <paramref name="key"/>, a system's, from the system's origin.
@@ -64,32 +83,39 @@ internal sealed class ObjectContainers(P4kArchive archive, IReadOnlyDictionary<s
 
     private static Position ParsePosition(string? text)
     {
-        var parts = Numbers(text, 3);
-        return parts is null ? new Position(0, 0, 0) : new Position(parts[0], parts[1], parts[2]);
+        Span<double> parts = stackalloc double[3];
+        return Numbers(text, parts) ? new Position(parts[0], parts[1], parts[2]) : new Position(0, 0, 0);
     }
 
     private static Rotation ParseRotation(string? text)
     {
-        var parts = Numbers(text, 4);
-        return parts is null ? Rotation.Identity : new Rotation(parts[0], parts[1], parts[2], parts[3]);
+        Span<double> parts = stackalloc double[4];
+        return Numbers(text, parts) ? new Rotation(parts[0], parts[1], parts[2], parts[3]) : Rotation.Identity;
     }
 
-    private static double[]? Numbers(string? text, int count)
+    /// <summary>Parses the comma-separated numbers of <paramref name="text"/> into <paramref name="parts"/>; false for no text.</summary>
+    private static bool Numbers(string? text, Span<double> parts)
     {
         if (text is null)
         {
-            return null;
+            return false;
         }
 
-        var parts = text.Split(',');
-        if (parts.Length != count)
+        var count = text.AsSpan().Count(',') + 1;
+        if (count != parts.Length)
         {
-            throw new InvalidDataException($"An object container's vector of {parts.Length} numbers, not {count}");
+            throw new InvalidDataException($"An object container's vector of {count} numbers, not {parts.Length}");
         }
 
-        return [.. parts.Select(part => double.TryParse(part, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
-            ? value
-            : throw new InvalidDataException("An object container's vector that is not numbers"))];
+        var i = 0;
+        foreach (var range in text.AsSpan().Split(','))
+        {
+            parts[i++] = double.TryParse(text.AsSpan(range), NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
+                ? value
+                : throw new InvalidDataException("An object container's vector that is not numbers");
+        }
+
+        return true;
     }
 
     private void Walk(string key, Position origin, Rotation rotation, int depth)
@@ -101,9 +127,7 @@ internal sealed class ObjectContainers(P4kArchive archive, IReadOnlyDictionary<s
 
         Opened++;
         using var zip = new ZipArchive(new MemoryStream(archive.Read(entry)), ZipArchiveMode.Read);
-        var stem = Path.GetFileNameWithoutExtension(entry.Name.Replace('\\', '/').Split('/')[^1]);
-        var main = zip.Entries.FirstOrDefault(e => e.FullName.Equals(stem + ".xml", StringComparison.OrdinalIgnoreCase));
-        if (main is null)
+        if (MainFile(zip, entry.Name) is not { } main)
         {
             return;
         }
@@ -114,11 +138,30 @@ internal sealed class ObjectContainers(P4kArchive archive, IReadOnlyDictionary<s
         }
     }
 
+    /// <summary>The container's main file: the entry named as the container is, with <c>.xml</c> for its extension.</summary>
+    private static ZipArchiveEntry? MainFile(ZipArchive zip, string containerName)
+    {
+        var name = containerName.AsSpan();
+        var stem = Path.GetFileNameWithoutExtension(name[(name.LastIndexOfAny('\\', '/') + 1)..]);
+        foreach (var candidate in zip.Entries)
+        {
+            var full = candidate.FullName.AsSpan();
+            if (full.Length == stem.Length + 4
+                && full.StartsWith(stem, StringComparison.OrdinalIgnoreCase)
+                && full.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
+            {
+                return candidate;
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>
     /// The bytes of a container's main file, read up to <see cref="LargestMainFile"/> whatever its entry says, so that a
-    /// malformed container is a format fault, not an unbounded copy.
+    /// malformed container is a format fault, not an unbounded copy. They are the copy's own buffer, not a copy of it.
     /// </summary>
-    internal static byte[] ReadBounded(ZipArchiveEntry entry)
+    internal static ReadOnlyMemory<byte> ReadBounded(ZipArchiveEntry entry)
     {
         if (entry.Length > LargestMainFile)
         {
@@ -126,20 +169,27 @@ internal sealed class ObjectContainers(P4kArchive archive, IReadOnlyDictionary<s
         }
 
         using var stream = entry.Open();
-        using var copy = new MemoryStream();
-        var buffer = new byte[81920];
-        int read;
-        while ((read = stream.Read(buffer)) > 0)
+        var copy = new MemoryStream((int)Math.Max(0, entry.Length));
+        var buffer = ArrayPool<byte>.Shared.Rent(81920);
+        try
         {
-            if (copy.Length + read > LargestMainFile)
+            int read;
+            while ((read = stream.Read(buffer)) > 0)
             {
-                throw new InvalidDataException($"An object container's main file longer than the {LargestMainFile} bytes read");
-            }
+                if (copy.Length + read > LargestMainFile)
+                {
+                    throw new InvalidDataException($"An object container's main file longer than the {LargestMainFile} bytes read");
+                }
 
-            copy.Write(buffer, 0, read);
+                copy.Write(buffer, 0, read);
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
         }
 
-        return copy.ToArray();
+        return copy.GetBuffer().AsMemory(0, (int)copy.Length);
     }
 
 

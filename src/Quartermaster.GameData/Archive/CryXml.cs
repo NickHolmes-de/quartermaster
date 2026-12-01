@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Xml;
 using System.Xml.Linq;
@@ -18,18 +19,21 @@ public static class CryXml
     private static ReadOnlySpan<byte> Magic => "CryXmlB\0"u8;
 
     /// <summary>
-    /// The document in <paramref name="data"/>, binary or text.
+    /// The document in <paramref name="memory"/>, binary or text.
     /// </summary>
     /// <exception cref="InvalidDataException">The text is not XML, or the binary form is cut short, points outside
     /// itself or names an element or attribute with a name XML can't hold.</exception>
-    public static XElement Read(byte[] data)
+    public static XElement Read(ReadOnlyMemory<byte> memory)
     {
-        ArgumentNullException.ThrowIfNull(data);
-        if (!data.AsSpan().StartsWith(Magic))
+        var data = memory.Span;
+        if (!data.StartsWith(Magic))
         {
             try
             {
-                using var text = new MemoryStream(data);
+                // Read in place where the memory is an array's, as a caller's buffer is.
+                using var text = MemoryMarshal.TryGetArray(memory, out var segment)
+                    ? new MemoryStream(segment.Array!, segment.Offset, segment.Count, writable: false)
+                    : new MemoryStream(memory.ToArray(), writable: false);
                 return XElement.Load(text);
             }
             catch (XmlException e)
@@ -43,7 +47,10 @@ public static class CryXml
             throw new InvalidDataException("A CryXmlB file shorter than its header");
         }
 
-        var header = data.AsSpan(Magic.Length);
+        // The names of the file's elements and attributes, by their offsets, so that a name many nodes share is
+        // decoded and checked once.
+        var names = new Dictionary<int, XName>();
+        var header = data[Magic.Length..];
         var nodeOffset = ReadInt(header[4..]);
         var nodeCount = ReadInt(header[8..]);
         var attributeOffset = ReadInt(header[12..]);
@@ -53,14 +60,14 @@ public static class CryXml
         var stringLength = ReadInt(header[32..]);
         Check(data, nodeOffset, (long)nodeCount * NodeLength);
         Check(data, stringOffset, stringLength);
-        var strings = data.AsSpan(stringOffset, stringLength);
+        var strings = data.Slice(stringOffset, stringLength);
 
         var elements = new XElement[nodeCount];
         XElement? root = null;
         for (var i = 0; i < nodeCount; i++)
         {
-            var node = data.AsSpan(nodeOffset + (i * NodeLength), NodeLength);
-            var element = new XElement(Name(ReadString(strings, ReadInt(node)), i));
+            var node = data.Slice(nodeOffset + (i * NodeLength), NodeLength);
+            var element = new XElement(CachedName(names, strings, ReadInt(node), i));
             var content = ReadString(strings, ReadInt(node[4..]));
             if (content.Length > 0)
             {
@@ -72,8 +79,8 @@ public static class CryXml
             Check(data, attributeOffset + ((long)firstAttribute * AttributeLength), (long)attributeCount * AttributeLength);
             for (var a = 0; a < attributeCount; a++)
             {
-                var attribute = data.AsSpan(attributeOffset + ((firstAttribute + a) * AttributeLength), AttributeLength);
-                element.SetAttributeValue(Name(ReadString(strings, ReadInt(attribute)), i), ReadString(strings, ReadInt(attribute[4..])));
+                var attribute = data.Slice(attributeOffset + ((firstAttribute + a) * AttributeLength), AttributeLength);
+                element.SetAttributeValue(CachedName(names, strings, ReadInt(attribute), i), ReadString(strings, ReadInt(attribute[4..])));
             }
 
             elements[i] = element;
@@ -99,6 +106,17 @@ public static class CryXml
     /// An element's or attribute's name from the string table, checked as XML's, so that an empty or invalid one is a
     /// format fault rather than XML's own exception. The name is not in the message, since it comes from the file.
     /// </summary>
+    private static XName CachedName(Dictionary<int, XName> names, ReadOnlySpan<byte> strings, int offset, int node)
+    {
+        if (!names.TryGetValue(offset, out var name))
+        {
+            name = Name(ReadString(strings, offset), node);
+            names[offset] = name;
+        }
+
+        return name;
+    }
+
     private static XName Name(string name, int node)
     {
         try
@@ -117,7 +135,7 @@ public static class CryXml
         return value >= 0 ? value : throw new InvalidDataException($"A negative CryXmlB offset or count: {value}");
     }
 
-    private static void Check(byte[] data, long offset, long length)
+    private static void Check(ReadOnlySpan<byte> data, long offset, long length)
     {
         if (offset < 0 || length < 0 || offset + length > data.Length)
         {

@@ -30,7 +30,7 @@ public class CryXmlTests
     {
         var data = TestCryXml.Write(Samples.Profile);
 
-        Assert.Throws<InvalidDataException>(() => CryXml.Read(data[..200]));
+        Assert.Throws<InvalidDataException>(() => CryXml.Read(data.AsMemory(0, 200)));
     }
 
     [Fact]

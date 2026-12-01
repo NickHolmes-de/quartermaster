@@ -33,10 +33,11 @@ The tool's folders:
 - **An entry gives its sizes and offset in the ZIP64 extra field** (`0x0001`) where its header holds `0xFFFFFFFF`, as in the game's archive. Its local header is padded with a large extra field (3,968 bytes for the first entry), which the reader skips.
 - **Compression**: method 100 is ZStandard (1,268,228 entries in LIVE 4.10), 0 is stored (130,909). The reader also takes 8, deflate.
 - **Encryption**: the tool takes a non-zero first value in CIG's field `0x5002` as encrypted, and refuses to read such an entry. 25 entries in LIVE 4.10 have one; neither entry the tool reads does.
+- **Reading it costs little beside what it reads**: a directory entry's fixed part and an entry's local header are read onto the stack, the rest through a pooled buffer, and a search (`Find`, or `ReadDirectory` with a filter) decodes each name onto the stack and makes a string only of a name it wants. An entry is decompressed straight from its range of the file, so that its compressed bytes are never held whole.
 
 The entries it reads:
 
-- **`Data\Libs\Config\defaultProfile.xml`**, the default profile, stored as **CryXmlB**, the engine's binary XML (`CryXml` in `Quartermaster.GameData`): a header, then tables of nodes, children, attributes and null-terminated strings. Each node names its parent, which comes before it, so the child table is not read. A text XML file is read as it is.
+- **`Data\Libs\Config\defaultProfile.xml`**, the default profile, stored as **CryXmlB**, the engine's binary XML (`CryXml` in `Quartermaster.GameData`): a header, then tables of nodes, children, attributes and null-terminated strings. Each node names its parent, which comes before it, so the child table is not read. A text XML file is read as it is, in place. The names of a binary file's elements and attributes are decoded and checked once for each offset.
 - **`Data\Localization\english\global.ini`**, the English text, `key=value` lines (`Labels` in `Profile/`). A key may carry a suffix after a comma (`ASD_01,P=01`). If the archive lacks it, the table is written without display names, and the tool says so.
 
 ## The Default Profile

@@ -70,6 +70,17 @@ internal sealed class DataForgeInstance
     }
 
     /// <summary>
+    /// Whether a string, locale or enum field is <paramref name="utf8"/>, compared as bytes, so that nothing is decoded.
+    /// </summary>
+    public bool StringIs(string name, ReadOnlySpan<byte> utf8)
+    {
+        var (field, offset) = Field(name);
+        return field.Property.Type is DataType.String or DataType.Locale or DataType.EnumChoice && !field.Property.IsArray
+            ? _database.ValueStringIs(offset, utf8)
+            : throw WrongType(field, "a string");
+    }
+
+    /// <summary>
     /// The strings of an array of strings, locales or enums.
     /// </summary>
     public IReadOnlyList<string> GetStrings(string name)

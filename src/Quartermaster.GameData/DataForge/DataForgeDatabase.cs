@@ -59,7 +59,7 @@ internal sealed class DataForgeDatabase
             throw new InvalidDataException($"A DataForge database of version {version}; the reader takes only version {SupportedVersion}");
         }
 
-        var counts = new int[CountCount];
+        Span<int> counts = stackalloc int[CountCount];
         for (var i = 0; i < CountCount; i++)
         {
             counts[i] = BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(CountsOffset + (i * 4)));
@@ -176,9 +176,12 @@ internal sealed class DataForgeDatabase
         {
             var at = recordsAt + (i * RecordLength);
             var structIndex = CheckIndex(ReadUInt32(at + 12), structCount, "struct");
+
+            // The names stay offsets until read; checked now, so that one outside its table is still a fault of the read.
             var record = new DataForgeRecord(
-                SecondTableString(ReadUInt32(at)),
-                FirstTableString(ReadUInt32(at + 4)),
+                this,
+                CheckString(ReadUInt32(at), _secondTableLength, "second"),
+                CheckString(ReadUInt32(at + 4), _firstTableLength, "first"),
                 ReadGuid(at + 16),
                 Instance(structIndex, ReadUInt16(at + 32)));
             _records[i] = record;
@@ -198,7 +201,7 @@ internal sealed class DataForgeDatabase
     public int RecordCount => _records.Length;
 
     // The order of the value arrays after the records.
-    private static DataType[] ValueOrder =>
+    private static readonly DataType[] ValueOrder =
     [
         DataType.SByte, DataType.Int16, DataType.Int32, DataType.Int64,
         DataType.Byte, DataType.UInt16, DataType.UInt32, DataType.UInt64,
@@ -259,6 +262,9 @@ internal sealed class DataForgeDatabase
     }
 
     internal string ReadValueString(int at) => FirstTableString(ReadUInt32(at));
+
+    /// <summary>Whether the string a value at <paramref name="at"/> names is <paramref name="utf8"/>, compared as bytes, so that nothing is decoded.</summary>
+    internal bool ValueStringIs(int at, ReadOnlySpan<byte> utf8) => TableBytes(_firstTable, _firstTableLength, ReadUInt32(at), "first").SequenceEqual(utf8);
 
     internal DataForgeRecord? ReadReference(int at)
     {
@@ -418,19 +424,35 @@ internal sealed class DataForgeDatabase
             ? _data.AsSpan(at, length)
             : throw new InvalidDataException($"A DataForge read at {at}, outside the file's {_data.Length} bytes");
 
-    private string FirstTableString(uint offset) => TableString(_firstTable, _firstTableLength, offset, "first");
-
-    private string SecondTableString(uint offset) => TableString(_secondTable, _secondTableLength, offset, "second");
-
-    private string TableString(int table, int length, uint offset, string which)
+    /// <summary>
+    /// A string of the first table, decoded once for each offset, so that a value many records share, such as a
+    /// type's name, is one string.
+    /// </summary>
+    internal string FirstTableString(uint offset)
     {
-        if (offset >= length)
+        if (_firstStrings.TryGetValue(offset, out var text))
         {
-            throw new InvalidDataException($"A DataForge string at {offset}, outside the {which} string table of {length} bytes");
+            return text;
         }
 
+        text = Encoding.UTF8.GetString(TableBytes(_firstTable, _firstTableLength, offset, "first"));
+        _firstStrings[offset] = text;
+        return text;
+    }
+
+    internal string SecondTableString(uint offset) => Encoding.UTF8.GetString(TableBytes(_secondTable, _secondTableLength, offset, "second"));
+
+    private readonly Dictionary<uint, string> _firstStrings = [];
+
+    private static uint CheckString(uint offset, int length, string which) =>
+        offset < length ? offset : throw new InvalidDataException($"A DataForge string at {offset}, outside the {which} string table of {length} bytes");
+
+    /// <summary>A string's bytes in its table, up to its terminating zero.</summary>
+    private ReadOnlySpan<byte> TableBytes(int table, int length, uint offset, string which)
+    {
+        CheckString(offset, length, which);
         var text = _data.AsSpan(table + (int)offset, length - (int)offset);
         var end = text.IndexOf((byte)0);
-        return Encoding.UTF8.GetString(end < 0 ? text : text[..end]);
+        return end < 0 ? text : text[..end];
     }
 }

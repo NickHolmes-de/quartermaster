@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
@@ -14,7 +15,6 @@ public sealed class P4kArchive : IDisposable
     /// <summary>The archive's file in a channel's folder, which the places and the default bindings are read from.</summary>
     public const string FileName = "Data.p4k";
 
-    private const uint EndOfDirectorySignature = 0x06054B50;
     private const uint Zip64LocatorSignature = 0x07064B50;
     private const uint Zip64EndOfDirectorySignature = 0x06064B50;
     private const uint DirectoryEntrySignature = 0x02014B50;
@@ -71,33 +71,85 @@ public sealed class P4kArchive : IDisposable
     /// Every entry in the archive's directory, in its order, read as the caller goes, so that a search that
     /// stops early reads no further.
     /// </summary>
-    public IEnumerable<P4kEntry> ReadDirectory()
+    public IEnumerable<P4kEntry> ReadDirectory() => ReadDirectory(wanted: null);
+
+    /// <summary>
+    /// The entries in the archive's directory whose names <paramref name="wanted"/> takes, in its order, read as the
+    /// caller goes. Each name is decoded onto the stack for <paramref name="wanted"/>, so that only a wanted entry's
+    /// name becomes a string.
+    /// </summary>
+    /// <param name="wanted">Whether an entry's name is wanted; every entry is, without it.</param>
+    public IEnumerable<P4kEntry> ReadDirectory(EntryFilter? wanted)
     {
         // A stream of its own over the same file, so that reading an entry meanwhile moves nothing here.
         using var file = new FileStream(_file.Name, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 20, FileOptions.SequentialScan);
         file.Position = _directoryOffset;
         var end = _directoryOffset + _directoryLength;
-        var header = new byte[DirectoryEntryLength];
-        var variable = new byte[1024];
-        while (file.Position < end)
+        var variable = ArrayPool<byte>.Shared.Rent(1024);
+        try
         {
-            file.ReadExactly(header);
-            if (BinaryPrimitives.ReadUInt32LittleEndian(header) != DirectoryEntrySignature)
+            while (file.Position < end)
             {
-                throw new InvalidDataException($"No directory entry at offset {file.Position - DirectoryEntryLength}");
+                if (ReadDirectoryEntry(file, ref variable, wanted) is { } entry)
+                {
+                    yield return entry;
+                }
             }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(variable);
+        }
+    }
 
-            var nameLength = BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(28));
-            var extraLength = BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(30));
-            var commentLength = BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(32));
-            var length = nameLength + extraLength + commentLength;
-            if (variable.Length < length)
+    /// <summary>The longest name decoded on the stack; a longer one rents its buffer.</summary>
+    private const int NameOnStack = 512;
+
+    /// <summary>
+    /// Reads the directory entry at the stream's position: its fixed part onto the stack, the variable part into
+    /// <paramref name="variable"/>, a pooled buffer that grows for a long one. Null when <paramref name="wanted"/>
+    /// doesn't take its name.
+    /// </summary>
+    private static P4kEntry? ReadDirectoryEntry(FileStream file, ref byte[] variable, EntryFilter? wanted)
+    {
+        Span<byte> header = stackalloc byte[DirectoryEntryLength];
+        file.ReadExactly(header);
+        if (BinaryPrimitives.ReadUInt32LittleEndian(header) != DirectoryEntrySignature)
+        {
+            throw new InvalidDataException($"No directory entry at offset {file.Position - DirectoryEntryLength}");
+        }
+
+        var nameLength = BinaryPrimitives.ReadUInt16LittleEndian(header[28..]);
+        var extraLength = BinaryPrimitives.ReadUInt16LittleEndian(header[30..]);
+        var commentLength = BinaryPrimitives.ReadUInt16LittleEndian(header[32..]);
+        var length = nameLength + extraLength + commentLength;
+        if (variable.Length < length)
+        {
+            ArrayPool<byte>.Shared.Return(variable);
+            variable = ArrayPool<byte>.Shared.Rent(length);
+        }
+
+        file.ReadExactly(variable, 0, length);
+        var name = variable.AsSpan(0, nameLength);
+        if (wanted is null)
+        {
+            return ReadEntry(header, Encoding.UTF8.GetString(name), variable.AsSpan(nameLength, extraLength));
+        }
+
+        char[]? rented = null;
+        try
+        {
+            var room = Encoding.UTF8.GetMaxCharCount(nameLength);
+            var chars = room <= NameOnStack ? stackalloc char[NameOnStack] : (rented = ArrayPool<char>.Shared.Rent(room));
+            var decoded = chars[..Encoding.UTF8.GetChars(name, chars)];
+            return wanted(decoded) ? ReadEntry(header, new string(decoded), variable.AsSpan(nameLength, extraLength)) : null;
+        }
+        finally
+        {
+            if (rented is not null)
             {
-                variable = new byte[length];
+                ArrayPool<char>.Shared.Return(rented);
             }
-
-            file.ReadExactly(variable, 0, length);
-            yield return ReadEntry(header, variable.AsSpan(0, nameLength), variable.AsSpan(nameLength, extraLength));
         }
     }
 
@@ -108,8 +160,9 @@ public sealed class P4kArchive : IDisposable
     public IReadOnlyDictionary<string, P4kEntry> Find(IReadOnlyCollection<string> names)
     {
         var wanted = new HashSet<string>(names, StringComparer.OrdinalIgnoreCase);
+        var lookup = wanted.GetAlternateLookup<ReadOnlySpan<char>>();
         var found = new Dictionary<string, P4kEntry>(StringComparer.OrdinalIgnoreCase);
-        foreach (var entry in ReadDirectory())
+        foreach (var entry in ReadDirectory(name => lookup.Contains(name)))
         {
             if (wanted.Remove(entry.Name))
             {
@@ -140,7 +193,7 @@ public sealed class P4kArchive : IDisposable
 
         var length = _file.Length;
         CheckRange(entry.LocalHeaderOffset, LocalHeaderLength, length, $"{entry.Name}'s local header");
-        var local = new byte[LocalHeaderLength];
+        Span<byte> local = stackalloc byte[LocalHeaderLength];
         _file.Position = entry.LocalHeaderOffset;
         _file.ReadExactly(local);
         if (BinaryPrimitives.ReadUInt32LittleEndian(local) != LocalHeaderSignature)
@@ -149,21 +202,23 @@ public sealed class P4kArchive : IDisposable
         }
 
         // The local header's own name and extra field, which the game pads, come before the data.
-        var skip = BinaryPrimitives.ReadUInt16LittleEndian(local.AsSpan(26)) + BinaryPrimitives.ReadUInt16LittleEndian(local.AsSpan(28));
+        var skip = BinaryPrimitives.ReadUInt16LittleEndian(local[26..]) + BinaryPrimitives.ReadUInt16LittleEndian(local[28..]);
         var dataOffset = entry.LocalHeaderOffset + LocalHeaderLength + skip;
         CheckRange(dataOffset, entry.CompressedSize, length, $"{entry.Name}'s data");
         CheckSize(entry.CompressedSize, entry.Name);
         CheckSize(entry.Size, entry.Name);
-        _file.Position = dataOffset;
-        var compressed = new byte[entry.CompressedSize];
-        _file.ReadExactly(compressed);
 
         if (entry.Method == 0)
         {
-            return compressed;
+            _file.Position = dataOffset;
+            var stored = new byte[entry.CompressedSize];
+            _file.ReadExactly(stored);
+            return stored;
         }
 
-        using var input = new MemoryStream(compressed);
+        // Decompressed straight from the entry's range of the file, so that its compressed bytes are never held whole
+        // beside the decompressed ones.
+        using var input = new BufferedStream(new FileRange(_file, dataOffset, entry.CompressedSize), 1 << 16);
         using Stream decoder = entry.Method switch
         {
             8 => new DeflateStream(input, CompressionMode.Decompress),
@@ -181,24 +236,34 @@ public sealed class P4kArchive : IDisposable
     private static (long Offset, long Length, long Count) ReadEndOfDirectory(FileStream file)
     {
         var searchLength = (int)Math.Min(file.Length, EndSearchLength);
-        var tail = new byte[searchLength];
-        file.Position = file.Length - searchLength;
-        file.ReadExactly(tail);
-
-        var end = LastIndexOf(tail, EndOfDirectorySignature, searchLength - EndOfDirectoryLength);
-        if (end < 0)
+        long recordOffset;
+        var pooled = ArrayPool<byte>.Shared.Rent(searchLength);
+        try
         {
-            throw new InvalidDataException("No end-of-directory record: not a ZIP archive");
+            var tail = pooled.AsSpan(0, searchLength);
+            file.Position = file.Length - searchLength;
+            file.ReadExactly(tail);
+
+            var end = LastIndexOf(tail, searchLength - EndOfDirectoryLength);
+            if (end < 0)
+            {
+                throw new InvalidDataException("No end-of-directory record: not a ZIP archive");
+            }
+
+            var locator = end - Zip64LocatorLength;
+            if (locator < 0 || BinaryPrimitives.ReadUInt32LittleEndian(tail[locator..]) != Zip64LocatorSignature)
+            {
+                throw new InvalidDataException("No ZIP64 locator before the end-of-directory record: not a ZIP64 archive");
+            }
+
+            recordOffset = BinaryPrimitives.ReadInt64LittleEndian(tail[(locator + 8)..]);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(pooled);
         }
 
-        var locator = end - Zip64LocatorLength;
-        if (locator < 0 || BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(locator)) != Zip64LocatorSignature)
-        {
-            throw new InvalidDataException("No ZIP64 locator before the end-of-directory record: not a ZIP64 archive");
-        }
-
-        var record = new byte[Zip64EndOfDirectoryLength];
-        var recordOffset = BinaryPrimitives.ReadInt64LittleEndian(tail.AsSpan(locator + 8));
+        Span<byte> record = stackalloc byte[Zip64EndOfDirectoryLength];
         CheckRange(recordOffset, Zip64EndOfDirectoryLength, file.Length, "The ZIP64 end-of-directory record");
         file.Position = recordOffset;
         file.ReadExactly(record);
@@ -207,9 +272,9 @@ public sealed class P4kArchive : IDisposable
             throw new InvalidDataException("No ZIP64 end-of-directory record where its locator points");
         }
 
-        var count = BinaryPrimitives.ReadInt64LittleEndian(record.AsSpan(32));
-        var length = BinaryPrimitives.ReadInt64LittleEndian(record.AsSpan(40));
-        var offset = BinaryPrimitives.ReadInt64LittleEndian(record.AsSpan(48));
+        var count = BinaryPrimitives.ReadInt64LittleEndian(record[32..]);
+        var length = BinaryPrimitives.ReadInt64LittleEndian(record[40..]);
+        var offset = BinaryPrimitives.ReadInt64LittleEndian(record[48..]);
         CheckRange(offset, length, file.Length, "The directory");
         if (count < 0)
         {
@@ -241,20 +306,14 @@ public sealed class P4kArchive : IDisposable
         }
     }
 
-    private static int LastIndexOf(byte[] data, uint signature, int start)
-    {
-        for (var i = start; i >= 0; i--)
-        {
-            if (BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(i)) == signature)
-            {
-                return i;
-            }
-        }
+    /// <summary>The end-of-directory record's signature as it lies in the file.</summary>
+    private static ReadOnlySpan<byte> EndOfDirectoryBytes => [0x50, 0x4B, 0x05, 0x06];
 
-        return -1;
-    }
+    /// <summary>Where the last end-of-directory signature starts at or before <paramref name="start"/>; -1 for none.</summary>
+    private static int LastIndexOf(ReadOnlySpan<byte> data, int start) =>
+        start < 0 ? -1 : data[..(start + EndOfDirectoryBytes.Length)].LastIndexOf(EndOfDirectoryBytes);
 
-    private static P4kEntry ReadEntry(ReadOnlySpan<byte> header, ReadOnlySpan<byte> name, ReadOnlySpan<byte> extra)
+    private static P4kEntry ReadEntry(ReadOnlySpan<byte> header, string name, ReadOnlySpan<byte> extra)
     {
         long compressedSize = BinaryPrimitives.ReadUInt32LittleEndian(header[20..]);
         long size = BinaryPrimitives.ReadUInt32LittleEndian(header[24..]);
@@ -282,7 +341,65 @@ public sealed class P4kArchive : IDisposable
         }
 
         var method = BinaryPrimitives.ReadUInt16LittleEndian(header[10..]);
-        return new P4kEntry(Encoding.UTF8.GetString(name), method, compressedSize, size, offset, encrypted);
+        return new P4kEntry(name, method, compressedSize, size, offset, encrypted);
+    }
+
+    /// <summary>
+    /// A read-only stream over one range of the archive's file, read at its own positions through the file's handle,
+    /// so that the archive's stream is not moved and the range is never copied whole.
+    /// </summary>
+    private sealed class FileRange(FileStream file, long start, long length) : Stream
+    {
+        private long _read;
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => length;
+
+        public override long Position
+        {
+            get => _read;
+            set => throw new NotSupportedException();
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+
+        public override int Read(Span<byte> buffer)
+        {
+            var left = length - _read;
+            if (left <= 0 || buffer.IsEmpty)
+            {
+                return 0;
+            }
+
+            if (buffer.Length > left)
+            {
+                buffer = buffer[..(int)left];
+            }
+
+            var read = RandomAccess.Read(file.SafeFileHandle, buffer, start + _read);
+            if (read == 0)
+            {
+                throw new EndOfStreamException("The archive ends inside an entry's data");
+            }
+
+            _read += read;
+            return read;
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
     private static long TakeZip64Value(long value, ref ReadOnlySpan<byte> data)
@@ -297,3 +414,6 @@ public sealed class P4kArchive : IDisposable
         return wide;
     }
 }
+
+/// <summary>Whether an entry of the archive's directory is wanted, by its name as decoded onto the stack.</summary>
+public delegate bool EntryFilter(ReadOnlySpan<char> name);

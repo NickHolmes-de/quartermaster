@@ -38,7 +38,7 @@ This is the design of #167, from a probe of LIVE 4.10 (`sc-alpha-4.10.0`, 4.10.2
   | A data mapping: instance count and struct | 8 |
   | A record: name, file name, an unknown `uint32`, struct, GUID, instance index | 36 |
 
-- **The strings**: the definitions' and records' names are offsets into the second table; the file names and every string, locale and enum value are offsets into the first. Both hold null-terminated UTF-8.
+- **The strings**: the definitions' and records' names are offsets into the second table; the file names and every string, locale and enum value are offsets into the first. Both hold null-terminated UTF-8. A record's name and file name stay offsets until read, and a string of the first table is decoded once for each offset, so that a type's name many records share is one string; a test against a fixed name, such as a type that is `Star`, compares the bytes.
 - **The data section** holds each data mapping's instances in turn, each of its struct's size. A record is the instance at its index among its struct's.
 - **An instance's fields** are its struct's fields after its parents', in order. A field inline is its value; an array (a non-zero conversion) is a count and a first index into the value array of its type, or into its struct's instances for a class.
   - A reference is a `uint32` and a GUID: 20 bytes.
@@ -58,7 +58,7 @@ This is the design of #167, from a probe of LIVE 4.10 (`sc-alpha-4.10.0`, 4.10.2
   - **A damaged or mid-patch archive** ends it with that one line too, never a stack trace: the parsers turn every format fault into `InvalidDataException`, which the command catches. `P4kArchive` checks each offset and size against the file's length, and each size against what an array holds, before it seeks or allocates; `CryXml` wraps a text file's `XmlException` and checks each binary name as XML's; `ObjectContainers` reads a container's main file up to 512 MB (`LargestMainFile`); and `DataForgeDatabase` checks every count against its table before it allocates.
 - **`quartermaster places status`** says, for each channel's store, LIVE's first and then by channel (`PlaceStoreFile.Paths`), its build and when it was built, and whether that matches the build the first line of the channel's `Game.log` names. It finds a channel's folder beside the one `places update` would take (`...\StarCitizen\PTU` beside `...\StarCitizen\LIVE`), and takes `--game-folder` too. It exits 0, or 1 when a store can't be read.
 - **The code** is `PlacesCommand` in `src/Quartermaster/ConsoleCommands/`, which runs `PlacesExtraction` in `Quartermaster.GameData`'s `Extraction/`, with `BuildManifest`, `GlobalIni` and `ObjectContainers`, the walk of the containers.
-- **Its memory**: the database is read whole, so the command's process peaks at about 0.5 GB for a few seconds. That is a short-lived process of its own, never the background app (`docs/app.md` "The Console Commands").
+- **Its memory**: the database is read whole, so the command's process peaks at about 0.5 GB for a few seconds. Its compressed bytes are never held beside it: an entry is decompressed straight from its range of the archive. `global.ini` is kept as its UTF-8, indexed by where each key and value lie, and a value is decoded only when a place asks for it. A directory entry's name becomes a string only for an entry the command wants. That is a short-lived process of its own, never the background app (`docs/app.md` "The Console Commands").
 
 ### What Is Read
 
