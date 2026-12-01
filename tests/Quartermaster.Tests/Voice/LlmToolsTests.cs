@@ -313,11 +313,12 @@ public sealed class LlmToolsTests
     }
 
     [Fact]
-    public void FuelRoutes_SaysASpreadByItsQuartiles()
+    public void FuelRoutes_SaysASpreadAsItsWordsGiveIt()
     {
         var description = LlmTools.All.Single(t => t.Name == LlmTools.FuelRoutes).Description;
 
-        Assert.EndsWith("Say a spread as from the lower to the upper quartile, never as a share of the legs.", description, StringComparison.Ordinal);
+        Assert.Contains("the spread in words (middle_half)", description, StringComparison.Ordinal);
+        Assert.EndsWith("Say a spread as middle_half words it.", description, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -436,6 +437,25 @@ public sealed class NumberCheckTests
 
         check.AllowResult("""{"hours": "0.5"}""");
         Assert.True(check.Passes("It took half an hour."));
+    }
+
+    [Fact]
+    public void Passes_TheMiddleHalfOfARoutesLegs_OnlyWhereTheResultWordsTheSpread()
+    {
+        const string Sentence = "The run from Everus Harbor to Lorville usually takes about 12% of the tank in hydrogen, with the middle half of the legs falling between 10% and 14%.";
+        RouteKindResult[] kinds = [new("hydrogen", "5", new SpreadResult("12%", "10%", "14%"), null), new("quantum", "3", null, ["9%", "11%", "13%"])];
+        var result = new FuelRoutesResult(null, [new(GameName.Of("Cutlass Black"), GameName.Of("Everus Harbor"), GameName.Of("Lorville"), "5", kinds, null)], null, [], null, "1");
+
+        var json = JsonSerializer.Serialize(result, LlmJson.Default.FuelRoutesResult);
+        Assert.Contains("\"middle_half\":\"half of the legs used 10% to 14%\"", json, StringComparison.Ordinal);
+        Assert.Single(json.Split("middle_half").Skip(1));
+        var check = new NumberCheck();
+        check.AllowResult(json);
+        Assert.True(check.Passes(Sentence));
+
+        var unworded = new NumberCheck();
+        unworded.AllowResult("""{"routes": [{"kinds": [{"kind": "hydrogen", "legs": "5", "spread": {"median": "12%", "lower_quartile": "10%", "upper_quartile": "14%"}}]}]}""");
+        Assert.Equal("half", unworded.FirstFailure(Sentence));
     }
 
     [Fact]

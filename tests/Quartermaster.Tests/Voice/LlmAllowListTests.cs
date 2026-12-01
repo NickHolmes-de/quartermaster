@@ -60,7 +60,7 @@ public sealed class LlmAllowListTests
     [
         "activity", "age_days", "against_runs", "amount", "by", "costs_so_far", "count", "date", "days_ago",
         "description", "distance", "error", "hours", "hours_flown", "hydrogen", "in_tank", "income_apart", "kind", "last",
-        "lasts", "left_after_median", "left_after_most", "legs", "lower_quartile", "median", "more", "most", "note",
+        "lasts", "left_after_median", "left_after_most", "legs", "lower_quartile", "median", "middle_half", "more", "most", "note",
         "notes", "of", "open_runs", "open_runs_count", "outside_runs", "payments", "per_hour_flown", "period", "profit",
         "profit_after_running_costs", "rate", "reason", "run_rates", "running_costs", "running_costs_outside_runs",
         "runs", "runs_closed", "service", "services", "spending_apart", "spoiled", "total", "total_hours", "total_paid",

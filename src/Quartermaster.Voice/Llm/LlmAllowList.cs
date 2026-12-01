@@ -253,7 +253,14 @@ public sealed record SessionDebriefFigures(
 /// The fuel of one kind a route's legs used, as shares of the tank: the spread (median and quartiles) with four legs or
 /// more, or each leg's share with fewer.
 /// </summary>
-public sealed record RouteKindResult(string Kind, string Legs, SpreadResult? Spread, IReadOnlyList<string>? Used);
+public sealed record RouteKindResult(string Kind, string Legs, SpreadResult? Spread, IReadOnlyList<string>? Used)
+{
+    /// <summary>
+    /// The spread said in words, "half of the legs used 10% to 14%", so that the model need work nothing out to say it
+    /// as the middle half, which the number check would cut where no result held "half" (#322).
+    /// </summary>
+    public string? MiddleHalf => Spread is { } spread ? $"half of the legs used {spread.LowerQuartile} to {spread.UpperQuartile}" : null;
+}
 
 /// <summary>One route of a ship: its two stops, the legs that count, the fuel of each kind, and the game versions its legs span when more than one.</summary>
 public sealed record RouteResult(GameName Ship, GameName From, GameName To, string Legs, IReadOnlyList<RouteKindResult> Kinds, IReadOnlyList<string>? Versions);
