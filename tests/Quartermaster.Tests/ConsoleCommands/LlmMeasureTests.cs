@@ -117,7 +117,7 @@ public sealed class LlmMeasureTests : IDisposable
     }
 
     [Fact]
-    public async Task Run_PrintsTheNumberThatFailedTheCheck_OnTheLineOfEachAnswerItCut()
+    public async Task Run_PrintsTheNumberThatFailedTheCheck_AndItsSentenceBelow_ForEachAnswerItCut()
     {
         var set = LlmMeasure.ReadSet(
         [
@@ -132,9 +132,11 @@ public sealed class LlmMeasureTests : IDisposable
         var results = await new LlmMeasure(_llm, _keys, TimeProvider.System, _output).RunAsync(set, TestContext.Current.CancellationToken);
 
         Assert.Equal(["13%", null], results.Select(r => r.CutAt));
+        Assert.Equal(["That is about 13% on average, and 14% at worst.", null], results.Select(r => r.CutSentence));
         var lines = _output.ToString().Split(Environment.NewLine);
         Assert.EndsWith("\"will I make it\" -> usual_fuel, cut at \"13%\"", lines[0], StringComparison.Ordinal);
-        Assert.EndsWith("\"will I make it again\" -> usual_fuel", lines[1], StringComparison.Ordinal);
+        Assert.Equal("  cut: \"That is about 13% on average, and 14% at worst.\"", lines[1]);
+        Assert.EndsWith("\"will I make it again\" -> usual_fuel", lines[2], StringComparison.Ordinal);
     }
 
     [Fact]

@@ -25,7 +25,7 @@ namespace Quartermaster.Voice.Llm;
 /// </param>
 /// <param name="thinking">How the requests ask the model to think: off in the app; <c>measure-llm</c> may ask otherwise.</param>
 /// <param name="cutAt">
-/// Given the number or date that failed the check, as written in the sentence, when an answer is cut. Only
+/// Given the number or date that failed the check, as written in the sentence, and the sentence, when an answer is cut. Only
 /// <c>measure-llm</c> passes one, whose ledger is made up; the app passes none, so that no word of an answer leaves the
 /// exchange (DATA-19).
 /// </param>
@@ -40,7 +40,7 @@ public sealed class Answers(
     TimeProvider time,
     AppLog log,
     LlmThinking thinking = LlmThinking.Off,
-    Action<string>? cutAt = null)
+    Action<CheckCut>? cutAt = null)
 {
     public static readonly TimeSpan ExchangeTimeout = TimeSpan.FromSeconds(30);
 

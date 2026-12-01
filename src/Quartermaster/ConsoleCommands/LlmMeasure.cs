@@ -29,11 +29,15 @@ internal sealed record MeasuredUtterance(bool IsCommand, IReadOnlyList<string> E
 /// The number or date that failed the number check, as written in the answer, when it was cut. It is the made-up
 /// ledger's, never the player's, and is printed to the console only (DATA-19).
 /// </param>
+/// <param name="CutSentence">
+/// The sentence the number check cut, so that the reading of a failed number is seen rather than guessed (#322). It
+/// answers a made-up utterance from the made-up ledger, and is printed to the console only (DATA-19).
+/// </param>
 /// <param name="OutOfWorld">
 /// The first word of an answer's spoken text that breaks the crew member's fourth wall (<see cref="LlmMeasure.OutOfWorld"/>),
 /// in lower case; null when none. The answer is the made-up ledger's, and only the word is printed (DATA-19).
 /// </param>
-internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, bool Checked, IReadOnlyList<string> Got, double? Milliseconds, string? Ending = null, int Rounds = 0, string? CutAt = null, string? OutOfWorld = null);
+internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, bool Checked, IReadOnlyList<string> Got, double? Milliseconds, string? Ending = null, int Rounds = 0, string? CutAt = null, string? OutOfWorld = null, string? CutSentence = null);
 
 /// <summary>
 /// <c>quartermaster voice measure-llm --set &lt;file&gt;</c>: runs the made-up commands and questions of the measuring
@@ -42,7 +46,8 @@ internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, b
 /// questions given the right queries, of answers passing the number check, and the time to the actions or the first
 /// sentence (docs/voice.md "The Models"). The developer runs it, never the tests, so that the tests call no service. Its
 /// exchanges count against the hourly bound like any (CLOUD-7), so a set holds at most 60. Each line gives the rounds
-/// the exchange took and, for an answer the number check cut, the number that failed, and, for an answer that names the
+/// the exchange took and, for an answer the number check cut, the number that failed, with the sentence on the line
+/// below, and, for an answer that names the
 /// game, the app or a patch, the word (docs/voice.md "The Crew Member"); the summary says how many composed questions
 /// called every tool they need, and how many answers stayed in the world. <paramref name="thinking"/>
 /// runs it with thinking off, as the app does, or adaptive at low effort, to compare the two.
@@ -107,6 +112,11 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
             {
                 output.WriteLine($"  {ending}");
             }
+
+            if (result.CutSentence is { } sentence)
+            {
+                output.WriteLine($"  cut: \"{sentence}\"");
+            }
         }
 
         output.WriteLine();
@@ -154,7 +164,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
         var said = new List<Saying>();
         var started = Stopwatch.GetTimestamp();
         double? first = null;
-        string? cutAt = null;
+        CheckCut? cutAt = null;
         // The exchange's log is not kept: what the line needs, AskAsync returns.
         using var log = ConsoleSession.Log(TextWriter.Null, time);
         var answers = new Answers(
@@ -182,7 +192,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
             time,
             log,
             thinking,
-            failed => cutAt ??= failed);
+            cut => cutAt ??= cut);
         var exchange = await answers.AskAsync(utterance.Words, cancellation).ConfigureAwait(false);
         var ending = exchange.Text;
         var rounds = exchange.Requests;
@@ -203,7 +213,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
         var answered = heard.Any(s => s is TextSaying);
         var cut = heard.Any(s => s is ClipSaying { Clip: ClipTable.CouldntCheck or ClipTable.NoAnswer });
         var spoken = string.Join(" ", heard.Select(s => s.Value).OfType<TextSaying>().Select(s => s.Text));
-        return new MeasuredResult(utterance, right, answered && !cut, tools, first, ending, rounds, cutAt, OutOfWorld(spoken));
+        return new MeasuredResult(utterance, right, answered && !cut, tools, first, ending, rounds, cutAt?.Failed, OutOfWorld(spoken), cutAt?.Sentence);
     }
 
     /// <summary>
