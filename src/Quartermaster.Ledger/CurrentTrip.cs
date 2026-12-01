@@ -1,3 +1,5 @@
+using Quartermaster.GameState;
+
 namespace Quartermaster.Ledger;
 
 /// <summary>What the game shows now for the next trip: the ship, the stop, the target, the fuel in the tank and the jurisdiction.</summary>

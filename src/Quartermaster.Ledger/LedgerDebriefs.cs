@@ -83,14 +83,7 @@ public static class LedgerDebriefs
         var runs = report.Runs.Where(r => r.Run.Session == session.Start).OrderByDescending(r => r.Profit).ToList();
         var profit = runs.Sum(r => r.Profit);
         var costs = report.RunningCostFigures.Where(c => c.Time >= session.Start && c.Time <= session.End).Sum(c => c.Amount);
-        var legs = LedgerLegs.Report(records).Legs.Count(leg => Departed(leg) is { } time && time >= session.Start && time <= session.End);
+        var legs = LedgerLegs.Report(records).Legs.Count(leg => leg.Departure.Time >= session.Start && leg.Departure.Time <= session.End);
         return new SessionFigure(session.Start, session.How, hours, runs, profit, hours > 0 ? profit / hours : null, costs, legs, report.OpenRuns.Count, report.Unplaced);
     }
-
-    private static DateTimeOffset? Departed(Leg leg) => leg switch
-    {
-        CountedLeg counted => counted.Departure.Time,
-        SpoiledLeg spoiled => spoiled.Departure.Time,
-        _ => null,
-    };
 }

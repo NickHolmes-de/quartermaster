@@ -182,7 +182,7 @@ public sealed class CalloutsTests
     [Fact]
     public void Trip_TheQuantumFuel_CallsTheSameWay_AfterTheGap()
     {
-        var trip = new TripFuel(T0, "Lorville", [new("hydrogen", -0.1, -0.2), new("quantum", 0.1, -0.1)]);
+        var trip = new TripFuel(T0, "Lorville", [new(FuelKind.Hydrogen, -0.1, -0.2), new(FuelKind.Quantum, 0.1, -0.1)]);
 
         Assert.Equal(["hydrogen_not_enough"], _callouts.Take(trip));
         Assert.Empty(_callouts.Take(new CalloutTick(T0.AddSeconds(10))));
@@ -231,13 +231,13 @@ public sealed class CalloutsTests
     }
 
     [Fact]
-    public void TripClips_AreEachInTheClipTable() =>
-        Assert.All(Callouts.TripClips.Values.SelectMany(c => new[] { c.NotEnough, c.Tight }), clip => Assert.Contains(ClipTable.All, c => c.Name == clip));
+    public void TripClips_OfEveryKind_AreInTheClipTable() =>
+        Assert.All(FuelKinds.All.Select(Callouts.TripClips).SelectMany(c => new[] { c.NotEnough, c.Tight }), clip => Assert.Contains(ClipTable.All, c => c.Name == clip));
 
     [Fact]
-    public void TripClips_AreKeyedByTheLedgersFuelKinds() =>
-        Assert.Equal(Quartermaster.Ledger.FuelKinds.All.Order(StringComparer.Ordinal), Callouts.TripClips.Keys.Order(StringComparer.Ordinal));
+    public void TripClips_TheQuantumFuel_HasItsOwn() =>
+        Assert.Equal((ClipTable.QuantumNotEnough, ClipTable.QuantumTight), Callouts.TripClips(FuelKind.Quantum));
 
     private static TripFuel Trip(DateTimeOffset time, string destination, double afterMedian, double afterMost) =>
-        new(time, destination, [new("hydrogen", afterMedian, afterMost)]);
+        new(time, destination, [new(FuelKind.Hydrogen, afterMedian, afterMost)]);
 }

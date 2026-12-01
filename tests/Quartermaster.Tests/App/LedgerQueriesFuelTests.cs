@@ -1,4 +1,5 @@
 using Quartermaster.App;
+using Quartermaster.GameState;
 using Quartermaster.Ledger;
 using Quartermaster.Logging;
 using Quartermaster.Places;
@@ -238,7 +239,7 @@ public sealed class LedgerQueriesFuelTests
         var kind = Assert.Single(TripFuelCheck.Kinds(_records, Ship, Station, Outpost, _trip with { Hydrogen = 0.55 }));
 
         // 0.55 in the tank less the median 0.50, and less the most 0.60.
-        Assert.Equal("hydrogen", kind.Kind);
+        Assert.Equal(FuelKind.Hydrogen, kind.Kind);
         Assert.Equal(0.05, kind.LeftAfterMedian, 9);
         Assert.Equal(-0.05, kind.LeftAfterMost, 9);
     }
@@ -265,7 +266,7 @@ public sealed class LedgerQueriesFuelTests
 
         var fuel = Assert.IsType<TripFuel>(Assert.Single(callouts));
         Assert.Equal(Outpost, fuel.Destination);
-        Assert.Equal("hydrogen", Assert.Single(fuel.Kinds).Kind);
+        Assert.Equal(FuelKind.Hydrogen, Assert.Single(fuel.Kinds).Kind);
     }
 
     [Theory]

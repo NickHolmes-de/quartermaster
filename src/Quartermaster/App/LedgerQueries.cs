@@ -1,4 +1,5 @@
 using Quartermaster.Calendar;
+using Quartermaster.GameState;
 using Quartermaster.Ledger;
 using Quartermaster.Places;
 using Quartermaster.Voice.Llm;
@@ -219,7 +220,7 @@ internal sealed class LedgerQueries(
         }
 
         var usual = LedgerLegs.Usual(await LoadAsync(cancellation), ship, now.Stop, now.Target, now.Hydrogen, now.Quantum, _stopKey) ?? [];
-        var kinds = usual.Select(u => Kind(u, u.Kind == FuelKinds.Hydrogen ? now.Hydrogen : now.Quantum)).ToList();
+        var kinds = usual.Select(u => Kind(u, u.Kind == FuelKind.Hydrogen ? now.Hydrogen : now.Quantum)).ToList();
         var note = usual.Count == 0 ? NoRouteLegNote : usual.All(u => u.Median is null) ? FewLegsNote : null;
         return new UsualFuelResult(name, from, to, kinds, note);
     }
@@ -409,14 +410,14 @@ internal sealed class LedgerQueries(
         GameName.Of(stopName(route.To)),
         Figures.Count(route.Legs),
         [.. route.Kinds.Select(k => new RouteKindResult(
-            k.Kind,
+            k.Kind.Name,
             Figures.Count(k.Legs),
             k.Spread is { } spread ? new SpreadResult(Figures.Share(spread.Median), Figures.Share(spread.LowerQuartile), Figures.Share(spread.UpperQuartile)) : null,
             k.Spread is null ? [.. k.Used.Select(Figures.Share)] : null))],
         route.Versions.Count > 0 ? route.Versions : null);
 
     private static UsualKindResult Kind(UsualFuel usual, double? inTank) => new(
-        usual.Kind,
+        usual.Kind.Name,
         Figures.Count(usual.Used.Count),
         usual.Median is { } median ? Figures.Share(median) : null,
         Figures.Share(usual.Most),

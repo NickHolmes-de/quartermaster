@@ -28,7 +28,7 @@ internal sealed class DebriefTriggers(
     AppLog log) : IDisposable
 {
     /// <summary>The ends a session's debrief follows; one that ends as <c>game_stopped</c>, as after a crash, gets none.</summary>
-    public static IReadOnlyList<string> DebriefedEnds { get; } = ["left", "quit"];
+    public static IReadOnlyList<string> DebriefedEnds { get; } = [SessionEnds.Left, SessionEnds.Quit];
 
     private readonly Lock _gate = new();
     private readonly HashSet<(string Activity, DateTimeOffset Start)> _runsDebriefed = [];

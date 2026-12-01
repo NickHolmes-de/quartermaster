@@ -1,3 +1,4 @@
+using Quartermaster.GameState;
 using Quartermaster.Ledger;
 using Quartermaster.Logging;
 using Quartermaster.Scheduling;

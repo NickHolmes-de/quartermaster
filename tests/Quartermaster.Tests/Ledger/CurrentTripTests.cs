@@ -1,3 +1,4 @@
+using Quartermaster.GameState;
 using Quartermaster.Ledger;
 
 namespace Quartermaster.Tests.Ledger;

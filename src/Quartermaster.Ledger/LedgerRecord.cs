@@ -373,7 +373,7 @@ internal static class QuantumStates
 }
 
 /// <summary>How a session ends, as <c>session.end</c> writes it.</summary>
-internal static class SessionEnds
+public static class SessionEnds
 {
     public const string Left = "left";
     public const string Quit = "quit";

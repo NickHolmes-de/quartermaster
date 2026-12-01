@@ -1,3 +1,5 @@
+using Quartermaster.GameState;
+
 namespace Quartermaster.Voice.Speaking;
 
 /// <summary>The hydrogen at this burn, in minutes; null when there is no reading (<c>HydrogenEndurance</c>).</summary>
@@ -16,7 +18,7 @@ public sealed record CalloutTick(DateTimeOffset Time);
 /// What the tank would hold after the next leg, for one kind of fuel, as fractions: after the median of the route's
 /// legs, and after the one that used the most. Below 0 when the tank would run dry.
 /// </summary>
-public sealed record TripKind(string Kind, double LeftAfterMedian, double LeftAfterMost);
+public sealed record TripKind(FuelKind Kind, double LeftAfterMedian, double LeftAfterMost);
 
 /// <summary>
 /// A quantum target set at a named stop, seated as the pilot, with the fuel its route usually takes in this ship
@@ -73,14 +75,13 @@ public sealed class Callouts
     public static readonly TimeSpan TripRepeat = TimeSpan.FromMinutes(10);
 
     /// <summary>
-    /// The trip's clips by kind: when a usual leg would run the tank dry, and when only the leg that used the most would.
-    /// Keyed by the ledger's <c>FuelKinds</c>, which voice does not reference; a test checks that the keys are those kinds.
+    /// The trip's clips of a kind: when a usual leg would run the tank dry, and when only the leg that used the most
+    /// would. Every kind has its clips, so that none is skipped.
     /// </summary>
-    public static IReadOnlyDictionary<string, (string NotEnough, string Tight)> TripClips { get; } = new Dictionary<string, (string, string)>(StringComparer.Ordinal)
-    {
-        ["hydrogen"] = (ClipTable.HydrogenNotEnough, ClipTable.HydrogenTight),
-        ["quantum"] = (ClipTable.QuantumNotEnough, ClipTable.QuantumTight),
-    };
+    public static (string NotEnough, string Tight) TripClips(FuelKind kind) =>
+        kind == FuelKind.Hydrogen
+            ? (ClipTable.HydrogenNotEnough, ClipTable.HydrogenTight)
+            : (ClipTable.QuantumNotEnough, ClipTable.QuantumTight);
 
     private readonly Dictionary<string, DateTimeOffset> _tripsCalled = new(StringComparer.Ordinal);
     private readonly HashSet<string> _tripDue = new(StringComparer.Ordinal);
@@ -264,11 +265,7 @@ public sealed class Callouts
         var clips = new List<string>();
         foreach (var kind in trip.Kinds)
         {
-            if (!TripClips.TryGetValue(kind.Kind, out var kindClips))
-            {
-                continue;
-            }
-
+            var kindClips = TripClips(kind.Kind);
             if (kind.LeftAfterMedian < 0)
             {
                 clips.Add(kindClips.NotEnough);
@@ -306,7 +303,7 @@ public sealed class Callouts
         _waiting.RemoveAll(w => IsTripClip(w.Clip));
     }
 
-    private static bool IsTripClip(string clip) => TripClips.Values.Any(c => c.NotEnough == clip || c.Tight == clip);
+    private static bool IsTripClip(string clip) => FuelKinds.All.Select(TripClips).Any(c => c.NotEnough == clip || c.Tight == clip);
 
     /// <summary>The next callout waiting, once the gap since the last has passed; one that waited too long is dropped.</summary>
     private List<string> Next(DateTimeOffset now)

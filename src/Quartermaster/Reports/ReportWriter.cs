@@ -1,4 +1,5 @@
 using System.Globalization;
+using Quartermaster.GameState;
 using Quartermaster.Ledger;
 using Quartermaster.Text;
 
@@ -91,7 +92,7 @@ internal static class ReportWriter
                     {
                         ConsoleText.Clean(route.Ship),
                         $"{ConsoleText.Clean(stopName(route.From))} to {ConsoleText.Clean(stopName(route.To))}",
-                        kind?.Kind ?? "no fuel reading",
+                        kind?.Kind.Name ?? "no fuel reading",
                         Plural(kind?.Legs ?? route.Legs, "leg", "legs"),
                         kind is null ? string.Empty : FuelSpread(kind),
                         route.Versions.Count > 0 ? "flown on " + string.Join(", ", route.Versions.Select(ConsoleText.Clean)) : string.Empty,
@@ -112,7 +113,7 @@ internal static class ReportWriter
                         Local(leg.Departure.Time, local),
                         ConsoleText.Clean(leg.Ship ?? LedgerMeasures.NoShip),
                         $"{ConsoleText.Clean(leg.Departure.Name is { } from ? stopName(from) : "unnamed")} to {ConsoleText.Clean(leg.Arrival?.Name is { } to ? stopName(to) : "unnamed")}",
-                        string.Join(", ", FuelKinds.All.Where(kind => leg.Used(kind) is not null).Select(kind => $"{kind} {Share(leg.Used(kind)!.Value)}")),
+                        string.Join(", ", FuelKinds.All.Where(kind => leg.Used(kind) is not null).Select(kind => $"{kind.Name} {Share(leg.Used(kind)!.Value)}")),
                     }),
                 ]);
         }

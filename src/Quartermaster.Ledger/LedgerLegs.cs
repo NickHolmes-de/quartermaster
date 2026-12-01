@@ -1,16 +1,8 @@
 using System.Globalization;
 using Quartermaster.Calendar;
+using Quartermaster.GameState;
 
 namespace Quartermaster.Ledger;
-
-/// <summary>The kinds of fuel a leg uses (docs/ledger.md "The Ship's Fuel").</summary>
-public static class FuelKinds
-{
-    public const string Hydrogen = "hydrogen";
-    public const string Quantum = "quantum";
-
-    public static IReadOnlyList<string> All { get; } = [Hydrogen, Quantum];
-}
 
 /// <summary>What spoils a leg (docs/ledger.md "What Spoils a Leg"), in the order the reasons are checked.</summary>
 public enum LegSpoiler
@@ -39,7 +31,7 @@ public sealed record LegEnd(DateTimeOffset Time, string? Name, double? Hydrogen,
 internal sealed record CountedLeg(string Ship, string From, string To, string? Version, LegEnd Departure, LegEnd Arrival, double? Hydrogen, double? Quantum)
 {
     /// <summary>The fuel of one kind it used, as a fraction of the tank; null with no reading.</summary>
-    public double? Used(string kind) => kind == FuelKinds.Hydrogen ? Hydrogen : Quantum;
+    public double? Used(FuelKind kind) => kind == FuelKind.Hydrogen ? Hydrogen : Quantum;
 }
 
 /// <summary>A leg that is in no route's figure, for <paramref name="Reason"/>.</summary>
@@ -51,7 +43,7 @@ internal sealed record CountedLeg(string Ship, string From, string To, string? V
 public sealed record SpoiledLeg(LegSpoiler Reason, string? Ship, string? Version, LegEnd Departure, LegEnd? Arrival, double? Hydrogen, double? Quantum)
 {
     /// <summary>The fuel of one kind it used, as a fraction of the tank; null with no reading.</summary>
-    public double? Used(string kind) => kind == FuelKinds.Hydrogen ? Hydrogen : Quantum;
+    public double? Used(FuelKind kind) => kind == FuelKind.Hydrogen ? Hydrogen : Quantum;
 }
 
 /// <summary>A leg: travel from one stop to the next (docs/ledger.md "How a Leg Is Made"), that counts or is spoiled.</summary>
@@ -106,14 +98,14 @@ public union Leg(CountedLeg, SpoiledLeg)
     };
 
     /// <summary>The fuel of one kind it used, as a fraction of the tank; null with no reading.</summary>
-    public double? Used(string kind) => kind == FuelKinds.Hydrogen ? Hydrogen : Quantum;
+    public double? Used(FuelKind kind) => kind == FuelKind.Hydrogen ? Hydrogen : Quantum;
 }
 
 /// <summary>The fuel of one kind a route's legs used, as fractions of the tank.</summary>
 /// <param name="Legs">How many legs have a figure of this kind.</param>
 /// <param name="Used">Each leg's fuel used, smallest first.</param>
 /// <param name="Spread">Their median and quartiles, with at least four legs; with fewer, <paramref name="Used"/> is shown instead.</param>
-public sealed record KindFigure(string Kind, int Legs, IReadOnlyList<double> Used, Spread? Spread);
+public sealed record KindFigure(FuelKind Kind, int Legs, IReadOnlyList<double> Used, Spread? Spread);
 
 /// <summary>The figures of one route in one ship (docs/ledger.md "Routes").</summary>
 /// <param name="Legs">How many legs that count it has.</param>
@@ -142,7 +134,7 @@ public sealed record VisitFigure(int Visits, DateTimeOffset Last, string? Ship);
 /// <param name="Most">The most any of the legs used.</param>
 /// <param name="LeftAfterMedian">What the tank would hold after the median; null with no reading now or no median. Below 0 when it would run dry.</param>
 /// <param name="LeftAfterMost">What the tank would hold after the most; null with no reading now.</param>
-public sealed record UsualFuel(string Kind, IReadOnlyList<double> Used, double? Median, double Most, double? LeftAfterMedian, double? LeftAfterMost);
+public sealed record UsualFuel(FuelKind Kind, IReadOnlyList<double> Used, double? Median, double Most, double? LeftAfterMedian, double? LeftAfterMost);
 
 /// <summary>
 /// Derives the legs between stops from the raw events at each load (DATA-10), and works out the fuel used between
@@ -264,7 +256,7 @@ public static class LedgerLegs
                 continue;
             }
 
-            var now = kind == FuelKinds.Hydrogen ? hydrogenNow : quantumNow;
+            var now = kind == FuelKind.Hydrogen ? hydrogenNow : quantumNow;
             double? median = used.Count >= LeastForUsual ? LedgerMeasures.Quantile(used, 0.5) : null;
             var most = used[^1];
             usual.Add(new UsualFuel(kind, used, median, most, now - median, now - most));

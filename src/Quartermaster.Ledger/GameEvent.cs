@@ -1,3 +1,5 @@
+using Quartermaster.GameState;
+
 namespace Quartermaster.Ledger;
 
 /// <summary>
@@ -106,13 +108,6 @@ public readonly record struct BalanceRead(Sample? Value);
 
 /// <summary>A fuel changed, or turned unknown (null).</summary>
 public readonly record struct FuelRead(FuelKind Fuel, Sample? Value);
-
-public enum FuelKind
-{
-    Hydrogen,
-
-    Quantum,
-}
 
 /// <summary>A number the game gave, and the time it gave it.</summary>
 public readonly record struct Sample(double Number, DateTimeOffset Time);

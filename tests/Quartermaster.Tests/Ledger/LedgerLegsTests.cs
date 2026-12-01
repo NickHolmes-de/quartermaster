@@ -1,3 +1,4 @@
+using Quartermaster.GameState;
 using Quartermaster.Ledger;
 
 namespace Quartermaster.Tests.Ledger;
@@ -249,7 +250,7 @@ public class LedgerLegsTests
         route = report.Routes[1];
         Assert.Equal((Station, Outpost, 4), (route.From, route.To, route.Legs));
         var hydrogen = Assert.Single(route.Kinds);
-        Assert.Equal(FuelKinds.Hydrogen, hydrogen.Kind);
+        Assert.Equal(FuelKind.Hydrogen, hydrogen.Kind);
 
         // Sorted 0.10, 0.20, 0.30, 0.40: the median between 0.20 and 0.30, the quartiles a quarter of the way from the ends.
         Assert.Equal(0.25, hydrogen.Spread!.Median, 9);
