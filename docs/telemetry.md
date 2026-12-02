@@ -185,7 +185,7 @@ The signals and readings the stream feeds. The layer that holds them is in `docs
 | `seat` | `actor.state.locomotion` | `ON_FOOT` `on_foot`, `SEATED` `seated` |
 | `operator_mode` | `actor.operator_mode`, 5.0 | each mode to the state of the same name: flight, combat `guns`, missile, turret, scanning `scan`, mining, quantum navigation `quantum`, refuel, salvage |
 | `warning_<key>` | `vehicle.state.annunciators.<key>` | `OFF` `off`, `NOMINAL` `nominal`, `MINOR_ON` and `MINOR_FLASHING` `minor`, `MAJOR_ON` and `MAJOR_FLASHING` `major` |
-| `breathable`, to be built (#351) | `actor.environment.breathable_atmosphere` | set `yes`, missing `no`; unknown with no `environment` part |
+| `breathable` | `actor.environment.breathable_atmosphere` | set `yes`, missing `no`; unknown with no `environment` part |
 
 - **An enum's values** are named in the table by their names without the prefix the enum's names share, up to its last underscore: the definitions write `VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED` for `DEPLOYED`, and `ACTOR_OPERATOR_MODE_COMBAT` for combat. A value matches only the table's name that is its whole name after the prefix, never one it merely ends with, so that `MINOR_ON` is never taken for an `ON` and the table's order decides nothing. The facts drop the same prefix ("The Feed"). A missing enum is its first value, `…_UNSPECIFIED`, which the table does not name.
 - **"Once confirmed"**: the field is in the stream, but it was not seen to follow its toggle on LIVE. Until #33 confirms it, the signal stays with assumed state, so that a field that does not follow its toggle never overrides an action sent.
@@ -195,7 +195,7 @@ The signals and readings the stream feeds. The layer that holds them is in `docs
 - **The seat**: the ship's signals are claimed from the first frame with a `vehicle` part, about 6 s after the player sits down, so that assumed state shows them until then.
 - **Leaving the seat**: in the frame the `vehicle` part goes, telemetry releases the ship's signals, and each signal with actions passes its last state to assumed state, with that frame's time. A moving state passes the state it moves to. The warnings, which no action sets, turn unknown. The next seat corrects every one of them.
 - **The stream's end** releases every signal, as on leaving the seat. While the game is not running, every signal turns unknown instead.
-- **`breathable`** is the player's, not the ship's: no action sets it, so it has no start state, and leaving the seat leaves it as it is. With no `environment` part it is unknown, and the stream's end makes it unknown, as for the warnings.
+- **`breathable`** is the player's, not the ship's: no action sets it, so it has no start state, and leaving the seat leaves it as it is. With no `environment` part it is unknown, and the stream's end makes it unknown, as for the warnings. The `environment` message counts as its part, not only `actor` (`OwnPart` in the table), so that an `actor` part sent without it never reads as `no`.
 
 ### Readings
 
@@ -212,13 +212,13 @@ The signals and readings the stream feeds. The layer that holds them is in `docs
 | `decoys`, `noise` | `weapons.countermeasures[]`, `amount` of the item whose `type` is `DECOY` or `NOISE` | count, 1 |
 | `hull`, 5.0 | `vehicle.state.health` | fraction, 0.01 |
 | `shields`, 5.0 | `vehicle.state.shields.level` | fraction, 0.01 |
-| `body_temperature`, to be built (#351) | `actor.vitals.body_temperature`, `current` alone | °C, 0.1 |
-| `external_temperature`, to be built (#351) | `actor.environment.external_temperature` | °C, 1 |
-| `crime_stat`, 5.0, to be built (#351) | `actor.crime_stat` | level, 1 |
+| `body_temperature` | `actor.vitals.body_temperature`, `current` alone | °C, 0.1 |
+| `external_temperature` | `actor.environment.external_temperature` | °C, 1 |
+| `crime_stat`, 5.0 | `actor.crime_stat` | level, 1 |
 
-- **Three shapes**: a field is a number, a `Gauge` or a count. `TelemetryReadings` resolves each field into one case of the union `Shape(NumberField, GaugeField, CountField)`, each case holding only the slots of the frame's tree its shape needs ("The Feed"), and reads it with an exhaustive `switch`, so that a fourth shape is a compile error rather than read as one of the three.
-- **The types**, read from the 4.10 LIVE and 5.0 PTU definitions: the instruments, `boost.reserves`, `vehicle.state.health`, `shields.level` and `heart_rate` are `float`s. Another vital is a `Gauge` of two `float`s, `current` and `max`, and the reading is `current` over `max`. A countermeasure is an item with an enum `type` and a `uint32` `amount`.
-- **Unknown** when the part it is in is not sent: the ship's and the weapons' readings on foot, so that a stale number never shows. `FLT_MAX` (any value of 1e38 or more) is unknown too, so `radar_altitude` out of its range is.
+- **Three shapes**: a field is a number, a `Gauge` or a count. `TelemetryReadings` resolves each field into one case of the union `Shape(NumberField, GaugeField, CountField)`, each case holding only the slots of the frame's tree its shape needs ("The Feed"), and reads it with an exhaustive `switch`, so that a fourth shape is a compile error rather than read as one of the three. A `Gauge` is read as a ratio, or as its `current` alone (`ReadingShape.GaugeCurrent`), as for the body temperature.
+- **The types**, read from the 4.10 LIVE and 5.0 PTU definitions: the instruments, `boost.reserves`, `vehicle.state.health`, `shields.level`, `heart_rate` and `external_temperature` are `float`s. Another vital is a `Gauge` of two `float`s, `current` and `max`, and the reading is `current` over `max`. A countermeasure is an item with an enum `type` and a `uint32` `amount`. `crime_stat` is read as any number type the build gives it; a build where it is not a number has no such reading.
+- **Unknown** when the part it is in is not sent: the ship's and the weapons' readings on foot, so that a stale number never shows. `FLT_MAX` (any value of 1e38 or more) is unknown too, so `radar_altitude` out of its range is. For `external_temperature` the `environment` message counts as its part, as for `breathable`.
 - **A missing field** inside a part that is sent is 0, as for the signals.
 - **A `Gauge` with a `max` of 0** is unknown, not a division by 0. So is a vital whose `Gauge` is missing, which has no `max` either.
 - **A countermeasure** is the `amount` of the last item of its type, and 0 while the weapons are sent with no item of that type, since a ship without that countermeasure has none.
@@ -226,8 +226,8 @@ The signals and readings the stream feeds. The layer that holds them is in `docs
 - **Published** by `ReadingGate`: a step or more from the value last published, at most 4 times a second (timed by the frames' times, so that no clock is needed), and at once when it turns known or unknown. A float that moved by one step counts as one, though it is a hair less in a double (0.51 less 0.50). The `balance` is published at every change, with no step and no limit of 4 a second, since the ledger keeps it whole (`docs/ledger.md` "An Entry").
 - **`quantum_fuel`** was never sent on 4.10 LIVE, so it reads 0 while the ship is sent. The ledger leaves a fuel out until it has been above 0 since the player sat down (`docs/ledger.md` "The Ship's Fuel").
 - **`body_temperature`** is the `Gauge`'s `current` alone, in °C (36.5 seen on LIVE, out of a `max` of 100), since `current` over `max` means nothing for a temperature. It is unknown when the `Gauge` is missing or its `max` is 0, as another vital is.
-- **`external_temperature`** at -273 or below is unknown, since the game sends -273.15 for no reading ("What the Stream Holds").
-- **`player_status` and `ship_status`** read these and the readings and signals above (`docs/voice.md` "The Game's Readings as Tools"), and take the whole state as unknown with no frame for 2 s (`docs/game.md` "The Game-State Layer").
+- **`external_temperature`** at -273 or below is unknown, since the game sends -273.15 for no reading ("What the Stream Holds"). The table gives the floor per field (`NoReadingAtOrBelow`).
+- **`player_status` and `ship_status`** read these and the readings and signals above (`docs/voice.md` "The Game's Readings as Tools"), and take the whole state as unknown with no frame for 2 s, `TelemetryFeed.StalledAfter`, by `TelemetryFeed.LastFrame` (`docs/game.md` "The Game-State Layer").
 - **Left out**: `altitude`, which read `FLT_MAX` throughout on LIVE; `heading`, the G-meter, the vertical speed, the pressure and the gravity, which nothing needs yet. A reading is added when something needs it.
 
 ## Actions

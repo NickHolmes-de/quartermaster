@@ -85,6 +85,7 @@ internal sealed class TelemetrySignals
                 ["REFUEL"] = "refuel",
                 ["SALVAGE"] = "salvage",
             }),
+        new(GameSignals.Breathable, "actor.environment.breathable_atmosphere", Flag("yes", "no"), OwnPart: true),
         .. GameSignals.WarningKeys.Select(key => new TelemetryField(
             GameSignals.Warning(key),
             "vehicle.state.annunciators." + key,
@@ -123,7 +124,7 @@ internal sealed class TelemetrySignals
         {
             // The part missing leaves the signal out; a field missing further in, or the value itself, reads as 0.
             var field = _fields[i];
-            if (!values.Sent(field.Node))
+            if (!(field.OwnPart ? values.Entered(field.Node) : values.Sent(field.Node)))
             {
                 states[i] = null;
                 continue;
@@ -184,7 +185,7 @@ internal sealed class TelemetrySignals
         }
 
         var node = tree.Node(FrameTree.ParentNumbers(path, stackalloc int[path.Count - 1]));
-        return new Resolved(field.Signal, node, tree.Varint(node, leaf.Number), states);
+        return new Resolved(field.Signal, node, tree.Varint(node, leaf.Number), states, field.OwnPart);
     }
 
     private static Dictionary<string, string> Deployment(string deployed, string retracted) => new()
@@ -199,16 +200,23 @@ internal sealed class TelemetrySignals
 
     /// <summary>
     /// A field of the table resolved in a schema: the tree's node of the message that holds it, its varint's slot, and
-    /// the state of each value.
+    /// the state of each value, and whether that message must itself be sent.
     /// </summary>
-    private sealed record Resolved(string Signal, int Node, int Slot, Dictionary<ulong, TelemetryState> States);
+    private sealed record Resolved(string Signal, int Node, int Slot, Dictionary<ulong, TelemetryState> States, bool OwnPart);
 }
 
 /// <summary>One signal's field in the stream.</summary>
 /// <param name="Path">The dotted path of field names from <c>TelemetryStreamResponse</c>; its first field is the part.</param>
 /// <param name="States">The state of each value the table names.</param>
 /// <param name="Confirmed">False for a field not yet seen to follow its toggle, which is not claimed (#33).</param>
-internal sealed record TelemetryField(string Signal, string Path, IReadOnlyDictionary<string, string> States, bool Confirmed = true);
+/// <param name="OwnPart">Whether the message that holds the field counts as its part, so that the signal is left out
+/// while that message is not sent, as for <c>actor.environment</c>, and not only while the top part is not.</param>
+internal sealed record TelemetryField(
+    string Signal,
+    string Path,
+    IReadOnlyDictionary<string, string> States,
+    bool Confirmed = true,
+    bool OwnPart = false);
 
 /// <summary>A signal's value in a frame.</summary>
 /// <param name="State">The signal's state; null for a value the table does not name.</param>

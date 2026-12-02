@@ -14,8 +14,28 @@ public class TelemetrySignalsTests
     {
         // Master mode is missing from the build, and the thrusters and gimbals wait on #33.
         Assert.Equal(
-            [GameSignals.LandingGear, GameSignals.Vtol, GameSignals.Power, GameSignals.PowerShields, GameSignals.Seat, "warning_pwr", "warning_prox"],
+            [GameSignals.LandingGear, GameSignals.Vtol, GameSignals.Power, GameSignals.PowerShields, GameSignals.Seat, GameSignals.Breathable, "warning_pwr", "warning_prox"],
             _signals.Signals);
+    }
+
+    [Fact]
+    public void Decode_TheBreathableFlagSet_IsYes()
+    {
+        Assert.Equal("yes", _signals.Decode(InEnvironment(new ProtoWriter().Bool(2, true)))[GameSignals.Breathable].State);
+    }
+
+    [Fact]
+    public void Decode_TheBreathableFlagMissingFromAnEnvironmentThatIsSent_IsNo()
+    {
+        Assert.Equal("no", _signals.Decode(InEnvironment(new ProtoWriter().Float(1, -40)))[GameSignals.Breathable].State);
+        Assert.Equal("no", _signals.Decode(InEnvironment(new ProtoWriter()))[GameSignals.Breathable].State);
+    }
+
+    [Fact]
+    public void Decode_NoEnvironment_LeavesOutBreathable()
+    {
+        Assert.False(_signals.Decode(OnFootFrame()).ContainsKey(GameSignals.Breathable));
+        Assert.False(_signals.Decode(InSeat()).ContainsKey(GameSignals.Breathable));
     }
 
     [Fact]
@@ -114,4 +134,10 @@ public class TelemetrySignalsTests
     {
         Assert.Throws<InvalidDataException>(() => _signals.Decode([0x1A, 0x05, 0x01]));
     }
+
+    /// <summary>A frame of a player on foot with an environment part: <c>actor.environment</c>.</summary>
+    private static byte[] InEnvironment(ProtoWriter environment) =>
+        new ProtoWriter()
+            .Message(6, new ProtoWriter().Message(2, new ProtoWriter().Int32(1, OnFoot)).Message(3, environment))
+            .ToArray();
 }

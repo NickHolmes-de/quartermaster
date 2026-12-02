@@ -346,6 +346,9 @@ internal sealed class FrameValues
     /// <summary>Whether the part a node is in was sent; a node missing inside a part that is sent reads as empty.</summary>
     public bool Sent(int node) => _entered[_nodes[node].Part];
 
+    /// <summary>Whether the message of a node itself was sent, for a field whose own message counts as its part.</summary>
+    public bool Entered(int node) => _entered[node];
+
     /// <summary>A varint leaf, as it is on the wire; 0 when it is missing.</summary>
     public ulong Varint(int slot) => _varints[slot];
 

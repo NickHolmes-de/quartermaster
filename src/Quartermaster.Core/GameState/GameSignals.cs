@@ -68,6 +68,12 @@ public static class GameSignals
     public const string OperatorMode = "operator_mode";
 
     /// <summary>
+    /// Whether the air where the player is can be breathed, from telemetry: <c>yes</c> or <c>no</c>. No action sets it,
+    /// so it has no start state.
+    /// </summary>
+    public const string Breathable = "breathable";
+
+    /// <summary>
     /// The keys of the ship's warning lights, as the stream names them; each is the signal <c>warning_&lt;key&gt;</c>.
     /// </summary>
     public static IReadOnlyList<string> WarningKeys { get; } =
@@ -100,6 +106,7 @@ public static class GameSignals
         new(Armistice, [Inside, Outside], startState: null),
         new(MonitoredSpace, [Inside, Outside], startState: null),
         new(QuantumDrive, [Idle, Targeted], startState: null),
+        new(Breathable, ["yes", "no"], startState: null),
         .. WarningKeys.Select(key => new Signal(Warning(key), ["off", "nominal", "minor", "major"], startState: null)),
     ];
 

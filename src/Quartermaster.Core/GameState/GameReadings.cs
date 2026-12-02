@@ -17,6 +17,12 @@ public static class GameReadings
 
     public const string Count = "count";
 
+    /// <summary>Degrees Celsius.</summary>
+    public const string Celsius = "°C";
+
+    /// <summary>A level on a scale of the game's own, such as the crime stat.</summary>
+    public const string Level = "level";
+
     /// <summary>The player's money, in aUEC.</summary>
     public const string Auec = "aUEC";
 
@@ -50,6 +56,15 @@ public static class GameReadings
 
     public const string Shields = "shields";
 
+    /// <summary>The character's body temperature in °C, not a share of a gauge.</summary>
+    public const string BodyTemperature = "body_temperature";
+
+    /// <summary>The temperature outside the character, in °C.</summary>
+    public const string ExternalTemperature = "external_temperature";
+
+    /// <summary>The character's crime stat, on 5.0 only.</summary>
+    public const string CrimeStat = "crime_stat";
+
     public static IReadOnlyList<Reading> All { get; } =
     [
         new(HydrogenFuel, Fraction, 0.01),
@@ -67,5 +82,8 @@ public static class GameReadings
         new(Noise, Count, 1),
         new(Hull, Fraction, 0.01),
         new(Shields, Fraction, 0.01),
+        new(BodyTemperature, Celsius, 0.1),
+        new(ExternalTemperature, Celsius, 1),
+        new(CrimeStat, Level, 1),
     ];
 }

@@ -29,13 +29,13 @@ internal static class Frames
 
     private const string Package = ".sc.game.telemetry.v1.";
 
-    public static ProtoSchema Schema { get; } = BuildSchema(withHull: false);
+    public static ProtoSchema Schema { get; } = BuildSchema(fiveOh: false);
 
-    /// <summary>The same schema with the fields only the 5.0 definitions have: the hull's health and the shields' level.</summary>
-    public static ProtoSchema Schema50 { get; } = BuildSchema(withHull: true);
+    /// <summary>The same schema with the fields only the 5.0 definitions have: the hull's health, the shields' level and the crime stat.</summary>
+    public static ProtoSchema Schema50 { get; } = BuildSchema(fiveOh: true);
 
     /// <summary>The same schema with a second name for the seated state's number, as an enum with <c>allow_alias</c> has.</summary>
-    public static ProtoSchema SchemaWithAlias { get; } = BuildSchema(withHull: false, aliased: true);
+    public static ProtoSchema SchemaWithAlias { get; } = BuildSchema(fiveOh: false, aliased: true);
 
     /// <summary>
     /// A frame of a seated player, by default with the gear down, VTOL off, power and shields on, the
@@ -193,7 +193,7 @@ internal static class Frames
         return state.Message(9, powerState);
     }
 
-    private static ProtoSchema BuildSchema(bool withHull, bool aliased = false)
+    private static ProtoSchema BuildSchema(bool fiveOh, bool aliased = false)
     {
         var file = FileDescriptor(
             "sc/game/telemetry/v1/api.proto",
@@ -218,7 +218,7 @@ internal static class Frames
                         Field("annunciators", 7, ProtoFieldType.TypeMessage, Package + "VehicleAnnunciator"),
                         Field("flight", 8, ProtoFieldType.TypeMessage, Package + "VehicleFlight"),
                         Field("power", 9, ProtoFieldType.TypeMessage, Package + "VehiclePowerState"),
-                        .. withHull
+                        .. fiveOh
                             ? [Field("shields", 10, ProtoFieldType.TypeMessage, Package + "VehicleShields"), Field("health", 11, ProtoFieldType.TypeFloat)]
                             : Array.Empty<ProtoWriter>(),
                     ]),
@@ -299,7 +299,14 @@ internal static class Frames
                         Field("oxygen", 2, ProtoFieldType.TypeMessage, Package + "Gauge"),
                         Field("hunger", 3, ProtoFieldType.TypeMessage, Package + "Gauge"),
                         Field("thirst", 4, ProtoFieldType.TypeMessage, Package + "Gauge"),
+                        Field("body_temperature", 5, ProtoFieldType.TypeMessage, Package + "Gauge"),
                         Field("heart_rate", 7, ProtoFieldType.TypeFloat),
+                    ]),
+                Message(
+                    "ActorEnvironment",
+                    [
+                        Field("external_temperature", 1, ProtoFieldType.TypeFloat),
+                        Field("breathable_atmosphere", 2, ProtoFieldType.TypeBool),
                     ]),
                 Message("WeaponsSettings", [Field("gimbals_locked", 8, ProtoFieldType.TypeBool)]),
                 Message(
@@ -315,7 +322,9 @@ internal static class Frames
                     [
                         Field("vitals", 1, ProtoFieldType.TypeMessage, Package + "ActorVitals"),
                         Field("state", 2, ProtoFieldType.TypeMessage, Package + "ActorState"),
+                        Field("environment", 3, ProtoFieldType.TypeMessage, Package + "ActorEnvironment"),
                         Field("tracked_contract", 7, ProtoFieldType.TypeMessage, Package + "TrackedContract"),
+                        .. fiveOh ? [Field("crime_stat", 8, ProtoFieldType.TypeUInt32)] : Array.Empty<ProtoWriter>(),
                     ]),
                 Message(
                     "ActorState",

@@ -41,9 +41,11 @@ internal sealed class TelemetryReadings
 
     /// <summary>
     /// The table of readings: each reading and the path of its field from
-    /// <c>TelemetryStreamResponse</c>, whose first field is the part. The instruments and the heart rate are read
-    /// as they are, the other vitals as a <c>Gauge</c>'s <c>current</c> over its <c>max</c>, and a
-    /// countermeasure's <c>amount</c> from the item of its type. <c>hull</c> and <c>shields</c> are in the 5.0 definitions only.
+    /// <c>TelemetryStreamResponse</c>, whose first field is the part. The instruments, the heart rate, the outside
+    /// temperature and the crime stat are read as they are, the body temperature as its <c>Gauge</c>'s <c>current</c>
+    /// alone, the other vitals as a <c>Gauge</c>'s <c>current</c> over its <c>max</c>, and a countermeasure's
+    /// <c>amount</c> from the item of its type. <c>hull</c>, <c>shields</c> and <c>crime_stat</c> are in the 5.0
+    /// definitions only. The outside temperature at -273 °C or below is no reading, as the game sends -273.15 for none.
     /// </summary>
     public static IReadOnlyList<ReadingField> Table { get; } =
     [
@@ -62,6 +64,9 @@ internal sealed class TelemetryReadings
         new(GameReadings.Noise, "weapons.countermeasures", ReadingShape.Count, "NOISE"),
         new(GameReadings.Hull, "vehicle.state.health"),
         new(GameReadings.Shields, "vehicle.state.shields.level"),
+        new(GameReadings.BodyTemperature, "actor.vitals.body_temperature", ReadingShape.GaugeCurrent),
+        new(GameReadings.ExternalTemperature, "actor.environment.external_temperature", NoReadingAtOrBelow: -273, OwnPart: true),
+        new(GameReadings.CrimeStat, "actor.crime_stat"),
     ];
 
     /// <summary>The readings this build's stream feeds, in the order <see cref="Read"/> gives their values.</summary>
@@ -69,8 +74,8 @@ internal sealed class TelemetryReadings
 
     /// <summary>
     /// The value of each reading this build feeds, in a frame walked alone, or null when it is unknown: the part it
-    /// is in is not sent, a <c>Gauge</c> has a <c>max</c> of 0, or the game gave <c>FLT_MAX</c>. A field missing
-    /// inside a part that is sent is 0.
+    /// is in is not sent, a <c>Gauge</c> has a <c>max</c> of 0, the game gave <c>FLT_MAX</c>, or a value at or below
+    /// the reading's floor of no reading. A field missing inside a part that is sent is 0.
     /// </summary>
     public Dictionary<string, double?> Decode(ReadOnlySpan<byte> frame)
     {
@@ -90,7 +95,9 @@ internal sealed class TelemetryReadings
     {
         for (var i = 0; i < _fields.Count; i++)
         {
-            readings[i] = Known(Read(values, _fields[i]));
+            var field = _fields[i];
+            var value = Known(Read(values, field));
+            readings[i] = value <= field.NoReadingAtOrBelow ? null : value;
         }
     }
 
@@ -99,7 +106,7 @@ internal sealed class TelemetryReadings
 
     private static double? Read(FrameValues values, Resolved field)
     {
-        if (!values.Sent(field.Node))
+        if (!(field.OwnPart ? values.Entered(field.Node) : values.Sent(field.Node)))
         {
             return null;
         }
@@ -112,12 +119,15 @@ internal sealed class TelemetryReadings
         };
     }
 
-    /// <summary>A gauge's <c>current</c> over its <c>max</c>; null when the max is not above 0 or either is unknown.</summary>
+    /// <summary>
+    /// A gauge's <c>current</c> over its <c>max</c>, or its <c>current</c> alone when it is not a ratio; null when the
+    /// max is not above 0 or either is unknown.
+    /// </summary>
     private static double? Gauge(FrameValues values, GaugeField field)
     {
         var max = Known(values.Scalar(field.Max));
         var current = Known(values.Scalar(field.Current));
-        return max is > 0 && current is { } now ? now / max : null;
+        return max is > 0 && current is { } now ? (field.Ratio ? now / max : now) : null;
     }
 
     private static Resolved? Resolve(ProtoSchema schema, FrameTree tree, ReadingField field)
@@ -133,11 +143,12 @@ internal sealed class TelemetryReadings
         Shape? shape = field.Shape switch
         {
             ReadingShape.Number => ResolveNumber(tree, parent, leaf),
-            ReadingShape.Gauge => ResolveGauge(schema, tree, parent, leaf),
+            ReadingShape.Gauge => ResolveGauge(schema, tree, parent, leaf, ratio: true),
+            ReadingShape.GaugeCurrent => ResolveGauge(schema, tree, parent, leaf, ratio: false),
             ReadingShape.Count => ResolveCount(schema, tree, parent, leaf, field.ItemType),
             _ => throw new ArgumentOutOfRangeException(nameof(field), field.Shape, "A reading's shape the table does not know."),
         };
-        return shape is { } resolved ? new Resolved(field.Reading, tree.Node(parent), resolved) : null;
+        return shape is { } resolved ? new Resolved(field.Reading, tree.Node(parent), resolved, field.NoReadingAtOrBelow, field.OwnPart) : null;
     }
 
     // Each registers its fields in the tree only once the schema has them all, so that a field the build lacks costs
@@ -145,7 +156,7 @@ internal sealed class TelemetryReadings
     private static NumberField? ResolveNumber(FrameTree tree, ReadOnlySpan<int> parent, ProtoField leaf) =>
         IsNumber(leaf.Type) && !leaf.Repeated ? new NumberField(tree.Scalar(tree.Node(parent), leaf.Number, leaf.Type)) : null;
 
-    private static GaugeField? ResolveGauge(ProtoSchema schema, FrameTree tree, ReadOnlySpan<int> parent, ProtoField leaf)
+    private static GaugeField? ResolveGauge(ProtoSchema schema, FrameTree tree, ReadOnlySpan<int> parent, ProtoField leaf, bool ratio)
     {
         if (leaf.Repeated
             || leaf.Type != ProtoFieldType.TypeMessage
@@ -159,7 +170,7 @@ internal sealed class TelemetryReadings
         }
 
         var node = tree.Child(tree.Node(parent), leaf.Number);
-        return new GaugeField(tree.Scalar(node, current.Number, current.Type), tree.Scalar(node, max.Number, max.Type));
+        return new GaugeField(tree.Scalar(node, current.Number, current.Type), tree.Scalar(node, max.Number, max.Type), ratio);
     }
 
     private static CountField? ResolveCount(ProtoSchema schema, FrameTree tree, ReadOnlySpan<int> parent, ProtoField leaf, string? wanted)
@@ -193,7 +204,9 @@ internal sealed class TelemetryReadings
     /// <summary>A reading's field resolved in a schema, as slots of the tree.</summary>
     /// <param name="Node">The tree's node of the message that holds the leaf, whose part must be sent.</param>
     /// <param name="Shape">How the leaf is read, with only the slots its shape needs.</param>
-    private sealed record Resolved(string Reading, int Node, Shape Shape);
+    /// <param name="NoReadingAtOrBelow">A value at or below which the game sends for no reading; null when it has none.</param>
+    /// <param name="OwnPart">Whether <paramref name="Node"/>'s own message must be sent, and not only the part it is in.</param>
+    private sealed record Resolved(string Reading, int Node, Shape Shape, double? NoReadingAtOrBelow, bool OwnPart);
 
     /// <summary>A resolved reading's shape: one of three, so that a fourth is a compile error in <see cref="Read(FrameValues, Resolved)"/>.</summary>
     private union Shape(NumberField, GaugeField, CountField);
@@ -201,8 +214,11 @@ internal sealed class TelemetryReadings
     /// <summary>The leaf is the number, in its scalar slot.</summary>
     private sealed record NumberField(int Slot);
 
-    /// <summary>The leaf is a <c>Gauge</c>, read as its <c>current</c> over its <c>max</c>, each in its scalar slot.</summary>
-    private sealed record GaugeField(int Current, int Max);
+    /// <summary>
+    /// The leaf is a <c>Gauge</c>, each of its numbers in its scalar slot, read as its <c>current</c> over its
+    /// <c>max</c>, or as its <c>current</c> alone when it is not a <paramref name="Ratio"/>.
+    /// </summary>
+    private sealed record GaugeField(int Current, int Max, bool Ratio);
 
     /// <summary>
     /// The leaf is a repeated message: the number is the <c>amount</c> of the last item whose <c>type</c> is the one
@@ -220,6 +236,12 @@ internal enum ReadingShape
     /// <summary>The field is a <c>Gauge</c>: the number is its <c>current</c> over its <c>max</c>.</summary>
     Gauge,
 
+    /// <summary>
+    /// The field is a <c>Gauge</c> whose <c>current</c> is the number, as for a temperature, where a share of the
+    /// <c>max</c> means nothing. It is unknown while the <c>max</c> is not above 0, as another <c>Gauge</c> is.
+    /// </summary>
+    GaugeCurrent,
+
     /// <summary>The field is a repeated message whose items have a type and an amount: the number is the amount of the item of one type.</summary>
     Count,
 }
@@ -227,4 +249,13 @@ internal enum ReadingShape
 /// <summary>One reading's field in the stream.</summary>
 /// <param name="Path">The dotted path of field names from <c>TelemetryStreamResponse</c>; its first field is the part.</param>
 /// <param name="ItemType">For a count, the end of the name of the item type's enum value: <c>DECOY</c>.</param>
-internal sealed record ReadingField(string Reading, string Path, ReadingShape Shape = ReadingShape.Number, string? ItemType = null);
+/// <param name="NoReadingAtOrBelow">A value at or below which the game sends for no reading, read as unknown: -273 for a temperature.</param>
+/// <param name="OwnPart">Whether the message that holds the field counts as its part, so that the reading is unknown
+/// while that message is not sent, as for <c>actor.environment</c>, and not only while the top part is not.</param>
+internal sealed record ReadingField(
+    string Reading,
+    string Path,
+    ReadingShape Shape = ReadingShape.Number,
+    string? ItemType = null,
+    double? NoReadingAtOrBelow = null,
+    bool OwnPart = false);

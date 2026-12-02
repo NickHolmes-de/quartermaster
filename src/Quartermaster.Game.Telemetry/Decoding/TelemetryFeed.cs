@@ -30,6 +30,10 @@ public sealed class TelemetryFeed
     private long _frames;
     private long _unrecognised;
 
+    // The UTC ticks of the last frame decoded, 0 before the first; read and written with Interlocked, so that any
+    // thread may read it without the lock.
+    private long _lastFrameTicks;
+
     /// <param name="post">Runs work on the dispatcher, as <c>Dispatcher.Post</c> does.</param>
     /// <param name="readings">The readings the layer holds, whose steps the gate applies.</param>
     /// <param name="facts">Called on the dispatcher, before the signals and readings of the same frame are applied, with
@@ -76,6 +80,7 @@ public sealed class TelemetryFeed
             changes = decoders.Decode(frame, time, _facts is not null);
             names = decoders.Readings.Readings;
             _unrecognised += changes.Unrecognised;
+            Interlocked.Exchange(ref _lastFrameTicks, time.UtcTicks);
         }
 
         if (!changes.None)
@@ -83,6 +88,20 @@ public sealed class TelemetryFeed
             Post(changes, names, time);
         }
     }
+
+    /// <summary>
+    /// How long a reader waits with no frame before it takes the state as unknown, so that a stream that stalled
+    /// without ending is told from one where nothing changed (docs/game.md "The Game-State Layer").
+    /// </summary>
+    public static TimeSpan StalledAfter { get; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// The time of the last frame decoded, by the feed's clock, or null before the first; readable from any thread.
+    /// A frame skipped because its build's decoders could not be built is not decoded. It is kept past the stream's
+    /// end, which turns the readings unknown in any case.
+    /// </summary>
+    public DateTimeOffset? LastFrame =>
+        Interlocked.Read(ref _lastFrameTicks) is var ticks and not 0 ? new DateTimeOffset(ticks, TimeSpan.Zero) : null;
 
     /// <summary>
     /// How many fields of this stream's frames so far the build's definitions do not recognise, and which the

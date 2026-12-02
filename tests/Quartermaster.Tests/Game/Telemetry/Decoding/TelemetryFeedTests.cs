@@ -47,6 +47,63 @@ public sealed class TelemetryFeedTests : IDisposable
     }
 
     [Fact]
+    public void LastFrame_IsTheTimeOfTheLastFrameDecodedEvenWhenItPostedNothing()
+    {
+        Assert.Null(_feed.LastFrame);
+
+        _feed.Frame(Schema, InSeat());
+        _time.Advance(TimeSpan.FromSeconds(3));
+        _feed.Frame(Schema, InSeat());
+
+        Assert.Single(_posted);
+        Assert.Equal(_time.GetUtcNow(), _feed.LastFrame);
+    }
+
+    [Fact]
+    public void LastFrame_IsKeptPastTheStreamsEnd()
+    {
+        _feed.Frame(Schema, InSeat());
+        var last = _time.GetUtcNow();
+        _time.Advance(TimeSpan.FromSeconds(5));
+
+        _feed.Ended();
+
+        Assert.Equal(last, _feed.LastFrame);
+    }
+
+    [Fact]
+    public async Task LastFrame_IsReadableFromAnotherThread()
+    {
+        _feed.Frame(Schema, InSeat());
+
+        var read = await Task.Run(() => _feed.LastFrame, TestContext.Current.CancellationToken);
+
+        Assert.Equal(_time.GetUtcNow(), read);
+    }
+
+    [Fact]
+    public void Frame_TheEnvironmentGoing_MakesBreathableUnknown()
+    {
+        var breathable = new ProtoWriter()
+            .Message(6, new ProtoWriter().Message(2, new ProtoWriter().Int32(1, OnFoot)).Message(3, new ProtoWriter().Bool(2, true)))
+            .ToArray();
+
+        _feed.Frame(Schema, breathable);
+        RunPosted();
+        Assert.Equal("yes", _layer.Value(GameSignals.Breathable)?.State);
+
+        _feed.Frame(Schema, OnFootFrame());
+        RunPosted();
+        Assert.Null(_layer.Value(GameSignals.Breathable));
+    }
+
+    [Fact]
+    public void StalledAfter_IsTwoSeconds()
+    {
+        Assert.Equal(TimeSpan.FromSeconds(2), TelemetryFeed.StalledAfter);
+    }
+
+    [Fact]
     public void Frame_AnUnchangedFrame_PostsNothing()
     {
         _feed.Frame(Schema, InSeat());

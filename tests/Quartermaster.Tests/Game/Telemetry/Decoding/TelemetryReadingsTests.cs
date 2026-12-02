@@ -18,16 +18,100 @@ public class TelemetryReadingsTests
     }
 
     [Fact]
-    public void Readings_ABuildWithoutTheHullAndShields_FeedsTheOthers()
+    public void Readings_ABuildWithoutTheHullTheShieldsAndTheCrimeStat_FeedsTheOthers()
     {
         Assert.Equal(
             [
                 GameReadings.HydrogenFuel, GameReadings.QuantumFuel, GameReadings.Balance, GameReadings.BoostReserves, GameReadings.Speed, GameReadings.RadarAltitude,
                 GameReadings.Health, GameReadings.Oxygen, GameReadings.Hunger, GameReadings.Thirst,
                 GameReadings.HeartRate, GameReadings.Decoys, GameReadings.Noise,
+                GameReadings.BodyTemperature, GameReadings.ExternalTemperature,
             ],
             _readings.Readings);
-        Assert.Equal([GameReadings.Hull, GameReadings.Shields], new TelemetryReadings(Schema50).Readings.TakeLast(2));
+        Assert.Equal(
+            [GameReadings.Hull, GameReadings.Shields, GameReadings.BodyTemperature, GameReadings.ExternalTemperature, GameReadings.CrimeStat],
+            new TelemetryReadings(Schema50).Readings.Skip(13));
+    }
+
+    [Fact]
+    public void Decode_TheBodyTemperature_IsItsGaugesCurrentAlone()
+    {
+        var values = _readings.Decode(OnFoot(Vitals(health: (50, 100), body: (36.5f, 100))));
+
+        Assert.Equal(36.5, values[GameReadings.BodyTemperature]);
+        Assert.Equal(0.5, values[GameReadings.Health]);
+    }
+
+    [Fact]
+    public void Decode_TheBodyTemperatureWithAMaxOfZero_IsUnknown()
+    {
+        Assert.Null(_readings.Decode(OnFoot(Vitals(body: (36.5f, 0))))[GameReadings.BodyTemperature]);
+    }
+
+    [Fact]
+    public void Decode_TheBodyTemperaturesGaugeMissing_IsUnknown()
+    {
+        Assert.Null(_readings.Decode(OnFoot(Vitals(health: (100, 100))))[GameReadings.BodyTemperature]);
+    }
+
+    [Fact]
+    public void Decode_TheBodyTemperatureWithoutTheActor_IsUnknown()
+    {
+        Assert.Null(_readings.Decode(Ship(Instruments(speed: 1)))[GameReadings.BodyTemperature]);
+    }
+
+    [Theory]
+    [InlineData(21.4f, 21.4)]
+    [InlineData(-120f, -120)]
+    [InlineData(-272.9f, -272.9)]
+    public void Decode_TheOutsideTemperature_IsItsFloat(float sent, double read)
+    {
+        var values = _readings.Decode(Frame(environment: Environment(temperature: sent)));
+
+        Assert.Equal(read, values[GameReadings.ExternalTemperature]!.Value, 4);
+    }
+
+    [Theory]
+    [InlineData(-273.15f)]
+    [InlineData(-273f)]
+    [InlineData(-300f)]
+    public void Decode_TheOutsideTemperatureAtMinus273OrBelow_IsUnknown(float sent)
+    {
+        Assert.Null(_readings.Decode(Frame(environment: Environment(temperature: sent)))[GameReadings.ExternalTemperature]);
+    }
+
+    [Fact]
+    public void Decode_TheOutsideTemperatureMissingInAnEnvironmentThatIsSent_IsZero()
+    {
+        Assert.Equal(0, _readings.Decode(Frame(environment: Environment(breathable: true)))[GameReadings.ExternalTemperature]);
+    }
+
+    [Fact]
+    public void Decode_NoEnvironment_MakesTheOutsideTemperatureUnknown()
+    {
+        Assert.Null(_readings.Decode(OnFoot(Vitals(health: (100, 100))))[GameReadings.ExternalTemperature]);
+    }
+
+    [Fact]
+    public void Decode_TheCrimeStat_IsReadFromA50Build()
+    {
+        var values = new TelemetryReadings(Schema50).Decode(Frame(crimeStat: 3));
+
+        Assert.Equal(3, values[GameReadings.CrimeStat]);
+    }
+
+    [Fact]
+    public void Decode_TheCrimeStatMissingInAnActorThatIsSent_IsZero()
+    {
+        var values = new TelemetryReadings(Schema50).Decode(OnFoot(Vitals(health: (100, 100))));
+
+        Assert.Equal(0, values[GameReadings.CrimeStat]);
+    }
+
+    [Fact]
+    public void Decode_ABuildWithoutTheCrimeStat_HasNoSuchReading()
+    {
+        Assert.False(_readings.Decode(Frame(crimeStat: 3)).ContainsKey(GameReadings.CrimeStat));
     }
 
     [Fact]
@@ -228,10 +312,11 @@ public class TelemetryReadingsTests
         (float Current, float Max)? health = null,
         (float Current, float Max)? oxygen = null,
         (float Current, float Max)? hunger = null,
-        (float Current, float Max)? thirst = null)
+        (float Current, float Max)? thirst = null,
+        (float Current, float Max)? body = null)
     {
         var vitals = new ProtoWriter();
-        var gauges = new[] { health, oxygen, hunger, thirst };
+        var gauges = new[] { health, oxygen, hunger, thirst, body };
         for (var i = 0; i < gauges.Length; i++)
         {
             if (gauges[i] is { } gauge)
@@ -261,8 +346,29 @@ public class TelemetryReadingsTests
 
     private static byte[] OnFoot(ProtoWriter vitals) => Frame(vitals: vitals);
 
+    /// <summary>An environment part, with a field left out when null or false, as the game leaves out a default.</summary>
+    private static ProtoWriter Environment(float? temperature = null, bool breathable = false)
+    {
+        var environment = new ProtoWriter();
+        if (temperature is { } t)
+        {
+            environment.Float(1, t);
+        }
 
-    private static byte[] Frame(ProtoWriter? vehicleState = null, ProtoWriter? weapons = null, ProtoWriter? vitals = null)
+        if (breathable)
+        {
+            environment.Bool(2, true);
+        }
+
+        return environment;
+    }
+
+    private static byte[] Frame(
+        ProtoWriter? vehicleState = null,
+        ProtoWriter? weapons = null,
+        ProtoWriter? vitals = null,
+        ProtoWriter? environment = null,
+        uint? crimeStat = null)
     {
         var frame = new ProtoWriter();
         if (vehicleState is not null)
@@ -275,9 +381,25 @@ public class TelemetryReadingsTests
             frame.Message(4, weapons);
         }
 
-        if (vitals is not null)
+        if (vitals is not null || environment is not null || crimeStat is not null)
         {
-            frame.Message(6, new ProtoWriter().Message(1, vitals));
+            var actor = new ProtoWriter();
+            if (vitals is not null)
+            {
+                actor.Message(1, vitals);
+            }
+
+            if (environment is not null)
+            {
+                actor.Message(3, environment);
+            }
+
+            if (crimeStat is { } level)
+            {
+                actor.Varint(8, level);
+            }
+
+            frame.Message(6, actor);
         }
 
         return frame.ToArray();
