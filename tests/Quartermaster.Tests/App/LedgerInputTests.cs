@@ -92,6 +92,7 @@ public sealed class LedgerInputTests : IDisposable
     [InlineData(GameLogKind.MenuReady)]
     [InlineData(GameLogKind.PlayerUnbound)]
     [InlineData(GameLogKind.ClientSpawned)]
+    [InlineData(GameLogKind.PlayerDied)]
     internal void Log_AKindTheRecorderDoesNotTake_IsNothing(GameLogKind kind)
     {
         Assert.Null(LedgerInput.Log(Line(kind, T0)));

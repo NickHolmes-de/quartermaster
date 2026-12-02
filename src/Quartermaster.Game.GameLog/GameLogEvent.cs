@@ -37,10 +37,10 @@ public enum GameLogKind
     /// <summary>A quantum jump ends at its destination.</summary>
     QuantumArrived,
 
-    /// <summary>The player's body is unbound, the first half of a respawn.</summary>
+    /// <summary>The player's body is unbound, the first half of a respawn, or of a move.</summary>
     PlayerUnbound,
 
-    /// <summary>The client spawns, the second half of a respawn.</summary>
+    /// <summary>The client spawns, the second half of a respawn, or of a move.</summary>
     ClientSpawned,
 
     /// <summary>The log's first line, which names the game's build, as <see cref="BuildNamedLine"/>.</summary>
@@ -51,6 +51,9 @@ public enum GameLogKind
 
     /// <summary>The player enters a jurisdiction, as <see cref="JurisdictionEnteredLine"/>.</summary>
     JurisdictionEntered,
+
+    /// <summary>The game tells the player that emergency services are on their way: the player has died.</summary>
+    PlayerDied,
 }
 
 /// <summary>

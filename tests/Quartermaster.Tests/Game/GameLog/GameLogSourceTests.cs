@@ -219,17 +219,65 @@ public sealed class GameLogSourceTests : IDisposable
     }
 
     [Fact]
-    public void Read_ARespawn_MakesTheShipsSignalsUnknown()
+    public void Read_ARespawnAfterADeath_MakesTheShipsSignalsUnknown()
     {
         _layer.Publish(GameSignals.LandingGear, "up", SignalSource.Assumed, Start + TimeSpan.FromSeconds(1));
-        Write(At(10, "[Notice] <Recv Unbind Batch Add Player> Unbind Batch Add sent for player in batch 3"));
-        Write(At(15, "[CSessionManager::OnClientSpawned] Spawned!"));
+        Write(At(5, Died));
+        Write(At(10, Unbound));
+        Write(At(15, Spawned));
 
         _source.Read();
 
         Assert.Null(Shown(GameSignals.LandingGear));
-        Assert.Contains("Game.log shows a respawn, so the ship's signals are unknown", _logText.ToString(), StringComparison.Ordinal);
-        Assert.DoesNotContain("batch", _logText.ToString(), StringComparison.Ordinal);
+        var logged = _logText.ToString();
+        Assert.Contains("Game.log shows a death", logged, StringComparison.Ordinal);
+        Assert.Contains("Game.log shows a respawn, so the ship's signals are unknown", logged, StringComparison.Ordinal);
+        Assert.DoesNotContain("batch", logged, StringComparison.Ordinal);
+        Assert.DoesNotContain("Emergency", logged, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Read_AnUnbindAndASpawnWithNoDeath_IsNoRespawn()
+    {
+        _layer.Publish(GameSignals.LandingGear, "up", SignalSource.Assumed, Start + TimeSpan.FromSeconds(1));
+        Write(At(10, Unbound));
+        Write(At(15, Spawned));
+
+        _source.Read();
+
+        Assert.Equal("up", Shown(GameSignals.LandingGear));
+        Assert.Contains("Game.log shows an unbind and a spawn with no death before them, so no respawn", _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Read_ASecondPairAfterOneRespawn_IsNoRespawn()
+    {
+        Write(At(5, Died));
+        Write(At(10, Unbound));
+        Write(At(15, Spawned));
+        _source.Read();
+        _layer.Publish(GameSignals.LandingGear, "up", SignalSource.Assumed, Start + TimeSpan.FromSeconds(20));
+
+        Write(At(30, Unbound));
+        Write(At(35, Spawned));
+        _source.Read();
+
+        Assert.Equal("up", Shown(GameSignals.LandingGear));
+    }
+
+    [Fact]
+    public void Read_ADeathOnAnEarlierServer_MakesNoRespawnOnTheNext()
+    {
+        Write(At(5, Died));
+        Write(At(8, "[Notice] <Join PU> address[192.0.2.1] port[1] shard[s] locationId[1]"));
+        _source.Read();
+        _layer.Publish(GameSignals.LandingGear, "up", SignalSource.Assumed, Start + TimeSpan.FromSeconds(9));
+
+        Write(At(10, Unbound));
+        Write(At(15, Spawned));
+        _source.Read();
+
+        Assert.Equal("up", Shown(GameSignals.LandingGear));
     }
 
     [Fact]
@@ -266,8 +314,9 @@ public sealed class GameLogSourceTests : IDisposable
     public void Read_ASpawnLongAfterTheUnbind_IsNoRespawn()
     {
         _layer.Publish(GameSignals.LandingGear, "up", SignalSource.Assumed, Start + TimeSpan.FromSeconds(1));
-        Write(At(10, "[Notice] <Recv Unbind Batch Add Player> Unbind Batch Add sent for player in batch 3"));
-        Write(At(60, "[CSessionManager::OnClientSpawned] Spawned!"));
+        Write(At(5, Died));
+        Write(At(10, Unbound));
+        Write(At(60, Spawned));
 
         _source.Read();
 
@@ -429,6 +478,13 @@ public sealed class GameLogSourceTests : IDisposable
 
     private const string ShipCalled =
         "[Notice] <CEntityComponentShipListProvider::SetVehicleSpawningInformations> SetVehicleSpawningInformations - VehicleEntityId: [1], LandingArea: someone's";
+
+    private const string Died =
+        "[Notice] <SHUDEvent_OnNotification> Added notification \"Standby, Local Emergency Services Are En Route: \" [5] to queue.";
+
+    private const string Unbound = "[Notice] <Recv Unbind Batch Add Player> Unbind Batch Add sent for player in batch 3";
+
+    private const string Spawned = "[CSessionManager::OnClientSpawned] Spawned!";
 
     private static string Line(DateTimeOffset time, string message) =>
         $"<{time.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff", CultureInfo.InvariantCulture)}Z> {message}";

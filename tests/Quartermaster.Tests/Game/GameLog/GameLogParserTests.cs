@@ -31,6 +31,7 @@ public class GameLogParserTests
         { "[Notice] <Quantum Drive Arrived - Arrived at Final Destination> [ItemNavigation] | NOT AUTH | SHIP_1[1]|CSCItemNavigation::OnQuantumDriveArrived|Quantum Drive has arrived", (int)GameLogKind.QuantumArrived, null },
         { "[Notice] <Recv Unbind Batch Add Player> Unbind Batch Add sent for player in batch 3 [Team_Network]", (int)GameLogKind.PlayerUnbound, null },
         { "[CSessionManager::OnClientSpawned] Spawned!", (int)GameLogKind.ClientSpawned, null },
+        { "[Notice] <SHUDEvent_OnNotification> Added notification \"Standby, Local Emergency Services Are En Route: \" [5] to queue.", (int)GameLogKind.PlayerDied, null },
     };
 
     /// <summary>Lines that look useful and are not (docs/game-log.md "Lines Not to Parse"), or that must not match.</summary>

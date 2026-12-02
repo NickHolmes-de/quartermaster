@@ -5,7 +5,8 @@ Which lines of Star Citizen's `Game.log` are reliable enough to use, what each m
 The findings come from the developer's logs on LIVE:
 
 - **A play session on 4.10 (build 13220821)**: loading, joining a server, calling a ship, take-off, landing and leaving the game. It is the main source.
-- **The logs of the builds before it**, for what that session did not do: quantum travel (build 13165946) and dying (builds 12519617 to 12660092).
+- **A later session on the same build**: a death in a ship and its respawn, and a contract another player shared.
+- **The logs of the builds before it**, for what those sessions did not do: quantum travel (build 13165946) and respawning (builds 12519617 to 12660092).
 
 CIG changes what the game logs, so each line below names the build it was last seen in. A line not seen in the current build is marked as such. The reader has not run on a play session yet (#37).
 
@@ -139,23 +140,29 @@ Samples, from build 13165946:
 - **Reliability**: every session with a jump had the arrival line. A target is set more often than jumped to (9 targets and 4 arrivals in one session), and one session had 2 arrivals with no target line, so the two lines are not a pair. `<Player Requested Fuel to Quantum Target - Server Routing>` comes with each target and adds nothing.
 - **The start of the jump is not logged**, so the log cannot say that the drive is spooling or travelling. `targeted` means only that a target is set, since a target is set more often than jumped to, and arrival ends it.
 
-### A Respawn, Not Confirmed
+### A Death and the Respawn
 
-Seen in builds 12519617 to 12660092, not in the current build, since the session on it had no death. Whether every such pair was a death is not confirmed (#37). `docs/acceptance.md` step 44 confirms it: a death and a respawn in play, after which the app's log notes "Game.log shows a respawn, so the ship's signals are unknown", a line that names only that one happened (DATA-5).
+Seen in build 13220821, in one death: the player's ship self-destructed with the player aboard. `docs/acceptance.md` step 44 checks it in play: after a death and a respawn, the app's log notes "Game.log shows a death" and then "Game.log shows a respawn, so the ship's signals are unknown", lines that name only that each happened (DATA-5).
 
 | Pattern | Meaning | Signal |
 |---|---|---|
-| `<Recv Unbind Batch Add Player> Unbind Batch Add sent for player in batch <n> …`, then `[CSessionManager::OnClientSpawned] Spawned!` within a few seconds, on the same server | The player's body is replaced, most likely at a respawn after a death. | Every ship signal to unknown, since the player is no longer in the ship; a spawn more than 15 s after the unbind (`GameLogSource.RespawnWindow`) is no respawn. |
+| `Added notification "Standby, Local Emergency Services Are En Route: "` | The player has died. It came in the same second as the ship's `<Vehicle Destroyed>` line. | none: it makes the next unbind and spawn a respawn |
+| `<Recv Unbind Batch Add Player> Unbind Batch Add sent for player in batch <n> …`, then `[CSessionManager::OnClientSpawned] Spawned!` within a few seconds, on the same server, after a death on that server | The player respawns. | Every ship signal to unknown, since the player is no longer in the ship. A spawn more than 15 s after the unbind (`GameLogSource.RespawnWindow`) is no respawn. |
 
-Samples, from build 12660092:
+Samples, the notification from build 13220821 and the pair from build 12660092:
 
 ```text
+<2026-01-01T12:14:00.000Z> [Notice] <SHUDEvent_OnNotification> Added notification "Standby, Local Emergency Services Are En Route: " [5] to queue. New queue size: 1, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]
 <2026-01-01T12:15:00.000Z> [Notice] <Recv Unbind Batch Add Player> Unbind Batch Add sent for player in batch <n> ViewName="Replicant <ip>:<port>" connection={3, 0} node_id=<id> playerGEID=<geid> sessionId="<id>" … [Team_Network][Network][Replication]
 <2026-01-01T12:15:05.000Z> [CSessionManager::OnClientSpawned] Spawned!
 ```
 
-- **Counted**: in every log, each unbind was followed by one extra `Spawned!`, and a session that joined once with no unbind had two `Spawned!` (the menu and the join). Corpse lines came before most unbinds, but not all (see "Lines Not to Parse").
-- **The death itself is not logged**: there is no line with the player's death, its cause or its time. The respawn comes when the player chooses it, which can be minutes after the death.
+- **The pair comes without a death too**: in the session on build 13220821, the unbind and `Spawned!` came in the same second when the player accepted a contract another player shared, with no death. The unbind's parent was the player's own ship. So the pair also marks the player being moved, and only a death before it makes it a respawn. A pair with no death is noted in the app's log ("an unbind and a spawn with no death before them, so no respawn"), and changes no signal.
+- **A death counts once, on its server**: a respawn uses it up, and a join forgets it, so that a later move is no respawn.
+- **The respawn comes when the player chooses it**: 18 seconds after the death in the session, and it can be minutes. So the death has no window; the pair has one.
+- **Counted**: in every log, each unbind was followed by one extra `Spawned!`, and a session that joined once with no unbind had two `Spawned!` (the menu and the join). Corpse lines came before most unbinds, but not all, and twice in the session with no unbind after them (see "Lines Not to Parse").
+- **The texts are English**, as with the zones. In a game set to another language the death's notice may not match, so that no respawn is seen and the ship's signals keep their state until the next ship is called. That is the cheaper error: a false respawn made every ship signal unknown while the player was fine.
+- **Not yet seen**: a death on foot, and being downed and revived. Whether each logs the notice is open, so a revival may leave a death that makes a later move a respawn.
 
 ## Lines Not to Parse
 
@@ -166,6 +173,7 @@ Each looks useful and is not:
 - **`<ATC_Reset_VehiclesBeingStoredCleared>` and `<LandingArea_UnregisterFromExternalSystems_StowingVehicle>`**: logged for every ship and hangar that streams in or out.
 - **`<Update Inventory Location>`**: the player's location as numbers, logged at some moves and not others (once in the 23-minute session, at each jump in another).
 - **`<Adding non kept item [CSCActorCorpseUtils::…]>`**: a corpse's items. It came before most respawns, but also with no respawn after it, and some respawns had none.
+- **`<Vehicle Destroyed>`**: it came with the death, but a ship can be destroyed with nobody aboard, so the death's notice is the line that says the player died.
 - **`<Player entered carriage>`, `Logged a start of a status effect!`**: about other players.
 - **`<SCItemVehicleLandingGearSystem::OnEngineStateChange()>`**: seen once, as a failure, in all the logs.
 
@@ -178,7 +186,7 @@ These come from telemetry where its stream shows them (`docs/telemetry.md` "What
 - **Taking the pilot's seat**: only leaving it is logged, so "is piloting" cannot be a signal.
 - **Quantum travel's spool, start and cancel**: only the target and the arrival are logged.
 - **Take-off and landing**: one notification covers both, and nothing says whether the ship is on the ground.
-- **The death**: only a respawn, and that is not confirmed (#37).
+- **The death's cause**: the notice says only that the player died, not how, and nothing else in the log says the player is dead.
 - **Where the player is, by name**: the log gives location numbers. The spawn place (`Nyx`, `pu`) in the loading-screen line is the only name.
 
 ## Personal Data

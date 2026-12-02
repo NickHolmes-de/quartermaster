@@ -30,6 +30,7 @@ internal static class LogLineDescriber
         GameLogKind.BuildNamed => "build named",
         GameLogKind.Quit => "game quit",
         GameLogKind.JurisdictionEntered => "entered a jurisdiction",
+        GameLogKind.PlayerDied => "player died",
         _ => kind.ToString(),
     };
 

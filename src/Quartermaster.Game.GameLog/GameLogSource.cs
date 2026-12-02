@@ -33,8 +33,8 @@ public sealed class GameLogSource
     public const string FileName = "Game.log";
 
     /// <summary>
-    /// How long after the unbind a spawn still makes a respawn. The log shows about 5 s (docs/game-log.md "A
-    /// Respawn, Not Confirmed").
+    /// How long after the unbind a spawn still makes a respawn. The log shows up to 5 s (docs/game-log.md "A
+    /// Death and the Respawn").
     /// </summary>
     public static readonly TimeSpan RespawnWindow = TimeSpan.FromSeconds(15);
 
@@ -65,6 +65,13 @@ public sealed class GameLogSource
 
     private DateTimeOffset? _since;
     private DateTimeOffset? _unboundAt;
+
+    /// <summary>
+    /// Whether the player died on this server since their last respawn, so that an unbind and a spawn with no death
+    /// before them, as when the player is moved, is no respawn.
+    /// </summary>
+    private bool _died;
+
     private bool _warned;
     private GameLogCounts _counts = new(0, 0, 0, 0, 0);
     private long _droppedLogged;
@@ -110,6 +117,7 @@ public sealed class GameLogSource
             _since = started;
             _reader.Reset();
             _unboundAt = null;
+            _died = false;
             _warned = false;
         }
 
@@ -274,6 +282,9 @@ public sealed class GameLogSource
                 // The zones are announced afresh at each join, so that they are unknown until then.
                 Forget(GameSignals.Armistice);
                 Forget(GameSignals.MonitoredSpace);
+                // A death on the server left is no reason for a respawn on this one.
+                _died = false;
+                _unboundAt = null;
                 break;
             case GameLogKind.MenuReady:
                 Status(GameSignals.Menu, time);
@@ -305,12 +316,25 @@ public sealed class GameLogSource
             case GameLogKind.PlayerUnbound:
                 _unboundAt = time;
                 break;
+            case GameLogKind.PlayerDied:
+                // Only that one happened, never the lines' values (DATA-5), so that the in-game checks can find it.
+                _log.Info("Game.log shows a death");
+                _died = true;
+                break;
             case GameLogKind.ClientSpawned:
                 if (_unboundAt is { } unbound && time - unbound <= RespawnWindow)
                 {
-                    // Only that one happened, never the lines' values (DATA-5), so that the in-game checks can find it.
-                    _log.Info("Game.log shows a respawn, so the ship's signals are unknown");
-                    ResetShip(time, toStartState: false);
+                    if (_died)
+                    {
+                        _log.Info("Game.log shows a respawn, so the ship's signals are unknown");
+                        ResetShip(time, toStartState: false);
+                        _died = false;
+                    }
+                    else
+                    {
+                        // The pair comes when the player is moved too, as at a shared contract's acceptance.
+                        _log.Info("Game.log shows an unbind and a spawn with no death before them, so no respawn");
+                    }
                 }
 
                 _unboundAt = null;

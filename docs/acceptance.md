@@ -57,7 +57,7 @@ Start the app, switch voice on from the tray, start the game, and sit as the pil
 41. **The nearest repair** [#175] `log`: still there, "where's the nearest repair" names up to three places with Vehicle Services, the closest first. That the first named does repair, refuel and rearm a ship at its pad is `yours`: fly there and look (`docs/locations.md` "What Is Kept"). ☐
 42. **How long at this burn** [#184] `log`: flying as pilot with a steady burn for a minute or more, "how long can I fly at this burn" gives a time and the share in the tank; landed, it says you are landed. That the time is near the hydrogen callouts' is `yours`. ☐
 43. **Where am I** [#188] `log`: after a quantum jump to a station or a city, "where am I" names it as where your last jump arrived, with what it is on, and the jurisdiction you are in; on foot in the session's first minutes, before any jump, it says where you are is not known, and still names the jurisdiction. That the jurisdiction matches the game's notice is `yours`. That it is said in Mags's voice, with no mention of the game, the app or a patch, is `yours` [#326]. ☐
-44. **A respawn** [#320] `log`: with the gear down, die in play and respawn: the log notes "Game.log shows a respawn". That the tray's ship signals then show as unknown is `yours`. ☐
+44. **A respawn** [#320] `log`: with the gear down, die in play and respawn: the log notes "Game.log shows a death", then "Game.log shows a respawn". That the tray's ship signals then show as unknown is `yours`. ☐
 45. **Run the script**: `pwsh scripts/check-acceptance.ps1`, and keep its output. ☐
 
 ## Part 3: With the Game Closed

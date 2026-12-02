@@ -87,7 +87,7 @@ $checks = @(
     @{ Step = 41; Title = 'The nearest repair'; Sequences = @(, @('The tool nearest was called', 'The exchange ended: answered in')) }
     @{ Step = 42; Title = 'How long at this burn'; Sequences = @(, @('The tool hydrogen_at_this_burn was called', 'The exchange ended: answered in')) }
     @{ Step = 43; Title = 'Where am I'; Sequences = @(, @('The tool where_am_i was called', 'The exchange ended: answered in')) }
-    @{ Step = 44; Title = 'A respawn'; Sequences = @(, @('Game\.log shows a respawn, so the ship''s signals are unknown')) }
+    @{ Step = 44; Title = 'A respawn'; Sequences = @(, @('Game\.log shows a death', 'Game\.log shows a respawn, so the ship''s signals are unknown')) }
     @{ Step = 46; Title = 'No game'; Sequences = @(, @("No command was carried out, since the game isn't running", 'The clip no_game played')) }
     @{ Step = 48; Title = 'This month'; Sequences = @(, @('The tool earnings was called', 'The exchange ended: answered in [1-3] sentences')) }
     @{ Step = 49; Title = 'The last run'; Sequences = @(, @('The tool recent_runs was called', 'The exchange ended: answered in [1-3] sentences')) }

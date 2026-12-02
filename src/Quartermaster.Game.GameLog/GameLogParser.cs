@@ -248,11 +248,16 @@ public static class GameLogParser
     }
 
     /// <summary>
-    /// The zone notifications. Only <c>Added notification</c> counts, never <c>UpdateNotificationItem</c>,
-    /// which repeats each one as it fades.
+    /// The zone notifications and the death's. Only <c>Added notification</c> counts, never
+    /// <c>UpdateNotificationItem</c>, which repeats each one as it fades.
     /// </summary>
     private static GameLogKind? Notification(ReadOnlySpan<char> message)
     {
+        if (message.Contains("Added notification \"Standby, Local Emergency Services Are En Route", StringComparison.Ordinal))
+        {
+            return GameLogKind.PlayerDied;
+        }
+
         if (message.Contains("Added notification \"Entering Armistice Zone", StringComparison.Ordinal))
         {
             return GameLogKind.ArmisticeEntered;
