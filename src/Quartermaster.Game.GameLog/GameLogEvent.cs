@@ -54,14 +54,17 @@ public enum GameLogKind
 
     /// <summary>The game tells the player that emergency services are on their way: the player has died.</summary>
     PlayerDied,
+
+    /// <summary>The player's ship works out a route from where it is, as <see cref="RouteCalculatedLine"/>.</summary>
+    RouteCalculated,
 }
 
 /// <summary>
-/// One line worth parsing, with the time the game wrote on it, in UTC. The four kinds that carry a value the ledger
+/// One line worth parsing, with the time the game wrote on it, in UTC. The five kinds that carry a value the app
 /// keeps (docs/game-log.md "Lines Worth Parsing") are a case each, naming their value; every other kind is a
 /// <see cref="MarkerLine"/>, which carries none. A value is never an ID or a player's name (DATA-4).
 /// </summary>
-public union GameLogEvent(MarkerLine, BuildNamedLine, InGameLine, JurisdictionEnteredLine, QuantumTargetedLine)
+public union GameLogEvent(MarkerLine, BuildNamedLine, InGameLine, JurisdictionEnteredLine, QuantumTargetedLine, RouteCalculatedLine)
 {
     /// <summary>What the line says.</summary>
     public GameLogKind Kind => this switch
@@ -71,6 +74,7 @@ public union GameLogEvent(MarkerLine, BuildNamedLine, InGameLine, JurisdictionEn
         InGameLine => GameLogKind.InGame,
         JurisdictionEnteredLine => GameLogKind.JurisdictionEntered,
         QuantumTargetedLine => GameLogKind.QuantumTargeted,
+        RouteCalculatedLine => GameLogKind.RouteCalculated,
     };
 
     /// <summary>The time the game wrote on the line, in UTC.</summary>
@@ -81,6 +85,7 @@ public union GameLogEvent(MarkerLine, BuildNamedLine, InGameLine, JurisdictionEn
         InGameLine inGame => inGame.Time,
         JurisdictionEnteredLine jurisdiction => jurisdiction.Time,
         QuantumTargetedLine target => target.Time,
+        RouteCalculatedLine route => route.Time,
     };
 }
 
@@ -89,7 +94,7 @@ public sealed record MarkerLine
 {
     public MarkerLine(GameLogKind kind, DateTimeOffset time)
     {
-        if (kind is GameLogKind.BuildNamed or GameLogKind.InGame or GameLogKind.JurisdictionEntered or GameLogKind.QuantumTargeted)
+        if (kind is GameLogKind.BuildNamed or GameLogKind.InGame or GameLogKind.JurisdictionEntered or GameLogKind.QuantumTargeted or GameLogKind.RouteCalculated)
         {
             throw new ArgumentOutOfRangeException(nameof(kind), kind, "A kind that carries a value has a case of its own.");
         }
@@ -117,3 +122,9 @@ public sealed record JurisdictionEnteredLine(DateTimeOffset Time, string? Jurisd
 /// digits, an entity ID.
 /// </summary>
 public sealed record QuantumTargetedLine(DateTimeOffset Time, string? Destination);
+
+/// <summary>
+/// The player's ship works out a route from where it is (docs/game-log.md "The Route Line"). <paramref name="Start"/>
+/// is the start's display name, null when it is no name. The route's destination and the ship's ID are never kept.
+/// </summary>
+public sealed record RouteCalculatedLine(DateTimeOffset Time, string? Start);

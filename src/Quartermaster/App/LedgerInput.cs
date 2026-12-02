@@ -27,6 +27,7 @@ internal static class LedgerInput
         InGameLine inGame => new InUniverse(inGame.Time, inGame.Place),
         JurisdictionEnteredLine jurisdiction => new JurisdictionEntered(jurisdiction.Time, jurisdiction.Jurisdiction),
         QuantumTargetedLine target => new QuantumTargeted(target.Time, target.Destination),
+        RouteCalculatedLine route => new RouteCalculated(route.Time, route.Start),
         MarkerLine marker => Marker(marker),
     };
 

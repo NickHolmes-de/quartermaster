@@ -102,6 +102,43 @@ public class PlaceIndexTests
     }
 
     [Fact]
+    public void PlayerAt_NoStart_IsTheStopsPlace_OrNoneWithNoStop()
+    {
+        Assert.Equal("Lowport", _index.PlayerAt(null, "lowport_all-001", null)?.Key);
+        Assert.Null(_index.PlayerAt(null, "MISSION_QT_Beacon_42", null));
+        Assert.Null(_index.PlayerAt(null, null, null));
+    }
+
+    [Theory]
+    [InlineData("Lowport", "Lowport")]
+    [InlineData("LOWPORT ", "Lowport")]
+    [InlineData("Ostrin II", "Kesh")]
+    [InlineData("Varra", "Varra")]
+    [InlineData("Millers Rest", "MillersRest")]
+    public void PlayerAt_AStart_FoundByItsExactNormalisedName_WinsOverTheStop(string start, string key) =>
+        Assert.Equal(key, _index.PlayerAt(start, "halden_point", null)?.Key);
+
+    [Theory]
+    [InlineData("Lowprt")]
+    [InlineData("Low")]
+    [InlineData("Ostrin")]
+    [InlineData("Tarn")]
+    [InlineData("Ostrin System")]
+    public void PlayerAt_AStartThatIsNoPlace_IsNotKnown_EvenWithAStop(string start) =>
+        Assert.Null(_index.PlayerAt(start, "lowport_all-001", null));
+
+    [Fact]
+    public void PlayerAt_AStartTwoSystemsShare_IsTheOneInTheTargetsSystem_ElseTheStops()
+    {
+        Assert.Equal("CorvidGatewayTarn", _index.PlayerAt("Corvid Gateway", "lowport_all-001", "corvid_gateway_tarn")?.Key);
+        Assert.Equal("CorvidGatewayOstrin", _index.PlayerAt("Corvid Gateway", "corvid_gateway_tarn", "halden_point")?.Key);
+        Assert.Equal("CorvidGatewayOstrin", _index.PlayerAt("Corvid Gateway", "lowport_all-001", "MISSION_QT_Beacon_42")?.Key);
+        Assert.Equal("CorvidGatewayTarn", _index.PlayerAt("Corvid Gateway", "corvid_gateway_tarn", null)?.Key);
+        Assert.Null(_index.PlayerAt("Corvid Gateway", null, null));
+        Assert.Null(_index.PlayerAt("Corvid Gateway", "MISSION_QT_Beacon_42", "MISSION_QT_Beacon_43"));
+    }
+
+    [Fact]
     public void ForEntity_AnEntityNameAnyCase_GivesItsPlace()
     {
         Assert.Equal("KeshGateway", _index.ForEntity("ooc_kesh_gateway")?.Key);

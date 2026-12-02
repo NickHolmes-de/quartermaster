@@ -104,6 +104,9 @@ public sealed class Recorder
             MonitoredCrossed zone => () => Zone(_log.Cross(zone), zone.Time),
             JurisdictionEntered zone => () => Zone(_log.Cross(zone), zone.Time),
             QuantumTargeted target => () => Target(target),
+
+            // Only the current trip follows a route's start; the ledger does not record it.
+            RouteCalculated => static () => { },
             QuantumArrived arrived => () => Arrived(arrived),
             ShipCalled call => () => ShipCall(call),
             ShipFacts facts => () => Facts(facts),

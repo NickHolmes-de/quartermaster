@@ -31,6 +31,7 @@ internal static class LogLineDescriber
         GameLogKind.Quit => "game quit",
         GameLogKind.JurisdictionEntered => "entered a jurisdiction",
         GameLogKind.PlayerDied => "player died",
+        GameLogKind.RouteCalculated => $"route calculated{Ship(line, placeholders)}{Start(line, placeholders)}",
         _ => kind.ToString(),
     };
 
@@ -105,6 +106,11 @@ internal static class LogLineDescriber
     private static string Destination(ReadOnlySpan<char> text, Placeholders placeholders) =>
         Between(text, "Player has selected point ", " as their destination", out var point) && point.Length > 0
             ? $", destination {placeholders.For("location", point)}"
+            : "";
+
+    private static string Start(ReadOnlySpan<char> text, Placeholders placeholders) =>
+        Between(text, "Projected Start Location is ", " for route to destination", out var start) && start.Trim().Length > 0
+            ? $", start {placeholders.For("location", start.Trim())}"
             : "";
 
     /// <summary>Finds the text between two markers; false when either is missing.</summary>

@@ -32,6 +32,43 @@ public sealed class CurrentTripTests
     }
 
     [Fact]
+    public void Take_ARouteThenAnArrival_KeepsTheStartUntilTheArrival()
+    {
+        _trip.Take(new QuantumTargeted(T0, "lorville_all-001"));
+        _trip.Take(new RouteCalculated(T0, "Port Tressler"));
+        Assert.Equal(("Port Tressler", "lorville_all-001"), (_trip.Now.Start, _trip.Now.Target));
+
+        _trip.Take(new RouteCalculated(T0.AddSeconds(5), "Crusader"));
+        Assert.Equal("Crusader", _trip.Now.Start);
+
+        _trip.Take(new QuantumArrived(T0.AddMinutes(2)));
+        Assert.Equal((null, "lorville_all-001"), (_trip.Now.Start, _trip.Now.Stop));
+    }
+
+    [Fact]
+    public void Take_AnArrivalThenARoute_KeepsTheStartBesideTheStop()
+    {
+        _trip.Take(new QuantumTargeted(T0, "lorville_all-001"));
+        _trip.Take(new QuantumArrived(T0.AddMinutes(2)));
+        _trip.Take(new QuantumTargeted(T0.AddMinutes(10), "port_tressler"));
+        _trip.Take(new RouteCalculated(T0.AddMinutes(10), "Lorville"));
+
+        Assert.Equal(("Lorville", "lorville_all-001"), (_trip.Now.Start, _trip.Now.Stop));
+    }
+
+    [Fact]
+    public void Take_ARouteWhoseStartIsNoName_LeavesNoStart_AndLeavingTheServerForgetsIt()
+    {
+        _trip.Take(new RouteCalculated(T0, "Port Tressler"));
+        _trip.Take(new RouteCalculated(T0.AddSeconds(5), null));
+        Assert.Null(_trip.Now.Start);
+
+        _trip.Take(new RouteCalculated(T0.AddSeconds(10), "Port Tressler"));
+        _trip.Take(new ServerLeft(T0.AddMinutes(1)));
+        Assert.Null(_trip.Now.Start);
+    }
+
+    [Fact]
     public void Take_AJurisdictionEntered_IsKeptUntilTheNextAndForgottenWithTheStop()
     {
         _trip.Take(new JurisdictionEntered(T0, "UEE"));

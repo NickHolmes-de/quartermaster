@@ -2,7 +2,7 @@ using Quartermaster.GameState;
 
 namespace Quartermaster.Ledger;
 
-/// <summary>What the game shows now for the next trip: the ship, the stop, the target, the fuel in the tank and the jurisdiction.</summary>
+/// <summary>What the game shows now for the next trip: the ship, the stop, the target, the fuel in the tank, the jurisdiction and the route's start.</summary>
 /// <param name="Ship">The ship's class while the player sits in it; null on foot or when not known.</param>
 /// <param name="Pilot">Whether the player sits in it as its pilot.</param>
 /// <param name="Stop">The stop the ship is at, named as a stop is on 4.10: the destination of the last jump's arrival in this session; null with none.</param>
@@ -11,12 +11,14 @@ namespace Quartermaster.Ledger;
 /// <param name="Quantum">The quantum fuel in the tank, as a fraction; null with no reading.</param>
 /// <param name="Jurisdiction">The name of the jurisdiction <c>Game.log</c> last said the player entered in this session; null with none.</param>
 /// <param name="Landed">Whether the ship the player sits in has landed, by the frame's flag as it is, not held for 2 s as the ledger's is, so that the callouts see a landing at once; false with no ship.</param>
-public sealed record TripNow(string? Ship, bool Pilot, string? Stop, string? Target, double? Hydrogen, double? Quantum, string? Jurisdiction = null, bool Landed = false);
+/// <param name="Start">The start of the last route line in this session, a display name, until a jump arrives; null with none, or one with no name. A start that is set is newer than the stop (docs/locations.md "Where the Player Is").</param>
+public sealed record TripNow(string? Ship, bool Pilot, string? Stop, string? Target, double? Hydrogen, double? Quantum, string? Jurisdiction = null, bool Landed = false, string? Start = null);
 
 /// <summary>
 /// Follows what the recorder takes (ADR 0010) to know what the game shows now for the next trip (docs/ledger.md "The
 /// Fuel a Leg Usually Takes"): the ship the player sits in, whether as its pilot and landed, the stop it is at, the quantum target's destination and the
-/// fuel in the tank, and the jurisdiction last entered (docs/voice.md "The Places as Tools"). The game-state layer holds only states and numbers, never a name (docs/game.md "The Game-State
+/// fuel in the tank, the jurisdiction last entered (docs/voice.md "The Places as Tools"), and the start of the last
+/// route since the last arrival (docs/locations.md "Where the Player Is"). The game-state layer holds only states and numbers, never a name (docs/game.md "The Game-State
 /// Layer"), so the names come from the same input as the ledger's, and a stop is named the way a leg's is. It is the one
 /// owner of the seat, the role, the ship and the landing for the tools and the callouts (docs/app.md "The Wiring"), so that
 /// they agree and forget at the same moment. It is fed on the dispatcher and read from any thread.
@@ -34,6 +36,7 @@ public sealed class CurrentTrip
     private double? _hydrogen;
     private double? _quantum;
     private string? _jurisdiction;
+    private string? _start;
 
     /// <summary>What the game shows now.</summary>
     public TripNow Now
@@ -43,7 +46,7 @@ public sealed class CurrentTrip
             lock (_gate)
             {
                 var seated = _seat == Seats.Seated ? _ship : null;
-                return new TripNow(seated, seated is not null && Seats.IsPilotSeated(_seat, _role), _stop, _target, _hydrogen, _quantum, _jurisdiction, seated is not null && _landed);
+                return new TripNow(seated, seated is not null && Seats.IsPilotSeated(_seat, _role), _stop, _target, _hydrogen, _quantum, _jurisdiction, seated is not null && _landed, _start);
             }
         }
     }
@@ -63,10 +66,16 @@ public sealed class CurrentTrip
                     _lastTarget = target.Destination;
                     _target = target.Destination;
                     break;
+                case RouteCalculated route:
+                    // A line whose start is no name leaves none, so that an older start is not taken for this one.
+                    _start = route.Start;
+                    break;
                 case QuantumArrived:
-                    // An arrival names no place: the stop is the target the jump was made to, as for a leg.
+                    // An arrival names no place: the stop is the target the jump was made to, as for a leg. It is
+                    // newer than any start, which named where the ship left from.
                     _stop = _lastTarget;
                     _target = null;
+                    _start = null;
                     break;
                 case ShipFacts facts:
                     _seat = facts.Seat;
@@ -96,7 +105,7 @@ public sealed class CurrentTrip
     {
         _seat = _role = _ship = null;
         _landed = false;
-        _lastTarget = _stop = _target = _jurisdiction = null;
+        _lastTarget = _stop = _target = _jurisdiction = _start = null;
         _hydrogen = _quantum = null;
     }
 }

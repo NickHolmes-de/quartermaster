@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using Quartermaster.App;
 using Quartermaster.Calendar;
+using Quartermaster.Ledger;
 using Quartermaster.Places;
 using Quartermaster.Voice.Keys;
 using Quartermaster.Voice.Llm;
@@ -291,7 +292,7 @@ internal sealed class MadeUpLedger(TimeProvider? time = null) : ILedgerQueries, 
 
     private readonly List<string> _called = [];
 
-    private readonly PlaceQueries _places = new(() => new PlaceIndex(MadeUpPlaces()), () => false, () => Stop, () => "UEE");
+    private readonly PlaceQueries _places = new(() => new PlaceIndex(MadeUpPlaces()), () => false, () => new TripNow(null, false, Stop, null, null, null, "UEE"));
 
     public WhereIsResult WhereIs(string place)
     {

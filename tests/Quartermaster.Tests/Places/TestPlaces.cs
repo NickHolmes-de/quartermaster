@@ -28,7 +28,7 @@ internal static class TestPlaces
             P("CorvidGatewayOstrin", "Corvid Gateway", PlaceKind.Station, "OstrinStar", At(3e10, 0, 0), [Services.VehicleServices]),
             P("Tarn", "Tarn", PlaceKind.System, null, At(0, 0, 0)),
             P("TarnStar", "Tarn", PlaceKind.Star, "Tarn", At(0, 0, 0)),
-            P("CorvidGatewayTarn", "Corvid Gateway", PlaceKind.Station, "TarnStar", At(1e10, 1, 0), [Services.VehicleServices]),
+            P("CorvidGatewayTarn", "Corvid Gateway", PlaceKind.Station, "TarnStar", At(1e10, 1, 0), [Services.VehicleServices], ["corvid_gateway_tarn"]),
             P("Hidden", "Back Rest", PlaceKind.Outpost, "Varra", At(1e10 + 2e8, 0, 1e5), shown: false),
         ]);
 

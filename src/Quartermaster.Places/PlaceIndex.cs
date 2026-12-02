@@ -63,6 +63,48 @@ public sealed class PlaceIndex
     public Place? ForEntity(string? entityName) => entityName is null ? null : _byEntity.GetValueOrDefault(entityName);
 
     /// <summary>
+    /// The places named exactly <paramref name="name"/>, once both are normalised, that are no system or star, the ones
+    /// the starmap shows first; never by the fuzzy steps of <see cref="Find"/>, since the name is the game's own.
+    /// </summary>
+    public IReadOnlyList<Place> Named(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        var wanted = PlaceNames.Normalise(name);
+        return [.. _names
+            .Where(n => n.Normalised.Length > 0 && n.Normalised == wanted && n.Place.Kind is not (PlaceKind.System or PlaceKind.Star))
+            .Select(n => n.Place)
+            .OrderBy(p => p.Shown ? 0 : 1)
+            .ThenBy(p => p.Key, StringComparer.Ordinal)];
+    }
+
+    /// <summary>
+    /// Where the player is (docs/locations.md "Where the Player Is"), from the names the current trip keeps: a route's
+    /// <paramref name="start"/>, which is newer than the stop whenever it is set and then decides alone, else the
+    /// <paramref name="stop"/>, an entity name. A start is found by <see cref="Named"/>; one shared by places in several
+    /// systems is the one in the system of the <paramref name="target"/>, else of the stop. Null when the start names no
+    /// place, or no one place, or neither name is set.
+    /// </summary>
+    public Place? PlayerAt(string? start, string? stop, string? target)
+    {
+        if (start is null)
+        {
+            return ForEntity(stop);
+        }
+
+        var named = Named(start);
+        if (named.Count <= 1)
+        {
+            return named.Count == 1 ? named[0] : null;
+        }
+
+        var system = SystemBy(target) ?? SystemBy(stop);
+        return system is null ? null : named.FirstOrDefault(p => SystemOf(p) == system);
+    }
+
+    /// <summary>The system of the place an entity name stands for; null when the store doesn't know it or it has none.</summary>
+    private Place? SystemBy(string? entityName) => ForEntity(entityName) is { } place ? SystemOf(place) : null;
+
+    /// <summary>
     /// What <paramref name="place"/> is: its kind, what it is on or at, its system, and its services.
     /// </summary>
     public PlaceDescription Describe(Place place)

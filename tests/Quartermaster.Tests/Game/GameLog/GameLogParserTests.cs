@@ -28,6 +28,8 @@ public class GameLogParserTests
         { "[Notice] <SHUDEvent_OnNotification> Added notification \"Entered People's Alliance Jurisdiction: \" [5] to queue.", (int)GameLogKind.JurisdictionEntered, "People's Alliance" },
         { "[Notice] <CEntityComponentShipListProvider::SetVehicleSpawningInformations> SetVehicleSpawningInformations - VehicleEntityId: [1], LandingArea: someone's", (int)GameLogKind.ShipCalled, null },
         { "[Notice] <Player Selected Quantum Target - Local> [ItemNavigation] | NOT AUTH | SHIP_1[1]|CSCItemNavigation::OnPlayerSelectedQuantumTarget|Player has selected point Somewhere Station as their destination, routing locally", (int)GameLogKind.QuantumTargeted, "Somewhere Station" },
+        { $"{Route}Somewhere Station for route to destination somewhere_station-001 [Team_X][QuantumTravel]", (int)GameLogKind.RouteCalculated, "Somewhere Station" },
+        { $"{Route}Trailing  for route to destination trailing-001 [Team_X][QuantumTravel]", (int)GameLogKind.RouteCalculated, "Trailing" },
         { "[Notice] <Quantum Drive Arrived - Arrived at Final Destination> [ItemNavigation] | NOT AUTH | SHIP_1[1]|CSCItemNavigation::OnQuantumDriveArrived|Quantum Drive has arrived", (int)GameLogKind.QuantumArrived, null },
         { "[Notice] <Recv Unbind Batch Add Player> Unbind Batch Add sent for player in batch 3 [Team_Network]", (int)GameLogKind.PlayerUnbound, null },
         { "[CSessionManager::OnClientSpawned] Spawned!", (int)GameLogKind.ClientSpawned, null },
@@ -43,6 +45,7 @@ public class GameLogParserTests
         "[Notice] <Local Route Guard - Server Rerouted> something",
         "[Notice] <Adding non kept item [CSCActorCorpseUtils::Foo]> something",
         "Large Hangar [Team_GameServices][ASOP]",
+        "[Notice] <Calculate Route!> [ItemNavigation] | NOT AUTH | SHIP_1[1]|CSCItemNavigation::CalculateRoute|Projected Start Location is Somewhere Station for route to destination somewhere_station-001",
         string.Empty,
     };
 
@@ -83,7 +86,21 @@ public class GameLogParserTests
         Assert.Null(ValueOf($"{Stamp} {Notification}\"Entered {tooLong} Jurisdiction: \""));
     }
 
+    [Fact]
+    public void Parse_ARouteLine_IsItsOwnCase_AndKeepsNoStartWithAControlCharacterOrTooLong()
+    {
+        Assert.IsType<RouteCalculatedLine>(GameLogParser.Parse($"{Stamp} {Route}Somewhere Station for route to destination somewhere_station-001")?.Value);
+
+        // Each is still a route line, so that the start is what is rejected and not the line.
+        Assert.Equal(GameLogKind.RouteCalculated, GameLogParser.Parse($"{Stamp} {Route}a\u001b[2Jb for route to destination x")?.Kind);
+        Assert.Null(ValueOf($"{Stamp} {Route}a\u001b[2Jb for route to destination x"));
+        Assert.Null(ValueOf($"{Stamp} {Route}{new string('x', 81)} for route to destination x"));
+        Assert.Equal(new string('x', 80), ValueOf($"{Stamp} {Route}{new string('x', 80)} for route to destination x"));
+    }
+
     private const string Notification = "[Notice] <SHUDEvent_OnNotification> Added notification ";
+
+    private const string Route = "[Notice] <Calculate Route> [ItemNavigation] | NOT AUTH | SHIP_1[1]|CSCItemNavigation::CalculateRoute|Projected Start Location is ";
 
     private static string? ValueOf(string line) => GameLogParser.Parse(line) is { } parsed ? GameLogLines.Value(parsed) : null;
 

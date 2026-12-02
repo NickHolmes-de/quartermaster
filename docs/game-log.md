@@ -35,7 +35,7 @@ CIG changes what the game logs, so each line below names the build it was last s
 
 The code is in `src/Quartermaster.Game.GameLog/`, a project of its own that references only `Quartermaster.Core`, never the telemetry (`docs/app.md` "The Projects"): `GameLogParser` reads one line, `GameLogReader` the bytes the file gained, and `GameLogSource` feeds the layer.
 
-- **An event** (`GameLogEvent`) is a union of five cases, each with the line's time. The four kinds that carry a value the ledger keeps have a case each, naming it: `BuildNamedLine.Build`, `InGameLine.Place`, `JurisdictionEnteredLine.Jurisdiction` and `QuantumTargetedLine.Destination`, each null when the line's value is not what it should be. Every other kind is a `MarkerLine`, which carries only its `GameLogKind`, so that no kind holds a value it has no use for. `Kind` and `Time` read the same from any case.
+- **An event** (`GameLogEvent`) is a union of six cases, each with the line's time. The five kinds that carry a value the app keeps have a case each, naming it: `BuildNamedLine.Build`, `InGameLine.Place`, `JurisdictionEnteredLine.Jurisdiction`, `QuantumTargetedLine.Destination` and `RouteCalculatedLine.Start`, each null when the line's value is not what it should be. Every other kind is a `MarkerLine`, which carries only its `GameLogKind`, so that no kind holds a value it has no use for. `Kind` and `Time` read the same from any case.
 
 - **The read is a scheduler job**, `Game.log read`, every second. It is on while the game runs and its folder is known, so that every session is read whole. It reads `Game.log` in the folder of `GameDetection.Install`. `GameLogSource.Update()` is called at each start and stop of the game (the detection's `Changed`).
 - **Only what the file gained**: the reader keeps its offset, and the start of a line whose end is not yet written, which it gives whole at the next read, since the game may still be writing it. `GameLogSource.Stop()`, at the app's shutdown, reads once more and then hands out a final line that has no line end too (`GameLogReader.Flush`), since the game wrote it and no later read will come. The file is opened read-only with `File.OpenHandle`, shared for read, write and delete with the game, so that its writes and its moving of the log are never blocked (GAME-3), and read by position with `RandomAccess`, in chunks of 64 KiB.
@@ -128,7 +128,7 @@ Seen in builds 13165946 and 13220821. The route line has the same shape in every
 | Pattern | Meaning | Signal |
 |---|---|---|
 | `<Player Selected Quantum Target - Local> … \| <ship>_<id>[<id>]\|CSCItemNavigation::OnPlayerSelectedQuantumTarget\|Player has selected point <destination> as their destination` | The player sets a quantum target. | `quantum_drive` = `targeted`; the layer keeps no destination, the ledger does |
-| `<Calculate Route> … \| <ship>_<id>[<id>]\|CSCItemNavigation::CalculateRoute\|Projected Start Location is <start> for route to destination <destination>` | The player's ship works out a route from where it is. | none: an event, whose start `CurrentTrip` takes as where the player is (`docs/locations.md` "Where the Player Is", #345) |
+| `<Calculate Route> … \| <ship>_<id>[<id>]\|CSCItemNavigation::CalculateRoute\|Projected Start Location is <start> for route to destination <destination>` | The player's ship works out a route from where it is. | none: an event, `RouteCalculatedLine`, whose start reaches `CurrentTrip` as `RouteCalculated`, where it stands for where the player is (`docs/locations.md` "Where the Player Is"); the ledger does not record it |
 | `<Quantum Drive Arrived - Arrived at Final Destination> … \| <ship>_<id>[<id>]\|CSCItemNavigation::OnQuantumDriveArrived` | The jump ends at its destination. | `quantum_drive` = `idle` |
 
 Samples, the target and the arrival from build 13165946, the route from build 13220821:
@@ -153,6 +153,7 @@ Samples, the target and the arrival from build 13165946, the route from build 13
   - the system (`Stanton`, `Stanton System`, `Nyx`, `Nyx System`, `Pyro System`), in open space.
   Of the 2,534 lines, a fifth named a system. None named a hangar, a pad or an outpost; whether a target set at an outpost names it is not known. So a start is the player's place only when the store finds it as a place below a system ("Where the Player Is"). Some names are in two systems (`Nyx Gateway` in Stanton and in Pyro). One had a trailing space (`Magda `), which the parser trims.
 - **`<destination>` is the target's**: in every pair, it is the destination of the target line beside it. So it adds nothing, and it is not kept. A crew member's log has no route line to stand in for the target line.
+- **Matched** by its tag, `<Calculate Route>`, and the fixed text `Projected Start Location is `. `<Calculate Route!>` is a line of another shape and matches nothing. The start is the text up to ` for route to destination`, kept as every name is ("Personal Data").
 - **What it holds besides**: the ship's class and its entity ID (`<ship>_<id>[<id>]`), which are never kept, and a counter. No start in any log held a handle.
 
 ### A Death and the Respawn
@@ -209,6 +210,6 @@ These come from telemetry where its stream shows them (`docs/telemetry.md` "What
 The log holds the player's handle, their account and character IDs (GEID), other players' handles, server addresses, session and shard IDs, the PC's name and Windows user, and the times of play (`docs/brief.md` "Personal Data"). So:
 
 - **The app never writes a log line to its own log**, only the event it found, so that the app's log holds no personal data (DATA-5).
-- **The parser keeps one value from a line, and only from these**: the build, the place of a loading screen, a jurisdiction's name, a quantum target's destination and a route's start, never the route's destination (#345). A value with a control character, or longer than 80 characters, is dropped, and so is a destination that is only digits, an entity ID ("Quantum Travel"). No ID, address or handle is kept (DATA-4).
+- **The parser keeps one value from a line, and only from these**: the build, the place of a loading screen, a jurisdiction's name, a quantum target's destination and a route's start, never the route's destination. A value with a control character, or longer than 80 characters, is dropped, and so is a destination that is only digits, an entity ID ("Quantum Travel"). No ID, address or handle is kept (DATA-4).
 - **Tests use made-up lines** in the shapes above, with made-up times, never lines from a real log (DEV-7).
 - **No log is committed.**

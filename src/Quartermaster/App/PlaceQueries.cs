@@ -1,3 +1,4 @@
+using Quartermaster.Ledger;
 using Quartermaster.Places;
 using Quartermaster.Voice.Llm;
 using Quartermaster.Text;
@@ -8,14 +9,14 @@ namespace Quartermaster.App;
 /// The store of places as the LLM's tools (docs/voice.md "The Places as Tools"): each query reads the store loaded now,
 /// and returns only the allow-list's records (DATA-13), every name a <see cref="GameName"/>, every distance rounded as
 /// it is to be spoken, and every place found, which the allow-list caps (<see cref="LlmAllowList.Bounded{T}"/>). Where
-/// the player is comes from what the game shows, the stop of <c>CurrentTrip</c> mapped through the store's entity names
-/// (docs/locations.md "Where the Player Is"), never from the LLM. The name the player said is used for the match alone, and is never in a result.
+/// the player is comes from what the game shows, the route's start or the stop that <c>CurrentTrip</c> keeps, as
+/// <see cref="PlaceIndex.PlayerAt"/> resolves them (docs/locations.md "Where the Player Is"), never from the LLM. The
+/// name the player said is used for the match alone, and is never in a result.
 /// </summary>
 /// <param name="index">The store's queries now, or null while there is no store.</param>
 /// <param name="stale">Whether the store is from another build of the game than the one running.</param>
-/// <param name="stop">The stop the player is at, as the ledger names it: the entity name of the last jump's destination.</param>
-/// <param name="jurisdiction">The name of the jurisdiction the player last entered, as <c>Game.log</c> gives it; null with none.</param>
-internal sealed class PlaceQueries(Func<PlaceIndex?> index, Func<bool> stale, Func<string?> stop, Func<string?>? jurisdiction = null) : IPlaceQueries
+/// <param name="trip">What the game shows now: the route's start, the stop, the target and the jurisdiction last entered.</param>
+internal sealed class PlaceQueries(Func<PlaceIndex?> index, Func<bool> stale, Func<TripNow> trip) : IPlaceQueries
 {
     public const string NoSuchPlaceNote = "no such place";
     public const string NotKnownNote = "where you are is not known";
@@ -34,7 +35,7 @@ internal sealed class PlaceQueries(Func<PlaceIndex?> index, Func<bool> stale, Fu
             return new WhereIsResult(null, [], [NoPlaceDataNote]);
         }
 
-        var here = places.ForEntity(stop());
+        var here = Here(places);
         var found = places.Find(place);
         var results = found.Select(p => Result(places, here, p)).ToList();
 
@@ -68,7 +69,7 @@ internal sealed class PlaceQueries(Func<PlaceIndex?> index, Func<bool> stale, Fu
             return Nearest(places, named, services, kind, OfferedThereNote) with { NearPlace = around };
         }
 
-        if (places.ForEntity(stop()) is not { Position: not null } here)
+        if (Here(places) is not { Position: not null } here)
         {
             return empty with { Notes = Notes(NotKnownNote) };
         }
@@ -79,13 +80,13 @@ internal sealed class PlaceQueries(Func<PlaceIndex?> index, Func<bool> stale, Fu
     public WhereAmIResult WhereAmI()
     {
         // The jurisdiction is given whatever the store holds, cleaned and cut as every name from the game.
-        var entered = jurisdiction?.Invoke() is { } name && GameName.Of(name) is { Text.Length: > 0 } clean ? clean : null;
+        var entered = trip().Jurisdiction is { } name && GameName.Of(name) is { Text.Length: > 0 } clean ? clean : null;
         if (index() is not { } places)
         {
             return new WhereAmIResult(null, entered, [NoPlaceDataNote]);
         }
 
-        if (places.ForEntity(stop()) is not { } here)
+        if (Here(places) is not { } here)
         {
             return new WhereAmIResult(null, entered, Notes(NotKnownNote));
         }
@@ -130,7 +131,7 @@ internal sealed class PlaceQueries(Func<PlaceIndex?> index, Func<bool> stale, Fu
         {
             froms = places.Find(first);
         }
-        else if (places.ForEntity(stop()) is { Position: not null } here)
+        else if (Here(places) is { Position: not null } here)
         {
             // From left out: from where the player is, as the game shows it, never a name the LLM gave (#323).
             froms = [here];
@@ -165,6 +166,16 @@ internal sealed class PlaceQueries(Func<PlaceIndex?> index, Func<bool> stale, Fu
             between?.Proximity is Away(var metres) ? Figures.Kilometres(metres) : null,
             between?.Proximity is AlsoAt(var body) ? GameName.Of(body.Name) : null,
             Notes(sameSystem ? null : DifferentSystemsNote));
+    }
+
+    /// <summary>
+    /// Where the player is, the one place every tool reads: the trip's names now, resolved by the rules of
+    /// docs/locations.md "Where the Player Is"; null when it is not known.
+    /// </summary>
+    private Place? Here(PlaceIndex places)
+    {
+        var now = trip();
+        return places.PlayerAt(now.Start, now.Stop, now.Target);
     }
 
     /// <summary>

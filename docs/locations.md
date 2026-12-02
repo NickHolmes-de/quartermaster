@@ -151,9 +151,10 @@ The LLM passes the name as the player said it, and the code finds it (#169):
 
 - **On 4.10**, from two names `CurrentTrip` keeps, and the newer of them wins:
   - **the stop**: the destination of the last jump arrived at, an entity name, which the store maps through its entity names to a place
-  - **the start** (`TripNow.Start`, #345): the start of the last route line in the session, a display name (`docs/game-log.md` "The Route Line"). It comes when the player sets a target or asks for its fuel, so it names the place a trip leaves from, as the hangar the player joined at, which no jump has named.
+  - **the start** (`TripNow.Start`): the start of the last route line in the session, a display name (`docs/game-log.md` "The Route Line"). It comes when the player sets a target or asks for its fuel, so it names the place a trip leaves from, as the hangar the player joined at, which no jump has named.
 - **Which wins**: an arrival clears the start, so a start that is set is newer than the stop. A start that is set decides alone. When it names no place, the player's place is not known, even with a stop, since the ship has left the stop since then. A newer name that says nothing is better than an older one that may be wrong.
-- **A start is found** by the exact normalised name ("Finding a Place by Name"), never by the fuzzy steps, since the game writes the name as the starmap shows it:
+- **One resolver**: `PlaceIndex.PlayerAt` takes the trip's start, stop and target and gives the place, and `PlaceQueries` reads it once per call, so that `where_am_i`, `nearest`, `where_is` and `distance` read the same place.
+- **A start is found** by the exact normalised name ("Finding a Place by Name"), never by the fuzzy steps, since the game writes the name as the starmap shows it (`PlaceIndex.Named`):
   - **A system or a star is no place**. In open space the start names the system (`Nyx System`), and a distance from it means nothing.
   - **A planet, moon, Lagrange point or asteroid field is a place**, and the same-body rule ("Distances") covers what is on it.
   - **A name in two systems** (`Nyx Gateway`) is the one in the system of the trip's target, else of the stop. When neither is known, the place is not known.
@@ -188,7 +189,7 @@ The LLM passes the name as the player said it, and the code finds it (#169):
   - It is a library with `IsAotCompatible`, since the command that runs it ships in the executable.
   - It references `Quartermaster.Places` for the store it writes.
   - The JIT bindings tool references it too, instead of keeping its own copy.
-- **`Quartermaster.Places`** (`src/Quartermaster.Places/`): the store's records (`PlaceStore`, `Place`), its file (`PlaceStoreFile`) and the queries (`PlaceIndex`: finding by name, a place's description, the place an entity name stands for, the nearest with a service, one place as seen from another, `Between`, a place with every place under it, `Within`, and the places the starmap shows under one, `Under`), with the services' keys (`Services`). Distances are in metres. It references only `Quartermaster.Core`, and holds no archive code and no spoken rounding, so that what runs all day reads only the store.
+- **`Quartermaster.Places`** (`src/Quartermaster.Places/`): the store's records (`PlaceStore`, `Place`), its file (`PlaceStoreFile`) and the queries (`PlaceIndex`: finding by name, by the exact name alone (`Named`), a place's description, the place an entity name stands for, where the player is (`PlayerAt`), the nearest with a service, one place as seen from another, `Between`, a place with every place under it, `Within`, and the places the starmap shows under one, `Under`), with the services' keys (`Services`). Distances are in metres. It references only `Quartermaster.Core`, and holds no archive code and no spoken rounding, so that what runs all day reads only the store.
 - **`Quartermaster.Voice`** rounds a distance for speech (`Figures.Kilometres`), beside its other figures.
 - **The executable** holds `PlacesCommand` (#173), and joins the store to voice's tools (`PlaceQueries`) and to the tray (`PlacesStatus`) in `App`. `Quartermaster.Voice` sees the store through `IPlaceQueries`, as it sees the ledger through `ILedgerQueries`.
 - **The tests** build made-up archives, databases, containers and stores, never from the game's bytes (DEV-7).

@@ -12,6 +12,7 @@ internal static class GameLogLines
         GameLogKind.InGame => new InGameLine(time, value),
         GameLogKind.JurisdictionEntered => new JurisdictionEnteredLine(time, value),
         GameLogKind.QuantumTargeted => new QuantumTargetedLine(time, value),
+        GameLogKind.RouteCalculated => new RouteCalculatedLine(time, value),
         _ => new MarkerLine(kind, time),
     };
 
@@ -22,6 +23,7 @@ internal static class GameLogLines
         InGameLine inGame => inGame.Place,
         JurisdictionEnteredLine jurisdiction => jurisdiction.Jurisdiction,
         QuantumTargetedLine target => target.Destination,
+        RouteCalculatedLine route => route.Start,
         MarkerLine => null,
     };
 }

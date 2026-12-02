@@ -1,4 +1,5 @@
 using Quartermaster.App;
+using Quartermaster.Ledger;
 using Quartermaster.Places;
 using Quartermaster.Tests.Places;
 using Quartermaster.Text;
@@ -18,8 +19,9 @@ public sealed class PlaceQueriesTests
     private bool _stale;
     private string? _stop = AtLowport;
     private string? _jurisdiction = "People's Alliance";
+    private string? _start;
 
-    private PlaceQueries Queries => new(() => _index, () => _stale, () => _stop, () => _jurisdiction);
+    private PlaceQueries Queries => new(() => _index, () => _stale, () => new TripNow(null, false, _stop, null, null, null, _jurisdiction, Start: _start));
 
     [Fact]
     public void WhereIs_AMisspeltName_FindsThePlace_WithItsDistanceFromThePlayer()
@@ -101,6 +103,29 @@ public sealed class PlaceQueriesTests
         Assert.Null(result.PlayerAt);
         Assert.Null(Assert.Single(result.Places).Distance);
         NoMarker(LlmAllowList.Bounded(result));
+    }
+
+    [Fact]
+    public void EveryTool_ARoutesStart_IsWhereThePlayerIs_OverTheStop()
+    {
+        _start = "Halden Point";
+
+        Assert.Equal("Halden Point", Queries.WhereAmI().Place?.Place);
+        Assert.Equal("Halden Point", Queries.Nearest([Services.VehicleServices], null).PlayerAt);
+        Assert.Equal("Halden Point", Queries.WhereIs("Lowport").PlayerAt);
+        var distance = Queries.Distance(null, "Lowport");
+        Assert.Equal(("Halden Point", "880 km"), ((string?)distance.FromPlace?.Place, distance.Distance));
+    }
+
+    [Fact]
+    public void EveryTool_ARoutesStartThatIsNoPlace_SaysWhereThePlayerIsIsNotKnown()
+    {
+        _start = "Ostrin System";
+
+        Assert.Equal([PlaceQueries.NotKnownNote], Queries.WhereAmI().Notes);
+        Assert.Equal([PlaceQueries.NotKnownNote], Queries.Nearest([Services.VehicleServices], null).Notes);
+        Assert.Null(Queries.WhereIs("Lowport").PlayerAt);
+        Assert.Equal([PlaceQueries.NotKnownNote], Queries.Distance(null, "Lowport").Notes);
     }
 
     [Fact]

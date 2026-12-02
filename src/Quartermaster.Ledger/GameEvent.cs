@@ -19,6 +19,7 @@ public union GameEvent(
     MonitoredCrossed,
     JurisdictionEntered,
     QuantumTargeted,
+    RouteCalculated,
     QuantumArrived,
     ShipCalled,
     ShipFacts,
@@ -67,6 +68,10 @@ public readonly record struct JurisdictionEntered(DateTimeOffset Time, string? J
 /// <summary>A quantum target was set.</summary>
 /// <param name="Destination">Its destination; null when the line names none.</param>
 public readonly record struct QuantumTargeted(DateTimeOffset Time, string? Destination);
+
+/// <summary>The player's ship worked out a route from where it is.</summary>
+/// <param name="Start">The route's start, a display name as the starmap shows it; null when the line names none.</param>
+public readonly record struct RouteCalculated(DateTimeOffset Time, string? Start);
 
 /// <summary>A quantum jump arrived, which names no place.</summary>
 public readonly record struct QuantumArrived(DateTimeOffset Time);

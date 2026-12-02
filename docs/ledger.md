@@ -472,6 +472,7 @@ The recorder takes the game only through its own input, `GameEvent`: a C# union 
 | `ArmisticeCrossed`, `MonitoredCrossed` | An armistice zone or monitored space entered or left | The log's zone notifications |
 | `JurisdictionEntered` | A jurisdiction entered, with its name | The log's zone notifications |
 | `QuantumTargeted` | A quantum target with its destination, which the layer's `quantum_drive` signal does not keep | `Game.log` |
+| `RouteCalculated` | A route's start, as the starmap names it; only `CurrentTrip` follows it, and the recorder writes nothing for it (`docs/locations.md` "Where the Player Is") | `Game.log` |
 | `QuantumArrived` | A jump's arrival, which names no place | `Game.log` |
 | `ShipCalled` | A ship called to a hangar or pad | `Game.log` |
 | `ShipFacts` | The movement state's own name, `crew_role`, `class_name`, `is_landed` and the power, as values and not as the layer's states | Each frame that changed them (`TelemetryFeed`) |

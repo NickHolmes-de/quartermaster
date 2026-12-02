@@ -274,7 +274,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _answers = new Answers(
             _llm,
             new LedgerQueries(ledgerRecords, TimeZoneInfo.Local, TimeProvider.System, () => _trip.Now, StopNames.Through(() => _places.Index), () => _places.Index),
-            new PlaceQueries(() => _places.Index, () => _places.Note == PlacesStatus.PatchNote, () => _trip.Now.Stop, () => _trip.Now.Jurisdiction),
+            new PlaceQueries(() => _places.Index, () => _places.Note == PlacesStatus.PatchNote, () => _trip.Now),
             new ReadingQueries(_dispatcher.Post, () => _feed.Reading(DateTimeOffset.UtcNow)),
             budget,
             _speaker.Say,

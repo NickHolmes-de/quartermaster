@@ -28,6 +28,8 @@ public static class GameLogParser
 
     private const string LoadingScreenFor = "Loading screen for ";
 
+    private const string ProjectedStart = "Projected Start Location is ";
+
     /// <summary>
     /// The first marker each kind is matched by, so that one pass over a line rejects nearly all of them before
     /// any kind is tried.
@@ -42,6 +44,7 @@ public static class GameLogParser
             "<CEntityComponentShipListProvider::SetVehicleSpawningInformations>",
             "<Player Selected Quantum Target - Local>",
             "<Quantum Drive Arrived - Arrived at Final Destination>",
+            "<Calculate Route>",
             "<Recv Unbind Batch Add Player>",
             "BackupNameAttachment=\"",
             "<SystemQuit> CSystem::Quit invoked",
@@ -97,6 +100,7 @@ public static class GameLogParser
         GameLogKind.InGame => new InGameLine(time, Name(Between(message, "Loading screen for ", " : "))),
         GameLogKind.JurisdictionEntered => new JurisdictionEnteredLine(time, Name(Between(message, "Added notification \"Entered ", " Jurisdiction"))),
         GameLogKind.QuantumTargeted => new QuantumTargetedLine(time, Destination(message)),
+        GameLogKind.RouteCalculated => new RouteCalculatedLine(time, Name(Between(message, ProjectedStart, " for route to destination"))),
         _ => new MarkerLine(kind, time),
     };
 
@@ -226,6 +230,12 @@ public static class GameLogParser
         if (message.Contains("<Quantum Drive Arrived - Arrived at Final Destination>", StringComparison.Ordinal))
         {
             return GameLogKind.QuantumArrived;
+        }
+
+        // Only this tag: <Calculate Route!> is a line of another shape.
+        if (message.Contains("<Calculate Route>", StringComparison.Ordinal) && message.Contains(ProjectedStart, StringComparison.Ordinal))
+        {
+            return GameLogKind.RouteCalculated;
         }
 
         if (message.Contains("<Recv Unbind Batch Add Player>", StringComparison.Ordinal))
