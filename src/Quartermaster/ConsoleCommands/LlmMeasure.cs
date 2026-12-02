@@ -43,7 +43,8 @@ internal sealed record MeasuredUtterance(bool IsCommand, IReadOnlyList<string> E
 /// one that breaks it (#326). It answers a made-up utterance from the made-up ledger, and is printed to the console only
 /// (DATA-19).
 /// </param>
-internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, bool Checked, IReadOnlyList<string> Got, double? Milliseconds, string? Ending = null, int Rounds = 0, string? CutAt = null, string? OutOfWorld = null, string? CutSentence = null, string? OutOfWorldSentence = null);
+/// <param name="CutKind">The kind of the figure that failed the number check, as the app's log names it, when it was cut.</param>
+internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, bool Checked, IReadOnlyList<string> Got, double? Milliseconds, string? Ending = null, int Rounds = 0, string? CutAt = null, string? OutOfWorld = null, string? CutSentence = null, string? OutOfWorldSentence = null, FigureKind? CutKind = null);
 
 /// <summary>
 /// <c>quartermaster voice measure-llm --set &lt;file&gt;</c>: runs the made-up commands and questions of the measuring
@@ -52,7 +53,7 @@ internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, b
 /// questions given the right queries, of answers passing the number check, and the time to the actions or the first
 /// sentence (docs/voice.md "The Models"). The developer runs it, never the tests, so that the tests call no service. Its
 /// exchanges count against the hourly bound like any (CLOUD-7), so a set holds at most 60. Each line gives the rounds
-/// the exchange took and, for an answer the number check cut, the number that failed, with the sentence on the line
+/// the exchange took and, for an answer the number check cut, the number that failed and its kind, with the sentence on the line
 /// below, and, for an answer that names the
 /// game, the app or a patch, the word, with its sentence on the line below (docs/voice.md "The Crew Member"); the summary says how many composed questions
 /// called every tool they need, and how many answers stayed in the world. <paramref name="thinking"/>
@@ -111,7 +112,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
             var verdict = result.Right ? "right" : "WRONG";
             var timing = result.Milliseconds is { } ms ? string.Create(CultureInfo.InvariantCulture, $"{ms:F0} ms") : "no answer";
             var checkedText = Checked(result);
-            var cutAt = result.CutAt is { } failed ? $", cut at \"{failed}\"" : string.Empty;
+            var cutAt = result.CutAt is { } failed ? $", cut at \"{failed}\"{(result.CutKind is { } kind ? $", {kind.Text()}" : string.Empty)}" : string.Empty;
             var outOfWorld = result.OutOfWorld is { } word ? $", out of the world at \"{word}\"" : string.Empty;
             output.WriteLine($"{(utterance.IsCommand ? "command" : utterance.IsComposed ? "composed question" : "question")} {verdict}{checkedText}, {timing}, {Rounds(result.Rounds)}: \"{utterance.Words}\" -> {string.Join("+", result.Got)}{cutAt}{outOfWorld}");
             if (result.Milliseconds is null && result.Ending is { } ending)
@@ -224,7 +225,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
         var answered = heard.Any(s => s is TextSaying);
         var cut = heard.Any(s => s is ClipSaying { Clip: ClipTable.CouldntCheck or ClipTable.NoAnswer });
         var outOfWorld = heard.Select(s => s.Value).OfType<TextSaying>().Select(s => (Word: OutOfWorld(s.Text), s.Text)).FirstOrDefault(s => s.Word is not null);
-        return new MeasuredResult(utterance, right, answered && !cut, tools, first, ending, rounds, cutAt?.Failed, outOfWorld.Word, cutAt?.Sentence, outOfWorld.Word is null ? null : outOfWorld.Text);
+        return new MeasuredResult(utterance, right, answered && !cut, tools, first, ending, rounds, cutAt?.Failed, outOfWorld.Word, cutAt?.Sentence, outOfWorld.Word is null ? null : outOfWorld.Text, cutAt?.Kind);
     }
 
     /// <summary>

@@ -351,18 +351,27 @@ public sealed class AnswersTests : IDisposable
         Assert.Contains("an answer cut by the number check", _logText.ToString(), StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task Ask_AnAnswerCutInTheAppsPath_LogsNoFailedNumber()
+    [Theory]
+    [InlineData("That is 98,765 an hour.", "98,765", "a figure in digits")]
+    [InlineData("That is ninety-eight thousand an hour.", "ninety-eight thousand", "a number in words")]
+    [InlineData("It was your twenty-third run.", "twenty-third", "an ordinal")]
+    [InlineData("That is about three quarters of salvage.", "three quarters", "a fraction or multiple")]
+    [InlineData("That is twice what salvage made.", "twice", "a fraction or multiple")]
+    [InlineData("You flew two dozen runs.", "two dozen", "a fraction or multiple")]
+    [InlineData("On 2026-10-17 it made more.", "2026-10-17", "a date or month")]
+    public async Task Ask_AnAnswerCutInTheAppsPath_LogsTheKindOfTheFailedFigure_NeverTheFigure(string sentence, string figure, string kind)
     {
         _llm.Call(("earnings", """{"period": "this_month", "by": "activity"}"""));
-        _llm.Answer("Mining made 41,000 aUEC. That is 98,765 an hour.");
+        _llm.Answer($"Mining made 41,000 aUEC. {sentence}");
 
-        await _answers.AskAsync("what did mining make", TestContext.Current.CancellationToken);
+        var ending = await _answers.AskAsync("what did mining make", TestContext.Current.CancellationToken);
 
         var log = _logText.ToString();
-        Assert.Contains("an answer cut by the number check", log, StringComparison.Ordinal);
-        Assert.DoesNotContain("98,765", log, StringComparison.Ordinal);
-        Assert.DoesNotContain("98765", log, StringComparison.Ordinal);
+        Assert.Contains($"an answer cut by the number check, at {kind}", log, StringComparison.Ordinal);
+        Assert.Equal(kind, ending.CutAt?.Text());
+        Assert.DoesNotContain(figure, log, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(figure.Replace(",", string.Empty, StringComparison.Ordinal), log, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(sentence, log, StringComparison.Ordinal);
     }
 
     [Fact]

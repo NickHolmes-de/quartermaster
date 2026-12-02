@@ -455,7 +455,7 @@ public sealed class NumberCheckTests
 
         var unworded = new NumberCheck();
         unworded.AllowResult("""{"routes": [{"kinds": [{"kind": "hydrogen", "legs": "5", "spread": {"median": "12%", "lower_quartile": "10%", "upper_quartile": "14%"}}]}]}""");
-        Assert.Equal("half", unworded.FirstFailure(Sentence));
+        Assert.Equal(new FailedFigure("half", FigureKind.FractionOrMultiple), unworded.FirstFailure(Sentence));
     }
 
     [Fact]
@@ -526,11 +526,36 @@ public sealed class NumberCheckTests
         check.AllowResult("""{"used_median": "12%", "profit": "41,000"}""");
 
         Assert.Null(check.FirstFailure("It uses 12%, and made 41,000 on 2026-11-30."));
-        Assert.Equal("48%", check.FirstFailure("It uses 12%, leaving 48%, then 7%."));
-        Assert.Equal("twelve thousand", check.FirstFailure("It made 41,000, twelve thousand an hour, and 7 more."));
-        Assert.Equal("minus three", check.FirstFailure("That leaves minus three percent."));
-        Assert.Equal("2026-11-29", check.FirstFailure("On 2026-11-29 it made 9."));
-        Assert.Equal("5", check.FirstFailure("It made 5 runs on 2026-11-29."));
+        Assert.Equal("48%", check.FirstFailure("It uses 12%, leaving 48%, then 7%.")?.Written);
+        Assert.Equal("twelve thousand", check.FirstFailure("It made 41,000, twelve thousand an hour, and 7 more.")?.Written);
+        Assert.Equal("minus three", check.FirstFailure("That leaves minus three percent.")?.Written);
+        Assert.Equal("2026-11-29", check.FirstFailure("On 2026-11-29 it made 9.")?.Written);
+        Assert.Equal("5", check.FirstFailure("It made 5 runs on 2026-11-29.")?.Written);
+    }
+
+    [Theory]
+    [InlineData("It leaves 48%.", FigureKind.Digits)]
+    [InlineData("That is -3,400.", FigureKind.Digits)]
+    [InlineData("That is twelve thousand an hour.", FigureKind.Words)]
+    [InlineData("That leaves minus three percent.", FigureKind.Words)]
+    [InlineData("It was your third run.", FigureKind.Ordinal)]
+    [InlineData("It was your twenty-third run.", FigureKind.Ordinal)]
+    [InlineData("It was the hundredth jump.", FigureKind.Ordinal)]
+    [InlineData("About half the tank.", FigureKind.FractionOrMultiple)]
+    [InlineData("About three quarters of the tank.", FigureKind.FractionOrMultiple)]
+    [InlineData("That is twice what salvage made.", FigureKind.FractionOrMultiple)]
+    [InlineData("It made double that.", FigureKind.FractionOrMultiple)]
+    [InlineData("A couple of runs.", FigureKind.FractionOrMultiple)]
+    [InlineData("A dozen runs.", FigureKind.FractionOrMultiple)]
+    [InlineData("Two dozen runs.", FigureKind.FractionOrMultiple)]
+    [InlineData("On 2026-11-29 it made more.", FigureKind.DateOrMonth)]
+    [InlineData("In 2026-10 it made more.", FigureKind.DateOrMonth)]
+    public void FirstFailure_GivesTheKindOfTheFigure_FromHowItWasRead(string sentence, FigureKind kind)
+    {
+        var check = new NumberCheck();
+        check.AllowToday(new DateOnly(2026, 11, 30));
+
+        Assert.Equal(kind, check.FirstFailure(sentence)?.Kind);
     }
 }
 

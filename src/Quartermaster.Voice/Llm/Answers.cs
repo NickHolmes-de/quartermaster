@@ -15,7 +15,7 @@ namespace Quartermaster.Voice.Llm;
 /// allow-list's records (DATA-13). Each sentence of the answer is checked (<see cref="NumberCheck"/>) before it is
 /// spoken, and the first that fails ends the answer with the "couldn't check" clip (CLOUD-10). Nothing of the
 /// exchange is kept beyond it (DATA-19): the log names the requests' times and token counts and the tools called,
-/// never the words, a parameter, a result or the answer, nor the number that cut it.
+/// never the words, a parameter, a result or the answer, nor the number that cut it, only its kind.
 /// </summary>
 /// <param name="say">Queues what the player hears: an answer's sentences and the clips.</param>
 /// <param name="carryOut">
@@ -25,7 +25,7 @@ namespace Quartermaster.Voice.Llm;
 /// </param>
 /// <param name="thinking">How the requests ask the model to think: off in the app; <c>measure-llm</c> may ask otherwise.</param>
 /// <param name="cutAt">
-/// Given the number or date that failed the check, as written in the sentence, and the sentence, when an answer is cut. Only
+/// Given the number or date that failed the check, as written in the sentence, its kind and the sentence, when an answer is cut. Only
 /// <c>measure-llm</c> passes one, whose ledger is made up; the app passes none, so that no word of an answer leaves the
 /// exchange (DATA-19).
 /// </param>
@@ -183,7 +183,7 @@ public sealed class Answers(
                 answer.Finish();
                 if (answer.Cut)
                 {
-                    return new(ExchangeOutcome.AnswerCut, round);
+                    return new(ExchangeOutcome.AnswerCut, round, CutAt: answer.CutAt);
                 }
 
                 // An answer with no sentence would leave the player in silence: they hear that none came, as for a timeout.

@@ -134,7 +134,8 @@ public sealed class LlmMeasureTests : IDisposable
         Assert.Equal(["13%", null], results.Select(r => r.CutAt));
         Assert.Equal(["That is about 13% on average, and 14% at worst.", null], results.Select(r => r.CutSentence));
         var lines = _output.ToString().Split(Environment.NewLine);
-        Assert.EndsWith("\"will I make it\" -> usual_fuel, cut at \"13%\"", lines[0], StringComparison.Ordinal);
+        Assert.Equal([FigureKind.Digits, null], results.Select(r => r.CutKind));
+        Assert.EndsWith("\"will I make it\" -> usual_fuel, cut at \"13%\", a figure in digits", lines[0], StringComparison.Ordinal);
         Assert.Equal("  cut: \"That is about 13% on average, and 14% at worst.\"", lines[1]);
         Assert.EndsWith("\"will I make it again\" -> usual_fuel", lines[2], StringComparison.Ordinal);
     }

@@ -11,7 +11,7 @@ namespace Quartermaster.Voice.Llm;
 /// round, which can call none, each is spoken as it is complete.
 /// </summary>
 /// <param name="say">Queues what the player hears.</param>
-/// <param name="cutAt">Given the number or date that failed the check, as written, and its sentence; only <c>measure-llm</c> passes one.</param>
+/// <param name="cutAt">Given the number or date that failed the check, as written, its kind and its sentence; only <c>measure-llm</c> passes one.</param>
 /// <param name="exchange">
 /// The exchange's token, which each sentence and the "couldn't check" clip carry, so that the speaker drops what is
 /// still queued once the player has moved on (docs/voice.md "One Exchange").
@@ -28,7 +28,10 @@ internal sealed class SpokenAnswer(NumberCheck check, Action<Saying> say, Action
     public int Sentences { get; private set; }
 
     /// <summary>Whether a sentence failed the check, so that the rest of the answer was dropped.</summary>
-    public bool Cut { get; private set; }
+    public bool Cut => CutAt is not null;
+
+    /// <summary>The kind of the figure that failed the check, which the app's log may name; null while none has.</summary>
+    public FigureKind? CutAt { get; private set; }
 
     /// <summary>Takes a piece of the text as it streams in.</summary>
     public void Take(string piece)
@@ -73,9 +76,9 @@ internal sealed class SpokenAnswer(NumberCheck check, Action<Saying> say, Action
 
         if (check.FirstFailure(sentence) is { } failed)
         {
-            Cut = true;
+            CutAt = failed.Kind;
             say(new ClipSaying(ClipTable.CouldntCheck, StillDue: () => !exchange.IsCancellationRequested));
-            cutAt?.Invoke(new CheckCut(failed, sentence));
+            cutAt?.Invoke(new CheckCut(failed.Written, failed.Kind, sentence));
             return;
         }
 

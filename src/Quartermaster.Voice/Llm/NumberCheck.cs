@@ -57,10 +57,30 @@ internal sealed partial class NumberCheck
         ["half"] = 0.5m, ["halves"] = 0.5m, ["quarter"] = 0.25m, ["quarters"] = 0.25m, ["thirds"] = 1m / 3,
     };
 
+    /// <summary>The words of <see cref="Units"/> and <see cref="Scales"/> that are ordinals, so that a run holding one is <see cref="FigureKind.Ordinal"/>.</summary>
+    private static readonly HashSet<string> Ordinals = new(StringComparer.Ordinal)
+    {
+        "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth", "eleventh",
+        "twelfth", "thirteenth", "fourteenth", "fifteenth", "sixteenth", "seventeenth", "eighteenth", "nineteenth",
+        "twentieth", "thirtieth", "fortieth", "fiftieth", "sixtieth", "seventieth", "eightieth", "ninetieth",
+        "hundredth", "thousandth", "millionth", "billionth",
+    };
+
+    /// <summary>
+    /// The words of <see cref="Units"/> and <see cref="Scales"/> that are multiples, so that a run holding one, or a
+    /// fraction, is <see cref="FigureKind.FractionOrMultiple"/>.
+    /// </summary>
+    private static readonly HashSet<string> Multiples = new(StringComparer.Ordinal)
+    {
+        "twice", "double", "couple", "thrice", "triple", "dozen", "dozens",
+    };
+
     // The word tables looked up by a span of the text, so that no word is made a string to be looked up.
     private static readonly Dictionary<string, long>.AlternateLookup<ReadOnlySpan<char>> UnitsBySpan = Units.GetAlternateLookup<ReadOnlySpan<char>>();
     private static readonly Dictionary<string, long>.AlternateLookup<ReadOnlySpan<char>> ScalesBySpan = Scales.GetAlternateLookup<ReadOnlySpan<char>>();
     private static readonly Dictionary<string, decimal>.AlternateLookup<ReadOnlySpan<char>> FractionsBySpan = Fractions.GetAlternateLookup<ReadOnlySpan<char>>();
+    private static readonly HashSet<string>.AlternateLookup<ReadOnlySpan<char>> OrdinalsBySpan = Ordinals.GetAlternateLookup<ReadOnlySpan<char>>();
+    private static readonly HashSet<string>.AlternateLookup<ReadOnlySpan<char>> MultiplesBySpan = Multiples.GetAlternateLookup<ReadOnlySpan<char>>();
 
     private readonly HashSet<decimal> _allowed = [];
     private readonly HashSet<string> _allowedDates = new(StringComparer.Ordinal);
@@ -158,10 +178,11 @@ internal sealed partial class NumberCheck
 
     /// <summary>
     /// The first number or date of the sentence that is not allowed, as it is written in the sentence (<c>48%</c>,
-    /// <c>twelve thousand</c>, <c>2026-11-29</c>); null when every one is. Only <c>measure-llm</c> is given it
-    /// (docs/voice.md "Checking the Answer"), since it is a word of the answer (DATA-19).
+    /// <c>twelve thousand</c>, <c>2026-11-29</c>), with its kind; null when every one is. Only <c>measure-llm</c> is
+    /// given what is written (docs/voice.md "Checking the Answer"), since it is a word of the answer (DATA-19); the app's
+    /// log is given the kind alone.
     /// </summary>
-    public string? FirstFailure(string sentence)
+    public FailedFigure? FirstFailure(string sentence)
     {
         ArgumentNullException.ThrowIfNull(sentence);
         var text = sentence;
@@ -170,7 +191,9 @@ internal sealed partial class NumberCheck
             text = text.Replace(name, " ", StringComparison.OrdinalIgnoreCase);
         }
 
-        return Figures(text).FirstOrDefault(f => f.IsDate ? !_allowedDates.Contains(f.Written) : !_allowed.Contains(f.Value))?.Written;
+        return Figures(text).FirstOrDefault(f => f.Kind is FigureKind.DateOrMonth ? !_allowedDates.Contains(f.Written) : !_allowed.Contains(f.Value)) is { } failed
+            ? new FailedFigure(failed.Written, failed.Kind)
+            : null;
     }
 
     /// <summary>
@@ -178,10 +201,10 @@ internal sealed partial class NumberCheck
     /// commas, and runs of number words. A minus sign, or "minus" or "negative" just before a number, makes it negative.
     /// A date or a month in the tools' form is not among them: it is one figure, checked on its own.
     /// </summary>
-    internal static List<decimal> Numbers(string text) => [.. Figures(text).Where(f => !f.IsDate).Select(f => f.Value)];
+    internal static List<decimal> Numbers(string text) => [.. Figures(text).Where(f => f.Kind is not FigureKind.DateOrMonth).Select(f => f.Value)];
 
-    /// <summary>A figure of a text: a number with its value, or a date or month, each as written and where it starts.</summary>
-    private sealed record Figure(int Index, string Written, decimal Value, bool IsDate);
+    /// <summary>A figure of a text: a number with its value, or a date or month, each as written, where it starts, and its kind.</summary>
+    private sealed record Figure(int Index, string Written, decimal Value, FigureKind Kind);
 
     /// <summary>
     /// The dates, months and numbers of the text, in the order they are written. The text is read from one copy, its
@@ -211,7 +234,7 @@ internal sealed partial class NumberCheck
         var figures = new List<Figure>();
         foreach (var date in DateOrMonth().EnumerateMatches(text))
         {
-            figures.Add(new Figure(date.Index, text.Substring(date.Index, date.Length), 0, true));
+            figures.Add(new Figure(date.Index, text.Substring(date.Index, date.Length), 0, FigureKind.DateOrMonth));
 
             // Each date is blanked to as many spaces, so that the positions of the numbers stay the text's.
             copy.Slice(date.Index, date.Length).Fill(' ');
@@ -225,7 +248,7 @@ internal sealed partial class NumberCheck
             var number = decimal.Parse(matched[digitAt..], NumberStyles.AllowDecimalPoint | NumberStyles.AllowThousands, CultureInfo.InvariantCulture);
             var end = match.Index + match.Length;
             var written = text[match.Index..(end < text.Length && text[end] == '%' ? end + 1 : end)];
-            figures.Add(new Figure(match.Index, written, digitAt > 0 && number != 0 ? -number : number, false));
+            figures.Add(new Figure(match.Index, written, digitAt > 0 && number != 0 ? -number : number, FigureKind.Digits));
         }
 
         // Lowering maps each character to one, so the matches' positions are the text's.
@@ -262,11 +285,35 @@ internal sealed partial class NumberCheck
             }
 
             var value = Value(lowered, words, first, i);
-            figures.Add(new Figure(start, text[start..words[i - 1].End.Value], signed && value != 0 ? -value : value, false));
+            figures.Add(new Figure(start, text[start..words[i - 1].End.Value], signed && value != 0 ? -value : value, KindOf(lowered, words, first, i)));
         }
 
         figures.Sort((a, b) => a.Index.CompareTo(b.Index));
         return figures;
+    }
+
+    /// <summary>
+    /// The kind of a run of number words, by the tables its words were read from: a fraction or multiple if it holds
+    /// one, otherwise an ordinal if it holds one, otherwise a number in words.
+    /// </summary>
+    private static FigureKind KindOf(ReadOnlySpan<char> text, List<Range> words, int from, int to)
+    {
+        var kind = FigureKind.Words;
+        for (var i = from; i < to; i++)
+        {
+            var word = text[words[i]];
+            if (FractionsBySpan.ContainsKey(word) || MultiplesBySpan.Contains(word))
+            {
+                return FigureKind.FractionOrMultiple;
+            }
+
+            if (OrdinalsBySpan.Contains(word))
+            {
+                kind = FigureKind.Ordinal;
+            }
+        }
+
+        return kind;
     }
 
     private static bool IsNumberWord(ReadOnlySpan<char> word) =>
