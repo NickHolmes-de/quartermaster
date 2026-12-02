@@ -6,8 +6,8 @@ namespace Quartermaster.Game.Telemetry;
 /// The capture file <c>telemetry-watch --record</c> writes and <c>summarise-session</c> reads
 /// (docs/telemetry.md "Recording a Session"): a header with the time the watch started, then one tab-separated
 /// line per change, <c>seconds, path, value</c>, with no value for a path that went missing. It keeps what the
-/// ledger's design needs and no more: the enums, flags and parts of a frame, the numbers in
-/// <see cref="NumericPaths"/> and the text in <see cref="TextPaths"/>.
+/// ledger's design and the bands of the player's state need and no more: the enums, flags and parts of a frame,
+/// the numbers in <see cref="NumericPaths"/> and the text in <see cref="TextPaths"/>.
 /// </summary>
 public static class Capture
 {
@@ -29,8 +29,46 @@ public static class Capture
 
     public const string Vehicle = "vehicle";
 
-    /// <summary>The numbers a capture keeps: the balance, and the ship's two fuels.</summary>
-    public static readonly IReadOnlyList<string> NumericPaths = [Balance, HydrogenFuel, QuantumFuel];
+    public const string HealthCurrent = "actor.vitals.health.current";
+
+    public const string HealthMax = "actor.vitals.health.max";
+
+    public const string OxygenCurrent = "actor.vitals.oxygen.current";
+
+    public const string OxygenMax = "actor.vitals.oxygen.max";
+
+    public const string HungerCurrent = "actor.vitals.hunger.current";
+
+    public const string HungerMax = "actor.vitals.hunger.max";
+
+    public const string ThirstCurrent = "actor.vitals.thirst.current";
+
+    public const string ThirstMax = "actor.vitals.thirst.max";
+
+    public const string BodyTemperature = "actor.vitals.body_temperature.current";
+
+    public const string HeartRate = "actor.vitals.heart_rate";
+
+    public const string ExternalTemperature = "actor.environment.external_temperature";
+
+    /// <summary>The hull's health, a share, on 5.0 only.</summary>
+    public const string Hull = "vehicle.state.health";
+
+    /// <summary>The shields' level, a share, on 5.0 only.</summary>
+    public const string Shields = "vehicle.state.shields.level";
+
+    /// <summary>
+    /// The numbers of the character's vitals and surroundings, and the ship's hull and shields, that a capture
+    /// keeps, so that <c>player_status</c>'s bands are set from a recorded session (docs/voice.md "The Bands").
+    /// </summary>
+    public static readonly IReadOnlyList<string> VitalPaths =
+    [
+        HealthCurrent, HealthMax, OxygenCurrent, OxygenMax, HungerCurrent, HungerMax, ThirstCurrent, ThirstMax,
+        BodyTemperature, HeartRate, ExternalTemperature, Hull, Shields,
+    ];
+
+    /// <summary>The numbers a capture keeps: the balance, the ship's two fuels, and <see cref="VitalPaths"/>.</summary>
+    public static readonly IReadOnlyList<string> NumericPaths = [Balance, HydrogenFuel, QuantumFuel, .. VitalPaths];
 
     /// <summary>The text a capture keeps: the ship's class, which is no personal data (its instance name is).</summary>
     public static readonly IReadOnlyList<string> TextPaths = [ClassName];

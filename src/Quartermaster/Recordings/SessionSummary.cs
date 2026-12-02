@@ -23,6 +23,7 @@ internal sealed class SessionSummary
     private const int FuelSteps = 10;
 
     private readonly Placeholders _placeholders = new();
+    private readonly Vitals _vitals = new();
     private readonly List<(DateTimeOffset Time, string Text)> _timeline = [];
     private readonly List<(DateTimeOffset Time, string Phase)> _phases = [];
 
@@ -90,8 +91,16 @@ internal sealed class SessionSummary
             .Concat(log.Select(entry => (entry.Event.Time, Item: (Moment)entry)))
             .OrderBy(moment => moment.Time)
             .ToList();
+        DateTimeOffset? current = null;
         foreach (var (time, item) in moments)
         {
+            // The vitals are read once a moment's changes are all in, with the seat of that moment.
+            if (current is { } last && last != time)
+            {
+                SettleVitals(last);
+            }
+
+            current = time;
             switch (item)
             {
                 case CaptureRecord record:
@@ -101,6 +110,11 @@ internal sealed class SessionSummary
                     Apply(entry.Event, entry.Detail, time);
                     break;
             }
+        }
+
+        if (current is { } end)
+        {
+            SettleVitals(end);
         }
 
         return Render(start, capture, telemetry.Count > 0 ? telemetry[^1].Time : null);
@@ -128,8 +142,11 @@ internal sealed class SessionSummary
         }
     }
 
+    private void SettleVitals(DateTimeOffset time) => _vitals.Settle(time, _locomotion ?? "seat unknown", Add);
+
     private void Apply(CaptureRecord record, DateTimeOffset time, List<(DateTimeOffset Time, CaptureRecord Record)> all)
     {
+        _vitals.Apply(record);
         switch (record.Path)
         {
             case Capture.Balance:
@@ -257,12 +274,15 @@ internal sealed class SessionSummary
     private static string Fraction(double? value) =>
         value is { } fuel ? fuel.ToString("0.00", CultureInfo.InvariantCulture) : "unknown";
 
-    /// <summary>The fields that changed around a balance change, other than the balance and the fuel.</summary>
+    /// <summary>
+    /// The fields that changed around a balance change, other than the numbers: the balance and the fuels are shown
+    /// apart, and the vitals change in almost every frame.
+    /// </summary>
     private static string ChangedAround(DateTimeOffset time, List<(DateTimeOffset Time, CaptureRecord Record)> all)
     {
         var changed = all
             .Where(item => (item.Time - time).Duration() <= ContextWindow
-                && item.Record.Path is not (Capture.Balance or Capture.HydrogenFuel or Capture.QuantumFuel))
+                && !Capture.NumericPaths.Contains(item.Record.Path))
             .Select(item => item.Record.Value is null ? $"{item.Record.Path} missing" : $"{item.Record.Path}={item.Record.Value}")
             .Distinct(StringComparer.Ordinal)
             .ToList();
@@ -318,6 +338,20 @@ internal sealed class SessionSummary
         {
             var until = i + 1 < _phases.Count ? _phases[i + 1].Time : end;
             text.AppendLine(string.Create(invariant, $"- {Offset(_phases[i].Time - start)}  {_phases[i].Phase}, {Math.Max(0, (until - _phases[i].Time).TotalSeconds):0} s"));
+        }
+
+        text.AppendLine();
+        text.AppendLine("## Vitals and Surroundings");
+        text.AppendLine();
+        if (capture is null)
+        {
+            text.AppendLine("None: no telemetry.");
+        }
+        else
+        {
+            text.AppendLine("Shares are of the whole gauge. A step crossed is in the timeline once the value is a quarter of a step past the edge.");
+            text.AppendLine();
+            _vitals.Render(text, start);
         }
 
         text.AppendLine();

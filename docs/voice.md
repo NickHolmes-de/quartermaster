@@ -344,7 +344,7 @@ Each field's bands, and their thresholds, are one table in the code (#354), so t
 | `hull`, `shields`, 5.0 | `low`, `normal` | `low` below the reading at the HUD's first warning | a 5.0 session, in #357; no band until then |
 
 - **Every field also has `unknown`** ("Unknown Is Not Well").
-- **The recording** (#353) is made with a capture that keeps the vitals (#352), since the capture before kept none, and the design reads only its summary and notes, never the capture (`docs/telemetry.md` "Summarising a Session").
+- **The recording** (#353) is made with a capture, which keeps the vitals (`docs/telemetry.md` "Recording a Session"), and the design reads only its summary and notes, never the capture (`docs/telemetry.md` "Summarising a Session").
 - **A threshold the recording can't settle**, such as a warning that never showed, leaves the field with no band, and is filed.
 
 #### The Crew Member's Word for It

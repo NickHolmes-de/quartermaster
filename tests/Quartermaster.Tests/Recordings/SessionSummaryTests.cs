@@ -188,6 +188,202 @@ public class SessionSummaryTests
         Assert.DoesNotContain("Madeupvalue", text, StringComparison.Ordinal);
     }
 
+    /// <summary>The parts the vitals and the surroundings are in, sent at the start, on foot.</summary>
+    private static (double, string, string?)[] ActorParts(double seconds = 0) =>
+    [
+        (seconds, "actor", "present"),
+        (seconds, "actor.state.locomotion", "ACTOR_LOCOMOTION_STATE_ON_FOOT"),
+        (seconds, "actor.vitals", "present"),
+        (seconds, "actor.vitals.health", "present"),
+        (seconds, "actor.vitals.body_temperature", "present"),
+        (seconds, "actor.environment", "present"),
+    ];
+
+    private static string Line(string text, string contains) =>
+        text.Split('\n').Single(line => line.Contains(contains, StringComparison.Ordinal)).TrimEnd('\r');
+
+    [Fact]
+    public void Build_AGauge_GivesItsLeastAndMostAsSharesWithTheSeat()
+    {
+        var capture = Capture(
+        [
+            .. ActorParts(),
+            (0, "actor.vitals.health.current", "100"),
+            (0, "actor.vitals.health.max", "100"),
+            (10, "actor.vitals.health.current", "35"),
+            (20, "actor.state.locomotion", "ACTOR_LOCOMOTION_STATE_SEATED"),
+            (30, "actor.vitals.health.current", "80"),
+        ]);
+
+        var text = SessionSummary.Build(capture, null);
+
+        Assert.Equal("- health: least 0.35 at +00:00:10.0, on foot; most 1.00 at +00:00:00.0, on foot", Line(text, "- health:"));
+    }
+
+    [Fact]
+    public void Build_AGaugeCrossingATenth_IsInTheTimelineWithTheSeat()
+    {
+        var capture = Capture(
+        [
+            .. ActorParts(),
+            (0, "actor.vitals.health.current", "100"),
+            (0, "actor.vitals.health.max", "100"),
+            (10, "actor.vitals.health.current", "47"),
+            (20, "actor.state.locomotion", "ACTOR_LOCOMOTION_STATE_SEATED"),
+            (30, "actor.vitals.health.current", "63"),
+        ]);
+
+        var text = SessionSummary.Build(capture, null);
+
+        Assert.Contains("+00:00:10.0  step: health 0.47, down past 0.50; on foot", text, StringComparison.Ordinal);
+        Assert.Contains("+00:00:30.0  step: health 0.63, up past 0.60; seated", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Build_AValueHoveringAtAnEdge_IsNotListedAtEveryChange()
+    {
+        var capture = Capture(
+        [
+            .. ActorParts(),
+            (0, "actor.vitals.heart_rate", "79"),
+            (1, "actor.vitals.heart_rate", "81"),
+            (2, "actor.vitals.heart_rate", "79"),
+            (3, "actor.vitals.heart_rate", "81.5"),
+            (4, "actor.vitals.heart_rate", "83"),
+            (5, "actor.vitals.heart_rate", "79"),
+            (6, "actor.vitals.heart_rate", "77"),
+        ]);
+
+        var lines = SessionSummary.Build(capture, null).Split('\n').Where(line => line.Contains("step: heart rate", StringComparison.Ordinal)).ToList();
+
+        Assert.Equal(2, lines.Count);
+        Assert.Contains("+00:00:04.0  step: heart rate 83 bpm, up past 80 bpm; on foot", lines[0], StringComparison.Ordinal);
+        Assert.Contains("+00:00:06.0  step: heart rate 77 bpm, down past 80 bpm; on foot", lines[1], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Build_TheBodyTemperature_StepsAtEachHalfDegree()
+    {
+        var capture = Capture(
+        [
+            .. ActorParts(),
+            (0, "actor.vitals.body_temperature.current", "36.5"),
+            (5, "actor.vitals.body_temperature.current", "37.2"),
+            (9, "actor.vitals.body_temperature.current", "35.8"),
+        ]);
+
+        var text = SessionSummary.Build(capture, null);
+
+        Assert.Contains("step: body temperature 37.2 °C, up past 37.0 °C; on foot", text, StringComparison.Ordinal);
+        Assert.Contains("step: body temperature 35.8 °C, down past 36.0 °C; on foot", text, StringComparison.Ordinal);
+        Assert.Equal("- body temperature: least 35.8 °C at +00:00:09.0, on foot; most 37.2 °C at +00:00:05.0, on foot", Line(text, "- body temperature:"));
+    }
+
+    [Fact]
+    public void Build_TheOutsideTemperatureAtMinus273_IsNoReading()
+    {
+        var capture = Capture(
+        [
+            .. ActorParts(),
+            (0, "actor.environment.external_temperature", "21"),
+            (5, "actor.environment.external_temperature", "-273.15"),
+            (9, "actor.environment.external_temperature", "-45"),
+        ]);
+
+        var text = SessionSummary.Build(capture, null);
+
+        Assert.Contains("+00:00:05.0  step: outside temperature no reading; on foot", text, StringComparison.Ordinal);
+        Assert.Contains("+00:00:09.0  step: outside temperature -45 °C, a reading again; on foot", text, StringComparison.Ordinal);
+        Assert.Equal("- outside temperature: least -45 °C at +00:00:09.0, on foot; most 21 °C at +00:00:00.0, on foot; no reading at times", Line(text, "- outside temperature:"));
+        Assert.DoesNotContain("-273", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Build_ANumberMissingInAPartThatIsSent_IsZero()
+    {
+        var capture = Capture(
+        [
+            .. ActorParts(),
+            (0, "actor.environment.external_temperature", "15"),
+            (5, "actor.environment.external_temperature", null),
+        ]);
+
+        var text = SessionSummary.Build(capture, null);
+
+        Assert.Contains("step: outside temperature 0 °C, down past 10 °C; on foot", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Build_ANumberWhosePartIsNotSent_IsUnknown()
+    {
+        var capture = Capture(
+            (0, "actor.state.locomotion", "ACTOR_LOCOMOTION_STATE_SEATED"),
+            (0, "vehicle", "present"),
+            (0, "vehicle.state", "present"),
+            (0, "vehicle.state.shields", "present"),
+            (0, "vehicle.state.health", "0.9"),
+            (0, "vehicle.state.shields.level", "0.75"),
+            (5, "vehicle.state.shields", null),
+            (8, "vehicle", null),
+            (8, "actor.state.locomotion", "ACTOR_LOCOMOTION_STATE_ON_FOOT"),
+            (20, "actor.state.locomotion", "ACTOR_LOCOMOTION_STATE_SEATED"),
+            (20, "vehicle", "present"),
+            (20, "vehicle.state", "present"),
+            (20, "vehicle.state.health", "0.4"));
+
+        var text = SessionSummary.Build(capture, null);
+
+        // The hull was unknown on foot, so its return at 0.4 crosses no step.
+        Assert.DoesNotContain("step: hull", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("step: shields", text, StringComparison.Ordinal);
+        Assert.Equal("- hull: least 0.40 at +00:00:20.0, seated; most 0.90 at +00:00:00.0, seated", Line(text, "- hull:"));
+        Assert.Equal("- shields: least 0.75 at +00:00:00.0, seated; most 0.75 at +00:00:00.0, seated", Line(text, "- shields:"));
+    }
+
+    [Fact]
+    public void Build_AGaugesCurrentAndMaxAtOneMoment_AreReadTogether()
+    {
+        // Read one at a time, a current of 20 over the old max of 100 would cross four tenths.
+        var capture = Capture(
+        [
+            .. ActorParts(),
+            (0, "actor.vitals.health.current", "10"),
+            (0, "actor.vitals.health.max", "20"),
+            (5, "actor.vitals.health.current", "20"),
+            (5, "actor.vitals.health.max", "40"),
+        ]);
+
+        Assert.DoesNotContain("step: health", SessionSummary.Build(capture, null), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Build_AValueNeverRecorded_IsNotRecorded()
+    {
+        var text = SessionSummary.Build(Capture([.. ActorParts()]), null);
+
+        Assert.Equal("- shields: not recorded", Line(text, "- shields:"));
+    }
+
+    [Fact]
+    public void Build_NoCapture_HasNoVitals()
+    {
+        Assert.Contains("## Vitals and Surroundings\n\nNone: no telemetry.", SessionSummary.Build(null, SessionLog()).ReplaceLineEndings("\n"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Build_TheVitals_AreNotInABalanceChangesFieldsChangedAround()
+    {
+        var capture = Capture(
+        [
+            .. ActorParts(),
+            (1, "actor.state.uec_balance", "1000"),
+            (9, "actor.vitals.heart_rate", "90"),
+            (10, "actor.state.uec_balance", "1500"),
+        ]);
+
+        Assert.Contains("balance +500 aUEC; on foot, ship none, armistice zone unknown, monitored space unknown; fuel hydrogen unknown, quantum unknown; no other field changed", SessionSummary.Build(capture, null), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Build_NothingToSummarise_Throws() =>
         Assert.Throws<InvalidDataException>(() => SessionSummary.Build(Capture(), ["no time"]));

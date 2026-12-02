@@ -15,7 +15,23 @@ public sealed class CaptureTests : IDisposable
     [InlineData("weapons.weapons[0]", (int)FieldKind.Message, false)]
     [InlineData("actor.state.uec_balance", (int)FieldKind.Number, true)]
     [InlineData("vehicle.state.flight.instruments.hydrogen_fuel", (int)FieldKind.Number, true)]
-    [InlineData("actor.vitals.hunger.current", (int)FieldKind.Number, false)]
+    [InlineData("actor.vitals.health.current", (int)FieldKind.Number, true)]
+    [InlineData("actor.vitals.health.max", (int)FieldKind.Number, true)]
+    [InlineData("actor.vitals.oxygen.current", (int)FieldKind.Number, true)]
+    [InlineData("actor.vitals.oxygen.max", (int)FieldKind.Number, true)]
+    [InlineData("actor.vitals.hunger.current", (int)FieldKind.Number, true)]
+    [InlineData("actor.vitals.hunger.max", (int)FieldKind.Number, true)]
+    [InlineData("actor.vitals.thirst.current", (int)FieldKind.Number, true)]
+    [InlineData("actor.vitals.thirst.max", (int)FieldKind.Number, true)]
+    [InlineData("actor.vitals.body_temperature.current", (int)FieldKind.Number, true)]
+    [InlineData("actor.vitals.body_temperature.max", (int)FieldKind.Number, false)]
+    [InlineData("actor.vitals.heart_rate", (int)FieldKind.Number, true)]
+    [InlineData("actor.vitals.pressure", (int)FieldKind.Number, false)]
+    [InlineData("actor.environment.external_temperature", (int)FieldKind.Number, true)]
+    [InlineData("actor.environment.breathable_atmosphere", (int)FieldKind.Bool, true)]
+    [InlineData("vehicle.state.health", (int)FieldKind.Number, true)]
+    [InlineData("vehicle.state.shields.level", (int)FieldKind.Number, true)]
+    [InlineData("vehicle.state.flight.instruments.speed", (int)FieldKind.Number, false)]
     [InlineData("vehicle.state.class_name", (int)FieldKind.Text, true)]
     [InlineData("vehicle.state.name", (int)FieldKind.Text, false)]
     [InlineData("actor.state.seat_name", (int)FieldKind.Text, false)]
@@ -39,15 +55,20 @@ public sealed class CaptureTests : IDisposable
         using (var writer = new CaptureWriter(path, started))
         {
             writer.Write(TimeSpan.FromSeconds(1), "actor.state.uec_balance", FieldKind.Number, "1000");
-            writer.Write(TimeSpan.FromSeconds(2), "actor.vitals.hunger.current", FieldKind.Number, "50");
+            writer.Write(TimeSpan.FromSeconds(2), "actor.vitals.pressure", FieldKind.Number, "1");
             writer.Write(TimeSpan.FromSeconds(3), "vehicle", FieldKind.Message, null);
+            writer.Write(TimeSpan.FromSeconds(4), "actor.vitals.heart_rate", FieldKind.Number, "72.5");
         }
 
         var content = CaptureContent.Read(File.ReadLines(path));
 
         Assert.Equal(started, content.Started);
         Assert.Equal(
-            [new CaptureRecord(TimeSpan.FromSeconds(1), "actor.state.uec_balance", "1000"), new CaptureRecord(TimeSpan.FromSeconds(3), "vehicle", null)],
+            [
+                new CaptureRecord(TimeSpan.FromSeconds(1), "actor.state.uec_balance", "1000"),
+                new CaptureRecord(TimeSpan.FromSeconds(3), "vehicle", null),
+                new CaptureRecord(TimeSpan.FromSeconds(4), "actor.vitals.heart_rate", "72.5"),
+            ],
             content.Records);
         Assert.Equal(0, content.BadLines);
     }
