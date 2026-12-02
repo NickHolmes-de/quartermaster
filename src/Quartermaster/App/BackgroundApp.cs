@@ -69,6 +69,9 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private readonly List<IDisposable> _readingSubscriptions = [];
     private readonly PushToTalk _pushToTalk;
     private readonly SettingsChatMute _mute;
+
+    // The playback device, told the settings' at each switch-on, as the mute key is.
+    private readonly IAudioOutput _output;
     private readonly TelemetryActions _actions;
     private readonly InputQueue _queue;
     private readonly CommandRunner _commands;
@@ -223,6 +226,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         // it runs and the defaults while it does not. What a clip said is carried out on the dispatcher; the unmatched
         // text is not understood until #142 hands it to the LLM. What the player hears goes through the speaker's one
         // queue, which a press silences.
+        _output = voice.Output;
+        _output.Use(settings.PlaybackDevice);
         _speaker = new Speaker(
             voice.Output,
             voice.Voice,
@@ -398,7 +403,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                     new WhisperLoader(AppContext.BaseDirectory, Path.Combine(AppFolder.Path, SpeechFiles.Model.Name)),
                     NativeMethods.Play,
                     new CredentialKeyStore(),
-                    new WasapiSpeakers(),
+                    new WasapiSpeakers(log),
                     new SherpaLoader(AppContext.BaseDirectory, Path.Combine(AppFolder.Path, SynthesisFiles.FolderName)),
                     new MessagesClient()));
 
@@ -751,6 +756,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     {
         _settings = _store.Read() ?? _settings;
         _mute.Use(_settings.MuteKey);
+        _output.Use(_settings.PlaybackDevice);
         _answerKeySet = AnswerKeySet();
         var on = _pushToTalk.SwitchOn(_settings.Buttons);
         if (on)

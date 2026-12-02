@@ -36,8 +36,10 @@ public sealed class BackgroundAppTests : IDisposable
             _tray,
             new FakeLauncher(_opened, _commands),
             _folder,
-            new VoiceParts(_reader, new FakeMicrophone(), _keyboard,new FakeSpeechLoader(), _ => { }, _keys, new FakeAudioOutput(), _voiceLoader, new FakeLlmClient()));
+            new VoiceParts(_reader, new FakeMicrophone(), _keyboard,new FakeSpeechLoader(), _ => { }, _keys, _output, _voiceLoader, new FakeLlmClient()));
     }
+
+    private readonly FakeAudioOutput _output = new();
 
     public void Dispose()
     {
@@ -98,6 +100,22 @@ public sealed class BackgroundAppTests : IDisposable
         Assert.Contains("\"kind\":\"app.stop\"", await File.ReadAllTextAsync(Path.Combine(_folder, Quartermaster.Ledger.LedgerFile.FileName), TestContext.Current.CancellationToken), StringComparison.Ordinal);
         Assert.Contains("The app stopped, with", log, StringComparison.Ordinal);
         Assert.True(_tray.Closed);
+    }
+
+    [Fact]
+    public async Task SwitchVoiceOn_UsesThePlaybackDevicePickedMeanwhile()
+    {
+        var store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
+        store.Save(new Settings { StartWithWindows = false, SharedButton = PushToTalkButton.Key(0x1D, extended: true), PlaybackDevice = "{0.0.0.00000000}.{b}" });
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Null(_output.Device);
+
+        Commands.ToggleVoice();
+        await Eventually(() => _output.Device == "{0.0.0.00000000}.{b}");
+
+        await _app.ShutdownAsync();
+        await run.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
     }
 
     [Fact]

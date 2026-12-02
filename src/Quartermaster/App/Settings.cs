@@ -52,6 +52,14 @@ internal sealed record Settings
     /// <summary>The voice chat's push-to-mute key, by the game's name for it (docs/voice.md "Muting the Chat").</summary>
     public string MuteKey { get; init; } = "f13";
 
+    /// <summary>
+    /// The ID of the playback device the app speaks on, as Windows gives it, picked with <c>voice output</c>
+    /// (docs/voice.md "Where the App Speaks"); null for Windows' default, and then not written, so that a file from
+    /// before the setting writes back unchanged.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PlaybackDevice { get; init; }
+
     /// <summary>Whether the callouts play while voice is on (docs/voice.md "Silencing"); on until the player switches them off.</summary>
     public bool Callouts { get; init; } = true;
 

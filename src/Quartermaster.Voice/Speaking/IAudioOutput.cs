@@ -1,15 +1,24 @@
 namespace Quartermaster.Voice.Speaking;
 
 /// <summary>
-/// Windows' default playback device, through WASAPI in shared mode (docs/voice.md "The Clips"), so that a test stands
-/// in for it. What plays goes only to the player, never to the chat (#151).
+/// The playback device the player picked, or Windows' default, through WASAPI in shared mode (docs/voice.md "Where the
+/// App Speaks"), so that a test stands in for it.
 /// </summary>
 public interface IAudioOutput
 {
+    /// <summary>
+    /// Plays on the device of <paramref name="device"/>'s ID from the next stream on, or on Windows' default for null or
+    /// while that device is missing.
+    /// </summary>
+    void Use(string? device);
+
     /// <summary>Opens a stream of mono samples at <paramref name="sampleRate"/>; it plays as samples are written.</summary>
     /// <exception cref="AudioOutputException">The device can't be opened.</exception>
     IAudioStream Open(int sampleRate);
 }
+
+/// <summary>A playback device Windows has connected: its ID, its name, and whether it is Windows' default.</summary>
+public sealed record PlaybackDevice(string Id, string Name, bool IsDefault);
 
 /// <summary>One stream of playback. Disposing it stops it at once, played or not.</summary>
 public interface IAudioStream : IDisposable

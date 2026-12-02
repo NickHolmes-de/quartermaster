@@ -244,6 +244,9 @@ public sealed partial class WasapiMicrophone : IMicrophone
 
         [PreserveSig]
         int GetDefaultAudioEndpoint(int dataFlow, int role, out nint device);
+
+        [PreserveSig]
+        int GetDevice([MarshalAs(UnmanagedType.LPWStr)] string id, out nint device);
     }
 
     [GeneratedComInterface]
@@ -252,6 +255,16 @@ public sealed partial class WasapiMicrophone : IMicrophone
     {
         [PreserveSig]
         int Activate(in Guid interfaceId, uint context, nint parameters, out nint instance);
+
+        [PreserveSig]
+        int OpenPropertyStore(uint access, out nint store);
+
+        /// <summary>The device's ID, in memory the caller frees with <c>CoTaskMemFree</c>.</summary>
+        [PreserveSig]
+        int GetId(out nint id);
+
+        [PreserveSig]
+        int GetState(out uint state);
     }
 
     [GeneratedComInterface]

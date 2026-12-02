@@ -23,6 +23,11 @@ internal sealed class FakeAudioOutput : IAudioOutput
 
     public bool Fail { get; set; }
 
+    /// <summary>The device last given to <see cref="Use"/>.</summary>
+    public string? Device { get; private set; }
+
+    public void Use(string? device) => Device = device;
+
     public IAudioStream Open(int sampleRate)
     {
         if (Fail)

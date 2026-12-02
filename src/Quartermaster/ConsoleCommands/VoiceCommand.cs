@@ -1,4 +1,5 @@
 using System.CommandLine;
+using System.Globalization;
 using Quartermaster.App;
 using Quartermaster.Game.Bindings;
 using Quartermaster.Game.Input;
@@ -153,6 +154,24 @@ internal static class VoiceCommand
             parse.GetValue(thinkingOption) == "low" ? LlmThinking.AdaptiveLow : LlmThinking.Off,
             cancellation)));
 
+        var deviceArgument = new Argument<string?>("device") { Description = "The number of a device in the list, or \"default\" for Windows' default. Without one, the devices are listed.", Arity = ArgumentArity.ZeroOrOne };
+        var playback = new Command("output", "List the playback devices, or pick the one the app speaks on, such as a virtual mixer's input that feeds the voice chat.")
+        {
+            deviceArgument,
+            session.KeepOpen,
+        };
+        playback.SetAction((parse, _) => session.RunAsync(parse, () =>
+        {
+            using var log = ConsoleSession.Log(Console.Error);
+            if (PlaybackDevices.List() is not { } devices)
+            {
+                Console.Out.WriteLine("Windows' playback devices can't be listed.");
+                return Task.FromResult(1);
+            }
+
+            return Task.FromResult(Output(devices, parse.GetValue(deviceArgument), ConsoleSession.Settings(log), Console.Out));
+        }));
+
         var listOption = new Option<bool>("--list") { Description = "Print the words too, one a line, by source. They are shown here only, never written to a file or the log." };
         var lexiconGaps = new Command("lexicon-gaps", "Count the words of the names the app can speak that neither lexicon holds, by source.")
         {
@@ -161,7 +180,72 @@ internal static class VoiceCommand
         };
         lexiconGaps.SetAction((parse, cancellation) => session.RunAsync(parse, () => LexiconGaps.RunNowAsync(parse.GetValue(listOption), cancellation)));
 
-        return new Command(Name, "Pick or forget the push-to-talk buttons, set up the chat's mute key, and make, test and measure what the app hears and says.") { pick, clear, check, muteKey, clips, testSpeech, measure, measureLlm, lexiconGaps };
+        return new Command(Name, "Pick or forget the push-to-talk buttons, set up the chat's mute key, pick where the app speaks, and make, test and measure what the app hears and says.") { pick, clear, check, muteKey, playback, clips, testSpeech, measure, measureLlm, lexiconGaps };
+    }
+
+    /// <summary>
+    /// Without <paramref name="choice"/>, lists the devices, numbered, marking Windows' default and the one the app
+    /// speaks on. With a number, keeps that device's ID as the playback device; with <c>default</c>, forgets it
+    /// (docs/voice.md "Where the App Speaks"). The names are shown only here, never logged. Exits 0, or 1 for a choice
+    /// that is not in the list or settings that can't be written.
+    /// </summary>
+    internal static int Output(IReadOnlyList<PlaybackDevice> devices, string? choice, SettingsStore store, TextWriter output)
+    {
+        if (choice is null)
+        {
+            var picked = store.Load().PlaybackDevice;
+            output.WriteLine("The playback devices:");
+            for (var i = 0; i < devices.Count; i++)
+            {
+                var device = devices[i];
+                var notes = new List<string>(2);
+                if (device.IsDefault)
+                {
+                    notes.Add("Windows' default");
+                }
+
+                if (device.Id == picked)
+                {
+                    notes.Add("the app speaks here");
+                }
+
+                output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  {i + 1}. {device.Name}{(notes.Count == 0 ? string.Empty : $" ({string.Join(", ", notes)})")}"));
+            }
+
+            output.WriteLine(picked is null
+                ? "The app speaks on Windows' default. Pick another with \"quartermaster voice output <number>\"."
+                : devices.Any(device => device.Id == picked)
+                    ? "Go back to Windows' default with \"quartermaster voice output default\"."
+                    : "The picked device is not connected, so the app speaks on Windows' default until it is.");
+            return 0;
+        }
+
+        string? id;
+        string name;
+        if (choice.Equals("default", StringComparison.OrdinalIgnoreCase))
+        {
+            id = null;
+            name = "Windows' default";
+        }
+        else if (int.TryParse(choice, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number >= 1 && number <= devices.Count)
+        {
+            id = devices[number - 1].Id;
+            name = devices[number - 1].Name;
+        }
+        else
+        {
+            output.WriteLine($"\"{choice}\" is not a number in the list or \"default\". List them with \"quartermaster voice output\".");
+            return 1;
+        }
+
+        if (store.Update(settings => settings with { PlaybackDevice = id }) is null)
+        {
+            output.WriteLine("The settings can't be written, so nothing changed.");
+            return 1;
+        }
+
+        output.WriteLine($"The app speaks on {name}. It takes effect when voice is next switched on, and at once for \"voice test-speech\".");
+        return 0;
     }
 
     /// <summary>
@@ -300,7 +384,9 @@ internal static class VoiceCommand
     internal static int TestSpeechNow(string? text = null)
     {
         using var log = ConsoleSession.Log(Console.Error);
-        using var speaker = new Speaker(new WasapiSpeakers(), Voice(), Clips(), _ => NativeMethods.Play(SystemSound.Warning), TimeProvider.System, log);
+        var speakers = new WasapiSpeakers(log);
+        speakers.Use(ConsoleSession.Settings(log).Load().PlaybackDevice);
+        using var speaker = new Speaker(speakers, Voice(), Clips(), _ => NativeMethods.Play(SystemSound.Warning), TimeProvider.System, log);
         return TestSpeech(speaker, Console.Out, text);
     }
 

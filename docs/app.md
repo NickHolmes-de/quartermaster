@@ -122,7 +122,7 @@ Every file the app writes is in its folder under the player's local application 
 | `ledger.jsonl` | The ledger: its records, one JSON object a line (`docs/ledger.md`) | The background app and `label` |
 | `quartermaster.log` | The app's log, started afresh at each start | The background app |
 | `quartermaster.1.log` | The previous run's log | The background app, at its start |
-| `settings.json` | The settings | The background app, from the tray menu, and `voice pick` and `voice clear` |
+| `settings.json` | The settings | The background app, from the tray menu, and `voice pick`, `voice clear` and `voice output` |
 | `cache\` | The telemetry definitions per channel (`docs/telemetry.md` "The Definitions") | Any part that loads them |
 | `clips\` | The prerecorded clips, with `clips.txt` naming each one's words and voice (`docs/voice.md` "The Clips") | `quartermaster voice clips` |
 | `places\<CHANNEL>.json` | The store of places for a channel, built from the player's own `Data.p4k` (`docs/locations.md` "The Store"), and its temporary file while it is written | `quartermaster places update` |
@@ -150,9 +150,9 @@ The background app writes the ledger while the game runs, and the console comman
 
 ## The Settings
 
-`settings.json`, read at the start of each process and again when voice is switched on, and written by the background app when the player changes one from the tray menu, and by `voice pick` and `voice clear`.
+`settings.json`, read at the start of each process and again when voice is switched on, and written by the background app when the player changes one from the tray menu, and by `voice pick`, `voice clear` and `voice output`.
 
-- **What they hold**: whether the app starts with Windows (on unless the player turned it off), whether debug lines are logged (off), the game's folder, as an override for when Windows refuses the process's path (`docs/game.md` "The Folder and the Channel"), and for voice whether it is on (`voice`, off), the push-to-talk buttons (`privateButton`, `sharedButton`) the chat's mute key (`muteKey`, `f13`), as `docs/voice.md` "Picking a Button" says, and whether the callouts and the debriefs play (`callouts`, `debriefs`, both on), as `docs/voice.md` "Silencing" says.
+- **What they hold**: whether the app starts with Windows (on unless the player turned it off), whether debug lines are logged (off), the game's folder, as an override for when Windows refuses the process's path (`docs/game.md` "The Folder and the Channel"), and for voice whether it is on (`voice`, off), the push-to-talk buttons (`privateButton`, `sharedButton`) the chat's mute key (`muteKey`, `f13`), as `docs/voice.md` "Picking a Button" says, the playback device's ID (`playbackDevice`, Windows' default when absent, and not written then), as `docs/voice.md` "Where the App Speaks" says, and whether the callouts and the debriefs play (`callouts`, `debriefs`, both on), as `docs/voice.md` "Silencing" says.
 - **Each write reads the file again and changes only its own setting** (`SettingsStore.Update`), so that the background app and a console command never overwrite each other's change.
 - **Written with source-generated `System.Text.Json`**, with no reflection, each push-to-talk button flat (`ButtonSetting`, its kind and every kind's fields), mapped once to the union `PushToTalkButton` as the file is read and back as it is written, so that a file written before the union reads and writes back unchanged (a test checks both kinds), and the union itself, which the generator can't write, stays out of the contract as an internal property, through a temporary file that is flushed to disk (`Flush(flushToDisk: true)`) and then replaces the old one, so that a crash or a power cut leaves the old settings or the new, never half of either.
 - **A file that is not settings** (a `JsonException`) is logged by the exception's type, left as it is, and the defaults are used until the player changes a setting, which replaces it.

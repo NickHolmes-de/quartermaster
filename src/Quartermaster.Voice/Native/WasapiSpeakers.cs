@@ -1,20 +1,70 @@
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
+using Quartermaster.Logging;
 using Quartermaster.Voice.Speaking;
 using static Quartermaster.Voice.Native.WasapiMicrophone;
 
 namespace Quartermaster.Voice.Native;
 
 /// <summary>
-/// Playback through WASAPI in shared mode, on Windows' default playback device, with Windows converting from mono
+/// Playback through WASAPI in shared mode, on the device the player picked by its ID, or on Windows' default playback
+/// device without one or while it is missing (docs/voice.md "Where the App Speaks"), with Windows converting from mono
 /// 16-bit at the stream's rate (docs/voice.md "The Clips"), with the same source-generated COM interop as the
 /// microphone. Each stream has a thread of its own from the client's creation to its release, so that nothing is held
-/// open between two things said.
+/// open between two things said. The device is opened by its ID rather than left to Windows' per-app setting, which
+/// does not hold for an app whose streams come and go.
 /// </summary>
-public sealed partial class WasapiSpeakers : IAudioOutput
+/// <param name="log">Says when the picked device goes missing and comes back, never which device it is (DATA-21).</param>
+public sealed partial class WasapiSpeakers(AppLog log) : IAudioOutput
 {
-    private const int Render = 0;
-    private const int Console = 0;
+    private const int Render = PlaybackDevices.Render;
+    private const int Console = PlaybackDevices.Console;
+
+    private volatile string? _device;
+    private volatile bool _missing;
+
+    /// <inheritdoc/>
+    public void Use(string? device)
+    {
+        _device = device;
+        _missing = false;
+    }
+
+    /// <summary>
+    /// The picked device while it is connected, else Windows' default, logging when the picked one goes missing or
+    /// comes back.
+    /// </summary>
+    private IMMDevice Endpoint(IMMDeviceEnumerator enumerator)
+    {
+        if (_device is { } id)
+        {
+            if (enumerator.GetDevice(id, out var pointer) >= 0)
+            {
+                var picked = Wrap<IMMDevice>(pointer);
+                if (picked.GetState(out var state) >= 0 && state == PlaybackDevices.Active)
+                {
+                    if (_missing)
+                    {
+                        _missing = false;
+                        log.Info("The picked playback device is back");
+                    }
+
+                    return picked;
+                }
+
+                Release(picked);
+            }
+
+            if (!_missing)
+            {
+                _missing = true;
+                log.Info("The picked playback device is missing, so Windows' default plays");
+            }
+        }
+
+        Check(enumerator.GetDefaultAudioEndpoint(Render, Console, out var devicePointer));
+        return Wrap<IMMDevice>(devicePointer);
+    }
 
     /// <summary>The client's buffer: 200 ms, in units of 100 ns.</summary>
     private const long BufferDuration = 2_000_000;
@@ -29,7 +79,7 @@ public sealed partial class WasapiSpeakers : IAudioOutput
     /// <inheritdoc/>
     public IAudioStream Open(int sampleRate)
     {
-        var stream = new RenderThread(sampleRate);
+        var stream = new RenderThread(this, sampleRate);
         stream.Start();
         return stream;
     }
@@ -46,7 +96,7 @@ public sealed partial class WasapiSpeakers : IAudioOutput
     /// One stream, on a thread of its own: samples written wait in a ring of fixed size, and the thread feeds them to the
     /// client.
     /// </summary>
-    private sealed class RenderThread(int sampleRate) : IAudioStream
+    private sealed class RenderThread(WasapiSpeakers speakers, int sampleRate) : IAudioStream
     {
         private readonly ManualResetEventSlim _started = new();
         private readonly ManualResetEventSlim _stop = new();
@@ -104,8 +154,7 @@ public sealed partial class WasapiSpeakers : IAudioOutput
             {
                 Check(CoCreateInstance(EnumeratorClass, 0, ClsctxAll, EnumeratorInterface, out var enumeratorPointer));
                 enumerator = Wrap<IMMDeviceEnumerator>(enumeratorPointer);
-                Check(enumerator.GetDefaultAudioEndpoint(Render, Console, out var devicePointer));
-                device = Wrap<IMMDevice>(devicePointer);
+                device = speakers.Endpoint(enumerator);
                 Check(device.Activate(AudioClientInterface, ClsctxAll, 0, out var clientPointer));
                 client = Wrap<IAudioClient>(clientPointer);
 
