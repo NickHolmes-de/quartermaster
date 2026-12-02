@@ -73,6 +73,15 @@ public static class Figures
             : Digits(rounded) + " km";
     }
 
+    /// <summary>
+    /// A temperature in °C, to <paramref name="decimals"/> places, in words the speaking voice reads:
+    /// <c>36.6 degrees</c>, <c>-12 degrees</c>.
+    /// </summary>
+    public static string Degrees(double celsius, int decimals) => Decimals.Fixed(celsius, decimals) + " degrees";
+
+    /// <summary>A heart rate in whole beats a minute: <c>72 beats a minute</c>.</summary>
+    public static string BeatsPerMinute(double rate) => Decimals.Fixed(rate, 0) + " beats a minute";
+
     /// <summary>A whole count, as digits: <c>4</c>.</summary>
     public static string Count(long count) => count.ToString(CultureInfo.InvariantCulture);
 

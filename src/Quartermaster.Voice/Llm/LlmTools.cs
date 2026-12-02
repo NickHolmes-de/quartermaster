@@ -48,6 +48,8 @@ internal sealed record UsualFuelCall(string Id) : CheckedCall(Id, LlmTools.Usual
 
 internal sealed record HydrogenCall(string Id) : CheckedCall(Id, LlmTools.HydrogenAtThisBurn);
 
+internal sealed record PlayerStatusCall(string Id) : CheckedCall(Id, LlmTools.PlayerStatus);
+
 /// <param name="Place">The name as the player said it, at most 64 characters, matched against the store of places alone.</param>
 internal sealed record LastVisitCall(string Id, string Place) : CheckedCall(Id, LlmTools.LastVisit);
 
@@ -94,6 +96,7 @@ internal union QueryCall(
     FuelRoutesCall,
     UsualFuelCall,
     HydrogenCall,
+    PlayerStatusCall,
     LastVisitCall,
     DayRouteCall,
     EarningsByPlaceCall,
@@ -114,6 +117,7 @@ internal union QueryCall(
         FuelRoutesCall c => c,
         UsualFuelCall c => c,
         HydrogenCall c => c,
+        PlayerStatusCall c => c,
         LastVisitCall c => c,
         DayRouteCall c => c,
         EarningsByPlaceCall c => c,
@@ -176,6 +180,7 @@ public static partial class LlmTools
     public const string PlacesAt = "places_at";
     public const string WhereAmI = "where_am_i";
     public const string HydrogenAtThisBurn = "hydrogen_at_this_burn";
+    public const string PlayerStatus = "player_status";
 
     /// <summary>The most runs <c>recent_runs</c> gives.</summary>
     public const int MostRecentRuns = 5;
@@ -311,6 +316,10 @@ public static partial class LlmTools
             HydrogenAtThisBurn,
             "Call for how long the player can fly at this burn. With the note no reading at this burn, say the burn is too slow to measure yet, not that the fuel is fine. Returns how long the hydrogen in the ship the player sits in lasts at the current burn, as measured over the last minutes of flight, and the share of the tank it holds now; or why there is no reading.",
             """{"type": "object", "properties": {}, "additionalProperties": false}"""),
+        new(
+            PlayerStatus,
+            "Call for how the player's character is doing, such as how am I doing or can I breathe out there: their health, oxygen, food, drink, body temperature, heart rate, whether the air where they are is breathable, the temperature outside, and their crime stat. The game gives them, so it takes no parameter. Returns each field with its figure and its band: food and drink are how fed and watered the character is. Say a field whose band is unknown as not known, never as fine; say a field with no band as its figure, never as high, low or fine. Or the note no stream, when nothing can be read now.",
+            """{"type": "object", "properties": {}, "additionalProperties": false}"""),
     ];
 
     /// <summary>Every tool, as each request of an exchange lists them: the ledger's queries, the places', the game's readings and its actions.</summary>
@@ -349,6 +358,7 @@ public static partial class LlmTools
             PlacesAt => ["body", "kind", "service"],
             WhereAmI => [],
             HydrogenAtThisBurn => [],
+            PlayerStatus => [],
             _ => null,
         };
         if (parameters is null)
@@ -388,6 +398,7 @@ public static partial class LlmTools
             : NoQuery,
         UsualFuel => new UsualFuelCall(id),
         HydrogenAtThisBurn => new HydrogenCall(id),
+        PlayerStatus => new PlayerStatusCall(id),
         LastVisit => PlaceOf(input, "place") is { } visited ? new LastVisitCall(id, visited) : NoQuery,
         DayRoute => Is(input, "period", "today"u8) ? new DayRouteCall(id, Yesterday: false)
             : Is(input, "period", "yesterday"u8) ? new DayRouteCall(id, Yesterday: true)

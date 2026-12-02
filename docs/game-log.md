@@ -100,7 +100,7 @@ Sample, from build 13220821:
 ```
 
 - **Unknown until the first notification**: on joining in a hangar, the game announced monitored space but no armistice zone. After a respawn it announced both. So both signals start unknown at each join, and are set by the first notification.
-- **The texts are English**, as the game shows them. A game set to another language may log other texts; this was not tried. `docs/acceptance.md` step 76 tries it: the app's counts of that run of the game name its zone crossings, which are none when the parser does not know the notices.
+- **The texts are English**, as the game shows them. A game set to another language may log other texts; this was not tried. `docs/acceptance.md` step 77 tries it: the app's counts of that run of the game name its zone crossings, which are none when the parser does not know the notices.
 
 ### The Ship
 
@@ -158,7 +158,7 @@ Samples, the target and the arrival from build 13165946, the route from build 13
 
 ### A Death and the Respawn
 
-Seen in build 13220821, in one death: the player's ship self-destructed with the player aboard. `docs/acceptance.md` step 45 checks it in play: after a death and a respawn, the app's log notes "Game.log shows a death" and then "Game.log shows a respawn, so the ship's signals are unknown", lines that name only that each happened (DATA-5).
+Seen in build 13220821, in one death: the player's ship self-destructed with the player aboard. `docs/acceptance.md` step 46 checks it in play: after a death and a respawn, the app's log notes "Game.log shows a death" and then "Game.log shows a respawn, so the ship's signals are unknown", lines that name only that each happened (DATA-5).
 
 | Pattern | Meaning | Signal |
 |---|---|---|

@@ -275,7 +275,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             _llm,
             new LedgerQueries(ledgerRecords, TimeZoneInfo.Local, TimeProvider.System, () => _trip.Now, StopNames.Through(() => _places.Index), () => _places.Index),
             new PlaceQueries(() => _places.Index, () => _places.Note == PlacesStatus.PatchNote, () => _trip.Now),
-            new ReadingQueries(_dispatcher.Post, () => _feed.Reading(DateTimeOffset.UtcNow)),
+            new ReadingQueries(_dispatcher.Post, () => _feed.Reading(DateTimeOffset.UtcNow), () => PlayerNow.From(layer, feed.LastFrame, DateTimeOffset.UtcNow)),
             budget,
             _speaker.Say,
             (phrases, exchange) => PostUnlessStopped(() => _commands.Chosen(phrases, exchange)),

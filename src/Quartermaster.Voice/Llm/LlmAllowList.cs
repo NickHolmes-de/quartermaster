@@ -561,6 +561,44 @@ public sealed record DayRouteResult(string Period, IReadOnlyList<DayLegResult> L
 /// </summary>
 public sealed record EnduranceResult(GameName? Ship, string? InTank, string? Lasts, string? Note);
 
+/// <summary>
+/// One field of a status tool: its figure, rounded as it is to be spoken, and its band (docs/voice.md "The Bands").
+/// A field the layer holds no value for has the band <c>unknown</c> and no figure; one whose thresholds are not yet set
+/// has its figure and no band; one that is a state, such as <c>breathable</c>, has its band and no figure.
+/// </summary>
+public sealed record StatusField(string? Figure, string? Band)
+{
+    /// <summary>A field the app can't read, said as not known, never as well.</summary>
+    public static StatusField Unknown { get; } = new(null, StatusBands.Unknown);
+
+    /// <summary>The field for <paramref name="value"/>: its figure and its band, or <see cref="Unknown"/> with no value.</summary>
+    public static StatusField Of(double? value, Func<double, string> figure, FieldBands? bands = null) =>
+        value is { } read ? new(figure(read), bands?.Of(read)) : Unknown;
+
+    /// <summary>A state as its band, with no figure: <c>yes</c> or <c>no</c>, or <see cref="Unknown"/> with none.</summary>
+    public static StatusField State(string? state) => state is null ? Unknown : new(null, state);
+}
+
+/// <summary>
+/// What <c>player_status</c> returns: the player's character now, each field with its figure and its band. Or the note
+/// "no stream", with no field.
+/// </summary>
+/// <param name="Food">The game's <c>hunger</c>, a share of how fed the character is.</param>
+/// <param name="Drink">The game's <c>thirst</c>, a share of how watered the character is.</param>
+/// <param name="Breathable"><c>yes</c> or <c>no</c>: the air where the player is.</param>
+/// <param name="CrimeStat">The crime stat's level, on 5.0; <c>unknown</c> on a build with none.</param>
+public sealed record PlayerStatusResult(
+    StatusField? Health = null,
+    StatusField? Oxygen = null,
+    StatusField? Food = null,
+    StatusField? Drink = null,
+    StatusField? BodyTemperature = null,
+    StatusField? HeartRate = null,
+    StatusField? Breathable = null,
+    StatusField? OutsideTemperature = null,
+    StatusField? CrimeStat = null,
+    string? Note = null);
+
 /// <summary>A tool's input the code refused, so that no query ran: the reason from a fixed set in the code.</summary>
 internal sealed record ToolError(string Error);
 
@@ -585,6 +623,7 @@ internal sealed record ToolError(string Error);
 [JsonSerializable(typeof(EarningsByPlaceResult))]
 [JsonSerializable(typeof(DayRouteResult))]
 [JsonSerializable(typeof(EnduranceResult))]
+[JsonSerializable(typeof(PlayerStatusResult))]
 [JsonSerializable(typeof(ToolError))]
 [JsonSerializable(typeof(RunDebriefFigures))]
 [JsonSerializable(typeof(SessionDebriefFigures))]

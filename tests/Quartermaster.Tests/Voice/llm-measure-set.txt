@@ -25,7 +25,7 @@ command | deploy_landing_gear+lights_on | put the wheels down and switch the lig
 command | retract_landing_gear+enable_vtol | gear in, then vertical thrusters on
 command | close_the_doors+lock_the_doors | shut the doors and lock them
 command | launch_decoys+deploy_noise | pop a flare and drop some chaff
-# 18 questions about the ledger, 1 about the hydrogen at this burn and 10 about places, each with the tools it needs.
+# 16 questions about the ledger, 1 about the hydrogen at this burn, 2 about the player's state and 10 about places, each with the tools it needs.
 question | recent_runs | what was my last run
 question | recent_runs | how did my last mining trip go
 question | earnings_by_place | what do I earn at Everus Harbor
@@ -33,9 +33,7 @@ question | running_costs | what does the Cutlass cost me to run
 question | costs_by_stop | how much did I spend at Lorville
 question | running_costs | what did I spend on ammunition last month
 question | ledger_status | do I have any runs still open
-question | ledger_status | is anything waiting for a label
 question | usual_fuel | will I make it
-question | usual_fuel | do I have enough hydrogen for this jump
 question | fuel_routes | how much fuel does the run to Lorville usually take
 question | fuel_routes | how much hydrogen does Everus Harbor to Lorville take
 question | fuel_routes | which of my routes burns the most fuel
@@ -45,6 +43,8 @@ question | costs_by_stop | where did I pay the most for repairs
 question | earnings_by_place | where do I earn the most
 question | day_route | where have I been today
 question | hydrogen_at_this_burn | how long can I fly at this burn
+question | player_status | how am I doing
+question | player_status | can I breathe out there
 # Questions about places, against the made-up store, with the player at Everus Harbor.
 question | where_is | where is Lorville
 question | nearest | where's the nearest repair

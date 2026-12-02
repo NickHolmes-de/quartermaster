@@ -228,6 +228,22 @@ public sealed class AnswersTests : IDisposable
     }
 
     [Fact]
+    public async Task Ask_HowAmIDoing_CallsPlayerStatus_AndAFigureItDidNotGiveIsCut()
+    {
+        _llm.Call(("player_status", "{}"));
+        _llm.Answer("Food's low at 18%, and your health reads 82%. Your oxygen reads 64%.");
+
+        await _answers.AskAsync("how am I doing", TestContext.Current.CancellationToken);
+
+        Assert.Equal(["player_status"], _readings.Calls);
+        Assert.Equal(["Food's low at 18%, and your health reads 82%."], Texts());
+        Assert.Equal("couldnt_check", Assert.IsType<ClipSaying>(_said[^1]).Clip);
+        var result = Assert.IsType<ToolResultBlock>(Assert.Single(_llm.Requests[1].Messages[^1].Content).Value).Text();
+        Assert.Contains("\"food\":{\"figure\":\"18%\",\"band\":\"low\"}", result, StringComparison.Ordinal);
+        Assert.Contains("\"crime_stat\":{\"band\":\"unknown\"}", result, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Ask_WhenWasILastAtAPlace_CallsLastVisit_AndSpeaksItsDate()
     {
         _llm.Call(("last_visit", """{"place": "Lorville"}"""));

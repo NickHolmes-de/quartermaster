@@ -83,6 +83,9 @@ public interface IGameReadings
 {
     /// <summary>How long the hydrogen lasts at the current burn, read at the moment asked.</summary>
     Task<EnduranceResult> HydrogenAsync(CancellationToken cancellation);
+
+    /// <summary>The player's character now, each field with its figure and band, read at the moment asked.</summary>
+    Task<PlayerStatusResult> PlayerStatusAsync(CancellationToken cancellation);
 }
 
 /// <summary>

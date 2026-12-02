@@ -287,6 +287,18 @@ internal sealed class MadeUpLedger(TimeProvider? time = null) : ILedgerQueries, 
         return Task.FromResult(ReadingQueries.Result(new HydrogenNow("DRAK_Cutlass_Black", Pilot: true, Landed: false, InTank: 0.4, MinutesLeft: 23.4)));
     }
 
+    /// <summary>
+    /// Invented vitals, with one field low, one unknown, the crime stat as on 4.10, and the rest with no band yet, so that
+    /// the run shows each said as designed (docs/voice.md "The Measure"). The food is given its band here, since no
+    /// threshold is set before #356.
+    /// </summary>
+    public Task<PlayerStatusResult> PlayerStatusAsync(CancellationToken cancellation)
+    {
+        Call(LlmTools.PlayerStatus);
+        var read = ReadingQueries.Result(new PlayerNow(0.82, 0.64, 0.18, 0.55, 36.9, 78, "no", -41, CrimeStat: null));
+        return Task.FromResult(read with { Food = read.Food! with { Band = "low" } });
+    }
+
     /// <summary>The entity name of the made-up stop the player is at.</summary>
     private const string Stop = "MadeUp_Everus_Harbor";
 

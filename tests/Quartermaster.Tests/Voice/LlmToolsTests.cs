@@ -179,6 +179,7 @@ public sealed class LlmToolsTests
             [LlmTools.PlacesAt] = ("""{"body": "Daymar"}""", typeof(PlacesAtCall)),
             [LlmTools.WhereAmI] = ("{}", typeof(WhereAmICall)),
             [LlmTools.HydrogenAtThisBurn] = ("{}", typeof(HydrogenCall)),
+            [LlmTools.PlayerStatus] = ("{}", typeof(PlayerStatusCall)),
         };
 
         Assert.Equal(LlmTools.All.Select(t => t.Name).Order(StringComparer.Ordinal), inputs.Keys.Order(StringComparer.Ordinal));

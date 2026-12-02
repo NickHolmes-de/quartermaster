@@ -83,6 +83,19 @@ internal sealed class FakeGameReadings : IGameReadings
         Calls.Add("hydrogen_at_this_burn");
         return Task.FromResult(Hydrogen);
     }
+
+    public PlayerStatusResult Player { get; set; } = new(
+        Health: new("82%", null),
+        Food: new("18%", "low"),
+        HeartRate: new("78 beats a minute", "normal"),
+        Breathable: StatusField.State("no"),
+        CrimeStat: StatusField.Unknown);
+
+    public Task<PlayerStatusResult> PlayerStatusAsync(CancellationToken cancellation)
+    {
+        Calls.Add("player_status");
+        return Task.FromResult(Player);
+    }
 }
 
 /// <summary>Stands in for the store of places' queries: made-up results, each call kept.</summary>
