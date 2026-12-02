@@ -185,6 +185,7 @@ The signals and readings the stream feeds. The layer that holds them is in `docs
 | `seat` | `actor.state.locomotion` | `ON_FOOT` `on_foot`, `SEATED` `seated` |
 | `operator_mode` | `actor.operator_mode`, 5.0 | each mode to the state of the same name: flight, combat `guns`, missile, turret, scanning `scan`, mining, quantum navigation `quantum`, refuel, salvage |
 | `warning_<key>` | `vehicle.state.annunciators.<key>` | `OFF` `off`, `NOMINAL` `nominal`, `MINOR_ON` and `MINOR_FLASHING` `minor`, `MAJOR_ON` and `MAJOR_FLASHING` `major` |
+| `breathable`, to be built (#351) | `actor.environment.breathable_atmosphere` | set `yes`, missing `no`; unknown with no `environment` part |
 
 - **An enum's values** are named in the table by their names without the prefix the enum's names share, up to its last underscore: the definitions write `VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED` for `DEPLOYED`, and `ACTOR_OPERATOR_MODE_COMBAT` for combat. A value matches only the table's name that is its whole name after the prefix, never one it merely ends with, so that `MINOR_ON` is never taken for an `ON` and the table's order decides nothing. The facts drop the same prefix ("The Feed"). A missing enum is its first value, `…_UNSPECIFIED`, which the table does not name.
 - **"Once confirmed"**: the field is in the stream, but it was not seen to follow its toggle on LIVE. Until #33 confirms it, the signal stays with assumed state, so that a field that does not follow its toggle never overrides an action sent.
@@ -194,6 +195,7 @@ The signals and readings the stream feeds. The layer that holds them is in `docs
 - **The seat**: the ship's signals are claimed from the first frame with a `vehicle` part, about 6 s after the player sits down, so that assumed state shows them until then.
 - **Leaving the seat**: in the frame the `vehicle` part goes, telemetry releases the ship's signals, and each signal with actions passes its last state to assumed state, with that frame's time. A moving state passes the state it moves to. The warnings, which no action sets, turn unknown. The next seat corrects every one of them.
 - **The stream's end** releases every signal, as on leaving the seat. While the game is not running, every signal turns unknown instead.
+- **`breathable`** is the player's, not the ship's: no action sets it, so it has no start state, and leaving the seat leaves it as it is. With no `environment` part it is unknown, and the stream's end makes it unknown, as for the warnings.
 
 ### Readings
 
@@ -210,6 +212,9 @@ The signals and readings the stream feeds. The layer that holds them is in `docs
 | `decoys`, `noise` | `weapons.countermeasures[]`, `amount` of the item whose `type` is `DECOY` or `NOISE` | count, 1 |
 | `hull`, 5.0 | `vehicle.state.health` | fraction, 0.01 |
 | `shields`, 5.0 | `vehicle.state.shields.level` | fraction, 0.01 |
+| `body_temperature`, to be built (#351) | `actor.vitals.body_temperature`, `current` alone | °C, 0.1 |
+| `external_temperature`, to be built (#351) | `actor.environment.external_temperature` | °C, 1 |
+| `crime_stat`, 5.0, to be built (#351) | `actor.crime_stat` | level, 1 |
 
 - **Three shapes**: a field is a number, a `Gauge` or a count. `TelemetryReadings` resolves each field into one case of the union `Shape(NumberField, GaugeField, CountField)`, each case holding only the slots of the frame's tree its shape needs ("The Feed"), and reads it with an exhaustive `switch`, so that a fourth shape is a compile error rather than read as one of the three.
 - **The types**, read from the 4.10 LIVE and 5.0 PTU definitions: the instruments, `boost.reserves`, `vehicle.state.health`, `shields.level` and `heart_rate` are `float`s. Another vital is a `Gauge` of two `float`s, `current` and `max`, and the reading is `current` over `max`. A countermeasure is an item with an enum `type` and a `uint32` `amount`.
@@ -220,7 +225,10 @@ The signals and readings the stream feeds. The layer that holds them is in `docs
 - **A build without a field** has no such reading: `hull` and `shields` are in the 5.0 definitions only.
 - **Published** by `ReadingGate`: a step or more from the value last published, at most 4 times a second (timed by the frames' times, so that no clock is needed), and at once when it turns known or unknown. A float that moved by one step counts as one, though it is a hair less in a double (0.51 less 0.50). The `balance` is published at every change, with no step and no limit of 4 a second, since the ledger keeps it whole (`docs/ledger.md` "An Entry").
 - **`quantum_fuel`** was never sent on 4.10 LIVE, so it reads 0 while the ship is sent. The ledger leaves a fuel out until it has been above 0 since the player sat down (`docs/ledger.md` "The Ship's Fuel").
-- **Left out**: `altitude`, which read `FLT_MAX` throughout on LIVE; `heading`, the G-meter and the vertical speed, which nothing needs yet. A reading is added when something needs it.
+- **`body_temperature`** is the `Gauge`'s `current` alone, in °C (36.5 seen on LIVE, out of a `max` of 100), since `current` over `max` means nothing for a temperature. It is unknown when the `Gauge` is missing or its `max` is 0, as another vital is.
+- **`external_temperature`** at -273 or below is unknown, since the game sends -273.15 for no reading ("What the Stream Holds").
+- **`player_status` and `ship_status`** read these and the readings and signals above (`docs/voice.md` "The Game's Readings as Tools"), and take the whole state as unknown with no frame for 2 s (`docs/game.md` "The Game-State Layer").
+- **Left out**: `altitude`, which read `FLT_MAX` throughout on LIVE; `heading`, the G-meter, the vertical speed, the pressure and the gravity, which nothing needs yet. A reading is added when something needs it.
 
 ## Actions
 
@@ -299,7 +307,7 @@ So that the ledger's design can be done from real play without a Claude session 
 2. **Record**: `Quartermaster telemetry-watch --record <capture file> <game folder>`, before or while playing, ending with the game's stop or Ctrl+C. The file must be new, so that none of the player's files is overwritten. The game's own `Game.log` needs nothing: it is copied out of the channel's folder after the session, before the next start moves it to `logbackups`.
 3. **Summarise**: `Quartermaster summarise-session --telemetry <capture file> --log <Game.log copy> [--output <new file>]`. Either input may be left out. Without `--output` it writes to the console. It exits 0 when it wrote, 1 when a file can't be read or holds nothing to summarise, and 2 for no input named or an output that exists.
 
-The capture (`Capture`, `CaptureWriter` and `CaptureContent` in `src/Quartermaster.Game.Telemetry/`) is text: a header, the start time in UTC, then one tab-separated line a change: seconds since the start, the path, and its value, which is left out for a path that went missing. It keeps every enum, flag and part (not a repeated item's part) that changed, the numbers `actor.state.uec_balance`, `…instruments.hydrogen_fuel` and `…instruments.quantum_fuel`, and the text `vehicle.state.class_name`, and nothing else, so that a long session stays small and no name or instance ID is written.
+The capture (`Capture`, `CaptureWriter` and `CaptureContent` in `src/Quartermaster.Game.Telemetry/`) is text: a header, the start time in UTC, then one tab-separated line a change: seconds since the start, the path, and its value, which is left out for a path that went missing. It keeps every enum, flag and part (not a repeated item's part) that changed, the numbers `actor.state.uec_balance`, `…instruments.hydrogen_fuel` and `…instruments.quantum_fuel`, and the text `vehicle.state.class_name`, and nothing else, so that a long session stays small and no name or instance ID is written. To be built (#352): it also keeps the vitals (`actor.vitals.health`, `.oxygen`, `.hunger` and `.thirst`, each `current` and `max`, `.body_temperature.current` and `.heart_rate`), `actor.environment.external_temperature`, and on 5.0 `vehicle.state.health` and `vehicle.state.shields.level`, so that `player_status`'s bands are set from a recorded session (`docs/voice.md` "The Bands").
 
 ## Summarising a Session
 
@@ -312,6 +320,7 @@ The code is in `src/Quartermaster/Recordings/`, apart from the ledger, which kno
 - **A line of no known kind** is only counted, never listed. Lines without a time are counted too.
 - **No `<faction-N>` yet**: the log has no contract line parsed, so there is no faction to replace. It comes with the parser for contract lines (#41).
 - **The ship's class** is shown as the game names it, since a class is a model and not a name the player chose. The ship's instance name is never recorded.
+- **The vitals and the surroundings**, to be built (#352): for each field the capture keeps for them, its least and most over the session, and the moments it crossed a step, each with seated or on foot: a share at each tenth, the heart rate at each 10 bpm, the body temperature at each 0.5 °C, and the outside temperature at each 10 °C, with -273.15 shown as no reading.
 
 The summary is written to the file the player names and nowhere else. It is still the player's data, since its times are the times of play, so it stays out of the repo until the developer has read it.
 
@@ -322,4 +331,5 @@ A frame holds the player's aUEC balance and their ship's instance ID, and the cr
 - The app never writes a frame or a field's value to its own log.
 - `telemetry-watch` prints values to the console only, and keeps nothing. A file it is redirected to is the player's and stays outside the repo.
 - Tests use made-up frames, never ones recorded from a real session.
+- The vitals are health data (`docs/security/player-data.md` "What Leaves the PC"), though they are the character's. A capture that keeps them (#352) stays the player's, as it is for the balance. The summary's vitals describe the character's play, with no name or identifier, so a Claude session may read them to set the bands, as it reads the rest of the summary.
 - No recording is committed: not the console's output, and not a capture, which holds the balance. A capture is never sent to an outside service. The summary of a session ("Summarising a Session") holds no balance, identifier, name or address, so a Claude session may read it, but it is not committed either.

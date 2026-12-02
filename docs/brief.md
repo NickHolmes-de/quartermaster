@@ -110,7 +110,7 @@ The stream holds the player's balance and ship ID, and on 5.0 their name, locati
 
 - **The ledger is personal data**: kept on the PC only, never committed. Tests use made-up events.
 - **The app's log** holds what happened and no values, as the earlier project's does.
-- **What goes to the LLM** is an allow-list of fields, so that sending a field is a decision and not a default: the player's words and today's date, and from the ledger's queries the activity, the ship, the faction, the stops, a run's date and the rounded figures. Never the balance, the time of an entry or a session, a contract's ID or title, the handle, an account or character ID, a server or a shard (`docs/voice.md` "The Allow-List").
+- **What goes to the LLM** is an allow-list of fields, so that sending a field is a decision and not a default: the player's words and today's date, and from the ledger's queries the activity, the ship, the faction, the stops, a run's date and the rounded figures, and from the game's readings the player's and the ship's state as rounded figures and bands, the character's vitals only in the answer to a question about them. Never the balance, the time of an entry or a session, a contract's ID or title, the handle, an account or character ID, a server or a shard (`docs/voice.md` "The Allow-List").
 
 ## Starting Point
 
