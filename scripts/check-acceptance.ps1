@@ -120,7 +120,7 @@ $checks = @(
     @{ Step = 69; Title = 'A question cancelled'; Sequences = @(, @('The exchange in flight was ended, since the player moved on', 'The exchange ended: the player moved on', 'The clip cancelled played')) }
     @{ Step = 70; Title = 'An answer cut short says nothing more'; Sequences = @(, @('The tool day_route was called', 'What played was stopped by a press, and dropped: Answer text', "An answer's text was dropped, since its exchange had ended", 'The clip cancelled played')) }
     # Read only in the last run of the game the log counts, which Part 4 makes the one in another language.
-    @{ Step = 74; Title = 'Zones in another language'; Last = 'Game\.log gave \d+ lines'; Sequences = @(, @('with ([2-9]|\d{2,}) zone crossings among the events')) }
+    @{ Step = 75; Title = 'Zones in another language'; Last = 'Game\.log gave \d+ lines'; Sequences = @(, @('with ([2-9]|\d{2,}) zone crossings among the events')) }
 )
 
 # The first pattern of the sequence not found in order in $In, or $null when all are.

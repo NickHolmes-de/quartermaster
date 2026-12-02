@@ -103,6 +103,16 @@ public sealed class LexiconTests
     [InlineData("Janalite")]
     [InlineData("Riccite")]
     [InlineData("Stileron")]
+    [InlineData("Levski")]
+    [InlineData("Orbituary")]
+    [InlineData("Ruptura")]
+    [InlineData("Vatra")]
+    [InlineData("Monox")]
+    [InlineData("Castra")]
+    [InlineData("Datacenter")]
+    [InlineData("Shepherd's")]
+    [InlineData("Humboldt")]
+    [InlineData("PYR")]
     public void GameLexicon_HoldsTheWordsKokoroLacks(string word) =>
         Assert.True(GameLexicon().Knows(word));
 
