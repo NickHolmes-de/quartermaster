@@ -36,6 +36,48 @@ public sealed class StopNamesTests : IDisposable
     }
 
     [Fact]
+    public void OfAndKeyOf_ARoutesStart_AreFoundByTheExactName_AndANameTwoPlacesShareIsKept()
+    {
+        IReadOnlyList<PlaceIndex> stores = [TestPlaces.Index()];
+
+        Assert.Equal(("Lowport", "Lowport"), (StopNames.Of("lowport", stores), StopNames.KeyOf("lowport", stores)));
+        Assert.Equal(("Kesh Gateway", "KeshGateway"), (StopNames.Of("Kesh Gateway", stores), StopNames.KeyOf("Kesh Gateway", stores)));
+
+        // So the entity name and the start of one station are one stop.
+        Assert.Equal(StopNames.KeyOf("OOC_Kesh_Gateway", stores), StopNames.KeyOf("Kesh Gateway", stores));
+
+        // In two systems, and never by the fuzzy steps.
+        Assert.Equal("Corvid Gateway", StopNames.KeyOf("Corvid Gateway", stores));
+        Assert.Equal("Kesh Gatewy", StopNames.KeyOf("Kesh Gatewy", stores));
+    }
+
+    [Theory]
+    [InlineData("Lowport", null, true)]
+    [InlineData("Kesh Gateway", null, true)]
+    [InlineData("Miller's Rest", null, true)]
+    [InlineData("Corvid Gateway", "corvid_gateway_tarn", true)]
+    [InlineData("Corvid Gateway", null, false)]
+    [InlineData("Ostrin II", null, false)]
+    [InlineData("Varra", null, false)]
+    [InlineData("Ostrin", null, false)]
+    [InlineData("Ostrin System", null, false)]
+    public void NamesStop_OnlyACityAStationOrAnOutpostTheStoreFinds_NamesAStop(string start, string? target, bool names) =>
+        Assert.Equal(names, StopNames.NamesStop(start, target, TestPlaces.Index()));
+
+    [Fact]
+    public void StartsThrough_NoStore_NamesNoStop()
+    {
+        PlaceIndex? index = null;
+        var starts = StopNames.StartsThrough(() => index);
+
+        Assert.False(starts("Lowport", null));
+        Assert.False(StopNames.StartsThrough([])("Lowport", null));
+        index = TestPlaces.Index();
+        Assert.True(starts("Lowport", null));
+        Assert.True(StopNames.StartsThrough([TestPlaces.Index()])("Lowport", null));
+    }
+
+    [Fact]
     public void Through_AStoreThatComesAndGoes_NamesOnlyWhileThereIsOne()
     {
         PlaceIndex? index = null;

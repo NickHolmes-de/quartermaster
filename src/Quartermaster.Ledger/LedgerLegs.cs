@@ -180,12 +180,13 @@ public static class LedgerLegs
     /// The fuel report for the ledger's records. The routes are told apart by their stops' keys (docs/ledger.md
     /// "Routes"): <paramref name="stopKey"/> maps a raw stop name to the key of the place it stands for, so that two
     /// entity names of one place make one route; without it, the key is the raw name. A route's <c>From</c> and
-    /// <c>To</c> are the raw names of its first leg, which name the same place as the rest.
+    /// <c>To</c> are the raw names of its first leg, which name the same place as the rest. <paramref name="startNamesStop"/>
+    /// says whether a route's start names a stop no jump named (<see cref="Derive"/>).
     /// </summary>
-    public static LegReport Report(IReadOnlyList<LedgerRecord> records, Func<string, string>? stopKey = null)
+    public static LegReport Report(IReadOnlyList<LedgerRecord> records, Func<string, string>? stopKey = null, Func<string, string?, bool>? startNamesStop = null)
     {
         var key = stopKey ?? (stop => stop);
-        var legs = Derive(records);
+        var legs = Derive(records, startNamesStop);
         var routes = Counted(legs)
             .GroupBy(leg => (leg.Ship, From: key(leg.From), To: key(leg.To)))
             .OrderBy(group => group.Key.Ship, StringComparer.Ordinal)
@@ -247,7 +248,8 @@ public static class LedgerLegs
     /// The fuel the leg from <paramref name="from"/> to <paramref name="to"/> usually takes in <paramref name="ship"/>, for
     /// each kind its legs have a figure for, against the fuel in the tank now. Null when a stop has no name, since then
     /// there is no reading; empty when no leg of that ship and route counts. The route is matched on its stops' keys,
-    /// as in <see cref="Report"/>, so that it draws on every leg between the two places.
+    /// as in <see cref="Report"/>, so that it draws on every leg between the two places, those from a stop a route's start
+    /// named included.
     /// </summary>
     public static IReadOnlyList<UsualFuel>? Usual(
         IReadOnlyList<LedgerRecord> records,
@@ -256,7 +258,8 @@ public static class LedgerLegs
         string? to,
         double? hydrogenNow,
         double? quantumNow,
-        Func<string, string>? stopKey = null)
+        Func<string, string>? stopKey = null,
+        Func<string, string?, bool>? startNamesStop = null)
     {
         if (from is null || to is null)
         {
@@ -265,7 +268,7 @@ public static class LedgerLegs
 
         var key = stopKey ?? (stop => stop);
         var (fromKey, toKey) = (key(from), key(to));
-        var legs = Counted(Derive(records))
+        var legs = Counted(Derive(records, startNamesStop))
             .Where(leg => leg.Ship == ship && key(leg.From) == fromKey && key(leg.To) == toKey)
             .ToList();
         var usual = new List<UsualFuel>();
@@ -369,9 +372,13 @@ public static class LedgerLegs
     /// Every leg in the records, by its departure (docs/ledger.md "How a Leg Is Made"). The records are in time order,
     /// as the load gives them.
     /// </summary>
-    internal static List<Leg> Derive(IReadOnlyList<LedgerRecord> records)
+    /// <param name="startNamesStop">
+    /// Whether a route's start, with the target set from it, names a stop: a city, a station or an outpost, as the store
+    /// of places finds it (docs/ledger.md "A Stop's Name"). Null for no store, and then no start names a stop.
+    /// </param>
+    internal static List<Leg> Derive(IReadOnlyList<LedgerRecord> records, Func<string, string?, bool>? startNamesStop = null)
     {
-        var walk = new Walk();
+        var walk = new Walk(startNamesStop);
         foreach (var record in records)
         {
             walk.Take(record);
@@ -515,18 +522,25 @@ public static class LedgerLegs
 
     /// <summary>
     /// The walk through the records in time order: the leg that is open, the quantum arrival that may turn out to be a
-    /// stop in space, and the place the last jump arrived at, which names a stop on 4.10.
+    /// stop in space, the stop the ship is at, and the place the last jump arrived at, which names a stop on 4.10.
     /// </summary>
-    private sealed class Walk
+    private sealed class Walk(Func<string, string?, bool>? startNamesStop)
     {
         private OpenLeg? _open;
         private LedgerRecord? _arrival;
-        private string? _arrivalName;
+        private Stop _arrivalStop = new(null);
+        private Stop _stop = new(null);
         private string? _lastArrived;
         private DateTimeOffset? _session;
         private DateTimeOffset? _lastTime;
 
-        public List<Leg> Legs { get; } = [];
+        /// <summary>
+        /// Each leg, made once the walk is over, since a stop's name can come from a target set after the ship has left
+        /// it (docs/ledger.md "A Stop's Name").
+        /// </summary>
+        private readonly List<Func<Leg>> _legs = [];
+
+        public IEnumerable<Leg> Legs => _legs.Select(leg => leg());
 
         public void Take(LedgerRecord record)
         {
@@ -536,6 +550,9 @@ public static class LedgerLegs
                 Break(_lastTime ?? record.Time);
                 _lastArrived = null;
                 _session = record.Session;
+
+                // The stop the session began at, which only a start can name.
+                _stop = new Stop(null);
             }
 
             _lastTime = record.Time;
@@ -544,20 +561,21 @@ public static class LedgerLegs
                 case LedgerKinds.Landing when record.At?.Landed == true:
                     // A quantum arrival followed by a landing is no stop: the leg goes on to the landing.
                     _arrival = null;
+                    _stop = new Stop(_lastArrived);
                     if (_open is not null)
                     {
-                        Close(End(record, _lastArrived), record.At);
+                        Close(record, _stop);
                     }
 
                     break;
                 case LedgerKinds.Landing when record.At?.Landed == false:
                     Break(record.Time);
-                    _open = new OpenLeg(record, _lastArrived);
+                    _open = new OpenLeg(record, _stop);
                     break;
                 case LedgerKinds.Quantum when record.State == QuantumStates.Arrived:
                     _lastArrived = record.Destination ?? record.At?.Destination;
                     _arrival = record;
-                    _arrivalName = _lastArrived;
+                    _arrivalStop = _stop = new Stop(_lastArrived);
                     break;
                 case LedgerKinds.Quantum when record.State == QuantumStates.Targeted:
                     if (_arrival is { } arrival)
@@ -568,13 +586,15 @@ public static class LedgerLegs
                             // The ship stayed: the arrival was a stop in space, and the target is its departure.
                             if (_open is not null)
                             {
-                                Close(End(arrival, _arrivalName), arrival.At);
+                                Close(arrival, _arrivalStop);
                             }
 
-                            _open = new OpenLeg(record, _arrivalName);
+                            _open = new OpenLeg(record, _arrivalStop);
                         }
                     }
 
+                    // The first target since the stop's arrival names it by the route's start, if no jump did.
+                    _stop.Targeted(record.At?.Start, record.Destination, startNamesStop);
                     break;
                 case LedgerKinds.Fuel when record.Why == FuelReasons.Refill && _open is not null:
                     _open.Refilled ??= record.Time;
@@ -593,7 +613,7 @@ public static class LedgerLegs
         {
             if (_open is not null && _arrival is { } arrival && _lastTime - arrival.Time >= StopInSpace)
             {
-                Close(End(arrival, _arrivalName), arrival.At);
+                Close(arrival, _arrivalStop);
             }
         }
 
@@ -604,24 +624,28 @@ public static class LedgerLegs
         {
             if (_open is not null && _arrival is { } arrival && time - arrival.Time >= StopInSpace)
             {
-                Close(End(arrival, _arrivalName), arrival.At);
+                Close(arrival, _arrivalStop);
             }
 
             _arrival = null;
             if (_open is { } open)
             {
-                Legs.Add(new SpoiledLeg(LegSpoiler.CutShort, open.Ship, open.Version, open.Departure, null, null, null));
+                _legs.Add(() => new SpoiledLeg(LegSpoiler.CutShort, open.Ship, open.Version, open.Departure, null, null, null));
                 _open = null;
             }
         }
 
-        private void Close(LegEnd arrival, LedgerContext? at)
+        private void Close(LedgerRecord record, Stop stop)
         {
             var open = _open!;
             _open = null;
-            var hydrogen = UsedBetween(open.Departure.Hydrogen, arrival.Hydrogen);
-            var quantum = UsedBetween(open.Departure.Quantum, arrival.Quantum);
-            Legs.Add(Finish(open, arrival, at, hydrogen, quantum));
+            _legs.Add(() =>
+            {
+                var arrival = End(record, stop.Name);
+                var hydrogen = UsedBetween(open.Departure.Hydrogen, arrival.Hydrogen);
+                var quantum = UsedBetween(open.Departure.Quantum, arrival.Quantum);
+                return Finish(open, arrival, record.At, hydrogen, quantum);
+            });
         }
 
         /// <summary>The leg, spoiled by the first reason that holds, in the order of <see cref="LegSpoiler"/>, else counted.</summary>
@@ -657,9 +681,40 @@ public static class LedgerLegs
         private static LegEnd End(LedgerRecord record, string? name) =>
             new(record.Time, name, Reading(record.At?.Hydrogen, record.At?.Power), Reading(record.At?.Quantum, record.At?.Power));
 
-        private sealed class OpenLeg(LedgerRecord departure, string? name)
+        /// <summary>
+        /// A stop as the walk names it: by the jump that arrived at it, else by the start of the first target set from
+        /// its arrival on, when that start names a stop (docs/ledger.md "A Stop's Name").
+        /// </summary>
+        /// <param name="jumped">The destination of the last jump arrived at in the session; null with none.</param>
+        private sealed class Stop(string? jumped)
         {
-            public LegEnd Departure { get; } = End(departure, name);
+            private string? _started;
+            private bool _targeted;
+
+            public string? Name => jumped ?? _started;
+
+            /// <summary>A target set from this stop: only the first counts, and only its start, when it names a stop.</summary>
+            public void Targeted(string? start, string? target, Func<string, string?, bool>? namesStop)
+            {
+                if (_targeted)
+                {
+                    return;
+                }
+
+                _targeted = true;
+                if (jumped is null && start is not null && namesStop is not null && namesStop(start, target))
+                {
+                    _started = start;
+                }
+            }
+        }
+
+        private sealed class OpenLeg(LedgerRecord departure, Stop stop)
+        {
+            private LegEnd? _departure;
+
+            /// <summary>Made at its first use, after the walk, once the stop's name is settled.</summary>
+            public LegEnd Departure => _departure ??= End(departure, stop.Name);
 
             public string? Ship { get; } = departure.At?.Ship;
 

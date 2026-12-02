@@ -18,6 +18,9 @@ public sealed class Recorder
     /// </summary>
     private static readonly TimeSpan SameRun = TimeSpan.FromSeconds(10);
 
+    /// <summary>How far apart a route line and its target line may be: the log gives them the same time.</summary>
+    private static readonly TimeSpan RouteBeside = TimeSpan.FromSeconds(1);
+
     /// <summary>The name of the job that confirms a stop and a refill once they have held (docs/ledger.md "The Ship's Fuel").</summary>
     public const string JobName = "Ledger stops";
 
@@ -39,6 +42,7 @@ public sealed class Recorder
     private string? _build;
     private bool _quit;
     private PendingStart? _pendingStart;
+    private HeldTarget? _held;
     private DateTimeOffset? _contextFrom;
     private bool _telemetryUp;
     private ShipFacts _facts;
@@ -91,6 +95,12 @@ public sealed class Recorder
             return;
         }
 
+        // A held target waits only for its route line: any other input that is no telemetry reading writes it first.
+        if (input is not (RouteCalculated or ShipFacts or ContractTracked or StreamChanged or BalanceRead or FuelRead))
+        {
+            Release(start: null);
+        }
+
         Action take = input switch
         {
             GameStarted game => () => Started(game),
@@ -104,9 +114,7 @@ public sealed class Recorder
             MonitoredCrossed zone => () => Zone(_log.Cross(zone), zone.Time),
             JurisdictionEntered zone => () => Zone(_log.Cross(zone), zone.Time),
             QuantumTargeted target => () => Target(target),
-
-            // Only the current trip follows a route's start; the ledger does not record it.
-            RouteCalculated => static () => { },
+            RouteCalculated route => () => Routed(route),
             QuantumArrived arrived => () => Arrived(arrived),
             ShipCalled call => () => ShipCall(call),
             ShipFacts facts => () => Facts(facts),
@@ -180,15 +188,58 @@ public sealed class Recorder
         }
     }
 
-    /// <summary>The destination stands until the next target or the session's end.</summary>
+    /// <summary>
+    /// The destination stands until the next target or the session's end. The record holds the start of the route line
+    /// beside the target line (docs/ledger.md "The Context"): one just before it is taken now, and else the record is
+    /// held for one just after it.
+    /// </summary>
     private void Target(QuantumTargeted target)
     {
         _log.Follow(target);
-        if (!SeenBefore(target.Time) && _session is not null)
+        if (SeenBefore(target.Time) || _session is null)
         {
-            Write(new() { Kind = LedgerKinds.Quantum, Time = target.Time, State = QuantumStates.Targeted, Destination = target.Destination });
+            return;
+        }
+
+        var record = new LedgerRecord { Kind = LedgerKinds.Quantum, Time = target.Time, State = QuantumStates.Targeted, Destination = target.Destination };
+        _held = new HeldTarget(record with { Game = Game, Session = _session }, Seen(target.Time) ? CurrentContext() : null);
+        if (_log.Route is { } route && Beside(route.Time, target.Time))
+        {
+            Release(route.Start);
         }
     }
+
+    /// <summary>A route line: its start is the held target's when it is beside it, and else the target has none.</summary>
+    private void Routed(RouteCalculated route)
+    {
+        _log.Follow(route);
+        Release(_held is { } held && Beside(held.Record.Time, route.Time) ? route.Start : null);
+    }
+
+    /// <summary>
+    /// Whether a route line and a target line at these times are a pair, in either order: the log gives them the same
+    /// time, give or take <see cref="RouteBeside"/>. The callout of fuel for the trip pairs them by the same rule.
+    /// </summary>
+    public static bool Beside(DateTimeOffset one, DateTimeOffset other) => (one - other).Duration() <= RouteBeside;
+
+    /// <summary>
+    /// Writes the held target, if any, with the context it had when it was set and the route's <paramref name="start"/>;
+    /// null when the next line of the log was no route line.
+    /// </summary>
+    private void Release(string? start)
+    {
+        if (_held is not { } held)
+        {
+            return;
+        }
+
+        _held = null;
+        WriteStart();
+        _writer.Add(held.Record with { At = held.Context is { } at ? Kept(at with { Start = start }) : null });
+    }
+
+    /// <summary>A target set, with its context then, waiting for its route line.</summary>
+    private readonly record struct HeldTarget(LedgerRecord Record, LedgerContext? Context);
 
     private void Arrived(QuantumArrived arrived)
     {
@@ -420,15 +471,16 @@ public sealed class Recorder
         Waiting();
     }
 
-    private LedgerContext? Context(DateTimeOffset time)
-    {
-        // A line from before the app took over was not seen as it happened, so it has no context.
-        if (_session is null || (_contextFrom is { } from && time < from))
-        {
-            return null;
-        }
+    private LedgerContext? Context(DateTimeOffset time) => Seen(time) ? Kept(CurrentContext()) : null;
 
-        var context = new LedgerContext
+    /// <summary>Whether a record at <paramref name="time"/> has a context: a line from before the app took over was not seen as it happened.</summary>
+    private bool Seen(DateTimeOffset time) => _session is not null && !(_contextFrom is { } from && time < from);
+
+    /// <summary>A context, or null when nothing in it is known, so that the record leaves it out.</summary>
+    private static LedgerContext? Kept(LedgerContext context) => context == LedgerContext.Empty ? null : context;
+
+    private LedgerContext CurrentContext() =>
+        new()
         {
             Seat = _facts.Seat,
             Role = _facts.Role,
@@ -443,8 +495,6 @@ public sealed class Recorder
             Jurisdiction = _log.Jurisdiction,
             Destination = _log.Destination,
         };
-        return context == LedgerContext.Empty ? null : context;
-    }
 
     /// <summary>
     /// The app stops, by Quit or the end of the Windows session: while the game runs it writes <c>app.stop</c>,
@@ -454,6 +504,7 @@ public sealed class Recorder
     {
         if (_running && !_stopped)
         {
+            Release(start: null);
             Write(new() { Kind = LedgerKinds.AppStop, Time = Now() });
         }
 

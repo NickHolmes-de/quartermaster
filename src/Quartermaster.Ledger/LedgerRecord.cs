@@ -442,6 +442,13 @@ public sealed record LedgerContext
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Destination { get; init; }
 
+    /// <summary>
+    /// The route line's start, a display name, written only on a <c>quantum</c> record with <c>targeted</c>
+    /// (docs/ledger.md "The Context").
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Start { get; init; }
+
     /// <summary>On 5.0, the operator mode as the game names it. The recorder does not write it yet (#51).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonConverter(typeof(LedgerNameConverter))]

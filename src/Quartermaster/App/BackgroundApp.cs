@@ -289,6 +289,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             () => _trip.Now,
             () => VoiceIsOn,
             StopNames.KeysThrough(() => _places.Index),
+            StopNames.StartsThrough(() => _places.Index),
             PostUnlessStopped,
             Callout,
             TimeProvider.System,
@@ -658,8 +659,11 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
         switch (line)
         {
-            case QuantumTargetedLine { Destination: not null }:
-                _ = _tripFuel.Targeted();
+            case QuantumTargetedLine { Destination: not null } target:
+                _ = _tripFuel.Targeted(target.Time);
+                break;
+            case RouteCalculatedLine route:
+                _ = _tripFuel.Routed(route.Time);
                 break;
             case BuildNamedLine build when _detection.Install?.Channel is { } channel:
                 PlacesChanged(_places.GameBuild(channel, build.Build));

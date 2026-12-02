@@ -1,8 +1,8 @@
 namespace Quartermaster.Ledger;
 
 /// <summary>
-/// The part of the context that <c>Game.log</c> gives (docs/ledger.md "The Context"): the zones the player is in, and
-/// the last quantum target's destination. Each is unknown until the log names it, and is kept until it is forgotten
+/// The part of the context that <c>Game.log</c> gives (docs/ledger.md "The Context"): the zones the player is in, the
+/// last quantum target's destination, and the last route line. Each is unknown until the log names it, and is kept until it is forgotten
 /// at a join or the session's end.
 /// </summary>
 internal sealed class LogContext
@@ -40,8 +40,14 @@ internal sealed class LogContext
         return Zones.Jurisdiction;
     }
 
+    /// <summary>The last route line, its start and its time, until the next join or the session's end; null with none.</summary>
+    public RouteCalculated? Route { get; private set; }
+
     /// <summary>Follows a target, which sets the destination; an arrival keeps it, so it needs nothing here.</summary>
     public void Follow(QuantumTargeted target) => Destination = target.Destination;
+
+    /// <summary>Follows a route line, whose start belongs to the target line beside it (docs/ledger.md "The Context").</summary>
+    public void Follow(RouteCalculated route) => Route = route;
 
     private static string State(bool inside) => inside ? ZoneStates.Inside : ZoneStates.Outside;
 
@@ -52,5 +58,6 @@ internal sealed class LogContext
         Monitored = null;
         Jurisdiction = null;
         Destination = null;
+        Route = null;
     }
 }

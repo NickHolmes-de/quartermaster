@@ -166,6 +166,86 @@ public sealed class LedgerQueriesFuelTests
     }
 
     [Fact]
+    public async Task FuelTools_ASessionsFirstDepartureNamedByARoutesStart_IsShownAndKeyedByTheStoresName()
+    {
+        // Three sessions, each leaving the city it began at, and a fourth set from a planet, which names no stop.
+        foreach (var (hour, used, start) in new[] { (0, 0.10, "Made-up City"), (1, 0.30, "made-up city"), (2, 0.20, "Made-up City"), (3, 0.40, "Made-Up Planet") })
+        {
+            var session = T0.AddHours(hour);
+            LedgerRecord At(string kind, double minutes, LedgerContext context, string? state = null) =>
+                new() { Kind = kind, Time = session.AddMinutes(minutes), Game = "LIVE 4.10.0.1", Session = session, At = context, State = state };
+            _records.AddRange(
+            [
+                new() { Kind = LedgerKinds.SessionStart, Time = session, Session = session },
+                At(LedgerKinds.Landing, 1, Context(landed: false, 0.9)),
+                At(LedgerKinds.Quantum, 2, Context(landed: false, null, "OOC_Port_A") with { Start = start }, QuantumStates.Targeted),
+                At(LedgerKinds.Quantum, 3, Context(landed: false, null, "OOC_Port_A"), QuantumStates.Arrived),
+                At(LedgerKinds.Landing, 5, Context(landed: true, 0.9 - used)),
+            ]);
+        }
+
+        _records.Sort((a, b) => a.Time.CompareTo(b.Time));
+        var store = new PlaceIndex(new PlaceStore(PlaceStore.CurrentFormat, "LIVE", "made-up", "0.0", "0", T0,
+        [
+            new("StarMapObject.City", "Made-Up City", PlaceKind.City, null, true, null, [], []),
+            new("StarMapObject.Planet", "Made-Up Planet", PlaceKind.Planet, null, true, null, [], []),
+            new("StarMapObject.Port", "Made-Up Port", PlaceKind.Station, null, true, null, [], ["OOC_Port_A"]),
+        ]));
+        _trip = new(Ship, Pilot: true, Stop: null, "OOC_Port_A", Hydrogen: 0.5, Quantum: null, Start: "Made-up City");
+        var queries = new LedgerQueries(
+            _ => Task.FromResult<IReadOnlyList<LedgerRecord>>(_records),
+            TimeZoneInfo.Utc,
+            TimeProvider.System,
+            () => _trip,
+            StopNames.Through(() => store),
+            () => store);
+
+        var result = await queries.FuelRoutesAsync(currentShip: true, null, null, TestContext.Current.CancellationToken);
+        var narrowed = await queries.FuelRoutesAsync(currentShip: true, "Made-Up City", null, TestContext.Current.CancellationToken);
+        var usual = await queries.UsualFuelAsync(TestContext.Current.CancellationToken);
+
+        var route = Assert.Single(result.Routes);
+        Assert.Equal(("Made-Up City", "Made-Up Port", "3"), (route.From, route.To, route.Legs));
+        Assert.Equal("a stop with no name", Assert.Single(result.Spoiled).Reason);
+        Assert.Equal("3", Assert.Single(narrowed.Routes).Legs);
+        Assert.Equal(("Made-Up City", "Made-Up Port", "20%"), (usual.From, usual.To, usual.Kinds[0].Median));
+
+        // The callout waits for the route line that follows the target line, whose start names the stop.
+        var callouts = new List<object>();
+        using var log = new AppLog(new StringWriter(), TimeProvider.System, profile: null);
+        var check = new TripFuelCheck(
+            _ => Task.FromResult<IReadOnlyList<LedgerRecord>>(_records),
+            () => _trip,
+            () => true,
+            StopNames.KeysThrough(() => store),
+            StopNames.StartsThrough(() => store),
+            action => action(),
+            input => callouts.Add(input.Value!),
+            TimeProvider.System,
+            log);
+
+        var set = T0.AddHours(5);
+        await check.Targeted(set);
+        Assert.Empty(callouts);
+        await check.Routed(set);
+        Assert.Equal("OOC_Port_A", Assert.IsType<TripFuel>(Assert.Single(callouts)).Destination);
+
+        // A route line at a fuel request, with no target set beside it, checks nothing.
+        await check.Routed(set.AddMinutes(1));
+        Assert.Single(callouts);
+
+        // A route line just before its target line counts at the target.
+        await check.Routed(set.AddMinutes(2));
+        await check.Targeted(set.AddMinutes(2));
+        Assert.Equal(2, callouts.Count);
+
+        // A target with no route line beside it waits, and a later route line is not its own.
+        await check.Targeted(set.AddMinutes(3));
+        await check.Routed(set.AddMinutes(4));
+        Assert.Equal(2, callouts.Count);
+    }
+
+    [Fact]
     public async Task DayRoute_Yesterday_GivesTheLegsInOrder_NamedThroughTheStore_WithNoTime()
     {
         Legs(0.10, 0.30);
@@ -260,9 +340,9 @@ public sealed class LedgerQueriesFuelTests
         Legs(0.40, 0.60, 0.50);
         var callouts = new List<object>();
         using var log = new AppLog(new StringWriter(), TimeProvider.System, profile: null);
-        var check = new TripFuelCheck(_ => Task.FromResult<IReadOnlyList<LedgerRecord>>(_records), () => _trip with { Hydrogen = 0.55 }, () => true, stop => stop, action => action(), input => callouts.Add(input.Value!), TimeProvider.System, log);
+        var check = new TripFuelCheck(_ => Task.FromResult<IReadOnlyList<LedgerRecord>>(_records), () => _trip with { Hydrogen = 0.55 }, () => true, stop => stop, (_, _) => false, action => action(), input => callouts.Add(input.Value!), TimeProvider.System, log);
 
-        await check.Targeted();
+        await check.Targeted(T0);
 
         var fuel = Assert.IsType<TripFuel>(Assert.Single(callouts));
         Assert.Equal(Outpost, fuel.Destination);
@@ -288,12 +368,14 @@ public sealed class LedgerQueriesFuelTests
             () => _trip with { Pilot = pilot, Stop = stop, Hydrogen = 0.55 },
             () => voiceOn,
             s => s,
+            (_, _) => false,
             action => action(),
             input => callouts.Add(input.Value!),
             TimeProvider.System,
             log);
 
-        await check.Targeted();
+        await check.Targeted(T0);
+        await check.Routed(T0);
 
         Assert.Equal(0, read);
         Assert.Empty(callouts);

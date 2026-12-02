@@ -3,9 +3,10 @@ using Quartermaster.Places;
 namespace Quartermaster.App;
 
 /// <summary>
-/// A stop's name as it is shown: the name of the place its entity name stands for in the store of places, or the name
-/// as the ledger keeps it when no store knows it, or there is none (docs/locations.md "Stops Named by the Store"). The
-/// ledger keeps the raw name (DATA-10); only what is shown or sent is mapped.
+/// A stop's name as it is shown: the name of the place it stands for in the store of places, or the name as the ledger
+/// keeps it when no store knows it, or there is none (docs/locations.md "Stops Named by the Store"). A jump's name is
+/// found through the store's entity names, a route's start by the exact normalised name. The ledger keeps the raw name
+/// (DATA-10); only what is shown or sent is mapped.
 /// </summary>
 internal static class StopNames
 {
@@ -17,8 +18,8 @@ internal static class StopNames
 
     /// <summary>
     /// A stop's key, which the legs' routes are worked out on (docs/ledger.md "Routes"): the key of the first store's
-    /// place that <paramref name="stop"/> stands for, else <paramref name="stop"/>, so that two entity names of one place
-    /// are one stop.
+    /// place that <paramref name="stop"/> stands for, else <paramref name="stop"/>, so that two names of one place are
+    /// one stop.
     /// </summary>
     public static string KeyOf(string stop, params ReadOnlySpan<PlaceIndex> stores) => Find(stop, stores)?.Key ?? stop;
 
@@ -37,13 +38,49 @@ internal static class StopNames
     /// <summary>Names stops through the store <paramref name="index"/> gives at each call, or as they are while it gives none.</summary>
     public static Func<string, string> Through(Func<PlaceIndex?> index) => stop => index() is { } store ? Of(stop, store) : stop;
 
+    /// <summary>
+    /// Whether a route's <paramref name="start"/>, with the <paramref name="target"/> set from it, names a stop
+    /// (docs/ledger.md "A Stop's Name"): the store finds it as the player's place is found, and it is a city, a station
+    /// or an outpost. False with no store.
+    /// </summary>
+    public static bool NamesStop(string start, string? target, PlaceIndex store)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        return store.PlayerAt(start, stop: null, target) is { Kind: PlaceKind.City or PlaceKind.Station or PlaceKind.Outpost };
+    }
+
+    /// <summary>Whether a start names a stop, by the first of <paramref name="stores"/> that finds it as a place.</summary>
+    public static Func<string, string?, bool> StartsThrough(IReadOnlyList<PlaceIndex> stores) => (start, target) =>
+    {
+        foreach (var store in stores)
+        {
+            if (store.PlayerAt(start, stop: null, target) is not null)
+            {
+                return NamesStop(start, target, store);
+            }
+        }
+
+        return false;
+    };
+
+    /// <summary>Whether a start names a stop, through the store <paramref name="index"/> gives at each call; none while it gives none.</summary>
+    public static Func<string, string?, bool> StartsThrough(Func<PlaceIndex?> index) =>
+        (start, target) => index() is { } store && NamesStop(start, target, store);
+
+    /// <summary>
+    /// The place a stop's name stands for in <paramref name="store"/>: by its entity names, else, for a route's start, the
+    /// one place of that exact name; null for none, or for a name several places share.
+    /// </summary>
+    private static Place? Find(string stop, PlaceIndex store) =>
+        store.ForEntity(stop) ?? (store.Named(stop) is [var one] ? one : null);
+
     /// <summary>The first store's place that <paramref name="stop"/> stands for; null for none.</summary>
     private static Place? Find(string stop, ReadOnlySpan<PlaceIndex> stores)
     {
         ArgumentNullException.ThrowIfNull(stop);
         foreach (var store in stores)
         {
-            if (store.ForEntity(stop) is { } place)
+            if (Find(stop, store) is { } place)
             {
                 return place;
             }
@@ -58,7 +95,7 @@ internal static class StopNames
         ArgumentNullException.ThrowIfNull(stores);
         for (var i = 0; i < stores.Count; i++)
         {
-            if (stores[i].ForEntity(stop) is { } place)
+            if (Find(stop, stores[i]) is { } place)
             {
                 return place;
             }

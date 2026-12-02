@@ -184,6 +184,88 @@ public class LedgerLegsTests
         Assert.Equal(0.1, leg.Hydrogen!.Value, 9);
     }
 
+    /// <summary>A target set with the route line's start in its context.</summary>
+    private static LedgerRecord TargetedFrom(double minutes, string destination, string start) =>
+        Record(LedgerKinds.Quantum, minutes, Context(landed: false, null, destination) with { Start = start }, QuantumStates.Targeted);
+
+    private const string City = "Example City";
+
+    /// <summary>The store's rule, made up: only the city names a stop.</summary>
+    private static bool CityOnly(string start, string? target) => start == City;
+
+    [Theory]
+    [InlineData(0.5)]
+    [InlineData(2)]
+    public void Derive_TheFirstDepartureOfASession_IsNamedByTheStartOfATargetSetOnThePadOrAfterTakeOff(double targetAt)
+    {
+        List<LedgerRecord> records = [Start(), Departed(1, 0.9), TargetedFrom(targetAt, Station, City), Arrived(3, Station), Landed(5, 0.8)];
+
+        var leg = Assert.Single(LedgerLegs.Derive([.. records.OrderBy(r => r.Time)], CityOnly));
+
+        Assert.Null(leg.Spoiled);
+        Assert.Equal((City, Station), (leg.Departure.Name, leg.Arrival!.Name));
+    }
+
+    [Fact]
+    public void Derive_AStartThatNamesNoStop_OrNoStore_LeavesTheStopUnnamed()
+    {
+        List<LedgerRecord> fromPlanet = [Start(), Departed(1, 0.9), TargetedFrom(2, Station, "Example Planet"), Arrived(3, Station), Landed(5, 0.8)];
+        List<LedgerRecord> fromCity = [Start(), Departed(1, 0.9), TargetedFrom(2, Station, City), Arrived(3, Station), Landed(5, 0.8)];
+
+        Assert.Equal(LegSpoiler.Unnamed, Assert.Single(LedgerLegs.Derive(fromPlanet, CityOnly)).Spoiled);
+        Assert.Equal(LegSpoiler.Unnamed, Assert.Single(LedgerLegs.Derive(fromCity)).Spoiled);
+    }
+
+    [Fact]
+    public void Derive_OnlyTheFirstTargetFromAStop_NamesIt()
+    {
+        var legs = LedgerLegs.Derive(
+            [Start(), Departed(1, 0.9), TargetedFrom(2, Outpost, "Example Planet"), TargetedFrom(3, Station, City), Arrived(4, Station), Landed(6, 0.8)],
+            CityOnly);
+
+        Assert.Null(Assert.Single(legs).Departure.Name);
+    }
+
+    [Fact]
+    public void Derive_AStopAJumpNamed_KeepsThatName()
+    {
+        var legs = LedgerLegs.Derive(
+            [Start(), .. StationToOutpost(0, 0.15), Departed(20, 0.75), TargetedFrom(21, Station, City), Arrived(22, Station), Landed(25, 0.7)],
+            CityOnly);
+
+        Assert.Equal([(Station, Outpost), (Outpost, Station)], legs.Select(leg => (leg.Departure.Name, leg.Arrival!.Name)));
+    }
+
+    [Fact]
+    public void Derive_ALandingInNormalFlightBeforeAnyJump_IsNamedByTheNextTargetsStart()
+    {
+        var legs = LedgerLegs.Derive(
+            [Start(), Departed(1, 0.9), Landed(5, 0.85), Departed(10, 0.85), TargetedFrom(11, Station, City), Arrived(12, Station), Landed(15, 0.7)],
+            CityOnly);
+
+        Assert.Equal(2, legs.Count);
+        Assert.Equal(City, legs[0].Arrival!.Name);
+        Assert.Equal(LegSpoiler.Unnamed, legs[0].Spoiled);
+        Assert.Null(legs[1].Spoiled);
+        Assert.Equal((City, Station), (legs[1].Departure.Name, legs[1].Arrival!.Name));
+    }
+
+    [Fact]
+    public void Derive_ANewSession_StartsAStopOnlyItsOwnTargetsName()
+    {
+        var second = T0.AddHours(1);
+        var legs = LedgerLegs.Derive(
+        [
+            Start(), TargetedFrom(1, Station, City),
+            Start(second),
+            Record(LedgerKinds.Landing, 61, Context(landed: false, 0.9), session: second),
+            Record(LedgerKinds.Quantum, 62, Context(landed: false, null, Station), QuantumStates.Arrived, session: second),
+            Record(LedgerKinds.Landing, 64, Context(landed: true, 0.8), session: second),
+        ], CityOnly);
+
+        Assert.Null(Assert.Single(legs).Departure.Name);
+    }
+
     [Fact]
     public void Derive_AChangeUnderTwoHundredthsOfTheTank_IsNoiseAndCountsAs0()
     {

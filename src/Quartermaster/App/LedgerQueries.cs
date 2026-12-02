@@ -36,6 +36,7 @@ internal sealed class LedgerQueries(
     private readonly Func<string, string> _stopName = stopName ?? (stop => stop);
     private readonly Func<PlaceIndex?> _places = places ?? (() => null);
     private readonly Func<string, string> _stopKey = StopNames.KeysThrough(places ?? (() => null));
+    private readonly Func<string, string?, bool> _startNamesStop = StopNames.StartsThrough(places ?? (() => null));
 
     public const string NoRunNote = "no run in this period";
     public const string NoCostNote = "no running cost in this period";
@@ -161,7 +162,7 @@ internal sealed class LedgerQueries(
         }
 
         var (fromNames, toNames) = (fromPlace?.Names, toPlace?.Names);
-        var report = LedgerLegs.Report(await LoadAsync(cancellation), _stopKey);
+        var report = LedgerLegs.Report(await LoadAsync(cancellation), _stopKey, _startNamesStop);
         var routes = report.Routes.Where(r => (ship is null || r.Ship == ship) && LedgerLegs.Between(r.From, r.To, fromNames, toNames)).ToList();
         var spoiled = report.Legs
             .Where(l => l.Spoiled is not null && (ship is null || l.Ship == ship) && LedgerLegs.Between(l.Departure.Name, l.Arrival?.Name, fromNames, toNames))
@@ -182,8 +183,8 @@ internal sealed class LedgerQueries(
 
     /// <summary>
     /// A place named to narrow a query by (docs/voice.md "The Ledger's Queries as Tools"): found in the store of places alone, as
-    /// <see cref="LastVisitAsync"/> finds it, the best match taken, with the entity names of it and of every place under
-    /// it, compared with case ignored as <see cref="LedgerLegs.Visits"/> compares them. The ledger is searched only for
+    /// <see cref="LastVisitAsync"/> finds it, the best match taken, with the entity names and the names of it and of every
+    /// place under it, so that a stop a route's start named is among them, compared with case ignored as <see cref="LedgerLegs.Visits"/> compares them. The ledger is searched only for
     /// those names, never for the text given. Or the note "no place data" or "no such place".
     /// </summary>
     private sealed record Narrowed(GameName? Place, GameName? System, HashSet<string>? Names, string? Note);
@@ -203,7 +204,7 @@ internal sealed class LedgerQueries(
         return new Narrowed(
             GameName.Of(found.Name),
             store.SystemOf(found) is { } system ? GameName.Of(system.Name) : null,
-            new HashSet<string>(store.Within(found).SelectMany(p => p.EntityNames), StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>(store.Within(found).SelectMany(p => p.EntityNames.Append(p.Name)), StringComparer.OrdinalIgnoreCase),
             null);
     }
 
@@ -215,20 +216,22 @@ internal sealed class LedgerQueries(
             return new UsualFuelResult(null, null, null, [], NoShipNote);
         }
 
+        // A stop no jump named is the route's start, keyed the same way (docs/ledger.md "A Stop's Name").
         var name = GameName.OfShip(ship);
-        var from = now.Stop is { } stop ? GameName.Of(_stopName(stop)) : null;
+        var stop = now.Stop ?? now.Start;
+        var from = stop is not null ? GameName.Of(_stopName(stop)) : null;
         var to = now.Target is { } target ? GameName.Of(_stopName(target)) : null;
         if (now.Target is null)
         {
             return new UsualFuelResult(name, from, null, [], NoTargetNote);
         }
 
-        if (now.Stop is null)
+        if (stop is null)
         {
             return new UsualFuelResult(name, null, to, [], NoStopNote);
         }
 
-        var usual = LedgerLegs.Usual(await LoadAsync(cancellation), ship, now.Stop, now.Target, now.Hydrogen, now.Quantum, _stopKey) ?? [];
+        var usual = LedgerLegs.Usual(await LoadAsync(cancellation), ship, stop, now.Target, now.Hydrogen, now.Quantum, _stopKey, _startNamesStop) ?? [];
         var kinds = usual.Select(u => Kind(u, u.Kind == FuelKind.Hydrogen ? now.Hydrogen : now.Quantum)).ToList();
         var note = usual.Count == 0 ? NoRouteLegNote : usual.All(u => u.Median is null) ? FewLegsNote : null;
         return new UsualFuelResult(name, from, to, kinds, note);
@@ -325,7 +328,7 @@ internal sealed class LedgerQueries(
     public async Task<DayRouteResult> DayRouteAsync(bool yesterday, CancellationToken cancellation)
     {
         var today = Today();
-        var legs = LedgerLegs.Day(LedgerLegs.Report(await LoadAsync(cancellation)), yesterday ? today.AddDays(-1) : today, local);
+        var legs = LedgerLegs.Day(LedgerLegs.Report(await LoadAsync(cancellation), startNamesStop: _startNamesStop), yesterday ? today.AddDays(-1) : today, local);
         GameName? Stop(string? raw) => raw is null ? null : GameName.Of(_stopName(raw));
         return new DayRouteResult(
             yesterday ? "yesterday" : "today",

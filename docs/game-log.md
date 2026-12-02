@@ -128,7 +128,7 @@ Seen in builds 13165946 and 13220821. The route line has the same shape in every
 | Pattern | Meaning | Signal |
 |---|---|---|
 | `<Player Selected Quantum Target - Local> … \| <ship>_<id>[<id>]\|CSCItemNavigation::OnPlayerSelectedQuantumTarget\|Player has selected point <destination> as their destination` | The player sets a quantum target. | `quantum_drive` = `targeted`; the layer keeps no destination, the ledger does |
-| `<Calculate Route> … \| <ship>_<id>[<id>]\|CSCItemNavigation::CalculateRoute\|Projected Start Location is <start> for route to destination <destination>` | The player's ship works out a route from where it is. | none: an event, `RouteCalculatedLine`, whose start reaches `CurrentTrip` as `RouteCalculated`, where it stands for where the player is (`docs/locations.md` "Where the Player Is"); the ledger does not record it |
+| `<Calculate Route> … \| <ship>_<id>[<id>]\|CSCItemNavigation::CalculateRoute\|Projected Start Location is <start> for route to destination <destination>` | The player's ship works out a route from where it is. | none: an event, `RouteCalculatedLine`, whose start reaches `CurrentTrip` as `RouteCalculated`, where it stands for where the player is (`docs/locations.md` "Where the Player Is"), and reaches the recorder, which writes the start on the target it follows (`docs/ledger.md` "The Context") |
 | `<Quantum Drive Arrived - Arrived at Final Destination> … \| <ship>_<id>[<id>]\|CSCItemNavigation::OnQuantumDriveArrived` | The jump ends at its destination. | `quantum_drive` = `idle` |
 
 Samples, the target and the arrival from build 13165946, the route from build 13220821:
@@ -145,7 +145,7 @@ Samples, the target and the arrival from build 13165946, the route from build 13
 
 #### The Route Line
 
-- **When it comes**: only when the player's own ship works out a route. That happens at each target set, and at each `<Player Requested Fuel to Quantum Target - Local>`, which comes when the player asks for the fuel to a target before setting it. On 4.10, a session's route lines were its targets plus those requests, in every log. It never came with an arrival alone, nor when no target was set.
+- **When it comes**: only when the player's own ship works out a route. That happens at each target set, beside the target line and with its time, and at each `<Player Requested Fuel to Quantum Target - Local>`, which comes when the player asks for the fuel to a target before setting it. On 4.10, a session's route lines were its targets plus those requests, in every log. It never came with an arrival alone, nor when no target was set.
 - **Never as crew**: it is the ship's navigation (`CSCItemNavigation`) on the PC of the player who set the target. The 4.10 sessions as crew had arrivals (up to 11) and no route line, so it can't name the place after a jump made as crew (#339). On foot it was never seen.
 - **`<start>` is a display name**, as the starmap shows it, never an entity name. It names the smallest named zone the ship is in:
   - a city (`Levski`, `New Babbage`, `Area18`, `Orison`) or a station (`Port Tressler`, `Seraphim Station`, `Nyx Gateway`, `MIC-L1 Shallow Frontier Station`), at its pads and in the space around it

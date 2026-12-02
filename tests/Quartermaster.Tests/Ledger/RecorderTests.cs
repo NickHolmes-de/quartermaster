@@ -323,6 +323,64 @@ public sealed class RecorderTests : IDisposable
     }
 
     [Fact]
+    public async Task ATargetAndItsRouteLine_WriteTheTargetWithTheRoutesStart()
+    {
+        GameStarts(processStarted: At(2));
+        NamesBuild();
+        Take(new ServerJoined(At(30)));
+        Take(new QuantumTargeted(At(100), "Example Station"));
+        Take(new RouteCalculated(At(100), "Example City"));
+        Take(new QuantumArrived(At(200)));
+
+        var records = await Written();
+
+        var quantum = records.Where(record => record.Kind == LedgerKinds.Quantum).ToList();
+        Assert.Equal([QuantumStates.Targeted, QuantumStates.Arrived], quantum.Select(record => record.State));
+        Assert.Equal("Example City", quantum[0].At?.Start);
+        Assert.Equal("Example Station", quantum[0].At?.Destination);
+        Assert.Equal(At(30), quantum[0].Session);
+
+        // Only the target record holds a start.
+        Assert.Null(quantum[1].At?.Start);
+    }
+
+    [Fact]
+    public async Task ARouteLineJustBeforeItsTargetLine_GivesTheTargetItsStart()
+    {
+        GameStarts(processStarted: At(2));
+        NamesBuild();
+        Take(new ServerJoined(At(30)));
+        Take(new RouteCalculated(At(100), "Example City"));
+        Take(new QuantumTargeted(At(100), "Example Station"));
+
+        var target = Assert.Single(await Written(), record => record.State == QuantumStates.Targeted);
+
+        Assert.Equal("Example City", target.At?.Start);
+    }
+
+    [Fact]
+    public async Task ATargetWithNoRouteLine_IsWrittenWithNoStartAtTheNextLineOrTheAppsStop()
+    {
+        GameStarts(processStarted: At(2));
+        NamesBuild();
+        Take(new ServerJoined(At(30)));
+        Take(new QuantumTargeted(At(100), "Example Station"));
+        Take(new ArmisticeCrossed(Inside: true, At(110)));
+
+        // A route line after another line names no target's start.
+        Take(new RouteCalculated(At(120), "Example City"));
+        Take(new QuantumTargeted(At(130), "Example Outpost"));
+        _recorder.Stop();
+
+        var records = await Written();
+
+        var targets = records.Where(record => record.State == QuantumStates.Targeted).ToList();
+        Assert.Equal(["Example Station", "Example Outpost"], targets.Select(record => record.Destination));
+        Assert.All(targets, record => Assert.Null(record.At?.Start));
+        Assert.Equal(LedgerKinds.AppStop, records[^1].Kind);
+    }
+
+    [Fact]
     public async Task ANewSession_StartsWithNoZonesAndNoDestination()
     {
         GameStarts(processStarted: At(2));
