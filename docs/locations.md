@@ -149,7 +149,17 @@ The LLM passes the name as the player said it, and the code finds it (#169):
 
 ### Where the Player Is
 
-- **On 4.10**, from `CurrentTrip`'s stop: the destination of the last jump arrived at, which the store maps through its entity names to a place. A destination the store doesn't know (a beacon or a nav point), or no jump yet in the session, means the player's place is not known. The tools say so from their fixed notes. `where_am_i` gives it with the jurisdiction `Game.log` last named (#188, `docs/voice.md` "The Places as Tools").
+- **On 4.10**, from two names `CurrentTrip` keeps, and the newer of them wins:
+  - **the stop**: the destination of the last jump arrived at, an entity name, which the store maps through its entity names to a place
+  - **the start** (`TripNow.Start`, #345): the start of the last route line in the session, a display name (`docs/game-log.md` "The Route Line"). It comes when the player sets a target or asks for its fuel, so it names the place a trip leaves from, as the hangar the player joined at, which no jump has named.
+- **Which wins**: an arrival clears the start, so a start that is set is newer than the stop. A start that is set decides alone. When it names no place, the player's place is not known, even with a stop, since the ship has left the stop since then. A newer name that says nothing is better than an older one that may be wrong.
+- **A start is found** by the exact normalised name ("Finding a Place by Name"), never by the fuzzy steps, since the game writes the name as the starmap shows it:
+  - **A system or a star is no place**. In open space the start names the system (`Nyx System`), and a distance from it means nothing.
+  - **A planet, moon, Lagrange point or asteroid field is a place**, and the same-body rule ("Distances") covers what is on it.
+  - **A name in two systems** (`Nyx Gateway`) is the one in the system of the trip's target, else of the stop. When neither is known, the place is not known.
+  - **A name the store lacks**, as `Stanton System` where the store says `Stanton`, means the place is not known.
+- **No name** (no jump and no route yet in the session), or a destination the store doesn't know (a beacon or a nav point), means the player's place is not known. So does a jump made as crew, whose target and route lines only the pilot's log has (#339). The tools say so from their fixed notes. `where_am_i` gives the place with the jurisdiction `Game.log` last named (#188, `docs/voice.md` "The Places as Tools").
+- **During a jump**, the place is still the one the trip left, until the arrival names the new stop, since no line says the ship is travelling.
 - **On 5.0**, `actor.location.hierarchy[]` names the place directly. The Star Citizen 5.0 milestone checks whether it matches the store's names or entity names.
 
 ### Distances
@@ -185,10 +195,10 @@ The LLM passes the name as the player said it, and the code finds it (#169):
 
 ## Stops Named by the Store
 
-The ledger keeps a stop's name as the game writes it, an entity name such as `LOC_RR_S2_L1` (`docs/ledger.md` "A Stop's Name"), and leaves it so (DATA-10). Where it is shown, it is mapped through the store to the place's name:
+The ledger keeps a stop's name as the game writes it (`docs/ledger.md` "A Stop's Name"), and leaves it so (DATA-10). That is an entity name such as `LOC_RR_S2_L1`, from a jump. For a stop no jump named, it is a display name such as `Levski`, from the route line's start (#346). Where it is shown, it is mapped through the store to the place's name: an entity name through the entity names, a display name by the exact normalised name ("Where the Player Is"):
 
 - **The report** (`quartermaster report`) reads every store in the app's folder, LIVE's first and then by channel (`PlaceStoreFile.Paths`, which `places status` lists them by too), since the ledger holds every channel's play, and names each route's stops and each unnamed leg's named stop by the first store that knows it.
 - **`fuel_routes` and `usual_fuel`** name the stops through the store the background app has loaded for the game's channel (`LedgerQueries`, `docs/voice.md` "The Ledger's Queries as Tools"), as does the callout of fuel for the trip.
 - **A name no store knows**, as a beacon or a nav point, or any name with no store, is shown as the ledger keeps it.
-- **Two entity names for one place are one stop**: the routes and the fuel a leg usually takes are worked out on the stop's key, the place's key where the store knows the name, else the raw name (`docs/ledger.md` "Routes", #192). The report takes the key from the first store that knows the name, as it takes the name; the background app from the store it has loaded. So a route's figures can change when the store is updated, as the median changes when new legs come in.
+- **Two names for one place are one stop**, two entity names or an entity name and a display name: the routes and the fuel a leg usually takes are worked out on the stop's key, the place's key where the store knows the name, else the raw name (`docs/ledger.md` "Routes", #192). The report takes the key from the first store that knows the name, as it takes the name; the background app from the store it has loaded. So a route's figures can change when the store is updated, as the median changes when new legs come in.
 - **The code** is `StopNames` in `App`, beside `PlacesStatus`: `Of` and `Through` give a stop's name, and `KeyOf` and `KeysThrough` its key, which `LedgerLegs.Report` and `LedgerLegs.Usual` take.

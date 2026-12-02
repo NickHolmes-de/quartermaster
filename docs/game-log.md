@@ -123,22 +123,37 @@ Samples, from build 13220821:
 
 ### Quantum Travel
 
-Seen in build 13165946, not in the current build, since the session on it had no quantum travel.
+Seen in builds 13165946 and 13220821. The route line has the same shape in every build of the developer's logs, from 10733565 on: about 2,500 lines.
 
 | Pattern | Meaning | Signal |
 |---|---|---|
 | `<Player Selected Quantum Target - Local> … \| <ship>_<id>[<id>]\|CSCItemNavigation::OnPlayerSelectedQuantumTarget\|Player has selected point <destination> as their destination` | The player sets a quantum target. | `quantum_drive` = `targeted`; the layer keeps no destination, the ledger does |
+| `<Calculate Route> … \| <ship>_<id>[<id>]\|CSCItemNavigation::CalculateRoute\|Projected Start Location is <start> for route to destination <destination>` | The player's ship works out a route from where it is. | none: an event, whose start `CurrentTrip` takes as where the player is (`docs/locations.md` "Where the Player Is", #345) |
 | `<Quantum Drive Arrived - Arrived at Final Destination> … \| <ship>_<id>[<id>]\|CSCItemNavigation::OnQuantumDriveArrived` | The jump ends at its destination. | `quantum_drive` = `idle` |
 
-Samples, from build 13165946:
+Samples, the target and the arrival from build 13165946, the route from build 13220821:
 
 ```text
 <2026-01-01T12:10:00.000Z> [Notice] <Player Selected Quantum Target - Local> [ItemNavigation][CL][<n>] | NOT AUTH | <ship>_<id>[<id>]|CSCItemNavigation::OnPlayerSelectedQuantumTarget|Player has selected point <destination> as their destination, routing locally [Team_CGP4][QuantumTravel]
+<2026-01-01T12:10:00.000Z> [Notice] <Calculate Route> [ItemNavigation][CL][<n>] | NOT AUTH | <ship>_<id>[<id>]|CSCItemNavigation::CalculateRoute|Projected Start Location is Levski for route to destination levski_all-001 [Team_CGP4][QuantumTravel]
 <2026-01-01T12:12:20.000Z> [Notice] <Quantum Drive Arrived - Arrived at Final Destination> [ItemNavigation][CL][<n>] | NOT AUTH | <ship>_<id>[<id>]|CSCItemNavigation::OnQuantumDriveArrived|Quantum Drive has arrived at final destination [Team_CGP4][QuantumTravel]
 ```
 
 - **Reliability**: every session with a jump had the arrival line. A target is set more often than jumped to (9 targets and 4 arrivals in one session), and one session had 2 arrivals with no target line, so the two lines are not a pair. `<Player Requested Fuel to Quantum Target - Server Routing>` comes with each target and adds nothing.
 - **The start of the jump is not logged**, so the log cannot say that the drive is spooling or travelling. `targeted` means only that a target is set, since a target is set more often than jumped to, and arrival ends it.
+- **A destination is an entity name**: a station's or city's (`levski_all-001`, `Area18_City_objectContainer`), a jump point's (`rs_ext_nyx-castra_jp1`), or a mission beacon's (`MISSION_QT_Bounty_Beacon_<id>`). On PTU build 13284307, every destination was a 12-digit entity ID instead, in all 20 target lines. That is an ID the parser must not keep and the store can't map (#344).
+
+#### The Route Line
+
+- **When it comes**: only when the player's own ship works out a route. That happens at each target set, and at each `<Player Requested Fuel to Quantum Target - Local>`, which comes when the player asks for the fuel to a target before setting it. On 4.10, a session's route lines were its targets plus those requests, in every log. It never came with an arrival alone, nor when no target was set.
+- **Never as crew**: it is the ship's navigation (`CSCItemNavigation`) on the PC of the player who set the target. The 4.10 sessions as crew had arrivals (up to 11) and no route line, so it can't name the place after a jump made as crew (#339). On foot it was never seen.
+- **`<start>` is a display name**, as the starmap shows it, never an entity name. It names the smallest named zone the ship is in:
+  - a city (`Levski`, `New Babbage`, `Area18`, `Orison`) or a station (`Port Tressler`, `Seraphim Station`, `Nyx Gateway`, `MIC-L1 Shallow Frontier Station`), at its pads and in the space around it
+  - a Lagrange point (`MIC L1`, `PYR2 L4`), a planet or moon (`microTech`, `Daymar`, `Nyx I`, `Pyro IV`) or an asteroid field (`Asteroid Cluster`), in the space around it
+  - the system (`Stanton`, `Stanton System`, `Nyx`, `Nyx System`, `Pyro System`), in open space.
+  Of the 2,534 lines, a fifth named a system. None named a hangar, a pad or an outpost; whether a target set at an outpost names it is not known. So a start is the player's place only when the store finds it as a place below a system ("Where the Player Is"). Some names are in two systems (`Nyx Gateway` in Stanton and in Pyro). One had a trailing space (`Magda `), which the parser trims.
+- **`<destination>` is the target's**: in every pair, it is the destination of the target line beside it. So it adds nothing, and it is not kept. A crew member's log has no route line to stand in for the target line.
+- **What it holds besides**: the ship's class and its entity ID (`<ship>_<id>[<id>]`), which are never kept, and a counter. No start in any log held a handle.
 
 ### A Death and the Respawn
 
@@ -187,13 +202,13 @@ These come from telemetry where its stream shows them (`docs/telemetry.md` "What
 - **Quantum travel's spool, start and cancel**: only the target and the arrival are logged.
 - **Take-off and landing**: one notification covers both, and nothing says whether the ship is on the ground.
 - **The death's cause**: the notice says only that the player died, not how, and nothing else in the log says the player is dead.
-- **Where the player is, by name**: the log gives location numbers. The spawn place (`Nyx`, `pu`) in the loading-screen line is the only name.
+- **Where the player is, by name, at every moment**: the log gives location numbers. The spawn place (`Nyx`, `pu`) in the loading-screen line names a system or the universe. The route line's start ("The Route Line") names a place, but only when the player sets a target or asks for its fuel. So between those moments, and after a jump made as crew, no line says where the player is.
 
 ## Personal Data
 
 The log holds the player's handle, their account and character IDs (GEID), other players' handles, server addresses, session and shard IDs, the PC's name and Windows user, and the times of play (`docs/brief.md` "Personal Data"). So:
 
 - **The app never writes a log line to its own log**, only the event it found, so that the app's log holds no personal data (DATA-5).
-- **The parser keeps one value from a line, and only from these**: the build, the place of a loading screen, a jurisdiction's name and a quantum target's destination. A value with a control character, or longer than 80 characters, is dropped. No ID, address or handle is kept (DATA-4).
+- **The parser keeps one value from a line, and only from these**: the build, the place of a loading screen, a jurisdiction's name, a quantum target's destination and a route's start, never the route's destination (#345). A value with a control character, or longer than 80 characters, is dropped. No ID, address or handle is kept (DATA-4).
 - **Tests use made-up lines** in the shapes above, with made-up times, never lines from a real log (DEV-7).
 - **No log is committed.**

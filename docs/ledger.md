@@ -92,6 +92,7 @@ The `at` of every record made within a session: what the player was doing at tha
 | `armistice`, `monitored` | The log's zone notifications (`docs/game-log.md` "Zones"); on 5.0, `actor.location.armistice_zone` for `armistice` | An entry's zone; stops |
 | `jurisdiction` | The name in the log's `Entered <name> Jurisdiction`; on 5.0, `actor.location.jurisdiction` | Naming a stop on 4.10 |
 | `destination` | The last quantum target's destination, from the log, until the next target or the session's end | Naming a stop on 4.10: the place a jump arrived at |
+| `start` | The start of the last route line, from the log (`docs/game-log.md` "The Route Line"), until the next target or the session's end; written only on the `quantum` record with `targeted` (#346) | Naming a stop on 4.10 that no jump named: the place a trip left from |
 | `mode`, 5.0 | `actor.operator_mode`, as the game names it | An entry's activity (mining, salvage, refuel) |
 | `location`, 5.0 | `actor.location.hierarchy[]`, the names from the system down | Stops, and an entry's location |
 | `contract`, 5.0 | `actor.tracked_contract`: its title and giver | An entry's contract, and its faction |
@@ -167,11 +168,15 @@ A stop is where the ship's travel pauses: it has an arrival and a departure, and
 ### A Stop's Name
 
 - **On 4.10** the name is the `destination` in the context of the last `quantum` record with `arrived` before the stop's arrival, in the same session: the place the last jump arrived at. The arrival line names no place, so it is the destination of the target the jump was made to. The zones name no place (`docs/game-log.md` "Zones"), and neither the `jurisdiction` (`UEE`) nor the session's `spawn` (`pu`) names a stop, so neither is used.
-- **With no jump arrived** yet in the session, as for the first departure from the hangar the player joined in, the stop has no name (#58).
-- **Landings after one jump** share its name: two outposts reached in normal flight after a jump to their moon are one stop to 4.10 (#58).
+- **With no jump arrived** yet in the session, as for the first departure from the hangar the player joined in, the stop is named by the route line's start, when there is one (#346). That is the `start` of the first `quantum` record with `targeted` from the stop's arrival, or from the session's start for the stop the session began at, to the next stop's arrival. So it counts whether the player set the target on the pad or after take-off.
+  - **Only a city, a station or an outpost names a stop**, as the store finds the start ("Where the Player Is" in `docs/locations.md`). A target set in open space or near a planet gives a system, a planet or a Lagrange point. That says where the ship was, not where it stopped. A route from it would also split the routes from one hangar by where the target was set.
+  - **With no store**, a start names no stop, since its kind is not known.
+  - **No start that names a stop** leaves the stop with no name, as before.
+- **A stop a jump named keeps that name**, even when a start names it too. Both are the same place where the store knows both. The jump's entity name is the one the routes have used.
+- **Landings after one jump** share its name: two outposts reached in normal flight after a jump to their moon are one stop to 4.10 (#58). A start does not tell them apart, since no route line in the logs named an outpost.
 - **On 5.0** the name is the `location` of the stop's arrival: its hierarchy from the system down to the station, city or outpost, without the hangar or pad, so that two pads at one station are one stop. Which level of the hierarchy that is waits on #45 and #51.
 - **A name from the game** is compared as the game writes it, and cleaned of control characters before it is printed (GAME-13).
-- **It is shown by the store of places**: on 4.10 the name is an entity name of the game's object containers (`OOC_Stanton_1b_Aberdeen`, `LOC_RR_S2_L1`), so where it is shown, in the report and in `fuel_routes` and `usual_fuel`, it is mapped to the name of the place the store says it stands for (`docs/locations.md` "Stops Named by the Store"). The record keeps the raw name (DATA-10), and the legs are derived from it; the routes are told apart by the stop's key, the place's key where the store knows the name ("Routes"), and a name no store knows is shown as it is kept.
+- **It is shown by the store of places**: on 4.10 a jump's name is an entity name of the game's object containers (`OOC_Stanton_1b_Aberdeen`, `LOC_RR_S2_L1`), and a start's is a display name (`Levski`), which the store finds by its name. So where it is shown, in the report and in `fuel_routes` and `usual_fuel`, it is mapped to the name of the place the store says it stands for (`docs/locations.md` "Stops Named by the Store"). The record keeps the raw name (DATA-10), and the legs are derived from it; the routes are told apart by the stop's key, the place's key where the store knows the name ("Routes"), and a name no store knows is shown as it is kept.
 
 ### How a Leg Is Made
 
