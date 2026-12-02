@@ -112,5 +112,8 @@ public sealed record InGameLine(DateTimeOffset Time, string? Place);
 /// <summary>The player enters a jurisdiction. <paramref name="Jurisdiction"/> is its name, null when it is no name.</summary>
 public sealed record JurisdictionEnteredLine(DateTimeOffset Time, string? Jurisdiction);
 
-/// <summary>The player sets a quantum target. <paramref name="Destination"/> is its name, null when it is no name.</summary>
+/// <summary>
+/// The player sets a quantum target. <paramref name="Destination"/> is its name, null when it is no name or only
+/// digits, an entity ID.
+/// </summary>
 public sealed record QuantumTargetedLine(DateTimeOffset Time, string? Destination);

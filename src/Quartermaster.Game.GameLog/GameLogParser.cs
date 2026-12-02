@@ -96,7 +96,7 @@ public static class GameLogParser
         GameLogKind.BuildNamed => new BuildNamedLine(time, Build(message)),
         GameLogKind.InGame => new InGameLine(time, Name(Between(message, "Loading screen for ", " : "))),
         GameLogKind.JurisdictionEntered => new JurisdictionEnteredLine(time, Name(Between(message, "Added notification \"Entered ", " Jurisdiction"))),
-        GameLogKind.QuantumTargeted => new QuantumTargetedLine(time, Name(Between(message, "Player has selected point ", " as their destination"))),
+        GameLogKind.QuantumTargeted => new QuantumTargetedLine(time, Destination(message)),
         _ => new MarkerLine(kind, time),
     };
 
@@ -104,15 +104,31 @@ public static class GameLogParser
     private static string? Build(ReadOnlySpan<char> message)
     {
         var build = Between(message, "Build(", ")");
-        foreach (var character in build)
+        return IsDigits(build) ? build.ToString() : null;
+    }
+
+    /// <summary>
+    /// A quantum target's destination, when it is a name. One that is only digits is an entity ID, as every target
+    /// on PTU build 13284307 named, so it is dropped: no ID from the log is kept (DATA-4).
+    /// </summary>
+    private static string? Destination(ReadOnlySpan<char> message)
+    {
+        var destination = Name(Between(message, "Player has selected point ", " as their destination"));
+        return destination is null || IsDigits(destination) ? null : destination;
+    }
+
+    /// <summary>Whether the text is one or more ASCII digits and nothing else.</summary>
+    private static bool IsDigits(ReadOnlySpan<char> text)
+    {
+        foreach (var character in text)
         {
             if (!char.IsAsciiDigit(character))
             {
-                return null;
+                return false;
             }
         }
 
-        return build.IsEmpty ? null : build.ToString();
+        return !text.IsEmpty;
     }
 
     private static string? Name(ReadOnlySpan<char> name)

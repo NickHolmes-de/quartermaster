@@ -141,7 +141,7 @@ Samples, the target and the arrival from build 13165946, the route from build 13
 
 - **Reliability**: every session with a jump had the arrival line. A target is set more often than jumped to (9 targets and 4 arrivals in one session), and one session had 2 arrivals with no target line, so the two lines are not a pair. `<Player Requested Fuel to Quantum Target - Server Routing>` comes with each target and adds nothing.
 - **The start of the jump is not logged**, so the log cannot say that the drive is spooling or travelling. `targeted` means only that a target is set, since a target is set more often than jumped to, and arrival ends it.
-- **A destination is an entity name**: a station's or city's (`levski_all-001`, `Area18_City_objectContainer`), a jump point's (`rs_ext_nyx-castra_jp1`), or a mission beacon's (`MISSION_QT_Bounty_Beacon_<id>`). On PTU build 13284307, every destination was a 12-digit entity ID instead, in all 20 target lines. That is an ID the parser must not keep and the store can't map (#344).
+- **A destination is an entity name**: a station's or city's (`levski_all-001`, `Area18_City_objectContainer`), a jump point's (`rs_ext_nyx-castra_jp1`), or a mission beacon's (`MISSION_QT_Bounty_Beacon_<id>`). On PTU build 13284307, every destination was a 12-digit entity ID instead, in all 20 target lines, and the route line's destination was the same ID. No earlier build had one. The parser drops a destination that is only digits, so that no ID is kept and none reaches the store, which can't map one. Such a target line still sets `quantum_drive` = `targeted`, but its jump names no place, so on that build the route line's start is the only name of the player's place (`docs/ledger.md` "A Stop's Name").
 
 #### The Route Line
 
@@ -209,6 +209,6 @@ These come from telemetry where its stream shows them (`docs/telemetry.md` "What
 The log holds the player's handle, their account and character IDs (GEID), other players' handles, server addresses, session and shard IDs, the PC's name and Windows user, and the times of play (`docs/brief.md` "Personal Data"). So:
 
 - **The app never writes a log line to its own log**, only the event it found, so that the app's log holds no personal data (DATA-5).
-- **The parser keeps one value from a line, and only from these**: the build, the place of a loading screen, a jurisdiction's name, a quantum target's destination and a route's start, never the route's destination (#345). A value with a control character, or longer than 80 characters, is dropped. No ID, address or handle is kept (DATA-4).
+- **The parser keeps one value from a line, and only from these**: the build, the place of a loading screen, a jurisdiction's name, a quantum target's destination and a route's start, never the route's destination (#345). A value with a control character, or longer than 80 characters, is dropped, and so is a destination that is only digits, an entity ID ("Quantum Travel"). No ID, address or handle is kept (DATA-4).
 - **Tests use made-up lines** in the shapes above, with made-up times, never lines from a real log (DEV-7).
 - **No log is committed.**

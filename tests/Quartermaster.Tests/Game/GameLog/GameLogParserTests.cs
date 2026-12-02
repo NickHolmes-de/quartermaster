@@ -68,6 +68,7 @@ public class GameLogParserTests
     [InlineData("BackupNameAttachment=\" Build() 01 Jan 26\"")]
     [InlineData("[Notice] <SHUDEvent_OnNotification> Added notification \"Entered  Jurisdiction: \" [5] to queue.")]
     [InlineData("[Notice] <Player Selected Quantum Target - Local> x|Player has selected point  as their destination")]
+    [InlineData("[Notice] <Player Selected Quantum Target - Local> [ItemNavigation] | NOT AUTH | SHIP_1[1]|CSCItemNavigation::OnPlayerSelectedQuantumTarget|Player has selected point 123456789012 as their destination, routing locally")]
     public void Parse_AValueThatIsNotWhatItShouldBe_KeepsNoText(string message) =>
         Assert.Null(ValueOf($"{Stamp} {message}"));
 
