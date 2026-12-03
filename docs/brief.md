@@ -103,6 +103,7 @@ From Phase 3, the app has a window of its own, with two faces:
 - **It never does the arithmetic.** It calls the ledger's queries as tools, and the code computes, so that every number it says is one the app worked out.
 - **Never on the path of an urgent callout**, since its round trip takes seconds.
 - **Everything else works without it**, offline or without a key.
+- **The crew member** is who the LLM speaks as. It is to know the universe, what the player has and wants, what is happening now and the history, and to answer across them. It is also to keep the player's goals and lists, and to speak when a goal is met. That aim is in `docs/crew-member.md`, which the milestone Interactions and Knowledge designs from.
 
 ### Personal Data
 
