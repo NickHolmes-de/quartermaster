@@ -17,7 +17,7 @@ Some of it is decided already:
 - the places are built by each player from their own archive, once per patch (ADR 0018);
 - prices and shops come from UEX as whole tables, kept where the store's design says (ADR 0023).
 
-The task was #367. ADR 0025 has the LLM query the store in SQL, which waits on #380.
+The task was #367. ADR 0025 has the LLM query the store in SQL, run by sqlite.org's pinned DLL (ADR 0031).
 
 ## Decision
 

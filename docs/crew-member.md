@@ -448,9 +448,9 @@ Five schemas, one for each kind of knowledge, each filled by an adapter from its
 
 One tool, `query`, takes one SQL `SELECT` (ADR 0025):
 
-- **Read-only by construction**: SQLite's authorizer allows only a `SELECT` over the views, as the statement is prepared; the connection can't write, attach a file or load an extension; and a progress handler stops it after 250 ms.
-- **Its result is a tool's result**: at most 20 rows and 8 KiB, each value rounded or cleaned by its column's kind. A plain column of a view keeps the view's kind whatever the query calls it; a computed column is a figure whose unit its name's ending gives (`profit_auec`, `rate_per_hour`), and may hold no text. A computed value equal to a number the query wrote itself is not allowed by its result, so that the model can't pass off a figure of its own.
-- **The measures whose definition matters are the app's functions**: `pooled_rate`, `median` and the quartiles are aggregates written in C# and registered with SQLite, so that a group's rate is pooled as the ledger pools it.
+- **Read-only by construction**: SQLite's authorizer allows only a `SELECT` over the views, as the statement is prepared, and refuses every other table, the build's eponymous virtual tables among them (`sqlite_dbpage` reads the raw pages under the views); the connection can't write, attach a file or load an extension; and a progress handler stops it after 250 ms.
+- **Its result is a tool's result**: at most 20 rows and 8 KiB, each value rounded or cleaned by its column's kind. A plain column keeps the kind of the table's column the view reads it from, whatever the query or the view calls it, since SQLite's column metadata names the base table, not the view (ADR 0031). A computed column, the query's or a view's, is a figure whose unit its name's ending gives (`profit_auec`, `rate_per_hour`), and may hold no text, so that a view works out only figures and its names, dates and fixed words are the tables', a stop's name chosen by its adapter. A compound select (`UNION`) is refused, since its column has its first select's kind, so that a later select could pass a value under it. A computed value equal to a number the query wrote itself is not allowed by its result, so that the model can't pass off a figure of its own.
+- **The measures whose definition matters are functions**: the median and the quartiles are SQLite's own `median()` and `percentile_cont()` (ADR 0031), which interpolate as the ledger's quartiles do, though without its least counts, and `pooled_rate`, the one measure the ledger defines itself, is an aggregate written in C# and registered with SQLite, so that a group's rate is pooled as the ledger pools it.
 - **The ground rule** reads: the code computes every figure, and the LLM chooses, in a query the code checks, which figures it computes. The guards can't see arithmetic over literals or a wrong measure, so the prompt forbids them and the measure set looks for them (ADR 0025, "What the guards can't rule out").
 
 ### The Views
@@ -506,7 +506,7 @@ Every request of Phase 2 stays answerable ("The Three Abilities").
   - `game_action`;
   - the places' tools, whose names are matched and distances worked out in code;
   - `hydrogen_at_this_burn`, `player_status` and `ship_status`, with their bands, and the vitals' one way out (DATA-23);
-  - `usual_fuel`, `fuel_routes` and `earnings`, whose medians, quartiles and pooled rates are the ledger's measures today. The app's functions could give them through `query`; each is weighed by the measure set as the others are, below.
+  - `usual_fuel`, `fuel_routes` and `earnings`, whose medians, quartiles and pooled rates are the ledger's measures today. SQLite's `median()` and `percentile_cont()` and the app's `pooled_rate` could give them through `query`, though without the ledger's least counts; each is weighed by the measure set as the others are, below.
 - **Become views, with an example query in `query`'s description**: `recent_runs`, `running_costs`, `costs_by_stop`, `earnings_by_place`, `day_route`, `last_visit` and `ledger_status`.
 - **The change is measured first**: `query` is added beside every fixed tool, and a tool is taken away only once the measure set (`docs/voice.md` "The Models") shows its questions answered as well through `query`, each in a task of its own.
 
