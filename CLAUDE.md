@@ -64,8 +64,7 @@ A companion app for Star Citizen, written in C# and published as one NativeAOT e
 
 The order of work, by title, the current one first. A milestone's scope is its description on GitHub.
 
-- Interactions and Knowledge (current)
-- The Crew Member's Store
+- The Crew Member's Store (current)
 - The Universe
 - What the Log Tells
 - The Notebook and Goals
