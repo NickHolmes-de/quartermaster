@@ -496,7 +496,7 @@ A goal's condition is checked by the code, never the LLM, so that rules still de
 
 ### What Is Kept
 
-The notebook (ADR 0028): an append-only file of typed records, never the player's words or the LLM's text. DATA-19 gains an exception for it, DATA-24, once the ADR is accepted. The conversation is still never kept, so "and last month?" on its own is still not understood (#382); what the crew member may refer back to is in "Memory".
+The notebook (ADR 0028): an append-only file of typed records, never the player's words or the LLM's text. DATA-19 gains an exception for it, DATA-24, once the ADR is accepted. The conversation is still never kept, so "and last month?" on its own is still not understood ("Memory"); what the crew member may refer back to is in "Memory".
 
 ### The Fixed Tools
 
@@ -580,7 +580,7 @@ How Mags sounds, so that the crew member feels a little more alive: a tone that 
 - **When is the record's date**: a view gives the date it was told or seen, in the tools' form, and Mags says that date ("when you last told me, on 2026-11-12", spoken in words), since the number check allows a date a result holds. "Three weeks ago" would be a figure Mags worked out, and the check would cut it (`docs/voice.md` "Checking the Answer").
 - **Never an earlier exchange**: nothing of one is kept (DATA-19), so "you said earlier", "as we discussed" or "last time you asked" could only be made up. The prompt forbids them, and the measure looks for them.
 - **Said back by the store's names**, never the player's words: "Noted: six Omniskys for the Asgard" is the typed action's result ("The Typed Actions"), so a mishearing is heard and nothing the player said is kept.
-- **A follow-up Mags can't place** ("and last month?") gets one line asking for the whole question ("Last month of what?"), never a list of what it might mean. Whether to keep something of the last exchange for a follow-up is #382, and the recommendation is not to, for now: a whole question costs a few words, and nothing kept is the simplest to keep safe.
+- **A follow-up Mags can't place** ("and last month?") gets one line asking for the whole question ("Last month of what?"), never a list of what it might mean. Nothing of the last exchange is kept for a follow-up (#382), since a whole question costs a few words, and nothing kept is the simplest to keep safe. If play shows follow-ups are asked often, the way to take is to keep only the last exchange's tool calls and their parameters in memory for a few minutes, never the words or the answer, under an exception to DATA-19.
 
 ### Unasked Speech
 
@@ -651,5 +651,4 @@ The other ground rules hold as they are: nothing touches the game's process, the
 These are pointers only, not decided here:
 
 - **The store and how the LLM queries it**: designed in "The Store and Its Queries", waiting on ADRs 0025 to 0028; SQLite is ADR 0031's.
-- **Keeping the last exchange for a follow-up** (#382): recommended not, for now ("Memory").
 - **The implementation milestones** (#369): what is built first, so that the crew member is useful early.
