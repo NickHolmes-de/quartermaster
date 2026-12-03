@@ -65,7 +65,30 @@ public sealed class P4kArchiveTests : IDisposable
         var entry = archive.ReadDirectory().Single();
 
         Assert.True(entry.IsEncrypted);
-        Assert.Throws<NotSupportedException>(() => archive.Read(entry));
+        var refused = Assert.Throws<NotSupportedException>(() => archive.Read(entry));
+        Assert.Contains("is encrypted", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    [InlineData(TestArchive.ExtraLength)]
+    public void ReadDirectory_AnExtraFieldShorterThanItsHeaderOrPastTheEnd_ThrowsInvalidData(int length)
+    {
+        const string name = @"Data\a.txt";
+        const int directoryEntryLength = 46;
+        var bytes = TestArchive.Write(new TestArchive.File(name, "aaaa"u8.ToArray(), Method: 0, Encrypted: true));
+
+        // The length of 0x5000, the field before the encryption field, damaged, so that the flag is lost behind it.
+        var directoryEntry = bytes.AsSpan().LastIndexOf(new byte[] { 0x50, 0x4B, 0x01, 0x02 });
+        Assert.True(directoryEntry >= 0);
+        var extra = directoryEntry + directoryEntryLength + name.Length;
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(extra + TestArchive.PaddingFieldOffset + 2), (ushort)length);
+        File.WriteAllBytes(_path, bytes);
+
+        using var archive = P4kArchive.Open(_path);
+
+        Assert.Throws<InvalidDataException>(() => archive.ReadDirectory().ToList());
     }
 
     [Theory]

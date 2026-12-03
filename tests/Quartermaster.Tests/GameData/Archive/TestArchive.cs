@@ -6,7 +6,8 @@ namespace Quartermaster.Tests.GameData.Archive;
 
 /// <summary>
 /// Writes a small archive shaped as the game's <c>Data.p4k</c> is: ZIP64 sizes and offsets in every directory
-/// entry, CIG's encryption field, padded local headers, and a few bytes after the end-of-directory record.
+/// entry, CIG's extra fields with lengths that count their headers, padded local headers, and a few bytes after the
+/// end-of-directory record.
 /// </summary>
 internal static class TestArchive
 {
@@ -28,7 +29,7 @@ internal static class TestArchive
             // The game pads its local headers' extra field; the reader must skip it.
             var padding = new byte[64];
             BinaryPrimitives.WriteUInt16LittleEndian(padding, 0x5000);
-            BinaryPrimitives.WriteUInt16LittleEndian(padding.AsSpan(2), (ushort)(padding.Length - 4));
+            BinaryPrimitives.WriteUInt16LittleEndian(padding.AsSpan(2), (ushort)padding.Length);
 
             var local = new byte[30];
             BinaryPrimitives.WriteUInt32LittleEndian(local, 0x04034B50);
@@ -43,15 +44,19 @@ internal static class TestArchive
             archive.Write(padding);
             archive.Write(compressed);
 
-            var extra = new byte[4 + 24 + 4 + 2];
-            BinaryPrimitives.WriteUInt16LittleEndian(extra, 0x0001);
-            BinaryPrimitives.WriteUInt16LittleEndian(extra.AsSpan(2), 24);
+            // The game's extra field: 0x0001 (32 bytes), 0x5000 (132), 0x5002 (6) and 0x5003 (36), each length
+            // counting the field's 4-byte header. 0x5000's data is filled with bytes that are no field, so that a
+            // parse that takes the lengths without the header loses its place and misses 0x5002.
+            var extra = new byte[ExtraLength];
+            WriteField(extra, 0, 0x0001, 32);
             BinaryPrimitives.WriteInt64LittleEndian(extra.AsSpan(4), file.Data.Length);
             BinaryPrimitives.WriteInt64LittleEndian(extra.AsSpan(12), compressed.Length);
             BinaryPrimitives.WriteInt64LittleEndian(extra.AsSpan(20), offset);
-            BinaryPrimitives.WriteUInt16LittleEndian(extra.AsSpan(28), 0x5002);
-            BinaryPrimitives.WriteUInt16LittleEndian(extra.AsSpan(30), 2);
-            BinaryPrimitives.WriteUInt16LittleEndian(extra.AsSpan(32), file.Encrypted ? (ushort)1 : (ushort)0);
+            WriteField(extra, PaddingFieldOffset, 0x5000, 132);
+            extra.AsSpan(PaddingFieldOffset + 4, 128).Fill(0xAB);
+            WriteField(extra, 164, 0x5002, 6);
+            extra[EncryptionFlagOffset] = file.Encrypted ? (byte)1 : (byte)0;
+            WriteField(extra, 170, 0x5003, 36);
 
             var entry = new byte[46];
             BinaryPrimitives.WriteUInt32LittleEndian(entry, 0x02014B50);
@@ -96,6 +101,21 @@ internal static class TestArchive
         // The game's archive has bytes after the end-of-directory record that no comment length accounts for.
         archive.Write(new byte[100]);
         return archive.ToArray();
+    }
+
+    /// <summary>The length of each directory entry's extra field, as in the game's archive.</summary>
+    public const int ExtraLength = 206;
+
+    /// <summary>Where in the extra field <c>0x5000</c>, the field before the encryption field, starts.</summary>
+    public const int PaddingFieldOffset = 32;
+
+    /// <summary>Where in the extra field the first byte of <c>0x5002</c>'s data, the encryption flag, lies.</summary>
+    private const int EncryptionFlagOffset = 168;
+
+    private static void WriteField(byte[] extra, int at, ushort id, ushort length)
+    {
+        BinaryPrimitives.WriteUInt16LittleEndian(extra.AsSpan(at), id);
+        BinaryPrimitives.WriteUInt16LittleEndian(extra.AsSpan(at + 2), length);
     }
 
     private static byte[] Compress(byte[] data, int method)

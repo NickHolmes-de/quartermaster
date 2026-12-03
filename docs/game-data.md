@@ -254,7 +254,7 @@ Each stays "not given" or "partial" in `docs/crew-member.md` "The Facts and Thei
 
 - **Prices, and which shop sells an item**: set by the game's servers. `Data\Scripts\ShopInventories\` holds 120 files named for shops, Port Olisar's among them, which left the game years ago, and they are encrypted. These are #371's.
 - **The claim's price**: only the multiplier is there. The ledger may give it, as the debit after a claim, once `Game.log`'s claim line is read (#370).
-- **A port's largest size**, and so what else fits: in each ship's `Data\Scripts\Entities\Vehicles\Implementations\Xml\<ship>.xml`, which is encrypted. Whether the app should read encrypted entries is #375. The reader also misses that they are encrypted (#374).
+- **A port's largest size**, and so what else fits: in each ship's `Data\Scripts\Entities\Vehicles\Implementations\Xml\<ship>.xml`, which is encrypted. Whether the app should read encrypted entries is #375.
 - **The quantum fuel a jump takes**: the drive's fields are there, but their units and how they turn into fuel over a distance are not stated. The fuel a leg takes stays the ledger's (`docs/ledger.md` "The Fuel a Leg Usually Takes"), which has quantum fuel only from 5.0's stream (#376).
 - **Heat as one figure**: the archive gives the temperatures and the rate of change per state, not a single "runs hotter" number. Which of them a comparison uses is #376.
 - **Which record is the player's version of a ship**, when asked by name ("Which Record Is the Player's Ship").

@@ -21,6 +21,7 @@ public sealed class P4kArchive : IDisposable
     private const uint LocalHeaderSignature = 0x04034B50;
     private const ushort Zip64ExtraField = 0x0001;
     private const ushort EncryptionExtraField = 0x5002;
+    private const int ExtraFieldHeaderLength = 4;
     private const int DirectoryEntryLength = 46;
     private const int LocalHeaderLength = 30;
     private const int EndOfDirectoryLength = 22;
@@ -79,6 +80,8 @@ public sealed class P4kArchive : IDisposable
     /// name becomes a string.
     /// </summary>
     /// <param name="wanted">Whether an entry's name is wanted; every entry is, without it.</param>
+    /// <exception cref="InvalidDataException">A directory entry is damaged: no entry where one should be, or a wanted
+    /// entry's extra field shorter than its header or running past its end.</exception>
     public IEnumerable<P4kEntry> ReadDirectory(EntryFilter? wanted)
     {
         // A stream of its own over the same file, so that reading an entry meanwhile moves nothing here.
@@ -320,11 +323,19 @@ public sealed class P4kArchive : IDisposable
         long offset = BinaryPrimitives.ReadUInt32LittleEndian(header[42..]);
         var encrypted = false;
 
-        while (extra.Length >= 4)
+        while (extra.Length >= ExtraFieldHeaderLength)
         {
+            // CIG's length counts the field's 4-byte header too, unlike the ZIP format's, so that a field's data is
+            // its length less the header. A field shorter than its header, or longer than what is left, is damaged,
+            // and a format fault, so that an entry whose encryption field is lost behind it is never read as plain.
             var id = BinaryPrimitives.ReadUInt16LittleEndian(extra);
-            var length = Math.Min(BinaryPrimitives.ReadUInt16LittleEndian(extra[2..]), extra.Length - 4);
-            var data = extra.Slice(4, length);
+            int length = BinaryPrimitives.ReadUInt16LittleEndian(extra[2..]);
+            if (length < ExtraFieldHeaderLength || length > extra.Length)
+            {
+                throw new InvalidDataException($"{name} has an extra field 0x{id:X4} of {length} bytes, where {extra.Length} are left");
+            }
+
+            var data = extra[ExtraFieldHeaderLength..length];
             if (id == Zip64ExtraField)
             {
                 // The ZIP64 field holds, in this order, only the values the header marks as 0xFFFFFFFF.
@@ -332,12 +343,13 @@ public sealed class P4kArchive : IDisposable
                 compressedSize = TakeZip64Value(compressedSize, ref data);
                 offset = TakeZip64Value(offset, ref data);
             }
-            else if (id == EncryptionExtraField && data.Length >= 2)
+            else if (id == EncryptionExtraField && !data.IsEmpty)
             {
-                encrypted = BinaryPrimitives.ReadUInt16LittleEndian(data) != 0;
+                // The first byte of the field's data is 1 for an encrypted entry and 0 for any other.
+                encrypted = data[0] != 0;
             }
 
-            extra = extra[(4 + length)..];
+            extra = extra[length..];
         }
 
         var method = BinaryPrimitives.ReadUInt16LittleEndian(header[10..]);
