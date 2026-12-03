@@ -363,9 +363,11 @@ public sealed class Answers(
     }
 
     /// <summary>
-    /// Runs the LLM's SQL on the store, when the exchange offers <c>query</c>, and allows its result's numbers and names;
-    /// a query refused, or one with no store, is an error result. Nothing of the SQL itself is allowed, so that a number
-    /// the query wrote is no figure of the answer's.
+    /// Runs the LLM's SQL on the store, when the exchange offers <c>query</c>, and allows its result's values and names
+    /// as its runner chose them; a query refused, or one with no store, is an error result that allows nothing. Nothing
+    /// of the SQL itself is allowed, its column names included, and no computed value equal to a number it wrote, so
+    /// that a number the query wrote is no figure of the answer's (ADR 0025). A query is text from the game: an action
+    /// of the same exchange is not carried out (GAME-16).
     /// </summary>
     private (ReadOnlyMemory<byte> Json, bool Refused) RunSql(SqlQueryCall call, NumberCheck check)
     {
@@ -382,7 +384,7 @@ public sealed class Answers(
             return (run.Json, true);
         }
 
-        check.AllowResult(run.Json);
+        check.AllowValues(run.Allowed);
         check.AllowNames(run.Names);
         return (run.Json, false);
     }

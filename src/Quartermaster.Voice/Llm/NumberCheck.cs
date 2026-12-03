@@ -162,6 +162,19 @@ internal sealed partial class NumberCheck
         _names.AddRange(names.Where(n => n.Length > 0));
     }
 
+    /// <summary>
+    /// Allows the numbers and dates of a <c>query</c>'s values, as its runner chose them (<see cref="StoreQueryRun.Allowed"/>):
+    /// its JSON is not read, since its column names are the query's and would allow what the query wrote.
+    /// </summary>
+    public void AllowValues(IEnumerable<string> values)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        foreach (var value in values)
+        {
+            AllowText(value);
+        }
+    }
+
     /// <summary>Allows the numbers of a tool's result, and keeps the names in it to take out of a sentence.</summary>
     public void AllowResult(string json)
     {
