@@ -10,7 +10,7 @@ What the crew member is for. It is the aim that the milestone Interactions and K
 
 **Why it is designed afresh.** The pieces are well engineered, but they don't add up to a better whole:
 
-- **The ledger is shaped by the telemetry API.** The context's fields are the stream's, and the ledger takes little from the log, though the log holds more. A survey of the developer's 4.10 logs (#363) found contracts, shop purchases, ships destroyed with their killers, blueprints received and crew voice channels. The ledger has no place for most of them. Whether a purchase line names the item and its price is #366's to confirm, since #363 found no line that names what a purchase bought.
+- **The ledger is shaped by the telemetry API.** The context's fields are the stream's, and the ledger takes little from the log, though the log holds more. A survey of the developer's 4.10 logs (#363, #366) found contracts, shop purchases with the item and a price, ships destroyed with their killers, blueprints received and crew voice channels (`docs/game-log.md` "Lines Found, Not Parsed"). The ledger has no place for most of them.
 - **What the app knows now is spread out.** It is held across the game-state layer, `CurrentTrip`, `LogContext`, ADR 0022's `ContractsNow` and the frames' times, and no document lists it whole.
 - **The LLM's tools can't be combined.** Each one answers one fixed question on one dimension, and the LLM may not work out a number. So "what do bounties in the Cutlass earn per hour" (faction by ship) can't be answered. The crew member can only answer the questions someone wrote a query for ahead of time.
 
@@ -228,6 +228,181 @@ The crew member turns down what it can't do in character, without listing what i
 >
 > **Crew member:** Bounties paid best tonight, but the Agricium is at Hurston, and you have two hauling contracts there waiting.
 
+## The Facts and Their Sources
+
+Every fact the scenarios need, so that the store is designed from what play needs and what the sources can give, not from one source's shape (#367). Each fact has its kind ("The Five Kinds of Knowledge"), its sources, its freshness, its personal data and the scenarios that need it.
+
+### The Sources
+
+- **S4, the stream on 4.10** (`docs/telemetry.md` "What the Stream Holds"), as seen on LIVE.
+- **S5, the stream on 5.0**: the 5.0 definitions, not yet seen in a stream. So an S5 fact is a hope until the "Star Citizen 5.0" milestone confirms it.
+- **L, `Game.log`** (`docs/game-log.md`): the lines the app parses, ADR 0022's contract lines, and the lines found but not parsed ("Lines Found, Not Parsed", #370).
+- **P, the game's files** (`Data.p4k`). The places are read from it already (`docs/locations.md`), and the bindings are too (`docs/bindings.md`). Its other records have not been probed, so a fact marked "to probe" is one the archive likely holds and no one has looked for yet.
+- **C, community data**: services that collect what players report or unpack the game's files. None is called yet, and whether one may be is #371:
+  - **UEX** (`uexcorp.space`, API 2.0): commodity and item prices by terminal, from players' reports and trade logs. It needs a bearer token from an app the player registers, and allows 60 requests a minute. No licence or terms were found on its public pages.
+  - **The Star Citizen Wiki API** (`api.star-citizen.wiki`): ships, items, locations, missions and commodities, from the game's files. It needs a token from an account on the wiki. Its code is MIT, it asks to be credited in public projects, and the game data is CIG's.
+  - **Regolith** (`regolith.rocks`): mining locations, ores and refining. No key or licence was found.
+  - **`scunpacked-data`** (the Star Citizen Wiki on GitHub): the game's files unpacked as JSON, with no key. Its licence is not confirmed; the related `scunpacked` is GPL-3.0.
+- **T, the player telling** the crew member, kept as they said it until they correct it ("When It Doesn't Know").
+
+In the tables, a source is marked **given**, **partial** (with what is missing) or **to probe**. A source not named gives nothing of the fact.
+
+**Freshness** is one of these:
+
+- **per patch**: the build's, from the archive;
+- **daily**: as the community reports it;
+- **at each load**: the ledger's, derived again;
+- **live**: as the game sends it;
+- **as told**: until the player corrects it.
+
+**Personal data** follows `docs/brief.md` "Personal Data" and `docs/security/player-data.md`:
+
+- **the player's**: their play, kept on the PC (DATA-1, DATA-3);
+- **another player's**: never kept and never sent (DATA-4, DATA-13);
+- **health**: leaves only as DATA-23 allows;
+- **none**: the same for every player.
+
+**The scenarios** are named by short forms of their headings: Empty Run, Getting Around, Running Low, Shopping List, Combat Loop, Something Wrong, Where to Mine, Crafting, Better Power Plant, Something Stored, Promotion, Game Actions, Missing Knowledge, Unknown Action, End of Session.
+
+### The Universe
+
+| Fact | Sources | Freshness | Personal data | Scenarios |
+|---|---|---|---|---|
+| A place: its name, kind, parent, position, services and description | P given (`docs/locations.md`) | per patch | none | Getting Around, Running Low, Shopping List, Where to Mine, Missing Knowledge, Empty Run |
+| The distance between two places | P given, worked out in code | per patch | none | Getting Around |
+| A ship's cargo space, quantum fuel tank and drive | P to probe; C given (Wiki API) | per patch | none | Empty Run, Running Low |
+| An item: its name, type, size, grade and class (a military A-rated power plant) | P to probe; C given (Wiki API) | per patch | none | Shopping List, Better Power Plant |
+| Whether an item is sold, or only crafted | P to probe; C partial (prices where players reported them) | per patch | none | Better Power Plant |
+| Which shop sells an item, and its price | C partial (UEX, as reported); L partial (a purchase names the shop and a price, but only the player's own) | daily | none from C; the player's from L | Shopping List, Better Power Plant |
+| A commodity's buy and sell price at a terminal | C given (UEX, as reported) | daily | none | Empty Run |
+| The price of fuel at a stop | C partial (UEX, if it lists it); the ledger partial (the player's own past refills, a debit beside a fuel record) | daily | none from C; the player's from the ledger | Empty Run |
+| A blueprint: its recipe (the materials and their amounts) | P to probe; C to probe (Wiki API) | per patch | none | Crafting |
+| Who offers a blueprint, through which contract, and at what standing | P to probe (mission and reward definitions) | per patch | none | Crafting, Better Power Plant, Promotion |
+| A faction's standings, in order, and the reputation each needs | P to probe | per patch | none | Better Power Plant, Promotion |
+| The reputation a contract gives | P to probe; whether a shared contract gives it is not known | per patch | none | Better Power Plant |
+| The contracts a standing opens | P to probe | per patch | none | Promotion |
+| Where a mission giver is (missions available from Levski) | P to probe | per patch | none | Crafting |
+| Where a resource is found, and where best | P to probe; C given (Regolith) | per patch | none | Where to Mine, Crafting, End of Session |
+| How fast a resource degrades in the hold (Quantanium) | P to probe | per patch | none | Where to Mine |
+| A refining method: its yield and how long it takes | P to probe; C given (Regolith) | per patch | none | Where to Mine |
+| The game's actions and their keys | P given (`docs/bindings.md`), merged with the player's bindings | per patch | none | Game Actions, Something Wrong, Unknown Action |
+| The claim's price for a ship | P to probe; the ledger partial (the debit after a claim, once #370's claim line marks it) | per patch | none | Combat Loop |
+
+### What the Player Has
+
+| Fact | Sources | Freshness | Personal data | Scenarios |
+|---|---|---|---|---|
+| The ships they own, and where each is stored | L partial (a count of the player's ships at a terminal, and a ship stored at a named kiosk, never the list); T given | as told | the player's | Where to Mine, Empty Run |
+| The ship they sit in | S4 given (its class); S5 given | live | the player's | every scenario in a ship |
+| A ship's fitted components (its power plant) | P partial (the ship's default loadout, to probe); T given | as told | the player's | Better Power Plant |
+| The blueprints they hold | L partial (`Received Blueprint`, only while the app runs, #370); T given | as told, then each receipt | the player's | Crafting, Better Power Plant |
+| The materials and items they hold, and where | L partial (a purchase names the item and quantity, #370; nothing of mining, looting or selling); T given | as told | the player's | Crafting, Something Stored, Better Power Plant, End of Session |
+| Their cargo now | none | — | the player's | Empty Run |
+| Their refinery jobs: the ore, the method, where and when done | T given (the player tells what the terminal shows) | as told | the player's | Where to Mine, Crafting |
+| Their standing with a faction | T given; S5 not in the definitions | as told | the player's | Empty Run, Better Power Plant, Promotion |
+| Their balance | S4 given; S5 given | live | the player's, never sent | — (the ledger's entries) |
+| Their crime stat | S5 given (its level); L partial (`CrimeStat Rating Increased`, a rise without the level, #370) | live | the player's | — (`player_status` on 5.0) |
+
+### What the Player Wants
+
+| Fact | Sources | Freshness | Personal data | Scenarios |
+|---|---|---|---|---|
+| A goal (craft the XYZ power plant) | T given | as told | the player's | Crafting, End of Session |
+| The shopping list: an item, its number and the ship it is for | T given | as told | the player's | Shopping List |
+| The collecting list: a material and its amount | T given, or worked out in code as a recipe less what the player has | as told | the player's | Crafting, End of Session |
+| The trip they plan (to Lorville, in the Asgard) | T given; L partial (a quantum target set) | as told | the player's | Empty Run |
+| A reminder (the refinery job's end) | T given, or set by the crew member from a job told | as told | the player's | Where to Mine |
+
+### What Is Happening Now
+
+| Fact | Sources | Freshness | Personal data | Scenarios |
+|---|---|---|---|---|
+| Where the player is | L partial (the last jump's arrival, or the route line's start at a target; the jurisdiction); S5 given (`actor.location`) | live | the player's | Empty Run, Getting Around, Running Low, Shopping List, Where to Mine, Something Stored |
+| That they arrived in another system | L partial (the jurisdiction entered; a jump point's arrival) | live | the player's | Running Low |
+| On foot or seated, and in which seat | S4 given | live | the player's | Empty Run, Something Wrong |
+| The hydrogen in the tank | S4 given | live | the player's | Getting Around, Empty Run |
+| The quantum fuel in the tank | S4 not given (never sent); S5 given | live | the player's | Getting Around, Running Low, Shopping List |
+| The ship's power, gear, VTOL and landing | S4 given | live | the player's | Game Actions, Combat Loop |
+| The ship's warning lights | S4 given | live | the player's | Combat Loop, Something Wrong |
+| The shields | S4 partial (the shields' light and power); S5 given (level and faces) | live | the player's | Combat Loop |
+| The hull | S5 given (overall only) | live | the player's | Combat Loop |
+| The armour | none | — | the player's | Combat Loop |
+| A component's state (the quantum drive on fire) | S4 partial (the quantum drive's warning light) | live | the player's | Something Wrong |
+| Ammunition left | S4 not given (only each weapon's power and readiness); the countermeasures given | live | the player's | Combat Loop |
+| The player's health and vitals | S4 given | live | health | Something Wrong |
+| Bleeding, or downed | L partial (the `Bleeding` and `Incapacitated` notifications, which may be the game's hints, #370); S4 partial (the downed event, named in the definitions, not seen, and lost with its frame) | live | health | Something Wrong |
+| The player's death, and their respawn | L given (`docs/game-log.md` "A Death and the Respawn") | live | the player's | Combat Loop |
+| The player's ship destroyed, and why | L partial (`<Vehicle Destroyed>`, for every ship near; the player's own only by its owner's ID, #370) | live | the player's | Combat Loop, Something Wrong |
+| The ship that destroyed the player's | none: the line names the killer, never the killer's ship | — | another player's when the killer is a player | Combat Loop |
+| The contracts the player is on, with their giver and difficulty | L given (ADR 0022: this run of the game only); S5 partial (the tracked one, with its objectives) | live | the player's | End of Session, Combat Loop |
+| A contract's offered reward | none: no line names it, and the stream gives only the balance once it pays | — | the player's | Combat Loop |
+| Where a held contract is to be done | none | — | the player's | End of Session |
+| The contracts a faction offers now | L partial (`Contract Available`, only those offered to the player) | live | none | Empty Run |
+| A refinery job just finished | none | — | the player's | Where to Mine, Crafting |
+| Friends online | none: the log subscribes to the friends' channel and names no presence | — | another player's | Something Wrong |
+| The voice channel the player is in | L given (#370), naming a ship and a player's handle | live | another player's | none |
+
+### The History
+
+| Fact | Sources | Freshness | Personal data | Scenarios |
+|---|---|---|---|---|
+| What a run earned, its hours and its rate, by activity, ship and faction | the ledger given (`docs/ledger.md`), from S4 and L | at each load | the player's | Empty Run, Combat Loop, End of Session |
+| The player's average for a kind of run | the ledger given | at each load | the player's | Empty Run |
+| A contract's reward, its giver, how it ended and how long it took | the ledger given, once ADR 0022 is built | at each load | the player's | Empty Run, Combat Loop |
+| The fuel a leg used, and usually uses | the ledger given for hydrogen; quantum only from S5 | at each load | the player's | Empty Run, Getting Around, Running Low |
+| The cost of a refill, as a share of the tank | the ledger partial (a refill's debit beside its fuel record, when the player labels it as fuel) | at each load | the player's | Empty Run |
+| The running costs of a ship, and where they were paid | the ledger given | at each load | the player's | Combat Loop |
+| What a loss cost: the claim and the contract failed | the ledger partial (the debit at a claim, once #370's line marks it; a failed contract, with no amount lost) | at each load | the player's | Combat Loop |
+| Where the player has been, and when | the ledger given (stops and legs) | at each load | the player's | End of Session |
+| What the player bought, where and for how much | L partial (#370) | at each load | the player's | Shopping List, Better Power Plant |
+
+### What the App Knows Now
+
+Everything the app holds, by holder, so that it can be seen whole. Each is in memory and on the dispatcher, unless marked otherwise.
+
+| Holder | What it holds | Fed by | Forgotten |
+|---|---|---|---|
+| The game-state layer (`docs/game.md` "The Game-State Layer") | The signals: `game_status` (running, loading, menu, in game), `armistice`, `monitored_space`, `quantum_drive` (targeted, idle), the ship's (`landing_gear`, `vtol`, `power`, `power_shields`, `power_thrusters`, `power_weapons`, `lights`, `gimbals`, `decoupled`, and on 5.0 `master_mode`), `seat`, on 5.0 `operator_mode`, the ten `warning_<key>` and `breathable`. The readings: the hydrogen and quantum fuel, the balance, the boost's reserves, the speed, the radar altitude, health, oxygen, hunger, thirst, heart rate, body and outside temperature, decoys and noise, and on 5.0 the hull, the shields and the crime stat | The process, `Game.log`, the stream and the actions sent, by trust | At the game's stop; the ship's at leaving the seat, a ship called or a respawn |
+| `TelemetryFeed.LastFrame` | The time of the last frame, so that a stall shows | The stream | Kept past the stream's end |
+| `CurrentTrip` (`docs/ledger.md` "The Fuel a Leg Usually Takes") | The ship's class while seated, whether as pilot, whether landed, the stop (the last arrival's destination), the quantum target, the hydrogen and quantum fuel and whether each has been above 0, the jurisdiction, and the route line's start | The recorder's input (ADR 0010) | At a join, a leave, the game's start or stop; the ship's at the stream's end |
+| `LogContext` (`docs/ledger.md` "The Context") | The armistice and monitored zones, the jurisdiction, the last target's destination and the last route line | `Game.log` | At a join or the session's end |
+| `ContractsNow` (ADR 0022, not yet built) | The contracts taken and not ended in this run of the game: each one's ID, definition and time taken | `Game.log` | At the game's stop |
+| The recorder's own state (`docs/ledger.md` "What the Recorder Takes From the Game") | The landing held for 2 s, each fuel's refill watch, a target waiting for its route line, and with ADR 0022 each contract's definition | Its input | At the game's stop |
+| The game's detection (`docs/game.md` "Finding the Running Game") | The install's folder and channel, whether the game runs, and when it started | The process | At the game's stop |
+| The telemetry setup (`docs/telemetry.md` "The Setup Check") | Whether telemetry is switched on and answering | `user.cfg`, the user's environment and the stream | Checked again at the game's start |
+| The ledger (`docs/ledger.md`) | The history: every raw event, and the sessions, entries, runs, legs, contracts and labels derived from them | The recorder | On disk; never |
+| The store of places (`docs/locations.md`) | The places of the build it was made from | `Data.p4k`, on the player's command | On disk; at the next update |
+| The bindings (`docs/bindings.md`) | The game's actions with their default keys, and the player's own bindings | `Data.p4k`, extracted into the code, and the player's `actionmaps.xml` | In the code and on disk; the player's read when needed |
+
+So the state now is spread over eight holders in memory, and the universe over the store of places and the bindings, in the code and on disk. Nothing holds what the player has or wants, which only the player can give today.
+
+### What No Source Gives
+
+Each stays in the list. What the crew member does without it:
+
+- **Asks the player, and keeps the answer**: the ships they own and where each is stored, a ship's fitted components, the blueprints held before the app ran, the materials and items held, their standing with each faction, and their refinery jobs. Each is what the player has ("When It Doesn't Know"). A refinery job told with its time lets the crew member say when it is ready, which is all "Where to Mine" needs.
+- **Says it doesn't know**, and never fills it in from the model's memory:
+  - the armour, a component's state beyond its warning light, and the ammunition left;
+  - a contract's offered reward, so "you lose the 9,000 bounty" becomes "the bounty failed";
+  - where a held contract is to be done;
+  - the contracts a faction offers now, beyond those offered to the player;
+  - the ship that destroyed the player's: the line names only the killer, who may be another player, so neither is said;
+  - a cargo hold's contents.
+- **The scenario waits**:
+  - for #370, on the log's purchase, blueprint, loss, claim and wound lines;
+  - for #371, on prices and shops;
+  - for a probe of the archive, on the universe's items, ships, blueprints, reputation and mining;
+  - for 5.0, on the quantum fuel, the hull, the shields' level and the location by name.
+- **Never**: friends online. No source gives it, and whether another player is online is their personal data, not the player's. So "Something Is Wrong" ends without it ("try calling for a pick-up").
+- **The medpen** ("Something Is Wrong") has no action of its own: the bindings name only `melee_AttackSyringeStab` ("Medical Pen - Inject Other") and the consumables' radial menu (`pc_qs_consumables`), so healing oneself takes the radial and then a use, two inputs. So it can't be one game action (GAME-15) as the table stands, and it is an action on foot, and the fixed phrases are actions for the moments both hands fly (`docs/voice.md` "The Fixed Phrases"). Whether game actions reach beyond the ship's is #367's and #368's.
+
+### Sources Worth Adding
+
+- **`Game.log`'s purchase, blueprint, loss, claim and wound lines**: #370 (`docs/game-log.md` "Lines Found, Not Parsed").
+- **Community data for prices and shops**: #371.
+- **A probe of `Data.p4k`**, as #167 probed it for the places: items with their grade and class, ships' cargo and fuel, blueprints and their recipes, mission givers, reputation and its standings, contracts' rewards, mineables, degradation and refining. Most of the universe's facts above wait on it, and it decides what #371 asks a community service for. It is noted for #367's design of the store and #369's milestones.
+- **The 5.0 stream**: the "Star Citizen 5.0" milestone confirms which of S5's facts it sends. Reputation is not in the 5.0 definitions.
+
 ## Where It Departs From the Current Documents
 
 The aim departs from what is built in these places. This document doesn't change them. Each change is left to the task that designs it:
@@ -247,7 +422,6 @@ The other ground rules hold as they are: nothing touches the game's process, the
 
 These are pointers only, not decided here:
 
-- **The facts and their sources** (#366): every fact the scenarios need, with its kind, its sources, its freshness and its personal data, and what the app knows now in one table.
 - **The store and how the LLM queries it** (#367). The recommendation so far is SQL over a read-only store whose views are the allow-list, rather than JavaScript run in the app, for three reasons:
   - the questions are mostly filter, group and aggregate;
   - a read-only connection is safe by construction;

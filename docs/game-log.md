@@ -215,6 +215,31 @@ Samples, made up in the shapes of build 13220821:
 - **A title can hold quote marks**, so a title is never taken as the text up to the next `"`. The ID and the definition are the values the ADR keeps, never the title.
 - **The texts are English**, as with the zones. `<EndMission>` and the marker are not shown to the player, so their text likely doesn't follow the game's language.
 
+## Lines Found, Not Parsed
+
+Lines that give a fact the crew member needs (`docs/crew-member.md` "The Facts and Their Sources"), found in a survey of the developer's 4.10 logs (#363, #366), read on the PC as tags, counts and shapes with every value masked. Nothing parses them. Whether each is taken, and what of it is kept, is #370.
+
+| Pattern | What it gives | Seen |
+|---|---|---|
+| `<CEntityComponentShopUIProvider::SendShopBuyRequest> Sending SShopBuyRequest - playerId[…] shopId[…] shopName[…] kioskId[…] client_price[…] itemClassGUID[…] itemName[…] quantity[…]`, and `<CEntityComponentShoppingProvider::SendStandardItemBuyRequest>` of the same shape with `currencyType[UEC]` | A purchase: the shop's internal name, a price (a decimal), the item's class name and GUID, and the quantity. Whether the price is the unit's or the whole purchase's is not known. `RmShopFlowResponse` with `result[Success]` follows each. | 29 |
+| `Added notification "Received Blueprint: <item>: "` | A blueprint received, by its item's display name, with the empty mission ID | 8 |
+| `<Vehicle Destroyed> Vehicle '<name>' […] class '<class>' (owner player […], driver […]) destroyed: reason [<reason>] level [<n>] -> [<n>] flags […] killer '<name>' […]` | A ship destroyed: its class, the reason (`Combat`, `Collision`, `SelfDestruct`, `BoundaryViolation`, `ShipItemCritical`) and the killer's name. It comes for every ship destroyed near the player, so the player's own is known only by its owner's ID. It never names the killer's ship. | 209 |
+| `<Claim request sent> Sending claim request […] to server for …`, then `<RmTokenResponseClaim> Received claim response […] from server, result: Success` | A claim made, with no ship or price | 2 |
+| `Added notification "CrimeStat Rating Increased…"`, `"Bleeding…"`, `"Incapacitated…"` | The crime stat raised, without its level, and the player bleeding or downed. Whether the last two are states or the game's hints is not known. | 4, 2, 2 |
+| `Added notification "You have joined channel '<ship> : <handle>'."`, `"You have left the channel '…'."` | A voice channel, named after a ship and a player's handle | 47, 13 |
+| `<VehicleListQuery> Fetching vehicle list for … completed. Retrieved <n> entitlements out of <n> vehicules.` | How many ships the player has, at a ship terminal, never which | 139 |
+
+Samples, made up in the shapes of build 13220821:
+
+```text
+<2026-01-01T12:30:00.000Z> [Notice] <CEntityComponentShopUIProvider::SendShopBuyRequest> Sending SShopBuyRequest - playerId[<geid>] shopId[<id>] shopName[Example_Shop_Station_Name] kioskId[<id>] client_price[1234.500000] itemClassGUID[<guid>] itemName[example_item_class_01] quantity[1]  [Team_CoreGameplayFeatures][Shops][UI]
+<2026-01-01T12:31:00.000Z> [Notice] <SHUDEvent_OnNotification> Added notification "Received Blueprint: Example Item Name: " [5] to queue. New queue size: 1, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]
+<2026-01-01T12:32:00.000Z> [Notice] <Vehicle Destroyed> Vehicle '<ship>_<id>' [<id>] class '<ship>' (owner player [<geid>], driver [<geid>]) destroyed: reason [Combat] level [0] -> [2] flags [<n>] killer '<name>' [<id>] authority [<n>] [Team_VehicleFeatures][Vehicle]
+```
+
+- **Personal data**: the purchase and the claim hold the player's ID, the ship destroyed its owner's and driver's IDs and the killer's name, which may be another player's handle, and the voice channel a player's handle. So each is read only from its named place, as every line is ("Personal Data").
+- **Not found**: a sale, reputation, a refinery job, a crafting job, the contents of the player's ships, hangar or inventory by name, and other players' presence.
+
 ## Lines Not to Parse
 
 Each looks useful and is not:
@@ -224,7 +249,7 @@ Each looks useful and is not:
 - **`<ATC_Reset_VehiclesBeingStoredCleared>` and `<LandingArea_UnregisterFromExternalSystems_StowingVehicle>`**: logged for every ship and hangar that streams in or out.
 - **`<Update Inventory Location>`**: the player's location as numbers, logged at some moves and not others (once in the 23-minute session, at each jump in another).
 - **`<Adding non kept item [CSCActorCorpseUtils::…]>`**: a corpse's items. It came before most respawns, but also with no respawn after it, and some respawns had none.
-- **`<Vehicle Destroyed>`**: it came with the death, but a ship can be destroyed with nobody aboard, so the death's notice is the line that says the player died.
+- **`<Vehicle Destroyed>`, for the death**: it came with the death, but a ship can be destroyed with nobody aboard, so the death's notice is the line that says the player died. What it gives of a ship's loss is in "Lines Found, Not Parsed".
 - **`<Player entered carriage>`, `Logged a start of a status effect!`**: about other players.
 - **`<SCItemVehicleLandingGearSystem::OnEngineStateChange()>`**: seen once, as a failure, in all the logs.
 
