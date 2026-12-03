@@ -17,6 +17,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Quartermaster.Core\Quartermaster.Core.csproj" />
+    <!-- The store the LLM's query tool reads (ADR 0025 to 0027, proposed; the spike of #391). -->
+    <ProjectReference Include="..\Quartermaster.Store\Quartermaster.Store.csproj" />
   </ItemGroup>
 
   <!-- The game's own lexicon, in Kokoro's symbols, ships beside the executable (ADR 0015). -->

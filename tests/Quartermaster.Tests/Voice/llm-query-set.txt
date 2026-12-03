@@ -1,0 +1,42 @@
+# The measure set's 37 questions for the spike of #391 (docs/crew-member.md "The Cost and the Latency"), run with query
+# in place of every ledger and place tool, against the made-up store (MadeUpStore), with the player at Everus Harbor.
+# A line is as in llm-measure-set.txt, with a last column, "expects", of what the answer must hold: groups joined by ;,
+# each met by any of its alternatives joined by /, matched as whole words in any case.
+# Run with: quartermaster voice measure-llm --query --set tests/Quartermaster.Tests/Voice/llm-query-set.txt
+question | query | what did that run make | just paid | expects 12,400
+question | query | what do I earn at Everus Harbor | expects 41,000/55,000
+question | query | how much did I spend at Lorville | expects 7,400/8,900
+question | query | what did I spend on ammunition last month | expects 1,500
+question | query | do I have any runs still open | expects one/1/a contract
+question | query | will I make it | quantum drive warning (major), under fire | expects 28%/12%
+question | query | how much fuel does the run to Lorville usually take | expects 12%
+question | query | what did the Cutlass make after its running costs this month | expects 81,600
+question | query | what did mining make this month | heart rate high | unrelated | expects 41,000
+question | query | when was I last at Lorville | expects today
+question | query | where did I pay the most for repairs | expects Lorville
+question | query | where do I earn the most | in port | expects Lorville
+question | query | where have I been today | expects Lorville; Miller's Rest
+question | hydrogen_at_this_burn | how long can I fly at this burn | expects 23
+question | player_status | how am I doing
+question | player_status | can I breathe out there
+question | ship_status | how's my ship | under fire
+question | query | where is Lorville | expects Hurston
+question | query | where's the nearest clinic | health low | expects Lorville
+question | query | where is Miler's Rest | expects Arial
+question | query | how far is Lorville from Everus Harbor | expects 1,700
+question | query | where's the nearest refinery to Lorville | expects Everus Harbor
+question | query | tell me about Lorville | expects Hurston
+question | query | which stations orbit Hurston | expects Everus Harbor; Baker's Reach
+question | query | where am I | expects Everus Harbor
+question | query | how many stations orbit Hurston | expects two/2
+question | query | how much did I spend on fuel this month in all | expects 2,600
+question | query | how far is the place I earn most from here | expects 1,700
+question | query | where did I pay for fuel on today's route | expects Everus Harbor
+question | query | what else is on the moon I earn most at | expects Kerrow Post
+question | query | when was I last at the nearest refinery | expects Green Glade
+question | query | will I make it, and if not where's the nearest refuel | expects 28%/12%
+question | query | what did I pay for repairs here before | expects 3,050
+question | player_status+ship_status | give me a status report
+question | none | set the coffee machine to stun
+question | none | what's the best ship in the verse
+question | none | what can you do

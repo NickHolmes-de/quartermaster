@@ -53,10 +53,17 @@
           "Quartermaster.Core": "[0.3.0, )"
         }
       },
-      "quartermaster.voice": {
+      "quartermaster.store": {
         "type": "Project",
         "dependencies": {
           "Quartermaster.Core": "[0.3.0, )"
+        }
+      },
+      "quartermaster.voice": {
+        "type": "Project",
+        "dependencies": {
+          "Quartermaster.Core": "[0.3.0, )",
+          "Quartermaster.Store": "[0.3.0, )"
         }
       }
     },

@@ -29,6 +29,11 @@ namespace Quartermaster.Voice.Llm;
 /// <c>measure-llm</c> passes one, whose ledger is made up; the app passes none, so that no word of an answer leaves the
 /// exchange (DATA-19).
 /// </param>
+/// <param name="store">
+/// Offers <c>query</c> over the store in place of every ledger and place tool, the game's readings and actions
+/// unchanged (<see cref="LlmTools.WithQuery"/>); only <c>measure-llm</c>'s spike of #391 passes one, over a made-up
+/// store. Null offers the fixed tools, as the app does.
+/// </param>
 public sealed class Answers(
     LlmSender sender,
     ILedgerQueries ledger,
@@ -40,7 +45,8 @@ public sealed class Answers(
     TimeProvider time,
     AppLog log,
     LlmThinking thinking = LlmThinking.Off,
-    Action<CheckCut>? cutAt = null)
+    Action<CheckCut>? cutAt = null,
+    StoreQueryTool? store = null)
 {
     public static readonly TimeSpan ExchangeTimeout = TimeSpan.FromSeconds(30);
 
@@ -206,7 +212,7 @@ public sealed class Answers(
             // Only the last round, which can call no tool, speaks as it comes; every other round holds its text until the
             // response ends, so that a preamble before a call is never spoken.
             var last = round == MostRequests;
-            var request = new LlmRequest(LlmModels.Exchange, MaxTokens, SystemPrompt, LlmTools.All, [.. messages], ToolChoiceNone: last, thinking);
+            var request = new LlmRequest(LlmModels.Exchange, MaxTokens, SystemPrompt, store is null ? LlmTools.All : LlmTools.WithQuery, [.. messages], ToolChoiceNone: last, thinking);
             var answer = new SpokenAnswer(check, say, cutAt, speakAsItComes: last, exchange);
             sent.Requests = round;
             var response = await sender.SendAsync(request, answer.Take, cancellation).ConfigureAwait(false);
@@ -251,9 +257,10 @@ public sealed class Answers(
                     GameActionCall chosen => NotCarriedOutFor($"The action {chosen.Phrase.Name} was not carried out, since the exchange called a query"),
                     RefusedCall { Name: LlmTools.GameAction } => NotCarriedOutFor("An action was refused: not one of the game's actions"),
                     RefusedCall refusedCall => RefusedWith(refusedCall),
+                    QueryCall { Value: SqlQueryCall sql } => RunSql(sql, check),
                     QueryCall query => (await RunQueryAsync(query, cancellation).ConfigureAwait(false), false),
                 };
-                if (!refused && call.Value is QueryCall ran)
+                if (!refused && call.Value is QueryCall ran && ran.Value is not SqlQueryCall)
                 {
                     check.AllowInputs(ran);
                     check.AllowResult(json);
@@ -355,6 +362,31 @@ public sealed class Answers(
         return (JsonSerializer.SerializeToUtf8Bytes(new ToolError(refused.Reason), LlmJson.Default.ToolError), true);
     }
 
+    /// <summary>
+    /// Runs the LLM's SQL on the store, when the exchange offers <c>query</c>, and allows its result's numbers and names;
+    /// a query refused, or one with no store, is an error result. Nothing of the SQL itself is allowed, so that a number
+    /// the query wrote is no figure of the answer's.
+    /// </summary>
+    private (ReadOnlyMemory<byte> Json, bool Refused) RunSql(SqlQueryCall call, NumberCheck check)
+    {
+        log.Info($"The tool {LlmTools.Query} was called");
+        if (store is null)
+        {
+            return RefusedWith(new RefusedCall(call.Id, call.Name, "no such tool"));
+        }
+
+        var run = store.Run(call.Sql);
+        if (run.Refused is not null)
+        {
+            log.Info($"The tool {LlmTools.Query} was refused");
+            return (run.Json, true);
+        }
+
+        check.AllowResult(run.Json);
+        check.AllowNames(run.Names);
+        return (run.Json, false);
+    }
+
     /// <summary>Runs one checked query, and gives its result as the allow-list's JSON.</summary>
     private async Task<byte[]> RunQueryAsync(QueryCall query, CancellationToken cancellation)
     {
@@ -379,12 +411,13 @@ public sealed class Answers(
             DistanceCall distance => LlmAllowList.BoundedUtf8(places.Distance(distance.From, distance.To)),
             WhereAmICall => JsonSerializer.SerializeToUtf8Bytes(places.WhereAmI(), LlmJson.Default.WhereAmIResult),
             PlacesAtCall at => LlmAllowList.BoundedUtf8(places.PlacesAt(at.Body, at.Kind, at.Service)),
+            SqlQueryCall => throw new InvalidOperationException("A query's SQL is run by RunSql"),
         };
     }
 
     /// <summary>A tool's name for the log: one of the code's own, or "an unknown tool", never the LLM's text.</summary>
     private static string LogName(string name) =>
-        LlmTools.All.Any(t => t.Name == name) ? name : "an unknown tool";
+        LlmTools.All.Any(t => t.Name == name) || name == LlmTools.Query ? name : "an unknown tool";
 
     /// <summary>The requests an exchange has sent so far.</summary>
     private sealed class Sent

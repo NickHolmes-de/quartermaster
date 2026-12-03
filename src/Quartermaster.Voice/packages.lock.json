@@ -10,6 +10,12 @@
       },
       "quartermaster.core": {
         "type": "Project"
+      },
+      "quartermaster.store": {
+        "type": "Project",
+        "dependencies": {
+          "Quartermaster.Core": "[0.3.0, )"
+        }
       }
     },
     "net11.0/win-x64": {}

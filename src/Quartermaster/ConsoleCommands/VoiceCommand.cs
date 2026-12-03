@@ -143,15 +143,18 @@ internal static class VoiceCommand
         var setOption = new Option<string>("--set") { HelpName = "file", Description = "The measuring set: tests/Quartermaster.Tests/Voice/llm-measure-set.txt.", Required = true };
         var thinkingOption = new Option<string>("--thinking") { HelpName = "off|low", Description = "off, as the app sends its requests, or low for adaptive thinking at low effort, to compare the two. The app's own setting doesn't change.", DefaultValueFactory = _ => "off" };
         thinkingOption.AcceptOnlyFromAmong("off", "low");
+        var queryOption = new Option<bool>("--query") { Description = "The spike of #391: offer query over a made-up store in place of every ledger and place tool, with tests/Quartermaster.Tests/Voice/llm-query-set.txt or llm-scenario-set.txt." };
         var measureLlm = new Command("measure-llm", "Run the made-up commands and questions against the real API with your key and a made-up ledger, and print how many came out right (docs/voice.md \"The Models\"). Each costs a fraction of a cent.")
         {
             setOption,
             thinkingOption,
+            queryOption,
             session.KeepOpen,
         };
         measureLlm.SetAction((parse, cancellation) => session.RunAsync(parse, () => MeasureLlmAsync(
             parse.GetValue(setOption)!,
             parse.GetValue(thinkingOption) == "low" ? LlmThinking.AdaptiveLow : LlmThinking.Off,
+            parse.GetValue(queryOption),
             cancellation)));
 
         var deviceArgument = new Argument<string?>("device") { Description = "The number of a device in the list, or \"default\" for Windows' default. Without one, the devices are listed.", Arity = ArgumentArity.ZeroOrOne };
@@ -252,7 +255,7 @@ internal static class VoiceCommand
     /// Runs <see cref="LlmMeasure"/> on the set's file with the player's key. Exits 0 when it ran, 1 without a key or
     /// when the set can't be read.
     /// </summary>
-    private static async Task<int> MeasureLlmAsync(string setFile, LlmThinking thinking, CancellationToken cancellation)
+    private static async Task<int> MeasureLlmAsync(string setFile, LlmThinking thinking, bool query, CancellationToken cancellation)
     {
         IReadOnlyList<MeasuredUtterance> set;
         try
@@ -279,7 +282,7 @@ internal static class VoiceCommand
         }
 
         using var client = new MessagesClient();
-        await new LlmMeasure(client, keys, TimeProvider.System, Console.Out, thinking).RunAsync(set, cancellation);
+        await new LlmMeasure(client, keys, TimeProvider.System, Console.Out, thinking, query).RunAsync(set, cancellation);
         return 0;
     }
 

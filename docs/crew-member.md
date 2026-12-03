@@ -424,7 +424,7 @@ Each stays in the list. What the crew member does without it:
 
 ## The Store and Its Queries
 
-**Waiting on ADRs 0025 to 0027, which are proposed.** The notebook is ADR 0028's, accepted, and SQLite itself is sqlite.org's pinned DLL (ADR 0031). Nothing here is built, and nothing is acted on until the developer accepts them. A spike in the milestone The Crew Member's Store measures the LLM's queries over a made-up store before ADRs 0025 to 0027 are decided. It is the design the ADRs decide, with the points that follow from them.
+**Waiting on ADRs 0025 to 0027, which are proposed.** The notebook is ADR 0028's, accepted, and SQLite itself is sqlite.org's pinned DLL (ADR 0031). Nothing of it is built for the app, and nothing is acted on until the developer accepts them. A spike measured the LLM's queries over a made-up store before ADRs 0025 to 0027 are decided (#391): its result and the recommendation on the ADRs are in "The Cost and the Latency". It is the design the ADRs decide, with the points that follow from them.
 
 In short: the facts above go into one store of SQLite tables, by kind (ADR 0026). The LLM asks it in SQL through one `query` tool, run on a connection that can only read (ADR 0025), and sees only views whose columns are the allow-list's (ADR 0027). The player's own data is changed only by typed actions, which write a notebook of their own (ADR 0028). The code watches the player's goals against the store, and says unasked when one is met.
 
@@ -517,6 +517,38 @@ Every request of Phase 2 stays answerable ("The Three Abilities").
 - **A query costs output tokens**: about 50 to 150 for its SQL, against about 20 for a fixed tool's call, so about half a second more at Haiku 5.5's pace. Its run on the PC is bounded at 250 ms, and most take a few milliseconds over a few thousand rows.
 - **A refused query costs a round**, about a second and a half, of the exchange's four.
 - **The measure set** gives each of these figures before a fixed tool is taken away.
+
+#### What the Spike Measured
+
+The spike of #391 ran `quartermaster voice measure-llm --query` on Claude Haiku 5.5 with thinking off, with `query` in place of every ledger and place tool and the game's readings and actions unchanged (`docs/voice.md` "The Models"). It read a made-up store (`MadeUpStore`): `memdb` databases for `history`, `universe` and `has`, with temporary views over them (`StoreViews`) on a read-only connection whose authorizer allows only the views (`QueryConnection`), and a result cleaned by its columns' kinds (`StoreQueryTool`). The guards in full and the rule on a query's own numbers were not built. Its two sets are the measure set's 37 questions (`llm-query-set.txt`) and 15 scenario questions only `query` can answer (`llm-scenario-set.txt`), each line with what its answer must hold, and a test checks that a fixed query over the store gives it. The fixed tools' column is the measure set run in the same session.
+
+| | Fixed tools | `query`, measure set | `query`, scenarios | Bar |
+|---|---|---|---|---|
+| Answers holding what they must, passing the number check | - | 31 of 37 | 15 of 15 | 36 of 37, 12 of 15 |
+| Questions given the right tools | 35 of 37 | 36 of 37 | 15 of 15 | |
+| Answers passing the number check | 36 of 37 | 37 of 37 | 15 of 15 | |
+| Queries refused | - | 2 of 52 | 0 of 29 | |
+| Median time to the first sentence | 1,909 ms | 2,171 ms | 2,123 ms | 1,542 ms and about 0.7 s |
+| Median input tokens of the first request | 7,810 | 4,152 | 4,155 | |
+| Median output tokens of a request that called a tool | 86 | 150 | 154 | |
+| Median run time of a query | - | 0.2 ms | 0.1 ms | |
+
+- **The bar**: the scenarios and the time are met: the first sentence came 214 to 262 ms after the fixed tools' in the same session, and 629 ms after the 1,542 ms the bar names. The measure set is not: 31 of 37, against 36.
+- **The six misses of the measure set**: both "will I make it" lines read `now` and not the legs, so neither gave the usual fuel to the target, which `usual_fuel` gives; "what did the Cutlass make after its running costs this month" summed the runs and left out the costs outside them, which `earnings` by ship gives; "what else is on the moon I earn most at" ranked bodies by rate and took Hurston, a planet; "when was I last at the nearest refinery" took Everus Harbor, where the player is, which the fixed `nearest` leaves out, so that it is right in its own reading; and "what's the best ship in the verse" called `query`, as the fixed tools' run called `earnings`. So four of the six are measures whose definition the code owns, and two of them are the fixed tools that "The Fixed Tools" keeps.
+- **What went well**: every place question was answered through the views, the misspelt "Miler's Rest" by `LIKE '%Mile%'` in a third round; every scenario held its figures, `pooled_rate` was used for every rate over several runs and `avg` of a rate never; and no answer was cut by the number check. The model joined views itself where a question needed it (`stock_components` with `components`, `legs` with `now`).
+- **The rounds**: most questions took two. Seven took three or four, chiefly where a name didn't match the store's at first ("the Ardent power plant" against a blueprint named "Ardent"), and two were ended by the fourth request's `tool_choice` `none` with an answer.
+- **The refusals**: `ORDER BY rowid`, a column no view has, and a `UNION ALL` of the two directions of a distance, the compound select refused as ADR 0025 asks; each was written again and run in the next round.
+- **The authorizer and `count(*)`**: SQLite names no view when `count(*)` over a view reads its base table, which it asks for as a read of no column of that table. So the spike's authorizer allows a read of no column of a table the views read, which gives a row count and nothing else, of that table named directly too. ADR 0025 refuses `count(*)` of a table and has no such case.
+- **A common table expression named as a view**: SQLite names a CTE as the innermost view of the reads inside it, as it names a view, so `WITH runs AS (SELECT … FROM history.payments)` passes a check of the view's name alone. So the spike's authorizer also allows a read of a table's column only where it is one the views read, the keys of `StoreViews.Kinds`, which ADR 0025's guards need too.
+- **A computed column with text**: `max(day)` holds a date and is refused under ADR 0025's rule. The description says to take the latest row by `ORDER BY ... DESC LIMIT 1`, and no query of the runs needed `max()` of a date.
+- **The cost**: a query's call took about 65 output tokens more than a fixed tool's, about a third of a second at Haiku's pace, within what "The Cost and the Latency" allows. The first request was about half the fixed tools', since 15 tools left; `query`'s description is about 3,600 characters. A query ran in under 4 ms.
+
+The recommendation, for the developer's decision (#406): accept ADRs 0025 to 0027, with one change to ADR 0025 and two to the plan.
+
+- **ADR 0025's authorizer** allows a read of no column of a table the views read, as above, since SQLite gives `count(*)` over a view no other way; a superseding ADR says so.
+- **`query` goes beside the fixed tools, not in place of them**, as "The Fixed Tools" and #396 already plan, and a fixed tool leaves only where #397 shows its questions answered as well through `query`. The spike shows that the questions whose figure is a measure the code defines (the usual fuel to the target, profit after the costs outside runs) are not composed by the model from the views, so `usual_fuel` and `earnings` stay. The place tools are the likeliest to leave first.
+- **The views** give each name as the player says it, the blueprint "Ardent Power Plant" rather than "Ardent", so that a first query matches (#395).
+- With those, the milestone's tasks from #392 to #397 stand as planned.
 
 ### What Changes Elsewhere, Once Accepted
 

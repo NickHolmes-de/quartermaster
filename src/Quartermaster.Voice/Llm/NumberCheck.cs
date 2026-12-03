@@ -125,7 +125,7 @@ internal sealed partial class NumberCheck
             EarningsByPlaceCall places => places.Period,
             CostsByStopCall stops => stops.Period,
             RecentRunsCall or LedgerStatusCall or FuelRoutesCall or UsualFuelCall or HydrogenCall or PlayerStatusCall or ShipStatusCall or LastVisitCall or DayRouteCall
-                or WhereIsCall or NearestCall or DistanceCall or PlacesAtCall or WhereAmICall => null,
+                or WhereIsCall or NearestCall or DistanceCall or PlacesAtCall or WhereAmICall or SqlQueryCall => null,
         };
         if (period is not null && DateOrMonth().IsMatch(period.Value))
         {
@@ -150,6 +150,16 @@ internal sealed partial class NumberCheck
         {
             _allowed.Add(number);
         }
+    }
+
+    /// <summary>
+    /// Keeps names to take out of a sentence: a <c>query</c>'s result has no fields named for its names, so its runner
+    /// gives the values of its name columns (<see cref="StoreQueryTool"/>).
+    /// </summary>
+    public void AllowNames(IEnumerable<string> names)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+        _names.AddRange(names.Where(n => n.Length > 0));
     }
 
     /// <summary>Allows the numbers of a tool's result, and keeps the names in it to take out of a sentence.</summary>
