@@ -6,11 +6,12 @@ Analyses the scripts, builds the solution and runs its tests, printing only what
 Serves CLAUDE.md "Build and Test" and languages/powershell.md "Build and Test Command".
 Runs PSScriptAnalyzer over the tracked scripts with PSScriptAnalyzerSettings.psd1, then
 checks that every InternalsVisibleTo, in a project file or the code, names only
-Quartermaster.Tests (ADR 0011), then builds Quartermaster.slnx, then runs its tests. Prints
+Quartermaster.Tests (ADR 0011), then fetches SQLite's pinned DLL with get-sqlite.ps1 (ADR 0031)
+if absent and checks it, then builds Quartermaster.slnx, then runs its tests. Prints
 each finding, each wrong InternalsVisibleTo and each build error or warning once, with its
 path from the repository; each failed test with its message and the stack frames in the
-repository's code; and one summary line per step. A passing run prints four lines. Stops at
-the first step that fails. Changes nothing.
+repository's code; and one summary line per step. A passing run prints five lines. Stops at
+the first step that fails. Changes nothing but artifacts/tools/, where the DLL is downloaded.
 
 .EXAMPLE
 pwsh scripts/check.ps1
@@ -37,7 +38,7 @@ pwsh scripts/check.ps1 -Full
 Prints every line of a failed test's output.
 
 .NOTES
-Exits 0 when the analyser, the boundaries, the build and every test pass, 1 when one fails, 2 when the
+Exits 0 when the analyser, the boundaries, the DLL, the build and every test pass, 1 when one fails, 2 when the
 analyser can't run: missing, or crashing twice on one script.
 #>
 param(
@@ -135,6 +136,17 @@ try {
         exit 1
     }
     Write-Host ("boundaries ok: {0} projects, InternalsVisibleTo only to {1} ({2:F0} s)" -f $projects.Count, $testProject, $watch.Elapsed.TotalSeconds) -ForegroundColor Green
+
+    # SQLite's pinned DLL (ADR 0031), which Quartermaster.Store copies into the build's output for the tests.
+    $watch.Restart()
+    try {
+        $null = & (Join-Path $PSScriptRoot 'get-sqlite.ps1')
+    }
+    catch {
+        Write-Host ("sqlite FAILED: the pinned sqlite3.dll can't be fetched: {0} ({1:F0} s)" -f $_.Exception.Message, $watch.Elapsed.TotalSeconds) -ForegroundColor Red
+        exit 1
+    }
+    Write-Host ("sqlite ok: the pinned sqlite3.dll ({0:F0} s)" -f $watch.Elapsed.TotalSeconds) -ForegroundColor Green
 
     $watch.Restart()
     $output = dotnet build $solution --configuration $Configuration --nologo --verbosity quiet -tl:off 2>&1

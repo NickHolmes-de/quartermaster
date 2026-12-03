@@ -8,13 +8,14 @@ Runs dotnet publish on src/Quartermaster with NativeAOT into artifacts/publish/ 
 empties first so that nothing of an earlier publish stays. The version is the one Directory.Build.props
 stamps: <Version> and the commit, with .dirty after it for uncommitted changes to tracked files. The
 documentation files stay out of the output (Directory.Build.props), and so do the symbols, so that the
-output is the executable, the speech-to-text's and the voice's DLLs, and the game's lexicon. Fails on any warning,
+output is the executable, the speech-to-text's, the voice's and SQLite's DLLs, and the game's lexicon. Fails on any warning,
 the AOT and trim ones included,
 since a warning there means the executable may not run. Copies whisper.cpp's DLLs beside the executable (ADR
 0013): whisper.dll, ggml.dll, ggml-base.dll and the ggml-cpu-*.dll variants of the release pinned below,
 downloaded into artifacts/tools/ if absent and verified by the zip's SHA-256 (DEV-10); the app checks each DLL
 against its own pin before it loads one (DEV-13). Copies sherpa-onnx's sherpa-onnx-c-api.dll and onnxruntime.dll
-the same way (ADR 0015), from the release's win-x64-shared-MT-Release archive, verified by its SHA-256. Then scans
+the same way (ADR 0015), from the release's win-x64-shared-MT-Release archive, verified by its SHA-256. Copies
+SQLite's sqlite3.dll (ADR 0031), which get-sqlite.ps1 downloads and checks by the zip's and the DLL's SHA-256. Then scans
 the executable with check-privacy.ps1 -Path, and
 fails when the scan finds a detail of the developer's or can't run, so that a published executable is one that
 passed it (DEV-6). Prints one summary line when it passes. Changes only the output folder and artifacts/tools/.
@@ -155,6 +156,16 @@ try {
     }
     Get-ChildItem $sherpa -File | Where-Object { $_.Name -in 'sherpa-onnx-c-api.dll', 'onnxruntime.dll' } |
         Copy-Item -Destination $folder
+
+    # SQLite's DLL (ADR 0031), fetched and checked by get-sqlite.ps1 as check.ps1 fetches it for the build.
+    try {
+        $sqlite = & (Join-Path $PSScriptRoot 'get-sqlite.ps1')
+    }
+    catch {
+        Write-Host "publish FAILED: SQLite's DLL can't be fetched: $($_.Exception.Message)" -ForegroundColor Red
+        exit 1
+    }
+    Copy-Item $sqlite -Destination $folder
 
     $files = @(Get-ChildItem $folder -File)
     $exe = Join-Path $folder 'Quartermaster.exe'

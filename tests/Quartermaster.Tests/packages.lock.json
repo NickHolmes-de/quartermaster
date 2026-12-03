@@ -181,6 +181,12 @@
           "Quartermaster.Core": "[0.3.0, )"
         }
       },
+      "quartermaster.store": {
+        "type": "Project",
+        "dependencies": {
+          "Quartermaster.Core": "[0.3.0, )"
+        }
+      },
       "quartermaster.voice": {
         "type": "Project",
         "dependencies": {

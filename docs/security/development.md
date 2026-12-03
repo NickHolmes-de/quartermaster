@@ -38,6 +38,8 @@ Every input to a build is pinned and checked, so that nothing changes under it u
 
 > **DEV-13** `[Voice]` A native library or a model file the app loads, such as a local speech model, MUST be pinned to a version and checked against its SHA-256 before the app first loads it, since native code parses it with the player's rights (T25).
 
+The native libraries the app ships are `whisper.cpp`'s (ADR 0013), sherpa-onnx's (ADR 0015) and SQLite's `sqlite3.dll` (ADR 0031). `scripts/publish.ps1` downloads each into `artifacts/tools/`, checks it by its SHA-256 and copies it beside the executable. SQLite's is fetched by `scripts/get-sqlite.ps1`, which `scripts/check.ps1` also runs before the build, so that the tests load the same checked DLL the app ships; it checks the zip's SHA-256 at the download and the DLL's at every run.
+
 ## Secrets
 
 The keys are kept by Windows (DATA-15), so the secret scan is the check that one never reached a commit (T24).
