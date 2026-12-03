@@ -125,6 +125,7 @@ Every file the app writes is in its folder under the player's local application 
 | `settings.json` | The settings | The background app, from the tray menu, and `voice pick`, `voice clear` and `voice output` |
 | `cache\` | The telemetry definitions per channel (`docs/telemetry.md` "The Definitions") | Any part that loads them |
 | `clips\` | The prerecorded clips, with `clips.txt` naming each one's words and voice (`docs/voice.md` "The Clips") | `quartermaster voice clips` |
+| `spelled-words.txt` | Each word the speaking voice has spelled out, with its count, and its temporary file while it is written (`docs/voice.md` "The Speaking Voice") | The background app, while voice is on |
 | `places\<CHANNEL>.json` | The store of places for a channel, built from the player's own `Data.p4k` (`docs/locations.md` "The Store"), and its temporary file while it is written | `quartermaster places update` |
 
 - **The folder is created with `Directory.CreateDirectory`**, and takes the access Windows gives a new folder there. The app sets no access list on it or its files (DATA-2).

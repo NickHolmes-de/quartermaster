@@ -234,7 +234,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             new ClipFiles(Path.Combine(folder, ClipFiles.FolderName)),
             clip => voice.Sound(SystemSounds.StandIn(clip)),
             TimeProvider.System,
-            log);
+            log,
+            new SpelledWords(Path.Combine(folder, SpelledWords.FileName), log));
         _speaker.NotesChanged += PostTooltip;
 
         var bindings = new BindingStore(Install, DefaultActions.All, log);

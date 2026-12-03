@@ -70,7 +70,10 @@ public union Saying(ClipSaying, ToneSaying, TextSaying)
 /// it, and text the voice can't speak is not spoken. The log names clips and counts, never a word of the text (DATA-19).
 /// </summary>
 /// <param name="standIn">Plays the system sound that stands in for a missing clip, given the clip's name.</param>
-public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, ClipFiles clips, Action<string> standIn, TimeProvider time, AppLog log) : IDisposable
+/// <param name="spelledWords">
+/// The list of the words spelled out, loaded with the voice and counted as each text is made ready; none keeps no list.
+/// </param>
+public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, ClipFiles clips, Action<string> standIn, TimeProvider time, AppLog log, SpelledWords? spelledWords = null) : IDisposable
 {
     /// <summary>The longest a callout waits to play.</summary>
     public static readonly TimeSpan CalloutWait = TimeSpan.FromSeconds(30);
@@ -493,7 +496,25 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
             return;
         }
 
-        var prepared = voice.Words.Prepare(SpokenText.ForVoice(text.Text), out var spelled);
+        var ready = SpokenText.ForVoice(text.Text);
+        var prepared = voice.Words.Prepare(ready, out var spelled);
+        try
+        {
+            SpeakSentences(text, voice, prepared, spelled, token);
+        }
+        finally
+        {
+            // Once the text has been spoken or cut off, so that the file's write never holds up the first sentence;
+            // only a text with a word spelled out is split again, so that the rest costs nothing more.
+            if (spelled > 0)
+            {
+                spelledWords?.Add(voice.Words.Unknown(ready));
+            }
+        }
+    }
+
+    private void SpeakSentences(TextSaying text, ISpeechSynthesis voice, string prepared, int spelled, CancellationToken token)
+    {
         var sentences = SpokenText.Sentences(prepared).Where(Lexicon.HasWord).ToList();
         var start = time.GetTimestamp();
         using (var stream = output.Open(voice.SampleRate))
@@ -588,6 +609,20 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
         {
             // Any other failure leaves the voice missing too, so that the load never faults and Stop never throws.
             log.Error("The speaking voice failed to load", e);
+        }
+
+        if (voice is not null && spelledWords is not null)
+        {
+            // Before the voice is handed out, so that no text is counted before the list is read.
+            try
+            {
+                spelledWords.Load(voice.Words);
+            }
+            catch (Exception e)
+            {
+                // A list that can't be loaded never costs the voice.
+                log.Error("The list of words spelled out failed to load", e);
+            }
         }
 
         bool running;
