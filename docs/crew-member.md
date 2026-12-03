@@ -411,7 +411,7 @@ Each stays in the list. What the crew member does without it:
   - for #378, on how long Quantanium lasts in the hold and where a resource is best found;
   - for 5.0, on the quantum fuel, the hull, the shields' level and the location by name.
 - **Never**: friends online. No source gives it, and whether another player is online is their personal data, not the player's. So "Something Is Wrong" ends without it ("try calling for a pick-up").
-- **The medpen** ("Something Is Wrong") has no action of its own: the bindings name only `melee_AttackSyringeStab` ("Medical Pen - Inject Other") and the consumables' radial menu (`pc_qs_consumables`), so healing oneself takes the radial and then a use, two inputs. So it can't be one game action (GAME-15) as the table stands, and it is an action on foot, and the fixed phrases are actions for the moments both hands fly (`docs/voice.md` "The Fixed Phrases"). Whether game actions reach beyond the ship's is #381: the store's design leaves the game's actions as they are.
+- **The medpen** ("Something Is Wrong") has no action of its own: the bindings name only `melee_AttackSyringeStab` ("Medical Pen - Inject Other") and the consumables' radial menu (`pc_qs_consumables`), so healing oneself takes the radial and then a use, two inputs. An action on foot may be a phrase, but only as one action of the bindings table (GAME-15, `docs/voice.md` "The Fixed Phrases", #381), so the medpen waits until the game binds it as one. Until then the crew member says, in character, that it can't do that.
 
 ### Sources Worth Adding
 
@@ -651,6 +651,5 @@ The other ground rules hold as they are: nothing touches the game's process, the
 These are pointers only, not decided here:
 
 - **The store and how the LLM queries it**: designed in "The Store and Its Queries", waiting on ADRs 0025 to 0028; SQLite is ADR 0031's.
-- **Game actions beyond the ship's**, such as the medpen (#381).
 - **Keeping the last exchange for a follow-up** (#382): recommended not, for now ("Memory").
 - **The implementation milestones** (#369): what is built first, so that the crew member is useful early.
