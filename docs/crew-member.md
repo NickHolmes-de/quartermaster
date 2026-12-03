@@ -252,7 +252,7 @@ Every fact the scenarios need, so that the store is designed from what play need
 - **S5, the stream on 5.0**: the 5.0 definitions, not yet seen in a stream. So an S5 fact is a hope until the "Star Citizen 5.0" milestone confirms it.
 - **L, `Game.log`** (`docs/game-log.md`): the lines the app parses, ADR 0022's contract lines, and the lines found but not yet parsed, of which #370 took the purchase, blueprint, ship destroyed, claim, crime stat and wound lines ("Lines Found, Not Parsed").
 - **P, the game's files** (`Data.p4k`). The places are read from it already (`docs/locations.md`), and the bindings are too (`docs/bindings.md`). Its ships, components and items, blueprints, contracts with their factions and reputation, mining and refining have been probed (`docs/game-data.md`). A fact still marked "to probe" is one a source likely holds and no one has looked for yet.
-- **C, community data**: UEX (`uexcorp.space`, API 2.0) alone, for prices and which shop sells an item, and nothing the archive holds (ADR 0023). Its commodity and item prices by terminal come from players' reports and trade logs. The player registers an app at UEX and gives the crew member its token, and the whole tables are downloaded at most once a day. UEX is not called until its terms allow it (#379). The Star Citizen Wiki API, Regolith and `scunpacked-data` were weighed and not taken.
+- **C, community data**: UEX (`uexcorp.space`, API 2.0 at `api.uexcorp.uk`) alone, for prices and which shop sells an item, and nothing the archive holds (ADR 0023). Its commodity and item prices by terminal come from players' reports and trade logs. The player registers an app at UEX and gives the crew member its token, and the whole tables are downloaded at most once a day. UEX is not called until the developer finds its terms allow it (#398, `docs/security/cloud-services.md` "UEX's Terms"). The Star Citizen Wiki API, Regolith and `scunpacked-data` were weighed and not taken.
 - **T, the player telling** the crew member, kept as they said it until they correct it ("When It Doesn't Know").
 
 In the tables, a source is marked **given**, **partial** (with what is missing), **not given** (where it was looked at and lacks the fact) or **to probe**. A source not named gives nothing of the fact.
@@ -407,7 +407,7 @@ Each stays in the list. What the crew member does without it:
   - a port's largest size, which only the archive's encrypted entries hold (ADR 0024), so "would a bigger one fit" is answered only for the size the ship comes with.
 - **The scenario waits**:
   - for the parsing of the log's purchase, blueprint, ship destroyed, claim, crime stat and wound lines, which #370 took and the milestone What the Log Tells builds;
-  - for UEX's prices and shops (ADR 0023), once its terms allow it (#379), in a milestone of its own after The Notebook and Goals;
+  - for UEX's prices and shops (ADR 0023), once its terms allow it (#398), in a milestone of its own after The Notebook and Goals;
   - for #378, on how long Quantanium lasts in the hold and where a resource is best found;
   - for 5.0, on the quantum fuel, the hull, the shields' level and the location by name.
 - **Never**: friends online. No source gives it, and whether another player is online is their personal data, not the player's. So "Something Is Wrong" ends without it ("try calling for a pick-up").
@@ -416,7 +416,7 @@ Each stays in the list. What the crew member does without it:
 ### Sources Worth Adding
 
 - **`Game.log`'s purchase, blueprint, ship destroyed, claim, crime stat and wound lines**: taken by #370, with what of each is kept (`docs/game-log.md` "Lines Found, Not Parsed"). The values are to be kept as the ledger's raw events, and read through the store's `has` and `history` tables ("The Store and Its Queries", waiting on ADR 0026).
-- **Community data for prices and shops**: UEX, with the player's token, once its terms allow it (ADR 0023, #379).
+- **Community data for prices and shops**: UEX, with the player's token, once its terms allow it (ADR 0023, #398).
 - **Probes of `Data.p4k`**, as #167 probed it for the places. They showed what the archive lacks, and so what ADR 0023 takes from UEX, and come before #367's design of the store and #369's milestones:
   - ships with their cargo, fuel and stock loadouts, components with their stats, and items with their grade and class, probed by #372 (`docs/game-data.md`);
   - blueprints and their recipes, contracts with their factions, standings and reputation, where a contract is offered, mining, decay and refining, probed by #373 (`docs/game-data.md`).
@@ -655,4 +655,4 @@ These are pointers only, not decided here:
   - **The Universe**: the archive's ships, components, items, blueprints, contracts, factions and resources in the universe's database, with the places moved into it;
   - **What the Log Tells**: contracts (ADRs 0022 and 0029) and the log's lines #370 took;
   - **The Notebook and Goals**: the notebook, the typed actions, the goals' watch and goals met said unasked.
-- **Prices and shops**: a milestone of its own after The Notebook and Goals and before The Setup App, created only if #379 finds UEX's terms allow it.
+- **Prices and shops**: a milestone of its own after The Notebook and Goals and before The Setup App, created only if #398 finds UEX's terms allow it. Its security requirements are CLOUD-13 to CLOUD-20 (`docs/security/cloud-services.md` "The Price Download").

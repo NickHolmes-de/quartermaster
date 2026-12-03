@@ -1,6 +1,6 @@
 # Cloud Services
 
-How the app calls cloud services from `[Voice]`: where a request goes, which services may be chosen, the bounds on how many requests it makes and how long it waits, how it treats what comes back, and how it downloads the voice's model files. Requirements are written as `docs/security/README.md` "How a Requirement Is Written" says; this document's prefix is `CLOUD`. What a request may carry is `docs/security/player-data.md` "What Leaves the PC", and acting on the LLM's choice is `docs/security/the-game.md` "Acting in the Game". The threats these answer are T26, T29, T35, T38, T40, T41 and T42, in `docs/security/threat-model.md`.
+How the app calls cloud services from `[Voice]`: where a request goes, which services may be chosen, the bounds on how many requests it makes and how long it waits, how it treats what comes back, and how it downloads the voice's model files. From `[Crew]`, also UEX's terms and the daily download of its prices (ADR 0023). Requirements are written as `docs/security/README.md` "How a Requirement Is Written" says; this document's prefix is `CLOUD`. What a request may carry is `docs/security/player-data.md` "What Leaves the PC", and acting on the LLM's choice is `docs/security/the-game.md` "Acting in the Game". The threats these answer are T26, T29, T35, T38, T40, T41 and T42, and from `[Crew]` T43 to T48, in `docs/security/threat-model.md`.
 
 The services are speech-to-text, the LLM and text-to-speech, each called with a key the player holds (`docs/security/player-data.md` "The Keys"). Speech-to-text runs on the PC (ADR 0013), and so does text-to-speech (ADR 0015); a requirement here holds only for the services that are cloud ones, so that what it says of speech-to-text holds only if a cloud one is ever chosen. An **exchange** is all the requests made for one utterance of the player's, or for one debrief.
 
@@ -43,3 +43,41 @@ What the LLM returns is untrusted input (`docs/security/README.md` "Principles")
 `quartermaster setup` fetches voice's model files from their upstream hosts (ADR 0016). A download carries no key and nothing of the player's, so it is not a cloud service's call, and CLOUD-1 does not hold for it; this requirement does.
 
 > **CLOUD-12** `[Voice]` A model file MUST be downloaded only by `quartermaster setup`, only after the player has seen each download's size and host and answered yes in the console, never from redirected input, and only from the address the code names beside the file's pin, over HTTPS with Windows' certificate checks left on. Redirects MAY be followed, and only for these downloads. Each MUST be written to a temporary file of no more than its pinned size, checked against its SHA-256 pin, and moved into place only on a match; one that fails, and any download cut short, MUST be deleted (T42).
+
+## UEX's Terms
+
+What UEX publishes about an app that uses its API, as read on 3 December 2026 from its Terms of Use and Privacy ("Updated: Jul 2, 2026", `uexcorp.space/about/terms`) and its API 2.0 documentation (`uexcorp.space/api/documentation/`). A change to either is a reason to read them again.
+
+What they say that bears on the app:
+
+- **The grant.** The documentation says "You're welcome to use the UEX API in any project, open source or closed, free or paid." A token comes from an app the user creates on UEX's "My Apps" page. The quota is 172,800 requests a day, or 120 a minute.
+- **The API's terms** (section 5, "UEX API Terms of Service") bind whoever uses the API. The API is a work in progress (5.2), and UEX may change or remove an endpoint at any time, with "reasonable efforts" to say so in advance by email (5.4). Users keep their applications compatible (5.5). UEX does not guarantee the data's accuracy (5.6), and may "terminate or restrict access to the API for any reason" (5.7). Nothing is said of storing a table, passing it on, attribution or commercial use.
+- **The website** is for "personal, non-commercial purposes only" (1.4). The clause names the website, not the API.
+- **What UEX keeps.** It collects "IP addresses, browser type, and device information" (2.1), and runs cookies, Google Analytics and Microsoft Clarity on its website (2.2, 2.5). No period is given, and nothing is said of a log of API requests or of tokens. The website's cookie banner says no personal data is collected, which 2.1 contradicts. Questions go to UEX's support address or its contact form (5.10).
+- **The whole tables.** `commodities_prices_all`, `items_prices_all` and `fuel_prices_all` each return every terminal's prices at once, take no parameter, and list no authorisation. UEX updates them hourly. The API is served from `api.uexcorp.uk`, not `uexcorp.space`.
+
+What it means for the app:
+
+- **The use is the grant's.** Each player downloads the whole tables with their own token and keeps them on their own PC, for their own questions, passing nothing on. The grant allows that, and no clause forbids it. Whether it is enough is the developer's call (#398), which recommends yes. Until #398 is answered, the download is not built (ADR 0023).
+- **CLOUD-2 is not met for UEX yet.** Its terms say nothing of training on what it is sent, and name the IP address and device information it collects, but not for how long. ADR 0023 chose UEX before its terms were read, so this section names what UEX keeps in the ADR's place, once UEX has said. #398 holds a draft question to UEX that asks both, and the download is not built until the answer meets CLOUD-2. What UEX then keeps is accepted as R16.
+- **The token is sent** although the whole tables list none, as ADR 0023 decides: the player's token is their consent, and it ties the download to an app UEX knows, so that its quota and its notice of changes reach the player. The cost is that each request names the player's UEX account. #398 asks whether to keep that.
+
+## The Price Download
+
+From `[Crew]`, once #398 allows it, the app downloads UEX's whole price tables on its own, at most once a day (ADR 0023). It is the first request that the player did not make at that moment; the token they gave is their consent. Its threats are T43 to T48. The tag `[Crew]` waits on #399.
+
+> **CLOUD-13** `[Crew]` The price download MUST call only `https://api.uexcorp.uk/2.0/`, at the fixed path of each whole table the code names, never a host or path taken from the settings or a response, with Windows' certificate checks left on and no redirect followed (T43, T44).
+
+> **CLOUD-14** `[Crew]` The UEX token MUST be kept as DATA-15 says and set as DATA-22 says, and sent only with the requests CLOUD-13 names. Without a token, the app MUST make no download (T43, ADR 0023). The secret scan finds a token of its shape as DEV-14 says, checked with a made-up one when the download is built.
+
+> **CLOUD-15** `[Crew]` Each request of the price download MUST be a GET of a whole table's fixed path with no query string or parameter, carrying no header but `Authorization` with the token, `Accept` and `Accept-Encoding`, with cookies switched off. The download MUST be started only by the app's own daily timer, never by the game starting, a session or anything else of play, and never sooner than a random delay of one to three hours after the app starts (T47). So what is asked says nothing of what the player plans, and when it is asked says little of when they play, even when a download is overdue at the start. It is DATA-16's rule, held for this download from `[Crew]`.
+
+> **CLOUD-16** `[Crew]` The app MUST start the price download at most once in any 24 hours, counted from the start of the last attempt whether it succeeded or not, and kept on disk so that a restart starts no other; a time kept that is later than now counts as none, so that a clock set wrong and put right does not stop the download for good. An attempt MUST make at most one request for each table, and a request that fails MUST NOT be retried, by the app or a library it calls through; the last tables stay in use until the next day's attempt (T48). A day-old price is what ADR 0023 accepts, and a retry is a request the player did not consent to.
+
+> **CLOUD-17** `[Crew]` Each request of the price download MUST be cancelled if it has not completed within 120 seconds (T48). A table of a few megabytes takes seconds on a slow line, and a request that hangs would otherwise hold its connection open for good.
+
+> **CLOUD-18** `[Crew]` Each response of the price download MUST be read as a stream and refused once it passes a bound the code names for its table, counted in the bytes after any decompression, and set at four times the table's size measured when the download is built (T45). So the tables can grow with the game, while an endless body, or one that decompresses to many times its size, can't fill memory.
+
+> **CLOUD-19** `[Crew]` A table MUST replace the one kept only once its response was read whole and its `status` was `ok`. Each row MUST be checked: its IDs as whole numbers, its prices as numbers of zero or more and below a bound the code names, and its names as at most 80 characters; a row that fails is dropped and counted, as GAME-10 does. A response refused or unreadable MUST end only that day's download, never the app, and the last tables stay in use (T45).
+
+> **CLOUD-20** `[Crew]` Every name a UEX table holds (a terminal's, a commodity's, an item's) MUST be treated as text from the game: GAME-13's characters replaced before it is printed or spoken (CLOUD-11), and no action the LLM chose carried out from an exchange it has entered (GAME-16) (T46). UEX and its contributors write the names, not the game, so they are no more trusted than a contract's title.
