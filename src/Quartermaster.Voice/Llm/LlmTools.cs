@@ -338,7 +338,7 @@ public static partial class LlmTools
     ];
 
     /// <summary>
-    /// The <c>query</c> tool (ADR 0025 to 0027, proposed; the spike of #391): one SQL <c>SELECT</c> over the views of
+    /// The <c>query</c> tool (ADR 0025, with ADRs 0026 and 0027 proposed; the spike of #391): one SQL <c>SELECT</c> over the views of
     /// <see cref="StoreViews"/>, which its description lists with their columns, the rules and a few examples.
     /// </summary>
     public static ToolDefinition QueryTool { get; } = new(

@@ -8,7 +8,7 @@ A companion app for Star Citizen, written in C# and published as one NativeAOT e
 - **Nothing touches the game's process**: no injection, no reading its memory, because Easy Anti-Cheat must have nothing to object to.
 - **The code stays NativeAOT-compatible**: no serialisation or other code that relies on reflection, and every AOT or trim warning is fixed, because the app ships as one native executable.
 - **It acts in the game only on the player's command**, never on its own judgement, so that it stays a voice-command tool and not automation.
-- **The LLM never works out a number the app reports**: the code computes it and the LLM calls it as a tool, so that every figure the app says is one it worked out.
+- **The LLM never works out a number the app reports**: the code computes every figure, and the LLM calls a tool for it or chooses, in a query the code checks, which figures the code computes (ADR 0025), so that every figure the app says is one it worked out.
 - **The player's data stays on the PC**: the ledger, telemetry frames and `Game.log` lines are never committed, never written to the app's log, and reach an outside service only as the fields an allow-list names, because they are personal data (`docs/brief.md` "Personal Data").
 
 ## Neighbouring Repositories

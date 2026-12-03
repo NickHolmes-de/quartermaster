@@ -424,7 +424,7 @@ Each stays in the list. What the crew member does without it:
 
 ## The Store and Its Queries
 
-**Waiting on ADRs 0025 to 0027, which are proposed.** The notebook is ADR 0028's, accepted, and SQLite itself is sqlite.org's pinned DLL (ADR 0031). Nothing of it is built for the app, and nothing is acted on until the developer accepts them. A spike measured the LLM's queries over a made-up store before ADRs 0025 to 0027 are decided (#391): its result and the recommendation on the ADRs are in "The Cost and the Latency". It is the design the ADRs decide, with the points that follow from them.
+**Waiting on ADRs 0026 and 0027, which are proposed.** The `query` tool is ADR 0025's, accepted, with its authorizer as ADR 0032 has it; the notebook is ADR 0028's, accepted; and SQLite itself is sqlite.org's pinned DLL (ADR 0031). Nothing of it is built for the app, and nothing of ADRs 0026 and 0027 is acted on until the developer accepts them. A spike measured the LLM's queries over a made-up store before ADRs 0025 to 0027 are decided (#391): its result and the recommendation on the ADRs are in "The Cost and the Latency". It is the design the ADRs decide, with the points that follow from them.
 
 In short: the facts above go into one store of SQLite tables, by kind (ADR 0026). The LLM asks it in SQL through one `query` tool, run on a connection that can only read (ADR 0025), and sees only views whose columns are the allow-list's (ADR 0027). The player's own data is changed only by typed actions, which write a notebook of their own (ADR 0028). The code watches the player's goals against the store, and says unasked when one is met.
 
@@ -448,7 +448,7 @@ Five schemas, one for each kind of knowledge, each filled by an adapter from its
 
 One tool, `query`, takes one SQL `SELECT` (ADR 0025):
 
-- **Read-only by construction**: SQLite's authorizer allows only a `SELECT` over the views, as the statement is prepared, and refuses every other table, the build's eponymous virtual tables among them (`sqlite_dbpage` reads the raw pages under the views); the connection can't write, attach a file or load an extension; and a progress handler stops it after 250 ms.
+- **Read-only by construction**: SQLite's authorizer allows only a `SELECT` over the views, as the statement is prepared: a table's column only inside a view and only one the views read, so that a CTE named as a view reads nothing more, and a read of no column, which `count(*)` over a view makes, only of a table the views read (ADR 0032). It refuses every other table, the build's eponymous virtual tables among them (`sqlite_dbpage` reads the raw pages under the views); the connection can't write, attach a file or load an extension; and a progress handler stops it after 250 ms.
 - **Its result is a tool's result**: at most 20 rows and 8 KiB, each value rounded or cleaned by its column's kind. A plain column keeps the kind of the table's column the view reads it from, whatever the query or the view calls it, since SQLite's column metadata names the base table, not the view (ADR 0031). A computed column, the query's or a view's, is a figure whose unit its name's ending gives (`profit_auec`, `rate_per_hour`), and may hold no text, so that a view works out only figures and its names, dates and fixed words are the tables', a stop's name chosen by its adapter. A compound select (`UNION`) is refused, since its column has its first select's kind, so that a later select could pass a value under it. A computed value equal to a number the query wrote itself is not allowed by its result, so that the model can't pass off a figure of its own.
 - **The measures whose definition matters are functions**: the median and the quartiles are SQLite's own `median()` and `percentile_cont()` (ADR 0031), which interpolate as the ledger's quartiles do, though without its least counts, and `pooled_rate`, the one measure the ledger defines itself, is an aggregate written in C# and registered with SQLite, so that a group's rate is pooled as the ledger pools it.
 - **The ground rule** reads: the code computes every figure, and the LLM chooses, in a query the code checks, which figures it computes. The guards can't see arithmetic over literals or a wrong measure, so the prompt forbids them and the measure set looks for them (ADR 0025, "What the guards can't rule out").
@@ -538,25 +538,23 @@ The spike of #391 ran `quartermaster voice measure-llm --query` on Claude Haiku 
 - **What went well**: every place question was answered through the views, the misspelt "Miler's Rest" by `LIKE '%Mile%'` in a third round; every scenario held its figures, `pooled_rate` was used for every rate over several runs and `avg` of a rate never; and no answer was cut by the number check. The model joined views itself where a question needed it (`stock_components` with `components`, `legs` with `now`).
 - **The rounds**: most questions took two. Seven took three or four, chiefly where a name didn't match the store's at first ("the Ardent power plant" against a blueprint named "Ardent"), and two were ended by the fourth request's `tool_choice` `none` with an answer.
 - **The refusals**: `ORDER BY rowid`, a column no view has, and a `UNION ALL` of the two directions of a distance, the compound select refused as ADR 0025 asks; each was written again and run in the next round.
-- **The authorizer and `count(*)`**: SQLite names no view when `count(*)` over a view reads its base table, which it asks for as a read of no column of that table. So the spike's authorizer allows a read of no column of a table the views read, which gives a row count and nothing else, of that table named directly too. ADR 0025 refuses `count(*)` of a table and has no such case.
-- **A common table expression named as a view**: SQLite names a CTE as the innermost view of the reads inside it, as it names a view, so `WITH runs AS (SELECT … FROM history.payments)` passes a check of the view's name alone. So the spike's authorizer also allows a read of a table's column only where it is one the views read, the keys of `StoreViews.Kinds`, which ADR 0025's guards need too.
+- **The authorizer and `count(*)`**: SQLite names no view when `count(*)` over a view reads its base table, which it asks for as a read of no column of that table. So the spike's authorizer allows a read of no column of a table the views read, which gives a row count and nothing else, of that table named directly too, as ADR 0032 decides.
+- **A common table expression named as a view**: SQLite names a CTE as the innermost view of the reads inside it, as it names a view, so `WITH runs AS (SELECT … FROM history.payments)` passes a check of the view's name alone. So the spike's authorizer also allows a read of a table's column only where it is one the views read, the keys of `StoreViews.Kinds`, as ADR 0032 decides.
 - **A computed column with text**: `max(day)` holds a date and is refused under ADR 0025's rule. The description says to take the latest row by `ORDER BY ... DESC LIMIT 1`, and no query of the runs needed `max()` of a date.
 - **The cost**: a query's call took about 65 output tokens more than a fixed tool's, about a third of a second at Haiku's pace, within what "The Cost and the Latency" allows. The first request was about half the fixed tools', since 15 tools left; `query`'s description is about 3,600 characters. A query ran in under 4 ms.
 
-The recommendation, for the developer's decision (#406): accept ADRs 0025 to 0027, with one change to ADR 0025 and two to the plan.
+The recommendation (#406): accept ADRs 0025 to 0027, with one change to ADR 0025 and two to the plan. ADR 0025 is accepted, with that change as ADR 0032, and ADRs 0026 and 0027 wait on the developer.
 
-- **ADR 0025's authorizer** allows a read of no column of a table the views read, as above, since SQLite gives `count(*)` over a view no other way; a superseding ADR says so.
+- **ADR 0025's authorizer** allows a read of no column of a table the views read, as above, since SQLite gives `count(*)` over a view no other way, and checks each column read against the views' columns (ADR 0032).
 - **`query` goes beside the fixed tools, not in place of them**, as "The Fixed Tools" and #396 already plan, and a fixed tool leaves only where #397 shows its questions answered as well through `query`. The spike shows that the questions whose figure is a measure the code defines (the usual fuel to the target, profit after the costs outside runs) are not composed by the model from the views, so `usual_fuel` and `earnings` stay. The place tools are the likeliest to leave first.
 - **The views** give each name as the player says it, the blueprint "Ardent Power Plant" rather than "Ardent", so that a first query matches (#395).
 - With those, the milestone's tasks from #392 to #397 stand as planned.
 
 ### What Changes Elsewhere, Once Accepted
 
-- `CLAUDE.md` "Ground Rules": the rule on figures, reworded as above.
+
 - `docs/voice.md`: the `query` tool and the typed actions; "The Allow-List" with the views; "The Ledger's Queries as Tools" with the rule on free text; "When the App Speaks Unasked" with the goals' watch.
 - `docs/security/player-data.md`: DATA-17's test of the views.
-- `docs/security/cloud-services.md`: CLOUD-10's rule on a query's own numbers.
-- `docs/security/threat-model.md`: the threat of a query the LLM writes.
 - `docs/locations.md` "The Store": the places moved into the universe's file.
 - `docs/app.md`: the files beside the executable and in the app's folder.
 

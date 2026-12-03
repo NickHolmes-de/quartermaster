@@ -47,7 +47,7 @@ public enum StoreUnit
 public sealed record StoreColumn(StoreKind Kind, StoreUnit Unit = StoreUnit.None);
 
 /// <summary>
-/// The store the LLM's <c>query</c> reads, as the spike of #391 builds it (ADR 0025 to 0027, proposed): the tables of
+/// The store the LLM's <c>query</c> reads, as the spike of #391 builds it (ADR 0025, with ADRs 0026 and 0027 proposed): the tables of
 /// three schemas, <c>history</c>, <c>universe</c> and <c>has</c>, with the kind of each column, and the views over them,
 /// which are the allow-list for queries: a query reads only the views, and a view's columns are the fields the LLM may
 /// see (DATA-13). A view works out only figures; every name, word and date is a table's column.

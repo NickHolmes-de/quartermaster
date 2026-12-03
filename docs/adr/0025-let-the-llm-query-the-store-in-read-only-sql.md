@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed.
+Accepted, 2026-12-03. Its "an authorizer" point is superseded by 0032.
 
 ## Context
 

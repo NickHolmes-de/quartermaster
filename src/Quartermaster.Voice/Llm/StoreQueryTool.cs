@@ -14,7 +14,7 @@ namespace Quartermaster.Voice.Llm;
 public sealed record StoreQueryRun(string Sql, ReadOnlyMemory<byte> Json, IReadOnlyList<string> Names, string? Refused, TimeSpan Took);
 
 /// <summary>
-/// The <c>query</c> tool's runner (ADR 0025, proposed; the spike of #391): runs the LLM's SQL on the guarded connection,
+/// The <c>query</c> tool's runner (ADR 0025; the spike of #391): runs the LLM's SQL on the guarded connection,
 /// and gives its result as a tool's result, at most <see cref="MostRows"/> rows and <see cref="MostBytes"/>, with the
 /// count of all its rows. Each value is cleaned or rounded by its column's kind: a plain column by the kind of the
 /// table's column it is read from (<see cref="StoreViews.Kinds"/>), and a computed one as a figure whose unit its name's

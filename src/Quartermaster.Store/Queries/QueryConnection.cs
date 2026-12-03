@@ -32,7 +32,7 @@ public sealed class QueryRefusedException : Exception
 }
 
 /// <summary>
-/// The connection the LLM's queries run on (ADR 0025, ADR 0027, both proposed; the spike of #391): opened read-only on
+/// The connection the LLM's queries run on (ADR 0025 and ADR 0032, and ADR 0027, proposed; the spike of #391): opened read-only on
 /// the store's databases, with temporary views over them, and guarded by SQLite's own means, so that a query reads only
 /// the views: an authorizer that allows a <c>SELECT</c>, a read of a table only inside a view, and only the functions
 /// named; one select, no compound; and a progress handler that stops it after <see cref="MostTime"/>. It registers
