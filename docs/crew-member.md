@@ -406,8 +406,8 @@ Each stays in the list. What the crew member does without it:
   - prices and shops, when the player has given no UEX token;
   - a port's largest size, which only the archive's encrypted entries hold (ADR 0024), so "would a bigger one fit" is answered only for the size the ship comes with.
 - **The scenario waits**:
-  - for the parsing of the log's purchase, blueprint, ship destroyed, claim, crime stat and wound lines, which #370 took and #369 plans;
-  - for UEX's prices and shops (ADR 0023), once its terms allow it (#379) and #369 plans the download;
+  - for the parsing of the log's purchase, blueprint, ship destroyed, claim, crime stat and wound lines, which #370 took and the milestone What the Log Tells builds;
+  - for UEX's prices and shops (ADR 0023), once its terms allow it (#379), in a milestone of its own after The Notebook and Goals;
   - for #378, on how long Quantanium lasts in the hold and where a resource is best found;
   - for 5.0, on the quantum fuel, the hull, the shields' level and the location by name.
 - **Never**: friends online. No source gives it, and whether another player is online is their personal data, not the player's. So "Something Is Wrong" ends without it ("try calling for a pick-up").
@@ -424,7 +424,7 @@ Each stays in the list. What the crew member does without it:
 
 ## The Store and Its Queries
 
-**Waiting on ADRs 0025 to 0028, which are proposed.** SQLite itself is sqlite.org's pinned DLL (ADR 0031). Nothing here is built, and nothing is acted on until the developer accepts them. It is the design the ADRs decide, with the points that follow from them.
+**Waiting on ADRs 0025 to 0028, which are proposed.** SQLite itself is sqlite.org's pinned DLL (ADR 0031). Nothing here is built, and nothing is acted on until the developer accepts them. A spike in the milestone The Crew Member's Store measures the LLM's queries over a made-up store before ADRs 0025 to 0027 are decided. It is the design the ADRs decide, with the points that follow from them.
 
 In short: the facts above go into one store of SQLite tables, by kind (ADR 0026). The LLM asks it in SQL through one `query` tool, run on a connection that can only read (ADR 0025), and sees only views whose columns are the allow-list's (ADR 0027). The player's own data is changed only by typed actions, which write a notebook of their own (ADR 0028). The code watches the player's goals against the store, and says unasked when one is met.
 
@@ -530,7 +530,7 @@ Every request of Phase 2 stays answerable ("The Three Abilities").
 
 ## How the Crew Member Speaks
 
-How Mags sounds, so that the crew member feels a little more alive: a tone that fits the moment, no lists of what it can do, a memory of what the player told it and nothing else, and goals met said in a line. It builds on `docs/voice.md` "The Crew Member", whose persona and guardrails hold: the answer first, one to three sentences, figures as the tools give them, never the fourth wall. Nothing here is built. The code it needs is in "What It Needs in Code", for #369.
+How Mags sounds, so that the crew member feels a little more alive: a tone that fits the moment, no lists of what it can do, a memory of what the player told it and nothing else, and goals met said in a line. It builds on `docs/voice.md` "The Crew Member", whose persona and guardrails hold: the answer first, one to three sentences, figures as the tools give them, never the fourth wall. Nothing here is built. The code it needs is in "What It Needs in Code".
 
 ### The Tone From the Situation
 
@@ -623,7 +623,7 @@ The measure set ("The Models" in `docs/voice.md`) gains lines for the tone and t
 
 ### What It Needs in Code
 
-For #369:
+Its tasks are in the milestone The Crew Member's Store, but for goals met, which come with the goals' watch in The Notebook and Goals:
 
 - **The prompt** (`Answers.SystemPrompt`): its last sentence replaced by the rule on lists and its two examples, and a sentence each for the situation's registers and for memory. The prompt changes as a whole once, so that the first request after it writes the cached prefix anew, and it grows by about 200 tokens on the 3,000 of today.
 - **The situation**: an enum with its fixed words, worked out in `ReadingQueries` beside the note's items, from the game-state layer's warnings, `CurrentTrip`'s seat and landing, the `armistice` signal, `HydrogenEndurance`'s minutes, the time of the log's last death and the ledger's last credit. The game-state layer keeps no time a warning was last lit, so a small holder keeps the time `warning_hit` or `warning_misl` was last lit. `IGameReadings.StateNoteAsync` gives it with the items, and `LlmAllowList.Situation` writes it, with the note's tests (DATA-17).
@@ -642,7 +642,6 @@ The aim departs from what is built in these places. This document doesn't change
 - **The code computes every figure** (`CLAUDE.md` "Ground Rules"): today the code's own queries do the arithmetic. A query the LLM writes is run by the code, but the LLM chooses what it adds up, so a wrong join or column would give a wrong figure the app worked out. How such a query is guarded, and how the rule reads for it, is ADR 0025's ("The Query").
 - **The out-of-scope answer** (`docs/voice.md` "The Crew Member"): today it lists what can be answered. The crew member never lists what it can do, by the rule in "Never Listing What It Can Do".
 - **Unasked speech** (`docs/voice.md` "When the App Speaks Unasked"): a goal met is a new kind of it. How it is watched is in "Watching", and how it is spoken in "Unasked Speech".
-- **The order of the phases** (`docs/brief.md` "Phases"): blueprints, mission givers, factions, resources, refining and crafting plans are Phase 5's there. Here they are part of the universe the crew member knows. When each is built is #369's.
 
 The other ground rules hold as they are: nothing touches the game's process, the app acts in the game only on the player's command, and the player's data stays on the PC, reaching the LLM only as the allow-list names it (`CLAUDE.md` "Ground Rules").
 
@@ -651,4 +650,9 @@ The other ground rules hold as they are: nothing touches the game's process, the
 These are pointers only, not decided here:
 
 - **The store and how the LLM queries it**: designed in "The Store and Its Queries", waiting on ADRs 0025 to 0028; SQLite is ADR 0031's.
-- **The implementation milestones** (#369): what is built first, so that the crew member is useful early.
+- **The implementation**: four milestones, in the order of `CLAUDE.md` "Milestones" (#369):
+  - **The Crew Member's Store**: the voice switch removed (ADR 0030), the rule on lists and the situation, SQLite, the spike, then the store over the ledger, the places and the state now, with `query` beside every fixed tool;
+  - **The Universe**: the archive's ships, components, items, blueprints, contracts, factions and resources in the universe's database, with the places moved into it;
+  - **What the Log Tells**: contracts (ADRs 0022 and 0029) and the log's lines #370 took;
+  - **The Notebook and Goals**: the notebook, the typed actions, the goals' watch and goals met said unasked.
+- **Prices and shops**: a milestone of its own after The Notebook and Goals and before The Setup App, created only if #379 finds UEX's terms allow it.

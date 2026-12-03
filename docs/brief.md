@@ -10,9 +10,14 @@ A feature shows or says something the game does not, or saves the player a step 
 
 - **Phase 1: the ledger.** Every session recorded: each change of the player's balance, each ship's fuel at its stops, and the contracts taken, each kept with what was happening at the time. From that record, reports of what earned money per hour (by activity, ship and the faction that issued a contract), what each ship costs to run over time (refuelling, rearming and repairing), and how much fuel each ship uses between locations. Each report goes as far as the game's data allows, and is read in the console. On 4.10 LIVE first, richer on 5.0.
 - **Phase 2: voice.** Spoken commands that the app carries out, spoken questions about the ledger, and spoken callouts and debriefs.
+- **The crew member.** What the LLM speaks as, designed in `docs/crew-member.md` and built in four milestones, before the Setup App and Phase 3, with prices and shops after them if UEX's terms allow it (#379):
+  - the store the LLM queries, over the ledger, the places and the state now;
+  - the universe: the game's own data from the player's archive, as the places are (blueprints, their recipes and the contracts that give them, ships and components, mission givers, factions, resources, and the refining methods by name);
+  - what the log tells: contracts, purchases, blueprints received and losses;
+  - the notebook and goals: what the player tells it and wants, the shopping list, the collecting list worked out as a recipe less what is held, and goals met said unasked.
 - **Phase 3: the overlay.** The app's own window: the report, read away from play, and derived readings drawn over the game in a window of its own, never inside the game.
 - **Phase 4: front ends.** The Stream Deck, showing derived readings and the voice controls.
-- **Phase 5: extending capabilities.** More of the game's own data, read from the player's archive as the places are: blueprints and the missions that can offer them, mission givers, factions, resources and refining, answered by voice. And plans worked out in code from that data: what crafting a list of items takes, a shopping list of components, and a route that gathers it.
+- **Phase 5: extending capabilities.** Plans across places, worked out in code from the crew member's store: a route that gathers a shopping or collecting list, with the fuel stops it needs.
 - **Publishing**, to other players, is decided once the developer has checked the report against their own sessions (#25) and judges the ledger worth it, and after CIG's support has been asked about the app in writing (#149, #150).
 
 ## Decided
