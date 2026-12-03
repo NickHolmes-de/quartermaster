@@ -64,7 +64,7 @@ What it means for the app:
 
 ## The Price Download
 
-From `[Crew]`, once #398 allows it, the app downloads UEX's whole price tables on its own, at most once a day (ADR 0023). It is the first request that the player did not make at that moment; the token they gave is their consent. Its threats are T43 to T48. The tag `[Crew]` waits on #399.
+From `[Crew]`, once #398 allows it, the app downloads UEX's whole price tables on its own, at most once a day (ADR 0023). It is the first request that the player did not make at that moment; the token they gave is their consent. Its threats are T43 to T48.
 
 > **CLOUD-13** `[Crew]` The price download MUST call only `https://api.uexcorp.uk/2.0/`, at the fixed path of each whole table the code names, never a host or path taken from the settings or a response, with Windows' certificate checks left on and no redirect followed (T43, T44).
 
