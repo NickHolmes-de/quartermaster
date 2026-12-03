@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-03.
+Accepted, 2026-12-03. Its "A run's faction" point is superseded by 0029.
 
 ## Context
 
