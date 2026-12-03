@@ -88,10 +88,21 @@ public sealed class SituationWatchTests
     }
 
     [Fact]
-    public void ABalanceGoneUnknown_IsForgotten_SoTheFirstAfterIsNoCredit()
+    public void ABalanceUnknownWhileTheStreamIsUp_IsKeptAcross_SoARiseAcrossItIsJustPaid()
     {
         _watch.Balance(new ReadingValue(1000, T0));
         _watch.Balance(null);
+        _watch.Balance(new ReadingValue(5000, T0));
+
+        Assert.Equal(Situation.JustPaid, _watch.Of(Flying, null, T0));
+    }
+
+    [Fact]
+    public void TheStreamGoingDown_ForgetsTheBalance_SoTheFirstAfterIsNoCredit()
+    {
+        _watch.Balance(new ReadingValue(1000, T0));
+        _watch.Balance(null);
+        _watch.StreamDown();
         _watch.Balance(new ReadingValue(5000, T0));
 
         Assert.Equal(Situation.InFlight, _watch.Of(Flying, null, T0));

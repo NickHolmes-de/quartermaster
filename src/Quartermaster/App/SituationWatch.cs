@@ -64,14 +64,13 @@ internal sealed class SituationWatch(TimeProvider time)
     public void Died(DateTimeOffset at) => _died = at;
 
     /// <summary>
-    /// A new balance: a rise is a credit, as the recorder records it. A balance gone unknown is forgotten, so that the
-    /// first after a stall or a restart is no credit.
+    /// A new balance: a rise is a credit, as the recorder records it. A balance unknown while the stream is up, as a
+    /// frame without the <c>actor</c> part, is kept across, as the recorder counts a rise across it as a credit it saw.
     /// </summary>
     public void Balance(ReadingValue? value)
     {
         if (value is null)
         {
-            _balance = null;
             return;
         }
 
@@ -82,6 +81,12 @@ internal sealed class SituationWatch(TimeProvider time)
 
         _balance = value.Number;
     }
+
+    /// <summary>
+    /// The stream gone down, as when it ends or breaks or the game stops: the balance is forgotten, so that the first
+    /// after it is a new baseline and no credit, as the ledger counts a change across the gap as unwatched.
+    /// </summary>
+    public void StreamDown() => _balance = null;
 
     /// <summary>
     /// The minutes of hydrogen at this burn at <paramref name="at"/>, as the callouts take them: low once below
