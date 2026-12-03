@@ -251,7 +251,7 @@ Every fact the scenarios need, so that the store is designed from what play need
 - **S4, the stream on 4.10** (`docs/telemetry.md` "What the Stream Holds"), as seen on LIVE.
 - **S5, the stream on 5.0**: the 5.0 definitions, not yet seen in a stream. So an S5 fact is a hope until the "Star Citizen 5.0" milestone confirms it.
 - **L, `Game.log`** (`docs/game-log.md`): the lines the app parses, ADR 0022's contract lines, and the lines found but not parsed ("Lines Found, Not Parsed", #370).
-- **P, the game's files** (`Data.p4k`). The places are read from it already (`docs/locations.md`), and the bindings are too (`docs/bindings.md`). Its other records have not been probed, so a fact marked "to probe" is one the archive likely holds and no one has looked for yet.
+- **P, the game's files** (`Data.p4k`). The places are read from it already (`docs/locations.md`), and the bindings are too (`docs/bindings.md`). Its ships, components and items have been probed (`docs/game-data.md`). Its other records have not, so a fact marked "to probe" is one the archive likely holds and no one has looked for yet.
 - **C, community data**: services that collect what players report or unpack the game's files. None is called yet, and whether one may be is #371:
   - **UEX** (`uexcorp.space`, API 2.0): commodity and item prices by terminal, from players' reports and trade logs. It needs a bearer token from an app the player registers, and allows 60 requests a minute. No licence or terms were found on its public pages.
   - **The Star Citizen Wiki API** (`api.star-citizen.wiki`): ships, items, locations, missions and commodities, from the game's files. It needs a token from an account on the wiki. Its code is MIT, it asks to be credited in public projects, and the game data is CIG's.
@@ -259,7 +259,7 @@ Every fact the scenarios need, so that the store is designed from what play need
   - **`scunpacked-data`** (the Star Citizen Wiki on GitHub): the game's files unpacked as JSON, with no key. Its licence is not confirmed; the related `scunpacked` is GPL-3.0.
 - **T, the player telling** the crew member, kept as they said it until they correct it ("When It Doesn't Know").
 
-In the tables, a source is marked **given**, **partial** (with what is missing) or **to probe**. A source not named gives nothing of the fact.
+In the tables, a source is marked **given**, **partial** (with what is missing), **not given** (where it was looked at and lacks the fact) or **to probe**. A source not named gives nothing of the fact.
 
 **Freshness** is one of these:
 
@@ -284,12 +284,12 @@ In the tables, a source is marked **given**, **partial** (with what is missing) 
 |---|---|---|---|---|
 | A place: its name, kind, parent, position, services and description | P given (`docs/locations.md`) | per patch | none | Getting Around, Running Low, Shopping List, Where to Mine, Missing Knowledge, Empty Run |
 | The distance between two places | P given, worked out in code | per patch | none | Getting Around |
-| A ship's cargo space, quantum fuel tank and drive | P to probe; C given (Wiki API) | per patch | none | Empty Run, Running Low |
-| An item: its name, type, size, grade and class (a military A-rated power plant) | P to probe; C given (Wiki API) | per patch | none | Shopping List, Better Power Plant, Ship Stats |
-| A ship's stock loadout: each component by its port, size and name | P to probe; C given (Wiki API) | per patch | none | Ship Stats, Better Power Plant |
-| A component's stats: shield health and regeneration, power output, heat, a quantum drive's speed and fuel use, and the like | P to probe; C given (Wiki API) | per patch | none | Ship Stats, Better Power Plant |
+| A ship's cargo space, quantum fuel tank and drive | P given (`docs/game-data.md` "Cargo, Fuel and the Quantum Drive"); C given (Wiki API) | per patch | none | Empty Run, Running Low |
+| An item: its name, type, size, grade and class (a military A-rated power plant) | P given (`docs/game-data.md` "Items and Components"; the class only as a line of the description's text); C given (Wiki API) | per patch | none | Shopping List, Better Power Plant, Ship Stats |
+| A ship's stock loadout: each component by its port, size and name | P given, but a port's size only as the size of the item that fills it, not the largest it takes (#375) (`docs/game-data.md` "The Stock Loadout"); C given (Wiki API) | per patch | none | Ship Stats, Better Power Plant |
+| A component's stats: shield health and regeneration, power output, heat, a quantum drive's speed and fuel use, and the like | P partial: shields, power, cooling and the drive's speed and times given; heat as temperatures, not one figure; the drive's fuel use, but not how it turns into fuel over a distance (`docs/game-data.md` "A Component's Stats"); C given (Wiki API) | per patch | none | Ship Stats, Better Power Plant |
 | A comparison of two ships or components | worked out in code from the two rows above | per patch | none | Ship Stats |
-| Whether an item is sold, or only crafted | P to probe; C partial (prices where players reported them) | per patch | none | Better Power Plant |
+| Whether an item is sold, or only crafted | P partial: whether a blueprint makes it, never whether a shop sells it (`docs/game-data.md` "Sold or Crafted"); C partial (prices where players reported them) | per patch | none | Better Power Plant |
 | Which shop sells an item, and its price | C partial (UEX, as reported); L partial (a purchase names the shop and a price, but only the player's own) | daily | none from C; the player's from L | Shopping List, Better Power Plant |
 | A commodity's buy and sell price at a terminal | C given (UEX, as reported) | daily | none | Empty Run |
 | The price of fuel at a stop | C partial (UEX, if it lists it); the ledger partial (the player's own past refills, a debit beside a fuel record) | daily | none from C; the player's from the ledger | Empty Run |
@@ -303,7 +303,7 @@ In the tables, a source is marked **given**, **partial** (with what is missing) 
 | How fast a resource degrades in the hold (Quantanium) | P to probe | per patch | none | Where to Mine |
 | A refining method: its yield and how long it takes | P to probe; C given (Regolith) | per patch | none | Where to Mine |
 | The game's actions and their keys | P given (`docs/bindings.md`), merged with the player's bindings | per patch | none | Game Actions, Something Wrong, Unknown Action |
-| The claim's price for a ship | P to probe; the ledger partial (the debit after a claim, once #370's claim line marks it) | per patch | none | Combat Loop |
+| The claim's price for a ship | P not given: only the claim's wait, its expediting fee and a multiplier of a price the archive lacks (`docs/game-data.md` "The Claim"); the ledger partial (the debit after a claim, once #370's claim line marks it) | per patch | none | Combat Loop |
 
 ### What the Player Has
 
@@ -311,7 +311,7 @@ In the tables, a source is marked **given**, **partial** (with what is missing) 
 |---|---|---|---|---|
 | The ships they own, and where each is stored | L partial (a count of the player's ships at a terminal, and a ship stored at a named kiosk, never the list); T given | as told | the player's | Where to Mine, Empty Run, Ship Stats |
 | The ship they sit in | S4 given (its class); S5 given | live | the player's | every scenario in a ship |
-| A ship's fitted components (its power plant) | P partial (the ship's default loadout, to probe); T given | as told | the player's | Better Power Plant, Ship Stats |
+| A ship's fitted components (its power plant) | P partial (the ship's stock loadout, `docs/game-data.md` "The Stock Loadout"); T given | as told | the player's | Better Power Plant, Ship Stats |
 | The blueprints they hold | L partial (`Received Blueprint`, only while the app runs, #370); T given | as told, then each receipt | the player's | Crafting, Better Power Plant |
 | The materials and items they hold, and where | L partial (a purchase names the item and quantity, #370; nothing of mining, looting or selling); T given | as told | the player's | Crafting, Something Stored, Better Power Plant, End of Session |
 | Their cargo now | none | — | the player's | Empty Run |
@@ -408,7 +408,8 @@ Each stays in the list. What the crew member does without it:
 - **The scenario waits**:
   - for #370, on the log's purchase, blueprint, loss, claim and wound lines;
   - for #371, on prices and shops;
-  - for the probes of the archive, on the universe's ships, components and items (#372), and its blueprints, reputation and mining (#373);
+  - for the probe of the archive's blueprints, reputation and mining (#373);
+  - for #375, on a port's largest size, so that "would a bigger one fit" can be answered;
   - for 5.0, on the quantum fuel, the hull, the shields' level and the location by name.
 - **Never**: friends online. No source gives it, and whether another player is online is their personal data, not the player's. So "Something Is Wrong" ends without it ("try calling for a pick-up").
 - **The medpen** ("Something Is Wrong") has no action of its own: the bindings name only `melee_AttackSyringeStab` ("Medical Pen - Inject Other") and the consumables' radial menu (`pc_qs_consumables`), so healing oneself takes the radial and then a use, two inputs. So it can't be one game action (GAME-15) as the table stands, and it is an action on foot, and the fixed phrases are actions for the moments both hands fly (`docs/voice.md` "The Fixed Phrases"). Whether game actions reach beyond the ship's is #367's and #368's.
@@ -417,8 +418,8 @@ Each stays in the list. What the crew member does without it:
 
 - **`Game.log`'s purchase, blueprint, loss, claim and wound lines**: #370 (`docs/game-log.md` "Lines Found, Not Parsed").
 - **Community data for prices and shops**: #371.
-- **Probes of `Data.p4k`**, as #167 probed it for the places. Most of the universe's facts above wait on them, and they decide what #371 asks a community service for. Both come before #367's design of the store and #369's milestones:
-  - #372: ships with their cargo, fuel and stock loadouts, components with their stats, and items with their grade and class;
+- **Probes of `Data.p4k`**, as #167 probed it for the places. They decide what #371 asks a community service for, and come before #367's design of the store and #369's milestones:
+  - ships with their cargo, fuel and stock loadouts, components with their stats, and items with their grade and class, probed by #372 (`docs/game-data.md`);
   - #373: blueprints and their recipes, mission givers, reputation and its standings, contracts' rewards, mineables, degradation and refining.
 - **The 5.0 stream**: the "Star Citizen 5.0" milestone confirms which of S5's facts it sends. Reputation is not in the 5.0 definitions.
 
