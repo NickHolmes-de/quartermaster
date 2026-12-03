@@ -183,4 +183,26 @@ public sealed class SqliteTests : IDisposable
         Assert.True(query.Step());
         Assert.Equal(1, query.GetInt64(0));
     }
+
+    [Fact]
+    public void Bind_GivesEachValueItsKind_AnEmptyTextIsNoNull_AndAnotherTypeIsRefused()
+    {
+        using var connection = SqliteConnection.Open(":memory:", SqliteOpenOptions.ReadWrite);
+        using var query = connection.Prepare("SELECT ?, ?, ?, ?, ?, ?");
+
+        query.Bind(1, 12L);
+        query.Bind(2, 3);
+        query.Bind(3, 0.25);
+        query.Bind(4, "Miller's Rest ü");
+        query.Bind(5, string.Empty);
+        query.Bind(6, null);
+
+        Assert.True(query.Step());
+        Assert.Equal(
+            [SqliteValueKind.WholeNumber, SqliteValueKind.WholeNumber, SqliteValueKind.Real, SqliteValueKind.Text, SqliteValueKind.Text, SqliteValueKind.Null],
+            Enumerable.Range(0, 6).Select(query.Kind));
+        Assert.Equal((12L, 3L, 0.25, "Miller's Rest ü", string.Empty), (query.GetInt64(0), query.GetInt64(1), query.GetDouble(2), query.GetText(3), query.GetText(4)));
+        Assert.Throws<ArgumentException>(() => query.Bind(1, 1.5m));
+        Assert.Throws<SqliteException>(() => query.Bind(7, 1L));
+    }
 }

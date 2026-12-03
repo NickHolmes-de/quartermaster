@@ -96,6 +96,14 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private readonly FileSystemWatcher? _placesWatcher;
     private volatile bool _placesNeedUpdate;
 
+    // The crew member's store, opened on the dispatcher as the app starts and held until it exits (ADR 0026); null until
+    // then, or when SQLite failed to open it. Read from any thread.
+    private volatile StoreFill? _storeFill;
+    private readonly Func<CancellationToken, Task<IReadOnlyList<LedgerRecord>>> _ledgerRecords;
+
+    // Cancelled at the shutdown's first step, so that a build of the store still waiting on the dispatcher ends.
+    private readonly CancellationTokenSource _storeStop = new();
+
     // The settings' file watched, so that a button picked or a device chosen while the app runs takes effect.
     private readonly FileSystemWatcher? _settingsWatcher;
 
@@ -274,6 +282,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _llm = new LlmSender(voice.Llm, voice.Keys, TimeProvider.System, log);
         _llm.KeyRefusedChanged += PostTooltip;
         var ledgerRecords = LedgerQueries.FromFile(Path.Combine(folder, LedgerFile.FileName));
+        _ledgerRecords = ledgerRecords;
 
         // The debriefs: the rules decide when one is due, the code works out its figures, and the LLM or the fallback
         // words them (docs/voice.md "The Debriefs").
@@ -376,6 +385,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                 new("the callouts", () => _calloutClock.Stream(up: false)),
                 new("the debriefs", _debriefs.Cancel),
                 new("the input queue", _queue.Complete),
+                new("the crew member's store", _storeStop.Cancel),
                 new("the collection counts", _collections.Stop),
             ],
             readingStopped: () => _connection.Running,
@@ -563,6 +573,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                 // The store of places is wanted whatever voice's state, for the channel of the game's folder; a failure
                 // to read it is logged, so that voice still loads.
                 AppShutdown.Guarded(_log, "Loading the store of places", () => PlacesChanged(_places.Load(PlacesChannel())));
+                AppShutdown.Guarded(_log, "Opening the crew member's store", OpenStore);
                 _voiceLoading = false;
                 LoadVoice(settingsChanged: false);
             }
@@ -671,6 +682,9 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _commands.Dispose();
         _actions.Dispose();
         _connection.Dispose();
+        _storeStop.Cancel();
+        _storeFill?.Dispose();
+        _storeStop.Dispose();
         foreach (var subscription in _readingSubscriptions)
         {
             subscription.Dispose();
@@ -907,6 +921,36 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         }
     }
 
+    /// <summary>
+    /// Opens the crew member's store, on the dispatcher once the store of places is loaded, writes the places into it and
+    /// builds its history off the dispatcher, so that it is loaded as the app starts (ADR 0026, ADR 0030). A failure is
+    /// logged by its type, and the app goes on without the store.
+    /// </summary>
+    private void OpenStore()
+    {
+        var path = Path.Combine(_folder, LedgerFile.FileName);
+        var fill = new StoreFill(CrewStore.Open(), _ledgerRecords, () => FileStamp.Of(path), TimeZoneInfo.Local, () => _places.Index, () => _trip.Now, _dispatcher.Post);
+        _storeFill = fill;
+        _ = BuildHistoryAsync(fill);
+        AppShutdown.Guarded(_log, "Writing the places into the crew member's store", () => _ = fill.PlacesChanged());
+    }
+
+    private async Task BuildHistoryAsync(StoreFill fill)
+    {
+        try
+        {
+            _ = await fill.HistoryAsync(_storeStop.Token);
+        }
+        catch (OperationCanceledException) when (_storeStop.IsCancellationRequested)
+        {
+            // The app is shutting down; the store goes with it.
+        }
+        catch (Exception e)
+        {
+            _log.Error("Building the crew member's store failed", e);
+        }
+    }
+
     /// <summary>The game's folder in <see cref="GameFolders.Find"/>'s order: the running game's, the setting's, then the default.</summary>
     private GameInstall? GameFolder() => GameFolders.Find(null, () => _detection.Install, () => _settings.GameFolder, GameFolders.Default);
 
@@ -917,6 +961,11 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private void PlacesChanged(bool noteChanged)
     {
         _placesNeedUpdate = _places.NeedsUpdate;
+        if (_storeFill is { } fill)
+        {
+            AppShutdown.Guarded(_log, "Writing the places into the crew member's store", () => _ = fill.PlacesChanged());
+        }
+
         if (noteChanged)
         {
             _tray.SetTooltip(Tooltip());

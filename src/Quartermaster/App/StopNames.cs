@@ -71,8 +71,13 @@ internal static class StopNames
     /// The place a stop's name stands for in <paramref name="store"/>: by its entity names, else, for a route's start, the
     /// one place of that exact name; null for none, or for a name several places share.
     /// </summary>
-    private static Place? Find(string stop, PlaceIndex store) =>
-        store.ForEntity(stop) ?? (store.Named(stop) is [var one] ? one : null);
+    public static Place? PlaceOf(string stop, PlaceIndex store)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        return store.ForEntity(stop) ?? (store.Named(stop) is [var one] ? one : null);
+    }
+
+    private static Place? Find(string stop, PlaceIndex store) => PlaceOf(stop, store);
 
     /// <summary>The first store's place that <paramref name="stop"/> stands for; null for none.</summary>
     private static Place? Find(string stop, ReadOnlySpan<PlaceIndex> stores)

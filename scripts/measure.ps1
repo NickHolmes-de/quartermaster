@@ -113,13 +113,21 @@ function Measure-CollectionRate {
     if (-not (Test-Path -LiteralPath $logPath)) {
         return $null
     }
-    $lines = foreach ($text in [IO.File]::ReadLines($logPath)) {
-        if ($text -match $collectionsPattern) {
-            [pscustomobject]@{
-                Time = [datetime]::Parse($Matches.time, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal)
-                Counts = @([long]$Matches.g0, [long]$Matches.g1, [long]$Matches.g2)
+    # The app holds its log open for writing, so it is read sharing write, as the wait for voice reads it.
+    $stream = [IO.File]::Open($logPath, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete)
+    $reader = [IO.StreamReader]::new($stream)
+    try {
+        $lines = while ($null -ne ($text = $reader.ReadLine())) {
+            if ($text -match $collectionsPattern) {
+                [pscustomobject]@{
+                    Time = [datetime]::Parse($Matches.time, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal)
+                    Counts = @([long]$Matches.g0, [long]$Matches.g1, [long]$Matches.g2)
+                }
             }
         }
+    }
+    finally {
+        $reader.Dispose()
     }
     $before = @($lines | Where-Object { $_.Time -le $Start }) | Select-Object -Last 1
     $during = @($lines | Where-Object { $_.Time -gt $Start -and $_.Time -le $End })

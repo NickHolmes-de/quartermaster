@@ -1,7 +1,7 @@
 namespace Quartermaster.Ledger;
 
 /// <summary>A span of a session in which the app was not watching.</summary>
-internal readonly record struct Unwatched(DateTimeOffset From, DateTimeOffset To);
+public readonly record struct Unwatched(DateTimeOffset From, DateTimeOffset To);
 
 /// <summary>
 /// A session, derived from the ledger's records, never stored (docs/ledger.md "A Session").
@@ -12,7 +12,7 @@ internal readonly record struct Unwatched(DateTimeOffset From, DateTimeOffset To
 /// <param name="How">How it ended, as <see cref="SessionEnds"/> says; null for one cut short.</param>
 /// <param name="Game">The game's version it was played on, where a record names it.</param>
 /// <param name="Gaps">The spans in which the app was not watching, so that what was not seen is never counted as seen.</param>
-internal sealed record LedgerSession(
+public sealed record LedgerSession(
     DateTimeOffset Start,
     DateTimeOffset? InGame,
     DateTimeOffset End,
@@ -27,7 +27,7 @@ internal sealed record LedgerSession(
 /// <summary>
 /// Works out the sessions from the records in the order they were written.
 /// </summary>
-internal static class LedgerSessions
+public static class LedgerSessions
 {
     public static IReadOnlyList<LedgerSession> Derive(IEnumerable<LedgerRecord> records)
     {

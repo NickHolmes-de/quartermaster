@@ -67,6 +67,22 @@ internal static partial class SqliteMethods
     [LibraryImport(Library, EntryPoint = "sqlite3_stmt_isexplain")]
     public static partial int StatementIsExplain(nint statement);
 
+    /// <summary><c>SQLITE_TRANSIENT</c>: SQLite copies a bound text before the call returns.</summary>
+    public const nint Transient = -1;
+
+    [LibraryImport(Library, EntryPoint = "sqlite3_bind_int64")]
+    public static partial int BindInt64(nint statement, int index, long value);
+
+    [LibraryImport(Library, EntryPoint = "sqlite3_bind_double")]
+    public static partial int BindDouble(nint statement, int index, double value);
+
+    /// <summary>Binds UTF-8 text of <paramref name="byteCount"/> bytes; <paramref name="destructor"/> is <see cref="Transient"/>.</summary>
+    [LibraryImport(Library, EntryPoint = "sqlite3_bind_text")]
+    public static unsafe partial int BindText(nint statement, int index, byte* text, int byteCount, nint destructor);
+
+    [LibraryImport(Library, EntryPoint = "sqlite3_bind_null")]
+    public static partial int BindNull(nint statement, int index);
+
     [LibraryImport(Library, EntryPoint = "sqlite3_column_count")]
     public static partial int ColumnCount(nint statement);
 

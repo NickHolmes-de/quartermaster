@@ -419,7 +419,7 @@ public static class LedgerLegs
     /// The game's version a record came from, without its channel or build: <c>4.10</c> for <c>LIVE 4.10.0.1</c>. Null
     /// for a record that names only a build or a channel (docs/ledger.md "Fuel Between Stops").
     /// </summary>
-    internal static string? VersionOf(string? game)
+    public static string? VersionOf(string? game)
     {
         // The second word: the text after the first run of spaces, up to the next space.
         var text = game.AsSpan().TrimStart(' ');

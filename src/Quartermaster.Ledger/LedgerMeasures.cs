@@ -48,6 +48,8 @@ public sealed record PeriodFigures(
 /// <param name="Unplaced">How many entries wait for the player's label.</param>
 /// <param name="Unwatched">The changes made while the app was not watching.</param>
 /// <param name="LabelsNotFound">How many labels for one entry match no entry.</param>
+/// <param name="Set">The runs and each entry's place the report was worked out from, the same instances as <paramref name="Runs"/>' and <paramref name="OpenRuns"/>', so that a caller needs no second derivation.</param>
+/// <param name="Sessions">The sessions it was worked out from.</param>
 public sealed record MoneyReport(
     IReadOnlyList<RunFigure> Runs,
     IReadOnlyList<PeriodFigures> Periods,
@@ -59,7 +61,9 @@ public sealed record MoneyReport(
     IReadOnlyList<CostPeriod> CostPeriods,
     int Unplaced,
     IReadOnlyList<LedgerEntry> Unwatched,
-    int LabelsNotFound);
+    int LabelsNotFound,
+    LedgerRunSet Set,
+    IReadOnlyList<LedgerSession> Sessions);
 
 /// <summary>
 /// Works out the money figures from the runs, in code (<c>CLAUDE.md</c> "Ground Rules"): aUEC per hour by activity,
@@ -85,7 +89,8 @@ public static class LedgerMeasures
     {
         var set = LedgerRuns.Derive(records);
         var closed = set.Runs.Where(run => run.IsClosed && run.WorkEnd is not null).ToList();
-        var hours = Hours(closed, LedgerSessions.Derive(records));
+        var sessions = LedgerSessions.Derive(records);
+        var hours = Hours(closed, sessions);
         var piloted = PilotedTime(records);
         var runsAt = RunsAt(set.RunningCosts, closed, records);
         var against = RunningCostsAgainst(set.RunningCosts, runsAt, out var outside);
@@ -126,7 +131,9 @@ public static class LedgerMeasures
             costPeriods,
             set.Unplaced.Count,
             set.Unwatched,
-            set.LabelsNotFound);
+            set.LabelsNotFound,
+            set,
+            sessions);
     }
 
     /// <summary>
@@ -181,7 +188,7 @@ public static class LedgerMeasures
     }
 
     /// <summary>The day of a run's last earning, or for a run with none the end of its work, in the PC's local time.</summary>
-    private static DateOnly EarnedOn(RunFigure figure, TimeZoneInfo local)
+    public static DateOnly EarnedOn(RunFigure figure, TimeZoneInfo local)
     {
         var earned = figure.Run.Entries.Where(entry => entry.Part == RunPart.Earning).Select(entry => (DateTimeOffset?)entry.Entry.Time).Max();
         return LocalCalendar.LocalDate(earned ?? figure.Run.WorkEnd!.Value, local);

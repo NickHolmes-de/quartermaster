@@ -1,0 +1,122 @@
+namespace Quartermaster.Voice.Llm;
+
+/// <summary>One column of a table of the store, with its kind (ADR 0027), kept with the table and not a view's.</summary>
+public sealed record StoreTableColumn(string Name, StoreColumn Kind)
+{
+    /// <summary>
+    /// The column's declared type: a key, an amount of aUEC and a count are whole numbers, any other figure a real
+    /// number, and a name, a word or a date text.
+    /// </summary>
+    public string SqlType => Kind switch
+    {
+        { Kind: StoreKind.Key } => "INTEGER",
+        { Kind: StoreKind.Figure, Unit: StoreUnit.Aeuc or StoreUnit.Count } => "INTEGER",
+        { Kind: StoreKind.Figure } => "REAL",
+        _ => "TEXT",
+    };
+}
+
+/// <summary>One table of the store, in its schema's own database (ADR 0026).</summary>
+public sealed record StoreTable(string Schema, string Name, IReadOnlyList<StoreTableColumn> Columns)
+{
+    /// <summary>The SQL that creates it in its schema's database.</summary>
+    public string Create => $"CREATE TABLE {Name} ({string.Join(", ", Columns.Select(c => $"{c.Name} {c.SqlType}"))})";
+
+    /// <summary>The SQL that inserts one row, each column a parameter in the columns' order.</summary>
+    public string Insert => $"INSERT INTO {Name} VALUES ({string.Join(", ", Columns.Select(_ => "?"))})";
+
+    /// <summary>The SQL that empties it.</summary>
+    public string Clear => $"DELETE FROM {Name}";
+}
+
+/// <summary>
+/// The store's tables the app fills (ADR 0026, docs/crew-member.md "The Tables"): <c>history</c> from the ledger's
+/// derived model, <c>now</c> from what the game shows now, and the places in <c>universe</c>, each column with its kind
+/// (ADR 0027), so that a value read through a view is cleaned and rounded by the table's column. Every name, word and
+/// date is written here by its adapter, a stop's name chosen through the store of places, so that a view works out only
+/// figures. The views over them, the allow-list for queries, are #395's.
+/// </summary>
+public static class StoreTables
+{
+    public const string History = "history";
+    public const string Now = "now";
+    public const string Universe = "universe";
+
+    /// <summary>The words of a yes-or-no column.</summary>
+    public const string Yes = "yes";
+    public const string No = "no";
+
+    private static readonly StoreColumn Name = new(StoreKind.Name);
+    private static readonly StoreColumn Word = new(StoreKind.Word);
+    private static readonly StoreColumn Date = new(StoreKind.Date);
+    private static readonly StoreColumn Key = new(StoreKind.Key);
+    private static readonly StoreColumn Aeuc = new(StoreKind.Figure, StoreUnit.Aeuc);
+    private static readonly StoreColumn Hours = new(StoreKind.Figure, StoreUnit.Hours);
+    private static readonly StoreColumn Share = new(StoreKind.Figure, StoreUnit.Share);
+
+    private static StoreTable Table(string schema, string name, params (string Name, StoreColumn Kind)[] columns) =>
+        new(schema, name, [.. columns.Select(c => new StoreTableColumn(c.Name, c.Kind))]);
+
+    /// <summary>Each session: its local date and month, its hours in the universe, how it ended and the game's version.</summary>
+    public static StoreTable Sessions { get; } = Table(History, "sessions",
+        ("number", Key), ("day", Date), ("month", Date), ("hours", Hours), ("ended", Word), ("version", Word));
+
+    /// <summary>Each closed run: its activity, ship, faction, the day and stop of its last earning, and its figures.</summary>
+    public static StoreTable Runs { get; } = Table(History, "runs",
+        ("number", Key), ("session", Key), ("activity", Word), ("ship", Name), ("ship_class", Name), ("faction", Name),
+        ("day", Date), ("month", Date), ("stop", Name), ("body", Name),
+        ("earnings", Aeuc), ("costs", Aeuc), ("running_costs", Aeuc), ("profit", Aeuc), ("hours", Hours));
+
+    /// <summary>Each open run: costs and no earning yet, in no figure.</summary>
+    public static StoreTable OpenRuns { get; } = Table(History, "open_runs",
+        ("number", Key), ("session", Key), ("activity", Word), ("faction", Name), ("started", Date), ("costs", Aeuc));
+
+    /// <summary>Each entry, a change of the balance, with its place: in a run, a running cost, kept apart, unplaced or unwatched.</summary>
+    public static StoreTable Entries { get; } = Table(History, "entries",
+        ("number", Key), ("run", Key), ("open_run", Key), ("day", Date), ("month", Date), ("amount", Aeuc),
+        ("place", Word), ("activity", Word), ("part", Word), ("cost_kind", Word), ("ship", Name), ("ship_class", Name));
+
+    /// <summary>Each leg, by its departure: its ship, its stops and their bodies, its fuel used, and what spoiled it.</summary>
+    public static StoreTable Legs { get; } = Table(History, "legs",
+        ("number", Key), ("ship", Name), ("ship_class", Name), ("from_stop", Name), ("from_body", Name),
+        ("to_stop", Name), ("to_body", Name), ("day", Date), ("month", Date), ("hydrogen", Share), ("quantum", Share),
+        ("spoiled", Word), ("version", Word));
+
+    /// <summary>Each stop's arrival, a visit: the arrival of each leg that has one.</summary>
+    public static StoreTable Stops { get; } = Table(History, "stops",
+        ("number", Key), ("leg", Key), ("stop", Name), ("body", Name), ("ship", Name), ("ship_class", Name),
+        ("day", Date), ("month", Date));
+
+    /// <summary>Each running cost: its ship, the stop it was paid at, its kind and amount, and whether it counts against a run.</summary>
+    public static StoreTable RunningCosts { get; } = Table(History, "running_costs",
+        ("number", Key), ("ship", Name), ("ship_class", Name), ("stop", Name), ("body", Name), ("kind", Word),
+        ("amount", Aeuc), ("day", Date), ("month", Date), ("against_run", Word));
+
+    /// <summary>
+    /// What the game shows now, one row while it is known: where the player is, the ship, whether as its pilot, its fuels
+    /// as shares, the quantum target and whether it has landed. Never the vitals (DATA-23).
+    /// </summary>
+    public static StoreTable State { get; } = Table(Now, "state",
+        ("place", Name), ("body", Name), ("system", Name), ("ship", Name), ("ship_class", Name), ("pilot", Word),
+        ("hydrogen", Share), ("quantum", Share), ("target", Name), ("landed", Word));
+
+    /// <summary>The places of the store of places: each with its kind, the place it is on, and its body and system.</summary>
+    public static StoreTable Places { get; } = Table(Universe, "places",
+        ("number", Key), ("name", Name), ("kind", Word), ("on_place", Key), ("body", Name), ("system", Name));
+
+    /// <summary>Each place's services, by the store's keys.</summary>
+    public static StoreTable PlaceServices { get; } = Table(Universe, "place_services",
+        ("place", Key), ("service", Word));
+
+    /// <summary>The schemas the app fills, each one database.</summary>
+    public static IReadOnlyList<string> Schemas { get; } = [History, Now, Universe];
+
+    /// <summary>Every table, by schema.</summary>
+    public static IReadOnlyList<StoreTable> All { get; } =
+        [Sessions, Runs, OpenRuns, Entries, Legs, Stops, RunningCosts, State, Places, PlaceServices];
+
+    /// <summary>The kind of every table's column, by <c>schema.table.column</c>, as SQLite's column metadata names it.</summary>
+    public static IReadOnlyDictionary<string, StoreColumn> Kinds { get; } = All
+        .SelectMany(t => t.Columns.Select(c => (Key: $"{t.Schema}.{t.Name}.{c.Name}", c.Kind)))
+        .ToDictionary(c => c.Key, c => c.Kind, StringComparer.Ordinal);
+}
