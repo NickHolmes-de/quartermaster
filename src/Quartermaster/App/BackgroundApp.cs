@@ -215,7 +215,9 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             _dispatcher.Post(() =>
             {
                 _calloutClock.Stream(up: false);
-                Record(new StreamChanged(Up: false));
+                var down = new StreamChanged(Up: false);
+                Record(down);
+                _debriefs?.Took(down);
             });
         };
 

@@ -110,6 +110,32 @@ public sealed class DebriefTriggersTests : IDisposable
     }
 
     [Fact]
+    public void Balance_TheFirstAfterTheStreamWentDown_IsANewBaselineAndNoCredit()
+    {
+        _triggers.Balance(new ReadingValue(1_000, T0));
+        _triggers.Balance(null);
+        _triggers.Took(new StreamChanged(Up: false));
+        _triggers.Took(new StreamChanged(Up: true));
+        _triggers.Balance(new ReadingValue(5_000, T0));
+        Assert.Equal(0, _time.Pending);
+
+        _triggers.Balance(new ReadingValue(6_000, T0));
+        Assert.Equal(1, _time.Pending);
+        Assert.Equal(DebriefWaits.RunWait, _time.LastDue);
+    }
+
+    [Fact]
+    public void Balance_ARiseAcrossAnUnknownWhileTheStreamIsUp_IsACredit()
+    {
+        _triggers.Balance(new ReadingValue(1_000, T0));
+        _triggers.Balance(null);
+        _triggers.Balance(new ReadingValue(5_000, T0));
+
+        Assert.Equal(1, _time.Pending);
+        Assert.Equal(DebriefWaits.RunWait, _time.LastDue);
+    }
+
+    [Fact]
     public void Balance_NotWanted_StartsNoWait()
     {
         _wanted = false;

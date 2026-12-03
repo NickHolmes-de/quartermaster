@@ -45,7 +45,10 @@ internal sealed class DebriefTriggers(
     /// <summary>Whether a debrief may be given unasked: the debriefs switched on and not muted.</summary>
     public static bool Wanted(bool switchedOn, bool muted) => switchedOn && !muted;
 
-    /// <summary>A new balance, on the dispatcher: a rise is a credit, which starts the 2 minutes again.</summary>
+    /// <summary>
+    /// A new balance, on the dispatcher: a rise is a credit, which starts the 2 minutes again. A balance unknown while
+    /// the stream is up is kept across, as the recorder counts a change across it as a credit it saw.
+    /// </summary>
     public void Balance(ReadingValue? value)
     {
         if (value is null)
@@ -61,9 +64,18 @@ internal sealed class DebriefTriggers(
         }
     }
 
-    /// <summary>One input of the recorder's, on the dispatcher: a leave or a quit, the ends of <see cref="DebriefedEnds"/>, starts its wait.</summary>
+    /// <summary>
+    /// One input of the recorder's, on the dispatcher: a leave or a quit, the ends of <see cref="DebriefedEnds"/>, starts
+    /// its wait. The stream going down, as at a stall or the game's stop, forgets the balance, so that the first after
+    /// it is a new baseline and no credit, as the ledger counts a change across the gap as unwatched.
+    /// </summary>
     public void Took(GameEvent input)
     {
+        if (input is StreamChanged { Up: false })
+        {
+            _balance = null;
+        }
+
         if (input is ServerLeft or GameQuit)
         {
             _waits.SessionEnded(() => Give(SessionEndedAsync));
