@@ -1,9 +1,11 @@
+using System.Globalization;
+using Quartermaster.Ledger;
 using Quartermaster.Store.Queries;
 using Quartermaster.Store.Sqlite;
 
 namespace Quartermaster.Tests.Store;
 
-/// <summary>The guarded read-only connection the LLM's queries run on (ADR 0025, ADR 0027; the spike of #391).</summary>
+/// <summary>The guarded read-only connection the LLM's queries run on (ADR 0025, ADR 0027, ADR 0032).</summary>
 public sealed class QueryConnectionTests : IDisposable
 {
     private readonly string _name = $"file:/qc-{Guid.NewGuid():N}?vfs=memdb";
@@ -17,19 +19,12 @@ public sealed class QueryConnectionTests : IDisposable
         _writer = SqliteConnection.Open(_name, SqliteOpenOptions.ReadWrite | SqliteOpenOptions.Create | SqliteOpenOptions.Uri);
         _writer.Execute("CREATE TABLE runs (ship TEXT, profit REAL, hours REAL, secret TEXT)");
         _writer.Execute("INSERT INTO runs VALUES ('Cutlass', 30000, 1.0, 'x'), ('Cutlass', 10000, 3.0, 'y'), ('Prospector', 5000, 1.0, 'z')");
+        _writer.Execute("CREATE TABLE hidden (word TEXT)");
+        _writer.Execute("INSERT INTO hidden VALUES ('a'), ('b')");
         _otherWriter = SqliteConnection.Open(_other, SqliteOpenOptions.ReadWrite | SqliteOpenOptions.Create | SqliteOpenOptions.Uri);
         _otherWriter.Execute("CREATE TABLE ships (name TEXT, cargo REAL)");
         _otherWriter.Execute("INSERT INTO ships VALUES ('Cutlass', 46)");
-        _query = QueryConnection.Open(
-            _name,
-            [("universe", _other)],
-            [
-                "CREATE TEMP VIEW runs_view AS SELECT ship, profit AS profit_auec, hours FROM main.runs",
-                "CREATE TEMP VIEW ships AS SELECT name AS ship, cargo AS cargo_scu FROM universe.ships",
-            ],
-            ["runs_view", "ships"],
-            ["main.runs.ship", "main.runs.profit", "main.runs.hours", "universe.ships.name", "universe.ships.cargo"],
-            ["sum", "count", "pooled_rate", "median"]);
+        _query = Open(["sum", "count", "pooled_rate", "median", "percentile_cont", "upper"]);
     }
 
     public void Dispose()
@@ -38,6 +33,18 @@ public sealed class QueryConnectionTests : IDisposable
         _writer.Dispose();
         _otherWriter.Dispose();
     }
+
+    private QueryConnection Open(IReadOnlyCollection<string> functions) => QueryConnection.Open(
+        _name,
+        [("universe", _other)],
+        [
+            "CREATE TEMP VIEW runs_view AS SELECT ship, profit AS profit_auec, hours FROM main.runs",
+            "CREATE TEMP VIEW ships AS SELECT name AS ship, cargo AS cargo_scu FROM universe.ships",
+            "CREATE TEMP VIEW rates AS SELECT ship, pooled_rate(profit, hours) AS rate_per_hour FROM main.runs GROUP BY ship",
+        ],
+        ["runs_view", "ships", "rates"],
+        ["main.runs.ship", "main.runs.profit", "main.runs.hours", "universe.ships.name", "universe.ships.cargo"],
+        functions);
 
     [Fact]
     public void AView_IsRead_WithItsColumnsOrigin()
@@ -68,29 +75,148 @@ public sealed class QueryConnectionTests : IDisposable
         Assert.Null(rows.Columns[1].Origin);
     }
 
+    [Fact]
+    public void PooledRate_InAView_RunsWithTheSchemaNotTrusted()
+    {
+        var rows = _query.Run("SELECT rate_per_hour FROM rates WHERE ship = 'Cutlass'", 20);
+
+        Assert.Equal(10000.0, rows.Rows[0][0]);
+    }
+
+    [Fact]
+    public void PooledRate_IsTheLedgersPooledRate_NotTheAverageOfTheRunsRates()
+    {
+        var t0 = new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
+        var inFlight = new LedgerContext { Seat = "SEATED", Role = "PILOT", Ship = "AEGS_Example", Landed = false };
+        LedgerRecord Balance(int minutes, long value) =>
+            new() { Kind = LedgerKinds.Balance, Time = t0.AddMinutes(minutes), Value = value, At = inFlight, Session = t0 };
+        var report = LedgerMeasures.Report(
+        [
+            new() { Kind = LedgerKinds.SessionStart, Time = t0, Session = t0 },
+            new() { Kind = LedgerKinds.SessionInGame, Time = t0, Session = t0 },
+            Balance(0, 0),
+            Balance(60, 10_000),
+            Balance(240, 70_000),
+        ],
+            TimeZoneInfo.Utc);
+        var ledger = Assert.Single(report.Periods[0].ByActivity);
+        Assert.Equal(2, ledger.Runs);
+
+        var name = $"file:/qc-{Guid.NewGuid():N}?vfs=memdb";
+        using var writer = SqliteConnection.Open(name, SqliteOpenOptions.ReadWrite | SqliteOpenOptions.Create | SqliteOpenOptions.Uri);
+        writer.Execute("CREATE TABLE runs (profit INTEGER, hours REAL)");
+        foreach (var run in report.Runs)
+        {
+            writer.Execute(string.Create(CultureInfo.InvariantCulture, $"INSERT INTO runs VALUES ({run.Profit}, {run.Hours:R})"));
+        }
+
+        using var query = QueryConnection.Open(
+            name,
+            [],
+            ["CREATE TEMP VIEW runs_view AS SELECT profit AS profit_auec, hours FROM main.runs"],
+            ["runs_view"],
+            ["main.runs.profit", "main.runs.hours"],
+            ["pooled_rate", "avg"]);
+        var rows = query.Run("SELECT pooled_rate(profit_auec, hours) AS rate_per_hour, avg(profit_auec / hours) AS mean_per_hour FROM runs_view", 20);
+
+        Assert.Equal(ledger.Rate!.Value, (double)rows.Rows[0][0]!, 6);
+        Assert.NotEqual(ledger.Rate!.Value, (double)rows.Rows[0][1]!, 6);
+    }
+
+    [Fact]
+    public void PooledRate_OfNoHours_IsNull()
+    {
+        var rows = _query.Run("SELECT pooled_rate(profit_auec, hours) AS rate_per_hour FROM runs_view WHERE ship = 'none'", 20);
+
+        Assert.Null(rows.Rows[0][0]);
+    }
+
+    [Fact]
+    public void TheReadersSettings_Hold()
+    {
+        Assert.Equal(1, _query.Config(QueryConnection.ConfigDefensive));
+        Assert.Equal(0, _query.Config(QueryConnection.ConfigLoadExtension));
+        Assert.Equal(0, _query.Config(QueryConnection.ConfigTrustedSchema));
+        Assert.Equal(2, _query.TempStore);
+        Assert.Equal(1, _query.QueryOnly);
+    }
+
     [Theory]
+    // Reads past the views: a base table, a CTE named as a view, a column no view reads, a table no view reads.
     [InlineData("SELECT * FROM main.runs")]
+    [InlineData("SELECT profit FROM main.runs")]
     [InlineData("WITH runs_view AS (SELECT secret FROM main.runs) SELECT secret FROM runs_view")]
     [InlineData("WITH ships AS (SELECT * FROM main.runs) SELECT * FROM ships")]
     [InlineData("SELECT secret FROM runs")]
+    [InlineData("SELECT count(*) FROM main.hidden")]
+    [InlineData("SELECT word FROM hidden")]
     [InlineData("SELECT count(*) FROM sqlite_schema")]
     [InlineData("SELECT * FROM sqlite_schema")]
+    [InlineData("SELECT * FROM universe.sqlite_schema")]
     [InlineData("SELECT * FROM sqlite_temp_schema")]
-    [InlineData("SELECT * FROM pragma_table_info('runs')")]
+    // The build's eponymous virtual tables, by name and as table-valued functions.
     [InlineData("SELECT * FROM sqlite_dbpage")]
+    [InlineData("SELECT * FROM sqlite_dbpage('main')")]
     [InlineData("SELECT * FROM dbstat")]
+    [InlineData("SELECT * FROM dbstat('main')")]
+    [InlineData("SELECT * FROM bytecode")]
+    [InlineData("SELECT * FROM bytecode('SELECT 1')")]
+    [InlineData("SELECT * FROM sqlite_stmt")]
+    [InlineData("SELECT * FROM carray")]
+    [InlineData("SELECT * FROM carray(1, 1)")]
+    [InlineData("SELECT * FROM pragma_table_info('runs')")]
+    [InlineData("SELECT * FROM pragma_function_list")]
     [InlineData("SELECT * FROM json_each('[1]')")]
-    [InlineData("SELECT upper(ship) FROM runs_view")]
+    [InlineData("SELECT * FROM json_tree('[1]')")]
+    // Functions not named, and those never allowed.
+    [InlineData("SELECT lower(ship) FROM runs_view")]
     [InlineData("SELECT load_extension('x')")]
+    [InlineData("SELECT percentile(profit_auec, 50) AS p_auec FROM runs_view")]
+    [InlineData("SELECT percentile_disc(profit_auec, 0.5) AS p_auec FROM runs_view")]
+    [InlineData("SELECT sqlite_version()")]
+    // Every statement but a SELECT.
     [InlineData("PRAGMA table_info(runs)")]
+    [InlineData("PRAGMA query_only = 0")]
     [InlineData("ATTACH ':memory:' AS other")]
-    [InlineData("DELETE FROM runs_view")]
+    [InlineData("DETACH universe")]
+    [InlineData("BEGIN")]
+    [InlineData("SAVEPOINT a")]
     [InlineData("CREATE TEMP TABLE t (a)")]
-    public void AQueryOutsideTheViews_IsRefused(string sql)
+    [InlineData("CREATE TEMP VIEW v AS SELECT 1")]
+    [InlineData("DROP VIEW runs_view")]
+    [InlineData("ANALYZE")]
+    [InlineData("VACUUM")]
+    [InlineData("VACUUM INTO 'copy.db'")]
+    [InlineData("EXPLAIN SELECT ship FROM runs_view")]
+    [InlineData("EXPLAIN QUERY PLAN SELECT ship FROM runs_view")]
+    [InlineData("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) SELECT i FROM n")]
+    public void AQueryOutsideTheViews_IsRefused_WithTheFixedNote(string sql)
     {
         var refused = Assert.Throws<QueryRefusedException>(() => _query.Run(sql, 20));
 
-        Assert.NotEmpty(refused.Message);
+        Assert.Contains(refused.Message, new[] { QueryConnection.NotAllowed, QueryConnection.Compound });
+    }
+
+    [Theory]
+    [InlineData("DELETE FROM runs_view")]
+    [InlineData("INSERT INTO runs_view VALUES ('a', 1, 1)")]
+    [InlineData("UPDATE runs_view SET ship = 'a'")]
+    [InlineData("DELETE FROM main.runs")]
+    [InlineData("INSERT INTO sqlite_dbpage VALUES (1, zeroblob(4096))")]
+    public void AWrite_IsRefused(string sql)
+    {
+        Assert.Throws<QueryRefusedException>(() => _query.Run(sql, 20));
+
+        using var check = _writer.Prepare("SELECT count(*) FROM runs");
+        Assert.True(check.Step());
+        Assert.Equal(3, check.GetInt64(0));
+    }
+
+    [Fact]
+    public void AFunctionNeverAllowed_CantBeOpenedWith()
+    {
+        Assert.Throws<ArgumentException>(() => Open(["percentile"]));
+        Assert.Throws<ArgumentException>(() => Open(["pragma_table_info"]));
     }
 
     [Fact]
@@ -99,6 +225,74 @@ public sealed class QueryConnectionTests : IDisposable
         var refused = Assert.Throws<QueryRefusedException>(() => _query.Run("SELECT profit_auec FROM runs_view UNION ALL SELECT 50000", 20));
 
         Assert.Equal(QueryConnection.Compound, refused.Message);
+    }
+
+    [Fact]
+    public void ASecondStatement_IsRefused()
+    {
+        var refused = Assert.Throws<QueryRefusedException>(() => _query.Run("SELECT ship FROM runs_view; SELECT ship FROM ships", 20));
+
+        Assert.Equal(QueryConnection.OneStatement, refused.Message);
+    }
+
+    [Fact]
+    public void NoStatement_IsRefused()
+    {
+        var refused = Assert.Throws<QueryRefusedException>(() => _query.Run("-- nothing", 20));
+
+        Assert.Equal(QueryConnection.NoStatement, refused.Message);
+    }
+
+    [Fact]
+    public void AQueryOfTheMostLength_Runs_AndOneByteMore_IsRefused()
+    {
+        const string start = "SELECT ship FROM runs_view WHERE ship = 'Cutlass' ";
+        var most = start + "--" + new string('x', QueryConnection.MostLength - start.Length - 2);
+
+        Assert.Equal(2, _query.Run(most, 20).Count);
+        var refused = Assert.Throws<QueryRefusedException>(() => _query.Run(most + "x", 20));
+        Assert.Equal(QueryConnection.TooLong, refused.Message);
+    }
+
+    [Fact]
+    public void TooManyColumns_AreRefused()
+    {
+        var columns = string.Join(", ", Enumerable.Repeat("ship", QueryConnection.MostColumns + 1));
+
+        var refused = Assert.Throws<QueryRefusedException>(() => _query.Run($"SELECT {columns} FROM runs_view", 20));
+
+        Assert.Equal(QueryConnection.TooLarge, refused.Message);
+        Assert.Equal(QueryConnection.MostColumns, _query.Run($"SELECT {string.Join(", ", Enumerable.Repeat("ship", QueryConnection.MostColumns))} FROM runs_view", 20).Columns.Count);
+    }
+
+    [Fact]
+    public void AWideTable_TheWriterAddsLater_DoesntStopTheQueries()
+    {
+        var columns = string.Join(", ", Enumerable.Range(0, QueryConnection.MostColumns * 2).Select(i => $"c{i} TEXT"));
+        _writer.Execute($"CREATE TABLE wide ({columns})");
+
+        Assert.Equal(3, _query.Run("SELECT ship FROM runs_view", 20).Count);
+    }
+
+    [Fact]
+    public void ADeepExpression_IsRefused()
+    {
+        // Each sum nests one level deeper than the one inside it.
+        static string Nested(int sums)
+        {
+            var nested = "hours";
+            for (var i = 0; i < sums; i++)
+            {
+                nested = $"({nested} + 1)";
+            }
+
+            return $"SELECT {nested} AS x_hours FROM runs_view";
+        }
+
+        var refused = Assert.Throws<QueryRefusedException>(() => _query.Run(Nested(QueryConnection.MostDepth), 20));
+
+        Assert.Equal(QueryConnection.TooLarge, refused.Message);
+        Assert.Equal(3, _query.Run(Nested(QueryConnection.MostDepth - 2), 20).Count);
     }
 
     [Fact]
@@ -111,11 +305,29 @@ public sealed class QueryConnectionTests : IDisposable
     }
 
     [Fact]
+    public void AQuery_RunsAgain_AfterOneWasStopped()
+    {
+        Assert.Throws<QueryRefusedException>(() => _query.Run(
+            "SELECT count(*) FROM runs_view a, runs_view b, runs_view c, runs_view d, runs_view e, runs_view f, runs_view g, runs_view h, runs_view i, runs_view j, runs_view k, runs_view l, runs_view m, runs_view n, runs_view o, runs_view p, runs_view q, runs_view r", 20));
+
+        Assert.Equal(3, _query.Run("SELECT ship FROM runs_view", 20).Count);
+    }
+
+    [Fact]
     public void CountOfAView_IsAllowed()
     {
         var rows = _query.Run("SELECT count(*) AS runs_count FROM runs_view", 20);
 
         Assert.Equal(3L, rows.Rows[0][0]);
+    }
+
+    [Fact]
+    public void MedianAndPercentileCont_AreAllowed()
+    {
+        var rows = _query.Run("SELECT median(profit_auec) AS m_auec, percentile_cont(profit_auec, 0.25) AS q_auec FROM runs_view", 20);
+
+        Assert.Equal(10000.0, rows.Rows[0][0]);
+        Assert.Equal(7500.0, rows.Rows[0][1]);
     }
 
     [Fact]
@@ -133,5 +345,13 @@ public sealed class QueryConnectionTests : IDisposable
         var refused = Assert.Throws<QueryRefusedException>(() => _query.Run("SELEC ship FROM runs_view", 20));
 
         Assert.Contains("syntax error", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnUnknownName_GivesSqlitesMessage()
+    {
+        var refused = Assert.Throws<QueryRefusedException>(() => _query.Run("SELECT colour FROM runs_view", 20));
+
+        Assert.Contains("no such column: colour", refused.Message, StringComparison.Ordinal);
     }
 }

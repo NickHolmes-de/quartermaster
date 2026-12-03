@@ -22,6 +22,10 @@ public enum SqliteOpenOptions
 /// </summary>
 public sealed class SqliteConnection : IDisposable
 {
+    /// <summary><see cref="Prepare"/>'s messages for SQL with no statement and with more than one.</summary>
+    internal const string NoStatement = "The SQL holds no statement";
+    internal const string MoreThanOneStatement = "The SQL holds more than one statement";
+
     private nint _handle;
 
     private SqliteConnection(nint handle)
@@ -93,7 +97,7 @@ public sealed class SqliteConnection : IDisposable
 
             if (statement == 0)
             {
-                throw new SqliteException("The SQL holds no statement");
+                throw new SqliteException(NoStatement);
             }
 
             // What follows the first statement may be only blanks and comments, which compile to no statement.
@@ -105,7 +109,7 @@ public sealed class SqliteConnection : IDisposable
                 {
                     _ = SqliteMethods.Finalize(next);
                     _ = SqliteMethods.Finalize(statement);
-                    throw new SqliteException("The SQL holds more than one statement");
+                    throw new SqliteException(MoreThanOneStatement);
                 }
             }
 

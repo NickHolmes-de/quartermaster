@@ -59,6 +59,14 @@ internal static partial class SqliteMethods
     [LibraryImport(Library, EntryPoint = "sqlite3_finalize")]
     public static partial int Finalize(nint statement);
 
+    /// <summary>Non-zero when the statement makes no direct change to a database file; a <c>VACUUM</c> is not one.</summary>
+    [LibraryImport(Library, EntryPoint = "sqlite3_stmt_readonly")]
+    public static partial int StatementReadOnly(nint statement);
+
+    /// <summary>1 for an <c>EXPLAIN</c>, 2 for an <c>EXPLAIN QUERY PLAN</c>, 0 otherwise.</summary>
+    [LibraryImport(Library, EntryPoint = "sqlite3_stmt_isexplain")]
+    public static partial int StatementIsExplain(nint statement);
+
     [LibraryImport(Library, EntryPoint = "sqlite3_column_count")]
     public static partial int ColumnCount(nint statement);
 

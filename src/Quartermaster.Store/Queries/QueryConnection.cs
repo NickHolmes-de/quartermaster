@@ -13,7 +13,10 @@ public sealed record QueryColumn(string Name, SqliteColumnOrigin? Origin);
 /// </summary>
 public sealed record QueryRows(IReadOnlyList<QueryColumn> Columns, IReadOnlyList<object?[]> Rows, int Count);
 
-/// <summary>A query the connection refused or stopped, with a note from a fixed set, or SQLite's message for a syntax error.</summary>
+/// <summary>
+/// A query the connection refused or stopped, with a note from <see cref="QueryConnection"/>'s fixed set, or SQLite's
+/// own message for a syntax error or an unknown name.
+/// </summary>
 public sealed class QueryRefusedException : Exception
 {
     public QueryRefusedException()
@@ -32,31 +35,80 @@ public sealed class QueryRefusedException : Exception
 }
 
 /// <summary>
-/// The connection the LLM's queries run on (ADR 0025, ADR 0027 and ADR 0032; the spike of #391): opened read-only on
-/// the store's databases, with temporary views over them, and guarded by SQLite's own means, so that a query reads only
-/// the views: an authorizer that allows a <c>SELECT</c>, a read of a table only inside a view, and only the functions
-/// named; one select, no compound; and a progress handler that stops it after <see cref="MostTime"/>. It registers
-/// <c>pooled_rate(profit, hours)</c>, the ledger's pooled rate, the profit over the hours. Not the guards in full: the
-/// connection's defensive mode and the rule on a query's own numbers are later tasks'. Not for use by two threads at once.
+/// The connection the LLM's queries run on (ADR 0025, ADR 0027 and ADR 0032), guarded by SQLite's own means so that a
+/// query reads only the views and can't write, reach a file or run for long:
+/// <list type="bullet">
+/// <item>opened read-only on the store's databases, which the app writes through connections of its own, with
+/// <c>query_only</c>, defensive mode, extensions not loadable, the schema not trusted and temporary storage in memory;</item>
+/// <item>one statement of at most <see cref="MostLength"/> bytes, which SQLite judges read-only and not an <c>EXPLAIN</c>;</item>
+/// <item>an authorizer that allows a <c>SELECT</c>, a table's column only inside a view and only one the views read, a
+/// read of no column only of a table the views read, and only the functions named, never those of <see cref="NeverFunctions"/>;</item>
+/// <item>limits on its columns and its expressions' depth, and one select, with no compound;</item>
+/// <item>a progress handler that stops it after <see cref="MostTime"/>.</item>
+/// </list>
+/// It registers <c>pooled_rate(profit, hours)</c>, the ledger's pooled rate. Not for use by two threads at once.
 /// </summary>
 public sealed unsafe class QueryConnection : IDisposable
 {
     /// <summary>The longest a query runs before it is stopped.</summary>
     public static readonly TimeSpan MostTime = TimeSpan.FromMilliseconds(250);
 
-    /// <summary>The notes a refused query is answered with, besides SQLite's own message for a syntax error.</summary>
+    /// <summary>The longest a query's text may be, in UTF-8 bytes.</summary>
+    public const int MostLength = 2048;
+
+    /// <summary>The most columns a query's result, or one of its selects, may have.</summary>
+    public const int MostColumns = 32;
+
+    /// <summary>The deepest an expression of a query may nest.</summary>
+    public const int MostDepth = 32;
+
+    /// <summary>The notes a refused query is answered with, besides SQLite's own message for a syntax error or an unknown name.</summary>
     public const string NotAllowed = "not allowed: a query may only select from the views, with the functions their description names";
     public const string TooSlow = "stopped: the query took longer than 250 ms";
     public const string Compound = "not allowed: one select only, with no UNION, INTERSECT, EXCEPT or recursive WITH";
+    public const string TooLong = "not allowed: a query is at most 2048 bytes";
+    public const string TooLarge = "not allowed: a query has at most 32 columns, and expressions at most 32 deep";
+    public const string OneStatement = "not allowed: one statement only";
+    public const string NoStatement = "not allowed: the query holds no statement";
+    public const string Failed = "failed: SQLite could not run the query";
 
-    // SQLite's action codes and answers of the authorizer, and its limits.
+    /// <summary>
+    /// The functions a query may never call, whatever list it is opened with: <c>percentile</c>, whose percentage from 0
+    /// to 100 a model could mistake for a fraction, and <c>percentile_disc</c> (ADR 0025); the table-valued
+    /// <c>json_each</c> and <c>json_tree</c>; <c>load_extension</c>; and, by <see cref="NeverPrefix"/>, the
+    /// <c>pragma_</c> functions.
+    /// </summary>
+    public static IReadOnlyList<string> NeverFunctions { get; } = ["percentile", "percentile_disc", "json_each", "json_tree", "load_extension"];
+
+    /// <summary>The prefix of the <c>pragma_</c> functions, which name the columns no view holds.</summary>
+    public const string NeverPrefix = "pragma_";
+
+    // SQLite's action codes and answers of the authorizer.
     private const int AuthRead = 20;
     private const int AuthSelect = 21;
     private const int AuthFunction = 31;
     private const int Deny = 1;
+
+    // SQLite's limits (SQLITE_LIMIT_*). Not SQLITE_LIMIT_COLUMN, which binds the store's schema too, so that a wide
+    // table the writer adds would fail every query: the result's columns are counted after the statement is prepared.
+    private const int LimitSqlLength = 1;
+    private const int LimitExpressionDepth = 3;
     private const int LimitCompoundSelect = 4;
+
+    // SQLite's primary result codes the notes tell apart.
+    private const int Error = 1;
     private const int Interrupted = 9;
+    private const int TooBig = 18;
     private const int AuthFailed = 23;
+
+    // SQLite's db_config options (SQLITE_DBCONFIG_*).
+    internal const int ConfigLoadExtension = 1005;
+    internal const int ConfigDefensive = 1010;
+    internal const int ConfigTrustedSchema = 1017;
+
+    // SQLITE_DETERMINISTIC and SQLITE_INNOCUOUS, so that pooled_rate may be used in a view with the schema not trusted.
+    private const int Deterministic = 0x800;
+    private const int Innocuous = 0x200000;
 
     private readonly SqliteConnection _connection;
     private readonly Guard _guard;
@@ -66,12 +118,14 @@ public sealed unsafe class QueryConnection : IDisposable
     {
         _connection = connection;
         _guard = guard;
-        _handle = GCHandle.Alloc(guard);
         var handle = connection.Handle;
+        SetLimit(handle, LimitSqlLength, MostLength);
+        SetLimit(handle, LimitExpressionDepth, MostDepth);
+        SetLimit(handle, LimitCompoundSelect, 1);
+        _handle = GCHandle.Alloc(guard);
         var data = GCHandle.ToIntPtr(_handle);
-        _ = SqliteMethods.Limit(handle, LimitCompoundSelect, 1);
         SqliteMethods.ProgressHandler(handle, 1000, (nint)(delegate* unmanaged<nint, int>)&Progress, data);
-        if (SqliteMethods.CreateFunctionV2(handle, "pooled_rate", 2, SqliteMethods.Utf8, 0, 0, (nint)(delegate* unmanaged<nint, int, nint*, void>)&PooledStep, (nint)(delegate* unmanaged<nint, void>)&PooledFinal, 0) is var created and not SqliteMethods.Ok)
+        if (SqliteMethods.CreateFunctionV2(handle, "pooled_rate", 2, SqliteMethods.Utf8 | Deterministic | Innocuous, 0, 0, (nint)(delegate* unmanaged<nint, int, nint*, void>)&PooledStep, (nint)(delegate* unmanaged<nint, void>)&PooledFinal, 0) is var created and not SqliteMethods.Ok)
         {
             _handle.Free();
             throw SqliteConnection.Failure(handle, created);
@@ -85,13 +139,15 @@ public sealed unsafe class QueryConnection : IDisposable
     }
 
     /// <summary>
-    /// Opens <paramref name="main"/> read-only, attaches each of <paramref name="attached"/> read-only by its schema's
-    /// name, creates <paramref name="views"/> as temporary views, and then sets the guards, so that a query sees only
-    /// <paramref name="viewNames"/> and calls only <paramref name="functions"/>. Each database is a URI, such as
-    /// <c>file:/history?vfs=memdb</c>, that a connection of the writer's holds open. <paramref name="columns"/> are the
-    /// tables' columns the views read, as <c>schema.table.column</c>.
+    /// Opens <paramref name="main"/> read-only with its settings, attaches each of <paramref name="attached"/> read-only
+    /// by its schema's name, creates <paramref name="views"/> as temporary views, and then sets the guards, so that a
+    /// query sees only <paramref name="viewNames"/> and calls only <paramref name="functions"/>. Each database is a URI,
+    /// such as <c>file:/history?vfs=memdb</c>, that a connection of the writer's holds open. <paramref name="columns"/>
+    /// are the tables' columns the views read, as <c>schema.table.column</c>.
     /// </summary>
-    /// <exception cref="SqliteException">A database can't be opened or attached, or a view doesn't compile.</exception>
+    /// <exception cref="ArgumentException"><paramref name="functions"/> names one a query may never call.</exception>
+    /// <exception cref="SqliteException">A database can't be opened or attached, a view doesn't compile, or a setting
+    /// didn't hold.</exception>
     public static QueryConnection Open(
         string main,
         IReadOnlyList<(string Schema, string Uri)> attached,
@@ -102,12 +158,24 @@ public sealed unsafe class QueryConnection : IDisposable
     {
         ArgumentNullException.ThrowIfNull(attached);
         ArgumentNullException.ThrowIfNull(views);
+        ArgumentNullException.ThrowIfNull(functions);
+        if (functions.FirstOrDefault(IsNever) is { } never)
+        {
+            throw new ArgumentException($"A query may never call {never}", nameof(functions));
+        }
+
         var connection = SqliteConnection.Open(main, SqliteOpenOptions.ReadOnly | SqliteOpenOptions.Uri);
         try
         {
+            // Set before anything is attached or compiled, so that nothing runs without them.
+            var handle = connection.Handle;
+            SetConfig(handle, ConfigDefensive, 1);
+            SetConfig(handle, ConfigLoadExtension, 0);
+            SetConfig(handle, ConfigTrustedSchema, 0);
+            connection.Execute("PRAGMA temp_store = MEMORY");
             foreach (var (schema, uri) in attached)
             {
-                connection.Execute($"ATTACH '{uri.Replace("'", "''", StringComparison.Ordinal)}' AS \"{schema}\"");
+                connection.Execute($"ATTACH '{uri.Replace("'", "''", StringComparison.Ordinal)}' AS \"{schema.Replace("\"", "\"\"", StringComparison.Ordinal)}\"");
             }
 
             foreach (var view in views)
@@ -116,13 +184,34 @@ public sealed unsafe class QueryConnection : IDisposable
             }
 
             connection.Execute("PRAGMA query_only = 1");
-            return new QueryConnection(connection, new Guard(viewNames, columns, functions));
+            var tempStore = Pragma(connection, "temp_store");
+            var queryOnly = Pragma(connection, "query_only");
+            if (tempStore != 2 || queryOnly != 1)
+            {
+                throw new SqliteException($"The reader's settings didn't hold: temp_store {tempStore}, query_only {queryOnly}");
+            }
+
+            return new QueryConnection(connection, new Guard(viewNames, columns, functions)) { TempStore = tempStore, QueryOnly = queryOnly };
         }
         catch
         {
             connection.Dispose();
             throw;
         }
+    }
+
+    /// <summary>The connection's <c>temp_store</c> as read back when it was opened: 2 is memory.</summary>
+    internal long TempStore { get; private init; }
+
+    /// <summary>The connection's <c>query_only</c> as read back when it was opened: 1 is on.</summary>
+    internal long QueryOnly { get; private init; }
+
+    /// <summary>One of the connection's <c>db_config</c> settings (<c>SQLITE_DBCONFIG_*</c>), read, for the tests.</summary>
+    internal int Config(int option)
+    {
+        int value;
+        _ = SqliteMethods.DbConfig(_connection.Handle, option, -1, (nint)(&value));
+        return value;
     }
 
     /// <summary>
@@ -140,11 +229,22 @@ public sealed unsafe class QueryConnection : IDisposable
         }
         catch (SqliteException e)
         {
-            throw Refused(e);
+            throw Refused(e, preparing: true);
         }
 
         using (statement)
         {
+            // SQLite's own judgement, beside the authorizer, which a VACUUM, say, never consults.
+            if (!statement.IsReadOnly || statement.IsExplain)
+            {
+                throw new QueryRefusedException(NotAllowed);
+            }
+
+            if (statement.ColumnCount > MostColumns)
+            {
+                throw new QueryRefusedException(TooLarge);
+            }
+
             var columns = Enumerable.Range(0, statement.ColumnCount)
                 .Select(i => new QueryColumn(statement.ColumnName(i), statement.ColumnOrigin(i)))
                 .ToList();
@@ -175,7 +275,7 @@ public sealed unsafe class QueryConnection : IDisposable
             }
             catch (SqliteException e)
             {
-                throw Refused(e);
+                throw Refused(e, preparing: false);
             }
 
             return new QueryRows(columns, rows, count);
@@ -191,17 +291,62 @@ public sealed unsafe class QueryConnection : IDisposable
         }
     }
 
-    /// <summary>A failure of SQLite as the note the LLM is given.</summary>
-    private static QueryRefusedException Refused(SqliteException e) => e.PrimaryCode switch
+    private static bool IsNever(string function) =>
+        NeverFunctions.Contains(function, StringComparer.OrdinalIgnoreCase) || function.StartsWith(NeverPrefix, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// A failure of SQLite as the note the LLM is given: a fixed one, or SQLite's own message for a plain error, a
+    /// syntax error or an unknown name, which names only what the query wrote. A refusal of the authorizer names the
+    /// column refused, so it is always the fixed note. A value too big while <paramref name="preparing"/> is the query's
+    /// text; once it runs, it is a value the query built, which gets <see cref="Failed"/>.
+    /// </summary>
+    private static QueryRefusedException Refused(SqliteException e, bool preparing) => e switch
     {
-        Interrupted => new QueryRefusedException(TooSlow, e),
-        AuthFailed => new QueryRefusedException(NotAllowed, e),
-        _ when e.Message.Contains("too many terms in compound SELECT", StringComparison.Ordinal) => new QueryRefusedException(Compound, e),
-        _ when e.Message.Contains("not authorized", StringComparison.Ordinal) => new QueryRefusedException(NotAllowed, e),
-        _ => new QueryRefusedException(e.Message, e),
+        { ResultCode: 0, Message: SqliteConnection.MoreThanOneStatement } => new QueryRefusedException(OneStatement, e),
+        { ResultCode: 0, Message: SqliteConnection.NoStatement } => new QueryRefusedException(NoStatement, e),
+        { PrimaryCode: Interrupted } => new QueryRefusedException(TooSlow, e),
+        { PrimaryCode: AuthFailed } => new QueryRefusedException(NotAllowed, e),
+        { PrimaryCode: TooBig } when preparing => new QueryRefusedException(TooLong, e),
+        { PrimaryCode: TooBig } => new QueryRefusedException(Failed, e),
+        { PrimaryCode: Error } when e.Message.Contains("not authorized", StringComparison.Ordinal) => new QueryRefusedException(NotAllowed, e),
+        { PrimaryCode: Error } when e.Message.Contains("too many terms in compound SELECT", StringComparison.Ordinal) => new QueryRefusedException(Compound, e),
+        { PrimaryCode: Error } when e.Message.Contains("Expression tree is too large", StringComparison.Ordinal) => new QueryRefusedException(TooLarge, e),
+        { PrimaryCode: Error } => new QueryRefusedException(e.Message, e),
+        _ => new QueryRefusedException(Failed, e),
     };
 
-    /// <summary>What the callbacks read: the views, the functions and the deadline of the query running.</summary>
+    /// <summary>Sets a limit, and checks it holds.</summary>
+    private static void SetLimit(nint handle, int id, int value)
+    {
+        _ = SqliteMethods.Limit(handle, id, value);
+        if (SqliteMethods.Limit(handle, id, -1) != value)
+        {
+            throw new SqliteException($"SQLite's limit {id} didn't hold at {value}");
+        }
+    }
+
+    /// <summary>Sets a <c>db_config</c> setting, and checks it holds, as SQLite reports it back.</summary>
+    private static void SetConfig(nint handle, int option, int value)
+    {
+        int now;
+        if (SqliteMethods.DbConfig(handle, option, value, (nint)(&now)) is var result and not SqliteMethods.Ok)
+        {
+            throw SqliteConnection.Failure(handle, result);
+        }
+
+        if (now != value)
+        {
+            throw new SqliteException($"SQLite's setting {option} didn't hold at {value}");
+        }
+    }
+
+    private static long Pragma(SqliteConnection connection, string name)
+    {
+        using var statement = connection.Prepare($"PRAGMA {name}");
+        return statement.Step() ? statement.GetInt64(0) : -1;
+    }
+
+    /// <summary>What the callbacks read: the views, the columns they read, the functions and the deadline of the query running.</summary>
     private sealed class Guard(IReadOnlyCollection<string> views, IReadOnlyCollection<string> columns, IReadOnlyCollection<string> functions)
     {
         public HashSet<string> Views { get; } = new(views, StringComparer.OrdinalIgnoreCase);
@@ -213,7 +358,6 @@ public sealed unsafe class QueryConnection : IDisposable
         public HashSet<string> Functions { get; } = new(functions, StringComparer.OrdinalIgnoreCase);
 
         public long Deadline { get; set; }
-
     }
 
     private static Guard GuardOf(nint data) => (Guard)GCHandle.FromIntPtr(data).Target!;
@@ -223,8 +367,9 @@ public sealed unsafe class QueryConnection : IDisposable
     /// only inside one of them, which SQLite names as the innermost view of the access, and only of a column the views
     /// read, so that a common table expression named as a view, which SQLite names the same way, reads nothing the views
     /// don't show; a read of no column, which <c>count(*)</c> over a view makes of its base table with no view named,
-    /// only of a table the views read, so that it gives that table's row count and nothing else; a function named;
-    /// nothing else.
+    /// only of a table the views read, so that it gives that table's row count and nothing else; a function named and
+    /// not one of <see cref="NeverFunctions"/>; nothing else, so that every write, <c>ATTACH</c>, <c>PRAGMA</c>, change
+    /// of the schema, transaction, recursive query and virtual table no view reads is refused.
     /// </summary>
     [UnmanagedCallersOnly]
     private static int Authorize(nint data, int action, byte* third, byte* fourth, byte* database, byte* view)
@@ -238,7 +383,7 @@ public sealed unsafe class QueryConnection : IDisposable
                 AuthRead => Text(database) == "temp" ? (Text(third) is { } table && guard.Views.Contains(table) ? 0 : Deny)
                     : Text(fourth) is { Length: 0 } ? (guard.Tables.Contains($"{Text(database)}.{Text(third)}") ? 0 : Deny)
                     : Text(view) is { } inside && guard.Views.Contains(inside) && guard.Columns.Contains($"{Text(database)}.{Text(third)}.{Text(fourth)}") ? 0 : Deny,
-                AuthFunction => Text(fourth) is { } name && guard.Functions.Contains(name) ? 0 : Deny,
+                AuthFunction => Text(fourth) is { } name && guard.Functions.Contains(name) && !IsNever(name) ? 0 : Deny,
                 _ => Deny,
             };
         }
@@ -247,7 +392,6 @@ public sealed unsafe class QueryConnection : IDisposable
             return Deny;
         }
     }
-
 
     [UnmanagedCallersOnly]
     private static int Progress(nint data)
@@ -277,7 +421,7 @@ public sealed unsafe class QueryConnection : IDisposable
     private static void PooledStep(nint context, int count, nint* values)
     {
         var sums = (PooledSums*)SqliteMethods.AggregateContext(context, sizeof(PooledSums));
-        if (sums is null || count != 2 || SqliteMethods.ValueType(values[0]) == 5 || SqliteMethods.ValueType(values[1]) == 5)
+        if (sums is null || count != 2 || SqliteMethods.ValueType(values[0]) == (int)SqliteValueKind.Null || SqliteMethods.ValueType(values[1]) == (int)SqliteValueKind.Null)
         {
             return;
         }
@@ -286,7 +430,10 @@ public sealed unsafe class QueryConnection : IDisposable
         sums->Hours += SqliteMethods.ValueDouble(values[1]);
     }
 
-    /// <summary>The group's profit over its hours, so that a long run weighs more than a short one; null with no hours.</summary>
+    /// <summary>
+    /// The group's profit over its hours, as <c>LedgerMeasures</c> pools a group's rate, so that a long run weighs more
+    /// than a short one; null with no hours.
+    /// </summary>
     [UnmanagedCallersOnly]
     private static void PooledFinal(nint context)
     {
@@ -299,5 +446,4 @@ public sealed unsafe class QueryConnection : IDisposable
 
         SqliteMethods.ResultDouble(context, sums->Profit / sums->Hours);
     }
-
 }

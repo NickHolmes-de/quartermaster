@@ -57,6 +57,12 @@ public sealed class SqliteStatement : IDisposable
         };
     }
 
+    /// <summary>Whether the statement makes no direct change to a database file, as SQLite judges it.</summary>
+    public bool IsReadOnly => SqliteMethods.StatementReadOnly(Handle) != 0;
+
+    /// <summary>Whether the statement is an <c>EXPLAIN</c> or an <c>EXPLAIN QUERY PLAN</c>.</summary>
+    public bool IsExplain => SqliteMethods.StatementIsExplain(Handle) != 0;
+
     /// <summary>Sets the statement back to its start, to run it again.</summary>
     public void Reset() => _ = SqliteMethods.Reset(Handle);
 
