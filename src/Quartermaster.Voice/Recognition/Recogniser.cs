@@ -5,12 +5,12 @@ using Quartermaster.Voice.Phrases;
 namespace Quartermaster.Voice.Recognition;
 
 /// <summary>
-/// What <see cref="PushToTalk"/> hands a clip to: loaded at switch-on and freed at switch-off, so that a test stands in
-/// for the speech-to-text and its matching.
+/// What <see cref="PushToTalk"/> hands a clip to: loaded once as voice loads and freed at the app's exit, so that a test
+/// stands in for the speech-to-text and its matching.
 /// </summary>
 public interface IClipRecogniser
 {
-    /// <summary>Checks the files and loads the model; null when it is loaded, or else the problem that leaves voice off.</summary>
+    /// <summary>Checks the files and loads the model; null when it is loaded, or else the problem that keeps push-to-talk from starting.</summary>
     VoiceStatus? Load();
 
     /// <summary>
@@ -40,7 +40,7 @@ public sealed class Recogniser(ISpeechLoader loader, Action<Utterance> heard, Ti
     private readonly Lock _gate = new();
     private ISpeechToText? _speech;
 
-    // Raised by each Unload, so that a clip recognised across a switch-off is dropped.
+    // Raised by each Unload, so that a clip recognised across the exit is dropped.
     private int _generation;
 
     // Whether a clip is with the model, and whether it is to be freed once that clip is done.
@@ -53,8 +53,6 @@ public sealed class Recogniser(ISpeechLoader loader, Action<Utterance> heard, Ti
         {
             if (_speech is not null)
             {
-                // A switch-on while the clip of the last switch-off is still with the model keeps the model.
-                _freeWhenDone = false;
                 return null;
             }
 
@@ -65,7 +63,7 @@ public sealed class Recogniser(ISpeechLoader loader, Action<Utterance> heard, Ti
             }
             catch (SpeechLoadException e)
             {
-                log.Warning($"Voice was left off, since the speech-to-text can't be loaded: {e.Message}");
+                log.Warning($"Push-to-talk did not start, since the speech-to-text can't be loaded: {e.Message}");
                 return e.Problem.Status;
             }
 
@@ -75,9 +73,9 @@ public sealed class Recogniser(ISpeechLoader loader, Action<Utterance> heard, Ti
     }
 
     /// <summary>
-    /// Recognises a clip, outside the lock, and hands what it said on, inside it, unless voice was switched off
-    /// meanwhile, so that a clip recognised across a switch-off is never carried out, even after voice is switched on
-    /// again (docs/voice.md "One Exchange"). <c>heard</c> only posts, so the lock is held no longer for it.
+    /// Recognises a clip, outside the lock, and hands what it said on, inside it, unless the model was unloaded
+    /// meanwhile, as at the app's exit, so that a clip recognised across the exit is never carried out (docs/voice.md
+    /// "One Exchange"). <c>heard</c> only posts, so the lock is held no longer for it.
     /// </summary>
     public void Recognise(ReadOnlyMemory<float> clip, long releasedAt)
     {
@@ -116,7 +114,7 @@ public sealed class Recogniser(ISpeechLoader loader, Action<Utterance> heard, Ti
                 }
                 else
                 {
-                    log.Info("A clip recognised as voice switched off was dropped");
+                    log.Info("A clip recognised as the app exits was dropped");
                 }
             }
         }

@@ -14,9 +14,8 @@ namespace Quartermaster.Voice.Commands;
 /// </summary>
 /// <remarks>
 /// Runs on the dispatcher only, as do the queue's results; the time-out is posted to it. It ends the LLM's exchange in
-/// flight once the player has moved on (docs/voice.md "One Exchange"): at a press, at any utterance, at voice's
-/// switch-off and at <see cref="Dispose"/>. The actions an exchange chose are carried out only while it has not ended,
-/// and an utterance only in the voice session it was recognised in (GAME-11, GAME-15).
+/// flight once the player has moved on (docs/voice.md "One Exchange"): at a press, at any utterance and at
+/// <see cref="Dispose"/>. The actions an exchange chose are carried out only while it has not ended (GAME-11, GAME-15).
 /// </remarks>
 /// <param name="post">Runs work on the dispatcher: <c>Dispatcher.Post</c>.</param>
 /// <param name="ask">
@@ -55,38 +54,22 @@ public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Actio
     // Whether the last press ended an exchange, so that a "cancel" spoken in it is answered as one.
     private bool _pressEnded;
 
-    // Whether voice is on, and the voice session: raised at each switch on and off, so that an utterance recognised in
-    // one session is never carried out in another.
-    private bool _on;
-    private int _session;
+    // Whether the app is exiting, after which nothing is carried out.
+    private bool _disposed;
 
     /// <summary>
-    /// The voice session now, read on the recogniser's thread as an utterance is handed on, so that <see cref="Heard"/>
-    /// can tell one recognised before a switch-off from one recognised after it.
+    /// Push-to-talk starts again with new buttons: the player has moved on without a press, so the exchange in flight
+    /// ends and a command waiting is dropped without a word, so that a "confirm" in the new buttons' first press can't
+    /// send a command asked for before.
     /// </summary>
-    public int Session => Volatile.Read(ref _session);
-
-    /// <summary>Voice was switched on: utterances of this session are carried out from now on.</summary>
-    public void SwitchedOn()
+    public void ButtonsChanged()
     {
-        Interlocked.Increment(ref _session);
-        _on = true;
-    }
-
-    /// <summary>
-    /// Voice is being switched off: the exchange in flight ends, a command waiting is dropped, and nothing recognised in
-    /// the session that ends is carried out. Called before the recogniser is stopped, so that a clip it finishes during
-    /// the switch-off carries this session's number.
-    /// </summary>
-    public void SwitchedOff()
-    {
-        Interlocked.Increment(ref _session);
-        _on = false;
         EndExchange();
+        _pressEnded = false;
         if (_waiting is { } command)
         {
             Clear();
-            log.Info($"The confirmation of {command.Name} was dropped, since voice was switched off");
+            log.Info($"The confirmation of {command.Name} was dropped, since the push-to-talk buttons changed");
         }
     }
 
@@ -104,7 +87,7 @@ public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Actio
     public void Chosen(IReadOnlyList<FixedPhrase> commands, CancellationToken exchange)
     {
         ArgumentNullException.ThrowIfNull(commands);
-        if (exchange.IsCancellationRequested || !_on)
+        if (exchange.IsCancellationRequested || _disposed)
         {
             log.Info("The actions the LLM chose were dropped, since the player had moved on");
             return;
@@ -128,15 +111,12 @@ public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Actio
         }
     }
 
-    /// <summary>
-    /// Handles one utterance, on the dispatcher, recognised in voice session <paramref name="session"/>
-    /// (<see cref="Session"/>); one from a session that has ended, or heard while voice is off, is dropped.
-    /// </summary>
-    public void Heard(Utterance utterance, int session)
+    /// <summary>Handles one utterance, on the dispatcher; one heard once the app is exiting is dropped.</summary>
+    public void Heard(Utterance utterance)
     {
-        if (!_on || session != _session)
+        if (_disposed)
         {
-            log.Info("An utterance recognised as voice switched off was dropped");
+            log.Info("An utterance recognised as the app exits was dropped");
             return;
         }
 
@@ -196,7 +176,7 @@ public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Actio
     /// <summary>At shutdown: the exchange in flight ends, and nothing waits any longer.</summary>
     public void Dispose()
     {
-        _on = false;
+        _disposed = true;
         EndExchange();
         Clear();
     }

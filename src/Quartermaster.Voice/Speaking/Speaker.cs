@@ -60,12 +60,12 @@ public union Saying(ClipSaying, ToneSaying, TextSaying)
 }
 
 /// <summary>
-/// The one queue everything the app says goes through, on a thread of its own while voice is on (docs/voice.md "The
-/// Rules", ADR 0015). One thing plays at a time: an answer first, then a callout, then a debrief, which lets the others
-/// in between its sentences. Nothing starts while a push-to-talk button is held, and a press stops what plays at once
+/// The one queue everything the app says goes through, on a thread of its own from voice's load to the app's exit
+/// (docs/voice.md "The Rules", ADR 0015). One thing plays at a time: an answer first, then a callout, then a debrief,
+/// which lets the others in between its sentences. Nothing starts while a push-to-talk button is held, and a press stops what plays at once
 /// and drops it. A callout that waited 30 seconds, or whose condition is gone, is dropped. Dynamic text is made ready
 /// (<see cref="SpokenText"/>), checked word by word against the voice's lexicons, and spoken sentence by sentence as
-/// the voice makes it. The voice is loaded on a worker thread as the queue starts, and freed only when it stops, since
+/// the voice makes it. The voice is loaded on a worker thread as the queue starts, and freed only at the exit, since
 /// freeing it gives back none of its memory (ADR 0017). A clip that is missing has a Windows system sound stand in for
 /// it, and text the voice can't speak is not spoken. The log names clips and counts, never a word of the text (DATA-19).
 /// </summary>
@@ -86,6 +86,7 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
 
     private Thread? _thread;
     private bool _running;
+    private bool _disposed;
     private bool _held;
     private CancellationTokenSource? _current;
 
@@ -126,14 +127,15 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
     }
 
     /// <summary>
-    /// Starts the queue's thread, checks the clips and that the voice's files are there, and starts loading the voice
-    /// when they are, so that the first text finds it ready.
+    /// Starts the queue's thread, as voice loads with the app, checks the clips and that the voice's files are there, and
+    /// starts loading the voice when they are, so that the first text finds it ready. The queue then runs until the app
+    /// exits (<see cref="Dispose"/>); a second start, or one after it, does nothing.
     /// </summary>
     public void Start()
     {
         lock (_gate)
         {
-            if (_running)
+            if (_running || _disposed)
             {
                 return;
             }
@@ -168,9 +170,9 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
     }
 
     /// <summary>
-    /// Stops what plays and drops what waits, and nothing starts until <see cref="Stop"/>, without waiting for
-    /// anything, so that the shutdown's first step silences the app at once and leaves the waits to <see cref="Stop"/>
-    /// (docs/app.md "Shutting Down").
+    /// Stops what plays and drops what waits, and nothing starts again, without waiting for anything, so that the
+    /// shutdown's first step silences the app at once and leaves the waits to <see cref="Dispose"/> (docs/app.md
+    /// "Shutting Down").
     /// </summary>
     public void Silence()
     {
@@ -198,18 +200,25 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
         }
     }
 
-    /// <summary>Stops what plays, drops what waits, ends the thread and frees the voice and the clips.</summary>
-    public void Stop()
+    /// <summary>
+    /// At the app's exit: stops what plays, drops what waits, ends the thread, waits for the voice's load and frees the
+    /// voice and the clips. Called once off the dispatcher by the shutdown, since its waits can take seconds, and again
+    /// as the app is disposed, which then does nothing; nothing starts the speaker after it.
+    /// </summary>
+    public void Dispose()
     {
         Task<ISpeechSynthesis?>? loading;
         List<(Saying Saying, long QueuedAt)> dropped;
+        bool wasRunning;
         lock (_gate)
         {
-            if (!_running)
+            if (_disposed)
             {
                 return;
             }
 
+            _disposed = true;
+            wasRunning = _running;
             _running = false;
             dropped = [.. _queue];
             _queue.Clear();
@@ -217,31 +226,31 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
             loading = _loading;
         }
 
-        Dropped(dropped);
-        _wake.Set();
-        _thread?.Join();
-        _thread = null;
-        try
+        if (wasRunning)
         {
-            loading?.Wait();
-        }
-        catch (AggregateException e)
-        {
-            // A faulted load must not cut the shutdown's steps after this one short (#208).
-            log.Error("Loading the speaking voice failed", e.InnerException ?? e);
+            Dropped(dropped);
+            _wake.Set();
+            _thread?.Join();
+            _thread = null;
+            try
+            {
+                loading?.Wait();
+            }
+            catch (AggregateException e)
+            {
+                // A faulted load must not cut the shutdown's steps after this one short (#208).
+                log.Error("Loading the speaking voice failed", e.InnerException ?? e);
+            }
+
+            FreeVoice();
+            _clips.Clear();
         }
 
-        FreeVoice();
-        _clips.Clear();
         lock (_gate)
         {
             _quiet.Set();
         }
-    }
 
-    public void Dispose()
-    {
-        Stop();
         _wake.Dispose();
         _quiet.Dispose();
     }
@@ -280,6 +289,12 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
         var cut = false;
         lock (_gate)
         {
+            // A release the button's reader delivers after the exit finds nothing to wake.
+            if (_disposed)
+            {
+                return false;
+            }
+
             _held = held;
             if (held)
             {
@@ -300,8 +315,19 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
     private static bool IsLiveAnswer(Saying saying) =>
         saying.Value is TextSaying { Exchange: { CanBeCanceled: true, IsCancellationRequested: false } };
 
-    /// <summary>Waits until nothing plays or waits; false when it timed out.</summary>
-    public bool WaitUntilQuiet(TimeSpan timeout) => _quiet.Wait(timeout);
+    /// <summary>Waits until nothing plays or waits; false when it timed out. After the exit nothing plays.</summary>
+    public bool WaitUntilQuiet(TimeSpan timeout)
+    {
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return true;
+            }
+        }
+
+        return _quiet.Wait(timeout);
+    }
 
     private void Run()
     {
@@ -607,7 +633,7 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
         }
         catch (Exception e)
         {
-            // Any other failure leaves the voice missing too, so that the load never faults and Stop never throws.
+            // Any other failure leaves the voice missing too, so that the load never faults and Dispose never throws.
             log.Error("The speaking voice failed to load", e);
         }
 

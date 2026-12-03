@@ -26,7 +26,7 @@ Start the app, switch voice on from the tray, start the game, and sit as the pil
 
 In a second terminal, start the recording for step 47 (#353): `quartermaster telemetry-watch --record <new capture file> <game folder>` (`docs/telemetry.md` "Recording a Session"). Its start is the notes' zero, and from then on eat and drink nothing, so that step 47's hunger and thirst warnings come. If the recording reads no frames while the app runs, the stream takes one reader only: stop it with Ctrl+C, leave step 47 out, and record #353's session on its own after this run.
 
-11. **The model loads** [#138] `log`: the log says voice switched on and the speech model loaded. ☐
+11. **The model loads** [#138] `log`: the log says the speech model loaded and voice is ready. ☐
 12. **Two presses** [#137] `log`: a private press and a shared press, each with a command, each capture a clip; the log gives the time from the press to the first sample. ☐
 13. **The chat hears nothing** [#137] `yours`: with a listener in the voice chat, a private press is not heard (the mute key holds the chat muted). ☐
 14. **Fixed phrases** [#138] `log`: a handful of fixed phrases are each recognised as their command, and several in one breath ("gear down and lights on") as each of them. ☐

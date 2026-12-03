@@ -18,16 +18,17 @@ public enum PressDropped
 }
 
 /// <summary>
-/// Voice switched on and off, and the push-to-talk presses while it is on (docs/voice.md "Switching Voice On and
-/// Off", "Push-to-Talk", "The Audio"). The microphone is open only while a picked button is held, for at most 15
-/// seconds (DATA-14); the samples go into one buffer in memory (DATA-18), and a clip long enough is handed to the
-/// recogniser on a worker thread, after which the buffer is cleared. The recogniser's model is loaded at switch-on and
-/// freed at switch-off, so that nothing of voice is loaded or runs while it is off. The log names a press's mode and a clip's length, never a key, a button or a sample (DATA-21).
+/// Push-to-talk, started as voice loads with the app and disposed at its exit (docs/voice.md "Loading Voice",
+/// "Push-to-Talk", "The Audio"). The microphone is open only while a picked button is held, for at most 15 seconds
+/// (DATA-14); the samples go into one buffer in memory (DATA-18), and a clip long enough is handed to the recogniser on
+/// a worker thread, after which the buffer is cleared. The recogniser's model is loaded at the first start that gets
+/// that far and freed at the exit. The log names a press's mode and a clip's length, never a key, a button or a sample
+/// (DATA-21).
 /// </summary>
 /// <remarks>
-/// The reader's events arrive on its thread, the samples on the capture's, the limit on a timer's, and switching on
-/// and off on the dispatcher, so that one lock guards the state. The capture is disposed outside it, since its thread
-/// may be waiting on the lock with samples.
+/// The reader's events arrive on its thread, the samples on the capture's, the limit on a timer's, and the start and
+/// the exit on others, so that one lock guards the state. The capture is disposed outside it, since its thread may be
+/// waiting on the lock with samples.
 /// </remarks>
 public sealed class PushToTalk : IDisposable
 {
@@ -42,11 +43,21 @@ public sealed class PushToTalk : IDisposable
     private readonly AppLog _log;
     private readonly Lock _gate = new();
 
+    // Held by a start while it stops or starts the reader, and by the exit; never by the reader's, the capture's or the
+    // timer's thread. _starting is held by a start throughout.
+    private readonly Lock _lifecycle = new();
+    private readonly Lock _starting = new();
+
     // Changed under the lock, and published whole to _published, which is read without it, so that the frames, the
     // tray's menu and the tools never wait on a press, whose microphone open can take seconds.
-    private VoiceStatus _status = new VoiceOff();
-    private volatile PublishedStatus _published = new(new VoiceOff());
+    private VoiceStatus _status = new VoiceLoading();
+    private volatile PublishedStatus _published = new(new VoiceLoading());
     private ClipBuffer? _buffer;
+
+    // Whether the recogniser's model is loaded, the reader reads the buttons, and the app is exiting.
+    private bool _loaded;
+    private bool _reading;
+    private bool _disposed;
 
     // The mode whose button is held, the only one listened to until it is released; null while none is.
     private PushToTalkMode? _held;
@@ -72,7 +83,7 @@ public sealed class PushToTalk : IDisposable
     private readonly HashSet<PushToTalkMode> _missing = [];
     private VoiceStatus? _pressProblem;
 
-    /// <param name="recogniser">Loaded at switch-on and freed at switch-off; takes each clip on a worker thread.</param>
+    /// <param name="recogniser">Loaded at the first start and freed at the exit; takes each clip on a worker thread.</param>
     public PushToTalk(IButtonReader reader, IMicrophone microphone, IChatMute mute, IClipRecogniser recogniser, TimeProvider time, AppLog log)
     {
         _reader = reader;
@@ -103,29 +114,167 @@ public sealed class PushToTalk : IDisposable
     public VoiceStatus Status => _published.Status;
 
     /// <summary>
-    /// Switches voice on with the buttons picked: allocates the buffer and starts reading the buttons. With no button
-    /// picked, voice is left off and the status says why. False when it is left off.
+    /// Starts push-to-talk with the buttons picked: loads the recogniser's model and allocates the buffer the first time,
+    /// and reads the buttons. Called again, for a retry after a failure or with other buttons, it first stops reading the
+    /// buttons it read, ending a press, and keeps the model. With no button picked, or a problem with the model or the
+    /// reader, the status says why. False when push-to-talk is not ready, as after <see cref="Dispose"/>.
     /// </summary>
-    public bool SwitchOn(PushToTalkButtons buttons)
+    public bool Start(PushToTalkButtons buttons)
     {
         ArgumentNullException.ThrowIfNull(buttons);
+
+        // One start at a time, so that the model is loaded once.
+        lock (_starting)
+        {
+            // The reader is stopped and started under the lifecycle lock, which the exit takes too, so that the two
+            // never run at once; the model loads outside it, so that the exit never waits for the load.
+            lock (_lifecycle)
+            {
+                if (IsDisposed())
+                {
+                    return false;
+                }
+
+                StopReading();
+                if (!buttons.Picked().Any())
+                {
+                    _log.Info("Push-to-talk did not start, since no push-to-talk button is picked");
+                    lock (_gate)
+                    {
+                        SetStatus(new NoButtonPicked());
+                    }
+
+                    return false;
+                }
+            }
+
+            if (!Load())
+            {
+                return false;
+            }
+
+            lock (_lifecycle)
+            {
+                return StartReading(buttons);
+            }
+        }
+    }
+
+    private bool IsDisposed()
+    {
         lock (_gate)
         {
-            if (_status.IsOn)
+            return _disposed;
+        }
+    }
+
+    private bool StartReading(PushToTalkButtons buttons)
+    {
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return false;
+            }
+
+            _missing.Clear();
+            _pressProblem = null;
+            _held = null;
+            _reading = true;
+            SetStatus(new VoiceReady());
+        }
+
+        try
+        {
+            _reader.Start(buttons, Changed);
+        }
+        catch (Exception e)
+        {
+            // Any failure, so that the status never says ready with no button read.
+            _log.Error("Push-to-talk did not start, since the push-to-talk buttons can't be read", e);
+            lock (_gate)
+            {
+                _reading = false;
+                SetStatus(new ButtonsUnreadable());
+            }
+
+            // Whatever the reader set up before it failed is undone.
+            _reader.StopReading();
+            return false;
+        }
+
+        _log.Info("Voice is ready");
+        return true;
+    }
+
+    /// <summary>
+    /// At the app's exit: ends a press, closing the capture and letting the mute key up, stops reading the buttons, and
+    /// frees the model and the buffer, without waiting for a clip being recognised, so that the shutdown's first step is
+    /// never held up by it (docs/app.md "Shutting Down"). A press that comes meanwhile does nothing, and a second call
+    /// does nothing.
+    /// </summary>
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+        }
+
+        lock (_lifecycle)
+        {
+            Free();
+        }
+    }
+
+    private void Free()
+    {
+        bool loaded;
+        StopReading();
+        lock (_gate)
+        {
+            loaded = _loaded;
+            _loaded = false;
+        }
+
+        // The model is freed once a clip being recognised is done with it, and that clip's buffer is cleared by its
+        // worker, since the clip is still in it.
+        if (loaded)
+        {
+            _recogniser.Unload();
+        }
+
+        lock (_gate)
+        {
+            if (!_recognising)
+            {
+                _buffer?.Clear();
+            }
+
+            _buffer = null;
+        }
+
+        _log.Info("Push-to-talk stopped");
+    }
+
+    /// <summary>
+    /// Loads the recogniser's model and allocates the buffer, once; the files are checked and the model loaded outside
+    /// the lock, since it takes a moment. False, with the problem as the status, when it can't.
+    /// </summary>
+    private bool Load()
+    {
+        lock (_gate)
+        {
+            if (_loaded)
             {
                 return true;
             }
-
-            if (!buttons.Picked().Any())
-            {
-                _log.Info("Voice was left off, since no push-to-talk button is picked");
-                SetStatus(new NoButtonPicked());
-                return false;
-            }
         }
 
-        // The files are checked and the model loaded outside the lock, since it takes a moment; the dispatcher is the
-        // one thread that switches voice on and off.
         if (_recogniser.Load() is { } problem)
         {
             lock (_gate)
@@ -138,77 +287,50 @@ public sealed class PushToTalk : IDisposable
 
         lock (_gate)
         {
-            _buffer = new ClipBuffer();
-            _missing.Clear();
-            _pressProblem = null;
-            _held = null;
-            SetStatus(new VoiceOn());
-        }
-
-        try
-        {
-            _reader.Start(buttons, Changed);
-        }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
-        {
-            _log.Error("Voice was left off, since the push-to-talk buttons can't be read", e);
-            lock (_gate)
+            if (!_disposed)
             {
-                _buffer = null;
-                SetStatus(new VoiceOff());
+                _loaded = true;
+                _buffer = new ClipBuffer();
+                return true;
             }
-
-            // Whatever the reader set up before it failed is undone, since SwitchOff does nothing while voice is off.
-            _reader.StopReading();
-            _recogniser.Unload();
-            return false;
         }
 
-        _log.Info("Voice switched on");
-        return true;
+        _recogniser.Unload();
+        return false;
     }
 
     /// <summary>
-    /// Switches voice off: ends a press, closing the capture and letting the mute key up, stops reading the buttons,
-    /// and frees the model and the buffer, without waiting for a clip being recognised, so that the dispatcher is
-    /// never held up by it (docs/app.md "Shutting Down"). A press that comes meanwhile does nothing, since voice is off.
+    /// Stops reading the buttons, if they are read: ends a press, closing the capture and letting the mute key up, and
+    /// says no button is held. The status is loading until a start or a failure says otherwise, so that a press that
+    /// comes meanwhile does nothing.
     /// </summary>
-    public void SwitchOff()
+    private void StopReading()
     {
-        bool wasOn;
         lock (_gate)
         {
-            wasOn = _status.IsOn;
-            SetStatus(new VoiceOff());
-        }
+            if (!_reading)
+            {
+                return;
+            }
 
-        if (!wasOn)
-        {
-            return;
+            _reading = false;
+
+            // At the exit the status stays as it was, so that nothing offers to load voice while the app ends.
+            if (!_disposed)
+            {
+                SetStatus(new VoiceLoading());
+            }
         }
 
         End(cut: false, dropped: true);
         _reader.StopReading();
-
-        // The model is freed once a clip being recognised is done with it, and that clip's buffer is cleared by its
-        // worker, since the clip is still in it.
-        _recogniser.Unload();
         lock (_gate)
         {
             _held = null;
-            if (!_recognising)
-            {
-                _buffer?.Clear();
-            }
-
-            _buffer = null;
         }
 
         RaiseHeld();
-        _log.Info("Voice switched off");
     }
-
-    public void Dispose() => SwitchOff();
 
     private void Changed(ButtonEvent change)
     {
@@ -232,7 +354,7 @@ public sealed class PushToTalk : IDisposable
                 {
                     _missing.Add(change.Mode);
                     _log.Info("A push-to-talk button's device is missing");
-                    SetStatus(OnStatus());
+                    SetStatus(ReadyStatus());
                 }
 
                 break;
@@ -241,7 +363,7 @@ public sealed class PushToTalk : IDisposable
                 {
                     _missing.Remove(change.Mode);
                     _log.Info("A push-to-talk button's device is back");
-                    SetStatus(OnStatus());
+                    SetStatus(ReadyStatus());
                 }
 
                 break;
@@ -253,7 +375,7 @@ public sealed class PushToTalk : IDisposable
     {
         lock (_gate)
         {
-            if (!_status.IsOn || _held is not null)
+            if (!_status.IsReady || _held is not null)
             {
                 return null;
             }
@@ -341,7 +463,7 @@ public sealed class PushToTalk : IDisposable
 
     /// <summary>
     /// Ends the press being captured, if one is: closes the microphone, then lets the mute key up, so that the chat
-    /// never hears the command's end. A clip cut at the limit, one too short, or one ended by voice switching off is
+    /// never hears the command's end. A clip cut at the limit, one too short, or one ended as the reading stops is
     /// dropped, and the first raises <see cref="Dropped"/>; any other is handed to the speech-to-text.
     /// </summary>
     private void End(bool cut, bool dropped)
@@ -454,14 +576,14 @@ public sealed class PushToTalk : IDisposable
     private void PressProblem(VoiceStatus? problem)
     {
         _pressProblem = problem;
-        SetStatus(OnStatus());
+        SetStatus(ReadyStatus());
     }
 
-    /// <summary>The status while voice is on: a missing device before the last press's problem.</summary>
-    private VoiceStatus OnStatus() =>
-        !_status.IsOn ? _status :
+    /// <summary>The status while push-to-talk is ready: a missing device before the last press's problem.</summary>
+    private VoiceStatus ReadyStatus() =>
+        !_status.IsReady ? _status :
         _missing.Count > 0 ? new ButtonDeviceMissing() :
-        _pressProblem ?? new VoiceOn();
+        _pressProblem ?? new VoiceReady();
 
     private void SetStatus(VoiceStatus status)
     {

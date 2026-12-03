@@ -18,7 +18,6 @@ public sealed class CommandRunnerTests : IDisposable
     {
         _log = new AppLog(_logText, TimeProvider.System, profile: null);
         _runner = new CommandRunner(_game, _replies.Add, work => work(), _time, _log);
-        _runner.SwitchedOn();
     }
 
     public void Dispose()
@@ -36,11 +35,10 @@ public sealed class CommandRunnerTests : IDisposable
     private CommandRunner Asking()
     {
         _asking = new CommandRunner(_game, _replies.Add, work => work(), _time, _log, (_, exchange) => _exchanges.Add(exchange));
-        _asking.SwitchedOn();
         return _asking;
     }
 
-    private static void Hear(CommandRunner runner, string text) => runner.Heard(PhraseMatcher.Match(text), runner.Session);
+    private static void Hear(CommandRunner runner, string text) => runner.Heard(PhraseMatcher.Match(text));
 
     private void Hear(string text) => Hear(_runner, text);
 
@@ -157,23 +155,6 @@ public sealed class CommandRunnerTests : IDisposable
     }
 
     [Fact]
-    public void Chosen_AfterVoiceSwitchedOff_IsDroppedWithTheConfirmationWaiting()
-    {
-        var runner = Asking();
-        Hear(runner, "Eject.");
-        Hear(runner, "Put the wheels down.");
-
-        runner.SwitchedOff();
-        runner.Chosen(Choice("Self destruct."), _exchanges[0]);
-        runner.SwitchedOn();
-        Hear(runner, "Confirm.");
-
-        Assert.Empty(_game.Asked);
-        Assert.Equal(0, _time.Pending);
-        Assert.Equal(typeof(SayAgain), _replies[^1].Value?.GetType());
-    }
-
-    [Fact]
     public void Chosen_AfterTheShutdown_IsDroppedWithTheConfirmationWaiting()
     {
         var runner = Asking();
@@ -182,7 +163,7 @@ public sealed class CommandRunnerTests : IDisposable
 
         runner.Dispose();
         runner.Chosen(Choice("Self destruct."), _exchanges[0]);
-        runner.Heard(PhraseMatcher.Match("Confirm."), runner.Session);
+        Hear(runner, "Confirm.");
 
         Assert.True(_exchanges[0].IsCancellationRequested);
         Assert.Empty(_game.Asked);
@@ -190,27 +171,15 @@ public sealed class CommandRunnerTests : IDisposable
     }
 
     [Fact]
-    public void Heard_FromASessionThatEnded_IsNotCarriedOut()
+    public void Heard_AfterTheShutdown_IsNotCarriedOut()
     {
-        // A clip recognised during the switch-off carries the session that ended, even once voice is on again.
-        var session = _runner.Session;
-        _runner.SwitchedOff();
-        _runner.Heard(PhraseMatcher.Match("Deploy landing gear."), session);
-        _runner.SwitchedOn();
-        _runner.Heard(PhraseMatcher.Match("Deploy landing gear."), session);
+        _runner.Dispose();
+
+        Hear("Deploy landing gear.");
 
         Assert.Empty(_game.Asked);
         Assert.Empty(_replies);
-    }
-
-    [Fact]
-    public void Heard_WhileVoiceIsOff_IsNotCarriedOut()
-    {
-        _runner.SwitchedOff();
-
-        _runner.Heard(PhraseMatcher.Match("Deploy landing gear."), _runner.Session);
-
-        Assert.Empty(_game.Asked);
+        Assert.Contains("An utterance recognised as the app exits was dropped", _logText.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

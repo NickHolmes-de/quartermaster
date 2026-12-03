@@ -193,9 +193,17 @@ internal sealed class FakeClipRecogniser : IClipRecogniser
 
     public bool Loaded { get; private set; }
 
+    /// <summary>How many loads succeeded.</summary>
+    public int Loads { get; private set; }
+
     public VoiceStatus? Load()
     {
         Loaded = Problem is null;
+        if (Loaded)
+        {
+            Loads++;
+        }
+
         return Problem;
     }
 

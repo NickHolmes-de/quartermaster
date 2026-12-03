@@ -1,13 +1,16 @@
 namespace Quartermaster.Voice;
 
-/// <summary>Voice is off, as the player chose.</summary>
-internal sealed record VoiceOff;
+/// <summary>Voice is loading, from the app's start until push-to-talk has started or failed.</summary>
+internal sealed record VoiceLoading;
 
-/// <summary>Voice is on and listens for a press.</summary>
-public sealed record VoiceOn;
+/// <summary>Voice is loaded and listens for a press.</summary>
+public sealed record VoiceReady;
 
-/// <summary>Voice was left off: no push-to-talk button is picked.</summary>
+/// <summary>Push-to-talk did not start: no push-to-talk button is picked.</summary>
 internal sealed record NoButtonPicked;
+
+/// <summary>Push-to-talk did not start: the push-to-talk buttons can't be read.</summary>
+internal sealed record ButtonsUnreadable;
 
 /// <summary>A picked controller button's device is not connected, so that the button can't be held.</summary>
 internal sealed record ButtonDeviceMissing;
@@ -24,16 +27,16 @@ internal sealed record MuteKeyRefused;
 /// <summary>The voice chat's mute key is bound to an action in the game, so a private press opens no microphone.</summary>
 internal sealed record MuteKeyBound;
 
-/// <summary>Voice was left off: a DLL of the speech-to-text is not beside the executable.</summary>
+/// <summary>Push-to-talk did not start: a DLL of the speech-to-text is not beside the executable.</summary>
 internal sealed record SpeechLibraryMissing;
 
-/// <summary>Voice was left off: the speech model is not in the app's folder.</summary>
+/// <summary>Push-to-talk did not start: the speech model is not in the app's folder.</summary>
 internal sealed record SpeechModelMissing;
 
-/// <summary>Voice was left off: a DLL or the model of the speech-to-text is not the file pinned (DEV-13).</summary>
+/// <summary>Push-to-talk did not start: a DLL or the model of the speech-to-text is not the file pinned (DEV-13).</summary>
 internal sealed record SpeechFileFailedCheck;
 
-/// <summary>Voice was left off: the speech-to-text's library or model failed to load.</summary>
+/// <summary>Push-to-talk did not start: the speech-to-text's library or model failed to load.</summary>
 internal sealed record SpeechModelFailed;
 
 /// <summary>
@@ -41,9 +44,10 @@ internal sealed record SpeechModelFailed;
 /// its own, so that a new one is a compile error until it has a text. The text holds no value.
 /// </summary>
 public union VoiceStatus(
-    VoiceOff,
-    VoiceOn,
+    VoiceLoading,
+    VoiceReady,
     NoButtonPicked,
+    ButtonsUnreadable,
     ButtonDeviceMissing,
     MicrophoneDenied,
     MicrophoneUnavailable,
@@ -54,36 +58,37 @@ public union VoiceStatus(
     SpeechFileFailedCheck,
     SpeechModelFailed)
 {
-    /// <summary>Whether voice listens for a press, whatever problem a press last had.</summary>
-    public bool IsOn => this is not (VoiceOff or NoButtonPicked or SpeechLibraryMissing or SpeechModelMissing or SpeechFileFailedCheck or SpeechModelFailed);
+    /// <summary>Whether push-to-talk has started and listens for a press, whatever problem a press last had.</summary>
+    public bool IsReady => this is not (VoiceLoading or NoButtonPicked or ButtonsUnreadable or SpeechLibraryMissing or SpeechModelMissing or SpeechFileFailedCheck or SpeechModelFailed);
 
     /// <summary>The tray's second line.</summary>
     public string Text => this switch
     {
-        VoiceOff => "Voice off",
-        VoiceOn => "Voice on",
+        VoiceLoading => "Voice loading",
+        VoiceReady => "Voice ready",
         NoButtonPicked => "Voice: no push-to-talk button is picked",
+        ButtonsUnreadable => "Voice: the push-to-talk buttons can't be read",
         ButtonDeviceMissing => "Voice: a push-to-talk button's device is missing",
         MicrophoneDenied => "Voice: microphone access is off in Windows' settings",
         MicrophoneUnavailable => "Voice: the microphone is unavailable",
         MuteKeyRefused => "Voice: the chat's mute key can't be sent (quartermaster voice mute-key)",
         MuteKeyBound => "Voice: the chat's mute key is bound in the game (quartermaster voice mute-key)",
-        SpeechLibraryMissing => "Voice off: the speech-to-text's DLLs are missing",
-        SpeechModelMissing => "Voice off: the speech model is not in the app's folder",
-        SpeechFileFailedCheck => "Voice off: a speech-to-text file failed its check",
-        SpeechModelFailed => "Voice off: the speech-to-text failed to load",
+        SpeechLibraryMissing => "Voice: the speech-to-text's DLLs are missing",
+        SpeechModelMissing => "Voice: the speech model is not in the app's folder",
+        SpeechFileFailedCheck => "Voice: a speech-to-text file failed its check",
+        SpeechModelFailed => "Voice: the speech-to-text failed to load",
     };
 
     /// <summary>
-    /// The tooltip's voice line: <see cref="Text"/>, with its notes while voice is on: answers off without the LLM's key,
-    /// since voice works without it, or with the key refused; clips missing; and no speaking voice.
+    /// The tooltip's voice line: <see cref="Text"/>, with its notes while voice is ready: answers off without the LLM's
+    /// key, since voice works without it, or with the key refused; clips missing; and no speaking voice.
     /// </summary>
-    /// <param name="keySet">Whether the LLM's key was set at voice's last switch-on.</param>
+    /// <param name="keySet">Whether the LLM's key was set when the settings were last read.</param>
     /// <param name="keyRefused">Whether the LLM refused the key at its last request.</param>
     public string Line(bool keySet, bool keyRefused, bool clipsMissing, bool voiceMissing)
     {
         var line = Text;
-        if (this is not VoiceOn)
+        if (this is not VoiceReady)
         {
             return line;
         }

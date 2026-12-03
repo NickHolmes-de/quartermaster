@@ -109,6 +109,9 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private bool _voiceAgain;
     private PushToTalkButtons? _voiceButtons;
 
+    // Whether push-to-talk has been ready once, after which the callouts and the store of places run until the exit.
+    private bool _voiceStarted;
+
     // Keeps a load's start of the speaker and push-to-talk apart from the shutdown's release of voice; set under it once
     // the release has begun.
     private readonly Lock _voiceGate = new();
@@ -315,15 +318,11 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             TimeProvider.System,
             log);
 
-        // An utterance carries the voice session it was recognised in, and a press ends the LLM's exchange in flight, so
-        // that nothing reaches the game once the player has moved on (docs/voice.md "One Exchange").
+        // An utterance is carried out on the dispatcher, and a press ends the LLM's exchange in flight, so that nothing
+        // reaches the game once the player has moved on (docs/voice.md "One Exchange").
         var recogniser = new Recogniser(
             voice.Speech,
-            utterance =>
-            {
-                var session = _commands.Session;
-                PostUnlessStopped(() => _commands.Heard(utterance, session));
-            },
+            utterance => PostUnlessStopped(() => _commands.Heard(utterance)),
             TimeProvider.System,
             log);
         _pushToTalk = new PushToTalk(voice.Reader, voice.Microphone, _mute, recogniser, TimeProvider.System, log);
@@ -349,18 +348,18 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             log,
             stopReading:
             [
-                // The ledger's sources first, then what voice must do at once: the command runner before push-to-talk,
-                // so that a clip recognised meanwhile carries the session that ends, and push-to-talk lets the mute key
-                // up, closes the capture and stops reading the buttons.
+                // The ledger's sources first, then what voice must do at once: the command runner ends the LLM's
+                // exchanges and drops a command waiting before push-to-talk, so that a clip recognised meanwhile is not
+                // carried out, and push-to-talk lets the mute key up, closes the capture, stops reading the buttons and
+                // frees the speech model.
                 new("the detection", _detection.Stop),
                 new("Game.log", _gameLog.Stop),
                 new("the telemetry", _connection.Stop),
-                new("the command runner", _commands.SwitchedOff),
-                new("push-to-talk", _pushToTalk.SwitchOff),
+                new("the command runner", _commands.Dispose),
+                new("push-to-talk", _pushToTalk.Dispose),
                 new("the speaker", _speaker.Silence),
                 new("the callouts", () => _calloutClock.Voice(on: false)),
                 new("the debriefs", _debriefs.Cancel),
-                new("the exchanges", _commands.Dispose),
                 new("the input queue", _queue.Complete),
                 new("the collection counts", _collections.Stop),
             ],
@@ -373,7 +372,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                     _voiceReleased = true;
                 }
 
-                AppShutdown.Guarded(log, "Stopping the speaker", _speaker.Stop);
+                AppShutdown.Guarded(log, "Stopping the speaker", _speaker.Dispose);
                 return Task.CompletedTask;
             },
             closeTray: _tray.Close);
@@ -391,10 +390,10 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     public bool StartsWithWindows => _startsWithWindows;
 
     /// <summary>Whether voice is loaded and listens for a press; until the next tasks, what voice's gates read.</summary>
-    public bool VoiceIsOn => _pushToTalk.Status.IsOn;
+    public bool VoiceIsOn => _pushToTalk.Status.IsReady;
 
     /// <inheritdoc/>
-    public bool VoiceFailed => !_voiceLoading && !_pushToTalk.Status.IsOn;
+    public bool VoiceFailed => !_voiceLoading && !_pushToTalk.Status.IsReady;
 
     /// <summary>
     /// The executable's background app: takes the one-instance guard, opens the log, reads the settings, and
@@ -719,7 +718,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     /// <summary>Feeds the callouts' rules while voice is on, and queues each callout due, checked again before it plays.</summary>
     private void Callout(CalloutInput input)
     {
-        if (!_pushToTalk.Status.IsOn)
+        if (!_pushToTalk.Status.IsReady)
         {
             return;
         }
@@ -826,18 +825,15 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _callouts.Enabled = _settings.Callouts;
         _answerKeySet = AnswerKeySet();
         var buttons = _settings.Buttons;
-        if (_pushToTalk.Status.IsOn || (settingsChanged && buttons == _voiceButtons))
+        if ((_pushToTalk.Status.IsReady || settingsChanged) && buttons == _voiceButtons)
         {
-            if (buttons == _voiceButtons)
-            {
-                _tray.SetTooltip(Tooltip());
-                return;
-            }
+            _tray.SetTooltip(Tooltip());
+            return;
+        }
 
-            // The command runner first, so that a clip recognised meanwhile carries the session that ends.
-            _commands.SwitchedOff();
-            _pushToTalk.SwitchOff();
-            _calloutClock.Voice(on: false);
+        if (_pushToTalk.Status.IsReady)
+        {
+            _commands.ButtonsChanged();
         }
 
         _voiceLoading = true;
@@ -847,19 +843,15 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             var on = false;
             try
             {
-                // The gate keeps the speaker's start and the shutdown's stop apart, so that a load the shutdown
-                // overtakes starts nothing, and one under way is undone here, since the dispatcher may have ended.
+                // The gate keeps the speaker's start and the shutdown's release apart, so that a load the release
+                // overtakes starts nothing. Push-to-talk keeps its own start and exit apart, so that a start after the
+                // shutdown's first step does nothing.
                 lock (_voiceGate)
                 {
                     if (!_voiceReleased)
                     {
                         _speaker.Start();
-                        on = _pushToTalk.SwitchOn(buttons);
-                        if (on && _shutdown.HasBegun)
-                        {
-                            _pushToTalk.SwitchOff();
-                            on = false;
-                        }
+                        on = _pushToTalk.Start(buttons);
                     }
                 }
             }
@@ -873,8 +865,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     }
 
     /// <summary>
-    /// A load of voice ended, on the dispatcher: voice's parts start with it, or its status stays on the tray's line. A
-    /// load that ended once the shutdown had begun was undone by its worker, and starts nothing here.
+    /// A load of voice ended, on the dispatcher: the first that made push-to-talk ready starts the callouts and the store
+    /// of places, and a failure stays on the tray's line. A load that ended once the shutdown had begun starts nothing.
     /// </summary>
     private void VoiceLoaded(bool on)
     {
@@ -884,9 +876,9 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             return;
         }
 
-        if (on)
+        if (on && !_voiceStarted)
         {
-            _commands.SwitchedOn();
+            _voiceStarted = true;
             _calloutClock.Voice(on: true);
 
             // The callouts were fed nothing before voice loaded, so they are told the flight as it is.

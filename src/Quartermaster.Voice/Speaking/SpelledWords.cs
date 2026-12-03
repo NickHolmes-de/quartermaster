@@ -59,7 +59,7 @@ public sealed class SpelledWords(string path, AppLog log)
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or DecoderFallbackException)
         {
-            log.Warning($"The list of words spelled out can't be read, so it is left as it is until voice is next switched on: {AppLog.Describe(e)}");
+            log.Warning($"The list of words spelled out can't be read, so it is left as it is until the app next starts: {AppLog.Describe(e)}");
             _counts.Clear();
             _unread = true;
             return;

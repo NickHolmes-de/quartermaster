@@ -79,7 +79,7 @@ public sealed class RecogniserTests : IDisposable
     [Fact]
     public void Unload_WhileAClipIsWithTheModel_ReturnsAtOnceDropsTheClipAndFreesTheModelAfterIt()
     {
-        // A switch-off never waits for a clip (docs/app.md "Shutting Down"), and that clip is not carried out
+        // The exit never waits for a clip (docs/app.md "Shutting Down"), and that clip is not carried out
         // (docs/voice.md "One Exchange").
         _recogniser.Load();
         var speech = _loader.Speech;
@@ -98,26 +98,7 @@ public sealed class RecogniserTests : IDisposable
         Assert.False(disposedDuring);
         Assert.True(speech.Disposed);
         Assert.Empty(_heard);
-        Assert.Contains("A clip recognised as voice switched off was dropped", _logText.ToString(), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Load_WhileTheClipOfASwitchOffIsWithTheModel_KeepsTheModelAndStillDropsTheClip()
-    {
-        _recogniser.Load();
-        var speech = _loader.Speech;
-        speech.Texts.Enqueue(" Deploy landing gear.");
-        speech.Transcribing = () =>
-        {
-            Task.Run(_recogniser.Unload, TestContext.Current.CancellationToken).Wait(TestContext.Current.CancellationToken);
-            Task.Run(_recogniser.Load, TestContext.Current.CancellationToken).Wait(TestContext.Current.CancellationToken);
-        };
-
-        _recogniser.Recognise(new float[16_000], _time.GetTimestamp());
-
-        Assert.Empty(_heard);
-        Assert.False(speech.Disposed);
-        Assert.Equal(1, _loader.Loads);
+        Assert.Contains("A clip recognised as the app exits was dropped", _logText.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -129,11 +110,11 @@ public sealed class RecogniserTests : IDisposable
     }
 
     [Theory]
-    [InlineData("library", "Voice off: the speech-to-text's DLLs are missing")]
-    [InlineData("model", "Voice off: the speech model is not in the app's folder")]
-    [InlineData("check", "Voice off: a speech-to-text file failed its check")]
-    [InlineData("load", "Voice off: the speech-to-text failed to load")]
-    public void Load_AProblem_IsTheStatusThatLeavesVoiceOff(string why, string text)
+    [InlineData("library", "Voice: the speech-to-text's DLLs are missing")]
+    [InlineData("model", "Voice: the speech model is not in the app's folder")]
+    [InlineData("check", "Voice: a speech-to-text file failed its check")]
+    [InlineData("load", "Voice: the speech-to-text failed to load")]
+    public void Load_AProblem_IsTheStatusThatKeepsPushToTalkFromStarting(string why, string text)
     {
         _loader.Problem = why switch
         {
@@ -146,9 +127,9 @@ public sealed class RecogniserTests : IDisposable
         var status = _recogniser.Load();
 
         Assert.NotNull(status);
-        Assert.False(status.Value.IsOn);
+        Assert.False(status.Value.IsReady);
         Assert.Equal(text, status.Value.Text);
-        Assert.Contains("Voice was left off, since the speech-to-text can't be loaded: ggml-base.en.bin is missing", _logText.ToString(), StringComparison.Ordinal);
+        Assert.Contains("Push-to-talk did not start, since the speech-to-text can't be loaded: ggml-base.en.bin is missing", _logText.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -162,9 +143,5 @@ public sealed class RecogniserTests : IDisposable
 
         Assert.True(speech.Disposed);
         Assert.Single(_logText.ToString().Split('\n'), line => line.Contains("The speech model was freed", StringComparison.Ordinal));
-
-        // A second switch-on loads it again.
-        Assert.Null(_recogniser.Load());
-        Assert.Equal(2, _loader.Loads);
     }
 }

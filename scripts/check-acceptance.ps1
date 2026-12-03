@@ -50,7 +50,7 @@ foreach ($file in $found) {
 # expressions. The lines are the code's (docs/voice.md "The App's Log"); a change to one changes its pattern here.
 $recognised = 'Recognised \d+ ms after the release, matched (\d+) ms after: parts'
 $checks = @(
-    @{ Step = 11; Title = 'The model loads'; Sequences = @(, @('Voice switched on', 'The speech model loaded in \d+ ms')) }
+    @{ Step = 11; Title = 'The model loads'; Sequences = @(, @('The speech model loaded in \d+ ms', 'Voice is ready')) }
     @{ Step = 12; Title = 'Two presses'; Sequences = @(
             @('A private press, with the mute key sent', 'A clip of \d+ ms, its first sample \d+ ms after the press'),
             @('A shared press', 'A clip of \d+ ms, its first sample \d+ ms after the press'))

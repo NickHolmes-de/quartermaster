@@ -358,7 +358,7 @@ internal static class VoiceCommand
         speaker.Say(new ClipSaying(ClipTable.SayAgain));
         speaker.Say(new TextSaying(string.IsNullOrWhiteSpace(text) ? TestAnswer : text));
         var quiet = speaker.WaitUntilQuiet(TimeSpan.FromSeconds(60));
-        speaker.Stop();
+        speaker.Dispose();
         if (speaker.ClipsMissing)
         {
             output.WriteLine("Clips are missing, so a system sound stood in: make them with \"quartermaster voice clips\".");

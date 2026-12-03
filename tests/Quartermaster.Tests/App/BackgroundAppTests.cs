@@ -87,7 +87,7 @@ public sealed class BackgroundAppTests : IDisposable
         var store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
         store.Save(new Settings { StartWithWindows = false, SharedButton = PushToTalkButton.Key(0x1D, extended: true) });
         var run = _app.RunAsync();
-        await Eventually(() => _tray.Tooltips.Any(t => t.StartsWith("Quartermaster: recording (LIVE)\nVoice on", StringComparison.Ordinal)));
+        await Eventually(() => _tray.Tooltips.Any(t => t.StartsWith("Quartermaster: recording (LIVE)\nVoice ready", StringComparison.Ordinal)));
 
         await _app.ShutdownAsync();
         Assert.Equal(0, await run.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
@@ -293,7 +293,7 @@ public sealed class BackgroundAppTests : IDisposable
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
         // The test's folder holds no clips, so a system sound stands in for them.
-        await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice on, clips missing\nPlaces: not built yet", StringComparison.Ordinal));
+        await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice ready, clips missing\nPlaces: not built yet", StringComparison.Ordinal));
         Assert.True(_app.VoiceIsOn);
         Assert.False(Commands.VoiceFailed);
         Assert.True(_reader.Reading);
@@ -318,7 +318,7 @@ public sealed class BackgroundAppTests : IDisposable
         store.Save(new Settings { StartWithWindows = false, SharedButton = PushToTalkButton.Key(0x1D, extended: true) });
         var run = _app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
-        await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice off: the speech model is not in the app's folder", StringComparison.Ordinal));
+        await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice: the speech model is not in the app's folder", StringComparison.Ordinal));
 
         Assert.True(Commands.VoiceFailed);
         Assert.False(_reader.Reading);
@@ -343,7 +343,7 @@ public sealed class BackgroundAppTests : IDisposable
         var run = _app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
-        await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice on, clips missing\nPlaces: not built yet", StringComparison.Ordinal));
+        await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice ready, clips missing\nPlaces: not built yet", StringComparison.Ordinal));
 
         Assert.True(Commands.PlacesNeedUpdate);
         Commands.OpenPlacesUpdate();
@@ -354,7 +354,7 @@ public sealed class BackgroundAppTests : IDisposable
         Quartermaster.Places.PlaceStoreFile.Write(
             Quartermaster.Places.PlaceStoreFile.PathFor(_folder, "LIVE"),
             Quartermaster.Tests.Places.TestPlaces.Store());
-        await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice on, clips missing", StringComparison.Ordinal));
+        await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice ready, clips missing", StringComparison.Ordinal));
         Assert.False(Commands.PlacesNeedUpdate);
 
         await _app.ShutdownAsync();
@@ -386,7 +386,7 @@ public sealed class BackgroundAppTests : IDisposable
         var run = _app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
-        await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice on, answers off: no Anthropic key, clips missing\nPlaces: not built yet", StringComparison.Ordinal));
+        await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice ready, answers off: no Anthropic key, clips missing\nPlaces: not built yet", StringComparison.Ordinal));
 
         Assert.True(_app.VoiceIsOn);
         Assert.Contains("Answers are off, since no Anthropic key is set", _logText.ToString(), StringComparison.Ordinal);
@@ -404,7 +404,7 @@ public sealed class BackgroundAppTests : IDisposable
         var run = _app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
-        await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice on, clips missing, no speaking voice\nPlaces: not built yet", StringComparison.Ordinal));
+        await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice ready, clips missing, no speaking voice\nPlaces: not built yet", StringComparison.Ordinal));
 
         Assert.True(_app.VoiceIsOn);
 

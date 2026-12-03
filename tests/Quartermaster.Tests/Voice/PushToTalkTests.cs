@@ -35,7 +35,7 @@ public sealed class PushToTalkTests : IDisposable
     [Fact]
     public async Task Press_HeldAndReleased_CapturesTheClipUntilTheRelease()
     {
-        _pushToTalk.SwitchOn(Both);
+        _pushToTalk.Start(Both);
 
         _reader.Raise(PushToTalkMode.Shared, ButtonEventKind.Pressed);
         Assert.True(_microphone.IsOpen);
@@ -55,23 +55,24 @@ public sealed class PushToTalkTests : IDisposable
     }
 
     [Fact]
-    public void Press_VoiceOff_OpensNothing()
+    public void Press_BeforeTheStartOrAfterTheExit_OpensNothing()
     {
+        Assert.Equal("Voice loading", _pushToTalk.Status.Text);
         _reader.Raise(PushToTalkMode.Shared, ButtonEventKind.Pressed);
 
-        _pushToTalk.SwitchOn(Both);
-        _pushToTalk.SwitchOff();
+        _pushToTalk.Start(Both);
+        _pushToTalk.Dispose();
         _reader.Raise(PushToTalkMode.Shared, ButtonEventKind.Pressed);
 
         Assert.Equal(0, _microphone.Opens);
         Assert.False(_reader.Reading);
-        Assert.Equal("Voice off", _pushToTalk.Status.Text);
+        Assert.Contains("Push-to-talk stopped", _logText.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task Status_WhileAMicrophoneOpenIsHeld_AnswersAtOnce()
     {
-        _pushToTalk.SwitchOn(Both);
+        _pushToTalk.Start(Both);
         using var opening = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
         _microphone.Opening = () =>
@@ -101,63 +102,94 @@ public sealed class PushToTalkTests : IDisposable
         await press.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
         Assert.NotNull(read);
-        Assert.True(read.Value.IsOn);
+        Assert.True(read.Value.IsReady);
     }
 
     [Fact]
-    public void SwitchOn_TheReaderFailsPartWay_LeavesNoReadingBehind()
+    public void Start_TheReaderFailsPartWay_LeavesNoReadingBehind()
     {
         _reader.FailPartWay = true;
 
-        Assert.False(_pushToTalk.SwitchOn(Both));
+        Assert.False(_pushToTalk.Start(Both));
 
         Assert.False(_reader.Reading);
-        Assert.Equal("Voice off", _pushToTalk.Status.Text);
-        Assert.Contains("Voice was left off, since the push-to-talk buttons can't be read", _logText.ToString(), StringComparison.Ordinal);
+        Assert.Equal("Voice: the push-to-talk buttons can't be read", _pushToTalk.Status.Text);
+        Assert.Contains("Push-to-talk did not start, since the push-to-talk buttons can't be read", _logText.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
-    public void SwitchOn_NoButtonPicked_LeavesVoiceOffWithTheReason()
+    public void Start_NoButtonPicked_SaysWhy()
     {
-        Assert.False(_pushToTalk.SwitchOn(new PushToTalkButtons(null, null)));
+        Assert.False(_pushToTalk.Start(new PushToTalkButtons(null, null)));
 
         Assert.False(_reader.Reading);
         Assert.Equal("Voice: no push-to-talk button is picked", _pushToTalk.Status.Text);
     }
 
     [Fact]
-    public void SwitchOn_TheSpeechToTextFails_LeavesVoiceOffWithTheReason()
+    public void Start_TheSpeechToTextFails_SaysWhy_AndATryOnceFixedStarts()
     {
         _recogniser.Problem = new SpeechModelMissing();
 
-        Assert.False(_pushToTalk.SwitchOn(Both));
+        Assert.False(_pushToTalk.Start(Both));
 
         Assert.False(_reader.Reading);
-        Assert.False(_pushToTalk.Status.IsOn);
-        Assert.Equal("Voice off: the speech model is not in the app's folder", _pushToTalk.Status.Text);
+        Assert.False(_pushToTalk.Status.IsReady);
+        Assert.Equal("Voice: the speech model is not in the app's folder", _pushToTalk.Status.Text);
+
+        _recogniser.Problem = null;
+        Assert.True(_pushToTalk.Start(Both));
+        Assert.True(_reader.Reading);
+        Assert.Equal("Voice ready", _pushToTalk.Status.Text);
     }
 
     [Fact]
-    public void SwitchOnAndOff_LoadsAndFreesTheModel()
+    public void Start_LoadsTheModelOnce_OtherButtonsKeepIt_AndTheExitFreesIt()
     {
-        Assert.True(_pushToTalk.SwitchOn(Both));
-        Assert.True(_recogniser.Loaded);
+        Assert.True(_pushToTalk.Start(Both));
+        Assert.True(_pushToTalk.Start(new PushToTalkButtons(null, PushToTalkButton.Key(0x1E, extended: false))));
 
-        _pushToTalk.SwitchOff();
+        Assert.Equal(1, _recogniser.Loads);
+        Assert.True(_recogniser.Loaded);
+        Assert.Null(_reader.Buttons?.Private);
+
+        _pushToTalk.Dispose();
 
         Assert.False(_recogniser.Loaded);
+        Assert.False(_pushToTalk.Start(Both));
+        Assert.False(_reader.Reading);
     }
 
     [Fact]
-    public void SwitchOn_TheReaderFails_LeavesVoiceOff()
+    public void Start_TheReaderFails_SaysWhy_AndATryOnceFixedStarts()
     {
         _reader.FailToStart = true;
 
-        Assert.False(_pushToTalk.SwitchOn(Both));
+        Assert.False(_pushToTalk.Start(Both));
 
-        Assert.False(_pushToTalk.Status.IsOn);
-        Assert.False(_recogniser.Loaded);
-        Assert.Contains("Voice was left off, since the push-to-talk buttons can't be read", _logText.ToString(), StringComparison.Ordinal);
+        Assert.False(_pushToTalk.Status.IsReady);
+        Assert.Contains("Push-to-talk did not start, since the push-to-talk buttons can't be read", _logText.ToString(), StringComparison.Ordinal);
+
+        _reader.FailToStart = false;
+        Assert.True(_pushToTalk.Start(Both));
+        Assert.Equal(1, _recogniser.Loads);
+    }
+
+    [Fact]
+    public void Start_WithOtherButtonsWhileOneIsHeld_ClosesTheMicrophoneAndLetsTheMuteUp()
+    {
+        var events = Events();
+        _pushToTalk.Start(Both);
+        _reader.Raise(PushToTalkMode.Private, ButtonEventKind.Pressed);
+        _microphone.Deliver(16_000);
+
+        _pushToTalk.Start(Both);
+
+        Assert.False(_microphone.IsOpen);
+        Assert.False(_mute.IsDown);
+        Assert.False(_recogniser.Clip.IsCompleted);
+        Assert.Equal(["held", "released"], events);
+        Assert.True(_reader.Reading);
     }
 
     [Fact]
@@ -166,7 +198,7 @@ public sealed class PushToTalkTests : IDisposable
         var order = new List<string>();
         _microphone.Order = order;
         _mute.Order = order;
-        _pushToTalk.SwitchOn(Both);
+        _pushToTalk.Start(Both);
 
         _reader.Raise(PushToTalkMode.Private, ButtonEventKind.Pressed);
         _microphone.Deliver(1_000);
@@ -183,7 +215,7 @@ public sealed class PushToTalkTests : IDisposable
     {
         _mute.Outcome = outcome;
         var events = Events();
-        _pushToTalk.SwitchOn(Both);
+        _pushToTalk.Start(Both);
 
         _reader.Raise(PushToTalkMode.Private, ButtonEventKind.Pressed);
 
@@ -197,13 +229,13 @@ public sealed class PushToTalkTests : IDisposable
         _reader.Raise(PushToTalkMode.Private, ButtonEventKind.Released);
         _reader.Raise(PushToTalkMode.Shared, ButtonEventKind.Pressed);
         Assert.Equal(1, _microphone.Opens);
-        Assert.Equal("Voice on", _pushToTalk.Status.Text);
+        Assert.Equal("Voice ready", _pushToTalk.Status.Text);
     }
 
     [Fact]
     public void Press_OtherButtonWhileOneIsHeld_IsIgnoredUntilTheFirstIsReleased()
     {
-        _pushToTalk.SwitchOn(Both);
+        _pushToTalk.Start(Both);
 
         _reader.Raise(PushToTalkMode.Shared, ButtonEventKind.Pressed);
         _reader.Raise(PushToTalkMode.Private, ButtonEventKind.Pressed);
@@ -215,7 +247,7 @@ public sealed class PushToTalkTests : IDisposable
     [Fact]
     public void Press_TooShort_IsDroppedAndNothingRecognised()
     {
-        _pushToTalk.SwitchOn(Both);
+        _pushToTalk.Start(Both);
 
         _reader.Raise(PushToTalkMode.Shared, ButtonEventKind.Pressed);
         _microphone.Deliver(3_000);
@@ -229,7 +261,7 @@ public sealed class PushToTalkTests : IDisposable
     public void Press_HeldPastTheLimit_ClosesTheMicrophoneAndLetsTheMuteUp()
     {
         var events = Events();
-        _pushToTalk.SwitchOn(Both);
+        _pushToTalk.Start(Both);
 
         _reader.Raise(PushToTalkMode.Private, ButtonEventKind.Pressed);
         Assert.Equal(TimeSpan.FromSeconds(15), _time.LastDue);
@@ -248,16 +280,16 @@ public sealed class PushToTalkTests : IDisposable
     }
 
     [Fact]
-    public void Press_ReleasedOrTooShortOrSwitchedOff_IsNotSaidToBeDropped()
+    public void Press_ReleasedOrTooShortOrEndedByTheExit_IsNotSaidToBeDropped()
     {
         var events = Events();
-        _pushToTalk.SwitchOn(Both);
+        _pushToTalk.Start(Both);
 
         _reader.Raise(PushToTalkMode.Shared, ButtonEventKind.Pressed);
         _microphone.Deliver(1_000);
         _reader.Raise(PushToTalkMode.Shared, ButtonEventKind.Released);
         _reader.Raise(PushToTalkMode.Shared, ButtonEventKind.Pressed);
-        _pushToTalk.SwitchOff();
+        _pushToTalk.Dispose();
 
         Assert.DoesNotContain(events, e => e is "TooLong" or "CantMute");
     }
@@ -268,7 +300,7 @@ public sealed class PushToTalkTests : IDisposable
     public void Press_TheMicrophoneFails_SaysWhyAndLetsTheMuteUp(bool denied, string status)
     {
         _microphone.Failure = new MicrophoneException(unchecked((int)0x80070005), denied);
-        _pushToTalk.SwitchOn(Both);
+        _pushToTalk.Start(Both);
 
         _reader.Raise(PushToTalkMode.Private, ButtonEventKind.Pressed);
 
@@ -278,36 +310,38 @@ public sealed class PushToTalkTests : IDisposable
     }
 
     [Fact]
-    public void SwitchOff_WhileHeld_ClosesTheMicrophoneAndLetsTheMuteUp()
+    public void TheExit_WhileHeld_ClosesTheMicrophoneAndLetsTheMuteUp()
     {
-        _pushToTalk.SwitchOn(Both);
+        _pushToTalk.Start(Both);
         _reader.Raise(PushToTalkMode.Private, ButtonEventKind.Pressed);
         _microphone.Deliver(16_000);
 
-        _pushToTalk.SwitchOff();
+        _pushToTalk.Dispose();
+        _pushToTalk.Dispose();
 
         Assert.False(_microphone.IsOpen);
         Assert.False(_mute.IsDown);
         Assert.False(_recogniser.Clip.IsCompleted);
         Assert.Equal(0, _time.Pending);
+        Assert.False(_reader.Reading);
     }
 
     [Fact]
     public void DeviceMissing_ShowsUntilItIsBack()
     {
-        _pushToTalk.SwitchOn(Both);
+        _pushToTalk.Start(Both);
 
         _reader.Raise(PushToTalkMode.Shared, ButtonEventKind.DeviceMissing);
         Assert.Equal("Voice: a push-to-talk button's device is missing", _pushToTalk.Status.Text);
 
         _reader.Raise(PushToTalkMode.Shared, ButtonEventKind.DeviceBack);
-        Assert.Equal("Voice on", _pushToTalk.Status.Text);
+        Assert.Equal("Voice ready", _pushToTalk.Status.Text);
     }
 
     [Fact]
     public async Task Log_NamesNoKeyOrButton()
     {
-        _pushToTalk.SwitchOn(Both);
+        _pushToTalk.Start(Both);
         _reader.Raise(PushToTalkMode.Private, ButtonEventKind.Pressed);
         _microphone.Deliver(16_000);
         _reader.Raise(PushToTalkMode.Private, ButtonEventKind.Released);

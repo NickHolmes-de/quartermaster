@@ -372,7 +372,7 @@ public sealed class SpeakerTests : IDisposable
     }
 
     [Fact]
-    public void Voice_IsLoadedAtStart_AndKeptUntilStop()
+    public void Voice_IsLoadedAtStart_AndKeptUntilDispose()
     {
         _speaker.Start();
         Assert.True(SpinWait.SpinUntil(() => _voice.Voice is not null, Wait));
@@ -386,7 +386,7 @@ public sealed class SpeakerTests : IDisposable
         Assert.Equal(1, _voice.Loads);
         Assert.False(_voice.Voice!.Disposed);
         Assert.DoesNotContain("The speaking voice was freed", Log(), StringComparison.Ordinal);
-        _speaker.Stop();
+        _speaker.Dispose();
         Assert.True(_voice.Voice.Disposed);
     }
 
@@ -402,16 +402,19 @@ public sealed class SpeakerTests : IDisposable
     }
 
     [Fact]
-    public void Stop_FreesTheVoice_AndSaysNothingMore()
+    public void Dispose_FreesTheVoice_SaysNothingMore_AndNoStartFollows()
     {
         _speaker.Start();
         _speaker.Say(new TextSaying("First one."));
         Quiet();
 
-        _speaker.Stop();
+        _speaker.Dispose();
         _speaker.Say(new ClipSaying("no_focus"));
+        _speaker.Start();
+        _speaker.Dispose();
 
         Assert.True(_voice.Voice!.Disposed);
+        Assert.Equal(1, _voice.Loads);
         Assert.Equal(["say First one."], _events);
     }
 
@@ -449,14 +452,14 @@ public sealed class SpeakerTests : IDisposable
     }
 
     [Fact]
-    public void Voice_ThatFailsToLoadUnexpectedly_IsMissing_AndStopStillEnds()
+    public void Voice_ThatFailsToLoadUnexpectedly_IsMissing_AndDisposeStillEnds()
     {
         _voice.Throws = new FormatException("MARKER");
         _speaker.Start();
 
         _speaker.Say(new TextSaying("First one."));
         Quiet();
-        _speaker.Stop();
+        _speaker.Dispose();
 
         Assert.True(_speaker.VoiceMissing);
         Assert.Contains("The speaking voice failed to load: FormatException", Log(), StringComparison.Ordinal);
