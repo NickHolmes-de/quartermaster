@@ -10,7 +10,7 @@ A feature shows or says something the game does not, or saves the player a step 
 
 - **Phase 1: the ledger.** Every session recorded: each change of the player's balance, each ship's fuel at its stops, and the contracts taken, each kept with what was happening at the time. From that record, reports of what earned money per hour (by activity, ship and the faction that issued a contract), what each ship costs to run over time (refuelling, rearming and repairing), and how much fuel each ship uses between locations. Each report goes as far as the game's data allows, and is read in the console. On 4.10 LIVE first, richer on 5.0.
 - **Phase 2: voice.** Spoken commands that the app carries out, spoken questions about the ledger, and spoken callouts and debriefs.
-- **The crew member.** What the LLM speaks as, designed in `docs/crew-member.md` and built in four milestones, before the Setup App and Phase 3, with prices and shops after them if UEX's terms allow it (#398):
+- **The crew member.** What the LLM speaks as, designed in `docs/crew-member.md` and built in four milestones, before the Setup App and Phase 3, with prices and shops after them once UEX says what it keeps of a request (#398):
   - the store the LLM queries, over the ledger, the places and the state now;
   - the universe: the game's own data from the player's archive, as the places are (blueprints, their recipes and the contracts that give them, ships and components, mission givers, factions, resources, and the refining methods by name);
   - what the log tells: contracts, purchases, blueprints received and losses;

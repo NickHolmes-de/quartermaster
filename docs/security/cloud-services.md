@@ -58,13 +58,13 @@ What they say that bears on the app:
 
 What it means for the app:
 
-- **The use is the grant's.** Each player downloads the whole tables with their own token and keeps them on their own PC, for their own questions, passing nothing on. The grant allows that, and no clause forbids it. Whether it is enough is the developer's call (#398), which recommends yes. Until #398 is answered, the download is not built (ADR 0023).
-- **CLOUD-2 is not met for UEX yet.** Its terms say nothing of training on what it is sent, and name the IP address and device information it collects, but not for how long. ADR 0023 chose UEX before its terms were read, so this section names what UEX keeps in the ADR's place, once UEX has said. #398 holds a draft question to UEX that asks both, and the download is not built until the answer meets CLOUD-2. What UEX then keeps is accepted as R16.
-- **The token is sent** although the whole tables list none, as ADR 0023 decides: the player's token is their consent, and it ties the download to an app UEX knows, so that its quota and its notice of changes reach the player. The cost is that each request names the player's UEX account. #398 asks whether to keep that.
+- **The use is the grant's.** Each player downloads the whole tables with their own token and keeps them on their own PC, for their own questions, passing nothing on. The grant allows that, and no clause forbids it, so the developer found that the terms allow the download (#398).
+- **CLOUD-2 is not met for UEX yet.** Its terms say nothing of training on what it is sent, and name the IP address and device information it collects, but not for how long. ADR 0023 chose UEX before its terms were read, so this section names what UEX keeps in the ADR's place, once UEX has said. The developer asks UEX, with the question in #398, which also asks whether the use is allowed, how UEX wants to be named as the source, and whether it wants the token sent. The download is not built until the answer meets CLOUD-2 and is written here. What UEX then keeps is accepted as R16.
+- **The token is sent** although the whole tables list none, as ADR 0023 decides and the developer kept (#398): the player's token is their consent, and it ties the download to an app UEX knows, so that its quota and its notice of changes reach the player. The cost is that each request names the player's UEX account.
 
 ## The Price Download
 
-From `[Crew]`, once #398 allows it, the app downloads UEX's whole price tables on its own, at most once a day (ADR 0023). It is the first request that the player did not make at that moment; the token they gave is their consent. Its threats are T43 to T48.
+From `[Crew]`, once UEX's answer meets CLOUD-2, the app downloads UEX's whole price tables on its own, at most once a day (ADR 0023). It is the first request that the player did not make at that moment; the token they gave is their consent. Its threats are T43 to T48.
 
 > **CLOUD-13** `[Crew]` The price download MUST call only `https://api.uexcorp.uk/2.0/`, at the fixed path of each whole table the code names, never a host or path taken from the settings or a response, with Windows' certificate checks left on and no redirect followed (T43, T44).
 
