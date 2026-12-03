@@ -117,17 +117,6 @@ public sealed class CalloutFeedTests : IDisposable
     }
 
     [Fact]
-    public void Again_HandsTheFlightAsItIs()
-    {
-        _feed.Take(Seated(landed: true, at: 0));
-        _fed.Clear();
-
-        _feed.Again();
-
-        Assert.Equal(new FlightState(T0, Pilot: true, Landed: true, InUniverse: true), Assert.Single(_fed.OfType<FlightState>()));
-    }
-
-    [Fact]
     public void Refilled_OfEitherFuel_IsPassedOn()
     {
         _feed.Refilled(FuelKind.Quantum, At(5));

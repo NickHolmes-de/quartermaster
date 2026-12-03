@@ -109,9 +109,6 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private bool _voiceAgain;
     private PushToTalkButtons? _voiceButtons;
 
-    // Whether push-to-talk has been ready once, after which the callouts and the store of places run until the exit.
-    private bool _voiceStarted;
-
     // Keeps a load's start of the speaker and push-to-talk apart from the shutdown's release of voice; set under it once
     // the release has begun.
     private readonly Lock _voiceGate = new();
@@ -197,7 +194,12 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _connection.Answered += (_, _) => _dispatcher.Post(() =>
         {
             Record(new StreamChanged(Up: true));
-            _calloutClock.Stream(up: true);
+
+            // The shutdown stops the clock in its first step, so that an answer queued behind it starts nothing.
+            if (_shutdown is { HasBegun: false })
+            {
+                _calloutClock.Stream(up: true);
+            }
         });
 
         // The actions the telemetry service takes, read when it first answers and forgotten at the game's stop, so that
@@ -275,7 +277,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             TimeZoneInfo.Local,
             TimeProvider.System,
             PostUnlessStopped,
-            () => DebriefTriggers.Wanted(VoiceIsOn, _settings.Debriefs, _callouts.Muted),
+            () => DebriefTriggers.Wanted(_settings.Debriefs, _callouts.Muted),
             log);
         var ownPhrases = new OwnPhrases(_callouts, _speaker.Say, _debriefs.Requested, log);
         _commands = new CommandRunner(
@@ -310,7 +312,6 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _tripFuel = new TripFuelCheck(
             ledgerRecords,
             () => _trip.Now,
-            () => VoiceIsOn,
             StopNames.KeysThrough(() => _places.Index),
             StopNames.StartsThrough(() => _places.Index),
             PostUnlessStopped,
@@ -358,7 +359,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                 new("the command runner", _commands.Dispose),
                 new("push-to-talk", _pushToTalk.Dispose),
                 new("the speaker", _speaker.Silence),
-                new("the callouts", () => _calloutClock.Voice(on: false)),
+                new("the callouts", () => _calloutClock.Stream(up: false)),
                 new("the debriefs", _debriefs.Cancel),
                 new("the input queue", _queue.Complete),
                 new("the collection counts", _collections.Stop),
@@ -389,8 +390,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     /// <inheritdoc/>
     public bool StartsWithWindows => _startsWithWindows;
 
-    /// <summary>Whether voice is loaded and listens for a press; until the next tasks, what voice's gates read.</summary>
-    public bool VoiceIsOn => _pushToTalk.Status.IsReady;
+    /// <summary>Whether voice is loaded and push-to-talk listens for a press.</summary>
+    public bool VoiceReady => _pushToTalk.Status.IsReady;
 
     /// <inheritdoc/>
     public bool VoiceFailed => !_voiceLoading && !_pushToTalk.Status.IsReady;
@@ -544,6 +545,10 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             {
                 _recorder.Resume(load.Records);
                 _detection.Start();
+
+                // The store of places is wanted whatever voice's state, for the channel of the game's folder; a failure
+                // to read it is logged, so that voice still loads.
+                AppShutdown.Guarded(_log, "Loading the store of places", () => PlacesChanged(_places.Load(PlacesChannel())));
                 _voiceLoading = false;
                 LoadVoice(settingsChanged: false);
             }
@@ -715,14 +720,9 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _feed.Take(input);
     }
 
-    /// <summary>Feeds the callouts' rules while voice is on, and queues each callout due, checked again before it plays.</summary>
+    /// <summary>Feeds the callouts' rules, and queues each callout due, checked again before it plays.</summary>
     private void Callout(CalloutInput input)
     {
-        if (!_pushToTalk.Status.IsReady)
-        {
-            return;
-        }
-
         foreach (var clip in _callouts.Take(input))
         {
             _log.Info($"The callout {clip} is due");
@@ -840,7 +840,6 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _voiceButtons = buttons;
         _ = Task.Run(() =>
         {
-            var on = false;
             try
             {
                 // The gate keeps the speaker's start and the shutdown's release apart, so that a load the release
@@ -851,7 +850,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                     if (!_voiceReleased)
                     {
                         _speaker.Start();
-                        on = _pushToTalk.Start(buttons);
+                        _pushToTalk.Start(buttons);
                     }
                 }
             }
@@ -860,30 +859,20 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                 _log.Error("Loading voice failed", e);
             }
 
-            _dispatcher.Post(() => VoiceLoaded(on));
+            _dispatcher.Post(VoiceLoaded);
         }, CancellationToken.None);
     }
 
     /// <summary>
-    /// A load of voice ended, on the dispatcher: the first that made push-to-talk ready starts the callouts and the store
-    /// of places, and a failure stays on the tray's line. A load that ended once the shutdown had begun starts nothing.
+    /// A load of voice ended, on the dispatcher: the tooltip shows voice ready or the failure, and a load asked for
+    /// meanwhile is taken. A load that ended once the shutdown had begun does nothing.
     /// </summary>
-    private void VoiceLoaded(bool on)
+    private void VoiceLoaded()
     {
         _voiceLoading = false;
         if (_shutdown.Stopped)
         {
             return;
-        }
-
-        if (on && !_voiceStarted)
-        {
-            _voiceStarted = true;
-            _calloutClock.Voice(on: true);
-
-            // The callouts were fed nothing before voice loaded, so they are told the flight as it is.
-            _feed.Again();
-            PlacesChanged(_places.Load(PlacesChannel()));
         }
 
         _tray.SetTooltip(Tooltip());
@@ -896,7 +885,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     /// <summary>The game's folder in <see cref="GameFolders.Find"/>'s order: the running game's, the setting's, then the default.</summary>
     private GameInstall? GameFolder() => GameFolders.Find(null, () => _detection.Install, () => _settings.GameFolder, GameFolders.Default);
 
-    /// <summary>The channel whose store of places voice reads: the game's folder's (<see cref="GameFolder"/>).</summary>
+    /// <summary>The channel whose store of places the app loads: the game's folder's (<see cref="GameFolder"/>).</summary>
     private string PlacesChannel() => GameFolder()?.Channel ?? GameInstall.Live;
 
     /// <summary>After a change to the store of places or the game's build: the menu's flag, and the tooltip when the note changed.</summary>

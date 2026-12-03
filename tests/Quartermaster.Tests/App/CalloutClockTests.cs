@@ -36,7 +36,6 @@ public sealed class CalloutClockTests : IDisposable
         // One frame's facts and one hydrogen reading, then nothing changes: flying, 8 minutes left.
         _callouts.Take(new FlightState(T0, Pilot: true, Landed: false, InUniverse: true));
         _callouts.Take(new HydrogenMinutes(T0, 8));
-        _clock.Voice(on: true);
         _clock.Stream(up: true);
 
         RunEachSecond(seconds: 16);
@@ -49,7 +48,6 @@ public sealed class CalloutClockTests : IDisposable
     {
         _callouts.Take(new FlightState(T0, Pilot: true, Landed: false, InUniverse: true));
         _callouts.Take(new HydrogenMinutes(T0, 8));
-        _clock.Voice(on: true);
         _clock.Stream(up: true);
         RunEachSecond(seconds: 16);
 
@@ -61,22 +59,19 @@ public sealed class CalloutClockTests : IDisposable
         Assert.Equal(["hydrogen_ten_minutes", "hydrogen_five_minutes"], _due);
     }
 
-    [Theory]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    public void VoiceOffOrStreamDown_TheClockDoesNotRun(bool voice, bool stream)
+    [Fact]
+    public void StreamDown_TheClockDoesNotRun()
     {
-        _clock.Voice(voice);
-        _clock.Stream(stream);
+        _clock.Stream(up: true);
+        _clock.Stream(up: false);
 
         Assert.False(_clock.Running);
         Assert.Null(_scheduler.RunDue(T0));
     }
 
     [Fact]
-    public void BothOn_TheClockRunsEverySecond()
+    public void StreamUp_TheClockRunsEverySecond()
     {
-        _clock.Voice(on: true);
         _clock.Stream(up: true);
 
         Assert.True(_clock.Running);

@@ -11,7 +11,6 @@ namespace Quartermaster.App;
 /// </summary>
 /// <param name="records">Reads the ledger's records: <see cref="LedgerQueries.FromFile"/>.</param>
 /// <param name="now">What the game shows now: <see cref="CurrentTrip.Now"/>, read on the dispatcher.</param>
-/// <param name="voiceOn">Whether voice is on, so that nothing is worked out while it is off.</param>
 /// <param name="stopKey">The key a stop's legs are grouped by: <see cref="StopNames.KeysThrough"/>.</param>
 /// <param name="startNamesStop">Whether a route's start names a stop no jump named: <see cref="StopNames.StartsThrough"/>.</param>
 /// <param name="post">Posts to the dispatcher, unless the shutdown has begun.</param>
@@ -19,7 +18,6 @@ namespace Quartermaster.App;
 internal sealed class TripFuelCheck(
     Func<CancellationToken, Task<IReadOnlyList<LedgerRecord>>> records,
     Func<TripNow> now,
-    Func<bool> voiceOn,
     Func<string, string> stopKey,
     Func<string, string?, bool> startNamesStop,
     Action<Action> post,
@@ -91,13 +89,13 @@ internal sealed class TripFuelCheck(
     }
 
     /// <summary>
-    /// Works out the fuel from <paramref name="from"/> to the target. Nothing is done while voice is off, or unless the
-    /// player sits as the pilot at a named stop. A failure is logged by its type.
+    /// Works out the fuel from <paramref name="from"/> to the target. Nothing is done unless the player sits as the pilot
+    /// at a named stop. A failure is logged by its type.
     /// </summary>
     private Task Check(string? from)
     {
         var trip = now();
-        if (!voiceOn() || !trip.Pilot || trip.Ship is not { } ship || from is not { } stop || trip.Target is not { } target)
+        if (!trip.Pilot || trip.Ship is not { } ship || from is not { } stop || trip.Target is not { } target)
         {
             return Task.CompletedTask;
         }

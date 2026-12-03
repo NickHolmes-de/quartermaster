@@ -216,7 +216,6 @@ public sealed class LedgerQueriesFuelTests
         var check = new TripFuelCheck(
             _ => Task.FromResult<IReadOnlyList<LedgerRecord>>(_records),
             () => _trip,
-            () => true,
             StopNames.KeysThrough(() => store),
             StopNames.StartsThrough(() => store),
             action => action(),
@@ -340,7 +339,7 @@ public sealed class LedgerQueriesFuelTests
         Legs(0.40, 0.60, 0.50);
         var callouts = new List<object>();
         using var log = new AppLog(new StringWriter(), TimeProvider.System, profile: null);
-        var check = new TripFuelCheck(_ => Task.FromResult<IReadOnlyList<LedgerRecord>>(_records), () => _trip with { Hydrogen = 0.55 }, () => true, stop => stop, (_, _) => false, action => action(), input => callouts.Add(input.Value!), TimeProvider.System, log);
+        var check = new TripFuelCheck(_ => Task.FromResult<IReadOnlyList<LedgerRecord>>(_records), () => _trip with { Hydrogen = 0.55 }, stop => stop, (_, _) => false, action => action(), input => callouts.Add(input.Value!), TimeProvider.System, log);
 
         await check.Targeted(T0);
 
@@ -350,10 +349,9 @@ public sealed class LedgerQueriesFuelTests
     }
 
     [Theory]
-    [InlineData(false, true, Station)]
-    [InlineData(true, false, Station)]
-    [InlineData(true, true, null)]
-    public async Task TripFuelCheck_VoiceOffNotThePilotOrNoStop_WorksNothingOut(bool voiceOn, bool pilot, string? stop)
+    [InlineData(false, Station)]
+    [InlineData(true, null)]
+    public async Task TripFuelCheck_NotThePilotOrNoStop_WorksNothingOut(bool pilot, string? stop)
     {
         Legs(0.40, 0.60, 0.50);
         var callouts = new List<object>();
@@ -366,7 +364,6 @@ public sealed class LedgerQueriesFuelTests
                 return Task.FromResult<IReadOnlyList<LedgerRecord>>(_records);
             },
             () => _trip with { Pilot = pilot, Stop = stop, Hydrogen = 0.55 },
-            () => voiceOn,
             s => s,
             (_, _) => false,
             action => action(),

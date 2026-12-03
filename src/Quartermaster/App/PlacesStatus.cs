@@ -3,7 +3,7 @@ using Quartermaster.Places;
 
 namespace Quartermaster.App;
 
-/// <summary>No store is wanted, as while voice is off.</summary>
+/// <summary>No store is wanted yet, as before the app's start has loaded one.</summary>
 internal sealed record NotWanted;
 
 /// <summary>The channel has no store yet.</summary>
@@ -36,11 +36,12 @@ internal union PlacesState(NotWanted, NotBuilt, Refused, Stale, Matches)
 
 /// <summary>
 /// The background app's store of places for the game's channel, and whether it needs updating (docs/locations.md
-/// "Knowing When to Update"): loaded when voice is switched on, again when its file changes, and compared with the
-/// build <c>Game.log</c> names at each game start. A store of another format counts as no store. The log says which
-/// builds differ, and names no place. Changed on the dispatcher only; <see cref="Channel"/>, <see cref="Index"/>,
-/// <see cref="Note"/> and <see cref="NeedsUpdate"/> are read from one immutable snapshot, published after each change,
-/// so that the LLM's tools and the tray's menu, off the dispatcher, see a whole state.
+/// "Knowing When to Update"): loaded as the app starts, for the channel of the game's folder, again when its file
+/// changes, and compared with the build <c>Game.log</c> names at each game start. A store of another format counts as
+/// no store. The log says which builds differ, and names no place. Changed on the dispatcher only;
+/// <see cref="Channel"/>, <see cref="Index"/>, <see cref="Note"/> and <see cref="NeedsUpdate"/> are read from one
+/// immutable snapshot, published after each change, so that the LLM's tools and the tray's menu, off the dispatcher,
+/// see a whole state.
 /// </summary>
 internal sealed class PlacesStatus(string appFolder, AppLog log)
 {
@@ -65,7 +66,7 @@ internal sealed class PlacesStatus(string appFolder, AppLog log)
     // What the readers see, replaced whole after each change.
     private volatile Snapshot _snapshot = new(null, null, new NotWanted());
 
-    /// <summary>The channel whose store is loaded, or null while none is wanted, as while voice is off; any thread.</summary>
+    /// <summary>The channel whose store is loaded, or null before the app's start has loaded one; any thread.</summary>
     public string? Channel => _snapshot.Channel;
 
     /// <summary>The store's queries, or null while there is no store; any thread.</summary>
@@ -80,7 +81,7 @@ internal sealed class PlacesStatus(string appFolder, AppLog log)
     /// <summary>Whether the menu offers "Update places"; any thread.</summary>
     public bool NeedsUpdate => Note is not null;
 
-        /// <summary>Loads <paramref name="channel"/>'s store, as when voice is switched on, and says whether the note changed.</summary>
+    /// <summary>Loads <paramref name="channel"/>'s store, as the app starts, and says whether the note changed.</summary>
     public bool Load(string channel)
     {
         var before = Note;
@@ -92,7 +93,7 @@ internal sealed class PlacesStatus(string appFolder, AppLog log)
     /// <summary>
     /// Watches the stores' folder, so that an update made while the app runs takes effect: <paramref name="changed"/> is
     /// called, on the watcher's thread, at each change, so that it posts <see cref="Refresh"/> to the dispatcher. Null when the
-    /// folder can't be watched, and then the store is read again only at each game start and each switch-on.
+    /// folder can't be watched, and then the store is read again only at each game start.
     /// </summary>
     public FileSystemWatcher? Watch(Action changed)
     {
@@ -133,8 +134,8 @@ internal sealed class PlacesStatus(string appFolder, AppLog log)
 
     /// <summary>
     /// The game started, and <c>Game.log</c> named <paramref name="build"/> for <paramref name="channel"/>; the store
-    /// is compared with it. A game of another channel loads that channel's store, when one is wanted. Says whether the
-    /// note changed.
+    /// is compared with it. A game of another channel loads that channel's store, once the start has loaded one. Says
+    /// whether the note changed.
     /// </summary>
     public bool GameBuild(string channel, string? build)
     {

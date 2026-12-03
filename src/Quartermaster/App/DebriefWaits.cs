@@ -9,7 +9,7 @@ namespace Quartermaster.App;
 /// method runs on the dispatcher, and the timers post their end to it.
 /// </summary>
 /// <param name="post">Posts to the dispatcher.</param>
-/// <param name="wanted">Whether a debrief may be given unasked: voice on, the debriefs switched on and not muted.</param>
+/// <param name="wanted">Whether a debrief may be given unasked: the debriefs switched on and not muted.</param>
 internal sealed class DebriefWaits(TimeProvider time, Action<Action> post, Func<bool> wanted, AppLog log) : IDisposable
 {
     /// <summary>How long after a credit a run's debrief may be due, so that the entries just after it join its run.</summary>

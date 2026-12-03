@@ -59,7 +59,7 @@ public sealed class BackgroundAppTests : IDisposable
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         await Eventually(() => _process.Calls >= 1);
 
-        await Eventually(() => _tray.Tooltips[^1] == "Quartermaster: waiting for the game\nVoice: no push-to-talk button is picked");
+        await Eventually(() => _tray.Tooltips[^1] == "Quartermaster: waiting for the game\nVoice: no push-to-talk button is picked\nPlaces: not built yet");
 
         await _app.ShutdownAsync();
         Assert.Equal(0, await run.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
@@ -265,16 +265,16 @@ public sealed class BackgroundAppTests : IDisposable
     {
         var run = _app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
-        await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice: no push-to-talk button is picked", StringComparison.Ordinal));
+        await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice: no push-to-talk button is picked\nPlaces: not built yet", StringComparison.Ordinal));
 
-        Assert.False(_app.VoiceIsOn);
+        Assert.False(_app.VoiceReady);
         Assert.True(Commands.VoiceFailed);
         Assert.False(_reader.Reading);
 
         // A button the console command picked while the app runs, which the change of the settings reads.
         var store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
         store.Update(settings => settings with { SharedButton = PushToTalkButton.Key(0x1D, extended: true) });
-        await Eventually(() => _app.VoiceIsOn);
+        await Eventually(() => _app.VoiceReady);
 
         Assert.False(Commands.VoiceFailed);
         Assert.True(_reader.Reading);
@@ -294,7 +294,7 @@ public sealed class BackgroundAppTests : IDisposable
 
         // The test's folder holds no clips, so a system sound stands in for them.
         await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice ready, clips missing\nPlaces: not built yet", StringComparison.Ordinal));
-        Assert.True(_app.VoiceIsOn);
+        Assert.True(_app.VoiceReady);
         Assert.False(Commands.VoiceFailed);
         Assert.True(_reader.Reading);
         Assert.Equal(1, _speech.Loads);
@@ -318,7 +318,7 @@ public sealed class BackgroundAppTests : IDisposable
         store.Save(new Settings { StartWithWindows = false, SharedButton = PushToTalkButton.Key(0x1D, extended: true) });
         var run = _app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
-        await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice: the speech model is not in the app's folder", StringComparison.Ordinal));
+        await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice: the speech model is not in the app's folder\nPlaces: not built yet", StringComparison.Ordinal));
 
         Assert.True(Commands.VoiceFailed);
         Assert.False(_reader.Reading);
@@ -326,7 +326,7 @@ public sealed class BackgroundAppTests : IDisposable
         // The player places the model, as setup does, and picks "Try voice again".
         _speech.Problem = null;
         Commands.TryVoiceAgain();
-        await Eventually(() => _app.VoiceIsOn);
+        await Eventually(() => _app.VoiceReady);
 
         Assert.False(Commands.VoiceFailed);
         Assert.True(_reader.Reading);
@@ -336,14 +336,13 @@ public sealed class BackgroundAppTests : IDisposable
     }
 
     [Fact]
-    public async Task Voice_NoStoreOfPlaces_NotesItOnItsOwnLineAndOffersTheUpdate()
+    public async Task Start_NoStoreOfPlaces_NotesItOnItsOwnLineAndOffersTheUpdate_WhateverVoicesState()
     {
-        var store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
-        store.Save(new Settings { StartWithWindows = false, SharedButton = PushToTalkButton.Key(0x1D, extended: true) });
+        // No button picked, so that push-to-talk is not ready: the store is wanted all the same.
         var run = _app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
-        await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice ready, clips missing\nPlaces: not built yet", StringComparison.Ordinal));
+        await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice: no push-to-talk button is picked\nPlaces: not built yet", StringComparison.Ordinal));
 
         Assert.True(Commands.PlacesNeedUpdate);
         Commands.OpenPlacesUpdate();
@@ -354,7 +353,7 @@ public sealed class BackgroundAppTests : IDisposable
         Quartermaster.Places.PlaceStoreFile.Write(
             Quartermaster.Places.PlaceStoreFile.PathFor(_folder, "LIVE"),
             Quartermaster.Tests.Places.TestPlaces.Store());
-        await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice ready, clips missing", StringComparison.Ordinal));
+        await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice: no push-to-talk button is picked", StringComparison.Ordinal));
         Assert.False(Commands.PlacesNeedUpdate);
 
         await _app.ShutdownAsync();
@@ -366,7 +365,7 @@ public sealed class BackgroundAppTests : IDisposable
     {
         _process.Game = new RunningGame(@"C:\Games\StarCitizen\PTU\Bin64\StarCitizen.exe", null);
         var run = _app.RunAsync();
-        await Eventually(() => _tray.Tooltips.Contains("Quartermaster: recording (PTU)\nVoice: no push-to-talk button is picked"));
+        await Eventually(() => _tray.Tooltips.Contains("Quartermaster: recording (PTU)\nVoice: no push-to-talk button is picked\nPlaces: not built yet"));
 
         Commands.OpenPlacesUpdate();
         await Eventually(() => _commands.Count > 0);
@@ -388,7 +387,7 @@ public sealed class BackgroundAppTests : IDisposable
 
         await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice ready, answers off: no Anthropic key, clips missing\nPlaces: not built yet", StringComparison.Ordinal));
 
-        Assert.True(_app.VoiceIsOn);
+        Assert.True(_app.VoiceReady);
         Assert.Contains("Answers are off, since no Anthropic key is set", _logText.ToString(), StringComparison.Ordinal);
 
         await _app.ShutdownAsync();
@@ -406,7 +405,7 @@ public sealed class BackgroundAppTests : IDisposable
 
         await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice ready, clips missing, no speaking voice\nPlaces: not built yet", StringComparison.Ordinal));
 
-        Assert.True(_app.VoiceIsOn);
+        Assert.True(_app.VoiceReady);
 
         await _app.ShutdownAsync();
         await run;
@@ -420,7 +419,7 @@ public sealed class BackgroundAppTests : IDisposable
         var run = _app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
-        await Eventually(() => _app.VoiceIsOn);
+        await Eventually(() => _app.VoiceReady);
         await _app.ShutdownAsync();
         await run;
 
@@ -436,7 +435,7 @@ public sealed class BackgroundAppTests : IDisposable
         store.Save(new Settings { StartWithWindows = false, PrivateButton = PushToTalkButton.Key(0x1D, extended: true) });
         var run = _app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
-        await Eventually(() => _app.VoiceIsOn);
+        await Eventually(() => _app.VoiceReady);
 
         _reader.Raise(PushToTalkMode.Private, ButtonEventKind.Pressed);
         await Eventually(() => _logText.ToString().Contains("A private press opened no microphone, since the mute key was refused", StringComparison.Ordinal));

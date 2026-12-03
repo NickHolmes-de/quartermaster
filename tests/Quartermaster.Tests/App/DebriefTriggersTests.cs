@@ -175,12 +175,11 @@ public sealed class DebriefTriggersTests : IDisposable
     }
 
     [Theory]
-    [InlineData(true, true, false, true)]
-    [InlineData(false, true, false, false)]
-    [InlineData(true, false, false, false)]
-    [InlineData(true, true, true, false)]
-    public void Wanted_NeedsVoiceOnTheDebriefsOnAndNoMute(bool voiceOn, bool switchedOn, bool muted, bool wanted) =>
-        Assert.Equal(wanted, DebriefTriggers.Wanted(voiceOn, switchedOn, muted));
+    [InlineData(true, false, true)]
+    [InlineData(false, false, false)]
+    [InlineData(true, true, false)]
+    public void Wanted_NeedsTheDebriefsOnAndNoMute(bool switchedOn, bool muted, bool wanted) =>
+        Assert.Equal(wanted, DebriefTriggers.Wanted(switchedOn, muted));
 
     [Fact]
     public void DebriefedEnds_AreTheLeaveAndTheQuit() =>

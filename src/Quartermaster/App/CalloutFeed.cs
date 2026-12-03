@@ -60,14 +60,6 @@ internal sealed class CalloutFeed(CurrentTrip trip, TimeProvider time, Action<Ca
         callout(new Refilled(at));
     }
 
-    /// <summary>Hands the callouts the flight and the hydrogen as they are now, as when voice has loaded.</summary>
-    public void Again()
-    {
-        var at = time.GetUtcNow();
-        callout(new FlightState(at, _flight.Pilot, _flight.Landed, _flight.InUniverse));
-        callout(new HydrogenMinutes(at, _hydrogen.MinutesLeft(at)));
-    }
-
     /// <summary>The hydrogen now for the reading's tool, from the same ship and measuring as the callouts.</summary>
     public HydrogenNow Reading(DateTimeOffset at)
     {

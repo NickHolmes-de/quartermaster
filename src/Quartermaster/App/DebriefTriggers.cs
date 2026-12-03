@@ -42,8 +42,8 @@ internal sealed class DebriefTriggers(
     /// <summary>The last debrief handed off the dispatcher, so that a test can wait for it.</summary>
     internal Task Giving { get; private set; } = Task.CompletedTask;
 
-    /// <summary>Whether a debrief may be given unasked: voice on, the debriefs switched on and not muted.</summary>
-    public static bool Wanted(bool voiceOn, bool switchedOn, bool muted) => voiceOn && switchedOn && !muted;
+    /// <summary>Whether a debrief may be given unasked: the debriefs switched on and not muted.</summary>
+    public static bool Wanted(bool switchedOn, bool muted) => switchedOn && !muted;
 
     /// <summary>A new balance, on the dispatcher: a rise is a credit, which starts the 2 minutes again.</summary>
     public void Balance(ReadingValue? value)
