@@ -424,7 +424,7 @@ Each stays in the list. What the crew member does without it:
 
 ## The Store and Its Queries
 
-**Waiting on ADRs 0025 to 0028, which are proposed.** SQLite itself is sqlite.org's pinned DLL (ADR 0031). Nothing here is built, and nothing is acted on until the developer accepts them. A spike in the milestone The Crew Member's Store measures the LLM's queries over a made-up store before ADRs 0025 to 0027 are decided. It is the design the ADRs decide, with the points that follow from them.
+**Waiting on ADRs 0025 to 0027, which are proposed.** The notebook is ADR 0028's, accepted, and SQLite itself is sqlite.org's pinned DLL (ADR 0031). Nothing here is built, and nothing is acted on until the developer accepts them. A spike in the milestone The Crew Member's Store measures the LLM's queries over a made-up store before ADRs 0025 to 0027 are decided. It is the design the ADRs decide, with the points that follow from them.
 
 In short: the facts above go into one store of SQLite tables, by kind (ADR 0026). The LLM asks it in SQL through one `query` tool, run on a connection that can only read (ADR 0025), and sees only views whose columns are the allow-list's (ADR 0027). The player's own data is changed only by typed actions, which write a notebook of their own (ADR 0028). The code watches the player's goals against the store, and says unasked when one is met.
 
@@ -496,7 +496,7 @@ A goal's condition is checked by the code, never the LLM, so that rules still de
 
 ### What Is Kept
 
-The notebook (ADR 0028): an append-only file of typed records, never the player's words or the LLM's text. DATA-19 gains an exception for it, DATA-24, once the ADR is accepted. The conversation is still never kept, so "and last month?" on its own is still not understood ("Memory"); what the crew member may refer back to is in "Memory".
+The notebook (ADR 0028): an append-only file of typed records, never the player's words or the LLM's text. It is DATA-19's exception under DATA-24 (`docs/security/player-data.md`). The conversation is still never kept, so "and last month?" on its own is still not understood ("Memory"); what the crew member may refer back to is in "Memory".
 
 ### The Fixed Tools
 
@@ -522,9 +522,9 @@ Every request of Phase 2 stays answerable ("The Three Abilities").
 
 - `CLAUDE.md` "Ground Rules": the rule on figures, reworded as above.
 - `docs/voice.md`: the `query` tool and the typed actions; "The Allow-List" with the views; "The Ledger's Queries as Tools" with the rule on free text; "When the App Speaks Unasked" with the goals' watch.
-- `docs/security/player-data.md`: DATA-24 and DATA-19's exception; DATA-17's test of the views.
+- `docs/security/player-data.md`: DATA-17's test of the views.
 - `docs/security/cloud-services.md`: CLOUD-10's rule on a query's own numbers.
-- `docs/security/threat-model.md`: the threat of a query the LLM writes, and the notebook beside the ledger.
+- `docs/security/threat-model.md`: the threat of a query the LLM writes.
 - `docs/locations.md` "The Store": the places moved into the universe's file.
 - `docs/app.md`: the files beside the executable and in the app's folder.
 
@@ -649,7 +649,7 @@ The other ground rules hold as they are: nothing touches the game's process, the
 
 These are pointers only, not decided here:
 
-- **The store and how the LLM queries it**: designed in "The Store and Its Queries", waiting on ADRs 0025 to 0028; SQLite is ADR 0031's.
+- **The store and how the LLM queries it**: designed in "The Store and Its Queries", waiting on ADRs 0025 to 0027; the notebook is ADR 0028's and SQLite ADR 0031's.
 - **The implementation**: four milestones, in the order of `CLAUDE.md` "Milestones" (#369):
   - **The Crew Member's Store**: the voice switch removed (ADR 0030), the rule on lists and the situation, SQLite, the spike, then the store over the ledger, the places and the state now, with `query` beside every fixed tool;
   - **The Universe**: the archive's ships, components, items, blueprints, contracts, factions and resources in the universe's database, with the places moved into it;

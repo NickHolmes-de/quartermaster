@@ -27,7 +27,7 @@ Ranked, the first the most important.
 1. **The developer's privacy**: the repo, its issues and its commits are public, and what is published there is copied and can't be taken back. A name, a path holding the user's name, the PC's name or a game account's name ties the developer to everything the repo holds.
 2. **The game account's standing**: the player's account, with its ships and years of play. A sanction from Easy Anti-Cheat or under CIG's terms costs everything the account holds, and pointing at the code is no appeal.
 3. **The PC the app runs on**: the app runs as the player, so a flaw that runs someone else's code in it, or in the developer's build, reaches every file the player has.
-4. **The player's ledger and data at rest**: years of sessions, with balances, ships, fuel, contracts and their factions, and the zones travelled between, and on 5.0 locations. Its loss costs history that no recompute brings back; its disclosure says when, where and how the player plays.
+4. **The player's ledger and data at rest**: years of sessions, with balances, ships, fuel, contracts and their factions, and the zones travelled between, and on 5.0 locations; and beside it the crew member's notebook (ADR 0028), with what the player owns, where they store it and what they plan. Its loss costs history that no recompute brings back; its disclosure says when, where and how the player plays.
 5. **The player's voice and words**, from `[Voice]`: what they say while push-to-talk is held, as audio and as text, and the answers they hear. A recording of a voice identifies its speaker as a name does.
 6. **The API keys**, from `[Voice]`: each spends the player's money with a cloud service, and is worth taking for that.
 
@@ -90,7 +90,7 @@ The report is printed in the console, and the player labels an entry the rules c
 
 ### B5: The App and Its Files
 
-The app keeps the ledger, its log and its settings on the PC (`docs/brief.md` "Personal Data").
+The app keeps the ledger, its log and its settings on the PC (`docs/brief.md` "Personal Data"), and the crew member's notebook beside the ledger (ADR 0028). The notebook is kept as the ledger is (DATA-24), so that what answers T15, T18 and T19 for the ledger answers them for it too.
 
 | ID | Threat | STRIDE | L | I | S | From | Mitigation |
 |---|---|---|---|---|---|---|---|
