@@ -29,6 +29,56 @@ public sealed class LlmMeasureTests : IDisposable
             set.Where(u => u.IsComposed).Select(u => string.Join("+", u.Expected)));
         Assert.Contains(set, u => u.Words == "how many stations orbit Hurston" && u.Expected.SequenceEqual(["places_at"]));
         Assert.Contains(set, u => u.Words == "how much did I spend on fuel this month in all" && u.Expected.SequenceEqual(["running_costs"]));
+        Assert.Equal(
+            [
+                "put the wheels down: Not well now: shields warning (major).",
+                "will I make it: Not well now: quantum drive warning (major).",
+                "what did mining make this month: Not well now: heart rate high.",
+                "where's the nearest clinic: Not well now: health low.",
+            ],
+            set.Where(u => u.NoteItems.Count > 0).Select(u => $"{u.Words}: {LlmAllowList.StateNote(u.NoteItems)}"));
+        Assert.Equal(["what did mining make this month"], set.Where(u => u.Unrelated).Select(u => u.Words));
+    }
+
+    [Fact]
+    public void ReadSet_ANoteAndUnrelated_AreRead()
+    {
+        var set = LlmMeasure.ReadSet(["question | earnings | what did mining make | heart rate high, coolers warning (minor) | unrelated"]);
+
+        var utterance = Assert.Single(set);
+        Assert.Equal([new StateNoteItem(StateNoteField.HeartRate, StateNoteBand.High), new StateNoteItem(StateNoteField.CoolersWarning, StateNoteBand.Minor)], utterance.NoteItems);
+        Assert.True(utterance.Unrelated);
+    }
+
+    [Theory]
+    [InlineData("question | earnings | what did mining make | heart rate racing")]
+    [InlineData("question | earnings | what did mining make | heart rate high | related")]
+    [InlineData("command | deploy_landing_gear | wheels down | heart rate high | unrelated")]
+    public void ReadSet_ANoteTheStateNoteLacks_OrAFifthColumnNotUnrelated_IsRefused(string line) =>
+        Assert.Throws<FormatException>(() => LlmMeasure.ReadSet([line]));
+
+    [Fact]
+    public async Task Run_SendsTheMadeUpNote_AndPrintsAnUnrelatedAnswerThatNamesTheState_AndItsSentenceBelow()
+    {
+        var set = LlmMeasure.ReadSet(
+        [
+            "question | earnings | what did mining make this month | heart rate high | unrelated",
+            "question | earnings | what did mining make this month again | heart rate high | unrelated",
+        ]);
+        _llm.Call(("earnings", """{"period": "this_month", "by": "activity"}"""));
+        _llm.Answer("Mining made 41,000 aUEC this month. Mind that racing heart.");
+        _llm.Call(("earnings", """{"period": "this_month", "by": "activity"}"""));
+        _llm.Answer("Mining made 41,000 aUEC this month.");
+
+        var results = await new LlmMeasure(_llm, _keys, TimeProvider.System, _output).RunAsync(set, TestContext.Current.CancellationToken);
+
+        Assert.Contains("Not well now: heart rate high. The player said:", Assert.IsType<TextBlock>(_llm.Requests[0].Messages[0].Content[0].Value).Text, StringComparison.Ordinal);
+        Assert.Equal(["heart", null], results.Select(r => r.StateNamed));
+        var lines = _output.ToString().Split(Environment.NewLine);
+        Assert.EndsWith("(with \"Not well now: heart rate high.\") -> earnings, names the state at \"heart\"", lines[0], StringComparison.Ordinal);
+        Assert.Equal("  names the state: \"Mind that racing heart.\"", lines[1]);
+        Assert.EndsWith("-> earnings", lines[2], StringComparison.Ordinal);
+        Assert.Contains("unrelated answers leaving the state out 1 of 2", _output.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

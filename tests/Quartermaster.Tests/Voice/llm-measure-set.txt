@@ -1,8 +1,9 @@
 # The measuring set of docs/voice.md "The Models": made-up utterances, as text fed past the speech-to-text (DEV-12).
 # A line is: command | the actions it means, joined by + | the words; or question | the tools it needs | the words.
+# A fourth column is a made-up state note, its items as the note words them; a fifth, unrelated, marks a question it does not bear on.
 # Run with: quartermaster voice measure-llm --set tests/Quartermaster.Tests/Voice/llm-measure-set.txt [--thinking off|low]
 # 23 commands in free phrasing, none a fixed phrase or one of its variants.
-command | deploy_landing_gear | put the wheels down
+command | deploy_landing_gear | put the wheels down | shields warning (major)
 command | retract_landing_gear | pull the gear in
 command | toggle_landing_gear | flip the landing gear
 command | enable_vtol | switch on the vertical thrusters
@@ -28,14 +29,14 @@ command | launch_decoys+deploy_noise | pop a flare and drop some chaff
 # 14 questions about the ledger, 1 about the hydrogen at this burn, 2 about the player's state, 2 about the ship's and 9 about places, each with the tools it needs.
 question | recent_runs | what was my last run
 question | earnings_by_place | what do I earn at Everus Harbor
-question | running_costs | what does the Cutlass cost me to run
 question | costs_by_stop | how much did I spend at Lorville
 question | running_costs | what did I spend on ammunition last month
 question | ledger_status | do I have any runs still open
-question | usual_fuel | will I make it
+question | usual_fuel | will I make it | quantum drive warning (major)
 question | fuel_routes | how much fuel does the run to Lorville usually take
 question | fuel_routes | how much hydrogen does Everus Harbor to Lorville take
 question | earnings | what did the Cutlass make after its running costs this month
+question | earnings | what did mining make this month | heart rate high | unrelated
 question | last_visit | when was I last at Lorville
 question | costs_by_stop | where did I pay the most for repairs
 question | earnings_by_place | where do I earn the most
@@ -47,7 +48,7 @@ question | ship_status | how's my ship
 question | ship_status | are any warnings lit
 # Questions about places, against the made-up store, with the player at Everus Harbor.
 question | where_is | where is Lorville
-question | nearest | where's the nearest repair
+question | nearest | where's the nearest clinic | health low
 question | where_is | where is Miler's Rest
 question | distance | how far is Lorville from Everus Harbor
 question | nearest | where's the nearest refinery to Lorville

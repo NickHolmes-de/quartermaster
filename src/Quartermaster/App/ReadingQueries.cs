@@ -145,6 +145,60 @@ internal sealed class ReadingQueries(Action<Action> post, Func<HydrogenNow> read
     public Task<ShipStatusResult> ShipStatusAsync(CancellationToken cancellation) =>
         OnDispatcherAsync(() => Result(ship()), cancellation);
 
+    public Task<IReadOnlyList<StateNoteItem>> StateNoteAsync(CancellationToken cancellation) =>
+        OnDispatcherAsync(() => NoteItems(player(), ship()), cancellation);
+
+    /// <summary>
+    /// What is out of its normal band in <paramref name="player"/> and <paramref name="ship"/>, by the bands' one table
+    /// (<see cref="StatusBands"/>): nothing with no stream, nothing of the ship with none seated, nothing of a field the
+    /// layer holds no value for or whose threshold is not yet set, and only the warning lights the note names, lit.
+    /// </summary>
+    internal static IReadOnlyList<StateNoteItem> NoteItems(PlayerNow? player, ShipNow? ship)
+    {
+        var items = new List<StateNoteItem>();
+        if (player is not null)
+        {
+            AddBand(items, StateNoteField.Health, player.Health, StatusBands.Health);
+            AddBand(items, StateNoteField.Oxygen, player.Oxygen, StatusBands.Oxygen);
+            AddBand(items, StateNoteField.BodyTemperature, player.BodyTemperature, StatusBands.BodyTemperature);
+            AddBand(items, StateNoteField.HeartRate, player.HeartRate, StatusBands.HeartRate);
+            AddBand(items, StateNoteField.Food, player.Hunger, StatusBands.Food);
+            AddBand(items, StateNoteField.Drink, player.Thirst, StatusBands.Drink);
+        }
+
+        if (ship is { Ship: not null })
+        {
+            AddBand(items, StateNoteField.Hull, ship.Hull, StatusBands.Hull);
+            AddBand(items, StateNoteField.Shields, ship.Shields, StatusBands.Shields);
+            foreach (var (key, state) in ship.Warnings ?? [])
+            {
+                if (StateNoteTable.Warnings.TryGetValue(key, out var field) && state is "minor" or "major")
+                {
+                    items.Add(new(field, state == "major" ? StateNoteBand.Major : StateNoteBand.Minor));
+                }
+            }
+        }
+
+        return items;
+    }
+
+    /// <summary>Adds <paramref name="field"/> when its reading is known and out of its normal band.</summary>
+    private static void AddBand(List<StateNoteItem> items, StateNoteField field, double? value, FieldBands bands)
+    {
+        StateNoteBand? noted = (value is { } read ? bands.Of(read) : null) switch
+        {
+            "low" => StateNoteBand.Low,
+            "cold" => StateNoteBand.Cold,
+            "hot" => StateNoteBand.Hot,
+            "high" => StateNoteBand.High,
+            _ => null,
+        };
+        if (noted is { } band)
+        {
+            items.Add(new(field, band));
+        }
+    }
+
     /// <summary>The result for <paramref name="now"/>: the time it lasts, or the note that says why there is none.</summary>
     internal static EnduranceResult Result(HydrogenNow now)
     {

@@ -112,6 +112,21 @@ internal sealed class FakeGameReadings : IGameReadings
         Calls.Add("ship_status");
         return Task.FromResult(Ship);
     }
+
+    /// <summary>What the state note's read gives; nothing, all well, by default.</summary>
+    public IReadOnlyList<StateNoteItem> Note { get; set; } = [];
+
+    /// <summary>Thrown by the state note's read, when set.</summary>
+    public Exception? NoteFails { get; set; }
+
+    /// <summary>How many times the state note was read.</summary>
+    public int NoteReads { get; private set; }
+
+    public Task<IReadOnlyList<StateNoteItem>> StateNoteAsync(CancellationToken cancellation)
+    {
+        NoteReads++;
+        return NoteFails is { } failure ? Task.FromException<IReadOnlyList<StateNoteItem>>(failure) : Task.FromResult(Note);
+    }
 }
 
 /// <summary>Stands in for the store of places' queries: made-up results, each call kept.</summary>

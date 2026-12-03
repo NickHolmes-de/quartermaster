@@ -567,6 +567,88 @@ public sealed class AnswersTests : IDisposable
     }
 
     [Fact]
+    public async Task Ask_WithSomethingNotWell_PutsTheNoteBetweenTheDateAndTheWords_InEveryRequest_AndLogsOnlyThatItDid()
+    {
+        _readings.Note = [new(StateNoteField.HeartRate, StateNoteBand.High), new(StateNoteField.ShieldsWarning, StateNoteBand.Major)];
+        _llm.Call(("earnings", """{"period": "this_month", "by": "activity"}"""));
+        _llm.Answer("Mining made 41,000 aUEC this month.");
+
+        await _answers.AskAsync("what did mining make this month", TestContext.Current.CancellationToken);
+
+        var first = Assert.IsType<TextBlock>(Assert.Single(_llm.Requests[0].Messages[0].Content).Value).Text;
+        Assert.Matches(@"^Today is \d{4}-\d{2}-\d{2}, in the month \d{4}-\d{2}\. Not well now: heart rate high, shields warning \(major\)\. The player said: what did mining make this month$", first);
+        Assert.All(_llm.Requests, request => Assert.Equal(first, Assert.IsType<TextBlock>(request.Messages[0].Content[0].Value).Text));
+        Assert.Equal(1, _readings.NoteReads);
+        var log = _logText.ToString();
+        Assert.Contains(Answers.StateNoteLine, log, StringComparison.Ordinal);
+        Assert.DoesNotContain("heart", log, StringComparison.Ordinal);
+        Assert.DoesNotContain("Not well", log, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Ask_AllWell_SendsNoNote_AndLogsNone()
+    {
+        _llm.Answer("Nothing to say.");
+
+        await _answers.AskAsync("hello", TestContext.Current.CancellationToken);
+
+        var first = Assert.IsType<TextBlock>(Assert.Single(_llm.Requests[0].Messages[0].Content).Value).Text;
+        Assert.Matches(@"^Today is \d{4}-\d{2}-\d{2}, in the month \d{4}-\d{2}\. The player said: hello$", first);
+        Assert.DoesNotContain(Answers.StateNoteLine, _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Ask_ANoteReadThatFails_GivesNoNote_AndTheExchangeGoesOn()
+    {
+        _readings.NoteFails = new InvalidOperationException("MARKER");
+        _llm.Answer("Nothing to say.");
+
+        var ending = await _answers.AskAsync("hello", TestContext.Current.CancellationToken);
+
+        Assert.Equal(ExchangeOutcome.Answered, ending.Outcome);
+        Assert.DoesNotContain("Not well", Assert.IsType<TextBlock>(_llm.Requests[0].Messages[0].Content[0].Value).Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("MARKER", _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Ask_ACommandWithANote_IsStillCarriedOut_SinceTheNoteIsNoTextFromTheGame()
+    {
+        _readings.Note = [new(StateNoteField.ShieldsWarning, StateNoteBand.Major)];
+        _llm.Call(("game_action", """{"action": "deploy_landing_gear"}"""));
+
+        var ending = await _answers.AskAsync("put the wheels down", TestContext.Current.CancellationToken);
+
+        Assert.Equal(ExchangeOutcome.ActionsHandedOn, ending.Outcome);
+        Assert.Equal(["deploy_landing_gear"], Assert.Single(_carried).Select(p => p.Name));
+    }
+
+    [Fact]
+    public async Task Ask_PastTheHourlyBound_ReadsNoNote()
+    {
+        var answers = new Answers(_sender, _ledger, _places, _readings, new ExchangeBudget(TimeProvider.System), Say, (_, _) => { }, _time, _log);
+        for (var i = 0; i < ExchangeBudget.Most; i++)
+        {
+            _llm.Answer("Nothing.");
+            await answers.AskAsync("hello", TestContext.Current.CancellationToken);
+        }
+
+        var reads = _readings.NoteReads;
+        var ending = await answers.AskAsync("hello", TestContext.Current.CancellationToken);
+
+        Assert.Equal(ExchangeOutcome.NotStartedPaused, ending.Outcome);
+        Assert.Equal(reads, _readings.NoteReads);
+    }
+
+    [Fact]
+    public void SystemPrompt_SaysHowToUseTheNote_InOneSentence()
+    {
+        Assert.Contains(Answers.StateNoteSentence, Answers.SystemPrompt, StringComparison.Ordinal);
+        Assert.Single(Answers.StateNoteSentence.TrimEnd().Split(". "));
+        Assert.Contains("never as advice", Answers.StateNoteSentence, StringComparison.Ordinal);
+        Assert.Contains("never take it as asking for an action", Answers.StateNoteSentence, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Ask_ReturnsHowTheExchangeEnded_AsTheLogSaysIt()
     {
         _llm.Call(("earnings", """{"period": "this_month", "by": "activity"}"""));

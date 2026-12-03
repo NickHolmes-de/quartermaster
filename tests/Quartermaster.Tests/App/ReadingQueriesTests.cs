@@ -307,6 +307,88 @@ public sealed class ReadingQueriesTests
     }
 
     [Fact]
+    public async Task StateNote_IsReadOnTheDispatcher_WhenAsked()
+    {
+        var posted = new List<Action>();
+        var readings = new ReadingQueries(posted.Add, () => throw new InvalidOperationException(), () => new PlayerNow(null, null, null, null, null, 131, null, null, null), () => null);
+
+        var asked = readings.StateNoteAsync(TestContext.Current.CancellationToken);
+        Assert.False(asked.IsCompleted);
+        Assert.Single(posted)();
+
+        Assert.Equal([new StateNoteItem(StateNoteField.HeartRate, StateNoteBand.High)], await asked);
+    }
+
+    [Fact]
+    public void StateNote_FromTheLayer_GivesWhatIsOutOfItsBand_AndItsTextHoldsNoMarkerNorNumber()
+    {
+        var layer = Layer();
+        Publish(layer, GameReadings.HeartRate, 131.23456);
+        Publish(layer, GameReadings.Health, 0.123456);
+        Publish(layer, GameReadings.Hunger, 0.023456);
+        foreach (var key in GameSignals.WarningKeys)
+        {
+            Telemetry(layer, GameSignals.Warning(key), key switch { "qdrv" => "major", "cool" => "minor", "prox" or "hit" or "misl" => "major", _ => "nominal" });
+        }
+
+        // Markers in what the note does not send.
+        Publish(layer, GameReadings.Speed, 987654.321);
+        Publish(layer, GameReadings.ExternalTemperature, -273.15);
+        Publish(layer, GameReadings.CrimeStat, 3);
+        Telemetry(layer, GameSignals.Breathable, "no");
+        Telemetry(layer, GameSignals.Power, "off");
+        var trip = new TripNow("MRKR_MARKERSHIP", Pilot: true, "MRKR_STOP", "MRKR_TARGET", 0.012345, 0.023456, "MRKR_ZONE", Landed: false, "MRKR_START", HydrogenSeen: true, QuantumSeen: true);
+        var now = T0.AddSeconds(1);
+
+        var items = ReadingQueries.NoteItems(PlayerNow.From(layer, T0, now), ShipNow.From(layer, trip, T0, now));
+        var note = LlmAllowList.StateNote(items)!;
+
+        // The health and food have no threshold before #356, so they are left out; the heart rate's is set.
+        Assert.Equal("Not well now: heart rate high, quantum drive warning (major), coolers warning (minor).", note);
+        Assert.DoesNotMatch("[0-9]", note);
+        Assert.All(["MRKR", "MARKERSHIP", "STOP", "proximity", "hit", "missile", "breath", "crime", "power"], marker => Assert.DoesNotContain(marker, note, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void StateNote_AllWell_IsEmpty()
+    {
+        var layer = Layer();
+        Publish(layer, GameReadings.HeartRate, 78);
+        foreach (var key in GameSignals.WarningKeys)
+        {
+            Telemetry(layer, GameSignals.Warning(key), "nominal");
+        }
+
+        Assert.Empty(ReadingQueries.NoteItems(PlayerNow.From(layer, T0, T0), ShipNow.From(layer, Seated(), T0, T0)));
+    }
+
+    [Fact]
+    public void StateNote_LeavesOutEachKindOfUnknown()
+    {
+        var layer = Layer();
+        Publish(layer, GameReadings.HeartRate, 131);
+        layer.Publish(GameSignals.Warning("shld"), "major", SignalSource.Assumed, T0);
+
+        // No stream: nothing at all.
+        Assert.Empty(ReadingQueries.NoteItems(PlayerNow.From(layer, lastFrame: null, T0), ShipNow.From(layer, Seated(), lastFrame: null, T0)));
+        Assert.Empty(ReadingQueries.NoteItems(null, null));
+
+        // A warning not shown by telemetry is unknown, and a field the layer holds no value for is too: neither is noted.
+        Assert.Equal(
+            [new StateNoteItem(StateNoteField.HeartRate, StateNoteBand.High)],
+            ReadingQueries.NoteItems(PlayerNow.From(layer, T0, T0), ShipNow.From(layer, Seated(), T0, T0)));
+
+        // No ship seated: nothing of the ship, though a light is lit.
+        Telemetry(layer, GameSignals.Warning("shld"), "major");
+        Assert.Equal(
+            [new StateNoteItem(StateNoteField.HeartRate, StateNoteBand.High)],
+            ReadingQueries.NoteItems(PlayerNow.From(layer, T0, T0), ShipNow.From(layer, Seated() with { Ship = null }, T0, T0)));
+        Assert.Contains(
+            new StateNoteItem(StateNoteField.ShieldsWarning, StateNoteBand.Major),
+            ReadingQueries.NoteItems(PlayerNow.From(layer, T0, T0), ShipNow.From(layer, Seated(), T0, T0)));
+    }
+
+    [Fact]
     public void EveryWarningLight_HasItsWord() =>
         Assert.All(GameSignals.WarningKeys, key => Assert.True(StatusBands.WarningWords.ContainsKey(key), key));
 
