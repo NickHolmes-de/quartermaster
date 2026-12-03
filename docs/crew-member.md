@@ -252,11 +252,7 @@ Every fact the scenarios need, so that the store is designed from what play need
 - **S5, the stream on 5.0**: the 5.0 definitions, not yet seen in a stream. So an S5 fact is a hope until the "Star Citizen 5.0" milestone confirms it.
 - **L, `Game.log`** (`docs/game-log.md`): the lines the app parses, ADR 0022's contract lines, and the lines found but not yet parsed, of which #370 took the purchase, blueprint, ship destroyed, claim, crime stat and wound lines ("Lines Found, Not Parsed").
 - **P, the game's files** (`Data.p4k`). The places are read from it already (`docs/locations.md`), and the bindings are too (`docs/bindings.md`). Its ships, components and items, blueprints, contracts with their factions and reputation, mining and refining have been probed (`docs/game-data.md`). A fact still marked "to probe" is one a source likely holds and no one has looked for yet.
-- **C, community data**: services that collect what players report or unpack the game's files. None is called yet, and whether one may be is #371:
-  - **UEX** (`uexcorp.space`, API 2.0): commodity and item prices by terminal, from players' reports and trade logs. It needs a bearer token from an app the player registers, and allows 60 requests a minute. No licence or terms were found on its public pages.
-  - **The Star Citizen Wiki API** (`api.star-citizen.wiki`): ships, items, locations, missions and commodities, from the game's files. It needs a token from an account on the wiki. Its code is MIT, it asks to be credited in public projects, and the game data is CIG's.
-  - **Regolith** (`regolith.rocks`): mining locations, ores and refining. No key or licence was found.
-  - **`scunpacked-data`** (the Star Citizen Wiki on GitHub): the game's files unpacked as JSON, with no key. Its licence is not confirmed; the related `scunpacked` is GPL-3.0.
+- **C, community data**: UEX (`uexcorp.space`, API 2.0) alone, for prices and which shop sells an item, and nothing the archive holds (ADR 0023). Its commodity and item prices by terminal come from players' reports and trade logs. The player registers an app at UEX and gives the crew member its token, and the whole tables are downloaded at most once a day. UEX is not called until its terms allow it (#379). The Star Citizen Wiki API, Regolith and `scunpacked-data` were weighed and not taken.
 - **T, the player telling** the crew member, kept as they said it until they correct it ("When It Doesn't Know").
 
 In the tables, a source is marked **given**, **partial** (with what is missing), **not given** (where it was looked at and lacks the fact) or **to probe**. A source not named gives nothing of the fact.
@@ -284,24 +280,24 @@ In the tables, a source is marked **given**, **partial** (with what is missing),
 |---|---|---|---|---|
 | A place: its name, kind, parent, position, services and description | P given (`docs/locations.md`) | per patch | none | Getting Around, Running Low, Shopping List, Where to Mine, Missing Knowledge, Empty Run |
 | The distance between two places | P given, worked out in code | per patch | none | Getting Around |
-| A ship's cargo space, quantum fuel tank and drive | P given (`docs/game-data.md` "Cargo, Fuel and the Quantum Drive"); C given (Wiki API) | per patch | none | Empty Run, Running Low |
-| An item: its name, type, size, grade and class (a military A-rated power plant) | P given (`docs/game-data.md` "Items and Components"; the class only as a line of the description's text); C given (Wiki API) | per patch | none | Shopping List, Better Power Plant, Ship Stats |
-| A ship's stock loadout: each component by its port, size and name | P given, but a port's size only as the size of the item that fills it, not the largest it takes (#375) (`docs/game-data.md` "The Stock Loadout"); C given (Wiki API) | per patch | none | Ship Stats, Better Power Plant |
-| A component's stats: shield health and regeneration, power output, heat, a quantum drive's speed and fuel use, and the like | P partial: shields, power, cooling and the drive's speed and times given; heat as temperatures, not one figure; the drive's fuel use, but not how it turns into fuel over a distance (`docs/game-data.md` "A Component's Stats"); C given (Wiki API) | per patch | none | Ship Stats, Better Power Plant |
+| A ship's cargo space, quantum fuel tank and drive | P given (`docs/game-data.md` "Cargo, Fuel and the Quantum Drive") | per patch | none | Empty Run, Running Low |
+| An item: its name, type, size, grade and class (a military A-rated power plant) | P given (`docs/game-data.md` "Items and Components"; the class only as a line of the description's text) | per patch | none | Shopping List, Better Power Plant, Ship Stats |
+| A ship's stock loadout: each component by its port, size and name | P given, but a port's size only as the size of the item that fills it, not the largest it takes (#375) (`docs/game-data.md` "The Stock Loadout") | per patch | none | Ship Stats, Better Power Plant |
+| A component's stats: shield health and regeneration, power output, heat, a quantum drive's speed and fuel use, and the like | P partial: shields, power, cooling and the drive's speed and times given; heat as temperatures, not one figure; the drive's fuel use, but not how it turns into fuel over a distance (`docs/game-data.md` "A Component's Stats") | per patch | none | Ship Stats, Better Power Plant |
 | A comparison of two ships or components | worked out in code from the two rows above | per patch | none | Ship Stats |
 | Whether an item is sold, or only crafted | P partial: whether a blueprint makes it, never whether a shop sells it (`docs/game-data.md` "Sold or Crafted"); C partial (prices where players reported them) | per patch | none | Better Power Plant |
 | Which shop sells an item, and its price | C partial (UEX, as reported); L partial (a purchase names the shop and a price, but only the player's own) | daily | none from C; the player's from L | Shopping List, Better Power Plant |
 | A commodity's buy and sell price at a terminal | C given (UEX, as reported) | daily | none | Empty Run |
 | The price of fuel at a stop | C partial (UEX, if it lists it); the ledger partial (the player's own past refills, a debit beside a fuel record) | daily | none from C; the player's from the ledger | Empty Run |
-| A blueprint: its recipe (the materials and their amounts) | P given: the materials in SCU, their least quality and the time it takes (`docs/game-data.md` "A Recipe"); C to probe (Wiki API) | per patch | none | Crafting |
+| A blueprint: its recipe (the materials and their amounts) | P given: the materials in SCU, their least quality and the time it takes (`docs/game-data.md` "A Recipe") | per patch | none | Crafting |
 | Who offers a blueprint, through which contract, and at what standing | P partial: for 694 of 1,635 blueprints, the contracts whose reward pools hold them, with each contract's faction, standings and area; how the rest are got is not there (`docs/game-data.md` "Who Gives a Blueprint") | per patch | none | Crafting, Better Power Plant, Promotion |
 | A faction's standings, in order, and the reputation each needs | P given (`docs/game-data.md` "Factions and Their Standings") | per patch | none | Better Power Plant, Promotion |
 | The reputation a contract gives | P given: a fixed amount on most contracts, none or not stated on the rest (`docs/game-data.md` "The Reputation a Contract Gives"); whether a shared contract gives it is not known | per patch | none | Better Power Plant |
 | The contracts a standing opens | P given: the contracts that may be offered at it, never what the board offers now (`docs/game-data.md` "The Reputation a Contract Gives") | per patch | none | Promotion |
 | Where a mission giver is (missions available from Levski) | P partial: the area a contract is offered in, as the store of places' records; an in-person giver's place only as text (`docs/game-data.md` "Where a Contract Is Offered") | per patch | none | Crafting |
-| Where a resource is found, and where best | P partial: the rocks each place may hold and what each is made of, but where best only within a place, not across places (#378) (`docs/game-data.md` "Where a Resource Is Found"); C given (Regolith) | per patch | none | Where to Mine, Crafting, End of Session |
+| Where a resource is found, and where best | P partial: the rocks each place may hold and what each is made of, but where best only within a place, not across places (#378) (`docs/game-data.md` "Where a Resource Is Found") | per patch | none | Where to Mine, Crafting, End of Session |
 | How fast a resource degrades in the hold (Quantanium) | P partial: the rate and a box's health, but not how they make a time (#378) (`docs/game-data.md` "Decay in the Hold") | per patch | none | Where to Mine |
-| A refining method: its yield and how long it takes | P not given: only its name and a line of text (`docs/game-data.md` "Refining"); C given (Regolith) | per patch | none | Where to Mine |
+| A refining method: its yield and how long it takes | P not given: only its name and a line of text (`docs/game-data.md` "Refining"); no community service is taken for it (ADR 0023) | per patch | none | Where to Mine |
 | The game's actions and their keys | P given (`docs/bindings.md`), merged with the player's bindings | per patch | none | Game Actions, Something Wrong, Unknown Action |
 | The claim's price for a ship | P not given: only the claim's wait, its expediting fee and a multiplier of a price the archive lacks (`docs/game-data.md` "The Claim"); the ledger partial (the debit after a claim, once the log's claim line marks it, #370) | per patch | none | Combat Loop |
 
@@ -405,10 +401,12 @@ Each stays in the list. What the crew member does without it:
   - where a held contract is to be done;
   - the contracts a faction offers now, beyond those offered to the player;
   - the ship that destroyed the player's: the line names only the killer, who may be another player, so neither is said;
-  - a cargo hold's contents.
+  - a cargo hold's contents;
+  - a refining method's yield and time, which no source the app takes gives (ADR 0023);
+  - prices and shops, when the player has given no UEX token.
 - **The scenario waits**:
   - for the parsing of the log's purchase, blueprint, ship destroyed, claim, crime stat and wound lines, which #370 took and #369 plans;
-  - for #371, on prices and shops, and on refining's yields and times;
+  - for UEX's prices and shops (ADR 0023), once its terms allow it (#379) and #369 plans the download;
   - for #378, on how long Quantanium lasts in the hold and where a resource is best found;
   - for #375, on a port's largest size, so that "would a bigger one fit" can be answered;
   - for 5.0, on the quantum fuel, the hull, the shields' level and the location by name.
@@ -418,8 +416,8 @@ Each stays in the list. What the crew member does without it:
 ### Sources Worth Adding
 
 - **`Game.log`'s purchase, blueprint, ship destroyed, claim, crime stat and wound lines**: taken by #370, with what of each is kept (`docs/game-log.md` "Lines Found, Not Parsed"). Where the values are kept is #367's.
-- **Community data for prices and shops**: #371.
-- **Probes of `Data.p4k`**, as #167 probed it for the places. They decide what #371 asks a community service for, and come before #367's design of the store and #369's milestones:
+- **Community data for prices and shops**: UEX, with the player's token, once its terms allow it (ADR 0023, #379).
+- **Probes of `Data.p4k`**, as #167 probed it for the places. They showed what the archive lacks, and so what ADR 0023 takes from UEX, and come before #367's design of the store and #369's milestones:
   - ships with their cargo, fuel and stock loadouts, components with their stats, and items with their grade and class, probed by #372 (`docs/game-data.md`);
   - blueprints and their recipes, contracts with their factions, standings and reputation, where a contract is offered, mining, decay and refining, probed by #373 (`docs/game-data.md`).
 - **The 5.0 stream**: the "Star Citizen 5.0" milestone confirms which of S5's facts it sends. Reputation is not in the 5.0 definitions.

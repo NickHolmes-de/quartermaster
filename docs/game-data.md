@@ -1,6 +1,6 @@
 # The Game's Data
 
-What the game's archive, `Data.p4k`, holds about ships, their components and items, blueprints, contracts with their factions and reputation, mining and refining, so that the crew member's store (#367) is designed from what the archive gives, and a community service (#371) is asked only for what it lacks. The places are in `docs/locations.md`.
+What the game's archive, `Data.p4k`, holds about ships, their components and items, blueprints, contracts with their factions and reputation, mining and refining, so that the crew member's store (#367) is designed from what the archive gives, and a community service is asked only for what it lacks (ADR 0023). The places are in `docs/locations.md`.
 
 These are #372's and #373's probes of LIVE 4.10 (`sc-alpha-4.10.0`, 4.10.201.48085, build 13220821), the build #167 probed for the places. They read the archive with the repo's own readers (`P4kArchive`, `DataForgeDatabase`, `GlobalIni`), from throwaway code that is not committed. What they found stays as ADR 0018 has the places: read on the player's PC, never committed, never shipped. Names below are a few examples of the game's own. Where the developer's logs were checked against the archive, the probe only counted the lines, and read out none.
 
@@ -232,7 +232,7 @@ Only raw Quantanium decays: its `ResourceType` has a `ResourceTypeVolatility` wi
 ## Refining
 
 - **The methods**: 9 `RefiningProcess` records, each a `refiningSpeed` and a `refiningQuality` (enums, such as `Slow` and `Careful`) and a `processName` key: "Dinyx Solventation", "Ferron Exchange", "Cormack Method" and the rest. The details key gives the game's own words, such as "High Yield // Low Cost // Slowest".
-- **No figures**: no yield, time or cost for a method, an ore or a refinery is in the database. `CraftingProcess_Refining` and its `refinedOutput` are defined but have no instance. These are #371's (Regolith).
+- **No figures**: no yield, time or cost for a method, an ore or a refinery is in the database. `CraftingProcess_Refining` and its `refinedOutput` are defined but have no instance. No other source is taken for them, so the crew member says it doesn't know (ADR 0023).
 
 ## How the Game's Names Join
 
@@ -252,7 +252,7 @@ Only raw Quantanium decays: its `ResourceType` has a `ResourceTypeVolatility` wi
 
 Each stays "not given" or "partial" in `docs/crew-member.md` "The Facts and Their Sources", or goes to another source:
 
-- **Prices, and which shop sells an item**: set by the game's servers. `Data\Scripts\ShopInventories\` holds 120 files named for shops, Port Olisar's among them, which left the game years ago, and they are encrypted. These are #371's.
+- **Prices, and which shop sells an item**: set by the game's servers. `Data\Scripts\ShopInventories\` holds 120 files named for shops, Port Olisar's among them, which left the game years ago, and they are encrypted. They come from UEX (ADR 0023).
 - **The claim's price**: only the multiplier is there. The ledger may give it, as the debit after a claim, once `Game.log`'s claim line is read (#370).
 - **A port's largest size**, and so what else fits: in each ship's `Data\Scripts\Entities\Vehicles\Implementations\Xml\<ship>.xml`, which is encrypted. Whether the app should read encrypted entries is #375.
 - **The quantum fuel a jump takes**: the drive's fields are there, but their units and how they turn into fuel over a distance are not stated. The fuel a leg takes stays the ledger's (`docs/ledger.md` "The Fuel a Leg Usually Takes"), which has quantum fuel only from 5.0's stream (#376).
@@ -263,7 +263,7 @@ Each stays "not given" or "partial" in `docs/crew-member.md` "The Facts and Thei
 - **What the contract board offers now**: the archive says what may be offered, at which standings and where, not what is offered at a moment.
 - **Where an in-person giver stands**: only as text ("Where a Contract Is Offered").
 - **How long a resource lasts in the hold, and where it is most likely found across places** (#378).
-- **A refining method's yield, time and cost**: only its name and a line of text ("Refining"). These are #371's.
+- **A refining method's yield, time and cost**: only its name and a line of text ("Refining"). No source is taken for them (ADR 0023).
 
 ## A Measure of the Whole
 
