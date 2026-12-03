@@ -40,7 +40,7 @@ The same holds for every kind. A fact no source gives is said not to be known, a
 
 ## The Scenarios
 
-Each scenario is a short dialogue across part of a session, as the developer wants it to go, whether or not the data exists yet. What the crew member says unasked is marked as such, and a situation line sets the scene and marks time passing. The scenarios are examples, not the focus: together they show what the crew member is for. Their figures, places and prices are illustrative, not checked. "Faction ABC" stands for a faction and "XYZ" for an item.
+Each scenario is a short dialogue across part of a session, as the developer wants it to go, whether or not the data exists yet. What the crew member says unasked is marked as such, and a situation line sets the scene and marks time passing. The scenarios are examples, not the focus: together they show what the crew member is for. Their figures, places and prices are illustrative, not checked. "Faction ABC" stands for a faction, and "XYZ" and "UVW" for two items.
 
 ### Avoiding an Empty Run
 
@@ -174,6 +174,20 @@ The HUD shows the shields but not the armour, the hull or the components' state,
 
 The crew member asks what it can't know, keeps the answer, builds on what the player told it before, and takes a correction without arguing.
 
+### Ship Stats
+
+> **Situation:** The player is at a station, about to join an Idris's crew.
+>
+> **Player:** How are the shields on a stock Idris?
+>
+> **Crew member:** Stock, it carries two size-3 UVW shield generators: about 50,000 in all, regenerating at about 2,000 a second. A Polaris carries about twice that.
+>
+> **Player:** And the XYZ power plant, what are its stats?
+>
+> **Crew member:** Size 2, grade A, military. It puts out 9,000, which is 1,500 more than the one your Super Hornet came with, but it runs hotter.
+
+The game shows almost none of these stats, so a player looks them up outside it. The figures are the game's own, from the build the player plays, and a comparison is worked out in code. A ship is said as it comes stock, since what the player has fitted is known only when they say so ("When It Doesn't Know").
+
 ### Something Stored
 
 > **Player:** Please remember I've stored an XYZ shield generator at this station.
@@ -262,7 +276,7 @@ In the tables, a source is marked **given**, **partial** (with what is missing) 
 - **health**: leaves only as DATA-23 allows;
 - **none**: the same for every player.
 
-**The scenarios** are named by short forms of their headings: Empty Run, Getting Around, Running Low, Shopping List, Combat Loop, Something Wrong, Where to Mine, Crafting, Better Power Plant, Something Stored, Promotion, Game Actions, Missing Knowledge, Unknown Action, End of Session.
+**The scenarios** are named by short forms of their headings: Empty Run, Getting Around, Running Low, Shopping List, Combat Loop, Something Wrong, Where to Mine, Crafting, Better Power Plant, Ship Stats, Something Stored, Promotion, Game Actions, Missing Knowledge, Unknown Action, End of Session.
 
 ### The Universe
 
@@ -271,7 +285,10 @@ In the tables, a source is marked **given**, **partial** (with what is missing) 
 | A place: its name, kind, parent, position, services and description | P given (`docs/locations.md`) | per patch | none | Getting Around, Running Low, Shopping List, Where to Mine, Missing Knowledge, Empty Run |
 | The distance between two places | P given, worked out in code | per patch | none | Getting Around |
 | A ship's cargo space, quantum fuel tank and drive | P to probe; C given (Wiki API) | per patch | none | Empty Run, Running Low |
-| An item: its name, type, size, grade and class (a military A-rated power plant) | P to probe; C given (Wiki API) | per patch | none | Shopping List, Better Power Plant |
+| An item: its name, type, size, grade and class (a military A-rated power plant) | P to probe; C given (Wiki API) | per patch | none | Shopping List, Better Power Plant, Ship Stats |
+| A ship's stock loadout: each component by its port, size and name | P to probe; C given (Wiki API) | per patch | none | Ship Stats, Better Power Plant |
+| A component's stats: shield health and regeneration, power output, heat, a quantum drive's speed and fuel use, and the like | P to probe; C given (Wiki API) | per patch | none | Ship Stats, Better Power Plant |
+| A comparison of two ships or components | worked out in code from the two rows above | per patch | none | Ship Stats |
 | Whether an item is sold, or only crafted | P to probe; C partial (prices where players reported them) | per patch | none | Better Power Plant |
 | Which shop sells an item, and its price | C partial (UEX, as reported); L partial (a purchase names the shop and a price, but only the player's own) | daily | none from C; the player's from L | Shopping List, Better Power Plant |
 | A commodity's buy and sell price at a terminal | C given (UEX, as reported) | daily | none | Empty Run |
@@ -292,9 +309,9 @@ In the tables, a source is marked **given**, **partial** (with what is missing) 
 
 | Fact | Sources | Freshness | Personal data | Scenarios |
 |---|---|---|---|---|
-| The ships they own, and where each is stored | L partial (a count of the player's ships at a terminal, and a ship stored at a named kiosk, never the list); T given | as told | the player's | Where to Mine, Empty Run |
+| The ships they own, and where each is stored | L partial (a count of the player's ships at a terminal, and a ship stored at a named kiosk, never the list); T given | as told | the player's | Where to Mine, Empty Run, Ship Stats |
 | The ship they sit in | S4 given (its class); S5 given | live | the player's | every scenario in a ship |
-| A ship's fitted components (its power plant) | P partial (the ship's default loadout, to probe); T given | as told | the player's | Better Power Plant |
+| A ship's fitted components (its power plant) | P partial (the ship's default loadout, to probe); T given | as told | the player's | Better Power Plant, Ship Stats |
 | The blueprints they hold | L partial (`Received Blueprint`, only while the app runs, #370); T given | as told, then each receipt | the player's | Crafting, Better Power Plant |
 | The materials and items they hold, and where | L partial (a purchase names the item and quantity, #370; nothing of mining, looting or selling); T given | as told | the player's | Crafting, Something Stored, Better Power Plant, End of Session |
 | Their cargo now | none | — | the player's | Empty Run |
@@ -391,7 +408,7 @@ Each stays in the list. What the crew member does without it:
 - **The scenario waits**:
   - for #370, on the log's purchase, blueprint, loss, claim and wound lines;
   - for #371, on prices and shops;
-  - for a probe of the archive, on the universe's items, ships, blueprints, reputation and mining;
+  - for the probes of the archive, on the universe's ships, components and items (#372), and its blueprints, reputation and mining (#373);
   - for 5.0, on the quantum fuel, the hull, the shields' level and the location by name.
 - **Never**: friends online. No source gives it, and whether another player is online is their personal data, not the player's. So "Something Is Wrong" ends without it ("try calling for a pick-up").
 - **The medpen** ("Something Is Wrong") has no action of its own: the bindings name only `melee_AttackSyringeStab` ("Medical Pen - Inject Other") and the consumables' radial menu (`pc_qs_consumables`), so healing oneself takes the radial and then a use, two inputs. So it can't be one game action (GAME-15) as the table stands, and it is an action on foot, and the fixed phrases are actions for the moments both hands fly (`docs/voice.md` "The Fixed Phrases"). Whether game actions reach beyond the ship's is #367's and #368's.
@@ -400,7 +417,9 @@ Each stays in the list. What the crew member does without it:
 
 - **`Game.log`'s purchase, blueprint, loss, claim and wound lines**: #370 (`docs/game-log.md` "Lines Found, Not Parsed").
 - **Community data for prices and shops**: #371.
-- **A probe of `Data.p4k`**, as #167 probed it for the places: items with their grade and class, ships' cargo and fuel, blueprints and their recipes, mission givers, reputation and its standings, contracts' rewards, mineables, degradation and refining. Most of the universe's facts above wait on it, and it decides what #371 asks a community service for. It is noted for #367's design of the store and #369's milestones.
+- **Probes of `Data.p4k`**, as #167 probed it for the places. Most of the universe's facts above wait on them, and they decide what #371 asks a community service for. Both come before #367's design of the store and #369's milestones:
+  - #372: ships with their cargo, fuel and stock loadouts, components with their stats, and items with their grade and class;
+  - #373: blueprints and their recipes, mission givers, reputation and its standings, contracts' rewards, mineables, degradation and refining.
 - **The 5.0 stream**: the "Star Citizen 5.0" milestone confirms which of S5's facts it sends. Reputation is not in the 5.0 definitions.
 
 ## Where It Departs From the Current Documents
