@@ -282,7 +282,7 @@ In the tables, a source is marked **given**, **partial** (with what is missing),
 | The distance between two places | P given, worked out in code | per patch | none | Getting Around |
 | A ship's cargo space, quantum fuel tank and drive | P given (`docs/game-data.md` "Cargo, Fuel and the Quantum Drive") | per patch | none | Empty Run, Running Low |
 | An item: its name, type, size, grade and class (a military A-rated power plant) | P given (`docs/game-data.md` "Items and Components"; the class only as a line of the description's text) | per patch | none | Shopping List, Better Power Plant, Ship Stats |
-| A ship's stock loadout: each component by its port, size and name | P given, but a port's size only as the size of the item that fills it, not the largest it takes (#375) (`docs/game-data.md` "The Stock Loadout") | per patch | none | Ship Stats, Better Power Plant |
+| A ship's stock loadout: each component by its port, size and name | P given, but a port's size only as the size of the item that fills it, not the largest it takes (ADR 0024) (`docs/game-data.md` "The Stock Loadout") | per patch | none | Ship Stats, Better Power Plant |
 | A component's stats: shield health and regeneration, power output, heat, a quantum drive's speed and fuel use, and the like | P partial: shields, power, cooling and the drive's speed and times given; heat as temperatures, not one figure; the drive's fuel use, but not how it turns into fuel over a distance (`docs/game-data.md` "A Component's Stats") | per patch | none | Ship Stats, Better Power Plant |
 | A comparison of two ships or components | worked out in code from the two rows above | per patch | none | Ship Stats |
 | Whether an item is sold, or only crafted | P partial: whether a blueprint makes it, never whether a shop sells it (`docs/game-data.md` "Sold or Crafted"); C partial (prices where players reported them) | per patch | none | Better Power Plant |
@@ -403,12 +403,12 @@ Each stays in the list. What the crew member does without it:
   - the ship that destroyed the player's: the line names only the killer, who may be another player, so neither is said;
   - a cargo hold's contents;
   - a refining method's yield and time, which no source the app takes gives (ADR 0023);
-  - prices and shops, when the player has given no UEX token.
+  - prices and shops, when the player has given no UEX token;
+  - a port's largest size, which only the archive's encrypted entries hold (ADR 0024), so "would a bigger one fit" is answered only for the size the ship comes with.
 - **The scenario waits**:
   - for the parsing of the log's purchase, blueprint, ship destroyed, claim, crime stat and wound lines, which #370 took and #369 plans;
   - for UEX's prices and shops (ADR 0023), once its terms allow it (#379) and #369 plans the download;
   - for #378, on how long Quantanium lasts in the hold and where a resource is best found;
-  - for #375, on a port's largest size, so that "would a bigger one fit" can be answered;
   - for 5.0, on the quantum fuel, the hull, the shields' level and the location by name.
 - **Never**: friends online. No source gives it, and whether another player is online is their personal data, not the player's. So "Something Is Wrong" ends without it ("try calling for a pick-up").
 - **The medpen** ("Something Is Wrong") has no action of its own: the bindings name only `melee_AttackSyringeStab` ("Medical Pen - Inject Other") and the consumables' radial menu (`pc_qs_consumables`), so healing oneself takes the radial and then a use, two inputs. So it can't be one game action (GAME-15) as the table stands, and it is an action on foot, and the fixed phrases are actions for the moments both hands fly (`docs/voice.md` "The Fixed Phrases"). Whether game actions reach beyond the ship's is #367's and #368's.
