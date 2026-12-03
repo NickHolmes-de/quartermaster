@@ -250,7 +250,7 @@ Every fact the scenarios need, so that the store is designed from what play need
 
 - **S4, the stream on 4.10** (`docs/telemetry.md` "What the Stream Holds"), as seen on LIVE.
 - **S5, the stream on 5.0**: the 5.0 definitions, not yet seen in a stream. So an S5 fact is a hope until the "Star Citizen 5.0" milestone confirms it.
-- **L, `Game.log`** (`docs/game-log.md`): the lines the app parses, ADR 0022's contract lines, and the lines found but not parsed ("Lines Found, Not Parsed", #370).
+- **L, `Game.log`** (`docs/game-log.md`): the lines the app parses, ADR 0022's contract lines, and the lines found but not yet parsed, of which #370 took the purchase, blueprint, ship destroyed, claim, crime stat and wound lines ("Lines Found, Not Parsed").
 - **P, the game's files** (`Data.p4k`). The places are read from it already (`docs/locations.md`), and the bindings are too (`docs/bindings.md`). Its ships, components and items, blueprints, contracts with their factions and reputation, mining and refining have been probed (`docs/game-data.md`). A fact still marked "to probe" is one a source likely holds and no one has looked for yet.
 - **C, community data**: services that collect what players report or unpack the game's files. None is called yet, and whether one may be is #371:
   - **UEX** (`uexcorp.space`, API 2.0): commodity and item prices by terminal, from players' reports and trade logs. It needs a bearer token from an app the player registers, and allows 60 requests a minute. No licence or terms were found on its public pages.
@@ -303,7 +303,7 @@ In the tables, a source is marked **given**, **partial** (with what is missing),
 | How fast a resource degrades in the hold (Quantanium) | P partial: the rate and a box's health, but not how they make a time (#378) (`docs/game-data.md` "Decay in the Hold") | per patch | none | Where to Mine |
 | A refining method: its yield and how long it takes | P not given: only its name and a line of text (`docs/game-data.md` "Refining"); C given (Regolith) | per patch | none | Where to Mine |
 | The game's actions and their keys | P given (`docs/bindings.md`), merged with the player's bindings | per patch | none | Game Actions, Something Wrong, Unknown Action |
-| The claim's price for a ship | P not given: only the claim's wait, its expediting fee and a multiplier of a price the archive lacks (`docs/game-data.md` "The Claim"); the ledger partial (the debit after a claim, once #370's claim line marks it) | per patch | none | Combat Loop |
+| The claim's price for a ship | P not given: only the claim's wait, its expediting fee and a multiplier of a price the archive lacks (`docs/game-data.md` "The Claim"); the ledger partial (the debit after a claim, once the log's claim line marks it, #370) | per patch | none | Combat Loop |
 
 ### What the Player Has
 
@@ -350,6 +350,7 @@ In the tables, a source is marked **given**, **partial** (with what is missing),
 | Bleeding, or downed | L partial (the `Bleeding` and `Incapacitated` notifications, which may be the game's hints, #370); S4 partial (the downed event, named in the definitions, not seen, and lost with its frame) | live | health | Something Wrong |
 | The player's death, and their respawn | L given (`docs/game-log.md` "A Death and the Respawn") | live | the player's | Combat Loop |
 | The player's ship destroyed, and why | L partial (`<Vehicle Destroyed>`, for every ship near; the player's own only by its owner's ID, #370) | live | the player's | Combat Loop, Something Wrong |
+| A ship the player destroyed, by its class | L partial (`<Vehicle Destroyed>` whose killer is the player, compared in memory; never its owner or pilot, #370) | live | the player's | Combat Loop |
 | The ship that destroyed the player's | none: the line names the killer, never the killer's ship | — | another player's when the killer is a player | Combat Loop |
 | The contracts the player is on, with their giver and difficulty | L given (ADR 0022: this run of the game only); S5 partial (the tracked one, with its objectives) | live | the player's | End of Session, Combat Loop |
 | A contract's offered reward | none: no line names it, and the stream gives only the balance once it pays | — | the player's | Combat Loop |
@@ -357,7 +358,7 @@ In the tables, a source is marked **given**, **partial** (with what is missing),
 | The contracts a faction offers now | L partial (`Contract Available`, only those offered to the player) | live | none | Empty Run |
 | A refinery job just finished | none | — | the player's | Where to Mine, Crafting |
 | Friends online | none: the log subscribes to the friends' channel and names no presence | — | another player's | Something Wrong |
-| The voice channel the player is in | L given (#370), naming a ship and a player's handle | live | another player's | none |
+| The voice channel the player is in | L given, naming a ship and a player's handle, and not taken (#370) | live | another player's | none |
 
 ### The History
 
@@ -371,7 +372,7 @@ In the tables, a source is marked **given**, **partial** (with what is missing),
 | The running costs of a ship, and where they were paid | the ledger given | at each load | the player's | Combat Loop |
 | What a loss cost: the claim and the contract failed | the ledger partial (the debit at a claim, once #370's line marks it; a failed contract, with no amount lost) | at each load | the player's | Combat Loop |
 | Where the player has been, and when | the ledger given (stops and legs) | at each load | the player's | End of Session |
-| What the player bought, where and for how much | L partial (#370) | at each load | the player's | Shopping List, Better Power Plant |
+| What the player bought, where and for how much | L partial: the shop, the item and the quantity, and the price only when the balance change beside it confirms it (#370) | at each load | the player's | Shopping List, Better Power Plant |
 
 ### What the App Knows Now
 
@@ -406,7 +407,7 @@ Each stays in the list. What the crew member does without it:
   - the ship that destroyed the player's: the line names only the killer, who may be another player, so neither is said;
   - a cargo hold's contents.
 - **The scenario waits**:
-  - for #370, on the log's purchase, blueprint, loss, claim and wound lines;
+  - for the parsing of the log's purchase, blueprint, ship destroyed, claim, crime stat and wound lines, which #370 took and #369 plans;
   - for #371, on prices and shops, and on refining's yields and times;
   - for #378, on how long Quantanium lasts in the hold and where a resource is best found;
   - for #375, on a port's largest size, so that "would a bigger one fit" can be answered;
@@ -416,7 +417,7 @@ Each stays in the list. What the crew member does without it:
 
 ### Sources Worth Adding
 
-- **`Game.log`'s purchase, blueprint, loss, claim and wound lines**: #370 (`docs/game-log.md` "Lines Found, Not Parsed").
+- **`Game.log`'s purchase, blueprint, ship destroyed, claim, crime stat and wound lines**: taken by #370, with what of each is kept (`docs/game-log.md` "Lines Found, Not Parsed"). Where the values are kept is #367's.
 - **Community data for prices and shops**: #371.
 - **Probes of `Data.p4k`**, as #167 probed it for the places. They decide what #371 asks a community service for, and come before #367's design of the store and #369's milestones:
   - ships with their cargo, fuel and stock loadouts, components with their stats, and items with their grade and class, probed by #372 (`docs/game-data.md`);

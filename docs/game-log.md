@@ -217,7 +217,7 @@ Samples, made up in the shapes of build 13220821:
 
 ## Lines Found, Not Parsed
 
-Lines that give a fact the crew member needs (`docs/crew-member.md` "The Facts and Their Sources"), found in a survey of the developer's 4.10 logs (#363, #366), read on the PC as tags, counts and shapes with every value masked. Nothing parses them. Whether each is taken, and what of it is kept, is #370.
+Lines that give a fact the crew member needs (`docs/crew-member.md` "The Facts and Their Sources"), found in a survey of the developer's 4.10 logs (#363, #366), read on the PC as tags, counts and shapes with every value masked. Nothing parses them yet. Which are taken, and what of each is kept, is below the samples (#370). Where the values are kept is #367's, and the document that designs that store names each field with its feature (DATA-3).
 
 | Pattern | What it gives | Seen |
 |---|---|---|
@@ -237,7 +237,19 @@ Samples, made up in the shapes of build 13220821:
 <2026-01-01T12:32:00.000Z> [Notice] <Vehicle Destroyed> Vehicle '<ship>_<id>' [<id>] class '<ship>' (owner player [<geid>], driver [<geid>]) destroyed: reason [Combat] level [0] -> [2] flags [<n>] killer '<name>' [<id>] authority [<n>] [Team_VehicleFeatures][Vehicle]
 ```
 
-- **Personal data**: the purchase and the claim hold the player's ID, the ship destroyed its owner's and driver's IDs and the killer's name, which may be another player's handle, and the voice channel a player's handle. So each is read only from its named place, as every line is ("Personal Data").
+What is taken (#370). Each value comes only from its named place in its line and is checked as ADR 0022 checks the contract lines: a name only of letters, digits and `_`, a display name with no control character, a price as a decimal and a quantity as a whole number, each at most 80 characters, or it is dropped.
+
+- **A purchase**: the shop's name (`shopName`), the item's class name (`itemName`, which names its record in the archive, `docs/game-data.md`), the quantity and the price, kept only once `RmShopFlowResponse` with `result[Success]` follows. Whether `client_price` is the unit's or the whole purchase's is worked out for each purchase: the code compares it, and it times the quantity, with the balance change the stream shows beside it, and keeps the whole purchase's price by the reading that matches. When neither matches, or no balance change is beside it, the purchase is kept without a price. With a quantity of 1 the two readings are one.
+- **A blueprint received**: the item's display name.
+- **A ship destroyed**, in two cases, each as a moment with the ship's class and the reason:
+  - the player's own ship lost, known by the owner's ID matching the player's;
+  - a ship the player destroyed, known by the killer matching the player.
+  Any other ship's line is dropped. Never the instance name, an ID, the level, the owner, the driver or the killer's name.
+- **A claim**: that a claim was made, once `RmTokenResponseClaim` answers `Success`, so that the balance change after it is marked as the claim.
+- **The crime stat raised, bleeding and incapacitated**: each as a moment, with nothing of its text. Bleeding and incapacitated are health (DATA-23).
+- **Not taken**: the voice channel, since it names another player and serves no scenario. The ship count at a terminal was not part of #370 and stays unparsed.
+
+- **Personal data**: the purchase and the claim hold the player's ID, the ship destroyed its owner's and driver's IDs and the killer's name, which may be another player's handle, and the voice channel a player's handle. So each is read only from its named place, as every line is ("Personal Data"). The player's own ID and handle, from the lines that name the player, are held in memory only to tell the player's ship and the player's kills, for this run of the game, and are never kept or written to the app's log (DATA-4, DATA-5).
 - **Not found**: a sale, reputation, a refinery job, a crafting job, the contents of the player's ships, hangar or inventory by name, and other players' presence.
 
 ## Lines Not to Parse
