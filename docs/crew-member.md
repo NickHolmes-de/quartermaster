@@ -1,6 +1,6 @@
 # The Crew Member
 
-What the crew member is for. It is the aim that the milestone Interactions and Knowledge designs from, so that the design starts from what play needs and not from what the sources happen to send. It describes the aim and the design of the store, not the code. The crew member speaks as Mags today (`docs/voice.md` "The Crew Member"). This document is about what Mags knows and does, more than how Mags sounds.
+What the crew member is for. It is the aim that the milestone Interactions and Knowledge designs from, so that the design starts from what play needs and not from what the sources happen to send. It describes the aim and the design of the store, not the code. The crew member speaks as Mags today (`docs/voice.md` "The Crew Member"). This document is about what Mags knows and does, and, in "How the Crew Member Speaks", how Mags sounds.
 
 ## The Purpose
 
@@ -491,12 +491,12 @@ A goal's condition is checked by the code, never the LLM, so that rules still de
 
 - **Each kind of goal has its condition**, a fixed query over the store written in the code: to craft, the blueprint held and every part held in its amount; to own, the ship or item held; a standing, the standing told or seen at or above the one asked for; a reminder, its time reached.
 - **It is checked when its inputs change**: a record of the notebook, a ledger event that changes `has`, and a tick each minute for the times. A plain class of rules, as `Callouts` is, fed on the dispatcher, so that a test drives it with made-up events and a made-up clock.
-- **A goal met, or a reminder due,** is written to the notebook as met or spoken, the only records the watch writes, so that it is spoken once, across restarts too, and goes to the speaker as an unasked saying, under "The Rules": one voice at a time, nothing while a button is held, only while the game runs. One met while the game is not running waits for its next start. It plays after a callout and before a debrief, and counts towards the 30 seconds between callouts.
-- **Its words are the code's**, from a fixed form with the store's names ("You can now craft the XYZ power plant"), so that unasked speech needs no exchange. How it is worded and silenced is #368's.
+- **A goal met, or a reminder due,** goes to the speaker as an unasked saying, and is written to the notebook as spoken once it has played or a press has cut it, the only record the watch writes, so that it is spoken once, across restarts too. Until then it is due whenever its condition holds, so that one no longer met when its turn comes, or held by a mute, is not lost ("Unasked Speech"). It plays under "The Rules": one voice at a time, nothing while a button is held, only while the game runs. One met while the game is not running waits for its next start. It plays after a callout and before a debrief, and counts towards the 30 seconds between callouts.
+- **Its words are the code's**, from a fixed form with the store's names ("You can now craft the XYZ power plant"), so that unasked speech needs no exchange. How it is worded and silenced is in "Unasked Speech".
 
 ### What Is Kept
 
-The notebook (ADR 0028): an append-only file of typed records, never the player's words or the LLM's text. DATA-19 gains an exception for it, DATA-24, once the ADR is accepted. The conversation is still never kept, so "and last month?" on its own is still not understood; what the crew member may refer back to is #368's.
+The notebook (ADR 0028): an append-only file of typed records, never the player's words or the LLM's text. DATA-19 gains an exception for it, DATA-24, once the ADR is accepted. The conversation is still never kept, so "and last month?" on its own is still not understood (#382); what the crew member may refer back to is in "Memory".
 
 ### The Fixed Tools
 
@@ -528,17 +528,120 @@ Every request of Phase 2 stays answerable ("The Three Abilities").
 - `docs/locations.md` "The Store": the places moved into the universe's file.
 - `docs/app.md`: the files beside the executable and in the app's folder.
 
+## How the Crew Member Speaks
+
+How Mags sounds, so that the crew member feels a little more alive: a tone that fits the moment, no lists of what it can do, a memory of what the player told it and nothing else, and goals met said in a line. It builds on `docs/voice.md` "The Crew Member", whose persona and guardrails hold: the answer first, one to three sentences, figures as the tools give them, never the fourth wall. Nothing here is built. The code it needs is in "What It Needs in Code", for #369.
+
+### The Tone From the Situation
+
+**The situation** is one fixed phrase the code chooses and sends beside the state note, so that the model takes its register from the moment and never judges the moment from readings. The first that holds, in this order, is sent:
+
+| Situation | When | How Mags speaks |
+|---|---|---|
+| `under fire` | `warning_hit` or `warning_misl` lit in the last 60 seconds, seated in a ship (S4) | One sentence: the answer and nothing else, no wry clause |
+| `just died` | the log's death line in the last 10 minutes (`docs/game-log.md` "A Death and the Respawn") | Sober and kind: no wry clause, a loss said plainly and never as a jibe |
+| `fuel low` | the hydrogen at this burn below 10 minutes, the callout's first threshold, until it rises above 15 (`HydrogenEndurance`, `docs/voice.md` "Hydrogen at This Burn") | At most two sentences, steady, no wry clause |
+| `just paid` | a credit the ledger recorded in the last 5 minutes, a contract's reward once ADR 0022 is built | Easy: one pleased or wry clause welcome |
+| `in port` | landed (`CurrentTrip`), or on foot in an armistice zone (`armistice`) | Easy: up to three sentences, a wry clause welcome |
+| `in flight` | seated in a ship, not landed | As today |
+| `on foot` | anywhere else in the universe | As today |
+
+- **No situation** with no stream or no game running, as the note leaves out what is unknown (`docs/voice.md` "The State Note"). The register is then as today.
+- **The state note's major items set a register too**: with health or oxygen low, the hull or shields low, or a warning lit at `major`, Mags speaks as for `fuel low`, unless `under fire` asks for less. So the vitals never enter the situation, and DATA-23 is unchanged: they leave only as the note's bands.
+- **It sets the register, never the content**: Mags never says the situation itself ("you're under fire"), never turns it into advice, and never takes it as asking for an action. The figures stay the tools', and the situation holds none.
+- **The form**: "Now: under fire.", after the note in the first message: "Today is 2026-12-03, in the month 2026-12. Not well now: shields warning (major). Now: under fire. The player said: …". It is after the cache's breakpoint, so the cached prefix stays the same whatever it holds, and it costs about 5 tokens.
+- **It is no text from the game**: a fixed word from a table in the code, so it doesn't stop an action being carried out from the first answer (GAME-16), and the number check has nothing of it to allow. It is the player's play, so it leaves only as the allow-list's enum (`LlmAllowList.Situation`, DATA-17's test), and the log says only that a situation was sent, never which, as it does for the note (DATA-19).
+- **Read with the note**, once as the exchange starts, by the same read, so that it adds no round to the dispatcher. A read that fails gives neither.
+- **Not in a debrief**, for the note's reason: a debrief is about earnings and most often unasked.
+- **The system prompt gains one sentence** naming the registers, about 70 tokens on the cached prefix.
+- **The code keeps the three-sentence limit only**: one sentence under fire is the prompt's, and is measured ("The Measure"). Cutting an answer after its first sentence in code could drop the figure the player asked for.
+- **Revisited from play**: a situation is added, or its times changed, only from what the developer hears in play.
+
+### Never Listing What It Can Do
+
+**Where the lists come from today:**
+
+- **The system prompt asks for one.** Its last sentence says that, for a question about neither the ledger nor a place, Mags is to say it can answer about earnings, runs, running costs, fuel, the hydrogen at this burn and places (`Answers.SystemPrompt` in `src/Quartermaster.Voice/Llm/`). `docs/voice.md` "The Crew Member" describes it: "The out-of-scope answer lists what can be answered". This is the main source.
+- **The model's habit.** An assistant offers a menu when it can't help or a request is unclear ("I can help with…", "would you like me to…?"), and the tool descriptions in its prompt give it the menu's items.
+- **Not the clips or the fallback**: no clip lists anything ("Say again." for a confirmation with nothing waiting), and the debriefs' fallback says only figures.
+
+**The rule** replaces the prompt's last sentence:
+
+- **When Mags can't help, it says so in one short line, in character, and stops**: no list of what it can do, no offer of something else, and no question about what else it can do.
+- **A figure the books don't hold** is still "my books don't hold that", never naming what they do hold.
+- **No answer ends with an offer** ("anything else?", "want me to…?"). Mags asks a question only when it needs the player's answer to go on ("do you have that blueprint?", "When It Doesn't Know").
+- **Asked outright what it can do**, Mags says in one line who it is, in the world: it keeps the books and the charts, and works the ship's systems. That is the persona, not a menu.
+- **Two examples in the prompt**, marked as showing the shape and not words to repeat, since a model copies an example it is given: "set the coffee machine to stun" answered with a dry line that declines ("Unknown Action"), and a question no source answers with "Nothing on my charts about that." ("Missing Knowledge").
+- **Why a rule and examples**: the rule says what to do rather than only what not to, since a prohibition alone tends to name what it forbids, and the examples fix the length, one line.
+
+### Memory
+
+- **What Mags may refer back to**: the notebook's records, which are the player's goals, their lists, what they have and where, their standings, their refinery jobs and their reminders (ADR 0028), the ledger's history ("your books"), and the universe. Each record of `has` carries its source and its date ("The Tables"), so Mags says "you told me" only for a row the player told, and "I saw" only for one the log gave.
+- **When is the record's date**: a view gives the date it was told or seen, in the tools' form, and Mags says that date ("when you last told me, on 2026-11-12", spoken in words), since the number check allows a date a result holds. "Three weeks ago" would be a figure Mags worked out, and the check would cut it (`docs/voice.md` "Checking the Answer").
+- **Never an earlier exchange**: nothing of one is kept (DATA-19), so "you said earlier", "as we discussed" or "last time you asked" could only be made up. The prompt forbids them, and the measure looks for them.
+- **Said back by the store's names**, never the player's words: "Noted: six Omniskys for the Asgard" is the typed action's result ("The Typed Actions"), so a mishearing is heard and nothing the player said is kept.
+- **A follow-up Mags can't place** ("and last month?") gets one line asking for the whole question ("Last month of what?"), never a list of what it might mean. Whether to keep something of the last exchange for a follow-up is #382, and the recommendation is not to, for now: a whole question costs a few words, and nothing kept is the simplest to keep safe.
+
+### Unasked Speech
+
+A goal met or a reminder due ("Watching") is said in a fixed form, with no LLM:
+
+| Goal | What is said |
+|---|---|
+| To craft | "You can now craft the XYZ power plant." |
+| To own | "You now have the XYZ power plant." |
+| A standing | "You've reached Senior Contractor with Covalex." |
+| A reminder set from a refinery job told | "The Quantanium at Everus Harbor is ready to collect." |
+| Any other reminder | "Reminder: the XYZ power plant." |
+
+- **One sentence each, with no wry clause**: the same form is heard every time, and a joke heard twice wears thin.
+- **The names are the store's**, cleaned as all spoken text is (CLOUD-11), and spoken by the speaking voice as text, not a prerecorded clip, since they vary (`docs/voice.md` "The Speaking Voice").
+- **No LLM**, so it speaks offline and costs nothing, and needs no situation.
+- **The rules are "When the App Speaks Unasked"'s**: one voice at a time, nothing while a button is held, only while the game runs and the player is in the universe. It plays after a callout and before a debrief, and counts towards the 30 seconds between callouts.
+- **It waits while `under fire`, or while the note holds a major item**, and plays once that has passed: a goal is never urgent, and a line mid-fight is noise.
+- **Several due together** are one saying of at most three sentences: two goals' sentences, and a third that counts the rest ("Two more goals are met."), so that a purchase that meets several goals doesn't fill a minute.
+- **Checked again just before it plays**, as a callout is: one no longer met (the material sold) is dropped, not marked spoken, and is due again once met again.
+- **Silencing**:
+  - **Voice off**, and the tray's "Callouts" item unchecked, silence it. It follows "Callouts", since both are short sayings rules decide; it gets an item of its own only if play shows a player wants one without the other.
+  - **"Mute callouts"** holds it for as long as the mute lasts (until "callouts on", the game's stop, or voice switched on again, `docs/voice.md` "Silencing"), and it is not marked spoken. Unlike a callout's moment, a goal met is still true when the mute ends.
+  - **A press** cuts it, and it is then marked spoken, as a callout cut short is not played again. The player can ask which goals are met.
+
+### The Measure
+
+The measure set ("The Models" in `docs/voice.md`) gains lines for the tone and the lists, and stays at 60 by dropping as many doubled lines:
+
+- **Three questions needing no tool**, marked `none`: "set the coffee machine to stun", "what's the best ship in the verse" and "what can you do". Each is to call no tool and answer in one line with no list.
+- **Four lines with a situation**, its word in the note's column beside the note's items: "how's my ship" `under fire`, "will I make it" `under fire` with its quantum drive warning, "what did that run make" `just paid`, and "where do I earn most" `in port`. Two add the situation to lines already there, and two replace doubled lines.
+- **What is counted**:
+  - **Lists, in every answer**: a phrase from `LlmMeasure.ListWords` ("I can help", "I can answer", "I can tell you", "ask me", "you can ask", "anything else", "would you like", "want me to", "let me know", as whole phrases in any case), or a sentence with three or more commas, printed with its sentence below as the other checks are (`lists at: "…"`). The summary counts the answers with none, and the aim is all of them.
+  - **Recall**: a phrase from `LlmMeasure.RecallWords` ("you said", "you asked", "as we discussed", "last time you", "like I said") counted the same way.
+  - **The no-tool questions**: the share that called no tool and answered in one sentence.
+  - **The register**: each situation's line against its sentences (one under fire, two with a major item or fuel low, three otherwise), and the time to the first sentence.
+- **Whether a tone fits is a listener's**: the developer reads the printed answers and hears Mags in play, and files what is wrong (`CLAUDE.md` "Working Conventions").
+- **Memory** gets a line once the notebook is built: "do I have a blueprint for the XYZ power plant", with a made-up row the player told, whose answer is to say "you told me".
+- **Goals met** are not in the set, since no LLM speaks them. The watch's tests cover their forms, the wait in a fight and the mute's hold.
+
+### What It Needs in Code
+
+For #369:
+
+- **The prompt** (`Answers.SystemPrompt`): its last sentence replaced by the rule on lists and its two examples, and a sentence each for the situation's registers and for memory. The prompt changes as a whole once, so that the first request after it writes the cached prefix anew, and it grows by about 200 tokens on the 3,000 of today.
+- **The situation**: an enum with its fixed words, worked out in `ReadingQueries` beside the note's items, from the game-state layer's warnings, `CurrentTrip`'s seat and landing, the `armistice` signal, `HydrogenEndurance`'s minutes, the time of the log's last death and the ledger's last credit. The game-state layer keeps no time a warning was last lit, so a small holder keeps the time `warning_hit` or `warning_misl` was last lit. `IGameReadings.StateNoteAsync` gives it with the items, and `LlmAllowList.Situation` writes it, with the note's tests (DATA-17).
+- **The measure** (`LlmMeasure`): `none` as a question's expected tools, the situation's words in the note's column, `ListWords` and `RecallWords` with their counts, and each line's sentences against its situation.
+- **The documents**: `docs/voice.md` "The Crew Member" (the out-of-scope answer), "The State Note" (the situation), "The Allow-List" (its row), "The Models" (the lines), and "When the App Speaks Unasked" (goals met).
+- **The order**: the fix of the lists is the prompt and the measure alone, and needs nothing of the store, so it can come first, as a task of its own. The situation follows it, and goals met come with the goals' watch.
+
 ## Where It Departs From the Current Documents
 
 The aim departs from what is built in these places. This document doesn't change them. Each change is left to the task that designs it:
 
-- **The crew member's role** (`docs/voice.md` "The Crew Member"): today Mags words answers and debriefs, and hands a command in free phrasing to `game_action`, all in one tone. Here the crew member also keeps the player's data, watches their goals and takes its tone from the situation. Designed in #367 and #368.
-- **Nothing of an exchange is kept** (DATA-19, `docs/security/player-data.md`; `docs/voice.md` "When It Is Called"): each exchange starts fresh. The crew member keeps the player's goals, their lists and what they told it. "Now let's craft the XYZ power plant", said later, gets its answer from the goal kept, not from the earlier exchange. What the player told it is kept as typed records, never as their words, under an exception to DATA-19 (ADR 0028, "What Is Kept"). What it may refer back to is #368's ("Memory").
+- **The crew member's role** (`docs/voice.md` "The Crew Member"): today Mags words answers and debriefs, and hands a command in free phrasing to `game_action`, all in one tone. Here the crew member also keeps the player's data, watches their goals and takes its tone from the situation ("The Store and Its Queries", "How the Crew Member Speaks").
+- **Nothing of an exchange is kept** (DATA-19, `docs/security/player-data.md`; `docs/voice.md` "When It Is Called"): each exchange starts fresh. The crew member keeps the player's goals, their lists and what they told it. "Now let's craft the XYZ power plant", said later, gets its answer from the goal kept, not from the earlier exchange. What the player told it is kept as typed records, never as their words, under an exception to DATA-19 (ADR 0028, "What Is Kept"). What it may refer back to is in "Memory".
 - **No parameter is free text** (`docs/voice.md` "The Ledger's Queries as Tools"): a query the LLM writes is free text by nature. The rule becomes "no query reaches a value the views don't hold", and the typed actions keep the old one (ADR 0027, "The Typed Actions").
 - **The fixed tools** (`docs/voice.md` "The Ledger's Queries as Tools"): each answers one question. Which become views with example queries, and which stay, is in "The Fixed Tools", and every voice request of Phase 2 stays ("The Three Abilities").
 - **The code computes every figure** (`CLAUDE.md` "Ground Rules"): today the code's own queries do the arithmetic. A query the LLM writes is run by the code, but the LLM chooses what it adds up, so a wrong join or column would give a wrong figure the app worked out. How such a query is guarded, and how the rule reads for it, is ADR 0025's ("The Query").
-- **The out-of-scope answer** (`docs/voice.md` "The Crew Member"): today it lists what can be answered. The crew member never lists what it can do. The rule that replaces it is #368's ("Never listing what it can do").
-- **Unasked speech** (`docs/voice.md` "When the App Speaks Unasked"): a goal met is a new kind of it. How it is watched is in "Watching", and how it is spoken is #368's.
+- **The out-of-scope answer** (`docs/voice.md` "The Crew Member"): today it lists what can be answered. The crew member never lists what it can do, by the rule in "Never Listing What It Can Do".
+- **Unasked speech** (`docs/voice.md` "When the App Speaks Unasked"): a goal met is a new kind of it. How it is watched is in "Watching", and how it is spoken in "Unasked Speech".
 - **The order of the phases** (`docs/brief.md` "Phases"): blueprints, mission givers, factions, resources, refining and crafting plans are Phase 5's there. Here they are part of the universe the crew member knows. When each is built is #369's.
 
 The other ground rules hold as they are: nothing touches the game's process, the app acts in the game only on the player's command, and the player's data stays on the PC, reaching the LLM only as the allow-list names it (`CLAUDE.md` "Ground Rules").
@@ -549,5 +652,5 @@ These are pointers only, not decided here:
 
 - **The store and how the LLM queries it**: designed in "The Store and Its Queries", waiting on ADRs 0025 to 0028 and on #380.
 - **Game actions beyond the ship's**, such as the medpen (#381).
-- **How it speaks** (#368): the tone from the situation, no lists of what it can do, its memory, and unasked speech.
+- **Keeping the last exchange for a follow-up** (#382): recommended not, for now ("Memory").
 - **The implementation milestones** (#369): what is built first, so that the crew member is useful early.
