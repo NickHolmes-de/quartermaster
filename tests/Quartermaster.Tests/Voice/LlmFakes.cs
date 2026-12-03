@@ -116,16 +116,19 @@ internal sealed class FakeGameReadings : IGameReadings
     /// <summary>What the state note's read gives; nothing, all well, by default.</summary>
     public IReadOnlyList<StateNoteItem> Note { get; set; } = [];
 
+    /// <summary>The situation the same read gives; none by default.</summary>
+    public Situation? Situation { get; set; }
+
     /// <summary>Thrown by the state note's read, when set.</summary>
     public Exception? NoteFails { get; set; }
 
     /// <summary>How many times the state note was read.</summary>
     public int NoteReads { get; private set; }
 
-    public Task<IReadOnlyList<StateNoteItem>> StateNoteAsync(CancellationToken cancellation)
+    public Task<StateNow> StateNoteAsync(CancellationToken cancellation)
     {
         NoteReads++;
-        return NoteFails is { } failure ? Task.FromException<IReadOnlyList<StateNoteItem>>(failure) : Task.FromResult(Note);
+        return NoteFails is { } failure ? Task.FromException<StateNow>(failure) : Task.FromResult(new StateNow(Note, Situation));
     }
 }
 

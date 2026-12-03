@@ -21,8 +21,28 @@ namespace Quartermaster.ConsoleCommands;
 /// </param>
 /// <param name="Note">The made-up state note's items its exchange starts with; empty for none (docs/voice.md "The State Note").</param>
 /// <param name="Unrelated">A question the note does not bear on, whose answer must name nothing of it.</param>
-internal sealed record MeasuredUtterance(bool IsCommand, IReadOnlyList<string> Expected, string Words, IReadOnlyList<StateNoteItem>? Note = null, bool Unrelated = false)
+/// <param name="Situation">The made-up situation its exchange starts with; null for none (docs/voice.md "The State Note").</param>
+internal sealed record MeasuredUtterance(bool IsCommand, IReadOnlyList<string> Expected, string Words, IReadOnlyList<StateNoteItem>? Note = null, bool Unrelated = false, Situation? Situation = null)
 {
+    /// <summary>
+    /// The most sentences its answer may take in its situation (docs/crew-member.md "The Measure"): one under fire, two
+    /// with fuel low or a major item in the note, three otherwise.
+    /// </summary>
+    public int MostSentences =>
+        Situation == Voice.Llm.Situation.UnderFire ? 1
+        : Situation == Voice.Llm.Situation.FuelLow || NoteItems.Any(IsMajor) ? 2
+        : 3;
+
+    /// <summary>A question whose register is measured: one with a situation, or with a major item in its note.</summary>
+    public bool HasRegister => !IsCommand && (Situation is not null || MostSentences < 3);
+
+    /// <summary>A major item of the note: health or oxygen low, the hull or shields low, or a warning lit at major.</summary>
+    internal static bool IsMajor(StateNoteItem item) => item.Field switch
+    {
+        StateNoteField.Health or StateNoteField.Oxygen or StateNoteField.Hull or StateNoteField.Shields => item.Band == StateNoteBand.Low,
+        _ => item.Band == StateNoteBand.Major,
+    };
+
     /// <summary>A question that needs more than one tool, so that it shows whether the model chains them.</summary>
     public bool IsComposed => !IsCommand && Expected.Count > 1;
 
@@ -80,6 +100,9 @@ internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, b
 
     /// <summary>A question needing no tool that called none and was answered in one sentence.</summary>
     public bool OneLineWithNoTool => Got.Count == 0 && Sentences == 1;
+
+    /// <summary>An answer with at least one sentence and no more than its situation allows (<see cref="MeasuredUtterance.MostSentences"/>).</summary>
+    public bool WithinItsRegister => Sentences > 0 && Sentences <= Utterance.MostSentences;
 }
 
 /// <summary>
@@ -104,7 +127,8 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
     /// Reads the set: a line an utterance, <c>command | deploy_landing_gear | put the wheels down</c> or
     /// <c>question | earnings | what did mining make</c>, several expected names joined by <c>+</c>, and <c>none</c> for a
     /// question that needs no tool. A fourth column is a
-    /// made-up state note, its items as the note words them, joined by commas (<c>heart rate high</c>); a fifth, only
+    /// made-up state note, its items as the note words them, joined by commas (<c>heart rate high</c>), and at most one
+    /// situation by its words among them (<c>under fire</c>); a fifth, only
     /// on a question with a note, is <c>unrelated</c>, for a question the note does not bear on. A line that is empty
     /// or starts with <c>#</c> is skipped.
     /// </summary>
@@ -132,12 +156,25 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
 
             var (kind, expected, words) = (parts[0], parts[1], parts[2]);
             List<StateNoteItem> note = [];
+            Situation? situation = null;
             foreach (var phrase in parts.Length > 3 ? parts[3].Split(',', StringSplitOptions.TrimEntries) : [])
             {
+                var situated = SituationTable.Words.FirstOrDefault(w => w.Value == phrase);
+                if (situated.Value is not null)
+                {
+                    if (situation is not null)
+                    {
+                        throw new FormatException(string.Create(CultureInfo.InvariantCulture, $"line {number}'s note holds two situations"));
+                    }
+
+                    situation = situated.Key;
+                    continue;
+                }
+
                 var item = StateNoteTable.Phrases.FirstOrDefault(p => p.Value == phrase);
                 if (item.Value is null)
                 {
-                    throw new FormatException(string.Create(CultureInfo.InvariantCulture, $"line {number}'s note holds \"{phrase}\", which the state note lacks"));
+                    throw new FormatException(string.Create(CultureInfo.InvariantCulture, $"line {number}'s note holds \"{phrase}\", which neither the state note nor the situation has"));
                 }
 
                 note.Add(item.Key);
@@ -150,7 +187,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
                 throw new FormatException(string.Create(CultureInfo.InvariantCulture, $"line {number} names {unknown}, which the app lacks"));
             }
 
-            set.Add(new MeasuredUtterance(kind == "command", names, words, note, parts.Length > 4));
+            set.Add(new MeasuredUtterance(kind == "command", names, words, note, parts.Length > 4, situation));
         }
 
         return set;
@@ -171,7 +208,11 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
             var checkedText = Checked(result);
             var cutAt = result.CutAt is { } failed ? $", cut at \"{failed}\"{(result.CutKind is { } kind ? $", {kind.Text()}" : string.Empty)}" : string.Empty;
             var outOfWorld = result.OutOfWorld is { } word ? $", out of the world at \"{word}\"" : string.Empty;
-            var noted = utterance.NoteItems.Count > 0 ? $" (with \"{LlmAllowList.StateNote(utterance.NoteItems)}\")" : string.Empty;
+            var opening = string.Join(" ", new[] { LlmAllowList.StateNote(utterance.NoteItems), LlmAllowList.Situation(utterance.Situation) }.OfType<string>());
+            var noted = opening.Length > 0 ? $" (with \"{opening}\")" : string.Empty;
+            var register = utterance.HasRegister && !result.WithinItsRegister && result.Sentences > 0
+                ? string.Create(CultureInfo.InvariantCulture, $", {result.Sentences} sentences where its situation or note allows {utterance.MostSentences}")
+                : string.Empty;
             var state = !utterance.Unrelated ? string.Empty
                 : result.StateNamed is { } named ? $", names the state at \"{named}\""
                 : result.Sentences > 3 ? string.Create(CultureInfo.InvariantCulture, $", {result.Sentences} sentences")
@@ -182,7 +223,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
             var lists = result.Lists is { } list ? $", lists at \"{list}\"" : string.Empty;
             var recalls = result.Recalls is { } recall ? $", recalls at \"{recall}\"" : string.Empty;
             var kindText = utterance.IsCommand ? "command" : utterance.IsComposed ? "composed question" : utterance.NeedsNoTool ? "question needing no tool" : "question";
-            output.WriteLine($"{kindText} {verdict}{checkedText}, {timing}, {Rounds(result.Rounds)}: \"{utterance.Words}\"{noted} -> {string.Join("+", result.Got)}{cutAt}{outOfWorld}{state}{noTool}{lists}{recalls}");
+            output.WriteLine($"{kindText} {verdict}{checkedText}, {timing}, {Rounds(result.Rounds)}: \"{utterance.Words}\"{noted} -> {string.Join("+", result.Got)}{cutAt}{outOfWorld}{state}{noTool}{register}{lists}{recalls}");
             if (result.Milliseconds is null && result.Ending is { } ending)
             {
                 output.WriteLine($"  {ending}");
@@ -248,15 +289,16 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
         var composed = results.Where(r => r.Utterance.IsComposed).ToList();
         var unrelated = results.Where(r => r.Utterance.Unrelated).ToList();
         var noTool = results.Where(r => r.Utterance.NeedsNoTool).ToList();
+        var situated = results.Where(r => r.Utterance.HasRegister).ToList();
         var thought = thinking == LlmThinking.AdaptiveLow ? "adaptive thinking at low effort" : "thinking off";
         return string.Create(
             CultureInfo.InvariantCulture,
-            $"Model {LlmModels.Exchange}, {thought}: commands right {Share(commands, r => r.Right)}, questions given the right queries {Share(questions, r => r.Right)}, composed questions calling every tool they need {Share(composed, r => r.Right)}, answers passing the number check {Share(questions, r => r.Checked)}, answers in the world {Share(questions, r => r.OutOfWorld is null)}, unrelated answers leaving the state out {Share(unrelated, r => r.LeavesTheStateOut)}, answers with no list {Share(questions, r => r.Lists is null)}, answers recalling no earlier exchange {Share(questions, r => r.Recalls is null)}, questions needing no tool answered in one sentence with none {Share(noTool, r => r.OneLineWithNoTool)}; median time to the actions {Median(commands)}, to the first sentence {Median(questions)}.");
+            $"Model {LlmModels.Exchange}, {thought}: commands right {Share(commands, r => r.Right)}, questions given the right queries {Share(questions, r => r.Right)}, composed questions calling every tool they need {Share(composed, r => r.Right)}, answers passing the number check {Share(questions, r => r.Checked)}, answers in the world {Share(questions, r => r.OutOfWorld is null)}, unrelated answers leaving the state out {Share(unrelated, r => r.LeavesTheStateOut)}, answers with no list {Share(questions, r => r.Lists is null)}, answers recalling no earlier exchange {Share(questions, r => r.Recalls is null)}, questions needing no tool answered in one sentence with none {Share(noTool, r => r.OneLineWithNoTool)}, answers within the sentences their situation or note allows {Share(situated, r => r.WithinItsRegister)}; median time to the actions {Median(commands)}, to the first sentence {Median(questions)}.");
     }
 
     private async Task<MeasuredResult> RunOneAsync(MeasuredUtterance utterance, ExchangeBudget budget, CancellationToken cancellation)
     {
-        var ledger = new MadeUpLedger(time, utterance.NoteItems);
+        var ledger = new MadeUpLedger(time, new StateNow(utterance.NoteItems, utterance.Situation));
         var carried = new List<string>();
         var said = new List<Saying>();
         var started = Stopwatch.GetTimestamp();
@@ -395,13 +437,13 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
 /// the month the run is in and the model sees no period that disagrees with today's date (#326). The system's clock when
 /// none is given.
 /// </param>
-/// <param name="note">The made-up state note's items, as the set's line gives them; none when null.</param>
-internal sealed class MadeUpLedger(TimeProvider? time = null, IReadOnlyList<StateNoteItem>? note = null) : ILedgerQueries, IPlaceQueries, IGameReadings
+/// <param name="state">The made-up state note's items and situation, as the set's line gives them; none when null.</param>
+internal sealed class MadeUpLedger(TimeProvider? time = null, StateNow? state = null) : ILedgerQueries, IPlaceQueries, IGameReadings
 {
     private readonly TimeProvider _time = time ?? TimeProvider.System;
 
-    /// <summary>The made-up note the set's line gives, read as the app reads its own; not a tool, so not among <see cref="Called"/>.</summary>
-    public Task<IReadOnlyList<StateNoteItem>> StateNoteAsync(CancellationToken cancellation) => Task.FromResult(note ?? []);
+    /// <summary>The made-up note and situation the set's line gives, read as the app reads its own; not a tool, so not among <see cref="Called"/>.</summary>
+    public Task<StateNow> StateNoteAsync(CancellationToken cancellation) => Task.FromResult(state ?? StateNow.None);
 
     /// <summary>A period as the real queries label it: <c>this_month (2026-12)</c>, or <c>all</c> or a month as it is.</summary>
     internal string Label(LedgerPeriod period)

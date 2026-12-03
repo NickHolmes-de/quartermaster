@@ -129,7 +129,11 @@ internal sealed record ShipNow(
 /// <param name="read">Reads the hydrogen now; called on the dispatcher.</param>
 /// <param name="player">Reads the player's state now, null with no stream; called on the dispatcher.</param>
 /// <param name="ship">Reads the ship's state now, null with no stream; called on the dispatcher.</param>
-internal sealed class ReadingQueries(Action<Action> post, Func<HydrogenNow> read, Func<PlayerNow?> player, Func<ShipNow?> ship) : IGameReadings
+/// <param name="situation">
+/// Works the situation out from the ship just read, null with no stream (<see cref="SituationWatch.Of"/>); called on the
+/// dispatcher. None when not given.
+/// </param>
+internal sealed class ReadingQueries(Action<Action> post, Func<HydrogenNow> read, Func<PlayerNow?> player, Func<ShipNow?> ship, Func<ShipNow?, Situation?>? situation = null) : IGameReadings
 {
     public const string NoShipNote = "no ship seated";
     public const string NotPilotNote = "not flying as pilot";
@@ -145,8 +149,15 @@ internal sealed class ReadingQueries(Action<Action> post, Func<HydrogenNow> read
     public Task<ShipStatusResult> ShipStatusAsync(CancellationToken cancellation) =>
         OnDispatcherAsync(() => Result(ship()), cancellation);
 
-    public Task<IReadOnlyList<StateNoteItem>> StateNoteAsync(CancellationToken cancellation) =>
-        OnDispatcherAsync(() => NoteItems(player(), ship()), cancellation);
+    /// <summary>The note's items and the situation, by one read on the dispatcher, from one reading of the ship.</summary>
+    public Task<StateNow> StateNoteAsync(CancellationToken cancellation) =>
+        OnDispatcherAsync(
+            () =>
+            {
+                var shipNow = ship();
+                return new StateNow(NoteItems(player(), shipNow), situation?.Invoke(shipNow));
+            },
+            cancellation);
 
     /// <summary>
     /// What is out of its normal band in <paramref name="player"/> and <paramref name="ship"/>, by the bands' one table

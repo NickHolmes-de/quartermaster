@@ -93,6 +93,18 @@ public sealed class StateNoteTests
     }
 
     [Fact]
+    public void TheSituation_IsOneSentenceOfItsFixedWords_AndNoneGivesNone()
+    {
+        Assert.Equal("Now: under fire.", LlmAllowList.Situation(Situation.UnderFire));
+        Assert.Null(LlmAllowList.Situation(null));
+        Assert.Equal(
+            ["under fire", "just died", "fuel low", "just paid", "in port", "in flight", "on foot"],
+            Enum.GetValues<Situation>().Select(s => SituationTable.Words[s]));
+        var check = new NumberCheck();
+        Assert.All(Enum.GetValues<Situation>(), s => Assert.True(check.Passes(LlmAllowList.Situation(s)!)));
+    }
+
+    [Fact]
     public void APairingTheNoteNeverHolds_IsRefused() =>
         Assert.Throws<ArgumentException>(() => LlmAllowList.StateNote([new(StateNoteField.Health, StateNoteBand.Major)]));
 

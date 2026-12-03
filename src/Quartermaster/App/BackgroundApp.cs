@@ -84,6 +84,9 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
     // The callouts' input, which hands every input to the trip after the recorder.
     private readonly CalloutFeed _feed;
+
+    // The situation's times and fuel latch, on the dispatcher.
+    private readonly SituationWatch _situation = new(TimeProvider.System);
     private readonly DebriefTriggers _debriefs;
     private readonly TripFuelCheck _tripFuel;
     private readonly CollectionCounts _collections;
@@ -300,7 +303,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                 _dispatcher.Post,
                 () => _feed.Reading(DateTimeOffset.UtcNow),
                 () => PlayerNow.From(layer, feed.LastFrame, DateTimeOffset.UtcNow),
-                () => ShipNow.From(layer, _trip.Now, feed.LastFrame, DateTimeOffset.UtcNow)),
+                () => ShipNow.From(layer, _trip.Now, feed.LastFrame, DateTimeOffset.UtcNow),
+                ship => _situation.Of(ship, layer.Value(GameSignals.Armistice)?.State, DateTimeOffset.UtcNow)),
             budget,
             _speaker.Say,
             (phrases, exchange) => PostUnlessStopped(() => _commands.Chosen(phrases, exchange)),
@@ -341,6 +345,13 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
         // A credit starts the 2 minutes after which a run's debrief may be due.
         _readingSubscriptions.Add(layer.SubscribeReading(GameReadings.Balance, _debriefs.Balance));
+
+        // The situation keeps what the layer does not: the last credit's time, and which fire warning is lit and when the last went out (docs/voice.md "The State Note").
+        _readingSubscriptions.Add(layer.SubscribeReading(GameReadings.Balance, _situation.Balance));
+        foreach (var key in SituationWatch.FireWarnings)
+        {
+            _readingSubscriptions.Add(layer.Subscribe(GameSignals.Warning(key), value => _situation.Warning(key, value)));
+        }
 
         _shutdown = new AppShutdown(
             _dispatcher,
@@ -696,6 +707,11 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             _debriefs.Took(input);
         }
 
+        if (line.Kind == GameLogKind.PlayerDied)
+        {
+            _situation.Died(line.Time);
+        }
+
         switch (line)
         {
             case QuantumTargetedLine { Destination: not null } target:
@@ -723,6 +739,12 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     /// <summary>Feeds the callouts' rules, and queues each callout due, checked again before it plays.</summary>
     private void Callout(CalloutInput input)
     {
+        // The situation's fuel low follows the same minutes as the callouts.
+        if (input is HydrogenMinutes minutes)
+        {
+            _situation.Hydrogen(minutes.Time, minutes.Minutes);
+        }
+
         foreach (var clip in _callouts.Take(input))
         {
             _log.Info($"The callout {clip} is due");

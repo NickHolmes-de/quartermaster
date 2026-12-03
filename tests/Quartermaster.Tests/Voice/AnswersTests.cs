@@ -607,6 +607,61 @@ public sealed class AnswersTests : IDisposable
     }
 
     [Fact]
+    public async Task Ask_WithASituation_PutsItAfterTheNote_InEveryRequest_AndLogsOnlyThatItDid()
+    {
+        _readings.Note = [new(StateNoteField.ShieldsWarning, StateNoteBand.Major)];
+        _readings.Situation = Situation.UnderFire;
+        _llm.Call(("ship_status", "{}"));
+        _llm.Answer("Shields are holding.");
+
+        await _answers.AskAsync("how's my ship", TestContext.Current.CancellationToken);
+
+        var first = Assert.IsType<TextBlock>(Assert.Single(_llm.Requests[0].Messages[0].Content).Value).Text;
+        Assert.Matches(@"^Today is \d{4}-\d{2}-\d{2}, in the month \d{4}-\d{2}\. Not well now: shields warning \(major\)\. Now: under fire\. The player said: how's my ship$", first);
+        Assert.All(_llm.Requests, request => Assert.Equal(first, Assert.IsType<TextBlock>(request.Messages[0].Content[0].Value).Text));
+        Assert.Equal(1, _readings.NoteReads);
+        var log = _logText.ToString();
+        Assert.Contains(Answers.SituationLine, log, StringComparison.Ordinal);
+        Assert.DoesNotContain("under fire", log, StringComparison.Ordinal);
+        Assert.DoesNotContain("Now:", log, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Ask_ASituationAlone_GoesBeforeTheWords_WithNoNote()
+    {
+        _readings.Situation = Situation.InPort;
+        _llm.Answer("Nothing to say.");
+
+        await _answers.AskAsync("hello", TestContext.Current.CancellationToken);
+
+        var first = Assert.IsType<TextBlock>(_llm.Requests[0].Messages[0].Content[0].Value).Text;
+        Assert.Matches(@"^Today is \d{4}-\d{2}-\d{2}, in the month \d{4}-\d{2}\. Now: in port\. The player said: hello$", first);
+        Assert.DoesNotContain(Answers.StateNoteLine, _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Ask_ACommandWithASituation_IsStillCarriedOut_SinceItIsNoTextFromTheGame()
+    {
+        _readings.Situation = Situation.UnderFire;
+        _llm.Call(("game_action", """{"action": "launch_decoys"}"""));
+
+        var ending = await _answers.AskAsync("pop some flares", TestContext.Current.CancellationToken);
+
+        Assert.Equal(ExchangeOutcome.ActionsHandedOn, ending.Outcome);
+    }
+
+    [Fact]
+    public void SystemPrompt_SaysTheRegisters_InOneSentence_AfterTheNotes()
+    {
+        Assert.Contains(Answers.StateNoteSentence + Answers.SituationSentence, Answers.SystemPrompt, StringComparison.Ordinal);
+        Assert.Single(Answers.SituationSentence.TrimEnd().Split(". "));
+        Assert.All(SituationTable.Words.Values, words => Assert.Contains(words, Answers.SituationSentence, StringComparison.Ordinal));
+        Assert.Contains("a warning at major", Answers.SituationSentence, StringComparison.Ordinal);
+        Assert.Contains("never say the moment itself", Answers.SituationSentence, StringComparison.Ordinal);
+        Assert.Contains("never take it as asking for an action", Answers.SituationSentence, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Ask_AllWell_SendsNoNote_AndLogsNone()
     {
         _llm.Answer("Nothing to say.");
@@ -622,12 +677,15 @@ public sealed class AnswersTests : IDisposable
     public async Task Ask_ANoteReadThatFails_GivesNoNote_AndTheExchangeGoesOn()
     {
         _readings.NoteFails = new InvalidOperationException("MARKER");
+        _readings.Situation = Situation.UnderFire;
         _llm.Answer("Nothing to say.");
 
         var ending = await _answers.AskAsync("hello", TestContext.Current.CancellationToken);
 
         Assert.Equal(ExchangeOutcome.Answered, ending.Outcome);
         Assert.DoesNotContain("Not well", Assert.IsType<TextBlock>(_llm.Requests[0].Messages[0].Content[0].Value).Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Now:", Assert.IsType<TextBlock>(_llm.Requests[0].Messages[0].Content[0].Value).Text, StringComparison.Ordinal);
+        Assert.DoesNotContain(Answers.SituationLine, _logText.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("MARKER", _logText.ToString(), StringComparison.Ordinal);
     }
 

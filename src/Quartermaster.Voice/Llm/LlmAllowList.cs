@@ -76,6 +76,13 @@ public static class LlmAllowList
     /// </summary>
     public static string? StateNote(IEnumerable<StateNoteItem> items) => StateNoteTable.Note(items);
 
+    /// <summary>
+    /// The situation for the first message (docs/voice.md "The State Note"): "Now: under fire.", from
+    /// <see cref="SituationTable"/>'s fixed words alone, holding no number and no text from the game; null with none.
+    /// </summary>
+    public static string? Situation(Situation? situation) =>
+        situation is { } known ? SituationTable.Start + SituationTable.Words[known] + "." : null;
+
     private static (IReadOnlyList<T> Rows, int? More) Cap<T>(IReadOnlyList<T> rows, int? more, int most) =>
         rows.Count <= most ? (rows, more) : ([.. rows.Take(most)], (more ?? 0) + rows.Count - most);
 }
@@ -798,6 +805,50 @@ public static class StateNoteTable
 
         return phrases;
     }
+}
+
+/// <summary>
+/// The moment the player is in, which sets how Mags speaks and never what it says (docs/voice.md "The State Note",
+/// docs/crew-member.md "The Tone From the Situation"), in the order the first that holds is chosen.
+/// </summary>
+public enum Situation
+{
+    UnderFire,
+    JustDied,
+    FuelLow,
+    JustPaid,
+    InPort,
+    InFlight,
+    OnFoot,
+}
+
+/// <summary>The situation's fixed words, the only text of it that is sent.</summary>
+public static class SituationTable
+{
+    /// <summary>How the situation's sentence starts.</summary>
+    public const string Start = "Now: ";
+
+    /// <summary>Each situation's words.</summary>
+    public static IReadOnlyDictionary<Situation, string> Words { get; } = new Dictionary<Situation, string>
+    {
+        [Situation.UnderFire] = "under fire",
+        [Situation.JustDied] = "just died",
+        [Situation.FuelLow] = "fuel low",
+        [Situation.JustPaid] = "just paid",
+        [Situation.InPort] = "in port",
+        [Situation.InFlight] = "in flight",
+        [Situation.OnFoot] = "on foot",
+    };
+}
+
+/// <summary>
+/// The state now, as one read gives it as an exchange starts: the state note's items, and the situation, null with no
+/// stream or no game running.
+/// </summary>
+public sealed record StateNow(IReadOnlyList<StateNoteItem> Items, Situation? Situation = null)
+{
+    /// <summary>Nothing out of its band, and no situation.</summary>
+    public static StateNow None { get; } = new([]);
 }
 
 /// <summary>A tool's input the code refused, so that no query ran: the reason from a fixed set in the code.</summary>

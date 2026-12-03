@@ -316,7 +316,39 @@ public sealed class ReadingQueriesTests
         Assert.False(asked.IsCompleted);
         Assert.Single(posted)();
 
-        Assert.Equal([new StateNoteItem(StateNoteField.HeartRate, StateNoteBand.High)], await asked);
+        var state = await asked;
+        Assert.Equal([new StateNoteItem(StateNoteField.HeartRate, StateNoteBand.High)], state.Items);
+        Assert.Null(state.Situation);
+    }
+
+    [Fact]
+    public async Task StateNote_GivesTheSituation_ByTheSameRead_FromTheSameShip()
+    {
+        var posted = new List<Action>();
+        var ship = new ShipNow("DRAK_Cutlass_Black", Landed: true);
+        var reads = 0;
+        ShipNow? seen = null;
+        var readings = new ReadingQueries(
+            posted.Add,
+            () => throw new InvalidOperationException(),
+            () => null,
+            () =>
+            {
+                reads++;
+                return ship;
+            },
+            now =>
+            {
+                seen = now;
+                return Situation.InPort;
+            });
+
+        var asked = readings.StateNoteAsync(TestContext.Current.CancellationToken);
+        Assert.Single(posted)();
+
+        Assert.Equal(Situation.InPort, (await asked).Situation);
+        Assert.Same(ship, seen);
+        Assert.Equal(1, reads);
     }
 
     [Fact]

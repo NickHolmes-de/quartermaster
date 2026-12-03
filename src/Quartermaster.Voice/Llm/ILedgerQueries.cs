@@ -93,9 +93,10 @@ public interface IGameReadings
     /// <summary>
     /// What is out of its normal band in the player's and the ship's state now, for the state note (docs/voice.md "The
     /// State Note"), from the same readings and bands as the status tools: nothing with no stream, nothing of the ship
-    /// with none seated, and nothing of a field whose band is unknown or not yet set.
+    /// with none seated, and nothing of a field whose band is unknown or not yet set; and the situation, by the same
+    /// read, none with no stream.
     /// </summary>
-    Task<IReadOnlyList<StateNoteItem>> StateNoteAsync(CancellationToken cancellation);
+    Task<StateNow> StateNoteAsync(CancellationToken cancellation);
 }
 
 /// <summary>

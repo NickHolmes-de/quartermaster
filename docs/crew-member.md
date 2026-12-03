@@ -530,7 +530,7 @@ Every request of Phase 2 stays answerable ("The Three Abilities").
 
 ## How the Crew Member Speaks
 
-How Mags sounds, so that the crew member feels a little more alive: a tone that fits the moment, no lists of what it can do, a memory of what the player told it and nothing else, and goals met said in a line. It builds on `docs/voice.md` "The Crew Member", whose persona and guardrails hold: the answer first, one to three sentences, figures as the tools give them, never the fourth wall. Nothing here is built. The code it needs is in "What It Needs in Code".
+How Mags sounds, so that the crew member feels a little more alive: a tone that fits the moment, no lists of what it can do, a memory of what the player told it and nothing else, and goals met said in a line. It builds on `docs/voice.md` "The Crew Member", whose persona and guardrails hold: the answer first, one to three sentences, figures as the tools give them, never the fourth wall. The tone and the rule on lists are built (`docs/voice.md` "The State Note", "The Crew Member"); what is still to build is in "What It Needs in Code".
 
 ### The Tone From the Situation
 
@@ -610,7 +610,7 @@ A goal met or a reminder due ("Watching") is said in a fixed form, with no LLM:
 The measure set ("The Models" in `docs/voice.md`) gains lines for the tone and the lists, and stays at 60 by dropping as many doubled lines:
 
 - **Three questions needing no tool**, marked `none`: "set the coffee machine to stun", "what's the best ship in the verse" and "what can you do". Each is to call no tool and answer in one line with no list.
-- **Four lines with a situation**, its word in the note's column beside the note's items: "how's my ship" `under fire`, "will I make it" `under fire` with its quantum drive warning, "what did that run make" `just paid`, and "where do I earn most" `in port`. Two add the situation to lines already there, and two replace doubled lines.
+- **Four lines with a situation**, its word in the note's column beside the note's items: "how's my ship" `under fire`, "will I make it" `under fire` with its quantum drive warning, "where do I earn the most" `in port`, and "what did that run make" `just paid`. Three add the situation to lines already there, and the last replaces a doubled `recent_runs` line.
 - **What is counted**:
   - **Lists, in every answer**: a phrase from `LlmMeasure.ListWords` ("I can help", "I can answer", "I can tell you", "ask me", "you can ask", "anything else", "would you like", "want me to", "let me know", as whole phrases in any case), or a sentence with three or more commas, printed with its sentence below as the other checks are (`lists at: "…"`). The summary counts the answers with none, and the aim is all of them.
   - **Recall**: a phrase from `LlmMeasure.RecallWords` ("you said", "you asked", "as we discussed", "last time you", "like I said") counted the same way.
@@ -624,11 +624,10 @@ The measure set ("The Models" in `docs/voice.md`) gains lines for the tone and t
 
 Its tasks are in the milestone The Crew Member's Store, but for goals met, which come with the goals' watch in The Notebook and Goals:
 
-- **The prompt** (`Answers.SystemPrompt`): the rule on lists, its two examples and the sentence for memory are in it (#388); a sentence for the situation's registers is still to come. The prompt changes as a whole once for it, so that the first request after it writes the cached prefix anew.
-- **The situation**: an enum with its fixed words, worked out in `ReadingQueries` beside the note's items, from the game-state layer's warnings, `CurrentTrip`'s seat and landing, the `armistice` signal, `HydrogenEndurance`'s minutes, the time of the log's last death and the ledger's last credit. The game-state layer keeps no time a warning was last lit, so a small holder keeps the time `warning_hit` or `warning_misl` was last lit. `IGameReadings.StateNoteAsync` gives it with the items, and `LlmAllowList.Situation` writes it, with the note's tests (DATA-17).
-- **The measure** (`LlmMeasure`): `none` as a question's expected tools and `ListWords` and `RecallWords` with their counts are in it (#388); the situation's words in the note's column, and each line's sentences against its situation, are still to come.
-- **The documents**: `docs/voice.md` "The State Note" (the situation), "The Allow-List" (its row), "The Models" (the situation's lines), and "When the App Speaks Unasked" (goals met).
-- **The order**: the fix of the lists came first, as it needed nothing of the store (#388). The situation follows it, and goals met come with the goals' watch.
+- **The prompt** (`Answers.SystemPrompt`): the rule on lists, its two examples and the sentence for memory (#388), and the sentence for the situation's registers (`Answers.SituationSentence`, #389), are in it.
+- **The situation** is built (#389): `Situation` and `SituationTable` in `LlmAllowList`, worked out by `SituationWatch` in `App`, which keeps the times the game-state layer does not, and read with the note's items by `IGameReadings.StateNoteAsync` (`docs/voice.md` "The State Note").
+- **The measure** (`LlmMeasure`): `none` as a question's expected tools, `ListWords` and `RecallWords` with their counts (#388), and the situation's words in the note's column with each line's sentences against its situation (#389), are in it.
+- **Still to come**: goals met, in `docs/voice.md` "When the App Speaks Unasked", with the goals' watch.
 
 ## Where It Departs From the Current Documents
 

@@ -39,6 +39,14 @@ public sealed class LlmMeasureTests : IDisposable
             set.Where(u => u.NoteItems.Count > 0).Select(u => $"{u.Words}: {LlmAllowList.StateNote(u.NoteItems)}"));
         Assert.Equal(["what did mining make this month"], set.Where(u => u.Unrelated).Select(u => u.Words));
         Assert.Equal(
+            [
+                "what did that run make: JustPaid, 3",
+                "will I make it: UnderFire, 1",
+                "where do I earn the most: InPort, 3",
+                "how's my ship: UnderFire, 1",
+            ],
+            set.Where(u => u.Situation is not null).Select(u => $"{u.Words}: {u.Situation}, {u.MostSentences}"));
+        Assert.Equal(
             ["set the coffee machine to stun", "what's the best ship in the verse", "what can you do"],
             set.Where(u => u.NeedsNoTool).Select(u => u.Words));
     }
@@ -115,6 +123,52 @@ public sealed class LlmMeasureTests : IDisposable
         var utterance = Assert.Single(set);
         Assert.Equal([new StateNoteItem(StateNoteField.HeartRate, StateNoteBand.High), new StateNoteItem(StateNoteField.CoolersWarning, StateNoteBand.Minor)], utterance.NoteItems);
         Assert.True(utterance.Unrelated);
+    }
+
+    [Fact]
+    public void ReadSet_ASituation_IsReadBesideTheNote_AndSetsTheMostSentences()
+    {
+        var set = LlmMeasure.ReadSet(
+        [
+            "question | usual_fuel | will I make it | quantum drive warning (major), under fire",
+            "question | earnings | what did it make | just paid",
+            "question | earnings | what did it make | health low, in port",
+            "question | earnings | what did it make | fuel low",
+            "question | earnings | what did it make | heart rate high, in flight",
+        ]);
+
+        Assert.Equal([new StateNoteItem(StateNoteField.QuantumDriveWarning, StateNoteBand.Major)], set[0].NoteItems);
+        Assert.Equal([Situation.UnderFire, Situation.JustPaid, Situation.InPort, Situation.FuelLow, Situation.InFlight], set.Select(u => u.Situation));
+        Assert.Equal([1, 3, 2, 2, 3], set.Select(u => u.MostSentences));
+        Assert.True(LlmMeasure.ReadSet(["question | nearest | where's the nearest clinic | health low"])[0].HasRegister);
+        Assert.False(LlmMeasure.ReadSet(["question | earnings | what did it make | heart rate high"])[0].HasRegister);
+        Assert.False(LlmMeasure.ReadSet(["command | deploy_landing_gear | put the wheels down | shields warning (major)"])[0].HasRegister);
+        Assert.Throws<FormatException>(() => LlmMeasure.ReadSet(["question | earnings | what did it make | under fire, in port"]));
+    }
+
+    [Fact]
+    public async Task Run_SendsTheMadeUpSituation_AndPrintsAnAnswerPastItsSentences_AndCountsThem()
+    {
+        var set = LlmMeasure.ReadSet(
+        [
+            "question | ship_status | how's my ship | under fire",
+            "question | ship_status | how's my ship again | under fire",
+        ]);
+        _llm.Call(("ship_status", "{}"));
+        _llm.Answer("Shields are holding. Hull's fine. Keep moving.");
+        _llm.Call(("ship_status", "{}"));
+        _llm.Answer("Shields are holding.");
+
+        var results = await new LlmMeasure(_llm, _keys, TimeProvider.System, _output).RunAsync(set, TestContext.Current.CancellationToken);
+
+        Assert.Equal([false, true], results.Select(r => r.WithinItsRegister));
+        var first = Assert.IsType<TextBlock>(_llm.Requests[0].Messages[0].Content[0].Value).Text;
+        Assert.Contains(" Now: under fire. The player said: how's my ship", first, StringComparison.Ordinal);
+        var lines = _output.ToString().Split(Environment.NewLine);
+        Assert.Contains("\"how's my ship\" (with \"Now: under fire.\")", lines[0], StringComparison.Ordinal);
+        Assert.EndsWith(", 3 sentences where its situation or note allows 1", lines[0], StringComparison.Ordinal);
+        Assert.DoesNotContain("sentences where", lines[1], StringComparison.Ordinal);
+        Assert.Contains("answers within the sentences their situation or note allows 1 of 2", _output.ToString(), StringComparison.Ordinal);
     }
 
     [Theory]
