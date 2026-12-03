@@ -137,7 +137,7 @@ public sealed class AppPartsTests : IDisposable
         Settings? changed;
         using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
         {
-            changed = store.Update(settings => settings with { Voice = true });
+            changed = store.Update(settings => settings with { Debug = true });
             Assert.Null(store.Read());
         }
 
@@ -159,11 +159,11 @@ public sealed class AppPartsTests : IDisposable
             await Task.Delay(30, TestContext.Current.CancellationToken);
             await held.DisposeAsync();
         }, TestContext.Current.CancellationToken);
-        var changed = store.Update(settings => settings with { Voice = true });
+        var changed = store.Update(settings => settings with { Debug = true });
         await release;
 
         Assert.NotNull(changed);
-        Assert.True(store.Load().Voice);
+        Assert.True(store.Load().Debug);
         Assert.Equal(@"D:\Games\LIVE", store.Load().GameFolder);
     }
 
@@ -174,10 +174,24 @@ public sealed class AppPartsTests : IDisposable
         var path = Path.Combine(_folder, SettingsStore.FileName);
         File.WriteAllText(path, "{ not json");
 
-        var changed = new SettingsStore(path, _log).Update(settings => settings with { Voice = true });
+        var changed = new SettingsStore(path, _log).Update(settings => settings with { Debug = true });
 
         Assert.NotNull(changed);
-        Assert.True(new SettingsStore(path, _log).Load().Voice);
+        Assert.True(new SettingsStore(path, _log).Load().Debug);
+    }
+
+    [Fact]
+    public void Load_AFileThatStillHoldsTheVoiceSwitch_ReadsTheRestWithoutError()
+    {
+        Directory.CreateDirectory(_folder);
+        var path = Path.Combine(_folder, SettingsStore.FileName);
+        File.WriteAllText(path, """{ "startWithWindows": false, "voice": true, "muteKey": "f14" }""");
+
+        var settings = new SettingsStore(path, _log).Load();
+
+        Assert.False(settings.StartWithWindows);
+        Assert.Equal("f14", settings.MuteKey);
+        Assert.DoesNotContain("JsonException", _logText.ToString(), StringComparison.Ordinal);
     }
 
     private sealed class RefusingRunKey : IRunKey

@@ -36,10 +36,11 @@ public sealed class BackgroundAppTests : IDisposable
             _tray,
             new FakeLauncher(_opened, _commands),
             _folder,
-            new VoiceParts(_reader, new FakeMicrophone(), _keyboard,new FakeSpeechLoader(), _ => { }, _keys, _output, _voiceLoader, new FakeLlmClient()));
+            new VoiceParts(_reader, new FakeMicrophone(), _keyboard, _speech, _ => { }, _keys, _output, _voiceLoader, new FakeLlmClient()));
     }
 
     private readonly FakeAudioOutput _output = new();
+    private readonly FakeSpeechLoader _speech = new();
 
     public void Dispose()
     {
@@ -58,7 +59,7 @@ public sealed class BackgroundAppTests : IDisposable
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         await Eventually(() => _process.Calls >= 1);
 
-        Assert.Equal("Quartermaster: waiting for the game\nVoice off", _tray.Tooltips[^1]);
+        await Eventually(() => _tray.Tooltips[^1] == "Quartermaster: waiting for the game\nVoice: no push-to-talk button is picked");
 
         await _app.ShutdownAsync();
         Assert.Equal(0, await run.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
@@ -70,7 +71,7 @@ public sealed class BackgroundAppTests : IDisposable
         _process.Game = new RunningGame(@"C:\Games\StarCitizen\PTU\Bin64\StarCitizen.exe", null);
 
         var run = _app.RunAsync();
-        await Eventually(() => _tray.Tooltips.Contains("Quartermaster: recording (PTU)\nVoice off"));
+        await Eventually(() => _tray.Tooltips.Any(t => t.StartsWith("Quartermaster: recording (PTU)\n", StringComparison.Ordinal)));
 
         await _app.ShutdownAsync();
         Assert.Equal(0, await run.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
@@ -86,8 +87,6 @@ public sealed class BackgroundAppTests : IDisposable
         var store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
         store.Save(new Settings { StartWithWindows = false, SharedButton = PushToTalkButton.Key(0x1D, extended: true) });
         var run = _app.RunAsync();
-        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
-        Commands.ToggleVoice();
         await Eventually(() => _tray.Tooltips.Any(t => t.StartsWith("Quartermaster: recording (LIVE)\nVoice on", StringComparison.Ordinal)));
 
         await _app.ShutdownAsync();
@@ -103,16 +102,17 @@ public sealed class BackgroundAppTests : IDisposable
     }
 
     [Fact]
-    public async Task SwitchVoiceOn_UsesThePlaybackDevicePickedMeanwhile()
+    public async Task LoadVoice_UsesThePlaybackDevicePickedBeforeTheStartAndMeanwhile()
     {
         var store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
         store.Save(new Settings { StartWithWindows = false, SharedButton = PushToTalkButton.Key(0x1D, extended: true), PlaybackDevice = "{0.0.0.00000000}.{b}" });
-        var run = _app.RunAsync();
-        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         Assert.Null(_output.Device);
-
-        Commands.ToggleVoice();
+        var run = _app.RunAsync();
         await Eventually(() => _output.Device == "{0.0.0.00000000}.{b}");
+
+        // A device chosen with the console command while the app runs takes effect at once.
+        store.Update(settings => settings with { PlaybackDevice = "{0.0.0.00000000}.{c}" });
+        await Eventually(() => _output.Device == "{0.0.0.00000000}.{c}");
 
         await _app.ShutdownAsync();
         await run.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
@@ -261,61 +261,88 @@ public sealed class BackgroundAppTests : IDisposable
     }
 
     [Fact]
-    public async Task Command_Voice_NoButtonPicked_StaysOffAndSaysWhy()
+    public async Task Start_NoButtonPicked_SaysWhyAndOffersTryAgain_AndAButtonPickedLoadsVoice()
     {
         var run = _app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
-
-        Commands.ToggleVoice();
         await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice: no push-to-talk button is picked", StringComparison.Ordinal));
 
-        Assert.False(Commands.VoiceIsOn);
+        Assert.False(_app.VoiceIsOn);
+        Assert.True(Commands.VoiceFailed);
         Assert.False(_reader.Reading);
-        Assert.False(File.Exists(Path.Combine(_folder, SettingsStore.FileName)));
 
-        await _app.ShutdownAsync();
-        await run;
-    }
-
-    [Fact]
-    public async Task Command_Voice_AButtonPicked_SwitchesOnAndOffAndKeepsTheSetting()
-    {
-        // A button the console command picked while the app ran, which the switch-on reads again.
+        // A button the console command picked while the app runs, which the change of the settings reads.
         var store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
-        store.Save(new Settings { StartWithWindows = false, SharedButton = PushToTalkButton.Key(0x1D, extended: true) });
-        var run = _app.RunAsync();
-        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        store.Update(settings => settings with { SharedButton = PushToTalkButton.Key(0x1D, extended: true) });
+        await Eventually(() => _app.VoiceIsOn);
 
-        Commands.ToggleVoice();
-        await Eventually(() => store.Load().Voice);
-
-        Assert.True(Commands.VoiceIsOn);
-
+        Assert.False(Commands.VoiceFailed);
         Assert.True(_reader.Reading);
         Assert.NotNull(_reader.Buttons?.Shared);
-        // The test's folder holds no clips, so a system sound stands in for them.
-        Assert.EndsWith("\nVoice on, clips missing\nPlaces: not built yet", _tray.Tooltips[^1], StringComparison.Ordinal);
-
-        Commands.ToggleVoice();
-        await Eventually(() => !store.Load().Voice);
-
-        Assert.False(Commands.VoiceIsOn);
-        Assert.False(_reader.Reading);
-        Assert.NotNull(store.Load().SharedButton);
 
         await _app.ShutdownAsync();
         await run;
     }
 
     [Fact]
-    public async Task Command_Voice_NoStoreOfPlaces_NotesItOnItsOwnLineAndOffersTheUpdate()
+    public async Task Start_AButtonPicked_LoadsVoiceWithNoSwitch()
     {
         var store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
         store.Save(new Settings { StartWithWindows = false, SharedButton = PushToTalkButton.Key(0x1D, extended: true) });
         var run = _app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
-        Commands.ToggleVoice();
+        // The test's folder holds no clips, so a system sound stands in for them.
+        await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice on, clips missing\nPlaces: not built yet", StringComparison.Ordinal));
+        Assert.True(_app.VoiceIsOn);
+        Assert.False(Commands.VoiceFailed);
+        Assert.True(_reader.Reading);
+        Assert.Equal(1, _speech.Loads);
+
+        // A change of a setting that is not voice's leaves voice loaded as it is.
+        Commands.ToggleCallouts();
+        await Eventually(() => !Commands.CalloutsOn);
+        await Task.Delay(200, TestContext.Current.CancellationToken);
+        Assert.Equal(1, _speech.Loads);
+
+        await _app.ShutdownAsync();
+        await run;
+        Assert.False(_reader.Reading);
+    }
+
+    [Fact]
+    public async Task Start_TheModelFails_SaysWhy_AndTryAgainLoadsItOnceFixed()
+    {
+        _speech.Problem = new Quartermaster.Voice.SpeechModelMissing();
+        var store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
+        store.Save(new Settings { StartWithWindows = false, SharedButton = PushToTalkButton.Key(0x1D, extended: true) });
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice off: the speech model is not in the app's folder", StringComparison.Ordinal));
+
+        Assert.True(Commands.VoiceFailed);
+        Assert.False(_reader.Reading);
+
+        // The player places the model, as setup does, and picks "Try voice again".
+        _speech.Problem = null;
+        Commands.TryVoiceAgain();
+        await Eventually(() => _app.VoiceIsOn);
+
+        Assert.False(Commands.VoiceFailed);
+        Assert.True(_reader.Reading);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Voice_NoStoreOfPlaces_NotesItOnItsOwnLineAndOffersTheUpdate()
+    {
+        var store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
+        store.Save(new Settings { StartWithWindows = false, SharedButton = PushToTalkButton.Key(0x1D, extended: true) });
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
         await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice on, clips missing\nPlaces: not built yet", StringComparison.Ordinal));
 
         Assert.True(Commands.PlacesNeedUpdate);
@@ -330,9 +357,6 @@ public sealed class BackgroundAppTests : IDisposable
         await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice on, clips missing", StringComparison.Ordinal));
         Assert.False(Commands.PlacesNeedUpdate);
 
-        Commands.ToggleVoice();
-        await Eventually(() => !store.Load().Voice);
-
         await _app.ShutdownAsync();
         await run;
     }
@@ -342,7 +366,7 @@ public sealed class BackgroundAppTests : IDisposable
     {
         _process.Game = new RunningGame(@"C:\Games\StarCitizen\PTU\Bin64\StarCitizen.exe", null);
         var run = _app.RunAsync();
-        await Eventually(() => _tray.Tooltips.Contains("Quartermaster: recording (PTU)\nVoice off"));
+        await Eventually(() => _tray.Tooltips.Contains("Quartermaster: recording (PTU)\nVoice: no push-to-talk button is picked"));
 
         Commands.OpenPlacesUpdate();
         await Eventually(() => _commands.Count > 0);
@@ -354,7 +378,7 @@ public sealed class BackgroundAppTests : IDisposable
     }
 
     [Fact]
-    public async Task Command_Voice_NoKey_SwitchesOnWithAnswersOff()
+    public async Task Voice_NoKey_LoadsWithAnswersOff()
     {
         _keys.Keys.Clear();
         var store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
@@ -362,10 +386,9 @@ public sealed class BackgroundAppTests : IDisposable
         var run = _app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
-        Commands.ToggleVoice();
         await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice on, answers off: no Anthropic key, clips missing\nPlaces: not built yet", StringComparison.Ordinal));
 
-        Assert.True(Commands.VoiceIsOn);
+        Assert.True(_app.VoiceIsOn);
         Assert.Contains("Answers are off, since no Anthropic key is set", _logText.ToString(), StringComparison.Ordinal);
 
         await _app.ShutdownAsync();
@@ -373,7 +396,7 @@ public sealed class BackgroundAppTests : IDisposable
     }
 
     [Fact]
-    public async Task Command_Voice_NoSpeakingVoice_SwitchesOnWithTheNote()
+    public async Task Voice_NoSpeakingVoice_LoadsWithTheNote()
     {
         _voiceLoader.Present = false;
         var store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
@@ -381,25 +404,23 @@ public sealed class BackgroundAppTests : IDisposable
         var run = _app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
-        Commands.ToggleVoice();
         await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice on, clips missing, no speaking voice\nPlaces: not built yet", StringComparison.Ordinal));
 
-        Assert.True(Commands.VoiceIsOn);
+        Assert.True(_app.VoiceIsOn);
 
         await _app.ShutdownAsync();
         await run;
     }
 
     [Fact]
-    public async Task Command_Voice_WithAKey_LogsNoPartOfIt()
+    public async Task Voice_WithAKey_LogsNoPartOfIt()
     {
         var store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
         store.Save(new Settings { StartWithWindows = false, SharedButton = PushToTalkButton.Key(0x1D, extended: true) });
         var run = _app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
-        Commands.ToggleVoice();
-        await Eventually(() => store.Load().Voice);
+        await Eventually(() => _app.VoiceIsOn);
         await _app.ShutdownAsync();
         await run;
 
@@ -415,8 +436,7 @@ public sealed class BackgroundAppTests : IDisposable
         store.Save(new Settings { StartWithWindows = false, PrivateButton = PushToTalkButton.Key(0x1D, extended: true) });
         var run = _app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
-        Commands.ToggleVoice();
-        await Eventually(() => Commands.VoiceIsOn);
+        await Eventually(() => _app.VoiceIsOn);
 
         _reader.Raise(PushToTalkMode.Private, ButtonEventKind.Pressed);
         await Eventually(() => _logText.ToString().Contains("A private press opened no microphone, since the mute key was refused", StringComparison.Ordinal));

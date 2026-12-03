@@ -13,11 +13,14 @@ internal interface IAppCommands
     /// <summary>Turns starting with Windows over.</summary>
     void ToggleStartWithWindows();
 
-    /// <summary>Whether voice is on, so that the menu's "Voice" shows its check mark.</summary>
-    bool VoiceIsOn { get; }
+    /// <summary>
+    /// Whether voice failed to load and is not being loaded now, so that the menu offers "Try voice again"
+    /// (docs/voice.md "Loading Voice").
+    /// </summary>
+    bool VoiceFailed { get; }
 
-    /// <summary>Switches voice on or off.</summary>
-    void ToggleVoice();
+    /// <summary>Loads voice again, with the settings read again, after a failure the player has fixed.</summary>
+    void TryVoiceAgain();
 
     /// <summary>Whether the callouts are switched on, so that the menu's "Callouts" shows its check mark.</summary>
     bool CalloutsOn { get; }

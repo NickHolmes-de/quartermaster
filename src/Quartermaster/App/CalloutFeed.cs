@@ -60,7 +60,7 @@ internal sealed class CalloutFeed(CurrentTrip trip, TimeProvider time, Action<Ca
         callout(new Refilled(at));
     }
 
-    /// <summary>Hands the callouts the flight and the hydrogen as they are now, as when voice is switched on.</summary>
+    /// <summary>Hands the callouts the flight and the hydrogen as they are now, as when voice has loaded.</summary>
     public void Again()
     {
         var at = time.GetUtcNow();

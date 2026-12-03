@@ -38,6 +38,22 @@ public sealed class ChatMuteTests : IDisposable
     }
 
     [Fact]
+    public void SettingsChatMute_AKeyTakenIntoUseWhileOneIsDown_LetsUpTheKeyThatWentDown()
+    {
+        var mute = new Quartermaster.App.SettingsChatMute(_keyboard, () => _bindings);
+        mute.Use("f13");
+
+        Assert.Equal(ChatMuteOutcome.Sent, mute.Down());
+        mute.Use("f13");
+        mute.Use("f14");
+        mute.Up();
+        Assert.Equal(ChatMuteOutcome.Sent, mute.Down());
+        mute.Up();
+
+        Assert.Equal(["f13 down", "f13 up", "f14 down", "f14 up"], _keyboard.Sent.Select(step => step.ToString()));
+    }
+
+    [Fact]
     public void Problem_IsNoneForAFreeKey_TheActionForABoundOne_AndUnsendableForAnUnknownName()
     {
         Assert.Null(ChatMute.Problem(_bindings, "f13"));

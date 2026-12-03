@@ -16,7 +16,6 @@ public sealed class SettingsButtonsTests : IDisposable
           "startWithWindows": true,
           "debug": false,
           "gameFolder": null,
-          "voice": false,
           "privateButton": {
             "kind": "Key",
             "scanCode": 29,
@@ -47,7 +46,6 @@ public sealed class SettingsButtonsTests : IDisposable
           "startWithWindows": true,
           "debug": false,
           "gameFolder": null,
-          "voice": false,
           "privateButton": null,
           "sharedButton": {
             "kind": "Controller",

@@ -18,7 +18,7 @@ namespace Quartermaster.ConsoleCommands;
 /// <summary>
 /// <c>Quartermaster.exe voice pick|clear private|shared [--keep-open]</c>: picks a push-to-talk button with one
 /// press, or forgets it (docs/voice.md "Picking a Button"). The button's name is shown only here, never logged.
-/// The choice takes effect at voice's next switch-on. <c>voice mute-key</c> sets up the chat's mute key
+/// The choice takes effect at once in the running app, which sees the settings change. <c>voice mute-key</c> sets up the chat's mute key
 /// (<see cref="MuteKeyCommand"/>). <c>voice clips</c> makes the prerecorded clips, <c>voice test-speech</c> plays one
 /// and speaks a made-up answer (docs/voice.md "The Clips"), <c>voice measure</c> measures the models (<see cref="VoiceMeasure"/>),
 /// and <c>voice lexicon-gaps</c> counts the words neither lexicon holds (<see cref="LexiconGaps"/>).
@@ -244,7 +244,7 @@ internal static class VoiceCommand
             return 1;
         }
 
-        output.WriteLine($"The app speaks on {name}. It takes effect when voice is next switched on, and at once for \"voice test-speech\".");
+        output.WriteLine($"The app speaks on {name}. It takes effect at once, in the app and in \"voice test-speech\".");
         return 0;
     }
 
@@ -430,7 +430,7 @@ internal static class VoiceCommand
             return 1;
         }
 
-        output.WriteLine($"The {Text(mode)} push-to-talk button is forgotten. It takes effect when voice is next switched on.");
+        output.WriteLine($"The {Text(mode)} push-to-talk button is forgotten. It takes effect at once.");
         return 0;
     }
 
@@ -471,7 +471,7 @@ internal static class VoiceCommand
             return 1;
         }
 
-        output.WriteLine($"{picked.Name} is the {Text(mode)} push-to-talk button. It takes effect when voice is next switched on.");
+        output.WriteLine($"{picked.Name} is the {Text(mode)} push-to-talk button. It takes effect at once.");
         return 0;
     }
 

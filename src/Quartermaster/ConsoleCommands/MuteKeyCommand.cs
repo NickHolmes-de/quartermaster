@@ -169,7 +169,7 @@ internal static class MuteKeyCommand
             return 1;
         }
 
-        output.WriteLine($"{Name(free)} is the mute key from voice's next switch-on. Set it up in Discord with \"quartermaster voice mute-key --send\".");
+        output.WriteLine($"{Name(free)} is the mute key, at once if the app runs. Set it up in Discord with \"quartermaster voice mute-key --send\".");
         return 0;
     }
 

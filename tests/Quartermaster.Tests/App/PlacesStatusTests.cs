@@ -199,17 +199,6 @@ public sealed class PlacesStatusTests : IDisposable
         Assert.Null(_status.Note);
     }
 
-    [Fact]
-    public void Clear_AfterANote_TakesItAway()
-    {
-        _status.Load("LIVE");
-
-        Assert.True(_status.Clear());
-
-        Assert.Null(_status.Note);
-        Assert.Null(_status.Channel);
-    }
-
     private void WriteStore(string channel, string build, DateTime? written = null)
     {
         var path = PlaceStoreFile.PathFor(_folder, channel);

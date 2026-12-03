@@ -13,6 +13,7 @@ using Quartermaster.Ledger;
 using Quartermaster.Logging;
 using Quartermaster.Scheduling;
 using Quartermaster.Voice;
+using Quartermaster.Voice.Buttons;
 using Quartermaster.Voice.Commands;
 using Quartermaster.Voice.Llm;
 using Quartermaster.Voice.Native;
@@ -92,17 +93,31 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private readonly FileSystemWatcher? _placesWatcher;
     private volatile bool _placesNeedUpdate;
 
-
-    // The speaker's last start or stop, run one after another off the dispatcher (SpeakerThen).
-    private readonly Lock _speakerGate = new();
-    private Task _speakerWork = Task.CompletedTask;
+    // The settings' file watched, so that a button picked or a device chosen while the app runs takes effect.
+    private readonly FileSystemWatcher? _settingsWatcher;
 
     // Changed on the dispatcher; read by the tray's menu on its own thread (CalloutsOn, DebriefsOn).
     private volatile Settings _settings;
     private volatile bool _startsWithWindows;
 
-    // Whether the LLM's key was set at voice's last switch-on, for the note on voice's line; read again at each.
+    // Whether the LLM's key was set when voice was last loaded or its settings read, for the note on voice's line.
     private volatile bool _answerKeySet = true;
+
+    // Whether voice is being loaded off the dispatcher, set and cleared on the dispatcher and read by the tray's menu;
+    // whether it is to be tried again once that load ends; and the buttons it was loaded with.
+    private volatile bool _voiceLoading = true;
+    private bool _voiceAgain;
+    private PushToTalkButtons? _voiceButtons;
+
+    // Keeps a load's start of the speaker and push-to-talk apart from the shutdown's release of voice; set under it once
+    // the release has begun.
+    private readonly Lock _voiceGate = new();
+    private bool _voiceReleased;
+
+    // How often a settings' file that can't be read for now is read again, and after how long.
+    private const int SettingsRetries = 3;
+    private static readonly TimeSpan SettingsRetryWait = TimeSpan.FromMilliseconds(500);
+    private int _settingsRetries;
 
     /// <param name="process">Finds the game's process.</param>
     /// <param name="launcher">Opens Explorer and the console commands for the player.</param>
@@ -351,19 +366,35 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             ],
             readingStopped: () => _connection.Running,
             stopRecording: _recorder.Stop,
-            releaseVoice: () => SpeakerThen("Stopping the speaker", _speaker.Stop),
+            releaseVoice: () =>
+            {
+                lock (_voiceGate)
+                {
+                    _voiceReleased = true;
+                }
+
+                AppShutdown.Guarded(log, "Stopping the speaker", _speaker.Stop);
+                return Task.CompletedTask;
+            },
             closeTray: _tray.Close);
 
         // The store of places is read again when its file changes, so that an update made while the app runs takes effect
         // (docs/locations.md "Knowing When to Update"), and compared with the build each new Game.log names (LogLine).
         _placesWatcher = _places.Watch(() => PostUnlessStopped(() => PlacesChanged(_places.Refresh())));
+
+        // Voice is tried again when the settings change, as when a console command picks a button (docs/voice.md
+        // "Loading Voice").
+        _settingsWatcher = store.Watch(() => PostUnlessStopped(() => LoadVoice(settingsChanged: true)));
     }
 
     /// <inheritdoc/>
     public bool StartsWithWindows => _startsWithWindows;
 
-    /// <inheritdoc/>
+    /// <summary>Whether voice is loaded and listens for a press; until the next tasks, what voice's gates read.</summary>
     public bool VoiceIsOn => _pushToTalk.Status.IsOn;
+
+    /// <inheritdoc/>
+    public bool VoiceFailed => !_voiceLoading && !_pushToTalk.Status.IsOn;
 
     /// <summary>
     /// The executable's background app: takes the one-instance guard, opens the log, reads the settings, and
@@ -514,10 +545,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             {
                 _recorder.Resume(load.Records);
                 _detection.Start();
-                if (_settings.Voice)
-                {
-                    SwitchVoiceOn();
-                }
+                _voiceLoading = false;
+                LoadVoice(settingsChanged: false);
             }
         });
 
@@ -525,7 +554,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     public void ToggleStartWithWindows() => PostUnlessStopped(ChangeStartWithWindows);
 
     /// <inheritdoc/>
-    public void ToggleVoice() => PostUnlessStopped(ChangeVoice);
+    public void TryVoiceAgain() => PostUnlessStopped(LoadVoice);
 
     /// <inheritdoc/>
     public bool CalloutsOn => _settings.Callouts;
@@ -616,6 +645,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     public void Dispose()
     {
         _placesWatcher?.Dispose();
+        _settingsWatcher?.Dispose();
         _pushToTalk.Dispose();
         _collections.Dispose();
         _debriefs.Dispose();
@@ -757,101 +787,117 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     }
 
     /// <summary>
-    /// Switches voice on, reading the settings again so that a button picked meanwhile takes effect (docs/voice.md
-    /// "Switching Voice On and Off"). A file that can't be read for now leaves the settings the app holds as they are.
-    /// False when it was left off, as with no button picked.
+    /// Loads voice, on the dispatcher, at the app's start, when the settings change and from "Try voice again"
+    /// (docs/voice.md "Loading Voice"). The settings are read again, so that a button picked, a mute key or a playback
+    /// device chosen meanwhile takes effect; a file that can't be read for now leaves the settings the app holds as they
+    /// are. Voice already loaded with the same buttons stays as it is; with other buttons, push-to-talk is started again
+    /// with them. The speaker and push-to-talk are started off the dispatcher, so that recording never waits for their
+    /// models, and a call while they load is taken once that load ends.
     /// </summary>
-    private bool SwitchVoiceOn()
+    private void LoadVoice() => LoadVoice(settingsChanged: false);
+
+    /// <param name="settingsChanged">
+    /// Whether the settings' file changed, when a push-to-talk that failed is tried again only if its buttons changed,
+    /// so that the app's own writes and the watcher's repeated events don't check the model's files again each time.
+    /// </param>
+    private void LoadVoice(bool settingsChanged)
     {
-        _settings = _store.Read() ?? _settings;
+        if (_voiceLoading)
+        {
+            _voiceAgain = true;
+            return;
+        }
+
+        _voiceAgain = false;
+        if (_store.Read() is { } read)
+        {
+            _settings = read;
+            _settingsRetries = 0;
+        }
+        else if (_settingsRetries++ < SettingsRetries)
+        {
+            // A file held for a moment, as by a scanner just after a write, is read again shortly, so that a change is
+            // not missed for want of a second event.
+            _ = Task.Delay(SettingsRetryWait).ContinueWith(_ => PostUnlessStopped(() => LoadVoice(settingsChanged)), TaskScheduler.Default);
+        }
+
         _mute.Use(_settings.MuteKey);
         _output.Use(_settings.PlaybackDevice);
+        _callouts.Enabled = _settings.Callouts;
         _answerKeySet = AnswerKeySet();
-        var on = _pushToTalk.SwitchOn(_settings.Buttons);
+        var buttons = _settings.Buttons;
+        if (_pushToTalk.Status.IsOn || (settingsChanged && buttons == _voiceButtons))
+        {
+            if (buttons == _voiceButtons)
+            {
+                _tray.SetTooltip(Tooltip());
+                return;
+            }
+
+            // The command runner first, so that a clip recognised meanwhile carries the session that ends.
+            _commands.SwitchedOff();
+            _pushToTalk.SwitchOff();
+            _calloutClock.Voice(on: false);
+        }
+
+        _voiceLoading = true;
+        _voiceButtons = buttons;
+        _ = Task.Run(() =>
+        {
+            var on = false;
+            try
+            {
+                // The gate keeps the speaker's start and the shutdown's stop apart, so that a load the shutdown
+                // overtakes starts nothing, and one under way is undone here, since the dispatcher may have ended.
+                lock (_voiceGate)
+                {
+                    if (!_voiceReleased)
+                    {
+                        _speaker.Start();
+                        on = _pushToTalk.SwitchOn(buttons);
+                        if (on && _shutdown.HasBegun)
+                        {
+                            _pushToTalk.SwitchOff();
+                            on = false;
+                        }
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                _log.Error("Loading voice failed", e);
+            }
+
+            _dispatcher.Post(() => VoiceLoaded(on));
+        }, CancellationToken.None);
+    }
+
+    /// <summary>
+    /// A load of voice ended, on the dispatcher: voice's parts start with it, or its status stays on the tray's line. A
+    /// load that ended once the shutdown had begun was undone by its worker, and starts nothing here.
+    /// </summary>
+    private void VoiceLoaded(bool on)
+    {
+        _voiceLoading = false;
+        if (_shutdown.Stopped)
+        {
+            return;
+        }
+
         if (on)
         {
             _commands.SwitchedOn();
-            _callouts.Enabled = _settings.Callouts;
-            _callouts.Muted = false;
             _calloutClock.Voice(on: true);
 
-            // The callouts were fed nothing while voice was off, so they are told the flight as it is.
+            // The callouts were fed nothing before voice loaded, so they are told the flight as it is.
             _feed.Again();
-            StartSpeaker();
             PlacesChanged(_places.Load(PlacesChannel()));
         }
 
         _tray.SetTooltip(Tooltip());
-        return on;
-    }
-
-    /// <summary>
-    /// Starts the speaker: at once when no stop is still under way, as at the app's start, so that its notes are known
-    /// with voice's state; else after that stop, off the dispatcher, so that the two never overlap.
-    /// </summary>
-    private void StartSpeaker()
-    {
-        lock (_speakerGate)
+        if (_voiceAgain)
         {
-            if (_speakerWork.IsCompleted)
-            {
-                _speaker.Start();
-                return;
-            }
-        }
-
-        SpeakerThen("Starting the speaker", _speaker.Start);
-    }
-
-    /// <summary>
-    /// Runs a start or a stop of the speaker after the last one, off the dispatcher, so that a switch-off never holds the
-    /// dispatcher while the speaker's thread ends or the voice's load is waited for (docs/app.md "Shutting Down"). A
-    /// failure is logged by its type. Returns when this one is done.
-    /// </summary>
-    private Task SpeakerThen(string what, Action action)
-    {
-        lock (_speakerGate)
-        {
-            return _speakerWork = _speakerWork.ContinueWith(
-                _ => AppShutdown.Guarded(_log, what, action),
-                CancellationToken.None,
-                TaskContinuationOptions.None,
-                TaskScheduler.Default);
-        }
-    }
-
-    /// <summary>
-    /// Turns voice over from the tray. The setting is written only when voice switched as asked, so that voice left
-    /// off for want of a button stays off at the next start too. A setting that can't be written is logged.
-    /// </summary>
-    private void ChangeVoice()
-    {
-        var wanted = !_pushToTalk.Status.IsOn;
-        if (wanted)
-        {
-            if (!SwitchVoiceOn())
-            {
-                return;
-            }
-        }
-        else
-        {
-            // The command runner first, so that a clip recognised during the switch-off carries the session that ends.
-            _commands.SwitchedOff();
-            _pushToTalk.SwitchOff();
-            _calloutClock.Voice(on: false);
-            _debriefs.Cancel();
-            SpeakerThen("Stopping the speaker", _speaker.Stop);
-            PlacesChanged(_places.Clear());
-        }
-
-        if (_store.Update(settings => settings with { Voice = wanted }) is { } changed)
-        {
-            _settings = changed;
-        }
-        else
-        {
-            _log.Warning("The voice setting was not kept, since the settings can't be written");
+            LoadVoice(settingsChanged: true);
         }
     }
 
@@ -883,7 +929,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     /// </summary>
     private void ChangeStartWithWindows()
     {
-        var wanted = !_settings.StartWithWindows;
+        var wanted = !_startsWithWindows;
         if (!_startup.Apply(wanted))
         {
             _log.Warning("Start with Windows was left as it was, since the Run key can't be changed");

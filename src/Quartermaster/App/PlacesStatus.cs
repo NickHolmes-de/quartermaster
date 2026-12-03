@@ -114,14 +114,6 @@ internal sealed class PlacesStatus(string appFolder, AppLog log)
         }
     }
 
-    /// <summary>Forgets the store, as when voice is switched off, so that no note shows.</summary>
-    public bool Clear()
-    {
-        var before = Note;
-        (_channel, _index, _loadedWrite, _logged, _refused) = (null, null, null, null, null);
-        return Publish(before, report: false);
-    }
-
     /// <summary>
     /// Reads the store again when its file's last-write time changed since it was last read whole, or when the last
     /// read failed, so that an update made while the app runs takes effect, and a read a passing lock failed is made

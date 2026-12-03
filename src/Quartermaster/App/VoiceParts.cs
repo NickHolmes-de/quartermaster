@@ -54,13 +54,57 @@ internal static class SystemSounds
 /// </summary>
 internal sealed class SettingsChatMute(IGameKeyboard keyboard, Func<ActionBindings> bindings) : IChatMute
 {
-    private volatile ChatMute? _mute;
+    private readonly Lock _gate = new();
+    private ChatMute? _mute;
+    private string? _key;
 
-    /// <summary>Uses <paramref name="key"/>, the game's name of the mute key, from the next press on.</summary>
-    public void Use(string key) => _mute = new ChatMute(keyboard, bindings, key);
+    // The mute whose key is down, so that the key a press put down is the one let up, whatever key is used meanwhile.
+    private ChatMute? _down;
+
+    /// <summary>
+    /// Uses <paramref name="key"/>, the game's name of the mute key, from the next press on; the same key again changes
+    /// nothing.
+    /// </summary>
+    public void Use(string key)
+    {
+        lock (_gate)
+        {
+            if (_mute is null || !string.Equals(_key, key, StringComparison.Ordinal))
+            {
+                _mute = new ChatMute(keyboard, bindings, key);
+                _key = key;
+            }
+        }
+    }
 
     /// <summary>Puts the mute key down; refused when no key is in use yet.</summary>
-    public ChatMuteOutcome Down() => _mute?.Down() ?? ChatMuteOutcome.Refused;
+    public ChatMuteOutcome Down()
+    {
+        lock (_gate)
+        {
+            if (_mute is not { } mute)
+            {
+                return ChatMuteOutcome.Refused;
+            }
 
-    public void Up() => _mute?.Up();
+            var outcome = mute.Down();
+            if (outcome == ChatMuteOutcome.Sent)
+            {
+                _down = mute;
+            }
+
+            return outcome;
+        }
+    }
+
+    /// <summary>Lets the key that went down up, even when another key has been taken into use since.</summary>
+    public void Up()
+    {
+        lock (_gate)
+        {
+            var mute = _down ?? _mute;
+            _down = null;
+            mute?.Up();
+        }
+    }
 }

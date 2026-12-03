@@ -49,7 +49,7 @@ internal sealed class TrayWindow(AppLog log) : ITray
         Quit = 3,
         Report = 4,
         LabelEntries = 5,
-        Voice = 6,
+        TryVoiceAgain = 6,
         PickButtons = 7,
         Callouts = 8,
         Debriefs = 9,
@@ -258,12 +258,15 @@ internal sealed class TrayWindow(AppLog log) : ITray
             NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, (nuint)MenuItem.Report, "Report");
             NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, (nuint)MenuItem.LabelEntries, "Label entries");
             NativeMethods.AppendMenu(menu, NativeMethods.MF_SEPARATOR, 0, null);
-            var voice = commands.VoiceIsOn ? NativeMethods.MF_CHECKED : 0;
-            NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING | voice, (nuint)MenuItem.Voice, "Voice");
+            if (commands.VoiceFailed)
+            {
+                NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, (nuint)MenuItem.TryVoiceAgain, "Try voice again");
+            }
+
             var callouts = commands.CalloutsOn ? NativeMethods.MF_CHECKED : 0;
-            NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING | callouts, (nuint)MenuItem.Callouts, "    Callouts");
+            NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING | callouts, (nuint)MenuItem.Callouts, "Callouts");
             var debriefs = commands.DebriefsOn ? NativeMethods.MF_CHECKED : 0;
-            NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING | debriefs, (nuint)MenuItem.Debriefs, "    Debriefs");
+            NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING | debriefs, (nuint)MenuItem.Debriefs, "Debriefs");
             NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, (nuint)MenuItem.PickButtons, "Pick push-to-talk buttons");
             NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, (nuint)MenuItem.SetUpVoice, "Set up voice");
             if (commands.PlacesNeedUpdate)
@@ -304,8 +307,8 @@ internal sealed class TrayWindow(AppLog log) : ITray
                 case MenuItem.LabelEntries:
                     commands.OpenLabelling();
                     break;
-                case MenuItem.Voice:
-                    commands.ToggleVoice();
+                case MenuItem.TryVoiceAgain:
+                    commands.TryVoiceAgain();
                     break;
                 case MenuItem.Callouts:
                     commands.ToggleCallouts();

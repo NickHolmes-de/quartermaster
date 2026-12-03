@@ -76,6 +76,30 @@ internal sealed class SettingsStore(string path, AppLog log)
     }
 
     /// <summary>
+    /// Watches the file, so that a change a console command made while the app runs takes effect: <paramref name="changed"/>
+    /// is called, on the watcher's thread, at each change, so that it posts its work to the dispatcher. Null, logged by
+    /// the exception's type, when the folder can't be watched.
+    /// </summary>
+    public FileSystemWatcher? Watch(Action changed)
+    {
+        try
+        {
+            var folder = Directory.CreateDirectory(Path.GetDirectoryName(path)!).FullName;
+            var watcher = new FileSystemWatcher(folder, Path.GetFileName(path)) { NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName };
+            watcher.Changed += (_, _) => changed();
+            watcher.Created += (_, _) => changed();
+            watcher.Renamed += (_, _) => changed();
+            watcher.EnableRaisingEvents = true;
+            return watcher;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            log.Warning($"The settings can't be watched: {e.GetType().Name}");
+            return null;
+        }
+    }
+
+    /// <summary>
     /// Writes the settings through a temporary file that then replaces the old one, so that a crash leaves the
     /// old settings or the new, never half of either. The temporary file is flushed to disk before the move, as the
     /// ledger's file is, so that a power cut can't leave the move done and the bytes not yet written. False, logged by

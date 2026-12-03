@@ -21,9 +21,6 @@ internal sealed record Settings
     /// </summary>
     public string? GameFolder { get; init; }
 
-    /// <summary>Whether voice is on (docs/voice.md "Switching Voice On and Off"); off until the player first switches it on.</summary>
-    public bool Voice { get; init; }
-
     /// <summary>
     /// The private mode's push-to-talk button; null while none is picked. Internal, so that the JSON leaves the union
     /// to <see cref="PrivateButtonInFile"/>.
