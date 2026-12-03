@@ -424,7 +424,7 @@ Each stays in the list. What the crew member does without it:
 
 ## The Store and Its Queries
 
-**Waiting on ADRs 0025 to 0028, which are proposed, and on #380, the choice of SQLite.** Nothing here is built, and nothing is acted on until the developer accepts them. It is the design the ADRs decide, with the points that follow from them.
+**Waiting on ADRs 0025 to 0028, which are proposed.** SQLite itself is sqlite.org's pinned DLL (ADR 0031). Nothing here is built, and nothing is acted on until the developer accepts them. It is the design the ADRs decide, with the points that follow from them.
 
 In short: the facts above go into one store of SQLite tables, by kind (ADR 0026). The LLM asks it in SQL through one `query` tool, run on a connection that can only read (ADR 0025), and sees only views whose columns are the allow-list's (ADR 0027). The player's own data is changed only by typed actions, which write a notebook of their own (ADR 0028). The code watches the player's goals against the store, and says unasked when one is met.
 
@@ -650,7 +650,7 @@ The other ground rules hold as they are: nothing touches the game's process, the
 
 These are pointers only, not decided here:
 
-- **The store and how the LLM queries it**: designed in "The Store and Its Queries", waiting on ADRs 0025 to 0028 and on #380.
+- **The store and how the LLM queries it**: designed in "The Store and Its Queries", waiting on ADRs 0025 to 0028; SQLite is ADR 0031's.
 - **Game actions beyond the ship's**, such as the medpen (#381).
 - **Keeping the last exchange for a follow-up** (#382): recommended not, for now ("Memory").
 - **The implementation milestones** (#369): what is built first, so that the crew member is useful early.
