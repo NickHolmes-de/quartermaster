@@ -69,7 +69,7 @@ internal sealed class WhisperSpeechToText : ISpeechToText
         WhisperMethods.GgmlLogSet(drop, 0);
         WhisperMethods.WhisperLogSet(drop, 0);
 
-        // Loaded once: a second switch-on finds the variant registered already.
+        // Loaded once: a second load, as after a failure, finds the variant registered already.
         if (WhisperMethods.BackendDeviceCount() == 0)
         {
             WhisperMethods.BackendLoadAllFromPath(libraryFolder);

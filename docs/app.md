@@ -55,7 +55,7 @@ What the tray's tooltip shows of the state is `AppStatus`, the C# union `AppStat
 
 ## The Wiring
 
-The background app's composition root, `BackgroundApp`, builds every part by hand and starts them in order. It does not run on the Generic Host (`Microsoft.Extensions.Hosting`): the app already has its own dispatcher and scheduler, which do what a hosted service would, and the host's packages (dependency injection, configuration, options and logging) would cost working set against the 30 MB target and handle console signals, not the window messages a tray app ends on. So the app keeps `AppLog` ("The App's Log"), as the developer decided on #35.
+The background app's composition root, `BackgroundApp`, builds every part by hand and starts them in order. It does not run on the Generic Host (`Microsoft.Extensions.Hosting`): the app already has its own dispatcher and scheduler, which do what a hosted service would, and the host's packages (dependency injection, configuration, options and logging) would cost working set and allocations the app does without, and handle console signals, not the window messages a tray app ends on. So the app keeps `AppLog` ("The App's Log"), as the developer decided on #35.
 
 The parts, from input to the ledger:
 
@@ -203,30 +203,29 @@ The app ends on Quit, at the end of the Windows session (`WM_ENDSESSION`), and o
 
 ## Measuring
 
-The targets are the brief's ("Runs on Its Own"): memory that never grows over a session, few garbage collections, and without voice under 30 MB working set and under 0.5 % of one core while recording. `pwsh scripts/measure.ps1` measures them on the published app (`pwsh scripts/publish.ps1` first), so that it is the executable the player runs that is measured, and not a debug build.
+The targets are the brief's ("Runs on Its Own"), one set, measured with voice loaded (ADR 0030): memory that never grows over a session, few garbage collections, and under 0.5 % of one core while recording. The working set has no target: voice's two models, about 720 MB, are its accepted cost, and a feature that adds to it says by how much. `pwsh scripts/measure.ps1` measures them on the published app (`pwsh scripts/publish.ps1` first), so that it is the executable the player runs that is measured, and not a debug build.
 
 - **While recording**: start the published app, play with it running, and run `pwsh scripts/measure.ps1 -Minutes 30` in another terminal. It samples the app's working set and private bytes every 5 seconds (`-IntervalSeconds`), and takes its processor time at the first sample and the last. It reports the peak and the average working set, the growth, the CPU as a share of one core over the whole time, and the garbage collections. The game's running and the stream's answering are what make it recording.
-- **Idle**: with the game not running, the same command measures the app idle. `-Launch` starts the published app, waits 5 seconds so that its start-up is not counted, measures, and stops it, so that the idle app is measured with nothing else to set up. It starts with voice on or off as the settings say.
-- **With voice on**, `-WithVoice` leaves out the 30 MB target, which is the app's without voice; the growth, the CPU and the collections are judged all the same.
+- **Idle**: with the game not running, the same command measures the app idle. `-Launch` starts the published app, waits for the log to say voice is ready or push-to-talk did not start (at most 2 minutes), then 5 seconds more, so that its start-up is not counted, measures, and stops it, so that the idle app is measured with nothing else to set up. Voice loads with it, as it always does.
+- **The working set** is reported, its peak and its average, with no target; the growth, the CPU and the collections are what is judged.
 - **The growth**: the samples after a warm-up of 2 minutes (`-WarmupMinutes`) are cut into quarters, and the memory grows when the last quarter's average is above the first's by more than 2 MB or 2 % of the first, whichever is larger, for the working set or the private bytes. Quarters, not the peak, so that one short rise, such as a recognition's, is not taken for growth; the private bytes too, since Windows can trim the working set while the app's own memory still grows. It needs 8 samples after the warm-up, or it is not judged. `-Id` measures any process by its id instead, as a dry run of the rule: a PowerShell process that adds 1 MB a second gives `GROWS` with +81 MB over 2 minutes, and one that sleeps gives `flat`.
 - **The garbage collections** are read from the app's log ("The App's Log"), so that no package, no EventPipe session and nothing attached to the process is needed, and a session can be read after it ends. The last line before the measuring began, or else the first during it, and the last during it give the collections an hour of each generation between them. A query over the single-instance channel was not chosen, since it adds a protocol to the app for a figure the log already holds.
-- **The output** is one line, with no process id, path or name, so that it can be pasted into an issue (`CLAUDE.md` "Ground Rules"). It exits 0 when every target is met and the memory is flat, 1 when a target is missed or the memory grows, and 2 when the app can't be measured. Gen 2 collections are reported without a target until the idle runs have measured them (#166).
-- **The idle figure does not grow with the ledger**: the records read at the start are released once the recorder has resumed from them (`BackgroundApp.ResumeLater`, which posts from a synchronous method so that `RunAsync`'s state machine keeps no closure over them), and a query's read holds only one chunk of the file at a time. Voice's queries still parse the whole ledger each time; whether to keep the parsed records while voice is on waits on #166's figures.
+- **The output** is one line, with no process id, path or name, so that it can be pasted into an issue (`CLAUDE.md` "Ground Rules"). It exits 0 when the CPU's target is met and the memory is flat, 1 when the CPU's target is missed or the memory grows, and 2 when the app can't be measured. Gen 2 collections are reported without a target until the idle runs have measured them (#166).
+- **The idle figure does not grow with the ledger**: the records read at the start are released once the recorder has resumed from them (`BackgroundApp.ResumeLater`, which posts from a synchronous method so that `RunAsync`'s state machine keeps no closure over them), and a query's read holds only one chunk of the file at a time. Voice's queries still parse the whole ledger each time; whether to keep the parsed records waits on #166's figures.
 - **A target missed** is filed as a `bug`, with the line the script printed.
 
 ### With Voice
 
-Voice's models are loaded as voice is switched on and held until it is switched off (ADR 0013, ADR 0017), so they are measured on their own, by `quartermaster voice measure` (`VoiceMeasure` in `src/Quartermaster/ConsoleCommands/`), a console command of the published executable that loads both models in its own process as the background app does, and prints figures only, with no detail of the PC.
+Voice's models load with the app and are held until it exits (ADR 0030), so `measure.ps1` measures the app with them loaded. Their own figures, the cost of each model, its load time and the times to a reply, are measured apart, by `quartermaster voice measure` (`VoiceMeasure` in `src/Quartermaster/ConsoleCommands/`), a console command of the published executable that loads both models in its own process as the background app does, and prints figures only, with no detail of the PC.
 
 - **What it does**: it takes the working set and the private bytes, then loads the speech model and the voice, and takes the working set after each; it measures the CPU idle with both loaded; it recognises a clip five times (`--repeats`), timing the release to the text and to the command, as `Recogniser` times them in the app's log; it speaks the first sentence of `test-speech`'s answer five times, timing the start to its first samples; then it frees both, and takes the working set, the private bytes and the idle CPU again. Each idle period is 10 seconds (`--idle-seconds`).
 - **The clip** is `--clip`, a 16 kHz mono 16-bit WAV file of a command; without one, the voice speaks "Deploy landing gear." and that is resampled and recognised. **The models** are the player's in the app's folder, or `--speech-model` and `--voice-folder`, checked against their pins all the same.
 - **The time to the first spoken word** of a reply in words is the release to the command, then the voice to its first samples, with the voice loaded or still to load. An answer's adds the LLM's time to its first sentence ("The Models" in `docs/voice.md`). A command's reply is a clip or the tone, which play at once.
 
-The results, with `pwsh scripts/measure.ps1 -Launch -Minutes 1` for the app idle and `voice measure --idle-seconds 30` for voice, on the developer's PC:
+The results of `voice measure --idle-seconds 30`, on the developer's PC:
 
 | Figure | Result |
 |---|---|
-| The app idle, voice off | Working set peak 19.3 MB, CPU 0.05 % of one core: both targets met |
 | The speech model loaded | +201 MB working set, loaded in about 0.4 s |
 | The voice loaded too | +510 MB more, 723 MB in all, loaded in about 1.5 s |
 | Idle with both loaded | CPU 0.00 % of one core |
@@ -235,9 +234,9 @@ The results, with `pwsh scripts/measure.ps1 -Launch -Minutes 1` for the app idle
 | Release to the first spoken word, with no LLM | 744 ms with the voice loaded, 2.2 s with it to load |
 | Both freed again | Working set +61 MB and private bytes +50 MB over before loading; CPU 0.00 % of one core |
 
-- **The voice's memory is not given back when it is freed**: the speech model gives back all but 4 MB, but sherpa-onnx and onnxruntime keep about 50 MB committed. Each further load and free adds 2 to 4 MB, and every few a step of about 90 MB: after 20 the app held about 160 MB over what it held before loading. Unloading their DLLs, compacting the heaps, `HeapOptimizeResources` and the segment heap together still leave about 32 MB. So the voice is loaded once as voice is switched on, and freed only as it is switched off (ADR 0017): voice off after it was on holds about 80 MB until the app restarts, as the brief accepts, and the CPU target is met.
+- **The voice's memory is not given back when it is freed**: the speech model gives back all but 4 MB, but sherpa-onnx and onnxruntime keep about 50 MB committed. Each further load and free adds 2 to 4 MB, and every few a step of about 90 MB: after 20 the app held about 160 MB over what it held before loading. Unloading their DLLs, compacting the heaps, `HeapOptimizeResources` and the segment heap together still leave about 32 MB. So the voice is loaded once, as the app starts, and freed only at its exit (ADR 0030, for ADR 0017's reason): nothing is freed and loaded again within a run, so the memory stays flat, and the CPU target is met.
 - **After a recognition**, its threads spin for about 0.2 s of CPU before they sleep, so a short idle period just after one shows a share above 0; over 30 seconds it is under 1 %, and it does not recur.
-- **The voice-on app idle and the times in the running app** are seen with the developer's own button and microphone, as they use the app in play.
+- **The app idle with voice loaded and the times in the running app** are seen with the developer's own button and microphone, as they use the app in play.
 
 ## The Console Commands
 

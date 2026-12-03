@@ -130,7 +130,7 @@ public sealed class Answers(
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
-            // The player moved on: a new press or utterance, "cancel", voice off or the shutdown. They hear nothing of
+            // The player moved on: a new press or utterance, "cancel", new buttons or the shutdown. They hear nothing of
             // it, since what they did next is what they wait on.
             return Ended(new(ExchangeOutcome.MovedOn, sent.Requests));
         }

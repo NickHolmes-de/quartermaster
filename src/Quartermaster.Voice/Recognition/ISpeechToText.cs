@@ -1,7 +1,7 @@
 namespace Quartermaster.Voice.Recognition;
 
 /// <summary>
-/// The speech-to-text, loaded while voice is on (ADR 0013), so that a test feeds made-up text in its place. Disposing
+/// The speech-to-text, loaded with the app (ADR 0030), so that a test feeds made-up text in its place. Disposing
 /// it frees the model.
 /// </summary>
 public interface ISpeechToText : IDisposable
@@ -18,14 +18,14 @@ public interface ISpeechLoader
 }
 
 /// <summary>
-/// Why the speech can't be loaded, each the <see cref="VoiceStatus"/> that leaves voice off: a pinned DLL not beside
-/// the executable, the model not in the app's folder, a file that is not the one pinned (DEV-13), or the library or
-/// the model failing to load, as when the Visual C++ runtime is missing. A new reason is a compile error until the
-/// status has a text for it.
+/// Why the speech can't be loaded, each the <see cref="VoiceStatus"/> that keeps push-to-talk from starting: a pinned
+/// DLL not beside the executable, the model not in the app's folder, a file that is not the one pinned (DEV-13), or the
+/// library or the model failing to load, as when the Visual C++ runtime is missing. A new reason is a compile error
+/// until the status has a text for it.
 /// </summary>
 public union SpeechProblem(SpeechLibraryMissing, SpeechModelMissing, SpeechFileFailedCheck, SpeechModelFailed)
 {
-    /// <summary>The status that leaves voice off for it.</summary>
+    /// <summary>The status that names it on the tray's voice line.</summary>
     public VoiceStatus Status => this switch
     {
         SpeechLibraryMissing missing => missing,
@@ -58,6 +58,6 @@ public sealed class SpeechLoadException : Exception
         Problem = problem;
     }
 
-    /// <summary>Why, as the status that leaves voice off; a failure to load when no reason was given.</summary>
+    /// <summary>Why, as the status the tray names; a failure to load when no reason was given.</summary>
     public SpeechProblem Problem { get; } = new SpeechModelFailed();
 }

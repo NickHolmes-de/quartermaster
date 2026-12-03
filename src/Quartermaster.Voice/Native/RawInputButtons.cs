@@ -5,7 +5,7 @@ using Quartermaster.Voice.Buttons;
 namespace Quartermaster.Voice.Native;
 
 /// <summary>
-/// Reads the push-to-talk buttons with Raw Input while voice is on, and waits for the press that picks one
+/// Reads the push-to-talk buttons with Raw Input while push-to-talk runs, and waits for the press that picks one
 /// (docs/voice.md "Reading the Button", "Picking a Button"). What Raw Input reports goes through a
 /// <see cref="ButtonMatcher"/>, so that any key or button but a picked one is dropped at once (DATA-21).
 /// </summary>

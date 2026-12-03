@@ -6,9 +6,9 @@ one summary line.
 .DESCRIPTION
 Serves docs/app.md "Measuring" and docs/brief.md "Runs on Its Own". Samples the running published app,
 artifacts/publish/Quartermaster.exe (or -Executable), for -Minutes minutes: its working set and private bytes at each
-sample, and its processor time at the first and the last. Reports the peak and the average working set, and the CPU as
-a share of one core over the whole time, against the targets: under 30 MB working set, and under 0.5 % of one core.
--WithVoice measures the app with voice on, which the 30 MB target does not apply to.
+sample, and its processor time at the first and the last. Reports the peak and the average working set, with no target,
+since voice's models load with the app (ADR 0030), and the CPU as a share of one core over the whole time, against its
+target: under 0.5 % of one core. The memory's growth is the other target.
 
 Growth: the samples after the first -WarmupMinutes are cut into quarters, and the memory grows when the last quarter's
 average is above the first's by more than 2 MB or 2 % of the first, whichever is larger, for the working set or the
@@ -22,15 +22,16 @@ The output holds no process id, path, name or other detail of the PC, so that it
 
 Measures the app that runs. Start it first, and play with it running to measure it recording; with the game not
 running it measures the app idle. -Launch starts the published app for the measurement and stops it after, which
-measures it idle with no other setup. Changes nothing but that.
+measures it idle with no other setup; it waits for the log to say voice has loaded or failed before the first sample.
+Changes nothing but that.
 
 .EXAMPLE
 pwsh scripts/measure.ps1 -Minutes 30
 Samples the running published app for 30 minutes, as during a play session.
 
 .EXAMPLE
-pwsh scripts/measure.ps1 -Launch -Minutes 30 -WithVoice
-Starts the published app, measures it idle for 30 minutes with voice on as its settings say, and stops it.
+pwsh scripts/measure.ps1 -Launch -Minutes 30
+Starts the published app, measures it idle for 30 minutes with voice loaded, and stops it.
 
 .EXAMPLE
 pwsh scripts/measure.ps1 -Id 1234 -Minutes 2 -WarmupMinutes 0.25
@@ -38,7 +39,7 @@ Measures another process by its id, as a dry run of the growth rule on a process
 read.
 
 .NOTES
-Exits 0 when every target is met, 1 when one is missed or the memory grows, and 2 when the app can't be measured: the
+Exits 0 when every target is met, 1 when the CPU's is missed or the memory grows, and 2 when the app can't be measured: the
 executable is not there, or it is not running and -Launch is not given.
 #>
 param(
@@ -60,9 +61,6 @@ param(
     [ValidateRange(0, 60)]
     [double] $WarmupMinutes = 2,
 
-    # Voice is on: the working-set target, which is without voice, is not applied.
-    [switch] $WithVoice,
-
     # Measures the process with this id instead of the published app, as a dry run of the growth rule.
     [int] $Id = 0
 )
@@ -71,8 +69,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $root = Split-Path -Parent $PSScriptRoot
 
-# The targets of docs/brief.md "Runs on Its Own": the working set without voice, the CPU, and the growth allowed.
-$workingSetTargetMb = 30
+# The targets of docs/brief.md "Runs on Its Own": the CPU, and the growth allowed.
 $cpuTargetPercent = 0.5
 $growthAllowedMb = 2
 $growthAllowedShare = 0.02
@@ -138,6 +135,27 @@ function Measure-CollectionRate {
     }
 }
 
+<#
+.SYNOPSIS
+Whether the app's log, after its first $From bytes, says voice is ready or push-to-talk did not start.
+#>
+function Test-VoiceLoaded {
+    param([long] $From)
+    if (-not (Test-Path -LiteralPath $logPath)) {
+        return $false
+    }
+    $stream = [IO.File]::Open($logPath, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete)
+    try {
+        # A log rolled over since the launch is read from its start.
+        $null = $stream.Seek($(if ($stream.Length -ge $From) { $From } else { 0 }), [IO.SeekOrigin]::Begin)
+        $text = [IO.StreamReader]::new($stream).ReadToEnd()
+    }
+    finally {
+        $stream.Dispose()
+    }
+    $text -match 'INFO Voice is ready|Push-to-talk did not start'
+}
+
 $launched = $null
 if ($Id -ne 0) {
     $app = Get-Process -Id $Id -ErrorAction SilentlyContinue
@@ -159,8 +177,14 @@ else {
             Write-Host 'measure FAILED: the published app is not running; start it, or give -Launch' -ForegroundColor Red
             exit 2
         }
+        $logLength = if (Test-Path -LiteralPath $logPath) { (Get-Item -LiteralPath $logPath).Length } else { 0 }
         $launched = Start-Process -FilePath $path -PassThru -WindowStyle Hidden
-        # Time to start its dispatcher and tray before the first sample, so that the start-up burst is not counted.
+        # Voice's models load with the app (ADR 0030): the first sample waits for the log to say voice is ready or
+        # failed, for at most 2 minutes, then 5 seconds more, so that the start-up burst is not counted.
+        $loadWatch = [Diagnostics.Stopwatch]::StartNew()
+        while ($loadWatch.Elapsed.TotalMinutes -lt 2 -and -not (Test-VoiceLoaded $logLength)) {
+            Start-Sleep -Seconds 1
+        }
         Start-Sleep -Seconds 5
         $app = $launched
     }
@@ -203,13 +227,11 @@ try {
     $privateGrowth = if ($warm.Count -gt 0) { Measure-Growth @($warm | ForEach-Object { $privateBytes[$_] }) } else { $null }
     $collections = if ($Id -eq 0) { Measure-CollectionRate $startedUtc $endedUtc } else { $null }
 
-    $workingSetMet = $WithVoice -or $peak -lt $workingSetTargetMb
     $cpuMet = $cpuPercent -lt $cpuTargetPercent
     $grows = ($null -ne $workingSetGrowth -and $workingSetGrowth.Grows) -or ($null -ne $privateGrowth -and $privateGrowth.Grows)
-    $ok = $workingSetMet -and $cpuMet -and -not $grows
+    $ok = $cpuMet -and -not $grows
 
     $inv = [Globalization.CultureInfo]::InvariantCulture
-    $workingSetVerdict = if ($WithVoice) { 'no target with voice' } elseif ($workingSetMet) { "target under $workingSetTargetMb MB: met" } else { "target under $workingSetTargetMb MB: missed" }
     $growthText = if ($null -eq $workingSetGrowth -or $null -eq $privateGrowth) {
         "Growth not judged: fewer than $growthMinimumSamples samples after the warm-up"
     }
@@ -230,8 +252,8 @@ try {
             $collections.PerHour[0], $collections.PerHour[1], $collections.PerHour[2], $collections.Minutes)
     }
     $line = [string]::Format($inv,
-        'measure {0}: {1:F1} min, {2} samples. Working set peak {3:F1} MB, average {4:F1} MB ({5}). {6}. CPU {7:F2} % of one core (target under {8} %: {9}). {10}',
-        $(if ($ok) { 'ok' } else { 'MISSED' }), ($wall / 60), $workingSet.Count, $peak, $average, $workingSetVerdict,
+        'measure {0}: {1:F1} min, {2} samples. Working set peak {3:F1} MB, average {4:F1} MB. {5}. CPU {6:F2} % of one core (target under {7} %: {8}). {9}',
+        $(if ($ok) { 'ok' } else { 'MISSED' }), ($wall / 60), $workingSet.Count, $peak, $average,
         $growthText, $cpuPercent, $cpuTargetPercent, $cpuVerdict, $collectionsText)
     if ($ok) {
         Write-Host $line -ForegroundColor Green

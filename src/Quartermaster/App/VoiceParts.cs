@@ -15,7 +15,7 @@ namespace Quartermaster.App;
 /// "Where the Code Lives").
 /// </summary>
 /// <param name="Keyboard">Sends the chat's mute key and the commands' presses, and says whether the game has the focus.</param>
-/// <param name="Speech">Checks and loads the speech-to-text at each switch-on.</param>
+/// <param name="Speech">Checks and loads the speech-to-text as push-to-talk starts.</param>
 /// <param name="Sound">Plays a Windows system sound, standing in for a clip that is missing.</param>
 /// <param name="Keys">The cloud services' API keys, in Windows' Credential Manager.</param>
 /// <param name="Output">The default playback device.</param>
@@ -50,7 +50,7 @@ internal static class SystemSounds
 
 /// <summary>
 /// The chat's mute key for <see cref="Voice.PushToTalk"/>: a <see cref="ChatMute"/> on the key the settings name,
-/// replaced at each switch-on, since the settings are read again then.
+/// replaced each time voice loads, since the settings are read again then.
 /// </summary>
 internal sealed class SettingsChatMute(IGameKeyboard keyboard, Func<ActionBindings> bindings) : IChatMute
 {

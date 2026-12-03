@@ -2,7 +2,7 @@ namespace Quartermaster.Voice.Audio;
 
 /// <summary>
 /// The one buffer a push-to-talk clip is captured into (docs/voice.md "The Audio"): 15 seconds at 16 kHz, allocated
-/// when voice is switched on, as the 32-bit floats the speech-to-text takes, in memory only (DATA-18). It is not
+/// as voice loads, as the 32-bit floats the speech-to-text takes, in memory only (DATA-18). It is not
 /// thread-safe: <see cref="PushToTalk"/> guards it.
 /// </summary>
 internal sealed class ClipBuffer

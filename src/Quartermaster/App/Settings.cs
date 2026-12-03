@@ -57,10 +57,10 @@ internal sealed record Settings
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? PlaybackDevice { get; init; }
 
-    /// <summary>Whether the callouts play while voice is on (docs/voice.md "Silencing"); on until the player switches them off.</summary>
+    /// <summary>Whether the callouts play (docs/voice.md "Silencing"); on until the player switches them off.</summary>
     public bool Callouts { get; init; } = true;
 
-    /// <summary>Whether the debriefs are given while voice is on (docs/voice.md "Silencing"); on until the player switches them off.</summary>
+    /// <summary>Whether the debriefs are given unasked (docs/voice.md "Silencing"); on until the player switches them off.</summary>
     public bool Debriefs { get; init; } = true;
 
     /// <summary>The push-to-talk buttons picked.</summary>

@@ -22,7 +22,7 @@ Every check of Phase 2 that needs the running game, a microphone or a listener, 
 
 ## Part 2: With the Game Running
 
-Start the app, switch voice on from the tray, start the game, and sit as the pilot of a ship at a stop. A few runs, and a route flown three times or more, should already be in the ledger. Once seated, start `pwsh scripts/measure.ps1 -Minutes 60 -WithVoice` in a terminal, for step 39.
+Start the app, start the game, and sit as the pilot of a ship at a stop. A few runs, and a route flown three times or more, should already be in the ledger. Once seated, start `pwsh scripts/measure.ps1 -Minutes 60` in a terminal, for step 39.
 
 In a second terminal, start the recording for step 47 (#353): `quartermaster telemetry-watch --record <new capture file> <game folder>` (`docs/telemetry.md` "Recording a Session"). Its start is the notes' zero, and from then on eat and drink nothing, so that step 47's hunger and thirst warnings come. If the recording reads no frames while the app runs, the stream takes one reader only: stop it with Ctrl+C, leave step 47 out, and record #353's session on its own after this run.
 
@@ -68,21 +68,21 @@ In a second terminal, start the recording for step 47 (#353): `quartermaster tel
 
 ## Part 3: With the Game Closed
 
-Quit the game; leave the app running with voice on.
+Quit the game; leave the app running.
 
 The recording ends with the game's stop. Copy the game's `Game.log` out of the channel's folder now, before Part 4 starts the game again, and summarise it with the capture into a new file in your folder of recorded sessions, outside the repo (`docs/telemetry.md` "Recording a Session"). Keep step 47's notes beside it, and name both by file name only in a comment on #353.
 
 50. **No game** [#139] `log`: a command is refused with "The game isn't running.". ☐
-51. **The load idle** [#146] `yours`: with the app idle, `pwsh scripts/measure.ps1 -Minutes 5 -WithVoice` gives its working set with both models loaded (about 720 MB, ADR 0017) and a CPU under 0.5 % of one core. ☐
+51. **The load idle** [#146] `yours`: with the app idle, `pwsh scripts/measure.ps1 -Minutes 5` gives its working set with both models loaded (about 720 MB, ADR 0030) and a CPU under 0.5 % of one core. ☐
 52. **This month** [#142] `log`: "what did I make this month" is answered aloud in one to three sentences. The figures against `quartermaster report` are `yours`. ☐
 53. **The last run** [#142] `log`: "what was my last run" names its activity, ship and profit. The figures against the report are `yours`. ☐
 54. **What the log keeps** [#142] `log`: the log names the tools called and each request's time and tokens. That it holds nothing of the question or the answer is `yours`: read the log. ☐
 55. **Debriefs asked for** [#145] `log`: "debrief" and "debrief session" each give one. ☐
 56. **Offline** [#142, #145] `log`: with the network off, a question gets "No answer came.", and "debrief" gives the plainer fallback. Switch the network on again. ☐
-57. **No key** [#140, #142] `log`: `quartermaster key remove anthropic`, then switch voice off and on: the tray's voice line says answers are off, and a question gets "No key for answers.". Set the key again with `quartermaster key set anthropic`. ☐
-58. **No speaking voice** [#141] `log`: move `kokoro\` out of the app's folder, switch voice off and on: the tray's voice line says "no speaking voice", and the clips still play (say "eject", then "cancel"). Move `kokoro\` back, and switch voice off and on. ☐
-59. **Voice off** [#144, #146] `yours`: ask a question, then switch voice off and run `pwsh scripts/measure.ps1`: it meets the CPU target, and misses the working set only by what #163 names. ☐
-60. **The store of places** [#174] `yours`: with voice on, move `places\LIVE.json` out of the app's folder: the tray shows "Places: not built yet" on a line of its own, and its menu offers "Update places". Do step 61 now, then choose it: a terminal runs `quartermaster places update`, and once it has written the store the note and the menu item go. After the next patch, at the game's first start, the tray shows "Places: update after the patch" until the update has run. Delete the store moved out. ☐
+57. **No key** [#140, #142] `log`: `quartermaster key remove anthropic`, then quit the app from the tray and start it again: the tray's voice line says answers are off, and a question gets "No key for answers.". Set the key again with `quartermaster key set anthropic`. ☐
+58. **No speaking voice** [#141] `log`: move `kokoro\` out of the app's folder, quit the app from the tray and start it again: the tray's voice line says "no speaking voice", and the clips still play (say "eject", then "cancel"). Move `kokoro\` back, and quit the app from the tray and start it again. ☐
+59. **Voice off** [#144, #146]: withdrawn under ADR 0030, since voice has no switch and there is nothing left to measure with it off. The number is kept, so that the steps after it keep theirs. ☐
+60. **The store of places** [#174] `yours`: move `places\LIVE.json` out of the app's folder: the tray shows "Places: not built yet" on a line of its own, and its menu offers "Update places". Do step 61 now, then choose it: a terminal runs `quartermaster places update`, and once it has written the store the note and the menu item go. After the next patch, at the game's first start, the tray shows "Places: update after the patch" until the update has run. Delete the store moved out. ☐
 61. **No place data** [#175] `yours`: still with the store moved out, "where is Lorville" is answered that there is no place data. ☐
 62. **The distance between two places** [#182] `log`: with the store back, "how far is Orbituary from Shepherd's Rest" names both and says they are both at Bloom, with no distance; "how far is Lorville from Orison" gives a distance said as "about". ☐
 63. **The nearest to a named place** [#182] `log`: "where's the nearest refinery to Port Tressler" names up to three places with a refinery, the closest to Port Tressler first, near the starmap's. ☐
@@ -97,7 +97,7 @@ The recording ends with the game's stop. Copy the game's `Game.log` out of the c
 72. **A place to narrow by** [#260] `log`: "how much did I spend at Lorville" names only Lorville's payments, "what do I earn at Hurston" only stops on or around Hurston, and "how much hydrogen does Everus Harbor to Lorville take" only that route and its return; each says which place it took. A name that is no place ("how much did I spend at Zzyzx") says there is no such place. The figures against `quartermaster report` are `yours`. ☐
 73. **A question cancelled** [#280] `log`: ask "where have I been today", and before the answer comes press again and say "cancel": you hear "Cancelled." and no answer. ☐
 74. **An answer cut short says nothing more** [#319] `log`: ask "where have I been today" on a day with several legs, and while its answer is being spoken, press and say "cancel": the sentence playing stops, "Cancelled." plays, and nothing more of the answer follows, also when the answer came whole [#321]. ☐
-75. **A controller's button** [#302] `yours`: pick a controller button as the private button (`quartermaster voice pick private`, which names the button pressed) and switch voice off and on. A press of it captures a clip and its release ends it, moving the stick meanwhile changes nothing, and a key pressed while it is held is not taken. Pick the key back after. ☐
+75. **A controller's button** [#302] `yours`: pick a controller button as the private button (`quartermaster voice pick private`, which names the button pressed) and quit the app from the tray and start it again. A press of it captures a clip and its release ends it, moving the stick meanwhile changes nothing, and a key pressed while it is held is not taken. Pick the key back after. ☐
 76. **Playback without a gap** [#303] `yours`: a clip ("gear down" with another window focused, which plays "The game needs the focus."), a callout and a session's debrief ("debrief session") each play through without a gap, a click or a cut-off end; a push-to-talk press during the debrief still stops it at once. ☐
 
 77. **The ships' and minerals' names spoken** [#336] `yours`: `quartermaster voice test-speech --text "<names>"` with each of these three lines: "Aopoa, Banu Souli, Greycat, Kruger, Musashi, Vanduul, Esperia, Gatac, Mirai, RSI."; "Heartseeker, Starlifter, Yellowjacket, Tiburon, Pitbull, Medivac, Ursa, Hornet Mk II, MPUV."; "Quantainium, Lindinium, Janalite, Riccite, Stileron, Savrilium, Aslarite, Hadanite.". Each name is said as a word, not spelled out, and none sounds wrong; "Mk II" is "mark two", and "RSI" and "MPUV" are their letters. Note any that sounds wrong: it is fixed in `src/Quartermaster.Voice/Speaking/game-lexicon.txt`. ☐

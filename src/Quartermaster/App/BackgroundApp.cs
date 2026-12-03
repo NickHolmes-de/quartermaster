@@ -71,7 +71,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private readonly PushToTalk _pushToTalk;
     private readonly SettingsChatMute _mute;
 
-    // The playback device, told the settings' at each switch-on, as the mute key is.
+    // The playback device, told the settings' each time voice loads, as the mute key is.
     private readonly IAudioOutput _output;
     private readonly TelemetryActions _actions;
     private readonly InputQueue _queue;
