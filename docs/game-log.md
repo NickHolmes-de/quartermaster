@@ -6,7 +6,8 @@ The findings come from the developer's logs on LIVE:
 
 - **A play session on 4.10 (build 13220821)**: loading, joining a server, calling a ship, take-off, landing and leaving the game. It is the main source.
 - **A later session on the same build**: a death in a ship and its respawn, and a contract another player shared.
-- **The logs of the builds before it**, for what those sessions did not do: quantum travel (build 13165946) and respawning (builds 12519617 to 12660092).
+- **Five later sessions on the same build**, with contracts taken, completed and failed: the contract lines ("Contracts"), read locally and only as tags, counts and shapes with every value masked.
+- **The logs of the builds before it**, for what those sessions did not do: quantum travel (build 13165946), respawning (builds 12519617 to 12660092), and an abandoned contract (up to build 12519617).
 
 CIG changes what the game logs, so each line below names the build it was last seen in. A line not seen in the current build is marked as such. The reader has not run on a play session yet (#37).
 
@@ -180,6 +181,40 @@ Samples, the notification from build 13220821 and the pair from build 12660092:
 - **The texts are English**, as with the zones. In a game set to another language the death's notice may not match, so that no respawn is seen and the ship's signals keep their state until the next ship is called. That is the cheaper error: a false respawn made every ship signal unknown while the player was fine.
 - **Not yet seen**: a death on foot, and being downed and revived. Whether each logs the notice is open, so a revival may leave a death that makes a later move a respawn.
 
+### Contracts
+
+Seen in build 13220821, `Abandon` up to build 12519617. No parser reads these lines yet: which of them become the ledger's records is ADR 0022, proposed (`docs/ledger.md` "A Contract"). Each carries the contract's ID, a GUID, which names the contract and not the player.
+
+| Pattern | Meaning | ADR 0022 proposes |
+|---|---|---|
+| `Added notification "Contract Accepted: <title>: "` … `MissionId: [<id>]` | The player takes a contract. The game announces it again for contracts already held, several at one moment, with no join between. | A `contract` record with `taken`, the first time in a run of the game |
+| `<EndMission> Ending mission for player. MissionId[<id>] Player[<handle>] PlayerId[<geid>] CompletionType[<type>] Reason[…]` | The contract ends. `<type>` is `Complete`, `Fail`, `Abandon` or `Deactivate`. | A `contract` record with `completed`, `failed`, `abandoned` or `ended` |
+| `Added notification "Contract Complete: <title>: "`, `"Contract Failed: <title>: "` | The end, as the player sees it. It came 2 to 3 ms after `<EndMission>`, with the same ID. | Not parsed: `<EndMission>` says it |
+| `<MissionEnded> Received MissionEnded push message for: mission_id <id> - mission_state <state>` | The end, from the game's services, within 3 ms of `<EndMission>`. `<state>` is `MISSION_STATE_COMPLETED`, `_FAILED`, `_ENDED`, `_EXPIRED` or `_WITHDRAWN`. | Not parsed: `<EndMission>` says it |
+| `<CLocalMissionPhaseMarker::CreateMarker> Creating objective marker: missionId [<id>], … contract [<definition>], …` | An objective's marker. `<definition>` names the contract's definition: its first part the giver, and often a part its difficulty (`InterSec_Bounty_Nyx_Hard`). It came at or just before the accept, and again at later objectives. | The contract's `definition` |
+| `<CommsNotifications> SendCommsNotification +Missions.Organization.<giver>,…,Missions.MissionType.<type>,…,Missions.CommsNotifications.MissionAccept - […] - Mission: [<id>], Player: <handle>[<geid>]` | A comms call at an accept, naming the giver's organisation and the mission's type. It came at 5 of 9 accepts, and named only the generic `MissionGiver` at one. Once, a line of the same tag said a call was skipped because the contract was not tracked. | Not parsed: the definition names the giver at every accept |
+| `Added notification "New Objective: <text>: "`, `"Objective Complete: <text>: "`, `"Objective Withdrawn: <text>: "` | An objective given, done or withdrawn, with the contract's ID. | Not parsed: no report uses them |
+| `Added notification "Contract Shared: <title>: "` | Another player offers a contract. It always carries the empty ID, and the accept that follows, two or three seconds later, has the contract's own. | Not parsed: an offer, not a taking |
+| `Added notification "Contract Available: <title>: "` | A contract offered to the player, with its ID. | Not parsed: an offer, not a taking |
+
+Samples, made up in the shapes of build 13220821:
+
+```text
+<2026-01-01T12:20:00.000Z> [Notice] <CLocalMissionPhaseMarker::CreateMarker> Creating objective marker: missionId [<id>], generator name [<name>], contract [Example_Bounty_Nyx_Hard], contractDefinitionId[<id>], objectiveId [<id>], markerEntityId [<id>], zoneHostId [<id>], position [<x,y,z>] [Team_MissionFeatures][Missions]
+<2026-01-01T12:20:00.004Z> [Notice] <CommsNotifications> SendCommsNotification +Missions.Organization.Example,Missions.Organization.Example.<person>,Missions.MissionType.Bounty,Missions.CommsNotifications.MissionAccept - [<id>] - Mission: [<id>], Player: <handle>[<geid>] [Team_MissionFeatures][Missions]
+<2026-01-01T12:20:00.005Z> [Notice] <SHUDEvent_OnNotification> Added notification "Contract Accepted: Example Bounty: " [5] to queue. New queue size: 1, MissionId: [<id>], ObjectiveId: [<id>] [Team_CoreGameplayFeatures][Missions][Comms]
+<2026-01-01T12:20:00.006Z> [Notice] <SHUDEvent_OnNotification> Added notification "New Objective: Go to Example Station: " [5] to queue. New queue size: 2, MissionId: [<id>], ObjectiveId: [<id>] [Team_CoreGameplayFeatures][Missions][Comms]
+<2026-01-01T12:45:00.000Z> [Notice] <EndMission> Ending mission for player. MissionId[<id>] Player[<handle>] PlayerId[<geid>] CompletionType[Complete] Reason[<reason>] [Team_MissionFeatures][Missions]
+<2026-01-01T12:45:00.000Z> [Notice] <MissionEnded> Received MissionEnded push message for: mission_id <id> - mission_state MISSION_STATE_COMPLETED [Team_GameServices][Missions]
+<2026-01-01T12:45:00.002Z> [Notice] <SHUDEvent_OnNotification> Added notification "Contract Complete: Example Bounty: " [5] to queue. New queue size: 1, MissionId: [<id>], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]
+```
+
+- **Reliability**: in the five sessions, each of 9 contracts taken had its accept and its marker, and each of the 6 that ended had `<EndMission>`, its notification and `<MissionEnded>`, with the same ID. Three were taken and not ended within their log, so a contract lasts beyond a session. Over the developer's logs from build 9982497 on, `<EndMission>` came with `Complete`, `Fail`, `Abandon` and `Deactivate`.
+- **The reward** came less than a second after an `<EndMission>` that completed, in each case the developer watched in the app's telemetry. No line names its amount.
+- **A definition's parts vary**: `<giver>_<type>_<system>_<difficulty>` most often, but also `<giver>_<system>_<type>_<difficulty>_0`, one with no difficulty (`InterSec_Nyx_TSG_Solo_AssistShipInCombat`), and one with parts after it (`…_Nyx_Super_Van`). The giver is an organisation (`InterSec`, `BountyHuntersGuild`) or a person who gives contracts (`Vaughn`, `Battaglia`). The comms line spells one giver otherwise (`BountyHunterGuild`).
+- **A title can hold quote marks**, so a title is never taken as the text up to the next `"`. The ID and the definition are the values the ADR keeps, never the title.
+- **The texts are English**, as with the zones. `<EndMission>` and the marker are not shown to the player, so their text likely doesn't follow the game's language.
+
 ## Lines Not to Parse
 
 Each looks useful and is not:
@@ -209,6 +244,7 @@ These come from telemetry where its stream shows them (`docs/telemetry.md` "What
 
 The log holds the player's handle, their account and character IDs (GEID), other players' handles, server addresses, session and shard IDs, the PC's name and Windows user, and the times of play (`docs/brief.md` "Personal Data"). So:
 
+- **The handle is in far more lines than `Player[…]`**: in `<EndMission>` and `<CommsNotifications>` beside the values ADR 0022 would keep, in the inventory, connection and objective-marker lines, in repeated error lines (`[SPAM <n>]`) and quantum travel's errors (`<Trying to QT when not in Idle>`), and in lines with no tag at all. Another player's handle can be in a notification's text (`Quantum Travel Calibration Started By <handle>`). So a value is taken only from its named place in a line, never by searching a line for text, and a real log is read only on the PC, as tags, counts or shapes with every value masked, never as its lines.
 - **The app never writes a log line to its own log**, only the event it found, so that the app's log holds no personal data (DATA-5).
 - **The parser keeps one value from a line, and only from these**: the build, the place of a loading screen, a jurisdiction's name, a quantum target's destination and a route's start, never the route's destination. A value with a control character, or longer than 80 characters, is dropped, and so is a destination that is only digits, an entity ID ("Quantum Travel"). No ID, address or handle is kept (DATA-4).
 - **Tests use made-up lines** in the shapes above, with made-up times, never lines from a real log (DEV-7).

@@ -225,10 +225,10 @@ A contract is kept as it is taken and as it ends, with the faction that issued i
 | `objectives` | On 5.0, the objectives done and their total |
 | `source` | `log` or `telemetry` |
 
-- **From `Game.log`**, on 4.10 and later: the lines that carry a contract are not known yet (#41), so on 4.10 no `contract` record is written until a parser for them is added. The record is what that parser fills.
+- **From `Game.log`**, on 4.10 and later: no `contract` record is written yet. The log gives, for each contract, its ID, its taking (`Contract Accepted`), its end and how it ended (`<EndMission>`: complete, fail, abandon or deactivate), and its definition (`InterSec_Bounty_Nyx_Hard`), which names the giver and often the difficulty. It gives no reward's amount, and its title is the game's text (`docs/game-log.md` "Contracts"). Waiting on ADR 0022, proposed: a `taken` record at the first accept of a run of the game and an end record at `<EndMission>`, keyed by the ID, each with a `definition` field from which the giver and the difficulty are derived at load, and no title.
 - **From the stream**, on 5.0: `actor.tracked_contract` gives the tracked contract only. A record is written when it appears (`tracked`), when its objectives done change, and when it goes (`untracked`). With no ID in the stream, its title and giver pair its records. The app looks for the fields `title`, `giver`, `objectives_done` and `objectives_total` by those names, which are not yet seen in a 5.0 stream (#45): a build that names them otherwise gives no `contract` record. The context's `contract` is the tracked contract's title and giver. A contract that goes with all its objectives done is taken as completed when derived.
 - **The states** are `ContractStates` in the code.
-- **Its key**: a contract's records are paired by its ID where the source gives one, else by its title and issuer. In the code that rule is `ContractKey`, and every place that pairs contracts goes through it. A cost from the stream, keyed by title, and a completion from the log, keyed by ID, would not pair; that waits on #41.
+- **Its key**: a contract's records are paired by its ID where the source gives one, else by its title and issuer. In the code that rule is `ContractKey`, and every place that pairs contracts goes through it. A cost from the stream, keyed by title, and a completion from the log, keyed by ID, would not pair; ADR 0022, proposed, pairs them by matching the tracked contract's title to the log's accept in memory, so that the context names the contract by its ID.
 - **An issuer** is kept as the game writes it. Nothing maps it to a faction of the app's own, so that a name the game changes is not lost.
 - **With no issuer named**, a contract run's faction is unknown in the report ("A Contract's Faction", #44).
 
@@ -252,7 +252,7 @@ An unwatched entry has no place: it is shown as a change made while not recorded
 | `mining` | A sale of ore | A purchase for mining, and the refinery's fee | On 5.0 the first record with `mode` mining; else implied | The refinery's fee, or with none its last sale |
 | `salvage` | A sale of salvage | A purchase for salvage | On 5.0 the first record with `mode` salvage; else implied | Its last sale |
 
-- **An implied start** is the later of the session's `session.in_game` and the end of the work of the run before it in that session, of any activity, in the session of the run's first entry. On 4.10 no source marks a contract's taking (#41) or the start of mining or salvage, so their hours run from there. Work done in an earlier session than the run's first entry is not seen.
+- **An implied start** is the later of the session's `session.in_game` and the end of the work of the run before it in that session, of any activity, in the session of the run's first entry. On 4.10 no contract's taking is recorded yet (ADR 0022, proposed), and no source marks the start of mining or salvage, so their hours run from there. Work done in an earlier session than the run's first entry is not seen.
 - **The refinery's wait is not work**: a mining run's work ends at the refinery's fee, so that the hours the ore waits are not counted as mining.
 - **A `mode` from 5.0** is taken as the game names it. Which of its values mean mining and salvage is #45's to confirm.
 
