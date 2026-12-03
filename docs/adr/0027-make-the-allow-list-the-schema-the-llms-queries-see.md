@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed.
+Accepted, 2026-12-03. Its "The authorizer" and "DATA-17's test" points are superseded by 0032 in what they say of a read of no column and of a common table expression.
 
 ## Context
 

@@ -424,7 +424,7 @@ Each stays in the list. What the crew member does without it:
 
 ## The Store and Its Queries
 
-**Waiting on ADRs 0026 and 0027, which are proposed.** The `query` tool is ADR 0025's, accepted, with its authorizer as ADR 0032 has it; the notebook is ADR 0028's, accepted; and SQLite itself is sqlite.org's pinned DLL (ADR 0031). Nothing of it is built for the app, and nothing of ADRs 0026 and 0027 is acted on until the developer accepts them. A spike measured the LLM's queries over a made-up store before ADRs 0025 to 0027 are decided (#391): its result and the recommendation on the ADRs are in "The Cost and the Latency". It is the design the ADRs decide, with the points that follow from them.
+**Waiting on ADR 0026, which is proposed.** The `query` tool is ADR 0025's, accepted, with its authorizer as ADR 0032 has it; the views as the allow-list are ADR 0027's, accepted; the notebook is ADR 0028's, accepted; and SQLite itself is sqlite.org's pinned DLL (ADR 0031). Nothing of it is built for the app, and nothing of ADR 0026 is acted on until the developer accepts it. A spike measured the LLM's queries over a made-up store before ADRs 0025 to 0027 are decided (#391): its result and the recommendation on the ADRs are in "The Cost and the Latency". It is the design the ADRs decide, with the points that follow from them.
 
 In short: the facts above go into one store of SQLite tables, by kind (ADR 0026). The LLM asks it in SQL through one `query` tool, run on a connection that can only read (ADR 0025), and sees only views whose columns are the allow-list's (ADR 0027). The player's own data is changed only by typed actions, which write a notebook of their own (ADR 0028). The code watches the player's goals against the store, and says unasked when one is met.
 
@@ -543,7 +543,7 @@ The spike of #391 ran `quartermaster voice measure-llm --query` on Claude Haiku 
 - **A computed column with text**: `max(day)` holds a date and is refused under ADR 0025's rule. The description says to take the latest row by `ORDER BY ... DESC LIMIT 1`, and no query of the runs needed `max()` of a date.
 - **The cost**: a query's call took about 65 output tokens more than a fixed tool's, about a third of a second at Haiku's pace, within what "The Cost and the Latency" allows. The first request was about half the fixed tools', since 15 tools left; `query`'s description is about 3,600 characters. A query ran in under 4 ms.
 
-The recommendation (#406): accept ADRs 0025 to 0027, with one change to ADR 0025 and two to the plan. ADR 0025 is accepted, with that change as ADR 0032, and ADRs 0026 and 0027 wait on the developer.
+The recommendation (#406): accept ADRs 0025 to 0027, with one change to ADR 0025 and two to the plan. ADRs 0025 and 0027 are accepted, with that change as ADR 0032, and ADR 0026 waits on the developer.
 
 - **ADR 0025's authorizer** allows a read of no column of a table the views read, as above, since SQLite gives `count(*)` over a view no other way, and checks each column read against the views' columns (ADR 0032).
 - **`query` goes beside the fixed tools, not in place of them**, as "The Fixed Tools" and #396 already plan, and a fixed tool leaves only where #397 shows its questions answered as well through `query`. The spike shows that the questions whose figure is a measure the code defines (the usual fuel to the target, profit after the costs outside runs) are not composed by the model from the views, so `usual_fuel` and `earnings` stay. The place tools are the likeliest to leave first.
@@ -554,7 +554,7 @@ The recommendation (#406): accept ADRs 0025 to 0027, with one change to ADR 0025
 
 
 - `docs/voice.md`: the `query` tool and the typed actions; "The Allow-List" with the views; "The Ledger's Queries as Tools" with the rule on free text; "When the App Speaks Unasked" with the goals' watch.
-- `docs/security/player-data.md`: DATA-17's test of the views.
+
 - `docs/locations.md` "The Store": the places moved into the universe's file.
 - `docs/app.md`: the files beside the executable and in the app's folder.
 
@@ -676,7 +676,7 @@ The other ground rules hold as they are: nothing touches the game's process, the
 
 These are pointers only, not decided here:
 
-- **The store and how the LLM queries it**: designed in "The Store and Its Queries", waiting on ADRs 0025 to 0027; the notebook is ADR 0028's and SQLite ADR 0031's.
+- **The store and how the LLM queries it**: designed in "The Store and Its Queries", with ADRs 0025 and 0027 accepted, as ADR 0032 changes them, and waiting on ADR 0026; the notebook is ADR 0028's and SQLite ADR 0031's.
 - **The implementation**: four milestones, in the order of `CLAUDE.md` "Milestones" (#369):
   - **The Crew Member's Store**: the voice switch removed (ADR 0030), the rule on lists and the situation, SQLite, the spike, then the store over the ledger, the places and the state now, with `query` beside every fixed tool;
   - **The Universe**: the archive's ships, components, items, blueprints, contracts, factions and resources in the universe's database, with the places moved into it;
