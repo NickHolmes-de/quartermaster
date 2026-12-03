@@ -46,7 +46,7 @@ The threat model was walked against what was built. Each driving threat tagged `
 
 ## `[Voice]` Phase 2: Voice
 
-Every requirement the search for the tag finds has a row, recorded by #147 before the phase's in-game checks (#156), which confirm in the running app what the tests show here. Speech-to-text and text-to-speech run on the PC (ADR 0013, ADR 0015), so the only cloud service the app calls is Anthropic's Messages API (ADR 0012), and the `CLOUD` requirements about speech hold with no request to make.
+Every requirement the search for the tag finds has a row, recorded by #147. The tests show it here; the running app is seen only in the developer's own play. Speech-to-text and text-to-speech run on the PC (ADR 0013, ADR 0015), so the only cloud service the app calls is Anthropic's Messages API (ADR 0012), and the `CLOUD` requirements about speech hold with no request to make.
 
 The threat model was walked against what was built. Each driving threat tagged `[Voice]` has the mitigation it names in place: T7 (GAME-11, GAME-16, DATA-14), T41 (GAME-15, GAME-17, CLOUD-5), T37 (DATA-19, DATA-20), T24 (DATA-15, DATA-22, DEV-3, DEV-14), T27 (DATA-15, DATA-22, CLOUD-1, CLOUD-8), T26 (DATA-13, DATA-17, CLOUD-2) and T36 (DATA-18, DEV-12). No accepted risk's "Revisit" condition has come true.
 

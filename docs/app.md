@@ -235,7 +235,7 @@ The results, with `pwsh scripts/measure.ps1 -Launch -Minutes 1` for the app idle
 
 - **The voice's memory is not given back when it is freed**: the speech model gives back all but 4 MB, but sherpa-onnx and onnxruntime keep about 50 MB committed. Each further load and free adds 2 to 4 MB, and every few a step of about 90 MB: after 20 the app held about 160 MB over what it held before loading. Unloading their DLLs, compacting the heaps, `HeapOptimizeResources` and the segment heap together still leave about 32 MB. So the voice is loaded once as voice is switched on, and freed only as it is switched off (ADR 0017): voice off after it was on holds about 80 MB until the app restarts, as the brief accepts, and the CPU target is met.
 - **After a recognition**, its threads spin for about 0.2 s of CPU before they sleep, so a short idle period just after one shows a share above 0; over 30 seconds it is under 1 %, and it does not recur.
-- **The voice-on app idle and the times in the running app** are checked with the developer's own button and microphone, on #156's list under #146.
+- **The voice-on app idle and the times in the running app** are seen with the developer's own button and microphone, as they use the app in play.
 
 ## The Console Commands
 

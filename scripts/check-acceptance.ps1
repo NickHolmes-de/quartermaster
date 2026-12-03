@@ -3,7 +3,7 @@
 Reports which of docs/acceptance.md's checks the app's log evidences, by the step's number, with no line of the log.
 
 .DESCRIPTION
-Serves docs/acceptance.md, the script of Phase 2's in-game checks (#156). Reads the app's log,
+Serves docs/acceptance.md, the frozen list of Phase 2's in-game checks. Reads the app's log,
 %LOCALAPPDATA%\Quartermaster\quartermaster.1.log and then quartermaster.log, or -Path, as one log in that order, and
 for each check the log can confirm prints its step's number, whether it is evidenced, and when not, the first line of
 the app's that was looked for and not found. A check is evidenced when each of its sequences is found: the lines of a
