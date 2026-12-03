@@ -1,6 +1,6 @@
 # The Crew Member
 
-What the crew member is for. It is the aim that the milestone Interactions and Knowledge designs from, so that the design starts from what play needs and not from what the sources happen to send. It describes the aim, not the code. The crew member speaks as Mags today (`docs/voice.md` "The Crew Member"). This document is about what Mags knows and does, more than how Mags sounds.
+What the crew member is for. It is the aim that the milestone Interactions and Knowledge designs from, so that the design starts from what play needs and not from what the sources happen to send. It describes the aim and the design of the store, not the code. The crew member speaks as Mags today (`docs/voice.md` "The Crew Member"). This document is about what Mags knows and does, more than how Mags sounds.
 
 ## The Purpose
 
@@ -411,28 +411,134 @@ Each stays in the list. What the crew member does without it:
   - for #378, on how long Quantanium lasts in the hold and where a resource is best found;
   - for 5.0, on the quantum fuel, the hull, the shields' level and the location by name.
 - **Never**: friends online. No source gives it, and whether another player is online is their personal data, not the player's. So "Something Is Wrong" ends without it ("try calling for a pick-up").
-- **The medpen** ("Something Is Wrong") has no action of its own: the bindings name only `melee_AttackSyringeStab` ("Medical Pen - Inject Other") and the consumables' radial menu (`pc_qs_consumables`), so healing oneself takes the radial and then a use, two inputs. So it can't be one game action (GAME-15) as the table stands, and it is an action on foot, and the fixed phrases are actions for the moments both hands fly (`docs/voice.md` "The Fixed Phrases"). Whether game actions reach beyond the ship's is #367's and #368's.
+- **The medpen** ("Something Is Wrong") has no action of its own: the bindings name only `melee_AttackSyringeStab` ("Medical Pen - Inject Other") and the consumables' radial menu (`pc_qs_consumables`), so healing oneself takes the radial and then a use, two inputs. So it can't be one game action (GAME-15) as the table stands, and it is an action on foot, and the fixed phrases are actions for the moments both hands fly (`docs/voice.md` "The Fixed Phrases"). Whether game actions reach beyond the ship's is #381: the store's design leaves the game's actions as they are.
 
 ### Sources Worth Adding
 
-- **`Game.log`'s purchase, blueprint, ship destroyed, claim, crime stat and wound lines**: taken by #370, with what of each is kept (`docs/game-log.md` "Lines Found, Not Parsed"). Where the values are kept is #367's.
+- **`Game.log`'s purchase, blueprint, ship destroyed, claim, crime stat and wound lines**: taken by #370, with what of each is kept (`docs/game-log.md` "Lines Found, Not Parsed"). The values are to be kept as the ledger's raw events, and read through the store's `has` and `history` tables ("The Store and Its Queries", waiting on ADR 0026).
 - **Community data for prices and shops**: UEX, with the player's token, once its terms allow it (ADR 0023, #379).
 - **Probes of `Data.p4k`**, as #167 probed it for the places. They showed what the archive lacks, and so what ADR 0023 takes from UEX, and come before #367's design of the store and #369's milestones:
   - ships with their cargo, fuel and stock loadouts, components with their stats, and items with their grade and class, probed by #372 (`docs/game-data.md`);
   - blueprints and their recipes, contracts with their factions, standings and reputation, where a contract is offered, mining, decay and refining, probed by #373 (`docs/game-data.md`).
 - **The 5.0 stream**: the "Star Citizen 5.0" milestone confirms which of S5's facts it sends. Reputation is not in the 5.0 definitions.
 
+## The Store and Its Queries
+
+**Waiting on ADRs 0025 to 0028, which are proposed, and on #380, the choice of SQLite.** Nothing here is built, and nothing is acted on until the developer accepts them. It is the design the ADRs decide, with the points that follow from them.
+
+In short: the facts above go into one store of SQLite tables, by kind (ADR 0026). The LLM asks it in SQL through one `query` tool, run on a connection that can only read (ADR 0025), and sees only views whose columns are the allow-list's (ADR 0027). The player's own data is changed only by typed actions, which write a notebook of their own (ADR 0028). The code watches the player's goals against the store, and says unasked when one is met.
+
+### The Tables
+
+Five schemas, one for each kind of knowledge, each filled by an adapter from its sources (ADR 0026). The tables named are the main ones, not a full list.
+
+| Schema | Kept | Built from | Tables |
+|---|---|---|---|
+| `universe` | a file per channel, read whole into memory and left closed | the extraction from `Data.p4k`, once per patch; UEX's tables, daily, in a file of their own | places and their services; ships, their cargo, tanks and stock loadouts; items and components with their stats; blueprints and their recipes; the contracts that give a blueprint; contracts with their faction, standings, reputation and area; factions and their standings; where a resource is found; the refining methods; prices and shops, with each table's time |
+| `has` | in memory | the notebook (ADR 0028), and the ledger's events of the log's blueprint and purchase lines (#370) | ships owned and where stored; components fitted; blueprints held; items and materials held, and where; standings; refinery jobs |
+| `wants` | in memory | the notebook | goals; the shopping list; reminders |
+| `history` | in memory | the ledger's derived model, built again when the ledger has changed | sessions, runs, entries, legs, contracts, running costs, purchases, losses |
+| `now` | in memory, written before each query | the game-state layer, `CurrentTrip`, `ContractsNow` | where the player is; the ship and its state; the contracts on now |
+
+- **Each row of `has` says where it came from**: `told` by the player, or `seen` in the log, and when. So "you told me" and "I saw" are said apart, and "not recorded" is never "not had" ("When It Doesn't Know").
+- **The collecting list is not kept.** It is worked out in a view, for each goal to craft, as the recipe less what the player has, so that "need minus have" is the code's sum and never the LLM's.
+- **A ship asked for by name** ("a stock Idris") is the record with no variant's suffix that has that name, and of several such records (mostly event paints), the one whose record name is shortest, the base one. The extraction counts the names whose records disagree on a stat, without naming them, so that a rule that picks wrongly shows. A ship the game sends by class is its own record, exactly (`docs/game-data.md` "Which Record Is the Player's Ship").
+
+### The Query
+
+One tool, `query`, takes one SQL `SELECT` (ADR 0025):
+
+- **Read-only by construction**: SQLite's authorizer allows only a `SELECT` over the views, as the statement is prepared; the connection can't write, attach a file or load an extension; and a progress handler stops it after 250 ms.
+- **Its result is a tool's result**: at most 20 rows and 8 KiB, each value rounded or cleaned by its column's kind. A plain column of a view keeps the view's kind whatever the query calls it; a computed column is a figure whose unit its name's ending gives (`profit_auec`, `rate_per_hour`), and may hold no text. A computed value equal to a number the query wrote itself is not allowed by its result, so that the model can't pass off a figure of its own.
+- **The measures whose definition matters are the app's functions**: `pooled_rate`, `median` and the quartiles are aggregates written in C# and registered with SQLite, so that a group's rate is pooled as the ledger pools it.
+- **The ground rule** reads: the code computes every figure, and the LLM chooses, in a query the code checks, which figures it computes. The guards can't see arithmetic over literals or a wrong measure, so the prompt forbids them and the measure set looks for them (ADR 0025, "What the guards can't rule out").
+
+### The Views
+
+What the LLM sees (ADR 0027). Each is joined already where a question usually joins, so that most questions need none:
+
+- **`runs`**: each closed run's activity, ship, faction, local date, profit, hours and rate, and its running costs. "What do bounties in the Cutlass earn per hour" is a filter, and `pooled_rate` over the rows it keeps; a run's own rate is for a run said alone.
+- **`legs`**, **`stops`**, **`running_costs`** and **`purchases`**: the ledger's, as the fixed tools give them today, with stops named by the store of places.
+- **`places`**, **`ships`**, **`components`**, **`items`**, **`blueprints`**, **`recipe_parts`**, **`blueprint_sources`**, **`contracts`**, **`standings`**, **`resource_sites`**, **`prices`**: the universe, by display name and key.
+- **`held`**, **`goals`**, **`still_needed`**, **`shopping_list`** and **`reminders`**: what the player has and wants, each row with its source and the date it was told or seen.
+- **`now`**: one row of where the player is, the ship, its fuels as shares and whether it is landed. Never the vitals, which leave only through `player_status` (DATA-23).
+
+The views' full columns are written with the implementation, each with its row in `docs/voice.md` "The Allow-List".
+
+### The Typed Actions
+
+The only way the player's own data changes (ADR 0028). Each is a tool whose parameters keep "no parameter is free text": an enum, a bounded number, or a name matched in code against the store's names and turned into its key, as the place tools match a place.
+
+| Action | Parameters | What it writes |
+|---|---|---|
+| `note_has` | `kind` (ship, component, blueprint, item, material, standing, refinery job); `name`; a quantity; a place, or `here`; for a standing, the faction and the standing; for a refinery job, the minutes left | that the player has it, or how much |
+| `note_gone` | `kind`; `name`; a place | that the player no longer has it |
+| `set_goal` | `kind` (craft, reach a standing, own); `name`; for a standing, the faction | a goal |
+| `drop_goal` | the goal, by its name | the goal dropped |
+| `list_add`, `list_remove` | an item's name; a quantity; the ship it is for | a shopping list's line |
+| `remind` | what, by name; the minutes, 1 to 1,440 | a reminder |
+| `clear` | `what`: the shopping list, the goals or the reminders | each line dropped, once confirmed |
+
+- **The result says what was written**, by the store's own names, so that the answer says it back and a mishearing is heard ("Noted: six Omniskys for the Asgard").
+- **A name the store doesn't know** writes nothing, and the result says so, so that the crew member asks.
+- **None touches the game.** They are not `game_action`, and they are not counted by GAME-17.
+- **None is confirmed first but `clear`**, since each other is said back and undone by a later record. `clear` drops many lines at once, so it is confirmed as a destructive action is ("Destructive Actions" in `docs/voice.md`), matched on the PC, and it counts as one write.
+- **They may follow a query** in the same exchange, unlike a game action (GAME-16), since "I've added the rest to the collecting list" follows the recipe's query. Text from the game in a result can then steer only which of the store's keys is written, which is said back and undone by a later record. At most five are written in one exchange.
+
+### Watching
+
+A goal's condition is checked by the code, never the LLM, so that rules still decide when the app speaks (`docs/voice.md` "When the App Speaks Unasked").
+
+- **Each kind of goal has its condition**, a fixed query over the store written in the code: to craft, the blueprint held and every part held in its amount; to own, the ship or item held; a standing, the standing told or seen at or above the one asked for; a reminder, its time reached.
+- **It is checked when its inputs change**: a record of the notebook, a ledger event that changes `has`, and a tick each minute for the times. A plain class of rules, as `Callouts` is, fed on the dispatcher, so that a test drives it with made-up events and a made-up clock.
+- **A goal met, or a reminder due,** is written to the notebook as met or spoken, the only records the watch writes, so that it is spoken once, across restarts too, and goes to the speaker as an unasked saying, under "The Rules": one voice at a time, nothing while a button is held, only while the game runs. One met while the game is not running waits for its next start. It plays after a callout and before a debrief, and counts towards the 30 seconds between callouts.
+- **Its words are the code's**, from a fixed form with the store's names ("You can now craft the XYZ power plant"), so that unasked speech needs no exchange. How it is worded and silenced is #368's.
+
+### What Is Kept
+
+The notebook (ADR 0028): an append-only file of typed records, never the player's words or the LLM's text. DATA-19 gains an exception for it, DATA-24, once the ADR is accepted. The conversation is still never kept, so "and last month?" on its own is still not understood; what the crew member may refer back to is #368's.
+
+### The Fixed Tools
+
+Every request of Phase 2 stays answerable ("The Three Abilities").
+
+- **Stay as tools**, since their answer is a measure whose definition the code must own, a reading of the live state with its rules, or an action:
+  - `game_action`;
+  - the places' tools, whose names are matched and distances worked out in code;
+  - `hydrogen_at_this_burn`, `player_status` and `ship_status`, with their bands, and the vitals' one way out (DATA-23);
+  - `usual_fuel`, `fuel_routes` and `earnings`, whose medians, quartiles and pooled rates are the ledger's measures today. The app's functions could give them through `query`; each is weighed by the measure set as the others are, below.
+- **Become views, with an example query in `query`'s description**: `recent_runs`, `running_costs`, `costs_by_stop`, `earnings_by_place`, `day_route`, `last_visit` and `ledger_status`.
+- **The change is measured first**: `query` is added beside every fixed tool, and a tool is taken away only once the measure set (`docs/voice.md` "The Models") shows its questions answered as well through `query`, each in a task of its own.
+
+### The Cost and the Latency
+
+- **The cached prefix grows** by `query`'s description and the typed actions', held to about 1,500 tokens together, on the 3,000 of today. It is read from the cache at a tenth of the price within an exchange and across them ("The Cost of the Worst Hour" in `docs/voice.md`).
+- **The largest request** then nears the 48 KiB bound: the prefix, up to three results of 8 KiB, and three queries of up to 2 KiB. The recommendation is to keep the bound and the description's length. Should the measuring show a request refused for its size, the bound rises to 64 KiB, and the worst hour becomes $0.64 with Haiku 5.5 for every request (from $0.52) and $9.86 with Sonnet 5.5 after the first (from $7.87). CLOUD-5 to CLOUD-7 are unchanged.
+- **A query costs output tokens**: about 50 to 150 for its SQL, against about 20 for a fixed tool's call, so about half a second more at Haiku 5.5's pace. Its run on the PC is bounded at 250 ms, and most take a few milliseconds over a few thousand rows.
+- **A refused query costs a round**, about a second and a half, of the exchange's four.
+- **The measure set** gives each of these figures before a fixed tool is taken away.
+
+### What Changes Elsewhere, Once Accepted
+
+- `CLAUDE.md` "Ground Rules": the rule on figures, reworded as above.
+- `docs/voice.md`: the `query` tool and the typed actions; "The Allow-List" with the views; "The Ledger's Queries as Tools" with the rule on free text; "When the App Speaks Unasked" with the goals' watch.
+- `docs/security/player-data.md`: DATA-24 and DATA-19's exception; DATA-17's test of the views.
+- `docs/security/cloud-services.md`: CLOUD-10's rule on a query's own numbers.
+- `docs/security/threat-model.md`: the threat of a query the LLM writes, and the notebook beside the ledger.
+- `docs/locations.md` "The Store": the places moved into the universe's file.
+- `docs/app.md`: the files beside the executable and in the app's folder.
+
 ## Where It Departs From the Current Documents
 
 The aim departs from what is built in these places. This document doesn't change them. Each change is left to the task that designs it:
 
 - **The crew member's role** (`docs/voice.md` "The Crew Member"): today Mags words answers and debriefs, and hands a command in free phrasing to `game_action`, all in one tone. Here the crew member also keeps the player's data, watches their goals and takes its tone from the situation. Designed in #367 and #368.
-- **Nothing of an exchange is kept** (DATA-19, `docs/security/player-data.md`; `docs/voice.md` "When It Is Called"): each exchange starts fresh. The crew member keeps the player's goals, their lists and what they told it. "Now let's craft the XYZ power plant", said later, gets its answer from the goal kept, not from the earlier exchange. Whether what the player told it counts as "what the player said" under DATA-19 is #367's ("What is kept"). What it may refer back to is #368's ("Memory").
-- **No parameter is free text** (`docs/voice.md` "The Ledger's Queries as Tools"): a query the LLM writes is free text by nature. What that rule becomes is #367's ("The allow-list as the schema").
-- **The fixed tools** (`docs/voice.md` "The Ledger's Queries as Tools"): each answers one question. Which become views or example queries, and which stay, is #367's, as long as every voice request of Phase 2 stays ("The Three Abilities").
-- **The code computes every figure** (`CLAUDE.md` "Ground Rules"): today the code's own queries do the arithmetic. A query the LLM writes is run by the code, but the LLM chooses what it adds up, so a wrong join or column would give a wrong figure the app worked out. How such a query is guarded, and how the rule reads for it, is #367's.
+- **Nothing of an exchange is kept** (DATA-19, `docs/security/player-data.md`; `docs/voice.md` "When It Is Called"): each exchange starts fresh. The crew member keeps the player's goals, their lists and what they told it. "Now let's craft the XYZ power plant", said later, gets its answer from the goal kept, not from the earlier exchange. What the player told it is kept as typed records, never as their words, under an exception to DATA-19 (ADR 0028, "What Is Kept"). What it may refer back to is #368's ("Memory").
+- **No parameter is free text** (`docs/voice.md` "The Ledger's Queries as Tools"): a query the LLM writes is free text by nature. The rule becomes "no query reaches a value the views don't hold", and the typed actions keep the old one (ADR 0027, "The Typed Actions").
+- **The fixed tools** (`docs/voice.md` "The Ledger's Queries as Tools"): each answers one question. Which become views with example queries, and which stay, is in "The Fixed Tools", and every voice request of Phase 2 stays ("The Three Abilities").
+- **The code computes every figure** (`CLAUDE.md` "Ground Rules"): today the code's own queries do the arithmetic. A query the LLM writes is run by the code, but the LLM chooses what it adds up, so a wrong join or column would give a wrong figure the app worked out. How such a query is guarded, and how the rule reads for it, is ADR 0025's ("The Query").
 - **The out-of-scope answer** (`docs/voice.md` "The Crew Member"): today it lists what can be answered. The crew member never lists what it can do. The rule that replaces it is #368's ("Never listing what it can do").
-- **Unasked speech** (`docs/voice.md` "When the App Speaks Unasked"): a goal met is a new kind of it. How it is watched is #367's, and how it is spoken #368's.
+- **Unasked speech** (`docs/voice.md` "When the App Speaks Unasked"): a goal met is a new kind of it. How it is watched is in "Watching", and how it is spoken is #368's.
 - **The order of the phases** (`docs/brief.md` "Phases"): blueprints, mission givers, factions, resources, refining and crafting plans are Phase 5's there. Here they are part of the universe the crew member knows. When each is built is #369's.
 
 The other ground rules hold as they are: nothing touches the game's process, the app acts in the game only on the player's command, and the player's data stays on the PC, reaching the LLM only as the allow-list names it (`CLAUDE.md` "Ground Rules").
@@ -441,9 +547,7 @@ The other ground rules hold as they are: nothing touches the game's process, the
 
 These are pointers only, not decided here:
 
-- **The store and how the LLM queries it** (#367). The recommendation so far is SQL over a read-only store whose views are the allow-list, rather than JavaScript run in the app, for three reasons:
-  - the questions are mostly filter, group and aggregate;
-  - a read-only connection is safe by construction;
-  - the views keep the allow-list structural.
+- **The store and how the LLM queries it**: designed in "The Store and Its Queries", waiting on ADRs 0025 to 0028 and on #380.
+- **Game actions beyond the ship's**, such as the medpen (#381).
 - **How it speaks** (#368): the tone from the situation, no lists of what it can do, its memory, and unasked speech.
 - **The implementation milestones** (#369): what is built first, so that the crew member is useful early.

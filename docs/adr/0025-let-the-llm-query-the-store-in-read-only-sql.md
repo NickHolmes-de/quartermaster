@@ -1,0 +1,54 @@
+# Let the LLM Query the Store in Read-Only SQL
+
+## Status
+
+Proposed.
+
+## Context
+
+The LLM's tools each answer one fixed question on one dimension, and can't be combined (`docs/crew-member.md` "Why it is designed afresh"). "What do bounties in the Cutlass earn per hour" (faction by ship) and "what do I still need for the power plant" (a recipe less what the player has) have no tool. A tool for every combination would never end. So the LLM has to write the question itself, while the code still computes every figure the app reports (`CLAUDE.md` "Ground Rules") and the number check still holds (CLOUD-10).
+
+The questions in the scenarios are mostly filter, group and aggregate, over the five kinds of knowledge (`docs/crew-member.md` "The Five Kinds of Knowledge"). Whatever runs the LLM's question must be unable to write, loop for ever, reach a file or the network, or read a field the allow-list doesn't name (DATA-13), and it must build under NativeAOT with no reflection.
+
+The task was #367. The engine is a new native library, which is the developer's decision (#380). This ADR waits on that answer.
+
+## Decision
+
+**The LLM asks the store through one tool, `query`, whose only input is one SQL `SELECT` statement, which the app runs with SQLite on a connection that can only read, within bounds of time and size, and whose result the code checks and rounds as it does every tool's.**
+
+- **One tool, `query`**, with one parameter, `sql`: one statement, at most 2 KiB. Its description gives the views the query may read and their columns (ADR 0027), a few example queries, and the rules below. The fixed tools that stay keep their own (`docs/crew-member.md` "The Store and Its Queries").
+- **SQLite runs it**, in the background app's process, as `whisper.cpp` runs (ADR 0013), loaded only while voice is on.
+- **Safe by construction**, each guard SQLite's own, so that no check of the query's text is relied on:
+  - **one statement**: text left after the first statement is refused;
+  - **an authorizer** (`sqlite3_set_authorizer`), consulted as the statement is prepared and before any row is read, allows only a `SELECT`, reads of the views ADR 0027 names, and a fixed list of functions. It refuses every write, `ATTACH`, `PRAGMA`, a change of the schema, a transaction, and a read of `sqlite_schema`;
+  - **the connection** is opened read-only (`SQLITE_OPEN_READONLY`) on databases the app writes through a connection of its own (ADR 0026), with `query_only` on, defensive mode on (`SQLITE_DBCONFIG_DEFENSIVE`), extensions not loadable, the schema not trusted, and temporary storage in memory, so that a sort never spills the player's data into a temporary file;
+  - **limits** (`sqlite3_limit`) on the statement's length, its columns, its expressions' depth and its compound selects, and **a progress handler** that interrupts it after 250 ms, so that a recursive query can't run for ever;
+  - SQLite has no network access, and with `ATTACH` refused it reaches no file but the store's.
+- **The result is a tool's result**: at most 20 rows and 8 KiB, with the count of all its rows (`LlmAllowList.BoundedUtf8`). The code rounds or cleans each value by its column's kind, as CLOUD-10 asks of every figure:
+  - **a plain column** of a view takes that column's kind (ADR 0027), found through SQLite's column metadata, whatever the query calls it, so that a name is always cleaned as a name and a figure rounded in its own unit;
+  - **a computed column** (an aggregate or an expression) is a figure whose unit its name's ending gives (`_auec`, `_hours`, `_per_hour`, `_share`, `_km`, `_scu`, `_count`); a text value in it, or a name with no known ending, gives an error result instead. So text from the game leaves only through a plain column, cleaned.
+- **The measures whose definition matters are the code's functions**: the app registers aggregates of its own with SQLite (`pooled_rate(profit, hours)`, `median`, the quartiles), written in C#, so that a group's rate is pooled as the ledger pools it, never an average of the runs' rates. The tool's description says to use them.
+- **The number check reads the result as it reads a tool's**, with one addition: a value of a computed column that equals a number written in the query's own text is not allowed by it, so that `SELECT 50000 AS profit_auec` can't pass a figure the model worked out. The query's numbers, in strings too, are found by a small reader that skips its comments. A plain column's values come from the store, and are allowed whatever the query filtered on, so that a date selected and filtered on still passes. The row count is the code's own, and is allowed as before.
+- **What the guards can't rule out**: the authorizer sees tables, columns and functions, not operators, so a query can still do arithmetic over literals alone (`SELECT 49999 + 1 AS profit_auec`), or choose a wrong measure (`avg` of a rate). The system prompt forbids both, the measure set looks for them (`measure-llm` names a query whose computed column has an operator over literals), and if real play shows either, the query's numbers are refused outside `LIMIT`, by a new ADR.
+- **An error is a result**: a refused statement, one too slow, a column of no kind, or a syntax error gives a note from a fixed set, with SQLite's own message for a syntax error or an unknown name, which names only what the query wrote. The LLM may try again within CLOUD-5's four requests.
+- **The ground rule reads**: the code computes every figure; the LLM may choose, in a query the code checks, which figures the code computes. A measure whose definition is subtle (a spread, a pooled rate, the fuel a leg usually takes) is a view's column, one of the app's functions or a fixed tool, so that a query seldom needs more than to filter, group, count and sum. The guards don't enforce that; the prompt and the measure set hold it.
+- **A query's result is text from the game**, as a fixed query's is, so that no game action is carried out after it in the exchange (GAME-16).
+
+## Alternatives
+
+- **JavaScript run in the app.** Not chosen: the questions don't need a general language, a script can do its own arithmetic outside the store, and loops need bounding. The .NET engines (Jint) rely on reflection, which NativeAOT rules out, and a native engine would need a sandbox of the app's making.
+- **A query language of the app's own**, as JSON the LLM fills (filter, group and aggregate over named views), interpreted in C#. Not chosen: it needs no library, but the app would build and keep an interpreter, joins such as "need minus have" are hard to express in it, and the model has never seen it, where it writes SQL well.
+- **More fixed tools**, one for each combination. Not chosen: it is how the app stands now, and the reason for the redesign.
+- **DuckDB**, an analytical engine with medians and quantiles. Not chosen: a native library ten times SQLite's size, for a few thousand rows. Where a median is needed, a view gives it.
+- **The data in the prompt**, for the LLM to work out the answer. Not chosen: it breaks the ground rule and sends far more of the player's data.
+
+## Consequences
+
+- A question that joins kinds, or groups the ledger by two dimensions, is answered without a tool written for it.
+- SQLite is a native library to pin and check (DEV-13) and to publish beside the executable (#380).
+- When accepted, `CLAUDE.md`'s ground rule is reworded as above, CLOUD-10 gains the rule on the query's own numbers, the threat model gains the threat of a query the LLM writes, and `docs/voice.md` gains the `query` tool.
+- A wrong join, a wrong column, a wrong measure or arithmetic over literals gives a wrong figure that the check passes. The views, the app's functions, the examples and the measure set (`docs/voice.md` "The Models") bound it; it is not ruled out.
+- The build of SQLite must have its column metadata (`SQLITE_ENABLE_COLUMN_METADATA`), which #380 checks.
+- A refused query costs a round of the exchange's four.
+- The tool's description grows the cached prefix, and a query takes more output tokens than a fixed tool's call (`docs/crew-member.md` "The Store and Its Queries", "The Cost and the Latency").
+- Tests drive the guards: each refusal of the authorizer, the limits, the progress handler, a column's kind taken from its view, and the rule on the query's own numbers.
