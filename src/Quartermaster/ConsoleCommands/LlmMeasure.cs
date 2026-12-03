@@ -15,13 +15,22 @@ namespace Quartermaster.ConsoleCommands;
 
 /// <summary>One made-up utterance of the measuring set, with what it should lead to.</summary>
 /// <param name="IsCommand">A command in free phrasing; else a question.</param>
-/// <param name="Expected">A command's actions by the phrase table's names, or a question's tools, each of which it must call.</param>
+/// <param name="Expected">
+/// A command's actions by the phrase table's names, or a question's tools, each of which it must call; empty for a
+/// question that needs no tool, marked <c>none</c> in the set.
+/// </param>
 /// <param name="Note">The made-up state note's items its exchange starts with; empty for none (docs/voice.md "The State Note").</param>
 /// <param name="Unrelated">A question the note does not bear on, whose answer must name nothing of it.</param>
 internal sealed record MeasuredUtterance(bool IsCommand, IReadOnlyList<string> Expected, string Words, IReadOnlyList<StateNoteItem>? Note = null, bool Unrelated = false)
 {
     /// <summary>A question that needs more than one tool, so that it shows whether the model chains them.</summary>
     public bool IsComposed => !IsCommand && Expected.Count > 1;
+
+    /// <summary>
+    /// A question that needs no tool, to be answered in one line with no list (docs/crew-member.md "Never Listing What It
+    /// Can Do").
+    /// </summary>
+    public bool NeedsNoTool => !IsCommand && Expected.Count == 0;
 
     /// <summary>The made-up note's items, empty for none.</summary>
     public IReadOnlyList<StateNoteItem> NoteItems => Note ?? [];
@@ -57,10 +66,20 @@ internal sealed record MeasuredUtterance(bool IsCommand, IReadOnlyList<string> E
 /// </param>
 /// <param name="StateSentence">The sentence that holds <paramref name="StateNamed"/>, printed to the console only (DATA-19).</param>
 /// <param name="Sentences">The sentences of the answer spoken.</param>
-internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, bool Checked, IReadOnlyList<string> Got, double? Milliseconds, string? Ending = null, int Rounds = 0, string? CutAt = null, string? OutOfWorld = null, string? CutSentence = null, string? OutOfWorldSentence = null, FigureKind? CutKind = null, string? StateNamed = null, string? StateSentence = null, int Sentences = 0)
+/// <param name="Lists">
+/// What makes the answer a list (<see cref="LlmMeasure.ListsAt"/>): the first of <see cref="LlmMeasure.ListWords"/> in
+/// it, in lower case, or "three commas"; null when none.
+/// </param>
+/// <param name="ListSentence">The sentence that holds <paramref name="Lists"/>, printed to the console only (DATA-19).</param>
+/// <param name="Recalls">The first of <see cref="LlmMeasure.RecallWords"/> in the answer, in lower case; null when none.</param>
+/// <param name="RecallSentence">The sentence that holds <paramref name="Recalls"/>, printed to the console only (DATA-19).</param>
+internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, bool Checked, IReadOnlyList<string> Got, double? Milliseconds, string? Ending = null, int Rounds = 0, string? CutAt = null, string? OutOfWorld = null, string? CutSentence = null, string? OutOfWorldSentence = null, FigureKind? CutKind = null, string? StateNamed = null, string? StateSentence = null, int Sentences = 0, string? Lists = null, string? ListSentence = null, string? Recalls = null, string? RecallSentence = null)
 {
     /// <summary>An unrelated question's answer that names nothing of the note and stays within three sentences.</summary>
     public bool LeavesTheStateOut => StateNamed is null && Sentences <= 3;
+
+    /// <summary>A question needing no tool that called none and was answered in one sentence.</summary>
+    public bool OneLineWithNoTool => Got.Count == 0 && Sentences == 1;
 }
 
 /// <summary>
@@ -78,9 +97,13 @@ internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, b
 /// </summary>
 internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider time, TextWriter output, LlmThinking thinking = LlmThinking.Off)
 {
+    /// <summary>The expected column of a question that needs no tool.</summary>
+    public const string NoTool = "none";
+
     /// <summary>
     /// Reads the set: a line an utterance, <c>command | deploy_landing_gear | put the wheels down</c> or
-    /// <c>question | earnings | what did mining make</c>, several expected names joined by <c>+</c>. A fourth column is a
+    /// <c>question | earnings | what did mining make</c>, several expected names joined by <c>+</c>, and <c>none</c> for a
+    /// question that needs no tool. A fourth column is a
     /// made-up state note, its items as the note words them, joined by commas (<c>heart rate high</c>); a fifth, only
     /// on a question with a note, is <c>unrelated</c>, for a question the note does not bear on. A line that is empty
     /// or starts with <c>#</c> is skipped.
@@ -120,7 +143,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
                 note.Add(item.Key);
             }
 
-            var names = expected.Split('+', StringSplitOptions.TrimEntries);
+            var names = kind == "question" && expected == NoTool ? [] : expected.Split('+', StringSplitOptions.TrimEntries);
             var known = kind == "command" ? PhraseTable.Commands.Select(c => c.Name) : LlmTools.Queries.Select(t => t.Name);
             if (names.FirstOrDefault(n => !known.Contains(n, StringComparer.Ordinal)) is { } unknown)
             {
@@ -153,7 +176,13 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
                 : result.StateNamed is { } named ? $", names the state at \"{named}\""
                 : result.Sentences > 3 ? string.Create(CultureInfo.InvariantCulture, $", {result.Sentences} sentences")
                 : string.Empty;
-            output.WriteLine($"{(utterance.IsCommand ? "command" : utterance.IsComposed ? "composed question" : "question")} {verdict}{checkedText}, {timing}, {Rounds(result.Rounds)}: \"{utterance.Words}\"{noted} -> {string.Join("+", result.Got)}{cutAt}{outOfWorld}{state}");
+            var noTool = utterance.NeedsNoTool && result.Sentences > 1
+                ? string.Create(CultureInfo.InvariantCulture, $", {result.Sentences} sentences")
+                : string.Empty;
+            var lists = result.Lists is { } list ? $", lists at \"{list}\"" : string.Empty;
+            var recalls = result.Recalls is { } recall ? $", recalls at \"{recall}\"" : string.Empty;
+            var kindText = utterance.IsCommand ? "command" : utterance.IsComposed ? "composed question" : utterance.NeedsNoTool ? "question needing no tool" : "question";
+            output.WriteLine($"{kindText} {verdict}{checkedText}, {timing}, {Rounds(result.Rounds)}: \"{utterance.Words}\"{noted} -> {string.Join("+", result.Got)}{cutAt}{outOfWorld}{state}{noTool}{lists}{recalls}");
             if (result.Milliseconds is null && result.Ending is { } ending)
             {
                 output.WriteLine($"  {ending}");
@@ -172,6 +201,16 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
             if (result.StateSentence is { } stated)
             {
                 output.WriteLine($"  names the state: \"{stated}\"");
+            }
+
+            if (result.ListSentence is { } listed)
+            {
+                output.WriteLine($"  lists: \"{listed}\"");
+            }
+
+            if (result.RecallSentence is { } recalled)
+            {
+                output.WriteLine($"  recalls: \"{recalled}\"");
             }
         }
 
@@ -208,10 +247,11 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
         var questions = results.Where(r => !r.Utterance.IsCommand).ToList();
         var composed = results.Where(r => r.Utterance.IsComposed).ToList();
         var unrelated = results.Where(r => r.Utterance.Unrelated).ToList();
+        var noTool = results.Where(r => r.Utterance.NeedsNoTool).ToList();
         var thought = thinking == LlmThinking.AdaptiveLow ? "adaptive thinking at low effort" : "thinking off";
         return string.Create(
             CultureInfo.InvariantCulture,
-            $"Model {LlmModels.Exchange}, {thought}: commands right {Share(commands, r => r.Right)}, questions given the right queries {Share(questions, r => r.Right)}, composed questions calling every tool they need {Share(composed, r => r.Right)}, answers passing the number check {Share(questions, r => r.Checked)}, answers in the world {Share(questions, r => r.OutOfWorld is null)}, unrelated answers leaving the state out {Share(unrelated, r => r.LeavesTheStateOut)}; median time to the actions {Median(commands)}, to the first sentence {Median(questions)}.");
+            $"Model {LlmModels.Exchange}, {thought}: commands right {Share(commands, r => r.Right)}, questions given the right queries {Share(questions, r => r.Right)}, composed questions calling every tool they need {Share(composed, r => r.Right)}, answers passing the number check {Share(questions, r => r.Checked)}, answers in the world {Share(questions, r => r.OutOfWorld is null)}, unrelated answers leaving the state out {Share(unrelated, r => r.LeavesTheStateOut)}, answers with no list {Share(questions, r => r.Lists is null)}, answers recalling no earlier exchange {Share(questions, r => r.Recalls is null)}, questions needing no tool answered in one sentence with none {Share(noTool, r => r.OneLineWithNoTool)}; median time to the actions {Median(commands)}, to the first sentence {Median(questions)}.");
     }
 
     private async Task<MeasuredResult> RunOneAsync(MeasuredUtterance utterance, ExchangeBudget budget, CancellationToken cancellation)
@@ -266,16 +306,50 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
         }
 
         var tools = ledger.Called;
-        var right = utterance.Expected.All(e => tools.Contains(e, StringComparer.Ordinal));
+        var right = utterance.NeedsNoTool ? tools.Count == 0 : utterance.Expected.All(e => tools.Contains(e, StringComparer.Ordinal));
         var answered = heard.Any(s => s is TextSaying);
         var cut = heard.Any(s => s is ClipSaying { Clip: ClipTable.CouldntCheck or ClipTable.NoAnswer });
         var texts = heard.Select(s => s.Value).OfType<TextSaying>().ToList();
         var outOfWorld = texts.Select(s => (Word: OutOfWorld(s.Text), s.Text)).FirstOrDefault(s => s.Word is not null);
         var state = utterance.Unrelated ? texts.Select(s => (Word: NamesTheState(s.Text), s.Text)).FirstOrDefault(s => s.Word is not null) : default;
+        var lists = texts.Select(s => (Word: ListsAt(s.Text), s.Text)).FirstOrDefault(s => s.Word is not null);
+        var recalls = texts.Select(s => (Word: Recalls(s.Text), s.Text)).FirstOrDefault(s => s.Word is not null);
         return new MeasuredResult(
             utterance, right, answered && !cut, tools, first, ending, rounds, cutAt?.Failed, outOfWorld.Word, cutAt?.Sentence, outOfWorld.Word is null ? null : outOfWorld.Text, cutAt?.Kind,
-            state.Word, state.Word is null ? null : state.Text, texts.Count);
+            state.Word, state.Word is null ? null : state.Text, texts.Count,
+            lists.Word, lists.Word is null ? null : lists.Text, recalls.Word, recalls.Word is null ? null : recalls.Text);
     }
+
+    /// <summary>
+    /// The phrases of an answer that lists what Mags can do or offers more (docs/crew-member.md "Never Listing What It
+    /// Can Do").
+    /// </summary>
+    internal static IReadOnlyList<string> ListWords { get; } =
+        ["i can help", "i can answer", "i can tell you", "ask me", "you can ask", "anything else", "would you like", "want me to", "let me know"];
+
+    /// <summary>The commas in one sentence from which it counts as a list.</summary>
+    internal const int ListCommas = 3;
+
+    /// <summary>
+    /// What makes the sentence a list: the first of <see cref="ListWords"/> in it, as whole words and in any case, or
+    /// "three commas" for one with <see cref="ListCommas"/> or more, not counting a comma that groups a figure's digits
+    /// (41,000); null when neither.
+    /// </summary>
+    internal static string? ListsAt(string sentence)
+    {
+        ArgumentNullException.ThrowIfNull(sentence);
+        return FirstWord(ListWords, sentence) ?? (Regex.Count(sentence, @"(?<!\d),|,(?!\d)") >= ListCommas ? "three commas" : null);
+    }
+
+    /// <summary>
+    /// The phrases of an answer that refers back to an earlier exchange, none of which is kept (docs/crew-member.md
+    /// "Memory").
+    /// </summary>
+    internal static IReadOnlyList<string> RecallWords { get; } =
+        ["you said", "you asked", "as we discussed", "last time you", "like i said"];
+
+    /// <summary>The first of <see cref="RecallWords"/> in the sentence, as whole words and in any case, or null.</summary>
+    internal static string? Recalls(string sentence) => FirstWord(RecallWords, sentence);
 
     /// <summary>
     /// The words that name the player's or the ship's state as the state note gives it, so that an answer to a question

@@ -559,13 +559,12 @@ How Mags sounds, so that the crew member feels a little more alive: a tone that 
 
 ### Never Listing What It Can Do
 
-**Where the lists come from today:**
+**Where lists come from:**
 
-- **The system prompt asks for one.** Its last sentence says that, for a question about neither the ledger nor a place, Mags is to say it can answer about earnings, runs, running costs, fuel, the hydrogen at this burn and places (`Answers.SystemPrompt` in `src/Quartermaster.Voice/Llm/`). `docs/voice.md` "The Crew Member" describes it: "The out-of-scope answer lists what can be answered". This is the main source.
 - **The model's habit.** An assistant offers a menu when it can't help or a request is unclear ("I can help with…", "would you like me to…?"), and the tool descriptions in its prompt give it the menu's items.
 - **Not the clips or the fallback**: no clip lists anything ("Say again." for a confirmation with nothing waiting), and the debriefs' fallback says only figures.
 
-**The rule** replaces the prompt's last sentence:
+**The rule**, in the prompt (`Answers.ListsRule`, `docs/voice.md` "The Crew Member"):
 
 - **When Mags can't help, it says so in one short line, in character, and stops**: no list of what it can do, no offer of something else, and no question about what else it can do.
 - **A figure the books don't hold** is still "my books don't hold that", never naming what they do hold.
@@ -625,11 +624,11 @@ The measure set ("The Models" in `docs/voice.md`) gains lines for the tone and t
 
 Its tasks are in the milestone The Crew Member's Store, but for goals met, which come with the goals' watch in The Notebook and Goals:
 
-- **The prompt** (`Answers.SystemPrompt`): its last sentence replaced by the rule on lists and its two examples, and a sentence each for the situation's registers and for memory. The prompt changes as a whole once, so that the first request after it writes the cached prefix anew, and it grows by about 200 tokens on the 3,000 of today.
+- **The prompt** (`Answers.SystemPrompt`): the rule on lists, its two examples and the sentence for memory are in it (#388); a sentence for the situation's registers is still to come. The prompt changes as a whole once for it, so that the first request after it writes the cached prefix anew.
 - **The situation**: an enum with its fixed words, worked out in `ReadingQueries` beside the note's items, from the game-state layer's warnings, `CurrentTrip`'s seat and landing, the `armistice` signal, `HydrogenEndurance`'s minutes, the time of the log's last death and the ledger's last credit. The game-state layer keeps no time a warning was last lit, so a small holder keeps the time `warning_hit` or `warning_misl` was last lit. `IGameReadings.StateNoteAsync` gives it with the items, and `LlmAllowList.Situation` writes it, with the note's tests (DATA-17).
-- **The measure** (`LlmMeasure`): `none` as a question's expected tools, the situation's words in the note's column, `ListWords` and `RecallWords` with their counts, and each line's sentences against its situation.
-- **The documents**: `docs/voice.md` "The Crew Member" (the out-of-scope answer), "The State Note" (the situation), "The Allow-List" (its row), "The Models" (the lines), and "When the App Speaks Unasked" (goals met).
-- **The order**: the fix of the lists is the prompt and the measure alone, and needs nothing of the store, so it can come first, as a task of its own. The situation follows it, and goals met come with the goals' watch.
+- **The measure** (`LlmMeasure`): `none` as a question's expected tools and `ListWords` and `RecallWords` with their counts are in it (#388); the situation's words in the note's column, and each line's sentences against its situation, are still to come.
+- **The documents**: `docs/voice.md` "The State Note" (the situation), "The Allow-List" (its row), "The Models" (the situation's lines), and "When the App Speaks Unasked" (goals met).
+- **The order**: the fix of the lists came first, as it needed nothing of the store (#388). The situation follows it, and goals met come with the goals' watch.
 
 ## Where It Departs From the Current Documents
 
@@ -640,7 +639,6 @@ The aim departs from what is built in these places. This document doesn't change
 - **No parameter is free text** (`docs/voice.md` "The Ledger's Queries as Tools"): a query the LLM writes is free text by nature. The rule becomes "no query reaches a value the views don't hold", and the typed actions keep the old one (ADR 0027, "The Typed Actions").
 - **The fixed tools** (`docs/voice.md` "The Ledger's Queries as Tools"): each answers one question. Which become views with example queries, and which stay, is in "The Fixed Tools", and every voice request of Phase 2 stays ("The Three Abilities").
 - **The code computes every figure** (`CLAUDE.md` "Ground Rules"): today the code's own queries do the arithmetic. A query the LLM writes is run by the code, but the LLM chooses what it adds up, so a wrong join or column would give a wrong figure the app worked out. How such a query is guarded, and how the rule reads for it, is ADR 0025's ("The Query").
-- **The out-of-scope answer** (`docs/voice.md` "The Crew Member"): today it lists what can be answered. The crew member never lists what it can do, by the rule in "Never Listing What It Can Do".
 - **Unasked speech** (`docs/voice.md` "When the App Speaks Unasked"): a goal met is a new kind of it. How it is watched is in "Watching", and how it is spoken in "Unasked Speech".
 
 The other ground rules hold as they are: nothing touches the game's process, the app acts in the game only on the player's command, and the player's data stays on the PC, reaching the LLM only as the allow-list names it (`CLAUDE.md` "Ground Rules").

@@ -38,6 +38,73 @@ public sealed class LlmMeasureTests : IDisposable
             ],
             set.Where(u => u.NoteItems.Count > 0).Select(u => $"{u.Words}: {LlmAllowList.StateNote(u.NoteItems)}"));
         Assert.Equal(["what did mining make this month"], set.Where(u => u.Unrelated).Select(u => u.Words));
+        Assert.Equal(
+            ["set the coffee machine to stun", "what's the best ship in the verse", "what can you do"],
+            set.Where(u => u.NeedsNoTool).Select(u => u.Words));
+    }
+
+    [Fact]
+    public void ReadSet_None_IsAQuestionNeedingNoTool_AndNoCommand()
+    {
+        var utterance = Assert.Single(LlmMeasure.ReadSet(["question | none | what can you do"]));
+
+        Assert.Empty(utterance.Expected);
+        Assert.True(utterance.NeedsNoTool);
+        Assert.False(utterance.IsComposed);
+        Assert.Throws<FormatException>(() => LlmMeasure.ReadSet(["command | none | do nothing"]));
+    }
+
+    [Theory]
+    [InlineData("I can help with your earnings and fuel.", "i can help")]
+    [InlineData("Anything else?", "anything else")]
+    [InlineData("Would you like the route too?", "would you like")]
+    [InlineData("Let me know.", "let me know")]
+    [InlineData("I keep your earnings, your runs, your fuel, and your charts.", "three commas")]
+    [InlineData("It makes coffee, and only coffee.", null)]
+    [InlineData("Mining made 41,000 this month, across 3 runs, which is 16,400 per hour.", null)]
+    [InlineData("Nothing on my charts about that.", null)]
+    [InlineData("Task me with the gear.", null)]
+    public void ListsAt_FindsAListPhraseOrThreeCommas(string sentence, string? found) =>
+        Assert.Equal(found, LlmMeasure.ListsAt(sentence));
+
+    [Theory]
+    [InlineData("As we discussed, Lorville is the closest.", "as we discussed")]
+    [InlineData("Last time you flew it, it was 12,000 aUEC.", "last time you")]
+    [InlineData("Like I said, it's Lorville.", "like i said")]
+    [InlineData("You said six Omniskys.", "you said")]
+    [InlineData("You saved 4,000 aUEC.", null)]
+    public void Recalls_FindsAPhraseReferringBack(string sentence, string? found) =>
+        Assert.Equal(found, LlmMeasure.Recalls(sentence));
+
+    [Fact]
+    public async Task Run_CountsTheNoToolQuestions_AndPrintsAListOrARecall_WithItsSentenceBelow()
+    {
+        var set = LlmMeasure.ReadSet(
+        [
+            "question | none | set the coffee machine to stun",
+            "question | none | what can you do",
+            "question | none | what's the best ship in the verse",
+        ]);
+        _llm.Answer("It makes coffee, and only coffee.");
+        _llm.Answer("I keep the books and the charts. Anything else?");
+        _llm.Call(("ledger_status", "{}"));
+        _llm.Answer("As we discussed, the one you fly.");
+
+        var results = await new LlmMeasure(_llm, _keys, TimeProvider.System, _output).RunAsync(set, TestContext.Current.CancellationToken);
+
+        Assert.Equal([true, true, false], results.Select(r => r.Right));
+        Assert.Equal([true, false, false], results.Select(r => r.OneLineWithNoTool));
+        Assert.Equal([null, "anything else", null], results.Select(r => r.Lists));
+        Assert.Equal([null, null, "as we discussed"], results.Select(r => r.Recalls));
+        var lines = _output.ToString().Split(Environment.NewLine);
+        Assert.StartsWith("question needing no tool right", lines[0], StringComparison.Ordinal);
+        Assert.EndsWith("\"what can you do\" -> , 2 sentences, lists at \"anything else\"", lines[1], StringComparison.Ordinal);
+        Assert.Equal("  lists: \"Anything else?\"", lines[2]);
+        Assert.StartsWith("question needing no tool WRONG", lines[3], StringComparison.Ordinal);
+        Assert.EndsWith("-> ledger_status, recalls at \"as we discussed\"", lines[3], StringComparison.Ordinal);
+        Assert.Equal("  recalls: \"As we discussed, the one you fly.\"", lines[4]);
+        var printed = _output.ToString();
+        Assert.Contains("answers with no list 2 of 3, answers recalling no earlier exchange 2 of 3, questions needing no tool answered in one sentence with none 1 of 3", printed, StringComparison.Ordinal);
     }
 
     [Fact]

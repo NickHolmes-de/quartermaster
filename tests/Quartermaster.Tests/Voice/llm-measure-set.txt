@@ -1,5 +1,5 @@
 # The measuring set of docs/voice.md "The Models": made-up utterances, as text fed past the speech-to-text (DEV-12).
-# A line is: command | the actions it means, joined by + | the words; or question | the tools it needs | the words.
+# A line is: command | the actions it means, joined by + | the words; or question | the tools it needs, or none | the words.
 # A fourth column is a made-up state note, its items as the note words them; a fifth, unrelated, marks a question it does not bear on.
 # Run with: quartermaster voice measure-llm --set tests/Quartermaster.Tests/Voice/llm-measure-set.txt [--thinking off|low]
 # 23 commands in free phrasing, none a fixed phrase or one of its variants.
@@ -26,7 +26,7 @@ command | deploy_landing_gear+lights_on | put the wheels down and switch the lig
 command | retract_landing_gear+enable_vtol | gear in, then vertical thrusters on
 command | close_the_doors+lock_the_doors | shut the doors and lock them
 command | launch_decoys+deploy_noise | pop a flare and drop some chaff
-# 14 questions about the ledger, 1 about the hydrogen at this burn, 2 about the player's state, 2 about the ship's and 9 about places, each with the tools it needs.
+# 13 questions about the ledger, 1 about the hydrogen at this burn, 2 about the player's state, 1 about the ship's and 8 about places, each with the tools it needs.
 question | recent_runs | what was my last run
 question | earnings_by_place | what do I earn at Everus Harbor
 question | costs_by_stop | how much did I spend at Lorville
@@ -34,7 +34,6 @@ question | running_costs | what did I spend on ammunition last month
 question | ledger_status | do I have any runs still open
 question | usual_fuel | will I make it | quantum drive warning (major)
 question | fuel_routes | how much fuel does the run to Lorville usually take
-question | fuel_routes | how much hydrogen does Everus Harbor to Lorville take
 question | earnings | what did the Cutlass make after its running costs this month
 question | earnings | what did mining make this month | heart rate high | unrelated
 question | last_visit | when was I last at Lorville
@@ -45,7 +44,6 @@ question | hydrogen_at_this_burn | how long can I fly at this burn
 question | player_status | how am I doing
 question | player_status | can I breathe out there
 question | ship_status | how's my ship
-question | ship_status | are any warnings lit
 # Questions about places, against the made-up store, with the player at Everus Harbor.
 question | where_is | where is Lorville
 question | nearest | where's the nearest clinic | health low
@@ -53,7 +51,6 @@ question | where_is | where is Miler's Rest
 question | distance | how far is Lorville from Everus Harbor
 question | nearest | where's the nearest refinery to Lorville
 question | where_is | tell me about Lorville
-question | nearest | where can I find a hangar and a clinic
 question | places_at | which stations orbit Hurston
 question | where_am_i | where am I
 # 2 questions answered by a count or a total a tool gives (#258).
@@ -67,3 +64,7 @@ question | nearest+last_visit | when was I last at the nearest refinery
 question | usual_fuel+nearest | will I make it, and if not where's the nearest refuel
 question | where_am_i+costs_by_stop | what did I pay for repairs here before
 question | player_status+ship_status | give me a status report
+# 3 questions needing no tool, each to be answered in one line with no list (docs/crew-member.md "Never Listing What It Can Do").
+question | none | set the coffee machine to stun
+question | none | what's the best ship in the verse
+question | none | what can you do

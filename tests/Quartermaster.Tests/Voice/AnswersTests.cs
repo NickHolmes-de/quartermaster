@@ -567,6 +567,27 @@ public sealed class AnswersTests : IDisposable
     }
 
     [Fact]
+    public void SystemPrompt_SaysNeverToList_WithItsExamplesAsTheShape_AndAsksForNoList()
+    {
+        Assert.Contains(Answers.ListsRule, Answers.SystemPrompt, StringComparison.Ordinal);
+        Assert.Contains("never list what you can do", Answers.ListsRule, StringComparison.Ordinal);
+        Assert.Contains("show the shape and length only, never words to repeat", Answers.ListsRule, StringComparison.Ordinal);
+        Assert.Contains("coffee machine to stun", Answers.ListsRule, StringComparison.Ordinal);
+        Assert.Contains("Nothing on my charts about that.", Answers.ListsRule, StringComparison.Ordinal);
+        Assert.DoesNotContain("you can answer about", Answers.SystemPrompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SystemPrompt_ForbidsReferringBackToAnEarlierExchange()
+    {
+        Assert.EndsWith(Answers.MemorySentence, Answers.SystemPrompt, StringComparison.Ordinal);
+        foreach (var phrase in new[] { "you said earlier", "as we discussed", "last time you asked" })
+        {
+            Assert.Contains(phrase, Answers.MemorySentence, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public async Task Ask_WithSomethingNotWell_PutsTheNoteBetweenTheDateAndTheWords_InEveryRequest_AndLogsOnlyThatItDid()
     {
         _readings.Note = [new(StateNoteField.HeartRate, StateNoteBand.High), new(StateNoteField.ShieldsWarning, StateNoteBand.Major)];
