@@ -31,14 +31,14 @@ The task was #367. ADR 0025 has the LLM query the store in SQL, which waits on #
 - **Adapters**, in `App` as ADR 0010's are, each map one source into the store's tables and hold no logic of the store's. A new source, such as the 5.0 stream or UEX, changes only its adapter.
 - **The game's own keys join the kinds**: a ship's class name, as the stream and the purchase line give it; an item's record name; a place's key in the store; a contract's ID; a faction's record. A display name is a column, never a key.
 - **The player's data is never written to disk by the store.** The schemas that hold it are in memory, and so is SQLite's temporary storage. Only the ledger's file and the notebook's file hold it, as today.
-- **Loaded with voice**, whose answers are its only reader besides the goals' watch (`docs/crew-member.md` "Watching"), and freed when voice is switched off.
+- **Loaded as the app starts**, as voice is (ADR 0030), and held until it exits.
 
 ## Alternatives
 
 - **One database file for everything**, the player's data included. Not chosen: the history kept on disk would be a second truth beside the ledger's file, the player's data would sit in a binary file they can't read, and the file would need migrating as the model grows.
 - **The ledger itself in SQLite**, superseding ADR 0009. Not chosen: ADR 0009's reasons hold for the raw events, and the derived model is cheap to build in memory.
-- **The universe as JSON**, loaded into memory at each switch-on, as the places' store is. Not chosen: about ten times the places' data to parse and insert at every switch-on, for a store that doesn't change between patches. A database file is read into memory as it is.
-- **The universe's file opened in place**, read-only and immutable. Not chosen: it would save its size in memory, but on Windows the open file can't be replaced by an update or the daily download while voice is on.
+- **The universe as JSON**, loaded into memory as the places' store is. Not chosen: about ten times the places' data to parse and insert at each load, for a store that doesn't change between patches. A database file is read into memory as it is.
+- **The universe's file opened in place**, read-only and immutable. Not chosen: it would save its size in memory, but on Windows the open file can't be replaced by an update or the daily download while the app runs.
 - **The holders as they are**, with a tool for each. Not chosen: it is how the app stands now.
 
 ## Consequences
@@ -49,4 +49,4 @@ The task was #367. ADR 0025 has the LLM query the store in SQL, which waits on #
 - The ledger's derivation gains rows for the `history` tables, beside the reports it already computes.
 - A source's change stays in its adapter, as ADR 0010 holds for the ledger.
 - The `now` snapshot is a few rows, written before each query, so that it is never stale and never kept.
-- While voice is on, the universe's files cost their size in memory, a few megabytes by the probes' measure of the data (`docs/game-data.md` "A Measure of the Whole"), measured when the extraction is built.
+- The universe's files cost their size in memory for as long as the app runs, a few megabytes by the probes' measure of the data (`docs/game-data.md` "A Measure of the Whole"), measured when the extraction is built.

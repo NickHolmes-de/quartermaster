@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-11-29.
+Accepted, 2026-11-29. Its "Loaded only while voice is on" point is superseded by 0030.
 
 ## Context
 

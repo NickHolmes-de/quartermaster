@@ -17,7 +17,7 @@ The task was #367. The engine is a new native library, which is the developer's 
 **The LLM asks the store through one tool, `query`, whose only input is one SQL `SELECT` statement, which the app runs with SQLite on a connection that can only read, within bounds of time and size, and whose result the code checks and rounds as it does every tool's.**
 
 - **One tool, `query`**, with one parameter, `sql`: one statement, at most 2 KiB. Its description gives the views the query may read and their columns (ADR 0027), a few example queries, and the rules below. The fixed tools that stay keep their own (`docs/crew-member.md` "The Store and Its Queries").
-- **SQLite runs it**, in the background app's process, as `whisper.cpp` runs (ADR 0013), loaded only while voice is on.
+- **SQLite runs it**, in the background app's process, as `whisper.cpp` runs (ADR 0013), loaded as the app starts, as voice is (ADR 0030).
 - **Safe by construction**, each guard SQLite's own, so that no check of the query's text is relied on:
   - **one statement**: text left after the first statement is refused;
   - **an authorizer** (`sqlite3_set_authorizer`), consulted as the statement is prepared and before any row is read, allows only a `SELECT`, reads of the views ADR 0027 names, and a fixed list of functions. It refuses every write, `ATTACH`, `PRAGMA`, a change of the schema, a transaction, and a read of `sqlite_schema`;

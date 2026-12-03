@@ -602,8 +602,8 @@ A goal met or a reminder due ("Watching") is said in a fixed form, with no LLM:
 - **Several due together** are one saying of at most three sentences: two goals' sentences, and a third that counts the rest ("Two more goals are met."), so that a purchase that meets several goals doesn't fill a minute.
 - **Checked again just before it plays**, as a callout is: one no longer met (the material sold) is dropped, not marked spoken, and is due again once met again.
 - **Silencing**:
-  - **Voice off**, and the tray's "Callouts" item unchecked, silence it. It follows "Callouts", since both are short sayings rules decide; it gets an item of its own only if play shows a player wants one without the other.
-  - **"Mute callouts"** holds it for as long as the mute lasts (until "callouts on", the game's stop, or voice switched on again, `docs/voice.md` "Silencing"), and it is not marked spoken. Unlike a callout's moment, a goal met is still true when the mute ends.
+  - **The tray's "Callouts" item** unchecked silences it. It follows "Callouts", since both are short sayings rules decide; it gets an item of its own only if play shows a player wants one without the other.
+  - **"Mute callouts"** holds it for as long as the mute lasts (until "callouts on", the game's stop or the app's restart, `docs/voice.md` "Silencing"), and it is not marked spoken. Unlike a callout's moment, a goal met is still true when the mute ends.
   - **A press** cuts it, and it is then marked spoken, as a callout cut short is not played again. The player can ask which goals are met.
 
 ### The Measure

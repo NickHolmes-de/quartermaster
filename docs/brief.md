@@ -36,8 +36,8 @@ Carried over from the earlier project, a Stream Deck plugin for the game kept in
 - **Targets to measure against**, each measured on its own:
   - **Memory never grows over a session.** What is loaded stays loaded while it is needed, and is not loaded and freed again and again, so that the app's memory is flat however long it runs. This matters more than how small it is.
   - **Few garbage collections**: the code that runs throughout, such as reading the telemetry stream and tailing `Game.log`, allocates little, so that the collector seldom runs.
-  - **Without voice**: under 30 MB working set, and under 0.5 % of one core while recording.
-  - **With voice**: its two models are the cost of the voice, about 720 MB, loaded as voice is switched on and held until it is switched off (ADR 0013, ADR 0017). The app is of little use without its voice, so this is accepted. Idle with voice on, the CPU target holds. Voice switched off after it was on leaves about 50 MB the speaking voice's libraries keep, which a restart gives back.
+  - **Under 0.5 % of one core while recording**, with voice loaded.
+  - **Voice's memory is the app's**: its two models, about 720 MB, are loaded as the app starts and held until it exits, with no switch for voice (ADR 0030). This is a voice app, in and out, so this cost is accepted. A feature that adds to it says by how much in its ADR or document.
   - **The overlay's process** runs only while it is shown.
 
 ### The Ledger
@@ -93,7 +93,7 @@ From Phase 3, the app has a window of its own, with two faces:
 - **One command, one action**: each command maps to exactly one game action, so that the app never plays many inputs for one, which CIG's ban on macro software most plausibly means (GAME-15). One utterance may hold several commands, such as "deploy the gear and enable VTOL", each carried out as its own.
 - **Destructive actions** (eject, self-destruct, and the like) are confirmed by voice before they are sent.
 - **Speaking**: fixed callouts are prerecorded clips, so that they play at once. Dynamic text, such as an answer or a debrief, goes through text-to-speech.
-- **Text-to-speech runs on the PC** (ADR 0015): Kokoro v1.0 with its `bf_isabella` voice, through sherpa-onnx, loaded while voice is on (ADR 0017), so that a player needs no account or key beyond the LLM's. The fixed clips are made by the same voice, so that callouts and answers sound alike. A lexicon of the game's words is kept beside Kokoro's, since a word in neither would be dropped, and numbers are written out in words before they are spoken.
+- **Text-to-speech runs on the PC** (ADR 0015): Kokoro v1.0 with its `bf_isabella` voice, through sherpa-onnx, loaded as the app starts (ADR 0030), so that a player needs no account or key beyond the LLM's. The fixed clips are made by the same voice, so that callouts and answers sound alike. A lexicon of the game's words is kept beside Kokoro's, since a word in neither would be dropped, and numbers are written out in words before they are spoken.
 - **Quiet by default**: rules decide when it speaks, not the LLM, so that it does not chatter.
 
 ### The LLM's Place
