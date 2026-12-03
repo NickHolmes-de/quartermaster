@@ -61,13 +61,13 @@
 
   <!-- Version stamp: the minor version is the milestone being worked towards (CLAUDE.md "Working Conventions"),
        raised by hand when the next one starts. The SDK appends the git commit to the informational version,
-       e.g. 0.2.0+<sha>, so that a log names the build it came from. -->
+       e.g. 0.3.0+<sha>, so that a log names the build it came from. -->
   <PropertyGroup>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
   </PropertyGroup>
 
   <!-- A build from a working tree with uncommitted changes to tracked files
-       is marked 0.2.0+<sha>.dirty, so a log never claims a commit it is not. -->
+       is marked 0.3.0+<sha>.dirty, so a log never claims a commit it is not. -->
   <Target Name="MarkUncommittedChanges"
           AfterTargets="AddSourceRevisionToInformationalVersion"
           Condition="'$(SourceRevisionId)' != ''">

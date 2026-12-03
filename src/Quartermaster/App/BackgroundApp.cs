@@ -631,7 +631,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _shutdown.Dispose();
     }
 
-    /// <summary>The informational version the build stamped, <c>0.2.0+&lt;sha&gt;</c>, read from a generated constant, not an attribute.</summary>
+    /// <summary>The informational version the build stamped, <c>0.3.0+&lt;sha&gt;</c>, read from a generated constant, not an attribute.</summary>
     private static string Version() => BuildVersion.Informational;
 
     /// <summary>

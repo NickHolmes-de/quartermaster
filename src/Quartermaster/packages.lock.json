@@ -26,37 +26,37 @@
       "quartermaster.game.gamelog": {
         "type": "Project",
         "dependencies": {
-          "Quartermaster.Core": "[0.2.0, )"
+          "Quartermaster.Core": "[0.3.0, )"
         }
       },
       "quartermaster.game.telemetry": {
         "type": "Project",
         "dependencies": {
-          "Quartermaster.Core": "[0.2.0, )"
+          "Quartermaster.Core": "[0.3.0, )"
         }
       },
       "quartermaster.gamedata": {
         "type": "Project",
         "dependencies": {
-          "Quartermaster.Places": "[0.2.0, )"
+          "Quartermaster.Places": "[0.3.0, )"
         }
       },
       "quartermaster.ledger": {
         "type": "Project",
         "dependencies": {
-          "Quartermaster.Core": "[0.2.0, )"
+          "Quartermaster.Core": "[0.3.0, )"
         }
       },
       "quartermaster.places": {
         "type": "Project",
         "dependencies": {
-          "Quartermaster.Core": "[0.2.0, )"
+          "Quartermaster.Core": "[0.3.0, )"
         }
       },
       "quartermaster.voice": {
         "type": "Project",
         "dependencies": {
-          "Quartermaster.Core": "[0.2.0, )"
+          "Quartermaster.Core": "[0.3.0, )"
         }
       }
     },
