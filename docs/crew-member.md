@@ -251,7 +251,7 @@ Every fact the scenarios need, so that the store is designed from what play need
 - **S4, the stream on 4.10** (`docs/telemetry.md` "What the Stream Holds"), as seen on LIVE.
 - **S5, the stream on 5.0**: the 5.0 definitions, not yet seen in a stream. So an S5 fact is a hope until the "Star Citizen 5.0" milestone confirms it.
 - **L, `Game.log`** (`docs/game-log.md`): the lines the app parses, ADR 0022's contract lines, and the lines found but not parsed ("Lines Found, Not Parsed", #370).
-- **P, the game's files** (`Data.p4k`). The places are read from it already (`docs/locations.md`), and the bindings are too (`docs/bindings.md`). Its ships, components and items have been probed (`docs/game-data.md`). Its other records have not, so a fact marked "to probe" is one the archive likely holds and no one has looked for yet.
+- **P, the game's files** (`Data.p4k`). The places are read from it already (`docs/locations.md`), and the bindings are too (`docs/bindings.md`). Its ships, components and items, blueprints, contracts with their factions and reputation, mining and refining have been probed (`docs/game-data.md`). A fact still marked "to probe" is one a source likely holds and no one has looked for yet.
 - **C, community data**: services that collect what players report or unpack the game's files. None is called yet, and whether one may be is #371:
   - **UEX** (`uexcorp.space`, API 2.0): commodity and item prices by terminal, from players' reports and trade logs. It needs a bearer token from an app the player registers, and allows 60 requests a minute. No licence or terms were found on its public pages.
   - **The Star Citizen Wiki API** (`api.star-citizen.wiki`): ships, items, locations, missions and commodities, from the game's files. It needs a token from an account on the wiki. Its code is MIT, it asks to be credited in public projects, and the game data is CIG's.
@@ -293,15 +293,15 @@ In the tables, a source is marked **given**, **partial** (with what is missing),
 | Which shop sells an item, and its price | C partial (UEX, as reported); L partial (a purchase names the shop and a price, but only the player's own) | daily | none from C; the player's from L | Shopping List, Better Power Plant |
 | A commodity's buy and sell price at a terminal | C given (UEX, as reported) | daily | none | Empty Run |
 | The price of fuel at a stop | C partial (UEX, if it lists it); the ledger partial (the player's own past refills, a debit beside a fuel record) | daily | none from C; the player's from the ledger | Empty Run |
-| A blueprint: its recipe (the materials and their amounts) | P to probe; C to probe (Wiki API) | per patch | none | Crafting |
-| Who offers a blueprint, through which contract, and at what standing | P to probe (mission and reward definitions) | per patch | none | Crafting, Better Power Plant, Promotion |
-| A faction's standings, in order, and the reputation each needs | P to probe | per patch | none | Better Power Plant, Promotion |
-| The reputation a contract gives | P to probe; whether a shared contract gives it is not known | per patch | none | Better Power Plant |
-| The contracts a standing opens | P to probe | per patch | none | Promotion |
-| Where a mission giver is (missions available from Levski) | P to probe | per patch | none | Crafting |
-| Where a resource is found, and where best | P to probe; C given (Regolith) | per patch | none | Where to Mine, Crafting, End of Session |
-| How fast a resource degrades in the hold (Quantanium) | P to probe | per patch | none | Where to Mine |
-| A refining method: its yield and how long it takes | P to probe; C given (Regolith) | per patch | none | Where to Mine |
+| A blueprint: its recipe (the materials and their amounts) | P given: the materials in SCU, their least quality and the time it takes (`docs/game-data.md` "A Recipe"); C to probe (Wiki API) | per patch | none | Crafting |
+| Who offers a blueprint, through which contract, and at what standing | P partial: for 694 of 1,635 blueprints, the contracts whose reward pools hold them, with each contract's faction, standings and area; how the rest are got is not there (`docs/game-data.md` "Who Gives a Blueprint") | per patch | none | Crafting, Better Power Plant, Promotion |
+| A faction's standings, in order, and the reputation each needs | P given (`docs/game-data.md` "Factions and Their Standings") | per patch | none | Better Power Plant, Promotion |
+| The reputation a contract gives | P given: a fixed amount on most contracts, none or not stated on the rest (`docs/game-data.md` "The Reputation a Contract Gives"); whether a shared contract gives it is not known | per patch | none | Better Power Plant |
+| The contracts a standing opens | P given: the contracts that may be offered at it, never what the board offers now (`docs/game-data.md` "The Reputation a Contract Gives") | per patch | none | Promotion |
+| Where a mission giver is (missions available from Levski) | P partial: the area a contract is offered in, as the store of places' records; an in-person giver's place only as text (`docs/game-data.md` "Where a Contract Is Offered") | per patch | none | Crafting |
+| Where a resource is found, and where best | P partial: the rocks each place may hold and what each is made of, but where best only within a place, not across places (#378) (`docs/game-data.md` "Where a Resource Is Found"); C given (Regolith) | per patch | none | Where to Mine, Crafting, End of Session |
+| How fast a resource degrades in the hold (Quantanium) | P partial: the rate and a box's health, but not how they make a time (#378) (`docs/game-data.md` "Decay in the Hold") | per patch | none | Where to Mine |
+| A refining method: its yield and how long it takes | P not given: only its name and a line of text (`docs/game-data.md` "Refining"); C given (Regolith) | per patch | none | Where to Mine |
 | The game's actions and their keys | P given (`docs/bindings.md`), merged with the player's bindings | per patch | none | Game Actions, Something Wrong, Unknown Action |
 | The claim's price for a ship | P not given: only the claim's wait, its expediting fee and a multiplier of a price the archive lacks (`docs/game-data.md` "The Claim"); the ledger partial (the debit after a claim, once #370's claim line marks it) | per patch | none | Combat Loop |
 
@@ -407,8 +407,8 @@ Each stays in the list. What the crew member does without it:
   - a cargo hold's contents.
 - **The scenario waits**:
   - for #370, on the log's purchase, blueprint, loss, claim and wound lines;
-  - for #371, on prices and shops;
-  - for the probe of the archive's blueprints, reputation and mining (#373);
+  - for #371, on prices and shops, and on refining's yields and times;
+  - for #378, on how long Quantanium lasts in the hold and where a resource is best found;
   - for #375, on a port's largest size, so that "would a bigger one fit" can be answered;
   - for 5.0, on the quantum fuel, the hull, the shields' level and the location by name.
 - **Never**: friends online. No source gives it, and whether another player is online is their personal data, not the player's. So "Something Is Wrong" ends without it ("try calling for a pick-up").
@@ -420,7 +420,7 @@ Each stays in the list. What the crew member does without it:
 - **Community data for prices and shops**: #371.
 - **Probes of `Data.p4k`**, as #167 probed it for the places. They decide what #371 asks a community service for, and come before #367's design of the store and #369's milestones:
   - ships with their cargo, fuel and stock loadouts, components with their stats, and items with their grade and class, probed by #372 (`docs/game-data.md`);
-  - #373: blueprints and their recipes, mission givers, reputation and its standings, contracts' rewards, mineables, degradation and refining.
+  - blueprints and their recipes, contracts with their factions, standings and reputation, where a contract is offered, mining, decay and refining, probed by #373 (`docs/game-data.md`).
 - **The 5.0 stream**: the "Star Citizen 5.0" milestone confirms which of S5's facts it sends. Reputation is not in the 5.0 definitions.
 
 ## Where It Departs From the Current Documents

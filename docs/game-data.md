@@ -1,8 +1,8 @@
 # The Game's Data
 
-What the game's archive, `Data.p4k`, holds about ships, their components and items, so that the crew member's store (#367) is designed from what the archive gives, and a community service (#371) is asked only for what it lacks. The places are in `docs/locations.md`. Blueprints, mission givers, reputation, mining and refining are #373's to add here.
+What the game's archive, `Data.p4k`, holds about ships, their components and items, blueprints, contracts with their factions and reputation, mining and refining, so that the crew member's store (#367) is designed from what the archive gives, and a community service (#371) is asked only for what it lacks. The places are in `docs/locations.md`.
 
-This is #372's probe of LIVE 4.10 (`sc-alpha-4.10.0`, 4.10.201.48085, build 13220821), the build #167 probed for the places. It read the archive with the repo's own readers (`P4kArchive`, `DataForgeDatabase`, `GlobalIni`), from throwaway code that is not committed. What it found stays as ADR 0018 has the places: read on the player's PC, never committed, never shipped. Names below are a few examples of the game's own.
+These are #372's and #373's probes of LIVE 4.10 (`sc-alpha-4.10.0`, 4.10.201.48085, build 13220821), the build #167 probed for the places. They read the archive with the repo's own readers (`P4kArchive`, `DataForgeDatabase`, `GlobalIni`), from throwaway code that is not committed. What they found stays as ADR 0018 has the places: read on the player's PC, never committed, never shipped. Names below are a few examples of the game's own. Where the developer's logs were checked against the archive, the probe only counted the lines, and read out none.
 
 ## What the Probe Showed
 
@@ -11,8 +11,12 @@ This is #372's probe of LIVE 4.10 (`sc-alpha-4.10.0`, 4.10.201.48085, build 1322
 - **A ship or vehicle** is a record with `VehicleComponentParams` as well: 1,111 of them (1,064 under `entities/spaceships/`, 7 under `salvagable/`, 40 under `groundvehicles/`).
 - **The stock loadout, every component's stats, the cargo grids and the fuel tanks are in the database**, unencrypted. The display names, and an item's class, are in `global.ini`.
 - **Prices, what a shop sells, and a port's largest size are not readable**: shops are set by the game's servers, and the files that might hold the rest are encrypted ("What Is Not There").
-- **The game's names join exactly**: `Game.log`'s purchase line names a record by its GUID and its name ("How the Game's Names Join").
-- **Extracting every ship and item takes about 3.2 s**, a third of it the archive's directory and the database, which the places read already ("A Measure of the Whole").
+- **A blueprint's recipe is in the database**: its materials in SCU, their least quality and the time it takes. 694 of the 1,635 blueprints are a contract's reward, and the contract names its faction, the standings it is offered at and where ("Blueprints").
+- **Contracts, factions and reputation are in the database**: each contract's faction, the standings it needs, the reputation it gives, and the area where it is offered, as the store of places' own records. Each standing's name and the reputation it needs are there too ("Contracts, Factions and Reputation").
+- **Where a resource is found is partly there**: which rocks each planet, moon, belt and Lagrange field may hold, and what each rock is made of. How likely a rock is can be compared within a place but not across places, and what spawns is the game's servers' ("Mining").
+- **Refining gives only names**: the nine methods, with "High Yield // Low Cost // Slowest" as text, and no yield or time ("Refining").
+- **The game's names join exactly**: `Game.log`'s purchase line names a record by its GUID and its name, its blueprint line an item by its display name, and its contract marker a contract by its name and its ID ("How the Game's Names Join").
+- **Extracting every ship and item takes about 3.2 s**, a third of it the archive's directory and the database, which the places read already. Blueprints, contracts, reputation and mining add under 0.1 s each to the database ("A Measure of the Whole").
 
 ## Ships
 
@@ -125,19 +129,128 @@ A ship's figure is the sum over its ports: the Asgard's four FullStops give 42,2
 ### Sold or Crafted
 
 - **Whether a shop sells an item is not in a readable file.** `SCItemPurchasableParams` is on 10,993 items, 89 of the 94 power plants among them, so it says only that an item can be shown in a shop.
-- **Whether a blueprint makes it is**: 1,635 `CraftingBlueprintRecord` records, 1,633 of which name the item they make in `blueprint.processSpecificData` (`CraftingProcess_Creation.entityClass`). They make 75 power plants, 74 coolers, 62 shields and 57 quantum drives, across every class and grades A to D. So a blueprint doesn't mean that an item is only crafted. The recipes, and who gives the blueprints, are #373's.
+- **Whether a blueprint makes it is**: 1,635 `CraftingBlueprintRecord` records, 1,633 of which name the item they make in `blueprint.processSpecificData` (`CraftingProcess_Creation.entityClass`). They make 75 power plants, 74 coolers, 62 shields and 57 quantum drives, across every class and grades A to D. So a blueprint doesn't mean that an item is only crafted. The recipes, and who gives the blueprints, are under "Blueprints".
+
+## Blueprints
+
+### A Recipe
+
+A blueprint is a `CraftingBlueprintRecord`, such as `BP_CRAFT_POWR_JUST_S00_Jennet_SCItem`, whose `blueprint` points to a `CraftingBlueprint`:
+
+| What | Where | Example (the Jennet) |
+|---|---|---|
+| The item it makes | `processSpecificData`, a `CraftingProcess_Creation` whose `entityClass` is the item's record | `POWR_JUST_S00_Jennet_SCItem` |
+| Its name | the item's (`blueprintName` is a placeholder on every blueprint) | "Jennet" |
+| Its category | `category`, a `BlueprintCategoryRecord` | `VehicleComponentS0` |
+| The time it takes | `tiers[0].recipe.costs.craftTime`, a `TimeValue_Partitioned`: `days`, `hours` and `minutes` as `int32`, `seconds` as a `single` | 8 minutes |
+| What it takes | `tiers[0].recipe.costs.mandatoryCost`, a tree of costs | three slots, below |
+
+- **The tree of costs**: a `CraftingCost_Select` has a `nameInfo` (the slot's `debugName`, `SHELL`, and its display name's key, `@crafting_ui_slotname_shell`), a `count` and its `options`. An option is another select, or a material:
+  - **`CraftingCost_Resource`**: `resource`, a `ResourceType` record; `quantity`, an `SStandardCargoUnit` in SCU; and `minQuality`, an `int32`. The Jennet takes 0.1 SCU of Torite, 0.04 of Silicon and 0.07 of Laranite.
+  - **`CraftingCost_Item`**: `entityClass`, `quantity` and `minQuality`: an item, such as a creature's part, on 259 blueprints.
+- **What a slot's quality does**: each slot's `context` names the stat its material's quality changes (`CraftingGameplayPropertyDef`, such as `GPP_ItemResource_PowerGeneration`) and how, over quality from 0 to 1,000. The Jennet's stator cores give a segment of power less below 400 and one more from 900. So the stats in "A Component's Stats" are an item's at the default quality (`CraftingGlobalParams.defaultCompositionQuality`, 500).
+- **Counts**: 1,634 of the 1,635 have a recipe, each with one tier, every amount in SCU. Three let the player choose: any two of three slots, each with its own material. 937, the armour's, also point to an empty `CraftingResearch`. The least quality is 0 or 1 on all but 23 costs, which ask 500 to 900. A recipe takes from no time to 9,060 s (2.5 hours), 200 s at the median.
+- **The materials** are 26 refined resources, Aslarite the most used and Quantanium the least. All 26 come from mining, once refined ("Mining").
+
+### Who Gives a Blueprint
+
+- **A pool**: a `BlueprintPoolRecord` holds `blueprintRewards`, each a `BlueprintReward` with a `weight` and a `blueprintRecord`. The 176 pools hold 840 entries and 754 blueprints; 2 entries name a record the database lacks. 84 pools hold one blueprint, the largest 18.
+- **A contract gives a pool**: a `BlueprintRewards` among its results ("A Contract") names the pool, a `chance` (1 on all but 6 of 996, which have 0.25) and `missionResults`, the outcomes it is given on. Most likely one blueprint is drawn from the pool by weight. The archive doesn't say.
+- **Others give pools too**: `ScenarioProgress.RoX_ScenarioProgress` (an event's reward tiers, 25 pools) and `MissionModifier_TemporaryBlueprint` (2).
+- **The default blueprints**: `CraftingGlobalParams.defaultBlueprintSelection` names 9 every player has: a pistol and a rifle with their magazines, a set of light armour, and dismantling.
+- **So who offers a blueprint is given for 694 of the 1,635**, through 126 pools that released contracts give: of the ship components 33 of 47 at size 0, 59 of 120 at size 1, 55 of 116 at size 2, 39 of 80 at size 3 and 1 of 18 at size 4; 87 of the 99 ship weapons; 302 of 937 pieces of armour and 115 of 213 personal weapons. 40 power plants are among them, 9 of them grade A. Besides the 9 default blueprints, the other 932 are in a pool no released contract gives (60) or in no pool at all (872). How those are got is not in the database.
+- **An example**: the IonWave power plant's blueprint is in a pool of 14 that Foxwell Enforcement's escort contracts in Pyro give, from Contractor (2,200) for the easiest and from Sr. Contractor (5,800) for the harder ones.
+
+## Contracts, Factions and Reputation
+
+### A Contract
+
+Contracts are generated from 113 `ContractGenerator` records, such as `InterSec_KillShip`. Each holds `generators`, handlers of several kinds: `ContractGeneratorHandler_Career` (221, with 2,168 `CareerContract` and 19 introductory contracts), `_List` (57, with 370 `Contract`), and a few series, beacons and bounties. 349 of the 2,578 contracts are `notForRelease`, which leaves 2,229.
+
+| What | Where | Example (`InterSec_Bounty_Nyx_Hard`) |
+|---|---|---|
+| Its name | the contract's `debugName`, ADR 0022's definition | `InterSec_Bounty_Nyx_Hard` |
+| Its ID | `id`, a GUID | |
+| Its faction | the handler's `factionReputation`, a `FactionReputation` record | InterSec Defense Solutions |
+| Its standing scope | the handler's `reputationScope`, an `SReputationScopeParams` | `FactionReputationScope` |
+| The standings it is offered at | `minStanding` and `maxStanding` on a `CareerContract`, `SReputationStandingParams` records | Contractor to Elite Contractor |
+| Where it is offered | the handler's `defaultAvailability.prerequisites` and the contract's `additionalPrerequisites` ("Where a Contract Is Offered") | Nyx, at a crime stat of 0 to 2 |
+| Its title | `paramOverrides`' `Title`, a key | `@Intersec_KillShip_Title_Hard_001` |
+| Its kind | `template`, a `ContractTemplate` | `Bounty` |
+| What it gives | `contractResults.contractResults` | a calculated reward, 200 reputation, a blueprint pool |
+| Its difficulty and time | `contractResults.difficulty` (four ratings, such as `Hard_PvE_or_Easy_PvP_action_5`) and `timeToComplete`, a `single` whose unit is not stated | 30 |
+
+Of the 2,229 released contracts, 1,867 have a range of standings, 1,940 give a fixed amount of reputation, 737 give a blueprint pool, and 2,080 give a calculated reward. A calculated reward's aUEC is the game's servers' to work out: the archive holds no amount.
+
+The 2,584 `MissionBrokerEntry` records are an older form of mission, with their own givers, rewards and localities. No definition in this build's logs named one ("How the Game's Names Join"), so they were not traced further.
+
+### Factions and Their Standings
+
+- **A faction** is a `FactionReputation` record: 39 of them, 26 of which a contract's handler names. Its `displayName` is a key, `@InterSecDefenseSolutions_RepUI_Name`: "InterSec Defense Solutions". `global.ini` holds more under the same prefix: `_RepUI_Headquarters` ("Mars, Sol System"), `_Focus`, `_Founded`, `_Leadership` and `_Description`, lore rather than where the faction offers work.
+- **A standing scope** is an `SReputationScopeParams`: 46 of them, each with a `displayName` and a `standingMap`: the most reputation it holds (`reputationCeiling`, an `int64`), where it starts (`initialReputation`) and its `standings`.
+- **A standing** is an `SReputationStandingParams`: its `displayName`, the reputation it needs (`minReputation`, an `int64`), its drift (`driftReputation` over `driftTimeHours`) and `gated`, whose meaning is not stated. Ordered by `minReputation`, they are the standings in order.
+- **Most contracts use one scope**: 1,471 of the released career contracts use `FactionReputationScope`, whose standings are Neutral (0), Jr. Contractor (800), Contractor (2,200), Sr. Contractor (5,800), Veteran Contractor (15,000), Head Contractor (38,000) and Elite Contractor (95,250). So each faction has its own reputation on a shared ladder. Hauling (293), Bounty Hunters Guild (39), Recco Battaglia's (32), Security (26), Affinity (14) and racing (7) have ladders of their own, Hauling's from Trainee to Master.
+- **Some scopes are placeholders**: the `Faction_Band_` and `Guild` scopes' standings are named `<= PLACEHOLDER =>`, and no released contract was seen to use them.
+
+### The Reputation a Contract Gives
+
+- **A fixed amount**: a `ContractResult_LegacyReputation` among the results names a faction, a scope and a `reward`, an `SReputationRewardAmount` record with its `reputationAmount` (`int32`). InterSec's hard bounty gives 200. The amounts run from 10 to 16,000, most often 50, 100, 200 and 150. 48 contracts take 190,500 away, and 27 take 50 to 4,000.
+- **None, or not stated**: 286 released contracts give none, and 3 others give a `ContractResult_CalculatedReputation`, with no amount.
+- **When a contract is shared**, nothing found says whether the others gain it. Only a reputation prerequisite has `includePrerequisiteWhenSharing`.
+- **So the contracts a standing opens** are the career contracts whose `minStanding` to `maxStanding` holds it, for the faction and scope of their handler. Which of them the board offers at a moment is the game's servers'.
+
+### Where a Contract Is Offered
+
+- **By area, not by a person**: a contract's prerequisites name where it is offered, through the player's mobiGlas:
+  - `ContractPrerequisite_Locality`: a `MissionLocality` (20), each a list of `StarMapObject` records. `Stanton1` is Hurston with its moons and Lagrange stations; `RegionA` is part of Pyro.
+  - `ContractPrerequisite_Location`: one `StarMapObject`, a system, a star or an outpost.
+  - These are the store of places' own records, its keys ("What Is Kept" in `docs/locations.md`), so "available around Nyx" joins to the places.
+- **Other prerequisites**: a crime stat's range, a reputation range or its exclusion, contracts completed before (by tag), and a location's property.
+- **A person who gives contracts**: 23 `MissionGiver` records name a giver's entity, its faction and a `headquarters`. The in-person givers' places are text only: `@ReccoBattaglia_RepUI_Location` is "Levski, Delamar, Nyx". The organisations' are lore or a placeholder.
+
+## Mining
+
+### Where a Resource Is Found
+
+The chain runs from a place to a resource:
+
+1. **A provider**: a `HarvestableProviderPreset` (49) holds `harvestableGroups`, each with a `groupName` (`SpaceShip_Mineables`, `GroundVehicle_Mineables`, `FPS_Mineables`, salvage or plants), a `groupProbability`, and `harvestables`, each a `HarvestableElement` with a `relativeProbability`.
+2. **A harvestable**: a `HarvestablePreset` (572) names the rock's `entityClass`.
+3. **The rock's composition**: the rock's `MineableParams.composition`, a `MineableComposition` (249), holds its `depositName` (a key, "Quantainium (Raw)") and its parts, each a `MineableElement` with a least and a greatest percentage, a probability and a quality scale.
+4. **The element**: a `MineableElement` (46) names its ore, a `ResourceType` (`Raw_Quantainium`), and its mining figures: instability, resistance and its optimal window.
+5. **The refined resource**: the ore's `refinedVersion` (`Quantanium`), which recipes name. 30 ores have one; 7 gems, mined on foot or from a vehicle, have none.
+
+- **A provider's place** is in the systems' object containers, which name it by GUID: a planet's or moon's in its `<body>/pivot.entxml`, and a belt's or a Lagrange field's in its own container (`aaronhalo.socpak`, `childcloud_s1_l1_01.socpak`). A scan of the 575 containers under `Data\ObjectContainers\PU\system\` found 41 of the 49. The other 8 are events, derelicts and generic clusters. 26 are also named after the place's own record (`HPP_Stanton1a`, `StarMapObject.Stanton1a`), but the belts and fields are not. The places' extraction walks these containers already ("What Is Read" in `docs/locations.md`); tying each provider to its place in that walk was not tried.
+- **Counts**: the providers hold 1,014 elements, 351 of them rocks with a composition (222 for ships, 54 for vehicles, 75 on foot). Salvage and plants have none. The rocks hold 33 resources: 26 ores, which refine into exactly the recipes' 26 materials, and the 7 gems. (4 more resources name a refined version, but no rock holds them.)
+- **An example**: Quantanium's rock is in the ship group of every Stanton planet and moon, with a relative probability of 2 against 10 to 18 for the others, and in the Aaron Halo. No provider in Pyro or Nyx holds it. The rock is two parts Quantanium, 5.7 to 11.7 % and 28.3 to 78.3 %, and one of Beryl, 5 to 10 %.
+- **What is partial**: a rock's chance can be compared within a provider, but the groups' probabilities are on different scales (6 on the planets, 0.3 in the Aaron Halo), so "the best spots" across places is not given, and what spawns is the game's servers' (#378).
+
+### Decay in the Hold
+
+Only raw Quantanium decays: its `ResourceType` has a `ResourceTypeVolatility` with `healthDecayPerSecond` 0.0675, and its cargo boxes an `SHealthComponentParams.Health` of 1,000. No unit says how these make a time (#378).
+
+## Refining
+
+- **The methods**: 9 `RefiningProcess` records, each a `refiningSpeed` and a `refiningQuality` (enums, such as `Slow` and `Careful`) and a `processName` key: "Dinyx Solventation", "Ferron Exchange", "Cormack Method" and the rest. The details key gives the game's own words, such as "High Yield // Low Cost // Slowest".
+- **No figures**: no yield, time or cost for a method, an ore or a refinery is in the database. `CraftingProcess_Refining` and its `refinedOutput` are defined but have no instance. These are #371's (Regolith).
 
 ## How the Game's Names Join
 
 - **`Game.log`'s purchase line** (`docs/game-log.md` "Lines Found, Not Parsed") names `itemClassGUID[…]`, which is the record's GUID, and `itemName[…]`, which is the record's name without `EntityClassDefinition.`, compared without case. In the developer's logs, every purchase line but one named a record both ways, the same record each time, ships among them. The probe only counted them, and read out no line.
 - **`vehicle.state.class_name`** (`docs/telemetry.md`) is the ship's class, the same form of name as the purchase line's ships. It was not checked against the stream, which only the ledger holds.
+- **`Game.log`'s blueprint line** (`Received Blueprint: <item>`, `docs/game-log.md` "Lines Found, Not Parsed") names the item's display name. Matched to the items blueprints make, by the `global.ini` text of their name keys, 1,609 of the 1,620 names name one item; 11 name variants of one. In the 29 logs of this build on the PC at the probe, each of the 34 lines named one item, and so one blueprint. (The survey in `docs/game-log.md` counted fewer logs.)
+- **`Game.log`'s contract marker** (`docs/game-log.md` "Contracts") names `contract [<definition>]`, a contract's `debugName`; `contractDefinitionId[…]`, its `id`; and `generator name […]`, its `ContractGenerator` record's name. In the logs of this build, 13 of the 14 definitions seen named exactly one contract, its ID matched each time, and every generator name was a record's. The 2,578 contracts hold 2,561 names: 15 names stand for two contracts each, such as `Refueling_Decoy_Nyx`, and 3 contracts have none, so the ID is the exact key.
+- **A contract to its faction**: through its handler's `factionReputation` ("A Contract"), not the definition's first part. Whether the ledger should take it from there is #377.
+- **A blueprint to a contract**: blueprint → the pools that hold it → the contracts whose results give those pools → each one's faction, standings and area.
+- **A recipe to where its materials are mined**: a recipe names refined resources; an ore's `refinedVersion` names its refined resource; a `MineableElement` names its ore; and so on up to the provider and its place ("Where a Resource Is Found").
+- **A contract's area to the places**: `MissionLocality` and `StarMapObject` records, the store of places' keys ("Where a Contract Is Offered").
 - **A ship to its components**: the stock loadout's entries, by port ("The Stock Loadout").
 - **A component to its stats**: its own record's `Components` ("A Component's Stats").
 - **A name to its text**: `global.ini`, as for the places.
 
 ## What Is Not There
 
-Each stays "not given" in `docs/crew-member.md` "The Facts and Their Sources", or goes to another source:
+Each stays "not given" or "partial" in `docs/crew-member.md` "The Facts and Their Sources", or goes to another source:
 
 - **Prices, and which shop sells an item**: set by the game's servers. `Data\Scripts\ShopInventories\` holds 120 files named for shops, Port Olisar's among them, which left the game years ago, and they are encrypted. These are #371's.
 - **The claim's price**: only the multiplier is there. The ledger may give it, as the debit after a claim, once `Game.log`'s claim line is read (#370).
@@ -145,9 +258,17 @@ Each stays "not given" in `docs/crew-member.md` "The Facts and Their Sources", o
 - **The quantum fuel a jump takes**: the drive's fields are there, but their units and how they turn into fuel over a distance are not stated. The fuel a leg takes stays the ledger's (`docs/ledger.md` "The Fuel a Leg Usually Takes"), which has quantum fuel only from 5.0's stream (#376).
 - **Heat as one figure**: the archive gives the temperatures and the rate of change per state, not a single "runs hotter" number. Which of them a comparison uses is #376.
 - **Which record is the player's version of a ship**, when asked by name ("Which Record Is the Player's Ship").
+- **How 932 blueprints are got**: they are in no pool a released contract gives ("Who Gives a Blueprint"). Whether one drops as loot, comes from an event, or can't be got yet is not in the database.
+- **A contract's aUEC reward**, when it is calculated, as on 2,080 of the released contracts: the game's servers work it out.
+- **What the contract board offers now**: the archive says what may be offered, at which standings and where, not what is offered at a moment.
+- **Where an in-person giver stands**: only as text ("Where a Contract Is Offered").
+- **How long a resource lasts in the hold, and where it is most likely found across places** (#378).
+- **A refining method's yield, time and cost**: only its name and a line of text ("Refining"). These are #371's.
 
 ## A Measure of the Whole
 
 - **Counts**: 1,111 vehicles (about 250 names a player may own), 26,901 items, of which 754 are the core components (power plants, shields, coolers, quantum and jump drives, radars and fuel tanks), 696 of them named.
 - **Time**, from a Release build on LIVE, each from opening the archive: every item with its stats 1.8 s, and every vehicle with its loadout flattened 2.4 s. The archive's directory and the database took 0.9 to 1.1 s of each, which the places' extraction spends already (about 1.2 s in `docs/locations.md` "What the Probe Showed"); the items took 0.7 s more and the vehicles 1.5 s. Read once for both, that is about 3.2 s. The probe peaked at 0.85 GB, since it kept the archive's 1,399,137 directory entries as objects, which the places command does not.
-- **Size**, as tab-separated text: all 26,901 items with their stats 5.6 MB; the 1,111 vehicles' summaries 0.5 MB, and their flattened loadouts 14.8 MB. Kept to the 297 ships without a variant's suffix and the 754 core components, the loadouts are 37,347 rows, 3.1 MB, of which 2,879 rows are core components.
+- **The rest's counts**: 1,635 blueprints with their recipes, 176 pools of 840 entries, 2,578 contracts in 113 generators (2,229 released), 39 factions, 46 standing scopes, 23 givers, 20 localities, 49 providers of 1,014 elements, 572 harvestables, 249 compositions, 46 elements and 9 refining methods.
+- **The rest's time**: each of blueprints, pools, contracts, standings and mining took under 0.1 s once the database was read; the probe ran each from opening the archive in 0.9 to 1.0 s. Finding the providers in the containers took 6.3 s, since the probe read every file of 575 containers whole and peaked at 2.4 GB. The places' walk, which opens only the containers it needs, would likely find them for little more, but that was not tried.
+- **Size**, as tab-separated text: all 26,901 items with their stats 5.6 MB; the 1,111 vehicles' summaries 0.5 MB, and their flattened loadouts 14.8 MB. Kept to the 297 ships without a variant's suffix and the 754 core components, the loadouts are 37,347 rows, 3.1 MB, of which 2,879 rows are core components. The contracts, with every prerequisite and result as text, 1.4 MB; the recipes 0.5 MB; the pools, standings and mining 0.3 MB together.
