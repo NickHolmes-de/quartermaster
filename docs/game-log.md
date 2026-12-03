@@ -183,9 +183,9 @@ Samples, the notification from build 13220821 and the pair from build 12660092:
 
 ### Contracts
 
-Seen in build 13220821, `Abandon` up to build 12519617. No parser reads these lines yet: which of them become the ledger's records is ADR 0022, proposed (`docs/ledger.md` "A Contract"). Each carries the contract's ID, a GUID, which names the contract and not the player.
+Seen in build 13220821, `Abandon` up to build 12519617. No parser reads these lines yet: which of them become the ledger's records is ADR 0022, not yet built (`docs/ledger.md` "A Contract"). Each carries the contract's ID, a GUID, which names the contract and not the player.
 
-| Pattern | Meaning | ADR 0022 proposes |
+| Pattern | Meaning | ADR 0022 makes it |
 |---|---|---|
 | `Added notification "Contract Accepted: <title>: "` … `MissionId: [<id>]` | The player takes a contract. The game announces it again for contracts already held, several at one moment, with no join between. | A `contract` record with `taken`, the first time in a run of the game |
 | `<EndMission> Ending mission for player. MissionId[<id>] Player[<handle>] PlayerId[<geid>] CompletionType[<type>] Reason[…]` | The contract ends. `<type>` is `Complete`, `Fail`, `Abandon` or `Deactivate`. | A `contract` record with `completed`, `failed`, `abandoned` or `ended` |
@@ -244,7 +244,7 @@ These come from telemetry where its stream shows them (`docs/telemetry.md` "What
 
 The log holds the player's handle, their account and character IDs (GEID), other players' handles, server addresses, session and shard IDs, the PC's name and Windows user, and the times of play (`docs/brief.md` "Personal Data"). So:
 
-- **The handle is in far more lines than `Player[…]`**: in `<EndMission>` and `<CommsNotifications>` beside the values ADR 0022 would keep, in the inventory, connection and objective-marker lines, in repeated error lines (`[SPAM <n>]`) and quantum travel's errors (`<Trying to QT when not in Idle>`), and in lines with no tag at all. Another player's handle can be in a notification's text (`Quantum Travel Calibration Started By <handle>`). So a value is taken only from its named place in a line, never by searching a line for text, and a real log is read only on the PC, as tags, counts or shapes with every value masked, never as its lines.
+- **The handle is in far more lines than `Player[…]`**: in `<EndMission>` and `<CommsNotifications>` beside the values ADR 0022 keeps, in the inventory, connection and objective-marker lines, in repeated error lines (`[SPAM <n>]`) and quantum travel's errors (`<Trying to QT when not in Idle>`), and in lines with no tag at all. Another player's handle can be in a notification's text (`Quantum Travel Calibration Started By <handle>`). So a value is taken only from its named place in a line, never by searching a line for text, and a real log is read only on the PC, as tags, counts or shapes with every value masked, never as its lines.
 - **The app never writes a log line to its own log**, only the event it found, so that the app's log holds no personal data (DATA-5).
 - **The parser keeps one value from a line, and only from these**: the build, the place of a loading screen, a jurisdiction's name, a quantum target's destination and a route's start, never the route's destination. A value with a control character, or longer than 80 characters, is dropped, and so is a destination that is only digits, an entity ID ("Quantum Travel"). No ID, address or handle is kept (DATA-4).
 - **Tests use made-up lines** in the shapes above, with made-up times, never lines from a real log (DEV-7).
