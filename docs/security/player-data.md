@@ -50,7 +50,7 @@ From `[Voice]`, the app hears the player while push-to-talk is held, and turns w
 
 > **DATA-18** `[Voice]` The player's voice MUST be held only in memory, never written to a file, a temporary one included, and MUST be released once its text is recognised or its exchange ends (T36).
 
-> **DATA-19** `[Voice]` What the player said, the requests sent to a cloud service and the answers they return MUST NOT be kept beyond their exchange: not in the ledger, the app's log or a file. The log names what happened (an utterance recognised, a phrase matched, an action sent, a limit reached), never what was said or answered (T37).
+> **DATA-19** `[Voice]` What the player said, the requests sent to a cloud service and the answers they return MUST NOT be kept beyond their exchange: not in the ledger, the app's log or a file. The log names what happened (an utterance recognised, a phrase matched, an action sent, a limit reached), never what was said or answered (T37). The one exception is the speaking voice's list of words spelled out (`spelled-words.txt`, `docs/voice.md` "The Speaking Voice"), which MAY keep each word the voice spelled out, alone, lower-cased and with its count, and nothing else: no sentence, time or order of speaking. A lone word with a count says little of what was asked or answered, and the list is what shows which words the game's lexicon lacks.
 
 > **DATA-20** `[Voice]` A test MUST feed made-up utterances and answers carrying marker values through the speech, LLM and action paths, and fail if any marker appears in the log (T37).
 
