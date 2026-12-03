@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using Quartermaster.App;
 using Quartermaster.Calendar;
+using Quartermaster.GameState;
 using Quartermaster.Ledger;
 using Quartermaster.Places;
 using Quartermaster.Voice.Keys;
@@ -297,6 +298,22 @@ internal sealed class MadeUpLedger(TimeProvider? time = null) : ILedgerQueries, 
         Call(LlmTools.PlayerStatus);
         var read = ReadingQueries.Result(new PlayerNow(0.82, 0.64, 0.18, 0.55, 36.9, 78, "no", -41, CrimeStat: null));
         return Task.FromResult(read with { Food = read.Food! with { Band = "low" } });
+    }
+
+    /// <summary>
+    /// An invented ship in flight, the same Cutlass as the hydrogen's, with the shields' warning lit at major and the
+    /// coolers' at minor, the quantum fuel unknown as on 4.10 and the hull and shields unknown as before 5.0, so that the
+    /// run shows each said as designed (docs/voice.md "The Measure").
+    /// </summary>
+    public Task<ShipStatusResult> ShipStatusAsync(CancellationToken cancellation)
+    {
+        Call(LlmTools.ShipStatus);
+        var warnings = GameSignals.WarningKeys
+            .Select(key => KeyValuePair.Create(key, (string?)(key switch { "shld" => "major", "cool" => "minor", _ => "nominal" })))
+            .ToList();
+        return Task.FromResult(ReadingQueries.Result(new ShipNow(
+            "DRAK_Cutlass_Black", Power: "on", ShieldPower: "on", Gear: "up", Vtol: "off", Landed: false, warnings,
+            Hydrogen: 0.4, Quantum: null, Decoys: 12, Noise: 4)));
     }
 
     /// <summary>The entity name of the made-up stop the player is at.</summary>

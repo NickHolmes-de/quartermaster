@@ -86,6 +86,9 @@ public interface IGameReadings
 
     /// <summary>The player's character now, each field with its figure and band, read at the moment asked.</summary>
     Task<PlayerStatusResult> PlayerStatusAsync(CancellationToken cancellation);
+
+    /// <summary>The ship the player sits in now, each field with its state or figure, read at the moment asked.</summary>
+    Task<ShipStatusResult> ShipStatusAsync(CancellationToken cancellation);
 }
 
 /// <summary>

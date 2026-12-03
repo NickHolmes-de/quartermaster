@@ -2,6 +2,7 @@ using System.Text.Json;
 using Quartermaster.App;
 using Quartermaster.Game.Telemetry.Decoding;
 using Quartermaster.GameState;
+using Quartermaster.Ledger;
 using Quartermaster.Logging;
 using Quartermaster.Voice.Llm;
 
@@ -46,7 +47,7 @@ public sealed class ReadingQueriesTests
     public async Task Hydrogen_IsReadOnTheDispatcher_WhenAsked()
     {
         var posted = new List<Action>();
-        var readings = new ReadingQueries(posted.Add, () => new HydrogenNow("MRKR_MARKERSHIP", true, false, 0.3, 12), () => null);
+        var readings = new ReadingQueries(posted.Add, () => new HydrogenNow("MRKR_MARKERSHIP", true, false, 0.3, 12), () => null, () => null);
 
         var asked = readings.HydrogenAsync(TestContext.Current.CancellationToken);
         Assert.False(asked.IsCompleted);
@@ -62,7 +63,7 @@ public sealed class ReadingQueriesTests
     public async Task Hydrogen_ADispatcherThatNeverRuns_IsCancelledWithTheExchange()
     {
         using var cancel = new CancellationTokenSource();
-        var readings = new ReadingQueries(_ => { }, () => throw new InvalidOperationException(), () => null);
+        var readings = new ReadingQueries(_ => { }, () => throw new InvalidOperationException(), () => null, () => null);
 
         var asked = readings.HydrogenAsync(cancel.Token);
         await cancel.CancelAsync();
@@ -74,7 +75,7 @@ public sealed class ReadingQueriesTests
     public async Task PlayerStatus_IsReadOnTheDispatcher_WhenAsked()
     {
         var posted = new List<Action>();
-        var readings = new ReadingQueries(posted.Add, () => throw new InvalidOperationException(), () => null);
+        var readings = new ReadingQueries(posted.Add, () => throw new InvalidOperationException(), () => null, () => null);
 
         var asked = readings.PlayerStatusAsync(TestContext.Current.CancellationToken);
         Assert.False(asked.IsCompleted);
@@ -165,6 +166,153 @@ public sealed class ReadingQueriesTests
         var json = JsonSerializer.Serialize(ReadingQueries.Result((PlayerNow?)null), LlmJson.Default.PlayerStatusResult);
         Assert.Equal("{\"note\":\"no stream\"}", json);
     }
+
+    [Fact]
+    public async Task ShipStatus_IsReadOnTheDispatcher_WhenAsked()
+    {
+        var posted = new List<Action>();
+        var readings = new ReadingQueries(posted.Add, () => throw new InvalidOperationException(), () => null, () => new ShipNow(Ship: null));
+
+        var asked = readings.ShipStatusAsync(TestContext.Current.CancellationToken);
+        Assert.False(asked.IsCompleted);
+        Assert.Single(posted)();
+
+        Assert.Equal(ReadingQueries.NoShipNote, (await asked).Note);
+    }
+
+    [Fact]
+    public void ShipStatus_FromTheLayer_GivesEachField_TheLightsLit_AndSendsNothingElse()
+    {
+        var layer = Layer();
+        Telemetry(layer, GameSignals.Power, "on");
+        Telemetry(layer, GameSignals.PowerShields, "off");
+        Telemetry(layer, GameSignals.LandingGear, "deploying");
+        Telemetry(layer, GameSignals.Vtol, "on");
+        foreach (var key in GameSignals.WarningKeys)
+        {
+            Telemetry(layer, GameSignals.Warning(key), key switch { "shld" => "major", "cool" => "minor", "pwr" => "off", _ => "nominal" });
+        }
+
+        Publish(layer, GameReadings.Decoys, 12);
+        Publish(layer, GameReadings.Noise, 4);
+        Publish(layer, GameReadings.Hull, 0.873456);
+        Publish(layer, GameReadings.Shields, 0.453456);
+
+        // Markers in what ship_status does not send.
+        Publish(layer, GameReadings.Speed, 987654.321);
+        Publish(layer, GameReadings.Balance, 876543.21);
+        Publish(layer, GameReadings.HeartRate, 131.23456);
+        layer.Publish(GameSignals.Lights, "on", SignalSource.Telemetry, T0);
+        var trip = new TripNow("DRAK_Cutlass_Black", Pilot: false, "MRKR_STOP", "MRKR_TARGET", 0.412345, 0.765432, "MRKR_ZONE", Landed: true, "MRKR_START", HydrogenSeen: true, QuantumSeen: true);
+
+        var result = ReadingQueries.Result(ShipNow.From(layer, trip, T0, T0.AddSeconds(1)));
+
+        Assert.Equal("Cutlass Black", (string?)result.Ship);
+        Assert.Equal(StatusField.State("on"), result.Power);
+        Assert.Equal(StatusField.State("off"), result.ShieldPower);
+        Assert.Equal(StatusField.State("moving"), result.Gear);
+        Assert.Equal(StatusField.State("on"), result.Vtol);
+        Assert.Equal(StatusField.State("yes"), result.Landed);
+        Assert.Equal([new ShipWarning("shields", "major"), new ShipWarning("coolers", "minor")], result.Warnings);
+        Assert.Equal("2", result.Count);
+        Assert.Equal(new StatusField("41%", null), result.Hydrogen);
+        Assert.Equal(new StatusField("77%", null), result.Quantum);
+        Assert.Equal(new StatusField("12", null), result.Decoys);
+        Assert.Equal(new StatusField("4", null), result.Noise);
+        Assert.Equal(new StatusField("87%", null), result.Hull);
+        Assert.Equal(new StatusField("45%", null), result.Shields);
+        Assert.Null(result.Note);
+
+        var json = JsonSerializer.Serialize(result, LlmJson.Default.ShipStatusResult);
+        Assert.DoesNotContain("DRAK", json, StringComparison.Ordinal);
+        Assert.All(["987", "876", "131", "3456", "2345", "STOP", "TARGET", "ZONE", "START", "lights", "pilot", "\"shld\"", "\"cool\""], marker => Assert.DoesNotContain(marker, json, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ShipStatus_NoLightLit_IsAnEmptyListWithACountOfNought()
+    {
+        var layer = Layer();
+        foreach (var key in GameSignals.WarningKeys)
+        {
+            Telemetry(layer, GameSignals.Warning(key), "nominal");
+        }
+
+        var result = ReadingQueries.Result(ShipNow.From(layer, Seated(), T0, T0));
+
+        Assert.Empty(result.Warnings!);
+        Assert.Equal("0", result.Count);
+    }
+
+    [Fact]
+    public void ShipStatus_ALightNotRead_MakesTheCountUnknown_ButKeepsTheLightsLit()
+    {
+        var layer = Layer();
+        foreach (var key in GameSignals.WarningKeys.Where(key => key != "radr"))
+        {
+            Telemetry(layer, GameSignals.Warning(key), key == "thr" ? "major" : "off");
+        }
+
+        var result = ReadingQueries.Result(ShipNow.From(layer, Seated(), T0, T0));
+
+        Assert.Equal([new ShipWarning("thrusters", "major")], result.Warnings);
+        Assert.Equal(StatusBands.Unknown, result.Count);
+    }
+
+    [Fact]
+    public void ShipStatus_ASignalFromAssumedState_IsUnknown()
+    {
+        var layer = Layer();
+        layer.Publish(GameSignals.LandingGear, "down", SignalSource.Assumed, T0);
+        layer.Publish(GameSignals.Power, "on", SignalSource.Assumed, T0);
+        layer.Publish(GameSignals.Warning("shld"), "major", SignalSource.Assumed, T0);
+
+        var result = ReadingQueries.Result(ShipNow.From(layer, Seated(), T0, T0));
+
+        Assert.Equal(StatusField.Unknown, result.Gear);
+        Assert.Equal(StatusField.Unknown, result.Power);
+        Assert.Empty(result.Warnings!);
+        Assert.Equal(StatusBands.Unknown, result.Count);
+    }
+
+    [Fact]
+    public void ShipStatus_AFieldNotKnown_IsUnknown_AFuelNotYetAboveNoughtIncluded()
+    {
+        var layer = Layer();
+        var trip = Seated() with { Hydrogen = 0.5, HydrogenSeen = true, Quantum = 0, QuantumSeen = false };
+
+        var result = ReadingQueries.Result(ShipNow.From(layer, trip, T0, T0));
+
+        Assert.Equal(new StatusField("50%", null), result.Hydrogen);
+        Assert.All(
+            [result.Quantum, result.Power, result.ShieldPower, result.Gear, result.Vtol, result.Decoys, result.Noise, result.Hull, result.Shields],
+            field => Assert.Equal(StatusField.Unknown, field));
+        var json = JsonSerializer.Serialize(result, LlmJson.Default.ShipStatusResult);
+        Assert.Contains("\"hull\":{\"band\":\"unknown\"}", json, StringComparison.Ordinal);
+        Assert.Contains("\"landed\":{\"band\":\"no\"}", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ShipStatus_OnFoot_IsNoShipSeated_AndNoStreamIsNoStream_WithNoField()
+    {
+        var layer = Layer();
+        Telemetry(layer, GameSignals.Power, "on");
+
+        var onFoot = JsonSerializer.Serialize(ReadingQueries.Result(ShipNow.From(layer, Seated() with { Ship = null }, T0, T0)), LlmJson.Default.ShipStatusResult);
+        Assert.Equal("{\"note\":\"no ship seated\"}", onFoot);
+
+        Assert.Null(ShipNow.From(layer, Seated(), lastFrame: null, T0));
+        Assert.Null(ShipNow.From(layer, Seated(), T0, T0 + TelemetryFeed.StalledAfter + TimeSpan.FromMilliseconds(1)));
+        var noStream = JsonSerializer.Serialize(ReadingQueries.Result((ShipNow?)null), LlmJson.Default.ShipStatusResult);
+        Assert.Equal("{\"note\":\"no stream\"}", noStream);
+    }
+
+    [Fact]
+    public void EveryWarningLight_HasItsWord() =>
+        Assert.All(GameSignals.WarningKeys, key => Assert.True(StatusBands.WarningWords.ContainsKey(key), key));
+
+    private static TripNow Seated() => new("DRAK_Cutlass_Black", Pilot: true, Stop: null, Target: null, Hydrogen: null, Quantum: null);
+
+    private static void Telemetry(GameStateLayer layer, string id, string state) => layer.Publish(id, state, SignalSource.Telemetry, T0);
 
     private static GameStateLayer Layer() =>
         new(GameSignals.All, new AppLog(new StringWriter(), TimeProvider.System, profile: null), GameReadings.All);

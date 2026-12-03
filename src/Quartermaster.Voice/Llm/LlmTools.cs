@@ -50,6 +50,8 @@ internal sealed record HydrogenCall(string Id) : CheckedCall(Id, LlmTools.Hydrog
 
 internal sealed record PlayerStatusCall(string Id) : CheckedCall(Id, LlmTools.PlayerStatus);
 
+internal sealed record ShipStatusCall(string Id) : CheckedCall(Id, LlmTools.ShipStatus);
+
 /// <param name="Place">The name as the player said it, at most 64 characters, matched against the store of places alone.</param>
 internal sealed record LastVisitCall(string Id, string Place) : CheckedCall(Id, LlmTools.LastVisit);
 
@@ -97,6 +99,7 @@ internal union QueryCall(
     UsualFuelCall,
     HydrogenCall,
     PlayerStatusCall,
+    ShipStatusCall,
     LastVisitCall,
     DayRouteCall,
     EarningsByPlaceCall,
@@ -118,6 +121,7 @@ internal union QueryCall(
         UsualFuelCall c => c,
         HydrogenCall c => c,
         PlayerStatusCall c => c,
+        ShipStatusCall c => c,
         LastVisitCall c => c,
         DayRouteCall c => c,
         EarningsByPlaceCall c => c,
@@ -181,6 +185,7 @@ public static partial class LlmTools
     public const string WhereAmI = "where_am_i";
     public const string HydrogenAtThisBurn = "hydrogen_at_this_burn";
     public const string PlayerStatus = "player_status";
+    public const string ShipStatus = "ship_status";
 
     /// <summary>The most runs <c>recent_runs</c> gives.</summary>
     public const int MostRecentRuns = 5;
@@ -318,7 +323,11 @@ public static partial class LlmTools
             """{"type": "object", "properties": {}, "additionalProperties": false}"""),
         new(
             PlayerStatus,
-            "Call for how the player's character is doing, such as how am I doing or can I breathe out there: their health, oxygen, food, drink, body temperature, heart rate, whether the air where they are is breathable, the temperature outside, and their crime stat. The game gives them, so it takes no parameter. Returns each field with its figure and its band: food and drink are how fed and watered the character is. Say a field whose band is unknown as not known, never as fine; say a field with no band as its figure, never as high, low or fine. Or the note no stream, when nothing can be read now.",
+            "Call for how the player's character is doing, such as how am I doing or can I breathe out there: their health, oxygen, food, drink, body temperature, heart rate, whether the air where they are is breathable, the temperature outside, and their crime stat. For a status report, such as how are we doing, call ship_status in the same response too. The game gives them, so it takes no parameter. Returns each field with its figure and its band: food and drink are how fed and watered the character is. Say a field whose band is unknown as not known, never as fine; say a field with no band as its figure, never as high, low or fine. Or the note no stream, when nothing can be read now.",
+            """{"type": "object", "properties": {}, "additionalProperties": false}"""),
+        new(
+            ShipStatus,
+            "Call for how the ship the player sits in is doing, such as how's my ship or are any warnings lit: its power, shields' power, landing gear, VTOL, whether it has landed, the warning lights lit, its hydrogen and quantum fuel, decoys and noise, hull and shields. For how long the fuel lasts, call hydrogen_at_this_burn; for a status report, such as how are we doing, call player_status in the same response too. The game gives them, so it takes no parameter. Returns the ship, each field with its state or figure, and the lights lit with their level and count. Say a field whose band is unknown as not known, never as fine, and a count of unknown as the lights not read, never as none lit; say a field with no band as its figure, never as high, low or fine. Or a note: no stream, when nothing can be read now, or no ship seated.",
             """{"type": "object", "properties": {}, "additionalProperties": false}"""),
     ];
 
@@ -359,6 +368,7 @@ public static partial class LlmTools
             WhereAmI => [],
             HydrogenAtThisBurn => [],
             PlayerStatus => [],
+            ShipStatus => [],
             _ => null,
         };
         if (parameters is null)
@@ -399,6 +409,7 @@ public static partial class LlmTools
         UsualFuel => new UsualFuelCall(id),
         HydrogenAtThisBurn => new HydrogenCall(id),
         PlayerStatus => new PlayerStatusCall(id),
+        ShipStatus => new ShipStatusCall(id),
         LastVisit => PlaceOf(input, "place") is { } visited ? new LastVisitCall(id, visited) : NoQuery,
         DayRoute => Is(input, "period", "today"u8) ? new DayRouteCall(id, Yesterday: false)
             : Is(input, "period", "yesterday"u8) ? new DayRouteCall(id, Yesterday: true)

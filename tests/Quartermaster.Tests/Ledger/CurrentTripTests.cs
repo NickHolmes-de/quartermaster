@@ -19,7 +19,22 @@ public sealed class CurrentTripTests
         _trip.Take(new FuelRead(FuelKind.Hydrogen, new Sample(0.6, T0)));
         _trip.Take(new FuelRead(FuelKind.Quantum, new Sample(0.8, T0)));
 
-        Assert.Equal(new TripNow("DRAK_Cutlass_Black", true, "Everus Harbor", "Lorville", 0.6, 0.8), _trip.Now);
+        Assert.Equal(new TripNow("DRAK_Cutlass_Black", true, "Everus Harbor", "Lorville", 0.6, 0.8, HydrogenSeen: true, QuantumSeen: true), _trip.Now);
+    }
+
+    [Fact]
+    public void Take_AFuelAtNought_IsNotSeenUntilAboveIt_AndALeftShipIsReadAfresh()
+    {
+        _trip.Take(new ShipFacts(Seats.Seated, CrewRoles.Pilot, "DRAK_Cutlass_Black", Landed: false, Power: true, T0));
+        _trip.Take(new FuelRead(FuelKind.Hydrogen, new Sample(0.6, T0)));
+        _trip.Take(new FuelRead(FuelKind.Quantum, new Sample(0, T0)));
+        Assert.Equal((true, false), (_trip.Now.HydrogenSeen, _trip.Now.QuantumSeen));
+
+        _trip.Take(new FuelRead(FuelKind.Hydrogen, new Sample(0, T0)));
+        Assert.True(_trip.Now.HydrogenSeen);
+
+        _trip.Take(new ShipFacts(Seats.OnFoot, null, null, null, null, T0));
+        Assert.False(_trip.Now.HydrogenSeen);
     }
 
     [Fact]

@@ -96,6 +96,22 @@ internal sealed class FakeGameReadings : IGameReadings
         Calls.Add("player_status");
         return Task.FromResult(Player);
     }
+
+    public ShipStatusResult Ship { get; set; } = new(
+        Ship: GameName.Of("Cutlass Black"),
+        Power: StatusField.State("on"),
+        Gear: StatusField.State("up"),
+        Warnings: [new ShipWarning("shields", "major")],
+        Count: "1",
+        Hydrogen: new("40%", null),
+        Quantum: StatusField.Unknown,
+        Hull: StatusField.Unknown);
+
+    public Task<ShipStatusResult> ShipStatusAsync(CancellationToken cancellation)
+    {
+        Calls.Add("ship_status");
+        return Task.FromResult(Ship);
+    }
 }
 
 /// <summary>Stands in for the store of places' queries: made-up results, each call kept.</summary>

@@ -296,6 +296,7 @@ public sealed class Answers(
             UsualFuelCall => LlmAllowList.BoundedUtf8(await ledger.UsualFuelAsync(cancellation).ConfigureAwait(false)),
             HydrogenCall => JsonSerializer.SerializeToUtf8Bytes(await readings.HydrogenAsync(cancellation).ConfigureAwait(false), LlmJson.Default.EnduranceResult),
             PlayerStatusCall => JsonSerializer.SerializeToUtf8Bytes(await readings.PlayerStatusAsync(cancellation).ConfigureAwait(false), LlmJson.Default.PlayerStatusResult),
+            ShipStatusCall => JsonSerializer.SerializeToUtf8Bytes(await readings.ShipStatusAsync(cancellation).ConfigureAwait(false), LlmJson.Default.ShipStatusResult),
             LastVisitCall visit => JsonSerializer.SerializeToUtf8Bytes(await ledger.LastVisitAsync(visit.Place, cancellation).ConfigureAwait(false), LlmJson.Default.LastVisitResult),
             DayRouteCall day => LlmAllowList.BoundedUtf8(await ledger.DayRouteAsync(day.Yesterday, cancellation).ConfigureAwait(false)),
             EarningsByPlaceCall byPlace => LlmAllowList.BoundedUtf8(await ledger.EarningsByPlaceAsync(byPlace.Period, byPlace.ByBody, byPlace.Place, cancellation).ConfigureAwait(false)),

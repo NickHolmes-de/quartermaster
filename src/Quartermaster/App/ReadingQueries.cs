@@ -1,5 +1,6 @@
 using Quartermaster.Game.Telemetry.Decoding;
 using Quartermaster.GameState;
+using Quartermaster.Ledger;
 using Quartermaster.Voice.Llm;
 
 namespace Quartermaster.App;
@@ -57,15 +58,78 @@ internal sealed record PlayerNow(
 }
 
 /// <summary>
+/// The ship the player sits in as the game-state layer and <c>CurrentTrip</c> hold it now, unrounded, each value null
+/// when it is not known: the layer holds none, a signal's shown value is not telemetry's, or a fuel has not been above 0
+/// since the player sat down.
+/// </summary>
+/// <param name="Ship">The ship's class, <c>CurrentTrip</c>'s; null with no ship seated, and then nothing else is read.</param>
+/// <param name="Gear"><c>down</c>, <c>up</c> or a moving state, <c>deploying</c> or <c>retracting</c>.</param>
+/// <param name="Vtol"><c>on</c>, <c>off</c> or a moving state.</param>
+/// <param name="Warnings">Each warning light's key with its state, in the stream's order; the state null when not known.</param>
+internal sealed record ShipNow(
+    string? Ship,
+    string? Power = null,
+    string? ShieldPower = null,
+    string? Gear = null,
+    string? Vtol = null,
+    bool Landed = false,
+    IReadOnlyList<KeyValuePair<string, string?>>? Warnings = null,
+    double? Hydrogen = null,
+    double? Quantum = null,
+    double? Decoys = null,
+    double? Noise = null,
+    double? Hull = null,
+    double? Shields = null)
+{
+    /// <summary>
+    /// The ship from <paramref name="layer"/> and <paramref name="trip"/>, read on the dispatcher; null with no stream,
+    /// as <see cref="PlayerNow.From"/>.
+    /// </summary>
+    public static ShipNow? From(GameStateLayer layer, TripNow trip, DateTimeOffset? lastFrame, DateTimeOffset now)
+    {
+        if (lastFrame is not { } last || now - last > TelemetryFeed.StalledAfter)
+        {
+            return null;
+        }
+
+        if (trip.Ship is not { } ship)
+        {
+            return new ShipNow(Ship: null);
+        }
+
+        double? Read(string id) => layer.Read(id)?.Number;
+
+        // A signal counts only when telemetry shows it, so that what the actions sent imply is never said as the state.
+        string? Shown(string id) => layer.Value(id) is { Source: SignalSource.Telemetry } shown ? shown.State : null;
+
+        return new ShipNow(
+            ship,
+            Shown(GameSignals.Power),
+            Shown(GameSignals.PowerShields),
+            Shown(GameSignals.LandingGear),
+            Shown(GameSignals.Vtol),
+            trip.Landed,
+            [.. GameSignals.WarningKeys.Select(key => KeyValuePair.Create(key, Shown(GameSignals.Warning(key))))],
+            trip.HydrogenSeen ? trip.Hydrogen : null,
+            trip.QuantumSeen ? trip.Quantum : null,
+            Read(GameReadings.Decoys),
+            Read(GameReadings.Noise),
+            Read(GameReadings.Hull),
+            Read(GameReadings.Shields));
+    }
+}
+
+/// <summary>
 /// The game's readings as the LLM's tools (docs/voice.md "The Game's Readings as Tools"). The hydrogen at this burn is
-/// the callouts' own <c>HydrogenEndurance</c>, and the player's state the game-state layer's, both on the dispatcher, so
-/// each query is posted there and its answer awaited, so that it is read at the moment asked and the tool and the
-/// callouts never disagree.
+/// the callouts' own <c>HydrogenEndurance</c>, and the player's and the ship's state the game-state layer's, all on the
+/// dispatcher, so each query is posted there and its answer awaited, so that it is read at the moment asked and the
+/// tool and the callouts never disagree.
 /// </summary>
 /// <param name="post">Posts an item to the dispatcher.</param>
 /// <param name="read">Reads the hydrogen now; called on the dispatcher.</param>
 /// <param name="player">Reads the player's state now, null with no stream; called on the dispatcher.</param>
-internal sealed class ReadingQueries(Action<Action> post, Func<HydrogenNow> read, Func<PlayerNow?> player) : IGameReadings
+/// <param name="ship">Reads the ship's state now, null with no stream; called on the dispatcher.</param>
+internal sealed class ReadingQueries(Action<Action> post, Func<HydrogenNow> read, Func<PlayerNow?> player, Func<ShipNow?> ship) : IGameReadings
 {
     public const string NoShipNote = "no ship seated";
     public const string NotPilotNote = "not flying as pilot";
@@ -77,6 +141,9 @@ internal sealed class ReadingQueries(Action<Action> post, Func<HydrogenNow> read
 
     public Task<PlayerStatusResult> PlayerStatusAsync(CancellationToken cancellation) =>
         OnDispatcherAsync(() => Result(player()), cancellation);
+
+    public Task<ShipStatusResult> ShipStatusAsync(CancellationToken cancellation) =>
+        OnDispatcherAsync(() => Result(ship()), cancellation);
 
     /// <summary>The result for <paramref name="now"/>: the time it lasts, or the note that says why there is none.</summary>
     internal static EnduranceResult Result(HydrogenNow now)
@@ -110,7 +177,53 @@ internal sealed class ReadingQueries(Action<Action> post, Func<HydrogenNow> read
             HeartRate: StatusField.Of(now.HeartRate, Figures.BeatsPerMinute, StatusBands.HeartRate),
             Breathable: StatusField.State(now.Breathable),
             OutsideTemperature: StatusField.Of(now.OutsideTemperature, c => Figures.Degrees(c, 0)),
-            CrimeStat: StatusField.Of(now.CrimeStat, level => Figures.Count((long)Math.Round(level, MidpointRounding.AwayFromZero))));
+            CrimeStat: StatusField.Of(now.CrimeStat, Whole));
+
+    /// <summary>
+    /// The result for <paramref name="now"/>: the ship, each state as its band, each figure rounded by
+    /// <see cref="Figures"/>, and the warnings lit by their word with their count; <c>unknown</c> where a value is not
+    /// known; or the note "no stream" or "no ship seated".
+    /// </summary>
+    internal static ShipStatusResult Result(ShipNow? now)
+    {
+        if (now is null)
+        {
+            return new ShipStatusResult(Note: StatusBands.NoStreamNote);
+        }
+
+        if (now.Ship is not { } ship)
+        {
+            return new ShipStatusResult(Note: NoShipNote);
+        }
+
+        var warnings = now.Warnings ?? [];
+        var lit = warnings
+            .Where(warning => warning.Value is { } state && StatusBands.IsLit(state))
+            .Select(warning => new ShipWarning(StatusBands.WarningWords[warning.Key], warning.Value!))
+            .ToList();
+        var count = warnings.Count == 0 || warnings.Any(warning => warning.Value is null) ? StatusBands.Unknown : Figures.Count(lit.Count);
+        return new ShipStatusResult(
+            Ship: GameName.OfShip(ship),
+            Power: StatusField.State(now.Power),
+            ShieldPower: StatusField.State(now.ShieldPower),
+            Gear: StatusField.State(Moving(now.Gear)),
+            Vtol: StatusField.State(Moving(now.Vtol)),
+            Landed: StatusField.State(now.Landed ? "yes" : "no"),
+            Warnings: lit,
+            Count: count,
+            Hydrogen: StatusField.Of(now.Hydrogen, Figures.Share),
+            Quantum: StatusField.Of(now.Quantum, Figures.Share),
+            Decoys: StatusField.Of(now.Decoys, Whole),
+            Noise: StatusField.Of(now.Noise, Whole),
+            Hull: StatusField.Of(now.Hull, Figures.Share, StatusBands.Hull),
+            Shields: StatusField.Of(now.Shields, Figures.Share, StatusBands.Shields));
+    }
+
+    /// <summary>A gear's or VTOL's state, a moving state as <c>moving</c>, since the player asks where it is, not which way it goes.</summary>
+    private static string? Moving(string? state) => state is "deploying" or "retracting" ? "moving" : state;
+
+    /// <summary>A count or a level, as a whole number.</summary>
+    private static string Whole(double value) => Figures.Count((long)Math.Round(value, MidpointRounding.AwayFromZero));
 
     /// <summary>Runs <paramref name="work"/> on the dispatcher and awaits its answer, or the end of the exchange.</summary>
     private async Task<T> OnDispatcherAsync<T>(Func<T> work, CancellationToken cancellation)

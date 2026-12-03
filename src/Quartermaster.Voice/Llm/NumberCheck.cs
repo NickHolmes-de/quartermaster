@@ -124,7 +124,7 @@ internal sealed partial class NumberCheck
             RunningCostsCall costs => costs.Period,
             EarningsByPlaceCall places => places.Period,
             CostsByStopCall stops => stops.Period,
-            RecentRunsCall or LedgerStatusCall or FuelRoutesCall or UsualFuelCall or HydrogenCall or PlayerStatusCall or LastVisitCall or DayRouteCall
+            RecentRunsCall or LedgerStatusCall or FuelRoutesCall or UsualFuelCall or HydrogenCall or PlayerStatusCall or ShipStatusCall or LastVisitCall or DayRouteCall
                 or WhereIsCall or NearestCall or DistanceCall or PlacesAtCall or WhereAmICall => null,
         };
         if (period is not null && DateOrMonth().IsMatch(period.Value))

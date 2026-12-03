@@ -244,6 +244,21 @@ public sealed class AnswersTests : IDisposable
     }
 
     [Fact]
+    public async Task Ask_AStatusReport_CallsBothStatusTools_AndSpeaksTheShipsFigures()
+    {
+        _llm.Call(("player_status", "{}"), ("ship_status", "{}"));
+        _llm.Answer("Food's low at 18%, and the shields light is lit at major on the board, with 40% hydrogen.");
+
+        await _answers.AskAsync("give me a status report", TestContext.Current.CancellationToken);
+
+        Assert.Equal(["player_status", "ship_status"], _readings.Calls);
+        Assert.Equal(["Food's low at 18%, and the shields light is lit at major on the board, with 40% hydrogen."], Texts());
+        var results = _llm.Requests[1].Messages[^1].Content.Select(block => Assert.IsType<ToolResultBlock>(block.Value).Text()).ToList();
+        Assert.Contains(results, r => r.Contains("\"warnings\":[{\"light\":\"shields\",\"level\":\"major\"}],\"count\":\"1\"", StringComparison.Ordinal));
+        Assert.Contains(results, r => r.Contains("\"quantum\":{\"band\":\"unknown\"}", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Ask_WhenWasILastAtAPlace_CallsLastVisit_AndSpeaksItsDate()
     {
         _llm.Call(("last_visit", """{"place": "Lorville"}"""));

@@ -12,7 +12,9 @@ namespace Quartermaster.Ledger;
 /// <param name="Jurisdiction">The name of the jurisdiction <c>Game.log</c> last said the player entered in this session; null with none.</param>
 /// <param name="Landed">Whether the ship the player sits in has landed, by the frame's flag as it is, not held for 2 s as the ledger's is, so that the callouts see a landing at once; false with no ship.</param>
 /// <param name="Start">The start of the last route line in this session, a display name, until a jump arrives; null with none, or one with no name. A start that is set is newer than the stop (docs/locations.md "Where the Player Is").</param>
-public sealed record TripNow(string? Ship, bool Pilot, string? Stop, string? Target, double? Hydrogen, double? Quantum, string? Jurisdiction = null, bool Landed = false, string? Start = null);
+/// <param name="HydrogenSeen">Whether the hydrogen has been above 0 since the player sat down, the ledger's rule for a fuel that is a reading (docs/ledger.md "The Ship's Fuel").</param>
+/// <param name="QuantumSeen">The same for the quantum fuel, which 4.10 never sends.</param>
+public sealed record TripNow(string? Ship, bool Pilot, string? Stop, string? Target, double? Hydrogen, double? Quantum, string? Jurisdiction = null, bool Landed = false, string? Start = null, bool HydrogenSeen = false, bool QuantumSeen = false);
 
 /// <summary>
 /// Follows what the recorder takes (ADR 0010) to know what the game shows now for the next trip (docs/ledger.md "The
@@ -35,6 +37,8 @@ public sealed class CurrentTrip
     private string? _target;
     private double? _hydrogen;
     private double? _quantum;
+    private bool _hydrogenSeen;
+    private bool _quantumSeen;
     private string? _jurisdiction;
     private string? _start;
 
@@ -46,7 +50,7 @@ public sealed class CurrentTrip
             lock (_gate)
             {
                 var seated = _seat == Seats.Seated ? _ship : null;
-                return new TripNow(seated, seated is not null && Seats.IsPilotSeated(_seat, _role), _stop, _target, _hydrogen, _quantum, _jurisdiction, seated is not null && _landed, _start);
+                return new TripNow(seated, seated is not null && Seats.IsPilotSeated(_seat, _role), _stop, _target, _hydrogen, _quantum, _jurisdiction, seated is not null && _landed, _start, _hydrogenSeen, _quantumSeen);
             }
         }
     }
@@ -82,17 +86,26 @@ public sealed class CurrentTrip
                     _role = facts.Role;
                     _ship = facts.Ship;
                     _landed = facts.Landed ?? false;
+                    if (facts.Ship is null)
+                    {
+                        // The ship is gone, so the next one's fuel is read afresh, as the recorder's is.
+                        _hydrogenSeen = _quantumSeen = false;
+                    }
+
                     break;
                 case StreamChanged { Up: false }:
                     _seat = _role = _ship = null;
                     _landed = false;
                     _hydrogen = _quantum = null;
+                    _hydrogenSeen = _quantumSeen = false;
                     break;
                 case FuelRead { Fuel: FuelKind.Hydrogen } fuel:
                     _hydrogen = fuel.Value?.Number;
+                    _hydrogenSeen |= _hydrogen > 0;
                     break;
                 case FuelRead fuel:
                     _quantum = fuel.Value?.Number;
+                    _quantumSeen |= _quantum > 0;
                     break;
                 case JurisdictionEntered zone:
                     _jurisdiction = zone.Jurisdiction;
@@ -107,5 +120,6 @@ public sealed class CurrentTrip
         _landed = false;
         _lastTarget = _stop = _target = _jurisdiction = _start = null;
         _hydrogen = _quantum = null;
+        _hydrogenSeen = _quantumSeen = false;
     }
 }

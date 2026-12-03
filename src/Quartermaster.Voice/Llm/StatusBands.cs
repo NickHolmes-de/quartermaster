@@ -58,4 +58,31 @@ public static class StatusBands
 
     /// <summary>High above 113 bpm, the most seen on LIVE (docs/telemetry.md "What the Stream Holds"); checked against #353's calm play in #356.</summary>
     public static FieldBands HeartRate { get; } = new(HighWord: "high", HighAbove: 113);
+
+    /// <summary>The hull and the shields, on 5.0: low below the reading at the HUD's first warning, from a 5.0 session, set in #357.</summary>
+    public static FieldBands Hull { get; } = new(LowWord: "low", LowBelow: null);
+
+    /// <inheritdoc cref="Hull"/>
+    public static FieldBands Shields { get; } = new(LowWord: "low", LowBelow: null);
+
+    /// <summary>A state of the ship's warning lights that is lit: <c>minor</c> or <c>major</c>.</summary>
+    public static bool IsLit(string state) => state is "minor" or "major";
+
+    /// <summary>
+    /// Each warning light's word, by its key as the stream names it, so that the LLM hears the system and never the
+    /// stream's key; the state note names the same systems (docs/voice.md "The Game's Readings as Tools").
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> WarningWords { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["pwr"] = "power",
+        ["wpn"] = "weapons",
+        ["thr"] = "thrusters",
+        ["shld"] = "shields",
+        ["cool"] = "coolers",
+        ["qdrv"] = "quantum drive",
+        ["radr"] = "radar",
+        ["prox"] = "proximity",
+        ["hit"] = "hit",
+        ["misl"] = "missile",
+    };
 }
