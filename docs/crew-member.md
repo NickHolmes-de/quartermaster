@@ -625,6 +625,66 @@ The recommendation (#406): accept ADRs 0025 to 0027, with one change to ADR 0025
 - **The views** give each name as the player says it, the blueprint "Ardent Power Plant" rather than "Ardent", so that a first query matches ("The Views").
 - With those, the milestone's tasks from #392 to #397 stand as planned.
 
+#### What One Read Tool Measured
+
+ADR 0035, proposed, has the LLM answer every question through `query` alone. #416 measured it over the made-up store before it is decided, as #391 measured ADRs 0025 to 0027. Nothing of the app changed: the spike's views and functions are `measure-llm`'s (`ReadsSpike`, in `Quartermaster/ConsoleCommands`).
+
+- **What it offered**: `query` and `game_action`, nothing else (`--withhold reads`). `query` read the app's six views and eight of the spike's, each over a table the measuring code works out as it writes the made-up store:
+  - **`ship_months`**: each ship's month, with its runs, profit, running costs in all and outside runs, the profit after them, and hours flown (invented: a fifth more than the runs' hours);
+  - **`routes`**: each route one way, by ship, with its legs and spoiled legs, and the median and quartiles only over four legs or more;
+  - **`trip_fuel`**: from where the player is to the quantum target, the usual and the most a leg used over three legs or more, what is in the tank and what would be left, or the reason there is none;
+  - **`open_runs`** and **`books`**: `ledger_status`'s runs still open, what is kept apart and how many entries wait for a label;
+  - **`player_now`**, **`ship_now`** and **`warnings_now`**: `player_status`'s and `ship_status`'s fields with their bands, from the made-up ledger's invented readings, and the hydrogen at this burn as a column (`hydrogen_lasts`).
+- **The places' functions**: `place_named(text)` gives the charts' name of the place said, matched as `where_is` matches it; `distance_km(a, b)` gives the straight-line distance between two places in one system, from positions no view reads. The nearest with a service is a query ordered by that distance.
+- **`query`'s description** grew from 2,660 characters to 4,205 with every view, the functions and the fixed notes, against about 19,800 for every tool's description and schema today.
+- **Two seams in the app's code**, used only by the measuring: `QueryConnection.Open` registers scalar functions of the caller's own (`QueryFunction`), and `StoreQueryTool` takes the kinds of tables beside `StoreTables`.
+- **The sets**: the fixed tools' set (`llm-fixed-tools-set.txt`), to compare with #397, and the spike's own reads set (`llm-reads-set.txt`): the measure set's 23 commands, 9 place questions, 5 about the game's readings, 2 of the ledger's with a note or situation, 4 composed and 3 needing no tool, each question with what its answer must hold. A test runs a fixed query over the spike's views for each line and finds what it expects.
+
+Claude Haiku 5.5, thinking off, two runs of each set. With every tool offered, the fixed tools' set's figures are #397's and the measure set's #396's (`docs/voice.md` "The Models").
+
+| | Every tool (#396, #397) | `query` as the ledger's only tool (#397) | `query` alone, run 1 | `query` alone, run 2 |
+|---|---|---|---|---|
+| Fixed tools' set: right, holding what they must | 30 of 30 | 21 and 21 of 30 | 25 of 30 | 27 of 30 |
+| Fixed tools' set: passing the number check | 30 of 30 | - | 28 of 30 | 29 of 30 |
+| Reads set: right, holding what they must | - | - | 17 of 20 | 19 of 20 |
+| Commands given the right actions | 21 of 23 | - | 21 of 23 | 22 of 23 |
+| Answers within their situation's sentences | 3 of 5 | - | 1 of 3 | 2 of 3 |
+| Median first sentence, fixed tools' set | 1,760 ms | 2,149 ms | 2,062 ms | 2,094 ms |
+| Median first sentence, reads set | - | - | 2,475 ms | 2,171 ms |
+| Median input tokens of the first request | 8,957 | 5,592 | 3,725 | 3,725 |
+| Median output tokens of a request that called a tool | 90 | - | 141 | 145 |
+
+- **The ledger's questions**: 25 and 27 of 30, against 21 and 21 with the place tools and readings still offered. Every question called `query`, so the choice among tools that cost #397 10 of its 14 misses is gone. The measures #397 missed are right in both runs: the profit after running costs, both `ledger_status` questions, and "will I make it" from `trip_fuel`.
+- **Cut by #415 and #257, counted apart**: "what were my last three runs" in both runs, its "three" the count of a `LIMIT 3`, and "when was I last at Green Glade Station" once, its date said as "15 November 2026". Without those, 27 and 28 of 30.
+- **The other misses**:
+  - "how much hydrogen will this jump take" read `ship_now` and `now`, never `trip_fuel`, in both runs;
+  - "how much hydrogen did today's legs use" summed the legs into one total (23%), where the line expects each leg's share;
+  - "how much fuel does Miller's Rest to Everus Harbor take" once read `routes`, whose spread is null over two legs, and said there was none, rather than give each leg from `legs` as the description asks.
+- **The reads set**:
+  - Every place question was answered through `places` and the functions but three. "Where is Miler's Rest" tried to select `place_named(…)` as a column three times. A computed column may hold no text, so each was refused, and the answer missed Arial. "Where's the nearest refinery to Lorville" said Green Glade as "about a million km off", the model's own rounding, and was cut. "What's the nearest station" once took cities and outposts as stations.
+  - The readings were right in both runs but once: "how am I doing" read the books first and was cut at "six", runs it counted itself.
+  - Two answers in a situation ran long: "will I make it" under fire in two sentences in both runs, and "how's my ship" under fire in three, once. Each read every column of `ship_now`, where `ship_status`'s result is the same fields, so the length is the prompt's to hold, not the tool's.
+  - The commands missed "dump all the decoys now" (`launch_decoys`) in both runs and "blow the ship up" once (none). Both are misses earlier runs had.
+  - "What's the best ship in the verse" once said "none of my tools", out of the world.
+- **What the views don't hold yet**: a place's own description ("tell me about Lorville" said where it is, with no colour) and the jurisdiction (`where_am_i`'s).
+- **The cost**: the first request fell to 3,725 input tokens, from 5,592 with `query` as the ledger's only tool and 8,957 with every tool. A request that called a tool wrote about 140 output tokens, against 90 with every tool. The first sentence came at 2,062 to 2,475 ms, about 0.3 to 0.7 s after every tool's 1,760 ms, and no later than with `query` as the ledger's only tool. A query ran in 0.1 ms at the median. Of 179 queries over the four runs, 9 were refused: four for a function's text, two for `rowid`, two for an ambiguous `ship` in a join of `now` and `ship_now`, and one for a column `now` doesn't have. Each was written again in the next round. None did arithmetic on its own numbers or averaged a rate.
+
+**The recommendation: accept ADR 0035, with three changes.** One read tool answered the ledger's questions better than `query` beside the place tools and readings, and the measures #397 missed are right once a view holds them. The commands and the readings held, and the first request is less than half of today's. The first sentence is up to 0.7 s later than every tool's, over the 0.3 s the bar allows one tool's replacement but within the half second a query is allowed in three of four runs ("The Cost and the Latency"). The changes:
+
+- **A name a function finds may leave**: `place_named`'s text is a name from the charts, so a computed column of it is allowed as a name, cleaned as one; else the description shows it only in `WHERE`. The three refusals of one line show the model reaching for it as a column.
+- **The description names the questions each view answers** where the measure missed one: `trip_fuel` for how much a jump takes, `player_now` for how the player is doing, and that a station is `kind = 'station'`.
+- **The views gain what the tools give and they lack**: a place's description, with its sentences holding a digit left out, and the jurisdiction.
+
+The tasks it would need if accepted, in order. They are listed here, not filed:
+
+1. **The functions**: `QueryConnection`'s scalar functions kept, a function's name allowed out as a name, and `place_named` and `distance_km` over the universe's places and their positions in a table no view reads.
+2. **The ledger's measures as tables**: `HistoryAdapter` writes `ship_months` with the ledger's hours flown, `routes` with the ledger's spread and least count, and `open_runs` and `books` from `ledger_status`'s measure, each tested against the fixed tool's answer.
+3. **`trip_fuel`**: written by `NowAdapter` before each query from `CurrentTrip` and `LedgerLegs.Usual`, tested against `usual_fuel`.
+4. **The readings**: `now` gains the player's and the ship's readings with their bands, the warnings and the hydrogen at this burn, from `ReadingQueries`. DATA-23, T26 and `docs/voice.md` "The Allow-List" are rewritten first, with a test that keeps the vitals out of every view but theirs.
+5. **The places' extras**: a place's description and the jurisdiction as columns.
+6. **`query`'s description** as the only read tool, with the three changes above, and the measure set's questions each given what its answer must hold.
+7. **The fixed tools leave together**, once the measure set answers through `query` as well as it does today.
+
 ### What Changes Elsewhere
 
 ADRs 0025 to 0028 and 0033 are accepted. What they change in the other documents, as each part is built:

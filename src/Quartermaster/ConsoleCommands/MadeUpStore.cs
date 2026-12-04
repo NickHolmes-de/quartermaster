@@ -2,6 +2,7 @@ using Quartermaster.App;
 using Quartermaster.Calendar;
 using Quartermaster.Places;
 using Quartermaster.Store.Queries;
+using Quartermaster.Store.Sqlite;
 using Quartermaster.Voice.Llm;
 
 namespace Quartermaster.ConsoleCommands;
@@ -18,8 +19,13 @@ namespace Quartermaster.ConsoleCommands;
 internal sealed class MadeUpStore : IDisposable
 {
     private readonly CrewStore _store;
+    private readonly SqliteConnection? _spike;
 
-    public MadeUpStore(TimeProvider? time = null, Action<StoreQueryRun>? ran = null)
+    /// <param name="reads">
+    /// With the spike of ADR 0035's views and functions beside the app's (<see cref="ReadsSpike"/>), for
+    /// <c>--withhold reads</c>.
+    /// </param>
+    public MadeUpStore(TimeProvider? time = null, Action<StoreQueryRun>? ran = null, bool reads = false)
     {
         var clock = time ?? TimeProvider.System;
         var today = LocalCalendar.LocalDate(clock.GetUtcNow(), clock.LocalTimeZone);
@@ -28,8 +34,17 @@ internal sealed class MadeUpStore : IDisposable
         {
             _store.Write(History(today));
             _store.Write(Now());
-            _store.Write(PlacesAdapter.Rows(new PlaceIndex(MadeUpLedger.MadeUpPlaces())));
-            Connection = QueryViews.Open(_store.Databases);
+            var places = new PlaceIndex(MadeUpLedger.MadeUpPlaces());
+            _store.Write(PlacesAdapter.Rows(places));
+            if (reads)
+            {
+                (_spike, var uri) = ReadsSpike.Write(_store.Databases, today);
+                Connection = ReadsSpike.Open([.. _store.Databases, (ReadsSpike.Schema, uri)], places);
+            }
+            else
+            {
+                Connection = QueryViews.Open(_store.Databases);
+            }
         }
         catch
         {
@@ -37,7 +52,7 @@ internal sealed class MadeUpStore : IDisposable
             throw;
         }
 
-        Tool = new StoreQueryTool(Connection, ran);
+        Tool = new StoreQueryTool(Connection, ran, reads ? ReadsSpike.Kinds : null);
     }
 
     /// <summary>The guarded connection the queries run on.</summary>
@@ -49,6 +64,7 @@ internal sealed class MadeUpStore : IDisposable
     public void Dispose()
     {
         Connection?.Dispose();
+        _spike?.Dispose();
         _store.Dispose();
     }
 

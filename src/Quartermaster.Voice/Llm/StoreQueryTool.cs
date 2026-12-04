@@ -44,8 +44,14 @@ public interface IStoreQueries
 /// (<see cref="QueryNumbers.WrittenNumbers.HoldsCount"/>).
 /// </summary>
 /// <param name="ran">Given each run, for <c>measure-llm</c>, whose store is made up; the app passes none (DATA-19).</param>
-public sealed partial class StoreQueryTool(QueryConnection connection, Action<StoreQueryRun>? ran = null) : IStoreQueries
+/// <param name="kinds">
+/// The kind of every table's column the views read, by <c>schema.table.column</c>: <see cref="StoreTables.Kinds"/> when
+/// null, as the app passes it; <c>measure-llm</c>'s spike of ADR 0035 adds tables of its own.
+/// </param>
+public sealed partial class StoreQueryTool(QueryConnection connection, Action<StoreQueryRun>? ran = null, IReadOnlyDictionary<string, StoreColumn>? kinds = null) : IStoreQueries
 {
+    private readonly IReadOnlyDictionary<string, StoreColumn> _kinds = kinds ?? StoreTables.Kinds;
+
     public const int MostRows = 20;
     public const int MostBytes = 8 * 1024;
 
@@ -97,7 +103,7 @@ public sealed partial class StoreQueryTool(QueryConnection connection, Action<St
         try
         {
             var rows = connection.Run(sql, MostRows);
-            result = Written(sql, rows, Stopwatch.GetElapsedTime(started));
+            result = Written(sql, rows, _kinds, Stopwatch.GetElapsedTime(started));
         }
         catch (QueryRefusedException e)
         {
@@ -111,7 +117,7 @@ public sealed partial class StoreQueryTool(QueryConnection connection, Action<St
     private static StoreQueryRun Error(string sql, string note, TimeSpan took) =>
         new(sql, JsonSerializer.SerializeToUtf8Bytes(new ToolError(note), LlmJson.Default.ToolError), [], [], note, took);
 
-    private static StoreQueryRun Written(string sql, QueryRows rows, TimeSpan took)
+    private static StoreQueryRun Written(string sql, QueryRows rows, IReadOnlyDictionary<string, StoreColumn> tableKinds, TimeSpan took)
     {
         var kinds = new StoreColumn[rows.Columns.Count];
         for (var i = 0; i < kinds.Length; i++)
@@ -119,7 +125,7 @@ public sealed partial class StoreQueryTool(QueryConnection connection, Action<St
             var column = rows.Columns[i];
             if (column.Origin is { } origin)
             {
-                if (!StoreTables.Kinds.TryGetValue($"{origin.Database}.{origin.Table}.{origin.Column}", out var kind))
+                if (!tableKinds.TryGetValue($"{origin.Database}.{origin.Table}.{origin.Column}", out var kind))
                 {
                     return Error(sql, $"the column {column.Name} has no kind: select it as the view gives it", took);
                 }

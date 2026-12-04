@@ -21,6 +21,7 @@
     <None Include="DefaultBindings\Samples\**" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Voice\llm-measure-set.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Voice\llm-fixed-tools-set.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Voice\llm-reads-set.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

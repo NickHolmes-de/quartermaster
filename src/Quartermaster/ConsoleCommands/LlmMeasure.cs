@@ -154,16 +154,35 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
     /// <summary>What <c>--withhold</c> takes for every one of <see cref="Withholdable"/> at once, so that <c>query</c> is the ledger's only tool.</summary>
     public const string EveryLedgerTool = "all";
 
-    /// <summary>Whether <paramref name="tool"/> is withheld by <paramref name="withheld"/>: that tool, or <see cref="EveryLedgerTool"/>.</summary>
+    /// <summary>
+    /// What <c>--withhold</c> takes for every tool that reads but <c>query</c>, the spike of ADR 0035 (#416): the
+    /// ledger's, the places' and the game's readings, with <c>query</c> over the spike's views and functions
+    /// (<see cref="ReadsSpike"/>), so that a request offers <c>query</c> and <c>game_action</c> alone.
+    /// </summary>
+    public const string EveryReadTool = "reads";
+
+    /// <summary>
+    /// Whether <paramref name="tool"/> is withheld by <paramref name="withheld"/>: that tool, <see cref="EveryLedgerTool"/>
+    /// for one of the ledger's, or <see cref="EveryReadTool"/> for any but <c>query</c> and <c>game_action</c>.
+    /// </summary>
     public static bool Withholds(string? withheld, string tool) =>
-        withheld == tool || (withheld == EveryLedgerTool && Withholdable.Contains(tool, StringComparer.Ordinal));
+        withheld == tool
+        || (withheld == EveryLedgerTool && Withholdable.Contains(tool, StringComparer.Ordinal))
+        || (withheld == EveryReadTool && tool is not (LlmTools.Query or LlmTools.GameAction));
 
-    /// <summary>The lines of the set that need a tool <paramref name="withheld"/> withholds, the ones its run measures.</summary>
+    /// <summary>
+    /// The lines of the set its run measures: those that need a tool <paramref name="withheld"/> withholds, or, with
+    /// <see cref="EveryReadTool"/>, every line, so that the commands show <c>game_action</c> still chosen beside one read
+    /// tool and a question needing no tool still calls none.
+    /// </summary>
     public static IReadOnlyList<MeasuredUtterance> Needing(IReadOnlyList<MeasuredUtterance> set, string withheld) =>
-        [.. set.Where(u => u.Expected.Any(e => Withholds(withheld, e)))];
+        withheld == EveryReadTool ? set : [.. set.Where(u => u.Expected.Any(e => Withholds(withheld, e)))];
 
-    /// <summary>Every tool, but those withheld.</summary>
-    private readonly IReadOnlyList<ToolDefinition> _tools = withheld is null ? LlmTools.All : [.. LlmTools.All.Where(t => !Withholds(withheld, t.Name))];
+    /// <summary>Every tool, but those withheld; with <see cref="EveryReadTool"/>, the spike's <c>query</c> and <c>game_action</c>.</summary>
+    private readonly IReadOnlyList<ToolDefinition> _tools =
+        withheld == EveryReadTool ? [ReadsSpike.QueryTool, LlmTools.GameActionTool]
+        : withheld is null ? LlmTools.All
+        : [.. LlmTools.All.Where(t => !Withholds(withheld, t.Name))];
 
     /// <summary>The expected column of a question that needs no tool.</summary>
     public const string NoTool = "none";
@@ -400,7 +419,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
     {
         var ledger = new MadeUpLedger(time, new StateNow(utterance.NoteItems, utterance.Situation));
         var queries = new List<StoreQueryRun>();
-        using var store = new MadeUpStore(time, run => queries.Add(run));
+        using var store = new MadeUpStore(time, run => queries.Add(run), reads: withheld == EveryReadTool);
         var counting = new CountingClient(client);
         var carried = new List<string>();
         var said = new List<Saying>();
@@ -619,9 +638,18 @@ internal sealed class MadeUpLedger(TimeProvider? time = null, StateNow? state = 
     public Task<PlayerStatusResult> PlayerStatusAsync(CancellationToken cancellation)
     {
         Call(LlmTools.PlayerStatus);
-        var read = ReadingQueries.Result(new PlayerNow(0.82, 0.64, 0.18, 0.55, 36.9, 78, "no", -41, CrimeStat: null));
+        var read = ReadingQueries.Result(Player);
         return Task.FromResult(read with { Food = read.Food! with { Band = "low" } });
     }
+
+    /// <summary>The invented player, unrounded, which ADR 0035's spike (<see cref="ReadsSpike"/>) reads too.</summary>
+    internal static PlayerNow Player { get; } = new(0.82, 0.64, 0.18, 0.55, 36.9, 78, "no", -41, CrimeStat: null);
+
+    /// <summary>The invented ship, unrounded, which ADR 0035's spike (<see cref="ReadsSpike"/>) reads too.</summary>
+    internal static ShipNow Ship { get; } = new(
+        "DRAK_Cutlass_Black", Power: "on", ShieldPower: "on", Gear: "up", Vtol: "off", Landed: false,
+        [.. GameSignals.WarningKeys.Select(key => KeyValuePair.Create(key, (string?)(key switch { "shld" => "major", "cool" => "minor", _ => "nominal" })))],
+        Hydrogen: 0.4, Quantum: null, Decoys: 12, Noise: 4);
 
     /// <summary>
     /// An invented ship in flight, the same Cutlass as the hydrogen's, with the shields' warning lit at major and the
@@ -631,12 +659,7 @@ internal sealed class MadeUpLedger(TimeProvider? time = null, StateNow? state = 
     public Task<ShipStatusResult> ShipStatusAsync(CancellationToken cancellation)
     {
         Call(LlmTools.ShipStatus);
-        var warnings = GameSignals.WarningKeys
-            .Select(key => KeyValuePair.Create(key, (string?)(key switch { "shld" => "major", "cool" => "minor", _ => "nominal" })))
-            .ToList();
-        return Task.FromResult(ReadingQueries.Result(new ShipNow(
-            "DRAK_Cutlass_Black", Power: "on", ShieldPower: "on", Gear: "up", Vtol: "off", Landed: false, warnings,
-            Hydrogen: 0.4, Quantum: null, Decoys: 12, Noise: 4)));
+        return Task.FromResult(ReadingQueries.Result(Ship));
     }
 
     /// <summary>The entity name of the made-up stop the player is at.</summary>

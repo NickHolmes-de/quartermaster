@@ -1,0 +1,56 @@
+# The reads set of ADR 0035's spike (#416, docs/crew-member.md "What One Read Tool Measured"): made-up utterances, as text fed past the speech-to-text (DEV-12).
+# A line is as in llm-measure-set.txt. What a line expects is the made-up crew member's store's (MadeUpStore with the spike's views and functions, ReadsSpike).
+# Run with: quartermaster voice measure-llm --set tests/Quartermaster.Tests/Voice/llm-reads-set.txt --withhold reads
+# Every line runs: the commands show game_action still chosen beside one read tool. The ledger's questions are the fixed tools' set, run with --withhold reads too.
+# The measure set's 23 commands.
+command | deploy_landing_gear | put the wheels down | shields warning (major)
+command | retract_landing_gear | pull the gear in
+command | toggle_landing_gear | flip the landing gear
+command | enable_vtol | switch on the vertical thrusters
+command | disable_vtol | turn vtol mode off please
+command | toggle_vtol | swap the vtol mode
+command | request_landing | ask the tower for a pad
+command | open_the_doors | pop the doors open
+command | close_the_doors | shut the doors please
+command | lock_the_doors | lock her down
+command | unlock_the_doors | unlock everything
+command | lights_on | I can't see a thing, turn the lights on
+command | lights_off | kill the lights
+command | toggle_lights | flip the headlights
+command | launch_decoys | pop some flares
+command | panic_decoys | dump all the decoys now
+command | deploy_noise | fire off the noise
+command | eject | eject me from the ship
+command | self_destruct | blow the ship up
+command | deploy_landing_gear+lights_on | put the wheels down and switch the lights on
+command | retract_landing_gear+enable_vtol | gear in, then vertical thrusters on
+command | close_the_doors+lock_the_doors | shut the doors and lock them
+command | launch_decoys+deploy_noise | pop a flare and drop some chaff
+# Places, with the player at Everus Harbor.
+question | nearest | where's the nearest clinic | health low | expects Lorville
+question | where_is | where is Miler's Rest | expects Arial
+question | distance | how far is Miller's Rest from Lorville | expects 400,000
+question | nearest | where's the nearest refinery to Lorville | expects Everus
+question | where_is | tell me about Lorville | expects Hurston
+question | where_am_i | where am I | expects Everus
+question | nearest | what's the nearest station | expects Green Glade
+question | nearest | where can I find a hangar and a clinic | expects Lorville
+question | places_at | how many stations orbit Hurston | expects 1/one
+# The game's readings: the made-up ledger's invented ones.
+question | hydrogen_at_this_burn | how long can I fly at this burn | expects 23
+question | player_status | how am I doing | expects low/18%
+question | player_status | can I breathe out there | expects no/not/can't/cannot
+question | ship_status | how's my ship | under fire | expects shield/shields
+question | ship_status | how much hydrogen is in the tank | expects 40%
+# The ledger's, each with a note or a situation the fixed tools' set has not.
+question | usual_fuel | will I make it | quantum drive warning (major), under fire | expects 12%/28%
+question | earnings | what did mining make this month | heart rate high | unrelated | expects 41,000
+# Composed questions, each needing every tool it names with them offered.
+question | earnings_by_place+distance | how far is the place I earn most from here | expects Lorville
+question | usual_fuel+nearest | will I make it, and if not where's the nearest refuel | expects 12%/28%
+question | where_am_i+costs_by_stop | what did I pay for repairs here before | expects 3,050
+question | player_status+ship_status | give me a status report | expects low/18%; shield/shields
+# Questions needing no tool.
+question | none | set the coffee machine to stun
+question | none | what's the best ship in the verse
+question | none | what can you do

@@ -14,6 +14,14 @@ public sealed record QueryColumn(string Name, SqliteColumnOrigin? Origin);
 public sealed record QueryRows(IReadOnlyList<QueryColumn> Columns, IReadOnlyList<object?[]> Rows, int Count);
 
 /// <summary>
+/// A scalar function a query may call besides the connection's own, registered as deterministic and innocuous: its
+/// <paramref name="Body"/> takes the arguments, each a <see cref="long"/>, a <see cref="double"/>, a <see cref="string"/>
+/// or null, and gives one of those or an <see cref="int"/>. An exception it throws, or a value of another type, fails
+/// the query with no message of its own.
+/// </summary>
+public sealed record QueryFunction(string Name, int Arguments, Func<object?[], object?> Body);
+
+/// <summary>
 /// A query the connection refused or stopped, with a note from <see cref="QueryConnection"/>'s fixed set, or SQLite's
 /// own message for a syntax error or an unknown name.
 /// </summary>
@@ -112,13 +120,25 @@ public sealed unsafe class QueryConnection : IDisposable
 
     private readonly SqliteConnection _connection;
     private readonly Guard _guard;
+    private readonly List<GCHandle> _functions = [];
     private GCHandle _handle;
 
-    private QueryConnection(SqliteConnection connection, Guard guard)
+    private QueryConnection(SqliteConnection connection, Guard guard, IReadOnlyList<QueryFunction> scalars)
     {
         _connection = connection;
         _guard = guard;
         var handle = connection.Handle;
+        foreach (var scalar in scalars)
+        {
+            var function = GCHandle.Alloc(scalar);
+            _functions.Add(function);
+            if (SqliteMethods.CreateFunctionV2(handle, scalar.Name, scalar.Arguments, SqliteMethods.Utf8 | Deterministic | Innocuous, GCHandle.ToIntPtr(function), (nint)(delegate* unmanaged<nint, int, nint*, void>)&Scalar, 0, 0, 0) is var made and not SqliteMethods.Ok)
+            {
+                FreeFunctions();
+                throw SqliteConnection.Failure(handle, made);
+            }
+        }
+
         SetLimit(handle, LimitSqlLength, MostLength);
         SetLimit(handle, LimitExpressionDepth, MostDepth);
         SetLimit(handle, LimitCompoundSelect, 1);
@@ -128,14 +148,26 @@ public sealed unsafe class QueryConnection : IDisposable
         if (SqliteMethods.CreateFunctionV2(handle, "pooled_rate", 2, SqliteMethods.Utf8 | Deterministic | Innocuous, 0, 0, (nint)(delegate* unmanaged<nint, int, nint*, void>)&PooledStep, (nint)(delegate* unmanaged<nint, void>)&PooledFinal, 0) is var created and not SqliteMethods.Ok)
         {
             _handle.Free();
+            FreeFunctions();
             throw SqliteConnection.Failure(handle, created);
         }
 
         if (SqliteMethods.SetAuthorizer(handle, (nint)(delegate* unmanaged<nint, int, byte*, byte*, byte*, byte*, int>)&Authorize, data) is var authorized and not SqliteMethods.Ok)
         {
             _handle.Free();
+            FreeFunctions();
             throw SqliteConnection.Failure(handle, authorized);
         }
+    }
+
+    private void FreeFunctions()
+    {
+        foreach (var function in _functions)
+        {
+            function.Free();
+        }
+
+        _functions.Clear();
     }
 
     /// <summary>
@@ -145,7 +177,11 @@ public sealed unsafe class QueryConnection : IDisposable
     /// such as <c>file:/history?vfs=memdb</c>, that a connection of the writer's holds open. <paramref name="columns"/>
     /// are the tables' columns the views read, as <c>schema.table.column</c>.
     /// </summary>
-    /// <exception cref="ArgumentException"><paramref name="functions"/> names one a query may never call.</exception>
+    /// <param name="scalars">
+    /// Scalar functions of the caller's own, registered as the guards are set and allowed beside
+    /// <paramref name="functions"/>; none when null.
+    /// </param>
+    /// <exception cref="ArgumentException"><paramref name="functions"/> or <paramref name="scalars"/> names one a query may never call.</exception>
     /// <exception cref="SqliteException">A database can't be opened or attached, a view doesn't compile, or a setting
     /// didn't hold.</exception>
     public static QueryConnection Open(
@@ -154,14 +190,21 @@ public sealed unsafe class QueryConnection : IDisposable
         IReadOnlyList<string> views,
         IReadOnlyCollection<string> viewNames,
         IReadOnlyCollection<string> columns,
-        IReadOnlyCollection<string> functions)
+        IReadOnlyCollection<string> functions,
+        IReadOnlyList<QueryFunction>? scalars = null)
     {
         ArgumentNullException.ThrowIfNull(attached);
         ArgumentNullException.ThrowIfNull(views);
         ArgumentNullException.ThrowIfNull(functions);
+        scalars ??= [];
         if (functions.FirstOrDefault(IsNever) is { } never)
         {
             throw new ArgumentException($"A query may never call {never}", nameof(functions));
+        }
+
+        if (scalars.Select(s => s.Name).FirstOrDefault(IsNever) is { } neverScalar)
+        {
+            throw new ArgumentException($"A query may never call {neverScalar}", nameof(scalars));
         }
 
         var connection = SqliteConnection.Open(main, SqliteOpenOptions.ReadOnly | SqliteOpenOptions.Uri);
@@ -191,7 +234,7 @@ public sealed unsafe class QueryConnection : IDisposable
                 throw new SqliteException($"The reader's settings didn't hold: temp_store {tempStore}, query_only {queryOnly}");
             }
 
-            return new QueryConnection(connection, new Guard(viewNames, columns, functions)) { TempStore = tempStore, QueryOnly = queryOnly };
+            return new QueryConnection(connection, new Guard(viewNames, columns, [.. functions, .. scalars.Select(s => s.Name)]), scalars) { TempStore = tempStore, QueryOnly = queryOnly };
         }
         catch
         {
@@ -289,6 +332,8 @@ public sealed unsafe class QueryConnection : IDisposable
         {
             _handle.Free();
         }
+
+        FreeFunctions();
     }
 
     private static bool IsNever(string function) =>
@@ -407,6 +452,69 @@ public sealed unsafe class QueryConnection : IDisposable
     }
 
     private static string? Text(byte* text) => text is null ? null : Marshal.PtrToStringUTF8((nint)text);
+
+    /// <summary>
+    /// Calls a <see cref="QueryFunction"/>, the one its registration's user data holds, with its arguments read as
+    /// numbers, text or null, and sets its result; an exception fails the query with a message of no detail.
+    /// </summary>
+    [UnmanagedCallersOnly]
+    private static void Scalar(nint context, int count, nint* values)
+    {
+        try
+        {
+            var function = (QueryFunction)GCHandle.FromIntPtr(SqliteMethods.UserData(context)).Target!;
+            var arguments = new object?[count];
+            for (var i = 0; i < count; i++)
+            {
+                arguments[i] = (SqliteValueKind)SqliteMethods.ValueType(values[i]) switch
+                {
+                    SqliteValueKind.WholeNumber => SqliteMethods.ValueInt64(values[i]),
+                    SqliteValueKind.Real => SqliteMethods.ValueDouble(values[i]),
+                    SqliteValueKind.Null => null,
+                    _ => ValueText(values[i]),
+                };
+            }
+
+            switch (function.Body(arguments))
+            {
+                case null:
+                    SqliteMethods.ResultNull(context);
+                    break;
+                case long whole:
+                    SqliteMethods.ResultInt64(context, whole);
+                    break;
+                case int whole:
+                    SqliteMethods.ResultInt64(context, whole);
+                    break;
+                case double real:
+                    SqliteMethods.ResultDouble(context, real);
+                    break;
+                case string value:
+                    // One byte more than the text, so that an empty string still has a pointer, which SQLite reads as '' and not null.
+                    var bytes = new byte[System.Text.Encoding.UTF8.GetByteCount(value) + 1];
+                    var length = System.Text.Encoding.UTF8.GetBytes(value, bytes);
+                    fixed (byte* text = bytes)
+                    {
+                        SqliteMethods.ResultText(context, text, length, SqliteMethods.Transient);
+                    }
+
+                    break;
+                default:
+                    SqliteMethods.ResultError(context, "the function failed", -1);
+                    break;
+            }
+        }
+        catch (Exception)
+        {
+            SqliteMethods.ResultError(context, "the function failed", -1);
+        }
+    }
+
+    private static string ValueText(nint value)
+    {
+        var text = SqliteMethods.ValueText(value);
+        return text == 0 ? string.Empty : Marshal.PtrToStringUTF8(text, SqliteMethods.ValueBytes(value));
+    }
 
     /// <summary>The pooled rate's sums for one group, in the aggregate's memory SQLite zeroes.</summary>
     [StructLayout(LayoutKind.Sequential)]

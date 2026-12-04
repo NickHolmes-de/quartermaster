@@ -177,6 +177,21 @@ internal static partial class SqliteMethods
     [LibraryImport(Library, EntryPoint = "sqlite3_value_double")]
     public static partial double ValueDouble(nint value);
 
+    /// <summary>A value's text, as UTF-8 that SQLite owns until the call returns; zero for a null value.</summary>
+    [LibraryImport(Library, EntryPoint = "sqlite3_value_text")]
+    public static partial nint ValueText(nint value);
+
+    /// <summary>The length in bytes of <see cref="ValueText"/>, called after it.</summary>
+    [LibraryImport(Library, EntryPoint = "sqlite3_value_bytes")]
+    public static partial int ValueBytes(nint value);
+
+    /// <summary>
+    /// Sets the function's result to text, copied by SQLite (<see cref="Transient"/> as <paramref name="destructor"/>);
+    /// a length of -1 reads it to its terminator.
+    /// </summary>
+    [LibraryImport(Library, EntryPoint = "sqlite3_result_text")]
+    public static unsafe partial void ResultText(nint context, byte* text, int byteCount, nint destructor);
+
     [LibraryImport(Library, EntryPoint = "sqlite3_result_int64")]
     public static partial void ResultInt64(nint context, long value);
 
