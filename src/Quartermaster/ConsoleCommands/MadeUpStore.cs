@@ -34,8 +34,9 @@ internal sealed class MadeUpStore : IDisposable
         _store = CrewStore.Open();
         try
         {
-            _store.Write(History(today));
-            _store.Write(Now());
+            var history = History(today);
+            _store.Write(history);
+            _store.Write(Now(history));
             var places = new PlaceIndex(MadeUpLedger.MadeUpPlaces());
             _store.Write(PlacesAdapter.Rows(places));
             _functions = PlaceFunctions.On(_store.Databases, () => places);
@@ -218,11 +219,28 @@ internal sealed class MadeUpStore : IDisposable
         }
     }
 
-    /// <summary>The player at Everus Harbor, seated as the pilot of the Cutlass with 40% hydrogen, its target Lorville.</summary>
-    private static StoreRows Now()
+    /// <summary>
+    /// The player at Everus Harbor, seated as the pilot of the Cutlass with 40% hydrogen, its target Lorville, and the
+    /// fuel for that trip from the made-up legs between the two: their median and most, from three legs.
+    /// </summary>
+    private static StoreRows Now(StoreRows history)
     {
+        const double inTank = 0.40;
         var rows = new StoreRows(StoreTables.Now);
-        rows.Add(StoreTables.State, Everus, "Hurston", "Stanton", Cutlass, CutlassClass, StoreTables.Yes, 0.40, null, Lorville, StoreTables.No);
+        rows.Add(StoreTables.State, Everus, "Hurston", "Stanton", Cutlass, CutlassClass, StoreTables.Yes, inTank, null, Lorville, StoreTables.No);
+
+        // The Cutlass's legs from Everus to Lorville that have a hydrogen figure and are not spoiled; five, so the median is the middle one.
+        var used = history.Of(StoreTables.Legs)
+            .Where(l => (string)l[1]! == Cutlass && (string)l[3]! == Everus && (string)l[5]! == Lorville && l[9] is double && l[11] is null)
+            .Select(l => (double)l[9]!)
+            .Order()
+            .ToList();
+        var usual = used.Count >= 3 ? used[used.Count / 2] : (double?)null;
+        var most = used[^1];
+        rows.Add(StoreTables.TripFuel,
+            Cutlass, Everus, Lorville, usual is null ? "fewer than three legs" : null,
+            (long)used.Count, usual, most, inTank, inTank - usual, inTank - most,
+            null, null, null, null, null, null);
         return rows;
     }
 

@@ -45,10 +45,10 @@ public sealed class ReadsSpikeTests : IDisposable
         ["can I breathe out there"] = ["SELECT breathable FROM player_now"],
         ["how's my ship"] = ["SELECT light, level FROM warnings_now"],
         ["how much hydrogen is in the tank"] = ["SELECT hydrogen_share FROM ship_now"],
-        ["will I make it"] = ["SELECT usual_hydrogen_share, left_after_usual_share FROM trip_fuel"],
+        ["will I make it"] = ["SELECT usual_hydrogen_share, left_after_usual_hydrogen_share FROM trip_fuel"],
         ["what did mining make this month"] = [$"SELECT sum(profit_auec) AS profit_auec FROM runs WHERE activity = 'mining' AND month = '{ThisMonth}'"],
         ["how far is the place I earn most from here"] = [$"SELECT stop, sum(profit_auec) AS profit_auec, distance_km(stop, {Here}) AS distance_km FROM runs GROUP BY stop ORDER BY profit_auec DESC LIMIT 1"],
-        ["will I make it, and if not where's the nearest refuel"] = ["SELECT usual_hydrogen_share, left_after_usual_share FROM trip_fuel"],
+        ["will I make it, and if not where's the nearest refuel"] = ["SELECT usual_hydrogen_share, left_after_usual_hydrogen_share FROM trip_fuel"],
         ["what did I pay for repairs here before"] = [$"SELECT sum(amount_auec) AS paid_auec FROM running_costs WHERE kind = 'repair' AND stop = {Here}"],
         ["give me a status report"] = ["SELECT food_band FROM player_now", "SELECT light FROM warnings_now"],
     };
@@ -61,9 +61,9 @@ public sealed class ReadsSpikeTests : IDisposable
     {
         ["do I have any runs still open"] = "SELECT open_run_count FROM books",
         ["what are my open runs costing me so far"] = "SELECT open_costs_auec FROM books",
-        ["will I make it"] = "SELECT usual_hydrogen_share, left_after_usual_share FROM trip_fuel",
+        ["will I make it"] = "SELECT usual_hydrogen_share, left_after_usual_hydrogen_share FROM trip_fuel",
         ["how much hydrogen will this jump take"] = "SELECT usual_hydrogen_share FROM trip_fuel",
-        ["will my fuel last to Lorville"] = "SELECT usual_hydrogen_share, left_after_usual_share FROM trip_fuel WHERE to_stop LIKE '%Lorville%'",
+        ["will my fuel last to Lorville"] = "SELECT usual_hydrogen_share, left_after_usual_hydrogen_share FROM trip_fuel WHERE to_stop LIKE '%Lorville%'",
         ["how much fuel does the run to Lorville usually take"] = "SELECT from_stop, usual_hydrogen_share FROM routes WHERE to_stop LIKE '%Lorville%' AND leg_count >= 4",
         ["which of my routes burns the most hydrogen"] = "SELECT from_stop, to_stop, usual_hydrogen_share FROM routes ORDER BY usual_hydrogen_share DESC LIMIT 1",
         ["what did the Cutlass make after its running costs this month"] = $"SELECT profit_after_running_costs_auec FROM ship_months WHERE ship LIKE '%Cutlass%' AND month = '{ThisMonth}'",
@@ -140,7 +140,7 @@ public sealed class ReadsSpikeTests : IDisposable
         // Lorville to Everus Harbor has three legs: no spread, so each leg is read from legs.
         Assert.Equal("Everus Harbor | 3 | ", Rows("SELECT to_stop, leg_count, usual_hydrogen_share FROM routes WHERE from_stop = 'Lorville' AND to_stop = 'Everus Harbor'"));
         Assert.Equal("12% | 11% | 12%", Rows("SELECT usual_hydrogen_share, low_hydrogen_share, high_hydrogen_share FROM routes WHERE from_stop = 'Everus Harbor' AND to_stop = 'Lorville'"));
-        Assert.Equal("5 | 12% | 14% | 40% | 28% | 26% | ", Rows("SELECT leg_count, usual_hydrogen_share, most_hydrogen_share, hydrogen_share, left_after_usual_share, left_after_most_share, reason FROM trip_fuel"));
+        Assert.Equal("5 | 12% | 14% | 40% | 28% | 26% | ", Rows("SELECT hydrogen_leg_count, usual_hydrogen_share, most_hydrogen_share, hydrogen_in_tank_share, left_after_usual_hydrogen_share, left_after_most_hydrogen_share, reason FROM trip_fuel"));
     }
 
     [Fact]

@@ -1,3 +1,4 @@
+using Quartermaster.GameState;
 using Quartermaster.Ledger;
 using Quartermaster.Places;
 using Quartermaster.Voice.Llm;
@@ -14,12 +15,65 @@ internal static class NowAdapter
 {
     /// <param name="trip">What the game shows now.</param>
     /// <param name="places">The store of places, which finds where the player is; null for none, and then the raw names.</param>
-    /// <returns>One row, or none when nothing is known: no place, no ship and no target, as while the game is not running.</returns>
-    public static StoreRows Rows(TripNow trip, PlaceIndex? places)
+    /// <param name="records">The ledger's records, which the trip's fuel is worked out from; null or none for no ledger.</param>
+    /// <returns>
+    /// The state's one row, or none when nothing is known: no place, no ship and no target, as while the game is not
+    /// running; and the trip's fuel, one row always.
+    /// </returns>
+    public static StoreRows Rows(TripNow trip, PlaceIndex? places, IReadOnlyList<LedgerRecord>? records = null)
     {
         ArgumentNullException.ThrowIfNull(trip);
         var rows = new StoreRows(StoreTables.Now);
+        rows.Add(StoreTables.TripFuel, TripFuel(trip, places, records ?? []));
+        return State(rows, trip, places);
+    }
 
+    /// <summary>
+    /// The fuel for the trip from where the player is to the quantum target, as <c>usual_fuel</c> gives it
+    /// (<see cref="LedgerQueries.UsualFuelAsync"/>, docs/ledger.md "The Fuel a Leg Usually Takes"): the ship, the stop it is
+    /// at (a jump's, else the route's start) and the target, and for each fuel with a leg of the route in this ship the legs,
+    /// the usual and the most, what is in the tank and what would be left after each; or only the reason there is none.
+    /// </summary>
+    private static object?[] TripFuel(TripNow trip, PlaceIndex? places, IReadOnlyList<LedgerRecord> records)
+    {
+        object?[] Row(string? ship, string? from, string? to, string? reason, UsualFuel? hydrogen = null, UsualFuel? quantum = null) =>
+            [ship, from, to, reason, .. Kind(hydrogen, trip.Hydrogen), .. Kind(quantum, trip.Quantum)];
+
+        if (trip.Ship is not { } shipClass)
+        {
+            return Row(null, null, null, LedgerQueries.NoShipNote);
+        }
+
+        var ship = HistoryAdapter.ShipName(shipClass);
+        var stopName = StopNames.Through(() => places);
+        var stop = trip.Stop ?? trip.Start;
+        var from = stop is null ? null : stopName(stop);
+        var to = trip.Target is null ? null : stopName(trip.Target);
+        if (trip.Target is null)
+        {
+            return Row(ship, from, null, LedgerQueries.NoTargetNote);
+        }
+
+        if (stop is null)
+        {
+            return Row(ship, null, to, LedgerQueries.NoStopNote);
+        }
+
+        // The route is matched on the stops' keys, as the routes are (docs/ledger.md "Routes").
+        var usual = LedgerLegs.Usual(
+            records, shipClass, stop, trip.Target, trip.Hydrogen, trip.Quantum,
+            StopNames.KeysThrough(() => places), StopNames.StartsThrough(() => places)) ?? [];
+        var reason = usual.Count == 0 ? LedgerQueries.NoRouteLegNote : usual.All(u => u.Median is null) ? LedgerQueries.FewLegsNote : null;
+        return Row(ship, from, to, reason, usual.FirstOrDefault(u => u.Kind == FuelKind.Hydrogen), usual.FirstOrDefault(u => u.Kind == FuelKind.Quantum));
+    }
+
+    /// <summary>One fuel's six columns: its legs, the usual, the most, what is in the tank and what would be left after each; all null for a fuel with no leg.</summary>
+    private static object?[] Kind(UsualFuel? usual, double? inTank) => usual is null
+        ? [null, null, null, null, null, null]
+        : [(long)usual.Used.Count, usual.Median, usual.Most, inTank, usual.LeftAfterMedian, usual.LeftAfterMost];
+
+    private static StoreRows State(StoreRows rows, TripNow trip, PlaceIndex? places)
+    {
         // Where the player is, as the place tools find it (docs/locations.md "Where the Player Is"); with no store, the
         // stop or the route's start as the ledger names them.
         string? place, body = null, system = null;

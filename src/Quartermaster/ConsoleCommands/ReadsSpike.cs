@@ -30,11 +30,6 @@ internal static class ReadsSpike
     private static StoreTable Table(string name, params (string Name, StoreColumn Kind)[] columns) =>
         new(Schema, name, [.. columns.Select(c => new StoreTableColumn(c.Name, c.Kind))]);
 
-    /// <summary>The trip from where the player is to the quantum target: over three legs or more, the usual and most a leg used, and what would be left.</summary>
-    private static readonly StoreTable Trip = Table("trip",
-        ("ship", Name), ("from_stop", Name), ("to_stop", Name), ("legs", Count), ("usual", Share), ("most", Share),
-        ("in_tank", Share), ("left_usual", Share), ("left_most", Share), ("reason", Word));
-
     /// <summary>The player's character now, each figure with its band as <c>player_status</c> gives it.</summary>
     private static readonly StoreTable Player = Table("player",
         ("health", Share), ("health_band", Word), ("oxygen", Share), ("oxygen_band", Word), ("food", Share), ("food_band", Word),
@@ -50,13 +45,11 @@ internal static class ReadsSpike
     /// <summary>The warning lights lit, each its system's word and its level.</summary>
     private static readonly StoreTable Warnings = Table("warnings", ("light", Word), ("level", Word));
 
-    private static readonly StoreTable[] Tables = [Trip, Player, Ship, Warnings];
+    private static readonly StoreTable[] Tables = [Player, Ship, Warnings];
 
     /// <summary>The spike's views, each over its own table; the app's own are <see cref="QueryViews"/>'s.</summary>
     private static readonly string[] Views =
     [
-        "CREATE TEMP VIEW trip_fuel AS SELECT ship, from_stop, to_stop, legs AS leg_count, usual AS usual_hydrogen_share, most AS most_hydrogen_share, " +
-        "in_tank AS hydrogen_share, left_usual AS left_after_usual_share, left_most AS left_after_most_share, reason FROM spike.trip",
         "CREATE TEMP VIEW player_now AS SELECT health AS health_share, health_band, oxygen AS oxygen_share, oxygen_band, food AS food_share, food_band, " +
         "drink AS drink_share, drink_band, body_temperature, body_temperature_band, heart_rate, heart_rate_band, breathable, outside_temperature, crime_stat FROM spike.player",
         "CREATE TEMP VIEW ship_now AS SELECT ship, power, shield_power, gear, vtol, landed, hydrogen AS hydrogen_share, quantum AS quantum_share, " +
@@ -64,7 +57,7 @@ internal static class ReadsSpike
         "CREATE TEMP VIEW warnings_now AS SELECT light, level FROM spike.warnings",
     ];
 
-    private static readonly string[] ViewNames = ["trip_fuel", "player_now", "ship_now", "warnings_now"];
+    private static readonly string[] ViewNames = ["player_now", "ship_now", "warnings_now"];
 
     /// <summary>Every table's column the views read, the app's and the spike's.</summary>
     private static readonly string[] Columns =
@@ -98,7 +91,6 @@ internal static class ReadsSpike
                 writer.Execute(table.Create);
             }
 
-            FillMeasures(writer);
             FillReadings(writer);
             foreach (var (schema, _) in read)
             {
@@ -112,21 +104,6 @@ internal static class ReadsSpike
             writer.Dispose();
             throw;
         }
-    }
-
-    /// <summary>The measures, worked out from the made-up store's tables as the code would from the ledger's.</summary>
-    private static void FillMeasures(SqliteConnection writer)
-    {
-        // The usual leg only over three legs or more (docs/ledger.md "The Fuel a Leg Usually Takes").
-        writer.Execute(
-            "INSERT INTO trip SELECT n.ship, n.place, n.target, count(l.hydrogen), " +
-            "CASE WHEN count(l.hydrogen) >= 3 THEN median(l.hydrogen) END, CASE WHEN count(l.hydrogen) >= 3 THEN max(l.hydrogen) END, " +
-            "n.hydrogen, CASE WHEN count(l.hydrogen) >= 3 THEN n.hydrogen - median(l.hydrogen) END, " +
-            "CASE WHEN count(l.hydrogen) >= 3 THEN n.hydrogen - max(l.hydrogen) END, " +
-            "CASE WHEN n.ship IS NULL THEN 'no ship seated' WHEN n.target IS NULL THEN 'no target' WHEN count(l.hydrogen) < 3 THEN 'fewer than three legs' END " +
-            "FROM now.state n LEFT JOIN history.legs l ON l.ship = n.ship AND l.from_stop = n.place AND l.to_stop = n.target AND l.spoiled IS NULL " +
-            "GROUP BY n.ship, n.place, n.target, n.hydrogen");
-
     }
 
     /// <summary>The made-up ledger's invented readings, with the bands its status tools give.</summary>
@@ -186,7 +163,7 @@ internal static class ReadsSpike
         "running_costs(ship, stop, body, kind, amount_auec, day, month, against_run): each payment, kind fuel, repair, ammunition or unknown, against_run yes or no; the player's own past payments, never today's prices; an unknown kind may leave a kind's figure short. " +
         "ship_months(ship, month, run_count, profit_auec, running_costs_auec, running_costs_outside_runs_auec, profit_after_running_costs_auec, flown_hours): each ship's month; profit_after_running_costs_auec takes off the costs outside runs too. " +
         "routes(ship, from_stop, to_stop, leg_count, spoiled_count, usual_hydrogen_share, low_hydrogen_share, high_hydrogen_share): each route one way; usual is the median, low to high the middle half of the legs, given only over four legs or more: with fewer, give each leg from legs. " +
-        "trip_fuel(ship, from_stop, to_stop, leg_count, usual_hydrogen_share, most_hydrogen_share, hydrogen_share, left_after_usual_share, left_after_most_share, reason): whether the fuel lasts from where the player is to the quantum target, from three legs or more, else reason says why; left below 0% means the tank runs dry. " +
+        "trip_fuel(ship, from_stop, to_stop, reason, hydrogen_leg_count, usual_hydrogen_share, most_hydrogen_share, hydrogen_in_tank_share, left_after_usual_hydrogen_share, left_after_most_hydrogen_share, and the same for quantum): one row, for whether the fuel lasts to the quantum target and how much this jump takes; usual is given only over three legs or more, else reason says why; left below 0% means the tank runs dry. " +
         "open_runs(activity, faction, started, costs_auec, age_days): the runs still open. books(open_run_count, open_costs_auec, kept_apart_spent_auec, kept_apart_income_auec, unlabelled_count): what the figures leave out. " +
         "places(place, kind, on_place, body, system, service): the charts, one row for each service, so count DISTINCT place; kind is " + string.Join(", ", LlmTools.Kinds) + "; service is " + string.Join(", ", LlmTools.Services) + "; repair, refuel and rearm are vehicle_services. " +
         "now(place, body, system, ship, hydrogen_share, quantum_share, target, landed): where the player is. " +

@@ -84,9 +84,18 @@ internal sealed class StoreFill(
         }
     }
 
-    /// <summary>Writes <c>now</c> from what the game shows, on the dispatcher.</summary>
-    public Task NowAsync(CancellationToken cancellation) =>
-        OnDispatcher(() => store.Write(NowAdapter.Rows(trip(), places())), cancellation);
+    /// <summary>
+    /// Writes <c>now</c> from what the game shows, on the dispatcher. The trip's fuel is worked out from the ledger's
+    /// records, read here and not kept, and only when a ship and a target are set, since else it holds only the reason.
+    /// </summary>
+    public async Task NowAsync(CancellationToken cancellation)
+    {
+        // What the game shows is read on the dispatcher, where the game-state layer changes it.
+        TripNow? now = null;
+        await OnDispatcher(() => now = trip(), cancellation);
+        var records = now!.Ship is not null && now.Target is not null ? await load(cancellation) : null;
+        await OnDispatcher(() => store.Write(NowAdapter.Rows(now, places(), records)), cancellation);
+    }
 
     /// <summary>
     /// Writes the places when the store of places is another than the one last written, or none was; on the

@@ -3,6 +3,7 @@ using Quartermaster.GameState;
 using Quartermaster.Ledger;
 using Quartermaster.Logging;
 using Quartermaster.Places;
+using Quartermaster.Store.Sqlite;
 using Quartermaster.Voice.Llm;
 using Quartermaster.Voice.Speaking;
 
@@ -376,6 +377,110 @@ public sealed class LedgerQueriesFuelTests
 
         Assert.Equal(0, read);
         Assert.Empty(callouts);
+    }
+
+    [Theory]
+    [InlineData(new double[] { 0.10, 0.30, 0.20 }, 0.5, null)]
+    [InlineData(new double[] { 0.40, 0.60, 0.50 }, 0.45, null)]
+    [InlineData(new double[] { 0.10, 0.20 }, 0.5, LedgerQueries.FewLegsNote)]
+    [InlineData(new double[] { 0.10, 0.20, 0.30 }, null, null)]
+    [InlineData(new double[0], 0.5, LedgerQueries.NoRouteLegNote)]
+    public async Task TripFuelView_GivesWhatUsualFuelGives_ForTheSameTripAndLedger(double[] used, double? hydrogen, string? note)
+    {
+        Legs(used);
+        _trip = _trip with { Hydrogen = hydrogen };
+
+        await AssertSameAsUsualFuel(note);
+    }
+
+    [Theory]
+    [InlineData(null, Station, Outpost, LedgerQueries.NoShipNote)]
+    [InlineData(Ship, Station, null, LedgerQueries.NoTargetNote)]
+    [InlineData(Ship, null, Outpost, LedgerQueries.NoStopNote)]
+    [InlineData(Ship, Outpost, Station, LedgerQueries.NoRouteLegNote)]
+    public async Task TripFuelView_NoReading_GivesUsualFuelsReasonAndNoFigure(string? ship, string? stop, string? target, string note)
+    {
+        Legs(0.10, 0.20, 0.30);
+        _trip = new(ship, ship is not null, stop, target, 0.5, null);
+
+        await AssertSameAsUsualFuel(note);
+    }
+
+    [Fact]
+    public async Task TripFuelView_AStopNamedByTheRoutesStart_IsTheStopTheLegsAreFoundFrom()
+    {
+        Legs(0.10, 0.30, 0.20);
+        _trip = _trip with { Stop = null, Start = Station };
+
+        await AssertSameAsUsualFuel(null);
+        Assert.Equal(Station, TripFuelRow(_trip)[1]);
+    }
+
+    [Fact]
+    public void TripFuelView_WithNoLedger_GivesTheReasonThereIsNoLegOfTheRoute()
+    {
+        var row = TripFuelRow(_trip, noLedger: true);
+
+        Assert.Equal(LedgerQueries.NoRouteLegNote, row[3]);
+        Assert.All(row.Skip(4), Assert.Null);
+    }
+
+    /// <summary>Writes the trip's fuel as <see cref="NowAdapter"/> does and checks each of its figures against <c>usual_fuel</c>'s result, rounded as it rounds.</summary>
+    private async Task AssertSameAsUsualFuel(string? note)
+    {
+        var result = await _queries.UsualFuelAsync(TestContext.Current.CancellationToken);
+        var row = TripFuelRow(_trip);
+
+        Assert.Equal(note, result.Note);
+        Assert.Equal(result.Note, row[3]);
+        Assert.Equal((string?)result.Ship, Cleaned(row[0]));
+        Assert.Equal((string?)result.From, Cleaned(row[1]));
+        Assert.Equal((string?)result.To, Cleaned(row[2]));
+        SameKind(result.Kinds.FirstOrDefault(k => k.Kind == "hydrogen"), row[4..10]);
+        SameKind(result.Kinds.FirstOrDefault(k => k.Kind == "quantum"), row[10..16]);
+        NoMarker(string.Join('|', row));
+    }
+
+    private static string? Cleaned(object? name) => name is string text ? (string?)GameName.Of(text) : null;
+
+    private static void SameKind(UsualKindResult? kind, object?[] columns)
+    {
+        string? Share(object? value) => value is double share ? Figures.Share(share) : null;
+        Assert.Equal(kind?.Legs, columns[0] is long legs ? Figures.Count((int)legs) : null);
+        Assert.Equal(kind?.Median, Share(columns[1]));
+        Assert.Equal(kind?.Most, Share(columns[2]));
+        Assert.Equal(kind?.InTank, Share(columns[3]));
+        Assert.Equal(kind?.LeftAfterMedian, Share(columns[4]));
+        Assert.Equal(kind?.LeftAfterMost, Share(columns[5]));
+    }
+
+    /// <summary>The one row of <c>now.trip_fuel</c> after <see cref="NowAdapter"/> writes it for the trip, read back through the store.</summary>
+    private object?[] TripFuelRow(TripNow trip, bool noLedger = false)
+    {
+        using var store = CrewStore.Open();
+        store.Write(NowAdapter.Rows(trip, places: null, noLedger ? null : _records));
+        using var reader = SqliteConnection.Open(":memory:", SqliteOpenOptions.ReadWrite | SqliteOpenOptions.Uri);
+        foreach (var (schema, uri) in store.Databases)
+        {
+            reader.Execute($"ATTACH '{uri}' AS {schema}");
+        }
+
+        using var statement = reader.Prepare("SELECT * FROM now.trip_fuel");
+        Assert.True(statement.Step());
+        var row = new object?[statement.ColumnCount];
+        for (var i = 0; i < row.Length; i++)
+        {
+            row[i] = statement.Kind(i) switch
+            {
+                SqliteValueKind.WholeNumber => statement.GetInt64(i),
+                SqliteValueKind.Real => statement.GetDouble(i),
+                SqliteValueKind.Null => null,
+                _ => statement.GetText(i),
+            };
+        }
+
+        Assert.False(statement.Step());
+        return row;
     }
 
     /// <summary>A leg from the station to the outpost for each share of the tank used, an hour apart.</summary>

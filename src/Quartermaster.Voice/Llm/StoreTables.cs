@@ -170,6 +170,19 @@ public static class StoreTables
         ("place", Name), ("body", Name), ("system", Name), ("ship", Name), ("ship_class", Name), ("pilot", Word),
         ("hydrogen", Share), ("quantum", Share), ("target", Name), ("landed", Word));
 
+    /// <summary>
+    /// The fuel for the trip from where the player is to the quantum target, one row always, as <c>usual_fuel</c> gives it:
+    /// the ship, the stop it is at and the target, and for each fuel the legs of that route in this ship, the usual and the
+    /// most a leg used (the usual from three legs), what is in the tank and what would be left after each, below 0 when
+    /// the tank would run dry. A figure with no reading or too few legs is null, and the reason says why there is none.
+    /// </summary>
+    public static StoreTable TripFuel { get; } = Table(Now, "trip_fuel",
+        ("ship", Name), ("from_stop", Name), ("to_stop", Name), ("reason", Word),
+        ("hydrogen_legs", Count), ("usual_hydrogen", Share), ("most_hydrogen", Share), ("in_tank_hydrogen", Share),
+        ("left_after_usual_hydrogen", Share), ("left_after_most_hydrogen", Share),
+        ("quantum_legs", Count), ("usual_quantum", Share), ("most_quantum", Share), ("in_tank_quantum", Share),
+        ("left_after_usual_quantum", Share), ("left_after_most_quantum", Share));
+
     /// <summary>The places of the store of places: each with its kind, the place it is on, and its body and system.</summary>
     public static StoreTable Places { get; } = Table(Universe, "places",
         ("number", Key), ("name", Name), ("kind", Word), ("on_place", Key), ("body", Name), ("system", Name));
@@ -191,7 +204,7 @@ public static class StoreTables
 
     /// <summary>Every table, by schema.</summary>
     public static IReadOnlyList<StoreTable> All { get; } =
-        [Sessions, Runs, OpenRuns, ShipMonths, Routes, Books, Entries, Legs, Stops, RunningCosts, State, Places, PlaceServices, PlacePositions];
+        [Sessions, Runs, OpenRuns, ShipMonths, Routes, Books, Entries, Legs, Stops, RunningCosts, State, TripFuel, Places, PlaceServices, PlacePositions];
 
     /// <summary>The kind of every table's column, by <c>schema.table.column</c>, as SQLite's column metadata names it.</summary>
     public static IReadOnlyDictionary<string, StoreColumn> Kinds { get; } = All
