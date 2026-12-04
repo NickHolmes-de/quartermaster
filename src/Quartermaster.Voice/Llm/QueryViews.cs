@@ -37,6 +37,35 @@ public static class QueryViews
         "FROM history.running_costs";
 
     /// <summary>
+    /// Each ship's month: its closed runs and their profit, its running costs in all and outside runs, the profit after
+    /// the costs outside runs too, and the hours it was flown, as the ledger's earnings by ship and running costs give them.
+    /// </summary>
+    public const string ShipMonths =
+        "CREATE TEMP VIEW ship_months AS SELECT ship, month, runs AS run_count, profit AS profit_auec, running_costs AS running_costs_auec, " +
+        "outside_runs AS running_costs_outside_runs_auec, profit_after AS profit_after_running_costs_auec, flown AS flown_hours " +
+        "FROM history.ship_months";
+
+    /// <summary>
+    /// Each route one way, by ship: its legs in the fuel figures, those spoiled, and the median and quartiles of a leg's
+    /// hydrogen, given only over four legs or more, as the ledger gives them.
+    /// </summary>
+    public const string Routes =
+        "CREATE TEMP VIEW routes AS SELECT ship, from_stop, to_stop, legs AS leg_count, spoiled AS spoiled_count, " +
+        "usual AS usual_hydrogen_share, low AS low_hydrogen_share, high AS high_hydrogen_share " +
+        "FROM history.routes";
+
+    /// <summary>The runs still open, with their activity, faction, start, costs so far and age in days.</summary>
+    public const string OpenRuns =
+        "CREATE TEMP VIEW open_runs AS SELECT activity, faction, started, costs AS costs_auec, age AS age_days " +
+        "FROM history.open_runs";
+
+    /// <summary>What the figures leave out: the open runs and their costs, what is kept apart, and the entries waiting for a label.</summary>
+    public const string Books =
+        "CREATE TEMP VIEW books AS SELECT open_runs AS open_run_count, open_costs AS open_costs_auec, apart_spent AS kept_apart_spent_auec, " +
+        "apart_income AS kept_apart_income_auec, unlabelled AS unlabelled_count " +
+        "FROM history.books";
+
+    /// <summary>
     /// Each place with what it is on, its body and system, one row for each of its services, or one with no service for
     /// a place that has none.
     /// </summary>
@@ -55,10 +84,10 @@ public static class QueryViews
         "FROM now.state";
 
     /// <summary>The views, as SQL that creates each as a temporary view on the query's connection.</summary>
-    public static IReadOnlyList<string> All { get; } = [Runs, Legs, Stops, RunningCosts, Places, Now];
+    public static IReadOnlyList<string> All { get; } = [Runs, Legs, Stops, RunningCosts, ShipMonths, Routes, OpenRuns, Books, Places, Now];
 
     /// <summary>The views' names, the only tables a query may name.</summary>
-    public static IReadOnlyList<string> Names { get; } = ["runs", "legs", "stops", "running_costs", "places", "now"];
+    public static IReadOnlyList<string> Names { get; } = ["runs", "legs", "stops", "running_costs", "ship_months", "routes", "open_runs", "books", "places", "now"];
 
     /// <summary>
     /// Every table's column the views read, as <c>schema.table.column</c>, each with its kind in
@@ -79,6 +108,12 @@ public static class QueryViews
         "history.stops.month",
         "history.running_costs.ship", "history.running_costs.stop", "history.running_costs.body", "history.running_costs.kind",
         "history.running_costs.amount", "history.running_costs.day", "history.running_costs.month", "history.running_costs.against_run",
+        "history.ship_months.ship", "history.ship_months.month", "history.ship_months.runs", "history.ship_months.profit",
+        "history.ship_months.running_costs", "history.ship_months.outside_runs", "history.ship_months.profit_after", "history.ship_months.flown",
+        "history.routes.ship", "history.routes.from_stop", "history.routes.to_stop", "history.routes.legs", "history.routes.spoiled",
+        "history.routes.usual", "history.routes.low", "history.routes.high",
+        "history.open_runs.activity", "history.open_runs.faction", "history.open_runs.started", "history.open_runs.costs", "history.open_runs.age",
+        "history.books.open_runs", "history.books.open_costs", "history.books.apart_spent", "history.books.apart_income", "history.books.unlabelled",
         "universe.places.number", "universe.places.name", "universe.places.kind", "universe.places.on_place",
         "universe.places.body", "universe.places.system",
         "universe.place_services.place", "universe.place_services.service",

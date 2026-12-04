@@ -96,6 +96,7 @@ public static class StoreTables
     private static readonly StoreColumn Aeuc = new(StoreKind.Figure, StoreUnit.Aeuc);
     private static readonly StoreColumn Hours = new(StoreKind.Figure, StoreUnit.Hours);
     private static readonly StoreColumn Share = new(StoreKind.Figure, StoreUnit.Share);
+    private static readonly StoreColumn Count = new(StoreKind.Figure, StoreUnit.Count);
 
     // A position's coordinate: a real number no view reads, so never rounded for a result.
     private static readonly StoreColumn Metres = new(StoreKind.Figure);
@@ -116,9 +117,29 @@ public static class StoreTables
         ("day", Date), ("month", Date), ("stop", Name), ("body", Name),
         ("earnings", Aeuc), ("costs", Aeuc), ("running_costs", Aeuc), ("profit", Aeuc), ("hours", Hours), ("rate", Aeuc));
 
-    /// <summary>Each open run: costs and no earning yet, in no figure.</summary>
+    /// <summary>Each open run: costs and no earning yet, in no figure, and its age in whole days when the table was written.</summary>
     public static StoreTable OpenRuns { get; } = Table(History, "open_runs",
-        ("number", Key), ("session", Key), ("activity", Word), ("faction", Name), ("started", Date), ("costs", Aeuc));
+        ("number", Key), ("session", Key), ("activity", Word), ("faction", Name), ("started", Date), ("costs", Aeuc), ("age", Count));
+
+    /// <summary>
+    /// Each ship's month, as the ledger's earnings by ship and running costs give it: its closed runs, their profit, its
+    /// running costs in all and outside runs, the profit after the costs outside runs, and its hours flown.
+    /// </summary>
+    public static StoreTable ShipMonths { get; } = Table(History, "ship_months",
+        ("ship", Name), ("month", Date), ("runs", Count), ("profit", Aeuc), ("running_costs", Aeuc), ("outside_runs", Aeuc),
+        ("profit_after", Aeuc), ("flown", Hours));
+
+    /// <summary>
+    /// Each route one way, by ship, as the fuel report gives it: its legs with a hydrogen figure, the legs spoiled, and the
+    /// median and quartiles of a leg's hydrogen, none under four legs.
+    /// </summary>
+    public static StoreTable Routes { get; } = Table(History, "routes",
+        ("ship", Name), ("from_stop", Name), ("to_stop", Name), ("legs", Count), ("spoiled", Count),
+        ("usual", Share), ("low", Share), ("high", Share));
+
+    /// <summary>What the figures leave out, one row: the open runs and their costs, what is kept apart, and the entries waiting for a label.</summary>
+    public static StoreTable Books { get; } = Table(History, "books",
+        ("open_runs", Count), ("open_costs", Aeuc), ("apart_spent", Aeuc), ("apart_income", Aeuc), ("unlabelled", Count));
 
     /// <summary>Each entry, a change of the balance, with its place: in a run, a running cost, kept apart, unplaced or unwatched.</summary>
     public static StoreTable Entries { get; } = Table(History, "entries",
@@ -170,7 +191,7 @@ public static class StoreTables
 
     /// <summary>Every table, by schema.</summary>
     public static IReadOnlyList<StoreTable> All { get; } =
-        [Sessions, Runs, OpenRuns, Entries, Legs, Stops, RunningCosts, State, Places, PlaceServices, PlacePositions];
+        [Sessions, Runs, OpenRuns, ShipMonths, Routes, Books, Entries, Legs, Stops, RunningCosts, State, Places, PlaceServices, PlacePositions];
 
     /// <summary>The kind of every table's column, by <c>schema.table.column</c>, as SQLite's column metadata names it.</summary>
     public static IReadOnlyDictionary<string, StoreColumn> Kinds { get; } = All

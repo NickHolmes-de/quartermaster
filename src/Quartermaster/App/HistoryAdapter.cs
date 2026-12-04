@@ -1,4 +1,5 @@
 using Quartermaster.Calendar;
+using Quartermaster.GameState;
 using Quartermaster.Ledger;
 using Quartermaster.Places;
 using Quartermaster.Voice.Llm;
@@ -27,11 +28,13 @@ internal static class HistoryAdapter
     /// <param name="records">The ledger's records.</param>
     /// <param name="local">The PC's time zone, which the dates and months are in.</param>
     /// <param name="places">The store of places, which names the stops and keys the routes; null for none, and then the raw names.</param>
-    public static StoreRows Rows(IReadOnlyList<LedgerRecord> records, TimeZoneInfo local, PlaceIndex? places)
+    /// <param name="time">The clock an open run's age is told by; the system's by default.</param>
+    public static StoreRows Rows(IReadOnlyList<LedgerRecord> records, TimeZoneInfo local, PlaceIndex? places, TimeProvider? time = null)
     {
         ArgumentNullException.ThrowIfNull(records);
         var rows = new StoreRows(StoreTables.History);
         var report = LedgerMeasures.Report(records, local);
+        var now = (time ?? TimeProvider.System).GetUtcNow();
         var sessions = Sessions(rows, report.Sessions, local);
         var stopAt = LedgerLegs.StopAt(records);
         (string? Name, string? Body) Stop(string? raw) => Named(raw, places);
@@ -57,11 +60,16 @@ internal static class HistoryAdapter
             open.Add(run, number);
             rows.Add(StoreTables.OpenRuns,
                 number, SessionOf(run, sessions), run.Activity.Name, Faction(run),
-                LocalCalendar.DayOf(LocalCalendar.LocalDate(run.Start, local)), run.Costs);
+                LocalCalendar.DayOf(LocalCalendar.LocalDate(run.Start, local)), run.Costs, AgeDays(run, now));
         }
 
+        rows.Add(StoreTables.Books,
+            (long)report.OpenRuns.Count, report.OpenRuns.Sum(r => r.Costs), report.ApartSpent, report.ApartReceived, (long)report.Unplaced);
+        ShipMonths(rows, report);
+
         Entries(rows, report.Set, closed, open, local);
-        Legs(rows, records, local, places);
+        var legs = Legs(rows, records, local, places);
+        Routes(rows, legs, places);
 
         var cost = 0L;
         foreach (var figure in report.RunningCostFigures)
@@ -129,11 +137,15 @@ internal static class HistoryAdapter
         }
     }
 
-    /// <summary>Every leg, by its departure, worked out on the stops' keys (docs/ledger.md "Routes"), and each arrival as a stop.</summary>
-    private static void Legs(StoreRows rows, IReadOnlyList<LedgerRecord> records, TimeZoneInfo local, PlaceIndex? places)
+    /// <summary>
+    /// Every leg, by its departure, worked out on the stops' keys (docs/ledger.md "Routes"), and each arrival as a stop.
+    /// </summary>
+    /// <returns>The fuel report the legs were worked out in, with the stops' keys it was keyed by.</returns>
+    private static (LegReport Report, Func<string, string> Key) Legs(StoreRows rows, IReadOnlyList<LedgerRecord> records, TimeZoneInfo local, PlaceIndex? places)
     {
         PlaceIndex? Store() => places;
-        var report = LedgerLegs.Report(records, StopNames.KeysThrough(Store), StopNames.StartsThrough(Store));
+        var key = StopNames.KeysThrough(Store);
+        var report = LedgerLegs.Report(records, key, StopNames.StartsThrough(Store));
         var number = 0L;
         var arrival = 0L;
         foreach (var leg in report.Legs)
@@ -153,7 +165,71 @@ internal static class HistoryAdapter
                     ++arrival, number, to, toBody, ShipName(leg.Ship), leg.Ship, LocalCalendar.DayOf(arrived), LocalCalendar.MonthOf(arrived));
             }
         }
+
+        return (report, key);
     }
+
+    /// <summary>
+    /// Each ship's month as the ledger's earnings by ship and running costs give it, for every month with a run or a cost:
+    /// the runs, profit and hours of <c>Periods</c>, and the costs and hours flown of <c>CostPeriods</c>, which count
+    /// time flown between runs too. A ship with a cost or flown time in a month but no run has no runs and no profit.
+    /// </summary>
+    private static void ShipMonths(StoreRows rows, MoneyReport report)
+    {
+        var months = report.Periods.Select(p => p.Period).Concat(report.CostPeriods.Select(p => p.Period))
+            .Where(period => period != LedgerMeasures.AllTime)
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal);
+        foreach (var month in months)
+        {
+            var earned = report.Periods.FirstOrDefault(p => p.Period == month)?.ByShip.ToDictionary(g => g.Name, StringComparer.Ordinal) ?? [];
+            var paid = report.CostPeriods.FirstOrDefault(p => p.Period == month)?.Ships.ToDictionary(s => s.Ship, StringComparer.Ordinal) ?? [];
+            foreach (var ship in earned.Keys.Union(paid.Keys, StringComparer.Ordinal).Order(StringComparer.Ordinal))
+            {
+                earned.TryGetValue(ship, out var group);
+                paid.TryGetValue(ship, out var costs);
+                var profit = group?.Profit ?? 0;
+                var outside = costs?.OutsideRuns ?? 0;
+                rows.Add(StoreTables.ShipMonths,
+                    ShipName(ship) ?? ship, month, (long)(group?.Runs ?? 0), profit, costs?.Total ?? 0, outside, profit - outside, costs?.HoursFlown ?? 0.0);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Each route one way, by ship, on the stops' keys, as <c>fuel_routes</c> gives it: its legs with a hydrogen figure and
+    /// the spread of them from four legs, and with it the legs spoiled between its two stops, which are in no figure. A
+    /// route with only spoiled legs has none counted.
+    /// </summary>
+    private static void Routes(StoreRows rows, (LegReport Report, Func<string, string> Key) legs, PlaceIndex? places)
+    {
+        var (report, key) = legs;
+        var spoiled = report.Legs
+            .Where(l => l.Spoiled is not null && l.Ship is not null && l.Departure.Name is not null && l.Arrival?.Name is not null)
+            .GroupBy(l => (Ship: l.Ship!, From: key(l.Departure.Name!), To: key(l.Arrival!.Name!)))
+            .ToDictionary(g => g.Key, g => (Count: g.Count(), From: g.First().Departure.Name!, To: g.First().Arrival!.Name!));
+        var counted = new HashSet<(string, string, string)>();
+        foreach (var route in report.Routes)
+        {
+            var hydrogen = route.Kinds.FirstOrDefault(k => k.Kind == FuelKind.Hydrogen);
+            var routeKey = (route.Ship, key(route.From), key(route.To));
+            counted.Add(routeKey);
+            AddRoute(rows, route.Ship, route.From, route.To, hydrogen?.Legs ?? 0, spoiled.TryGetValue(routeKey, out var s) ? s.Count : 0, hydrogen?.Spread, places);
+        }
+
+        foreach (var (routeKey, only) in spoiled.Where(s => !counted.Contains(s.Key)))
+        {
+            AddRoute(rows, routeKey.Ship, only.From, only.To, 0, only.Count, null, places);
+        }
+    }
+
+    private static void AddRoute(StoreRows rows, string ship, string from, string to, int legs, int spoiled, Spread? spread, PlaceIndex? places) =>
+        rows.Add(StoreTables.Routes,
+            ShipName(ship), Named(from, places).Name, Named(to, places).Name, (long)legs, (long)spoiled,
+            spread?.Median, spread?.LowerQuartile, spread?.UpperQuartile);
+
+    /// <summary>An open run's age in whole days, as <c>ledger_status</c> gives it.</summary>
+    private static long AgeDays(LedgerRun run, DateTimeOffset now) => (long)(now - run.Start).TotalDays;
 
     /// <summary>
     /// A stop's name as it is shown, and the planet or moon it is on or around: the store of places' where it knows the

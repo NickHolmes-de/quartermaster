@@ -16,6 +16,7 @@ namespace Quartermaster.App;
 /// <param name="local">The PC's time zone, which the dates and months are in.</param>
 /// <param name="places">The store of places now; null for none.</param>
 /// <param name="trip">What the game shows now.</param>
+/// <param name="time">The clock an open run's age is told by; the system's by default. History is built again each hour, so that an age is never an hour out of date.</param>
 /// <param name="post">Posts to the dispatcher. An item it drops, as after the dispatcher completes, leaves a wait to its cancellation.</param>
 internal sealed class StoreFill(
     CrewStore store,
@@ -24,12 +25,13 @@ internal sealed class StoreFill(
     TimeZoneInfo local,
     Func<PlaceIndex?> places,
     Func<TripNow> trip,
-    Action<Action> post) : IDisposable
+    Action<Action> post,
+    TimeProvider? time = null) : IDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     // What history was last built from; read and written only under the gate.
-    private (FileStamp Ledger, PlaceIndex? Places)? _built;
+    private (FileStamp Ledger, PlaceIndex? Places, DateTimeOffset Hour)? _built;
 
     // The store of places last written; read and written only on the dispatcher.
     private PlaceIndex? _placesWritten;
@@ -63,14 +65,15 @@ internal sealed class StoreFill(
         try
         {
             // The stamp is taken before the read, so that a write made meanwhile is built at the next call.
-            var built = (stamp(), places());
-            if (_built is { } last && last.Ledger == built.Item1 && ReferenceEquals(last.Places, built.Item2))
+            var now = (time ?? TimeProvider.System).GetUtcNow();
+            var built = (stamp(), places(), new DateTimeOffset(now.Year, now.Month, now.Day, now.Hour, 0, 0, TimeSpan.Zero));
+            if (_built is { } last && last.Ledger == built.Item1 && ReferenceEquals(last.Places, built.Item2) && last.Hour == built.Item3)
             {
                 return false;
             }
 
             var records = await load(cancellation);
-            var rows = HistoryAdapter.Rows(records, local, built.Item2);
+            var rows = HistoryAdapter.Rows(records, local, built.Item2, time);
             await OnDispatcher(() => store.Write(rows), cancellation);
             _built = built;
             return true;

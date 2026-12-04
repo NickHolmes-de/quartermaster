@@ -88,10 +88,13 @@ public sealed class CrewStoreTests : IDisposable
 
         _store.Write(HistoryAdapter.Rows([], TimeZoneInfo.Utc, Places));
 
-        foreach (var table in StoreTables.All.Where(t => t.Schema == StoreTables.History))
+        // The books' one row says there is nothing open, kept apart or unlabelled; every other table is empty.
+        foreach (var table in StoreTables.All.Where(t => t.Schema == StoreTables.History && t != StoreTables.Books))
         {
             Assert.Empty(Read($"SELECT * FROM history.{table.Name}"));
         }
+
+        Assert.Equal([0L, 0L, 0L, 0L, 0L], Assert.Single(Read("SELECT * FROM history.books")));
     }
 
     [Fact]

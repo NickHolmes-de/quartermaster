@@ -41,7 +41,7 @@ internal sealed class MadeUpStore : IDisposable
             _functions = PlaceFunctions.On(_store.Databases, () => places);
             if (reads)
             {
-                (_spike, var uri) = ReadsSpike.Write(_store.Databases, today);
+                (_spike, var uri) = ReadsSpike.Write(_store.Databases);
                 Connection = ReadsSpike.Open([.. _store.Databases, (ReadsSpike.Schema, uri)], _functions.All);
             }
             else
@@ -123,7 +123,8 @@ internal sealed class MadeUpStore : IDisposable
                 run.Profit + run.RunningCosts, 0L, run.RunningCosts, run.Profit, run.Hours, (long)Math.Round(run.Profit / run.Hours));
         }
 
-        rows.Add(StoreTables.OpenRuns, 10L, 1L, "contract", Security, day, 2_300L);
+        rows.Add(StoreTables.OpenRuns, 10L, 1L, "contract", Security, day, 2_300L, 0L);
+        rows.Add(StoreTables.Books, 1L, 2_300L, 45_000L, 0L, 3L);
 
         (string From, string To, string Day, double? Hydrogen)[] legs =
         [
@@ -172,7 +173,49 @@ internal sealed class MadeUpStore : IDisposable
                 cost.AgainstRun ? StoreTables.Yes : StoreTables.No);
         }
 
+        ShipMonths(rows, runs.Select(r => (r.Ship, Month(r.Day), r.Profit, r.Hours)).ToList());
+        Routes(rows, legs.Select(l => (l.From, l.To, l.Hydrogen)).ToList());
         return rows;
+    }
+
+    /// <summary>
+    /// Each ship's month, worked out as the ledger does from the made-up runs and running costs; the hours flown are
+    /// invented, a fifth more than the runs' hours, for the time flown between runs.
+    /// </summary>
+    private static void ShipMonths(StoreRows rows, List<(string Ship, string Month, long Profit, double Hours)> runs)
+    {
+        var costs = rows.Of(StoreTables.RunningCosts);
+        var months = runs.Select(r => (r.Ship, r.Month)).Union(costs.Select(c => ((string)c[1]!, (string)c[8]!))).Order();
+        foreach (var (ship, month) in months)
+        {
+            var mine = runs.Where(r => r.Ship == ship && r.Month == month).ToList();
+            var paid = costs.Where(c => (string)c[1]! == ship && (string)c[8]! == month).ToList();
+            var outside = paid.Where(c => (string)c[9]! == StoreTables.No).Sum(c => (long)c[6]!);
+            var profit = mine.Sum(r => r.Profit);
+            rows.Add(StoreTables.ShipMonths,
+                ship, month, (long)mine.Count, profit, paid.Sum(c => (long)c[6]!), outside, profit - outside, Math.Round(mine.Sum(r => r.Hours) * 1.2, 1));
+        }
+    }
+
+    /// <summary>Each route one way in the Cutlass: its legs with a figure, those spoiled, and the spread from four legs, interpolated as the ledger's are.</summary>
+    private static void Routes(StoreRows rows, List<(string From, string To, double? Hydrogen)> legs)
+    {
+        foreach (var route in legs.GroupBy(l => (l.From, l.To)).OrderBy(g => g.Key))
+        {
+            var used = route.Where(l => l.Hydrogen is not null).Select(l => l.Hydrogen!.Value).Order().ToList();
+            double? Quantile(double q)
+            {
+                var position = q * (used.Count - 1);
+                var below = (int)Math.Floor(position);
+                var above = Math.Min(below + 1, used.Count - 1);
+                return used[below] + ((used[above] - used[below]) * (position - below));
+            }
+
+            var spread = used.Count >= 4;
+            rows.Add(StoreTables.Routes,
+                Cutlass, route.Key.From, route.Key.To, (long)used.Count, (long)(route.Count() - used.Count),
+                spread ? Quantile(0.5) : null, spread ? Quantile(0.25) : null, spread ? Quantile(0.75) : null);
+        }
     }
 
     /// <summary>The player at Everus Harbor, seated as the pilot of the Cutlass with 40% hydrogen, its target Lorville.</summary>

@@ -1,4 +1,3 @@
-using Quartermaster.Calendar;
 using Quartermaster.Store.Queries;
 using Quartermaster.Store.Sqlite;
 using Quartermaster.Voice.Llm;
@@ -20,8 +19,6 @@ internal static class ReadsSpike
 
     private static readonly StoreColumn Name = new(StoreKind.Name);
     private static readonly StoreColumn Word = new(StoreKind.Word);
-    private static readonly StoreColumn Date = new(StoreKind.Date);
-    private static readonly StoreColumn Aeuc = new(StoreKind.Figure, StoreUnit.Aeuc);
     private static readonly StoreColumn Hours = new(StoreKind.Figure, StoreUnit.Hours);
     private static readonly StoreColumn Share = new(StoreKind.Figure, StoreUnit.Share);
     private static readonly StoreColumn Count = new(StoreKind.Figure, StoreUnit.Count);
@@ -33,28 +30,10 @@ internal static class ReadsSpike
     private static StoreTable Table(string name, params (string Name, StoreColumn Kind)[] columns) =>
         new(Schema, name, [.. columns.Select(c => new StoreTableColumn(c.Name, c.Kind))]);
 
-    /// <summary>Each ship's month: its runs, their profit, its running costs in all and outside runs, the profit after them, and its hours flown.</summary>
-    private static readonly StoreTable ShipMonths = Table("ship_months",
-        ("ship", Name), ("month", Date), ("runs", Count), ("profit", Aeuc), ("running_costs", Aeuc), ("outside_runs", Aeuc),
-        ("profit_after", Aeuc), ("flown", Hours));
-
-    /// <summary>Each route one way, by ship: its legs not spoiled, those spoiled, and the median and quartiles only over four legs or more.</summary>
-    private static readonly StoreTable Routes = Table("routes",
-        ("ship", Name), ("from_stop", Name), ("to_stop", Name), ("legs", Count), ("spoiled", Count),
-        ("usual", Share), ("low", Share), ("high", Share));
-
     /// <summary>The trip from where the player is to the quantum target: over three legs or more, the usual and most a leg used, and what would be left.</summary>
     private static readonly StoreTable Trip = Table("trip",
         ("ship", Name), ("from_stop", Name), ("to_stop", Name), ("legs", Count), ("usual", Share), ("most", Share),
         ("in_tank", Share), ("left_usual", Share), ("left_most", Share), ("reason", Word));
-
-    /// <summary>The runs still open, with their costs so far and age in days.</summary>
-    private static readonly StoreTable OpenRuns = Table("open_runs",
-        ("activity", Word), ("faction", Name), ("started", Date), ("costs", Aeuc), ("age", Count));
-
-    /// <summary>What the figures leave out: the open runs, what is kept apart, and the entries waiting for a label.</summary>
-    private static readonly StoreTable Books = Table("books",
-        ("open_runs", Count), ("open_costs", Aeuc), ("apart_spent", Aeuc), ("apart_income", Aeuc), ("unlabelled", Count));
 
     /// <summary>The player's character now, each figure with its band as <c>player_status</c> gives it.</summary>
     private static readonly StoreTable Player = Table("player",
@@ -71,20 +50,13 @@ internal static class ReadsSpike
     /// <summary>The warning lights lit, each its system's word and its level.</summary>
     private static readonly StoreTable Warnings = Table("warnings", ("light", Word), ("level", Word));
 
-    private static readonly StoreTable[] Tables = [ShipMonths, Routes, Trip, OpenRuns, Books, Player, Ship, Warnings];
+    private static readonly StoreTable[] Tables = [Trip, Player, Ship, Warnings];
 
-    /// <summary>The spike's views, each over its own table but <c>now</c>'s and <c>history</c>'s six the app has.</summary>
+    /// <summary>The spike's views, each over its own table; the app's own are <see cref="QueryViews"/>'s.</summary>
     private static readonly string[] Views =
     [
-        "CREATE TEMP VIEW ship_months AS SELECT ship, month, runs AS run_count, profit AS profit_auec, running_costs AS running_costs_auec, " +
-        "outside_runs AS running_costs_outside_runs_auec, profit_after AS profit_after_running_costs_auec, flown AS flown_hours FROM spike.ship_months",
-        "CREATE TEMP VIEW routes AS SELECT ship, from_stop, to_stop, legs AS leg_count, spoiled AS spoiled_count, usual AS usual_hydrogen_share, " +
-        "low AS low_hydrogen_share, high AS high_hydrogen_share FROM spike.routes",
         "CREATE TEMP VIEW trip_fuel AS SELECT ship, from_stop, to_stop, legs AS leg_count, usual AS usual_hydrogen_share, most AS most_hydrogen_share, " +
         "in_tank AS hydrogen_share, left_usual AS left_after_usual_share, left_most AS left_after_most_share, reason FROM spike.trip",
-        "CREATE TEMP VIEW open_runs AS SELECT activity, faction, started, costs AS costs_auec, age AS age_days FROM spike.open_runs",
-        "CREATE TEMP VIEW books AS SELECT open_runs AS open_run_count, open_costs AS open_costs_auec, apart_spent AS kept_apart_spent_auec, " +
-        "apart_income AS kept_apart_income_auec, unlabelled AS unlabelled_count FROM spike.books",
         "CREATE TEMP VIEW player_now AS SELECT health AS health_share, health_band, oxygen AS oxygen_share, oxygen_band, food AS food_share, food_band, " +
         "drink AS drink_share, drink_band, body_temperature, body_temperature_band, heart_rate, heart_rate_band, breathable, outside_temperature, crime_stat FROM spike.player",
         "CREATE TEMP VIEW ship_now AS SELECT ship, power, shield_power, gear, vtol, landed, hydrogen AS hydrogen_share, quantum AS quantum_share, " +
@@ -92,7 +64,7 @@ internal static class ReadsSpike
         "CREATE TEMP VIEW warnings_now AS SELECT light, level FROM spike.warnings",
     ];
 
-    private static readonly string[] ViewNames = ["ship_months", "routes", "trip_fuel", "open_runs", "books", "player_now", "ship_now", "warnings_now"];
+    private static readonly string[] ViewNames = ["trip_fuel", "player_now", "ship_now", "warnings_now"];
 
     /// <summary>Every table's column the views read, the app's and the spike's.</summary>
     private static readonly string[] Columns =
@@ -107,7 +79,7 @@ internal static class ReadsSpike
     /// The spike's database: a writer's connection holding a <c>memdb</c> database open, with its tables filled from the
     /// made-up store's <paramref name="databases"/> and the made-up readings.
     /// </summary>
-    public static (SqliteConnection Writer, string Uri) Write(IReadOnlyList<(string Schema, string Uri)> databases, DateOnly today)
+    public static (SqliteConnection Writer, string Uri) Write(IReadOnlyList<(string Schema, string Uri)> databases)
     {
         ArgumentNullException.ThrowIfNull(databases);
         var uri = $"file:/{Schema}-{Guid.NewGuid():N}?vfs=memdb";
@@ -126,7 +98,7 @@ internal static class ReadsSpike
                 writer.Execute(table.Create);
             }
 
-            FillMeasures(writer, today);
+            FillMeasures(writer);
             FillReadings(writer);
             foreach (var (schema, _) in read)
             {
@@ -143,28 +115,8 @@ internal static class ReadsSpike
     }
 
     /// <summary>The measures, worked out from the made-up store's tables as the code would from the ledger's.</summary>
-    private static void FillMeasures(SqliteConnection writer, DateOnly today)
+    private static void FillMeasures(SqliteConnection writer)
     {
-        // Hours flown are invented: a fifth more than the runs' hours in each ship's month, for the time flown between runs.
-        writer.Execute(
-            "INSERT INTO ship_months SELECT k.ship, k.month, " +
-            "(SELECT count(*) FROM history.runs r WHERE r.ship = k.ship AND r.month = k.month), " +
-            "(SELECT total(profit) FROM history.runs r WHERE r.ship = k.ship AND r.month = k.month), " +
-            "(SELECT total(amount) FROM history.running_costs c WHERE c.ship = k.ship AND c.month = k.month), " +
-            "(SELECT total(amount) FROM history.running_costs c WHERE c.ship = k.ship AND c.month = k.month AND c.against_run = 'no'), " +
-            "(SELECT total(profit) FROM history.runs r WHERE r.ship = k.ship AND r.month = k.month) - " +
-            "(SELECT total(amount) FROM history.running_costs c WHERE c.ship = k.ship AND c.month = k.month AND c.against_run = 'no'), " +
-            "round((SELECT total(hours) FROM history.runs r WHERE r.ship = k.ship AND r.month = k.month) * 1.2, 1) " +
-            "FROM (SELECT ship, month FROM history.runs UNION SELECT ship, month FROM history.running_costs) k");
-
-        // The spread only over four legs or more (docs/ledger.md "Routes"), interpolated as the ledger's quartiles are.
-        writer.Execute(
-            "INSERT INTO routes SELECT ship, from_stop, to_stop, count(hydrogen) FILTER (WHERE spoiled IS NULL), count(spoiled), " +
-            "CASE WHEN count(hydrogen) FILTER (WHERE spoiled IS NULL) >= 4 THEN median(hydrogen) FILTER (WHERE spoiled IS NULL) END, " +
-            "CASE WHEN count(hydrogen) FILTER (WHERE spoiled IS NULL) >= 4 THEN percentile_cont(hydrogen, 0.25) FILTER (WHERE spoiled IS NULL) END, " +
-            "CASE WHEN count(hydrogen) FILTER (WHERE spoiled IS NULL) >= 4 THEN percentile_cont(hydrogen, 0.75) FILTER (WHERE spoiled IS NULL) END " +
-            "FROM history.legs GROUP BY ship, from_stop, to_stop");
-
         // The usual leg only over three legs or more (docs/ledger.md "The Fuel a Leg Usually Takes").
         writer.Execute(
             "INSERT INTO trip SELECT n.ship, n.place, n.target, count(l.hydrogen), " +
@@ -175,16 +127,6 @@ internal static class ReadsSpike
             "FROM now.state n LEFT JOIN history.legs l ON l.ship = n.ship AND l.from_stop = n.place AND l.to_stop = n.target AND l.spoiled IS NULL " +
             "GROUP BY n.ship, n.place, n.target, n.hydrogen");
 
-        using (var open = writer.Prepare("INSERT INTO open_runs SELECT activity, faction, started, costs, CAST(julianday(?) - julianday(started) AS INTEGER) FROM history.open_runs"))
-        {
-            open.Bind(1, LocalCalendar.DayOf(today));
-            while (open.Step())
-            {
-            }
-        }
-
-        // What is kept apart and what waits for a label are invented, as the made-up ledger's ledger_status has them.
-        writer.Execute("INSERT INTO books SELECT count(*), total(costs), 45000, 0, 3 FROM history.open_runs");
     }
 
     /// <summary>The made-up ledger's invented readings, with the bands its status tools give.</summary>
