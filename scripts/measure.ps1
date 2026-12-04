@@ -14,9 +14,10 @@ Growth: the samples after the first -WarmupMinutes are cut into quarters, and th
 average is above the first's by more than 2 MB or 2 % of the first, whichever is larger, for the working set or the
 private bytes. It needs 8 samples after the warm-up; with fewer it is not judged.
 
-Garbage collections: the app writes its counts to its log every 5 minutes. The last line written before the
-measurement began, or else the first written during it, and the last written during it give the collections an hour of
-each generation between them; with fewer than two lines it says so.
+Garbage collections: the app writes its counts to its log every 5 minutes. The first and the last line written during
+the measurement give the collections an hour of each generation between them, so that a line written as the app
+started does not count its start-up. Gen 2's target is at most 6 an hour (docs/app.md "Measuring"), judged only when
+the two lines are at least 10 minutes apart, so that one collection in a short run is not taken for 12 an hour.
 
 The output holds no process id, path, name or other detail of the PC, so that it can be pasted into an issue.
 
@@ -39,7 +40,7 @@ Measures another process by its id, as a dry run of the growth rule on a process
 read.
 
 .NOTES
-Exits 0 when every target is met, 1 when the CPU's is missed or the memory grows, and 2 when the app can't be measured: the
+Exits 0 when every target is met, 1 when the CPU's or gen 2's is missed or the memory grows, and 2 when the app can't be measured: the
 executable is not there, or it is not running and -Launch is not given.
 #>
 param(
@@ -69,8 +70,9 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $root = Split-Path -Parent $PSScriptRoot
 
-# The targets of docs/brief.md "Runs on Its Own": the CPU, and the growth allowed.
+# The targets of docs/brief.md "Runs on Its Own": the CPU, gen 2's collections an hour, and the growth allowed.
 $cpuTargetPercent = 0.5
+$gen2TargetPerHour = 6
 $growthAllowedMb = 2
 $growthAllowedShare = 0.02
 $growthMinimumSamples = 8
@@ -129,13 +131,14 @@ function Measure-CollectionRate {
     finally {
         $reader.Dispose()
     }
-    $before = @($lines | Where-Object { $_.Time -le $Start }) | Select-Object -Last 1
+    # Only lines written while it was measured: a line before it may be the one the app writes as it starts, which
+    # would count the start-up's collections.
     $during = @($lines | Where-Object { $_.Time -gt $Start -and $_.Time -le $End })
-    $from = if ($null -ne $before) { $before } elseif ($during.Count -gt 0) { $during[0] } else { $null }
-    $to = if ($during.Count -gt 0) { $during[-1] } else { $null }
-    if ($null -eq $from -or $null -eq $to -or $to.Time -le $from.Time) {
+    if ($during.Count -lt 2) {
         return $null
     }
+    $from = $during[0]
+    $to = $during[-1]
     $hours = ($to.Time - $from.Time).TotalHours
     [pscustomobject]@{
         Minutes = ($to.Time - $from.Time).TotalMinutes
@@ -237,7 +240,9 @@ try {
 
     $cpuMet = $cpuPercent -lt $cpuTargetPercent
     $grows = ($null -ne $workingSetGrowth -and $workingSetGrowth.Grows) -or ($null -ne $privateGrowth -and $privateGrowth.Grows)
-    $ok = $cpuMet -and -not $grows
+    $gen2Judged = $null -ne $collections -and $collections.Minutes -ge 60 / $gen2TargetPerHour
+    $gen2Met = -not $gen2Judged -or $collections.PerHour[2] -le $gen2TargetPerHour
+    $ok = $cpuMet -and $gen2Met -and -not $grows
 
     $inv = [Globalization.CultureInfo]::InvariantCulture
     $growthText = if ($null -eq $workingSetGrowth -or $null -eq $privateGrowth) {
@@ -253,11 +258,13 @@ try {
         'Collections not read for another process'
     }
     elseif ($null -eq $collections) {
-        'Collections: fewer than two lines of them in the log over the time measured'
+        'Collections not judged: fewer than two lines of them in the log over the time measured'
     }
     else {
-        [string]::Format($inv, 'Collections an hour: gen 0 {0:F1}, gen 1 {1:F1}, gen 2 {2:F1}, over {3:F1} min',
-            $collections.PerHour[0], $collections.PerHour[1], $collections.PerHour[2], $collections.Minutes)
+        $gen2Verdict = if (-not $gen2Judged) { "not judged under $(60 / $gen2TargetPerHour) min" } elseif ($gen2Met) { 'met' } else { 'missed' }
+        [string]::Format($inv, 'Collections an hour: gen 0 {0:F1}, gen 1 {1:F1}, gen 2 {2:F1} (target at most {3}: {4}), over {5:F1} min',
+            $collections.PerHour[0], $collections.PerHour[1], $collections.PerHour[2], $gen2TargetPerHour,
+            $gen2Verdict, $collections.Minutes)
     }
     $line = [string]::Format($inv,
         'measure {0}: {1:F1} min, {2} samples. Working set peak {3:F1} MB, average {4:F1} MB. {5}. CPU {6:F2} % of one core (target under {7} %: {8}). {9}',
