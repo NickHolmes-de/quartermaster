@@ -70,7 +70,7 @@ public static class QueryViews
     /// a place that has none.
     /// </summary>
     public const string Places =
-        "CREATE TEMP VIEW places AS SELECT p.name AS place, p.kind, o.name AS on_place, p.body, p.system, s.service " +
+        "CREATE TEMP VIEW places AS SELECT p.name AS place, p.kind, o.name AS on_place, p.body, p.system, p.description, s.service " +
         "FROM universe.places p " +
         "LEFT JOIN universe.places o ON o.number = p.on_place " +
         "LEFT JOIN universe.place_services s ON s.place = p.number";
@@ -80,7 +80,7 @@ public static class QueryViews
     /// it is known. Never the vitals, which leave only through <c>player_status</c> (DATA-23), nor the seat or role.
     /// </summary>
     public const string Now =
-        "CREATE TEMP VIEW now AS SELECT place, body, system, ship, hydrogen AS hydrogen_share, quantum AS quantum_share, target, landed " +
+        "CREATE TEMP VIEW now AS SELECT place, body, system, ship, hydrogen AS hydrogen_share, quantum AS quantum_share, target, landed, jurisdiction " +
         "FROM now.state";
 
     /// <summary>
@@ -148,10 +148,10 @@ public static class QueryViews
         "history.open_runs.activity", "history.open_runs.faction", "history.open_runs.started", "history.open_runs.costs", "history.open_runs.age",
         "history.books.open_runs", "history.books.open_costs", "history.books.apart_spent", "history.books.apart_income", "history.books.unlabelled",
         "universe.places.number", "universe.places.name", "universe.places.kind", "universe.places.on_place",
-        "universe.places.body", "universe.places.system",
+        "universe.places.body", "universe.places.system", "universe.places.description",
         "universe.place_services.place", "universe.place_services.service",
         "now.state.place", "now.state.body", "now.state.system", "now.state.ship", "now.state.hydrogen", "now.state.quantum",
-        "now.state.target", "now.state.landed",
+        "now.state.target", "now.state.landed", "now.state.jurisdiction",
         "now.trip_fuel.ship", "now.trip_fuel.from_stop", "now.trip_fuel.to_stop", "now.trip_fuel.reason",
         "now.trip_fuel.hydrogen_legs", "now.trip_fuel.usual_hydrogen", "now.trip_fuel.most_hydrogen", "now.trip_fuel.in_tank_hydrogen",
         "now.trip_fuel.left_after_usual_hydrogen", "now.trip_fuel.left_after_most_hydrogen",

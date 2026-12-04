@@ -129,7 +129,10 @@ internal static class NowAdapter
         }
 
         var target = HistoryAdapter.Named(trip.Target, places).Name;
-        if (place is null && trip.Ship is null && target is null)
+
+        // The jurisdiction last entered, cleaned and cut as every name from the game, as where_am_i gives it.
+        var jurisdiction = trip.Jurisdiction is { } entered && GameName.Of(entered) is { Text.Length: > 0 } clean ? clean.Text : null;
+        if (place is null && trip.Ship is null && target is null && jurisdiction is null)
         {
             return rows;
         }
@@ -142,7 +145,8 @@ internal static class NowAdapter
             seated && trip.HydrogenSeen ? trip.Hydrogen : null,
             seated && trip.QuantumSeen ? trip.Quantum : null,
             target,
-            seated ? (trip.Landed ? StoreTables.Yes : StoreTables.No) : null);
+            seated ? (trip.Landed ? StoreTables.Yes : StoreTables.No) : null,
+            jurisdiction);
         return rows;
     }
 }

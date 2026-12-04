@@ -6,6 +6,13 @@ public enum StoreKind
     /// <summary>A name from the game, cleaned and cut as a <see cref="GameName"/> is.</summary>
     Name,
 
+    /// <summary>
+    /// A place's description from the game: cleaned as a name is, but cut at <see cref="Text.GameText.LongestDescription"/>
+    /// characters, since a name's 64 would cut a sentence. The number check reads it as a name, so that no figure in it is
+    /// allowed.
+    /// </summary>
+    Description,
+
     /// <summary>A whole number the store numbers its rows by.</summary>
     Key,
 
@@ -99,6 +106,7 @@ public static class StoreTables
     public const string No = "no";
 
     private static readonly StoreColumn Name = new(StoreKind.Name);
+    private static readonly StoreColumn Description = new(StoreKind.Description);
     private static readonly StoreColumn Word = new(StoreKind.Word);
     private static readonly StoreColumn Date = new(StoreKind.Date);
     private static readonly StoreColumn Key = new(StoreKind.Key);
@@ -176,11 +184,11 @@ public static class StoreTables
 
     /// <summary>
     /// What the game shows now, one row while it is known: where the player is, the ship, whether as its pilot, its fuels
-    /// as shares, the quantum target and whether it has landed. Never the vitals (DATA-23).
+    /// as shares, the quantum target, whether it has landed and the jurisdiction last entered. Never the vitals (DATA-23).
     /// </summary>
     public static StoreTable State { get; } = Table(Now, "state",
         ("place", Name), ("body", Name), ("system", Name), ("ship", Name), ("ship_class", Name), ("pilot", Word),
-        ("hydrogen", Share), ("quantum", Share), ("target", Name), ("landed", Word));
+        ("hydrogen", Share), ("quantum", Share), ("target", Name), ("landed", Word), ("jurisdiction", Name));
 
     /// <summary>
     /// The fuel for the trip from where the player is to the quantum target, one row always, as <c>usual_fuel</c> gives it:
@@ -220,9 +228,12 @@ public static class StoreTables
     /// <summary>Each warning light lit, its system's word and its level.</summary>
     public static StoreTable Warnings { get; } = Table(Now, "warnings", ("light", Word), ("level", Word));
 
-    /// <summary>The places of the store of places: each with its kind, the place it is on, and its body and system.</summary>
+    /// <summary>
+    /// The places of the store of places: each with its kind, the place it is on, its body and system, and its own
+    /// description as <c>where_is</c> sends it, null when nothing is left of it.
+    /// </summary>
     public static StoreTable Places { get; } = Table(Universe, "places",
-        ("number", Key), ("name", Name), ("kind", Word), ("on_place", Key), ("body", Name), ("system", Name));
+        ("number", Key), ("name", Name), ("kind", Word), ("on_place", Key), ("body", Name), ("system", Name), ("description", Description));
 
     /// <summary>Each place's services, by the store's keys.</summary>
     public static StoreTable PlaceServices { get; } = Table(Universe, "place_services",

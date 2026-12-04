@@ -35,7 +35,7 @@ public sealed class PlaceFunctionsTests : IDisposable
     {
         _store.Write(PlacesAdapter.Rows(Places));
         var now = new StoreRows(StoreTables.Now);
-        now.Add(StoreTables.State, "Lorville", "Hurston", "Stanton", null, null, null, null, null, null, null);
+        now.Add(StoreTables.State, "Lorville", "Hurston", "Stanton", null, null, null, null, null, null, null, null);
         _store.Write(now);
         _functions = PlaceFunctions.On(_store.Databases, () => Places);
         _connection = QueryViews.Open(_store.Databases, _functions.All);

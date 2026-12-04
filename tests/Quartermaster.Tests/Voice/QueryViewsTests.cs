@@ -68,7 +68,7 @@ public sealed class QueryViewsTests : IDisposable
         // Each place is on the one before it, and the first on none.
         { Name: "on_place" } when table == "places" => row == 0 ? null : (long)row,
         { Kind.Kind: StoreKind.Key } => (long)(row + 1),
-        { Kind.Kind: StoreKind.Name } => $"Name {column.Name} {row}",
+        { Kind.Kind: StoreKind.Name or StoreKind.Description } => $"Name {column.Name} {row}",
         { Kind.Kind: StoreKind.Word } => column.Name,
         { Kind.Kind: StoreKind.Date } => $"2026-11-0{row + 1}",
         _ => (double)((row + 1) * 10),

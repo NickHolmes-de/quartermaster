@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Quartermaster.Store.Queries;
+using Quartermaster.Text;
 using Quartermaster.Voice.Speaking;
 
 namespace Quartermaster.Voice.Llm;
@@ -215,7 +216,7 @@ public sealed partial class StoreQueryTool(QueryConnection connection, Action<St
                             continue;
                         }
 
-                        (kinds[i].Kind == StoreKind.Name ? names : allowed).Add(value);
+                        (kinds[i].Kind is StoreKind.Name or StoreKind.Description ? names : allowed).Add(value);
                     }
                 }
 
@@ -250,7 +251,9 @@ public sealed partial class StoreQueryTool(QueryConnection connection, Action<St
             case null:
                 return null;
             case string text:
-                return kind.Kind == StoreKind.Figure && computed ? null : SpokenText.Name(text);
+                return kind.Kind == StoreKind.Figure && computed ? null
+                    : kind.Kind == StoreKind.Description ? GameText.Clean(text, GameText.LongestDescription)
+                    : SpokenText.Name(text);
         }
 
         var number = Convert.ToDouble(value, CultureInfo.InvariantCulture);

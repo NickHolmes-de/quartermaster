@@ -40,7 +40,8 @@ internal static class PlacesAdapter
                 place.Kind.ToolKind,
                 place.Parent is { } parent && numbers.TryGetValue(parent, out var on) ? on : null,
                 places.BodyOf(place)?.Name,
-                places.SystemOf(place)?.Name);
+                places.SystemOf(place)?.Name,
+                PlaceQueries.Description(place));
             foreach (var service in place.Services)
             {
                 rows.Add(StoreTables.PlaceServices, number, service);
