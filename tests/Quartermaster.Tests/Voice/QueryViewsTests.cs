@@ -130,7 +130,7 @@ public sealed class QueryViewsTests : IDisposable
             {
                 if (rows.Columns[i].Origin is null)
                 {
-                    Assert.NotNull(StoreViews.UnitOf(rows.Columns[i].Name));
+                    Assert.NotNull(QueryViews.UnitOf(rows.Columns[i].Name));
                     Assert.All(rows.Rows, row => Assert.IsNotType<string>(row[i]));
                 }
             }

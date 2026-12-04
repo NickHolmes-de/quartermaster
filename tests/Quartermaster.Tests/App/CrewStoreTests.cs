@@ -1,7 +1,9 @@
 using System.Globalization;
 using Quartermaster.App;
 using Quartermaster.Ledger;
+using Quartermaster.Logging;
 using Quartermaster.Places;
+using Quartermaster.Store.Queries;
 using Quartermaster.Store.Sqlite;
 using Quartermaster.Voice.Llm;
 
@@ -215,6 +217,44 @@ public sealed class CrewStoreTests : IDisposable
         places = null;
         Assert.True(fill.PlacesChanged());
         Assert.Empty(Read(fill, "SELECT * FROM universe.places"));
+    }
+
+    [Fact]
+    public async Task Queries_MakeTheStoreFreshFirst_ThenReadItThroughTheViews_AndWithNoStoreSaySo()
+    {
+        StoreFill? opened = null;
+        var trip = new TripNow(Ship, true, "OOC_Port_A", null, 0.5, null, HydrogenSeen: true);
+        using var log = new AppLog(TextWriter.Null, TimeProvider.System, profile: null);
+        using var queries = new StoreQueries(() => opened, log);
+        var cancellation = TestContext.Current.CancellationToken;
+
+        var none = await queries.RunAsync("SELECT stop FROM runs", cancellation);
+        Assert.Equal(StoreQueryTool.NoStoreNote, none.Refused);
+
+        using var fill = new StoreFill(
+            CrewStore.Open(),
+            _ => Task.FromResult<IReadOnlyList<LedgerRecord>>(Records()),
+            () => new FileStamp(100, T0.UtcDateTime),
+            TimeZoneInfo.Utc,
+            () => Places,
+            () => trip,
+            action => action());
+        opened = fill;
+
+        // Nothing was built before the query: it builds history and writes now first.
+        var runs = await queries.RunAsync("SELECT stop, faction FROM runs", cancellation);
+        Assert.Null(runs.Refused);
+        Assert.Equal(["Made-Up Port", "Crusader Security"], runs.Names);
+
+        trip = trip with { Hydrogen = 0.25 };
+        var now = await queries.RunAsync("SELECT hydrogen_share FROM now", cancellation);
+        Assert.Equal(["25%"], now.Allowed.Skip(1));
+
+        var refused = await queries.RunAsync("SELECT * FROM history.entries", cancellation);
+        Assert.Equal(QueryConnection.NotAllowed, refused.Refused);
+
+        queries.Dispose();
+        Assert.Equal(StoreQueryTool.NoStoreNote, (await queries.RunAsync("SELECT stop FROM runs", cancellation)).Refused);
     }
 
     /// <summary>

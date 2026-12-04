@@ -94,6 +94,37 @@ public static class QueryViews
         ["count", "sum", "total", "min", "max", "avg", "median", "percentile_cont", "pooled_rate", "coalesce", "ifnull", "lower", "upper", "like", "abs", "date"];
 
     /// <summary>
+    /// The endings of a computed column's name and the unit each gives, longest first, so that a computed figure is
+    /// rounded by its name (ADR 0025); a name that is only the ending, such as <c>count</c>, counts too.
+    /// </summary>
+    public static IReadOnlyList<(string Ending, StoreUnit Unit)> Endings { get; } =
+    [
+        ("per_hour", StoreUnit.Aeuc),
+        ("auec", StoreUnit.Aeuc),
+        ("hours", StoreUnit.Hours),
+        ("share", StoreUnit.Share),
+        ("count", StoreUnit.Count),
+        ("days", StoreUnit.Count),
+        ("scu", StoreUnit.Count),
+        ("km", StoreUnit.Kilometres),
+    ];
+
+    /// <summary>The unit a computed column's name gives by its ending, or null for a name with none of <see cref="Endings"/>.</summary>
+    public static StoreUnit? UnitOf(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        foreach (var (ending, unit) in Endings)
+        {
+            if (name.Equals(ending, StringComparison.OrdinalIgnoreCase) || name.EndsWith("_" + ending, StringComparison.OrdinalIgnoreCase))
+            {
+                return unit;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Opens the query's guarded connection on the store's <paramref name="databases"/>, each attached read-only by its
     /// schema, with the views created over them.
     /// </summary>

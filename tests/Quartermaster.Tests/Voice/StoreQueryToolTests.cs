@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Quartermaster.ConsoleCommands;
 using Quartermaster.Logging;
+using Quartermaster.Store.Queries;
 using Quartermaster.Voice.Llm;
 using Quartermaster.Voice.Phrases;
 using Quartermaster.Voice.Speaking;
@@ -18,7 +19,11 @@ public sealed class StoreQueryToolTests : IDisposable
 
     private readonly MadeUpStore _store = new(Clock);
 
-    public void Dispose() => _store.Dispose();
+    public void Dispose()
+    {
+        _store.Dispose();
+        _logText.Dispose();
+    }
 
     private StoreQueryRun Run(string sql)
     {
@@ -68,20 +73,11 @@ public sealed class StoreQueryToolTests : IDisposable
     [InlineData("SELECT pooled_rate(profit_auec, hours) AS mined_per_hour FROM runs WHERE activity = 'mining'", "15,700")]
     [InlineData("SELECT sum(hours) AS mined_hours FROM runs WHERE activity = 'mining'", "3.5")]
     [InlineData("SELECT max(hydrogen_share) AS most_share FROM legs", "14%")]
-    [InlineData("SELECT sum(quantity_scu) AS parts_scu FROM recipe_parts", "24")]
+    [InlineData("SELECT count(*) AS legs_scu FROM legs", "14")]
     [InlineData("SELECT count(*) AS leg_count FROM legs", "14")]
+    [InlineData("SELECT max(hours) AS longest_km FROM runs", "1.5 km")]
     public void AComputedColumn_IsRoundedByItsNamesEnding(string sql, string expected) =>
         Assert.Equal(expected, Cell(Run(sql)));
-
-    [Fact]
-    public void AComputedColumn_InKilometres_IsRoundedAsADistance()
-    {
-        var plain = Cell(Run("SELECT distance_km FROM distances WHERE from_place = 'Lorville' AND to_place = 'Everus Harbor'"));
-        var computed = Cell(Run("SELECT max(distance_km) AS far_km FROM distances WHERE from_place = 'Lorville' AND to_place = 'Everus Harbor'"));
-
-        Assert.Equal(plain, computed);
-        Assert.Equal(Figures.Kilometres(Math.Sqrt(1e12 + 1.96e12)), computed);
-    }
 
     [Theory]
     [InlineData("SELECT lower(ship) AS ship_count FROM runs", "gave text")]
@@ -98,28 +94,32 @@ public sealed class StoreQueryToolTests : IDisposable
     [Fact]
     public void AResult_HoldsAtMostTwentyRows_AndCountsThemAll()
     {
-        var run = Run("SELECT from_place, to_place, distance_km FROM distances");
+        // 14 legs by 14.
+        var run = Run("SELECT a.leg, b.leg FROM legs a, legs b");
 
         Assert.Equal(StoreQueryTool.MostRows, Rows(run).Count);
         using var json = JsonDocument.Parse(run.Json);
-        Assert.Equal("121", json.RootElement.GetProperty("count").GetString());
-        Assert.Equal("101", json.RootElement.GetProperty("more").GetString());
-        Assert.Contains("121", run.Allowed);
-        Assert.Contains("101", run.Allowed);
+        Assert.Equal("196", json.RootElement.GetProperty("count").GetString());
+        Assert.Equal("176", json.RootElement.GetProperty("more").GetString());
+        Assert.Contains("196", run.Allowed);
+        Assert.Contains("176", run.Allowed);
     }
 
     [Fact]
     public void AResult_LeavesOutRowsUntilItFitsItsBytes_AndKeepsOnlyTheirNames()
     {
+        const string From = "FROM places a, places b WHERE a.place = 'Green Glade Station'";
+        var all = int.Parse(Cell(Run($"SELECT count(*) AS row_count {From}")), System.Globalization.CultureInfo.InvariantCulture);
         var columns = string.Join(", ", Enumerable.Repeat("a.place", 32));
-        var run = Run($"SELECT {columns} FROM places a, places b, places c WHERE a.place = 'Green Glade Station'");
+        var run = Run($"SELECT {columns} {From}");
 
         var kept = Rows(run).Count;
         Assert.InRange(kept, 1, StoreQueryTool.MostRows - 1);
+        Assert.True(all > StoreQueryTool.MostRows);
         Assert.True(run.Json.Length <= StoreQueryTool.MostBytes);
         using var json = JsonDocument.Parse(run.Json);
-        Assert.Equal("121", json.RootElement.GetProperty("count").GetString());
-        Assert.Equal((121 - kept).ToString(System.Globalization.CultureInfo.InvariantCulture), json.RootElement.GetProperty("more").GetString());
+        Assert.Equal(all.ToString(System.Globalization.CultureInfo.InvariantCulture), json.RootElement.GetProperty("count").GetString());
+        Assert.Equal((all - kept).ToString(System.Globalization.CultureInfo.InvariantCulture), json.RootElement.GetProperty("more").GetString());
         Assert.Equal(kept * 32, run.Names.Count);
     }
 
@@ -213,32 +213,112 @@ public sealed class StoreQueryToolTests : IDisposable
     }
 
     [Theory]
+    [InlineData("SELECT 49999 + 1 AS profit_auec", true)]
+    [InlineData("SELECT sum(profit_auec)-500 AS profit_auec FROM runs", true)]
+    [InlineData("SELECT hydrogen_share * 100 AS left_share FROM now", true)]
+    [InlineData("SELECT 2 * sum(hours) AS hours FROM runs", true)]
+    [InlineData("SELECT profit_auec / 2.0 AS half_auec FROM runs", true)]
+    [InlineData("SELECT -50000 AS profit_auec", false)]
+    [InlineData("SELECT x FROM t WHERE y > -5", false)]
+    [InlineData("SELECT sum(profit_auec) - sum(running_costs_auec) AS profit_auec FROM runs", false)]
+    [InlineData("SELECT percentile_cont(hours, 0.25) AS hours FROM runs LIMIT 1", false)]
+    [InlineData("SELECT x FROM t WHERE day = '2026-12-01' -- 5 + 5\n", false)]
+    [InlineData("SELECT x FROM t /* 1 * 2 */ LIMIT 3", false)]
+    public void QueryNumbers_FindsArithmeticBesideANumberItWrote(string sql, bool arithmetic) =>
+        Assert.Equal(arithmetic, QueryNumbers.Of(sql).Arithmetic);
+
+    [Theory]
+    [InlineData("SELECT 49999 + 1 AS profit_auec", StoreQueryTool.ArithmeticOnItsNumbers)]
+    [InlineData("SELECT avg(rate_per_hour) AS rate_per_hour FROM runs", StoreQueryTool.AverageOfRates)]
+    [InlineData("SELECT AVG( r.rate_per_hour ) AS rate_per_hour FROM runs r", StoreQueryTool.AverageOfRates)]
+    [InlineData("SELECT avg(profit_auec / hours) AS rate_per_hour FROM runs", StoreQueryTool.AverageOfRates)]
+    [InlineData("SELECT avg(hours) AS hours, pooled_rate(profit_auec, hours) AS rate_per_hour FROM runs", null)]
+    public void Unguarded_NamesWhatTheGuardsCantSee(string sql, string? named) =>
+        Assert.Equal(named, StoreQueryTool.Unguarded(sql));
+
+    [Theory]
     [InlineData("SELECT 'a' || 'b'", true)]
     [InlineData("SELECT 'a||b', \"c||d\" -- ||\n /* || */", false)]
     public void QueryNumbers_FindsAJoinOutsideStringsAndComments(string sql, bool joins) =>
         Assert.Equal(joins, QueryNumbers.Of(sql).Joins);
 
-    [Fact]
-    public async Task Ask_AnAnswerWithAFigureTheQueryWrote_IsCut_AndAnActionBesideItIsNotCarriedOut()
+    private readonly FakeLlmClient _llm = new();
+    private readonly List<object> _said = [];
+    private readonly List<IReadOnlyList<FixedPhrase>> _carried = [];
+    private readonly StringWriter _logText = new();
+
+    private Answers Answers(IStoreQueries? store)
     {
-        var llm = new FakeLlmClient();
         var keys = new FakeKeyStore { Keys = { ["anthropic"] = "sk-ant-api03-key000000000000" } };
-        using var logText = new StringWriter();
-        var log = new AppLog(logText, TimeProvider.System, profile: null);
-        var said = new List<object>();
-        var carried = new List<IReadOnlyList<FixedPhrase>>();
-        var ledger = new FakeLedgerQueries();
-        var answers = new Answers(
-            new LlmSender(llm, keys, TimeProvider.System, log),
-            ledger,
+        var log = new AppLog(_logText, TimeProvider.System, profile: null);
+        return new Answers(
+            new LlmSender(_llm, keys, TimeProvider.System, log),
+            new FakeLedgerQueries(),
             new FakePlaceQueries(),
             new FakeGameReadings(),
             new ExchangeBudget(TimeProvider.System),
-            saying => said.Add(saying.Value!),
-            (phrases, _) => carried.Add(phrases),
+            saying => _said.Add(saying.Value!),
+            (phrases, _) => _carried.Add(phrases),
             TimeProvider.System,
             log,
-            store: _store.Tool);
+            store: store);
+    }
+
+    private ToolResultBlock SentResult(int request) =>
+        _llm.Requests[request].Messages[^1].Content.Select(b => b.Value).OfType<ToolResultBlock>().First();
+
+    [Fact]
+    public async Task Ask_AQuery_IsOfferedBesideEveryFixedTool_AndItsAnswerFromTheResultIsSpoken()
+    {
+        _llm.Call(("query", """{"sql": "SELECT sum(profit_auec) AS profit_auec FROM runs WHERE activity = 'mining'"}"""));
+        _llm.Answer("Mining made 55,000.");
+
+        var ending = await Answers(_store.Tool).AskAsync("what did mining make", TestContext.Current.CancellationToken);
+
+        Assert.Equal(ExchangeOutcome.Answered, ending.Outcome);
+        Assert.Equal(LlmTools.All.Select(t => t.Name), _llm.Requests[0].Tools.Select(t => t.Name));
+        Assert.Contains(LlmTools.Query, _llm.Requests[0].Tools.Select(t => t.Name));
+        Assert.Contains(LlmTools.Earnings, _llm.Requests[0].Tools.Select(t => t.Name));
+        Assert.False(SentResult(1).IsError);
+        Assert.Equal("Mining made 55,000.", Assert.IsType<TextSaying>(Assert.Single(_said)).Text);
+        Assert.Contains("The tool query was called", _logText.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("SELECT", _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Ask_ARefusedQuery_IsAnErrorResult_ThatAllowsNoFigure()
+    {
+        _llm.Call(("query", """{"sql": "SELECT * FROM history.runs"}"""));
+        _llm.Answer("Mining made 55,000.");
+
+        var ending = await Answers(_store.Tool).AskAsync("what did mining make", TestContext.Current.CancellationToken);
+
+        Assert.Equal(ExchangeOutcome.AnswerCut, ending.Outcome);
+        Assert.True(SentResult(1).IsError);
+        Assert.Contains(QueryConnection.NotAllowed, SentResult(1).Text(), StringComparison.Ordinal);
+        Assert.Equal("couldnt_check", Assert.IsType<ClipSaying>(Assert.Single(_said)).Clip);
+        Assert.Contains("The tool query was refused", _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Ask_AQuery_WithNoStore_IsAnsweredThatTheBooksCantBeRead()
+    {
+        _llm.Call(("query", """{"sql": "SELECT sum(profit_auec) AS profit_auec FROM runs"}"""));
+        _llm.Answer("My books can't be read just now.");
+
+        await Answers(null).AskAsync("what did I make", TestContext.Current.CancellationToken);
+
+        Assert.True(SentResult(1).IsError);
+        Assert.Contains(StoreQueryTool.NoStoreNote, SentResult(1).Text(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Ask_AnAnswerWithAFigureTheQueryWrote_IsCut_AndAnActionBesideItIsNotCarriedOut()
+    {
+        var llm = _llm;
+        var said = _said;
+        var carried = _carried;
+        var answers = Answers(_store.Tool);
         llm.Call(("query", """{"sql": "SELECT 50000 AS profit_auec"}"""), ("game_action", """{"action": "eject"}"""));
         llm.Answer("You made 50,000.");
 

@@ -1,5 +1,48 @@
 namespace Quartermaster.Voice.Llm;
 
+/// <summary>What a table's column holds, which decides how a value of it is cleaned or rounded in a query's result (ADR 0027).</summary>
+public enum StoreKind
+{
+    /// <summary>A name from the game, cleaned and cut as a <see cref="GameName"/> is.</summary>
+    Name,
+
+    /// <summary>A whole number the store numbers its rows by.</summary>
+    Key,
+
+    /// <summary>A fixed word of the app's: an activity, a kind, a grade.</summary>
+    Word,
+
+    /// <summary>A local date, <c>YYYY-MM-DD</c>, or a month, <c>YYYY-MM</c>.</summary>
+    Date,
+
+    /// <summary>A figure, rounded by its <see cref="StoreUnit"/>.</summary>
+    Figure,
+}
+
+/// <summary>A figure's unit, which decides how it is rounded and written, as <see cref="Figures"/> writes the fixed tools'.</summary>
+public enum StoreUnit
+{
+    None,
+
+    /// <summary>aUEC, or aUEC per hour, to three significant figures.</summary>
+    Aeuc,
+
+    /// <summary>Hours to one decimal place.</summary>
+    Hours,
+
+    /// <summary>A share of a tank, given as a fraction, to a whole percent.</summary>
+    Share,
+
+    /// <summary>Kilometres to two significant figures.</summary>
+    Kilometres,
+
+    /// <summary>A whole count, or SCU.</summary>
+    Count,
+}
+
+/// <summary>The kind of a table's column, and a figure's unit.</summary>
+public sealed record StoreColumn(StoreKind Kind, StoreUnit Unit = StoreUnit.None);
+
 /// <summary>One column of a table of the store, with its kind (ADR 0027), kept with the table and not a view's.</summary>
 public sealed record StoreTableColumn(string Name, StoreColumn Kind)
 {

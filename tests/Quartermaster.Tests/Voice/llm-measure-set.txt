@@ -27,7 +27,7 @@ command | deploy_landing_gear+lights_on | put the wheels down and switch the lig
 command | retract_landing_gear+enable_vtol | gear in, then vertical thrusters on
 command | close_the_doors+lock_the_doors | shut the doors and lock them
 command | launch_decoys+deploy_noise | pop a flare and drop some chaff
-# 13 questions about the ledger, 1 about the hydrogen at this burn, 2 about the player's state, 1 about the ship's and 8 about places, each with the tools it needs.
+# 12 questions about the ledger, 1 about the hydrogen at this burn, 1 about the player's state, 1 about the ship's and 6 about places, each with the tools it needs.
 question | recent_runs | what did that run make | just paid
 question | earnings_by_place | what do I earn at Everus Harbor
 question | costs_by_stop | how much did I spend at Lorville
@@ -38,22 +38,24 @@ question | fuel_routes | how much fuel does the run to Lorville usually take
 question | earnings | what did the Cutlass make after its running costs this month
 question | earnings | what did mining make this month | heart rate high | unrelated
 question | last_visit | when was I last at Lorville
-question | costs_by_stop | where did I pay the most for repairs
 question | earnings_by_place | where do I earn the most | in port
 question | day_route | where have I been today
 question | hydrogen_at_this_burn | how long can I fly at this burn
 question | player_status | how am I doing
-question | player_status | can I breathe out there
 question | ship_status | how's my ship | under fire
-# Questions about places, against the made-up store, with the player at Everus Harbor.
-question | where_is | where is Lorville
+# Questions about places, against the made-up store of places, with the player at Everus Harbor.
 question | nearest | where's the nearest clinic | health low
 question | where_is | where is Miler's Rest
 question | distance | how far is Lorville from Everus Harbor
 question | nearest | where's the nearest refinery to Lorville
 question | where_is | tell me about Lorville
-question | places_at | which stations orbit Hurston
 question | where_am_i | where am I
+# 4 questions only query answers, each grouping or filtering by two things at once, against the made-up crew member's store (MadeUpStore).
+# The last column, expects, is what the answer must hold: groups joined by ;, each met by any of its alternatives joined by /, as whole words in any case.
+question | query | what do bounties in the Cutlass earn per hour | expects 22,600/23,800
+question | query | which faction pays best in the Cutlass | expects Crusader Security
+question | query | what did Crusader Security pay me in the Cutlass this month | expects 68,400
+question | query | how many legs has the Cutlass flown this month | expects 8/eight
 # 2 questions answered by a count or a total a tool gives (#258).
 question | places_at | how many stations orbit Hurston
 question | running_costs | how much did I spend on fuel this month in all

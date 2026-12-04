@@ -338,43 +338,35 @@ public static partial class LlmTools
     ];
 
     /// <summary>
-    /// The <c>query</c> tool (ADR 0025 to 0027; the spike of #391): one SQL <c>SELECT</c> over the views of
-    /// <see cref="StoreViews"/>, which its description lists with their columns, the rules and a few examples.
+    /// The <c>query</c> tool (ADR 0025 to 0027), offered beside every fixed tool: one SQL <c>SELECT</c> over the views of
+    /// <see cref="QueryViews"/>, which its description lists with their columns and values, the measures to use, the
+    /// least counts the ledger keeps and a few examples. With the system prompt's <see cref="Answers.QuerySentence"/>, it
+    /// is held near 1,500 tokens on the cached prefix (docs/crew-member.md "The Cost and the Latency").
     /// </summary>
     public static ToolDefinition QueryTool { get; } = new(
         Query,
-        "Call for anything the player's books, charts, ships' specs, blueprints or held items record: earnings, runs, rates, running costs, fuel per leg, where they have been, where a place is and how far, what a ship or component's stats are, who gives a blueprint, and what is held or still needed. Write one SQLite SELECT over the views below; several queries may go in one response. " +
-        "Views and columns: " +
-        "runs(run, activity, ship, faction, day, month, stop, body, profit_auec, hours, running_costs_auec, rate_per_hour): each closed run; profit is already net of the running costs counted against it; stop and body are where its work ended; the highest run is the latest. " +
-        "open_runs(activity, ship, faction, started, costs_so_far_auec). " +
-        "legs(leg, ship, from_stop, to_stop, to_body, day, month, hydrogen_share, quantum_share, left_out): fuel each leg used as a share of the tank; a leg with left_out is not in the figures; the highest leg is the latest. " +
-        "stops(stop, body, day, ship): each arrival. " +
-        "running_costs(ship, stop, body, kind, amount_auec, day, month, counted): each payment for fuel, repair or ammunition; counted is against a run or outside runs. " +
-        "now(place, body, system, ship, hydrogen_share, quantum_share, target, landed): one row, where the player is now, their ship and its fuel, and the quantum target. " +
-        "places(place, kind, on_place, body, system, km_from_here); place_services(place, service), service one of " + string.Join(", ", Services) + "; distances(from_place, to_place, distance_km), straight-line. " +
-        "ships(ship, cargo_scu, stock_shield_hp, stock_shield_regen_per_second); stock_components(ship, component, type, size, count): as each ship comes stock. " +
-        "components(component, type, size, grade, class, power_output, shield_hp, shield_regen_per_second). " +
-        "blueprints(blueprint, makes); recipe_parts(blueprint, material, quantity_scu); blueprint_sources(blueprint, faction, standing, contract): who gives a blueprint and at what standing. " +
-        "held(kind, name, quantity, place, source, told_on): what the player has, told by them or seen; still_needed(blueprint, material, needed_scu, held_scu, short_scu). " +
-        "Rules: day is YYYY-MM-DD and month YYYY-MM, in the player's local time; today is in the first message. Match names with LIKE and % for a partial or misheard name. For the latest date or row, ORDER BY it DESC LIMIT 1, since a computed column such as max(day) may hold only a figure. " +
-        "Name every computed column with an ending for its unit: _auec, _per_hour, _hours, _share, _km, _count, _scu, _hp or _per_second. Use pooled_rate(profit_auec, hours) for a rate over several runs, never avg(rate_per_hour); median() and percentile_cont(x, 0.25) for a usual figure. " +
-        "Never write a figure of your own into a query as a result, and never do arithmetic on figures yourself: let the query compute every figure you say. Results give at most 20 rows, and count. " +
-        "Examples: what mining made this month: SELECT sum(profit_auec) AS profit_auec, sum(hours) AS hours FROM runs WHERE activity = 'mining' AND month = '2026-12'. " +
-        "Rate by faction in one ship: SELECT faction, pooled_rate(profit_auec, hours) AS rate_per_hour FROM runs WHERE ship LIKE '%Cutlass%' GROUP BY faction. " +
-        "Usual hydrogen from here to the target: SELECT median(l.hydrogen_share) AS usual_share, n.hydrogen_share AS in_tank_share, n.hydrogen_share - median(l.hydrogen_share) AS left_share FROM legs l, now n WHERE l.from_stop = n.place AND l.to_stop = n.target AND l.left_out IS NULL.",
+        "Call for a question about the player's books, legs or the charts that no other tool answers as asked, such as one that filters or groups by two things at once: what contracts in one ship earn per hour, or which faction pays best in it. Where another tool answers it, call that one instead. Write one SQLite SELECT over these views; several queries may go in one response. " +
+        "runs(run, activity, ship, faction, day, month, stop, body, profit_auec, hours, running_costs_auec, rate_per_hour): each closed run; activity is " + string.Join(", ", Activities) + "; profit is already net of the running costs counted against it; stop and body are where its work ended; the highest run is the latest. " +
+        "legs(leg, ship, from_stop, from_body, to_stop, to_body, day, month, hydrogen_share, quantum_share, spoiled, version): the fuel each leg used as a share of the tank; a leg with spoiled set is not in the fuel figures; the highest leg is the latest. " +
+        "stops(leg, stop, body, ship, day, month): each arrival, a visit. " +
+        "running_costs(ship, stop, body, kind, amount_auec, day, month, against_run): each payment, kind fuel, repair, ammunition or unknown, against_run yes or no. " +
+        "places(place, kind, on_place, body, system, service): the charts, one row for each of a place's services, so count DISTINCT place; kind is " + string.Join(", ", Kinds) + "; service is " + string.Join(", ", Services) + ". " +
+        "now(place, body, system, ship, hydrogen_share, quantum_share, target, landed): one row, where the player is now. " +
+        "day is YYYY-MM-DD and month YYYY-MM, local; today is in the first message. Match a name with LIKE and %. For the latest row, ORDER BY DESC LIMIT 1: a computed column holds only a figure. " +
+        "Name each computed column with its unit's ending: _auec, _per_hour, _hours, _share, _count, _days, _scu or _km. A rate over several runs is pooled_rate(profit_auec, hours), never avg(rate_per_hour); a usual figure is median(x), a quartile percentile_cont(x, 0.25). The books give a spread only over four runs or more, and a usual leg only over three legs or more: with fewer, give each row. " +
+        "At most 20 rows come back, with count. " +
+        "Examples: SELECT sum(profit_auec) AS profit_auec, sum(hours) AS hours FROM runs WHERE activity = 'mining' AND month = '2026-12'. " +
+        "SELECT faction, pooled_rate(profit_auec, hours) AS rate_per_hour, count(*) AS run_count FROM runs WHERE ship LIKE '%Cutlass%' GROUP BY faction ORDER BY rate_per_hour DESC.",
         """{"type": "object", "properties": {"sql": {"type": "string", "minLength": 1, "maxLength": 2048, "description": "one SQLite SELECT over the views"}}, "required": ["sql"], "additionalProperties": false}""");
 
-    /// <summary>Every tool, as each request of an exchange lists them: the ledger's queries, the places', the game's readings and its actions.</summary>
-    public static IReadOnlyList<ToolDefinition> All { get; } = [.. Ledger, .. Places, .. Readings, GameActionTool];
-
     /// <summary>
-    /// The tools of the spike's mode (#391): <c>query</c> in place of every ledger and place tool, and the game's readings
-    /// and actions unchanged.
+    /// Every tool, as each request of an exchange lists them: the ledger's queries, the places', the game's readings,
+    /// <c>query</c> and the game's actions.
     /// </summary>
-    public static IReadOnlyList<ToolDefinition> WithQuery { get; } = [QueryTool, .. Readings, GameActionTool];
+    public static IReadOnlyList<ToolDefinition> All { get; } = [.. Ledger, .. Places, .. Readings, QueryTool, GameActionTool];
 
-    /// <summary>The queries, of the ledger, the places and the game's readings: every tool but the game's actions.</summary>
-    public static IReadOnlyList<ToolDefinition> Queries { get; } = [.. Ledger, .. Places, .. Readings];
+    /// <summary>The queries, of the ledger, the places, the game's readings and the store: every tool but the game's actions.</summary>
+    public static IReadOnlyList<ToolDefinition> Queries { get; } = [.. Ledger, .. Places, .. Readings, QueryTool];
 
     [GeneratedRegex("^(today|yesterday|this_month|last_month|[0-9]{4}-(0[1-9]|1[0-2])|all)$", RegexOptions.CultureInvariant)]
     private static partial Regex PeriodValue();

@@ -181,6 +181,7 @@ public sealed class LlmToolsTests
             [LlmTools.HydrogenAtThisBurn] = ("{}", typeof(HydrogenCall)),
             [LlmTools.PlayerStatus] = ("{}", typeof(PlayerStatusCall)),
             [LlmTools.ShipStatus] = ("{}", typeof(ShipStatusCall)),
+            [LlmTools.Query] = ("""{"sql": "SELECT ship FROM runs"}""", typeof(SqlQueryCall)),
         };
 
         Assert.Equal(LlmTools.All.Select(t => t.Name).Order(StringComparer.Ordinal), inputs.Keys.Order(StringComparer.Ordinal));

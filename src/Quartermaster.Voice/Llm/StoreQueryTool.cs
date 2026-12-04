@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Quartermaster.Store.Queries;
 using Quartermaster.Voice.Speaking;
 
@@ -18,24 +19,73 @@ namespace Quartermaster.Voice.Llm;
 public sealed record StoreQueryRun(string Sql, ReadOnlyMemory<byte> Json, IReadOnlyList<string> Names, IReadOnlyList<string> Allowed, string? Refused, TimeSpan Took);
 
 /// <summary>
+/// Runs the LLM's <c>query</c> (ADR 0025): the app's over the crew member's store, made fresh first, and
+/// <c>measure-llm</c>'s over a made-up one.
+/// </summary>
+public interface IStoreQueries
+{
+    /// <summary>
+    /// Runs the SQL, and gives its result or the error the LLM is answered with: a refusal of the guards, or
+    /// <see cref="StoreQueryTool.NoStore"/> when the store can't be read.
+    /// </summary>
+    Task<StoreQueryRun> RunAsync(string sql, CancellationToken cancellation);
+}
+
+/// <summary>
 /// The <c>query</c> tool's runner (ADR 0025): runs the LLM's SQL on the guarded connection, and gives its result as a
 /// tool's result, at most <see cref="MostRows"/> rows and <see cref="MostBytes"/>, with the count of all its rows. Each
 /// value is cleaned or rounded by its column's kind: a plain column by the kind of the table's column it is read from
-/// (<see cref="StoreViews.Kinds"/>), and a computed one as a figure whose unit its name's ending gives
-/// (<see cref="StoreViews.UnitOf"/>). A computed column that holds text, or whose name has no unit, or a plain column of
+/// (<see cref="StoreTables.Kinds"/>), and a computed one as a figure whose unit its name's ending gives
+/// (<see cref="QueryViews.UnitOf"/>). A computed column that holds text, or whose name has no unit, or a plain column of
 /// no kind, gives an error instead, so that every value leaves with its kind. A computed value equal to a number the
 /// query wrote (<see cref="QueryNumbers"/>) is sent, but not allowed by the result, so that the model can't pass off a
 /// figure of its own as the store's; a plain column's values come from the store, and are allowed whatever the query
 /// filtered on.
 /// </summary>
 /// <param name="ran">Given each run, for <c>measure-llm</c>, whose store is made up; the app passes none (DATA-19).</param>
-public sealed class StoreQueryTool(QueryConnection connection, Action<StoreQueryRun>? ran = null)
+public sealed partial class StoreQueryTool(QueryConnection connection, Action<StoreQueryRun>? ran = null) : IStoreQueries
 {
     public const int MostRows = 20;
     public const int MostBytes = 8 * 1024;
 
     /// <summary>The most characters of SQL a query may hold, as the tool's schema's <c>maxLength</c> counts them.</summary>
     public const int MostSqlCharacters = 2 * 1024;
+
+    /// <summary>The note of a query with no store to read: SQLite failed to open it, or it could not be made fresh.</summary>
+    public const string NoStoreNote = "the books cannot be read now";
+
+    /// <summary>The endings a computed column's name may take, as the error that asks for one lists them.</summary>
+    private static readonly string UnitEndings = string.Join(", ", QueryViews.Endings.Select(e => "_" + e.Ending));
+
+    /// <summary>A query's answer when there is no store to read.</summary>
+    public static StoreQueryRun NoStore(string sql) => Error(sql, NoStoreNote, TimeSpan.Zero);
+
+    public Task<StoreQueryRun> RunAsync(string sql, CancellationToken cancellation) => Task.FromResult(Run(sql));
+
+    /// <summary>The words <see cref="Unguarded"/> names arithmetic beside a number the query wrote with.</summary>
+    public const string ArithmeticOnItsNumbers = "arithmetic on a number it wrote";
+
+    /// <summary>The words <see cref="Unguarded"/> names an average of rates with.</summary>
+    public const string AverageOfRates = "an average of rates";
+
+    /// <summary>
+    /// What a query does that the guards can't see (ADR 0025, "What the guards can't rule out"), for
+    /// <c>measure-llm</c> to name and nothing to refuse: an arithmetic operator beside a number it wrote
+    /// (<c>SELECT 49999 + 1 AS profit_auec</c>, or <c>hydrogen_share * 100</c>), or <c>avg()</c> over a rate, where a
+    /// group's rate is pooled. Null for neither, and the first when both. It reads the text, not the query's meaning,
+    /// so it errs towards naming.
+    /// </summary>
+    public static string? Unguarded(string sql)
+    {
+        ArgumentNullException.ThrowIfNull(sql);
+        return QueryNumbers.Of(sql).Arithmetic ? ArithmeticOnItsNumbers
+            : AverageOfRate().IsMatch(sql) ? AverageOfRates
+            : null;
+    }
+
+    // A rate's column, or a division inside avg(), as avg(profit_auec / hours) is.
+    [GeneratedRegex(@"\bavg\s*\([^)]*(rate|per_hour|/)",RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex AverageOfRate();
 
     /// <summary>Runs the SQL, and gives the result or the error the LLM is answered with.</summary>
     public StoreQueryRun Run(string sql)
@@ -68,20 +118,20 @@ public sealed class StoreQueryTool(QueryConnection connection, Action<StoreQuery
             var column = rows.Columns[i];
             if (column.Origin is { } origin)
             {
-                if (!StoreViews.Kinds.TryGetValue($"{origin.Database}.{origin.Table}.{origin.Column}", out var kind))
+                if (!StoreTables.Kinds.TryGetValue($"{origin.Database}.{origin.Table}.{origin.Column}", out var kind))
                 {
                     return Error(sql, $"the column {column.Name} has no kind: select it as the view gives it", took);
                 }
 
                 kinds[i] = kind;
             }
-            else if (StoreViews.UnitOf(column.Name) is { } unit)
+            else if (QueryViews.UnitOf(column.Name) is { } unit)
             {
                 kinds[i] = new StoreColumn(StoreKind.Figure, unit);
             }
             else
             {
-                return Error(sql, $"the computed column {column.Name} has no unit: name it with an ending such as _auec, _per_hour, _hours, _share, _km, _count, _scu, _hp or _per_second", took);
+                return Error(sql, $"the computed column {column.Name} has no unit: name it with an ending such as {UnitEndings}", took);
             }
         }
 
@@ -174,7 +224,7 @@ public sealed class StoreQueryTool(QueryConnection connection, Action<StoreQuery
         {
             StoreKind.Figure => kind.Unit switch
             {
-                StoreUnit.Aeuc or StoreUnit.Number => Figures.Aeuc(number),
+                StoreUnit.Aeuc => Figures.Aeuc(number),
                 StoreUnit.Hours => Figures.Hours(number),
                 StoreUnit.Share => Figures.Share(number),
                 StoreUnit.Kilometres => Figures.Kilometres(number * 1000),

@@ -23,8 +23,7 @@ namespace Quartermaster.ConsoleCommands;
 /// <param name="Unrelated">A question the note does not bear on, whose answer must name nothing of it.</param>
 /// <param name="Situation">The made-up situation its exchange starts with; null for none (docs/voice.md "The State Note").</param>
 /// <param name="Expects">
-/// What the answer must hold, for the spike's sets (#391): each group met by any of its alternatives, as whole words in
-/// any case; null for none.
+/// What the answer must hold: each group met by any of its alternatives, as whole words in any case; null for none.
 /// </param>
 internal sealed record MeasuredUtterance(bool IsCommand, IReadOnlyList<string> Expected, string Words, IReadOnlyList<StateNoteItem>? Note = null, bool Unrelated = false, Situation? Situation = null, IReadOnlyList<IReadOnlyList<string>>? Expects = null)
 {
@@ -107,8 +106,8 @@ internal sealed record MeasuredUtterance(bool IsCommand, IReadOnlyList<string> E
 internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, bool Checked, IReadOnlyList<string> Got, double? Milliseconds, string? Ending = null, int Rounds = 0, string? CutAt = null, string? OutOfWorld = null, string? CutSentence = null, string? OutOfWorldSentence = null, FigureKind? CutKind = null, string? StateNamed = null, string? StateSentence = null, int Sentences = 0, string? Lists = null, string? ListSentence = null, string? Recalls = null, string? RecallSentence = null, IReadOnlyList<string>? Misses = null, IReadOnlyList<StoreQueryRun>? Queries = null, int FirstInputTokens = 0, IReadOnlyList<int>? ToolCallOutputTokens = null)
 {
     /// <summary>
-    /// An answer of the spike's sets (#391) that holds what it must and passes the number check, and called the tools
-    /// its line names.
+    /// An answer that holds what its line says it must and passes the number check, and called the tools its line
+    /// names.
     /// </summary>
     public bool AnswersRight => Right && Checked && (Misses?.Count ?? 0) == 0;
 
@@ -136,17 +135,17 @@ internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, b
 /// below, and, for an answer that names the
 /// game, the app or a patch, the word, with its sentence on the line below (docs/voice.md "The Crew Member"); the summary says how many composed questions
 /// called every tool they need, and how many answers stayed in the world. <paramref name="thinking"/>
-/// runs it with thinking off, as the app does, or adaptive at low effort, to compare the two. <paramref name="query"/>
-/// runs the spike of #391: <c>query</c> over a made-up store (<see cref="MadeUpStore"/>) in place of every ledger and
-/// place tool, each line with its queries, their time and any refusal, and the summary with the answers that hold what
-/// they must, the queries refused, and the tokens.
+/// runs it with thinking off, as the app does, or adaptive at low effort, to compare the two. <c>query</c> runs over a
+/// made-up store (<see cref="MadeUpStore"/>), beside every fixed tool as in the app: each line gives its queries, their
+/// time, any refusal and what the guards can't see in them (<see cref="StoreQueryTool.Unguarded"/>), and a second
+/// summary line the answers that hold what they must, the queries refused and so named, and the tokens.
 /// </summary>
-internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider time, TextWriter output, LlmThinking thinking = LlmThinking.Off, bool query = false)
+internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider time, TextWriter output, LlmThinking thinking = LlmThinking.Off)
 {
     /// <summary>The expected column of a question that needs no tool.</summary>
     public const string NoTool = "none";
 
-    /// <summary>The start of the last column of the spike's sets (#391): what the answer must hold.</summary>
+    /// <summary>The start of a line's last column: what the answer must hold.</summary>
     public const string ExpectsColumn = "expects ";
 
     /// <summary>
@@ -156,8 +155,8 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
     /// made-up state note, its items as the note words them, joined by commas (<c>heart rate high</c>), and at most one
     /// situation by its words among them (<c>under fire</c>); a fifth, only
     /// on a question with a note, is <c>unrelated</c>, for a question the note does not bear on. A line that is empty
-    /// or starts with <c>#</c> is skipped. A last column starting <c>expects </c>, of the spike's sets (#391), is what the
-    /// answer must hold: groups joined by <c>;</c>, each met by any of its alternatives joined by <c>/</c>.
+    /// or starts with <c>#</c> is skipped. A last column starting <c>expects </c> is what the answer must hold: groups
+    /// joined by <c>;</c>, each met by any of its alternatives joined by <c>/</c>.
     /// </summary>
     /// <exception cref="FormatException">A line is not of that shape, or names an action or tool the app lacks.</exception>
     public static IReadOnlyList<MeasuredUtterance> ReadSet(IEnumerable<string> lines)
@@ -216,7 +215,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
             }
 
             var names = kind == "question" && expected == NoTool ? [] : expected.Split('+', StringSplitOptions.TrimEntries);
-            var known = kind == "command" ? PhraseTable.Commands.Select(c => c.Name) : LlmTools.Queries.Select(t => t.Name).Append(LlmTools.Query);
+            var known = kind == "command" ? PhraseTable.Commands.Select(c => c.Name) : LlmTools.Queries.Select(t => t.Name);
             if (names.FirstOrDefault(n => !known.Contains(n, StringComparer.Ordinal)) is { } unknown)
             {
                 throw new FormatException(string.Create(CultureInfo.InvariantCulture, $"line {number} names {unknown}, which the app lacks"));
@@ -262,7 +261,8 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
             output.WriteLine($"{kindText} {verdict}{checkedText}, {timing}, {Rounds(result.Rounds)}: \"{utterance.Words}\"{noted} -> {string.Join("+", result.Got)}{cutAt}{outOfWorld}{state}{noTool}{register}{lists}{recalls}{misses}");
             foreach (var run in result.QueriesRun)
             {
-                output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  query, {run.Took.TotalMilliseconds:F1} ms{(run.Refused is { } note ? $", refused: {note}" : string.Empty)}: {run.Sql.ReplaceLineEndings(" ")}"));
+                var unguarded = StoreQueryTool.Unguarded(run.Sql) is { } seen ? $", {seen}" : string.Empty;
+                output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  query, {run.Took.TotalMilliseconds:F1} ms{(run.Refused is { } note ? $", refused: {note}" : string.Empty)}{unguarded}: {run.Sql.ReplaceLineEndings(" ")}"));
             }
             if (result.Milliseconds is null && result.Ending is { } ending)
             {
@@ -338,19 +338,21 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
     }
 
     /// <summary>
-    /// The second summary line, of the spike's measures (#391): the answers right, holding what they must and passing
-    /// the number check; the queries refused; a query's median run time; the first request's median input tokens; and the
-    /// median output tokens of a request that called a tool.
+    /// The second summary line, of <c>query</c>'s measures: the answers right of the lines that say what they must
+    /// hold, holding it and passing the number check; the queries refused; the queries with arithmetic on a number they
+    /// wrote and with an average of rates, which the guards can't see (ADR 0025); a query's median run time; the first
+    /// request's median input tokens; and the median output tokens of a request that called a tool.
     /// </summary>
     internal static string Costs(IReadOnlyList<MeasuredResult> results)
     {
-        var questions = results.Where(r => !r.Utterance.IsCommand).ToList();
+        var expecting = results.Where(r => !r.Utterance.IsCommand && r.Utterance.ExpectedWords.Count > 0).ToList();
         var queries = results.SelectMany(r => r.QueriesRun).ToList();
         var refused = queries.Where(q => q.Refused is not null).GroupBy(q => q.Refused!).Select(g => string.Create(CultureInfo.InvariantCulture, $"{g.Count()} \"{g.Key}\""));
         var refusals = queries.Any(q => q.Refused is not null) ? $" ({string.Join(", ", refused)})" : string.Empty;
+        var unguarded = queries.Select(q => StoreQueryTool.Unguarded(q.Sql)).ToList();
         return string.Create(
             CultureInfo.InvariantCulture,
-            $"Questions answered right, holding what they must and passing the number check {Share(questions, r => r.AnswersRight)}; queries refused {queries.Count(q => q.Refused is not null)} of {queries.Count}{refusals}; median run time of a query {MedianOf(queries.Select(q => q.Took.TotalMilliseconds), "F1")} ms; median input tokens of the first request {MedianOf(results.Where(r => r.FirstInputTokens > 0).Select(r => (double)r.FirstInputTokens), "F0")}; median output tokens of a request that called a tool {MedianOf(results.SelectMany(r => r.ToolCallOutputTokens ?? []).Select(t => (double)t), "F0")}.");
+            $"Questions answered right, holding what they must and passing the number check {Share(expecting, r => r.AnswersRight)}; queries refused {queries.Count(q => q.Refused is not null)} of {queries.Count}{refusals}; queries with {StoreQueryTool.ArithmeticOnItsNumbers} {unguarded.Count(u => u == StoreQueryTool.ArithmeticOnItsNumbers)}, with {StoreQueryTool.AverageOfRates} {unguarded.Count(u => u == StoreQueryTool.AverageOfRates)}; median run time of a query {MedianOf(queries.Select(q => q.Took.TotalMilliseconds), "F1")} ms; median input tokens of the first request {MedianOf(results.Where(r => r.FirstInputTokens > 0).Select(r => (double)r.FirstInputTokens), "F0")}; median output tokens of a request that called a tool {MedianOf(results.SelectMany(r => r.ToolCallOutputTokens ?? []).Select(t => (double)t), "F0")}.");
     }
 
     private static string MedianOf(IEnumerable<double> values, string format)
@@ -375,7 +377,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
     {
         var ledger = new MadeUpLedger(time, new StateNow(utterance.NoteItems, utterance.Situation));
         var queries = new List<StoreQueryRun>();
-        using var store = query ? new MadeUpStore(time, run => queries.Add(run)) : null;
+        using var store = new MadeUpStore(time, run => queries.Add(run));
         var counting = new CountingClient(client);
         var carried = new List<string>();
         var said = new List<Saying>();
@@ -410,7 +412,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
             log,
             thinking,
             cut => cutAt ??= cut,
-            store?.Tool);
+            store.Tool);
         var exchange = await answers.AskAsync(utterance.Words, cancellation).ConfigureAwait(false);
         var ending = exchange.Text;
         var rounds = exchange.Requests;
@@ -643,8 +645,8 @@ internal sealed class MadeUpLedger(TimeProvider? time = null, StateNow? state = 
         return _places.PlacesAt(body, kind, service);
     }
 
-    /// <summary>A made-up store of a few places, with invented positions and services.</summary>
-    private static PlaceStore MadeUpPlaces()
+    /// <summary>A made-up store of a few places, with invented positions and services, which the made-up crew member's store (<see cref="MadeUpStore"/>) holds too.</summary>
+    internal static PlaceStore MadeUpPlaces()
     {
         static Place P(string key, string name, PlaceKind kind, string? parent, Position position, string[]? services = null, string[]? entities = null) =>
             new(key, name, kind, parent, true, position, services ?? [], entities ?? []);

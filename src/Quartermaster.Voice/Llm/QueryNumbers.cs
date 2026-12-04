@@ -20,7 +20,12 @@ namespace Quartermaster.Voice.Llm;
 internal static partial class QueryNumbers
 {
     /// <summary>The numbers a query writes, by size, and whether it joins text, which withholds every computed value.</summary>
-    internal sealed record WrittenNumbers(HashSet<double> Sizes, bool Joins)
+    /// <param name="Arithmetic">
+    /// Whether an arithmetic operator (<c>+</c>, <c>-</c>, <c>*</c>, <c>/</c>, <c>%</c>) stands beside a number the query
+    /// wrote, outside its strings and comments: arithmetic the guards can't see (ADR 0025), which <c>measure-llm</c>
+    /// names, and nothing refuses. A minus before a number with no value before it is its sign, not arithmetic.
+    /// </param>
+    internal sealed record WrittenNumbers(HashSet<double> Sizes, bool Joins, bool Arithmetic = false)
     {
         /// <summary>Whether a computed value of this size may be one the query wrote.</summary>
         public bool Holds(double value) => Joins || Sizes.Contains(Math.Abs(value));
@@ -34,64 +39,130 @@ internal static partial class QueryNumbers
     [GeneratedRegex(@"(?<![0-9-])([0-9]{4})-[0-9]{2}(?:-[0-9]{2})?(?![0-9]|-[0-9])", RegexOptions.CultureInvariant)]
     private static partial Regex DateOrMonth();
 
-    /// <summary>The size of every number the SQL writes, outside its comments, and whether it joins text with <c>||</c>.</summary>
+    /// <summary>
+    /// The size of every number the SQL writes, outside its comments, whether it joins text with <c>||</c>, and whether
+    /// an arithmetic operator stands beside one of its number literals.
+    /// </summary>
     public static WrittenNumbers Of(string sql)
     {
         ArgumentNullException.ThrowIfNull(sql);
         var numbers = new HashSet<double>();
         var joins = false;
+        var arithmetic = false;
+
+        // The last two things read outside comments and white space: a value ('v'), or an operator's own character.
+        var last = '\0';
+        var beforeLast = '\0';
+        void Read(char what) => (beforeLast, last) = (last, what);
+
         var i = 0;
         while (i < sql.Length)
         {
             var c = sql[i];
+            if (char.IsWhiteSpace(c))
+            {
+                i++;
+                continue;
+            }
+
             if (c == '|' && At(sql, i + 1) == '|')
             {
                 joins = true;
+                Read('|');
                 i += 2;
+                continue;
             }
-            else if (c == '-' && At(sql, i + 1) == '-')
+
+            if (char.IsAsciiDigit(c) || (c == '.' && char.IsAsciiDigit(At(sql, i + 1))))
+            {
+                arithmetic |= last is '+' or '*' or '/' or '%' || (last == '-' && beforeLast == 'v');
+                i = Literal(sql, i, numbers);
+                var next = NextSignificant(sql, i);
+                arithmetic |= At(sql, next) is '+' or '*' or '%'
+                    || (At(sql, next) == '-' && At(sql, next + 1) != '-')
+                    || (At(sql, next) == '/' && At(sql, next + 1) != '*');
+                Read('v');
+                continue;
+            }
+
+            if (c == '-' && At(sql, i + 1) == '-')
             {
                 i = sql.IndexOf('\n', i) is var end and >= 0 ? end + 1 : sql.Length;
+                continue;
             }
-            else if (c == '/' && At(sql, i + 1) == '*')
+
+            if (c == '/' && At(sql, i + 1) == '*')
             {
                 i = sql.IndexOf("*/", i + 2, StringComparison.Ordinal) is var end and >= 0 ? end + 2 : sql.Length;
+                continue;
             }
-            else if (c is 'x' or 'X' && At(sql, i + 1) == '\'' && (i == 0 || !IsNameCharacter(sql[i - 1])))
-            {
-                i = Quoted(sql, i + 1, '\'', out var hex);
-                InText(Blob(hex), numbers);
-            }
-            else if (c is '\'' or '"' or '`')
-            {
-                i = Quoted(sql, i, c, out var text);
-                InText(text, numbers);
-            }
-            else if (c == '[')
-            {
-                var end = sql.IndexOf(']', i + 1) is var close and >= 0 ? close : sql.Length;
-                InText(sql[(i + 1)..end], numbers);
-                i = Math.Min(end + 1, sql.Length);
-            }
-            else if (char.IsAsciiDigit(c) || (c == '.' && char.IsAsciiDigit(At(sql, i + 1))))
-            {
-                i = Literal(sql, i, numbers);
-            }
-            else if (IsNameCharacter(c))
-            {
-                // A bare name, digits and all: t1 holds no number.
-                while (i < sql.Length && IsNameCharacter(sql[i]))
-                {
-                    i++;
-                }
-            }
-            else
+
+            var start = i;
+            i = Other(sql, i, numbers);
+            Read(IsNameCharacter(c) ? (Keywords.Contains(sql[start..i]) ? 'k' : 'v')
+                : c is '\'' or '"' or '`' or '[' or ')' ? 'v'
+                : c);
+        }
+
+        return new WrittenNumbers(numbers, joins, arithmetic);
+    }
+
+    /// <summary>The words after which a minus is a number's sign, not arithmetic: <c>SELECT -5</c>, <c>WHEN x THEN -1</c>.</summary>
+    private static readonly HashSet<string> Keywords = new(
+        ["select", "where", "and", "or", "not", "when", "then", "else", "case", "limit", "offset", "by", "on", "in", "is", "like", "between", "having", "as", "distinct", "all"],
+        StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Where the next thing after white space starts.</summary>
+    private static int NextSignificant(string sql, int i)
+    {
+        while (i < sql.Length && char.IsWhiteSpace(sql[i]))
+        {
+            i++;
+        }
+
+        return i;
+    }
+
+    /// <summary>
+    /// Reads one thing that is neither a number literal, a comment nor white space: a blob, a quoted text or name, a
+    /// bare name or one character; returns where it ends.
+    /// </summary>
+    private static int Other(string sql, int i, HashSet<double> numbers)
+    {
+        var c = sql[i];
+        if (c is 'x' or 'X' && At(sql, i + 1) == '\'' && (i == 0 || !IsNameCharacter(sql[i - 1])))
+        {
+            var end = Quoted(sql, i + 1, '\'', out var hex);
+            InText(Blob(hex), numbers);
+            return end;
+        }
+
+        if (c is '\'' or '"' or '`')
+        {
+            var end = Quoted(sql, i, c, out var text);
+            InText(text, numbers);
+            return end;
+        }
+
+        if (c == '[')
+        {
+            var end = sql.IndexOf(']', i + 1) is var close and >= 0 ? close : sql.Length;
+            InText(sql[(i + 1)..end], numbers);
+            return Math.Min(end + 1, sql.Length);
+        }
+
+        if (IsNameCharacter(c))
+        {
+            // A bare name, digits and all: t1 holds no number.
+            while (i < sql.Length && IsNameCharacter(sql[i]))
             {
                 i++;
             }
+
+            return i;
         }
 
-        return new WrittenNumbers(numbers, joins);
+        return i + 1;
     }
 
     private static char At(string text, int index) => index < text.Length ? text[index] : '\0';

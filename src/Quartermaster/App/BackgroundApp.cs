@@ -101,6 +101,9 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private volatile StoreFill? _storeFill;
     private readonly Func<CancellationToken, Task<IReadOnlyList<LedgerRecord>>> _ledgerRecords;
 
+    // The LLM's query over the store, beside every fixed tool (ADR 0025).
+    private readonly StoreQueries _storeQueries;
+
     // Cancelled at the shutdown's first step, so that a build of the store still waiting on the dispatcher ends.
     private readonly CancellationTokenSource _storeStop = new();
 
@@ -304,9 +307,11 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             Ask,
             ownPhrases.Said);
 
-        // An utterance no fixed phrase matched goes to the LLM, with the ledger's queries, the store of places' and the
-        // game's actions as its tools, off the dispatcher; its answer goes through the speaker's queue, and the actions it chose, once checked,
-        // through the command runner, as a matched utterance's commands do.
+        // An utterance no fixed phrase matched goes to the LLM, with the ledger's queries, the store of places', a query
+        // of the crew member's store and the game's actions as its tools, off the dispatcher; its answer goes through the
+        // speaker's queue, and the actions it chose, once checked, through the command runner, as a matched utterance's
+        // commands do.
+        _storeQueries = new StoreQueries(() => _storeFill, log);
         _answers = new Answers(
             _llm,
             new LedgerQueries(ledgerRecords, TimeZoneInfo.Local, TimeProvider.System, () => _trip.Now, StopNames.Through(() => _places.Index), () => _places.Index),
@@ -321,7 +326,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             _speaker.Say,
             (phrases, exchange) => PostUnlessStopped(() => _commands.Chosen(phrases, exchange)),
             TimeProvider.System,
-            log);
+            log,
+            store: _storeQueries);
 
         // Fuel for the trip: a quantum target set at a named stop, seated as the pilot, is checked against the fuel its
         // route usually takes in this ship (docs/voice.md "Fuel for the Trip").
@@ -683,6 +689,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _actions.Dispose();
         _connection.Dispose();
         _storeStop.Cancel();
+        _storeQueries.Dispose();
         _storeFill?.Dispose();
         _storeStop.Dispose();
         foreach (var subscription in _readingSubscriptions)
