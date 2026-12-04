@@ -561,7 +561,29 @@ Why each that stays does:
 - **`fuel_routes`**: "how much fuel does Miller's Rest to Everus Harbor take", two legs and so a least count, went to `where_is` and was cut; "which of my routes burns the most hydrogen" filtered on `spoiled = 0`, which drops every leg (#414), and took four rounds.
 - **`earnings`**: the spread of three mining runs kept the least count (too few for a spread) but said "four" and was cut; "what did the Cutlass make after its running costs" left out the costs outside runs, as in the spike.
 
-It is one run of two to four questions a tool, so a tool near the bar may change with another run. Withheld, a tool's questions often went to another fixed tool rather than `query`, which counts against it however right that tool would be in the app. A tool weighed again, after #414 or a view of what it reads, is run again with `--withhold`.
+It is one run of two to four questions a tool, so a tool near the bar may change with another run. Withheld, a tool's questions often went to another fixed tool rather than `query`: 10 of the 14 misses never called `query`, and of the 20 lines that did, 16 were right. So it measures whether a tool can leave the others as they are, more than whether `query` answers its questions.
+
+**With `query` as the ledger's only tool** (`--withhold all`), the place tools and the game's readings still offered, the same 30 lines ran twice, and 21 of 30 were right in each run. The first request fell to a median of 5,592 input tokens, from 8,957, and the first sentence came at a median of 2,149 ms, against 1,760 ms with every tool. By tool, over both runs:
+
+| Tool | Right | First sentence, every tool | First sentence, `query` alone |
+|---|---|---|---|
+| `recent_runs` | 6 of 6 | 1,966 ms | 2,199 ms |
+| `running_costs` | 6 of 6 | 2,041 ms | 1,766 ms |
+| `costs_by_stop` | 6 of 6 | 1,795 ms | 2,026 ms |
+| `day_route` | 6 of 6 | 1,553 ms | 2,086 ms |
+| `fuel_routes` | 5 of 6 | 1,815 ms | 2,700 ms |
+| `earnings` | 5 of 8 | 1,585 ms | 2,087 ms |
+| `earnings_by_place` | 4 of 6 | 1,989 ms | 2,749 ms |
+| `last_visit` | 4 of 6 | 1,417 ms | 1,889 ms |
+| `usual_fuel` | 0 of 6 | 1,813 ms | 2,316 ms |
+| `ledger_status` | 0 of 4 | 1,423 ms | 2,257 ms |
+
+- **The 18 misses**: 4 are `ledger_status`'s, which no view can answer; 6 are `usual_fuel`'s, each sent to `hydrogen_at_this_burn` and never to `query`; 5 are answers whose figures were right but which the number check cut: a count equal to the query's `LIMIT` (#415), twice; a date said as an ordinal ("the fourth of December", "the 1st"), which the check allows only whole (#257), twice; and the least count's "four runs or more", a number of the rule and not of the result. One is "three weeks back", the model's own arithmetic, rightly cut. The last 2 are "what did the Cutlass make after its running costs", which summed the runs and left out the costs outside them in both runs.
+- **So `query`'s figures were right** in 47 of the 50 answers to the other eight tools' questions; what it got wrong is the profit after running costs, a measure across two views, and one figure of its own.
+- **What it doesn't keep**: "which of my routes burns the most hydrogen" ranked the routes once by `avg()` of a leg's share, not by the ledger's median, and the expects still passed; `running_costs`' cost per hour flown has no query, since no view holds hours flown, and the set doesn't ask it.
+- **Against the bar**, with `query` alone: `recent_runs`, `running_costs` and `costs_by_stop` were right every time, passed the check and came within 0.3 s; `day_route` was right every time but 0.5 s later.
+
+Which tools leave, by the per-tool run or by this one, is the developer's choice; until it is made, #413 replaces `recent_runs`, which does as well by both. A tool weighed again, after #414, #415 or a view of what it reads, is run again with `--withhold`.
 
 ### The Cost and the Latency
 

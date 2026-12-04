@@ -139,8 +139,9 @@ internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, b
 /// made-up store (<see cref="MadeUpStore"/>), beside every fixed tool as in the app: each line gives its queries, their
 /// time, any refusal and what the guards can't see in them (<see cref="StoreQueryTool.Unguarded"/>), and a second
 /// summary line the answers that hold what they must, the queries refused and so named, and the tokens.
-/// <paramref name="withheld"/>, one of the ledger's fixed tools, is left out of every request, so that its questions go
-/// through <c>query</c> and a line's need of it is met by <c>query</c> (docs/crew-member.md "The Fixed Tools").
+/// <paramref name="withheld"/>, one of the ledger's fixed tools or <see cref="EveryLedgerTool"/> for all ten, is left out
+/// of every request, so that its questions go through <c>query</c> and a line's need of it is met by <c>query</c>
+/// (docs/crew-member.md "The Fixed Tools").
 /// </summary>
 internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider time, TextWriter output, LlmThinking thinking = LlmThinking.Off, string? withheld = null)
 {
@@ -150,12 +151,19 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
     /// </summary>
     public static IReadOnlyList<string> Withholdable { get; } = [.. LlmTools.Ledger.Select(t => t.Name)];
 
-    /// <summary>The lines of the set that need <paramref name="tool"/>, the ones a run that withholds it measures.</summary>
-    public static IReadOnlyList<MeasuredUtterance> Needing(IReadOnlyList<MeasuredUtterance> set, string tool) =>
-        [.. set.Where(u => u.Expected.Contains(tool, StringComparer.Ordinal))];
+    /// <summary>What <c>--withhold</c> takes for every one of <see cref="Withholdable"/> at once, so that <c>query</c> is the ledger's only tool.</summary>
+    public const string EveryLedgerTool = "all";
 
-    /// <summary>Every tool, but the one withheld.</summary>
-    private readonly IReadOnlyList<ToolDefinition> _tools = withheld is null ? LlmTools.All : [.. LlmTools.All.Where(t => t.Name != withheld)];
+    /// <summary>Whether <paramref name="tool"/> is withheld by <paramref name="withheld"/>: that tool, or <see cref="EveryLedgerTool"/>.</summary>
+    public static bool Withholds(string? withheld, string tool) =>
+        withheld == tool || (withheld == EveryLedgerTool && Withholdable.Contains(tool, StringComparer.Ordinal));
+
+    /// <summary>The lines of the set that need a tool <paramref name="withheld"/> withholds, the ones its run measures.</summary>
+    public static IReadOnlyList<MeasuredUtterance> Needing(IReadOnlyList<MeasuredUtterance> set, string withheld) =>
+        [.. set.Where(u => u.Expected.Any(e => Withholds(withheld, e)))];
+
+    /// <summary>Every tool, but those withheld.</summary>
+    private readonly IReadOnlyList<ToolDefinition> _tools = withheld is null ? LlmTools.All : [.. LlmTools.All.Where(t => !Withholds(withheld, t.Name))];
 
     /// <summary>The expected column of a question that needs no tool.</summary>
     public const string NoTool = "none";
@@ -449,10 +457,10 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
 
         IReadOnlyList<string> tools = queries.Count > 0 ? [.. ledger.Called, LlmTools.Query] : ledger.Called;
         // A need of the tool withheld is met by query alone, should the model call the withheld tool by its name anyway.
-        var right = utterance.NeedsNoTool ? tools.Count == 0 : utterance.Expected.All(e => tools.Contains(e == withheld ? LlmTools.Query : e, StringComparer.Ordinal));
+        var right = utterance.NeedsNoTool ? tools.Count == 0 : utterance.Expected.All(e => tools.Contains(Withholds(withheld, e) ? LlmTools.Query : e, StringComparer.Ordinal));
         // What the line expects is the made-up store's: an answer from a fixed tool gives the made-up ledger's figures,
         // which are the code's, so it is checked only where query answers the line.
-        var throughQuery = utterance.Expected.Any(e => e == LlmTools.Query || e == withheld);
+        var throughQuery = utterance.Expected.Any(e => e == LlmTools.Query || Withholds(withheld, e));
         var answered = heard.Any(s => s is TextSaying);
         var cut = heard.Any(s => s is ClipSaying { Clip: ClipTable.CouldntCheck or ClipTable.NoAnswer });
         var texts = heard.Select(s => s.Value).OfType<TextSaying>().ToList();

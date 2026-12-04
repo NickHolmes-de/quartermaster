@@ -296,6 +296,20 @@ public sealed class MadeUpStoreTests : IDisposable
         var set = LlmMeasure.ReadSet(["question | earnings | what did mining make", "question | day_route+costs_by_stop | where did I pay for fuel today", "question | earnings_by_place | where do I earn most"]);
 
         Assert.Equal(["what did mining make"], LlmMeasure.Needing(set, LlmTools.Earnings).Select(u => u.Words));
+        Assert.Equal(3, LlmMeasure.Needing(set, LlmMeasure.EveryLedgerTool).Count);
+    }
+
+    [Fact]
+    public async Task Run_WithEveryLedgerToolWithheld_OffersQueryAndTheOtherTools_AndNoLedgerTool()
+    {
+        var set = LlmMeasure.ReadSet(["question | day_route+costs_by_stop | where did I pay for fuel today | expects 600"]);
+        _llm.Call(("query", """{"sql": "SELECT stop, sum(amount_auec) AS paid_auec FROM running_costs WHERE kind = 'fuel' AND against_run = 'no' AND stop LIKE '%Everus%' GROUP BY stop"}"""));
+        _llm.Answer("You paid 600 for fuel at Everus Harbor today.");
+
+        var results = await new LlmMeasure(_llm, _keys, TimeProvider.System, _output, withheld: LlmMeasure.EveryLedgerTool).RunAsync(set, TestContext.Current.CancellationToken);
+
+        Assert.Equal(LlmTools.All.Select(t => t.Name).Except(LlmMeasure.Withholdable), _llm.Requests[0].Tools.Select(t => t.Name));
+        Assert.True(results[0].AnswersRight);
     }
 
     /// <summary>This month as the measure's own clock gives it, since <see cref="LlmMeasure"/> runs on the system's.</summary>
