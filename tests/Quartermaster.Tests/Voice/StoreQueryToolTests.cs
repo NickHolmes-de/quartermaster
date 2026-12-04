@@ -191,7 +191,40 @@ public sealed class StoreQueryToolTests : IDisposable
         Assert.True(CheckOf(run).Passes("You did 2 runs today."));
     }
 
+    [Fact]
+    public void ACount_EqualToItsLimit_IsStillAllowed()
+    {
+        // The three mining runs: a LIMIT of 3 bounds the rows and is no value the query wrote.
+        var run = Run("SELECT activity, count(*) AS run_count FROM runs WHERE activity = 'mining' GROUP BY activity LIMIT 3 OFFSET 0");
+
+        Assert.Equal(["mining", "3"], Assert.Single(Rows(run)));
+        Assert.True(CheckOf(run).Passes("You did 3 mining runs."));
+    }
+
+    [Fact]
+    public void ACount_OfASubqueryBoundByItsLimit_IsNotAllowed()
+    {
+        // The inner LIMIT sets the outer count, so 7 is a number the query wrote.
+        var run = Run("SELECT count(*) AS profit_auec FROM (SELECT 1 FROM runs a, runs b LIMIT 7)");
+
+        Assert.Equal(["7"], Assert.Single(Rows(run)));
+        Assert.False(CheckOf(run).Passes("You made 7."));
+    }
+
     [Theory]
+    [InlineData("SELECT x FROM t LIMIT 5", new double[0])]
+    [InlineData("SELECT x FROM t limit 5 offset 10", new double[0])]
+    [InlineData("SELECT x FROM t LIMIT 10, 5", new double[0])]
+    [InlineData("SELECT x FROM t LIMIT /* n */ 5", new double[0])]
+    [InlineData("SELECT x FROM t LIMIT 2 + 3", new[] { 2d, 3d })]
+    [InlineData("SELECT x FROM t LIMIT -5", new[] { 5d })]
+    [InlineData("SELECT x FROM t WHERE y = 5 LIMIT 5", new[] { 5d })]
+    [InlineData("SELECT 5, x FROM t LIMIT 5", new[] { 5d })]
+    [InlineData("SELECT \"limit\" FROM t WHERE y = 7", new[] { 7d })]
+    [InlineData("SELECT x FROM t WHERE y IN (1, 2) LIMIT 4", new[] { 1d, 2d })]
+    [InlineData("SELECT count(*) FROM (SELECT x FROM t LIMIT 5)", new[] { 5d })]
+    [InlineData("WITH c AS (SELECT x FROM t LIMIT 0, 5) SELECT count(*) FROM c LIMIT 1", new[] { 0d, 5d })]
+    [InlineData("SELECT x FROM t LIMIT 50 /* c */ - 3", new[] { 50d, 3d })]
     [InlineData("SELECT 50000", new[] { 50000d })]
     [InlineData("SELECT -50000", new[] { 50000d })]
     [InlineData("SELECT 1.5e3, .25, 7.", new[] { 1500d, 0.25, 7d })]

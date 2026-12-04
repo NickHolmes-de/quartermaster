@@ -12,7 +12,10 @@ namespace Quartermaster.Voice.Llm;
 /// in a string, a quoted name or a blob's text (<c>X'3530303030'</c> is <c>'50000'</c>), since SQLite turns a text's
 /// leading number into a value (<c>CAST('50000' AS INTEGER)</c>). A date or month in the tools' form in a string counts
 /// as its year alone, the only part of it SQLite turns into a value, so that a count of 3 filtered on
-/// <c>'2026-12-03'</c> is still allowed. Each is kept by its size, without its sign, since a minus before it is the
+/// <c>'2026-12-03'</c> is still allowed. A literal straight after the outer select's <c>LIMIT</c> or <c>OFFSET</c>, or
+/// after the comma of <c>LIMIT 10, 5</c>, is left out, since it bounds the rows sent and is never a value of the result,
+/// so that a count of 5 under <c>LIMIT 5</c> is still allowed. One in brackets stays in, since a subquery's
+/// <c>LIMIT</c> sets what its outer select counts, and so does one beside an arithmetic operator. Each is kept by its size, without its sign, since a minus before it is the
 /// query's arithmetic. A query that joins text with <c>||</c> outside its strings and comments can build a number from
 /// pieces (<c>CAST('5' || '0000' AS INTEGER)</c>), so its <see cref="WrittenNumbers.Joins"/> withholds every computed
 /// value.
@@ -55,6 +58,12 @@ internal static partial class QueryNumbers
         var beforeLast = '\0';
         void Read(char what) => (beforeLast, last) = (last, what);
 
+        // What was read last outside comments and white space, as the SQL writes it: LIMIT, a name, a quoted text.
+        var lastWord = string.Empty;
+
+        // How deep in brackets the reader is: 0 is the outer select, the only one whose LIMIT bounds the rows sent.
+        var depth = 0;
+
         var i = 0;
         while (i < sql.Length)
         {
@@ -75,13 +84,26 @@ internal static partial class QueryNumbers
 
             if (char.IsAsciiDigit(c) || (c == '.' && char.IsAsciiDigit(At(sql, i + 1))))
             {
-                arithmetic |= last is '+' or '*' or '/' or '%' || (last == '-' && beforeLast == 'v');
-                i = Literal(sql, i, numbers);
+                // A literal straight after the outer select's LIMIT or OFFSET, or after the comma of LIMIT 10, 5, bounds
+                // the rows sent. A subquery's sets what its outer select counts, so it stays in.
+                var bounds = depth == 0
+                    && ((last == 'k' && BoundWords.Contains(lastWord)) || (last == ',' && beforeLast == 'b'));
+                var before = last is '+' or '*' or '/' or '%' || (last == '-' && beforeLast is 'v' or 'b');
+                var found = bounds ? new HashSet<double>() : numbers;
+                i = Literal(sql, i, found);
                 var next = NextSignificant(sql, i);
-                arithmetic |= At(sql, next) is '+' or '*' or '%'
+                var after = At(sql, next) is '+' or '*' or '%'
                     || (At(sql, next) == '-' && At(sql, next + 1) != '-')
                     || (At(sql, next) == '/' && At(sql, next + 1) != '*');
-                Read('v');
+                arithmetic |= before || after;
+
+                // A bound in arithmetic may be a value's piece, so it counts as written.
+                if (bounds && after)
+                {
+                    numbers.UnionWith(found);
+                }
+
+                Read(bounds && !after ? 'b' : 'v');
                 continue;
             }
 
@@ -97,9 +119,11 @@ internal static partial class QueryNumbers
                 continue;
             }
 
+            depth += c == '(' ? 1 : c == ')' ? -1 : 0;
             var start = i;
             i = Other(sql, i, numbers);
-            Read(IsNameCharacter(c) ? (Keywords.Contains(sql[start..i]) ? 'k' : 'v')
+            lastWord = sql[start..i];
+            Read(IsNameCharacter(c) ? (Keywords.Contains(lastWord) ? 'k' : 'v')
                 : c is '\'' or '"' or '`' or '[' or ')' ? 'v'
                 : c);
         }
@@ -112,12 +136,30 @@ internal static partial class QueryNumbers
         ["select", "where", "and", "or", "not", "when", "then", "else", "case", "limit", "offset", "by", "on", "in", "is", "like", "between", "having", "as", "distinct", "all"],
         StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Where the next thing after white space starts.</summary>
+    /// <summary>The words whose number bounds the rows and is never a value of the result.</summary>
+    private static readonly HashSet<string> BoundWords = new(["limit", "offset"], StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Where the next thing after white space and comments starts.</summary>
     private static int NextSignificant(string sql, int i)
     {
-        while (i < sql.Length && char.IsWhiteSpace(sql[i]))
+        while (i < sql.Length)
         {
-            i++;
+            if (char.IsWhiteSpace(sql[i]))
+            {
+                i++;
+            }
+            else if (sql[i] == '-' && At(sql, i + 1) == '-')
+            {
+                i = sql.IndexOf('\n', i) is var end and >= 0 ? end + 1 : sql.Length;
+            }
+            else if (sql[i] == '/' && At(sql, i + 1) == '*')
+            {
+                i = sql.IndexOf("*/", i + 2, StringComparison.Ordinal) is var end and >= 0 ? end + 2 : sql.Length;
+            }
+            else
+            {
+                return i;
+            }
         }
 
         return i;
