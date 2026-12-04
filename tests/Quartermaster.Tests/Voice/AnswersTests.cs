@@ -567,6 +567,14 @@ public sealed class AnswersTests : IDisposable
     }
 
     [Fact]
+    public void SystemPrompt_AsksForADate_InTheToolsForm_OrAsToday()
+    {
+        Assert.Contains(Answers.DateSentence, Answers.SystemPrompt, StringComparison.Ordinal);
+        Assert.Contains("copy it as a tool gives it, in the form YYYY-MM-DD or YYYY-MM", Answers.DateSentence, StringComparison.Ordinal);
+        Assert.Contains("never write a day of the month or a month's name", Answers.DateSentence, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void SystemPrompt_SaysNeverToList_WithItsExamplesAsTheShape_AndAsksForNoList()
     {
         Assert.Contains(Answers.ListsRule, Answers.SystemPrompt, StringComparison.Ordinal);

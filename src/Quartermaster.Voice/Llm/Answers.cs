@@ -72,7 +72,9 @@ public sealed class Answers(
         "Where a tool's description says what the game gives, that only tells you where a value comes from: say it to the player in the world. " +
         "Each tool's description says when to call it and what feeds its inputs. One response may call several tools at once, and a later response may pass a name an earlier result returned to another tool. " +
         "You also work the ship's systems: if the player asks for something to be done in their ship, call game_action and write no text; never call it for anything they did not ask for, and never together with another tool. " +
-        "Call the tools for every figure, with no text before the calls. Never work out, estimate, round or convert a number yourself, and never state a number no tool returned: copy each figure exactly as a tool gives it, in digits. Where a tool gives a count or a total, say it rather than counting or adding rows. " +
+        "Call the tools for every figure, with no text before the calls. Never work out, estimate, round or convert a number yourself, and never state a number no tool returned: copy each figure exactly as a tool gives it, in digits. " +
+        DateSentence +
+        "Where a tool gives a count or a total, say it rather than counting or adding rows. " +
         "Answer in one to three short sentences of plain spoken English, with no lists and no markup; open with the answer itself, and keep any wry clause out of the first sentence. " +
         StateNoteSentence +
         SituationSentence +
@@ -83,6 +85,14 @@ public sealed class Answers(
         "If the tools hold no figure for what was asked, say that your books don't hold it, never what a tool gives or lacks. " +
         ListsRule +
         MemorySentence;
+
+    /// <summary>
+    /// The system prompt's one sentence on dates (docs/voice.md "Checking the Answer", #430): the number check reads a
+    /// date only in the tools' form as one figure, and a day or month in words as numbers it cuts, while the voice says
+    /// the tools' form in words anyway.
+    /// </summary>
+    public const string DateSentence =
+        "A date or month is a figure too: copy it as a tool gives it, in the form YYYY-MM-DD or YYYY-MM, or say today or this month where it is today's; never write a day of the month or a month's name. ";
 
     /// <summary>
     /// The system prompt's rule on lists and its two examples (docs/crew-member.md "Never Listing What It Can Do"): what
