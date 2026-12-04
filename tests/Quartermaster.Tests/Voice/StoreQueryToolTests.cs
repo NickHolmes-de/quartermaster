@@ -133,15 +133,25 @@ public sealed class StoreQueryToolTests : IDisposable
     [InlineData("SELECT CAST(X'3530303030' AS INTEGER) AS profit_auec")]
     [InlineData("SELECT 49999.6 AS profit_auec")]
     [InlineData("SELECT 0.5 AS left_share")]
-    [InlineData("SELECT CAST('5' || '0000' AS INTEGER) AS profit_auec")]
-    [InlineData("SELECT CAST(5 || 0000 AS INTEGER) AS profit_auec")]
-    [InlineData("SELECT CAST(X'35' || X'30303030' AS INTEGER) AS profit_auec")]
     public void AComputedValue_TheQueryWrote_IsSentButNotAllowed(string sql)
     {
         var run = Run(sql);
 
         Assert.NotNull(Cell(run));
         Assert.Equal(["1"], run.Allowed);
+        Assert.False(CheckOf(run).Passes($"You made {Cell(run)}."));
+    }
+
+    [Theory]
+    [InlineData("SELECT CAST('5' || '0000' AS INTEGER) AS profit_auec")]
+    [InlineData("SELECT CAST(5 || 0000 AS INTEGER) AS profit_auec")]
+    [InlineData("SELECT CAST(X'35' || X'30303030' AS INTEGER) AS profit_auec")]
+    public void AQuery_ThatJoinsText_AllowsNoComputedValueNorCount(string sql)
+    {
+        var run = Run(sql);
+
+        Assert.NotNull(Cell(run));
+        Assert.Empty(run.Allowed);
         Assert.False(CheckOf(run).Passes($"You made {Cell(run)}."));
     }
 
@@ -209,6 +219,71 @@ public sealed class StoreQueryToolTests : IDisposable
 
         Assert.Equal(["7"], Assert.Single(Rows(run)));
         Assert.False(CheckOf(run).Passes("You made 7."));
+    }
+
+    [Theory]
+    [InlineData("SELECT a.leg FROM legs a, legs b LIMIT 150")]
+    [InlineData("SELECT a.leg FROM legs a, legs b LIMIT 0x96")]
+    [InlineData("SELECT a.leg FROM legs a, legs b LIMIT '150'")]
+    [InlineData("SELECT a.leg FROM legs a, legs b LIMIT -1 OFFSET 46")]
+    [InlineData("SELECT a.leg FROM legs a, legs b LIMIT 46, 1000")]
+    [InlineData("SELECT a.leg FROM legs a, legs b LIMIT 100 + 50")]
+    [InlineData("SELECT a.leg FROM legs a, legs b LIMIT 300 / 2")]
+    [InlineData("SELECT a.leg FROM legs a, legs b LIMIT (SELECT count(*) FROM legs) * 11 - 4")]
+    public void ARowCount_TheQueryChose_IsSentButNotAllowed(string sql)
+    {
+        // 14 legs by 14 is 196 rows, cut to 150 by the bound or the offset: the model chose 150.
+        var run = Run(sql);
+
+        using var json = JsonDocument.Parse(run.Json);
+        Assert.Equal("150", json.RootElement.GetProperty("count").GetString());
+        Assert.Equal("130", json.RootElement.GetProperty("more").GetString());
+        Assert.False(CheckOf(run).Passes("You made 150."));
+        Assert.False(CheckOf(run).Passes("You made 130."));
+    }
+
+    [Theory]
+    [InlineData("SELECT a.leg FROM legs a, legs b LIMIT 500")]
+    [InlineData("SELECT a.leg FROM legs a, legs b LIMIT 500 OFFSET 0")]
+    [InlineData("SELECT a.leg FROM legs a, legs b LIMIT 0, 500;")]
+    public void ARowCount_UnderABoundItDidNotReach_IsAllowed(string sql)
+    {
+        var run = Run(sql);
+
+        Assert.True(CheckOf(run).Passes("That's 196 pairs, 176 more than shown."));
+    }
+
+    [Fact]
+    public void TheRowsNotSent_EqualToANumberTheQueryWrote_AreNotAllowed()
+    {
+        // 196 rows, 20 sent: the 176 not sent is a number the query wrote, though the count is not.
+        var run = Run("SELECT a.leg FROM legs a, legs b WHERE a.leg <> 176");
+
+        Assert.True(CheckOf(run).Passes("That's 196 pairs."));
+        Assert.False(CheckOf(run).Passes("There are 176 more."));
+    }
+
+    [Theory]
+    [InlineData("SELECT x FROM t LIMIT 5", new[] { 5d }, false)]
+    [InlineData("SELECT x FROM t LIMIT 5;", new[] { 5d }, false)]
+    [InlineData("SELECT x FROM t limit 5 offset 10", new[] { 5d, 10d }, true)]
+    [InlineData("SELECT x FROM t LIMIT 5 OFFSET 0", new[] { 0d, 5d }, false)]
+    [InlineData("SELECT x FROM t LIMIT 10, 5", new[] { 5d, 10d }, true)]
+    [InlineData("SELECT x FROM t LIMIT 0, 5", new[] { 0d, 5d }, false)]
+    [InlineData("SELECT x FROM t LIMIT 2 + 3", new double[0], true)]
+    [InlineData("SELECT x FROM t LIMIT length('abc')", new double[0], true)]
+    [InlineData("SELECT x FROM t LIMIT '5'", new double[0], true)]
+    [InlineData("SELECT x FROM t LIMIT -1", new double[0], true)]
+    [InlineData("SELECT x FROM t WHERE y IN (1, 2) LIMIT 4", new[] { 4d }, false)]
+    [InlineData("SELECT count(*) FROM (SELECT x FROM t LIMIT 5 OFFSET 2)", new double[0], false)]
+    [InlineData("WITH c AS (SELECT x FROM t LIMIT 2 + 3) SELECT count(*) FROM c LIMIT 1", new[] { 1d }, false)]
+    [InlineData("SELECT x FROM t LIMIT 5 OFFSET (SELECT 3)", new[] { 5d }, true)]
+    public void QueryNumbers_KeepsTheOuterBoundsApart(string sql, double[] bounds, bool chosen)
+    {
+        var written = QueryNumbers.Of(sql);
+
+        Assert.Equal(bounds.Order(), written.Bounds.Order());
+        Assert.Equal(chosen, written.CountChosen);
     }
 
     [Theory]

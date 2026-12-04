@@ -14,7 +14,8 @@ namespace Quartermaster.Voice.Llm;
 /// as its year alone, the only part of it SQLite turns into a value, so that a count of 3 filtered on
 /// <c>'2026-12-03'</c> is still allowed. A literal straight after the outer select's <c>LIMIT</c> or <c>OFFSET</c>, or
 /// after the comma of <c>LIMIT 10, 5</c>, is left out, since it bounds the rows sent and is never a value of the result,
-/// so that a count of 5 under <c>LIMIT 5</c> is still allowed. One in brackets stays in, since a subquery's
+/// so that a computed count of 5 under <c>LIMIT 5</c> is still allowed. It is kept apart, in
+/// <see cref="WrittenNumbers.Bounds"/>, since it sets the result's row count when it cuts the result. One in brackets stays in, since a subquery's
 /// <c>LIMIT</c> sets what its outer select counts, and so does one beside an arithmetic operator. Each is kept by its size, without its sign, since a minus before it is the
 /// query's arithmetic. A query that joins text with <c>||</c> outside its strings and comments can build a number from
 /// pieces (<c>CAST('5' || '0000' AS INTEGER)</c>), so its <see cref="WrittenNumbers.Joins"/> withholds every computed
@@ -28,10 +29,23 @@ internal static partial class QueryNumbers
     /// wrote, outside its strings and comments: arithmetic the guards can't see (ADR 0025), which <c>measure-llm</c>
     /// names, and nothing refuses. A minus before a number with no value before it is its sign, not arithmetic.
     /// </param>
-    internal sealed record WrittenNumbers(HashSet<double> Sizes, bool Joins, bool Arithmetic = false)
+    /// <param name="Bounds">The literals straight after the outer select's <c>LIMIT</c> or <c>OFFSET</c>, left out of <paramref name="Sizes"/>.</param>
+    /// <param name="CountChosen">
+    /// Whether the outer select's bound lets the query set its row count to any number: a bound other than bare literals
+    /// (<c>LIMIT 100 + 50</c>, <c>LIMIT length('…')</c>, <c>LIMIT -1</c>), or an offset other than 0, by <c>OFFSET</c>
+    /// or the first number of <c>LIMIT 10, 5</c>, since the count is then the rows less a number the query chose.
+    /// </param>
+    internal sealed record WrittenNumbers(HashSet<double> Sizes, HashSet<double> Bounds, bool Joins, bool Arithmetic, bool CountChosen)
     {
         /// <summary>Whether a computed value of this size may be one the query wrote.</summary>
         public bool Holds(double value) => Joins || Sizes.Contains(Math.Abs(value));
+
+        /// <summary>
+        /// Whether a row count of the result, all of it or the rows not sent, may be one the query chose: equal to a
+        /// number it wrote, its outer <c>LIMIT</c> and <c>OFFSET</c> included, since a bound that cuts the result is its
+        /// count, or any count under a bound <see cref="CountChosen"/> marks.
+        /// </summary>
+        public bool HoldsCount(long count) => CountChosen || Holds(count) || Bounds.Contains(count);
     }
 
     /// <summary>A number in text, as SQLite reads a text's leading number: digits, a fraction and an exponent.</summary>
@@ -50,8 +64,13 @@ internal static partial class QueryNumbers
     {
         ArgumentNullException.ThrowIfNull(sql);
         var numbers = new HashSet<double>();
+        var bounds = new HashSet<double>();
         var joins = false;
         var arithmetic = false;
+        var countChosen = false;
+
+        // Whether the outer select's LIMIT has been read: what follows it is its bound, which must be bare literals.
+        var limited = false;
 
         // The last two things read outside comments and white space: a value ('v'), or an operator's own character.
         var last = '\0';
@@ -86,10 +105,10 @@ internal static partial class QueryNumbers
             {
                 // A literal straight after the outer select's LIMIT or OFFSET, or after the comma of LIMIT 10, 5, bounds
                 // the rows sent. A subquery's sets what its outer select counts, so it stays in.
-                var bounds = depth == 0
+                var bound = depth == 0
                     && ((last == 'k' && BoundWords.Contains(lastWord)) || (last == ',' && beforeLast == 'b'));
                 var before = last is '+' or '*' or '/' or '%' || (last == '-' && beforeLast is 'v' or 'b');
-                var found = bounds ? new HashSet<double>() : numbers;
+                var found = bound ? new HashSet<double>() : numbers;
                 i = Literal(sql, i, found);
                 var next = NextSignificant(sql, i);
                 var after = At(sql, next) is '+' or '*' or '%'
@@ -98,12 +117,18 @@ internal static partial class QueryNumbers
                 arithmetic |= before || after;
 
                 // A bound in arithmetic may be a value's piece, so it counts as written.
-                if (bounds && after)
+                if (bound)
                 {
-                    numbers.UnionWith(found);
+                    (after ? numbers : bounds).UnionWith(found);
                 }
 
-                Read(bounds && !after ? 'b' : 'v');
+                // In the outer bound, a number in arithmetic sets the count, and so does an offset other than 0.
+                var offset = bound
+                    && (lastWord.Equals("offset", StringComparison.OrdinalIgnoreCase) || At(sql, next) == ',');
+                countChosen |= depth == 0 && limited
+                    && (!bound || before || after || (offset && found.Any(n => n != 0)));
+
+                Read(bound && !after ? 'b' : 'v');
                 continue;
             }
 
@@ -119,16 +144,22 @@ internal static partial class QueryNumbers
                 continue;
             }
 
+            var outer = depth == 0;
             depth += c == '(' ? 1 : c == ')' ? -1 : 0;
             var start = i;
             i = Other(sql, i, numbers);
             lastWord = sql[start..i];
+
+            // In the outer bound, anything but its literals, OFFSET, the comma and the end sets the count.
+            countChosen |= outer && limited && !BoundWords.Contains(lastWord) && c is not (',' or ';');
+            limited |= outer && lastWord.Equals("limit", StringComparison.OrdinalIgnoreCase);
+
             Read(IsNameCharacter(c) ? (Keywords.Contains(lastWord) ? 'k' : 'v')
                 : c is '\'' or '"' or '`' or '[' or ')' ? 'v'
                 : c);
         }
 
-        return new WrittenNumbers(numbers, joins, arithmetic);
+        return new WrittenNumbers(numbers, bounds, joins, arithmetic, countChosen);
     }
 
     /// <summary>The words after which a minus is a number's sign, not arithmetic: <c>SELECT -5</c>, <c>WHEN x THEN -1</c>.</summary>

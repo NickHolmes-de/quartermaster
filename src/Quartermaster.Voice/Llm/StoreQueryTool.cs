@@ -40,7 +40,8 @@ public interface IStoreQueries
 /// no kind, gives an error instead, so that every value leaves with its kind. A computed value equal to a number the
 /// query wrote (<see cref="QueryNumbers"/>) is sent, but not allowed by the result, so that the model can't pass off a
 /// figure of its own as the store's; a plain column's values come from the store, and are allowed whatever the query
-/// filtered on.
+/// filtered on. So is the result's row count, and the count of the rows not sent, when the query may have chosen it
+/// (<see cref="QueryNumbers.WrittenNumbers.HoldsCount"/>).
 /// </summary>
 /// <param name="ran">Given each run, for <c>measure-llm</c>, whose store is made up; the app passes none (DATA-19).</param>
 public sealed partial class StoreQueryTool(QueryConnection connection, Action<StoreQueryRun>? ran = null) : IStoreQueries
@@ -171,7 +172,15 @@ public sealed partial class StoreQueryTool(QueryConnection connection, Action<St
             {
                 // The names and values of the rows sent, and only those, are kept for the number check.
                 var names = new List<string>();
-                var allowed = new List<string> { Figures.Count(rows.Count) };
+                // A row count the query may have chosen is sent but not allowed, and then neither is the count of the
+                // rows not sent, which it sets too.
+                var countWritten = written.HoldsCount(rows.Count);
+                var allowed = new List<string>();
+                if (!countWritten)
+                {
+                    allowed.Add(Figures.Count(rows.Count));
+                }
+
                 for (var r = 0; r < kept; r++)
                 {
                     for (var i = 0; i < kinds.Length; i++)
@@ -185,7 +194,7 @@ public sealed partial class StoreQueryTool(QueryConnection connection, Action<St
                     }
                 }
 
-                if (rows.Count > kept)
+                if (rows.Count > kept && !countWritten && !written.HoldsCount(rows.Count - kept))
                 {
                     allowed.Add(Figures.Count(rows.Count - kept));
                 }
