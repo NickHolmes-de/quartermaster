@@ -155,9 +155,9 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
     public const string EveryLedgerTool = "all";
 
     /// <summary>
-    /// What <c>--withhold</c> takes for every tool that reads but <c>query</c>, the spike of ADR 0035 (#416): the
-    /// ledger's, the places' and the game's readings, with <c>query</c> over the spike's views and functions
-    /// (<see cref="ReadsSpike"/>), so that a request offers <c>query</c> and <c>game_action</c> alone.
+    /// What <c>--withhold</c> takes for every tool that reads but <c>query</c> (ADR 0035): the ledger's, the places' and
+    /// the game's readings, with <c>query</c> as the only tool that reads (<see cref="LlmTools.QueryAloneTool"/>) over the
+    /// app's views and functions, so that a request offers <c>query</c> and <c>game_action</c> alone.
     /// </summary>
     public const string EveryReadTool = "reads";
 
@@ -178,9 +178,9 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
     public static IReadOnlyList<MeasuredUtterance> Needing(IReadOnlyList<MeasuredUtterance> set, string withheld) =>
         withheld == EveryReadTool ? set : [.. set.Where(u => u.Expected.Any(e => Withholds(withheld, e)))];
 
-    /// <summary>Every tool, but those withheld; with <see cref="EveryReadTool"/>, the spike's <c>query</c> and <c>game_action</c>.</summary>
+    /// <summary>Every tool, but those withheld; with <see cref="EveryReadTool"/>, <c>query</c> as the only tool that reads, and <c>game_action</c>.</summary>
     private readonly IReadOnlyList<ToolDefinition> _tools =
-        withheld == EveryReadTool ? [ReadsSpike.QueryTool, LlmTools.GameActionTool]
+        withheld == EveryReadTool ? [LlmTools.QueryAloneTool, LlmTools.GameActionTool]
         : withheld is null ? LlmTools.All
         : [.. LlmTools.All.Where(t => !Withholds(withheld, t.Name))];
 
@@ -642,10 +642,10 @@ internal sealed class MadeUpLedger(TimeProvider? time = null, StateNow? state = 
         return Task.FromResult(read with { Food = read.Food! with { Band = "low" } });
     }
 
-    /// <summary>The invented player, unrounded, which ADR 0035's spike (<see cref="ReadsSpike"/>) reads too.</summary>
+    /// <summary>The invented player, unrounded, which the made-up store's <c>player_now</c> reads too (<see cref="MadeUpStore"/>).</summary>
     internal static PlayerNow Player { get; } = new(0.82, 0.64, 0.18, 0.55, 36.9, 78, "no", -41, CrimeStat: null);
 
-    /// <summary>The invented ship, unrounded, which ADR 0035's spike (<see cref="ReadsSpike"/>) reads too.</summary>
+    /// <summary>The invented ship, unrounded, which the made-up store's <c>ship_now</c> reads too (<see cref="MadeUpStore"/>).</summary>
     internal static ShipNow Ship { get; } = new(
         "DRAK_Cutlass_Black", Power: "on", ShieldPower: "on", Gear: "up", Vtol: "off", Landed: false,
         [.. GameSignals.WarningKeys.Select(key => KeyValuePair.Create(key, (string?)(key switch { "shld" => "major", "cool" => "minor", _ => "nominal" })))],

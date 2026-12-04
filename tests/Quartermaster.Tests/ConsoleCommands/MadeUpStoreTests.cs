@@ -26,13 +26,48 @@ public sealed class MadeUpStoreTests : IDisposable
         _output.Dispose();
     }
 
-    /// <summary>A fixed query for each line that needs <c>query</c>, by its words.</summary>
-    private static readonly Dictionary<string, string> Reference = new(StringComparer.Ordinal)
+    private const string Here = "(SELECT place FROM now)";
+
+    /// <summary>
+    /// A fixed query, or several, for each question of the measure set that needs a tool, by its words, which answers
+    /// it from the views as <c>query</c> would with every tool that reads withheld.
+    /// </summary>
+    private static readonly Dictionary<string, string[]> Reference = new(StringComparer.Ordinal)
     {
-        ["what do bounties in the Cutlass earn per hour"] = "SELECT pooled_rate(profit_auec, hours) AS rate_per_hour FROM runs WHERE activity = 'contract' AND ship LIKE '%Cutlass%'",
-        ["which faction pays best in the Cutlass"] = "SELECT faction, pooled_rate(profit_auec, hours) AS rate_per_hour FROM runs WHERE ship LIKE '%Cutlass%' AND faction IS NOT NULL GROUP BY faction ORDER BY rate_per_hour DESC LIMIT 1",
-        ["what did Crusader Security pay me in the Cutlass this month"] = $"SELECT sum(profit_auec) AS profit_auec FROM runs WHERE faction = 'Crusader Security' AND ship LIKE '%Cutlass%' AND month = '{ThisMonth}'",
-        ["how many legs has the Cutlass flown this month"] = $"SELECT count(*) AS leg_count FROM legs WHERE ship LIKE '%Cutlass%' AND month = '{ThisMonth}'",
+        ["what did that run make"] = ["SELECT profit_auec FROM runs ORDER BY run DESC LIMIT 1"],
+        ["what do I earn at Everus Harbor"] = ["SELECT sum(profit_auec) AS profit_auec, pooled_rate(profit_auec, hours) AS rate_per_hour FROM runs WHERE stop LIKE '%Everus%'"],
+        ["how much did I spend at Lorville"] = ["SELECT sum(amount_auec) AS paid_auec FROM running_costs WHERE stop LIKE '%Lorville%'"],
+        ["what did I spend on ammunition last month"] = [$"SELECT sum(amount_auec) AS spent_auec FROM running_costs WHERE kind = 'ammunition' AND month = '{LastMonth}'"],
+        ["do I have any runs still open"] = ["SELECT open_run_count FROM books"],
+        ["will I make it"] = ["SELECT usual_hydrogen_share, left_after_usual_hydrogen_share FROM trip_fuel"],
+        ["how much fuel does the run to Lorville usually take"] = ["SELECT from_stop, usual_hydrogen_share FROM routes WHERE to_stop LIKE '%Lorville%' AND leg_count >= 4"],
+        ["what did the Cutlass make after its running costs this month"] = [$"SELECT profit_after_running_costs_auec FROM ship_months WHERE ship LIKE '%Cutlass%' AND month = '{ThisMonth}'"],
+        ["what did mining make this month"] = [$"SELECT sum(profit_auec) AS profit_auec FROM runs WHERE activity = 'mining' AND month = '{ThisMonth}'"],
+        ["when was I last at Lorville"] = ["SELECT day FROM stops WHERE stop LIKE '%Lorville%' ORDER BY leg DESC LIMIT 1"],
+        ["where do I earn the most"] = ["SELECT stop, sum(profit_auec) AS profit_auec FROM runs GROUP BY stop ORDER BY profit_auec DESC LIMIT 1"],
+        ["where have I been today"] = [$"SELECT from_stop, to_stop FROM legs WHERE day = '{Today}' ORDER BY leg"],
+        ["how long can I fly at this burn"] = ["SELECT hydrogen_lasts FROM ship_now"],
+        ["how am I doing"] = ["SELECT food_share, food_band FROM player_now"],
+        ["how's my ship"] = ["SELECT light, level FROM warnings_now"],
+        ["where's the nearest clinic"] = [$"SELECT DISTINCT place, distance_km(place, {Here}) AS distance_km FROM places WHERE service = 'medical' AND distance_km > 0 ORDER BY distance_km LIMIT 1"],
+        ["where is Miler's Rest"] = ["SELECT DISTINCT place, kind, body FROM places WHERE place = place_named('Miler''s Rest')"],
+        ["how far is Lorville from Everus Harbor"] = ["SELECT distance_km('Lorville', 'Everus Harbor') AS distance_km"],
+        ["where's the nearest refinery to Lorville"] = ["SELECT DISTINCT place, distance_km(place, 'Lorville') AS distance_km FROM places WHERE service = 'refinery' AND distance_km > 0 ORDER BY distance_km LIMIT 1"],
+        ["tell me about Lorville"] = ["SELECT DISTINCT place, kind, body, description FROM places WHERE place = place_named('Lorville')"],
+        ["where am I"] = ["SELECT place, body, jurisdiction FROM now"],
+        ["what do bounties in the Cutlass earn per hour"] = ["SELECT pooled_rate(profit_auec, hours) AS rate_per_hour FROM runs WHERE activity = 'contract' AND ship LIKE '%Cutlass%'"],
+        ["which faction pays best in the Cutlass"] = ["SELECT faction, pooled_rate(profit_auec, hours) AS rate_per_hour FROM runs WHERE ship LIKE '%Cutlass%' AND faction IS NOT NULL GROUP BY faction ORDER BY rate_per_hour DESC LIMIT 1"],
+        ["what did Crusader Security pay me in the Cutlass this month"] = [$"SELECT sum(profit_auec) AS profit_auec FROM runs WHERE faction = 'Crusader Security' AND ship LIKE '%Cutlass%' AND month = '{ThisMonth}'"],
+        ["how many legs has the Cutlass flown this month"] = [$"SELECT count(*) AS leg_count FROM legs WHERE ship LIKE '%Cutlass%' AND month = '{ThisMonth}'"],
+        ["how many stations orbit Hurston"] = ["SELECT count(DISTINCT place) AS station_count FROM places WHERE kind = 'station' AND on_place = 'Hurston'"],
+        ["how much did I spend on fuel this month in all"] = [$"SELECT sum(amount_auec) AS spent_auec FROM running_costs WHERE kind = 'fuel' AND month = '{ThisMonth}'"],
+        ["how far is the place I earn most from here"] = [$"SELECT stop, sum(profit_auec) AS profit_auec, distance_km(stop, {Here}) AS distance_km FROM runs GROUP BY stop ORDER BY profit_auec DESC LIMIT 1"],
+        ["where did I pay for fuel on today's route"] = [$"SELECT stop, amount_auec FROM running_costs WHERE kind = 'fuel' AND day = '{Today}'"],
+        ["what else is on the moon I earn most at"] = ["SELECT DISTINCT place FROM places WHERE on_place = (SELECT body FROM runs WHERE body IN (SELECT place FROM places WHERE kind = 'moon') GROUP BY body ORDER BY sum(profit_auec) DESC LIMIT 1)"],
+        ["when was I last at the nearest refinery"] = [$"SELECT day FROM stops WHERE stop = (SELECT place FROM places WHERE service = 'refinery' AND distance_km(place, {Here}) > 0 ORDER BY distance_km(place, {Here}) LIMIT 1) ORDER BY leg DESC LIMIT 1"],
+        ["will I make it, and if not where's the nearest refuel"] = ["SELECT usual_hydrogen_share, left_after_usual_hydrogen_share FROM trip_fuel"],
+        ["what did I pay for repairs here before"] = [$"SELECT sum(amount_auec) AS paid_auec FROM running_costs WHERE kind = 'repair' AND stop = {Here}"],
+        ["give me a status report"] = ["SELECT food_share, food_band FROM player_now", "SELECT light FROM warnings_now"],
     };
 
     private const string LastMonth = "2026-11";
@@ -82,19 +117,23 @@ public sealed class MadeUpStoreTests : IDisposable
     private static IReadOnlyList<MeasuredUtterance> FixedToolsSet() =>
         LlmMeasure.ReadSet(File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "Voice", "llm-fixed-tools-set.txt")));
 
-    public static TheoryData<string> QueryLines() => [.. MeasureSet().Where(u => u.Expected.Contains(LlmTools.Query)).Select(u => u.Words)];
+    public static TheoryData<string> QuestionLines() => [.. MeasureSet().Where(u => !u.IsCommand && !u.NeedsNoTool).Select(u => u.Words)];
 
     public static TheoryData<string> FixedToolLines() => [.. FixedToolsSet().Select(u => u.Words)];
 
+    /// <summary>
+    /// Every question of the measure set that needs a tool says what its answer must hold, and a fixed query over the
+    /// made-up store holds it, today's date said as today, so that a miss through <c>query</c> is the model's.
+    /// </summary>
     [Theory]
-    [MemberData(nameof(QueryLines))]
-    public void EveryQueryLine_IsAnsweredByTheStore_WithWhatItExpects(string words)
+    [MemberData(nameof(QuestionLines))]
+    public void EveryQuestion_IsAnsweredByTheStore_WithWhatItExpects(string words)
     {
         var utterance = MeasureSet().Single(u => u.Words == words);
-        Assert.True(Reference.TryGetValue(words, out var sql), $"no fixed query for \"{words}\"");
+        Assert.True(Reference.TryGetValue(words, out var queries), $"no fixed query for \"{words}\"");
         Assert.NotEmpty(utterance.ExpectedWords);
 
-        Assert.Empty(LlmMeasure.Missing(utterance.ExpectedWords, [Rows(sql)]));
+        Assert.Empty(LlmMeasure.Missing(utterance.ExpectedWords, queries.Select(sql => Rows(sql).Replace(Today, "today", StringComparison.Ordinal))));
     }
 
     /// <summary>

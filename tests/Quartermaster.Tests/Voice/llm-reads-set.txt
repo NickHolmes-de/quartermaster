@@ -1,5 +1,5 @@
 # The reads set of ADR 0035's spike (#416, docs/crew-member.md "What One Read Tool Measured"): made-up utterances, as text fed past the speech-to-text (DEV-12).
-# A line is as in llm-measure-set.txt. What a line expects is the made-up crew member's store's (MadeUpStore with the spike's views and functions, ReadsSpike).
+# A line is as in llm-measure-set.txt. What a line expects is the made-up crew member's store's (MadeUpStore, through the app's views and functions).
 # Run with: quartermaster voice measure-llm --set tests/Quartermaster.Tests/Voice/llm-reads-set.txt --withhold reads
 # Every line runs: the commands show game_action still chosen beside one read tool. The ledger's questions are the fixed tools' set, run with --withhold reads too.
 # The measure set's 23 commands.

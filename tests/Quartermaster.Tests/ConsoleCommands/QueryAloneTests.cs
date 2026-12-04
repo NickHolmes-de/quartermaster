@@ -5,11 +5,12 @@ using Quartermaster.Voice.Llm;
 namespace Quartermaster.Tests.ConsoleCommands;
 
 /// <summary>
-/// The spike of ADR 0035 (#416): the made-up store with its views and functions answers every line of the reads set,
-/// and every line of the fixed tools' set, with what the line expects, by a fixed query, so that a miss in a run is the
+/// <c>query</c> as the only tool that reads (ADR 0035): its description names every view's column and every function;
+/// the made-up store, through the app's views and functions, answers every line of the reads set, and the fixed tools'
+/// set's lines the plain views miss, with what the line expects, by a fixed query, so that a miss in a run is the
 /// model's; and <c>measure-llm --withhold reads</c> offers <c>query</c> and <c>game_action</c> alone.
 /// </summary>
-public sealed class ReadsSpikeTests : IDisposable
+public sealed class QueryAloneTests : IDisposable
 {
     private static readonly DateTimeOffset Noon = new(2026, 12, 10, 12, 0, 0, TimeSpan.Zero);
     private const string ThisMonth = "2026-12";
@@ -28,16 +29,16 @@ public sealed class ReadsSpikeTests : IDisposable
 
     private const string Here = "(SELECT place FROM now)";
 
-    /// <summary>A fixed query for each question of the reads set that needs a tool, by its words, over the spike's views and functions.</summary>
+    /// <summary>A fixed query for each question of the reads set that needs a tool, by its words, over the app's views and functions.</summary>
     private static readonly Dictionary<string, string[]> ReadsReference = new(StringComparer.Ordinal)
     {
-        ["where's the nearest clinic"] = [$"SELECT DISTINCT place, distance_km(place, {Here}) AS distance_km FROM places WHERE service = 'medical' AND place <> {Here} ORDER BY distance_km LIMIT 1"],
+        ["where's the nearest clinic"] = [$"SELECT DISTINCT place, distance_km(place, {Here}) AS distance_km FROM places WHERE service = 'medical' AND distance_km > 0 ORDER BY distance_km LIMIT 1"],
         ["where is Miler's Rest"] = ["SELECT DISTINCT place, kind, on_place FROM places WHERE place = place_named('Miler''s Rest')"],
         ["how far is Miller's Rest from Lorville"] = ["SELECT distance_km('Miller''s Rest', 'Lorville') AS distance_km"],
-        ["where's the nearest refinery to Lorville"] = ["SELECT DISTINCT place, distance_km(place, 'Lorville') AS distance_km FROM places WHERE service = 'refinery' AND place <> 'Lorville' ORDER BY distance_km LIMIT 1"],
+        ["where's the nearest refinery to Lorville"] = ["SELECT DISTINCT place, distance_km(place, 'Lorville') AS distance_km FROM places WHERE service = 'refinery' AND distance_km > 0 ORDER BY distance_km LIMIT 1"],
         ["tell me about Lorville"] = ["SELECT DISTINCT place, kind, on_place, body FROM places WHERE place = place_named('Lorville')"],
         ["where am I"] = ["SELECT place, body FROM now"],
-        ["what's the nearest station"] = [$"SELECT DISTINCT place, distance_km(place, {Here}) AS distance_km FROM places WHERE kind = 'station' AND place <> {Here} ORDER BY distance_km LIMIT 1"],
+        ["what's the nearest station"] = [$"SELECT DISTINCT place, distance_km(place, {Here}) AS distance_km FROM places WHERE kind = 'station' AND distance_km > 0 ORDER BY distance_km LIMIT 1"],
         ["where can I find a hangar and a clinic"] = ["SELECT place FROM places WHERE service IN ('hangar', 'medical') GROUP BY place HAVING count(DISTINCT service) = 2"],
         ["how many stations orbit Hurston"] = ["SELECT count(DISTINCT place) AS station_count FROM places WHERE kind = 'station' AND on_place = 'Hurston'"],
         ["how long can I fly at this burn"] = ["SELECT hydrogen_lasts FROM ship_now"],
@@ -54,8 +55,8 @@ public sealed class ReadsSpikeTests : IDisposable
     };
 
     /// <summary>
-    /// A fixed query over the spike's views for each line of the fixed tools' set the app's views answer otherwise or
-    /// not at all: the ledger's state, the usual leg to the target, a route's spread and the profit after running costs.
+    /// A fixed query for each line of the fixed tools' set that the views of the ledger's measures answer: the ledger's
+    /// state, the usual leg to the target, a route's spread and the profit after running costs.
     /// </summary>
     private static readonly Dictionary<string, string> LedgerReference = new(StringComparer.Ordinal)
     {
@@ -82,7 +83,7 @@ public sealed class ReadsSpikeTests : IDisposable
 
     [Theory]
     [MemberData(nameof(ReadsLines))]
-    public void EveryReadsLine_IsAnsweredByTheSpikesViews_WithWhatItExpects(string words)
+    public void EveryReadsLine_IsAnsweredByTheViews_WithWhatItExpects(string words)
     {
         var utterance = ReadsSet().Single(u => u.Words == words);
         Assert.True(ReadsReference.TryGetValue(words, out var queries), $"no fixed query for \"{words}\"");
@@ -93,7 +94,7 @@ public sealed class ReadsSpikeTests : IDisposable
 
     [Theory]
     [MemberData(nameof(LedgerLines))]
-    public void TheFixedToolsLines_TheAppsViewsMiss_AreAnsweredByTheSpikesViews(string words)
+    public void TheFixedToolsLines_OfTheLedgersMeasures_AreAnsweredByTheirViews(string words)
     {
         var utterance = Set("llm-fixed-tools-set.txt").Single(u => u.Words == words);
 
@@ -161,16 +162,39 @@ public sealed class ReadsSpikeTests : IDisposable
         var results = await new LlmMeasure(_llm, _keys, TimeProvider.System, _output, withheld: LlmMeasure.EveryReadTool).RunAsync(set, TestContext.Current.CancellationToken);
 
         Assert.Equal([LlmTools.Query, LlmTools.GameAction], _llm.Requests[0].Tools.Select(t => t.Name));
-        Assert.Same(ReadsSpike.QueryTool, _llm.Requests[0].Tools[0]);
+        Assert.Same(LlmTools.QueryAloneTool, _llm.Requests[0].Tools[0]);
         Assert.True(results[0].AnswersRight);
         Assert.True(results[1].Right);
     }
 
     [Fact]
-    public void TheSpikesQueryDescription_IsCounted()
+    public void TheDescription_IsCounted()
     {
-        // The description is on the cached prefix: its length is in docs/crew-member.md.
-        Assert.InRange(ReadsSpike.QueryTool.Description.Length, 3_000, 6_000);
+        // The description is on the cached prefix: its length is in docs/crew-member.md "What the Views Measured".
+        Assert.InRange(LlmTools.QueryAloneTool.Description.Length, 4_000, 5_000);
+    }
+
+    /// <summary>
+    /// The description names every view with each of its columns, the quantum columns of <c>trip_fuel</c> as "the same
+    /// for quantum", and every function the queries may call but SQLite's plain ones.
+    /// </summary>
+    [Fact]
+    public void TheDescription_NamesEveryViewAndColumn_AndTheFunctions()
+    {
+        var description = LlmTools.QueryAloneTool.Description;
+        foreach (var view in QueryViews.Names)
+        {
+            var run = _store.Tool.Run($"SELECT * FROM {view} LIMIT 1");
+            Assert.Null(run.Refused);
+            using var json = System.Text.Json.JsonDocument.Parse(run.Json);
+            var columns = json.RootElement.GetProperty("columns").EnumerateArray().Select(c => c.GetString()!)
+                .Where(c => !(view == "trip_fuel" && c.Contains("quantum", StringComparison.Ordinal)));
+            var listed = System.Text.RegularExpressions.Regex.Match(description, $@"\b{view}\(([^)]*)\)").Groups[1].Value;
+            Assert.All(columns, c => Assert.Contains(c, listed.Split(", "), StringComparer.Ordinal));
+        }
+
+        Assert.All(["place_named(", "distance_km(", "pooled_rate(", "median(", "percentile_cont("], f => Assert.Contains(f, description, StringComparison.Ordinal));
+        Assert.Contains("and the same for quantum", description, StringComparison.Ordinal);
     }
 
     [Fact]

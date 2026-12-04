@@ -47,14 +47,8 @@ public interface IStoreQueries
 /// (<see cref="QueryNumbers.WrittenNumbers.HoldsCount"/>).
 /// </summary>
 /// <param name="ran">Given each run, for <c>measure-llm</c>, whose store is made up; the app passes none (DATA-19).</param>
-/// <param name="kinds">
-/// The kind of every table's column the views read, by <c>schema.table.column</c>: <see cref="StoreTables.Kinds"/> when
-/// null, as the app passes it; <c>measure-llm</c>'s spike of ADR 0035 adds tables of its own.
-/// </param>
-public sealed partial class StoreQueryTool(QueryConnection connection, Action<StoreQueryRun>? ran = null, IReadOnlyDictionary<string, StoreColumn>? kinds = null) : IStoreQueries
+public sealed partial class StoreQueryTool(QueryConnection connection, Action<StoreQueryRun>? ran = null) : IStoreQueries
 {
-    private readonly IReadOnlyDictionary<string, StoreColumn> _kinds = kinds ?? StoreTables.Kinds;
-
     public const int MostRows = 20;
     public const int MostBytes = 8 * 1024;
 
@@ -109,7 +103,7 @@ public sealed partial class StoreQueryTool(QueryConnection connection, Action<St
         try
         {
             var rows = connection.Run(sql, MostRows);
-            result = Written(sql, rows, _kinds, connection.NameFunctions, Stopwatch.GetElapsedTime(started));
+            result = Written(sql, rows, connection.NameFunctions, Stopwatch.GetElapsedTime(started));
         }
         catch (QueryRefusedException e)
         {
@@ -123,7 +117,7 @@ public sealed partial class StoreQueryTool(QueryConnection connection, Action<St
     private static StoreQueryRun Error(string sql, string note, TimeSpan took) =>
         new(sql, JsonSerializer.SerializeToUtf8Bytes(new ToolError(note), LlmJson.Default.ToolError), [], [], note, took);
 
-    private static StoreQueryRun Written(string sql, QueryRows rows, IReadOnlyDictionary<string, StoreColumn> tableKinds, IReadOnlySet<string> nameFunctions, TimeSpan took)
+    private static StoreQueryRun Written(string sql, QueryRows rows, IReadOnlySet<string> nameFunctions, TimeSpan took)
     {
         // A computed column that is one call of a function giving a store's name leaves as a name (ADR 0036). The
         // calls are read from the SQL, and count only where its columns are the result's, one for one.
@@ -139,7 +133,7 @@ public sealed partial class StoreQueryTool(QueryConnection connection, Action<St
             var column = rows.Columns[i];
             if (column.Origin is { } origin)
             {
-                if (!tableKinds.TryGetValue($"{origin.Database}.{origin.Table}.{origin.Column}", out var kind))
+                if (!StoreTables.Kinds.TryGetValue($"{origin.Database}.{origin.Table}.{origin.Column}", out var kind))
                 {
                     return Error(sql, $"the column {column.Name} has no kind: select it as the view gives it", took);
                 }
