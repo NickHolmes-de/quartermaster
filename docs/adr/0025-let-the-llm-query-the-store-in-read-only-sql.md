@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-03. Its "an authorizer" point is superseded by 0032.
+Accepted, 2026-12-03. Its "an authorizer" point is superseded by 0032, its "One tool, `query`" point by 0035 in what it says of the fixed tools that stay, and its "The result is a tool's result" point by 0036 in what it says of a computed column holding text.
 
 ## Context
 

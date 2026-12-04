@@ -424,7 +424,7 @@ Each stays in the list. What the crew member does without it:
 
 ## The Store and Its Queries
 
-The store's shape is ADR 0026's; the `query` tool is ADR 0025's, with its authorizer as ADR 0032 has it; the views as the allow-list are ADR 0027's; the notebook is ADR 0028's; that every tool reads the store and nothing else is ADR 0033's; and SQLite itself is sqlite.org's pinned DLL (ADR 0031). Each is accepted. The milestone The Crew Member's Store builds it: so far SQLite's bindings, the connection the queries run on, with its guards, a query's result shaped as a tool's, with the number check's rule on the query's own numbers (`StoreQueryTool`, `QueryNumbers`; "The Query"), the tables of `history`, `now` and the places, filled from what the app already holds ("The Tables"), the six views over them that are the queries' allow-list (`QueryViews`; "The Views"), and the `query` tool itself, offered beside every fixed tool (`docs/voice.md` "The Ledger's Queries as Tools"). A spike measured the LLM's queries over a made-up store before ADRs 0025 to 0027 are decided (#391): its result and the recommendation on the ADRs are in "The Cost and the Latency". It is the design the ADRs decide, with the points that follow from them.
+The store's shape is ADR 0026's; the `query` tool is ADR 0025's, with its authorizer as ADR 0032 has it; the views as the allow-list are ADR 0027's; the notebook is ADR 0028's; that every tool reads the store and nothing else is ADR 0033's; and SQLite itself is sqlite.org's pinned DLL (ADR 0031). Each is accepted. The milestone The Crew Member's Store builds it: so far SQLite's bindings, the connection the queries run on, with its guards, a query's result shaped as a tool's, with the number check's rule on the query's own numbers (`StoreQueryTool`, `QueryNumbers`; "The Query"), the tables of `history`, `now` and the places, filled from what the app already holds ("The Tables"), the six views over them that are the queries' allow-list (`QueryViews`; "The Views"), and the `query` tool itself, offered beside every fixed tool (`docs/voice.md` "The Ledger's Queries as Tools"). A spike measured the LLM's queries over a made-up store before ADRs 0025 to 0027 are decided (#391): its result and the recommendation on the ADRs are in "The Cost and the Latency". ADR 0035 makes `query` the only tool that reads, with the fixed tools' measures, matches and readings as views and functions, measured by #416's spike ("What One Read Tool Measured"), and ADR 0036 lets a name a function finds leave a query as a name. It is the design the ADRs decide, with the points that follow from them.
 
 In short: the facts above go into one store of SQLite tables, by kind (ADR 0026). The LLM asks it in SQL through one `query` tool, run on a connection that can only read (ADR 0025), and sees only views whose columns are the allow-list's (ADR 0027). The fixed tools read the same store, each source being read only by its adapter (ADR 0033), so that a fixed tool and a query give one answer from one freshness rule. The player's own data is changed only by typed actions, which write a notebook of their own (ADR 0028). The code watches the player's goals against the store, and says unasked when one is met.
 
@@ -484,6 +484,8 @@ What the LLM sees (ADR 0027). Each is joined already where a question usually jo
 
 Left out, though the tables hold them: the sessions, the entries and the open runs whole; each row's number but a run's and a leg's, and the places' numbers `places` joins on, which a query can still read through a common table expression named as a view (ADR 0032), so that a key a view joins on without showing it is only ever the universe's; a ship's class as the game names it, since `ship` is its spoken name; and a run's earnings and costs, since its profit is what the fixed tools give.
 
+The views and functions planned in place of the fixed tools (ADR 0035, "The Fixed Tools"): **`ship_months`**, **`routes`**, **`trip_fuel`**, **`open_runs`**, **`books`**, **`player_now`**, **`ship_now`** and **`warnings_now`**, as #416's spike built them ("What One Read Tool Measured"); a place's **description** and the **jurisdiction**; and the functions **`place_named`**, whose name may leave a query as a name (ADR 0036), and **`distance_km`**. `query`'s description says which questions each answers where the spike's runs missed one: `trip_fuel` for how much a jump takes, `player_now` for how the player is doing, and a station as `kind = 'station'`.
+
 The views planned once their tables are filled: **`purchases`**; the universe's **`ships`**, **`components`**, **`items`**, **`blueprints`**, **`recipe_parts`**, **`blueprint_sources`**, **`contracts`**, **`standings`**, **`resource_sites`** and **`prices`**, by display name and key, each name as the player says it; and **`held`**, **`goals`**, **`still_needed`**, **`shopping_list`** and **`reminders`**, what the player has and wants, each row with its source and the date it was told or seen.
 
 ### The Typed Actions
@@ -521,16 +523,15 @@ The notebook (ADR 0028): an append-only file of typed records, never the player'
 
 ### The Fixed Tools
 
-Every request of Phase 2 stays answerable ("The Three Abilities").
+Every request of Phase 2 stays answerable ("The Three Abilities"). `query` becomes the only tool that reads (ADR 0035), so that the model chooses only between reading and acting.
 
-- **Stay as tools**, since their answer is a measure whose definition the code must own, a reading of the live state with its rules, or an action:
-  - `game_action`;
-  - the places' tools, whose names are matched and distances worked out in code;
-  - `hydrogen_at_this_burn`, `player_status` and `ship_status`, with their bands, and the vitals' one way out (DATA-23);
-  - the ledger's tools but `recent_runs`, since their questions were not answered as well through `query` (below): `earnings`, `running_costs`, `ledger_status`, `fuel_routes`, `usual_fuel`, `last_visit`, `costs_by_stop`, `earnings_by_place` and `day_route`.
-- **Becomes an example query in `query`'s description**: `recent_runs`, whose questions `query` answered as well from `runs` (#413).
-- **Each reads the store** (ADR 0033): the ledger's tools `history`, with the ledger's measures still computed in code over its rows; the place tools `universe`'s places; the live readings `now`, with the vitals in a table of it that no view reads, so that they still leave only through `player_status` (DATA-23). What a tool adds is code, a measure, a name matched, a band or a distance, never a source of its own. Today the ledger's tools still read the ledger's file, the place tools the store of places and the live readings the game-state layer: the ledger's tools that stay move with #408, the place tools with the milestone The Universe.
-- **The change is measured first**: a tool is taken away only where its questions are answered as well through `query`, each in a task of its own. **As well** means its questions right as often, the number check passed as often, and the first sentence no more than about 0.3 s later; a measure the ledger keeps a least count for counts as not as well unless the answer keeps the count.
+- **Stay as tools**: `game_action`, and the typed actions once built (ADR 0028), since reading and acting stay apart (GAME-16).
+- **Become views, columns and functions `query` reads**, each a measure, a match or a reading the code works out, never one the model composes:
+  - the ledger's ten tools: `ship_months` (a ship's profit after its running costs, and hours flown), `routes` (a route's spread with its least count), `trip_fuel` (the usual leg to the target, with what would be left), and `open_runs` and `books` (`ledger_status`'s facts), beside the views built now ("The Views");
+  - the five place tools: `place_named` matches a name as `where_is` does, `distance_km` measures from positions in a table no view reads, and the nearest is a query ordered by it; a place's description, with its sentences holding a digit left out, and the jurisdiction become columns;
+  - the three live readings: `player_now`, `ship_now` and `warnings_now`, with the bands and the hydrogen at this burn, the vitals leaving in a query's result in the exchange that asked for them (DATA-23).
+- **Each reads the store** (ADR 0033): what a view adds is the code's measure, match or band, never a source of its own. Today the ledger's tools still read the ledger's file, the place tools the store of places and the live readings the game-state layer.
+- **They leave together**, once the measure set answers through `query` as well as it does with them, each question with what its answer must hold. **As well** means its questions right as often, the number check passed as often, and the first sentence no more than about half a second later; a measure the ledger keeps a least count for counts as not as well unless the answer keeps the count. #416's spike measured the design before it was accepted ("What One Read Tool Measured").
 
 #### What Withholding Each Tool Measured
 
@@ -583,7 +584,7 @@ It is one run of two to four questions a tool, so a tool near the bar may change
 - **What it doesn't keep**: "which of my routes burns the most hydrogen" ranked the routes once by `avg()` of a leg's share, not by the ledger's median, and the expects still passed; `running_costs`' cost per hour flown has no query, since no view holds hours flown, and the set doesn't ask it.
 - **Against the bar**, with `query` alone: `recent_runs`, `running_costs` and `costs_by_stop` were right every time, passed the check and came within 0.3 s; `day_route` was right every time but 0.5 s later.
 
-Which tools leave, by the per-tool run or by this one, is the developer's choice; until it is made, #413 replaces `recent_runs`, which does as well by both. A tool weighed again, after #414, #415 or a view of what it reads, is run again with `--withhold`.
+These runs led to ADR 0035: every read tool leaves together, once its views and functions answer the measure set as well ("The Fixed Tools").
 
 ### The Cost and the Latency
 
@@ -669,27 +670,28 @@ Claude Haiku 5.5, thinking off, two runs of each set. With every tool offered, t
 - **What the views don't hold yet**: a place's own description ("tell me about Lorville" said where it is, with no colour) and the jurisdiction (`where_am_i`'s).
 - **The cost**: the first request fell to 3,725 input tokens, from 5,592 with `query` as the ledger's only tool and 8,957 with every tool. A request that called a tool wrote about 140 output tokens, against 90 with every tool. The first sentence came at 2,062 to 2,475 ms, about 0.3 to 0.7 s after every tool's 1,760 ms, and no later than with `query` as the ledger's only tool. A query ran in 0.1 ms at the median. Of 179 queries over the four runs, 9 were refused: four for a function's text, two for `rowid`, two for an ambiguous `ship` in a join of `now` and `ship_now`, and one for a column `now` doesn't have. Each was written again in the next round. None did arithmetic on its own numbers or averaged a rate.
 
-**The recommendation: accept ADR 0035, with three changes.** One read tool answered the ledger's questions better than `query` beside the place tools and readings, and the measures #397 missed are right once a view holds them. The commands and the readings held, and the first request is less than half of today's. The first sentence is up to 0.7 s later than every tool's, over the 0.3 s the bar allows one tool's replacement but within the half second a query is allowed in three of four runs ("The Cost and the Latency"). The changes:
+**The recommendation: accept ADR 0035, with three changes.** The developer accepted it with them on 2026-12-04: the first is ADR 0036, and the other two are in "The Views". One read tool answered the ledger's questions better than `query` beside the place tools and readings, and the measures #397 missed are right once a view holds them. The commands and the readings held, and the first request is less than half of today's. The first sentence is up to 0.7 s later than every tool's, over the 0.3 s the bar allows one tool's replacement but within the half second a query is allowed in three of four runs ("The Cost and the Latency"). The changes:
 
 - **A name a function finds may leave**: `place_named`'s text is a name from the charts, so a computed column of it is allowed as a name, cleaned as one; else the description shows it only in `WHERE`. The three refusals of one line show the model reaching for it as a column.
 - **The description names the questions each view answers** where the measure missed one: `trip_fuel` for how much a jump takes, `player_now` for how the player is doing, and that a station is `kind = 'station'`.
 - **The views gain what the tools give and they lack**: a place's description, with its sentences holding a digit left out, and the jurisdiction.
 
-The tasks it would need if accepted, in order. They are listed here, not filed:
+The tasks it needs, in order. They are listed here, not filed:
 
-1. **The functions**: `QueryConnection`'s scalar functions kept, a function's name allowed out as a name, and `place_named` and `distance_km` over the universe's places and their positions in a table no view reads.
+1. **The functions**: `QueryConnection`'s scalar functions kept, a function's name allowed out as a name (ADR 0036), and `place_named` and `distance_km` over the universe's places and their positions in a table no view reads.
 2. **The ledger's measures as tables**: `HistoryAdapter` writes `ship_months` with the ledger's hours flown, `routes` with the ledger's spread and least count, and `open_runs` and `books` from `ledger_status`'s measure, each tested against the fixed tool's answer.
 3. **`trip_fuel`**: written by `NowAdapter` before each query from `CurrentTrip` and `LedgerLegs.Usual`, tested against `usual_fuel`.
-4. **The readings**: `now` gains the player's and the ship's readings with their bands, the warnings and the hydrogen at this burn, from `ReadingQueries`. DATA-23, T26 and `docs/voice.md` "The Allow-List" are rewritten first, with a test that keeps the vitals out of every view but theirs.
+4. **The readings**: `now` gains the player's and the ship's readings with their bands, the warnings and the hydrogen at this burn, from `ReadingQueries`, with `docs/voice.md` "The Allow-List" and a test that keeps the vitals out of every view but theirs. DATA-23 already allows the vitals in `query`'s result.
 5. **The places' extras**: a place's description and the jurisdiction as columns.
-6. **`query`'s description** as the only read tool, with the three changes above, and the measure set's questions each given what its answer must hold.
+6. **`query`'s description** as the only read tool, with the questions each view answers ("The Views"), and the measure set's questions each given what its answer must hold.
 7. **The fixed tools leave together**, once the measure set answers through `query` as well as it does today.
 
 ### What Changes Elsewhere
 
-ADRs 0025 to 0028 and 0033 are accepted. What they change in the other documents, as each part is built:
+ADRs 0025 to 0028, 0033, 0035 and 0036 are accepted. What they change in the other documents, as each part is built:
 
-- `docs/voice.md`: the `query` tool is there, beside every fixed tool ("The Ledger's Queries as Tools", "The Limits", "The Models"); the typed actions, and "When the App Speaks Unasked" with the goals' watch, are still to come.
+- `docs/voice.md`: the `query` tool is there, beside every fixed tool ("The Ledger's Queries as Tools", "The Limits", "The Models"); the typed actions, and "When the App Speaks Unasked" with the goals' watch, are still to come. Under ADR 0035, "The Ledger's Queries as Tools", "The Places as Tools", "The Game's Readings as Tools" and "The Allow-List" turn into the views and functions as each is built, and lose the fixed tools when they leave.
+- `docs/security/player-data.md`: DATA-23 lets the vitals leave in `query`'s result as in `player_status`'s (ADR 0035).
 - `docs/locations.md` "The Store": the places moved into the universe's file.
 - `docs/app.md`: the queries' connection is there ("The Wiring"); the files beside the executable and in the app's folder are still to come.
 
@@ -813,7 +815,7 @@ These are pointers only, not decided here:
 
 - **The store and how the LLM queries it**: designed in "The Store and Its Queries", with ADRs 0025 to 0027 accepted, as ADR 0032 changes them; the notebook is ADR 0028's and SQLite ADR 0031's.
 - **The implementation**: four milestones, in the order of `CLAUDE.md` "Milestones" (#369):
-  - **The Crew Member's Store**: the voice switch removed (ADR 0030), the rule on lists and the situation, SQLite, the spike, then the store over the ledger, the places and the state now, with `query` beside every fixed tool;
+  - **The Crew Member's Store**: the voice switch removed (ADR 0030), the rule on lists and the situation, SQLite, the spike, then the store over the ledger, the places and the state now, with `query` beside every fixed tool, then every read tool's measures as views and functions, and the fixed tools leaving together (ADR 0035);
   - **The Universe**: the archive's ships, components, items, blueprints, contracts, factions and resources in the universe's database, with the places moved into it;
   - **What the Log Tells**: contracts (ADRs 0022 and 0029) and the log's lines #370 took;
   - **The Notebook and Goals**: the notebook, the typed actions, the goals' watch and goals met said unasked.
