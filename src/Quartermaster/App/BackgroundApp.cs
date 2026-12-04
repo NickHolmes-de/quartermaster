@@ -103,6 +103,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
     // The LLM's query over the store, beside every fixed tool (ADR 0025).
     private readonly StoreQueries _storeQueries;
+    private readonly Func<NowReadings> _nowReadings;
 
     // Cancelled at the shutdown's first step, so that a build of the store still waiting on the dispatcher ends.
     private readonly CancellationTokenSource _storeStop = new();
@@ -311,6 +312,11 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         // of the crew member's store and the game's actions as its tools, off the dispatcher; its answer goes through the
         // speaker's queue, and the actions it chose, once checked, through the command runner, as a matched utterance's
         // commands do.
+        // The store's readings are read as the tools read them, on the dispatcher (docs/crew-member.md "The Tables").
+        _nowReadings = () => new NowReadings(
+            PlayerNow.From(layer, feed.LastFrame, DateTimeOffset.UtcNow),
+            ShipNow.From(layer, _trip.Now, feed.LastFrame, DateTimeOffset.UtcNow),
+            _feed.Reading(DateTimeOffset.UtcNow));
         _storeQueries = new StoreQueries(() => _storeFill, log);
         _answers = new Answers(
             _llm,
@@ -936,7 +942,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private void OpenStore()
     {
         var path = Path.Combine(_folder, LedgerFile.FileName);
-        var fill = new StoreFill(CrewStore.Open(), _ledgerRecords, () => FileStamp.Of(path), TimeZoneInfo.Local, () => _places.Index, () => _trip.Now, _dispatcher.Post);
+        var fill = new StoreFill(CrewStore.Open(), _ledgerRecords, () => FileStamp.Of(path), TimeZoneInfo.Local, () => _places.Index, () => _trip.Now, _dispatcher.Post, readings: _nowReadings);
         _storeFill = fill;
         _ = BuildHistoryAsync(fill);
         AppShutdown.Guarded(_log, "Writing the places into the crew member's store", () => _ = fill.PlacesChanged());

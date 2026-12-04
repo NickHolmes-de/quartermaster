@@ -16,15 +16,18 @@ internal static class NowAdapter
     /// <param name="trip">What the game shows now.</param>
     /// <param name="places">The store of places, which finds where the player is; null for none, and then the raw names.</param>
     /// <param name="records">The ledger's records, which the trip's fuel is worked out from; null or none for no ledger.</param>
+    /// <param name="readings">The player's and the ship's readings; null for none read, and then none of their rows.</param>
     /// <returns>
     /// The state's one row, or none when nothing is known: no place, no ship and no target, as while the game is not
-    /// running; and the trip's fuel, one row always.
+    /// running; the trip's fuel, one row always; and the player's and the ship's readings, each one row or none
+    /// (<see cref="Readings"/>).
     /// </returns>
-    public static StoreRows Rows(TripNow trip, PlaceIndex? places, IReadOnlyList<LedgerRecord>? records = null)
+    public static StoreRows Rows(TripNow trip, PlaceIndex? places, IReadOnlyList<LedgerRecord>? records = null, NowReadings? readings = null)
     {
         ArgumentNullException.ThrowIfNull(trip);
         var rows = new StoreRows(StoreTables.Now);
         rows.Add(StoreTables.TripFuel, TripFuel(trip, places, records ?? []));
+        Readings(rows, readings);
         return State(rows, trip, places);
     }
 
@@ -67,6 +70,43 @@ internal static class NowAdapter
         return Row(ship, from, to, reason, usual.FirstOrDefault(u => u.Kind == FuelKind.Hydrogen), usual.FirstOrDefault(u => u.Kind == FuelKind.Quantum));
     }
 
+    /// <summary>
+    /// The player's and the ship's readings, as <see cref="ReadingQueries"/> gives them to <c>player_status</c>,
+    /// <c>ship_status</c> and <c>hydrogen_at_this_burn</c>, so that a view and a tool never disagree: each figure as the
+    /// layer holds it, unrounded (the column's unit rounds it when it is read), each band worked out from the unrounded
+    /// reading by <see cref="StatusBands"/>' one table and a fixed word of its own, <c>unknown</c> where the layer holds no
+    /// value. With no stream, no row; with no ship seated, no row of the ship or of its warnings.
+    /// </summary>
+    private static void Readings(StoreRows rows, NowReadings? readings)
+    {
+        if (readings?.Player is { } player)
+        {
+            var read = ReadingQueries.Result(player);
+            rows.Add(StoreTables.Player,
+                player.Health, read.Health!.Band, player.Oxygen, read.Oxygen!.Band, player.Hunger, read.Food!.Band, player.Thirst, read.Drink!.Band,
+                player.BodyTemperature, read.BodyTemperature!.Band, player.HeartRate, read.HeartRate!.Band, read.Breathable!.Band,
+                player.OutsideTemperature, player.CrimeStat);
+        }
+
+        if (readings?.Ship is not { Ship: not null } ship)
+        {
+            return;
+        }
+
+        var status = ReadingQueries.Result(ship);
+        var hydrogen = ReadingQueries.Result(readings.Hydrogen);
+        var lit = status.Count != StatusBands.Unknown;
+        rows.Add(StoreTables.Ship,
+            HistoryAdapter.ShipName(ship.Ship), status.Power!.Band, status.ShieldPower!.Band, status.Gear!.Band, status.Vtol!.Band, status.Landed!.Band,
+            ship.Hydrogen, ship.Quantum, hydrogen.Lasts ?? hydrogen.Note, ship.Decoys, ship.Noise,
+            ship.Hull, status.Hull!.Band, ship.Shields, status.Shields!.Band,
+            lit ? (long)status.Warnings!.Count : null, lit ? null : StatusBands.Unknown);
+        foreach (var warning in status.Warnings!)
+        {
+            rows.Add(StoreTables.Warnings, warning.Light, warning.Level);
+        }
+    }
+
     /// <summary>One fuel's six columns: its legs, the usual, the most, what is in the tank and what would be left after each; all null for a fuel with no leg.</summary>
     private static object?[] Kind(UsualFuel? usual, double? inTank) => usual is null
         ? [null, null, null, null, null, null]
@@ -106,3 +146,10 @@ internal static class NowAdapter
         return rows;
     }
 }
+
+/// <summary>
+/// What the game-state layer shows of the player and the ship at the moment a query is asked, each read on the
+/// dispatcher as <see cref="ReadingQueries"/> reads it: null for the player or the ship with no stream.
+/// </summary>
+/// <param name="Hydrogen">The hydrogen now, from which how long it lasts at this burn is worked out.</param>
+internal sealed record NowReadings(PlayerNow? Player, ShipNow? Ship, HydrogenNow Hydrogen);

@@ -1,8 +1,8 @@
 using Quartermaster.App;
 using Quartermaster.Calendar;
+using Quartermaster.Ledger;
 using Quartermaster.Places;
 using Quartermaster.Store.Queries;
-using Quartermaster.Store.Sqlite;
 using Quartermaster.Voice.Llm;
 
 namespace Quartermaster.ConsoleCommands;
@@ -20,14 +20,9 @@ namespace Quartermaster.ConsoleCommands;
 internal sealed class MadeUpStore : IDisposable
 {
     private readonly CrewStore _store;
-    private readonly SqliteConnection? _spike;
     private readonly PlaceFunctions? _functions;
 
-    /// <param name="reads">
-    /// With the spike of ADR 0035's views and functions beside the app's (<see cref="ReadsSpike"/>), for
-    /// <c>--withhold reads</c>.
-    /// </param>
-    public MadeUpStore(TimeProvider? time = null, Action<StoreQueryRun>? ran = null, bool reads = false)
+    public MadeUpStore(TimeProvider? time = null, Action<StoreQueryRun>? ran = null)
     {
         var clock = time ?? TimeProvider.System;
         var today = LocalCalendar.LocalDate(clock.GetUtcNow(), clock.LocalTimeZone);
@@ -40,15 +35,7 @@ internal sealed class MadeUpStore : IDisposable
             var places = new PlaceIndex(MadeUpLedger.MadeUpPlaces());
             _store.Write(PlacesAdapter.Rows(places));
             _functions = PlaceFunctions.On(_store.Databases, () => places);
-            if (reads)
-            {
-                (_spike, var uri) = ReadsSpike.Write(_store.Databases);
-                Connection = ReadsSpike.Open([.. _store.Databases, (ReadsSpike.Schema, uri)], _functions.All);
-            }
-            else
-            {
-                Connection = QueryViews.Open(_store.Databases, _functions.All);
-            }
+            Connection = QueryViews.Open(_store.Databases, _functions.All);
         }
         catch
         {
@@ -56,7 +43,7 @@ internal sealed class MadeUpStore : IDisposable
             throw;
         }
 
-        Tool = new StoreQueryTool(Connection, ran, reads ? ReadsSpike.Kinds : null);
+        Tool = new StoreQueryTool(Connection, ran);
     }
 
     /// <summary>The guarded connection the queries run on.</summary>
@@ -69,7 +56,6 @@ internal sealed class MadeUpStore : IDisposable
     {
         Connection?.Dispose();
         _functions?.Dispose();
-        _spike?.Dispose();
         _store.Dispose();
     }
 
@@ -241,6 +227,24 @@ internal sealed class MadeUpStore : IDisposable
             Cutlass, Everus, Lorville, usual is null ? "fewer than three legs" : null,
             (long)used.Count, usual, most, inTank, inTank - usual, inTank - most,
             null, null, null, null, null, null);
+
+        // The invented player and ship, as the app writes them: the food is given the low band the made-up ledger's tool gives it,
+        // since no threshold is set before #356.
+        var readings = new NowReadings(MadeUpLedger.Player, MadeUpLedger.Ship, new HydrogenNow(CutlassClass, Pilot: true, Landed: false, InTank: inTank, MinutesLeft: 23.4));
+        var written = NowAdapter.Rows(new TripNow(null, false, null, null, null, null), places: null, records: null, readings);
+        foreach (var table in new[] { StoreTables.Player, StoreTables.Ship, StoreTables.Warnings })
+        {
+            foreach (var row in written.Of(table))
+            {
+                if (table == StoreTables.Player)
+                {
+                    row[StoreTables.Player.Columns.Select(c => c.Name).ToList().IndexOf("food_band")] = "low";
+                }
+
+                rows.Add(table, row);
+            }
+        }
+
         return rows;
     }
 

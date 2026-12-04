@@ -419,7 +419,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
     {
         var ledger = new MadeUpLedger(time, new StateNow(utterance.NoteItems, utterance.Situation));
         var queries = new List<StoreQueryRun>();
-        using var store = new MadeUpStore(time, run => queries.Add(run), reads: withheld == EveryReadTool);
+        using var store = new MadeUpStore(time, run => queries.Add(run));
         var counting = new CountingClient(client);
         var carried = new List<string>();
         var said = new List<Saying>();

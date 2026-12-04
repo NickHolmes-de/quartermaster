@@ -38,6 +38,15 @@ public enum StoreUnit
 
     /// <summary>A whole count, or SCU.</summary>
     Count,
+
+    /// <summary>A temperature in °C to one decimal place, said as degrees.</summary>
+    Degrees,
+
+    /// <summary>A temperature in °C to a whole number, said as degrees.</summary>
+    DegreesWhole,
+
+    /// <summary>A heart rate in whole beats a minute.</summary>
+    BeatsPerMinute,
 }
 
 /// <summary>The kind of a table's column, and a figure's unit.</summary>
@@ -97,6 +106,9 @@ public static class StoreTables
     private static readonly StoreColumn Hours = new(StoreKind.Figure, StoreUnit.Hours);
     private static readonly StoreColumn Share = new(StoreKind.Figure, StoreUnit.Share);
     private static readonly StoreColumn Count = new(StoreKind.Figure, StoreUnit.Count);
+    private static readonly StoreColumn Degrees = new(StoreKind.Figure, StoreUnit.Degrees);
+    private static readonly StoreColumn DegreesWhole = new(StoreKind.Figure, StoreUnit.DegreesWhole);
+    private static readonly StoreColumn BeatsPerMinute = new(StoreKind.Figure, StoreUnit.BeatsPerMinute);
 
     // A position's coordinate: a real number no view reads, so never rounded for a result.
     private static readonly StoreColumn Metres = new(StoreKind.Figure);
@@ -183,6 +195,31 @@ public static class StoreTables
         ("quantum_legs", Count), ("usual_quantum", Share), ("most_quantum", Share), ("in_tank_quantum", Share),
         ("left_after_usual_quantum", Share), ("left_after_most_quantum", Share));
 
+    /// <summary>
+    /// The player's character now, one row while the stream shows it, none without: each vital as the game-state layer holds
+    /// it, unrounded, with its band (<see cref="StatusBands"/>, worked out from the unrounded reading; <c>unknown</c> with no
+    /// value, null while the band's threshold is not set), whether the air is breathable, the outside temperature and the
+    /// crime stat. The vitals are health data and leave only through the view of this table (DATA-23).
+    /// </summary>
+    public static StoreTable Player { get; } = Table(Now, "player",
+        ("health", Share), ("health_band", Word), ("oxygen", Share), ("oxygen_band", Word), ("food", Share), ("food_band", Word),
+        ("drink", Share), ("drink_band", Word), ("body_temperature", Degrees), ("body_temperature_band", Word),
+        ("heart_rate", BeatsPerMinute), ("heart_rate_band", Word), ("breathable", Word), ("outside_temperature", DegreesWhole), ("crime_stat", Count));
+
+    /// <summary>
+    /// The ship the player sits in, one row while the stream shows it and a ship is seated, none else: its states as their
+    /// words (<c>unknown</c> where not known), its fuels, decoys, noise, hull and shields as the layer holds them with the
+    /// bands, how long the hydrogen lasts at this burn (or the fixed reason it can't be said), and how many lights are lit,
+    /// null with <c>unknown</c> as the band when a light's state is not known.
+    /// </summary>
+    public static StoreTable Ship { get; } = Table(Now, "ship",
+        ("ship", Name), ("power", Word), ("shield_power", Word), ("gear", Word), ("vtol", Word), ("landed", Word),
+        ("hydrogen", Share), ("quantum", Share), ("hydrogen_lasts", Word), ("decoys", Count), ("noise", Count),
+        ("hull", Share), ("hull_band", Word), ("shields", Share), ("shields_band", Word), ("warning_count", Count), ("warning_band", Word));
+
+    /// <summary>Each warning light lit, its system's word and its level.</summary>
+    public static StoreTable Warnings { get; } = Table(Now, "warnings", ("light", Word), ("level", Word));
+
     /// <summary>The places of the store of places: each with its kind, the place it is on, and its body and system.</summary>
     public static StoreTable Places { get; } = Table(Universe, "places",
         ("number", Key), ("name", Name), ("kind", Word), ("on_place", Key), ("body", Name), ("system", Name));
@@ -204,7 +241,7 @@ public static class StoreTables
 
     /// <summary>Every table, by schema.</summary>
     public static IReadOnlyList<StoreTable> All { get; } =
-        [Sessions, Runs, OpenRuns, ShipMonths, Routes, Books, Entries, Legs, Stops, RunningCosts, State, TripFuel, Places, PlaceServices, PlacePositions];
+        [Sessions, Runs, OpenRuns, ShipMonths, Routes, Books, Entries, Legs, Stops, RunningCosts, State, TripFuel, Player, Ship, Warnings, Places, PlaceServices, PlacePositions];
 
     /// <summary>The kind of every table's column, by <c>schema.table.column</c>, as SQLite's column metadata names it.</summary>
     public static IReadOnlyDictionary<string, StoreColumn> Kinds { get; } = All

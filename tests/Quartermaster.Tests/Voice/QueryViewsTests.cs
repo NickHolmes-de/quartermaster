@@ -121,6 +121,24 @@ public sealed class QueryViewsTests : IDisposable
     }
 
     [Fact]
+    public void OnlyPlayerNow_ReadsTheVitalsAndTheCrimeStat()
+    {
+        // The character's vitals are health data and leave only through the one view of them (DATA-17, DATA-23): no other
+        // view shows a column of its table, and no other view's SQL names it.
+        var vitals = StoreTables.Player.Columns.Select(c => $"{StoreTables.Now}.{StoreTables.Player.Name}.{c.Name}").ToList();
+        foreach (var view in QueryViews.Names.Where(name => name != "player_now"))
+        {
+            var origins = _query.Run($"SELECT * FROM {view}", 1).Columns
+                .Where(column => column.Origin is not null)
+                .Select(column => $"{column.Origin!.Database}.{column.Origin.Table}.{column.Origin.Column}");
+            Assert.Empty(origins.Intersect(vitals));
+        }
+
+        Assert.DoesNotContain(QueryViews.All.Where(sql => !sql.Contains("VIEW player_now ", StringComparison.Ordinal)), sql => sql.Contains("now.player", StringComparison.Ordinal));
+        Assert.Contains(QueryViews.All, sql => sql.Contains("VIEW player_now ", StringComparison.Ordinal) && sql.Contains("now.player", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void EveryComputedColumnOfAView_IsAFigure_NamedWithItsUnit()
     {
         foreach (var view in QueryViews.Names)

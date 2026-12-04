@@ -98,11 +98,29 @@ public static class QueryViews
         "left_after_most_quantum AS left_after_most_quantum_share " +
         "FROM now.trip_fuel";
 
+    /// <summary>
+    /// How the player is doing: one row of the character as <c>player_status</c> gives it, each vital with its band, none
+    /// while nothing can be read. The only view of the vitals and the crime stat (DATA-23).
+    /// </summary>
+    public const string PlayerNow =
+        "CREATE TEMP VIEW player_now AS SELECT health AS health_share, health_band, oxygen AS oxygen_share, oxygen_band, " +
+        "food AS food_share, food_band, drink AS drink_share, drink_band, body_temperature, body_temperature_band, " +
+        "heart_rate, heart_rate_band, breathable, outside_temperature, crime_stat FROM now.player";
+
+    /// <summary>The ship the player sits in, one row as <c>ship_status</c> and <c>hydrogen_at_this_burn</c> give it; none with no ship seated.</summary>
+    public const string ShipNow =
+        "CREATE TEMP VIEW ship_now AS SELECT ship, power, shield_power, gear, vtol, landed, hydrogen AS hydrogen_share, " +
+        "quantum AS quantum_share, hydrogen_lasts, decoys, noise, hull AS hull_share, hull_band, shields AS shields_share, " +
+        "shields_band, warning_count, warning_band FROM now.ship";
+
+    /// <summary>Each warning light lit on the ship, its system's word and its level.</summary>
+    public const string WarningsNow = "CREATE TEMP VIEW warnings_now AS SELECT light, level FROM now.warnings";
+
     /// <summary>The views, as SQL that creates each as a temporary view on the query's connection.</summary>
-    public static IReadOnlyList<string> All { get; } = [Runs, Legs, Stops, RunningCosts, ShipMonths, Routes, OpenRuns, Books, Places, Now, TripFuel];
+    public static IReadOnlyList<string> All { get; } = [Runs, Legs, Stops, RunningCosts, ShipMonths, Routes, OpenRuns, Books, Places, Now, TripFuel, PlayerNow, ShipNow, WarningsNow];
 
     /// <summary>The views' names, the only tables a query may name.</summary>
-    public static IReadOnlyList<string> Names { get; } = ["runs", "legs", "stops", "running_costs", "ship_months", "routes", "open_runs", "books", "places", "now", "trip_fuel"];
+    public static IReadOnlyList<string> Names { get; } = ["runs", "legs", "stops", "running_costs", "ship_months", "routes", "open_runs", "books", "places", "now", "trip_fuel", "player_now", "ship_now", "warnings_now"];
 
     /// <summary>
     /// Every table's column the views read, as <c>schema.table.column</c>, each with its kind in
@@ -139,6 +157,13 @@ public static class QueryViews
         "now.trip_fuel.left_after_usual_hydrogen", "now.trip_fuel.left_after_most_hydrogen",
         "now.trip_fuel.quantum_legs", "now.trip_fuel.usual_quantum", "now.trip_fuel.most_quantum", "now.trip_fuel.in_tank_quantum",
         "now.trip_fuel.left_after_usual_quantum", "now.trip_fuel.left_after_most_quantum",
+        "now.player.health", "now.player.health_band", "now.player.oxygen", "now.player.oxygen_band", "now.player.food", "now.player.food_band",
+        "now.player.drink", "now.player.drink_band", "now.player.body_temperature", "now.player.body_temperature_band",
+        "now.player.heart_rate", "now.player.heart_rate_band", "now.player.breathable", "now.player.outside_temperature", "now.player.crime_stat",
+        "now.ship.ship", "now.ship.power", "now.ship.shield_power", "now.ship.gear", "now.ship.vtol", "now.ship.landed",
+        "now.ship.hydrogen", "now.ship.quantum", "now.ship.hydrogen_lasts", "now.ship.decoys", "now.ship.noise",
+        "now.ship.hull", "now.ship.hull_band", "now.ship.shields", "now.ship.shields_band", "now.ship.warning_count", "now.ship.warning_band",
+        "now.warnings.light", "now.warnings.level",
     ];
 
     /// <summary>

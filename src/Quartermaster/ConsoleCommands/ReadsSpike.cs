@@ -1,155 +1,15 @@
-using Quartermaster.Store.Queries;
-using Quartermaster.Store.Sqlite;
 using Quartermaster.Voice.Llm;
 
 namespace Quartermaster.ConsoleCommands;
 
 /// <summary>
-/// The spike of ADR 0035 (#416), for <c>measure-llm --withhold reads</c>: every measure, match and reading the fixed
-/// tools give, as a view or a function over the made-up store, so that <c>query</c> and <c>game_action</c> are the only
-/// tools. Nothing of the app's uses it. Its measures are worked out by the code as it writes its own database,
-/// <see cref="Schema"/>, from the made-up store's <c>history</c> and <c>now</c>; the readings are
-/// <see cref="MadeUpLedger"/>'s invented ones; and the places' functions are the app's, over the made-up store of
-/// places, whose positions no view reads.
+/// The spike of ADR 0035 (#416), for <c>measure-llm --withhold reads</c>: the <c>query</c> tool as the only read tool,
+/// its description kept as short as it can be. Every view and function it reads is the app's own (<see cref="QueryViews"/>,
+/// <see cref="App.PlaceFunctions"/>) over the made-up store (<see cref="MadeUpStore"/>), so that nothing of the spike's is
+/// left but this description.
 /// </summary>
 internal static class ReadsSpike
 {
-    /// <summary>The spike's own database, beside the store's three.</summary>
-    public const string Schema = "spike";
-
-    private static readonly StoreColumn Name = new(StoreKind.Name);
-    private static readonly StoreColumn Word = new(StoreKind.Word);
-    private static readonly StoreColumn Hours = new(StoreKind.Figure, StoreUnit.Hours);
-    private static readonly StoreColumn Share = new(StoreKind.Figure, StoreUnit.Share);
-    private static readonly StoreColumn Count = new(StoreKind.Figure, StoreUnit.Count);
-
-    // A temperature to one decimal place, as Hours rounds, and a heart rate or an outside temperature whole, as Count
-    // does: the app would give degrees a unit of their own.
-    private static readonly StoreColumn Degrees = Hours;
-
-    private static StoreTable Table(string name, params (string Name, StoreColumn Kind)[] columns) =>
-        new(Schema, name, [.. columns.Select(c => new StoreTableColumn(c.Name, c.Kind))]);
-
-    /// <summary>The player's character now, each figure with its band as <c>player_status</c> gives it.</summary>
-    private static readonly StoreTable Player = Table("player",
-        ("health", Share), ("health_band", Word), ("oxygen", Share), ("oxygen_band", Word), ("food", Share), ("food_band", Word),
-        ("drink", Share), ("drink_band", Word), ("body_temperature", Degrees), ("body_temperature_band", Word),
-        ("heart_rate", Count), ("heart_rate_band", Word), ("breathable", Word), ("outside_temperature", Count), ("crime_stat", Word));
-
-    /// <summary>The ship the player sits in now, as <c>ship_status</c> gives it, with the hydrogen at this burn.</summary>
-    private static readonly StoreTable Ship = Table("ship",
-        ("ship", Name), ("power", Word), ("shield_power", Word), ("gear", Word), ("vtol", Word), ("landed", Word),
-        ("hydrogen", Share), ("quantum", Share), ("lasts", Word), ("decoys", Count), ("noise", Count),
-        ("hull", Share), ("hull_band", Word), ("shields", Share), ("shields_band", Word), ("warnings", Count));
-
-    /// <summary>The warning lights lit, each its system's word and its level.</summary>
-    private static readonly StoreTable Warnings = Table("warnings", ("light", Word), ("level", Word));
-
-    private static readonly StoreTable[] Tables = [Player, Ship, Warnings];
-
-    /// <summary>The spike's views, each over its own table; the app's own are <see cref="QueryViews"/>'s.</summary>
-    private static readonly string[] Views =
-    [
-        "CREATE TEMP VIEW player_now AS SELECT health AS health_share, health_band, oxygen AS oxygen_share, oxygen_band, food AS food_share, food_band, " +
-        "drink AS drink_share, drink_band, body_temperature, body_temperature_band, heart_rate, heart_rate_band, breathable, outside_temperature, crime_stat FROM spike.player",
-        "CREATE TEMP VIEW ship_now AS SELECT ship, power, shield_power, gear, vtol, landed, hydrogen AS hydrogen_share, quantum AS quantum_share, " +
-        "lasts AS hydrogen_lasts, decoys, noise, hull AS hull_share, hull_band, shields AS shields_share, shields_band, warnings AS warning_count FROM spike.ship",
-        "CREATE TEMP VIEW warnings_now AS SELECT light, level FROM spike.warnings",
-    ];
-
-    private static readonly string[] ViewNames = ["player_now", "ship_now", "warnings_now"];
-
-    /// <summary>Every table's column the views read, the app's and the spike's.</summary>
-    private static readonly string[] Columns =
-        [.. QueryViews.Columns, .. Tables.SelectMany(t => t.Columns.Select(c => $"{Schema}.{t.Name}.{c.Name}"))];
-
-    /// <summary>The kind of every table's column, the app's and the spike's, for <see cref="StoreQueryTool"/>.</summary>
-    public static IReadOnlyDictionary<string, StoreColumn> Kinds { get; } = StoreTables.Kinds
-        .Concat(Tables.SelectMany(t => t.Columns.Select(c => KeyValuePair.Create($"{Schema}.{t.Name}.{c.Name}", c.Kind))))
-        .ToDictionary(StringComparer.Ordinal);
-
-    /// <summary>
-    /// The spike's database: a writer's connection holding a <c>memdb</c> database open, with its tables filled from the
-    /// made-up store's <paramref name="databases"/> and the made-up readings.
-    /// </summary>
-    public static (SqliteConnection Writer, string Uri) Write(IReadOnlyList<(string Schema, string Uri)> databases)
-    {
-        ArgumentNullException.ThrowIfNull(databases);
-        var uri = $"file:/{Schema}-{Guid.NewGuid():N}?vfs=memdb";
-        var writer = SqliteConnection.Open(uri, SqliteOpenOptions.ReadWrite | SqliteOpenOptions.Create | SqliteOpenOptions.Uri);
-        try
-        {
-            writer.Execute("PRAGMA temp_store = MEMORY");
-            var read = databases.Where(d => d.Schema is StoreTables.History or StoreTables.Now).ToList();
-            foreach (var (schema, attached) in read)
-            {
-                writer.Execute($"ATTACH '{attached}' AS {schema}");
-            }
-
-            foreach (var table in Tables)
-            {
-                writer.Execute(table.Create);
-            }
-
-            FillReadings(writer);
-            foreach (var (schema, _) in read)
-            {
-                writer.Execute($"DETACH {schema}");
-            }
-
-            return (writer, uri);
-        }
-        catch
-        {
-            writer.Dispose();
-            throw;
-        }
-    }
-
-    /// <summary>The made-up ledger's invented readings, with the bands its status tools give.</summary>
-    private static void FillReadings(SqliteConnection writer)
-    {
-        var ledger = new MadeUpLedger();
-        var player = ledger.PlayerStatusAsync(CancellationToken.None).GetAwaiter().GetResult();
-        var ship = ledger.ShipStatusAsync(CancellationToken.None).GetAwaiter().GetResult();
-        var hydrogen = ledger.HydrogenAsync(CancellationToken.None).GetAwaiter().GetResult();
-
-        // The figures are MadeUpLedger's own, unrounded; each band is the one its tool gives.
-        var (raw, rawShip) = (MadeUpLedger.Player, MadeUpLedger.Ship);
-        Insert(writer, Player,
-            raw.Health, player.Health?.Band, raw.Oxygen, player.Oxygen?.Band, raw.Hunger, player.Food?.Band, raw.Thirst, player.Drink?.Band,
-            raw.BodyTemperature, player.BodyTemperature?.Band, raw.HeartRate, player.HeartRate?.Band, player.Breathable?.Band,
-            raw.OutsideTemperature, player.CrimeStat?.Band);
-        Insert(writer, Ship,
-            ship.Ship?.Text, ship.Power?.Band, ship.ShieldPower?.Band, ship.Gear?.Band, ship.Vtol?.Band, ship.Landed?.Band,
-            rawShip.Hydrogen, rawShip.Quantum, hydrogen.Lasts, rawShip.Decoys, rawShip.Noise, rawShip.Hull, ship.Hull?.Band,
-            rawShip.Shields, ship.Shields?.Band, (long)(ship.Warnings?.Count ?? 0));
-        foreach (var warning in ship.Warnings ?? [])
-        {
-            Insert(writer, Warnings, warning.Light, warning.Level);
-        }
-    }
-
-    private static void Insert(SqliteConnection writer, StoreTable table, params object?[] row)
-    {
-        using var insert = writer.Prepare(table.Insert);
-        for (var i = 0; i < row.Length; i++)
-        {
-            insert.Bind(i + 1, row[i]);
-        }
-
-        while (insert.Step())
-        {
-        }
-    }
-
-    /// <summary>
-    /// Opens the guarded connection on the store's databases and the spike's, with the app's views and the spike's,
-    /// and the app's places' functions (<see cref="App.PlaceFunctions"/>).
-    /// </summary>
-    public static QueryConnection Open(IReadOnlyList<(string Schema, string Uri)> databases, IReadOnlyList<QueryFunction> functions) =>
-        QueryConnection.Open(":memory:", databases, [.. QueryViews.All, .. Views], [.. QueryViews.Names, .. ViewNames], Columns, QueryViews.Functions, functions);
-
     /// <summary>
     /// <c>query</c> as the spike offers it, the only tool that reads: every view the app has and the spike's, and the
     /// places' functions, in a description kept as short as it can be.
