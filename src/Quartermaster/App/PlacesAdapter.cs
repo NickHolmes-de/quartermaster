@@ -5,8 +5,9 @@ namespace Quartermaster.App;
 
 /// <summary>
 /// Maps the store of places, as the app loads it today (docs/locations.md "The Store"), into the store's
-/// <c>universe</c> tables of places and their services (ADR 0026), as a step until the milestone The Universe has the
-/// extraction write the universe's database. The place tools still read the store of places itself.
+/// <c>universe</c> tables of places, their services and their positions (ADR 0026), as a step until the milestone The
+/// Universe has the extraction write the universe's database. The place tools still read the store of places itself;
+/// <c>query</c>'s <c>distance_km</c> reads the positions (<see cref="PlaceFunctions"/>).
 /// </summary>
 internal static class PlacesAdapter
 {
@@ -43,6 +44,11 @@ internal static class PlacesAdapter
             foreach (var service in place.Services)
             {
                 rows.Add(StoreTables.PlaceServices, number, service);
+            }
+
+            if (place.Position is { } position)
+            {
+                rows.Add(StoreTables.PlacePositions, number, place.Key, position.X, position.Y, position.Z);
             }
         }
 

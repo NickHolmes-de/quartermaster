@@ -126,9 +126,10 @@ public static class QueryViews
 
     /// <summary>
     /// Opens the query's guarded connection on the store's <paramref name="databases"/>, each attached read-only by its
-    /// schema, with the views created over them.
+    /// schema, with the views created over them and the app's <paramref name="scalars"/> registered: the places'
+    /// functions, which the app builds from the store of places it holds.
     /// </summary>
     /// <exception cref="Quartermaster.Store.Sqlite.SqliteException">A database can't be attached, a view doesn't compile, or a setting didn't hold.</exception>
-    public static QueryConnection Open(IReadOnlyList<(string Schema, string Uri)> databases) =>
-        QueryConnection.Open(":memory:", databases, All, Names, Columns, Functions);
+    public static QueryConnection Open(IReadOnlyList<(string Schema, string Uri)> databases, IReadOnlyList<QueryFunction>? scalars = null) =>
+        QueryConnection.Open(":memory:", databases, All, Names, Columns, Functions, scalars);
 }

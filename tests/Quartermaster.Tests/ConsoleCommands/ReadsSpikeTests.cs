@@ -128,11 +128,10 @@ public sealed class ReadsSpikeTests : IDisposable
     }
 
     [Fact]
-    public void AFunctionsText_IsRefusedAsAComputedColumn()
+    public void TheAppsPlaceNamed_LeavesAsAName_AndTextAroundItIsRefused()
     {
-        var run = _store.Tool.Run("SELECT place_named('Lorville') AS place_count");
-
-        Assert.Contains("gave text", run.Refused, StringComparison.Ordinal);
+        Assert.Equal("Miller's Rest", Rows("SELECT place_named('Miler''s Rest') AS place"));
+        Assert.Contains("gave text", _store.Tool.Run("SELECT 'at ' || place_named('Lorville') AS place_count").Refused, StringComparison.Ordinal);
     }
 
     [Fact]

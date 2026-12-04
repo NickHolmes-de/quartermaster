@@ -38,6 +38,9 @@ internal sealed class StoreFill(
     /// <summary>The store's databases, for the queries' read-only connection.</summary>
     public IReadOnlyList<(string Schema, string Uri)> Databases => store.Databases;
 
+    /// <summary>The store of places now, for the places' functions a query calls; null for none.</summary>
+    public PlaceIndex? Places => places();
+
     /// <summary>
     /// What a query does first: builds <c>history</c> again if the ledger or the store of places has changed since its
     /// last build, then writes <c>now</c>, so that a query reads neither stale.

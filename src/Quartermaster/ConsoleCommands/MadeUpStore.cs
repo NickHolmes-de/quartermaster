@@ -11,7 +11,8 @@ namespace Quartermaster.ConsoleCommands;
 /// A made-up crew member's store for <c>measure-llm</c>: the app's own tables (<see cref="CrewStore"/>), filled with
 /// invented runs, legs, stops and running costs, the player at Everus Harbor in the Cutlass, and the made-up ledger's
 /// places written by the app's own <see cref="PlacesAdapter"/>, so that the place tools and the views know the same
-/// places; read through the app's own views (<see cref="QueryViews"/>) on the guarded connection. No player's data
+/// places; read through the app's own views (<see cref="QueryViews"/>) and places' functions
+/// (<see cref="PlaceFunctions"/>) on the guarded connection. No player's data
 /// reaches the API while <c>query</c> is measured. Its figures are its own, not the made-up ledger's fixed results: a
 /// line whose answer must hold a figure is one only <c>query</c> answers. Its dates are set from the clock: this month's
 /// work on its first day and today, last month's on its 15th.
@@ -20,6 +21,7 @@ internal sealed class MadeUpStore : IDisposable
 {
     private readonly CrewStore _store;
     private readonly SqliteConnection? _spike;
+    private readonly PlaceFunctions? _functions;
 
     /// <param name="reads">
     /// With the spike of ADR 0035's views and functions beside the app's (<see cref="ReadsSpike"/>), for
@@ -36,14 +38,15 @@ internal sealed class MadeUpStore : IDisposable
             _store.Write(Now());
             var places = new PlaceIndex(MadeUpLedger.MadeUpPlaces());
             _store.Write(PlacesAdapter.Rows(places));
+            _functions = PlaceFunctions.On(_store.Databases, () => places);
             if (reads)
             {
                 (_spike, var uri) = ReadsSpike.Write(_store.Databases, today);
-                Connection = ReadsSpike.Open([.. _store.Databases, (ReadsSpike.Schema, uri)], places);
+                Connection = ReadsSpike.Open([.. _store.Databases, (ReadsSpike.Schema, uri)], _functions.All);
             }
             else
             {
-                Connection = QueryViews.Open(_store.Databases);
+                Connection = QueryViews.Open(_store.Databases, _functions.All);
             }
         }
         catch
@@ -64,6 +67,7 @@ internal sealed class MadeUpStore : IDisposable
     public void Dispose()
     {
         Connection?.Dispose();
+        _functions?.Dispose();
         _spike?.Dispose();
         _store.Dispose();
     }

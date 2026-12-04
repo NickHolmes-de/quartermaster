@@ -36,8 +36,10 @@ public interface IStoreQueries
 /// tool's result, at most <see cref="MostRows"/> rows and <see cref="MostBytes"/>, with the count of all its rows. Each
 /// value is cleaned or rounded by its column's kind: a plain column by the kind of the table's column it is read from
 /// (<see cref="StoreTables.Kinds"/>), and a computed one as a figure whose unit its name's ending gives
-/// (<see cref="QueryViews.UnitOf"/>). A computed column that holds text, or whose name has no unit, or a plain column of
-/// no kind, gives an error instead, so that every value leaves with its kind. A computed value equal to a number the
+/// (<see cref="QueryViews.UnitOf"/>), but for one that is one call of a function giving a store's name, such as
+/// <c>place_named</c>, which leaves as a name (ADR 0036, <see cref="QueryColumns"/>). Any other computed column that
+/// holds text, or whose name has no unit, or a plain column of no kind, gives an error instead, so that every value
+/// leaves with its kind. A computed value equal to a number the
 /// query wrote (<see cref="QueryNumbers"/>) is sent, but not allowed by the result, so that the model can't pass off a
 /// figure of its own as the store's; a plain column's values come from the store, and are allowed whatever the query
 /// filtered on. So is the result's row count, and the count of the rows not sent, when the query may have chosen it
@@ -60,6 +62,9 @@ public sealed partial class StoreQueryTool(QueryConnection connection, Action<St
 
     /// <summary>The note of a query with no store to read: SQLite failed to open it, or it could not be made fresh.</summary>
     public const string NoStoreNote = "the books cannot be read now";
+
+    /// <summary>The kind of a computed column that is one call of a function giving a store's name (ADR 0036).</summary>
+    private static readonly StoreColumn NameKind = new(StoreKind.Name);
 
     /// <summary>The endings a computed column's name may take, as the error that asks for one lists them.</summary>
     private static readonly string UnitEndings = string.Join(", ", QueryViews.Endings.Select(e => "_" + e.Ending));
@@ -103,7 +108,7 @@ public sealed partial class StoreQueryTool(QueryConnection connection, Action<St
         try
         {
             var rows = connection.Run(sql, MostRows);
-            result = Written(sql, rows, _kinds, Stopwatch.GetElapsedTime(started));
+            result = Written(sql, rows, _kinds, connection.NameFunctions, Stopwatch.GetElapsedTime(started));
         }
         catch (QueryRefusedException e)
         {
@@ -117,8 +122,16 @@ public sealed partial class StoreQueryTool(QueryConnection connection, Action<St
     private static StoreQueryRun Error(string sql, string note, TimeSpan took) =>
         new(sql, JsonSerializer.SerializeToUtf8Bytes(new ToolError(note), LlmJson.Default.ToolError), [], [], note, took);
 
-    private static StoreQueryRun Written(string sql, QueryRows rows, IReadOnlyDictionary<string, StoreColumn> tableKinds, TimeSpan took)
+    private static StoreQueryRun Written(string sql, QueryRows rows, IReadOnlyDictionary<string, StoreColumn> tableKinds, IReadOnlySet<string> nameFunctions, TimeSpan took)
     {
+        // A computed column that is one call of a function giving a store's name leaves as a name (ADR 0036). The
+        // calls are read from the SQL, and count only where its columns are the result's, one for one.
+        var calls = QueryColumns.NameCalls(sql, nameFunctions);
+        if (calls.Count != rows.Columns.Count)
+        {
+            calls = [];
+        }
+
         var kinds = new StoreColumn[rows.Columns.Count];
         for (var i = 0; i < kinds.Length; i++)
         {
@@ -131,6 +144,10 @@ public sealed partial class StoreQueryTool(QueryConnection connection, Action<St
                 }
 
                 kinds[i] = kind;
+            }
+            else if (calls.Count > 0 && calls[i])
+            {
+                kinds[i] = NameKind;
             }
             else if (QueryViews.UnitOf(column.Name) is { } unit)
             {
@@ -163,7 +180,9 @@ public sealed partial class StoreQueryTool(QueryConnection connection, Action<St
                 }
 
                 values[i] = value;
-                ownNumbers[i] = computed && IsWritten(row[i], value, written);
+
+                // A name a function gave is the store's, never a number of the query's, and the number check reads it as a name.
+                ownNumbers[i] = computed && kinds[i].Kind == StoreKind.Figure && IsWritten(row[i], value, written);
             }
 
             cleaned.Add(values);

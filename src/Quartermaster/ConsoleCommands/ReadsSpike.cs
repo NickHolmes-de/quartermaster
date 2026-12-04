@@ -1,5 +1,4 @@
 using Quartermaster.Calendar;
-using Quartermaster.Places;
 using Quartermaster.Store.Queries;
 using Quartermaster.Store.Sqlite;
 using Quartermaster.Voice.Llm;
@@ -11,8 +10,8 @@ namespace Quartermaster.ConsoleCommands;
 /// tools give, as a view or a function over the made-up store, so that <c>query</c> and <c>game_action</c> are the only
 /// tools. Nothing of the app's uses it. Its measures are worked out by the code as it writes its own database,
 /// <see cref="Schema"/>, from the made-up store's <c>history</c> and <c>now</c>; the readings are
-/// <see cref="MadeUpLedger"/>'s invented ones; and the places' functions match a name and measure a distance through
-/// the made-up store of places, whose positions no view reads.
+/// <see cref="MadeUpLedger"/>'s invented ones; and the places' functions are the app's, over the made-up store of
+/// places, whose positions no view reads.
 /// </summary>
 internal static class ReadsSpike
 {
@@ -227,36 +226,10 @@ internal static class ReadsSpike
 
     /// <summary>
     /// Opens the guarded connection on the store's databases and the spike's, with the app's views and the spike's,
-    /// and the places' functions over <paramref name="places"/>.
+    /// and the app's places' functions (<see cref="App.PlaceFunctions"/>).
     /// </summary>
-    public static QueryConnection Open(IReadOnlyList<(string Schema, string Uri)> databases, PlaceIndex places) =>
-        QueryConnection.Open(":memory:", databases, [.. QueryViews.All, .. Views], [.. QueryViews.Names, .. ViewNames], Columns, QueryViews.Functions, Functions(places));
-
-    /// <summary>The function that matches a place's name as the place tools match it.</summary>
-    public const string PlaceNamed = "place_named";
-
-    /// <summary>The function that gives the straight-line distance between two places in one system.</summary>
-    public const string DistanceKm = "distance_km";
-
-    /// <summary>
-    /// <see cref="PlaceNamed"/>: the charts' name of the place that best matches what was said, as <c>where_is</c>
-    /// finds it, or null; and <see cref="DistanceKm"/>: the kilometres between two places, each matched the same way,
-    /// or null when either has no position or they are in different systems.
-    /// </summary>
-    public static IReadOnlyList<QueryFunction> Functions(PlaceIndex places)
-    {
-        ArgumentNullException.ThrowIfNull(places);
-        Place? Found(object? said) => said is string { Length: > 0 } text && places.Find(text) is [var best, ..] ? best : null;
-        return
-        [
-            new(PlaceNamed, 1, arguments => Found(arguments[0])?.Name),
-            new(DistanceKm, 2, arguments =>
-                Found(arguments[0]) is { Position: { } from } first && Found(arguments[1]) is { Position: { } to } second
-                && places.SystemOf(first) is { } system && places.SystemOf(second) == system
-                    ? from.DistanceTo(to) / 1000
-                    : null),
-        ];
-    }
+    public static QueryConnection Open(IReadOnlyList<(string Schema, string Uri)> databases, IReadOnlyList<QueryFunction> functions) =>
+        QueryConnection.Open(":memory:", databases, [.. QueryViews.All, .. Views], [.. QueryViews.Names, .. ViewNames], Columns, QueryViews.Functions, functions);
 
     /// <summary>
     /// <c>query</c> as the spike offers it, the only tool that reads: every view the app has and the spike's, and the

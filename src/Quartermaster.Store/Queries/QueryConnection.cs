@@ -14,12 +14,18 @@ public sealed record QueryColumn(string Name, SqliteColumnOrigin? Origin);
 public sealed record QueryRows(IReadOnlyList<QueryColumn> Columns, IReadOnlyList<object?[]> Rows, int Count);
 
 /// <summary>
-/// A scalar function a query may call besides the connection's own, registered as deterministic and innocuous: its
+/// A scalar function a query may call besides the connection's own, registered as deterministic and innocuous, so it
+/// must give the same value for the same arguments within one statement, all that SQLite relies on for a query on a
+/// connection that can create no index or generated column, though it may read state that changes between queries: its
 /// <paramref name="Body"/> takes the arguments, each a <see cref="long"/>, a <see cref="double"/>, a <see cref="string"/>
 /// or null, and gives one of those or an <see cref="int"/>. An exception it throws, or a value of another type, fails
 /// the query with no message of its own.
 /// </summary>
-public sealed record QueryFunction(string Name, int Arguments, Func<object?[], object?> Body);
+/// <param name="GivesName">
+/// Whether it gives a name from the store, such as a place's as the charts have it, so that a computed column that is
+/// one call of it leaves a query as a name (ADR 0036); false for one that gives a figure.
+/// </param>
+public sealed record QueryFunction(string Name, int Arguments, Func<object?[], object?> Body, bool GivesName = false);
 
 /// <summary>
 /// A query the connection refused or stopped, with a note from <see cref="QueryConnection"/>'s fixed set, or SQLite's
@@ -234,7 +240,12 @@ public sealed unsafe class QueryConnection : IDisposable
                 throw new SqliteException($"The reader's settings didn't hold: temp_store {tempStore}, query_only {queryOnly}");
             }
 
-            return new QueryConnection(connection, new Guard(viewNames, columns, [.. functions, .. scalars.Select(s => s.Name)]), scalars) { TempStore = tempStore, QueryOnly = queryOnly };
+            return new QueryConnection(connection, new Guard(viewNames, columns, [.. functions, .. scalars.Select(s => s.Name)]), scalars)
+            {
+                TempStore = tempStore,
+                QueryOnly = queryOnly,
+                NameFunctions = new HashSet<string>(scalars.Where(s => s.GivesName).Select(s => s.Name), StringComparer.OrdinalIgnoreCase),
+            };
         }
         catch
         {
@@ -242,6 +253,9 @@ public sealed unsafe class QueryConnection : IDisposable
             throw;
         }
     }
+
+    /// <summary>The scalar functions it was opened with that give a name from the store (<see cref="QueryFunction.GivesName"/>), by name, case ignored as SQLite ignores it.</summary>
+    public IReadOnlySet<string> NameFunctions { get; private init; } = new HashSet<string>();
 
     /// <summary>The connection's <c>temp_store</c> as read back when it was opened: 2 is memory.</summary>
     internal long TempStore { get; private init; }

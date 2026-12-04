@@ -97,6 +97,9 @@ public static class StoreTables
     private static readonly StoreColumn Hours = new(StoreKind.Figure, StoreUnit.Hours);
     private static readonly StoreColumn Share = new(StoreKind.Figure, StoreUnit.Share);
 
+    // A position's coordinate: a real number no view reads, so never rounded for a result.
+    private static readonly StoreColumn Metres = new(StoreKind.Figure);
+
     private static StoreTable Table(string schema, string name, params (string Name, StoreColumn Kind)[] columns) =>
         new(schema, name, [.. columns.Select(c => new StoreTableColumn(c.Name, c.Kind))]);
 
@@ -154,12 +157,20 @@ public static class StoreTables
     public static StoreTable PlaceServices { get; } = Table(Universe, "place_services",
         ("place", Key), ("service", Word));
 
+    /// <summary>
+    /// Each place's position in metres within its system, by its number and its record's name in the store of places,
+    /// for the places that have one. No view reads it (docs/crew-member.md "The Views"): only <c>distance_km</c> does, so
+    /// that a query gives a distance the code works out and never a position.
+    /// </summary>
+    public static StoreTable PlacePositions { get; } = Table(Universe, "place_positions",
+        ("place", Key), ("record", Word), ("x", Metres), ("y", Metres), ("z", Metres));
+
     /// <summary>The schemas the app fills, each one database.</summary>
     public static IReadOnlyList<string> Schemas { get; } = [History, Now, Universe];
 
     /// <summary>Every table, by schema.</summary>
     public static IReadOnlyList<StoreTable> All { get; } =
-        [Sessions, Runs, OpenRuns, Entries, Legs, Stops, RunningCosts, State, Places, PlaceServices];
+        [Sessions, Runs, OpenRuns, Entries, Legs, Stops, RunningCosts, State, Places, PlaceServices, PlacePositions];
 
     /// <summary>The kind of every table's column, by <c>schema.table.column</c>, as SQLite's column metadata names it.</summary>
     public static IReadOnlyDictionary<string, StoreColumn> Kinds { get; } = All
