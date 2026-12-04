@@ -587,7 +587,7 @@ Which tools leave, by the per-tool run or by this one, is the developer's choice
 
 ### The Cost and the Latency
 
-- **The cached prefix grows** by `query`'s description and the typed actions', held to about 1,500 tokens together, on the 3,000 of today. It is read from the cache at a tenth of the price within an exchange and across them ("The Cost of the Worst Hour" in `docs/voice.md`).
+- **The cached prefix grows** by `query`'s description and the typed actions', held to about 1,500 tokens together, on the about 7,800 of the fixed tools and the prompt (#391); with `query` beside them, the runs measure about 9,000 (#396). It is read from the cache at a tenth of the price within an exchange and across them ("The Cost of the Worst Hour" in `docs/voice.md`).
 - **The largest request** then nears the 48 KiB bound: the prefix, up to three results of 8 KiB, and three queries of up to 2 KiB. The recommendation is to keep the bound and the description's length. Should the measuring show a request refused for its size, the bound rises to 64 KiB, and the worst hour becomes $0.64 with Haiku 5.5 for every request (from $0.52) and $9.86 with Sonnet 5.5 after the first (from $7.87). CLOUD-5 to CLOUD-7 are unchanged.
 - **A query costs output tokens**: about 50 to 150 for its SQL, against about 20 for a fixed tool's call, so about half a second more at Haiku 5.5's pace. Its run on the PC is bounded at 250 ms, and most take a few milliseconds over a few thousand rows.
 - **A refused query costs a round**, about a second and a half, of the exchange's four.
