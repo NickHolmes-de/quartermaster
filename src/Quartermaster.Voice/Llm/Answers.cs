@@ -33,6 +33,10 @@ namespace Quartermaster.Voice.Llm;
 /// Runs <c>query</c>, offered beside every fixed tool (ADR 0025): the app's over the crew member's store,
 /// <c>measure-llm</c>'s over a made-up one. Null, as where no test needs it, answers every query that there is no store.
 /// </param>
+/// <param name="tools">
+/// The tools each request offers: every tool (<see cref="LlmTools.All"/>) in the app; <c>measure-llm</c> may withhold
+/// one fixed tool, so that its questions go through <c>query</c> (docs/crew-member.md "The Fixed Tools").
+/// </param>
 public sealed class Answers(
     LlmSender sender,
     ILedgerQueries ledger,
@@ -45,8 +49,11 @@ public sealed class Answers(
     AppLog log,
     LlmThinking thinking = LlmThinking.Off,
     Action<CheckCut>? cutAt = null,
-    IStoreQueries? store = null)
+    IStoreQueries? store = null,
+    IReadOnlyList<ToolDefinition>? tools = null)
 {
+    private readonly IReadOnlyList<ToolDefinition> _tools = tools ?? LlmTools.All;
+
     public static readonly TimeSpan ExchangeTimeout = TimeSpan.FromSeconds(30);
 
     /// <summary>The most requests one exchange makes (CLOUD-5).</summary>
@@ -220,7 +227,7 @@ public sealed class Answers(
             // Only the last round, which can call no tool, speaks as it comes; every other round holds its text until the
             // response ends, so that a preamble before a call is never spoken.
             var last = round == MostRequests;
-            var request = new LlmRequest(LlmModels.Exchange, MaxTokens, SystemPrompt, LlmTools.All, [.. messages], ToolChoiceNone: last, thinking);
+            var request = new LlmRequest(LlmModels.Exchange, MaxTokens, SystemPrompt, _tools, [.. messages], ToolChoiceNone: last, thinking);
             var answer = new SpokenAnswer(check, say, cutAt, speakAsItComes: last, exchange);
             sent.Requests = round;
             var response = await sender.SendAsync(request, answer.Take, cancellation).ConfigureAwait(false);
@@ -243,7 +250,8 @@ public sealed class Answers(
                 return new(ExchangeOutcome.Answered, round, answer.Sentences);
             }
 
-            var calls = uses.Select(u => LlmTools.Parse(u.Id, u.Name, u.Input)).ToList();
+            // A tool of the app's that the request didn't offer, as one measure-llm withheld, is refused and never run.
+            var calls = uses.Select(u => !_tools.Any(t => t.Name == u.Name) && LlmTools.All.Any(t => t.Name == u.Name) ? new RefusedCall(u.Id, u.Name, NotOffered) : LlmTools.Parse(u.Id, u.Name, u.Input)).ToList();
             var actions = calls.Where(c => c.IsAction).ToList();
             var queries = calls.Where(c => !c.IsAction).ToList();
 
@@ -329,6 +337,9 @@ public sealed class Answers(
 
         return (note, situation);
     }
+
+    /// <summary>What a call of a tool the request didn't offer is answered with.</summary>
+    public const string NotOffered = "not a tool offered";
 
     /// <summary>What an action asked for in an exchange that called a query is answered with (GAME-16).</summary>
     public const string NotCarriedOut = "not carried out: the player must say the command on its own";

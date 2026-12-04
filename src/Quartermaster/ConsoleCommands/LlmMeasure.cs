@@ -139,9 +139,24 @@ internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, b
 /// made-up store (<see cref="MadeUpStore"/>), beside every fixed tool as in the app: each line gives its queries, their
 /// time, any refusal and what the guards can't see in them (<see cref="StoreQueryTool.Unguarded"/>), and a second
 /// summary line the answers that hold what they must, the queries refused and so named, and the tokens.
+/// <paramref name="withheld"/>, one of the ledger's fixed tools, is left out of every request, so that its questions go
+/// through <c>query</c> and a line's need of it is met by <c>query</c> (docs/crew-member.md "The Fixed Tools").
 /// </summary>
-internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider time, TextWriter output, LlmThinking thinking = LlmThinking.Off)
+internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider time, TextWriter output, LlmThinking thinking = LlmThinking.Off, string? withheld = null)
 {
+    /// <summary>
+    /// The fixed tools <c>--withhold</c> takes: the ledger's, whose questions <c>query</c> could answer from the views
+    /// (docs/crew-member.md "The Fixed Tools").
+    /// </summary>
+    public static IReadOnlyList<string> Withholdable { get; } = [.. LlmTools.Ledger.Select(t => t.Name)];
+
+    /// <summary>The lines of the set that need <paramref name="tool"/>, the ones a run that withholds it measures.</summary>
+    public static IReadOnlyList<MeasuredUtterance> Needing(IReadOnlyList<MeasuredUtterance> set, string tool) =>
+        [.. set.Where(u => u.Expected.Contains(tool, StringComparer.Ordinal))];
+
+    /// <summary>Every tool, but the one withheld.</summary>
+    private readonly IReadOnlyList<ToolDefinition> _tools = withheld is null ? LlmTools.All : [.. LlmTools.All.Where(t => t.Name != withheld)];
+
     /// <summary>The expected column of a question that needs no tool.</summary>
     public const string NoTool = "none";
 
@@ -296,7 +311,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
         }
 
         output.WriteLine();
-        output.WriteLine(Summary(results, thinking));
+        output.WriteLine(Summary(results, thinking, withheld));
         output.WriteLine(Costs(results));
         return results;
     }
@@ -323,7 +338,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
     };
 
     /// <summary>The summary line: the shares right and checked, the composed questions, and the median times.</summary>
-    internal static string Summary(IReadOnlyList<MeasuredResult> results, LlmThinking thinking = LlmThinking.Off)
+    internal static string Summary(IReadOnlyList<MeasuredResult> results, LlmThinking thinking = LlmThinking.Off, string? withheld = null)
     {
         var commands = results.Where(r => r.Utterance.IsCommand).ToList();
         var questions = results.Where(r => !r.Utterance.IsCommand).ToList();
@@ -331,7 +346,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
         var unrelated = results.Where(r => r.Utterance.Unrelated).ToList();
         var noTool = results.Where(r => r.Utterance.NeedsNoTool).ToList();
         var situated = results.Where(r => r.Utterance.HasRegister).ToList();
-        var thought = thinking == LlmThinking.AdaptiveLow ? "adaptive thinking at low effort" : "thinking off";
+        var thought = (thinking == LlmThinking.AdaptiveLow ? "adaptive thinking at low effort" : "thinking off") + (withheld is null ? string.Empty : $", {withheld} withheld");
         return string.Create(
             CultureInfo.InvariantCulture,
             $"Model {LlmModels.Exchange}, {thought}: commands right {Share(commands, r => r.Right)}, questions given the right queries {Share(questions, r => r.Right)}, composed questions calling every tool they need {Share(composed, r => r.Right)}, answers passing the number check {Share(questions, r => r.Checked)}, answers in the world {Share(questions, r => r.OutOfWorld is null)}, unrelated answers leaving the state out {Share(unrelated, r => r.LeavesTheStateOut)}, answers with no list {Share(questions, r => r.Lists is null)}, answers recalling no earlier exchange {Share(questions, r => r.Recalls is null)}, questions needing no tool answered in one sentence with none {Share(noTool, r => r.OneLineWithNoTool)}, answers within the sentences their situation or note allows {Share(situated, r => r.WithinItsRegister)}; median time to the actions {Median(commands)}, to the first sentence {Median(questions)}.");
@@ -412,7 +427,8 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
             log,
             thinking,
             cut => cutAt ??= cut,
-            store.Tool);
+            store.Tool,
+            _tools);
         var exchange = await answers.AskAsync(utterance.Words, cancellation).ConfigureAwait(false);
         var ending = exchange.Text;
         var rounds = exchange.Requests;
@@ -432,7 +448,11 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
         }
 
         IReadOnlyList<string> tools = queries.Count > 0 ? [.. ledger.Called, LlmTools.Query] : ledger.Called;
-        var right = utterance.NeedsNoTool ? tools.Count == 0 : utterance.Expected.All(e => tools.Contains(e, StringComparer.Ordinal));
+        // A need of the tool withheld is met by query alone, should the model call the withheld tool by its name anyway.
+        var right = utterance.NeedsNoTool ? tools.Count == 0 : utterance.Expected.All(e => tools.Contains(e == withheld ? LlmTools.Query : e, StringComparer.Ordinal));
+        // What the line expects is the made-up store's: an answer from a fixed tool gives the made-up ledger's figures,
+        // which are the code's, so it is checked only where query answers the line.
+        var throughQuery = utterance.Expected.Any(e => e == LlmTools.Query || e == withheld);
         var answered = heard.Any(s => s is TextSaying);
         var cut = heard.Any(s => s is ClipSaying { Clip: ClipTable.CouldntCheck or ClipTable.NoAnswer });
         var texts = heard.Select(s => s.Value).OfType<TextSaying>().ToList();
@@ -444,7 +464,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
             utterance, right, answered && !cut, tools, first, ending, rounds, cutAt?.Failed, outOfWorld.Word, cutAt?.Sentence, outOfWorld.Word is null ? null : outOfWorld.Text, cutAt?.Kind,
             state.Word, state.Word is null ? null : state.Text, texts.Count,
             lists.Word, lists.Word is null ? null : lists.Text, recalls.Word, recalls.Word is null ? null : recalls.Text,
-            utterance.Expects is null ? null : Missing(utterance.ExpectedWords, texts.Select(t => t.Text)), queries, firstInput, callOutputs);
+            utterance.Expects is null || !throughQuery ? null : Missing(utterance.ExpectedWords, texts.Select(t => t.Text)), queries, firstInput, callOutputs);
     }
 
     /// <summary>The client, keeping each response for its token counts.</summary>

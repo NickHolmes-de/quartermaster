@@ -143,15 +143,19 @@ internal static class VoiceCommand
         var setOption = new Option<string>("--set") { HelpName = "file", Description = "The measuring set: tests/Quartermaster.Tests/Voice/llm-measure-set.txt.", Required = true };
         var thinkingOption = new Option<string>("--thinking") { HelpName = "off|low", Description = "off, as the app sends its requests, or low for adaptive thinking at low effort, to compare the two. The app's own setting doesn't change.", DefaultValueFactory = _ => "off" };
         thinkingOption.AcceptOnlyFromAmong("off", "low");
+        var withholdOption = new Option<string?>("--withhold") { HelpName = "tool", Description = "One of the ledger's fixed tools to leave out of every request, so that its questions go through query: only the set's lines that need it are run, each with what its answer must hold, as in tests/Quartermaster.Tests/Voice/llm-fixed-tools-set.txt (docs/crew-member.md \"The Fixed Tools\")." };
+        withholdOption.AcceptOnlyFromAmong([.. LlmMeasure.Withholdable]);
         var measureLlm = new Command("measure-llm", "Run the made-up commands and questions against the real API with your key, a made-up ledger and a made-up store, and print how many came out right (docs/voice.md \"The Models\"). Each costs a fraction of a cent.")
         {
             setOption,
             thinkingOption,
+            withholdOption,
             session.KeepOpen,
         };
         measureLlm.SetAction((parse, cancellation) => session.RunAsync(parse, () => MeasureLlmAsync(
             parse.GetValue(setOption)!,
             parse.GetValue(thinkingOption) == "low" ? LlmThinking.AdaptiveLow : LlmThinking.Off,
+            parse.GetValue(withholdOption),
             cancellation)));
 
         var deviceArgument = new Argument<string?>("device") { Description = "The number of a device in the list, or \"default\" for Windows' default. Without one, the devices are listed.", Arity = ArgumentArity.ZeroOrOne };
@@ -250,9 +254,9 @@ internal static class VoiceCommand
 
     /// <summary>
     /// Runs <see cref="LlmMeasure"/> on the set's file with the player's key. Exits 0 when it ran, 1 without a key or
-    /// when the set can't be read.
+    /// when the set can't be read or, with a tool withheld, holds no line that needs it.
     /// </summary>
-    private static async Task<int> MeasureLlmAsync(string setFile, LlmThinking thinking, CancellationToken cancellation)
+    private static async Task<int> MeasureLlmAsync(string setFile, LlmThinking thinking, string? withheld, CancellationToken cancellation)
     {
         IReadOnlyList<MeasuredUtterance> set;
         try
@@ -263,6 +267,23 @@ internal static class VoiceCommand
         {
             Console.Out.WriteLine($"The set can't be read: {(e is FormatException ? e.Message : e.GetType().Name)}.");
             return 1;
+        }
+
+        if (withheld is not null)
+        {
+            set = LlmMeasure.Needing(set, withheld);
+            if (set.Count == 0)
+            {
+                Console.Out.WriteLine($"No line of the set needs {withheld}.");
+                return 1;
+            }
+
+            // An answer through query is checked only against what its line expects: with nothing, any figure would pass.
+            if (set.Any(u => u.ExpectedWords.Count == 0))
+            {
+                Console.Out.WriteLine($"A line that needs {withheld} has no expects column: run it with the fixed tools' set.");
+                return 1;
+            }
         }
 
         if (set.Count > ExchangeBudget.Most)
@@ -279,7 +300,7 @@ internal static class VoiceCommand
         }
 
         using var client = new MessagesClient();
-        await new LlmMeasure(client, keys, TimeProvider.System, Console.Out, thinking).RunAsync(set, cancellation);
+        await new LlmMeasure(client, keys, TimeProvider.System, Console.Out, thinking, withheld).RunAsync(set, cancellation);
         return 0;
     }
 

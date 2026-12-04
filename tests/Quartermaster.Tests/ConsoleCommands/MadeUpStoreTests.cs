@@ -35,10 +35,56 @@ public sealed class MadeUpStoreTests : IDisposable
         ["how many legs has the Cutlass flown this month"] = $"SELECT count(*) AS leg_count FROM legs WHERE ship LIKE '%Cutlass%' AND month = '{ThisMonth}'",
     };
 
+    private const string LastMonth = "2026-11";
+    private const string Today = "2026-12-10";
+
+    /// <summary>
+    /// A fixed query for each line of the fixed tools' set, by its words, which answers it from the views as a query
+    /// would with the line's tool withheld; null for a line no view can answer, whose tool the views leave out.
+    /// </summary>
+    private static readonly Dictionary<string, string?> ToolReference = new(StringComparer.Ordinal)
+    {
+        ["what was my last run"] = "SELECT activity, ship, profit_auec FROM runs ORDER BY run DESC LIMIT 1",
+        ["how did my last mining trip go"] = "SELECT profit_auec, hours FROM runs WHERE activity = 'mining' ORDER BY run DESC LIMIT 1",
+        ["what were my last three runs"] = "SELECT activity, profit_auec FROM runs ORDER BY run DESC LIMIT 3",
+        ["what did I spend on fuel this month"] = $"SELECT sum(amount_auec) AS spent_auec FROM running_costs WHERE kind = 'fuel' AND month = '{ThisMonth}'",
+        ["what did the Cutlass cost to run this month"] = $"SELECT sum(amount_auec) AS spent_auec FROM running_costs WHERE ship LIKE '%Cutlass%' AND month = '{ThisMonth}'",
+        ["what did I spend on ammunition last month"] = $"SELECT sum(amount_auec) AS spent_auec FROM running_costs WHERE kind = 'ammunition' AND month = '{LastMonth}'",
+        ["where did I pay the most for repairs"] = "SELECT stop, sum(amount_auec) AS paid_auec FROM running_costs WHERE kind = 'repair' GROUP BY stop ORDER BY paid_auec DESC LIMIT 1",
+        ["how much did I spend at Lorville this month"] = $"SELECT sum(amount_auec) AS paid_auec FROM running_costs WHERE stop LIKE '%Lorville%' AND month = '{ThisMonth}'",
+        ["where did I pay for fuel this month"] = $"SELECT stop, sum(amount_auec) AS paid_auec FROM running_costs WHERE kind = 'fuel' AND month = '{ThisMonth}' GROUP BY stop",
+        ["where do I earn the most this month"] = $"SELECT stop, sum(profit_auec) AS profit_auec FROM runs WHERE month = '{ThisMonth}' GROUP BY stop ORDER BY profit_auec DESC LIMIT 1",
+        ["what do I earn at Everus Harbor this month"] = $"SELECT sum(profit_auec) AS profit_auec, pooled_rate(profit_auec, hours) AS rate_per_hour FROM runs WHERE stop LIKE '%Everus%' AND month = '{ThisMonth}'",
+        ["which moon do I earn most on"] = "SELECT body, sum(profit_auec) AS profit_auec FROM runs WHERE body IN (SELECT place FROM places WHERE kind = 'moon') GROUP BY body ORDER BY profit_auec DESC LIMIT 1",
+        ["where have I been today"] = $"SELECT from_stop, to_stop FROM legs WHERE day = '{Today}' ORDER BY leg",
+        ["how many legs did I fly today"] = $"SELECT count(*) AS leg_count FROM legs WHERE day = '{Today}'",
+        ["how much hydrogen did today's legs use"] = $"SELECT to_stop, hydrogen_share FROM legs WHERE day = '{Today}' AND spoiled IS NULL ORDER BY leg",
+        ["when was I last at Green Glade Station"] = "SELECT day FROM stops WHERE stop LIKE '%Green Glade%' ORDER BY leg DESC LIMIT 1",
+        ["when was I last on Arial"] = "SELECT day FROM stops WHERE body = 'Arial' ORDER BY leg DESC LIMIT 1",
+        ["how many times have I been to Lorville"] = "SELECT count(*) AS visit_count FROM stops WHERE stop LIKE '%Lorville%'",
+        ["do I have any runs still open"] = null,
+        ["what are my open runs costing me so far"] = null,
+        ["will I make it"] = "SELECT median(l.hydrogen_share) AS usual_share, n.hydrogen_share - median(l.hydrogen_share) AS left_share FROM legs l JOIN now n ON l.ship = n.ship AND l.from_stop = n.place AND l.to_stop = n.target WHERE l.spoiled IS NULL",
+        ["how much hydrogen will this jump take"] = "SELECT median(l.hydrogen_share) AS usual_share FROM legs l JOIN now n ON l.ship = n.ship AND l.from_stop = n.place AND l.to_stop = n.target WHERE l.spoiled IS NULL",
+        ["will my fuel last to Lorville"] = "SELECT median(l.hydrogen_share) AS usual_share, n.hydrogen_share - median(l.hydrogen_share) AS left_share FROM legs l JOIN now n ON l.ship = n.ship AND l.from_stop = n.place WHERE l.to_stop LIKE '%Lorville%' AND l.spoiled IS NULL",
+        ["how much fuel does the run to Lorville usually take"] = "SELECT median(hydrogen_share) AS usual_share, count(*) AS leg_count FROM legs WHERE to_stop LIKE '%Lorville%' AND spoiled IS NULL",
+        ["which of my routes burns the most hydrogen"] = "SELECT from_stop, to_stop, median(hydrogen_share) AS usual_share FROM legs WHERE spoiled IS NULL GROUP BY from_stop, to_stop ORDER BY usual_share DESC LIMIT 1",
+        ["how much fuel does Miller's Rest to Everus Harbor take"] = "SELECT hydrogen_share FROM legs WHERE from_stop LIKE '%Miller%' AND to_stop LIKE '%Everus%' AND spoiled IS NULL",
+        ["what did mining make this month"] = $"SELECT sum(profit_auec) AS profit_auec FROM runs WHERE activity = 'mining' AND month = '{ThisMonth}'",
+        ["which activity pays best per hour"] = "SELECT activity, pooled_rate(profit_auec, hours) AS rate_per_hour FROM runs GROUP BY activity ORDER BY rate_per_hour DESC LIMIT 1",
+        ["what's the spread of my mining runs per hour"] = "SELECT rate_per_hour FROM runs WHERE activity = 'mining'",
+        ["what did the Cutlass make after its running costs this month"] = $"SELECT (SELECT sum(profit_auec) FROM runs WHERE ship LIKE '%Cutlass%' AND month = '{ThisMonth}') - (SELECT sum(amount_auec) FROM running_costs WHERE ship LIKE '%Cutlass%' AND month = '{ThisMonth}' AND against_run = 'no') AS profit_auec",
+    };
+
     private static IReadOnlyList<MeasuredUtterance> MeasureSet() =>
         LlmMeasure.ReadSet(File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "Voice", "llm-measure-set.txt")));
 
+    private static IReadOnlyList<MeasuredUtterance> FixedToolsSet() =>
+        LlmMeasure.ReadSet(File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "Voice", "llm-fixed-tools-set.txt")));
+
     public static TheoryData<string> QueryLines() => [.. MeasureSet().Where(u => u.Expected.Contains(LlmTools.Query)).Select(u => u.Words)];
+
+    public static TheoryData<string> FixedToolLines() => [.. FixedToolsSet().Select(u => u.Words)];
 
     [Theory]
     [MemberData(nameof(QueryLines))]
@@ -48,12 +94,48 @@ public sealed class MadeUpStoreTests : IDisposable
         Assert.True(Reference.TryGetValue(words, out var sql), $"no fixed query for \"{words}\"");
         Assert.NotEmpty(utterance.ExpectedWords);
 
-        var run = _store.Tool.Run(sql);
+        Assert.Empty(LlmMeasure.Missing(utterance.ExpectedWords, [Rows(sql)]));
+    }
 
+    /// <summary>
+    /// Each line of the fixed tools' set is answered from the views with what it expects, today's date said as today,
+    /// so that a miss with its tool withheld is the model's; a line no view answers is one whose facts the views leave
+    /// out (docs/crew-member.md "The Views").
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(FixedToolLines))]
+    public void EveryFixedToolLine_IsAnsweredByTheViews_WithWhatItExpects(string words)
+    {
+        var utterance = FixedToolsSet().Single(u => u.Words == words);
+        Assert.True(ToolReference.TryGetValue(words, out var sql), $"no fixed query for \"{words}\"");
+        Assert.NotEmpty(utterance.ExpectedWords);
+        if (sql is null)
+        {
+            Assert.Equal([LlmTools.LedgerStatus], utterance.Expected);
+            return;
+        }
+
+        Assert.Empty(LlmMeasure.Missing(utterance.ExpectedWords, [Rows(sql).Replace(Today, "today", StringComparison.Ordinal)]));
+    }
+
+    [Fact]
+    public void TheFixedToolsSet_HasLinesForEachToolWithholdable_AndNoOther()
+    {
+        var set = FixedToolsSet();
+
+        Assert.All(set, u => Assert.Single(u.Expected));
+        Assert.Equal(LlmMeasure.Withholdable.Order(StringComparer.Ordinal), set.Select(u => u.Expected[0]).Distinct().Order(StringComparer.Ordinal));
+        Assert.All(LlmMeasure.Withholdable, tool => Assert.True(LlmMeasure.Needing(set, tool).Count >= 2, tool));
+        Assert.True(set.Count <= ExchangeBudget.Most);
+    }
+
+    /// <summary>The rows a fixed query gives, each value as the result writes it, joined.</summary>
+    private string Rows(string sql)
+    {
+        var run = _store.Tool.Run(sql);
         Assert.Null(run.Refused);
         using var json = System.Text.Json.JsonDocument.Parse(run.Json);
-        var result = string.Join(" | ", json.RootElement.GetProperty("rows").EnumerateArray().SelectMany(r => r.EnumerateArray()).Select(v => v.GetString()));
-        Assert.Empty(LlmMeasure.Missing(utterance.ExpectedWords, [result]));
+        return string.Join(" | ", json.RootElement.GetProperty("rows").EnumerateArray().SelectMany(r => r.EnumerateArray()).Select(v => v.GetString()));
     }
 
     [Fact]
@@ -154,6 +236,66 @@ public sealed class MadeUpStoreTests : IDisposable
         Assert.Contains($", {StoreQueryTool.ArithmeticOnItsNumbers}: SELECT avg(", printed, StringComparison.Ordinal);
         Assert.Contains("Questions answered right, holding what they must and passing the number check 1 of 3; queries refused 1 of 3", printed, StringComparison.Ordinal);
         Assert.Contains($"queries with {StoreQueryTool.ArithmeticOnItsNumbers} 1, with {StoreQueryTool.AverageOfRates} 0", printed, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Run_WithAToolWithheld_OffersEveryOtherTool_MeetsItsNeedByQuery_AndChecksWhatTheLineExpects()
+    {
+        var set = LlmMeasure.ReadSet(
+        [
+            "question | earnings | what did mining make this month | expects 41,000",
+            "question | earnings | what did mining make last month | expects 14,000",
+        ]);
+        _llm.Call(("query", $$"""{"sql": "SELECT sum(profit_auec) AS profit_auec FROM runs WHERE activity = 'mining' AND month = '{{LlmMeasureMonth()}}'"}"""));
+        _llm.Answer("Mining made 41,000 this month.");
+        _llm.Call(("query", $$"""{"sql": "SELECT sum(profit_auec) AS profit_auec FROM runs WHERE activity = 'mining' AND month = '{{LlmMeasureMonth()}}'"}"""));
+        _llm.Answer("Mining made 41,000 last month.");
+
+        var results = await new LlmMeasure(_llm, _keys, TimeProvider.System, _output, withheld: LlmTools.Earnings).RunAsync(set, TestContext.Current.CancellationToken);
+
+        Assert.Equal(LlmTools.All.Select(t => t.Name).Where(n => n != LlmTools.Earnings), _llm.Requests[0].Tools.Select(t => t.Name));
+        Assert.True(results[0].Right);
+        Assert.True(results[0].AnswersRight);
+        Assert.True(results[1].Right);
+        Assert.False(results[1].AnswersRight);
+        Assert.Contains("thinking off, earnings withheld", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Run_WithAToolWithheld_RefusesItsCall_AndRunsItNot()
+    {
+        var set = LlmMeasure.ReadSet(["question | earnings | what did mining make this month | expects 41,000"]);
+        _llm.Call(("earnings", """{"period": "this_month", "by": "activity"}"""));
+        _llm.Answer("My books don't hold it.");
+
+        var results = await new LlmMeasure(_llm, _keys, TimeProvider.System, _output, withheld: LlmTools.Earnings).RunAsync(set, TestContext.Current.CancellationToken);
+
+        Assert.False(results[0].Right);
+        Assert.Empty(results[0].Got);
+        var refused = Assert.IsType<ToolResultBlock>(_llm.Requests[1].Messages[^1].Content[0].Value);
+        Assert.True(refused.IsError);
+        Assert.Contains(Answers.NotOffered, System.Text.Encoding.UTF8.GetString(refused.Content.Span), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Run_WithEveryTool_ChecksNotWhatAFixedToolsLineExpects()
+    {
+        var set = LlmMeasure.ReadSet(["question | recent_runs | what was my last run | expects 99,000"]);
+        _llm.Call(("recent_runs", """{"count": 1, "activity": "any"}"""));
+        _llm.Answer("Your last run made 12,400.");
+
+        var results = await new LlmMeasure(_llm, _keys, TimeProvider.System, _output).RunAsync(set, TestContext.Current.CancellationToken);
+
+        Assert.True(results[0].AnswersRight);
+        Assert.Null(results[0].Misses);
+    }
+
+    [Fact]
+    public void Needing_KeepsTheLinesThatNeedTheTool()
+    {
+        var set = LlmMeasure.ReadSet(["question | earnings | what did mining make", "question | day_route+costs_by_stop | where did I pay for fuel today", "question | earnings_by_place | where do I earn most"]);
+
+        Assert.Equal(["what did mining make"], LlmMeasure.Needing(set, LlmTools.Earnings).Select(u => u.Words));
     }
 
     /// <summary>This month as the measure's own clock gives it, since <see cref="LlmMeasure"/> runs on the system's.</summary>

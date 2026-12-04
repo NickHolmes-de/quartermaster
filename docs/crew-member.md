@@ -527,10 +527,41 @@ Every request of Phase 2 stays answerable ("The Three Abilities").
   - `game_action`;
   - the places' tools, whose names are matched and distances worked out in code;
   - `hydrogen_at_this_burn`, `player_status` and `ship_status`, with their bands, and the vitals' one way out (DATA-23);
-  - `usual_fuel`, `fuel_routes` and `earnings`, whose medians, quartiles and pooled rates are the ledger's measures today. SQLite's `median()` and `percentile_cont()` and the app's `pooled_rate` could give them through `query`, though without the ledger's least counts; each is weighed by the measure set as the others are, below.
-- **Become views, with an example query in `query`'s description**: `recent_runs`, `running_costs`, `costs_by_stop`, `earnings_by_place`, `day_route`, `last_visit` and `ledger_status`.
-- **Each reads the store** (ADR 0033): the ledger's tools `history`, with the ledger's measures still computed in code over its rows; the place tools `universe`'s places; the live readings `now`, with the vitals in a table of it that no view reads, so that they still leave only through `player_status` (DATA-23). What a tool adds is code, a measure, a name matched, a band or a distance, never a source of its own. Today the ledger's tools still read the ledger's file, the place tools the store of places and the live readings the game-state layer: the ledger's tools move once #397 has decided which stay, the place tools with the milestone The Universe.
-- **The change is measured first**: `query` is added beside every fixed tool, and a tool is taken away only once the measure set (`docs/voice.md` "The Models") shows its questions answered as well through `query`, each in a task of its own.
+  - the ledger's tools but `recent_runs`, since their questions were not answered as well through `query` (below): `earnings`, `running_costs`, `ledger_status`, `fuel_routes`, `usual_fuel`, `last_visit`, `costs_by_stop`, `earnings_by_place` and `day_route`.
+- **Becomes an example query in `query`'s description**: `recent_runs`, whose questions `query` answered as well from `runs` (#413).
+- **Each reads the store** (ADR 0033): the ledger's tools `history`, with the ledger's measures still computed in code over its rows; the place tools `universe`'s places; the live readings `now`, with the vitals in a table of it that no view reads, so that they still leave only through `player_status` (DATA-23). What a tool adds is code, a measure, a name matched, a band or a distance, never a source of its own. Today the ledger's tools still read the ledger's file, the place tools the store of places and the live readings the game-state layer: the ledger's tools that stay move with #408, the place tools with the milestone The Universe.
+- **The change is measured first**: a tool is taken away only where its questions are answered as well through `query`, each in a task of its own. **As well** means its questions right as often, the number check passed as often, and the first sentence no more than about 0.3 s later; a measure the ledger keeps a least count for counts as not as well unless the answer keeps the count.
+
+#### What Withholding Each Tool Measured
+
+#397 ran `measure-llm` on Claude Haiku 5.5 with thinking off, over the fixed tools' set (`docs/voice.md` "The Models"): two to four questions for each of the ledger's ten fixed tools, 30 in all, each with what its answer must hold from the made-up store. It ran the set once with every tool offered, then once for each tool withheld (`--withhold`), with only that tool's lines; a call of the tool withheld is refused as not offered. With every tool offered, an answer is right when it called its tool and passed the number check, since the tool's figures are the code's; with the tool withheld, when it also held what the line expects. With every tool offered, all 30 were right, and none was cut. The time is the median to the first sentence.
+
+| Tool | Right, withheld | Number check passed, withheld | First sentence, every tool | First sentence, withheld | As well |
+|---|---|---|---|---|---|
+| `recent_runs` | 3 of 3 | 3 of 3 | 1,966 ms | 2,068 ms | yes |
+| `running_costs` | 1 of 3 | 3 of 3 | 2,041 ms | 1,856 ms | no |
+| `costs_by_stop` | 3 of 3 | 3 of 3 | 1,795 ms | 2,943 ms | no: time |
+| `earnings_by_place` | 2 of 3 | 3 of 3 | 1,989 ms | 2,549 ms | no |
+| `day_route` | 3 of 3 | 3 of 3 | 1,553 ms | 2,190 ms | no: time |
+| `last_visit` | 1 of 3 | 3 of 3 | 1,417 ms | 2,607 ms | no |
+| `ledger_status` | 0 of 2 | 2 of 2 | 1,423 ms | 2,420 ms | no |
+| `usual_fuel` | 0 of 3 | 3 of 3 | 1,813 ms | 2,072 ms | no |
+| `fuel_routes` | 1 of 3 | 2 of 3 | 1,815 ms | 3,094 ms | no |
+| `earnings` | 2 of 4 | 3 of 4 | 1,585 ms | 1,958 ms | no |
+
+Why each that stays does:
+
+- **`running_costs`**: two of its three questions called `costs_by_stop`, not `query`, and gave the made-up ledger's figures, which differ from the store's; in the app its `total_paid` would be right, so these misses are partly the made-up data's. But the views hold no hours flown, so its cost per hour flown has no query.
+- **`costs_by_stop`**: every answer right, but 1.1 s later, two of the three in three rounds.
+- **`earnings_by_place`**: "where do I earn the most this month" called `earnings` twice and named no place; the others were right, 0.6 s later.
+- **`day_route`**: every answer right, but 0.6 s later; and one query counted the legs with `spoiled IS NOT 1`, which keeps a spoiled leg too, right only because the question was a count (#414).
+- **`last_visit`**: "when was I last at Green Glade Station" called three other tools and said the player had never been; "when was I last on Arial" read the day a run ended there, not an arrival. 1.2 s later.
+- **`ledger_status`**: the views hold no open runs, kept-apart entries or labels (ADR 0027 left them out), so both questions were answered from `recent_runs` and `running_costs`, wrongly.
+- **`usual_fuel`**: no answer worked the usual leg out from `now` and `legs`: each called `hydrogen_at_this_burn`, with `ship_status` or `fuel_routes` beside it, and none `query`.
+- **`fuel_routes`**: "how much fuel does Miller's Rest to Everus Harbor take", two legs and so a least count, went to `where_is` and was cut; "which of my routes burns the most hydrogen" filtered on `spoiled = 0`, which drops every leg (#414), and took four rounds.
+- **`earnings`**: the spread of three mining runs kept the least count (too few for a spread) but said "four" and was cut; "what did the Cutlass make after its running costs" left out the costs outside runs, as in the spike.
+
+It is one run of two to four questions a tool, so a tool near the bar may change with another run. Withheld, a tool's questions often went to another fixed tool rather than `query`, which counts against it however right that tool would be in the app. A tool weighed again, after #414 or a view of what it reads, is run again with `--withhold`.
 
 ### The Cost and the Latency
 
@@ -688,7 +719,7 @@ The aim departs from what is built in these places. This document doesn't change
 - **The crew member's role** (`docs/voice.md` "The Crew Member"): today Mags words answers and debriefs, and hands a command in free phrasing to `game_action`, all in one tone. Here the crew member also keeps the player's data, watches their goals and takes its tone from the situation ("The Store and Its Queries", "How the Crew Member Speaks").
 - **Nothing of an exchange is kept** (DATA-19, `docs/security/player-data.md`; `docs/voice.md` "When It Is Called"): each exchange starts fresh. The crew member keeps the player's goals, their lists and what they told it. "Now let's craft the XYZ power plant", said later, gets its answer from the goal kept, not from the earlier exchange. What the player told it is kept as typed records, never as their words, under an exception to DATA-19 (ADR 0028, "What Is Kept"). What it may refer back to is in "Memory".
 - **No parameter is free text** (`docs/voice.md` "The Ledger's Queries as Tools"): a query the LLM writes is free text by nature. The rule becomes "no query reaches a value the views don't hold", and the typed actions keep the old one (ADR 0027, "The Typed Actions").
-- **The fixed tools** (`docs/voice.md` "The Ledger's Queries as Tools"): each answers one question. Which become views with example queries, and which stay, is in "The Fixed Tools", and every voice request of Phase 2 stays ("The Three Abilities").
+- **The fixed tools** (`docs/voice.md` "The Ledger's Queries as Tools"): each answers one question. Only `recent_runs` becomes an example query and the rest stay, as "The Fixed Tools" measured, and every voice request of Phase 2 stays ("The Three Abilities").
 - **The code computes every figure** (`CLAUDE.md` "Ground Rules"): today the code's own queries do the arithmetic. A query the LLM writes is run by the code, but the LLM chooses what it adds up, so a wrong join or column would give a wrong figure the app worked out. How such a query is guarded, and how the rule reads for it, is ADR 0025's ("The Query").
 - **Unasked speech** (`docs/voice.md` "When the App Speaks Unasked"): a goal met is a new kind of it. How it is watched is in "Watching", and how it is spoken in "Unasked Speech".
 

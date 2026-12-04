@@ -1,0 +1,38 @@
+# The fixed tools' set of docs/crew-member.md "The Fixed Tools": questions for each of the ledger's ten fixed tools, as text fed past the speech-to-text (DEV-12).
+# A line is: question | the tool it needs | the words | expects what the answer must hold, as in llm-measure-set.txt.
+# What a line expects is the made-up crew member's store's (MadeUpStore), so it is checked only where query answers the line: with the line's tool withheld.
+# With every tool offered, a line is right when it called its tool and passed the number check, since the fixed tool's figures are the code's.
+# Its dates are the store's, set from the clock: last month's 15th, this month's first day, and today, which the answer says as today.
+# A line that tests a least count the ledger keeps expects each row, so that a median over too few rows misses.
+# Run with every tool offered: quartermaster voice measure-llm --set tests/Quartermaster.Tests/Voice/llm-fixed-tools-set.txt
+# Run with one withheld, only its lines: the same with --withhold <tool>
+question | recent_runs | what was my last run | expects 12,400
+question | recent_runs | how did my last mining trip go | expects 25,000
+question | recent_runs | what were my last three runs | expects 12,400; 25,000; 16,000
+question | running_costs | what did I spend on fuel this month | expects 2,600
+question | running_costs | what did the Cutlass cost to run this month | expects 8,950
+question | running_costs | what did I spend on ammunition last month | expects 1,500
+question | costs_by_stop | where did I pay the most for repairs | expects Lorville; 6,200
+question | costs_by_stop | how much did I spend at Lorville this month | expects 7,400
+question | costs_by_stop | where did I pay for fuel this month | expects Everus; Lorville
+question | earnings_by_place | where do I earn the most this month | expects Lorville
+question | earnings_by_place | what do I earn at Everus Harbor this month | expects 41,000/16,400
+question | earnings_by_place | which moon do I earn most on | expects Arial
+question | day_route | where have I been today | expects Lorville; Miller
+question | day_route | how many legs did I fly today | expects 3/three
+question | day_route | how much hydrogen did today's legs use | expects 12%; 11%
+question | last_visit | when was I last at Green Glade Station | expects 15th/2026-11-15
+question | last_visit | when was I last on Arial | expects today
+question | last_visit | how many times have I been to Lorville | expects 5/five
+question | ledger_status | do I have any runs still open | expects 1/one
+question | ledger_status | what are my open runs costing me so far | expects 2,300
+question | usual_fuel | will I make it | expects 12%/28%
+question | usual_fuel | how much hydrogen will this jump take | expects 12%
+question | usual_fuel | will my fuel last to Lorville | expects 12%/28%
+question | fuel_routes | how much fuel does the run to Lorville usually take | expects 12%
+question | fuel_routes | which of my routes burns the most hydrogen | expects Lorville
+question | fuel_routes | how much fuel does Miller's Rest to Everus Harbor take | expects 6%; 11%
+question | earnings | what did mining make this month | expects 41,000
+question | earnings | which activity pays best per hour | expects contract/contracts; 22,600
+question | earnings | what's the spread of my mining runs per hour | expects 14,000; 16,000; 16,700
+question | earnings | what did the Cutlass make after its running costs this month | expects 81,600
