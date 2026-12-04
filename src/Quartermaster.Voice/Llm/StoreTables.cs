@@ -34,7 +34,7 @@ public sealed record StoreTable(string Schema, string Name, IReadOnlyList<StoreT
 /// derived model, <c>now</c> from what the game shows now, and the places in <c>universe</c>, each column with its kind
 /// (ADR 0027), so that a value read through a view is cleaned and rounded by the table's column. Every name, word and
 /// date is written here by its adapter, a stop's name chosen through the store of places, so that a view works out only
-/// figures. The views over them, the allow-list for queries, are #395's.
+/// figures. The views over them, the allow-list for queries, are <see cref="QueryViews"/>.
 /// </summary>
 public static class StoreTables
 {
@@ -61,11 +61,14 @@ public static class StoreTables
     public static StoreTable Sessions { get; } = Table(History, "sessions",
         ("number", Key), ("day", Date), ("month", Date), ("hours", Hours), ("ended", Word), ("version", Word));
 
-    /// <summary>Each closed run: its activity, ship, faction, the day and stop of its last earning, and its figures.</summary>
+    /// <summary>
+    /// Each closed run: its activity, ship, faction, the day and stop of its last earning, and its figures, its rate the
+    /// ledger's own, none for a run of less than <c>LedgerMeasures.LeastWork</c>'s work.
+    /// </summary>
     public static StoreTable Runs { get; } = Table(History, "runs",
         ("number", Key), ("session", Key), ("activity", Word), ("ship", Name), ("ship_class", Name), ("faction", Name),
         ("day", Date), ("month", Date), ("stop", Name), ("body", Name),
-        ("earnings", Aeuc), ("costs", Aeuc), ("running_costs", Aeuc), ("profit", Aeuc), ("hours", Hours));
+        ("earnings", Aeuc), ("costs", Aeuc), ("running_costs", Aeuc), ("profit", Aeuc), ("hours", Hours), ("rate", Aeuc));
 
     /// <summary>Each open run: costs and no earning yet, in no figure.</summary>
     public static StoreTable OpenRuns { get; } = Table(History, "open_runs",

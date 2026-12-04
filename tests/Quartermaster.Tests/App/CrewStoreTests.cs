@@ -1,3 +1,4 @@
+using System.Globalization;
 using Quartermaster.App;
 using Quartermaster.Ledger;
 using Quartermaster.Places;
@@ -37,9 +38,12 @@ public sealed class CrewStoreTests : IDisposable
         Assert.Equal([1L, "2026-11-02", "2026-11", 1.5, HistoryAdapter.CutShort, "4.10"], session);
 
         // The reward of 12,437 less the 500 paid at the first stop after the run's work ended.
-        var run = Assert.Single(Read("SELECT number, session, activity, ship, ship_class, faction, day, month, stop, body, earnings, costs, running_costs, profit, hours FROM history.runs"));
+        var run = Assert.Single(Read("SELECT number, session, activity, ship, ship_class, faction, day, month, stop, body, earnings, costs, running_costs, profit, hours, rate FROM history.runs"));
         Assert.Equal([1L, 1L, "contract", "Cutlass Black", Ship, "Crusader Security", "2026-11-02", "2026-11", "Made-Up Port", "Made-Up Moon", 12_437L, 0L, 500L, 11_937L], run[..14]);
         Assert.Equal(0.6, (double)run[14]!, 9);
+
+        // The ledger's own rate, its profit over its hours.
+        Assert.Equal(11_937 / 0.6, Convert.ToDouble(run[15], CultureInfo.InvariantCulture), 6);
 
         Assert.Empty(Read("SELECT * FROM history.open_runs"));
 

@@ -47,7 +47,7 @@ internal static class HistoryAdapter
             rows.Add(StoreTables.Runs,
                 number, SessionOf(figure.Run, sessions), figure.Run.Activity.Name, ShipName(figure.Ship), figure.Ship, Faction(figure.Run),
                 LocalCalendar.DayOf(day), LocalCalendar.MonthOf(day), stop, body,
-                figure.Run.Earnings, figure.Run.Costs, figure.RunningCosts, figure.Profit, figure.Hours);
+                figure.Run.Earnings, figure.Run.Costs, figure.RunningCosts, figure.Profit, figure.Hours, figure.Rate);
         }
 
         var open = new Dictionary<LedgerRun, long>(ReferenceEqualityComparer.Instance);

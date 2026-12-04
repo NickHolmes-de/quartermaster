@@ -209,12 +209,8 @@ public static class StoreViews
         ["runs", "open_runs", "legs", "stops", "running_costs", "now", "places", "place_services", "distances", "ships", "stock_components", "components", "blueprints", "recipe_parts", "blueprint_sources", "held", "still_needed"];
 
 
-    /// <summary>
-    /// The functions a query may call: the aggregates and a few of SQLite's own for filtering, with the median and the
-    /// quantiles SQLite's own and <c>pooled_rate</c> the app's (ADR 0025).
-    /// </summary>
-    public static IReadOnlyList<string> Functions { get; } =
-        ["count", "sum", "total", "min", "max", "avg", "median", "percentile_cont", "pooled_rate", "coalesce", "ifnull", "lower", "upper", "like", "abs", "date"];
+    /// <summary>The functions a query may call, as the store's (<see cref="QueryViews.Functions"/>).</summary>
+    public static IReadOnlyList<string> Functions => QueryViews.Functions;
 
     /// <summary>
     /// The endings of a computed column's name and the unit each gives, longest first, so that a computed figure is

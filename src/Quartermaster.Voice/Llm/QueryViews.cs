@@ -1,0 +1,103 @@
+using Quartermaster.Store.Queries;
+
+namespace Quartermaster.Voice.Llm;
+
+/// <summary>
+/// The allow-list for the LLM's queries (ADR 0027, DATA-13, docs/voice.md "The Allow-List"): the views a query may read,
+/// over the store's tables (<see cref="StoreTables"/>), and the tables' columns they read, so that no query reaches a
+/// value the views don't hold. Each view is joined already where a question usually joins, works out only figures, each
+/// named with its unit's ending, and takes every name, word and date from a table's column, written by its adapter. A
+/// column is added to a view only with its row in docs/voice.md "The Allow-List".
+/// </summary>
+public static class QueryViews
+{
+    /// <summary>
+    /// Each closed run, with its activity, ship, faction, the local date and stop where its work ended, and its figures:
+    /// its rate the ledger's own, none for a run of less than a minute's work, so that a query and the fixed tools agree.
+    /// </summary>
+    public const string Runs =
+        "CREATE TEMP VIEW runs AS SELECT number AS run, activity, ship, faction, day, month, stop, body, " +
+        "profit AS profit_auec, hours, running_costs AS running_costs_auec, rate AS rate_per_hour " +
+        "FROM history.runs";
+
+    /// <summary>Each leg, by its departure: its ship, its two stops and their bodies, the fuel it used as shares, and what spoiled it.</summary>
+    public const string Legs =
+        "CREATE TEMP VIEW legs AS SELECT number AS leg, ship, from_stop, from_body, to_stop, to_body, day, month, " +
+        "hydrogen AS hydrogen_share, quantum AS quantum_share, spoiled, version " +
+        "FROM history.legs";
+
+    /// <summary>Each arrival at a stop, a visit, with the leg it ended and the ship it was made in.</summary>
+    public const string Stops =
+        "CREATE TEMP VIEW stops AS SELECT leg, stop, body, ship, day, month " +
+        "FROM history.stops";
+
+    /// <summary>Each running cost: its ship, the stop it was paid at, its kind and amount, and whether it counts against a run.</summary>
+    public const string RunningCosts =
+        "CREATE TEMP VIEW running_costs AS SELECT ship, stop, body, kind, amount AS amount_auec, day, month, against_run " +
+        "FROM history.running_costs";
+
+    /// <summary>
+    /// Each place with what it is on, its body and system, one row for each of its services, or one with no service for
+    /// a place that has none.
+    /// </summary>
+    public const string Places =
+        "CREATE TEMP VIEW places AS SELECT p.name AS place, p.kind, o.name AS on_place, p.body, p.system, s.service " +
+        "FROM universe.places p " +
+        "LEFT JOIN universe.places o ON o.number = p.on_place " +
+        "LEFT JOIN universe.place_services s ON s.place = p.number";
+
+    /// <summary>
+    /// Where the player is, the ship, its fuels as shares, the quantum target and whether it has landed: one row while
+    /// it is known. Never the vitals, which leave only through <c>player_status</c> (DATA-23), nor the seat or role.
+    /// </summary>
+    public const string Now =
+        "CREATE TEMP VIEW now AS SELECT place, body, system, ship, hydrogen AS hydrogen_share, quantum AS quantum_share, target, landed " +
+        "FROM now.state";
+
+    /// <summary>The views, as SQL that creates each as a temporary view on the query's connection.</summary>
+    public static IReadOnlyList<string> All { get; } = [Runs, Legs, Stops, RunningCosts, Places, Now];
+
+    /// <summary>The views' names, the only tables a query may name.</summary>
+    public static IReadOnlyList<string> Names { get; } = ["runs", "legs", "stops", "running_costs", "places", "now"];
+
+    /// <summary>
+    /// Every table's column the views read, as <c>schema.table.column</c>, each with its kind in
+    /// <see cref="StoreTables.Kinds"/>: the only columns the query's authorizer lets a view read (ADR 0032). Each is a
+    /// column a view shows, or a key of the universe's that <c>places</c> joins on. A query can read such a key through a
+    /// common table expression named as a view, since SQLite names one as it names a view, so a key a view joins on but
+    /// doesn't show is only ever the game's data, never the player's.
+    /// </summary>
+    public static IReadOnlyList<string> Columns { get; } =
+    [
+        "history.runs.number", "history.runs.activity", "history.runs.ship", "history.runs.faction", "history.runs.day",
+        "history.runs.month", "history.runs.stop", "history.runs.body", "history.runs.profit", "history.runs.hours",
+        "history.runs.running_costs", "history.runs.rate",
+        "history.legs.number", "history.legs.ship", "history.legs.from_stop", "history.legs.from_body", "history.legs.to_stop",
+        "history.legs.to_body", "history.legs.day", "history.legs.month", "history.legs.hydrogen", "history.legs.quantum",
+        "history.legs.spoiled", "history.legs.version",
+        "history.stops.leg", "history.stops.stop", "history.stops.body", "history.stops.ship", "history.stops.day",
+        "history.stops.month",
+        "history.running_costs.ship", "history.running_costs.stop", "history.running_costs.body", "history.running_costs.kind",
+        "history.running_costs.amount", "history.running_costs.day", "history.running_costs.month", "history.running_costs.against_run",
+        "universe.places.number", "universe.places.name", "universe.places.kind", "universe.places.on_place",
+        "universe.places.body", "universe.places.system",
+        "universe.place_services.place", "universe.place_services.service",
+        "now.state.place", "now.state.body", "now.state.system", "now.state.ship", "now.state.hydrogen", "now.state.quantum",
+        "now.state.target", "now.state.landed",
+    ];
+
+    /// <summary>
+    /// The functions a query may call: the aggregates and a few of SQLite's own for filtering, with the median and the
+    /// quantiles SQLite's own and <c>pooled_rate</c> the app's (ADR 0025).
+    /// </summary>
+    public static IReadOnlyList<string> Functions { get; } =
+        ["count", "sum", "total", "min", "max", "avg", "median", "percentile_cont", "pooled_rate", "coalesce", "ifnull", "lower", "upper", "like", "abs", "date"];
+
+    /// <summary>
+    /// Opens the query's guarded connection on the store's <paramref name="databases"/>, each attached read-only by its
+    /// schema, with the views created over them.
+    /// </summary>
+    /// <exception cref="Quartermaster.Store.Sqlite.SqliteException">A database can't be attached, a view doesn't compile, or a setting didn't hold.</exception>
+    public static QueryConnection Open(IReadOnlyList<(string Schema, string Uri)> databases) =>
+        QueryConnection.Open(":memory:", databases, All, Names, Columns, Functions);
+}
