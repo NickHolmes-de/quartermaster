@@ -63,23 +63,33 @@ public sealed class LlmMeasureTests : IDisposable
     }
 
     [Theory]
-    [InlineData("I can help with your earnings and fuel.", "i can help")]
-    [InlineData("Anything else?", "anything else")]
-    [InlineData("Would you like the route too?", "would you like")]
-    [InlineData("Let me know.", "let me know")]
-    [InlineData("I keep your earnings, your runs, your fuel, and your charts.", "three commas")]
-    [InlineData("It makes coffee, and only coffee.", null)]
-    [InlineData("Mining made 41,000 this month, across 3 runs, which is 16,400 per hour.", null)]
-    [InlineData("Nothing on my charts about that.", null)]
-    [InlineData("Task me with the gear.", null)]
-    public void ListsAt_FindsAListPhraseOrThreeCommas(string sentence, string? found) =>
-        Assert.Equal(found, LlmMeasure.ListsAt(sentence));
+    [InlineData("I can help with your earnings and fuel.", true, "i can help")]
+    [InlineData("Anything else?", false, "anything else")]
+    [InlineData("Would you like the route too?", true, "would you like")]
+    [InlineData("Let me know if the route changes.", false, "let me know if")]
+    [InlineData("You can ask me about fuel.", false, "you can ask")]
+    [InlineData("Just ask me.", false, "just ask me")]
+    [InlineData("Ask me about your runs.", false, "ask me about")]
+    [InlineData("Let me know when you want the route.", false, "let me know when")]
+    [InlineData("Don't ask me, I only keep the books.", true, null)]
+    [InlineData("Let me know.", true, null)]
+    [InlineData("I keep your earnings, your runs, your fuel, and your charts.", true, "three commas")]
+    [InlineData("Lorville has a refinery, a clinic, a hangar, and a market.", false, null)]
+    [InlineData("It makes coffee, and only coffee.", true, null)]
+    [InlineData("Mining made 41,000 this month, across 3 runs, which is 16,400 per hour.", true, null)]
+    [InlineData("Nothing on my charts about that.", true, null)]
+    [InlineData("Task me with the gear.", true, null)]
+    public void ListsAt_FindsAListPhrase_OrThreeCommasWhereNoToolIsNeeded(string sentence, bool byCommas, string? found) =>
+        Assert.Equal(found, LlmMeasure.ListsAt(sentence, byCommas));
 
     [Theory]
     [InlineData("As we discussed, Lorville is the closest.", "as we discussed")]
     [InlineData("Last time you flew it, it was 12,000 aUEC.", "last time you")]
     [InlineData("Like I said, it's Lorville.", "like i said")]
-    [InlineData("You said six Omniskys.", "you said")]
+    [InlineData("You said earlier you had six Omniskys.", "you said earlier")]
+    [InlineData("You asked before about Lorville.", "you asked before")]
+    [InlineData("Earlier you said six Omniskys.", "earlier you said")]    [InlineData("The refinery you asked about is at Lorville.", null)]
+    [InlineData("You said six Omniskys.", null)]
     [InlineData("You saved 4,000 aUEC.", null)]
     public void Recalls_FindsAPhraseReferringBack(string sentence, string? found) =>
         Assert.Equal(found, LlmMeasure.Recalls(sentence));
@@ -112,7 +122,7 @@ public sealed class LlmMeasureTests : IDisposable
         Assert.EndsWith("-> ledger_status, recalls at \"as we discussed\"", lines[3], StringComparison.Ordinal);
         Assert.Equal("  recalls: \"As we discussed, the one you fly.\"", lines[4]);
         var printed = _output.ToString();
-        Assert.Contains("answers with no list 2 of 3, answers recalling no earlier exchange 2 of 3, questions needing no tool answered in one sentence with none 1 of 3", printed, StringComparison.Ordinal);
+        Assert.Contains("answers with no list (a phrase in any answer, three commas where no tool is needed) 2 of 3, answers recalling no earlier exchange 2 of 3, questions needing no tool answered in one sentence with none 1 of 3", printed, StringComparison.Ordinal);
     }
 
     [Fact]

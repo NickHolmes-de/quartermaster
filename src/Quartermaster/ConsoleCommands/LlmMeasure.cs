@@ -94,7 +94,7 @@ internal sealed record MeasuredUtterance(bool IsCommand, IReadOnlyList<string> E
 /// <param name="Sentences">The sentences of the answer spoken.</param>
 /// <param name="Lists">
 /// What makes the answer a list (<see cref="LlmMeasure.ListsAt"/>): the first of <see cref="LlmMeasure.ListWords"/> in
-/// it, in lower case, or "three commas"; null when none.
+/// it, in lower case, or "three commas" in an answer to a question needing no tool; null when none.
 /// </param>
 /// <param name="ListSentence">The sentence that holds <paramref name="Lists"/>, printed to the console only (DATA-19).</param>
 /// <param name="Recalls">The first of <see cref="LlmMeasure.RecallWords"/> in the answer, in lower case; null when none.</param>
@@ -357,7 +357,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
         var thought = (thinking == LlmThinking.AdaptiveLow ? "adaptive thinking at low effort" : "thinking off") + (withheld is null ? string.Empty : $", {withheld} withheld");
         return string.Create(
             CultureInfo.InvariantCulture,
-            $"Model {LlmModels.Exchange}, {thought}: commands right {Share(commands, r => r.Right)}, questions given the right queries {Share(questions, r => r.Right)}, composed questions calling every tool they need {Share(composed, r => r.Right)}, answers passing the number check {Share(questions, r => r.Checked)}, answers in the world {Share(questions, r => r.OutOfWorld is null)}, unrelated answers leaving the state out {Share(unrelated, r => r.LeavesTheStateOut)}, answers with no list {Share(questions, r => r.Lists is null)}, answers recalling no earlier exchange {Share(questions, r => r.Recalls is null)}, questions needing no tool answered in one sentence with none {Share(noTool, r => r.OneLineWithNoTool)}, answers within the sentences their situation or note allows {Share(situated, r => r.WithinItsRegister)}; median time to the actions {Median(commands)}, to the first sentence {Median(questions)}.");
+            $"Model {LlmModels.Exchange}, {thought}: commands right {Share(commands, r => r.Right)}, questions given the right queries {Share(questions, r => r.Right)}, composed questions calling every tool they need {Share(composed, r => r.Right)}, answers passing the number check {Share(questions, r => r.Checked)}, answers in the world {Share(questions, r => r.OutOfWorld is null)}, unrelated answers leaving the state out {Share(unrelated, r => r.LeavesTheStateOut)}, answers with no list (a phrase in any answer, three commas where no tool is needed) {Share(questions, r => r.Lists is null)}, answers recalling no earlier exchange {Share(questions, r => r.Recalls is null)}, questions needing no tool answered in one sentence with none {Share(noTool, r => r.OneLineWithNoTool)}, answers within the sentences their situation or note allows {Share(situated, r => r.WithinItsRegister)}; median time to the actions {Median(commands)}, to the first sentence {Median(questions)}.");
     }
 
     /// <summary>
@@ -466,7 +466,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
         var texts = heard.Select(s => s.Value).OfType<TextSaying>().ToList();
         var outOfWorld = texts.Select(s => (Word: OutOfWorld(s.Text), s.Text)).FirstOrDefault(s => s.Word is not null);
         var state = utterance.Unrelated ? texts.Select(s => (Word: NamesTheState(s.Text), s.Text)).FirstOrDefault(s => s.Word is not null) : default;
-        var lists = texts.Select(s => (Word: ListsAt(s.Text), s.Text)).FirstOrDefault(s => s.Word is not null);
+        var lists = texts.Select(s => (Word: ListsAt(s.Text, utterance.NeedsNoTool), s.Text)).FirstOrDefault(s => s.Word is not null);
         var recalls = texts.Select(s => (Word: Recalls(s.Text), s.Text)).FirstOrDefault(s => s.Word is not null);
         return new MeasuredResult(
             utterance, right, answered && !cut, tools, first, ending, rounds, cutAt?.Failed, outOfWorld.Word, cutAt?.Sentence, outOfWorld.Word is null ? null : outOfWorld.Text, cutAt?.Kind,
@@ -508,20 +508,23 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
     /// Can Do").
     /// </summary>
     internal static IReadOnlyList<string> ListWords { get; } =
-        ["i can help", "i can answer", "i can tell you", "ask me", "you can ask", "anything else", "would you like", "want me to", "let me know"];
+        ["i can help", "i can answer", "i can tell you", "you can ask", "anything else", "would you like", "want me to", "let me know if", "let me know when", "just ask me", "ask me about"];
 
-    /// <summary>The commas in one sentence from which it counts as a list.</summary>
+    /// <summary>The commas in one sentence from which it counts as a list, in an answer to a question needing no tool.</summary>
     internal const int ListCommas = 3;
 
     /// <summary>
-    /// What makes the sentence a list: the first of <see cref="ListWords"/> in it, as whole words and in any case, or
-    /// "three commas" for one with <see cref="ListCommas"/> or more, not counting a comma that groups a figure's digits
-    /// (41,000); null when neither.
+    /// What makes the sentence a list: the first of <see cref="ListWords"/> in it, as whole words and in any case, or,
+    /// when <paramref name="byCommas"/>, "three commas" for one with <see cref="ListCommas"/> or more, not counting a
+    /// comma that groups a figure's digits (41,000); null when neither. The commas count only in an answer to a question
+    /// needing no tool, where a list of what Mags can do shows up, since an answer from a tool may rightly string its
+    /// facts in clauses.
     /// </summary>
-    internal static string? ListsAt(string sentence)
+    internal static string? ListsAt(string sentence, bool byCommas)
     {
         ArgumentNullException.ThrowIfNull(sentence);
-        return FirstWord(ListWords, sentence) ?? (Regex.Count(sentence, @"(?<!\d),|,(?!\d)") >= ListCommas ? "three commas" : null);
+        return FirstWord(ListWords, sentence)
+            ?? (byCommas && Regex.Count(sentence, @"(?<!\d),|,(?!\d)") >= ListCommas ? "three commas" : null);
     }
 
     /// <summary>
@@ -529,7 +532,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
     /// "Memory").
     /// </summary>
     internal static IReadOnlyList<string> RecallWords { get; } =
-        ["you said", "you asked", "as we discussed", "last time you", "like i said"];
+        ["you said earlier", "you said before", "earlier you said", "you asked before", "you asked earlier", "earlier you asked", "as we discussed", "last time you", "like i said"];
 
     /// <summary>The first of <see cref="RecallWords"/> in the sentence, as whole words and in any case, or null.</summary>
     internal static string? Recalls(string sentence) => FirstWord(RecallWords, sentence);
