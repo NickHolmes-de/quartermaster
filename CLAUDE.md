@@ -63,6 +63,7 @@ A companion app for Star Citizen, written in C# and published as one NativeAOT e
   - `area:app`: the background app, its tray icon, the console report, and front ends: the overlay and its report window, and the Stream Deck.
   - `area:security`: the security requirements, the threat model and the secret and privacy scans (`docs/security/`).
   - `area:docs`: the documents.
+  - `area:conventions`: bringing the repo in line with the shared conventions standard (`/check-conventions`'s findings).
 
 ## Milestones
 
