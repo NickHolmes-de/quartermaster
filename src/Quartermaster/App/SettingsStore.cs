@@ -4,7 +4,7 @@ using Quartermaster.Logging;
 namespace Quartermaster.App;
 
 /// <summary>
-/// Reads <c>settings.json</c> once at the start and writes it when a setting changes (docs/app.md "The
+/// Reads <c>settings.json</c> once at the start and writes it when a setting changes (docs/app-files.md "The
 /// Settings").
 /// </summary>
 internal sealed class SettingsStore(string path, AppLog log)

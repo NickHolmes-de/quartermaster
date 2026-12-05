@@ -6,7 +6,7 @@ namespace Quartermaster.Ledger;
 
 /// <summary>
 /// The ledger's file, <c>ledger.jsonl</c>: one JSON object a line, only appended to and read whole, by one process
-/// at a time (ADR 0009, docs/app.md "The Ledger's File").
+/// at a time (ADR 0009, docs/app-files.md "The Ledger's File").
 /// </summary>
 public static class LedgerFile
 {
@@ -143,7 +143,7 @@ public static class LedgerFile
 
     /// <summary>
     /// Sets the file back to <paramref name="length"/>. A disk that fails this too leaves the lines that reached it,
-    /// which the derivations take as repeats (docs/app.md "The Ledger's File").
+    /// which the derivations take as repeats (docs/app-files.md "The Ledger's File").
     /// </summary>
     private static void TrySetLength(Stream stream, long length)
     {

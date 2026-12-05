@@ -2,7 +2,7 @@ using Quartermaster.Reports;
 
 namespace Quartermaster.Tests.Reports;
 
-/// <summary>The report's table (docs/app.md "The Console Commands").</summary>
+/// <summary>The report's table (docs/app-commands.md "The Console Commands").</summary>
 public class ReportWriterTests
 {
     private static string Table(params string[][] rows)

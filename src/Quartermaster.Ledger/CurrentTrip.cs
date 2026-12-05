@@ -3,13 +3,13 @@ using Quartermaster.GameState;
 namespace Quartermaster.Ledger;
 
 /// <summary>
-/// Follows what the recorder takes (ADR 0010) to know what the game shows now for the next trip (docs/ledger.md "The
+/// Follows what the recorder takes (ADR 0010) to know what the game shows now for the next trip (docs/ledger-measures.md "The
 /// Fuel a Leg Usually Takes"): the ship the player sits in, whether as its pilot and landed, the stop it is at, the quantum target's destination and the
 /// fuel in the tank, the jurisdiction last entered (docs/voice-llm-views.md "The Places' Views and Functions"), and the
 /// start of the last route since the last arrival (docs/locations.md "Where the Player Is"). The game-state layer holds
 /// only states and numbers, never a name (docs/game.md "The Game-State Layer"), so the names come from the same input
 /// as the ledger's, and a stop is named the way a leg's is. It is the one owner of the seat, the role, the ship and the
-/// landing for the tools and the callouts (docs/app.md "The Wiring"), so that they agree and forget at the same moment.
+/// landing for the tools and the callouts (docs/app-wiring.md "The Wiring"), so that they agree and forget at the same moment.
 /// It is fed on the dispatcher and read from any thread.
 /// </summary>
 public sealed class CurrentTrip

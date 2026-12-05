@@ -4,7 +4,7 @@ Measures the published app's memory, its growth, its CPU and its garbage collect
 one summary line.
 
 .DESCRIPTION
-Serves docs/app.md "Measuring" and docs/brief.md "Runs on Its Own". Samples the running published app,
+Serves docs/app-measuring.md "Measuring" and docs/brief.md "Runs on Its Own". Samples the running published app,
 artifacts/publish/Quartermaster.exe (or -Executable), for -Minutes minutes: its working set and private bytes at each
 sample, and its processor time at the first and the last. Reports the peak and the average working set, with no target,
 since voice's models load with the app (ADR 0030), and the CPU as a share of one core over the whole time, against its
@@ -16,7 +16,7 @@ private bytes. It needs 8 samples after the warm-up; with fewer it is not judged
 
 Garbage collections: the app writes its counts to its log every 5 minutes. The first and the last line written during
 the measurement give the collections an hour of each generation between them, so that a line written as the app
-started does not count its start-up. Gen 2's target is at most 6 an hour (docs/app.md "Measuring"), judged only when
+started does not count its start-up. Gen 2's target is at most 6 an hour (docs/app-measuring.md "Measuring"), judged only when
 the two lines are at least 10 minutes apart, so that one collection in a short run is not taken for 12 an hour.
 
 The output holds no process id, path, name or other detail of the PC, so that it can be pasted into an issue.
@@ -77,7 +77,7 @@ $growthAllowedMb = 2
 $growthAllowedShare = 0.02
 $growthMinimumSamples = 8
 
-# The app's log, whose lines of garbage collections are read (docs/app.md "The App's Log").
+# The app's log, whose lines of garbage collections are read (docs/app-files.md "The App's Log").
 $logPath = Join-Path $env:LOCALAPPDATA 'Quartermaster/quartermaster.log'
 $collectionsPattern = '^(?<time>\S+) INFO Garbage collections: gen 0 (?<g0>\d+), gen 1 (?<g1>\d+), gen 2 (?<g2>\d+)$'
 

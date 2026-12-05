@@ -9,7 +9,7 @@ using Quartermaster.Reports;
 namespace Quartermaster.ConsoleCommands;
 
 /// <summary>
-/// The console a player's command talks to (docs/app.md "The Console Commands"): the <c>--keep-open</c> option the
+/// The console a player's command talks to (docs/app-commands.md "The Console Commands"): the <c>--keep-open</c> option the
 /// tray menu passes, a window of its own when the process has no console, and the wait for Enter before it exits.
 /// </summary>
 internal sealed partial class ConsoleSession

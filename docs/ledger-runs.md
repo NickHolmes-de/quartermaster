@@ -101,7 +101,7 @@ What it costs to refuel, rearm and repair a ship: fuel, ammunition and repair, i
 
 ## The Question
 
-An entry the rules can't place is asked about by `quartermaster label` (`docs/app.md` "The Console Commands"), once for each kind of entry. The answer is a `label` record, which the loader applies as a rule.
+An entry the rules can't place is asked about by `quartermaster label` (`docs/app-commands.md` "The Console Commands"), once for each kind of entry. The answer is a `label` record, which the loader applies as a rule.
 
 - **A kind of entry** is the entries alike in these fields of their context: credit or debit, `seat`, `role`, `landed`, `armistice`, `monitored`, and on 5.0 `mode`. A field left out is part of the kind as unknown. The ship, the amount, the time and the place's names are not, so that one answer covers a kind wherever and in whichever ship it comes.
 - **What is asked**: the kinds with unplaced entries, the one with the most first. For each, the kind in words ("a debit, on foot, inside an armistice zone"), and its entries, each with its local time, its amount, the ship and the stop's name ("The Ship's Fuel" in `docs/ledger-legs.md`). Text from the game is cleaned of control characters before it is printed (GAME-13).

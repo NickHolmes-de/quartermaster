@@ -8,7 +8,7 @@ namespace Quartermaster.App;
 
 /// <summary>
 /// The adapters that translate each source into the recorder's input, a <see cref="GameEvent"/> (ADR 0010,
-/// docs/app.md "The Wiring"). Each maps a source's type to a case and holds no ledger logic, so that a source that
+/// docs/app-wiring.md "The Wiring"). Each maps a source's type to a case and holds no ledger logic, so that a source that
 /// changes, as telemetry will on 5.0, changes only its adapter here.
 /// </summary>
 internal static class LedgerInput

@@ -8,7 +8,7 @@ namespace Quartermaster.App;
 /// <summary>
 /// Maps what the game shows now into the store's <c>now</c> table (ADR 0026): where the player is, the ship and whether
 /// they pilot it, its fuels as shares, the quantum target and whether it has landed, from <see cref="CurrentTrip"/>, the
-/// one owner of the seat, the ship and the landing (docs/app.md "The Wiring"), whose fuels are the game-state layer's as
+/// one owner of the seat, the ship and the landing (docs/app-wiring.md "The Wiring"), whose fuels are the game-state layer's as
 /// the recorder takes them; and the player's and the ship's readings, the vitals among them, which leave only in a
 /// query's result of their views, rounded and banded (DATA-23).
 /// </summary>
@@ -48,7 +48,7 @@ internal static class NowAdapter
     public const string FewLegsNote = "fewer than three legs";
 
     /// <summary>
-    /// The fuel for the trip from where the player is to the quantum target (docs/ledger.md "The Fuel a Leg Usually
+    /// The fuel for the trip from where the player is to the quantum target (docs/ledger-measures.md "The Fuel a Leg Usually
     /// Takes"): the ship, the stop it is at (a jump's, else the route's start) and the target, and for each fuel with a
     /// leg of the route in this ship the legs, the usual and the most, what is in the tank and what would be left after
     /// each; or only the reason there is none.

@@ -35,7 +35,7 @@
 
   <!-- The informational version as a constant, BuildVersion.Informational, written after the SDK has stamped it with
        the commit and Directory.Build.props with .dirty, so that the app reads its version without reflection
-       (docs/app.md "The App's Log"). -->
+       (docs/app-files.md "The App's Log"). -->
   <Target Name="WriteBuildVersion" AfterTargets="GenerateAssemblyInfo" BeforeTargets="CoreCompile">
     <PropertyGroup>
       <_BuildVersionFile>$(IntermediateOutputPath)BuildVersion.g.cs</_BuildVersionFile>

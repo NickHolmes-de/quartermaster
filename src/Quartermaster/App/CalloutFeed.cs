@@ -6,7 +6,7 @@ namespace Quartermaster.App;
 
 /// <summary>
 /// The callouts' input (docs/voice-callouts.md "Hydrogen at This Burn"): it follows the game through <see
-/// cref="CurrentTrip"/>, the one owner of the ship, the seat and the landing (docs/app.md "The Wiring"), and turns what
+/// cref="CurrentTrip"/>, the one owner of the ship, the seat and the landing (docs/app-wiring.md "The Wiring"), and turns what
 /// that shows into the callouts' cases: <see cref="FlightState"/> when the flight changes, <see
 /// cref="HydrogenMinutes"/> from its own <see cref="HydrogenEndurance"/>, and <see cref="Refilled"/> at the recorder's
 /// confirmed refill. So the hydrogen at this burn, <c>trip_fuel</c> and the trip's callout read one ship, and forget it

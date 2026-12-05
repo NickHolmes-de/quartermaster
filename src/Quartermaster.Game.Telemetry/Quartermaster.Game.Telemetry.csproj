@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- The game's telemetry: the connection, the wire beneath it, the decoding of frames, the glue into the game-state
-       layer, the switch-on and the capture's format, without any command (ADR 0011, docs/app.md "The Projects"). -->
+       layer, the switch-on and the capture's format, without any command (ADR 0011, docs/app-wiring.md "The Projects"). -->
   <PropertyGroup>
     <!-- The project is named after its namespace, so that the move changed no namespace. -->
     <RootNamespace>Quartermaster.Game.Telemetry</RootNamespace>

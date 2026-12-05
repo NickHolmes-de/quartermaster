@@ -5,7 +5,7 @@ namespace Quartermaster.App;
 /// <summary>
 /// Writes the garbage collections of each generation since the app started to its log, every
 /// <see cref="Interval"/> and at shutdown, so that they can be read after a session without a package or a tool
-/// attached to the process (docs/app.md "Measuring").
+/// attached to the process (docs/app-measuring.md "Measuring").
 /// </summary>
 /// <param name="count">The collections of a generation so far: <see cref="GC.CollectionCount(int)"/>, unless a test
 /// gives another.</param>

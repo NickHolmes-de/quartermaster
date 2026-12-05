@@ -12,7 +12,7 @@ internal enum ButtonKind
 /// <summary>
 /// A push-to-talk button as the settings file keeps it: flat, with every kind's fields and 0 or null for the other
 /// kind's, so that a file written before <see cref="PushToTalkButton"/> was a union reads unchanged
-/// (docs/app.md "The Settings"). It is mapped to the union once, as the file is read, and back as it is written.
+/// (docs/app-files.md "The Settings"). It is mapped to the union once, as the file is read, and back as it is written.
 /// </summary>
 internal sealed record ButtonSetting
 {

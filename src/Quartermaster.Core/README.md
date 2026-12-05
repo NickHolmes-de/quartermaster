@@ -1,10 +1,10 @@
 # Quartermaster.Core
 
-The layer every other project builds on: logging, scheduling, the game-state layer, the local calendar, text helpers, and finding the game and pressing its keys, without the game's sources. Its root namespace is `Quartermaster`, so that its folders name its layers (ADR 0011, `docs/app.md` "The Projects").
+The layer every other project builds on: logging, scheduling, the game-state layer, the local calendar, text helpers, and finding the game and pressing its keys, without the game's sources. Its root namespace is `Quartermaster`, so that its folders name its layers (ADR 0011, `docs/app-wiring.md` "The Projects").
 
 ## Entry Points
 
-- `Logging/AppLog`: the app's log (`docs/app.md` "The App's Log").
+- `Logging/AppLog`: the app's log (`docs/app-files.md` "The App's Log").
 - `Scheduling/Dispatcher` and `Scheduling/Scheduler`: the one thread the app's state changes on, and its timers.
 - `GameState/GameStateLayer`: the signals and readings the sources publish into (`docs/game.md`).
 - `Game/GameDetection`: finding the game's process, folder and channel (ADR 0005).

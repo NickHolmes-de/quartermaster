@@ -1,6 +1,6 @@
 # The Ledger
 
-The record of what play earns, what it costs and what it uses (`docs/brief.md` "The Ledger"): the raw events the recorder keeps, how they are stored and how their format changes, the sessions and entries derived from them, and crashes and gaps. The decision to keep them as JSON lines is ADR 0009. The code is in `src/Quartermaster.Ledger/`, a project that references only `Quartermaster.Core` and no source of the game's (`docs/app.md` "The Projects"). Where the file lives and how it is shared is `docs/app.md` "Where Its Files Live" and "The Ledger's File".
+The record of what play earns, what it costs and what it uses (`docs/brief.md` "The Ledger"): the raw events the recorder keeps, how they are stored and how their format changes, the sessions and entries derived from them, and crashes and gaps. The decision to keep them as JSON lines is ADR 0009. The code is in `src/Quartermaster.Ledger/`, a project that references only `Quartermaster.Core` and no source of the game's (`docs/app-wiring.md` "The Projects"). Where the file lives and how it is shared is `docs/app-files.md` "Where Its Files Live" and "The Ledger's File".
 
 Its parts are documents of their own, so that a task reads only what it needs: the ship's fuel, the stops and the legs between them in `docs/ledger-legs.md`; a contract, the runs, a contract's faction, running costs, the question and spending kept apart in `docs/ledger-runs.md`; the reports' measures and recomputing in `docs/ledger-measures.md`; and what the recorder takes from the game, with what the first data showed, in `docs/ledger-recorder.md`.
 
@@ -15,7 +15,7 @@ Its parts are documents of their own, so that a task reads only what it needs: t
 
 ## The File
 
-`ledger.jsonl` in the app's folder: one JSON object a line, in UTF-8, each line ending with a line break. It is only appended to and read whole (ADR 0009, `docs/app.md` "The Ledger's File").
+`ledger.jsonl` in the app's folder: one JSON object a line, in UTF-8, each line ending with a line break. It is only appended to and read whole (ADR 0009, `docs/app-files.md` "The Ledger's File").
 
 - **The order written** is the file's order, and not quite the order of time: a `landing` or `fuel` record is written seconds after its time, once it has been confirmed ("The Ship's Fuel" in `docs/ledger-legs.md`). The file stays as it was written.
 - **The load puts the records in time order**, once, with records of one time in the order written (`LedgerFile.Parse`), so that every derivation walks them in the same order and none sorts them again.

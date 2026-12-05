@@ -1,7 +1,7 @@
 namespace Quartermaster.App;
 
 /// <summary>
-/// What a front end asks of the background app (docs/app.md "The Wiring"): the tray's menu today, and the overlay
+/// What a front end asks of the background app (docs/app-wiring.md "The Wiring"): the tray's menu today, and the overlay
 /// later, so that it names commands, not menu items. Each may be called on a front end's own thread: the work is
 /// posted to the dispatcher, so that state stays there.
 /// </summary>

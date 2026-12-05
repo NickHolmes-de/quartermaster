@@ -4,7 +4,7 @@ using Quartermaster.Voice.Buttons;
 namespace Quartermaster.App;
 
 /// <summary>
-/// The settings the player or the developer can change (docs/app.md "The Settings"). A setting that is not in
+/// The settings the player or the developer can change (docs/app-files.md "The Settings"). A setting that is not in
 /// the file has its default here.
 /// </summary>
 internal sealed record Settings

@@ -4,7 +4,7 @@ The part of the ledger (`docs/ledger.md`) on what the recorder takes from the ga
 
 ## What the Recorder Takes From the Game
 
-The recorder takes the game only through its own input, `GameEvent`: a C# union of cases in the ledger's own types (ADR 0010). The adapters of `LedgerInput`, in `App`, translate each source into a case (`docs/app.md` "The Wiring"), so that `Ledger` depends on no source, and a source that changes, as telemetry will on 5.0, changes only its adapter.
+The recorder takes the game only through its own input, `GameEvent`: a C# union of cases in the ledger's own types (ADR 0010). The adapters of `LedgerInput`, in `App`, translate each source into a case (`docs/app-wiring.md` "The Wiring"), so that `Ledger` depends on no source, and a source that changes, as telemetry will on 5.0, changes only its adapter.
 
 | Case | What it says | From |
 |---|---|---|

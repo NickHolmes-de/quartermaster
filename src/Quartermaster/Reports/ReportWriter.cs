@@ -7,7 +7,7 @@ using Quartermaster.Text;
 namespace Quartermaster.Reports;
 
 /// <summary>
-/// Prints the money report as text (docs/app.md "The Console Commands"): aUEC per hour by activity, ship and contract
+/// Prints the money report as text (docs/app-commands.md "The Console Commands"): aUEC per hour by activity, ship and contract
 /// faction with the runs behind each figure, over all time and each month, the running costs, and the fuel between
 /// stops. The figures are the ones <see cref="LedgerMeasures"/> and <see cref="LedgerLegs"/> worked out; nothing is
 /// added up here. Every text that comes from the game goes
@@ -303,7 +303,7 @@ internal static class ReportWriter
     /// Rows of cells in columns, each padded to its widest cell. A column with nothing in it, as the faction of a trade, is
     /// left out, so that it leaves no gap. No rows print nothing. A cell's width is its text elements, so that a
     /// combining character does not count as a column of its own; an East Asian wide character still counts as one
-    /// (docs/app.md "The Console Commands").
+    /// (docs/app-commands.md "The Console Commands").
     /// </summary>
     internal static void Table(TextWriter output, string indent, IReadOnlyList<string[]> rows)
     {

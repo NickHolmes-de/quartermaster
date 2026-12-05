@@ -2,7 +2,7 @@ namespace Quartermaster.App;
 
 /// <summary>
 /// The folder every file the app writes is in, under the player's local application data
-/// (docs/app.md "Where Its Files Live").
+/// (docs/app-files.md "Where Its Files Live").
 /// </summary>
 internal static class AppFolder
 {

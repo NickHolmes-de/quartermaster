@@ -3,7 +3,7 @@ using Quartermaster.GameState;
 namespace Quartermaster.Ledger;
 
 /// <summary>
-/// Everything the recorder takes from the game, in the ledger's own types (ADR 0010, docs/ledger.md "What the
+/// Everything the recorder takes from the game, in the ledger's own types (ADR 0010, docs/ledger-recorder.md "What the
 /// Recorder Takes From the Game"). Adapters in <c>App</c> translate each source into a case, so that the ledger
 /// depends on no source, and a source that changes changes only its adapter.
 /// </summary>

@@ -98,7 +98,7 @@ internal static class VoiceCommand
         var voiceOption = new Option<string?>("--voice-folder") { HelpName = "folder", Description = "The folder of Kokoro's files, when they are not in the app's folder; they are checked against their pins all the same." };
         var idleOption = new Option<int>("--idle-seconds") { Description = "How long each idle period is measured.", DefaultValueFactory = _ => 10 };
         var repeatsOption = new Option<int>("--repeats") { Description = "How many times the clip is recognised and the sentence spoken.", DefaultValueFactory = _ => 5 };
-        var measure = new Command("measure", "Load voice's models in this process, and measure their working set, CPU and times (docs/app.md \"Measuring\").")
+        var measure = new Command("measure", "Load voice's models in this process, and measure their working set, CPU and times (docs/app-measuring.md \"Measuring\").")
         {
             clipOption,
             modelOption,

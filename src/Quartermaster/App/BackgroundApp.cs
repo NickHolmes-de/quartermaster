@@ -42,7 +42,7 @@ internal interface ITray
 }
 
 /// <summary>
-/// The background app's composition root (docs/app.md "The Wiring"): builds every part by hand and starts them
+/// The background app's composition root (docs/app-wiring.md "The Wiring"): builds every part by hand and starts them
 /// in order. While the game is not running, only the detection's check runs, every 5 seconds. When the game
 /// starts, it tails <c>Game.log</c> and connects to the telemetry; when the game exits, it stops both. The
 /// recorder turns what happens into the ledger's records and the writer appends them after each batch of the dispatcher.
@@ -569,7 +569,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     /// Posts the start's one item, so that the recorder resumes before the detection starts, and neither runs once a
     /// shutdown has begun: its first step is posted only after <see cref="RunAsync"/> yields, so this item can run
     /// before it. A synchronous method, so that the closure holding <paramref name="load"/> is no field of
-    /// <see cref="RunAsync"/>'s state machine, and the records are released once the item has run (docs/app.md
+    /// <see cref="RunAsync"/>'s state machine, and the records are released once the item has run (docs/app-measuring.md
     /// "Measuring").
     /// </summary>
     private void ResumeLater(LedgerLoad load) =>

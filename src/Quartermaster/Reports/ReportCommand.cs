@@ -7,7 +7,7 @@ namespace Quartermaster.Reports;
 
 /// <summary>
 /// <c>Quartermaster.exe report [--keep-open]</c>: reads the ledger, derives the runs and the money figures from its
-/// records, prints them and exits (docs/app.md "The Console Commands"). It never writes the ledger, and reads it
+/// records, prints them and exits (docs/app-commands.md "The Console Commands"). It never writes the ledger, and reads it
 /// while the background app writes it.
 /// </summary>
 internal static class ReportCommand

@@ -9,8 +9,8 @@ namespace Quartermaster.Labelling;
 
 /// <summary>
 /// <c>Quartermaster.exe label [--keep-open]</c>: asks about each kind of entry the rules can't place, one kind at a
-/// time, and appends each answer to the ledger as a <c>label</c> record as soon as it is given (docs/ledger.md "The
-/// Question", docs/app.md "The Console Commands"). A label is never a change to a raw event (DATA-10): the runs
+/// time, and appends each answer to the ledger as a <c>label</c> record as soon as it is given (docs/ledger-runs.md "The
+/// Question", docs/app-commands.md "The Console Commands"). A label is never a change to a raw event (DATA-10): the runs
 /// and the report are worked out again from the raw events and the labels at the next load.
 /// </summary>
 internal static class LabelCommand

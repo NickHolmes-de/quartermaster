@@ -5,7 +5,7 @@ The executable: one NativeAOT program that is both the background app and the co
 ## Entry Points
 
 - `Program` and `AppCommands`: the command line, defined with `System.CommandLine`; with no command, the background app.
-- `App/BackgroundApp`: the background app and its wiring (`docs/app.md` "The Wiring").
+- `App/BackgroundApp`: the background app and its wiring (`docs/app-wiring.md` "The Wiring").
 - `App/LedgerInput`: the adapters from the sources into the ledger's input.
 
 ## Folders

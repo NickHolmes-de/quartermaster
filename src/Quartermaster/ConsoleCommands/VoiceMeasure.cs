@@ -45,7 +45,7 @@ internal sealed class CurrentProcessGauge : IProcessGauge
 
 /// <summary>
 /// <c>quartermaster voice measure</c>: loads voice's two models in this process, as the background app does while voice
-/// is on, and measures what they add (docs/app.md "Measuring"): the working set with each loaded, the CPU idle with
+/// is on, and measures what they add (docs/app-measuring.md "Measuring"): the working set with each loaded, the CPU idle with
 /// both, the time and CPU from a button's release to the text and the command, the time the voice takes to its first
 /// samples, and the working set and CPU once both are freed again. It prints figures only, with no detail of the PC
 /// and nothing that was recognised but the phrase table's names, so that the output can be pasted into an issue.

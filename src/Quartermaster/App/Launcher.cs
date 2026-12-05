@@ -17,7 +17,7 @@ internal interface ILauncher
 }
 
 /// <summary>
-/// Opens Explorer on a folder, and the executable's console commands in a terminal (docs/app.md "The Console
+/// Opens Explorer on a folder, and the executable's console commands in a terminal (docs/app-commands.md "The Console
 /// Commands").
 /// </summary>
 /// <param name="executable">The executable whose commands are opened; null when it is not known, and then none is.</param>

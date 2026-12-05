@@ -3,7 +3,11 @@
 Read only what a task names or needs.
 
 - [The Brief](brief.md): what the app is for, the test every feature must pass, its phases, what is decided and carried over from the earlier project, its requirements (running on its own, the ledger and its console report, derived readings, the overlay, voice, the LLM's place, personal data), the starting point, and the open points.
-- [The Background App](app.md): one executable as both the background app and the console commands, the single instance and starting with Windows, the tray icon and its menu, its states, how its parts are wired, the projects the code is split into and what each references, where its files live and how the ledger's file is shared, the settings, the app's log, how it shuts down, how it is measured against its targets, and the `report` and `label` commands.
+- [The Background App](app.md): one executable as both the background app and the console commands, the single instance and starting with Windows, the tray icon and its menu, its states, how it shuts down, and where its parts are.
+- [The Wiring and the Projects](app-wiring.md): how the app's parts are built and wired, and the projects the code is split into and what each references.
+- [The App's Files](app-files.md): where its files live and how the ledger's file is shared, the settings, and the app's log.
+- [Measuring](app-measuring.md): how the app is measured against the brief's targets, with voice loaded.
+- [The Console Commands](app-commands.md): the player's console commands, `report` and `label` among them.
 - [The Ledger](ledger.md): the principles of the record, its file and how its format changes, the raw events and the context each carries, what is never kept, the sessions and entries derived from them, crashes and gaps, and where its parts are.
 - [Fuel and the Legs](ledger-legs.md): the ship's fuel at its stops, a stop and its name, the legs between stops, how a leg is made, what spoils one, and the routes.
 - [Contracts and the Runs](ledger-runs.md): a contract, the runs and their activities and rules, a contract's faction, running costs, the question for an unplaced entry and its labels, and spending kept apart.
@@ -41,7 +45,7 @@ Read only what a task names or needs.
 - [Decisions](adr/README.md): the ADRs, one line each.
 - [Security](security/README.md): how a security requirement is written and tagged, the phases, the secret scan, the privacy scan and the starting point, with the threat model, the requirements documents (the player's data, local endpoints, the game, cloud services, development) and the record of requirements met beside it.
 
-Each project in `src/` has a `README.md` beside its `.csproj`: its purpose, its entry points, its folders, what it references and must not, and its tests. It points to the document here that describes its work, and to `docs/app.md` "The Projects" for the whole layering:
+Each project in `src/` has a `README.md` beside its `.csproj`: its purpose, its entry points, its folders, what it references and must not, and its tests. It points to the document here that describes its work, and to `docs/app-wiring.md` "The Projects" for the whole layering:
 
 - [Quartermaster](../src/Quartermaster/README.md), the executable
 - [Quartermaster.Core](../src/Quartermaster.Core/README.md)

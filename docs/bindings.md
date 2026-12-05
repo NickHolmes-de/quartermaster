@@ -2,7 +2,7 @@
 
 Where the app's key bindings come from, and how it sends a game action. The game's defaults are extracted from its `Data.p4k` by a tool in the repo, into a table the app compiles in (ADR 0006). The app reads the player's own `actionmaps.xml` and merges it over them, so that each action resolves to the key the player uses. The input queue sends an action through the telemetry service where the service takes it, and otherwise sends the key as scan codes, with the timings the game's activation modes expect, and only while the game has the focus.
 
-The bindings and the input code are in `src/Quartermaster.Core/` (`Game/Bindings/` and `Game/Input/`), and the list of actions the telemetry service takes in `src/Quartermaster.Game.Telemetry/` (`TelemetryActions`), so that the input code knows no source (ADR 0011, `docs/app.md` "The Projects"). Nothing in the background app sends an action yet: only the developer's `send` command does ("Trying a Press"), until spoken commands use the queue (`docs/brief.md` "Voice").
+The bindings and the input code are in `src/Quartermaster.Core/` (`Game/Bindings/` and `Game/Input/`), and the list of actions the telemetry service takes in `src/Quartermaster.Game.Telemetry/` (`TelemetryActions`), so that the input code knows no source (ADR 0011, `docs/app-wiring.md` "The Projects"). Nothing in the background app sends an action yet: only the developer's `send` command does ("Trying a Press"), until spoken commands use the queue (`docs/brief.md` "Voice").
 
 ## The Tool
 

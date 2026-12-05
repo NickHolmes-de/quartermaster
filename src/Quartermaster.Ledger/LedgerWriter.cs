@@ -6,7 +6,7 @@ namespace Quartermaster.Ledger;
 
 /// <summary>
 /// Queues the records the recorder makes and appends them to the ledger after each batch of the dispatcher, all
-/// of a batch in one write (docs/app.md "The Ledger's File"). A record leaves the queue only once it is on the
+/// of a batch in one write (docs/app-files.md "The Ledger's File"). A record leaves the queue only once it is on the
 /// disk (DATA-8), so that a write that fails leaves its records for the next batch. <see cref="Add"/> and
 /// <see cref="WriteAsync"/> are called only on the dispatcher's loop, so that the queue needs no lock.
 /// </summary>

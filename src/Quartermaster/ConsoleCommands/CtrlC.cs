@@ -2,7 +2,7 @@ namespace Quartermaster.ConsoleCommands;
 
 /// <summary>
 /// Cancels a stop at Ctrl+C until disposed, when its handler is removed, so that a later Ctrl+C does not cancel a source
-/// that is disposed. The process goes on, so that a command that holds a key lets it up first (docs/app.md "The Console
+/// that is disposed. The process goes on, so that a command that holds a key lets it up first (docs/app-commands.md "The Console
 /// Commands"). It is declared after the source, so that it is disposed first.
 /// </summary>
 internal sealed class CtrlC : IDisposable

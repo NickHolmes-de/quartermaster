@@ -65,7 +65,7 @@ pwsh scripts/check.ps1     # build, analyse and run the tests
 pwsh scripts/publish.ps1   # a single native executable in artifacts/publish/
 ```
 
-Run the executable on its own to start Quartermaster in the system tray. `quartermaster report` prints your reports, and `quartermaster label` asks about any entries it couldn't sort out by itself. See [docs/app.md](docs/app.md) for everything else.
+Run the executable on its own to start Quartermaster in the system tray. `quartermaster report` prints your reports, and `quartermaster label` asks about any entries it couldn't sort out by itself. See [docs/app.md](docs/app.md) and [docs/app-commands.md](docs/app-commands.md) for everything else.
 
 ## Documentation
 

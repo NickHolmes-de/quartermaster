@@ -91,7 +91,7 @@ internal static class HistoryAdapter
         var numbers = new Dictionary<DateTimeOffset, long>();
         foreach (var session in sessions)
         {
-            // A session that is there twice keeps its first (docs/app.md "The Ledger's File").
+            // A session that is there twice keeps its first (docs/app-files.md "The Ledger's File").
             var number = numbers.Count + 1L;
             if (!numbers.TryAdd(session.Start, number))
             {
