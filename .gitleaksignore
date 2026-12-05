@@ -7,3 +7,8 @@
 # of public downloads, which generic-api-key takes for keys.
 b296af642bcf62619c50f36c716e820eec08dac7:src/Quartermaster.Voice/Speaking/ISpeechSynthesis.cs:generic-api-key:62
 b296af642bcf62619c50f36c716e820eec08dac7:src/Quartermaster.Voice/Speaking/ISpeechSynthesis.cs:generic-api-key:69
+
+# The pinned SHA-256 of sherpa-onnx-c-api.dll and Kokoro's tokens.txt, public
+# checksums of public downloads, flagged where SynthesisFiles.cs got its own file.
+65bbc2505deb0038c702795c7936e9d240d567cb:src/Quartermaster.Voice/Speaking/SynthesisFiles.cs:generic-api-key:32
+65bbc2505deb0038c702795c7936e9d240d567cb:src/Quartermaster.Voice/Speaking/SynthesisFiles.cs:generic-api-key:39
