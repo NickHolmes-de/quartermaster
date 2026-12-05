@@ -93,6 +93,28 @@ public sealed class PlacesStatusTests : IDisposable
         Assert.DoesNotContain("Miller", log, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("1234567", "7654321", true)]
+    [InlineData("1234567", "1234567", false)]
+    [InlineData(null, "7654321", false)]
+    [InlineData("1234567", null, false)]
+    public void ChartsDated_OnlyAStoreOfAnotherBuildThanTheGames_IsDated(string? storeBuild, string? gameBuild, bool dated)
+    {
+        if (storeBuild is not null)
+        {
+            WriteStore("LIVE", storeBuild);
+        }
+
+        _status.Load("LIVE");
+        if (gameBuild is not null)
+        {
+            _status.GameBuild("LIVE", gameBuild);
+        }
+
+        Assert.Equal(dated, _status.ChartsDated);
+        Assert.Equal(dated, _status.Note == PlacesStatus.PatchNote);
+    }
+
     [Fact]
     public void GameBuild_TheSameMismatchAgain_LogsItOnce()
     {

@@ -167,5 +167,9 @@ public sealed class LlmToolsTests
         }
     }
 
+    [Fact]
+    public void TheQuerysDescription_SaysTheChartsMayBeOutOfDate_WithoutAPatch() =>
+        Assert.Contains("When charts_dated is yes and the answer is about a place, add, in the world, that your charts may be out of date, never naming a patch or a build.", LlmTools.QueryTool.Description, StringComparison.Ordinal);
+
     private static JsonElement Json(string text) => JsonElement.Parse(text);
 }

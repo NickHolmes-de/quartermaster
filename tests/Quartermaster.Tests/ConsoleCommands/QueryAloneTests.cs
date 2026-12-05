@@ -90,7 +90,7 @@ public sealed class QueryAloneTests : IDisposable
     {
         // The description is on the cached prefix: its length is in docs/crew-member-views-measured.md "What the Views
         // Measured".
-        Assert.InRange(LlmTools.QueryTool.Description.Length, 4_000, 5_200);
+        Assert.InRange(LlmTools.QueryTool.Description.Length, 4_000, 5_400);
     }
 
     /// <summary>

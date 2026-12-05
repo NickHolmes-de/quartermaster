@@ -81,6 +81,12 @@ internal sealed class PlacesStatus(string appFolder, AppLog log)
     /// <summary>Whether the menu offers "Update places"; any thread.</summary>
     public bool NeedsUpdate => Note is not null;
 
+    /// <summary>
+    /// Whether the charts may be out of date: the store's build is another than the one <c>Game.log</c> named, as the
+    /// tray's note says. False with no store, or no build known yet, as the tray shows no such note then; any thread.
+    /// </summary>
+    public bool ChartsDated => _snapshot.State is Stale;
+
     /// <summary>Loads <paramref name="channel"/>'s store, as the app starts, and says whether the note changed.</summary>
     public bool Load(string channel)
     {

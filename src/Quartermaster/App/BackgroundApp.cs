@@ -941,7 +941,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private void OpenStore()
     {
         var path = Path.Combine(_folder, LedgerFile.FileName);
-        var fill = new StoreFill(CrewStore.Open(), _ledgerRecords, () => FileStamp.Of(path), TimeZoneInfo.Local, () => _places.Index, () => _trip.Now, _dispatcher.Post, readings: _nowReadings);
+        var fill = new StoreFill(CrewStore.Open(), _ledgerRecords, () => FileStamp.Of(path), TimeZoneInfo.Local, () => _places.Index, () => _trip.Now, _dispatcher.Post, readings: _nowReadings, chartsDated: () => _places.ChartsDated);
         _storeFill = fill;
         _ = BuildHistoryAsync(fill);
         AppShutdown.Guarded(_log, "Writing the places into the crew member's store", () => _ = fill.PlacesChanged());

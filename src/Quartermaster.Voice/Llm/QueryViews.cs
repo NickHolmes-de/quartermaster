@@ -76,11 +76,12 @@ public static class QueryViews
         "LEFT JOIN universe.place_services s ON s.place = p.number";
 
     /// <summary>
-    /// Where the player is, the ship, its fuels as shares, the quantum target and whether it has landed: one row while
-    /// it is known. Never the vitals, which only <c>player_now</c> holds (DATA-23), nor the seat or role.
+    /// Where the player is, the ship, its fuels as shares, the quantum target, whether it has landed, the jurisdiction
+    /// last entered, and whether the charts may be out of date: one row while any is known. Never the vitals, which only
+    /// <c>player_now</c> holds (DATA-23), nor the seat or role.
     /// </summary>
     public const string Now =
-        "CREATE TEMP VIEW now AS SELECT place, body, system, ship, hydrogen AS hydrogen_share, quantum AS quantum_share, target, landed, jurisdiction " +
+        "CREATE TEMP VIEW now AS SELECT place, body, system, ship, hydrogen AS hydrogen_share, quantum AS quantum_share, target, landed, jurisdiction, charts_dated " +
         "FROM now.state";
 
     /// <summary>
@@ -151,7 +152,7 @@ public static class QueryViews
         "universe.places.body", "universe.places.system", "universe.places.description",
         "universe.place_services.place", "universe.place_services.service",
         "now.state.place", "now.state.body", "now.state.system", "now.state.ship", "now.state.hydrogen", "now.state.quantum",
-        "now.state.target", "now.state.landed", "now.state.jurisdiction",
+        "now.state.target", "now.state.landed", "now.state.jurisdiction", "now.state.charts_dated",
         "now.trip_fuel.ship", "now.trip_fuel.from_stop", "now.trip_fuel.to_stop", "now.trip_fuel.reason",
         "now.trip_fuel.hydrogen_legs", "now.trip_fuel.usual_hydrogen", "now.trip_fuel.most_hydrogen", "now.trip_fuel.in_tank_hydrogen",
         "now.trip_fuel.left_after_usual_hydrogen", "now.trip_fuel.left_after_most_hydrogen",

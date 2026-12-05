@@ -121,6 +121,22 @@ public sealed class CrewStoreTests : IDisposable
     }
 
     [Fact]
+    public void Now_ChartsDated_IsAWordInTheRow_AndAloneStillGivesARow()
+    {
+        var trip = new TripNow(Ship, Pilot: true, Stop: "OOC_Port_A", Target: null, Hydrogen: null, Quantum: null);
+
+        _store.Write(NowAdapter.Rows(trip, Places, chartsDated: true));
+        Assert.Equal(StoreTables.Yes, Assert.Single(Read("SELECT charts_dated FROM now.state"))[0]);
+
+        _store.Write(NowAdapter.Rows(trip, Places));
+        Assert.Equal(StoreTables.No, Assert.Single(Read("SELECT charts_dated FROM now.state"))[0]);
+
+        // With nothing else known, as while the game is not running, the row still says the charts may be out of date.
+        _store.Write(NowAdapter.Rows(new TripNow(null, false, null, null, null, null), Places, chartsDated: true));
+        Assert.Equal([null, null, StoreTables.Yes], Assert.Single(Read("SELECT place, ship, charts_dated FROM now.state")));
+    }
+
+    [Fact]
     public void Places_GivesEachPlaceWithWhatItIsOnItsBodyAndSystem_AndItsServices()
     {
         _store.Write(PlacesAdapter.Rows(Places));
@@ -272,6 +288,29 @@ public sealed class CrewStoreTests : IDisposable
         Assert.True(await fill.HistoryAsync(cancellation));
         Assert.Empty(Read(fill, "SELECT * FROM history.runs"));
         Assert.Equal(3, reads);
+    }
+
+    [Fact]
+    public async Task Fill_BeforeAQuery_WritesWhetherTheChartsAreDatedAsItIsThen()
+    {
+        var dated = true;
+        var trip = new TripNow(Ship, true, "OOC_Port_A", null, null, null);
+        using var fill = new StoreFill(
+            CrewStore.Open(),
+            _ => Task.FromResult<IReadOnlyList<LedgerRecord>>([]),
+            () => default,
+            TimeZoneInfo.Utc,
+            () => Places,
+            () => trip,
+            action => action(),
+            chartsDated: () => dated);
+
+        await fill.BeforeQueryAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(StoreTables.Yes, Assert.Single(Read(fill, "SELECT charts_dated FROM now.state"))[0]);
+
+        dated = false;
+        await fill.BeforeQueryAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(StoreTables.No, Assert.Single(Read(fill, "SELECT charts_dated FROM now.state"))[0]);
     }
 
     [Fact]

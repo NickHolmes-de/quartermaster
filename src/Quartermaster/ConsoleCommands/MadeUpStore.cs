@@ -212,7 +212,7 @@ internal sealed class MadeUpStore : IDisposable
     {
         const double inTank = 0.40;
         var rows = new StoreRows(StoreTables.Now);
-        rows.Add(StoreTables.State, Everus, "Hurston", "Stanton", Cutlass, CutlassClass, StoreTables.Yes, inTank, null, Lorville, StoreTables.No, null);
+        rows.Add(StoreTables.State, Everus, "Hurston", "Stanton", Cutlass, CutlassClass, StoreTables.Yes, inTank, null, Lorville, StoreTables.No, null, StoreTables.No);
 
         // The Cutlass's legs from Everus to Lorville that have a hydrogen figure and are not spoiled; five, so the median is the middle one.
         var used = history.Of(StoreTables.Legs)

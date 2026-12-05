@@ -96,11 +96,12 @@ public static class StoreTables
 
     /// <summary>
     /// What the game shows now, one row while it is known: where the player is, the ship, whether as its pilot, its fuels
-    /// as shares, the quantum target, whether it has landed and the jurisdiction last entered. Never the vitals (DATA-23).
+    /// as shares, the quantum target, whether it has landed, the jurisdiction last entered, and whether the charts may be
+    /// out of date, the store of places being from another build than the game's. Never the vitals (DATA-23).
     /// </summary>
     public static StoreTable State { get; } = Table(Now, "state",
         ("place", Name), ("body", Name), ("system", Name), ("ship", Name), ("ship_class", Name), ("pilot", Word),
-        ("hydrogen", Share), ("quantum", Share), ("target", Name), ("landed", Word), ("jurisdiction", Name));
+        ("hydrogen", Share), ("quantum", Share), ("target", Name), ("landed", Word), ("jurisdiction", Name), ("charts_dated", Word));
 
     /// <summary>
     /// The fuel for the trip from where the player is to the quantum target, one row always:

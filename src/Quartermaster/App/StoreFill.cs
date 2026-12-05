@@ -17,6 +17,7 @@ namespace Quartermaster.App;
 /// <param name="places">The store of places now; null for none.</param>
 /// <param name="trip">What the game shows now.</param>
 /// <param name="readings">The player's and the ship's readings now, read on the dispatcher; null for none.</param>
+/// <param name="chartsDated">Whether the store of places is from another build than the game's (<see cref="PlacesStatus.ChartsDated"/>), read on the dispatcher with the store; null for never.</param>
 /// <param name="time">The clock an open run's age is told by; the system's by default. History is built again each hour, so that an age is never an hour out of date.</param>
 /// <param name="post">Posts to the dispatcher. An item it drops, as after the dispatcher completes, leaves a wait to its cancellation.</param>
 internal sealed class StoreFill(
@@ -28,7 +29,8 @@ internal sealed class StoreFill(
     Func<TripNow> trip,
     Action<Action> post,
     TimeProvider? time = null,
-    Func<NowReadings>? readings = null) : IDisposable
+    Func<NowReadings>? readings = null,
+    Func<bool>? chartsDated = null) : IDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
 
@@ -103,7 +105,8 @@ internal sealed class StoreFill(
             },
             cancellation);
         var records = now!.Ship is not null && now.Target is not null ? await load(cancellation) : null;
-        await OnDispatcher(() => store.Write(NowAdapter.Rows(now, places(), records, read)), cancellation);
+        // The store and whether it is dated are read together on the dispatcher, where both change.
+        await OnDispatcher(() => store.Write(NowAdapter.Rows(now, places(), records, read, chartsDated?.Invoke() ?? false)), cancellation);
     }
 
     /// <summary>

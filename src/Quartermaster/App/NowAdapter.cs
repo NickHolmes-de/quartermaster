@@ -18,18 +18,22 @@ internal static class NowAdapter
     /// <param name="places">The store of places, which finds where the player is; null for none, and then the raw names.</param>
     /// <param name="records">The ledger's records, which the trip's fuel is worked out from; null or none for no ledger.</param>
     /// <param name="readings">The player's and the ship's readings; null for none read, and then none of their rows.</param>
+    /// <param name="chartsDated">
+    /// Whether the store of places is from another build than the game's (<see cref="PlacesStatus.ChartsDated"/>), so that an answer about
+    /// a place says the charts may be out of date (ADR 0018).
+    /// </param>
     /// <returns>
-    /// The state's one row, or none when nothing is known: no place, no ship and no target, as while the game is not
-    /// running; the trip's fuel, one row always; and the player's and the ship's readings, each one row or none
-    /// (<see cref="Readings"/>).
+    /// The state's one row, or none when nothing is known: no place, no ship, no target, no jurisdiction and charts not
+    /// dated, as while the game is not running; the trip's fuel, one row always; and the player's and the ship's
+    /// readings, each one row or none (<see cref="Readings"/>).
     /// </returns>
-    public static StoreRows Rows(TripNow trip, PlaceIndex? places, IReadOnlyList<LedgerRecord>? records = null, NowReadings? readings = null)
+    public static StoreRows Rows(TripNow trip, PlaceIndex? places, IReadOnlyList<LedgerRecord>? records = null, NowReadings? readings = null, bool chartsDated = false)
     {
         ArgumentNullException.ThrowIfNull(trip);
         var rows = new StoreRows(StoreTables.Now);
         rows.Add(StoreTables.TripFuel, TripFuel(trip, places, records ?? []));
         Readings(rows, readings);
-        return State(rows, trip, places);
+        return State(rows, trip, places, chartsDated);
     }
 
     /// <summary><c>trip_fuel</c>'s reason with no ship seated, from a fixed set in the code.</summary>
@@ -128,7 +132,7 @@ internal static class NowAdapter
         ? [null, null, null, null, null, null]
         : [(long)usual.Used.Count, usual.Median, usual.Most, inTank, usual.LeftAfterMedian, usual.LeftAfterMost];
 
-    private static StoreRows State(StoreRows rows, TripNow trip, PlaceIndex? places)
+    private static StoreRows State(StoreRows rows, TripNow trip, PlaceIndex? places, bool chartsDated)
     {
         // Where the player is, by the store of places (docs/locations.md "Where the Player Is"); with no store, the
         // stop or the route's start as the ledger names them.
@@ -148,7 +152,8 @@ internal static class NowAdapter
 
         // The jurisdiction last entered, cleaned and cut as every name from the game.
         var jurisdiction = trip.Jurisdiction is { } entered && GameName.Of(entered) is { Text.Length: > 0 } clean ? clean.Text : null;
-        if (place is null && trip.Ship is null && target is null && jurisdiction is null)
+        // Charts dated alone still give a row, so that an answer about a place says so while the game is not running.
+        if (place is null && trip.Ship is null && target is null && jurisdiction is null && !chartsDated)
         {
             return rows;
         }
@@ -162,7 +167,8 @@ internal static class NowAdapter
             seated && trip.QuantumSeen ? trip.Quantum : null,
             target,
             seated ? (trip.Landed ? StoreTables.Yes : StoreTables.No) : null,
-            jurisdiction);
+            jurisdiction,
+            chartsDated ? StoreTables.Yes : StoreTables.No);
         return rows;
     }
 }
