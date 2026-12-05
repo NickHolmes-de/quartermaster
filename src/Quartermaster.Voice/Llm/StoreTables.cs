@@ -230,7 +230,7 @@ public static class StoreTables
 
     /// <summary>
     /// The places of the store of places: each with its kind, the place it is on, its body and system, and its own
-    /// description as <c>where_is</c> sends it, null when nothing is left of it.
+    /// description, without any sentence holding a digit, null when nothing is left of it.
     /// </summary>
     public static StoreTable Places { get; } = Table(Universe, "places",
         ("number", Key), ("name", Name), ("kind", Word), ("on_place", Key), ("body", Name), ("system", Name), ("description", Description));

@@ -29,7 +29,7 @@ public sealed record FieldBands(string? LowWord = null, double? LowBelow = null,
 /// The bands of the player's and the ship's state, as one table, each field's thresholds beside it, so that a threshold
 /// is set in one place (docs/voice.md "The Bands"). A threshold comes from a recorded session, never a guess: where the
 /// game warns on the HUD, the band starts at the reading at its first warning; where it doesn't, at the edge of what
-/// calm play showed. The words and the notes are the ones every status tool shares.
+/// calm play showed. The words and the notes are the ones the state note and <c>now</c>'s views share.
 /// </summary>
 public static class StatusBands
 {
@@ -70,7 +70,7 @@ public static class StatusBands
 
     /// <summary>
     /// Each warning light's word, by its key as the stream names it, so that the LLM hears the system and never the
-    /// stream's key; the state note names the same systems (docs/voice.md "The Game's Readings as Tools").
+    /// stream's key; the state note names the same systems (docs/voice.md "The Game's Readings as Views").
     /// </summary>
     public static IReadOnlyDictionary<string, string> WarningWords { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
     {

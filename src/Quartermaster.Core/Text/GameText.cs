@@ -9,7 +9,7 @@ public static class GameText
 {
     /// <summary>
     /// The longest name: a name from the game longer than this is cut there when it is spoken or sent, and a name the
-    /// player says longer than this is refused by the place tools and matches nothing in the store.
+    /// player says longer than this is matched by <c>place_named</c> to nothing in the store.
     /// </summary>
     public const int LongestName = 64;
 

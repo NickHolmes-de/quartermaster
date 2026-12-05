@@ -532,7 +532,6 @@ public sealed class StoreQueryToolTests : IDisposable
         var log = new AppLog(_logText, TimeProvider.System, profile: null);
         return new Answers(
             new LlmSender(_llm, keys, TimeProvider.System, log),
-            new FakePlaceQueries(),
             new FakeGameReadings(),
             new ExchangeBudget(TimeProvider.System),
             saying => _said.Add(saying.Value!),
@@ -546,7 +545,7 @@ public sealed class StoreQueryToolTests : IDisposable
         _llm.Requests[request].Messages[^1].Content.Select(b => b.Value).OfType<ToolResultBlock>().First();
 
     [Fact]
-    public async Task Ask_AQuery_IsOfferedBesideThePlaceAndReadingTools_AndItsAnswerFromTheResultIsSpoken()
+    public async Task Ask_AQuery_IsOfferedBesideGameAction_AndItsAnswerFromTheResultIsSpoken()
     {
         _llm.Call(("query", """{"sql": "SELECT sum(profit_auec) AS profit_auec FROM runs WHERE activity = 'mining'"}"""));
         _llm.Answer("Mining made 55,000.");

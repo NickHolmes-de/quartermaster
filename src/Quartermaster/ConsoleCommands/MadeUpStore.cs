@@ -10,7 +10,7 @@ namespace Quartermaster.ConsoleCommands;
 /// <summary>
 /// A made-up crew member's store for <c>measure-llm</c>: the app's own tables (<see cref="CrewStore"/>), filled with
 /// invented runs, legs, stops and running costs, the player at Everus Harbor in the Cutlass, and the made-up world's
-/// places written by the app's own <see cref="PlacesAdapter"/>, so that the place tools and the views know the same
+/// places written by the app's own <see cref="PlacesAdapter"/>, so that <c>place_named</c> and the views know the same
 /// places; read through the app's own views (<see cref="QueryViews"/>) and places' functions
 /// (<see cref="PlaceFunctions"/>) on the guarded connection. No player's data
 /// reaches the API while <c>query</c> is measured. Its dates are set from the clock: this month's
@@ -227,8 +227,8 @@ internal sealed class MadeUpStore : IDisposable
             (long)used.Count, usual, most, inTank, inTank - usual, inTank - most,
             null, null, null, null, null, null);
 
-        // The invented player and ship, as the app writes them: the food is given the low band the made-up world's tool gives it,
-        // since no threshold is set before #356.
+        // The invented player and ship, as the app writes them: the food is given the low band here, since no threshold
+        // is set before #356.
         var readings = new NowReadings(MadeUpWorld.Player, MadeUpWorld.Ship, new HydrogenNow(CutlassClass, Pilot: true, Landed: false, InTank: inTank, MinutesLeft: 23.4));
         var written = NowAdapter.Rows(new TripNow(null, false, null, null, null, null), places: null, records: null, readings);
         foreach (var table in new[] { StoreTables.Player, StoreTables.Ship, StoreTables.Warnings })

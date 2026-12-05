@@ -120,34 +120,26 @@ internal sealed record ShipNow(
 }
 
 /// <summary>
-/// The game's readings as the LLM's tools (docs/voice.md "The Game's Readings as Tools"). The hydrogen at this burn is
-/// the callouts' own <c>HydrogenEndurance</c>, and the player's and the ship's state the game-state layer's, all on the
-/// dispatcher, so each query is posted there and its answer awaited, so that it is read at the moment asked and the
-/// tool and the callouts never disagree.
+/// The game's readings as an exchange and <c>now</c>'s views read them (docs/voice.md "The State Note", "The Game's
+/// Readings as Views"). The player's and the ship's state are the game-state layer's, on the dispatcher, so the state
+/// note is posted there and its answer awaited, so that it is read at the moment asked. The <c>Result</c> methods band
+/// each field by <see cref="StatusBands"/>' one table, as <see cref="NowAdapter"/> writes <c>player_now</c>,
+/// <c>ship_now</c> and <c>warnings_now</c> from them, so that the note and the views never disagree.
 /// </summary>
 /// <param name="post">Posts an item to the dispatcher.</param>
-/// <param name="read">Reads the hydrogen now; called on the dispatcher.</param>
 /// <param name="player">Reads the player's state now, null with no stream; called on the dispatcher.</param>
 /// <param name="ship">Reads the ship's state now, null with no stream; called on the dispatcher.</param>
 /// <param name="situation">
 /// Works the situation out from the ship just read, null with no stream (<see cref="SituationWatch.Of"/>); called on the
 /// dispatcher. None when not given.
 /// </param>
-internal sealed class ReadingQueries(Action<Action> post, Func<HydrogenNow> read, Func<PlayerNow?> player, Func<ShipNow?> ship, Func<ShipNow?, Situation?>? situation = null) : IGameReadings
+internal sealed class ReadingQueries(Action<Action> post, Func<PlayerNow?> player, Func<ShipNow?> ship, Func<ShipNow?, Situation?>? situation = null) : IGameReadings
 {
-    public const string NoShipNote = "no ship seated";
+    /// <summary>The note with no ship seated: <c>trip_fuel</c>'s reason, so that the two never word it apart.</summary>
+    public const string NoShipNote = NowAdapter.NoShipNote;
     public const string NotPilotNote = "not flying as pilot";
     public const string LandedNote = "landed";
     public const string NoReadingNote = "no reading at this burn";
-
-    public Task<EnduranceResult> HydrogenAsync(CancellationToken cancellation) =>
-        OnDispatcherAsync(() => Result(read()), cancellation);
-
-    public Task<PlayerStatusResult> PlayerStatusAsync(CancellationToken cancellation) =>
-        OnDispatcherAsync(() => Result(player()), cancellation);
-
-    public Task<ShipStatusResult> ShipStatusAsync(CancellationToken cancellation) =>
-        OnDispatcherAsync(() => Result(ship()), cancellation);
 
     /// <summary>The note's items and the situation, by one read on the dispatcher, from one reading of the ship.</summary>
     public Task<StateNow> StateNoteAsync(CancellationToken cancellation) =>

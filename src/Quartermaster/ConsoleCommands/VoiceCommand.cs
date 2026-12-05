@@ -143,19 +143,15 @@ internal static class VoiceCommand
         var setOption = new Option<string>("--set") { HelpName = "file", Description = "The measuring set: tests/Quartermaster.Tests/Voice/llm-measure-set.txt.", Required = true };
         var thinkingOption = new Option<string>("--thinking") { HelpName = "off|low", Description = "off, as the app sends its requests, or low for adaptive thinking at low effort, to compare the two. The app's own setting doesn't change.", DefaultValueFactory = _ => "off" };
         thinkingOption.AcceptOnlyFromAmong("off", "low");
-        var withholdOption = new Option<string?>("--withhold") { HelpName = "reads", Description = "reads leaves out every tool but query and game_action, so that query is the only tool that reads (ADR 0035), and runs every line of the set (docs/crew-member.md \"The Fixed Tools\")." };
-        withholdOption.AcceptOnlyFromAmong(LlmMeasure.EveryReadTool);
-        var measureLlm = new Command("measure-llm", "Run the made-up commands and questions against the real API with your key, a made-up store and made-up places and readings, and print how many came out right (docs/voice.md \"The Models\"). Each costs a fraction of a cent.")
+        var measureLlm = new Command("measure-llm", "Run the made-up commands and questions against the real API with your key and a made-up store of the ledger, the places and the readings, and print how many came out right (docs/voice.md \"The Models\"). Each costs a fraction of a cent.")
         {
             setOption,
             thinkingOption,
-            withholdOption,
             session.KeepOpen,
         };
         measureLlm.SetAction((parse, cancellation) => session.RunAsync(parse, () => MeasureLlmAsync(
             parse.GetValue(setOption)!,
             parse.GetValue(thinkingOption) == "low" ? LlmThinking.AdaptiveLow : LlmThinking.Off,
-            parse.GetValue(withholdOption),
             cancellation)));
 
         var deviceArgument = new Argument<string?>("device") { Description = "The number of a device in the list, or \"default\" for Windows' default. Without one, the devices are listed.", Arity = ArgumentArity.ZeroOrOne };
@@ -254,10 +250,9 @@ internal static class VoiceCommand
 
     /// <summary>
     /// Runs <see cref="LlmMeasure"/> on the set's file with the player's key. Exits 0 when it ran, 1 without a key or
-    /// when the set can't be read or, with the tools that read withheld, holds a question that needs one and says not
-    /// what its answer must hold.
+    /// when the set can't be read or holds a question that needs a query and says not what its answer must hold.
     /// </summary>
-    private static async Task<int> MeasureLlmAsync(string setFile, LlmThinking thinking, string? withheld, CancellationToken cancellation)
+    private static async Task<int> MeasureLlmAsync(string setFile, LlmThinking thinking, CancellationToken cancellation)
     {
         IReadOnlyList<MeasuredUtterance> set;
         try
@@ -271,7 +266,7 @@ internal static class VoiceCommand
         }
 
         // An answer through query is checked only against what its line expects: with nothing, any figure would pass.
-        if (set.Any(u => !u.IsCommand && u.Expected.Any(e => e == LlmTools.Query || LlmMeasure.Withholds(withheld, e)) && u.ExpectedWords.Count == 0))
+        if (set.Any(u => !u.IsCommand && !u.NeedsNoTool && u.ExpectedWords.Count == 0))
         {
             Console.Out.WriteLine("A line answered through query has no expects column.");
             return 1;
@@ -291,7 +286,7 @@ internal static class VoiceCommand
         }
 
         using var client = new MessagesClient();
-        await new LlmMeasure(client, keys, TimeProvider.System, Console.Out, thinking, withheld).RunAsync(set, cancellation);
+        await new LlmMeasure(client, keys, TimeProvider.System, Console.Out, thinking).RunAsync(set, cancellation);
         return 0;
     }
 

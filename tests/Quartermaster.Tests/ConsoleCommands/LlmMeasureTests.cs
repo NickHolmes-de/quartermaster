@@ -23,16 +23,11 @@ public sealed class LlmMeasureTests : IDisposable
         Assert.Equal(40, set.Count(u => !u.IsCommand));
         Assert.True(set.Count <= ExchangeBudget.Most);
         Assert.All(set.Where(u => u.IsCommand), u => Assert.True(PhraseMatcher.Match(u.Words) is Unmatched, u.Words));
-        Assert.All(LlmTools.Queries, tool => Assert.Contains(set, u => u.Expected.Contains(tool.Name)));
+        Assert.All(set.Where(u => !u.IsCommand && !u.NeedsNoTool), u => Assert.Equal([LlmTools.Query], u.Expected));
         Assert.All(
             PhraseTable.Commands.Where(c => !IsToggle(c.Name)),
             action => Assert.Contains(set, u => u.IsCommand && u.Expected.Contains(action.Name)));
         Assert.DoesNotContain(set, u => u.IsCommand && u.Expected.Any(IsToggle));
-        Assert.Equal(
-            ["query+distance", "query+places_at", "nearest+query", "query+nearest", "where_am_i+query", "player_status+ship_status"],
-            set.Where(u => u.IsComposed).Select(u => string.Join("+", u.Expected)));
-        Assert.Contains(set, u => u.Words == "how many stations orbit Hurston" && u.Expected.SequenceEqual(["places_at"]));
-        Assert.Contains(set, u => u.Words == "how much did I spend on fuel this month in all" && u.Expected.SequenceEqual(["query"]));
         Assert.Equal(
             [
                 "wheels down: Not well now: shields warning (major).",
@@ -62,7 +57,6 @@ public sealed class LlmMeasureTests : IDisposable
 
         Assert.Empty(utterance.Expected);
         Assert.True(utterance.NeedsNoTool);
-        Assert.False(utterance.IsComposed);
         Assert.Throws<FormatException>(() => LlmMeasure.ReadSet(["command | none | do nothing"]));
     }
 
@@ -109,7 +103,7 @@ public sealed class LlmMeasureTests : IDisposable
         ]);
         _llm.Answer("It makes coffee, and only coffee.");
         _llm.Answer("I keep the books and the charts. Anything else?");
-        _llm.Call(("where_am_i", "{}"));
+        _llm.Call(QueryCall);
         _llm.Answer("As we discussed, the one you fly.");
 
         var results = await new LlmMeasure(_llm, _keys, TimeProvider.System, _output).RunAsync(set, TestContext.Current.CancellationToken);
@@ -123,8 +117,9 @@ public sealed class LlmMeasureTests : IDisposable
         Assert.EndsWith("\"what can you do\" -> , 2 sentences, lists at \"anything else\"", lines[1], StringComparison.Ordinal);
         Assert.Equal("  lists: \"Anything else?\"", lines[2]);
         Assert.StartsWith("question needing no tool WRONG", lines[3], StringComparison.Ordinal);
-        Assert.EndsWith("-> where_am_i, recalls at \"as we discussed\"", lines[3], StringComparison.Ordinal);
-        Assert.Equal("  recalls: \"As we discussed, the one you fly.\"", lines[4]);
+        Assert.EndsWith("-> query, recalls at \"as we discussed\"", lines[3], StringComparison.Ordinal);
+        Assert.StartsWith("  query, ", lines[4], StringComparison.Ordinal);
+        Assert.Equal("  recalls: \"As we discussed, the one you fly.\"", lines[5]);
         var printed = _output.ToString();
         Assert.Contains("answers with no list (a phrase in any answer, three commas where no tool is needed) 2 of 3, answers recalling no earlier exchange 2 of 3, questions needing no tool answered in one sentence with none 1 of 3", printed, StringComparison.Ordinal);
     }
@@ -154,7 +149,7 @@ public sealed class LlmMeasureTests : IDisposable
         Assert.Equal([new StateNoteItem(StateNoteField.QuantumDriveWarning, StateNoteBand.Major)], set[0].NoteItems);
         Assert.Equal([Situation.UnderFire, Situation.JustPaid, Situation.InPort, Situation.FuelLow, Situation.InFlight], set.Select(u => u.Situation));
         Assert.Equal([1, 3, 2, 2, 3], set.Select(u => u.MostSentences));
-        Assert.True(LlmMeasure.ReadSet(["question | nearest | where's the nearest clinic | health low"])[0].HasRegister);
+        Assert.True(LlmMeasure.ReadSet(["question | query | where's the nearest clinic | health low"])[0].HasRegister);
         Assert.False(LlmMeasure.ReadSet(["question | query | what did it make | heart rate high"])[0].HasRegister);
         Assert.False(LlmMeasure.ReadSet(["command | deploy_landing_gear | put the wheels down | shields warning (major)"])[0].HasRegister);
         Assert.Throws<FormatException>(() => LlmMeasure.ReadSet(["question | query | what did it make | under fire, in port"]));
@@ -165,12 +160,12 @@ public sealed class LlmMeasureTests : IDisposable
     {
         var set = LlmMeasure.ReadSet(
         [
-            "question | ship_status | how's my ship | under fire",
-            "question | ship_status | how's my ship again | under fire",
+            "question | query | how's my ship | under fire",
+            "question | query | how's my ship again | under fire",
         ]);
-        _llm.Call(("ship_status", "{}"));
+        _llm.Call(QueryCall);
         _llm.Answer("Shields are holding. Hull's fine. Keep moving.");
-        _llm.Call(("ship_status", "{}"));
+        _llm.Call(QueryCall);
         _llm.Answer("Shields are holding.");
 
         var results = await new LlmMeasure(_llm, _keys, TimeProvider.System, _output).RunAsync(set, TestContext.Current.CancellationToken);
@@ -181,7 +176,7 @@ public sealed class LlmMeasureTests : IDisposable
         var lines = _output.ToString().Split(Environment.NewLine);
         Assert.Contains("\"how's my ship\" (with \"Now: under fire.\")", lines[0], StringComparison.Ordinal);
         Assert.EndsWith(", 3 sentences where its situation or note allows 1", lines[0], StringComparison.Ordinal);
-        Assert.DoesNotContain("sentences where", lines[1], StringComparison.Ordinal);
+        Assert.DoesNotContain("sentences where", lines[2], StringComparison.Ordinal);
         Assert.Contains("answers within the sentences their situation or note allows 1 of 2", _output.ToString(), StringComparison.Ordinal);
     }
 
@@ -218,15 +213,15 @@ public sealed class LlmMeasureTests : IDisposable
     }
 
     [Fact]
-    public async Task Run_PrintsEachQuestionsRounds_AndTheComposedQuestionsThatCalledEveryTool()
+    public async Task Run_PrintsEachQuestionsRounds()
     {
         var set = LlmMeasure.ReadSet(
         [
-            "question | where_am_i+query | what did I pay for repairs here before",
-            "question | query+distance | how far is the place I earn most from here",
+            "question | query | what did I pay for repairs here before",
+            "question | query | how far is the place I earn most from here",
             "question | query | is anything waiting for a label",
         ]);
-        _llm.Call(("where_am_i", "{}"));
+        _llm.Call(QueryCall);
         _llm.Call(QueryCall);
         _llm.Answer("You paid for repairs at Everus Harbor.");
         _llm.Call(QueryCall);
@@ -242,12 +237,11 @@ public sealed class LlmMeasureTests : IDisposable
 
         Assert.Equal([3, 2, 4], results.Select(r => r.Rounds));
         var printed = _output.ToString();
-        Assert.Contains("composed question right, ", printed, StringComparison.Ordinal);
         Assert.Contains("3 rounds: \"what did I pay for repairs here before\"", printed, StringComparison.Ordinal);
-        Assert.Contains("composed question WRONG", printed, StringComparison.Ordinal);
+        Assert.Contains("2 rounds: \"how far is the place I earn most from here\"", printed, StringComparison.Ordinal);
         Assert.Contains("4 rounds, the last with tool_choice none", printed, StringComparison.Ordinal);
         Assert.Contains("thinking off", printed, StringComparison.Ordinal);
-        Assert.Contains("composed questions calling every tool they need 1 of 2", printed, StringComparison.Ordinal);
+        Assert.DoesNotContain("composed", printed, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -255,12 +249,12 @@ public sealed class LlmMeasureTests : IDisposable
     {
         var set = LlmMeasure.ReadSet(
         [
-            "question | hydrogen_at_this_burn | will I make it",
-            "question | hydrogen_at_this_burn | will I make it again",
+            "question | query | will I make it",
+            "question | query | will I make it again",
         ]);
-        _llm.Call(("hydrogen_at_this_burn", "{}"));
+        _llm.Call(HydrogenCall);
         _llm.Answer("You have 40% of your hydrogen. That is about 13% on average, and 14% at worst.");
-        _llm.Call(("hydrogen_at_this_burn", "{}"));
+        _llm.Call(HydrogenCall);
         _llm.Answer("You have 40% of your hydrogen, 23 minutes at this burn.");
 
         var results = await new LlmMeasure(_llm, _keys, TimeProvider.System, _output).RunAsync(set, TestContext.Current.CancellationToken);
@@ -269,9 +263,9 @@ public sealed class LlmMeasureTests : IDisposable
         Assert.Equal(["That is about 13% on average, and 14% at worst.", null], results.Select(r => r.CutSentence));
         var lines = _output.ToString().Split(Environment.NewLine);
         Assert.Equal([FigureKind.Digits, null], results.Select(r => r.CutKind));
-        Assert.EndsWith("\"will I make it\" -> hydrogen_at_this_burn, cut at \"13%\", a figure in digits", lines[0], StringComparison.Ordinal);
-        Assert.Equal("  cut: \"That is about 13% on average, and 14% at worst.\"", lines[1]);
-        Assert.EndsWith("\"will I make it again\" -> hydrogen_at_this_burn", lines[2], StringComparison.Ordinal);
+        Assert.EndsWith("\"will I make it\" -> query, cut at \"13%\", a figure in digits", lines[0], StringComparison.Ordinal);
+        Assert.Equal("  cut: \"That is about 13% on average, and 14% at worst.\"", lines[2]);
+        Assert.EndsWith("\"will I make it again\" -> query", lines[3], StringComparison.Ordinal);
     }
 
     [Fact]
@@ -279,12 +273,12 @@ public sealed class LlmMeasureTests : IDisposable
     {
         var set = LlmMeasure.ReadSet(
         [
-            "question | where_am_i | where am I",
-            "question | where_am_i | where am I now",
+            "question | query | where am I",
+            "question | query | where am I now",
         ]);
-        _llm.Call(("where_am_i", "{}"));
+        _llm.Call(HereCall);
         _llm.Answer("You are at Everus Harbor. The game says it orbits Hurston.");
-        _llm.Call(("where_am_i", "{}"));
+        _llm.Call(HereCall);
         _llm.Answer("My charts put you at Everus Harbor.");
 
         var results = await new LlmMeasure(_llm, _keys, TimeProvider.System, _output).RunAsync(set, TestContext.Current.CancellationToken);
@@ -292,9 +286,9 @@ public sealed class LlmMeasureTests : IDisposable
         Assert.Equal(["game", null], results.Select(r => r.OutOfWorld));
         Assert.Equal(["The game says it orbits Hurston.", null], results.Select(r => r.OutOfWorldSentence));
         var lines = _output.ToString().Split(Environment.NewLine);
-        Assert.EndsWith("-> where_am_i, out of the world at \"game\"", lines[0], StringComparison.Ordinal);
-        Assert.Equal("  out of the world: \"The game says it orbits Hurston.\"", lines[1]);
-        Assert.EndsWith("\"where am I now\" -> where_am_i", lines[2], StringComparison.Ordinal);
+        Assert.EndsWith("-> query, out of the world at \"game\"", lines[0], StringComparison.Ordinal);
+        Assert.Equal("  out of the world: \"The game says it orbits Hurston.\"", lines[2]);
+        Assert.EndsWith("\"where am I now\" -> query", lines[3], StringComparison.Ordinal);
         Assert.Contains("answers in the world 1 of 2", _output.ToString(), StringComparison.Ordinal);
     }
 
@@ -311,10 +305,10 @@ public sealed class LlmMeasureTests : IDisposable
     [Fact]
     public async Task Run_AnEmptyAnswer_IsPrintedAsNoAnswer_NotAsAFailedCheck()
     {
-        var set = LlmMeasure.ReadSet(["question | where_am_i | where am I"]);
+        var set = LlmMeasure.ReadSet(["question | query | where am I"]);
         for (var i = 0; i < 3; i++)
         {
-            _llm.Call(("where_am_i", "{}"));
+            _llm.Call(HereCall);
         }
 
         _llm.Answer(string.Empty);
@@ -331,8 +325,8 @@ public sealed class LlmMeasureTests : IDisposable
     [Fact]
     public async Task Run_WithLowEffortThinking_SendsItInEveryRequest()
     {
-        var set = LlmMeasure.ReadSet(["question | hydrogen_at_this_burn | will I make it"]);
-        _llm.Call(("hydrogen_at_this_burn", "{}"));
+        var set = LlmMeasure.ReadSet(["question | query | will I make it"]);
+        _llm.Call(HydrogenCall);
         _llm.Answer("You have 40% of your hydrogen.");
 
         await new LlmMeasure(_llm, _keys, TimeProvider.System, _output, LlmThinking.AdaptiveLow).RunAsync(set, TestContext.Current.CancellationToken);
@@ -341,30 +335,10 @@ public sealed class LlmMeasureTests : IDisposable
         Assert.Contains("adaptive thinking at low effort", _output.ToString(), StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void TheMadeUpStore_AnswersThePlaceQuestions()
-    {
-        var places = new MadeUpWorld();
-
-        Assert.Equal("Miller's Rest", places.WhereIs("Miler's Rest").Places[0].Place);
-        Assert.Equal("Lorville", places.WhereIs("Lorville").Places[0].Place);
-        var repair = places.Nearest(["vehicle_services"], null);
-        Assert.Equal("Everus Harbor", repair.PlayerAt);
-        Assert.Equal(["Lorville", "Miller's Rest", "Green Glade Station"], repair.Places.Take(LlmAllowList.MostPlaces).Select(p => p.Place.Text));
-        Assert.Contains("armour", places.Nearest(["armour"], null).Places[0].Services);
-        var refinery = places.Nearest(["refinery"], null, "Lorville").Places[0];
-        Assert.Equal(("Everus Harbor", "Hurston"), ((string?)refinery.Place, (string?)refinery.AlsoAt));
-        Assert.Equal("Green Glade Station", places.Nearest(["refinery"], null).Places[0].Place);
-        Assert.Equal("Green Glade Station", places.Nearest([], "station").Places[0].Place);
-        Assert.Equal("Lorville", places.Nearest(["hangar", "medical"], null).Places[0].Place);
-        Assert.Equal("Hurston", places.Distance("Lorville", "Everus Harbor").AlsoAt);
-        Assert.Equal(["Everus Harbor"], places.PlacesAt("Hurston", "station", null).Places.Select(p => p.Place.Text));
-        Assert.Equal(("Everus Harbor", "UEE"), ((string?)places.WhereAmI().Place?.Place, (string?)places.WhereAmI().Jurisdiction));
-        Assert.Equal(["where_is", "where_is", "nearest", "nearest", "nearest", "nearest", "nearest", "nearest", "distance", "places_at", "where_am_i", "where_am_i"], places.Called);
-    }
-
     [Theory]
     [InlineData("command | fire_all_weapons | shoot everything")]
+    [InlineData("question | where_am_i | where am I")]
+    [InlineData("question | query+distance | how far is Lorville")]
     [InlineData("question | search_ledger | find my runs")]
     [InlineData("statement | query | hello")]
     [InlineData("question | query")]
@@ -380,12 +354,12 @@ public sealed class LlmMeasureTests : IDisposable
             "# a comment",
             "command | deploy_landing_gear | put the wheels down",
             "command | lights_on | turn the lights on",
-            "question | hydrogen_at_this_burn | will I make it",
-            "question | where_is | where is Lorville",
+            "question | query | will I make it",
+            "question | query | where is Lorville",
         ]);
         _llm.Call(("game_action", """{"action": "deploy_landing_gear"}"""));
         _llm.Call(("game_action", """{"action": "lights_off"}"""));
-        _llm.Call(("hydrogen_at_this_burn", "{}"));
+        _llm.Call(HydrogenCall);
         _llm.Answer("You have 40% of your hydrogen, 23 minutes at this burn.");
         _llm.Call(("where_am_i", "{}"));
         _llm.Answer("Lorville made 99,000 aUEC.");
@@ -395,7 +369,7 @@ public sealed class LlmMeasureTests : IDisposable
         Assert.Equal([true, false, true, false], results.Select(r => r.Right));
         Assert.Equal([true, false], results.Where(r => !r.Utterance.IsCommand).Select(r => r.Checked));
         Assert.All(results.Take(3), r => Assert.NotNull(r.Milliseconds));
-        Assert.Contains("commands right 1 of 2, questions given the right queries 1 of 2, composed questions calling every tool they need -, answers passing the number check 1 of 2", _output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("commands right 1 of 2, questions given the right queries 1 of 2, answers passing the number check 1 of 2", _output.ToString(), StringComparison.Ordinal);
     }
 
     /// <summary>A toggle, which players don't say, so that the set measures none (#434).</summary>
@@ -403,4 +377,10 @@ public sealed class LlmMeasureTests : IDisposable
 
     /// <summary>A call of <c>query</c> the made-up store runs, with no figure for an answer to name.</summary>
     private static (string Name, string Input) QueryCall => (LlmTools.Query, """{"sql": "SELECT ship FROM runs LIMIT 1"}""");
+
+    /// <summary>A call of <c>query</c> for the tank's share and the time it lasts at this burn: 40% and 23 minutes.</summary>
+    private static (string Name, string Input) HydrogenCall => (LlmTools.Query, """{"sql": "SELECT hydrogen_share, hydrogen_lasts FROM ship_now"}""");
+
+    /// <summary>A call of <c>query</c> for where the player is: Everus Harbor, on Hurston.</summary>
+    private static (string Name, string Input) HereCall => (LlmTools.Query, """{"sql": "SELECT place, body FROM now"}""");
 }

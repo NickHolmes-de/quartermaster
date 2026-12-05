@@ -77,7 +77,7 @@ public static class QueryViews
 
     /// <summary>
     /// Where the player is, the ship, its fuels as shares, the quantum target and whether it has landed: one row while
-    /// it is known. Never the vitals, which leave only through <c>player_status</c> (DATA-23), nor the seat or role.
+    /// it is known. Never the vitals, which only <c>player_now</c> holds (DATA-23), nor the seat or role.
     /// </summary>
     public const string Now =
         "CREATE TEMP VIEW now AS SELECT place, body, system, ship, hydrogen AS hydrogen_share, quantum AS quantum_share, target, landed, jurisdiction " +
@@ -99,7 +99,7 @@ public static class QueryViews
         "FROM now.trip_fuel";
 
     /// <summary>
-    /// How the player is doing: one row of the character as <c>player_status</c> gives it, each vital with its band, none
+    /// How the player is doing: one row of the character, banded as the state note is, each vital with its band, none
     /// while nothing can be read. The only view of the vitals and the crime stat (DATA-23).
     /// </summary>
     public const string PlayerNow =
@@ -107,7 +107,7 @@ public static class QueryViews
         "food AS food_share, food_band, drink AS drink_share, drink_band, body_temperature, body_temperature_band, " +
         "heart_rate, heart_rate_band, breathable, outside_temperature, crime_stat FROM now.player";
 
-    /// <summary>The ship the player sits in, one row as <c>ship_status</c> and <c>hydrogen_at_this_burn</c> give it; none with no ship seated.</summary>
+    /// <summary>The ship the player sits in, one row with its states, bands and how long its hydrogen lasts at this burn; none with no ship seated.</summary>
     public const string ShipNow =
         "CREATE TEMP VIEW ship_now AS SELECT ship, power, shield_power, gear, vtol, landed, hydrogen AS hydrogen_share, " +
         "quantum AS quantum_share, hydrogen_lasts, decoys, noise, hull AS hull_share, hull_band, shields AS shields_share, " +

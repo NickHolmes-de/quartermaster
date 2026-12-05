@@ -10,8 +10,8 @@ namespace Quartermaster.Tests.App;
 
 /// <summary>
 /// The views <c>player_now</c>, <c>ship_now</c> and <c>warnings_now</c> over the tables <see cref="NowAdapter"/> writes
-/// from the readings, each checked against the result of the tool it replaces, <c>player_status</c>, <c>ship_status</c>
-/// and <c>hydrogen_at_this_burn</c>, for the same readings, each note and <c>unknown</c> included.
+/// from the readings, each checked against <see cref="ReadingQueries"/>' rounding and bands for the same readings, each
+/// note and <c>unknown</c> included.
 /// </summary>
 public sealed class NowReadingsTests : IDisposable
 {

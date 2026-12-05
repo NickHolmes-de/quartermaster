@@ -8,7 +8,7 @@ namespace Quartermaster.Tests.App;
 
 /// <summary>
 /// The places' functions <c>query</c> calls (ADR 0035, docs/crew-member.md "The Query"): <c>place_named</c> matches a
-/// name as <c>where_is</c> does and leaves as a name, alone (ADR 0036); <c>distance_km</c> measures from the positions
+/// name by <see cref="PlaceIndex"/>' matching and leaves as a name, alone (ADR 0036); <c>distance_km</c> measures from the positions
 /// in the universe's table, which no view reads.
 /// </summary>
 public sealed class PlaceFunctionsTests : IDisposable
@@ -120,6 +120,30 @@ public sealed class PlaceFunctionsTests : IDisposable
         Assert.Equal(
             ["Everus Harbor", "1,700 km", "Miller's Rest", "400,000 km"],
             Values("SELECT DISTINCT place, distance_km(place, (SELECT place FROM now)) AS distance_km FROM places WHERE service = 'refinery' AND distance_km > 0 ORDER BY distance_km"));
+    }
+
+    [Fact]
+    public void DistanceKm_ANameInTwoSystems_IsTheOneInTheOtherPlacesSystem()
+    {
+        var twice = new PlaceIndex(Places.Store with
+        {
+            Places =
+            [
+                .. Places.Store.Places,
+                new("NyxGatewayStanton", "Nyx Gateway", PlaceKind.JumpPoint, "Stanton", true, new(1.2e10, 5e8, 0), [], []),
+                new("NyxGatewayPyro", "Nyx Gateway", PlaceKind.JumpPoint, "Pyro", true, new(1e9, 3e8, 0), [], []),
+            ],
+        });
+        using var store = CrewStore.Open();
+        store.Write(PlacesAdapter.Rows(twice));
+        using var functions = PlaceFunctions.On(store.Databases, () => twice);
+        using var connection = QueryViews.Open(store.Databases, functions.All);
+        var tool = new StoreQueryTool(connection);
+
+        // Ruin Station is 300,000 km from Pyro's gateway, and Lorville about 500,000 km from Stanton's, whichever is matched first.
+        Assert.Equal(["300,000 km"], Values(tool.Run("SELECT distance_km('Nyx Gateway', 'Ruin Station') AS distance_km")));
+        Assert.Equal(["300,000 km"], Values(tool.Run("SELECT distance_km('Ruin Station', 'Nyx Gateway') AS distance_km")));
+        Assert.Equal(["500,000 km"], Values(tool.Run("SELECT distance_km('Nyx Gateway', 'Lorville') AS distance_km")));
     }
 
     [Fact]

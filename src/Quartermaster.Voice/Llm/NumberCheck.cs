@@ -20,14 +20,11 @@ namespace Quartermaster.Voice.Llm;
 /// </summary>
 internal sealed partial class NumberCheck
 {
-    /// <summary>The fields whose values are names from the game, taken out before a sentence is checked.</summary>
-    public static IReadOnlyList<string> NameFields { get; } = ["faction", "ship", "stop", "from", "to", "place", "at", "system", "also_at", "player_at", "body", "jurisdiction"];
-
     /// <summary>
-    /// The fields read for nothing: a place's description, whose figures are the game's text and never one the code
-    /// worked out, so that a figure taken from it fails the check (docs/voice.md "The Places as Tools").
+    /// The fields of the debriefs' figures whose values are names from the game, taken out before a sentence is
+    /// checked. A query's result names its own, by its columns' kinds (<see cref="StoreQueryRun.Names"/>).
     /// </summary>
-    public static IReadOnlyList<string> SkippedFields { get; } = ["description"];
+    public static IReadOnlyList<string> NameFields { get; } = ["faction", "ship"];
 
     private static readonly Dictionary<string, long> Units = new(StringComparer.Ordinal)
     {
@@ -118,19 +115,14 @@ internal sealed partial class NumberCheck
     public const int MostLimitAllowed = StoreQueryTool.MostRows;
 
     /// <summary>
-    /// Allows the checked inputs of a call <see cref="LlmTools.Parse"/> accepted: of a <c>query</c> that ran, its outer
-    /// select's <c>LIMIT</c> when it is one bare literal of <see cref="MostLimitAllowed"/> or less, and each date or month
-    /// it wrote in the tools' form, whole (#428). No other tool takes a number or a date, and nothing else the call holds
-    /// is allowed.
+    /// Allows the checked inputs of a <c>query</c> that ran: its outer select's <c>LIMIT</c> when it is one bare literal
+    /// of <see cref="MostLimitAllowed"/> or less, and each date or month it wrote in the tools' form, whole (#428).
+    /// Nothing else the call holds is allowed.
     /// </summary>
-    public void AllowInputs(QueryCall call)
+    public void AllowInputs(SqlQueryCall call)
     {
-        if (call.Value is not SqlQueryCall sql)
-        {
-            return;
-        }
-
-        var written = QueryNumbers.Of(sql.Sql);
+        ArgumentNullException.ThrowIfNull(call);
+        var written = QueryNumbers.Of(call.Sql);
         if (written.Limit is { } limit and <= MostLimitAllowed)
         {
             _allowed.Add(limit);
@@ -439,11 +431,6 @@ internal sealed partial class NumberCheck
                 break;
             case JsonValueKind.String:
                 var value = element.GetString() ?? string.Empty;
-                if (field is not null && SkippedFields.Contains(field, StringComparer.Ordinal))
-                {
-                    break;
-                }
-
                 if (field is not null && NameFields.Contains(field, StringComparer.Ordinal))
                 {
                     if (value.Length > 0)

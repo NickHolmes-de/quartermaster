@@ -227,7 +227,7 @@ The signals and readings the stream feeds. The layer that holds them is in `docs
 - **`quantum_fuel`** was never sent on 4.10 LIVE, so it reads 0 while the ship is sent. The ledger leaves a fuel out until it has been above 0 since the player sat down (`docs/ledger.md` "The Ship's Fuel").
 - **`body_temperature`** is the `Gauge`'s `current` alone, in °C (36.5 seen on LIVE, out of a `max` of 100), since `current` over `max` means nothing for a temperature. It is unknown when the `Gauge` is missing or its `max` is 0, as another vital is.
 - **`external_temperature`** at -273 or below is unknown, since the game sends -273.15 for no reading ("What the Stream Holds"). The table gives the floor per field (`NoReadingAtOrBelow`).
-- **`player_status` and `ship_status`** read these and the readings and signals above (`docs/voice.md` "The Game's Readings as Tools"), and take the whole state as unknown with no frame for 2 s, `TelemetryFeed.StalledAfter`, by `TelemetryFeed.LastFrame` (`docs/game.md` "The Game-State Layer").
+- **The views `player_now`, `ship_now` and `warnings_now`** are written from these and the readings and signals above (`docs/voice.md` "The Game's Readings as Views"), and take the whole state as unknown with no frame for 2 s, `TelemetryFeed.StalledAfter`, by `TelemetryFeed.LastFrame` (`docs/game.md` "The Game-State Layer").
 - **Left out**: `altitude`, which read `FLT_MAX` throughout on LIVE; `heading`, the G-meter, the vertical speed, the pressure and the gravity, which nothing needs yet. A reading is added when something needs it.
 
 ## Actions

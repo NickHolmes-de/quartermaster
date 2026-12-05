@@ -83,12 +83,12 @@ $checks = @(
     @{ Step = 35; Title = "The session's debrief"; Sequences = @(, @("A session's debrief was given in the", 'Spoke [1-4] sentences of Debrief text')) }
     @{ Step = 36; Title = 'The mute key bound'; Sequences = @(, @('A private press opened no microphone, since the mute key is bound in the game')) }
     @{ Step = 37; Title = "The callouts' item"; Sequences = @(, @('The callouts were switched off', 'Quartermaster \S+ started', 'The callouts are off')) }
-    @{ Step = 40; Title = 'Where a place is'; Sequences = @(, @('The tool where_is was called', 'The exchange ended: answered in')) }
-    @{ Step = 41; Title = 'The nearest repair'; Sequences = @(, @('The tool nearest was called', 'The exchange ended: answered in')) }
-    @{ Step = 42; Title = 'How long at this burn'; Sequences = @(, @('The tool hydrogen_at_this_burn was called', 'The exchange ended: answered in')) }
-    @{ Step = 43; Title = 'Where am I'; Sequences = @(, @('The tool where_am_i was called', 'The exchange ended: answered in')) }
-    @{ Step = 44; Title = 'How am I doing'; Sequences = @(, @('The tool player_status was called', 'The exchange ended: answered in')) }
-    @{ Step = 45; Title = "How's my ship"; Sequences = @(, @('The tool ship_status was called', 'The exchange ended: answered in', 'The tool ship_status was called', 'The exchange ended: answered in')) }
+    @{ Step = 40; Title = 'Where a place is'; Sequences = @(, @('The tool query was called', 'The exchange ended: answered in')) }
+    @{ Step = 41; Title = 'The nearest repair'; Sequences = @(, @('The tool query was called', 'The exchange ended: answered in')) }
+    @{ Step = 42; Title = 'How long at this burn'; Sequences = @(, @('The tool query was called', 'The exchange ended: answered in')) }
+    @{ Step = 43; Title = 'Where am I'; Sequences = @(, @('The tool query was called', 'The exchange ended: answered in')) }
+    @{ Step = 44; Title = 'How am I doing'; Sequences = @(, @('The tool query was called', 'The exchange ended: answered in')) }
+    @{ Step = 45; Title = "How's my ship"; Sequences = @(, @('The tool query was called', 'The exchange ended: answered in', 'The tool query was called', 'The exchange ended: answered in')) }
     @{ Step = 46; Title = 'A racing heart noted'; Sequences = @(, @('An exchange started', 'The first request carries a state note', 'The exchange ended: answered in')) }
     @{ Step = 48; Title = 'A respawn'; Sequences = @(, @('Game\.log shows a death', 'Game\.log shows a respawn, so the ship''s signals are unknown')) }
     @{ Step = 50; Title = 'No game'; Sequences = @(, @("No command was carried out, since the game isn't running", 'The clip no_game played')) }
@@ -105,13 +105,13 @@ $checks = @(
             @('No exchange was started, since no Anthropic key is set', 'The clip no_key played'))
     }
     @{ Step = 58; Title = 'No speaking voice'; Sequences = @(, @("The speaking voice's files are missing", 'The clip \w+ played')) }
-    @{ Step = 62; Title = 'The distance between two places'; Sequences = @(, @('The tool distance was called', 'The exchange ended: answered in')) }
-    @{ Step = 63; Title = 'The nearest to a named place'; Sequences = @(, @('The tool nearest was called', 'The exchange ended: answered in')) }
+    @{ Step = 62; Title = 'The distance between two places'; Sequences = @(, @('The tool query was called', 'The exchange ended: answered in')) }
+    @{ Step = 63; Title = 'The nearest to a named place'; Sequences = @(, @('The tool query was called', 'The exchange ended: answered in')) }
     @{ Step = 64; Title = 'The last visit'; Sequences = @(, @('The tool query was called', 'The exchange ended: answered in')) }
-    @{ Step = 65; Title = "A place's description"; Sequences = @(, @('The tool where_is was called', 'The exchange ended: answered in')) }
-    @{ Step = 66; Title = 'The nearest of a kind'; Sequences = @(, @('The tool nearest was called', 'The exchange ended: answered in')) }
-    @{ Step = 67; Title = 'The nearest with several services'; Sequences = @(, @('The tool nearest was called', 'The exchange ended: answered in')) }
-    @{ Step = 68; Title = 'What is on or around a body'; Sequences = @(, @('The tool places_at was called', 'The exchange ended: answered in')) }
+    @{ Step = 65; Title = "A place's description"; Sequences = @(, @('The tool query was called', 'The exchange ended: answered in')) }
+    @{ Step = 66; Title = 'The nearest of a kind'; Sequences = @(, @('The tool query was called', 'The exchange ended: answered in')) }
+    @{ Step = 67; Title = 'The nearest with several services'; Sequences = @(, @('The tool query was called', 'The exchange ended: answered in')) }
+    @{ Step = 68; Title = 'What is on or around a body'; Sequences = @(, @('The tool query was called', 'The exchange ended: answered in')) }
     @{ Step = 69; Title = 'Where the player paid'; Sequences = @(, @('The tool query was called', 'The exchange ended: answered in')) }
     @{ Step = 70; Title = 'Where the player earned most'; Sequences = @(, @('The tool query was called', 'The exchange ended: answered in')) }
     @{ Step = 71; Title = "Today's route"; Sequences = @(, @('The tool query was called', 'The exchange ended: answered in')) }

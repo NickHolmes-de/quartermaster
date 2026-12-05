@@ -30,7 +30,7 @@ public sealed class MadeUpStoreTests : IDisposable
 
     /// <summary>
     /// A fixed query, or several, for each question of the measure set that needs a tool, by its words, which answers
-    /// it from the views as <c>query</c> would with every tool that reads withheld.
+    /// it from the views as <c>query</c> would.
     /// </summary>
     private static readonly Dictionary<string, string[]> Reference = new(StringComparer.Ordinal)
     {
@@ -176,7 +176,7 @@ public sealed class MadeUpStoreTests : IDisposable
     }
 
     [Fact]
-    public async Task Run_OffersQueryBesideTheOtherTools_CountsAnAnswerHoldingWhatItMust_AndNamesWhatTheGuardsMiss()
+    public async Task Run_OffersQueryAndGameAction_CountsAnAnswerHoldingWhatItMust_AndNamesWhatTheGuardsMiss()
     {
         var set = LlmMeasure.ReadSet(
         [
@@ -206,33 +206,19 @@ public sealed class MadeUpStoreTests : IDisposable
     }
 
     [Fact]
-    public async Task Run_WithEveryTool_ChecksNotWhatALineAnsweredByAnotherToolExpects()
+    public async Task Run_ACallOfAToolThatLeft_IsRefused_AndTheLineIsWrong()
     {
-        var set = LlmMeasure.ReadSet(["question | where_am_i | where am I | expects Lorville"]);
-        _llm.Call(("where_am_i", "{}"));
-        _llm.Answer("You are at Everus Harbor.");
-
-        var results = await new LlmMeasure(_llm, _keys, TimeProvider.System, _output).RunAsync(set, TestContext.Current.CancellationToken);
-
-        Assert.True(results[0].AnswersRight);
-        Assert.Null(results[0].Misses);
-    }
-
-    [Fact]
-    public async Task Run_WithEveryReadToolWithheld_RefusesAReadToolsCall_AndRunsItNot()
-    {
-        var set = LlmMeasure.ReadSet(["question | where_am_i | where am I | expects Everus"]);
+        var set = LlmMeasure.ReadSet(["question | query | where am I | expects Everus"]);
         _llm.Call(("where_am_i", "{}"));
         _llm.Answer("I can't say.");
 
-        var results = await new LlmMeasure(_llm, _keys, TimeProvider.System, _output, withheld: LlmMeasure.EveryReadTool).RunAsync(set, TestContext.Current.CancellationToken);
+        var results = await new LlmMeasure(_llm, _keys, TimeProvider.System, _output).RunAsync(set, TestContext.Current.CancellationToken);
 
         Assert.False(results[0].Right);
         Assert.Empty(results[0].Got);
         var refused = Assert.IsType<ToolResultBlock>(_llm.Requests[1].Messages[^1].Content[0].Value);
         Assert.True(refused.IsError);
-        Assert.Contains(Answers.NotOffered, System.Text.Encoding.UTF8.GetString(refused.Content.Span), StringComparison.Ordinal);
-        Assert.Contains("thinking off, reads withheld", _output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("no such tool", System.Text.Encoding.UTF8.GetString(refused.Content.Span), StringComparison.Ordinal);
     }
 
     /// <summary>This month as the measure's own clock gives it, since <see cref="LlmMeasure"/> runs on the system's.</summary>

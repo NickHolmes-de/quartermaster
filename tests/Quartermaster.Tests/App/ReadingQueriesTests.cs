@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Quartermaster.App;
 using Quartermaster.Game.Telemetry.Decoding;
 using Quartermaster.GameState;
@@ -9,9 +8,9 @@ using Quartermaster.Voice.Llm;
 namespace Quartermaster.Tests.App;
 
 /// <summary>
-/// <c>hydrogen_at_this_burn</c> and <c>player_status</c> against made-up readings of the game. The ship's class is a
-/// marker past its maker's code, and the readings the tools don't send carry marker values, so that only what the
-/// allow-list names may be sent (DATA-17).
+/// The readings <c>now</c>'s views are written from, and the state note, against made-up readings of the game. The
+/// ship's class is a marker past its maker's code, and the readings the views don't hold carry marker values, so that
+/// only what the views name may be sent (DATA-17).
 /// </summary>
 public sealed class ReadingQueriesTests
 {
@@ -44,44 +43,25 @@ public sealed class ReadingQueriesTests
     }
 
     [Fact]
-    public async Task Hydrogen_IsReadOnTheDispatcher_WhenAsked()
+    public void Result_AShipsClass_IsItsNameWithoutItsMakersCode()
     {
-        var posted = new List<Action>();
-        var readings = new ReadingQueries(posted.Add, () => new HydrogenNow("MRKR_MARKERSHIP", true, false, 0.3, 12), () => null, () => null);
-
-        var asked = readings.HydrogenAsync(TestContext.Current.CancellationToken);
-        Assert.False(asked.IsCompleted);
-        Assert.Single(posted)();
-        var result = await asked;
+        var result = ReadingQueries.Result(new HydrogenNow("MRKR_MARKERSHIP", true, false, 0.3, 12));
 
         Assert.Equal("12 minutes", result.Lasts);
         Assert.Equal("MARKERSHIP", result.Ship);
-        Assert.DoesNotContain("MRKR", JsonSerializer.Serialize(result, LlmJson.Default.EnduranceResult), StringComparison.Ordinal);
+        Assert.DoesNotContain("MRKR", result.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task Hydrogen_ADispatcherThatNeverRuns_IsCancelledWithTheExchange()
+    public async Task StateNote_ADispatcherThatNeverRuns_IsCancelledWithTheExchange()
     {
         using var cancel = new CancellationTokenSource();
-        var readings = new ReadingQueries(_ => { }, () => throw new InvalidOperationException(), () => null, () => null);
+        var readings = new ReadingQueries(_ => { }, () => throw new InvalidOperationException(), () => null);
 
-        var asked = readings.HydrogenAsync(cancel.Token);
+        var asked = readings.StateNoteAsync(cancel.Token);
         await cancel.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => asked);
-    }
-
-    [Fact]
-    public async Task PlayerStatus_IsReadOnTheDispatcher_WhenAsked()
-    {
-        var posted = new List<Action>();
-        var readings = new ReadingQueries(posted.Add, () => throw new InvalidOperationException(), () => null, () => null);
-
-        var asked = readings.PlayerStatusAsync(TestContext.Current.CancellationToken);
-        Assert.False(asked.IsCompleted);
-        Assert.Single(posted)();
-
-        Assert.Equal(StatusBands.NoStreamNote, (await asked).Note);
     }
 
     [Fact]
@@ -98,7 +78,7 @@ public sealed class ReadingQueriesTests
         Publish(layer, GameReadings.CrimeStat, 2);
         layer.Publish(GameSignals.Breathable, "no", SignalSource.Telemetry, T0);
 
-        // Markers in what player_status does not send.
+        // Markers in what player_now does not hold.
         Publish(layer, GameReadings.Speed, 987654.321);
         Publish(layer, GameReadings.Balance, 876543.21);
         Publish(layer, GameReadings.HydrogenFuel, 0.765432);
@@ -116,8 +96,8 @@ public sealed class ReadingQueriesTests
         Assert.Equal(new StatusField("2", null), result.CrimeStat);
         Assert.Null(result.Note);
 
-        var json = JsonSerializer.Serialize(result, LlmJson.Default.PlayerStatusResult);
-        Assert.All(["987", "876", "765", "3456", "2345", "1234"], marker => Assert.DoesNotContain(marker, json, StringComparison.Ordinal));
+        var text = result.ToString();
+        Assert.All(["987", "876", "765", "3456", "2345", "1234"], marker => Assert.DoesNotContain(marker, text, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -141,7 +121,6 @@ public sealed class ReadingQueriesTests
         Assert.All(
             [result.Oxygen, result.Food, result.Drink, result.BodyTemperature, result.HeartRate, result.Breathable, result.OutsideTemperature, result.CrimeStat],
             field => Assert.Equal(StatusField.Unknown, field));
-        Assert.Contains("\"crime_stat\":{\"band\":\"unknown\"}", JsonSerializer.Serialize(result, LlmJson.Default.PlayerStatusResult), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -163,21 +142,7 @@ public sealed class ReadingQueriesTests
         Assert.Null(PlayerNow.From(layer, T0, T0 + TelemetryFeed.StalledAfter + TimeSpan.FromMilliseconds(1)));
         Assert.NotNull(PlayerNow.From(layer, T0, T0 + TelemetryFeed.StalledAfter));
 
-        var json = JsonSerializer.Serialize(ReadingQueries.Result((PlayerNow?)null), LlmJson.Default.PlayerStatusResult);
-        Assert.Equal("{\"note\":\"no stream\"}", json);
-    }
-
-    [Fact]
-    public async Task ShipStatus_IsReadOnTheDispatcher_WhenAsked()
-    {
-        var posted = new List<Action>();
-        var readings = new ReadingQueries(posted.Add, () => throw new InvalidOperationException(), () => null, () => new ShipNow(Ship: null));
-
-        var asked = readings.ShipStatusAsync(TestContext.Current.CancellationToken);
-        Assert.False(asked.IsCompleted);
-        Assert.Single(posted)();
-
-        Assert.Equal(ReadingQueries.NoShipNote, (await asked).Note);
+        Assert.Equal(new PlayerStatusResult(Note: StatusBands.NoStreamNote), ReadingQueries.Result((PlayerNow?)null));
     }
 
     [Fact]
@@ -198,7 +163,7 @@ public sealed class ReadingQueriesTests
         Publish(layer, GameReadings.Hull, 0.873456);
         Publish(layer, GameReadings.Shields, 0.453456);
 
-        // Markers in what ship_status does not send.
+        // Markers in what ship_now and warnings_now do not hold.
         Publish(layer, GameReadings.Speed, 987654.321);
         Publish(layer, GameReadings.Balance, 876543.21);
         Publish(layer, GameReadings.HeartRate, 131.23456);
@@ -223,9 +188,9 @@ public sealed class ReadingQueriesTests
         Assert.Equal(new StatusField("45%", null), result.Shields);
         Assert.Null(result.Note);
 
-        var json = JsonSerializer.Serialize(result, LlmJson.Default.ShipStatusResult);
-        Assert.DoesNotContain("DRAK", json, StringComparison.Ordinal);
-        Assert.All(["987", "876", "131", "3456", "2345", "STOP", "TARGET", "ZONE", "START", "lights", "pilot", "\"shld\"", "\"cool\""], marker => Assert.DoesNotContain(marker, json, StringComparison.Ordinal));
+        var text = result.ToString() + string.Join(" ", result.Warnings!);
+        Assert.DoesNotContain("DRAK", text, StringComparison.Ordinal);
+        Assert.All(["987", "876", "131", "3456", "2345", "STOP", "TARGET", "ZONE", "START", "lights", "Pilot", "shld", "cool "], marker => Assert.DoesNotContain(marker, text, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -286,9 +251,7 @@ public sealed class ReadingQueriesTests
         Assert.All(
             [result.Quantum, result.Power, result.ShieldPower, result.Gear, result.Vtol, result.Decoys, result.Noise, result.Hull, result.Shields],
             field => Assert.Equal(StatusField.Unknown, field));
-        var json = JsonSerializer.Serialize(result, LlmJson.Default.ShipStatusResult);
-        Assert.Contains("\"hull\":{\"band\":\"unknown\"}", json, StringComparison.Ordinal);
-        Assert.Contains("\"landed\":{\"band\":\"no\"}", json, StringComparison.Ordinal);
+        Assert.Equal(StatusField.State("no"), result.Landed);
     }
 
     [Fact]
@@ -297,20 +260,18 @@ public sealed class ReadingQueriesTests
         var layer = Layer();
         Telemetry(layer, GameSignals.Power, "on");
 
-        var onFoot = JsonSerializer.Serialize(ReadingQueries.Result(ShipNow.From(layer, Seated() with { Ship = null }, T0, T0)), LlmJson.Default.ShipStatusResult);
-        Assert.Equal("{\"note\":\"no ship seated\"}", onFoot);
+        Assert.Equal(new ShipStatusResult(Note: ReadingQueries.NoShipNote), ReadingQueries.Result(ShipNow.From(layer, Seated() with { Ship = null }, T0, T0)));
 
         Assert.Null(ShipNow.From(layer, Seated(), lastFrame: null, T0));
         Assert.Null(ShipNow.From(layer, Seated(), T0, T0 + TelemetryFeed.StalledAfter + TimeSpan.FromMilliseconds(1)));
-        var noStream = JsonSerializer.Serialize(ReadingQueries.Result((ShipNow?)null), LlmJson.Default.ShipStatusResult);
-        Assert.Equal("{\"note\":\"no stream\"}", noStream);
+        Assert.Equal(new ShipStatusResult(Note: StatusBands.NoStreamNote), ReadingQueries.Result((ShipNow?)null));
     }
 
     [Fact]
     public async Task StateNote_IsReadOnTheDispatcher_WhenAsked()
     {
         var posted = new List<Action>();
-        var readings = new ReadingQueries(posted.Add, () => throw new InvalidOperationException(), () => new PlayerNow(null, null, null, null, null, 131, null, null, null), () => null);
+        var readings = new ReadingQueries(posted.Add, () => new PlayerNow(null, null, null, null, null, 131, null, null, null), () => null);
 
         var asked = readings.StateNoteAsync(TestContext.Current.CancellationToken);
         Assert.False(asked.IsCompleted);
@@ -330,7 +291,6 @@ public sealed class ReadingQueriesTests
         ShipNow? seen = null;
         var readings = new ReadingQueries(
             posted.Add,
-            () => throw new InvalidOperationException(),
             () => null,
             () =>
             {

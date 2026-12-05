@@ -1,65 +1,18 @@
-using System.Text;
-using System.Text.Json;
 using System.Text.Json.Serialization;
-using System.Text.Json.Serialization.Metadata;
 
 namespace Quartermaster.Voice.Llm;
 
 /// <summary>
-/// The allow-list (DATA-13, docs/voice.md "The Allow-List"): the records every tool result sent to the LLM is built
-/// from, in one place. <see cref="LlmJson"/>, the source-generated context that writes them, knows only these records,
-/// so that a field not in them has no way into a request. Every figure is a string, rounded as it is to be spoken
-/// (<see cref="Figures"/>), and every name from the game is a <see cref="GameName"/>, cleaned and cut at 64 characters.
-/// Each cap on a result's rows is a constant here, applied only in <see cref="Bounded"/>, through each record's
-/// <see cref="IToolResult{TSelf}.Capped"/>, so that a query returns every row and the allow-list cuts and counts them.
-/// A field is added only by a commit that adds it here and to the table in <c>docs/voice.md</c> together.
+/// The allow-list's records written in code (DATA-13, docs/voice.md "The Allow-List"): a debrief's figures, a refused
+/// call's reason, and the state note and the situation of the first message. <see cref="LlmJson"/>, the
+/// source-generated context that writes them, knows only these records, so that a field not in them has no way into a
+/// request. A <c>query</c>'s result is the views' columns, written by <see cref="StoreQueryTool"/>. Every figure is a
+/// string, rounded as it is to be spoken (<see cref="Figures"/>), and every name from the game is a
+/// <see cref="GameName"/>, cleaned and cut at 64 characters. A field is added only by a commit that adds it here and to
+/// the table in <c>docs/voice.md</c> together.
 /// </summary>
 public static class LlmAllowList
 {
-    /// <summary>The largest result, as JSON, in bytes.</summary>
-    public const int LargestResult = 8 * 1024;
-
-    /// <summary>The largest result of a place tool, as JSON, in bytes (docs/voice.md "The Places as Tools").</summary>
-    public const int LargestPlaceResult = 2 * 1024;
-
-    /// <summary>The most places a place tool gives.</summary>
-    public const int MostPlaces = 3;
-
-    /// <summary>The most places <c>places_at</c> gives; the rest are counted.</summary>
-    public const int MostPlacesAt = 10;
-
-    /// <summary>
-    /// A tool's result as the allow-list's JSON in UTF-8, within its bound: capped at the most rows its tool gives, then
-    /// its rows cut from the end, each counted where the result counts them, until it fits
-    /// <see cref="IToolResult{TSelf}.Largest"/>.
-    /// </summary>
-    public static byte[] BoundedUtf8<T>(T result)
-        where T : class, IToolResult<T>
-    {
-        ArgumentNullException.ThrowIfNull(result);
-        result = result.Capped();
-
-        // Serialised straight to UTF-8 and measured as bytes, as the bound is, and again only after a row is cut.
-        var json = JsonSerializer.SerializeToUtf8Bytes(result, T.Json);
-        while (json.Length > T.Largest && result.CutLast() is { } cut)
-        {
-            result = cut;
-            json = JsonSerializer.SerializeToUtf8Bytes(result, T.Json);
-        }
-
-        return json;
-    }
-
-    /// <summary>The result <see cref="BoundedUtf8"/> writes, as text, for a reader of it as JSON text.</summary>
-    public static string Bounded<T>(T result)
-        where T : class, IToolResult<T> => Encoding.UTF8.GetString(BoundedUtf8(result));
-
-    /// <summary><paramref name="rows"/> cut to <see cref="MostPlaces"/>, the rest dropped uncounted, as a place tool gives them.</summary>
-    internal static IReadOnlyList<T> CapPlaces<T>(IReadOnlyList<T> rows) => Cap(rows, null, MostPlaces).Rows;
-
-    /// <summary><paramref name="rows"/> cut to <see cref="MostPlacesAt"/>, and <paramref name="more"/> raised by the rows cut.</summary>
-    internal static (IReadOnlyList<T> Rows, int? More) CapPlacesAt<T>(IReadOnlyList<T> rows, int? more) => Cap(rows, more, MostPlacesAt);
-
     /// <summary>
     /// The state note for the first message (docs/voice.md "The State Note"): built only from the fields' and bands'
     /// enums, its sentence from <see cref="StateNoteTable"/>'s fixed words, cut at 200 characters with ", and more.",
@@ -73,29 +26,6 @@ public static class LlmAllowList
     /// </summary>
     public static string? Situation(Situation? situation) =>
         situation is { } known ? SituationTable.Start + SituationTable.Words[known] + "." : null;
-
-    private static (IReadOnlyList<T> Rows, int? More) Cap<T>(IReadOnlyList<T> rows, int? more, int most) =>
-        rows.Count <= most ? (rows, more) : ([.. rows.Take(most)], (more ?? 0) + rows.Count - most);
-}
-
-/// <summary>
-/// A tool's result that <see cref="LlmAllowList.Bounded"/> writes: its JSON from <see cref="LlmJson"/>, its bound, and
-/// how its rows are capped and cut. A result with no rows to cut takes the defaults, and is written whole.
-/// </summary>
-public interface IToolResult<TSelf>
-    where TSelf : class, IToolResult<TSelf>
-{
-    /// <summary>Its type in <see cref="LlmJson"/>.</summary>
-    static abstract JsonTypeInfo<TSelf> Json { get; }
-
-    /// <summary>The largest it may be, as JSON, in bytes.</summary>
-    static virtual int Largest => LlmAllowList.LargestResult;
-
-    /// <summary>Itself with its rows cut to the most its tool gives; itself when it has no such cap.</summary>
-    TSelf Capped() => (TSelf)this;
-
-    /// <summary>Itself with its last row cut, and counted where it counts the rows left out; null with no row left.</summary>
-    TSelf? CutLast() => null;
 }
 
 /// <summary>One closed run, as a debrief gives it.</summary>
@@ -134,201 +64,6 @@ public sealed record SessionDebriefFigures(
     string Legs,
     string OpenRuns,
     string WaitingForLabel);
-
-/// <summary>
-/// One place from the store of places, as the place tools give it (docs/voice.md "The Places as Tools"): its name, its
-/// kind, the name of what it is on or at and of its system, its services by their keys, and its straight-line distance
-/// from the player, or the planet or moon both are on or around instead (docs/locations.md "Distances").
-/// </summary>
-/// <param name="Place">Its name, as the store names it.</param>
-/// <param name="Kind">Its kind in words: <c>station</c>, <c>outpost</c>, <c>jump point</c>.</param>
-/// <param name="At">What it is on or at, unless that is its system.</param>
-/// <param name="Distance">Kilometres to two significant figures: <c>1,200 km</c>.</param>
-/// <param name="AlsoAt">The planet or moon both places are on or around, given instead of a distance.</param>
-/// <param name="Description">
-/// The place's own description from the starmap, cleaned and at most 300 characters: given only on <c>where_is</c>'s
-/// first place, and read by the number check for no figure.
-/// </param>
-public sealed record PlaceResult(
-    GameName Place,
-    string Kind,
-    GameName? At,
-    GameName? System,
-    IReadOnlyList<string> Services,
-    string? Distance,
-    GameName? AlsoAt,
-    string? Description = null);
-
-/// <summary>What <c>where_is</c> returns: up to three places that match, the closest match first, and its notes.</summary>
-/// <param name="PlayerAt">The place the player is at, as the store names it, when known.</param>
-/// <param name="Notes">Notes from a fixed set in the code, such as "no such place" or "from an older patch".</param>
-public sealed record WhereIsResult(GameName? PlayerAt, IReadOnlyList<PlaceResult> Places, IReadOnlyList<string>? Notes) : IToolResult<WhereIsResult>
-{
-    static JsonTypeInfo<WhereIsResult> IToolResult<WhereIsResult>.Json => LlmJson.Default.WhereIsResult;
-
-    static int IToolResult<WhereIsResult>.Largest => LlmAllowList.LargestPlaceResult;
-
-    WhereIsResult IToolResult<WhereIsResult>.Capped() => this with { Places = LlmAllowList.CapPlaces(Places) };
-
-    WhereIsResult? IToolResult<WhereIsResult>.CutLast() => Places.Count == 0 ? null : this with { Places = [.. Places.SkipLast(1)] };
-}
-
-/// <summary>
-/// What <c>nearest</c> returns: the services and the kind asked for, the place searched around, where the player is or
-/// the place named, then up to three other places of that kind that offer every service, the closest first.
-/// </summary>
-/// <param name="Services">The services' keys asked for, each a place must offer; empty with a kind alone.</param>
-/// <param name="Kind">The kind asked for, as the tool's enum names it (<c>jump_point</c>); null for any.</param>
-/// <param name="NearPlace">The place named to search around, with no distance of its own; null without one.</param>
-public sealed record NearestResult(
-    IReadOnlyList<string> Services,
-    string? Kind,
-    GameName? PlayerAt,
-    IReadOnlyList<PlaceResult> Places,
-    IReadOnlyList<string>? Notes,
-    PlaceResult? NearPlace = null) : IToolResult<NearestResult>
-{
-    static JsonTypeInfo<NearestResult> IToolResult<NearestResult>.Json => LlmJson.Default.NearestResult;
-
-    static int IToolResult<NearestResult>.Largest => LlmAllowList.LargestPlaceResult;
-
-    NearestResult IToolResult<NearestResult>.Capped() => this with { Places = LlmAllowList.CapPlaces(Places) };
-
-    NearestResult? IToolResult<NearestResult>.CutLast() => Places.Count == 0 ? null : this with { Places = [.. Places.SkipLast(1)] };
-}
-
-/// <summary>
-/// What <c>distance</c> returns: the two places found, with no distance of their own, then the distance between them,
-/// or the planet or moon both are on or around instead. A place not found is null, and the note says so.
-/// </summary>
-/// <remarks>It holds two places, and so is within <see cref="LlmAllowList.LargestPlaceResult"/> with nothing to cut.</remarks>
-public sealed record DistanceResult(PlaceResult? FromPlace, PlaceResult? ToPlace, string? Distance, GameName? AlsoAt, IReadOnlyList<string>? Notes)
-    : IToolResult<DistanceResult>
-{
-    static JsonTypeInfo<DistanceResult> IToolResult<DistanceResult>.Json => LlmJson.Default.DistanceResult;
-
-    static int IToolResult<DistanceResult>.Largest => LlmAllowList.LargestPlaceResult;
-}
-
-/// <summary>
-/// What <c>where_am_i</c> returns: the place the player's last jump arrived at, as <c>where_is</c> gives its first place,
-/// with its description and no distance, and the name of the jurisdiction the player last entered, each when known.
-/// </summary>
-/// <param name="Jurisdiction">The jurisdiction's name as <c>Game.log</c> gives it: <c>UEE</c>, <c>People's Alliance</c>.</param>
-public sealed record WhereAmIResult(PlaceResult? Place, GameName? Jurisdiction, IReadOnlyList<string>? Notes);
-
-/// <summary>One place under a body, as <c>places_at</c> gives it: its name, its kind in words, and what it is on or at when that is not the body.</summary>
-public sealed record PlaceUnderResult(GameName Place, string Kind, GameName? At);
-
-/// <summary>
-/// What <c>places_at</c> returns: the body matched, the kind and the service asked for, then at most 10 places the
-/// starmap shows under it, ordered by kind and then name, and the count of the rest.
-/// </summary>
-/// <param name="BodyPlace">The place matched for the name given, with no distance; null when none was found.</param>
-/// <param name="More">How many places past the cap were left out; null with none.</param>
-/// <param name="Count">How many places there are under the body, those left out included; null with no body found.</param>
-public sealed record PlacesAtResult(
-    PlaceResult? BodyPlace,
-    string? Kind,
-    string? Service,
-    IReadOnlyList<PlaceUnderResult> Places,
-    int? More,
-    IReadOnlyList<string>? Notes,
-    string? Count = null) : IToolResult<PlacesAtResult>
-{
-    static JsonTypeInfo<PlacesAtResult> IToolResult<PlacesAtResult>.Json => LlmJson.Default.PlacesAtResult;
-
-    static int IToolResult<PlacesAtResult>.Largest => LlmAllowList.LargestPlaceResult;
-
-    PlacesAtResult IToolResult<PlacesAtResult>.Capped()
-    {
-        var (rows, more) = LlmAllowList.CapPlacesAt(Places, More);
-        return this with { Places = rows, More = more };
-    }
-
-    PlacesAtResult? IToolResult<PlacesAtResult>.CutLast() =>
-        Places.Count == 0 ? null : this with { Places = [.. Places.SkipLast(1)], More = (More ?? 0) + 1 };
-}
-
-/// <summary>
-/// What <c>hydrogen_at_this_burn</c> returns: the ship the player sits in, the hydrogen in the tank as a share, and
-/// how long it lasts at the current burn, rounded as it is to be spoken (<see cref="Figures.Duration"/>). Or a note:
-/// "no ship seated", "not flying as pilot", "landed" or "no reading at this burn".
-/// </summary>
-public sealed record EnduranceResult(GameName? Ship, string? InTank, string? Lasts, string? Note);
-
-/// <summary>
-/// One field of a status tool: its figure, rounded as it is to be spoken, and its band (docs/voice.md "The Bands").
-/// A field the layer holds no value for has the band <c>unknown</c> and no figure; one whose thresholds are not yet set
-/// has its figure and no band; one that is a state, such as <c>breathable</c>, has its band and no figure.
-/// </summary>
-public sealed record StatusField(string? Figure, string? Band)
-{
-    /// <summary>A field the app can't read, said as not known, never as well.</summary>
-    public static StatusField Unknown { get; } = new(null, StatusBands.Unknown);
-
-    /// <summary>The field for <paramref name="value"/>: its figure and its band, or <see cref="Unknown"/> with no value.</summary>
-    public static StatusField Of(double? value, Func<double, string> figure, FieldBands? bands = null) =>
-        value is { } read ? new(figure(read), bands?.Of(read)) : Unknown;
-
-    /// <summary>A state as its band, with no figure: <c>yes</c> or <c>no</c>, or <see cref="Unknown"/> with none.</summary>
-    public static StatusField State(string? state) => state is null ? Unknown : new(null, state);
-}
-
-/// <summary>
-/// What <c>player_status</c> returns: the player's character now, each field with its figure and its band. Or the note
-/// "no stream", with no field.
-/// </summary>
-/// <param name="Food">The game's <c>hunger</c>, a share of how fed the character is.</param>
-/// <param name="Drink">The game's <c>thirst</c>, a share of how watered the character is.</param>
-/// <param name="Breathable"><c>yes</c> or <c>no</c>: the air where the player is.</param>
-/// <param name="CrimeStat">The crime stat's level, on 5.0; <c>unknown</c> on a build with none.</param>
-public sealed record PlayerStatusResult(
-    StatusField? Health = null,
-    StatusField? Oxygen = null,
-    StatusField? Food = null,
-    StatusField? Drink = null,
-    StatusField? BodyTemperature = null,
-    StatusField? HeartRate = null,
-    StatusField? Breathable = null,
-    StatusField? OutsideTemperature = null,
-    StatusField? CrimeStat = null,
-    string? Note = null);
-
-/// <summary>A warning light that is lit: its system's word, from <see cref="StatusBands.WarningWords"/>, and its level.</summary>
-/// <param name="Light">The system's word, such as <c>shields</c>.</param>
-/// <param name="Level"><c>minor</c> or <c>major</c>.</param>
-public sealed record ShipWarning(string Light, string Level);
-
-/// <summary>
-/// What <c>ship_status</c> returns: the ship the player sits in, and each field with its state or its figure. Or the
-/// note "no stream" or "no ship seated", with no field.
-/// </summary>
-/// <param name="Power">The power plant: <c>on</c> or <c>off</c>.</param>
-/// <param name="ShieldPower">The shields' power: <c>on</c> or <c>off</c>.</param>
-/// <param name="Gear"><c>down</c>, <c>up</c> or <c>moving</c>.</param>
-/// <param name="Vtol"><c>on</c>, <c>off</c> or <c>moving</c>.</param>
-/// <param name="Landed"><c>yes</c> or <c>no</c>.</param>
-/// <param name="Warnings">Only the lights lit, in the stream's order; empty with none.</param>
-/// <param name="Count">How many lights are lit; <c>unknown</c> when a light's state is not known, so that an empty list is never said as all clear when it was not read.</param>
-/// <param name="Hull">The hull, on 5.0; <c>unknown</c> on a build with none.</param>
-/// <param name="Shields">The shields' level, on 5.0; <c>unknown</c> on a build with none.</param>
-public sealed record ShipStatusResult(
-    GameName? Ship = null,
-    StatusField? Power = null,
-    StatusField? ShieldPower = null,
-    StatusField? Gear = null,
-    StatusField? Vtol = null,
-    StatusField? Landed = null,
-    IReadOnlyList<ShipWarning>? Warnings = null,
-    string? Count = null,
-    StatusField? Hydrogen = null,
-    StatusField? Quantum = null,
-    StatusField? Decoys = null,
-    StatusField? Noise = null,
-    StatusField? Hull = null,
-    StatusField? Shields = null,
-    string? Note = null);
 
 /// <summary>
 /// A field of the state note (docs/voice.md "The State Note"): a vital, the hull or the shields, or a system's warning
@@ -541,14 +276,6 @@ internal sealed record ToolError(string Error);
 /// only their fields. Names are written in snake case, and a field with no value is left out.
 /// </summary>
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
-[JsonSerializable(typeof(WhereIsResult))]
-[JsonSerializable(typeof(NearestResult))]
-[JsonSerializable(typeof(DistanceResult))]
-[JsonSerializable(typeof(PlacesAtResult))]
-[JsonSerializable(typeof(WhereAmIResult))]
-[JsonSerializable(typeof(EnduranceResult))]
-[JsonSerializable(typeof(PlayerStatusResult))]
-[JsonSerializable(typeof(ShipStatusResult))]
 [JsonSerializable(typeof(ToolError))]
 [JsonSerializable(typeof(RunDebriefFigures))]
 [JsonSerializable(typeof(SessionDebriefFigures))]

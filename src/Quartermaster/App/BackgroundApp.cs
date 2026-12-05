@@ -308,11 +308,10 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             Ask,
             ownPhrases.Said);
 
-        // An utterance no fixed phrase matched goes to the LLM, with a query of the crew member's store, the store of
-        // places' queries, the game's readings and the game's actions as its tools, off the dispatcher; its answer goes through the
-        // speaker's queue, and the actions it chose, once checked, through the command runner, as a matched utterance's
-        // commands do.
-        // The store's readings are read as the tools read them, on the dispatcher (docs/crew-member.md "The Tables").
+        // An utterance no fixed phrase matched goes to the LLM, with a query of the crew member's store and the game's
+        // actions as its tools, off the dispatcher; its answer goes through the speaker's queue, and the actions it chose,
+        // once checked, through the command runner, as a matched utterance's commands do.
+        // The store's readings are read on the dispatcher, as the state note's are (docs/crew-member.md "The Tables").
         _nowReadings = () => new NowReadings(
             PlayerNow.From(layer, feed.LastFrame, DateTimeOffset.UtcNow),
             ShipNow.From(layer, _trip.Now, feed.LastFrame, DateTimeOffset.UtcNow),
@@ -320,10 +319,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _storeQueries = new StoreQueries(() => _storeFill, log);
         _answers = new Answers(
             _llm,
-            new PlaceQueries(() => _places.Index, () => _places.Note == PlacesStatus.PatchNote, () => _trip.Now),
             new ReadingQueries(
                 _dispatcher.Post,
-                () => _feed.Reading(DateTimeOffset.UtcNow),
                 () => PlayerNow.From(layer, feed.LastFrame, DateTimeOffset.UtcNow),
                 () => ShipNow.From(layer, _trip.Now, feed.LastFrame, DateTimeOffset.UtcNow),
                 ship => _situation.Of(ship, layer.Value(GameSignals.Armistice)?.State, DateTimeOffset.UtcNow)),

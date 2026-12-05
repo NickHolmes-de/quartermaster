@@ -6,13 +6,12 @@ namespace Quartermaster.Tests.ConsoleCommands;
 
 /// <summary>
 /// <c>query</c> as the only tool that reads (ADR 0035): its description names every view's column and every function;
-/// the made-up store, through the app's views and functions, answers every line of the reads set with what the line
-/// expects, by a fixed query, so that a miss in a run is the model's; and <c>measure-llm --withhold reads</c> offers <c>query</c> and <c>game_action</c> alone.
+/// the made-up store's views and functions answer the places and the readings as the measure set expects; and
+/// <c>measure-llm</c> offers <c>query</c> and <c>game_action</c> alone.
 /// </summary>
 public sealed class QueryAloneTests : IDisposable
 {
     private static readonly DateTimeOffset Noon = new(2026, 12, 10, 12, 0, 0, TimeSpan.Zero);
-    private const string ThisMonth = "2026-12";
     private const string Today = "2026-12-10";
 
     private readonly MadeUpStore _store = new(new FixedTime(Noon));
@@ -26,62 +25,11 @@ public sealed class QueryAloneTests : IDisposable
         _output.Dispose();
     }
 
-    private const string Here = "(SELECT place FROM now)";
-
-    /// <summary>A fixed query for each question of the reads set that needs a tool, by its words, over the app's views and functions.</summary>
-    private static readonly Dictionary<string, string[]> ReadsReference = new(StringComparer.Ordinal)
-    {
-        ["where's the nearest clinic"] = [$"SELECT DISTINCT place, distance_km(place, {Here}) AS distance_km FROM places WHERE service = 'medical' AND distance_km > 0 ORDER BY distance_km LIMIT 1"],
-        ["where is Miler's Rest"] = ["SELECT DISTINCT place, kind, on_place FROM places WHERE place = place_named('Miler''s Rest')"],
-        ["how far is Miller's Rest from Lorville"] = ["SELECT distance_km('Miller''s Rest', 'Lorville') AS distance_km"],
-        ["where's the nearest refinery to Lorville"] = ["SELECT DISTINCT place, distance_km(place, 'Lorville') AS distance_km FROM places WHERE service = 'refinery' AND distance_km > 0 ORDER BY distance_km LIMIT 1"],
-        ["tell me about Lorville"] = ["SELECT DISTINCT place, kind, on_place, body FROM places WHERE place = place_named('Lorville')"],
-        ["where am I"] = ["SELECT place, body FROM now"],
-        ["what's the nearest station"] = [$"SELECT DISTINCT place, distance_km(place, {Here}) AS distance_km FROM places WHERE kind = 'station' AND distance_km > 0 ORDER BY distance_km LIMIT 1"],
-        ["where can I find a hangar and a clinic"] = ["SELECT place FROM places WHERE service IN ('hangar', 'medical') GROUP BY place HAVING count(DISTINCT service) = 2"],
-        ["how many stations orbit Hurston"] = ["SELECT count(DISTINCT place) AS station_count FROM places WHERE kind = 'station' AND on_place = 'Hurston'"],
-        ["how long can I fly at this burn"] = ["SELECT hydrogen_lasts FROM ship_now"],
-        ["how am I doing"] = ["SELECT food_share, food_band FROM player_now"],
-        ["can I breathe out there"] = ["SELECT breathable FROM player_now"],
-        ["how's my ship"] = ["SELECT light, level FROM warnings_now"],
-        ["how much hydrogen is in the tank"] = ["SELECT hydrogen_share FROM ship_now"],
-        ["will I make it"] = ["SELECT usual_hydrogen_share, left_after_usual_hydrogen_share FROM trip_fuel"],
-        ["what did mining make this month"] = [$"SELECT sum(profit_auec) AS profit_auec FROM runs WHERE activity = 'mining' AND month = '{ThisMonth}'"],
-        ["how far is the place I earn most from here"] = [$"SELECT stop, sum(profit_auec) AS profit_auec, distance_km(stop, {Here}) AS distance_km FROM runs GROUP BY stop ORDER BY profit_auec DESC LIMIT 1"],
-        ["will I make it, and if not where's the nearest refuel"] = ["SELECT usual_hydrogen_share, left_after_usual_hydrogen_share FROM trip_fuel"],
-        ["what did I pay for repairs here before"] = [$"SELECT sum(amount_auec) AS paid_auec FROM running_costs WHERE kind = 'repair' AND stop = {Here}"],
-        ["give me a status report"] = ["SELECT food_band FROM player_now", "SELECT light FROM warnings_now"],
-    };
-
-    private static IReadOnlyList<MeasuredUtterance> ReadsSet() =>
-        LlmMeasure.ReadSet(File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "Voice", "llm-reads-set.txt")));
-
-    private static IReadOnlyList<MeasuredUtterance> Set(string file) =>
-        LlmMeasure.ReadSet(File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "Voice", file)));
-
-    public static TheoryData<string> ReadsLines() => [.. ReadsSet().Where(u => !u.IsCommand && u.Expected.Count > 0).Select(u => u.Words)];
-
-    [Theory]
-    [MemberData(nameof(ReadsLines))]
-    public void EveryReadsLine_IsAnsweredByTheViews_WithWhatItExpects(string words)
-    {
-        var utterance = ReadsSet().Single(u => u.Words == words);
-        Assert.True(ReadsReference.TryGetValue(words, out var queries), $"no fixed query for \"{words}\"");
-        Assert.NotEmpty(utterance.ExpectedWords);
-
-        Assert.Empty(LlmMeasure.Missing(utterance.ExpectedWords, queries.Select(Rows)));
-    }
-
     [Fact]
-    public void TheReadsSet_HoldsTheMeasureSetsCommands_AndAtMostAnHoursExchanges()
+    public void TheReadings_CanBreathe_AndTheTanksShare_AreInTheViews()
     {
-        var set = ReadsSet();
-
-        Assert.Equal(
-            Set("llm-measure-set.txt").Where(u => u.IsCommand).Select(u => (u.Words, string.Join("+", u.Expected))),
-            set.Where(u => u.IsCommand).Select(u => (u.Words, string.Join("+", u.Expected))));
-        Assert.True(set.Count <= ExchangeBudget.Most);
-        Assert.All(set.Where(u => !u.IsCommand && u.Expected.Count > 0), u => Assert.NotEmpty(u.ExpectedWords));
+        Assert.Equal("no", Rows("SELECT breathable FROM player_now"));
+        Assert.Equal("40%", Rows("SELECT hydrogen_share FROM ship_now"));
     }
 
     [Fact]
@@ -115,21 +63,21 @@ public sealed class QueryAloneTests : IDisposable
     }
 
     [Fact]
-    public void TheReadings_AreBandedAsTheStatusToolsGiveThem()
+    public void TheReadings_AreBandedAsTheStateNoteBandsThem()
     {
         Assert.Equal("18% | low | no | ", Rows("SELECT food_share, food_band, breathable, crime_stat FROM player_now"));
         Assert.Equal("Cutlass Black | 23 minutes | unknown | 2", Rows("SELECT ship, hydrogen_lasts, shields_band, warning_count FROM ship_now"));
     }
 
     [Fact]
-    public async Task Run_WithEveryReadToolWithheld_OffersQueryAndGameActionAlone_AndMeetsEachNeedByQuery()
+    public async Task Run_OffersQueryAndGameActionAlone_AndMeetsEachNeedByQuery()
     {
-        var set = LlmMeasure.ReadSet(["question | player_status | how am I doing | expects food", "command | lights_on | turn the lights on"]);
+        var set = LlmMeasure.ReadSet(["question | query | how am I doing | expects food", "command | lights_on | turn the lights on"]);
         _llm.Call(("query", """{"sql": "SELECT food_share, food_band FROM player_now"}"""));
         _llm.Answer("Your food reads 18%, low.");
         _llm.Call(("game_action", """{"action": "lights_on"}"""));
 
-        var results = await new LlmMeasure(_llm, _keys, TimeProvider.System, _output, withheld: LlmMeasure.EveryReadTool).RunAsync(set, TestContext.Current.CancellationToken);
+        var results = await new LlmMeasure(_llm, _keys, TimeProvider.System, _output).RunAsync(set, TestContext.Current.CancellationToken);
 
         Assert.Equal([LlmTools.Query, LlmTools.GameAction], _llm.Requests[0].Tools.Select(t => t.Name));
         Assert.Same(LlmTools.QueryTool, _llm.Requests[0].Tools[0]);

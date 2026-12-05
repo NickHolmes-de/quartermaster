@@ -71,48 +71,9 @@ internal sealed class FakeLlmClient : ILlmClient
     });
 }
 
-/// <summary>Stands in for the game's readings: a made-up result, each call kept.</summary>
+/// <summary>Stands in for the game's readings: a made-up state note and situation.</summary>
 internal sealed class FakeGameReadings : IGameReadings
 {
-    public List<string> Calls { get; } = [];
-
-    public EnduranceResult Hydrogen { get; set; } = new(GameName.Of("Cutlass Black"), "40%", "23 minutes", null);
-
-    public Task<EnduranceResult> HydrogenAsync(CancellationToken cancellation)
-    {
-        Calls.Add("hydrogen_at_this_burn");
-        return Task.FromResult(Hydrogen);
-    }
-
-    public PlayerStatusResult Player { get; set; } = new(
-        Health: new("82%", null),
-        Food: new("18%", "low"),
-        HeartRate: new("78 beats a minute", "normal"),
-        Breathable: StatusField.State("no"),
-        CrimeStat: StatusField.Unknown);
-
-    public Task<PlayerStatusResult> PlayerStatusAsync(CancellationToken cancellation)
-    {
-        Calls.Add("player_status");
-        return Task.FromResult(Player);
-    }
-
-    public ShipStatusResult Ship { get; set; } = new(
-        Ship: GameName.Of("Cutlass Black"),
-        Power: StatusField.State("on"),
-        Gear: StatusField.State("up"),
-        Warnings: [new ShipWarning("shields", "major")],
-        Count: "1",
-        Hydrogen: new("40%", null),
-        Quantum: StatusField.Unknown,
-        Hull: StatusField.Unknown);
-
-    public Task<ShipStatusResult> ShipStatusAsync(CancellationToken cancellation)
-    {
-        Calls.Add("ship_status");
-        return Task.FromResult(Ship);
-    }
-
     /// <summary>What the state note's read gives; nothing, all well, by default.</summary>
     public IReadOnlyList<StateNoteItem> Note { get; set; } = [];
 
@@ -129,66 +90,6 @@ internal sealed class FakeGameReadings : IGameReadings
     {
         NoteReads++;
         return NoteFails is { } failure ? Task.FromException<StateNow>(failure) : Task.FromResult(new StateNow(Note, Situation));
-    }
-}
-
-/// <summary>Stands in for the store of places' queries: made-up results, each call kept.</summary>
-internal sealed class FakePlaceQueries : IPlaceQueries
-{
-    public List<string> Calls { get; } = [];
-
-    public WhereIsResult Where { get; set; } = new(GameName.Of("Everus Harbor"), [new(GameName.Of("Lorville"), "city", GameName.Of("Hurston"), GameName.Of("Stanton"), ["vehicle_services", "medical"], "1,700 km", null)], null);
-
-    public NearestResult Near { get; set; } = new(["vehicle_services"], null, GameName.Of("Everus Harbor"), [new(GameName.Of("Lorville"), "city", GameName.Of("Hurston"), GameName.Of("Stanton"), ["vehicle_services"], null, GameName.Of("Hurston"))], null);
-
-    public WhereIsResult WhereIs(string place)
-    {
-        Calls.Add($"where_is {place}");
-        return Where;
-    }
-
-    public NearestResult Nearest(IReadOnlyList<string> services, string? kind, string? near = null)
-    {
-        var call = $"nearest {string.Join("+", services)}";
-        call += kind is null ? "" : $" kind {kind}";
-        call += near is null ? "" : $" near {near}";
-        Calls.Add(call);
-        return Near;
-    }
-
-    public DistanceResult Apart { get; set; } = new(
-        new(GameName.Of("Lorville"), "city", GameName.Of("Hurston"), GameName.Of("Stanton"), ["vehicle_services"], null, null),
-        new(GameName.Of("Orison"), "city", GameName.Of("Crusader"), GameName.Of("Stanton"), ["vehicle_services"], null, null),
-        "32 million km",
-        null,
-        null);
-
-    public DistanceResult Distance(string? first, string second)
-    {
-        Calls.Add(first is null ? $"distance here {second}" : $"distance {first} {second}");
-        return Apart;
-    }
-
-    public PlacesAtResult Under { get; set; } = new(
-        new(GameName.Of("Hurston"), "planet", null, GameName.Of("Stanton"), [], null, null),
-        "station",
-        null,
-        [new(GameName.Of("Everus Harbor"), "station", null), new(GameName.Of("HUR-L1 Green Glade Station"), "station", GameName.Of("Stanton"))],
-        null,
-        null);
-
-    public WhereAmIResult Here { get; set; } = new(new(GameName.Of("Everus Harbor"), "station", GameName.Of("Hurston"), GameName.Of("Stanton"), ["docking"], null, null, "A made-up station."), GameName.Of("UEE"), null);
-
-    public WhereAmIResult WhereAmI()
-    {
-        Calls.Add("where_am_i");
-        return Here;
-    }
-
-    public PlacesAtResult PlacesAt(string body, string? kind, string? service)
-    {
-        Calls.Add($"places_at {body} {kind ?? "any"} {service ?? "any"}");
-        return Under;
     }
 }
 

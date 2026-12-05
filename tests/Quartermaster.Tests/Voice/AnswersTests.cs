@@ -10,7 +10,6 @@ public sealed class AnswersTests : IDisposable
     private readonly FakeLlmClient _llm = new();
     private readonly FakeKeyStore _keys = new() { Keys = { ["anthropic"] = "sk-ant-api03-MARKERkey000000000000" } };
     private readonly FakeStoreQueries _store = new();
-    private readonly FakePlaceQueries _places = new();
     private readonly FakeGameReadings _readings = new();
     private readonly TimerTime _time = new();
     /// <summary>What was said, by its case of <see cref="Saying"/>.</summary>
@@ -26,7 +25,7 @@ public sealed class AnswersTests : IDisposable
     {
         _log = new AppLog(_logText, TimeProvider.System, profile: null);
         _sender = new LlmSender(_llm, _keys, _time, _log);
-        _answers = new Answers(_sender, _places, _readings, new ExchangeBudget(TimeProvider.System), Say, (phrases, exchange) => { _carried.Add(phrases); _carriedWith.Add(exchange); }, _time, _log, store: _store);
+        _answers = new Answers(_sender, _readings, new ExchangeBudget(TimeProvider.System), Say, (phrases, exchange) => { _carried.Add(phrases); _carriedWith.Add(exchange); }, _time, _log, store: _store);
     }
 
     public void Dispose() => _logText.Dispose();
@@ -68,59 +67,56 @@ public sealed class AnswersTests : IDisposable
         Assert.All(texts, text => Assert.Equal(exchange.Token, text.Exchange));
     }
 
-    [Fact]
-    public async Task Ask_ALedgerToolThatLeft_IsRefusedAsNoSuchTool_AndRunsNothing()
+    [Theory]
+    [InlineData("earnings", """{"period": "this_month", "by": "activity"}""")]
+    [InlineData("where_is", """{"place": "Lorville"}""")]
+    [InlineData("nearest", """{"services": ["vehicle_services"]}""")]
+    [InlineData("distance", """{"to": "Orison"}""")]
+    [InlineData("places_at", """{"body": "Hurston"}""")]
+    [InlineData("where_am_i", "{}")]
+    [InlineData("hydrogen_at_this_burn", "{}")]
+    [InlineData("player_status", "{}")]
+    [InlineData("ship_status", "{}")]
+    public async Task Ask_AToolThatLeft_IsRefusedAsNoSuchTool_AndRunsNothing(string tool, string input)
     {
-        _llm.Call(("earnings", """{"period": "this_month", "by": "activity"}"""));
+        _llm.Call((tool, input));
         _llm.Answer("My books don't hold that.");
 
-        await _answers.AskAsync("what did mining make this month", TestContext.Current.CancellationToken);
+        await _answers.AskAsync("what is it", TestContext.Current.CancellationToken);
 
         Assert.Empty(_store.Calls);
         var result = Assert.IsType<ToolResultBlock>(Assert.Single(_llm.Requests[1].Messages[^1].Content).Value);
         Assert.True(result.IsError);
         Assert.Contains("no such tool", result.Text(), StringComparison.Ordinal);
-        Assert.DoesNotContain("earnings", _logText.ToString(), StringComparison.Ordinal);
-        Assert.DoesNotContain(_llm.Requests[0].Tools, t => t.Name == "earnings");
+        Assert.DoesNotContain(tool, _logText.ToString(), StringComparison.Ordinal);
+        Assert.Equal([LlmTools.Query, LlmTools.GameAction], _llm.Requests[0].Tools.Select(t => t.Name));
     }
 
     [Fact]
-    public async Task Ask_WhereIsAPlace_CallsWhereIs_AndSpeaksItsDistance()
+    public async Task Ask_WhereIsAPlace_RunsAQuery_AndSpeaksItsNamesAndDistance()
     {
-        _llm.Call(("where_is", """{"place": "Lorvill"}"""));
-        _llm.Answer("Lorville is a city on Hurston, about 1,700 km from Everus Harbor.");
+        (_store.Columns, _store.Rows, _store.Names) = (["place", "body", "distance_km"], [["Lorville", "Hurston", "1,700"]], ["Lorville", "Hurston"]);
+        _llm.Call(Query("SELECT place, body, distance_km(place, (SELECT place FROM now)) AS distance_km FROM places WHERE place = place_named('Lorvill')"));
+        _llm.Answer("Lorville is a city on Hurston, about 1,700 km away. It is 45 km from the pad.");
 
         await _answers.AskAsync("where is Lorvill", TestContext.Current.CancellationToken);
 
-        Assert.Equal(["where_is Lorvill"], _places.Calls);
-        Assert.Equal(["Lorville is a city on Hurston, about 1,700 km from Everus Harbor."], Texts());
-        var result = Assert.IsType<ToolResultBlock>(Assert.Single(_llm.Requests[1].Messages[^1].Content).Value);
-        Assert.Contains("\"distance\":\"1,700 km\"", result.Text(), StringComparison.Ordinal);
-        Assert.DoesNotContain("Lorvill\"", result.Text(), StringComparison.Ordinal);
+        Assert.Single(_store.Calls);
+        Assert.Equal(["Lorville is a city on Hurston, about 1,700 km away."], Texts());
+        Assert.Equal("couldnt_check", Assert.IsType<ClipSaying>(_said[^1]).Clip);
     }
 
     [Fact]
-    public async Task Ask_HowFarAPlaceIsFromHere_CallsDistanceWithNoFrom_AndSpeaksTheDistance()
+    public async Task Ask_HowAmIDoing_RunsAQuery_AndAFigureItDidNotGiveIsCut()
     {
-        _llm.Call(("distance", """{"to": "Orison"}"""));
-        _llm.Answer("Orison is about 32 million km from Lorville.");
+        (_store.Columns, _store.Rows) = (["health_share", "health_band", "food_share", "food_band"], [["82%", "normal", "18%", "low"]]);
+        _llm.Call(Query("SELECT health_share, health_band, food_share, food_band FROM player_now"));
+        _llm.Answer("Food's low at 18%, and your health reads 82%. Your oxygen reads 64%.");
 
-        await _answers.AskAsync("how far is Orison from here", TestContext.Current.CancellationToken);
+        await _answers.AskAsync("how am I doing", TestContext.Current.CancellationToken);
 
-        Assert.Equal(["distance here Orison"], _places.Calls);
-        Assert.Equal(["Orison is about 32 million km from Lorville."], Texts());
-    }
-
-    [Fact]
-    public async Task Ask_TheNearestRepair_CallsNearest_AndAFigureNoToolGaveIsCut()
-    {
-        _llm.Call(("nearest", """{"services": ["vehicle_services"]}"""));
-        _llm.Answer("Lorville, also at Hurston. It is about 45 km away.");
-
-        await _answers.AskAsync("where's the nearest repair", TestContext.Current.CancellationToken);
-
-        Assert.Equal(["nearest vehicle_services"], _places.Calls);
-        Assert.Equal(["Lorville, also at Hurston."], Texts());
+        Assert.Single(_store.Calls);
+        Assert.Equal(["Food's low at 18%, and your health reads 82%."], Texts());
         Assert.Equal("couldnt_check", Assert.IsType<ClipSaying>(_said[^1]).Clip);
     }
 
@@ -134,96 +130,6 @@ public sealed class AnswersTests : IDisposable
         var description = _llm.Requests[0].Tools.Single(t => t.Name == LlmTools.Query).Description;
         Assert.Contains("the player's own past payments, never today's prices", description, StringComparison.Ordinal);
         Assert.Contains("an unknown kind may leave a kind's figure short", description, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task Ask_WhereAmI_CallsWhereAmI_AndSendsThePlaceAndTheJurisdiction()
-    {
-        _llm.Call(("where_am_i", "{}"));
-        _llm.Answer("Your last jump arrived at Everus Harbor, over Hurston, in UEE space.");
-
-        await _answers.AskAsync("where am I", TestContext.Current.CancellationToken);
-
-        Assert.Equal(["where_am_i"], _places.Calls);
-        Assert.Equal(["Your last jump arrived at Everus Harbor, over Hurston, in UEE space."], Texts());
-        var result = Assert.IsType<ToolResultBlock>(Assert.Single(_llm.Requests[1].Messages[^1].Content).Value);
-        Assert.Contains("\"jurisdiction\":\"UEE\"", result.Text(), StringComparison.Ordinal);
-        Assert.Contains("\"description\":\"A made-up station.\"", result.Text(), StringComparison.Ordinal);
-        Assert.Contains("jurisdiction is a name from the game", _llm.Requests[0].System, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task Ask_WhatOrbitsAPlanet_CallsPlacesAt_AndSpeaksIt()
-    {
-        _llm.Call(("places_at", """{"body": "Hurston", "kind": "station"}"""));
-        _llm.Answer("Everus Harbor and HUR-L1 Green Glade Station orbit Hurston.");
-
-        await _answers.AskAsync("which stations orbit Hurston", TestContext.Current.CancellationToken);
-
-        Assert.Equal(["places_at Hurston station any"], _places.Calls);
-        Assert.Equal(["Everus Harbor and HUR-L1 Green Glade Station orbit Hurston."], Texts());
-        var result = Assert.IsType<ToolResultBlock>(Assert.Single(_llm.Requests[1].Messages[^1].Content).Value);
-        Assert.Contains("\"body_place\":{\"place\":\"Hurston\"", result.Text(), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task Ask_HowFarBetweenTwoPlaces_CallsDistance_AndSpeaksIt()
-    {
-        _llm.Call(("distance", """{"from": "Lorville", "to": "Orison"}"""));
-        _llm.Answer("Lorville is about 32 million km from Orison.");
-
-        await _answers.AskAsync("how far is Lorville from Orison", TestContext.Current.CancellationToken);
-
-        Assert.Equal(["distance Lorville Orison"], _places.Calls);
-        Assert.Equal(["Lorville is about 32 million km from Orison."], Texts());
-        var result = Assert.IsType<ToolResultBlock>(Assert.Single(_llm.Requests[1].Messages[^1].Content).Value);
-        Assert.Contains("\"from_place\":{\"place\":\"Lorville\"", result.Text(), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task Ask_HowLongCanIFly_CallsHydrogenAtThisBurn_AndAFigureItDidNotGiveIsCut()
-    {
-        _llm.Call(("hydrogen_at_this_burn", "{}"));
-        _llm.Answer("At this burn your hydrogen lasts about 23 minutes, with 40% in the tank. That is 46 minutes less than full.");
-
-        await _answers.AskAsync("how long can I fly at this burn", TestContext.Current.CancellationToken);
-
-        Assert.Equal(["hydrogen_at_this_burn"], _readings.Calls);
-        Assert.Equal(["At this burn your hydrogen lasts about 23 minutes, with 40% in the tank."], Texts());
-        Assert.Equal("couldnt_check", Assert.IsType<ClipSaying>(_said[^1]).Clip);
-        var result = Assert.IsType<ToolResultBlock>(Assert.Single(_llm.Requests[1].Messages[^1].Content).Value);
-        Assert.Contains("\"lasts\":\"23 minutes\"", result.Text(), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task Ask_HowAmIDoing_CallsPlayerStatus_AndAFigureItDidNotGiveIsCut()
-    {
-        _llm.Call(("player_status", "{}"));
-        _llm.Answer("Food's low at 18%, and your health reads 82%. Your oxygen reads 64%.");
-
-        await _answers.AskAsync("how am I doing", TestContext.Current.CancellationToken);
-
-        Assert.Equal(["player_status"], _readings.Calls);
-        Assert.Equal(["Food's low at 18%, and your health reads 82%."], Texts());
-        Assert.Equal("couldnt_check", Assert.IsType<ClipSaying>(_said[^1]).Clip);
-        var result = Assert.IsType<ToolResultBlock>(Assert.Single(_llm.Requests[1].Messages[^1].Content).Value).Text();
-        Assert.Contains("\"food\":{\"figure\":\"18%\",\"band\":\"low\"}", result, StringComparison.Ordinal);
-        Assert.Contains("\"crime_stat\":{\"band\":\"unknown\"}", result, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task Ask_AStatusReport_CallsBothStatusTools_AndSpeaksTheShipsFigures()
-    {
-        _llm.Call(("player_status", "{}"), ("ship_status", "{}"));
-        _llm.Answer("Food's low at 18%, and the shields light is lit at major on the board, with 40% hydrogen.");
-
-        await _answers.AskAsync("give me a status report", TestContext.Current.CancellationToken);
-
-        Assert.Equal(["player_status", "ship_status"], _readings.Calls);
-        Assert.Equal(["Food's low at 18%, and the shields light is lit at major on the board, with 40% hydrogen."], Texts());
-        var results = _llm.Requests[1].Messages[^1].Content.Select(block => Assert.IsType<ToolResultBlock>(block.Value).Text()).ToList();
-        Assert.Contains(results, r => r.Contains("\"warnings\":[{\"light\":\"shields\",\"level\":\"major\"}],\"count\":\"1\"", StringComparison.Ordinal));
-        Assert.Contains(results, r => r.Contains("\"quantum\":{\"band\":\"unknown\"}", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -277,53 +183,6 @@ public sealed class AnswersTests : IDisposable
         await _answers.AskAsync("what did I make today", TestContext.Current.CancellationToken);
 
         Assert.Equal(passes ? [answer] : [], Texts());
-    }
-
-    [Fact]
-    public async Task Ask_TheNearestNearANamedPlace_PassesTheNameOn()
-    {
-        _llm.Call(("nearest", """{"services": ["refinery"], "near": "Lorville"}"""));
-        _llm.Answer("Lorville, also at Hurston.");
-
-        await _answers.AskAsync("nearest refinery to Lorville", TestContext.Current.CancellationToken);
-
-        Assert.Equal(["nearest refinery near Lorville"], _places.Calls);
-    }
-
-    [Fact]
-    public async Task Ask_TheNearestOfAKindWithSeveralServices_PassesThemOn()
-    {
-        _llm.Call(("nearest", """{"services": ["hangar", "medical"], "kind": "city"}"""));
-        _llm.Answer("Lorville, also at Hurston.");
-
-        await _answers.AskAsync("nearest city with a hangar and a clinic", TestContext.Current.CancellationToken);
-
-        Assert.Equal(["nearest hangar+medical kind city"], _places.Calls);
-        Assert.Equal(["Lorville, also at Hurston."], Texts());
-    }
-
-    [Fact]
-    public async Task Ask_APlaceLongerThanTheBound_RunsNoQuery()
-    {
-        _llm.Call(("where_is", $$"""{"place": "{{new string('x', 65)}}"}"""), ("nearest", """{"services": ["spa"]}"""));
-        _llm.Answer("I couldn't find that.");
-
-        await _answers.AskAsync("where is it", TestContext.Current.CancellationToken);
-
-        Assert.Empty(_places.Calls);
-        Assert.All(_llm.Requests[1].Messages[^1].Content.Select(b => b.Value).OfType<ToolResultBlock>(), r => Assert.True(r.IsError));
-    }
-
-    [Fact]
-    public async Task Ask_AnActionBesideAPlaceQuery_IsNotCarriedOut()
-    {
-        _llm.Call(("where_is", """{"place": "Lorville"}"""), ("game_action", """{"action": "eject"}"""));
-        _llm.Answer("Lorville is on Hurston.");
-
-        await _answers.AskAsync("where is Lorville and eject", TestContext.Current.CancellationToken);
-
-        Assert.Empty(_carried);
-        Assert.Equal("command_on_its_own", Assert.IsType<ClipSaying>(_said[0]).Clip);
     }
 
     [Fact]
@@ -424,13 +283,14 @@ public sealed class AnswersTests : IDisposable
     [Fact]
     public async Task Ask_APreambleBeforeACallInRoundTwo_IsNotSpoken()
     {
-        _llm.Call(("where_am_i", "{}"));
-        _llm.TextThenCall("Let me check the distance. ", ("where_is", """{"place": "Lorville"}"""));
+        (_store.Columns, _store.Rows, _store.Names) = (["place", "distance_km"], [["Lorville", "1,700"]], ["Lorville"]);
+        _llm.Call(Query("SELECT place FROM now"));
+        _llm.TextThenCall("Let me check the distance. ", Query("SELECT place, distance_km(place, (SELECT place FROM now)) AS distance_km FROM places WHERE place = place_named('Lorville')"));
         _llm.Answer("Lorville is about 1,700 km away.");
 
         await _answers.AskAsync("how far is Lorville from here", TestContext.Current.CancellationToken);
 
-        Assert.Equal(["where_am_i", "where_is Lorville"], _places.Calls);
+        Assert.Equal(2, _store.Calls.Count);
         Assert.Equal(["Lorville is about 1,700 km away."], Texts());
     }
 
@@ -494,10 +354,22 @@ public sealed class AnswersTests : IDisposable
     }
 
     [Fact]
-    public void SystemPrompt_SaysToolsMayBeCombined()
+    public void SystemPrompt_SaysQueriesMayBeCombined()
     {
-        Assert.Contains("One response may call several tools at once", Answers.SystemPrompt, StringComparison.Ordinal);
-        Assert.Contains("a later response may pass a name an earlier result returned", Answers.SystemPrompt, StringComparison.Ordinal);
+        Assert.Contains("One response may run several queries at once", Answers.SystemPrompt, StringComparison.Ordinal);
+        Assert.Contains("a later query may use a name an earlier result returned", Answers.SystemPrompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SystemPrompt_NamesNoToolThatLeft_NorItsFields()
+    {
+        foreach (var gone in new[] { "where_is", "nearest", "places_at", "where_am_i", "hydrogen_at_this_burn", "player_status", "ship_status", "also_at", "player_at", "status tool", "older patch", "the game gives" })
+        {
+            Assert.DoesNotContain(gone, Answers.SystemPrompt, StringComparison.Ordinal);
+        }
+
+        Assert.Contains("Two places on or around the same planet or moon have no distance between them", Answers.SystemPrompt, StringComparison.Ordinal);
+        Assert.Contains("let a result of player_now or ship_now stand over it", Answers.StateNoteSentence, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -507,9 +379,9 @@ public sealed class AnswersTests : IDisposable
         Assert.Contains("You are Mags, a crew member aboard the player's ship", Answers.Persona, StringComparison.Ordinal);
         Assert.Contains("Never break the fourth wall: never name the game, Star Citizen, an app, a tool, a patch, a model or being an AI.", Answers.Persona, StringComparison.Ordinal);
         Assert.Contains("never cruel about the player's losses", Answers.Persona, StringComparison.Ordinal);
-        Assert.Contains("A description is your charts' entry for a place", Answers.SystemPrompt, StringComparison.Ordinal);
-        Assert.Contains("from an older patch is that your charts on it may be out of date", Answers.SystemPrompt, StringComparison.Ordinal);
-        Assert.Contains("what the game gives, that only tells you where a value comes from", Answers.SystemPrompt, StringComparison.Ordinal);
+        Assert.Contains("A place's description is your charts' entry for it", Answers.SystemPrompt, StringComparison.Ordinal);
+        Assert.Contains("A place no row holds is not on your charts", Answers.SystemPrompt, StringComparison.Ordinal);
+        Assert.Contains("Say any note a result gives, in your own words and in the world", Answers.SystemPrompt, StringComparison.Ordinal);
         Assert.DoesNotContain("Star Citizen player", Answers.SystemPrompt, StringComparison.Ordinal);
         Assert.DoesNotContain("the game's own text", Answers.SystemPrompt, StringComparison.Ordinal);
     }
@@ -532,11 +404,11 @@ public sealed class AnswersTests : IDisposable
     }
 
     [Fact]
-    public void SystemPrompt_SaysNeverToCountSomeRows_ButToLetAToolOrAQueryCountThem()
+    public void SystemPrompt_SaysNeverToCountSomeRows_ButToLetAQueryCountThem()
     {
         Assert.Contains(Answers.CountSentence, Answers.SystemPrompt, StringComparison.Ordinal);
         Assert.Contains("Never count or add up rows yourself, not even some of them", Answers.CountSentence, StringComparison.Ordinal);
-        Assert.Contains("let a tool or a query count them with count(*)", Answers.CountSentence, StringComparison.Ordinal);
+        Assert.Contains("let a query count them with count(*)", Answers.CountSentence, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -584,7 +456,7 @@ public sealed class AnswersTests : IDisposable
     {
         _readings.Note = [new(StateNoteField.ShieldsWarning, StateNoteBand.Major)];
         _readings.Situation = Situation.UnderFire;
-        _llm.Call(("ship_status", "{}"));
+        _llm.Call(Query("SELECT shields_band FROM ship_now"));
         _llm.Answer("Shields are holding.");
 
         await _answers.AskAsync("how's my ship", TestContext.Current.CancellationToken);
@@ -677,7 +549,7 @@ public sealed class AnswersTests : IDisposable
     [Fact]
     public async Task Ask_PastTheHourlyBound_ReadsNoNote()
     {
-        var answers = new Answers(_sender, _places, _readings, new ExchangeBudget(TimeProvider.System), Say, (_, _) => { }, _time, _log);
+        var answers = new Answers(_sender, _readings, new ExchangeBudget(TimeProvider.System), Say, (_, _) => { }, _time, _log);
         for (var i = 0; i < ExchangeBudget.Most; i++)
         {
             _llm.Answer("Nothing.");
@@ -901,7 +773,7 @@ public sealed class AnswersTests : IDisposable
             Assert.True(budget.TryStart());
         }
 
-        var answers = new Answers(_sender, _places, _readings, budget, Say, (phrases, _) => _carried.Add(phrases), _time, _log);
+        var answers = new Answers(_sender, _readings, budget, Say, (phrases, _) => _carried.Add(phrases), _time, _log);
 
         await answers.AskAsync("what did I make", TestContext.Current.CancellationToken);
 

@@ -9,7 +9,7 @@ namespace Quartermaster.App;
 /// The places' functions <c>query</c> calls (ADR 0035, docs/crew-member.md "The Query"):
 /// <list type="bullet">
 /// <item><see cref="PlaceNamed"/>, <c>place_named(text)</c>: the charts' name of the place that best matches what was
-/// said, as <c>where_is</c> finds it (<see cref="PlaceIndex.Find"/>), or null. It gives a name from the store, so that
+/// said, by the store of places' own match (<see cref="PlaceIndex.Find"/>), or null. It gives a name from the store, so that
 /// a column that is one call of it leaves as a name (ADR 0036).</item>
 /// <item><see cref="DistanceKm"/>, <c>distance_km(a, b)</c>: the straight-line kilometres between two places, each
 /// matched the same way, from their positions in <see cref="StoreTables.PlacePositions"/>, which no view reads; null
@@ -23,7 +23,7 @@ namespace Quartermaster.App;
 /// </summary>
 internal sealed class PlaceFunctions : IDisposable
 {
-    /// <summary>The function that matches a place's name as the place tools match it.</summary>
+    /// <summary>The function that matches a place's name by the store of places' own match, misspellings included.</summary>
     public const string PlaceNamed = "place_named";
 
     /// <summary>The function that gives the straight-line distance between two places in one system.</summary>
@@ -39,7 +39,7 @@ internal sealed class PlaceFunctions : IDisposable
 
     // What was matched, for the store of places _keptFor; reset when it changes.
     private PlaceIndex? _keptFor;
-    private readonly Dictionary<string, Place?> _found = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, IReadOnlyList<Place>> _found = new(StringComparer.Ordinal);
 
     // Every position the table holds, by record, as of the database's _positionsVersion; null before the first read.
     private Dictionary<string, Position>? _positions;
@@ -84,11 +84,14 @@ internal sealed class PlaceFunctions : IDisposable
     public IReadOnlyList<QueryFunction> All { get; }
 
     /// <summary>The place that best matches what was said, or null for no text, no store of places, or no match.</summary>
-    private Place? Found(object? said)
+    private Place? Found(object? said) => Matches(said) is [var best, ..] ? best : null;
+
+    /// <summary>Every place that matches what was said, the best first; none for no text, no store of places, or no match.</summary>
+    private IReadOnlyList<Place> Matches(object? said)
     {
         if (said is not string { Length: > 0 } text || Current() is not { } places)
         {
-            return null;
+            return [];
         }
 
         if (_found.TryGetValue(text, out var kept))
@@ -101,22 +104,48 @@ internal sealed class PlaceFunctions : IDisposable
             _found.Clear();
         }
 
-        var found = places.Find(text) is [var best, ..] ? best : null;
+        var found = places.Find(text);
         _found[text] = found;
         return found;
     }
 
-    /// <summary>The kilometres between the two places said, or null.</summary>
+    /// <summary>
+    /// The kilometres between the two places said, or null. Each name's best match is taken; where the two are in
+    /// different systems, the first pair of their matches in one system is, so that "Nyx Gateway" means the one beside
+    /// the other place (docs/locations.md "Finding a Place by Name").
+    /// </summary>
     private object? Distance(object? from, object? to)
     {
-        if (Found(from) is not { } first || Found(to) is not { } second || _keptFor is not { } places
-            || places.SystemOf(first) is not { } system || places.SystemOf(second) != system
+        var (froms, tos) = (Matches(from), Matches(to));
+        if (_keptFor is not { } places || InOneSystem(places, froms, tos) is not (var first, var second)
             || PositionOf(first) is not { } a || PositionOf(second) is not { } b)
         {
             return null;
         }
 
         return a.DistanceTo(b) / 1000;
+    }
+
+    /// <summary>The first pair of the two names' matches, the best first, that are in one system; null for none.</summary>
+    private static (Place, Place)? InOneSystem(PlaceIndex places, IReadOnlyList<Place> froms, IReadOnlyList<Place> tos)
+    {
+        foreach (var first in froms)
+        {
+            if (places.SystemOf(first) is not { } system)
+            {
+                continue;
+            }
+
+            foreach (var second in tos)
+            {
+                if (places.SystemOf(second) == system)
+                {
+                    return (first, second);
+                }
+            }
+        }
+
+        return null;
     }
 
     /// <summary>The place's position as the universe's table holds it, or null for none.</summary>

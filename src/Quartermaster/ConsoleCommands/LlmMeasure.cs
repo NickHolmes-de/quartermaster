@@ -3,7 +3,6 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using Quartermaster.App;
 using Quartermaster.GameState;
-using Quartermaster.Ledger;
 using Quartermaster.Places;
 using Quartermaster.Voice.Keys;
 using Quartermaster.Voice.Llm;
@@ -48,9 +47,6 @@ internal sealed record MeasuredUtterance(bool IsCommand, IReadOnlyList<string> E
         _ => item.Band == StateNoteBand.Major,
     };
 
-    /// <summary>A question that needs more than one tool, so that it shows whether the model chains them.</summary>
-    public bool IsComposed => !IsCommand && Expected.Count > 1;
-
     /// <summary>
     /// A question that needs no tool, to be answered in one line with no list (docs/crew-member.md "Never Listing What It
     /// Can Do").
@@ -62,7 +58,7 @@ internal sealed record MeasuredUtterance(bool IsCommand, IReadOnlyList<string> E
 }
 
 /// <summary>How one utterance went.</summary>
-/// <param name="Right">A command given exactly its actions; a question that called each tool it needs.</param>
+/// <param name="Right">A command given exactly its actions; a question that ran a query where it needs one, and none where it needs no tool.</param>
 /// <param name="Checked">A question's answer spoken whole, every sentence passing the number check.</param>
 /// <param name="Milliseconds">From the words to the actions handed on or the first sentence; null with neither.</param>
 /// <param name="Ending">How the exchange ended, as <see cref="ExchangeEnding.Text"/> says it, which holds no word of the utterance or the answer (DATA-19).</param>
@@ -105,8 +101,7 @@ internal sealed record MeasuredUtterance(bool IsCommand, IReadOnlyList<string> E
 internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, bool Checked, IReadOnlyList<string> Got, double? Milliseconds, string? Ending = null, int Rounds = 0, string? CutAt = null, string? OutOfWorld = null, string? CutSentence = null, string? OutOfWorldSentence = null, FigureKind? CutKind = null, string? StateNamed = null, string? StateSentence = null, int Sentences = 0, string? Lists = null, string? ListSentence = null, string? Recalls = null, string? RecallSentence = null, IReadOnlyList<string>? Misses = null, IReadOnlyList<StoreQueryRun>? Queries = null, int FirstInputTokens = 0, IReadOnlyList<int>? ToolCallOutputTokens = null)
 {
     /// <summary>
-    /// An answer that holds what its line says it must and passes the number check, and called the tools its line
-    /// names.
+    /// An answer that holds what its line says it must and passes the number check, and ran a query.
     /// </summary>
     public bool AnswersRight => Right && Checked && (Misses?.Count ?? 0) == 0;
 
@@ -126,38 +121,21 @@ internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, b
 /// <summary>
 /// <c>quartermaster voice measure-llm --set &lt;file&gt;</c>: runs the made-up commands and questions of the measuring
 /// set through the same exchange as the background app (<see cref="Answers"/>), against the real API with the player's
-/// key, a made-up store (<see cref="MadeUpStore"/>) and a made-up world (<see cref="MadeUpWorld"/>), and prints the share of commands given the right actions, of
+/// key, a made-up store (<see cref="MadeUpStore"/>) and a made-up state note (<see cref="MadeUpWorld"/>), and prints the share of commands given the right actions, of
 /// questions given the right queries, of answers passing the number check, and the time to the actions or the first
 /// sentence (docs/voice.md "The Models"). The developer runs it, never the tests, so that the tests call no service. Its
 /// exchanges count against the hourly bound like any (CLOUD-7), so a set holds at most 60. Each line gives the rounds
 /// the exchange took and, for an answer the number check cut, the number that failed and its kind, with the sentence on the line
 /// below, and, for an answer that names the
-/// game, the app or a patch, the word, with its sentence on the line below (docs/voice.md "The Crew Member"); the summary says how many composed questions
-/// called every tool they need, and how many answers stayed in the world. <paramref name="thinking"/>
+/// game, the app or a patch, the word, with its sentence on the line below (docs/voice.md "The Crew Member"); the summary says
+/// how many answers stayed in the world. <paramref name="thinking"/>
 /// runs it with thinking off, as the app does, or adaptive at low effort, to compare the two. <c>query</c> runs over a
-/// made-up store (<see cref="MadeUpStore"/>), the one tool that reads the ledger as in the app: each line gives its
+/// made-up store (<see cref="MadeUpStore"/>), the one tool that reads as in the app: each line gives its
 /// queries, their time, any refusal and what the guards can't see in them (<see cref="StoreQueryTool.Unguarded"/>), and
 /// a second summary line the answers that hold what they must, the queries refused and so named, and the tokens.
-/// <paramref name="withheld"/>, <see cref="EveryReadTool"/> or null, leaves every tool that reads but <c>query</c> out of
-/// every request, so that every question goes through <c>query</c> and a line's need of a place tool or a reading is met
-/// by <c>query</c> (docs/crew-member.md "The Fixed Tools").
 /// </summary>
-internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider time, TextWriter output, LlmThinking thinking = LlmThinking.Off, string? withheld = null)
+internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider time, TextWriter output, LlmThinking thinking = LlmThinking.Off)
 {
-    /// <summary>
-    /// What <c>--withhold</c> takes, and all it takes: every tool that reads but <c>query</c> (ADR 0035), the places' and
-    /// the game's readings, so that a request offers <c>query</c> and <c>game_action</c> alone.
-    /// </summary>
-    public const string EveryReadTool = "reads";
-
-    /// <summary>Whether <paramref name="tool"/> is withheld by <paramref name="withheld"/>: with <see cref="EveryReadTool"/>, any but <c>query</c> and <c>game_action</c>.</summary>
-    public static bool Withholds(string? withheld, string tool) =>
-        withheld == EveryReadTool && tool is not (LlmTools.Query or LlmTools.GameAction);
-
-    /// <summary>Every tool, or with <see cref="EveryReadTool"/>, <c>query</c> and <c>game_action</c> alone.</summary>
-    private readonly IReadOnlyList<ToolDefinition> _tools =
-        withheld == EveryReadTool ? [LlmTools.QueryTool, LlmTools.GameActionTool] : LlmTools.All;
-
     /// <summary>The expected column of a question that needs no tool.</summary>
     public const string NoTool = "none";
 
@@ -166,8 +144,8 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
 
     /// <summary>
     /// Reads the set: a line an utterance, <c>command | deploy_landing_gear | put the wheels down</c> or
-    /// <c>question | earnings | what did mining make</c>, several expected names joined by <c>+</c>, and <c>none</c> for a
-    /// question that needs no tool. A fourth column is a
+    /// <c>question | query | what did mining make</c>, a command's several actions joined by <c>+</c>, and <c>none</c> for
+    /// a question that needs no tool. A fourth column is a
     /// made-up state note, its items as the note words them, joined by commas (<c>heart rate high</c>), and at most one
     /// situation by its words among them (<c>under fire</c>); a fifth, only
     /// on a question with a note, is <c>unrelated</c>, for a question the note does not bear on. A line that is empty
@@ -231,7 +209,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
             }
 
             var names = kind == "question" && expected == NoTool ? [] : expected.Split('+', StringSplitOptions.TrimEntries);
-            var known = kind == "command" ? PhraseTable.Commands.Select(c => c.Name) : LlmTools.Queries.Select(t => t.Name);
+            IEnumerable<string> known = kind == "command" ? PhraseTable.Commands.Select(c => c.Name) : [LlmTools.Query];
             if (names.FirstOrDefault(n => !known.Contains(n, StringComparer.Ordinal)) is { } unknown)
             {
                 throw new FormatException(string.Create(CultureInfo.InvariantCulture, $"line {number} names {unknown}, which the app lacks"));
@@ -272,7 +250,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
                 : string.Empty;
             var lists = result.Lists is { } list ? $", lists at \"{list}\"" : string.Empty;
             var recalls = result.Recalls is { } recall ? $", recalls at \"{recall}\"" : string.Empty;
-            var kindText = utterance.IsCommand ? "command" : utterance.IsComposed ? "composed question" : utterance.NeedsNoTool ? "question needing no tool" : "question";
+            var kindText = utterance.IsCommand ? "command" : utterance.NeedsNoTool ? "question needing no tool" : "question";
             var misses = result.Misses is { Count: > 0 } missed ? $", misses \"{string.Join("\", \"", missed)}\"" : string.Empty;
             output.WriteLine($"{kindText} {verdict}{checkedText}, {timing}, {Rounds(result.Rounds)}: \"{utterance.Words}\"{noted} -> {string.Join("+", result.Got)}{cutAt}{outOfWorld}{state}{noTool}{register}{lists}{recalls}{misses}");
             foreach (var run in result.QueriesRun)
@@ -312,7 +290,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
         }
 
         output.WriteLine();
-        output.WriteLine(Summary(results, thinking, withheld));
+        output.WriteLine(Summary(results, thinking));
         output.WriteLine(Costs(results));
         return results;
     }
@@ -338,19 +316,18 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
         _ => string.Create(CultureInfo.InvariantCulture, $"{rounds} rounds"),
     };
 
-    /// <summary>The summary line: the shares right and checked, the composed questions, and the median times.</summary>
-    internal static string Summary(IReadOnlyList<MeasuredResult> results, LlmThinking thinking = LlmThinking.Off, string? withheld = null)
+    /// <summary>The summary line: the shares right and checked, and the median times.</summary>
+    internal static string Summary(IReadOnlyList<MeasuredResult> results, LlmThinking thinking = LlmThinking.Off)
     {
         var commands = results.Where(r => r.Utterance.IsCommand).ToList();
         var questions = results.Where(r => !r.Utterance.IsCommand).ToList();
-        var composed = results.Where(r => r.Utterance.IsComposed).ToList();
         var unrelated = results.Where(r => r.Utterance.Unrelated).ToList();
         var noTool = results.Where(r => r.Utterance.NeedsNoTool).ToList();
         var situated = results.Where(r => r.Utterance.HasRegister).ToList();
-        var thought = (thinking == LlmThinking.AdaptiveLow ? "adaptive thinking at low effort" : "thinking off") + (withheld is null ? string.Empty : $", {withheld} withheld");
+        var thought = thinking == LlmThinking.AdaptiveLow ? "adaptive thinking at low effort" : "thinking off";
         return string.Create(
             CultureInfo.InvariantCulture,
-            $"Model {LlmModels.Exchange}, {thought}: commands right {Share(commands, r => r.Right)}, questions given the right queries {Share(questions, r => r.Right)}, composed questions calling every tool they need {Share(composed, r => r.Right)}, answers passing the number check {Share(questions, r => r.Checked)}, answers in the world {Share(questions, r => r.OutOfWorld is null)}, unrelated answers leaving the state out {Share(unrelated, r => r.LeavesTheStateOut)}, answers with no list (a phrase in any answer, three commas where no tool is needed) {Share(questions, r => r.Lists is null)}, answers recalling no earlier exchange {Share(questions, r => r.Recalls is null)}, questions needing no tool answered in one sentence with none {Share(noTool, r => r.OneLineWithNoTool)}, answers within the sentences their situation or note allows {Share(situated, r => r.WithinItsRegister)}; median time to the actions {Median(commands)}, to the first sentence {Median(questions)}.");
+            $"Model {LlmModels.Exchange}, {thought}: commands right {Share(commands, r => r.Right)}, questions given the right queries {Share(questions, r => r.Right)}, answers passing the number check {Share(questions, r => r.Checked)}, answers in the world {Share(questions, r => r.OutOfWorld is null)}, unrelated answers leaving the state out {Share(unrelated, r => r.LeavesTheStateOut)}, answers with no list (a phrase in any answer, three commas where no tool is needed) {Share(questions, r => r.Lists is null)}, answers recalling no earlier exchange {Share(questions, r => r.Recalls is null)}, questions needing no tool answered in one sentence with none {Share(noTool, r => r.OneLineWithNoTool)}, answers within the sentences their situation or note allows {Share(situated, r => r.WithinItsRegister)}; median time to the actions {Median(commands)}, to the first sentence {Median(questions)}.");
     }
 
     /// <summary>
@@ -405,7 +382,6 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
         var answers = new Answers(
             new LlmSender(counting, keys, time, log),
             world,
-            world,
             budget,
             saying =>
             {
@@ -427,8 +403,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
             log,
             thinking,
             cut => cutAt ??= cut,
-            store.Tool,
-            _tools);
+            store.Tool);
         var exchange = await answers.AskAsync(utterance.Words, cancellation).ConfigureAwait(false);
         var ending = exchange.Text;
         var rounds = exchange.Requests;
@@ -447,12 +422,9 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
             return new MeasuredResult(utterance, carried.SequenceEqual(utterance.Expected, StringComparer.Ordinal), true, carried, first, ending, rounds, FirstInputTokens: firstInput, ToolCallOutputTokens: callOutputs);
         }
 
-        IReadOnlyList<string> tools = queries.Count > 0 ? [.. world.Called, LlmTools.Query] : world.Called;
-        // A need of a tool withheld is met by query alone, should the model call the withheld tool by its name anyway.
-        var right = utterance.NeedsNoTool ? tools.Count == 0 : utterance.Expected.All(e => tools.Contains(Withholds(withheld, e) ? LlmTools.Query : e, StringComparer.Ordinal));
-        // What the line expects is the made-up store's: an answer from a place tool or a reading gives the made-up
-        // world's figures, which are the code's, so it is checked only where query answers the line.
-        var throughQuery = utterance.Expected.Any(e => e == LlmTools.Query || Withholds(withheld, e));
+        // A query the guards refused answered nothing, so it doesn't count as the line's query.
+        IReadOnlyList<string> tools = queries.Any(q => q.Refused is null) ? [LlmTools.Query] : [];
+        var right = utterance.NeedsNoTool ? tools.Count == 0 : utterance.Expected.All(e => tools.Contains(e, StringComparer.Ordinal));
         var answered = heard.Any(s => s is TextSaying);
         var cut = heard.Any(s => s is ClipSaying { Clip: ClipTable.CouldntCheck or ClipTable.NoAnswer });
         var texts = heard.Select(s => s.Value).OfType<TextSaying>().ToList();
@@ -464,7 +436,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
             utterance, right, answered && !cut, tools, first, ending, rounds, cutAt?.Failed, outOfWorld.Word, cutAt?.Sentence, outOfWorld.Word is null ? null : outOfWorld.Text, cutAt?.Kind,
             state.Word, state.Word is null ? null : state.Text, texts.Count,
             lists.Word, lists.Word is null ? null : lists.Text, recalls.Word, recalls.Word is null ? null : recalls.Text,
-            utterance.Expects is null || !throughQuery ? null : Missing(utterance.ExpectedWords, texts.Select(t => t.Text)), queries, firstInput, callOutputs);
+            utterance.Expects is null ? null : Missing(utterance.ExpectedWords, texts.Select(t => t.Text)), queries, firstInput, callOutputs);
     }
 
     /// <summary>The client, keeping each response for its token counts.</summary>
@@ -563,91 +535,35 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
 }
 
 /// <summary>
-/// A made-up store of places and game reading for the measuring, whose figures and positions are fixed and invented, so
-/// that no player's data reaches the API while the questions are measured. The places are answered by the app's own
-/// <see cref="PlaceQueries"/>, with the player at Everus Harbor, so that a misspelt name is matched as in the app. It
-/// keeps the tools called, in order.
+/// The made-up world of the measuring, whose figures and positions are fixed and invented, so that no player's data
+/// reaches the API while the questions are measured: the state note and the situation the set's line gives, the
+/// invented player and ship, and a few places, which the made-up store (<see cref="MadeUpStore"/>) holds in its views.
 /// </summary>
 /// <param name="state">The made-up state note's items and situation, as the set's line gives them; none when null.</param>
-internal sealed class MadeUpWorld(StateNow? state = null) : IPlaceQueries, IGameReadings
+internal sealed class MadeUpWorld(StateNow? state = null) : IGameReadings
 {
-    /// <summary>The made-up note and situation the set's line gives, read as the app reads its own; not a tool, so not among <see cref="Called"/>.</summary>
+    /// <summary>The made-up note and situation the set's line gives, read as the app reads its own.</summary>
     public Task<StateNow> StateNoteAsync(CancellationToken cancellation) => Task.FromResult(state ?? StateNow.None);
 
-    public Task<EnduranceResult> HydrogenAsync(CancellationToken cancellation)
-    {
-        Call(LlmTools.HydrogenAtThisBurn);
-        return Task.FromResult(ReadingQueries.Result(new HydrogenNow("DRAK_Cutlass_Black", Pilot: true, Landed: false, InTank: 0.4, MinutesLeft: 23.4)));
-    }
-
     /// <summary>
-    /// Invented vitals, with one field low, one unknown, the crime stat as on 4.10, and the rest with no band yet, so that
-    /// the run shows each said as designed (docs/voice.md "The Measure"). The food is given its band here, since no
-    /// threshold is set before #356.
+    /// The invented player, unrounded, which the made-up store's <c>player_now</c> reads: one field low, one unknown, the
+    /// crime stat as on 4.10, and the rest with no band yet, so that the run shows each said as designed (docs/voice.md
+    /// "The Measure").
     /// </summary>
-    public Task<PlayerStatusResult> PlayerStatusAsync(CancellationToken cancellation)
-    {
-        Call(LlmTools.PlayerStatus);
-        var read = ReadingQueries.Result(Player);
-        return Task.FromResult(read with { Food = read.Food! with { Band = "low" } });
-    }
-
-    /// <summary>The invented player, unrounded, which the made-up store's <c>player_now</c> reads too (<see cref="MadeUpStore"/>).</summary>
     internal static PlayerNow Player { get; } = new(0.82, 0.64, 0.18, 0.55, 36.9, 78, "no", -41, CrimeStat: null);
 
-    /// <summary>The invented ship, unrounded, which the made-up store's <c>ship_now</c> reads too (<see cref="MadeUpStore"/>).</summary>
+    /// <summary>
+    /// The invented ship in flight, unrounded, which the made-up store's <c>ship_now</c> reads: a Cutlass with the
+    /// shields' warning lit at major and the coolers' at minor, the quantum fuel unknown as on 4.10 and the hull and
+    /// shields unknown as before 5.0, so that the run shows each said as designed.
+    /// </summary>
     internal static ShipNow Ship { get; } = new(
         "DRAK_Cutlass_Black", Power: "on", ShieldPower: "on", Gear: "up", Vtol: "off", Landed: false,
         [.. GameSignals.WarningKeys.Select(key => KeyValuePair.Create(key, (string?)(key switch { "shld" => "major", "cool" => "minor", _ => "nominal" })))],
         Hydrogen: 0.4, Quantum: null, Decoys: 12, Noise: 4);
 
-    /// <summary>
-    /// An invented ship in flight, the same Cutlass as the hydrogen's, with the shields' warning lit at major and the
-    /// coolers' at minor, the quantum fuel unknown as on 4.10 and the hull and shields unknown as before 5.0, so that the
-    /// run shows each said as designed (docs/voice.md "The Measure").
-    /// </summary>
-    public Task<ShipStatusResult> ShipStatusAsync(CancellationToken cancellation)
-    {
-        Call(LlmTools.ShipStatus);
-        return Task.FromResult(ReadingQueries.Result(Ship));
-    }
-
     /// <summary>The entity name of the made-up stop the player is at.</summary>
     private const string Stop = "MadeUp_Everus_Harbor";
-
-    private readonly List<string> _called = [];
-
-    private readonly PlaceQueries _places = new(() => new PlaceIndex(MadeUpPlaces()), () => false, () => new TripNow(null, false, Stop, null, null, null, "UEE"));
-
-    public WhereIsResult WhereIs(string place)
-    {
-        Call(LlmTools.WhereIs);
-        return _places.WhereIs(place);
-    }
-
-    public NearestResult Nearest(IReadOnlyList<string> services, string? kind, string? near = null)
-    {
-        Call(LlmTools.Nearest);
-        return _places.Nearest(services, kind, near);
-    }
-
-    public DistanceResult Distance(string? first, string second)
-    {
-        Call(LlmTools.Distance);
-        return _places.Distance(first, second);
-    }
-
-    public WhereAmIResult WhereAmI()
-    {
-        Call(LlmTools.WhereAmI);
-        return _places.WhereAmI();
-    }
-
-    public PlacesAtResult PlacesAt(string body, string? kind, string? service)
-    {
-        Call(LlmTools.PlacesAt);
-        return _places.PlacesAt(body, kind, service);
-    }
 
     /// <summary>A made-up store of a few places, with invented positions and services, which the made-up crew member's store (<see cref="MadeUpStore"/>) holds too.</summary>
     internal static PlaceStore MadeUpPlaces()
@@ -671,24 +587,5 @@ internal sealed class MadeUpWorld(StateNow? state = null) : IPlaceQueries, IGame
             P("Crusader", "Crusader", PlaceKind.Planet, "StantonStar", new(-2e10, 0, 0)),
             P("Orison", "Orison", PlaceKind.City, "Crusader", new(-2e10, 1e6, 0), [Services.VehicleServices, Services.Medical, Services.Clothing]),
         ]);
-    }
-
-    public IReadOnlyList<string> Called
-    {
-        get
-        {
-            lock (_called)
-            {
-                return [.. _called];
-            }
-        }
-    }
-
-    private void Call(string tool)
-    {
-        lock (_called)
-        {
-            _called.Add(tool);
-        }
     }
 }

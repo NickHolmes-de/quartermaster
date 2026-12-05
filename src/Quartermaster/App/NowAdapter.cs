@@ -9,7 +9,8 @@ namespace Quartermaster.App;
 /// Maps what the game shows now into the store's <c>now</c> table (ADR 0026): where the player is, the ship and whether
 /// they pilot it, its fuels as shares, the quantum target and whether it has landed, from <see cref="CurrentTrip"/>, the
 /// one owner of the seat, the ship and the landing (docs/app.md "The Wiring"), whose fuels are the game-state layer's as
-/// the recorder takes them. Never the vitals, which leave only through <c>player_status</c> (DATA-23).
+/// the recorder takes them; and the player's and the ship's readings, the vitals among them, which leave only in a
+/// query's result of their views, rounded and banded (DATA-23).
 /// </summary>
 internal static class NowAdapter
 {
@@ -86,9 +87,9 @@ internal static class NowAdapter
     }
 
     /// <summary>
-    /// The player's and the ship's readings, as <see cref="ReadingQueries"/> gives them to <c>player_status</c>,
-    /// <c>ship_status</c> and <c>hydrogen_at_this_burn</c>, so that a view and a tool never disagree: each figure as the
-    /// layer holds it, unrounded (the column's unit rounds it when it is read), each band worked out from the unrounded
+    /// The player's and the ship's readings, banded by <see cref="ReadingQueries"/> as the state note is, so that a view
+    /// and the note never disagree: each figure as the layer holds it, unrounded (the column's unit rounds it when it is
+    /// read), each band worked out from the unrounded
     /// reading by <see cref="StatusBands"/>' one table and a fixed word of its own, <c>unknown</c> where the layer holds no
     /// value. With no stream, no row; with no ship seated, no row of the ship or of its warnings.
     /// </summary>
@@ -129,7 +130,7 @@ internal static class NowAdapter
 
     private static StoreRows State(StoreRows rows, TripNow trip, PlaceIndex? places)
     {
-        // Where the player is, as the place tools find it (docs/locations.md "Where the Player Is"); with no store, the
+        // Where the player is, by the store of places (docs/locations.md "Where the Player Is"); with no store, the
         // stop or the route's start as the ledger names them.
         string? place, body = null, system = null;
         if (places?.PlayerAt(trip.Start, trip.Stop, trip.Target) is { } at)
@@ -145,7 +146,7 @@ internal static class NowAdapter
 
         var target = HistoryAdapter.Named(trip.Target, places).Name;
 
-        // The jurisdiction last entered, cleaned and cut as every name from the game, as where_am_i gives it.
+        // The jurisdiction last entered, cleaned and cut as every name from the game.
         var jurisdiction = trip.Jurisdiction is { } entered && GameName.Of(entered) is { Text.Length: > 0 } clean ? clean.Text : null;
         if (place is null && trip.Ship is null && target is null && jurisdiction is null)
         {

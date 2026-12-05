@@ -140,7 +140,7 @@ public sealed class CrewStoreTests : IDisposable
     }
 
     [Fact]
-    public void Places_TheDescription_IsWhatWhereIsSends_AndNullWhereNothingIsLeft()
+    public void Places_TheDescription_LeavesOutEachSentenceWithADigit_AndIsNullWhereNothingIsLeft()
     {
         const string Stored = "A port. Built 40 years ago, it guards the moon. Its lights never dim.";
         var store = Places.Store;
@@ -148,14 +148,11 @@ public sealed class CrewStoreTests : IDisposable
         {
             Places = [.. store.Places.Select(p => p.Key == "Port" ? p with { Description = Stored } : p)],
         });
-        var queries = new PlaceQueries(() => described, () => false, () => new TripNow(null, false, "OOC_Port_A", null, null, null));
 
         _store.Write(PlacesAdapter.Rows(described));
 
         var row = Assert.Single(Read("SELECT description FROM universe.places WHERE name = 'Made-Up Port'"));
         Assert.Equal("A port. Its lights never dim.", row[0]);
-        Assert.Equal(queries.WhereIs("Made-Up Port").Places[0].Description, row[0]);
-        Assert.Equal(queries.WhereAmI().Place?.Description, row[0]);
         Assert.Equal(["Made-Up Moon", null], Assert.Single(Read("SELECT name, description FROM universe.places WHERE number = 3")));
 
         _store.Write(PlacesAdapter.Rows(new PlaceIndex(store with
@@ -166,7 +163,39 @@ public sealed class CrewStoreTests : IDisposable
     }
 
     [Fact]
-    public void Now_TheJurisdiction_IsWhatWhereAmIGives_CleanedAndCut_AndNullWithNone()
+    public void Places_AndWhereThePlayerIs_ReadWholeThroughTheViews_HoldNoMarkerNorEntityName()
+    {
+        var store = Places.Store;
+        var marked = new PlaceIndex(store with
+        {
+            Branch = "MARKERBRANCH",
+            Version = "MARKERVERSION",
+            Build = "MARKERBUILD",
+            Places = [.. store.Places.Select(p => p with
+            {
+                Key = "MARKERKEY_" + p.Key,
+                Parent = p.Parent is null ? null : "MARKERKEY_" + p.Parent,
+                Services = [.. p.Services, "MARKERAMENITY"],
+            })],
+        });
+        _store.Write(PlacesAdapter.Rows(marked));
+        _store.Write(NowAdapter.Rows(new TripNow(Ship, true, "OOC_Port_A", null, null, null, "UEE"), marked));
+        using var connection = QueryViews.Open(_store.Databases);
+        var tool = new StoreQueryTool(connection);
+
+        foreach (var sql in new[] { "SELECT * FROM places", "SELECT * FROM now" })
+        {
+            var run = tool.Run(sql);
+            Assert.Null(run.Refused);
+            var sent = System.Text.Encoding.UTF8.GetString(run.Json.Span);
+            Assert.Contains("Made-Up Port", sent, StringComparison.Ordinal);
+            Assert.DoesNotContain("MARKER", sent, StringComparison.Ordinal);
+            Assert.DoesNotContain("OOC_", sent, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void Now_TheJurisdiction_IsTheGamesName_CleanedAndCut_AndNullWithNone()
     {
         var long64 = "Ungoverned" + new string('x', 100);
         foreach (var entered in new[] { "People's Alliance", long64, null })
@@ -174,8 +203,7 @@ public sealed class CrewStoreTests : IDisposable
             var trip = new TripNow(Ship, true, "OOC_Port_A", null, null, null, entered);
             _store.Write(NowAdapter.Rows(trip, Places));
 
-            var expected = new PlaceQueries(() => Places, () => false, () => trip).WhereAmI().Jurisdiction;
-            Assert.Equal(expected?.Text, Assert.Single(Read("SELECT jurisdiction FROM now.state"))[0]);
+            Assert.Equal(GameName.Of(entered)?.Text, Assert.Single(Read("SELECT jurisdiction FROM now.state"))[0]);
         }
 
         // A jurisdiction alone, with no place, ship or target, still gives a row.

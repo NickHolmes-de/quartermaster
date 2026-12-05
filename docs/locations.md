@@ -2,7 +2,7 @@
 
 Where a place is, and the nearest place that offers a service, answered from the game's own data: "where is Shepherd's Rest", "where's the nearest repair". Each player builds a store of places from their own `Data.p4k`, once per patch, with `quartermaster places update`. The app answers from that store and never opens the archive while it runs. The data is never committed and never shipped (ADR 0018).
 
-This passes the test for a feature (`docs/brief.md` "The Test for a Feature"): the starmap is hard to search in flight, and the game names no nearest service at all. The LLM only picks the tool and words its result (`docs/voice.md` "The Places as Tools"), so that every fact and distance it says is one the code found.
+This passes the test for a feature (`docs/brief.md` "The Test for a Feature"): the starmap is hard to search in flight, and the game names no nearest service at all. The LLM only writes a query over the places' view and functions and words its result (`docs/voice.md` "The Places' Views and Functions"), so that every fact and distance it says is one the code found.
 
 This is the design of #167, from a probe of LIVE 4.10 (`sc-alpha-4.10.0`, 4.10.201.48085, build 13220821). It is built by #170 to #176. #169 decided that the LLM passes a place's name as text, matched in code.
 
@@ -87,10 +87,10 @@ This is the design of #167, from a probe of LIVE 4.10 (`sc-alpha-4.10.0`, 4.10.2
   - **Only when it is the place's own**: its cleaned text is shared by fewer than 3 of the places kept, so that a template text ("a mining outpost…") gives nothing.
   - **Cleaned**: the markup taken out (a literal `\n` as a space, a tag in `<…>` and a `~name(…)` token removed), then the characters GAME-13 replaces, then runs of spaces made one.
   - **Capped at 300 characters**: cut after the last sentence's stop within them, else at the last space, with nothing added, so that a long text gives its opening.
-  - **Never a figure**: its digits stay in the text, and the tools that give it keep the LLM from speaking one (`docs/voice.md` "The Places as Tools").
+  - **Never a figure**: its digits stay in the text, and the `places` view holds it without each sentence that holds one, so that the LLM speaks none (`docs/voice.md` "The Places' Views and Functions").
   - **The code** is `PlaceDescriptions` in the extraction, and a database whose `StarMapObject` lacks the field gives every place none.
 - **The kind**, from the game's type: `SolarSystem` a system, `Star` a star, `Planet` a planet, `Moon` a moon, `LandingZone` a city, `Manmade` and `Manmade_VisibleOnInteraction` a station, `Outpost` and `Outpost_InvalidQT` an outpost, `Asteroid` and `Asteroid_ValidQT` an asteroid, `JumpPoint` and `ManmadeJumpPoint` a jump point, `PointOfInterest` a point of interest, and the rest a place. A type the table lacks is counted in the command's line, so that a patch that adds one shows.
-- **The services**, from the amenity's `name`. An amenity the table lacks is kept by its name, offered by no tool, and counted in the line:
+- **The services**, from the amenity's `name`. An amenity the table lacks is kept by its name, written to none of the crew member's tables, so that no query reaches it, and counted in the line:
 
   | Service | The game's amenities |
   |---|---|
@@ -118,10 +118,10 @@ This is the design of #167, from a probe of LIVE 4.10 (`sc-alpha-4.10.0`, 4.10.2
 - **One file per channel**: `%LOCALAPPDATA%\Quartermaster\places\<CHANNEL>.json` (`docs/app.md` "Where Its Files Live"), since LIVE and PTU differ.
 - **Its form**: one JSON document, written and read through a source-generated context (`Quartermaster.Places`, #172). A header holds `format` (2, since a place's `description` was added), the channel, branch, version and build, and when it was built; then the places. Its names are in snake case (`built_at`, `entity_names`), and a kind is its name (`Outpost`). On LIVE 4.10 it holds 1,974 places, 850 of them shown and 980 with a position, in a file of about 0.47 MB.
 - **Written whole**, to a temporary file in the folder that then replaces the store, so that the background app never reads half a store.
-- **Loaded** by the background app as it starts, whatever voice's state, and again when the file's last-write time changes, so that an update made while it runs takes effect. Its `format` is read first, alone, and the reading stops there, so that the document is parsed once. A store of another `format` is refused, and counts as no store for the tools ("no place data"); the tray says so apart from a missing store ("Knowing When to Update"). So is a store with a null where the records hold none, as a list that is null (the context sets `RespectNullableAnnotations`), and any other store the index can't take, named in the log by the exception's type alone, so that no such store reaches the tools or throws into the app.
+- **Loaded** by the background app as it starts, whatever voice's state, and again when the file's last-write time changes, so that an update made while it runs takes effect. Its `format` is read first, alone, and the reading stops there, so that the document is parsed once. A store of another `format` is refused, and counts as no store, so that the views hold no place; the tray says so apart from a missing store ("Knowing When to Update"). So is a store with a null where the records hold none, as a list that is null (the context sets `RespectNullableAnnotations`), and any other store the index can't take, named in the log by the exception's type alone, so that no such store reaches the views or throws into the app.
 - **A read that fails**, as while a scanner holds the file, is logged by the exception's type, and the store counts as missing until the next check (a change of the file or a game start), which reads it again though its last-write time has not changed. Only a read that gave a store or a refusal keeps the file's time.
 - **Never committed, never shipped**: it lives only in the player's folder. The command has no option to write it anywhere else, and the tests build made-up stores (DEV-7).
-- **No personal data**: it holds only the game's data. It is still never sent whole anywhere: a tool's result carries only the fields the allow-list names (`docs/voice.md` "The Allow-List").
+- **No personal data**: it holds only the game's data. It is still never sent whole anywhere: a query's result carries only what the views hold (`docs/voice.md` "The Allow-List").
 
 ## Knowing When to Update
 
@@ -131,20 +131,20 @@ This is the design of #167, from a probe of LIVE 4.10 (`sc-alpha-4.10.0`, 4.10.2
   - the tray menu offers "Update places", which opens `quartermaster places update` in a terminal (`Launcher`), with the folder the app knows
   - the app's log says the two builds, and names no place.
 - **A store of an older format**, as after an app update that changes the store, is refused, and the tray says "Places: update needed" with the same menu item, so that the player is told to run the update once rather than that the store was never built. The log says the store's format and the app's. A store that is not JSON at all says the same, with the line the reading stopped at.
-- **A stale store still answers.** Between patches, CIG seldom moves a place, so a place tool answers from it, with the note "from an older patch" in its result, and the LLM says so. With no store, the tools answer "no place data", and the player hears it.
+- **A stale store still answers.** Between patches, CIG seldom moves a place, so the views answer from it. Their results don't say the store is older than the game; the tray's note does. With no store, the views hold no place, and a place asked about is said as not on the charts.
 - **The tray's note goes** once the store's build matches, or there is a store and no build is known yet: the app reads the store again when its file changes, so the note goes as soon as `places update` has written it.
 
 ## Answering From the Store
 
 ### Finding a Place by Name
 
-The LLM passes the name as the player said it, and the code finds it (#169):
+The LLM passes the name as the player said it to `place_named` or `distance_km`, and the code finds it (#169):
 
 - **Normalised the same way on both sides**: lower case, accents removed, apostrophes dropped, hyphens and other punctuation as spaces, runs of spaces as one, and Roman numerals as digits ("Pyro III" is "pyro 3").
 - **Matched in steps**: an exact normalised name; then names that hold every word given; then names within an edit distance of a fifth of their length (Damerau-Levenshtein), so that "Shepard's Rest" finds "Shepherd's Rest".
 - **Worked out once**: each place's name is normalised and split into its words when the index is built, and its chain of parents, its system and its body with it, so that a query splits only the name given and walks no chain. The name given is normalised in one pass into a buffer on the stack, and the edit distance works in three rows of one stack buffer, rented for a longer name.
-- **Every candidate, the best first**: within a step, the places the starmap shows first, so that the name of a place the player can see wins, then the closest. When several places share a name ("Nyx Gateway" in Stanton and in Pyro), each comes with its system, so that the answer can tell them apart. `PlaceIndex.Find` returns them all, so that `distance` can pair a match of each name in one system; the allow-list sends three (`docs/voice.md` "The Allow-List").
-- **Nothing close enough** gives the note "no such place".
+- **Every candidate, the best first**: within a step, the places the starmap shows first, so that the name of a place the player can see wins, then the closest. When several places share a name ("Nyx Gateway" in Stanton and in Pyro), each comes with its system, so that the answer can tell them apart. `PlaceIndex.Find` returns them all, and `place_named` and `distance_km` take the first.
+- **Nothing close enough** gives null, and the answer says the place is not on the charts.
 - **The name given** is at most 64 characters, and is used for the match alone: it is never in a result, never logged, and never searches anything but the store.
 
 ### Where the Player Is
@@ -153,13 +153,13 @@ The LLM passes the name as the player said it, and the code finds it (#169):
   - **the stop**: the destination of the last jump arrived at, an entity name, which the store maps through its entity names to a place
   - **the start** (`TripNow.Start`): the start of the last route line in the session, a display name (`docs/game-log.md` "The Route Line"). It comes when the player sets a target or asks for its fuel, so it names the place a trip leaves from, as the hangar the player joined at, which no jump has named.
 - **Which wins**: an arrival clears the start, so a start that is set is newer than the stop. A start that is set decides alone. When it names no place, the player's place is not known, even with a stop, since the ship has left the stop since then. A newer name that says nothing is better than an older one that may be wrong.
-- **One resolver**: `PlaceIndex.PlayerAt` takes the trip's start, stop and target and gives the place, and `PlaceQueries` reads it once per call, so that `where_am_i`, `nearest`, `where_is` and `distance` read the same place.
+- **One resolver**: `PlaceIndex.PlayerAt` takes the trip's start, stop and target and gives the place, and `NowAdapter` writes it to `now` before each query, so that every query of an exchange's round reads the same place.
 - **A start is found** by the exact normalised name ("Finding a Place by Name"), never by the fuzzy steps, since the game writes the name as the starmap shows it (`PlaceIndex.Named`):
   - **A system or a star is no place**. In open space the start names the system (`Nyx System`), and a distance from it means nothing.
   - **A planet, moon, Lagrange point or asteroid field is a place**, and the same-body rule ("Distances") covers what is on it.
   - **A name in two systems** (`Nyx Gateway`) is the one in the system of the trip's target, else of the stop. When neither is known, the place is not known.
   - **A name the store lacks**, as `Stanton System` where the store says `Stanton`, means the place is not known.
-- **No name** (no jump and no route yet in the session), or a destination the store doesn't know (a beacon or a nav point), means the player's place is not known. So does a jump made as crew, whose target and route lines only the pilot's log has (#339). The tools say so from their fixed notes. `where_am_i` gives the place with the jurisdiction `Game.log` last named (#188, `docs/voice.md` "The Places as Tools").
+- **No name** (no jump and no route yet in the session), or a destination the store doesn't know (a beacon or a nav point), means the player's place is not known. So does a jump made as crew, whose target and route lines only the pilot's log has (#339). `now` then has no place, and the jurisdiction `Game.log` last named still (#188, `docs/voice.md` "The Places' Views and Functions").
 - **During a jump**, the place is still the one the trip left, until the arrival names the new stop, since no line says the ship is travelling.
 - **On 5.0**, `actor.location.hierarchy[]` names the place directly. The Star Citizen 5.0 milestone checks whether it matches the store's names or entity names.
 
@@ -168,20 +168,20 @@ The LLM passes the name as the player said it, and the code finds it (#169):
 - **Straight-line**, in kilometres, between the two places' positions. That is not the quantum route, which goes around bodies, so the answer says "about".
 - **Within the player's system only**: the systems are joined by jump points, and a distance across one means nothing. A place's system is the nearest of it and its parents that is a system, else the nearest that is a star.
 - **Rounded to two significant figures** in code (780 km, 1,200 km, 1.2 million km), by `Figures.Kilometres` in Voice beside the other spoken figures, so that the LLM rounds nothing (CLOUD-10). The store's queries give metres, so that a front end that doesn't speak rounds as it needs.
-- **A place on a body's surface turns with it**, so its distance to anything off the body changes by up to the body's diameter. When both places are around the same planet or moon (the nearest of each and its parents that is a planet or moon, so that a station in orbit counts), the result gives no figure, only "also at microTech". Across bodies, the rounding covers it.
-- **A place with no position** is left out of "nearest", and "where is" gives it without a distance.
-- **Between two places** (`distance`, #182), two named or one named and where the player is (#323), the same rules hold: one system, the same-body rule, two significant figures. `PlaceIndex.Between` gives it, as it gives a place's distance from the player: a `NearbyPlace` whose `Proximity` is the union of `Away(Metres)` and `AlsoAt(Body)`, so that a result is one or the other. The allow-list's `PlaceResult` and `DistanceResult` stay flat, with the spoken distance or the body.
+- **A place on a body's surface turns with it**, so its distance to anything off the body changes by up to the body's diameter. When both places are around the same planet or moon (the `body` of each, the nearest of it and its parents that is a planet or moon, so that a station in orbit counts), the answer gives no figure: `query`'s description and the prompt say to say both are there. Across bodies, the rounding covers it.
+- **A place with no position** has no distance (`distance_km` gives null), and so is left out of a nearest query.
+- **Between two places** (`distance_km`, #182), two named or one named and where the player is, `(SELECT place FROM now)` (#323), the same rules hold: one system, the same-body rule, two significant figures.
 
 ### Nearest With a Service
 
-- **The service** is one of the table's keys. The other places that offer it in the player's system are ranked by distance from the player's place, and the closest three are sent, each with its kind, what it is on or at, and its distance. When the player's own place offers it, a note says so.
-- **Around a named place** (`near`, #182) instead of the player's, the same ranking from that place; and **by kind, or by several services at once** (#186), the same ranking over the places of that kind that offer every service given. `PlaceIndex.Nearest` takes the place to search from, the services and the kind, and `PlaceIndex.Matches` says whether the place searched around is one itself.
-- **No place known for the player**, or no such service in the system, gives a fixed note.
+- **The service** is one of the table's keys. A nearest is a query of `places` filtered on it and ordered by `distance_km` from the player's place, `(SELECT place FROM now)`, with `distance_km > 0`, which leaves out the place itself and every place with no distance, those in other systems among them. `query`'s description gives it whole.
+- **Around a named place** (#182) instead of the player's, the same query from that place; and **by kind, or by several services at once** (#186), the same query filtered on the kind, or grouped by place and kept where it has every service given.
+- **No place known for the player**, or no such service in the system, gives no row.
 
 ### What Is On or Around a Place
 
-- **The places under it** (#187): every place the starmap shows whose parents include the place named, at any depth, so that an outpost on a moon of a planet is the planet's too. The hierarchy is the game's, quirks included ("What Is Kept").
-- **Filtered** by kind and by a service, when given; **ordered** by kind (planets, moons, cities, stations, outposts, asteroids, jump points, points of interest, then any other), then name; **capped** at 10, with the count of the rest, as `docs/voice.md` "The Places as Tools" says. `PlaceIndex.Under` gives the places, and `PlaceQueries.PlacesAt` caps them.
+- **The places under it** (#187): a filter of `places` on what a place is on (`on_place`), its `body` or its `system`, so that an outpost on a moon is the moon's, and the moon's planet's through its `on_place`. The hierarchy is the game's, quirks included ("What Is Kept").
+- **Filtered** by kind and by a service as the query asks, and **bounded** at 20 rows with the count of them all, as every query's result is (`docs/voice.md` "The Store's Query").
 
 ## The Code
 
@@ -191,7 +191,7 @@ The LLM passes the name as the player said it, and the code finds it (#169):
   - The JIT bindings tool references it too, instead of keeping its own copy.
 - **`Quartermaster.Places`** (`src/Quartermaster.Places/`): the store's records (`PlaceStore`, `Place`), its file (`PlaceStoreFile`) and the queries (`PlaceIndex`: finding by name, by the exact name alone (`Named`), a place's description, the place an entity name stands for, where the player is (`PlayerAt`), the nearest with a service, one place as seen from another, `Between`, a place with every place under it, `Within`, and the places the starmap shows under one, `Under`), with the services' keys (`Services`). Distances are in metres. It references only `Quartermaster.Core`, and holds no archive code and no spoken rounding, so that what runs all day reads only the store.
 - **`Quartermaster.Voice`** rounds a distance for speech (`Figures.Kilometres`), beside its other figures.
-- **The executable** holds `PlacesCommand` (#173), and joins the store to voice's tools (`PlaceQueries`) and to the tray (`PlacesStatus`) in `App`. `Quartermaster.Voice` sees the store through `IPlaceQueries`.
+- **The executable** holds `PlacesCommand` (#173), and joins the store to the crew member's store (`PlacesAdapter`, `PlaceFunctions`) and to the tray (`PlacesStatus`) in `App`. `Quartermaster.Voice` does not reference the store of places.
 - **The tests** build made-up archives, databases, containers and stores, never from the game's bytes (DEV-7).
 
 ## Stops Named by the Store
