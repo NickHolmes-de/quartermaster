@@ -15,39 +15,3 @@ public interface IGameReadings
     /// </summary>
     Task<StateNow> StateNoteAsync(CancellationToken cancellation);
 }
-
-/// <summary>
-/// The hourly bound on exchanges with cloud services (CLOUD-7): at most 60 start in any 60 minutes. The start times are
-/// kept in memory only, and an exchange counts once it starts, whether it ends in an answer or not.
-/// </summary>
-public sealed class ExchangeBudget(TimeProvider time)
-{
-    /// <summary>The most exchanges in <see cref="Window"/>.</summary>
-    public const int Most = 60;
-
-    public static readonly TimeSpan Window = TimeSpan.FromMinutes(60);
-
-    private readonly Lock _gate = new();
-    private readonly Queue<DateTimeOffset> _starts = new();
-
-    /// <summary>Counts an exchange that starts now; false, counting nothing, when the bound is reached.</summary>
-    public bool TryStart()
-    {
-        var now = time.GetUtcNow();
-        lock (_gate)
-        {
-            while (_starts.Count > 0 && now - _starts.Peek() >= Window)
-            {
-                _starts.Dequeue();
-            }
-
-            if (_starts.Count >= Most)
-            {
-                return false;
-            }
-
-            _starts.Enqueue(now);
-            return true;
-        }
-    }
-}

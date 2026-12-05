@@ -7,16 +7,6 @@ using Quartermaster.Voice.Recognition;
 
 namespace Quartermaster.Voice;
 
-/// <summary>A press that came to nothing, of which the player is told (docs/voice.md "What the Player Hears").</summary>
-public enum PressDropped
-{
-    /// <summary>The clip was cut at 15 seconds and dropped.</summary>
-    TooLong,
-
-    /// <summary>A private press opened no microphone, since the mute key was refused or is bound in the game.</summary>
-    CantMute,
-}
-
 /// <summary>
 /// Push-to-talk, started as voice loads with the app and disposed at its exit (docs/voice.md "Loading Voice",
 /// "Push-to-Talk", "The Audio"). The microphone is open only while a picked button is held, for at most 15 seconds

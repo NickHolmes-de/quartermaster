@@ -2,16 +2,6 @@ using Quartermaster.Game.Input;
 
 namespace Quartermaster.Voice.Buttons;
 
-/// <summary>Who hears a command (docs/voice.md "The Two Modes"): each mode has a button of its own.</summary>
-public enum PushToTalkMode
-{
-    /// <summary>The voice chat is muted while the button is held, so that it does not hear the command.</summary>
-    Private,
-
-    /// <summary>The voice chat is left open, so that it hears the command.</summary>
-    Shared,
-}
-
 /// <summary>A key, by its scan code of set 1 without the <c>E0</c> prefix, and whether it sends that prefix.</summary>
 public sealed record KeyButton(ushort ScanCode, bool Extended);
 
@@ -58,61 +48,4 @@ public union PushToTalkButton(KeyButton, ControllerButton)
         KeyButton button => GameKeys.Of(key) is { } code && code.Code == button.ScanCode && code.IsExtended == button.Extended,
         ControllerButton => false,
     };
-}
-
-/// <summary>The button picked is the other mode's already, so it can't be both.</summary>
-public sealed record OtherModesButton(PushToTalkMode Mode);
-
-/// <summary>The button picked is the voice chat's mute key, which a private press holds down.</summary>
-public sealed record TheMuteKey;
-
-/// <summary>Why a button can't be a mode's push-to-talk button (docs/voice.md "Picking a Button").</summary>
-public union ButtonClash(OtherModesButton, TheMuteKey);
-
-/// <summary>
-/// The buttons picked for the two modes; either may be null, for a mode left unpicked. It holds the rules between the
-/// buttons and the chat's mute key, both ways round, so that the pick and <c>voice mute-key</c> agree: a button can't
-/// be the other mode's or the mute key, and a mute key can't be a picked button.
-/// </summary>
-public sealed record PushToTalkButtons(PushToTalkButton? Private, PushToTalkButton? Shared)
-{
-    /// <summary>
-    /// Why <paramref name="picked"/> can't be <paramref name="mode"/>'s button: it is the other mode's, or the mute key
-    /// <paramref name="muteKey"/>; null when it can.
-    /// </summary>
-    public ButtonClash? Clash(PushToTalkMode mode, PushToTalkButton picked, string muteKey)
-    {
-        var other = mode == PushToTalkMode.Private ? PushToTalkMode.Shared : PushToTalkMode.Private;
-        if ((other == PushToTalkMode.Private ? Private : Shared) is { } otherButton && otherButton.SameButtonAs(picked))
-        {
-            return new OtherModesButton(other);
-        }
-
-        if (picked.IsKey(muteKey))
-        {
-            return new TheMuteKey();
-        }
-
-        return null;
-    }
-
-    /// <summary>
-    /// The mode whose button is the key <paramref name="key"/>, so that a new mute key is never a picked push-to-talk
-    /// button; null when neither is.
-    /// </summary>
-    public PushToTalkMode? Holding(string key) => Picked().Where(p => p.Button.IsKey(key)).Select(p => (PushToTalkMode?)p.Mode).FirstOrDefault();
-
-    /// <summary>The modes that have a button, with it.</summary>
-    public IEnumerable<(PushToTalkMode Mode, PushToTalkButton Button)> Picked()
-    {
-        if (Private is { } privateButton)
-        {
-            yield return (PushToTalkMode.Private, privateButton);
-        }
-
-        if (Shared is { } sharedButton)
-        {
-            yield return (PushToTalkMode.Shared, sharedButton);
-        }
-    }
 }

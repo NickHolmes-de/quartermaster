@@ -4,22 +4,6 @@ namespace Quartermaster.Voice.Buttons;
 /// <param name="Handle">Raw Input's handle of the device, which lasts while it is connected.</param>
 internal readonly record struct ControllerDevice(nint Handle, ushort VendorId, ushort ProductId, string Path);
 
-/// <summary>What happened to a push-to-talk button.</summary>
-public enum ButtonEventKind
-{
-    Pressed,
-    Released,
-
-    /// <summary>The button's device went away, so that the button can't be held.</summary>
-    DeviceMissing,
-
-    /// <summary>The button's device came back.</summary>
-    DeviceBack,
-}
-
-/// <summary>A push-to-talk button pressed or released, or its device gone or back.</summary>
-public readonly record struct ButtonEvent(PushToTalkMode Mode, ButtonEventKind Kind);
-
 /// <summary>
 /// Turns what Raw Input reports into the picked buttons' presses and releases (docs/voice.md "Reading the Button").
 /// It keeps only whether each picked button is held and which device is each controller button's, so that any

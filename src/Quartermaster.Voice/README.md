@@ -19,7 +19,7 @@ Voice, both ways: push-to-talk, reading the buttons, capturing the microphone, s
 ## Dependencies
 
 - **References**: `Quartermaster.Core`, and `Quartermaster.Store` for the LLM's queries (ADR 0025, ADR 0031).
-- **Must not reference**: `Quartermaster.Ledger`, `Quartermaster.Places` or the game's sources (ADR 0011). The executable hands it the ledger's figures and the readings through interfaces such as `IStoreQueries` (in `Llm/StoreQueryTool.cs`) and `Llm/IGameReadings`.
+- **Must not reference**: `Quartermaster.Ledger`, `Quartermaster.Places` or the game's sources (ADR 0011). The executable hands it the ledger's figures and the readings through interfaces such as `Llm/IStoreQueries` and `Llm/IGameReadings`.
 
 ## Tests
 

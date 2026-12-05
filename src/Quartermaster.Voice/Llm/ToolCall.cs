@@ -1,0 +1,35 @@
+using Quartermaster.Voice.Phrases;
+
+namespace Quartermaster.Voice.Llm;
+
+/// <param name="Sql">The LLM's SQL, at most <see cref="StoreQueryTool.MostSqlCharacters"/> characters, run on the guarded connection alone (ADR 0025).</param>
+internal sealed record SqlQueryCall(string Id, string Sql) : CheckedCall(Id, LlmTools.Query);
+
+/// <summary>A game action the LLM chose, found among the phrase table's actions (GAME-11).</summary>
+internal sealed record GameActionCall(string Id, FixedPhrase Phrase) : CheckedCall(Id, LlmTools.GameAction);
+
+/// <summary>A call the code refused, so that no query runs: its reason is from a fixed set in the code.</summary>
+internal sealed record RefusedCall(string Id, string Name, string Reason) : CheckedCall(Id, Name);
+
+/// <summary>
+/// A call of a tool, its input checked by the code: <c>query</c>'s, the game's action, or one the code refused, so that
+/// a tool added to the tools is a compile error until it has a case.
+/// </summary>
+public union ToolCall(SqlQueryCall, GameActionCall, RefusedCall)
+{
+    /// <summary>The call as every case has it, its id and its tool's name.</summary>
+    public CheckedCall Checked => this switch
+    {
+        SqlQueryCall query => query,
+        GameActionCall action => action,
+        RefusedCall refused => refused,
+    };
+
+    /// <summary>Whether the call asks for the game's action, chosen or refused, rather than a query.</summary>
+    public bool IsAction => this switch
+    {
+        SqlQueryCall => false,
+        GameActionCall => true,
+        RefusedCall refused => refused.Name == LlmTools.GameAction,
+    };
+}

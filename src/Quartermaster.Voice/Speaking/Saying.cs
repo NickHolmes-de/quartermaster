@@ -1,0 +1,42 @@
+namespace Quartermaster.Voice.Speaking;
+
+/// <summary>
+/// A prerecorded clip of <see cref="ClipTable"/>. <paramref name="StillDue"/>, for a callout, is asked just before it
+/// plays, and the clip is dropped when its condition no longer holds.
+/// </summary>
+/// <param name="Ended">
+/// Called once the clip is done with: true when its own samples began to play, and it then ended or was cut off by a
+/// press; false when a system sound stood in for it, it was dropped, or the speaker was off. It is called on the
+/// speaker's thread, or on the caller's for a clip dropped from the queue or never queued, so that a destructive
+/// command's question can time its confirmation from the clip's end (docs/voice.md "Destructive Actions").
+/// </param>
+public sealed record ClipSaying(string Clip, SpeechPriority Priority = SpeechPriority.Answer, Func<bool>? StillDue = null, Action<bool>? Ended = null);
+
+/// <summary>The acknowledgement tone, for a command sent.</summary>
+public sealed record ToneSaying;
+
+/// <summary>Dynamic text, spoken through the voice: an answer or a debrief. It is held only until it is spoken.</summary>
+/// <param name="Exchange">
+/// For an answer, the token of the exchange it answers, so that a sentence still queued once the player has moved on
+/// is dropped (docs/voice.md "One Exchange"); none for a debrief.
+/// </param>
+public sealed record TextSaying(string Text, SpeechPriority Priority = SpeechPriority.Answer, CancellationToken Exchange = default)
+{
+    /// <summary>The text is never shown, so that no log or exception's message can carry it (DATA-19).</summary>
+    public override string ToString() => $"TextSaying {{ Priority = {Priority} }}";
+}
+
+/// <summary>
+/// Something the app says: a case of its own for a clip, the tone and dynamic text, so that a new case is a compile
+/// error until the speaker plays it.
+/// </summary>
+public union Saying(ClipSaying, ToneSaying, TextSaying)
+{
+    /// <summary>Its place in the queue: the tone answers the player.</summary>
+    public SpeechPriority Priority => this switch
+    {
+        ClipSaying clip => clip.Priority,
+        ToneSaying => SpeechPriority.Answer,
+        TextSaying text => text.Priority,
+    };
+}

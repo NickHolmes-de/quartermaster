@@ -10,29 +10,6 @@ using Quartermaster.Voice.Speaking;
 namespace Quartermaster.Voice.Llm;
 
 /// <summary>
-/// One run of <c>query</c>: its result as the allow-list's JSON, the names in it and the values whose numbers the
-/// number check allows, the note it was refused with, or null, and how long it ran on the PC.
-/// </summary>
-/// <param name="Allowed">
-/// The values of the rows sent that the number check reads for numbers and dates, and the count: never a column's name,
-/// which the query wrote, never a name, and never a computed value equal to a number the query wrote (ADR 0025).
-/// </param>
-public sealed record StoreQueryRun(string Sql, ReadOnlyMemory<byte> Json, IReadOnlyList<string> Names, IReadOnlyList<string> Allowed, string? Refused, TimeSpan Took);
-
-/// <summary>
-/// Runs the LLM's <c>query</c> (ADR 0025): the app's over the crew member's store, made fresh first, and
-/// <c>measure-llm</c>'s over a made-up one.
-/// </summary>
-public interface IStoreQueries
-{
-    /// <summary>
-    /// Runs the SQL, and gives its result or the error the LLM is answered with: a refusal of the guards, or
-    /// <see cref="StoreQueryTool.NoStore"/> when the store can't be read.
-    /// </summary>
-    Task<StoreQueryRun> RunAsync(string sql, CancellationToken cancellation);
-}
-
-/// <summary>
 /// The <c>query</c> tool's runner (ADR 0025): runs the LLM's SQL on the guarded connection, and gives its result as a
 /// tool's result, at most <see cref="MostRows"/> rows and <see cref="MostBytes"/>, with the count of all its rows. Each
 /// value is cleaned or rounded by its column's kind: a plain column by the kind of the table's column it is read from

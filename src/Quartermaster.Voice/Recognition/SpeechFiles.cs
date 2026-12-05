@@ -2,15 +2,6 @@ using System.Security.Cryptography;
 
 namespace Quartermaster.Voice.Recognition;
 
-/// <summary>A file the app loads native code or data from, named by its SHA-256 (DEV-13).</summary>
-public sealed record PinnedFile(string Name, string Sha256);
-
-/// <summary>
-/// Where a pinned file is fetched from on the player's consent, and its size, which bounds what is written (ADR 0016,
-/// CLOUD-12). The address is a constant beside the pin, so that moving the pin moves it too.
-/// </summary>
-public sealed record PinnedDownload(PinnedFile File, Uri Address, long Size);
-
 /// <summary>
 /// The files of the speech-to-text, each pinned to its version and SHA-256 and checked before the first is loaded
 /// (DEV-13, ADR 0013): <c>whisper.cpp</c>'s DLLs from release <see cref="Release"/>, which ship beside the executable,
