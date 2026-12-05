@@ -18,12 +18,16 @@ public sealed class LlmMeasureTests : IDisposable
     {
         var set = LlmMeasure.ReadSet(File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "Voice", "llm-measure-set.txt")));
 
-        Assert.Equal(23, set.Count(u => u.IsCommand));
+        Assert.Equal(20, set.Count(u => u.IsCommand));
+        Assert.Equal(4, set.Count(u => u.IsCommand && u.Expected.Count == 2));
         Assert.Equal(37, set.Count(u => !u.IsCommand));
         Assert.True(set.Count <= ExchangeBudget.Most);
         Assert.All(set.Where(u => u.IsCommand), u => Assert.True(PhraseMatcher.Match(u.Words) is Unmatched, u.Words));
         Assert.All(LlmTools.Queries, tool => Assert.Contains(set, u => u.Expected.Contains(tool.Name)));
-        Assert.All(PhraseTable.Commands, action => Assert.Contains(set, u => u.IsCommand && u.Expected.Contains(action.Name)));
+        Assert.All(
+            PhraseTable.Commands.Where(c => !IsToggle(c.Name)),
+            action => Assert.Contains(set, u => u.IsCommand && u.Expected.Contains(action.Name)));
+        Assert.DoesNotContain(set, u => u.IsCommand && u.Expected.Any(IsToggle));
         Assert.Equal(
             ["earnings_by_place+distance", "day_route+costs_by_stop", "earnings_by_place+places_at", "nearest+last_visit", "usual_fuel+nearest", "where_am_i+costs_by_stop", "player_status+ship_status"],
             set.Where(u => u.IsComposed).Select(u => string.Join("+", u.Expected)));
@@ -31,7 +35,7 @@ public sealed class LlmMeasureTests : IDisposable
         Assert.Contains(set, u => u.Words == "how much did I spend on fuel this month in all" && u.Expected.SequenceEqual(["running_costs"]));
         Assert.Equal(
             [
-                "put the wheels down: Not well now: shields warning (major).",
+                "wheels down: Not well now: shields warning (major).",
                 "will I make it: Not well now: quantum drive warning (major).",
                 "what did mining make this month: Not well now: heart rate high.",
                 "where's the nearest clinic: Not well now: health low.",
@@ -458,4 +462,7 @@ public sealed class LlmMeasureTests : IDisposable
         Assert.All(results.Take(3), r => Assert.NotNull(r.Milliseconds));
         Assert.Contains("commands right 1 of 2, questions given the right queries 1 of 2, composed questions calling every tool they need -, answers passing the number check 1 of 2", _output.ToString(), StringComparison.Ordinal);
     }
+
+    /// <summary>A toggle, which players don't say, so that the set measures none (#434).</summary>
+    private static bool IsToggle(string action) => action.StartsWith("toggle_", StringComparison.Ordinal);
 }

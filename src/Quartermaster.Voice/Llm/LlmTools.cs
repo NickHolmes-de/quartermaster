@@ -282,7 +282,7 @@ public static partial class LlmTools
     /// </summary>
     public static ToolDefinition GameActionTool { get; } = new(
         GameAction,
-        "Call when the player asks for something to be done in their ship, such as putting the landing gear down: once for each command they asked for, in the order spoken, and only for what they asked. Chaff is noise: deploy_noise. Decoys are flares: launch_decoys; dumping all of them is all_countermeasures. Gear in or up is retract_landing_gear. Asking the tower for a pad is request_landing. Unlocking everything is unlock_the_doors. Blowing the ship up is self_destruct. Getting the player out is eject.",
+        "Call when the player asks for something to be done in their ship, such as putting the landing gear down: once for each command they asked for, in the order spoken, and only for what they asked. Chaff is noise: deploy_noise. Decoys are flares: launch_decoys. all_countermeasures fires decoys and noise together, only when the player asks for all countermeasures; flares and chaff asked for together are launch_decoys and deploy_noise. Gear in or up is retract_landing_gear. Asking the tower for a pad is request_landing. Blowing the ship up is self_destruct.",
         $$$"""{"type": "object", "properties": {"action": {"type": "string", "enum": [{{{string.Join(", ", PhraseTable.Commands.Select(c => $"\"{c.Name}\""))}}}], "description": "the command the player asked for"}}, "required": ["action"], "additionalProperties": false}""");
 
     /// <summary>

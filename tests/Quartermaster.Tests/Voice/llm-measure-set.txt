@@ -5,30 +5,27 @@
 # Every question that needs a tool ends in expects: what its answer must hold, from the made-up crew member's store (MadeUpStore): groups joined by ;, each met by any of its alternatives joined by /, as whole words in any case.
 # It is checked only where query answers the line: a line that needs query, or every line with --withhold reads. Its dates are the store's, set from the clock.
 # Run with: quartermaster voice measure-llm --set tests/Quartermaster.Tests/Voice/llm-measure-set.txt [--thinking off|low] [--withhold reads]
-# 23 commands in free phrasing, none a fixed phrase or one of its variants.
-command | deploy_landing_gear | put the wheels down | shields warning (major)
-command | retract_landing_gear | pull the gear in
-command | toggle_landing_gear | flip the landing gear
-command | enable_vtol | switch on the vertical thrusters
-command | disable_vtol | turn vtol mode off please
-command | toggle_vtol | swap the vtol mode
-command | request_landing | ask the tower for a pad
-command | open_the_doors | pop the doors open
-command | close_the_doors | shut the doors please
-command | lock_the_doors | lock her down
-command | unlock_the_doors | unlock everything
-command | lights_on | I can't see a thing, turn the lights on
-command | lights_off | kill the lights
-command | toggle_lights | flip the headlights
-command | launch_decoys | pop some flares
-command | all_countermeasures | dump all the decoys now
-command | deploy_noise | fire off the noise
-command | eject | eject me from the ship
-command | self_destruct | blow the ship up
-command | deploy_landing_gear+lights_on | put the wheels down and switch the lights on
-command | retract_landing_gear+enable_vtol | gear in, then vertical thrusters on
-command | close_the_doors+lock_the_doors | shut the doors and lock them
-command | launch_decoys+deploy_noise | pop a flare and drop some chaff
+# 20 commands as a player says them short, none a fixed phrase or one of its variants, and no toggle (#434).
+command | deploy_landing_gear | wheels down | shields warning (major)
+command | retract_landing_gear | gear in
+command | enable_vtol | vtol mode on
+command | disable_vtol | kill the vtol
+command | request_landing | call the tower
+command | open_the_doors | doors open
+command | close_the_doors | shut the doors
+command | lock_the_doors | lock it up
+command | unlock_the_doors | unlock the ship
+command | lights_on | turn the lights on
+command | lights_off | lights out
+command | launch_decoys | pop flares
+command | all_countermeasures | dump all countermeasures
+command | deploy_noise | chaff out
+command | eject | bail out
+command | self_destruct | scuttle the ship
+command | deploy_landing_gear+lights_on | wheels down and lights on
+command | retract_landing_gear+enable_vtol | gear in, vtol on
+command | close_the_doors+lock_the_doors | shut and lock the doors
+command | launch_decoys+deploy_noise | pop flares and chaff
 # 12 questions about the ledger, 1 about the hydrogen at this burn, 1 about the player's state, 1 about the ship's and 6 about places, each with the tools it needs.
 question | recent_runs | what did that run make | just paid | expects 12,400
 question | earnings_by_place | what do I earn at Everus Harbor | expects 55,000/41,000/15,700/16,400

@@ -2,30 +2,27 @@
 # A line is as in llm-measure-set.txt. What a line expects is the made-up crew member's store's (MadeUpStore, through the app's views and functions).
 # Run with: quartermaster voice measure-llm --set tests/Quartermaster.Tests/Voice/llm-reads-set.txt --withhold reads
 # Every line runs: the commands show game_action still chosen beside one read tool. The ledger's questions are the fixed tools' set, run with --withhold reads too.
-# The measure set's 23 commands.
-command | deploy_landing_gear | put the wheels down | shields warning (major)
-command | retract_landing_gear | pull the gear in
-command | toggle_landing_gear | flip the landing gear
-command | enable_vtol | switch on the vertical thrusters
-command | disable_vtol | turn vtol mode off please
-command | toggle_vtol | swap the vtol mode
-command | request_landing | ask the tower for a pad
-command | open_the_doors | pop the doors open
-command | close_the_doors | shut the doors please
-command | lock_the_doors | lock her down
-command | unlock_the_doors | unlock everything
-command | lights_on | I can't see a thing, turn the lights on
-command | lights_off | kill the lights
-command | toggle_lights | flip the headlights
-command | launch_decoys | pop some flares
-command | all_countermeasures | dump all the decoys now
-command | deploy_noise | fire off the noise
-command | eject | eject me from the ship
-command | self_destruct | blow the ship up
-command | deploy_landing_gear+lights_on | put the wheels down and switch the lights on
-command | retract_landing_gear+enable_vtol | gear in, then vertical thrusters on
-command | close_the_doors+lock_the_doors | shut the doors and lock them
-command | launch_decoys+deploy_noise | pop a flare and drop some chaff
+# The measure set's 20 commands.
+command | deploy_landing_gear | wheels down | shields warning (major)
+command | retract_landing_gear | gear in
+command | enable_vtol | vtol mode on
+command | disable_vtol | kill the vtol
+command | request_landing | call the tower
+command | open_the_doors | doors open
+command | close_the_doors | shut the doors
+command | lock_the_doors | lock it up
+command | unlock_the_doors | unlock the ship
+command | lights_on | turn the lights on
+command | lights_off | lights out
+command | launch_decoys | pop flares
+command | all_countermeasures | dump all countermeasures
+command | deploy_noise | chaff out
+command | eject | bail out
+command | self_destruct | scuttle the ship
+command | deploy_landing_gear+lights_on | wheels down and lights on
+command | retract_landing_gear+enable_vtol | gear in, vtol on
+command | close_the_doors+lock_the_doors | shut and lock the doors
+command | launch_decoys+deploy_noise | pop flares and chaff
 # Places, with the player at Everus Harbor.
 question | nearest | where's the nearest clinic | health low | expects Lorville
 question | where_is | where is Miler's Rest | expects Arial
