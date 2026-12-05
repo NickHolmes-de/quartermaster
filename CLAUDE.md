@@ -24,11 +24,13 @@ A companion app for Star Citizen, written in C# and published as one NativeAOT e
 - Exception to the standard's commit messages: they carry no `Co-Authored-By` trailer, and a pull request no attribution line, so that the history names only the developer. `.claude/settings.json` turns Claude Code's attribution off to match.
 - A task's Done: is met by its code and tests, never by a scenario set up in the game, since the game can't be put in a given situation at will. What needs the running game, a microphone or a listener the developer sees as they use the app in play, and they file what is wrong as they find it.
 - Before a task's commit, its diff is reviewed with `/code-review` at medium effort, and what it finds in the diff is fixed in the same commit, so that a bug is caught while the code is fresh. No review of a whole phase is run: what a rule can catch is an analyser's or a banned API's (#359), and a point of style no rule enforces is not reviewed for.
-- The version's minor number is the milestone being worked towards, in the order of "Milestones" (Phase 1: The Ledger is 0.1), raised by hand in `Directory.Build.props` when the next one starts.
+- The version's minor number is the milestone being worked towards, in the order of "Milestones" (Phase 1: The Ledger is 0.1), raised by hand in `Directory.Build.props` when the next one starts. A milestone outside the order keeps the version already set.
 
 ## Languages
 
 - C#, PowerShell: the standard's rules.
+- Exception to `languages/data-formats.md`, its scope under "What these rules cover": data formats are out of scope, because the repo keeps no data in a format of its own. Its XML and INI files are the game's, kept as test samples, and the JSON the app writes (the ledger, the settings, the places' store) lives in the player's app folder, never in the repo, and only the app reads it (`docs/app.md` "Where Its Files Live"). So `.editorconfig` has no `[*.{xml,xsd}]` section and `.gitignore` no `!.vscode/extensions.json` line.
+- Exception to `languages/csharp.md` "The Global Analyser Config": `Quartermaster.globalconfig` turns CA1711 off beside CA1710, so that a type's name may end in what it is, such as `InputQueue`.
 
 ## Build and Test
 
@@ -40,7 +42,7 @@ A companion app for Star Citizen, written in C# and published as one NativeAOT e
 - `pwsh scripts/check-acceptance.ps1` reports which of `docs/acceptance.md`'s in-game checks the app's log has evidenced in the developer's ordinary play, by step number, with no line of the log, so that the developer can paste its output (DEV-8). The list is frozen: no task adds a check to it. It exits 0 when every check is evidenced, 1 when one is not, and 2 when there is no log.
 - `pwsh scripts/check-secrets.ps1` scans the commits not yet pushed for secrets, and runs before every push (`docs/security/README.md` "The Secret Scan").
 - `pwsh scripts/check-privacy.ps1` scans the tracked files, the staged changes and the commits not yet pushed, their authors and messages included, for the developer's personal details, and runs before every commit and push (`docs/security/README.md` "The Privacy Scan"). Its patterns are in a file outside the repo, so that they are never published. `-InstallHook` makes it git's pre-commit hook. `-Path <file>` scans only that file, and every issue body or comment file is scanned with it before it is posted (DEV-4).
-- Projects are in `src/`, tests in `tests/`.
+- Exception to `languages/csharp.md` "Layout": projects are in `src/`, but one test project, `tests/Quartermaster.Tests`, tests every project, in place of `tests/<Project>.Tests/` per project, so that `InternalsVisibleTo` names one assembly (ADR 0011).
 - A build from uncommitted changes to tracked files has `.dirty` after the commit in its informational version (`0.3.0+<sha>.dirty`).
 - A first build most often fails on these rules:
   - CA1305: a culture-sensitive call without a culture.
@@ -62,9 +64,8 @@ A companion app for Star Citizen, written in C# and published as one NativeAOT e
 
 ## Milestones
 
-The order of work, by title, the current one first. A milestone's scope is its description on GitHub.
+The order of work, by title. The line marked `(current)` is the current milestone, wherever it stands. A milestone's scope is its description on GitHub.
 
-- Adopt the Standard (current)
 - The Universe
 - What the Log Tells
 - The Notebook and Goals
@@ -73,6 +74,7 @@ The order of work, by title, the current one first. A milestone's scope is its d
 - Phase 4: Front Ends
 - Phase 5: Extending Capabilities
 
-Outside the order, besides Backlog Grooming:
+Outside the order, besides Backlog Grooming. Exception to `standard/planning.md` "Milestones", where only `Backlog Grooming` and rolling milestones stand outside the order: these two are neither, and stand outside it so that neither takes a version of its own under the minor-number rule in "Working Conventions". Closing Adopt the Standard marks the order's first milestone `(current)`.
 
 - Star Citizen 5.0: started when a 5.0 build, PTU or LIVE, first starts the telemetry service, and done in whichever phase is current then, so that it takes that phase's version.
+- Adopt the Standard (current; what `/check-conventions` found, fixed or declared as an exception here, worked on before the order's first milestone starts, so that the version stays as it is until then)
