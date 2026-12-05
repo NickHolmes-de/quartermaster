@@ -1,7 +1,7 @@
 namespace Quartermaster.Game.GameLog;
 
 /// <summary>
-/// What a line of <c>Game.log</c> says, among the lines worth parsing (docs/game-log.md "Lines Worth Parsing").
+/// What a line of <c>Game.log</c> says, among the lines worth parsing (docs/game-log-lines.md "Lines Worth Parsing", docs/game-log-travel.md).
 /// </summary>
 public enum GameLogKind
 {

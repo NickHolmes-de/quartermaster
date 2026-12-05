@@ -43,7 +43,7 @@ A short line of what is not well in the player's or the ship's state, put in the
 | Situation | When |
 |---|---|
 | `under fire` | the `hit` or `misl` warning lit now, or in the last 60 seconds, as telemetry shows it, seated in a ship |
-| `just died` | the log's death line in the last 10 minutes (`docs/game-log.md` "A Death and the Respawn") |
+| `just died` | the log's death line in the last 10 minutes (`docs/game-log-lines.md` "A Death and the Respawn") |
 | `fuel low` | seated in a ship, the hydrogen at this burn below 10 minutes, the callout's first threshold, for the callout's 15 seconds, until it rises above 15 or has no reading (`docs/voice-callouts.md` "Hydrogen at This Burn") |
 | `just paid` | a rise of the balance, the credit the ledger records, in the last 5 minutes; a balance unknown for a moment while the stream is up is kept across, as the ledger counts a rise across it as a credit it saw, and the stream going down forgets it (`SituationWatch.StreamDown`), so that the first after the stream ends or breaks, or the game restarts, is a new baseline, not a credit |
 | `in port` | seated in a ship that is landed (`CurrentTrip`), or on foot inside an armistice zone (`armistice`) |

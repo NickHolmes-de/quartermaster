@@ -2,14 +2,14 @@ using Quartermaster.Game.GameLog;
 
 namespace Quartermaster.Tests.Game.GameLog;
 
-/// <summary>The lines are made up, in the shapes of docs/game-log.md, never taken from a real log.</summary>
+/// <summary>The lines are made up, in the shapes of docs/game-log-lines.md and docs/game-log-travel.md, never taken from a real log.</summary>
 public class GameLogParserTests
 {
     private const string Stamp = "<2026-01-01T12:00:00.250Z>";
 
     private static readonly DateTimeOffset Time = new(2026, 1, 1, 12, 0, 0, 250, TimeSpan.Zero);
 
-    /// <summary>Made-up lines in the shapes of docs/game-log.md, with the event each means.</summary>
+    /// <summary>Made-up lines in the shapes of docs/game-log-lines.md and docs/game-log-travel.md, with the event each means.</summary>
     public static TheoryData<string, int, string?> Lines() => new()
     {
         { "[CGlobalGameUI::OpenLoadingScreen] Started", (int)GameLogKind.LoadingScreenOpened, null },

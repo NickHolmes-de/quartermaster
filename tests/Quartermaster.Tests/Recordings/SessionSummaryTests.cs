@@ -3,7 +3,7 @@ using Quartermaster.Recordings;
 
 namespace Quartermaster.Tests.Recordings;
 
-/// <summary>The recordings are made up, in the shapes of docs/telemetry-stream.md and docs/game-log.md.</summary>
+/// <summary>The recordings are made up, in the shapes of docs/telemetry-stream.md, docs/game-log-lines.md and docs/game-log-travel.md.</summary>
 public class SessionSummaryTests
 {
     private const string Handle = "MadeUpHandle";

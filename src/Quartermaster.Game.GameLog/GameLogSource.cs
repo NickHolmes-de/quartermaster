@@ -13,12 +13,12 @@ namespace Quartermaster.Game.GameLog;
 /// <param name="ZoneCrossings">
 /// The events among <paramref name="Events"/> that are an armistice zone or monitored space entered or left, or a
 /// jurisdiction entered, counted so that a game in another language, whose notices the parser may not know, shows as
-/// none (docs/game-log.md "Zones").
+/// none (docs/game-log-lines.md "Zones").
 /// </param>
 internal readonly record struct GameLogCounts(long Lines, long Events, long Unrecognised, long NoTime, long Dropped, long ZoneCrossings = 0);
 
 /// <summary>
-/// Tails <c>Game.log</c> and feeds the lines of docs/game-log.md into the game-state layer as a source more
+/// Tails <c>Game.log</c> and feeds the lines of docs/game-log-lines.md and docs/game-log-travel.md into the game-state layer as a source more
 /// trusted than assumed state (docs/game-log.md "Tailing", docs/game.md "The Game-State Layer"). The read is a
 /// scheduled job that runs throughout each run of the game, since the ledger needs every session. It reads only
 /// the bytes the file gained, and each value takes the time of its log line, so that it is ordered correctly
@@ -33,7 +33,7 @@ public sealed class GameLogSource
     public const string FileName = "Game.log";
 
     /// <summary>
-    /// How long after the unbind a spawn still makes a respawn. The log shows up to 5 s (docs/game-log.md "A
+    /// How long after the unbind a spawn still makes a respawn. The log shows up to 5 s (docs/game-log-lines.md "A
     /// Death and the Respawn").
     /// </summary>
     public static readonly TimeSpan RespawnWindow = TimeSpan.FromSeconds(15);

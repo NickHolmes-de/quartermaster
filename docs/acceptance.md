@@ -107,5 +107,5 @@ The recording ends with the game's stop. Copy the game's `Game.log` out of the c
 
 Leave the app running. This part comes last, so that its run of the game is the last one the app's log counts.
 
-79. **Zones in another language** [#320] `log`: set the game to a language other than English, start it, join, and cross into and out of an armistice zone, at a station's edge. Quit the game, and set its language back. The log's counts for that run name two zone crossings or more. If they name none, the parser does not know the notices in that language: the check fails, and is filed against `docs/game-log.md` "Zones". ☐
+79. **Zones in another language** [#320] `log`: set the game to a language other than English, start it, join, and cross into and out of an armistice zone, at a station's edge. Quit the game, and set its language back. The log's counts for that run name two zone crossings or more. If they name none, the parser does not know the notices in that language: the check fails, and is filed against `docs/game-log-lines.md` "Zones". ☐
 80. **Run the script**: `pwsh scripts/check-acceptance.ps1`, and paste its output, and Part 2's, into the session with Claude. ☐

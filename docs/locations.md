@@ -151,7 +151,7 @@ The LLM passes the name as the player said it to `place_named` or `distance_km`,
 
 - **On 4.10**, from two names `CurrentTrip` keeps, and the newer of them wins:
   - **the stop**: the destination of the last jump arrived at, an entity name, which the store maps through its entity names to a place
-  - **the start** (`TripNow.Start`): the start of the last route line in the session, a display name (`docs/game-log.md` "The Route Line"). It comes when the player sets a target or asks for its fuel, so it names the place a trip leaves from, as the hangar the player joined at, which no jump has named.
+  - **the start** (`TripNow.Start`): the start of the last route line in the session, a display name (`docs/game-log-travel.md` "The Route Line"). It comes when the player sets a target or asks for its fuel, so it names the place a trip leaves from, as the hangar the player joined at, which no jump has named.
 - **Which wins**: an arrival clears the start, so a start that is set is newer than the stop. A start that is set decides alone. When it names no place, the player's place is not known, even with a stop, since the ship has left the stop since then. A newer name that says nothing is better than an older one that may be wrong.
 - **One resolver**: `PlaceIndex.PlayerAt` takes the trip's start, stop and target and gives the place, and `NowAdapter` writes it to `now` before each query, so that every query of an exchange's round reads the same place.
 - **A start is found** by the exact normalised name ("Finding a Place by Name"), never by the fuzzy steps, since the game writes the name as the starmap shows it (`PlaceIndex.Named`):

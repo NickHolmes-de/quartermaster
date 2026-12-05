@@ -91,18 +91,18 @@ The `at` of every record made within a session: what the player was doing at tha
 | `landed` | `vehicle.state.flight.state.is_landed`, held for 2 s | Stops: departures and arrivals |
 | `power` | `vehicle.state.power.powerplants` | Whether a fuel reading is one ("The Ship's Fuel" in `docs/ledger-legs.md`) |
 | `hydrogen`, `quantum` | `vehicle.state.flight.instruments.hydrogen_fuel`, `.quantum_fuel` | The fuel at stops and refills, for legs and refills |
-| `armistice`, `monitored` | The log's zone notifications (`docs/game-log.md` "Zones"); on 5.0, `actor.location.armistice_zone` for `armistice` | An entry's zone; stops |
+| `armistice`, `monitored` | The log's zone notifications (`docs/game-log-lines.md` "Zones"); on 5.0, `actor.location.armistice_zone` for `armistice` | An entry's zone; stops |
 | `jurisdiction` | The name in the log's `Entered <name> Jurisdiction`; on 5.0, `actor.location.jurisdiction` | Naming a stop on 4.10 |
 | `destination` | The last quantum target's destination, from the log, until the next target or the session's end | Naming a stop on 4.10: the place a jump arrived at |
-| `start` | The start of the route line that follows the target line, from the log (`docs/game-log.md` "The Route Line"); written only on the `quantum` record with `targeted` | Naming a stop on 4.10 that no jump named: the place a trip left from |
+| `start` | The start of the route line that follows the target line, from the log (`docs/game-log-travel.md` "The Route Line"); written only on the `quantum` record with `targeted` | Naming a stop on 4.10 that no jump named: the place a trip left from |
 | `mode`, 5.0 | `actor.operator_mode`, as the game names it | An entry's activity (mining, salvage, refuel) |
 | `location`, 5.0 | `actor.location.hierarchy[]`, the names from the system down | Stops, and an entry's location |
 | `contract`, 5.0 | `actor.tracked_contract`: its title and giver | An entry's contract, and its faction |
 
 - **Telemetry first** (ADR 0003): where both the stream and the log give a field, as `armistice` on 5.0, the stream's value is taken while it is sent.
 - **The ship's fields** (`ship`, `role`, `landed`, `power`, the fuels) are left out while the player is on foot, since the stream doesn't show the ship then (`docs/telemetry-stream.md` "What the Stream Does Not Show").
-- **The zones** are unknown at each join until the first notification (`docs/game-log.md` "Zones"), and are then kept until the session ends. The recorder's `LogContext` holds them and the destination.
-- **The start** is the route line's beside the target line: the log gives the two the same time, in either order (`docs/game-log.md` "The Route Line"). A route line within a second of the target is its pair (`Recorder.Beside`). A route line just before the target gives its start at once. Else the recorder holds the `quantum` record with `targeted`, with its context as it was at the target, until the next input from the log: a route line beside it adds its start, and any other line, or the app's or the game's stop, writes it with none. A telemetry reading meanwhile is written as it comes, so the target can be written after a record of a later time; the load orders the records by time ("The File").
+- **The zones** are unknown at each join until the first notification (`docs/game-log-lines.md` "Zones"), and are then kept until the session ends. The recorder's `LogContext` holds them and the destination.
+- **The start** is the route line's beside the target line: the log gives the two the same time, in either order (`docs/game-log-travel.md` "The Route Line"). A route line within a second of the target is its pair (`Recorder.Beside`). A route line just before the target gives its start at once. Else the recorder holds the `quantum` record with `targeted`, with its context as it was at the target, until the next input from the log: a route line beside it adds its start, and any other line, or the app's or the game's stop, writes it with none. A telemetry reading meanwhile is written as it comes, so the target can be written after a record of a later time; the load orders the records by time ("The File").
 - **The values the rules read** are named once, in `Quartermaster.Ledger`: `Seats` (`SEATED`) and `CrewRoles` (`PILOT`) in files of their own, and `ZoneStates` (`inside`, `outside`) and `Modes` (`REFUEL`) in `LedgerRecord.cs`, beside `TelemetryStates` and `ContractStates`, so that a name the game changes is changed in one place. `LedgerContext.IsPilotSeated`, seated as `PILOT`, is worked out from the fields and never written.
 - **A record from the log read again** after the app started mid-run, with a line's time before `app.start`, has no `at`, since the context at that time was not seen ("Crashes and Gaps").
 
@@ -119,7 +119,7 @@ A contract's ID, where the log gives one, is kept to pair the records of one con
 
 ## A Session
 
-A session runs from joining a server to leaving it, from `Game.log`'s phases (`docs/game-log.md` "The Game's Phase").
+A session runs from joining a server to leaving it, from `Game.log`'s phases (`docs/game-log-lines.md` "The Game's Phase").
 
 - **It starts** with the `<Join PU>` line, as `session.start`. The line's time names the session, in the `session` field of every record in it, so that the log read again after a restart names the same session ("Crashes and Gaps").
 - **In the universe** from `session.in_game`, when the loading screen closes in a place other than the menu. The time before it is loading.

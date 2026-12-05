@@ -8,7 +8,7 @@ using Quartermaster.Scheduling;
 
 namespace Quartermaster.Tests.Game.GameLog;
 
-/// <summary>The lines are made up, in the shapes of docs/game-log.md, never taken from a real log.</summary>
+/// <summary>The lines are made up, in the shapes of docs/game-log-lines.md and docs/game-log-travel.md, never taken from a real log.</summary>
 public sealed class GameLogSourceTests : IDisposable
 {
     private static readonly DateTimeOffset Start = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);

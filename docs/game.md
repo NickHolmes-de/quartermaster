@@ -80,7 +80,7 @@ The parts:
 
 ## `Game.log`
 
-`src/Quartermaster.Game.GameLog/` tails `Game.log` in the channel's folder throughout each run of the game. `GameLogSource` publishes the game's phase, the zones and quantum travel into the layer as the game source, and resets the ship's signals when a ship is called or the player respawns. `docs/game-log.md` has the lines it reads, how it tails the file and what the log does not show.
+`src/Quartermaster.Game.GameLog/` tails `Game.log` in the channel's folder throughout each run of the game. `GameLogSource` publishes the game's phase, the zones and quantum travel into the layer as the game source, and resets the ship's signals when a ship is called or the player respawns. `docs/game-log-lines.md` and `docs/game-log-travel.md` have the lines it reads, and `docs/game-log.md` how it tails the file and what the log does not show.
 
 ## Pressing an Action
 

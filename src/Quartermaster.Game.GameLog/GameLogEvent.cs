@@ -2,7 +2,7 @@ namespace Quartermaster.Game.GameLog;
 
 /// <summary>
 /// One line worth parsing, with the time the game wrote on it, in UTC. The five kinds that carry a value the app
-/// keeps (docs/game-log.md "Lines Worth Parsing") are a case each, naming their value; every other kind is a
+/// keeps (docs/game-log-lines.md "Lines Worth Parsing", docs/game-log-travel.md) are a case each, naming their value; every other kind is a
 /// <see cref="MarkerLine"/>, which carries none. A value is never an ID or a player's name (DATA-4).
 /// </summary>
 public union GameLogEvent(MarkerLine, BuildNamedLine, InGameLine, JurisdictionEnteredLine, QuantumTargetedLine, RouteCalculatedLine)
@@ -65,7 +65,7 @@ public sealed record JurisdictionEnteredLine(DateTimeOffset Time, string? Jurisd
 public sealed record QuantumTargetedLine(DateTimeOffset Time, string? Destination);
 
 /// <summary>
-/// The player's ship works out a route from where it is (docs/game-log.md "The Route Line"). <paramref name="Start"/>
+/// The player's ship works out a route from where it is (docs/game-log-travel.md "The Route Line"). <paramref name="Start"/>
 /// is the start's display name, null when it is no name. The route's destination and the ship's ID are never kept.
 /// </summary>
 public sealed record RouteCalculatedLine(DateTimeOffset Time, string? Start);

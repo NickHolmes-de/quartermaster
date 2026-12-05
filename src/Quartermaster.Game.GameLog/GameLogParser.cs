@@ -4,7 +4,7 @@ using System.Globalization;
 namespace Quartermaster.Game.GameLog;
 
 /// <summary>
-/// Reads one line of <c>Game.log</c> (docs/game-log.md "Lines Worth Parsing"). A line is matched by its tag and
+/// Reads one line of <c>Game.log</c> (docs/game-log-lines.md "Lines Worth Parsing", docs/game-log-travel.md). A line is matched by its tag and
 /// the fixed text of its message, never by its position, so that a reordered or extended line still matches.
 /// It gives nothing for the other lines, which are nearly all of them, and never keeps or logs a line, since a
 /// line holds personal data.
