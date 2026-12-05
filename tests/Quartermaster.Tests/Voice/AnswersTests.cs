@@ -575,6 +575,14 @@ public sealed class AnswersTests : IDisposable
     }
 
     [Fact]
+    public void SystemPrompt_SaysNeverToCountSomeRows_ButToLetAToolOrAQueryCountThem()
+    {
+        Assert.Contains(Answers.CountSentence, Answers.SystemPrompt, StringComparison.Ordinal);
+        Assert.Contains("Never count or add up rows yourself, not even some of them", Answers.CountSentence, StringComparison.Ordinal);
+        Assert.Contains("let a tool or a query count them with count(*)", Answers.CountSentence, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void SystemPrompt_SaysNeverToList_WithItsExamplesAsTheShape_AndAsksForNoList()
     {
         Assert.Contains(Answers.ListsRule, Answers.SystemPrompt, StringComparison.Ordinal);

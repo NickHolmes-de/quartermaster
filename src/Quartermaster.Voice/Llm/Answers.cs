@@ -75,6 +75,7 @@ public sealed class Answers(
         "Call the tools for every figure, with no text before the calls. Never work out, estimate, round or convert a number yourself, and never state a number no tool returned: copy each figure exactly as a tool gives it, in digits. " +
         DateSentence +
         "Where a tool gives a count or a total, say it rather than counting or adding rows. " +
+        CountSentence +
         "Answer in one to three short sentences of plain spoken English, with no lists and no markup; open with the answer itself, and keep any wry clause out of the first sentence. " +
         StateNoteSentence +
         SituationSentence +
@@ -93,6 +94,13 @@ public sealed class Answers(
     /// </summary>
     public const string DateSentence =
         "A date or month is a figure too: copy it as a tool gives it, in the form YYYY-MM-DD or YYYY-MM, or say today or this month where it is today's; never write a day of the month or a month's name. ";
+
+    /// <summary>
+    /// The system prompt's sentence on a count of some rows (docs/crew-member.md "What the Views Measured", #436): a
+    /// count the model makes of some of a result's rows is one no result holds, so the number check cuts it.
+    /// </summary>
+    public const string CountSentence =
+        "Never count or add up rows yourself, not even some of them, such as those at one stop or those left out: say each row where there are few, or let a tool or a query count them with count(*). ";
 
     /// <summary>
     /// The system prompt's rule on lists and its two examples (docs/crew-member.md "Never Listing What It Can Do"): what
