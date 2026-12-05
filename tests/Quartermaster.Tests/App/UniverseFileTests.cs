@@ -141,9 +141,53 @@ public sealed class UniverseFileTests : IDisposable
 
     private static readonly ExtractedShip[] Ships =
     [
-        new("ANVL_Asgard", "Anvil Asgard", true, "spaceship", "Anvil Aerospace", "Combat", null, 2, 180, null, 15.6, 7.7, ["SHLD_A", "SHLD_A", "QDRV_B"]),
-        new("ANVL_Asgard_BIS2950", "Anvil Asgard", false, "spaceship", "Anvil Aerospace", "Combat", null, 2, 180, null, 15.6, 7.7, []),
+        new("ANVL_Asgard", "Anvil Asgard", true, "spaceship", "Anvil Aerospace", "Combat", null, 2, 180, null, 15.6, 7.7, 12000, 600, 25, 40, 283.5, ["SHLD_A", "SHLD_A", "QDRV_B"]),
+        new("ANVL_Asgard_BIS2950", "Anvil Asgard", false, "spaceship", "Anvil Aerospace", "Combat", null, 2, 180, null, 15.6, 7.7, null, null, null, null, null, []),
     ];
+
+    private static readonly ExtractedItem[] Items =
+    [
+        new("SHLD_A", "Shimmer", "Shield", 1, "A", "Military", "Gorgon Defender Industries",
+            new ExtractedComponent(null, 2, 6000, 300, 8, 4, null, null, null, null, null)),
+        new("Helmet_A", "Morningstar Helmet", "Char_Armor_Helmet", null, null, null, null, null),
+    ];
+
+    [Fact]
+    public void Write_TheItems_FillsItemsAndOnlyTheComponentsStats()
+    {
+        var path = UniverseFile.PathFor(_folder, "LIVE");
+        UniverseFile.Write(path, TestPlaces.Store(), Ships, Items);
+
+        using var connection = SqliteConnection.Open(path, SqliteOpenOptions.ReadOnly);
+        using (var items = connection.Prepare("SELECT item, name, type, size, grade, class, manufacturer FROM items ORDER BY item"))
+        {
+            Assert.True(items.Step());
+            Assert.Equal(("Helmet_A", "Morningstar Helmet"), (items.GetText(0), items.GetText(1)));
+            Assert.Equal(SqliteValueKind.Null, items.Kind(3));
+            Assert.True(items.Step());
+            Assert.Equal(("SHLD_A", "Shield", 1L, "A", "Military", "Gorgon Defender Industries"),
+                (items.GetText(0), items.GetText(2), items.GetInt64(3), items.GetText(4), items.GetText(5), items.GetText(6)));
+            Assert.False(items.Step());
+        }
+
+        using var components = connection.Prepare("SELECT item, power_draw_segments, shield_points, shield_regen_points_per_second, shield_downed_delay_seconds, power_segments FROM components");
+        Assert.True(components.Step());
+        Assert.Equal(("SHLD_A", 2.0, 6000.0, 300.0, 8.0), (components.GetText(0), components.GetDouble(1), components.GetDouble(2), components.GetDouble(3), components.GetDouble(4)));
+        Assert.Equal(SqliteValueKind.Null, components.Kind(5));
+        Assert.False(components.Step());
+    }
+
+    [Fact]
+    public void Write_TheShipsSums_AreInTheirColumns()
+    {
+        var path = UniverseFile.PathFor(_folder, "LIVE");
+        UniverseFile.Write(path, TestPlaces.Store(), Ships);
+
+        using var connection = SqliteConnection.Open(path, SqliteOpenOptions.ReadOnly);
+        using var ships = connection.Prepare("SELECT shield_points, shield_regen_points_per_second, power_segments, coolant_units, quantum_speed_km_per_second FROM ships WHERE class = 'ANVL_Asgard'");
+        Assert.True(ships.Step());
+        Assert.Equal((12000.0, 600.0, 25.0, 40.0, 283.5), (ships.GetDouble(0), ships.GetDouble(1), ships.GetDouble(2), ships.GetDouble(3), ships.GetDouble(4)));
+    }
 
     [Fact]
     public void Write_TheShips_FillsShipsAndTheirLoadouts()
@@ -178,19 +222,23 @@ public sealed class UniverseFileTests : IDisposable
     public void Load_TheShips_AreCopiedWithThePlaces()
     {
         var path = UniverseFile.PathFor(_folder, "LIVE");
-        UniverseFile.Write(path, TestPlaces.Store(), Ships);
+        UniverseFile.Write(path, TestPlaces.Store(), Ships, Items);
         using var writer = Universe();
 
         UniverseFile.Load(writer, UniverseFile.Bytes(path));
 
         Assert.Equal(2, Count(writer, "ships"));
         Assert.Equal(3, Count(writer, "ship_loadouts"));
+        Assert.Equal(2, Count(writer, "items"));
+        Assert.Equal(1, Count(writer, "components"));
         Assert.Equal(TestPlaces.Store().Places.Count, Count(writer, "places"));
     }
 
     [Theory]
     [InlineData("DROP TABLE ship_loadouts")]
     [InlineData("ALTER TABLE ships DROP COLUMN ore_scu")]
+    [InlineData("DROP TABLE components")]
+    [InlineData("ALTER TABLE items DROP COLUMN grade")]
     public void Load_AFileWithoutTheShipsOrAColumnOfThem_IsRefused(string change)
     {
         var path = Changed(change);

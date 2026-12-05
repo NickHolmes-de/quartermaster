@@ -2,7 +2,7 @@
 
 The part of the crew member's store (`docs/crew-member-store.md`) that holds the game's own data: the `universe` schema, kept as one database file for each channel, which the extraction builds from the player's own `Data.p4k` once per patch and the app reads whole into memory (ADR 0026, ADR 0018).
 
-The extraction writes the file, with the places and the ships in it, and the app reads its places from it (`docs/locations.md` "The Store") and copies every table into memory. The rest is a design. #479 to #482 add the tables of items, blueprints, contracts and mining ("The Tables"), and #483 and #484 the views over them (`docs/crew-member-query.md` "The Views"). UEX's prices and shops are a second file (ADR 0023), outside the milestone The Universe.
+The extraction writes the file, with the places, the ships and the items in it, and the app reads its places from it (`docs/locations.md` "The Store") and copies every table into memory. The rest is a design. #480 to #482 add the tables of blueprints, contracts and mining ("The Tables"), and #483 and #484 the views over them (`docs/crew-member-query.md` "The Views"). UEX's prices and shops are a second file (ADR 0023), outside the milestone The Universe.
 
 ## The Universe's File
 
@@ -16,7 +16,7 @@ The extraction writes the file, with the places and the ships in it, and the app
 ### Its Header
 
 - **A table of its own, `header`**, with one row: `format` (an integer), `channel`, `branch` (`sc-alpha-4.10.0`), `version` (`4.10.201.48085`), `build` (`RequestedP4ChangeNum`, the number `Game.log` names), and `built_at` (UTC, ISO 8601). It is the file's, not the store's: it is defined beside the file's code rather than in `StoreTables`, never copied into the `universe` database, and no view reads it.
-- **The format** is 2, with the ships' tables, and rises with every change to the file's tables or columns, the tables of #479 to #482 each included. So a file an older app wrote, or one an older update left, is refused, and the tray asks for the update once.
+- **The format** is 3, with the items' tables and the ships' sums, and rises with every change to the file's tables or columns, the tables of #480 to #482 each included. So a file an older app wrote, or one an older update left, is refused, and the tray asks for the update once.
 - **Read first and alone**: on a connection with `trusted_schema` off, `sqlite_schema` must say `header` is a table, and then `SELECT format FROM header` runs, before any other table is read. So a view or trigger a file holds never runs, the header's included; every other table the app reads is checked the same way. Another format is refused: the log says the file's format and the app's, and the tray says "Game data: update needed" (`docs/locations.md` "Knowing When to Update").
 - **Refused too**, and counted as no file, so that the views hold no place: a file that is not SQLite, one without the header, with a header that is no table or with no row in it or more than one, one that fails `PRAGMA quick_check`, and one whose tables lack a column the app reads. The log names SQLite's extended error code alone, so that nothing of the file's content reaches it.
 - **The one check of staleness** is the header's build against the build `Game.log` named, false while that is not known: `UniverseFile.Stale`, which `game-data status` and `PlacesStatus` both use. `game-data status` takes only the reader's first step, the header and its format, and reads no other table.
@@ -24,11 +24,11 @@ The extraction writes the file, with the places and the ships in it, and the app
 
 ### How the Extraction Writes It
 
-- **The command** runs the extraction, `GameDataExtraction` in `Quartermaster.GameData`'s `Extraction/`: one pass over the archive's directory, the DataForge database and `global.ini` read once, then the places (`PlacesExtraction`) and the ships (`ShipsExtraction`) built from them, into a `GameDataResult`. It writes the file with SQLite from its own process. `sqlite3.dll` is beside the executable (ADR 0031), and the command loads it through `SqliteLibrary` as the app does. A DLL that is missing or fails its check ends the command with its one line and exit 1, and the file stays as it was.
+- **The command** runs the extraction, `GameDataExtraction` in `Quartermaster.GameData`'s `Extraction/`: one pass over the archive's directory, the DataForge database and `global.ini` read once, then the places (`PlacesExtraction`), the ships (`ShipsExtraction`) and the items (`ItemsExtraction`) built from them, into a `GameDataResult`. The ships and the items read each item's record once, through one `ItemReader`, and the ships' stock loadouts give the items which records they hold. It writes the file with SQLite from its own process. `sqlite3.dll` is beside the executable (ADR 0031), and the command loads it through `SqliteLibrary` as the app does. A DLL that is missing or fails its check ends the command with its one line and exit 1, and the file stays as it was.
 - **Through a temporary file**: `universe\<CHANNEL>.db.<random>.tmp`, opened new, with `journal_mode = OFF` (a failure deletes the whole file, so no journal is needed) and `synchronous = FULL`. The header and every table are written in one transaction, the connection is closed, and the file is moved over the old one. A crash leaves the old file or the new, never half of either, and the app's watcher, which watches `*.db`, never sees the temporary file. A temporary file a killed command left behind is deleted by the next update before it writes, so that none piles up.
 - **The tables are created from the app's own definitions**: each table of the `universe` schema in `StoreTables`, by its `Create` statement, so that the file and the database in memory can't drift apart.
 - **The name**: `game-data update` and `game-data status` (`GameDataCommand`), so that the name says what the command reads and builds now that the file holds more than the places (decided on #486). No alias for the old `places` is kept, since Phase 1 is the developer's own use. The tray's "Update game data" launches it through the command's constant, and its notes are "Game data: not built yet", "Game data: update after the patch" and "Game data: update needed". The folder, the schema and the code stay `universe`, which the player seldom sees.
-- **Its line, exit codes and folder** are as `docs/locations.md` "The Command" gives them. The line also gives the ships written and what "The Rules for Every Table" counts: `Wrote 1974 places and 314 ships from LIVE, … ; 1 ship name whose records disagree, 62 loadout entries naming no record, 392 encrypted loadouts left out`, each count only when it is not 0.
+- **Its line, exit codes and folder** are as `docs/locations.md` "The Command" gives them. The line also gives the ships and items written and what "The Rules for Every Table" counts: `Wrote 1974 places, 314 ships and 11344 items from LIVE, … ; 7 ship names whose records disagree, 62 loadout entries naming no record, 392 encrypted loadouts left out`, each count only when it is not 0.
 
 ### The Places in It
 
@@ -45,8 +45,8 @@ The file holds the places' tables the crew member's store holds (`docs/crew-memb
 - **One mapping each way**, `PlacesAdapter` in the executable's `App`: `Rows`, from a `PlaceStore` to the tables' rows (numbers, bodies and systems through a `PlaceIndex`, and the description as `PlacesAdapter.Description` cleans it), which the command writes into the file and `measure-llm`'s made-up store into memory; and `Store`, from the tables and the header back to a `PlaceStore`, which builds the `PlaceIndex`. A place written and read back is the place, but for what the file leaves out on purpose: a service the app doesn't know, a parent the store lacks, and a description's sentences that hold a digit. No code uses them.
 - **The projects keep their layers** (`docs/app-wiring.md` "The Projects"):
   - `Quartermaster.Places` keeps its records, `PlaceIndex` and the services' keys, and still references only `Quartermaster.Core`. It holds no file of its own, and `PlaceStore` no format, since the format is the file's. `PlaceStore` holds the build's fields, which the extraction fills and the header is written from and read back into.
-  - `Quartermaster.GameData` gives the extraction's records (`GameDataResult`, with `PlacesResult` and `ShipsResult`) and holds no SQLite, so that the archive code and the database code stay apart.
-  - The file's code is `UniverseFile` in the executable's `App`, which references the places' records, `StoreTables` (through `Quartermaster.Voice`) and SQLite (through it too): the path and the paths (LIVE's first, then by channel), the header and its check, the write, and the read. `ShipsAdapter` beside it maps the extraction's ships to their tables for the write; nothing maps them back, since the app only copies the file's tables.
+  - `Quartermaster.GameData` gives the extraction's records (`GameDataResult`, with `PlacesResult`, `ShipsResult` and `ItemsResult`) and holds no SQLite, so that the archive code and the database code stay apart.
+  - The file's code is `UniverseFile` in the executable's `App`, which references the places' records, `StoreTables` (through `Quartermaster.Voice`) and SQLite (through it too): the path and the paths (LIVE's first, then by channel), the header and its check, the write, and the read. `ShipsAdapter` and `ItemsAdapter` beside it map the extraction's ships and items to their tables for the write; nothing maps them back, since the app only copies the file's tables.
 - **A read of the places reads only the places' tables** (`PlacesAdapter.Tables`), so that the report and `voice lexicon-gaps` read none of the ships.
 
 ### How the App Reads It
@@ -73,23 +73,24 @@ They read the places (`docs/locations.md` "Stops Named by the Store") through a 
 
 ### Its Memory
 
-- **Its size**: on LIVE 4.10 the file is 0.78 MB (782,336 bytes). The places' tables are 0.34 MB of it (1,974 places), less than the 0.55 MB a JSON store of them takes, and the ships' 314 rows and their loadouts' about 7,400 are 0.44 MB, more than the estimate's share, since a loadout row holds both classes as text.
-- **The command's time**: 0.8 to 0.9 s published. The ships add no time the line shows, since they read only the database the places read already.
-- **The whole universe**: about 3.3 MB on LIVE 4.10, by the estimate in "The Tables" ("Its Size"), which #479 to #482 each measure for their tables.
+- **Its size**: on LIVE 4.10 the file is 1.86 MB (1,855,488 bytes). The places' tables are 0.34 MB of it (1,974 places), less than the 0.55 MB a JSON store of them takes. The ships' 314 rows and their loadouts' about 7,400 are 0.44 MB, more than the estimate's share, since a loadout row holds both classes as text. The items' 11,344 rows and the components' 676 are 1.07 MB, a little below the estimate.
+- **The command's time**: 1.0 s published. The ships and the items add little, since they read only the database the places read already.
+- **The whole universe**: about 3.3 MB on LIVE 4.10, by the estimate in "The Tables" ("Its Size"), which #480 to #482 each measure for their tables.
 - **Held once while the app runs**: the `universe` database in memory, at about the file's size, beside the `PlaceIndex`'s objects. That is within ADR 0026's "a few megabytes".
 - **For a moment at each load**, about three times the file's size: the bytes read, SQLite's copy of them, and the database in memory. A load while the app runs, after an update, holds the old tables too until the copy commits, about four times. All but the new tables are freed once the copy is done.
 - **What `measure.ps1` sees**: the file is loaded as the app starts (ADR 0030), so the working set it samples holds it. The script doesn't change; its measure before and after the app read the file is in `docs/app-measuring.md`. The app logs one line at each load, `Loaded the game's data for LIVE: 332 KB in <t> ms`: the channel, the file's size in KB and the load's time in milliseconds, with no place, so that a file that grows shows in the log.
 
 ### The Tests
 
-- **Made-up files only** (DEV-7): a made-up `PlaceStore` and made-up ships written by the file's own write into a temporary folder, and read back.
-- **They check** (`UniverseFileTests`): a place's round trip, a parent, a position, the services and the entity names among it; the ships' rows and their loadouts', and their copy by the load, which refuses a file without them or with a column of them gone; the header's fields; and each refusal of "Its Header", with another format, a format that is no number, no header, a header with no row or two, a header that is a view, a position held twice, a file that is not SQLite, a missing table, a table that lacks a column, and a view in place of a table.
+- **Made-up files only** (DEV-7): a made-up `PlaceStore` and made-up ships and items written by the file's own write into a temporary folder, and read back.
+- **They check** (`UniverseFileTests`): a place's round trip, a parent, a position, the services and the entity names among it; the ships' rows, their sums and their loadouts', the items' rows and a component's stats alone in `components`, and their copy by the load, which refuses a file without them or with a column of them gone; the header's fields; and each refusal of "Its Header", with another format, a format that is no number, no header, a header with no row or two, a header that is a view, a position held twice, a file that is not SQLite, a missing table, a table that lacks a column, and a view in place of a table.
 - **The app's load** is tested over a made-up file in the store in memory (`PlacesStatusTests`): the places' tables hold the rows `PlacesAdapter` gives for the same store, a file replaced while the app runs is read again, and a refused file empties them.
-- **The ships' extraction** is tested over a made-up DataForge database laid out as the game's (`ShipsExtractionTests`, `TestShips`): a ship's names, kind and crew, its cargo grids' cells, its tanks, its ore hold, the stock record of a name, a nested loadout and an item's own, a loadout that names its own item, the copies left out, an entry naming no record and a loadout in a file counted, a reference to no record falling back to the class, a record lacking a field counted, and a name whose records disagree. `GameDataCommandTests` checks the command's line over a made-up archive holding ships, and `LlmToolsTests` and `StoreQueryToolTests` an SCU's rounding.
+- **The ships' extraction** is tested over a made-up DataForge database laid out as the game's (`ShipsExtractionTests`, `TestShips`): a ship's names, kind and crew, its cargo grids' cells, its tanks, its ore hold, the stock record of a name, a nested loadout and an item's own, a loadout that names its own item, the copies left out, an entry naming no record and a loadout in a file counted, a reference to no record falling back to the class, a record lacking a field counted, and a name whose records disagree. `GameDataCommandTests` checks the command's line over a made-up archive holding ships, and `LlmToolsTests` and `StoreQueryToolTests` the rounding of each ending of "The Rules for Every Table" that #478 and #479 add.
+- **The items' extraction** is tested over the same made-up database (`ItemsExtractionTests`): an item's name, type, size and maker; which items are kept (a shop's, a blueprint's, a stock loadout's) and which not (one with no name, one only another process makes); a component's grade; the class from a description's line; each component's stats, a power plant's, a shield's, a cooler's in either unit and a quantum drive's, from the `Online` state; a tank's capacity and no other item's; a ship's sums of its stock components, and none for a ship without them; an item it can't read, counted only where it would be kept, and left out of a ship that carries it; and a maker with no name.
 
 ## The Tables
 
-The tables of the game's own data beside the places, each a table of the `universe` schema in `StoreTables`, so that the file and the database in memory hold the same ("How the Extraction Writes It"). Where each fact is in the archive is `docs/game-data.md`; the views over the tables are `docs/crew-member-query.md` "The Views". #478 built the ships', and #479 to #482 build the rest, each raising the header's format.
+The tables of the game's own data beside the places, each a table of the `universe` schema in `StoreTables`, so that the file and the database in memory hold the same ("How the Extraction Writes It"). Where each fact is in the archive is `docs/game-data.md`; the views over the tables are `docs/crew-member-query.md` "The Views". #478 built the ships' and #479 the items', and #480 to #482 build the rest, each raising the header's format.
 
 ### The Rules for Every Table
 
@@ -105,7 +106,8 @@ The tables of the game's own data beside the places, each a table of the `univer
 | `points`, `points_per_second` | a shield's health and its regeneration | three significant figures, as aUEC is | 42,200; 8,020 | #479 |
 | `km_per_second` | a quantum drive's speed | three significant figures | 238,000 | #479 |
 | `seconds` | a shield's delays, a drive's spool and cooldown | one decimal place | 6.9 | #479 |
-| `segments`, `units` | power, and a cooler's coolant | a whole count | 20, 46 | #479 |
+| `segments` | power | a whole count | 20 | #479 |
+| `units` | a cooler's coolant, which may have a fraction (35.2) | three significant figures, as `points` | 46, 35 | #479 |
 | `minutes` | a recipe's time | one decimal place | 8.0 | #480 |
 | `quality` | a material's least quality, 0 to 1,000 | a whole count | 500 | #480 |
 | `reputation` | reputation | a whole count, with its sign | 5800, -190500 | #481 |
@@ -142,13 +144,16 @@ Built by #478, with the sums of the components' stats by #479.
 | `cargo_scu` | figure | The sum of its cargo grids, in 1.25 m cells |
 | `ore_scu` | figure | The sum of its `Container` items that hold `InertMaterials`: the Prospector's 32 |
 | `hydrogen_scu`, `quantum_fuel_scu` | figure | The sums of its `FuelTank` and `QuantumFuelTank` items |
-| `shield_points`, `shield_regen_points_per_second`, `power_segments`, `coolant_units` | figure | The sums of its shields', power plants' and coolers' stats (#479) |
-| `quantum_speed_km_per_second` | figure | Its quantum drive's speed (#479) |
+| `shield_points`, `shield_regen_points_per_second`, `power_segments`, `coolant_units` | figure | The sums of its shields', power plants' and coolers' stats, as `components` has them |
+| `quantum_speed_km_per_second` | figure | Its quantum drive's speed: the first drive of its loadout, since a ship flies on one |
 
 - **Each figure is null** where the ship has none, such as a ground vehicle's quantum drive.
 - **The sums are the extraction's**, not a view's: the cargo and the tanks must be summed there, since the grids' sizes are not kept, and one rule for every figure of a ship keeps "the Asgard's shields" one plain column. Each sum is over the flattened stock loadout, nested loadouts included, at the default quality. On LIVE 4.10 they match the published figures: the Asgard's 180 SCU of cargo, 15.6 of hydrogen and 7.7 of quantum fuel, the Cutlass Black's 46, the Polaris's 576 and the Prospector's ore hold of 32.
 - **A capacity** is read in whichever of the game's units it is given: `SStandardCargoUnit` in SCU, `SCentiCargoUnit` in hundredths and `SMicroCargoUnit` in millionths. A single-precision figure is taken as its shortest decimal, so that 58.8 is not 58.799999.
-- **The names whose records disagree**: the command's line counts the names whose kept records differ on any figure of `ships`, naming none, so that a stock rule that picks wrongly shows. #478 counts over its figures, and #479 adds its sums. On LIVE 4.10 one name does: the Constellation Taurus, whose `_GS` record has larger hydrogen tanks; the stock record is the shorter `RSI_Constellation_Taurus`.
+- **The names whose records disagree**: the command's line counts the names whose kept records differ on any figure of `ships`, naming none, so that a stock rule that picks wrongly shows. On LIVE 4.10 seven names do, and the stock record of each is the shorter or first:
+  - the Constellation Taurus, whose `_GS` record has larger hydrogen tanks;
+  - the five PYAM Exec editions (the Corsair, the Cutlass Black, the F8C Lightning, the Hornet F7A Mk II and the Syulen), whose `_Military` and `_Stealth` records share a name and fit other shields, power plants and coolers;
+  - the Zeus Mk II CL, whose `_Collector_Indust` record fits a faster drive and more power.
 - **The flattening**: each entry names its item by `entityClassReference`, or by `entityClassName` where the reference names none or a record the database lacks; an entry's own nested `loadout` stands in for its item's default loadout, which is read where the entry has none. An item already on the path that led to it is kept but its loadout not followed again, and a loadout nests at most 16 deep, so that a loadout that names its own item is read once. What is left out is counted in each kept ship's flattened loadout, so an item's own loadout shared by several ships counts once for each: on LIVE 4.10, 62 entries naming a record the database lacks and 392 loadouts in an encrypted file, mostly items' own (`SItemPortLoadoutXMLParams`).
 - **A vehicle record the extraction can't read**, since a patch removed a field it reads or changed its type, is left out and counted in the command's line (`vehicle records the app can't read`), so that the places and the other ships are still written.
 
@@ -166,21 +171,21 @@ Built by #478, with the sums of the components' stats by #479.
 
 Built by #479.
 
-**Which items**: every item a player can hold, about 11,000 of the 26,901: with a name, and shown in a shop (`SCItemPurchasableParams`), made by a blueprint, or in a kept ship's stock loadout. Not only the components, since what the player holds, a purchase line and a blueprint's item are armour, weapons and the rest too. Not every record, since doors, fixed parts and placeholders, which no player holds, would double it.
+**Which items**: every item a player can hold, 11,344 of the 26,901 on LIVE 4.10 (`ItemsExtraction`): an item record (`SAttachableComponentParams`, no vehicle) with a name, and shown in a shop (`SCItemPurchasableParams`), made by a blueprint (a `CraftingBlueprintRecord` whose process is `CraftingProcess_Creation`), or in a kept ship's flattened stock loadout. Not only the components, since what the player holds, a purchase line and a blueprint's item are armour, weapons and the rest too. Not every record, since doors, fixed parts and placeholders, which no player holds, would double it. The most are cargo boxes (1,376), paints (1,042) and armour and clothing.
 
 `items`, one row for each:
 
 | Column | Kind | What |
 |---|---|---|
-| `record` | key | The record's name, `POWR_AEGS_S02_Maelstrom_SCItem` |
+| `item` | key | The record's name without its struct, `POWR_AEGS_S02_Maelstrom_SCItem`, as `ship_loadouts.item` and `components.item` name it |
 | `name` | Name | "Maelstrom" |
 | `type` | Word | `AttachDef.Type` as the game has it: `PowerPlant`, `Char_Armor_Helmet` |
 | `size` | figure | `AttachDef.Size` |
-| `grade` | Word | `A` to `D` from `AttachDef.Grade` 1 to 4, null where it has none: the field, never the description's text ("Items and Components" in `docs/game-data.md`) |
-| `class` | Word | `Civilian`, `Competition`, `Industrial`, `Military` or `Stealth`, from the description's `Class:` line, null where it has none |
-| `manufacturer` | Name | |
+| `grade` | Word | A component's `A` to `D` from `AttachDef.Grade` 1 to 4: the field, never the description's text ("Items and Components" in `docs/game-data.md`). Null for any other item, since the game gives every item grade 1 unless set, and where it is outside 1 to 4 |
+| `class` | Word | `Civilian`, `Competition`, `Industrial`, `Military` or `Stealth`, from the description's `Class:` line, compared without case, null where it has none or another: 347 items have one |
+| `manufacturer` | Name | The maker's `Localization.Name`, null where it has none (2,945 items) |
 
-`components`, one row for each of the 754 ship components of the types `PowerPlant`, `Shield`, `Cooler`, `QuantumDrive`, `JumpDrive`, `Radar`, `FuelTank` and `QuantumFuelTank` that `items` keeps, with its stats, each null where it doesn't apply:
+`components`, one row for each of the 676 ship components of the types `PowerPlant`, `Shield`, `Cooler`, `QuantumDrive`, `JumpDrive`, `Radar`, `FuelTank` and `QuantumFuelTank` that `items` keeps, with its stats, each null where it doesn't apply:
 
 | Column | Kind | What |
 |---|---|---|
@@ -193,6 +198,9 @@ Built by #479.
 | `quantum_speed_km_per_second` | figure | `driveSpeed`, from metres a second |
 | `spool_seconds`, `cooldown_seconds` | figure | `spoolUpTime`, `cooldownTime` |
 | `capacity_scu` | figure | A fuel tank's `ResourceContainer.capacity` |
+
+- **The resources' figures** are read in whichever of the game's units a delta gives: `SPowerSegmentResourceUnit` in segments, `SStandardResourceUnit` in units, and `SMicroResourceUnit` in millionths. On LIVE 4.10 the Maelstrom gives 20 segments, the FullStop shield 10,560 points and 2,006 a second, drawing 4, the Arctic cooler 46 units of coolant, and the Odyssey drive 238,314.3 km/s with 6.9 s of spool.
+- **An item record the extraction can't read**, or a blueprint's, is left out and counted in the command's line (`item records the app can't read`), as a vehicle's is, but only where a shop, a blueprint or a stock loadout names it, so that a door a patch changed is not counted. A ship whose stock loadout holds one keeps its row, without that item in its sums or `ship_loadouts`.
 
 **Left out**: heat and a quantum drive's fuel use (#376), a shield's twelve resistances and absorptions, which no scenario asks for, and a radar's figures, which were not probed.
 
@@ -288,4 +296,4 @@ An estimate on LIVE 4.10 from `docs/game-data.md` "A Measure of the Whole", in S
 | Mining and refining | about 1,000 | 0.05 MB |
 | **The file** | | **about 3.3 MB** |
 
-That is within ADR 0026's "a few megabytes". The places measured 0.34 MB in the file ("Its Memory"), below the estimate, and `ships` and `ship_loadouts` 0.44 MB, without `components`. Each of #479 to #482 records its tables' added size and the command's added time in "Its Memory". A file over 5 MB is filed as a limitation, so that the choice of what to keep is made again from the measure.
+That is within ADR 0026's "a few megabytes". The places measured 0.34 MB in the file ("Its Memory"), below the estimate, `ships` and `ship_loadouts` 0.44 MB, and `items` and `components` 1.07 MB. Each of #480 to #482 records its tables' added size and the command's added time in "Its Memory". A file over 5 MB is filed as a limitation, so that the choice of what to keep is made again from the measure.

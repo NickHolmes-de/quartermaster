@@ -182,17 +182,25 @@ public static class QueryViews
     public static IReadOnlySet<string> QuartileColumns { get; } = new HashSet<string>(["history.routes.low", "history.routes.high"], StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// The endings of a computed column's name and the unit each gives, longest first, so that a computed figure is
+    /// The endings of a computed column's name and the unit each gives, an ending before any that ends it
+    /// (<c>points_per_second</c> before <c>points</c>), so that a computed figure is
     /// rounded by its name (ADR 0025); a name that is only the ending, such as <c>count</c>, counts too.
     /// </summary>
     public static IReadOnlyList<(string Ending, StoreUnit Unit)> Endings { get; } =
     [
+        ("points_per_second", StoreUnit.Points),
+        ("km_per_second", StoreUnit.KilometresPerSecond),
         ("per_hour", StoreUnit.Aeuc),
+        ("segments", StoreUnit.Count),
+        ("seconds", StoreUnit.Seconds),
+        ("points", StoreUnit.Points),
+        ("units", StoreUnit.Points),
         ("auec", StoreUnit.Aeuc),
         ("hours", StoreUnit.Hours),
         ("share", StoreUnit.Share),
         ("count", StoreUnit.Count),
         ("days", StoreUnit.Count),
+        ("size", StoreUnit.Count),
         ("scu", StoreUnit.Scu),
         ("km", StoreUnit.Kilometres),
     ];

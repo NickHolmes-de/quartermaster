@@ -131,6 +131,27 @@ public sealed class LlmToolsTests
     public void Scu_IsAtMostTwoDecimalPlacesWithoutTrailingZeros(double scu, string spoken) =>
         Assert.Equal(spoken, Figures.Scu(scu));
 
+    [Theory]
+    [InlineData(42240, "42,200")]
+    [InlineData(2006, "2,010")]
+    [InlineData(35.2, "35")]
+    [InlineData(0, "0")]
+    public void Points_IsThreeSignificantFigures(double points, string spoken) =>
+        Assert.Equal(spoken, Figures.Points(points));
+
+    [Theory]
+    [InlineData(238314.3, "238,000")]
+    [InlineData(629281.3, "629,000")]
+    public void KilometresPerSecond_IsThreeSignificantFigures(double speed, string spoken) =>
+        Assert.Equal(spoken, Figures.KilometresPerSecond(speed));
+
+    [Theory]
+    [InlineData(6.9, "6.9")]
+    [InlineData(6.33, "6.3")]
+    [InlineData(14, "14.0")]
+    public void Seconds_IsOneDecimalPlace(double seconds, string spoken) =>
+        Assert.Equal(spoken, Figures.Seconds(seconds));
+
     [Fact]
     public void HoursAndShares_AreRoundedAsSpoken()
     {

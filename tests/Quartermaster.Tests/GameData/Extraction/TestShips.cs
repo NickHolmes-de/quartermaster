@@ -31,12 +31,35 @@ internal sealed class TestShips
     private readonly int _defaultLoadout;
     private readonly Guid _inert;
     private readonly Guid _ice;
+    private readonly int _purchasable;
+    private readonly int _segmentUnit;
+    private readonly int _standardUnit;
+    private readonly int _microUnit;
+    private readonly int _generation;
+    private readonly int _consumption;
+    private readonly int _state;
+    private readonly int _resourceParams;
+    private readonly int _shield;
+    private readonly int _drive;
+    private readonly int _creation;
+    private readonly int _otherProcess;
+    private readonly int _blueprint;
+    private readonly int _blueprintRecord;
 
     /// <param name="db">The database to add the records to, such as a made-up channel's; a new one when null.</param>
     public TestShips(TestDataForge? db = null)
     {
         _db = db ?? new TestDataForge();
-        var itemDefinition = _db.Struct("SItemDefinition", -1, new Field("Type", EnumChoiceType), new Field("SubType", EnumChoiceType));
+        var localization = _db.Struct("SCItemLocalization", -1, new Field("Name", LocaleType), new Field("Description", LocaleType));
+        var itemDefinition = _db.Struct(
+            "SItemDefinition",
+            -1,
+            new Field("Type", EnumChoiceType),
+            new Field("SubType", EnumChoiceType),
+            new Field("Size", Int32Type),
+            new Field("Grade", Int32Type),
+            new Field("Manufacturer", ReferenceType),
+            new Field("Localization", ClassType, Struct: localization));
         _attach = _db.Struct("SAttachableComponentParams", -1, new Field("AttachDef", ClassType, Struct: itemDefinition));
         _vehicle = _db.Struct(
             "VehicleComponentParams",
@@ -46,7 +69,6 @@ internal sealed class TestShips
             new Field("vehicleName", LocaleType),
             new Field("vehicleCareer", LocaleType),
             new Field("vehicleRole", LocaleType));
-        var localization = _db.Struct("SCItemLocalization", -1, new Field("Name", LocaleType));
         _manufacturer = _db.Struct("SCItemManufacturer", -1, new Field("Localization", ClassType, Struct: localization));
         var vec3 = _db.Struct("Vec3", -1, new Field("x", SingleType), new Field("y", SingleType), new Field("z", SingleType));
         _inventory = _db.Struct("InventoryContainer", -1, new Field("interiorDimensions", ClassType, Struct: vec3));
@@ -73,6 +95,28 @@ internal sealed class TestShips
         _entity = _db.Struct("EntityClassDefinition", -1, new Field("Components", StrongPointerType, IsArray: true));
         _inert = _db.Record("ResourceType.InertMaterials", resourceType, _db.Instance(resourceType, "@inert"));
         _ice = _db.Record("ResourceType.Raw_Ice", resourceType, _db.Instance(resourceType, "@ice"));
+        _purchasable = _db.Struct("SCItemPurchasableParams", -1, new Field("displayType", StringType));
+        _segmentUnit = _db.Struct("SPowerSegmentResourceUnit", -1, new Field("units", Int32Type));
+        _standardUnit = _db.Struct("SStandardResourceUnit", -1, new Field("standardResourceUnits", SingleType));
+        _microUnit = _db.Struct("SMicroResourceUnit", -1, new Field("microResourceUnits", Int32Type));
+        var amount = _db.Struct("ItemResourceDeltaAmount", -1, new Field("resource", EnumChoiceType), new Field("resourceAmountPerSecond", StrongPointerType));
+        _generation = _db.Struct("ItemResourceDeltaGeneration", -1, new Field("generation", ClassType, Struct: amount));
+        _consumption = _db.Struct("ItemResourceDeltaConsumption", -1, new Field("consumption", ClassType, Struct: amount));
+        _state = _db.Struct("ItemResourceState", -1, new Field("name", StringType), new Field("deltas", StrongPointerType, IsArray: true));
+        _resourceParams = _db.Struct("ItemResourceComponentParams", -1, new Field("states", ClassType, IsArray: true, Struct: _state));
+        _shield = _db.Struct(
+            "SCItemShieldGeneratorParams",
+            -1,
+            new Field("MaxShieldHealth", SingleType),
+            new Field("MaxShieldRegen", SingleType),
+            new Field("DownedRegenDelay", SingleType),
+            new Field("DamagedRegenDelay", SingleType));
+        var driveParams = _db.Struct("SQuantumDriveParams", -1, new Field("driveSpeed", SingleType), new Field("spoolUpTime", SingleType), new Field("cooldownTime", SingleType));
+        _drive = _db.Struct("SCItemQuantumDriveParams", -1, new Field("params", ClassType, Struct: driveParams));
+        _creation = _db.Struct("CraftingProcess_Creation", -1, new Field("entityClass", ReferenceType));
+        _otherProcess = _db.Struct("CraftingProcess_Refining", -1, new Field("entityClass", ReferenceType));
+        _blueprint = _db.Struct("CraftingBlueprint", -1, new Field("processSpecificData", StrongPointerType));
+        _blueprintRecord = _db.Struct("CraftingBlueprintRecord", -1, new Field("blueprint", StrongPointerType));
     }
 
     /// <summary>A port of a loadout: the item by reference, or by class, or neither for an empty port, and its own nested loadout.</summary>
@@ -88,7 +132,86 @@ internal sealed class TestShips
     public Guid Manufacturer(string code, string name)
     {
         Text($"manufacturer_Name{code}", name);
-        return _db.Record($"SCItemManufacturer.{code}", _manufacturer, _db.Instance(_manufacturer, new object?[] { new object?[] { $"@manufacturer_Name{code}" } }));
+        return _db.Record($"SCItemManufacturer.{code}", _manufacturer, _db.Instance(_manufacturer, new object?[] { new object?[] { $"@manufacturer_Name{code}", "" } }));
+    }
+
+    /// <summary>
+    /// An item named by <c>@item_Name&lt;class&gt;</c> when <paramref name="name"/> is given, its description by
+    /// <c>@item_Desc&lt;class&gt;</c>, a shop's when <paramref name="purchasable"/>, with <paramref name="parts"/> among
+    /// its components.
+    /// </summary>
+    public Guid NamedItem(string itemClass, string type, string? name, int size = 1, int grade = 1, Guid? maker = null, string? description = null, bool purchasable = false, params Ptr[] parts)
+    {
+        if (name is not null)
+        {
+            Text($"item_Name{itemClass}", name);
+        }
+
+        if (description is not null)
+        {
+            Text($"item_Desc{itemClass}", description);
+        }
+
+        var attach = new Ptr(_attach, _db.Instance(_attach, new object?[]
+        {
+            new object?[] { type, "UNDEFINED", size, grade, new Ref(maker ?? Guid.Empty), new object?[] { $"@item_Name{itemClass}", description is null ? "" : $"@item_Desc{itemClass}" } },
+        }));
+        var purchase = purchasable ? [new Ptr(_purchasable, _db.Instance(_purchasable, "shop"))] : Array.Empty<Ptr>();
+        return Entity(itemClass, [attach, .. purchase, .. parts]);
+    }
+
+    /// <summary>
+    /// An item's resources: an <c>Offline</c> state that generates nothing, then an <c>Online</c> state whose deltas
+    /// generate or consume each resource a second, in the unit given.
+    /// </summary>
+    public Ptr Online(params (bool Generates, string Resource, Ptr Unit)[] deltas)
+    {
+        var pointers = deltas.Select(d =>
+        {
+            var amount = new object?[] { d.Resource, d.Unit };
+            return (object?)(d.Generates
+                ? new Ptr(_generation, _db.Instance(_generation, new object?[] { amount }))
+                : new Ptr(_consumption, _db.Instance(_consumption, new object?[] { amount })));
+        }).ToArray();
+        var first = _db.Instance(_state, "Offline", Array.Empty<object?>());
+        _db.Instance(_state, "Online", pointers);
+        return new Ptr(_resourceParams, _db.Instance(_resourceParams, new Run(first, 2)));
+    }
+
+    /// <summary>A resource container of <paramref name="scu"/> SCU, holding nothing named.</summary>
+    public Ptr Capacity(float scu) => Resources(new Ptr(_standard, _db.Instance(_standard, scu)), []);
+
+    /// <summary>An amount in power segments.</summary>
+    public Ptr Segments(int units) => new(_segmentUnit, _db.Instance(_segmentUnit, units));
+
+    /// <summary>An amount in standard resource units.</summary>
+    public Ptr StandardUnits(float units) => new(_standardUnit, _db.Instance(_standardUnit, units));
+
+    /// <summary>An amount in millionths of a resource unit.</summary>
+    public Ptr MicroUnits(int units) => new(_microUnit, _db.Instance(_microUnit, units));
+
+    /// <summary>A shield generator's health, regeneration a second, and delays after being downed and damaged.</summary>
+    public Ptr Shield(float health, float regen, float downed, float damaged) =>
+        new(_shield, _db.Instance(_shield, health, regen, downed, damaged));
+
+    /// <summary>A shield generator of a struct a patch changed, whose health is an integer.</summary>
+    public Ptr ChangedShield()
+    {
+        var changed = _db.Struct("SCItemShieldGeneratorParams", -1, new Field("MaxShieldHealth", Int32Type));
+        return new Ptr(changed, _db.Instance(changed, 6000));
+    }
+
+    /// <summary>A quantum drive's speed in m/s, spool and cooldown in seconds.</summary>
+    public Ptr Drive(float metresPerSecond, float spool, float cooldown) =>
+        new(_drive, _db.Instance(_drive, new object?[] { new object?[] { metresPerSecond, spool, cooldown } }));
+
+    /// <summary>A blueprint that makes <paramref name="item"/>, or, with <paramref name="creation"/> false, one of another process.</summary>
+    public void Blueprint(string name, Guid item, bool creation = true)
+    {
+        var process = creation
+            ? new Ptr(_creation, _db.Instance(_creation, new Ref(item)))
+            : new Ptr(_otherProcess, _db.Instance(_otherProcess, new Ref(item)));
+        _db.Record($"CraftingBlueprintRecord.{name}", _blueprintRecord, _db.Instance(_blueprintRecord, new Ptr(_blueprint, _db.Instance(_blueprint, process))));
     }
 
     /// <summary>A cargo grid whose inventory container is <paramref name="x"/> by <paramref name="y"/> by <paramref name="z"/> metres.</summary>
@@ -145,7 +268,7 @@ internal sealed class TestShips
     }
 
     private Ptr Attach(string type, string subType = "UNDEFINED") =>
-        new(_attach, _db.Instance(_attach, new object?[] { new object?[] { type, subType } }));
+        new(_attach, _db.Instance(_attach, new object?[] { new object?[] { type, subType, 1, 1, new Ref(Guid.Empty), new object?[] { "", "" } } }));
 
     private Ptr Resources(Ptr capacity, Guid[] resources) =>
         new(_resources, _db.Instance(_resources, capacity, resources.Select(r => (object?)new Ref(r)).ToArray()));

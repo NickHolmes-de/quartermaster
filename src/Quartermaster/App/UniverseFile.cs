@@ -21,7 +21,7 @@ internal static class UniverseFile
     public const string FolderName = "universe";
 
     /// <summary>The format this code writes and reads, which rises with every change to the file's tables or columns.</summary>
-    public const int Format = 2;
+    public const int Format = 3;
 
     /// <summary>The header's table, the file's own and never the store's.</summary>
     public const string HeaderTable = "header";
@@ -185,7 +185,7 @@ internal static class UniverseFile
     }
 
     /// <summary>
-    /// Writes <paramref name="store"/>'s places and <paramref name="ships"/> into a new file at <paramref name="path"/>:
+    /// Writes <paramref name="store"/>'s places, <paramref name="ships"/> and <paramref name="items"/> into a new file at <paramref name="path"/>:
     /// first deletes any temporary file a killed update left, then writes the header and every table of the
     /// <c>universe</c> schema in one transaction into a temporary file beside it, with no journal and synced to disk, and
     /// moves it over the old file, so that a crash leaves the old file or the new, never half of either.
@@ -194,11 +194,13 @@ internal static class UniverseFile
     /// <exception cref="SqliteException">SQLite refused the file or a row; the file stays as it was.</exception>
     /// <exception cref="IOException">The file can't be written or moved; the file stays as it was.</exception>
     /// <param name="ships">The ships; null for none, which leaves their tables empty.</param>
-    public static void Write(string path, PlaceStore store, IEnumerable<ExtractedShip>? ships = null)
+    /// <param name="items">The items; null for none, which leaves their tables empty.</param>
+    public static void Write(string path, PlaceStore store, IEnumerable<ExtractedShip>? ships = null, IEnumerable<ExtractedItem>? items = null)
     {
         ArgumentNullException.ThrowIfNull(store);
         var rows = PlacesAdapter.Rows(new PlaceIndex(store));
         ShipsAdapter.Add(rows, ships ?? []);
+        ItemsAdapter.Add(rows, items ?? []);
         var folder = Path.GetDirectoryName(Path.GetFullPath(path))!;
         Directory.CreateDirectory(folder);
         DeleteLeftOver(folder, Path.GetFileName(path));

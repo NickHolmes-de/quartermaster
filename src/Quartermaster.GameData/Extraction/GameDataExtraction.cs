@@ -7,8 +7,8 @@ namespace Quartermaster.GameData.Extraction;
 /// <summary>
 /// Builds a channel's game data from its own <c>Data.p4k</c> (ADR 0018, docs/universe-store.md "How the Extraction
 /// Writes It"): one pass over the archive's directory, the DataForge database and the English text read once, then the
-/// places (<see cref="PlacesExtraction"/>) and the ships (<see cref="ShipsExtraction"/>) built from them. It only reads
-/// the game's folder.
+/// places (<see cref="PlacesExtraction"/>), the ships (<see cref="ShipsExtraction"/>) and the items
+/// (<see cref="ItemsExtraction"/>) built from them. It only reads the game's folder.
 /// </summary>
 public static class GameDataExtraction
 {
@@ -55,9 +55,16 @@ public static class GameDataExtraction
 
         var records = DataForgeDatabase.Read(archive.Read(database ?? throw new InvalidDataException($"The archive holds no {DatabaseEntry}")));
         var names = GlobalIni.Parse(archive.Read(text ?? throw new InvalidDataException($"The archive holds no {TextEntry}")));
-        return new GameDataResult(
-            PlacesExtraction.Run(archive, containers, records, names, install.Channel, manifest, builtAt),
-            ShipsExtraction.Build(records, names));
+        return Build(records, names, PlacesExtraction.Run(archive, containers, records, names, install.Channel, manifest, builtAt));
+    }
+
+    /// <summary>The ships and the items of <paramref name="records"/> beside <paramref name="places"/>, each item record read once for both.</summary>
+    internal static GameDataResult Build(DataForgeDatabase records, GlobalIni names, PlacesResult places)
+    {
+        var items = new ItemReader();
+        var stockItems = new HashSet<Guid>();
+        var ships = ShipsExtraction.Build(records, names, items, stockItems);
+        return new GameDataResult(places, ships, ItemsExtraction.Build(records, names, items, stockItems));
     }
 
     /// <summary>Whether <see cref="Run"/> wants a directory entry: the database, the text or a container of the systems.</summary>

@@ -71,8 +71,8 @@ internal static class TestGameFolder
     }
 
     /// <summary>
-    /// The database, with the places' records and two ships of one name whose cargo differs, one naming an item the
-    /// database lacks, and the English text that names the ships.
+    /// The database, with the places' records, two ships of one name whose cargo differs, one naming an item the
+    /// database lacks, a shop's item and one the extraction can't read, and the English text that names them.
     /// </summary>
     private static (byte[] Database, string ShipText) Database()
     {
@@ -119,6 +119,8 @@ internal static class TestGameFolder
         var grid = ships.Grid("Grid_Test", 2.5f, 2.5f, 2.5f);
         ships.Ship("ANVL_Asgard", "Anvil Asgard", maker, loadout: [new(grid), new(Guid.NewGuid())]);
         ships.Ship("ANVL_Asgard_BIS2950", "Anvil Asgard", maker);
+        ships.NamedItem("Helmet_Test", "Char_Armor_Helmet", "Test Helmet", purchasable: true);
+        ships.NamedItem("SHLD_Changed", "Shield", "Changed", purchasable: true, parts: ships.ChangedShield());
         return (dataForge.Write(), ships.TextLines);
     }
 }

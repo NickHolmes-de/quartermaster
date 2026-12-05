@@ -31,7 +31,12 @@ internal static class ShipsAdapter
                 ship.CargoScu,
                 ship.OreScu,
                 ship.HydrogenScu,
-                ship.QuantumFuelScu);
+                ship.QuantumFuelScu,
+                ship.ShieldPoints,
+                ship.ShieldRegenPointsPerSecond,
+                ship.PowerSegments,
+                ship.CoolantUnits,
+                ship.QuantumSpeedKmPerSecond);
             foreach (var item in ship.Loadout)
             {
                 rows.Add(StoreTables.ShipLoadouts, ship.Class, item);

@@ -23,6 +23,15 @@ public enum StoreUnit
     /// <summary>SCU, to at most two decimal places, without trailing zeros.</summary>
     Scu,
 
+    /// <summary>A shield's points, or points a second, to three significant figures.</summary>
+    Points,
+
+    /// <summary>A quantum drive's speed in km/s, to three significant figures.</summary>
+    KilometresPerSecond,
+
+    /// <summary>Seconds to one decimal place.</summary>
+    Seconds,
+
     /// <summary>A temperature in °C to one decimal place, said as degrees.</summary>
     Degrees,
 

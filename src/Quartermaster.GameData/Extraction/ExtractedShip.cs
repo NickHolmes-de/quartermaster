@@ -17,6 +17,11 @@ namespace Quartermaster.GameData.Extraction;
 /// <param name="OreScu">Its containers that hold inert materials: an ore hold.</param>
 /// <param name="HydrogenScu">Its hydrogen tanks.</param>
 /// <param name="QuantumFuelScu">Its quantum fuel tanks.</param>
+/// <param name="ShieldPoints">Its shields' health.</param>
+/// <param name="ShieldRegenPointsPerSecond">Its shields' regeneration a second.</param>
+/// <param name="PowerSegments">Its power plants' output.</param>
+/// <param name="CoolantUnits">Its coolers' output.</param>
+/// <param name="QuantumSpeedKmPerSecond">Its quantum drive's speed.</param>
 /// <param name="Loadout">The classes of its loadout's components, ship's guns and missiles, one for each filled port.</param>
 public sealed record ExtractedShip(
     string Class,
@@ -31,4 +36,9 @@ public sealed record ExtractedShip(
     double? OreScu,
     double? HydrogenScu,
     double? QuantumFuelScu,
+    double? ShieldPoints,
+    double? ShieldRegenPointsPerSecond,
+    double? PowerSegments,
+    double? CoolantUnits,
+    double? QuantumSpeedKmPerSecond,
     IReadOnlyList<string> Loadout);

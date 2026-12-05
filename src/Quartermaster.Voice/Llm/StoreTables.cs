@@ -2,7 +2,7 @@ namespace Quartermaster.Voice.Llm;
 
 /// <summary>
 /// The store's tables the app fills (ADR 0026, docs/crew-member-store.md "The Tables"): <c>history</c> from the
-/// ledger's derived model, <c>now</c> from what the game shows now, and the places and ships in <c>universe</c>, each column with
+/// ledger's derived model, <c>now</c> from what the game shows now, and the places, ships and items in <c>universe</c>, each column with
 /// its kind (ADR 0027), so that a value read through a view is cleaned and rounded by the table's column. Every name,
 /// word and date is written here by its adapter, a stop's name chosen through the store of places, so that a view works
 /// out only figures. The views over them, the allow-list for queries, are <see cref="QueryViews"/>.
@@ -30,6 +30,9 @@ public static class StoreTables
     private static readonly StoreColumn DegreesWhole = new(StoreKind.Figure, StoreUnit.DegreesWhole);
     private static readonly StoreColumn BeatsPerMinute = new(StoreKind.Figure, StoreUnit.BeatsPerMinute);
     private static readonly StoreColumn Scu = new(StoreKind.Figure, StoreUnit.Scu);
+    private static readonly StoreColumn Points = new(StoreKind.Figure, StoreUnit.Points);
+    private static readonly StoreColumn KilometresPerSecond = new(StoreKind.Figure, StoreUnit.KilometresPerSecond);
+    private static readonly StoreColumn Seconds = new(StoreKind.Figure, StoreUnit.Seconds);
 
     // A position's coordinate: a real number no view reads, so never rounded for a result.
     private static readonly StoreColumn Metres = new(StoreKind.Figure);
@@ -174,23 +177,39 @@ public static class StoreTables
     /// <summary>
     /// Each ship record a player may own (docs/universe-store.md "Ships"): its class (the game's key), the class as the
     /// ledger speaks it, its display name, whether it is the record its name stands for, its kind, maker, career and role,
-    /// and its crew, cargo, ore hold and tanks, each summed over its stock loadout, null where it has none.
+    /// its crew, and its cargo, ore hold, tanks, shields, power and cooling, each summed over its stock loadout, and its
+    /// quantum drive's speed, each null where it has none.
     /// </summary>
     public static StoreTable Ships { get; } = Table(Universe, "ships",
         ("class", Word), ("ship", Name), ("name", Name), ("stock", Word), ("kind", Word), ("manufacturer", Name),
         ("career", Name), ("role", Name), ("crew_count", Count), ("cargo_scu", Scu), ("ore_scu", Scu),
-        ("hydrogen_scu", Scu), ("quantum_fuel_scu", Scu));
+        ("hydrogen_scu", Scu), ("quantum_fuel_scu", Scu), ("shield_points", Points), ("shield_regen_points_per_second", Points),
+        ("power_segments", Count), ("coolant_units", Points), ("quantum_speed_km_per_second", KilometresPerSecond));
 
     /// <summary>Each component, ship's gun and missile of a ship's flattened stock loadout, by the ship's class and the item's record.</summary>
     public static StoreTable ShipLoadouts { get; } = Table(Universe, "ship_loadouts",
         ("ship", Word), ("item", Word));
+
+    /// <summary>
+    /// Each item a player can hold (docs/universe-store.md "Items and Components"): its record (the game's key), its name,
+    /// its type as the game has it, its size, its grade from A to D, its class and its maker.
+    /// </summary>
+    public static StoreTable Items { get; } = Table(Universe, "items",
+        ("item", Word), ("name", Name), ("type", Word), ("size", Count), ("grade", Word), ("class", Word), ("manufacturer", Name));
+
+    /// <summary>Each ship component of the core types among the items, with its stats, each null where it doesn't apply.</summary>
+    public static StoreTable Components { get; } = Table(Universe, "components",
+        ("item", Word), ("power_segments", Count), ("power_draw_segments", Count), ("shield_points", Points),
+        ("shield_regen_points_per_second", Points), ("shield_downed_delay_seconds", Seconds), ("shield_damaged_delay_seconds", Seconds),
+        ("coolant_units", Points), ("quantum_speed_km_per_second", KilometresPerSecond), ("spool_seconds", Seconds),
+        ("cooldown_seconds", Seconds), ("capacity_scu", Scu));
 
     /// <summary>The schemas the app fills, each one database.</summary>
     public static IReadOnlyList<string> Schemas { get; } = [History, Now, Universe];
 
     /// <summary>Every table, by schema.</summary>
     public static IReadOnlyList<StoreTable> All { get; } =
-        [Sessions, Runs, OpenRuns, ShipMonths, Routes, Books, Entries, Legs, Stops, RunningCosts, State, TripFuel, Player, Ship, Warnings, Places, PlaceServices, PlacePositions, PlaceEntities, Ships, ShipLoadouts];
+        [Sessions, Runs, OpenRuns, ShipMonths, Routes, Books, Entries, Legs, Stops, RunningCosts, State, TripFuel, Player, Ship, Warnings, Places, PlaceServices, PlacePositions, PlaceEntities, Ships, ShipLoadouts, Items, Components];
 
     /// <summary>The kind of every table's column, by <c>schema.table.column</c>, as SQLite's column metadata names it.</summary>
     public static IReadOnlyDictionary<string, StoreColumn> Kinds { get; } = All
