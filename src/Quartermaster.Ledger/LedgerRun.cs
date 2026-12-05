@@ -1,7 +1,7 @@
 namespace Quartermaster.Ledger;
 
 /// <summary>A run: the entries of one activity, so that what it earned is set against what it cost.</summary>
-/// <param name="Start">When its work began: a contract's taking or tracking, else implied (docs/ledger.md "The Activities").</param>
+/// <param name="Start">When its work began: a contract's taking or tracking, else implied (docs/ledger-runs.md "The Activities").</param>
 /// <param name="StartIsImplied">Whether <paramref name="Start"/> is implied and not recorded.</param>
 /// <param name="WorkEnd">When its work ended; null for a run that has not ended.</param>
 /// <param name="IsClosed">Whether it counts in the measures: it has an earning, or, for a contract, it has ended.</param>

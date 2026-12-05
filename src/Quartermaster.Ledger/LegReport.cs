@@ -1,6 +1,6 @@
 namespace Quartermaster.Ledger;
 
-/// <summary>What the fuel report holds (docs/ledger.md "Fuel Between Stops").</summary>
+/// <summary>What the fuel report holds (docs/ledger-measures.md "Fuel Between Stops").</summary>
 /// <param name="Legs">Every leg, by its departure.</param>
 /// <param name="Routes">By ship, then each route with its return beside it.</param>
 /// <param name="Unnamed">The legs spoiled only by a stop with no name, listed with their fuel used and in no route's figure.</param>

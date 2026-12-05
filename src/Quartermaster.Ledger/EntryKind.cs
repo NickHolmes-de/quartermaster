@@ -1,7 +1,7 @@
 namespace Quartermaster.Ledger;
 
 /// <summary>
-/// A kind of entry (docs/ledger.md "The Question"): the entries alike in credit or debit and these fields of their
+/// A kind of entry (docs/ledger-runs.md "The Question"): the entries alike in credit or debit and these fields of their
 /// context, a field left out being part of the kind as unknown. The ship, the amount, the time and the place's names
 /// are not, so that one answer covers a kind wherever and in whichever ship it comes.
 /// </summary>

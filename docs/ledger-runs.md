@@ -1,0 +1,144 @@
+# Contracts and the Runs
+
+The part of the ledger (`docs/ledger.md`) on contracts and the runs the entries are grouped into: a contract, the activities and the rules that make a run, a contract's faction, running costs, the question for an entry the rules can't place and its labels, and spending kept apart.
+
+## A Contract
+
+A contract is kept as it is taken and as it ends, with the faction that issued it wherever the game names it, so that its reward and costs can be credited to that faction.
+
+| Field | What it holds |
+|---|---|
+| `state` | `taken`, `completed`, `failed`, `abandoned`, `ended` (an end of no known kind), `tracked` or `untracked` (5.0) |
+| `contract` | The contract's ID where the source gives one, only to pair its records |
+| `title` | The contract's title, as the game names it |
+| `issuer` | The faction that issued it, as the game names it |
+| `reward` | The reward in aUEC, where the source names it |
+| `objectives` | On 5.0, the objectives done and their total |
+| `source` | `log` or `telemetry` |
+
+- **From `Game.log`**, on 4.10 and later: no `contract` record is written yet. The log gives, for each contract, its ID, its taking (`Contract Accepted`), its end and how it ended (`<EndMission>`: complete, fail, abandon or deactivate), and its definition (`InterSec_Bounty_Nyx_Hard`), which names the giver and often the difficulty. It gives no reward's amount, and its title is the game's text (`docs/game-log.md` "Contracts"). ADR 0022 decides, not yet built: a `taken` record at the first accept of a run of the game and an end record at `<EndMission>`, keyed by the ID, each with a `definition` field from which the giver and the difficulty are derived at load, and no title.
+- **From the stream**, on 5.0: `actor.tracked_contract` gives the tracked contract only. A record is written when it appears (`tracked`), when its objectives done change, and when it goes (`untracked`). With no ID in the stream, its title and giver pair its records. The app looks for the fields `title`, `giver`, `objectives_done` and `objectives_total` by those names, which are not yet seen in a 5.0 stream (#45): a build that names them otherwise gives no `contract` record. The context's `contract` is the tracked contract's title and giver. A contract that goes with all its objectives done is taken as completed when derived.
+- **The states** are `ContractStates` in the code.
+- **Its key**: a contract's records are paired by its ID where the source gives one, else by its title and issuer. In the code that rule is `ContractKey`, and every place that pairs contracts goes through it. A cost from the stream, keyed by title, and a completion from the log, keyed by ID, would not pair; ADR 0022, not yet built, pairs them by matching the tracked contract's title to the log's accept in memory, so that the context names the contract by its ID.
+- **An issuer** is kept as the game writes it. Nothing maps it to a faction of the app's own, so that a name the game changes is not lost.
+- **With no issuer named**, a contract run's faction is unknown in the report ("A Contract's Faction", #44).
+
+## The Runs
+
+A run groups the entries of one activity, so that what it earned is set against what it cost. Runs are derived at each load, from the entries, the `contract` records and the labels, and never stored (DATA-10). Every watched entry has one place:
+
+- **in a run**, as its earning or as one of its activity's costs;
+- **a ship's running cost** ("Running Costs"), kept against the ship and counted against the run it falls in;
+- **kept apart** ("Kept Apart"), as no activity's;
+- **unplaced**, waiting for the player's answer ("The Question").
+
+An unwatched entry has no place: it is shown as a change made while not recorded ("An Entry" in `docs/ledger.md`).
+
+### The Activities
+
+| Activity | Its earnings | Its costs | Its start | Its work ends |
+|---|---|---|---|---|
+| `contract` | The reward | A cost the contract asks for | Its `taken` or `tracked` record; else implied | Its reward, or its `failed`, `abandoned` or `ended` record |
+| `trade` | A sale | A purchase of cargo | Its first purchase | Its last sale |
+| `mining` | A sale of ore | A purchase for mining, and the refinery's fee | On 5.0 the first record with `mode` mining; else implied | The refinery's fee, or with none its last sale |
+| `salvage` | A sale of salvage | A purchase for salvage | On 5.0 the first record with `mode` salvage; else implied | Its last sale |
+
+- **An implied start** is the later of the session's `session.in_game` and the end of the work of the run before it in that session, of any activity, in the session of the run's first entry. On 4.10 no contract's taking is recorded yet (ADR 0022, not yet built), and no source marks the start of mining or salvage, so their hours run from there. Work done in an earlier session than the run's first entry is not seen.
+- **The refinery's wait is not work**: a mining run's work ends at the refinery's fee, so that the hours the ore waits are not counted as mining.
+- **A `mode` from 5.0** is taken as the game names it. Which of its values mean mining and salvage is #45's to confirm.
+
+### How a Run Is Made
+
+- **A contract** is a run of its own. With `contract` records, its earnings and costs are the entries the rules give that contract (paired by its ID, or by title and issuer). Without them, on 4.10, each reward ends a contract run, and a contract cost goes to the next reward's run in the same session.
+- **Trade, mining and salvage** take their activity's entries in order, across sessions: a run takes costs, then earnings, and the first cost after an earning opens the next run of that activity. So a mining trip's costs go with the sale of its refined ore, sessions later. Runs of different activities can be at work at the same time.
+- **A run is closed**, and counts in the measures, once it has an earning, or, for a contract, once it has ended. An earning that comes later, before the next run of its activity opens, joins it, and the figures follow at the next load.
+- **An open run**, with costs and no earning yet, is shown with its costs so far and its age, and is in no measure.
+- **The run's ship** is the ship the player piloted longest during its work ("Hours Flown" in `docs/ledger-measures.md`). A run with no piloting is under "no ship" in the report.
+- **The code** is `LedgerEntries` (the entries) and `LedgerRuns` (their places and the runs), in `src/Quartermaster.Ledger/`. A run holds its entries, its start (and whether it is implied), the end of its work and whether it is closed. Its ship, its hours and the running costs counted against it are the measures' ("The Measures" in `docs/ledger-measures.md`, "Running Costs").
+- **A contract's costs** that name a contract in their context go to that contract's reward, and those that name none to the next reward of the session. A contract that ended with no reward takes its own costs and is closed by its `failed`, `abandoned` or `ended` record, and what no reward or end has taken is an open run.
+- **The start from a `mode`** (5.0) is not used while the recorder writes no `mode` (#51), so every start of mining and salvage is implied.
+
+### How an Entry Is Placed
+
+Each watched entry is placed by the first of these that applies:
+
+1. A label for this entry ("The Question").
+2. The rules ("The Rules").
+3. A label for its kind.
+4. Otherwise it is unplaced.
+
+A label for one entry comes first, so that the player can place an entry the rules or its kind would put elsewhere. The rules come before a label for a kind, so that a broad answer never overrides what the data shows.
+
+- **The code**: an entry's place is the C# union `Placement(InRun, RunningCostOf, KeptApart, NotPlaced)`, one case for each place in "The Runs", each holding the entry and only its own fields: an entry in a run its activity, its part and its contract, a running cost its kind and its ship. The activity, the part and the kind are typed in memory (`RunActivity`, `RunPart`, `RunningCostKind`): closed classes whose every value carries the name the ledger's JSON and the reports write, so that no switch maps a value to its text, and a run's costs are the parts that are costs (`RunPart.IsCost`), not every part but its earning. The text is read where a label's JSON becomes a type, and written only where the report and the crew member's store give it. `LedgerRuns` sorts the placed entries with a switch over the union, so that a new place is a compile error until it is handled, and the run set's lists are typed by their case. The places are derived from the records, which stay flat ("How the Format Changes" in `docs/ledger.md`).
+
+### The Rules
+
+The rules place only what the context shows. They are built from the first data ("What the First Data Showed" in `docs/ledger-recorder.md`). Everything else is the player's to answer.
+
+| Rule | Places | As |
+|---|---|---|
+| A credit while seated as `PILOT`, not landed | The entry | A contract's reward. On 4.10 the reward came in flight, and nothing else pays in flight |
+| A debit while seated as `PILOT`, landed, inside an armistice zone | The entry | A running cost of that ship. Its kind is fuel when `mode` is refuel (5.0), and otherwise unknown (#43) |
+| A credit within 10 s after a contract's `completed` record, or after it goes `untracked` with all its objectives done (5.0) | The entry | That contract's reward, ahead of the first rule |
+
+## A Contract's Faction
+
+A contract run is credited to the `issuer` of its `contract` records, as the game names it ("A Contract").
+
+- **With no issuer named**, as for every contract on 4.10 (#44), its faction is unknown. The report shows such runs as "faction unknown", in the by-faction figures as a row of their own. They count in the activity's and the ship's figures as any other run.
+- **The player is not asked** for a contract's faction, so that labelling stays to one answer per kind of entry and every faction shown is the game's own name (#50). A faction from a later source fills the history then, since the reward and its context are kept.
+
+## Running Costs
+
+What it costs to refuel, rearm and repair a ship: fuel, ammunition and repair, its kinds.
+
+- **Told apart** from other spending by the rules ("The Rules") or by the player's label. On 4.10 the kind is not in the data (#43), so a running cost placed by the rules has the kind unknown until the player names it ("The Question"). The report shows unknown as a kind of its own.
+- **Kept against the ship** in its context. A running cost paid on foot goes to the last ship the player piloted in that session, and with none to "no ship".
+- **Counted against the run it falls in**, so that a run's profit is net of what it cost the ship:
+  - the runs at work at its time, shared equally between them when there are several, as time two runs share is ("A Run's Hours" in `docs/ledger-measures.md`, #49). The shares are whole aUEC: each run takes the whole part of the equal share, and the aUEC left over go one each to the first runs in time order, so that 100 aUEC over three runs is 34, 33 and 33, the shares add back to the cost exactly, and the split is the same at every load (`LedgerMeasures.Share`);
+  - else the run whose work ended last, when the cost is paid at the first stop after that end: while landed at the next landing, before the next departure, in the same session. So the rearm and refuel at the return from a contract count against it, as in the first data;
+  - else it falls between runs: it is kept against the ship only, and shown in the report as running costs outside runs.
+
+## The Question
+
+An entry the rules can't place is asked about by `quartermaster label` (`docs/app.md` "The Console Commands"), once for each kind of entry. The answer is a `label` record, which the loader applies as a rule.
+
+- **A kind of entry** is the entries alike in these fields of their context: credit or debit, `seat`, `role`, `landed`, `armistice`, `monitored`, and on 5.0 `mode`. A field left out is part of the kind as unknown. The ship, the amount, the time and the place's names are not, so that one answer covers a kind wherever and in whichever ship it comes.
+- **What is asked**: the kinds with unplaced entries, the one with the most first. For each, the kind in words ("a debit, on foot, inside an armistice zone"), and its entries, each with its local time, its amount, the ship and the stop's name ("The Ship's Fuel" in `docs/ledger-legs.md`). Text from the game is cleaned of control characters before it is printed (GAME-13).
+- **First: are these all one thing?** Yes gives one answer for the kind. No asks about each entry in turn, and each answer is for that entry only, so that a kind that mixes things, such as a cargo purchase and a suit of armour bought at one terminal on 4.10, is not given one answer. A kind answered entry by entry is asked about again when a new entry of it comes.
+- **The answers**, for a credit: the earning of an activity, or income kept apart. For a debit: a cost of an activity, the refinery's fee for mining, a running cost with its kind (fuel, ammunition, repair or unknown), or spending kept apart. Skipping leaves the entries unplaced.
+- **Then the running costs of unknown kind**, after the unplaced entries: by stop, each charge in turn, answered for that entry only, since the charges at a stop are one kind to the context (#43). These may be skipped, and stay unknown.
+- **The newest answer wins**: a later label for the same kind or the same entry, further down the file, replaces the earlier one. So the player changes an answer by answering again, and nothing is rewritten (DATA-10).
+- **It applies to the past and the future alike**, since the runs are derived at each load: a label for a kind places every entry of that kind, recorded before it and after.
+
+### A Label
+
+A `label` record holds one answer. It has no `game`, `session` or `at`, since it comes from the player and not from the game. Its own fields:
+
+| Field | What it holds |
+|---|---|
+| `for` | `kind` or `entry` |
+| `entry` | For `entry`: the entry's time, the `time` of its later `balance` record |
+| `amount` | For `entry`: the entry's amount, so that a label is never applied to another entry |
+| `match` | For `kind`: the kind's fields as the entries' context has them, `credit` true or false, and each field left out where it is unknown |
+| `place` | `run`, `running` or `apart` |
+| `activity` | For `run`: `contract`, `trade`, `mining` or `salvage` |
+| `part` | For `run`: `earning`, `cost`, or for mining `refining` |
+| `cost` | For `running`: `fuel`, `ammunition`, `repair` or `unknown` |
+
+A made-up label for a kind:
+
+```json
+{"kind":"label","format":1,"time":"2026-01-02T18:00:00.000Z","for":"kind","match":{"credit":true,"seat":"WALKING","armistice":"inside","monitored":"inside"},"place":"run","activity":"trade","part":"earning"}
+```
+
+- **Made in the ledger's code**, not the command's: `LedgerRecord.Label` builds the record from the player's answer and the entry or kind, with its time to the millisecond in UTC (`LedgerRecord.ToLedgerTime`, the same the recorder uses). `LedgerStops` groups the running costs of unknown kind into the stops they were charged at, for the command to ask about stop by stop: a charge is of the stop before it when both are of one session and one ship, at most ten minutes apart.
+- **The kind's fields are fixed by the label's format**: a label of format 1 matches on the fields above. A field added to the kind gives `label` its next format, so that an older label still matches the entries it was given for.
+- **A label for an entry no load finds**, by its time and amount, is not applied, and the report counts it.
+
+## Kept Apart
+
+Spending that is no activity's cost, such as buying armour, and income that is no activity's earning, such as money from another player. An entry is kept apart only by the player's label, since nothing in the context says so.
+
+- **It is in no run** and no per-hour figure, and is no running cost.
+- **The report shows its totals**, spent and received, over the same periods as the running costs ("Running Costs Over Time" in `docs/ledger-measures.md`).

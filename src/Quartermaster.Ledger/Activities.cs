@@ -1,6 +1,6 @@
 namespace Quartermaster.Ledger;
 
-/// <summary>The activities a run is of (docs/ledger.md "The Activities").</summary>
+/// <summary>The activities a run is of (docs/ledger-runs.md "The Activities").</summary>
 public static class Activities
 {
     public const string Contract = "contract";

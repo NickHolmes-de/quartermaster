@@ -1,7 +1,7 @@
 namespace Quartermaster.Ledger;
 
 /// <summary>
-/// Watches one fuel for a refill (docs/ledger.md "The Ship's Fuel"): while landed, a rise of
+/// Watches one fuel for a refill (docs/ledger-legs.md "The Ship's Fuel"): while landed, a rise of
 /// <see cref="Rise"/> or more in all, between readings made with the power on, that has not risen for
 /// <see cref="Settle"/>. A reading that comes back as the power does is no refill. It knows no clock: the recorder
 /// gives it each reading with its time, and asks it to confirm with the time now.

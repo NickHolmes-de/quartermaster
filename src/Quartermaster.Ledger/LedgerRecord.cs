@@ -180,11 +180,11 @@ public sealed record LedgerRecord
     public static DateTimeOffset ToLedgerTime(DateTimeOffset time) =>
         new(time.UtcTicks - (time.UtcTicks % TimeSpan.TicksPerMillisecond), TimeSpan.Zero);
 
-    /// <summary>A <c>label</c> record that gives one entry <paramref name="answer"/>, made at <paramref name="time"/> (docs/ledger.md "A Label").</summary>
+    /// <summary>A <c>label</c> record that gives one entry <paramref name="answer"/>, made at <paramref name="time"/> (docs/ledger-runs.md "A Label").</summary>
     public static LedgerRecord Label(DateTimeOffset time, LabelAnswer answer, LedgerEntry entry) =>
         Label(time, answer) with { For = LabelFor.Entry, Entry = entry.Time, Amount = entry.Amount };
 
-    /// <summary>A <c>label</c> record that gives a kind of entry <paramref name="answer"/>, made at <paramref name="time"/> (docs/ledger.md "A Label").</summary>
+    /// <summary>A <c>label</c> record that gives a kind of entry <paramref name="answer"/>, made at <paramref name="time"/> (docs/ledger-runs.md "A Label").</summary>
     public static LedgerRecord Label(DateTimeOffset time, LabelAnswer answer, EntryKind kind) =>
         Label(time, answer) with { For = LabelFor.Kind, Match = kind.ToMatch() };
 
@@ -212,7 +212,7 @@ internal static class FuelReasons
     public const string Refill = "refill";
 }
 
-/// <summary>The states a <c>contract</c> record has (docs/ledger.md "A Contract").</summary>
+/// <summary>The states a <c>contract</c> record has (docs/ledger-runs.md "A Contract").</summary>
 internal static class ContractStates
 {
     public const string Taken = "taken";

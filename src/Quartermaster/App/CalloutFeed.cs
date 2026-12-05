@@ -47,7 +47,7 @@ internal sealed class CalloutFeed(CurrentTrip trip, TimeProvider time, Action<Ca
     }
 
     /// <summary>
-    /// A refill the recorder confirmed, of either fuel (<c>RefillWatch</c>, docs/ledger.md "The Ship's Fuel"): the
+    /// A refill the recorder confirmed, of either fuel (<c>RefillWatch</c>, docs/ledger-legs.md "The Ship's Fuel"): the
     /// callouts' repeats start again, and a hydrogen refill starts the measuring again.
     /// </summary>
     public void Refilled(FuelKind fuel, DateTimeOffset at)

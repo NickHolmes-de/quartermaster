@@ -78,7 +78,7 @@ internal static class NowAdapter
             return Row(ship, null, to, NoStopNote);
         }
 
-        // The route is matched on the stops' keys, as the routes are (docs/ledger.md "Routes").
+        // The route is matched on the stops' keys, as the routes are (docs/ledger-legs.md "Routes").
         var usual = LedgerLegs.Usual(
             records, shipClass, stop, trip.Target, trip.Hydrogen, trip.Quantum,
             StopNames.KeysThrough(() => places), StopNames.StartsThrough(() => places)) ?? [];
@@ -153,7 +153,7 @@ internal static class NowAdapter
             return rows;
         }
 
-        // A fuel is a reading only once it has been above 0 since the player sat down (docs/ledger.md "The Ship's Fuel").
+        // A fuel is a reading only once it has been above 0 since the player sat down (docs/ledger-legs.md "The Ship's Fuel").
         var seated = trip.Ship is not null;
         rows.Add(StoreTables.State,
             place, body, system, HistoryAdapter.ShipName(trip.Ship), trip.Ship,

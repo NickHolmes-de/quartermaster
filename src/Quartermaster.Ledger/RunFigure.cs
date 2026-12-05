@@ -1,6 +1,6 @@
 namespace Quartermaster.Ledger;
 
-/// <summary>A run's figures (docs/ledger.md "The Measures").</summary>
+/// <summary>A run's figures (docs/ledger-measures.md "The Measures").</summary>
 /// <param name="Ship">The ship the player piloted longest during its work; null when it was not piloted.</param>
 /// <param name="Hours">Its session time over its work, with time that runs share given equally.</param>
 /// <param name="Profit">Its earnings, less its costs and the running costs counted against it, in aUEC.</param>

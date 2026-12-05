@@ -118,7 +118,7 @@ In the tables, a source is marked **given**, **partial** (with what is missing),
 
 | Fact | Sources | Freshness | Personal data | Scenarios |
 |---|---|---|---|---|
-| What a run earned, its hours and its rate, by activity, ship and faction | the ledger given (`docs/ledger.md`), from S4 and L | at each load | the player's | Empty Run, Combat Loop, End of Session |
+| What a run earned, its hours and its rate, by activity, ship and faction | the ledger given (`docs/ledger-runs.md` "The Runs", `docs/ledger-measures.md` "aUEC per Hour"), from S4 and L | at each load | the player's | Empty Run, Combat Loop, End of Session |
 | The player's average for a kind of run | the ledger given | at each load | the player's | Empty Run |
 | A contract's reward, its giver, how it ended and how long it took | the ledger given, once ADR 0022 is built | at each load | the player's | Empty Run, Combat Loop |
 | The fuel a leg used, and usually uses | the ledger given for hydrogen; quantum only from S5 | at each load | the player's | Empty Run, Getting Around, Running Low |

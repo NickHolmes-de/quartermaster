@@ -1,7 +1,7 @@
 namespace Quartermaster.Ledger;
 
 /// <summary>
-/// The kind of a ship's running cost (docs/ledger.md "Running Costs"), typed in memory, with the name the ledger's JSON
+/// The kind of a ship's running cost (docs/ledger-runs.md "Running Costs"), typed in memory, with the name the ledger's JSON
 /// and the reports write (<see cref="RunningCosts"/>). The constructor is private, so that the set is closed.
 /// </summary>
 public sealed class RunningCostKind

@@ -106,7 +106,7 @@ public sealed class CrewStoreTests : IDisposable
 
         var row = Assert.Single(Read("SELECT place, body, system, ship, ship_class, pilot, hydrogen, quantum, target, landed FROM now.state"));
 
-        // The quantum fuel was never above 0 since the player sat down, so it is no reading (docs/ledger.md "The Ship's Fuel").
+        // The quantum fuel was never above 0 since the player sat down, so it is no reading (docs/ledger-legs.md "The Ship's Fuel").
         Assert.Equal(["Made-Up Port", "Made-Up Moon", "Made-Up System", "Cutlass Black", Ship, StoreTables.Yes, 0.4, null, "Made-Up Port", StoreTables.Yes], row);
     }
 

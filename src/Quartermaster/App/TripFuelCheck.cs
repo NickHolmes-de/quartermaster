@@ -50,7 +50,7 @@ internal sealed class TripFuelCheck(
     /// <summary>
     /// A quantum target set at <paramref name="at"/>, the line's time, on the dispatcher, after the trip has followed it.
     /// With a stop a jump named, the fuel is worked out now. With none, the start of the route line beside the target
-    /// line names the stop instead (docs/ledger.md "A Stop's Name"), paired as the recorder pairs them
+    /// line names the stop instead (docs/ledger-legs.md "A Stop's Name"), paired as the recorder pairs them
     /// (<see cref="Recorder.Beside"/>): now, when that line came just before, and else at the one just after
     /// (<see cref="Routed"/>). Returns the work off the dispatcher, so that a test can wait for it.
     /// </summary>

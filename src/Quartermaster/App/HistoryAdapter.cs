@@ -18,7 +18,7 @@ internal static class HistoryAdapter
     /// <summary>How a session that ended with no end written is said.</summary>
     public const string CutShort = "cut short";
 
-    /// <summary>The places an entry has, as the <c>entries</c> table says them (docs/ledger.md "The Runs").</summary>
+    /// <summary>The places an entry has, as the <c>entries</c> table says them (docs/ledger-runs.md "The Runs").</summary>
     public const string InRunPlace = "run";
     public const string RunningCostPlace = "running cost";
     public const string ApartPlace = "kept apart";
@@ -138,7 +138,7 @@ internal static class HistoryAdapter
     }
 
     /// <summary>
-    /// Every leg, by its departure, worked out on the stops' keys (docs/ledger.md "Routes"), and each arrival as a stop.
+    /// Every leg, by its departure, worked out on the stops' keys (docs/ledger-legs.md "Routes"), and each arrival as a stop.
     /// </summary>
     /// <returns>The fuel report the legs were worked out in, with the stops' keys it was keyed by.</returns>
     private static (LegReport Report, Func<string, string> Key) Legs(StoreRows rows, IReadOnlyList<LedgerRecord> records, TimeZoneInfo local, PlaceIndex? places)

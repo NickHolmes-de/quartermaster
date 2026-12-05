@@ -1,6 +1,6 @@
 # Quartermaster.Ledger
 
-The ledger: its input, the recorder, the append-only file with its source-generated JSON, and what is derived from the records: sessions, entries, stops, legs, runs, running costs, measures and the debriefs' figures. What it records and derives is `docs/ledger.md`.
+The ledger: its input, the recorder, the append-only file with its source-generated JSON, and what is derived from the records: sessions, entries, stops, legs, runs, running costs, measures and the debriefs' figures. What it records and derives is `docs/ledger.md` and its parts: `docs/ledger-legs.md`, `docs/ledger-runs.md`, `docs/ledger-measures.md` and `docs/ledger-recorder.md`.
 
 ## Entry Points
 

@@ -18,9 +18,9 @@ For `query`, the place in the code is the views it reads, as SQL text in `QueryV
 | The player's words | the first request | The recognised text of the utterance, as spoken |
 | Today's date | the first request | The PC's local date and its month, so that "this month" has a meaning |
 | The activity | the queries | `contract`, `trade`, `mining` or `salvage` |
-| The ship | the queries | The ship's class, as the ledger keeps it (`docs/ledger.md` "The Ship's Fuel"), sent as a name (`SpokenText.ShipName`): `Cutlass Black` |
+| The ship | the queries | The ship's class, as the ledger keeps it (`docs/ledger-legs.md` "The Ship's Fuel"), sent as a name (`SpokenText.ShipName`): `Cutlass Black` |
 | The faction | `query`, a run's debrief | A contract's `issuer`, as the game names it |
-| The stops | `query` | A stop's name, as the ledger derives it (`docs/ledger.md` "A Stop's Name"), mapped to the name of the place the store of places says it stands for, or as it is kept when the store doesn't know it (`docs/locations.md` "Stops Named by the Store") |
+| The stops | `query` | A stop's name, as the ledger derives it (`docs/ledger-legs.md` "A Stop's Name"), mapped to the name of the place the store of places says it stands for, or as it is kept when the store doesn't know it (`docs/locations.md` "Stops Named by the Store") |
 | The figures | the queries, the debriefs | The rounded figures the views below and the debriefs give: counts of runs and legs, aUEC, hours, rates, spreads, fuel shares, a run's place among the last ten, and the game versions a route spans |
 | A date or month | `query`, a run's debrief | The local date or month a run's work ended, a leg departed or a cost was paid, without the time |
 | A session's length | a session's debrief | Its hours in the universe, rounded to one decimal place, without its start, its end or its name |

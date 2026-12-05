@@ -74,7 +74,7 @@ public static class LedgerMeasures
     }
 
     /// <summary>
-    /// The closed runs of <paramref name="report"/> by the stop in effect at the end of their work (docs/ledger.md
+    /// The closed runs of <paramref name="report"/> by the stop in effect at the end of their work (docs/ledger-measures.md
     /// "Earnings by Place", <see cref="LedgerLegs.StopAt"/>), grouped by the stop's key as the routes are, the largest
     /// profit first. A run with no stop at its end is in the group whose stop is null.
     /// </summary>
@@ -229,7 +229,7 @@ public static class LedgerMeasures
 
     /// <summary>
     /// The time the player piloted each ship: seated as the pilot, the ship's class known and the ship not landed.
-    /// Time while the stream was down is not counted, since the ship is not known then (docs/ledger.md "Hours Flown").
+    /// Time while the stream was down is not counted, since the ship is not known then (docs/ledger-measures.md "Hours Flown").
     /// </summary>
     internal static List<(DateTimeOffset From, DateTimeOffset To, string Ship)> PilotedTime(IReadOnlyList<LedgerRecord> records)
     {
@@ -282,7 +282,7 @@ public static class LedgerMeasures
     }
 
     /// <summary>
-    /// Counts each running cost against a run (docs/ledger.md "Running Costs"): the runs at work at its time, sharing it
+    /// Counts each running cost against a run (docs/ledger-runs.md "Running Costs"): the runs at work at its time, sharing it
     /// in whole aUEC; else the run whose work ended last, when it is paid at the first stop after that end, landed and
     /// before the next departure, in the same session; else it counts against none. The map is by index in the runs,
     /// in aUEC as a positive number.

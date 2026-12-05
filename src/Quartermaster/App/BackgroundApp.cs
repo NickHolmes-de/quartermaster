@@ -63,7 +63,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private readonly LedgerWriter _writer;
     private readonly Recorder _recorder;
 
-    // What the game shows now for the next trip, from the recorder's own input (docs/ledger.md "The Fuel a Leg Usually Takes").
+    // What the game shows now for the next trip, from the recorder's own input (docs/ledger-measures.md "The Fuel a Leg Usually Takes").
     private readonly CurrentTrip _trip = new();
     private readonly TelemetryConnection _connection;
     private readonly AppShutdown _shutdown;

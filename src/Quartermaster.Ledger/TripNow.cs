@@ -10,6 +10,6 @@ namespace Quartermaster.Ledger;
 /// <param name="Jurisdiction">The name of the jurisdiction <c>Game.log</c> last said the player entered in this session; null with none.</param>
 /// <param name="Landed">Whether the ship the player sits in has landed, by the frame's flag as it is, not held for 2 s as the ledger's is, so that the callouts see a landing at once; false with no ship.</param>
 /// <param name="Start">The start of the last route line in this session, a display name, until a jump arrives; null with none, or one with no name. A start that is set is newer than the stop (docs/locations.md "Where the Player Is").</param>
-/// <param name="HydrogenSeen">Whether the hydrogen has been above 0 since the player sat down, the ledger's rule for a fuel that is a reading (docs/ledger.md "The Ship's Fuel").</param>
+/// <param name="HydrogenSeen">Whether the hydrogen has been above 0 since the player sat down, the ledger's rule for a fuel that is a reading (docs/ledger-legs.md "The Ship's Fuel").</param>
 /// <param name="QuantumSeen">The same for the quantum fuel, which 4.10 never sends.</param>
 public sealed record TripNow(string? Ship, bool Pilot, string? Stop, string? Target, double? Hydrogen, double? Quantum, string? Jurisdiction = null, bool Landed = false, string? Start = null, bool HydrogenSeen = false, bool QuantumSeen = false);

@@ -4,7 +4,7 @@ namespace Quartermaster.Calendar;
 
 /// <summary>
 /// The calendar of the PC's local time, worked out in one place, so that the ledger's periods, its queries and the LLM's
-/// prompt agree on which day and month a moment falls in (docs/ledger.md "aUEC per Hour"). A period is named as the
+/// prompt agree on which day and month a moment falls in (docs/ledger-measures.md "aUEC per Hour"). A period is named as the
 /// ledger's measures name it: <see cref="AllTime"/>, a month as <c>yyyy-MM</c>, or a day as <c>yyyy-MM-dd</c>.
 /// </summary>
 public static class LocalCalendar

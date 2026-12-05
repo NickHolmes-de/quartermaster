@@ -30,7 +30,7 @@ public sealed unsafe class QueryConnection : IDisposable
 
     /// <summary>
     /// The fewest values <c>percentile_cont</c> gives a figure over, the ledger's least count for a spread
-    /// (docs/ledger.md "aUEC per Hour"), so that a query gives no quartile the books would not.
+    /// (docs/ledger-measures.md "aUEC per Hour"), so that a query gives no quartile the books would not.
     /// </summary>
     public const int LeastForSpread = 4;
 

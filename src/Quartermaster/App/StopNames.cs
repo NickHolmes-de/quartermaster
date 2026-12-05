@@ -17,7 +17,7 @@ internal static class StopNames
     public static string Of(string stop, IReadOnlyList<PlaceIndex> stores) => Find(stop, stores)?.Name ?? stop;
 
     /// <summary>
-    /// A stop's key, which the legs' routes are worked out on (docs/ledger.md "Routes"): the key of the first store's
+    /// A stop's key, which the legs' routes are worked out on (docs/ledger-legs.md "Routes"): the key of the first store's
     /// place that <paramref name="stop"/> stands for, else <paramref name="stop"/>, so that two names of one place are
     /// one stop.
     /// </summary>
@@ -40,7 +40,7 @@ internal static class StopNames
 
     /// <summary>
     /// Whether a route's <paramref name="start"/>, with the <paramref name="target"/> set from it, names a stop
-    /// (docs/ledger.md "A Stop's Name"): the store finds it as the player's place is found, and it is a city, a station
+    /// (docs/ledger-legs.md "A Stop's Name"): the store finds it as the player's place is found, and it is a city, a station
     /// or an outpost. False with no store.
     /// </summary>
     public static bool NamesStop(string start, string? target, PlaceIndex store)

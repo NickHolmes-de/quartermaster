@@ -1,7 +1,7 @@
 namespace Quartermaster.Ledger;
 
 /// <summary>
-/// The running costs of one kind paid at one stop over a period (docs/ledger.md "Running Costs by Stop"): the player's
+/// The running costs of one kind paid at one stop over a period (docs/ledger-measures.md "Running Costs by Stop"): the player's
 /// own past payments, never a price per unit or the market's.
 /// </summary>
 /// <param name="Stop">The stop's raw name, as the ledger keeps it, of its first payment; null for "no stop".</param>

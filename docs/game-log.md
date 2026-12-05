@@ -142,7 +142,7 @@ Samples, the target and the arrival from build 13165946, the route from build 13
 
 - **Reliability**: every session with a jump had the arrival line. A target is set more often than jumped to (9 targets and 4 arrivals in one session), and one session had 2 arrivals with no target line, so the two lines are not a pair. `<Player Requested Fuel to Quantum Target - Server Routing>` comes with each target and adds nothing.
 - **The start of the jump is not logged**, so the log cannot say that the drive is spooling or travelling. `targeted` means only that a target is set, since a target is set more often than jumped to, and arrival ends it.
-- **A destination is an entity name**: a station's or city's (`levski_all-001`, `Area18_City_objectContainer`), a jump point's (`rs_ext_nyx-castra_jp1`), or a mission beacon's (`MISSION_QT_Bounty_Beacon_<id>`). On PTU build 13284307, every destination was a 12-digit entity ID instead, in all 20 target lines, and the route line's destination was the same ID. No earlier build had one. The parser drops a destination that is only digits, so that no ID is kept and none reaches the store, which can't map one. Such a target line still sets `quantum_drive` = `targeted`, but its jump names no place, so on that build the route line's start is the only name of the player's place (`docs/ledger.md` "A Stop's Name").
+- **A destination is an entity name**: a station's or city's (`levski_all-001`, `Area18_City_objectContainer`), a jump point's (`rs_ext_nyx-castra_jp1`), or a mission beacon's (`MISSION_QT_Bounty_Beacon_<id>`). On PTU build 13284307, every destination was a 12-digit entity ID instead, in all 20 target lines, and the route line's destination was the same ID. No earlier build had one. The parser drops a destination that is only digits, so that no ID is kept and none reaches the store, which can't map one. Such a target line still sets `quantum_drive` = `targeted`, but its jump names no place, so on that build the route line's start is the only name of the player's place (`docs/ledger-legs.md` "A Stop's Name").
 
 #### The Route Line
 
@@ -183,7 +183,7 @@ Samples, the notification from build 13220821 and the pair from build 12660092:
 
 ### Contracts
 
-Seen in build 13220821, `Abandon` up to build 12519617. No parser reads these lines yet: which of them become the ledger's records is ADR 0022, not yet built (`docs/ledger.md` "A Contract"). Each carries the contract's ID, a GUID, which names the contract and not the player.
+Seen in build 13220821, `Abandon` up to build 12519617. No parser reads these lines yet: which of them become the ledger's records is ADR 0022, not yet built (`docs/ledger-runs.md` "A Contract"). Each carries the contract's ID, a GUID, which names the contract and not the player.
 
 | Pattern | Meaning | ADR 0022 makes it |
 |---|---|---|

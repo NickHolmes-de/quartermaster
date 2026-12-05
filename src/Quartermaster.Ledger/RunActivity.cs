@@ -1,7 +1,7 @@
 namespace Quartermaster.Ledger;
 
 /// <summary>
-/// The activity a run is of (docs/ledger.md "The Activities"), typed in memory. Each value carries the name the ledger's
+/// The activity a run is of (docs/ledger-runs.md "The Activities"), typed in memory. Each value carries the name the ledger's
 /// JSON and the reports write (<see cref="Activities"/>), so that no switch maps a value to its name, and a new value
 /// can't be made without one. The constructor is private, so that the set is closed.
 /// </summary>

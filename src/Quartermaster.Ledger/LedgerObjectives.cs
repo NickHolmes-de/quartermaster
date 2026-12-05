@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace Quartermaster.Ledger;
 
-/// <summary>A contract's objectives (docs/ledger.md "A Contract"); a count not known is left out.</summary>
+/// <summary>A contract's objectives (docs/ledger-runs.md "A Contract"); a count not known is left out.</summary>
 public sealed class LedgerObjectives
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

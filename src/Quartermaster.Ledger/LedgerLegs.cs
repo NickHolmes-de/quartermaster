@@ -24,7 +24,7 @@ public static class LedgerLegs
     private const int LeastForUsual = 3;
 
     /// <summary>
-    /// The fuel report for the ledger's records. The routes are told apart by their stops' keys (docs/ledger.md
+    /// The fuel report for the ledger's records. The routes are told apart by their stops' keys (docs/ledger-legs.md
     /// "Routes"): <paramref name="stopKey"/> maps a raw stop name to the key of the place it stands for, so that two
     /// entity names of one place make one route; without it, the key is the raw name. A route's <c>From</c> and
     /// <c>To</c> are the raw names of its first leg, which name the same place as the rest. <paramref name="startNamesStop"/>
@@ -138,7 +138,7 @@ public static class LedgerLegs
 
     /// <summary>
     /// The player's visits to any of the stops named <paramref name="names"/>, compared as the game writes them with case
-    /// ignored (docs/ledger.md "Visits"): each a leg's arrival, counted or spoiled, so that a leg cut short, which has
+    /// ignored (docs/ledger-measures.md "Visits"): each a leg's arrival, counted or spoiled, so that a leg cut short, which has
     /// none, is no visit. Null when there is none.
     /// </summary>
     public static VisitFigure? Visits(IReadOnlyList<LedgerRecord> records, IEnumerable<string> names)
@@ -153,7 +153,7 @@ public static class LedgerLegs
 
     /// <summary>
     /// The legs of <paramref name="report"/> whose departure falls on <paramref name="day"/> in the PC's local time, in
-    /// the order flown, whatever their sessions (docs/ledger.md "A Day's Route"): a filter on the report's own legs, so
+    /// the order flown, whatever their sessions (docs/ledger-measures.md "A Day's Route"): a filter on the report's own legs, so
     /// that the day's and the report's are one derivation. A leg still in flight is in neither.
     /// </summary>
     public static IReadOnlyList<Leg> Day(LegReport report, DateOnly day, TimeZoneInfo local)
@@ -166,7 +166,7 @@ public static class LedgerLegs
     }
 
     /// <summary>
-    /// The stop in effect at a time (docs/ledger.md "The Stop at a Time"): on 4.10, the destination of the last
+    /// The stop in effect at a time (docs/ledger-measures.md "The Stop at a Time"): on 4.10, the destination of the last
     /// <c>quantum</c> record with <c>arrived</c> at or before it in the same session, as a stop is named, so that a payment
     /// made on foot in a station counts there. The session is the one of the last record at or before the time; before
     /// its first arrival, or before any record, there is none. A raw name, as the ledger keeps it.
@@ -216,12 +216,12 @@ public static class LedgerLegs
     }
 
     /// <summary>
-    /// Every leg in the records, by its departure (docs/ledger.md "How a Leg Is Made"). The records are in time order,
+    /// Every leg in the records, by its departure (docs/ledger-legs.md "How a Leg Is Made"). The records are in time order,
     /// as the load gives them.
     /// </summary>
     /// <param name="startNamesStop">
     /// Whether a route's start, with the target set from it, names a stop: a city, a station or an outpost, as the store
-    /// of places finds it (docs/ledger.md "A Stop's Name"). Null for no store, and then no start names a stop.
+    /// of places finds it (docs/ledger-legs.md "A Stop's Name"). Null for no store, and then no start names a stop.
     /// </param>
     internal static List<Leg> Derive(IReadOnlyList<LedgerRecord> records, Func<string, string?, bool>? startNamesStop = null)
     {
@@ -264,7 +264,7 @@ public static class LedgerLegs
 
     /// <summary>
     /// The game's version a record came from, without its channel or build: <c>4.10</c> for <c>LIVE 4.10.0.1</c>. Null
-    /// for a record that names only a build or a channel (docs/ledger.md "Fuel Between Stops").
+    /// for a record that names only a build or a channel (docs/ledger-measures.md "Fuel Between Stops").
     /// </summary>
     public static string? VersionOf(string? game)
     {
@@ -383,7 +383,7 @@ public static class LedgerLegs
 
         /// <summary>
         /// Each leg, made once the walk is over, since a stop's name can come from a target set after the ship has left
-        /// it (docs/ledger.md "A Stop's Name").
+        /// it (docs/ledger-legs.md "A Stop's Name").
         /// </summary>
         private readonly List<Func<Leg>> _legs = [];
 
@@ -530,7 +530,7 @@ public static class LedgerLegs
 
         /// <summary>
         /// A stop as the walk names it: by the jump that arrived at it, else by the start of the first target set from
-        /// its arrival on, when that start names a stop (docs/ledger.md "A Stop's Name").
+        /// its arrival on, when that start names a stop (docs/ledger-legs.md "A Stop's Name").
         /// </summary>
         /// <param name="jumped">The destination of the last jump arrived at in the session; null with none.</param>
         private sealed class Stop(string? jumped)

@@ -255,7 +255,7 @@ Each stays "not given" or "partial" in `docs/crew-member-facts.md` "The Facts an
 - **Prices, and which shop sells an item**: set by the game's servers. `Data\Scripts\ShopInventories\` holds 120 files named for shops, Port Olisar's among them, which left the game years ago, and they are encrypted. They come from UEX (ADR 0023).
 - **The claim's price**: only the multiplier is there. The ledger may give it, as the debit after a claim, once `Game.log`'s claim line is read (#370).
 - **A port's largest size**, and so what else fits: in each ship's `Data\Scripts\Entities\Vehicles\Implementations\Xml\<ship>.xml`, which is encrypted. The app reads no encrypted entry (ADR 0024), so it stays not given.
-- **The quantum fuel a jump takes**: the drive's fields are there, but their units and how they turn into fuel over a distance are not stated. The fuel a leg takes stays the ledger's (`docs/ledger.md` "The Fuel a Leg Usually Takes"), which has quantum fuel only from 5.0's stream (#376).
+- **The quantum fuel a jump takes**: the drive's fields are there, but their units and how they turn into fuel over a distance are not stated. The fuel a leg takes stays the ledger's (`docs/ledger-measures.md` "The Fuel a Leg Usually Takes"), which has quantum fuel only from 5.0's stream (#376).
 - **Heat as one figure**: the archive gives the temperatures and the rate of change per state, not a single "runs hotter" number. Which of them a comparison uses is #376.
 - **Which record is the player's version of a ship**, when asked by name ("Which Record Is the Player's Ship").
 - **How 932 blueprints are got**: they are in no pool a released contract gives ("Who Gives a Blueprint"). Whether one drops as loot, comes from an event, or can't be got yet is not in the database.

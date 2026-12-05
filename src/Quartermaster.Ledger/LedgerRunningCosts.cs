@@ -3,14 +3,14 @@ using Quartermaster.Calendar;
 namespace Quartermaster.Ledger;
 
 /// <summary>
-/// Works out each ship's running costs over time (docs/ledger.md "Running Costs Over Time"), from the costs the runs
+/// Works out each ship's running costs over time (docs/ledger-measures.md "Running Costs Over Time"), from the costs the runs
 /// placed and the time the ships were flown, and the running costs by stop.
 /// </summary>
 public static class LedgerRunningCosts
 {
     /// <summary>
-    /// The running costs by stop (docs/ledger.md "Running Costs by Stop"): each cost placed at the stop in effect at its
-    /// time (<see cref="LedgerLegs.StopAt"/>), grouped by the stop's key, as the routes are (docs/ledger.md "Routes"), the
+    /// The running costs by stop (docs/ledger-measures.md "Running Costs by Stop"): each cost placed at the stop in effect at its
+    /// time (<see cref="LedgerLegs.StopAt"/>), grouped by the stop's key, as the routes are (docs/ledger-legs.md "Routes"), the
     /// most paid first.
     /// </summary>
     /// <param name="records">The ledger's records, which say where the player was.</param>

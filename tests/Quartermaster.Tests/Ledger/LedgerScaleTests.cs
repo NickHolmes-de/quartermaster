@@ -4,7 +4,7 @@ namespace Quartermaster.Tests.Ledger;
 
 /// <summary>
 /// A made-up ledger of a few thousand records, so that the derivations are run at a size where a nested scan would
-/// show (docs/ledger.md "Recomputing"). There is no timing assertion, so that the test is not flaky: it checks that
+/// show (docs/ledger-measures.md "Recomputing"). There is no timing assertion, so that the test is not flaky: it checks that
 /// a ledger of many sessions gives each session the figures one session gives.
 /// </summary>
 public class LedgerScaleTests

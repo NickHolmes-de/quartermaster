@@ -27,7 +27,7 @@ public sealed record SpoiledLeg(LegSpoiler Reason, string? Ship, string? Version
     public double? Used(FuelKind kind) => kind == FuelKind.Hydrogen ? Hydrogen : Quantum;
 }
 
-/// <summary>A leg: travel from one stop to the next (docs/ledger.md "How a Leg Is Made"), that counts or is spoiled.</summary>
+/// <summary>A leg: travel from one stop to the next (docs/ledger-legs.md "How a Leg Is Made"), that counts or is spoiled.</summary>
 public union Leg(CountedLeg, SpoiledLeg)
 {
     /// <summary>The ship's class at the departure; null when it was not known.</summary>

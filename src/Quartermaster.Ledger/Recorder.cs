@@ -21,7 +21,7 @@ public sealed class Recorder
     /// <summary>How far apart a route line and its target line may be: the log gives them the same time.</summary>
     private static readonly TimeSpan RouteBeside = TimeSpan.FromSeconds(1);
 
-    /// <summary>The name of the job that confirms a stop and a refill once they have held (docs/ledger.md "The Ship's Fuel").</summary>
+    /// <summary>The name of the job that confirms a stop and a refill once they have held (docs/ledger-legs.md "The Ship's Fuel").</summary>
     public const string JobName = "Ledger stops";
 
     private readonly ScheduledJob _confirm;
@@ -330,7 +330,7 @@ public sealed class Recorder
     }
 
     /// <summary>
-    /// A tracked contract appears, goes, or has more objectives done (docs/ledger.md "A Contract"). With no ID in the
+    /// A tracked contract appears, goes, or has more objectives done (docs/ledger-runs.md "A Contract"). With no ID in the
     /// stream, its title and giver pair its records.
     /// </summary>
     private void WriteContract(ContractFacts? before, ContractFacts? now, DateTimeOffset time)
@@ -414,7 +414,7 @@ public sealed class Recorder
     }
 
     /// <summary>
-    /// A fuel reading changed (docs/ledger.md "The Ship's Fuel"). It is kept for the context, and watched for a
+    /// A fuel reading changed (docs/ledger-legs.md "The Ship's Fuel"). It is kept for the context, and watched for a
     /// refill.
     /// </summary>
     private void Fuel(FuelRead reading)

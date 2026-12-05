@@ -10,7 +10,7 @@ A debrief tells the player, in a few sentences, what a run or a session earned a
 
 | Debrief | When | Length |
 |---|---|---|
-| A run's | A run closes ("How a Run Is Made" in `docs/ledger.md`), once 2 minutes have passed with no other entry of its run | At most two sentences, about 10 seconds |
+| A run's | A run closes ("How a Run Is Made" in `docs/ledger-runs.md`), once 2 minutes have passed with no other entry of its run | At most two sentences, about 10 seconds |
 | A session's | The session ends as `left` or `quit`, and closed at least one run | At most four sentences, about 30 seconds |
 | On request | "debrief" or "debrief session" (`docs/voice-callouts.md` "The App's Own Phrases") | As the debrief asked for |
 

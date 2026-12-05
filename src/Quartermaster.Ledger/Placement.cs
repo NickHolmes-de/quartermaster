@@ -17,7 +17,7 @@ public sealed record KeptApart(LedgerEntry Entry);
 /// <summary>An entry no rule or label places, so it waits for the player's answer.</summary>
 public sealed record NotPlaced(LedgerEntry Entry);
 
-/// <summary>An entry and where it stands (docs/ledger.md "How an Entry Is Placed"): each place with only its own fields.</summary>
+/// <summary>An entry and where it stands (docs/ledger-runs.md "How an Entry Is Placed"): each place with only its own fields.</summary>
 internal union Placement(InRun, RunningCostOf, KeptApart, NotPlaced)
 {
     public LedgerEntry Entry => this switch

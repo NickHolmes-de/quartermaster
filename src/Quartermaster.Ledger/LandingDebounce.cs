@@ -1,7 +1,7 @@
 namespace Quartermaster.Ledger;
 
 /// <summary>
-/// The ship's <c>is_landed</c> as it has held (docs/ledger.md "The Ship's Fuel"). A value counts once it has held
+/// The ship's <c>is_landed</c> as it has held (docs/ledger-legs.md "The Ship's Fuel"). A value counts once it has held
 /// for <see cref="Hold"/>, so that the flicker at touchdown is no stop. The first value after the ship was unknown
 /// sets the state and is no stop: sitting down in a landed ship arrives nowhere. It knows no clock: the recorder
 /// gives it each value with its time, and asks it to confirm with the time now.

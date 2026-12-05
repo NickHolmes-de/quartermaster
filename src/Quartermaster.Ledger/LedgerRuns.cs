@@ -1,7 +1,7 @@
 namespace Quartermaster.Ledger;
 
 /// <summary>
-/// Groups the ledger's entries into runs by the rules of docs/ledger.md "The Runs". It is derived at each load from
+/// Groups the ledger's entries into runs by the rules of docs/ledger-runs.md "The Runs". It is derived at each load from
 /// the raw records and the labels, so that a changed rule or a new label recomputes the whole history (DATA-10).
 /// </summary>
 public static class LedgerRuns
@@ -107,7 +107,7 @@ public static class LedgerRuns
     }
 
     /// <summary>
-    /// The rules, which place only what the context shows (docs/ledger.md "The Rules"): a credit just after a
+    /// The rules, which place only what the context shows (docs/ledger-runs.md "The Rules"): a credit just after a
     /// contract's completion, a credit in flight, and a debit while landed in an armistice zone.
     /// </summary>
     /// <param name="completions">The marks that complete a contract, in time order.</param>

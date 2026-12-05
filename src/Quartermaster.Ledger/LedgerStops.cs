@@ -1,7 +1,7 @@
 namespace Quartermaster.Ledger;
 
 /// <summary>
-/// Groups running costs into the stops they were charged at (docs/ledger.md "The Question"), so that the label
+/// Groups running costs into the stops they were charged at (docs/ledger-runs.md "The Question"), so that the label
 /// command asks about them stop by stop: the charges at a stop look alike to the context.
 /// </summary>
 public static class LedgerStops

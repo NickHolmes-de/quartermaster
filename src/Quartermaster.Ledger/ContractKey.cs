@@ -1,7 +1,7 @@
 namespace Quartermaster.Ledger;
 
 /// <summary>
-/// What pairs the records of one contract (docs/ledger.md "A Contract"): its ID where the source gives one, else its
+/// What pairs the records of one contract (docs/ledger-runs.md "A Contract"): its ID where the source gives one, else its
 /// title and issuer. Two keys are one contract when they are equal, so that the rule is in one place.
 /// </summary>
 /// <param name="Id">The contract's ID; null when the source gives none.</param>
