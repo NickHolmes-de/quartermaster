@@ -256,15 +256,3 @@ The aim departs from what is built in these places. This document doesn't change
 - **Unasked speech** (`docs/voice-callouts.md` "When the App Speaks Unasked"): a goal met is a new kind of it. How it is watched is in `docs/crew-member-store.md` "Watching", and how it is spoken in `docs/crew-member-speech.md` "Unasked Speech".
 
 The other ground rules hold as they are: nothing touches the game's process, the app acts in the game only on the player's command, and the player's data stays on the PC, reaching the LLM only as the allow-list names it (`CLAUDE.md` "Ground Rules").
-
-## Open Points for the Later Tasks
-
-These are pointers only, not decided here:
-
-- **The store and how the LLM queries it**: designed in `docs/crew-member-store.md` "The Store and Its Queries", with ADRs 0025 to 0027 accepted, as ADR 0032 changes them; the notebook is ADR 0028's and SQLite ADR 0031's.
-- **The implementation**: four milestones, in the order of `CLAUDE.md` "Milestones" (#369):
-  - **The Crew Member's Store**: the voice switch removed (ADR 0030), the rule on lists and the situation, SQLite, the spike, then the store over the ledger, the places and the state now, with `query` beside every fixed tool, then every read tool's measures as views and functions, and the fixed tools leaving together (ADR 0035);
-  - **The Universe**: the archive's ships, components, items, blueprints, contracts, factions and resources in the universe's database, with the places moved into it;
-  - **What the Log Tells**: contracts (ADRs 0022 and 0029) and the log's lines #370 took;
-  - **The Notebook and Goals**: the notebook, the typed actions, the goals' watch and goals met said unasked.
-- **Prices and shops**: a milestone of its own after The Notebook and Goals and before The Setup App, planned once UEX says what it keeps of a request, since its terms allow the download (#398). Its security requirements are CLOUD-13 to CLOUD-20 (`docs/security/cloud-services.md` "The Price Download").
