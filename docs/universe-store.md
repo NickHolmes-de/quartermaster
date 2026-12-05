@@ -2,7 +2,7 @@
 
 The part of the crew member's store (`docs/crew-member-store.md`) that holds the game's own data: the `universe` schema, kept as one database file for each channel, which the extraction builds from the player's own `Data.p4k` once per patch and the app reads whole into memory (ADR 0026, ADR 0018).
 
-The extraction writes the file, with the places, the ships and the items in it, and the app reads its places from it (`docs/locations.md` "The Store") and copies every table into memory. The rest is a design. #480 to #482 add the tables of blueprints, contracts and mining ("The Tables"), and #483 and #484 the views over them (`docs/crew-member-query.md` "The Views"). UEX's prices and shops are a second file (ADR 0023), outside the milestone The Universe.
+The extraction writes the file, with the places, the ships, the items and the blueprints in it, and the app reads its places from it (`docs/locations.md` "The Store") and copies every table into memory. The rest is a design. #481 and #482 add the tables of contracts and mining ("The Tables"), and #483 and #484 the views over them (`docs/crew-member-query.md` "The Views"). UEX's prices and shops are a second file (ADR 0023), outside the milestone The Universe.
 
 ## The Universe's File
 
@@ -16,7 +16,7 @@ The extraction writes the file, with the places, the ships and the items in it, 
 ### Its Header
 
 - **A table of its own, `header`**, with one row: `format` (an integer), `channel`, `branch` (`sc-alpha-4.10.0`), `version` (`4.10.201.48085`), `build` (`RequestedP4ChangeNum`, the number `Game.log` names), and `built_at` (UTC, ISO 8601). It is the file's, not the store's: it is defined beside the file's code rather than in `StoreTables`, never copied into the `universe` database, and no view reads it.
-- **The format** is 3, with the items' tables and the ships' sums, and rises with every change to the file's tables or columns, the tables of #480 to #482 each included. So a file an older app wrote, or one an older update left, is refused, and the tray asks for the update once.
+- **The format** is 4, with the blueprints' tables, and rises with every change to the file's tables or columns, the tables of #481 and #482 each included. So a file an older app wrote, or one an older update left, is refused, and the tray asks for the update once.
 - **Read first and alone**: on a connection with `trusted_schema` off, `sqlite_schema` must say `header` is a table, and then `SELECT format FROM header` runs, before any other table is read. So a view or trigger a file holds never runs, the header's included; every other table the app reads is checked the same way. Another format is refused: the log says the file's format and the app's, and the tray says "Game data: update needed" (`docs/locations.md` "Knowing When to Update").
 - **Refused too**, and counted as no file, so that the views hold no place: a file that is not SQLite, one without the header, with a header that is no table or with no row in it or more than one, one that fails `PRAGMA quick_check`, and one whose tables lack a column the app reads. The log names SQLite's extended error code alone, so that nothing of the file's content reaches it.
 - **The one check of staleness** is the header's build against the build `Game.log` named, false while that is not known: `UniverseFile.Stale`, which `game-data status` and `PlacesStatus` both use. `game-data status` takes only the reader's first step, the header and its format, and reads no other table.
@@ -24,11 +24,11 @@ The extraction writes the file, with the places, the ships and the items in it, 
 
 ### How the Extraction Writes It
 
-- **The command** runs the extraction, `GameDataExtraction` in `Quartermaster.GameData`'s `Extraction/`: one pass over the archive's directory, the DataForge database and `global.ini` read once, then the places (`PlacesExtraction`), the ships (`ShipsExtraction`) and the items (`ItemsExtraction`) built from them, into a `GameDataResult`. The ships and the items read each item's record once, through one `ItemReader`, and the ships' stock loadouts give the items which records they hold. It writes the file with SQLite from its own process. `sqlite3.dll` is beside the executable (ADR 0031), and the command loads it through `SqliteLibrary` as the app does. A DLL that is missing or fails its check ends the command with its one line and exit 1, and the file stays as it was.
+- **The command** runs the extraction, `GameDataExtraction` in `Quartermaster.GameData`'s `Extraction/`: one pass over the archive's directory, the DataForge database and `global.ini` read once, then the places (`PlacesExtraction`), the ships (`ShipsExtraction`), the blueprints (`BlueprintsExtraction`) and the items (`ItemsExtraction`) built from them, into a `GameDataResult`. The ships and the items read each item's record once, through one `ItemReader`, and the ships' stock loadouts and the blueprints give the items which records they hold and make. It writes the file with SQLite from its own process. `sqlite3.dll` is beside the executable (ADR 0031), and the command loads it through `SqliteLibrary` as the app does. A DLL that is missing or fails its check ends the command with its one line and exit 1, and the file stays as it was.
 - **Through a temporary file**: `universe\<CHANNEL>.db.<random>.tmp`, opened new, with `journal_mode = OFF` (a failure deletes the whole file, so no journal is needed) and `synchronous = FULL`. The header and every table are written in one transaction, the connection is closed, and the file is moved over the old one. A crash leaves the old file or the new, never half of either, and the app's watcher, which watches `*.db`, never sees the temporary file. A temporary file a killed command left behind is deleted by the next update before it writes, so that none piles up.
 - **The tables are created from the app's own definitions**: each table of the `universe` schema in `StoreTables`, by its `Create` statement, so that the file and the database in memory can't drift apart.
 - **The name**: `game-data update` and `game-data status` (`GameDataCommand`), so that the name says what the command reads and builds now that the file holds more than the places (decided on #486). No alias for the old `places` is kept, since Phase 1 is the developer's own use. The tray's "Update game data" launches it through the command's constant, and its notes are "Game data: not built yet", "Game data: update after the patch" and "Game data: update needed". The folder, the schema and the code stay `universe`, which the player seldom sees.
-- **Its line, exit codes and folder** are as `docs/locations.md` "The Command" gives them. The line also gives the ships and items written and what "The Rules for Every Table" counts: `Wrote 1974 places, 314 ships and 11344 items from LIVE, … ; 7 ship names whose records disagree, 62 loadout entries naming no record, 392 encrypted loadouts left out`, each count only when it is not 0.
+- **Its line, exit codes and folder** are as `docs/locations.md` "The Command" gives them. The line also gives the ships, items and blueprints written and what "The Rules for Every Table" counts: `Wrote 1974 places, 314 ships, 11344 items and 1633 blueprints from LIVE, … ; 7 ship names whose records disagree, 62 loadout entries naming no record, 392 encrypted loadouts left out, 3 blueprint references naming no record`, each count only when it is not 0.
 
 ### The Places in It
 
@@ -45,8 +45,8 @@ The file holds the places' tables the crew member's store holds (`docs/crew-memb
 - **One mapping each way**, `PlacesAdapter` in the executable's `App`: `Rows`, from a `PlaceStore` to the tables' rows (numbers, bodies and systems through a `PlaceIndex`, and the description as `PlacesAdapter.Description` cleans it), which the command writes into the file and `measure-llm`'s made-up store into memory; and `Store`, from the tables and the header back to a `PlaceStore`, which builds the `PlaceIndex`. A place written and read back is the place, but for what the file leaves out on purpose: a service the app doesn't know, a parent the store lacks, and a description's sentences that hold a digit. No code uses them.
 - **The projects keep their layers** (`docs/app-wiring.md` "The Projects"):
   - `Quartermaster.Places` keeps its records, `PlaceIndex` and the services' keys, and still references only `Quartermaster.Core`. It holds no file of its own, and `PlaceStore` no format, since the format is the file's. `PlaceStore` holds the build's fields, which the extraction fills and the header is written from and read back into.
-  - `Quartermaster.GameData` gives the extraction's records (`GameDataResult`, with `PlacesResult`, `ShipsResult` and `ItemsResult`) and holds no SQLite, so that the archive code and the database code stay apart.
-  - The file's code is `UniverseFile` in the executable's `App`, which references the places' records, `StoreTables` (through `Quartermaster.Voice`) and SQLite (through it too): the path and the paths (LIVE's first, then by channel), the header and its check, the write, and the read. `ShipsAdapter` and `ItemsAdapter` beside it map the extraction's ships and items to their tables for the write; nothing maps them back, since the app only copies the file's tables.
+  - `Quartermaster.GameData` gives the extraction's records (`GameDataResult`, with `PlacesResult`, `ShipsResult`, `ItemsResult` and `BlueprintsResult`) and holds no SQLite, so that the archive code and the database code stay apart.
+  - The file's code is `UniverseFile` in the executable's `App`, which references the places' records, `StoreTables` (through `Quartermaster.Voice`) and SQLite (through it too): the path and the paths (LIVE's first, then by channel), the header and its check, the write, and the read. `ShipsAdapter`, `ItemsAdapter` and `BlueprintsAdapter` beside it map the extraction's ships, items and blueprints to their tables for the write; nothing maps them back, since the app only copies the file's tables.
 - **A read of the places reads only the places' tables** (`PlacesAdapter.Tables`), so that the report and `voice lexicon-gaps` read none of the ships.
 
 ### How the App Reads It
@@ -73,28 +73,29 @@ They read the places (`docs/locations.md` "Stops Named by the Store") through a 
 
 ### Its Memory
 
-- **Its size**: on LIVE 4.10 the file is 1.86 MB (1,855,488 bytes). The places' tables are 0.34 MB of it (1,974 places), less than the 0.55 MB a JSON store of them takes. The ships' 314 rows and their loadouts' about 7,400 are 0.44 MB, more than the estimate's share, since a loadout row holds both classes as text. The items' 11,344 rows and the components' 676 are 1.07 MB, a little below the estimate.
-- **The command's time**: 1.0 s published. The ships and the items add little, since they read only the database the places read already.
-- **The whole universe**: about 3.3 MB on LIVE 4.10, by the estimate in "The Tables" ("Its Size"), which #480 to #482 each measure for their tables.
+- **Its size**: on LIVE 4.10 the file is 2.45 MB (2,453,504 bytes). The places' tables are 0.34 MB of it (1,974 places), less than the 0.55 MB a JSON store of them takes. The ships' 314 rows and their loadouts' about 7,400 are 0.44 MB, more than the estimate's share, since a loadout row holds both classes as text. The items' 11,344 rows and the components' 676 are 1.07 MB, a little below the estimate. The blueprints' 1,633 rows, their 4,354 materials, the 207 resources and the 838 pool entries are 0.60 MB, as estimated.
+- **The command's time**: 0.9 to 1.2 s published. The ships, the items and the blueprints add little, since they read only the database the places read already.
+- **The whole universe**: about 3.3 MB on LIVE 4.10, by the estimate in "The Tables" ("Its Size"), which #481 and #482 each measure for their tables.
 - **Held once while the app runs**: the `universe` database in memory, at about the file's size, beside the `PlaceIndex`'s objects. That is within ADR 0026's "a few megabytes".
 - **For a moment at each load**, about three times the file's size: the bytes read, SQLite's copy of them, and the database in memory. A load while the app runs, after an update, holds the old tables too until the copy commits, about four times. All but the new tables are freed once the copy is done.
 - **What `measure.ps1` sees**: the file is loaded as the app starts (ADR 0030), so the working set it samples holds it. The script doesn't change; its measure before and after the app read the file is in `docs/app-measuring.md`. The app logs one line at each load, `Loaded the game's data for LIVE: 332 KB in <t> ms`: the channel, the file's size in KB and the load's time in milliseconds, with no place, so that a file that grows shows in the log.
 
 ### The Tests
 
-- **Made-up files only** (DEV-7): a made-up `PlaceStore` and made-up ships and items written by the file's own write into a temporary folder, and read back.
+- **Made-up files only** (DEV-7): a made-up `PlaceStore` and made-up ships, items and blueprints written by the file's own write into a temporary folder, and read back.
 - **They check** (`UniverseFileTests`): a place's round trip, a parent, a position, the services and the entity names among it; the ships' rows, their sums and their loadouts', the items' rows and a component's stats alone in `components`, and their copy by the load, which refuses a file without them or with a column of them gone; the header's fields; and each refusal of "Its Header", with another format, a format that is no number, no header, a header with no row or two, a header that is a view, a position held twice, a file that is not SQLite, a missing table, a table that lacks a column, and a view in place of a table.
 - **The app's load** is tested over a made-up file in the store in memory (`PlacesStatusTests`): the places' tables hold the rows `PlacesAdapter` gives for the same store, a file replaced while the app runs is read again, and a refused file empties them.
-- **The ships' extraction** is tested over a made-up DataForge database laid out as the game's (`ShipsExtractionTests`, `TestShips`): a ship's names, kind and crew, its cargo grids' cells, its tanks, its ore hold, the stock record of a name, a nested loadout and an item's own, a loadout that names its own item, the copies left out, an entry naming no record and a loadout in a file counted, a reference to no record falling back to the class, a record lacking a field counted, and a name whose records disagree. `GameDataCommandTests` checks the command's line over a made-up archive holding ships, and `LlmToolsTests` and `StoreQueryToolTests` the rounding of each ending of "The Rules for Every Table" that #478 and #479 add.
+- **The ships' extraction** is tested over a made-up DataForge database laid out as the game's (`ShipsExtractionTests`, `TestShips`): a ship's names, kind and crew, its cargo grids' cells, its tanks, its ore hold, the stock record of a name, a nested loadout and an item's own, a loadout that names its own item, the copies left out, an entry naming no record and a loadout in a file counted, a reference to no record falling back to the class, a record lacking a field counted, and a name whose records disagree. `GameDataCommandTests` checks the command's line over a made-up archive holding ships, items and a blueprint in a pool, and `LlmToolsTests` and `StoreQueryToolTests` the rounding of each ending of "The Rules for Every Table" that #478 to #480 add.
 - **The items' extraction** is tested over the same made-up database (`ItemsExtractionTests`): an item's name, type, size and maker; which items are kept (a shop's, a blueprint's, a stock loadout's) and which not (one with no name, one only another process makes); a component's grade; the class from a description's line; each component's stats, a power plant's, a shield's, a cooler's in either unit and a quantum drive's, from the `Online` state; a tank's capacity and no other item's; a ship's sums of its stock components, and none for a ship without them; an item it can't read, counted only where it would be kept, and left out of a ship that carries it; and a maker with no name.
+- **The blueprints' extraction** is tested over the same made-up database (`BlueprintsExtractionTests`): a blueprint's item, time and each slot's material; a recipe with a choice of slots and its `pick_count`; an item cost; a slot without text taking its choice's name; a blueprint of another process or of no item left out, and one with no tier; a default blueprint; a resource's name, its refined version and its markup left out; a resource named only by markup having no name; a pool, and an entry naming no record counted; a default naming no record counted; a material naming no record, or none, left out and counted; and a cost it doesn't know failing its blueprint alone, counted once. `UniverseFileTests` checks the four tables' rows and their copy by the load.
 
 ## The Tables
 
-The tables of the game's own data beside the places, each a table of the `universe` schema in `StoreTables`, so that the file and the database in memory hold the same ("How the Extraction Writes It"). Where each fact is in the archive is `docs/game-data.md`; the views over the tables are `docs/crew-member-query.md` "The Views". #478 built the ships' and #479 the items', and #480 to #482 build the rest, each raising the header's format.
+The tables of the game's own data beside the places, each a table of the `universe` schema in `StoreTables`, so that the file and the database in memory hold the same ("How the Extraction Writes It"). Where each fact is in the archive is `docs/game-data.md`; the views over the tables are `docs/crew-member-query.md` "The Views". #478 built the ships', #479 the items' and #480 the blueprints', and #481 and #482 build the rest, each raising the header's format.
 
 ### The Rules for Every Table
 
-- **The keys are the game's own** (ADR 0026), as text of the kind `Word`, as `places.record` is: a ship's class (`ANVL_Asgard`, the record's name without its struct, as the stream and the purchase line give it), an item's, a blueprint's, a pool's, a resource's, a rock's, a faction's, a ladder's and a standing's record name, a contract's ID, and a place's record (`places.record`). A display name is a column, never a key. The views join on the keys and show none.
+- **The keys are the game's own** (ADR 0026), as text of the kind `Word`, as `places.record` is: a ship's class (`ANVL_Asgard`, the record's name without its struct, as the stream and the purchase line give it), an item's, a blueprint's, a pool's, a resource's, a rock's, a faction's, a ladder's and a standing's record name, a contract's ID, and a place's record (`places.record`). A display name is a column, never a key. The views join on the keys and show none. A table's own key column is named for what it holds (`items.item`, `blueprints.blueprint`, `resources.resource`), as the columns that join to it are, so that a join reads `recipe_parts.blueprint = blueprints.blueprint`; `places.record` and `contracts.id` keep their names.
 - **A name** is the `global.ini` text of its key, of the kind `Name`, null where the key has no text or only a placeholder.
 - **In the tables below**, "key" is such a key, and "figure" a `Figure` whose unit its name's ending gives.
 - **A figure has its unit in its name**, the same ending a computed column is rounded by (`QueryViews.Endings`), so that a figure a query works out from a column, such as a difference, is rounded as the column is. The endings the tables add, each a `StoreUnit` with its `Figures` method and its rounding in `StoreQueryTool`, added by the task that first writes one:
@@ -208,31 +209,38 @@ Built by #479.
 
 Built by #480.
 
-`blueprints`, one row for each of the 1,633 that name the item they make:
+`BlueprintsExtraction` builds the four tables.
+
+`blueprints`, one row for each `CraftingBlueprintRecord` whose process is `CraftingProcess_Creation` and names an item the database holds: 1,633 of the 1,635 on LIVE 4.10:
 
 | Column | Kind | What |
 |---|---|---|
-| `record` | key | `BP_CRAFT_POWR_JUST_S00_Jennet_SCItem` |
-| `item` | key | The item it makes |
-| `craft_minutes` | figure | Its first tier's `craftTime` |
-| `default_blueprint` | Word | `yes` for the 9 every player has (`defaultBlueprintSelection`), else `no`; not `default`, which SQL reserves |
+| `blueprint` | key | The record's name without its struct, `BP_CRAFT_POWR_JUST_S00_Jennet_SCItem` |
+| `item` | key | The item it makes, as `items.item` names it. Three are items `items` doesn't keep, since they have no name |
+| `craft_minutes` | figure | Its first tier's `craftTime`, its days, hours, minutes and seconds in minutes: 8 for the Jennet, 151 at the most and 3.3 at the median. Null for a blueprint with no tier |
+| `default_blueprint` | Word | `yes` for the 8 of `defaultBlueprintSelection`'s 9 that make an item (the ninth, dismantling, makes none), else `no`; not `default`, which SQL reserves |
 
-`recipe_parts`, one row for each material of a blueprint's first tier, the tree of costs flattened:
+`recipe_parts`, one row for each material of a blueprint's first tier, the tree of costs flattened: 4,354 rows.
 
 | Column | Kind | What |
 |---|---|---|
 | `blueprint` | key | |
-| `slot` | Name | The slot's name, from its `nameInfo` key: "Shell" |
-| `resource` | key | The refined resource, null for an item |
-| `item` | key | An item it takes, such as a creature's part, null for a resource |
+| `slot` | Name | The slot's name, the text of its select's `nameInfo.displayName`: "Shell". A select whose name has no text, such as the outer `ASPECTS`, gives its options none, and a slot under it takes the nearest name above it; 12 materials have none |
+| `resource` | key | The refined resource, as `resources.resource` names it; null for an item |
+| `item` | key | An item it takes, such as a creature's part (on 259 blueprints); null for a resource |
 | `amount_scu` | figure | A resource's amount |
 | `item_count` | figure | An item's quantity |
 | `least_quality` | figure | `minQuality` |
-| `pick_count` | figure | Null where every slot is taken; where the recipe lets the player choose, how many of the slots that carry it are taken: 2 on the three recipes that take any two of three |
+| `pick_count` | figure | Null where every option is taken. Where a select takes fewer of its options than it has, its `count`, given to every material under it, the nearest such select's, so that a choice inside a choice would give its own; LIVE 4.10 nests none. 2 on the three recipes on LIVE 4.10 that take any two of three |
 
-`resources`, one row for each `ResourceType` a recipe or a rock names: `record` (key), `name`, and `refined` (key: its refined version, null for a refined resource and a gem), so that a recipe's material joins to the ore it is mined as.
+`resources`, one row for each `ResourceType`, 207 on LIVE 4.10, so that #482's rocks find theirs without a change here: `resource` (key), `name` (null for the 3 with no text; the game's markup, such as `CO<font size="%d">2</font>`'s, left out), and `refined` (key: the resource it is refined into, which 30 ores have; null for a refined resource and a gem), so that a recipe's material joins to the ore it is mined as.
 
-`blueprint_pools`, one row for each entry of a `BlueprintPoolRecord`: `pool` and `blueprint` (keys). The weights are left out, since how a blueprint is drawn from a pool is not stated.
+`blueprint_pools`, one row for each entry of a `BlueprintPoolRecord`: `pool` and `blueprint` (keys), 838 entries in 176 pools. The weights are left out, since how a blueprint is drawn from a pool is not stated.
+
+- **What is left out is counted** in the command's line, naming none, each record once:
+  - a reference of a blueprint, a recipe, a resource, a pool or the default blueprints to a record the database lacks, and a material's or a pool entry's that names none (`blueprint references naming no record`, 3 on LIVE 4.10, two of them the pool entries that name no blueprint). A material that names no record is left out of its recipe, and a blueprint whose item the database lacks is left out;
+  - a blueprint, resource, pool or crafting parameters' record the extraction can't read, a recipe with a cost of a struct it doesn't know among them, so that no recipe is written short (`blueprint, resource or pool records the app can't read`). The references to no record such a record held are not counted beside it.
+- **The items a blueprint makes** are kept among `items` ("Which items"), since `BlueprintsExtraction` gives `ItemsExtraction` the set of them.
 
 ### Contracts, Factions and Standings
 
@@ -240,9 +248,9 @@ Built by #481.
 
 | Table | Columns | What |
 |---|---|---|
-| `factions` | `record` (key), `name` | The 39 `FactionReputation` records with a name |
-| `ladders` | `record` (key), `name` | Each standing scope, without the placeholders' (`Faction_Band_`, `Guild`): a ladder, as a player says it |
-| `standings` | `ladder`, `record` (keys), `name`, `min_reputation` (figure) | Each standing of a ladder, and the reputation it needs |
+| `factions` | `faction` (key), `name` | The 39 `FactionReputation` records with a name |
+| `ladders` | `ladder` (key), `name` | Each standing scope, without the placeholders' (`Faction_Band_`, `Guild`): a ladder, as a player says it |
+| `standings` | `ladder`, `standing` (keys), `name`, `min_reputation` (figure) | Each standing of a ladder, and the reputation it needs |
 | `contracts` | below | Each released contract, 2,229 |
 | `areas` | `area`, `place` (keys) | Each `MissionLocality` record with each of its places, and each place a `ContractPrerequisite_Location` names, as itself |
 | `contract_areas` | `contract`, `area` (keys) | Each area a contract's handler or the contract itself names |
@@ -271,9 +279,9 @@ Built by #482.
 |---|---|---|
 | `provider_places` | `provider`, `place` (keys) | Each `HarvestableProviderPreset` tied to its place, through the places' walk of the containers |
 | `provider_rocks` | `provider` (key), `mined_by` (Word), `rock` (key), `rock_share` (figure) | Each rock a provider's group may hold: `mined_by` is `ship`, `vehicle` or `on foot`, from the group's name, and `rock_share` its `relativeProbability` over its group's sum. Salvage and plants are left out |
-| `rocks` | `record` (key), `name` | Each `MineableComposition`, by its `depositName`: "Quantainium (Raw)" |
+| `rocks` | `rock` (key), `name` | Each `MineableComposition`, by its `depositName`: "Quantainium (Raw)" |
 | `rock_parts` | `rock`, `ore` (keys), `least_share`, `most_share` (figures) | Each part of a rock, its ore, and its least and greatest share of it |
-| `refining_methods` | `record` (key), `name`, `speed`, `yield` (Words, the game's `refiningSpeed` and `refiningQuality`: `Slow`, `Careful`) | The 9 refining methods. Not `quality`, which is a figure's ending |
+| `refining_methods` | `method` (key), `name`, `speed`, `yield` (Words, the game's `refiningSpeed` and `refiningQuality`: `Slow`, `Careful`) | The 9 refining methods. Not `quality`, which is a figure's ending |
 
 - **A share is within one group at one place**, never across groups or places, since the groups' probabilities are on different scales (#378). So no table holds a figure that compares two places.
 - **Left out**: decay (#378), a part's probability and the mining figures (instability, resistance, the optimal window), which no scenario asks for, and a refining method's yield, time and cost, which the archive lacks.
@@ -296,4 +304,4 @@ An estimate on LIVE 4.10 from `docs/game-data.md` "A Measure of the Whole", in S
 | Mining and refining | about 1,000 | 0.05 MB |
 | **The file** | | **about 3.3 MB** |
 
-That is within ADR 0026's "a few megabytes". The places measured 0.34 MB in the file ("Its Memory"), below the estimate, `ships` and `ship_loadouts` 0.44 MB, and `items` and `components` 1.07 MB. Each of #480 to #482 records its tables' added size and the command's added time in "Its Memory". A file over 5 MB is filed as a limitation, so that the choice of what to keep is made again from the measure.
+That is within ADR 0026's "a few megabytes". The places measured 0.34 MB in the file ("Its Memory"), below the estimate, `ships` and `ship_loadouts` 0.44 MB, `items` and `components` 1.07 MB, and the blueprints' four tables 0.60 MB. Each of #481 and #482 records its tables' added size and the command's added time in "Its Memory". A file over 5 MB is filed as a limitation, so that the choice of what to keep is made again from the measure.

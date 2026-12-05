@@ -33,6 +33,7 @@ public static class StoreTables
     private static readonly StoreColumn Points = new(StoreKind.Figure, StoreUnit.Points);
     private static readonly StoreColumn KilometresPerSecond = new(StoreKind.Figure, StoreUnit.KilometresPerSecond);
     private static readonly StoreColumn Seconds = new(StoreKind.Figure, StoreUnit.Seconds);
+    private static readonly StoreColumn Minutes = new(StoreKind.Figure, StoreUnit.Minutes);
 
     // A position's coordinate: a real number no view reads, so never rounded for a result.
     private static readonly StoreColumn Metres = new(StoreKind.Figure);
@@ -204,12 +205,35 @@ public static class StoreTables
         ("coolant_units", Points), ("quantum_speed_km_per_second", KilometresPerSecond), ("spool_seconds", Seconds),
         ("cooldown_seconds", Seconds), ("capacity_scu", Scu));
 
+    /// <summary>
+    /// Each blueprint that names the item it makes (docs/universe-store.md "Blueprints"): its record, the item, its first
+    /// tier's time, and whether every player has it.
+    /// </summary>
+    public static StoreTable Blueprints { get; } = Table(Universe, "blueprints",
+        ("blueprint", Word), ("item", Word), ("craft_minutes", Minutes), ("default_blueprint", Word));
+
+    /// <summary>
+    /// Each material of a blueprint's first tier: its slot, the resource or the item, its amount or count, the least
+    /// quality it takes, and, where the recipe lets the player choose, how many of the choice are taken.
+    /// </summary>
+    public static StoreTable RecipeParts { get; } = Table(Universe, "recipe_parts",
+        ("blueprint", Word), ("slot", Name), ("resource", Word), ("item", Word), ("amount_scu", Scu), ("item_count", Count),
+        ("least_quality", Count), ("pick_count", Count));
+
+    /// <summary>Each resource of the game, its name, and the resource it is refined into.</summary>
+    public static StoreTable Resources { get; } = Table(Universe, "resources",
+        ("resource", Word), ("name", Name), ("refined", Word));
+
+    /// <summary>Each blueprint each blueprint pool holds, without its weight.</summary>
+    public static StoreTable BlueprintPools { get; } = Table(Universe, "blueprint_pools",
+        ("pool", Word), ("blueprint", Word));
+
     /// <summary>The schemas the app fills, each one database.</summary>
     public static IReadOnlyList<string> Schemas { get; } = [History, Now, Universe];
 
     /// <summary>Every table, by schema.</summary>
     public static IReadOnlyList<StoreTable> All { get; } =
-        [Sessions, Runs, OpenRuns, ShipMonths, Routes, Books, Entries, Legs, Stops, RunningCosts, State, TripFuel, Player, Ship, Warnings, Places, PlaceServices, PlacePositions, PlaceEntities, Ships, ShipLoadouts, Items, Components];
+        [Sessions, Runs, OpenRuns, ShipMonths, Routes, Books, Entries, Legs, Stops, RunningCosts, State, TripFuel, Player, Ship, Warnings, Places, PlaceServices, PlacePositions, PlaceEntities, Ships, ShipLoadouts, Items, Components, Blueprints, RecipeParts, Resources, BlueprintPools];
 
     /// <summary>The kind of every table's column, by <c>schema.table.column</c>, as SQLite's column metadata names it.</summary>
     public static IReadOnlyDictionary<string, StoreColumn> Kinds { get; } = All

@@ -85,6 +85,8 @@ public sealed class StoreQueryToolTests : IDisposable
     [InlineData("SELECT max(hours) * 4.6 AS longest_spool_seconds FROM runs", "6.9")]
     [InlineData("SELECT max(hours) * 4 AS fleet_power_segments FROM runs", "6")]
     [InlineData("SELECT max(hours) * 23.4 AS fleet_coolant_units FROM runs", "35")]
+    [InlineData("SELECT max(hours) * 5.37 AS longest_craft_minutes FROM runs", "8.1")]
+    [InlineData("SELECT max(hours) * 333.5 AS best_quality FROM runs", "500")]
     public void AComputedColumn_IsRoundedByItsNamesEnding(string sql, string expected) =>
         Assert.Equal(expected, Cell(Run(sql)));
 

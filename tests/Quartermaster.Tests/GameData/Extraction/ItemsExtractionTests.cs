@@ -15,8 +15,10 @@ public sealed class ItemsExtractionTests
         var (records, names) = _test.Build();
         var reader = new ItemReader();
         var stock = new HashSet<Guid>();
+        var crafted = new HashSet<Guid>();
         var ships = ShipsExtraction.Build(records, names, reader, stock);
-        return (ships, ItemsExtraction.Build(records, names, reader, stock));
+        BlueprintsExtraction.Build(records, names, crafted);
+        return (ships, ItemsExtraction.Build(records, names, reader, stock, crafted));
     }
 
     private ExtractedItem Only() => Assert.Single(Build().Items.Items);

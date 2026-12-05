@@ -138,7 +138,7 @@ internal sealed class ItemReader
     private static double Cells(float metres) => Math.Floor((metres / CellMetres) + 0.001);
 
     /// <summary>A capacity in SCU, from whichever of the game's three units it is given in; null for another.</summary>
-    private static double? Scu(DataForgeInstance capacity) => capacity.StructName switch
+    public static double? Scu(DataForgeInstance capacity) => capacity.StructName switch
     {
         "SStandardCargoUnit" => Decimal(capacity.GetSingle("standardCargoUnits")),
         "SCentiCargoUnit" => capacity.GetInt32("centiSCU") / 100.0,

@@ -32,6 +32,9 @@ public enum StoreUnit
     /// <summary>Seconds to one decimal place.</summary>
     Seconds,
 
+    /// <summary>Minutes to one decimal place.</summary>
+    Minutes,
+
     /// <summary>A temperature in °C to one decimal place, said as degrees.</summary>
     Degrees,
 

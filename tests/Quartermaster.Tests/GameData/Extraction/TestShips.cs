@@ -7,8 +7,9 @@ using static Quartermaster.Tests.GameData.DataForge.TestDataForge;
 namespace Quartermaster.Tests.GameData.Extraction;
 
 /// <summary>
-/// A made-up DataForge database of vehicle and item records, laid out as the game's are (docs/game-data.md "Ships"), and
-/// the English text that names them, with no bytes from the game (DEV-7).
+/// A made-up DataForge database of vehicle, item, blueprint, resource and pool records, laid out as the game's are
+/// (docs/game-data.md "Ships", "Items and Components", "Blueprints"), and the English text that names them, with no
+/// bytes from the game (DEV-7).
 /// </summary>
 internal sealed class TestShips
 {
@@ -45,6 +46,18 @@ internal sealed class TestShips
     private readonly int _otherProcess;
     private readonly int _blueprint;
     private readonly int _blueprintRecord;
+    private readonly int _resourceType;
+    private readonly int _time;
+    private readonly int _costs;
+    private readonly int _recipe;
+    private readonly int _tier;
+    private readonly int _select;
+    private readonly int _resourceCost;
+    private readonly int _itemCost;
+    private readonly int _reward;
+    private readonly int _pool;
+    private readonly int _whitelist;
+    private readonly int _global;
 
     /// <param name="db">The database to add the records to, such as a made-up channel's; a new one when null.</param>
     public TestShips(TestDataForge? db = null)
@@ -75,7 +88,7 @@ internal sealed class TestShips
         _inventoryParams = _db.Struct("SCItemInventoryContainerComponentParams", -1, new Field("containerParams", ReferenceType));
         _standard = _db.Struct("SStandardCargoUnit", -1, new Field("standardCargoUnits", SingleType));
         _centi = _db.Struct("SCentiCargoUnit", -1, new Field("centiSCU", Int32Type));
-        var resourceType = _db.Struct("ResourceType", -1, new Field("displayName", LocaleType));
+        var resourceType = _resourceType = _db.Struct("ResourceType", -1, new Field("displayName", LocaleType), new Field("refinedVersion", ReferenceType));
         _resources = _db.Struct(
             "ResourceContainer",
             -1,
@@ -93,8 +106,8 @@ internal sealed class TestShips
         _file = _db.Struct("SItemPortLoadoutXMLParams", -1, new Field("loadoutPath", StringType));
         _defaultLoadout = _db.Struct("SEntityComponentDefaultLoadoutParams", -1, new Field("loadout", StrongPointerType, Struct: _manual));
         _entity = _db.Struct("EntityClassDefinition", -1, new Field("Components", StrongPointerType, IsArray: true));
-        _inert = _db.Record("ResourceType.InertMaterials", resourceType, _db.Instance(resourceType, "@inert"));
-        _ice = _db.Record("ResourceType.Raw_Ice", resourceType, _db.Instance(resourceType, "@ice"));
+        _inert = _db.Record("ResourceType.InertMaterials", resourceType, _db.Instance(resourceType, "@inert", new Ref(Guid.Empty)));
+        _ice = _db.Record("ResourceType.Raw_Ice", resourceType, _db.Instance(resourceType, "@ice", new Ref(Guid.Empty)));
         _purchasable = _db.Struct("SCItemPurchasableParams", -1, new Field("displayType", StringType));
         _segmentUnit = _db.Struct("SPowerSegmentResourceUnit", -1, new Field("units", Int32Type));
         _standardUnit = _db.Struct("SStandardResourceUnit", -1, new Field("standardResourceUnits", SingleType));
@@ -115,7 +128,24 @@ internal sealed class TestShips
         _drive = _db.Struct("SCItemQuantumDriveParams", -1, new Field("params", ClassType, Struct: driveParams));
         _creation = _db.Struct("CraftingProcess_Creation", -1, new Field("entityClass", ReferenceType));
         _otherProcess = _db.Struct("CraftingProcess_Refining", -1, new Field("entityClass", ReferenceType));
-        _blueprint = _db.Struct("CraftingBlueprint", -1, new Field("processSpecificData", StrongPointerType));
+        _blueprint = _db.Struct("CraftingBlueprint", -1, new Field("processSpecificData", StrongPointerType), new Field("tiers", StrongPointerType, IsArray: true));
+        _time = _db.Struct("TimeValue_Partitioned", -1, new Field("days", Int32Type), new Field("hours", Int32Type), new Field("minutes", Int32Type), new Field("seconds", SingleType));
+        _costs = _db.Struct("CraftingRecipeCosts", -1, new Field("craftTime", StrongPointerType), new Field("mandatoryCost", StrongPointerType));
+        _recipe = _db.Struct("CraftingRecipe", -1, new Field("costs", StrongPointerType));
+        _tier = _db.Struct("CraftingBlueprintTier", -1, new Field("recipe", StrongPointerType));
+        var nameInfo = _db.Struct("CraftingNameInfo", -1, new Field("debugName", StringType), new Field("displayName", LocaleType));
+        _select = _db.Struct(
+            "CraftingCost_Select",
+            -1,
+            new Field("nameInfo", ClassType, Struct: nameInfo),
+            new Field("count", Int32Type),
+            new Field("options", StrongPointerType, IsArray: true));
+        _resourceCost = _db.Struct("CraftingCost_Resource", -1, new Field("resource", ReferenceType), new Field("quantity", StrongPointerType), new Field("minQuality", Int32Type));
+        _itemCost = _db.Struct("CraftingCost_Item", -1, new Field("entityClass", ReferenceType), new Field("quantity", Int32Type), new Field("minQuality", Int32Type));
+        _reward = _db.Struct("BlueprintReward", -1, new Field("weight", SingleType), new Field("blueprintRecord", ReferenceType));
+        _pool = _db.Struct("BlueprintPoolRecord", -1, new Field("blueprintRewards", ClassType, IsArray: true, Struct: _reward));
+        _whitelist = _db.Struct("DefaultBlueprintSelection_Whitelist", -1, new Field("blueprintRecords", ReferenceType, IsArray: true));
+        _global = _db.Struct("CraftingGlobalParams", -1, new Field("defaultBlueprintSelection", StrongPointerType));
         _blueprintRecord = _db.Struct("CraftingBlueprintRecord", -1, new Field("blueprint", StrongPointerType));
     }
 
@@ -205,13 +235,84 @@ internal sealed class TestShips
     public Ptr Drive(float metresPerSecond, float spool, float cooldown) =>
         new(_drive, _db.Instance(_drive, new object?[] { new object?[] { metresPerSecond, spool, cooldown } }));
 
-    /// <summary>A blueprint that makes <paramref name="item"/>, or, with <paramref name="creation"/> false, one of another process.</summary>
-    public void Blueprint(string name, Guid item, bool creation = true)
+    /// <summary>
+    /// A blueprint that makes <paramref name="item"/>, or, with <paramref name="creation"/> false, one of another process,
+    /// whose one tier takes <paramref name="minutes"/> and <paramref name="seconds"/> and costs <paramref name="cost"/>;
+    /// with no cost, it has no tier.
+    /// </summary>
+    public Guid Blueprint(string name, Guid item, Ptr? cost = null, int minutes = 0, float seconds = 0, bool creation = true)
     {
         var process = creation
             ? new Ptr(_creation, _db.Instance(_creation, new Ref(item)))
             : new Ptr(_otherProcess, _db.Instance(_otherProcess, new Ref(item)));
-        _db.Record($"CraftingBlueprintRecord.{name}", _blueprintRecord, _db.Instance(_blueprintRecord, new Ptr(_blueprint, _db.Instance(_blueprint, process))));
+        var tiers = Array.Empty<object?>();
+        if (cost is not null)
+        {
+            var time = new Ptr(_time, _db.Instance(_time, 0, 0, minutes, seconds));
+            var costs = new Ptr(_costs, _db.Instance(_costs, time, cost));
+            var recipe = new Ptr(_recipe, _db.Instance(_recipe, costs));
+            tiers = [new Ptr(_tier, _db.Instance(_tier, recipe))];
+        }
+
+        return _db.Record($"CraftingBlueprintRecord.{name}", _blueprintRecord, _db.Instance(_blueprintRecord, new Ptr(_blueprint, _db.Instance(_blueprint, process, tiers))));
+    }
+
+    /// <summary>A slot, or a choice, named by <c>@slot_&lt;name&gt;</c> when <paramref name="name"/> is given, taking <paramref name="count"/> of <paramref name="options"/>.</summary>
+    public Ptr Select(string? name, int count, params Ptr[] options)
+    {
+        var key = name is null ? "@LOC_PLACEHOLDER" : $"@slot_{name.Replace(' ', '_')}";
+        if (name is not null)
+        {
+            Text(key[1..], name);
+        }
+
+        return new Ptr(_select, _db.Instance(_select, new object?[] { (name ?? "ASPECTS").ToUpperInvariant(), key }, count, options.Select(o => (object?)o).ToArray()));
+    }
+
+    /// <summary>A recipe's resource: <paramref name="scu"/> SCU of <paramref name="resource"/> of at least <paramref name="quality"/>.</summary>
+    public Ptr Material(Guid resource, float scu, int quality = 1) =>
+        new(_resourceCost, _db.Instance(_resourceCost, new Ref(resource), new Ptr(_standard, _db.Instance(_standard, scu)), quality));
+
+    /// <summary>A recipe's cost of a struct a patch added, which the extraction doesn't know.</summary>
+    public Ptr OtherCost()
+    {
+        var other = _db.Struct("CraftingCost_Currency", -1, new Field("amount", Int32Type));
+        return new Ptr(other, _db.Instance(other, 100));
+    }
+
+    /// <summary>A recipe's item: <paramref name="count"/> of <paramref name="item"/> of at least <paramref name="quality"/>.</summary>
+    public Ptr Part(Guid item, int count, int quality = 0) =>
+        new(_itemCost, _db.Instance(_itemCost, new Ref(item), count, quality));
+
+    /// <summary>A resource, named by <c>@resource_&lt;record&gt;</c> when <paramref name="name"/> is given, refined into <paramref name="refined"/>.</summary>
+    public Guid Resource(string record, string? name, Guid? refined = null)
+    {
+        if (name is not null)
+        {
+            Text($"resource_{record}", name);
+        }
+
+        return _db.Record($"ResourceType.{record}", _resourceType, _db.Instance(_resourceType, $"@resource_{record}", new Ref(refined ?? Guid.Empty)));
+    }
+
+    /// <summary>A blueprint pool holding <paramref name="blueprints"/>, each of weight 1.</summary>
+    public void Pool(string name, params Guid[] blueprints)
+    {
+        var first = -1;
+        foreach (var blueprint in blueprints)
+        {
+            var index = _db.Instance(_reward, 1f, new Ref(blueprint));
+            first = first < 0 ? index : first;
+        }
+
+        _db.Record($"BlueprintPoolRecord.{name}", _pool, _db.Instance(_pool, new Run(Math.Max(first, 0), blueprints.Length)));
+    }
+
+    /// <summary>The crafting's global parameters, naming <paramref name="blueprints"/> as every player's.</summary>
+    public void Defaults(params Guid[] blueprints)
+    {
+        var whitelist = new Ptr(_whitelist, _db.Instance(_whitelist, new object?[] { blueprints.Select(b => (object?)new Ref(b)).ToArray() }));
+        _db.Record("CraftingGlobalParams.CraftingGlobalParams", _global, _db.Instance(_global, whitelist));
     }
 
     /// <summary>A cargo grid whose inventory container is <paramref name="x"/> by <paramref name="y"/> by <paramref name="z"/> metres.</summary>

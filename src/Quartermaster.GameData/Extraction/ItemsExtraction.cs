@@ -24,16 +24,17 @@ public static partial class ItemsExtraction
 
     /// <summary>
     /// The kept items of <paramref name="records"/>, named from <paramref name="names"/>, read through
-    /// <paramref name="items"/>; <paramref name="stockItems"/> are the records the kept ships' stock loadouts hold.
+    /// <paramref name="items"/>; <paramref name="stockItems"/> are the records the kept ships' stock loadouts hold, and
+    /// <paramref name="crafted"/> those the blueprints make.
     /// </summary>
-    internal static ItemsResult Build(DataForgeDatabase records, GlobalIni names, ItemReader items, IReadOnlySet<Guid> stockItems)
+    internal static ItemsResult Build(DataForgeDatabase records, GlobalIni names, ItemReader items, IReadOnlySet<Guid> stockItems, IReadOnlySet<Guid> crafted)
     {
         ArgumentNullException.ThrowIfNull(records);
         ArgumentNullException.ThrowIfNull(names);
         ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(stockItems);
+        ArgumentNullException.ThrowIfNull(crafted);
         var unreadable = 0;
-        var crafted = Crafted(records, ref unreadable);
         var kept = new List<ExtractedItem>();
         foreach (var record in records.RecordsOf(ShipsExtraction.EntityStruct))
         {
@@ -65,7 +66,7 @@ public static partial class ItemsExtraction
             ? Classes.FirstOrDefault(c => c.Equals(match.Groups[1].Value, StringComparison.OrdinalIgnoreCase))
             : null;
 
-    private static ExtractedItem? Item(DataForgeRecord record, GlobalIni names, ItemReader items, HashSet<Guid> crafted, IReadOnlySet<Guid> stockItems)
+    private static ExtractedItem? Item(DataForgeRecord record, GlobalIni names, ItemReader items, IReadOnlySet<Guid> crafted, IReadOnlySet<Guid> stockItems)
     {
         // The cheap tests first, so that a record a patch changed is counted only where it would be kept.
         if (Component(record, "SAttachableComponentParams") is null || Component(record, "VehicleComponentParams") is not null
@@ -108,28 +109,6 @@ public static partial class ItemsExtraction
             stats.SpoolSeconds,
             stats.CooldownSeconds,
             facts.Type is "FuelTank" or "QuantumFuelTank" ? facts.Capacity : null);
-    }
-
-    /// <summary>The records the blueprints make: each <c>CraftingBlueprintRecord</c>'s <c>CraftingProcess_Creation.entityClass</c>.</summary>
-    private static HashSet<Guid> Crafted(DataForgeDatabase records, ref int unreadable)
-    {
-        var made = new HashSet<Guid>();
-        foreach (var blueprint in records.RecordsOf("CraftingBlueprintRecord"))
-        {
-            try
-            {
-                if (blueprint.Instance.GetPointer("blueprint")?.GetPointer("processSpecificData") is { StructName: "CraftingProcess_Creation" } creation)
-                {
-                    made.Add(creation.GetReferenceId("entityClass"));
-                }
-            }
-            catch (InvalidDataException)
-            {
-                unreadable++;
-            }
-        }
-
-        return made;
     }
 
     // A "Class: Military" line of a description, whose lines the game's text separates by \n as two characters.

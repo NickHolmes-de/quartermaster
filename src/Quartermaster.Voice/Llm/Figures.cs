@@ -8,7 +8,7 @@ namespace Quartermaster.Voice.Llm;
 /// Views", CLOUD-10), so that the LLM rounds nothing: an amount of aUEC to three significant figures (12,437 is
 /// 12,400, and 845 stays 845), hours to one decimal place, a share of the tank to a whole percent, a distance in
 /// kilometres to two significant figures, SCU to at most two decimal places, a shield's points and a quantum drive's
-/// speed to three significant figures, as aUEC are, and seconds to one decimal place. Hours and shares are written by
+/// speed to three significant figures, as aUEC are, and seconds and minutes to one decimal place. Hours and shares are written by
 /// <see cref="Decimals.Fixed"/>, as the console report writes them, so that a figure spoken and printed agree.
 /// </summary>
 public static class Figures
@@ -24,6 +24,9 @@ public static class Figures
 
     /// <summary>Seconds to one decimal place: <c>6.9</c>.</summary>
     public static string Seconds(double seconds) => Decimals.Fixed(seconds, 1);
+
+    /// <summary>Minutes to one decimal place: <c>8.0</c>.</summary>
+    public static string Minutes(double minutes) => Decimals.Fixed(minutes, 1);
 
     /// <summary>A figure to three significant figures, with thousands' commas, a figure under 100 rounded to a whole number.</summary>
     private static string ThreeFigures(double amount)

@@ -58,13 +58,18 @@ public static class GameDataExtraction
         return Build(records, names, PlacesExtraction.Run(archive, containers, records, names, install.Channel, manifest, builtAt));
     }
 
-    /// <summary>The ships and the items of <paramref name="records"/> beside <paramref name="places"/>, each item record read once for both.</summary>
+    /// <summary>
+    /// The ships, the blueprints and the items of <paramref name="records"/> beside <paramref name="places"/>, each item
+    /// record read once for the ships and the items, which keep those the ships' loadouts hold and the blueprints make.
+    /// </summary>
     internal static GameDataResult Build(DataForgeDatabase records, GlobalIni names, PlacesResult places)
     {
         var items = new ItemReader();
         var stockItems = new HashSet<Guid>();
+        var crafted = new HashSet<Guid>();
         var ships = ShipsExtraction.Build(records, names, items, stockItems);
-        return new GameDataResult(places, ships, ItemsExtraction.Build(records, names, items, stockItems));
+        var blueprints = BlueprintsExtraction.Build(records, names, crafted);
+        return new GameDataResult(places, ships, ItemsExtraction.Build(records, names, items, stockItems, crafted), blueprints);
     }
 
     /// <summary>Whether <see cref="Run"/> wants a directory entry: the database, the text or a container of the systems.</summary>

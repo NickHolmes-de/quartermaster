@@ -177,6 +177,46 @@ public sealed class UniverseFileTests : IDisposable
         Assert.False(components.Step());
     }
 
+    private static readonly BlueprintsResult Blueprints = new(
+        [
+            new("BP_Shimmer", "SHLD_A", 8.5, true, [new("Shell", "Torite", null, 0.1, null, 1, 2), new("Coating", null, "Trophy_Eye", null, 4, 0, null)]),
+        ],
+        [new("Ore_Torite", "Torite (Ore)", "Torite"), new("Torite", "Torite", null)],
+        [new("Pool_Escort", "BP_Shimmer")],
+        0,
+        0);
+
+    [Fact]
+    public void Write_TheBlueprints_FillsTheirFourTables()
+    {
+        var path = UniverseFile.PathFor(_folder, "LIVE");
+        UniverseFile.Write(path, TestPlaces.Store(), blueprints: Blueprints);
+
+        using var connection = SqliteConnection.Open(path, SqliteOpenOptions.ReadOnly);
+        using (var blueprints = connection.Prepare("SELECT blueprint, item, craft_minutes, default_blueprint FROM blueprints"))
+        {
+            Assert.True(blueprints.Step());
+            Assert.Equal(("BP_Shimmer", "SHLD_A", 8.5, "yes"), (blueprints.GetText(0), blueprints.GetText(1), blueprints.GetDouble(2), blueprints.GetText(3)));
+        }
+
+        using (var parts = connection.Prepare("SELECT slot, resource, item, amount_scu, item_count, least_quality, pick_count FROM recipe_parts ORDER BY slot"))
+        {
+            Assert.True(parts.Step());
+            Assert.Equal(("Coating", "Trophy_Eye", 4L, 0L), (parts.GetText(0), parts.GetText(2), parts.GetInt64(4), parts.GetInt64(5)));
+            Assert.Equal((SqliteValueKind.Null, SqliteValueKind.Null, SqliteValueKind.Null), (parts.Kind(1), parts.Kind(3), parts.Kind(6)));
+            Assert.True(parts.Step());
+            Assert.Equal(("Shell", "Torite", 0.1, 1L, 2L), (parts.GetText(0), parts.GetText(1), parts.GetDouble(3), parts.GetInt64(5), parts.GetInt64(6)));
+        }
+
+        using (var resources = connection.Prepare("SELECT resource, name, refined FROM resources WHERE refined IS NOT NULL"))
+        {
+            Assert.True(resources.Step());
+            Assert.Equal(("Ore_Torite", "Torite (Ore)", "Torite"), (resources.GetText(0), resources.GetText(1), resources.GetText(2)));
+        }
+
+        Assert.Equal(1, Count(connection, "blueprint_pools"));
+    }
+
     [Fact]
     public void Write_TheShipsSums_AreInTheirColumns()
     {
@@ -219,10 +259,10 @@ public sealed class UniverseFileTests : IDisposable
     }
 
     [Fact]
-    public void Load_TheShips_AreCopiedWithThePlaces()
+    public void Load_TheGamesTables_AreCopiedWithThePlaces()
     {
         var path = UniverseFile.PathFor(_folder, "LIVE");
-        UniverseFile.Write(path, TestPlaces.Store(), Ships, Items);
+        UniverseFile.Write(path, TestPlaces.Store(), Ships, Items, Blueprints);
         using var writer = Universe();
 
         UniverseFile.Load(writer, UniverseFile.Bytes(path));
@@ -231,6 +271,10 @@ public sealed class UniverseFileTests : IDisposable
         Assert.Equal(3, Count(writer, "ship_loadouts"));
         Assert.Equal(2, Count(writer, "items"));
         Assert.Equal(1, Count(writer, "components"));
+        Assert.Equal(1, Count(writer, "blueprints"));
+        Assert.Equal(2, Count(writer, "recipe_parts"));
+        Assert.Equal(2, Count(writer, "resources"));
+        Assert.Equal(1, Count(writer, "blueprint_pools"));
         Assert.Equal(TestPlaces.Store().Places.Count, Count(writer, "places"));
     }
 
@@ -239,6 +283,8 @@ public sealed class UniverseFileTests : IDisposable
     [InlineData("ALTER TABLE ships DROP COLUMN ore_scu")]
     [InlineData("DROP TABLE components")]
     [InlineData("ALTER TABLE items DROP COLUMN grade")]
+    [InlineData("DROP TABLE blueprint_pools")]
+    [InlineData("ALTER TABLE recipe_parts DROP COLUMN pick_count")]
     public void Load_AFileWithoutTheShipsOrAColumnOfThem_IsRefused(string change)
     {
         var path = Changed(change);

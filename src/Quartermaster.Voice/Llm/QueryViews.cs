@@ -193,6 +193,8 @@ public static class QueryViews
         ("per_hour", StoreUnit.Aeuc),
         ("segments", StoreUnit.Count),
         ("seconds", StoreUnit.Seconds),
+        ("minutes", StoreUnit.Minutes),
+        ("quality", StoreUnit.Count),
         ("points", StoreUnit.Points),
         ("units", StoreUnit.Points),
         ("auec", StoreUnit.Aeuc),
