@@ -11,7 +11,15 @@ public sealed record QueryColumn(string Name, SqliteColumnOrigin? Origin);
 /// A query's result: its columns, the first rows, each value a <see cref="long"/>, a <see cref="double"/>, a
 /// <see cref="string"/> or null, and the count of all its rows.
 /// </summary>
-public sealed record QueryRows(IReadOnlyList<QueryColumn> Columns, IReadOnlyList<object?[]> Rows, int Count);
+/// <param name="Quartiles">
+/// The quartiles (a fraction of 0.25 or 0.75) calls of <c>percentile_cont</c> gave as the query ran, anywhere in it, so
+/// that a value of the result can be told to be one; none when null.
+/// </param>
+/// <param name="TooFew">
+/// Whether a call of <c>percentile_cont</c> gave null over at least one value but fewer than
+/// <see cref="QueryConnection.LeastForSpread"/>, anywhere in the query.
+/// </param>
+public sealed record QueryRows(IReadOnlyList<QueryColumn> Columns, IReadOnlyList<object?[]> Rows, int Count, IReadOnlySet<double>? Quartiles = null, bool TooFew = false);
 
 /// <summary>
 /// A scalar function a query may call besides the connection's own, registered as deterministic and innocuous, so it
@@ -60,7 +68,9 @@ public sealed class QueryRefusedException : Exception
 /// <item>limits on its columns and its expressions' depth, and one select, with no compound;</item>
 /// <item>a progress handler that stops it after <see cref="MostTime"/>.</item>
 /// </list>
-/// It registers <c>pooled_rate(profit, hours)</c>, the ledger's pooled rate. Not for use by two threads at once.
+/// It registers <c>pooled_rate(profit, hours)</c>, the ledger's pooled rate, and <c>percentile_cont(x, p)</c> in place
+/// of SQLite's, which gives null under <see cref="LeastForSpread"/> values, the ledger's least count for a spread. Not
+/// for use by two threads at once.
 /// </summary>
 public sealed unsafe class QueryConnection : IDisposable
 {
@@ -69,6 +79,15 @@ public sealed unsafe class QueryConnection : IDisposable
 
     /// <summary>The longest a query's text may be, in UTF-8 bytes.</summary>
     public const int MostLength = 2048;
+
+    /// <summary>
+    /// The fewest values <c>percentile_cont</c> gives a figure over, the ledger's least count for a spread
+    /// (docs/ledger.md "aUEC per Hour"), so that a query gives no quartile the books would not.
+    /// </summary>
+    public const int LeastForSpread = 4;
+
+    /// <summary>The message a call of <c>percentile_cont</c> fails with that SQLite's own would refuse too.</summary>
+    public const string PercentileMisused = "percentile_cont(x, p) takes a number x and the same fraction p from 0 to 1 in every row";
 
     /// <summary>The most columns a query's result, or one of its selects, may have.</summary>
     public const int MostColumns = 32;
@@ -156,6 +175,14 @@ public sealed unsafe class QueryConnection : IDisposable
             _handle.Free();
             FreeFunctions();
             throw SqliteConnection.Failure(handle, created);
+        }
+
+        // Registered over SQLite's own, which then no query of this connection can reach.
+        if (SqliteMethods.CreateFunctionV2(handle, "percentile_cont", 2, SqliteMethods.Utf8 | Deterministic | Innocuous, data, 0, (nint)(delegate* unmanaged<nint, int, nint*, void>)&PercentileStep, (nint)(delegate* unmanaged<nint, void>)&PercentileFinal, 0) is var percentile and not SqliteMethods.Ok)
+        {
+            _handle.Free();
+            FreeFunctions();
+            throw SqliteConnection.Failure(handle, percentile);
         }
 
         if (SqliteMethods.SetAuthorizer(handle, (nint)(delegate* unmanaged<nint, int, byte*, byte*, byte*, byte*, int>)&Authorize, data) is var authorized and not SqliteMethods.Ok)
@@ -279,6 +306,8 @@ public sealed unsafe class QueryConnection : IDisposable
     {
         ArgumentNullException.ThrowIfNull(sql);
         _guard.Deadline = Stopwatch.GetTimestamp() + (long)(MostTime.TotalSeconds * Stopwatch.Frequency);
+        _guard.Quartiles = [];
+        _guard.TooFew = false;
         SqliteStatement statement;
         try
         {
@@ -335,7 +364,7 @@ public sealed unsafe class QueryConnection : IDisposable
                 throw Refused(e, preparing: false);
             }
 
-            return new QueryRows(columns, rows, count);
+            return new QueryRows(columns, rows, count, _guard.Quartiles.Count > 0 ? new HashSet<double>(_guard.Quartiles) : null, _guard.TooFew);
         }
     }
 
@@ -417,6 +446,12 @@ public sealed unsafe class QueryConnection : IDisposable
         public HashSet<string> Functions { get; } = new(functions, StringComparer.OrdinalIgnoreCase);
 
         public long Deadline { get; set; }
+
+        /// <summary>The quartiles <c>percentile_cont</c> gave in the query running.</summary>
+        public HashSet<double> Quartiles { get; set; } = [];
+
+        /// <summary>Whether <c>percentile_cont</c> gave null over too few values in the query running.</summary>
+        public bool TooFew { get; set; }
     }
 
     private static Guard GuardOf(nint data) => (Guard)GCHandle.FromIntPtr(data).Target!;
@@ -567,5 +602,123 @@ public sealed unsafe class QueryConnection : IDisposable
         }
 
         SqliteMethods.ResultDouble(context, sums->Profit / sums->Hours);
+    }
+
+    /// <summary>One group's values for <c>percentile_cont</c>, held by a handle in the aggregate's memory until its final call.</summary>
+    private sealed class PercentileValues
+    {
+        public List<double> Values { get; } = [];
+
+        public double? Fraction { get; set; }
+
+        public bool Misused { get; set; }
+    }
+
+    /// <summary>
+    /// Keeps a row's value for its group, a null left out as SQLite's own leaves it; a value that is not a finite number,
+    /// or a fraction outside 0 to 1 or not the same in every row, fails the query in the final call. It is no window
+    /// function, so that <c>OVER</c> gets SQLite's own error.
+    /// </summary>
+    [UnmanagedCallersOnly]
+    private static void PercentileStep(nint context, int count, nint* values)
+    {
+        try
+        {
+            var memory = (nint*)SqliteMethods.AggregateContext(context, sizeof(nint));
+            if (memory is null || count != 2)
+            {
+                SqliteMethods.ResultError(context, PercentileMisused, -1);
+                return;
+            }
+
+            if (*memory == 0)
+            {
+                *memory = GCHandle.ToIntPtr(GCHandle.Alloc(new PercentileValues()));
+            }
+
+            var group = (PercentileValues)GCHandle.FromIntPtr(*memory).Target!;
+            var fraction = (SqliteValueKind)SqliteMethods.ValueType(values[1]) is SqliteValueKind.WholeNumber or SqliteValueKind.Real
+                ? SqliteMethods.ValueDouble(values[1])
+                : double.NaN;
+            if (fraction is not (>= 0 and <= 1) || (group.Fraction is { } first && first != fraction))
+            {
+                group.Misused = true;
+                return;
+            }
+
+            group.Fraction = fraction;
+            switch ((SqliteValueKind)SqliteMethods.ValueType(values[0]))
+            {
+                case SqliteValueKind.Null:
+                    break;
+                case SqliteValueKind.WholeNumber or SqliteValueKind.Real when double.IsFinite(SqliteMethods.ValueDouble(values[0])):
+                    group.Values.Add(SqliteMethods.ValueDouble(values[0]));
+                    break;
+                default:
+                    group.Misused = true;
+                    break;
+            }
+        }
+        catch (Exception)
+        {
+            SqliteMethods.ResultError(context, PercentileMisused, -1);
+        }
+    }
+
+    /// <summary>
+    /// The group's value at the fraction, interpolated between the two values either side of it in order, as SQLite's
+    /// own <c>percentile_cont</c> and the ledger's quartiles interpolate; null under <see cref="LeastForSpread"/>
+    /// values, so that no spread is given the books would not give, which marks the query's
+    /// <see cref="QueryRows.TooFew"/> when it had any. A quartile given marks its <see cref="QueryRows.Quartiles"/>.
+    /// </summary>
+    [UnmanagedCallersOnly]
+    private static void PercentileFinal(nint context)
+    {
+        try
+        {
+            var memory = (nint*)SqliteMethods.AggregateContext(context, 0);
+            if (memory is null || *memory == 0)
+            {
+                SqliteMethods.ResultNull(context);
+                return;
+            }
+
+            var handle = GCHandle.FromIntPtr(*memory);
+            var group = (PercentileValues)handle.Target!;
+            handle.Free();
+            *memory = 0;
+            if (group.Misused)
+            {
+                SqliteMethods.ResultError(context, PercentileMisused, -1);
+                return;
+            }
+
+            if (group.Values.Count < LeastForSpread || group.Fraction is not { } fraction)
+            {
+                if (group.Values.Count > 0)
+                {
+                    GuardOf(SqliteMethods.UserData(context)).TooFew = true;
+                }
+
+                SqliteMethods.ResultNull(context);
+                return;
+            }
+
+            group.Values.Sort();
+            var at = fraction * (group.Values.Count - 1);
+            var below = (int)Math.Floor(at);
+            var above = Math.Min(below + 1, group.Values.Count - 1);
+            var value = group.Values[below] + ((group.Values[above] - group.Values[below]) * (at - below));
+            if (fraction is 0.25 or 0.75)
+            {
+                GuardOf(SqliteMethods.UserData(context)).Quartiles.Add(value);
+            }
+
+            SqliteMethods.ResultDouble(context, value);
+        }
+        catch (Exception)
+        {
+            SqliteMethods.ResultError(context, PercentileMisused, -1);
+        }
     }
 }

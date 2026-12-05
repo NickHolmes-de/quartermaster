@@ -324,10 +324,81 @@ public sealed class QueryConnectionTests : IDisposable
     [Fact]
     public void MedianAndPercentileCont_AreAllowed()
     {
+        _writer.Execute("INSERT INTO runs VALUES ('Prospector', 20000, 1.0, 'w')");
+
         var rows = _query.Run("SELECT median(profit_auec) AS m_auec, percentile_cont(profit_auec, 0.25) AS q_auec FROM runs_view", 20);
 
-        Assert.Equal(10000.0, rows.Rows[0][0]);
-        Assert.Equal(7500.0, rows.Rows[0][1]);
+        Assert.Equal(15000.0, rows.Rows[0][0]);
+        Assert.Equal(8750.0, rows.Rows[0][1]);
+        Assert.Equal([8750.0], rows.Quartiles!);
+    }
+
+    [Fact]
+    public void PercentileCont_UnderFourValues_IsNull_AsTheLedgerGivesNoSpread()
+    {
+        var rows = _query.Run("SELECT percentile_cont(profit_auec, 0.25) AS q_auec, percentile_cont(profit_auec, 0.75) AS h_auec, median(profit_auec) AS m_auec FROM runs_view", 20);
+
+        Assert.Null(rows.Rows[0][0]);
+        Assert.Null(rows.Rows[0][1]);
+        Assert.Equal(10000.0, rows.Rows[0][2]);
+        Assert.Null(rows.Quartiles);
+        Assert.True(rows.TooFew);
+        Assert.False(_query.Run("SELECT percentile_cont(profit_auec, 0.25) AS q_auec FROM runs_view WHERE ship = 'none'", 20).TooFew);
+    }
+
+    [Fact]
+    public void PercentileCont_LeavesNullsOut_AndCountsByGroup()
+    {
+        _writer.Execute("INSERT INTO runs VALUES ('Cutlass', 20000, 1.0, 'v'), ('Cutlass', 40000, 1.0, 'u'), ('Cutlass', NULL, 1.0, 't'), ('Prospector', NULL, 1.0, 's')");
+
+        var rows = _query.Run("SELECT ship, percentile_cont(profit_auec, 0.75) AS h_auec FROM runs_view GROUP BY ship ORDER BY ship", 20);
+
+        // Cutlass: 10,000, 20,000, 30,000, 40,000; Prospector: 5,000 and a null.
+        Assert.Equal(32500.0, rows.Rows[0][1]);
+        Assert.Null(rows.Rows[1][1]);
+        Assert.Equal([32500.0], rows.Quartiles!);
+        Assert.True(rows.TooFew);
+    }
+
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(0.25)]
+    [InlineData(0.3)]
+    [InlineData(0.5)]
+    [InlineData(0.75)]
+    [InlineData(1.0)]
+    public void PercentileCont_OverFourValuesOrMore_IsSqlitesOwn(double fraction)
+    {
+        _writer.Execute("INSERT INTO runs VALUES ('Cutlass', 12000, 1.0, 'v'), ('Cutlass', 41000, 1.0, 'u'), ('Cutlass', 7000, 1.0, 't')");
+        var sql = string.Create(CultureInfo.InvariantCulture, $"SELECT percentile_cont(profit, {fraction}) FROM main.runs");
+        using var own = _writer.Prepare(sql);
+        Assert.True(own.Step());
+
+        var rows = _query.Run(sql.Replace("profit", "profit_auec", StringComparison.Ordinal).Replace("main.runs", "runs_view", StringComparison.Ordinal), 20);
+
+        Assert.Equal(own.GetDouble(0), (double)rows.Rows[0][0]!, 9);
+        Assert.Equal(fraction is 0.25 or 0.75, rows.Quartiles is not null);
+    }
+
+    [Theory]
+    [InlineData("SELECT percentile_cont(profit_auec, 2) AS q_auec FROM runs_view")]
+    [InlineData("SELECT percentile_cont(profit_auec, 'a') AS q_auec FROM runs_view")]
+    [InlineData("SELECT percentile_cont(ship, 0.25) AS q_auec FROM runs_view")]
+    [InlineData("SELECT percentile_cont(profit_auec, hours / 4) AS q_auec FROM runs_view")]
+    [InlineData("SELECT percentile_cont(profit_auec * 1e308 * 10, 0.25) AS q_auec FROM runs_view")]
+    public void PercentileCont_Misused_FailsAsSqlitesOwnWould(string sql)
+    {
+        var refused = Assert.Throws<QueryRefusedException>(() => _query.Run(sql, 20));
+
+        Assert.Equal(QueryConnection.PercentileMisused, refused.Message);
+    }
+
+    [Fact]
+    public void PercentileCont_IsNoWindowFunction_AndSaysSo()
+    {
+        var refused = Assert.Throws<QueryRefusedException>(() => _query.Run("SELECT percentile_cont(profit_auec, 0.25) OVER () AS q_auec FROM runs_view", 20));
+
+        Assert.Contains("window function", refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]

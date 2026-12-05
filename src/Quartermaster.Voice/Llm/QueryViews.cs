@@ -167,11 +167,18 @@ public static class QueryViews
     ];
 
     /// <summary>
-    /// The functions a query may call: the aggregates and a few of SQLite's own for filtering, with the median and the
-    /// quantiles SQLite's own and <c>pooled_rate</c> the app's (ADR 0025).
+    /// The functions a query may call: the aggregates and a few of SQLite's own for filtering, with the median SQLite's
+    /// own, and <c>pooled_rate</c> and <c>percentile_cont</c>, which gives null under four values, the connection's
+    /// (ADR 0025, <c>QueryConnection</c>).
     /// </summary>
     public static IReadOnlyList<string> Functions { get; } =
         ["count", "sum", "total", "min", "max", "avg", "median", "percentile_cont", "pooled_rate", "coalesce", "ifnull", "lower", "upper", "like", "abs", "date"];
+
+    /// <summary>
+    /// The tables' columns a view reads as quartiles, as <c>schema.table.column</c>: <c>routes</c>' low and high, so that
+    /// a result holding one says its spread in words (<c>StoreQueryTool.MiddleHalf</c>).
+    /// </summary>
+    public static IReadOnlySet<string> QuartileColumns { get; } = new HashSet<string>(["history.routes.low", "history.routes.high"], StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// The endings of a computed column's name and the unit each gives, longest first, so that a computed figure is

@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using Quartermaster.ConsoleCommands;
 using Quartermaster.Logging;
@@ -318,6 +319,59 @@ public sealed class StoreQueryToolTests : IDisposable
 
         Assert.Equal(expected.Order(), written.Sizes.Order());
         Assert.False(written.Joins);
+    }
+
+    [Fact]
+    public void AQuartile_OverThreeRuns_IsNull_AndTheResultHoldsNoHalf()
+    {
+        // The three mining runs: 14,000, 16,000 and 16,700 an hour (#432).
+        var run = Run("SELECT percentile_cont(rate_per_hour, 0.25) AS low_per_hour, percentile_cont(rate_per_hour, 0.75) AS high_per_hour FROM runs WHERE activity = 'mining'");
+
+        Assert.Equal([null, null], Assert.Single(Rows(run)));
+        using var json = JsonDocument.Parse(run.Json);
+        Assert.False(json.RootElement.TryGetProperty("middle_half", out _));
+        Assert.Equal(StoreQueryTool.TooFewNote, json.RootElement.GetProperty("note").GetString());
+        Assert.False(CheckOf(run).Passes("The middle half of your runs."));
+    }
+
+    [Theory]
+    [InlineData("SELECT median(rate_per_hour) AS usual_per_hour FROM runs WHERE activity = 'mining'")]
+    [InlineData("SELECT percentile_cont(rate_per_hour, 0.25) AS low_per_hour FROM runs WHERE activity = 'none'")]
+    [InlineData("SELECT percentile_cont(rate_per_hour, 0.25) AS low_per_hour FROM runs WHERE activity = 'contract'")]
+    [InlineData("SELECT activity, percentile_cont(rate_per_hour, 0.25) AS low_per_hour FROM runs GROUP BY activity HAVING count(*) > 3")]
+    public void TheTooFewNote_IsOnlyWhereASpreadHadSomeRowsButTooFew(string sql)
+    {
+        using var json = JsonDocument.Parse(Run(sql).Json);
+
+        Assert.False(json.RootElement.TryGetProperty("note", out _));
+    }
+
+    [Fact]
+    public void AQuartile_OverFourRunsOrMore_SaysTheSpreadInWords_SoThatHalfPasses()
+    {
+        var run = Run("SELECT percentile_cont(rate_per_hour, 0.25) AS low_per_hour, percentile_cont(rate_per_hour, 0.75) AS high_per_hour FROM runs WHERE activity = 'contract'");
+
+        using var json = JsonDocument.Parse(run.Json);
+        Assert.Equal(StoreQueryTool.MiddleHalf, json.RootElement.GetProperty("middle_half").GetString());
+        var (low, high) = (Rows(run)[0][0], Rows(run)[0][1]);
+        Assert.True(CheckOf(run).Passes($"The middle half of your contracts make between {low} and {high} aUEC an hour."));
+    }
+
+    [Theory]
+    [InlineData("SELECT low_hydrogen_share, high_hydrogen_share FROM routes WHERE from_stop LIKE 'Everus%' AND to_stop = 'Lorville'", true)]
+    [InlineData("SELECT high_hydrogen_share FROM routes WHERE from_stop = 'Lorville' AND to_stop LIKE 'Everus%'", false)]
+    [InlineData("SELECT usual_hydrogen_share, leg_count FROM routes WHERE from_stop LIKE 'Everus%' AND to_stop = 'Lorville'", false)]
+    [InlineData("SELECT median(rate_per_hour) AS usual_per_hour FROM runs", false)]
+    [InlineData("SELECT percentile_cont(rate_per_hour, 0.5) AS usual_per_hour FROM runs", false)]
+    [InlineData("SELECT count(*) AS run_count FROM runs WHERE rate_per_hour > (SELECT percentile_cont(rate_per_hour, 0.75) FROM runs)", false)]
+    [InlineData("SELECT activity, percentile_cont(rate_per_hour, 0.25) AS low_per_hour FROM runs GROUP BY activity HAVING count(*) > 3", true)]
+    public void ARoutesQuartiles_SayTheSpreadInWords_OnlyWhenTheResultHoldsOne(string sql, bool middleHalf)
+    {
+        // Everus Harbor to Lorville has five legs; Lorville to Everus Harbor three, with no spread.
+        var run = Run(sql);
+
+        Assert.Equal(middleHalf, Encoding.UTF8.GetString(run.Json.Span).Contains("\"middle_half\"", StringComparison.Ordinal));
+        Assert.Equal(middleHalf, run.Allowed.Contains(StoreQueryTool.MiddleHalf));
     }
 
     [Theory]

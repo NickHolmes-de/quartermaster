@@ -58,6 +58,19 @@ public sealed partial class StoreQueryTool(QueryConnection connection, Action<St
     /// <summary>The note of a query with no store to read: SQLite failed to open it, or it could not be made fresh.</summary>
     public const string NoStoreNote = "the books cannot be read now";
 
+    /// <summary>
+    /// The spread in words, sent as <c>middle_half</c> with a result that holds quartiles, so that the model, which calls
+    /// the quartiles the middle half of its own accord, says a "half" the result holds and the number check passes (#432),
+    /// as <c>fuel_routes</c>' <c>middle_half</c> does (#322).
+    /// </summary>
+    public const string MiddleHalf = "half of the rows lie between the quartiles";
+
+    /// <summary>
+    /// The note of a result where <c>percentile_cont</c> gave null over too few rows, so that the model reads and says
+    /// each row instead of the median alone, and names no least count, which no result holds (#432).
+    /// </summary>
+    public const string TooFewNote = "too few rows for a spread: query each row and say each one";
+
     /// <summary>The kind of a computed column that is one call of a function giving a store's name (ADR 0036).</summary>
     private static readonly StoreColumn NameKind = new(StoreKind.Name);
 
@@ -187,7 +200,8 @@ public sealed partial class StoreQueryTool(QueryConnection connection, Action<St
         // Rows are left out from the end until the result fits its bound.
         for (var kept = cleaned.Count; kept >= 0; kept--)
         {
-            var json = Json(rows.Columns, cleaned, kept, rows.Count);
+            var middleHalf = HoldsQuartiles(rows, cleaned, kept) ? MiddleHalf : null;
+            var json = Json(rows.Columns, cleaned, kept, rows.Count, middleHalf, ShowsTooFew(rows, kept) ? TooFewNote : null);
             if (json.Length <= MostBytes)
             {
                 // The names and values of the rows sent, and only those, are kept for the number check.
@@ -217,6 +231,11 @@ public sealed partial class StoreQueryTool(QueryConnection connection, Action<St
                 if (rows.Count > kept && !countWritten && !written.HoldsCount(rows.Count - kept))
                 {
                     allowed.Add(Figures.Count(rows.Count - kept));
+                }
+
+                if (middleHalf is not null)
+                {
+                    allowed.Add(middleHalf);
                 }
 
                 return new StoreQueryRun(sql, json, names, allowed, null, took);
@@ -268,8 +287,45 @@ public sealed partial class StoreQueryTool(QueryConnection connection, Action<St
         };
     }
 
-    /// <summary>The result as JSON: its columns, the first <paramref name="kept"/> rows, the count of all, and how many more there are.</summary>
-    private static byte[] Json(IReadOnlyList<QueryColumn> columns, List<string?[]> rows, int kept, int count)
+    /// <summary>
+    /// Whether the rows sent hold a quartile: a computed value equal to one <c>percentile_cont</c> gave as the query ran,
+    /// or a value of <c>routes</c>' low or high (<see cref="QueryViews.QuartileColumns"/>).
+    /// </summary>
+    private static bool HoldsQuartiles(QueryRows rows, List<string?[]> cleaned, int kept)
+    {
+        for (var r = 0; r < kept; r++)
+        {
+            for (var i = 0; i < rows.Columns.Count; i++)
+            {
+                if (cleaned[r][i] is null)
+                {
+                    continue;
+                }
+
+                if (rows.Columns[i].Origin is { } origin
+                    ? QueryViews.QuartileColumns.Contains($"{origin.Database}.{origin.Table}.{origin.Column}")
+                    : rows.Rows[r][i] is double value && rows.Quartiles is { } quartiles && quartiles.Contains(value))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether a spread had too few rows where the result shows it: <c>percentile_cont</c> gave null over one to three
+    /// values as the query ran, and a computed value of the rows sent is null.
+    /// </summary>
+    private static bool ShowsTooFew(QueryRows rows, int kept) =>
+        rows.TooFew && rows.Rows.Take(kept).Any(row => rows.Columns.Select((c, i) => c.Origin is null && row[i] is null).Any(n => n));
+
+    /// <summary>
+    /// The result as JSON: its columns, the first <paramref name="kept"/> rows, the count of all, how many more there
+    /// are, the spread in words when it holds quartiles, and the note when a spread had too few rows.
+    /// </summary>
+    private static byte[] Json(IReadOnlyList<QueryColumn> columns, List<string?[]> rows, int kept, int count, string? middleHalf, string? note)
     {
         var buffer = new ArrayBufferWriter<byte>();
         using (var writer = new Utf8JsonWriter(buffer))
@@ -306,6 +362,16 @@ public sealed partial class StoreQueryTool(QueryConnection connection, Action<St
             if (count > kept)
             {
                 writer.WriteString("more", Figures.Count(count - kept));
+            }
+
+            if (middleHalf is not null)
+            {
+                writer.WriteString("middle_half", middleHalf);
+            }
+
+            if (note is not null)
+            {
+                writer.WriteString("note", note);
             }
 
             writer.WriteEndObject();
