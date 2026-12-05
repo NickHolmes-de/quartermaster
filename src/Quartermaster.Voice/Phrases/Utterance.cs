@@ -10,7 +10,7 @@ public sealed record HeardCommands(IReadOnlyList<FixedPhrase> Phrases);
 internal sealed record HeardWholePhrase(WholePhrase Phrase);
 
 /// <summary>
-/// A part of the utterance matched nothing, so that the whole text is handed on, for the LLM (docs/voice.md
+/// A part of the utterance matched nothing, so that the whole text is handed on, for the LLM (docs/voice-commands.md
 /// "Matching"). The text is held in memory only, until it is handed on, and is never logged (DATA-19).
 /// </summary>
 /// <param name="Parts">The count of parts it was split into, which the log may name.</param>
@@ -26,5 +26,7 @@ public sealed record Unmatched(string Text, int Parts)
     public override string ToString() => $"Unmatched {{ Parts = {Parts} }}";
 }
 
-/// <summary>What one push-to-talk clip said, once matched against the phrases (docs/voice.md "Matching").</summary>
+/// <summary>
+/// What one push-to-talk clip said, once matched against the phrases (docs/voice-commands.md "Matching").
+/// </summary>
 public union Utterance(NoSpeech, HeardCommands, HeardWholePhrase, Unmatched);

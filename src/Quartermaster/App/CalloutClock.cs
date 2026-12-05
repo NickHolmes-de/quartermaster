@@ -4,7 +4,7 @@ using Quartermaster.Voice.Speaking;
 namespace Quartermaster.App;
 
 /// <summary>
-/// Lets time pass for the callouts' rules (docs/voice.md "The Rules"): a job of the scheduler feeds a
+/// Lets time pass for the callouts' rules (docs/voice-callouts.md "The Rules"): a job of the scheduler feeds a
 /// <see cref="CalloutTick"/> every second while the telemetry's stream is up, since a frame reaches the rules only when
 /// its facts change, and the hydrogen only at a step of 0.01. So the 15 seconds' hold and the 30 seconds' gap pass in
 /// steady flight too. Its state is changed only on the dispatcher, where the job runs.

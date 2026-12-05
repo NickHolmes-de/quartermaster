@@ -7,10 +7,10 @@ using System.Text;
 namespace Quartermaster.Voice.Speaking;
 
 /// <summary>
-/// The prerecorded clips in <c>clips\</c> in the app's folder (docs/voice.md "The Clips"): one 24 kHz mono 16-bit WAV
-/// file a clip, named by its name, and <c>clips.txt</c> beside them, a line a clip of its name, the SHA-256 of its
-/// words, the voice and the model's hash, so that a clip whose words or voice changed is made again and the rest are
-/// kept. They stay out of the repo, since any copy of the app can make them again.
+/// The prerecorded clips in <c>clips\</c> in the app's folder (docs/voice-speaking.md "The Clips"): one 24 kHz mono
+/// 16-bit WAV file a clip, named by its name, and <c>clips.txt</c> beside them, a line a clip of its name, the SHA-256
+/// of its words, the voice and the model's hash, so that a clip whose words or voice changed is made again and the rest
+/// are kept. They stay out of the repo, since any copy of the app can make them again.
 /// </summary>
 /// <param name="folder">The <c>clips\</c> folder.</param>
 public sealed class ClipFiles(string folder)

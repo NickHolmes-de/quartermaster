@@ -6,7 +6,7 @@ namespace Quartermaster.Voice.Native;
 
 /// <summary>
 /// The microphone through WASAPI in shared mode, on Windows' default communications capture device, with Windows
-/// converting to 16 kHz mono 16-bit (docs/voice.md "The Audio"). The COM calls are source-generated, which is
+/// converting to 16 kHz mono 16-bit (docs/voice-listening.md "The Audio"). The COM calls are source-generated, which is
 /// AOT-clean. Each <see cref="Open"/> creates and starts a client on a thread of its own, and disposing it stops and
 /// releases the client, so that the microphone is not held open between presses. Nothing is written to a file.
 /// </summary>

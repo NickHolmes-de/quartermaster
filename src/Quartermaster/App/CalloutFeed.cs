@@ -5,12 +5,12 @@ using Quartermaster.Voice.Speaking;
 namespace Quartermaster.App;
 
 /// <summary>
-/// The callouts' input (docs/voice.md "Hydrogen at This Burn"): it follows the game through <see cref="CurrentTrip"/>,
-/// the one owner of the ship, the seat and the landing (docs/app.md "The Wiring"), and turns what that shows into the
-/// callouts' cases: <see cref="FlightState"/> when the flight changes, <see cref="HydrogenMinutes"/> from its own
-/// <see cref="HydrogenEndurance"/>, and <see cref="Refilled"/> at the recorder's confirmed refill. So the hydrogen at
-/// this burn, <c>trip_fuel</c> and the trip's callout read one ship, and forget it at the same moment. A plain class,
-/// fed on the dispatcher, so that a test drives it with made-up input and no app.
+/// The callouts' input (docs/voice-callouts.md "Hydrogen at This Burn"): it follows the game through <see
+/// cref="CurrentTrip"/>, the one owner of the ship, the seat and the landing (docs/app.md "The Wiring"), and turns what
+/// that shows into the callouts' cases: <see cref="FlightState"/> when the flight changes, <see
+/// cref="HydrogenMinutes"/> from its own <see cref="HydrogenEndurance"/>, and <see cref="Refilled"/> at the recorder's
+/// confirmed refill. So the hydrogen at this burn, <c>trip_fuel</c> and the trip's callout read one ship, and forget it
+/// at the same moment. A plain class, fed on the dispatcher, so that a test drives it with made-up input and no app.
 /// </summary>
 /// <param name="trip">The current trip, which only this feed hands the input to, so that it has always followed an input first.</param>
 /// <param name="time">The clock, for an input that carries no time.</param>

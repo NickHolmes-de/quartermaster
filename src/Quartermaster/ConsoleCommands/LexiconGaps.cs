@@ -12,10 +12,10 @@ internal sealed record GapSource(string Name, int Names, IReadOnlyList<string> W
 
 /// <summary>
 /// <c>Quartermaster.exe voice lexicon-gaps [--list]</c>: how many distinct words of the names the app can speak are in
-/// neither Kokoro's lexicon nor the game's, by source (docs/voice.md "The Speaking Voice"). Each name is made ready as
-/// the voice makes it ready and split as <see cref="Lexicon.Prepare"/> splits it. <c>--list</c> prints the words too:
-/// they are CIG's names from the player's own store and ledger, so they reach the console only, never a file or the
-/// app's log (DATA-5).
+/// neither Kokoro's lexicon nor the game's, by source (docs/voice-speaking.md "The Speaking Voice"). Each name is made
+/// ready as the voice makes it ready and split as <see cref="Lexicon.Prepare"/> splits it. <c>--list</c> prints the
+/// words too: they are CIG's names from the player's own store and ledger, so they reach the console only, never a file
+/// or the app's log (DATA-5).
 /// </summary>
 internal static class LexiconGaps
 {

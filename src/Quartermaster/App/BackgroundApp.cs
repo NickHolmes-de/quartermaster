@@ -179,7 +179,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         // (ADR 0010), so that the ledger knows no source.
         _recorder = new Recorder(_writer, TimeProvider.System, scheduler);
 
-        // The callouts count a refill by the recorder's rule alone (docs/voice.md "Hydrogen at This Burn").
+        // The callouts count a refill by the recorder's rule alone (docs/voice-callouts.md "Hydrogen at This Burn").
         _recorder.Refilled += _feed.Refilled;
         _gameLog.EventRead += LogLine;
 
@@ -289,7 +289,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _ledgerRecords = ledgerRecords;
 
         // The debriefs: the rules decide when one is due, the code works out its figures, and the LLM or the fallback
-        // words them (docs/voice.md "The Debriefs").
+        // words them (docs/voice-debriefs.md "The Debriefs").
         _debriefs = new DebriefTriggers(
             ledgerRecords,
             new Debriefs(_llm, budget, _speaker.Say, TimeProvider.System, log),
@@ -332,7 +332,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             store: _storeQueries);
 
         // Fuel for the trip: a quantum target set at a named stop, seated as the pilot, is checked against the fuel its
-        // route usually takes in this ship (docs/voice.md "Fuel for the Trip").
+        // route usually takes in this ship (docs/voice-callouts.md "Fuel for the Trip").
         _tripFuel = new TripFuelCheck(
             ledgerRecords,
             () => _trip.Now,
@@ -706,16 +706,17 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private static string Version() => BuildVersion.Informational;
 
     /// <summary>
-    /// Plays what the player hears for an utterance (docs/voice.md "What the Player Hears"): the tone for a command
-    /// sent, and the reply's clip for the rest, through the speaker's queue, which stands a system sound in for a clip
-    /// that is missing.
+    /// Plays what the player hears for an utterance (docs/voice-callouts.md "What the Player Hears"): the tone for a
+    /// command sent, and the reply's clip for the rest, through the speaker's queue, which stands a system sound in for
+    /// a clip that is missing.
     /// </summary>
     private void Reply(Reply reply) =>
         _speaker.Say(reply.Value is Sent ? new ToneSaying() : new ClipSaying(reply.Clip, Ended: reply.Value is Question question ? question.Ended : null));
 
     /// <summary>
     /// A press that came to nothing: "Too long." for a clip cut at 15 seconds, and "Can't mute the chat." for a refused
-    /// mute (docs/voice.md "What the Player Hears"). The button is still held, so the speaker plays it at the release.
+    /// mute (docs/voice-callouts.md "What the Player Hears"). The button is still held, so the speaker plays it at the
+    /// release.
     /// </summary>
     private void Dropped(PressDropped why) =>
         _speaker.Say(new ClipSaying(why == PressDropped.TooLong ? ClipTable.TooLong : ClipTable.CantMute));

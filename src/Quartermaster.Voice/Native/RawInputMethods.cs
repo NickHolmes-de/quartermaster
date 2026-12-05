@@ -4,8 +4,8 @@ namespace Quartermaster.Voice.Native;
 
 /// <summary>
 /// The calls into Windows that reading the push-to-talk buttons needs: a message-only window, Raw Input and the HID
-/// parser, source-generated with <c>LibraryImport</c> so that they need no reflection under NativeAOT (docs/voice.md
-/// "Reading the Button"). No hook is ever installed (DATA-21).
+/// parser, source-generated with <c>LibraryImport</c> so that they need no reflection under NativeAOT
+/// (docs/voice-listening.md "Reading the Button"). No hook is ever installed (DATA-21).
 /// </summary>
 internal static partial class RawInputMethods
 {

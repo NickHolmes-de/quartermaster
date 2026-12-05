@@ -5,9 +5,9 @@ using Quartermaster.Voice.Speaking;
 namespace Quartermaster.App;
 
 /// <summary>
-/// The app's own phrases (docs/voice.md "The App's Own Phrases"), on the dispatcher: "mute callouts" silences the
-/// callouts until "callouts on" or the game's stop, held in memory only, and each plays its clip; "debrief" and "debrief
-/// session" ask <see cref="DebriefTriggers"/> for one.
+/// The app's own phrases (docs/voice-callouts.md "The App's Own Phrases"), on the dispatcher: "mute callouts" silences
+/// the callouts until "callouts on" or the game's stop, held in memory only, and each plays its clip; "debrief" and
+/// "debrief session" ask <see cref="DebriefTriggers"/> for one.
 /// </summary>
 /// <param name="say">Queues what the player hears: the speaker's queue.</param>
 /// <param name="requested">Asks for a debrief, of the session when true: <see cref="DebriefTriggers.Requested"/>.</param>

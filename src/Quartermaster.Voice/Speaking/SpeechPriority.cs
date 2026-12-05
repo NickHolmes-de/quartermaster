@@ -1,6 +1,6 @@
 namespace Quartermaster.Voice.Speaking;
 
-/// <summary>What is said, in the order it goes first (docs/voice.md "The Rules").</summary>
+/// <summary>What is said, in the order it goes first (docs/voice-callouts.md "The Rules").</summary>
 public enum SpeechPriority
 {
     /// <summary>What answers the player's own utterance: a clip, the tone, or an answer.</summary>

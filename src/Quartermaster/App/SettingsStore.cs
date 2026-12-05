@@ -52,9 +52,10 @@ internal sealed class SettingsStore(string path, AppLog log)
 
     /// <summary>
     /// Reads the file again, changes only the setting <paramref name="change"/> is for, and writes it, so that a change
-    /// the background app or a console command made meanwhile is kept (docs/voice.md "Picking a Button"). A file that
-    /// can't be read is read once more after a moment, and when it still can't, nothing is written, so that a passing
-    /// lock never costs the player's other settings. The settings as written; null when they can't be read or written.
+    /// the background app or a console command made meanwhile is kept (docs/voice-listening.md "Picking a Button"). A
+    /// file that can't be read is read once more after a moment, and when it still can't, nothing is written, so that a
+    /// passing lock never costs the player's other settings. The settings as written; null when they can't be read or
+    /// written.
     /// </summary>
     public Settings? Update(Func<Settings, Settings> change)
     {

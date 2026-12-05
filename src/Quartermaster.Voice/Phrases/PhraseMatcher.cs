@@ -5,7 +5,7 @@ namespace Quartermaster.Voice.Phrases;
 
 /// <summary>
 /// Matches the speech-to-text's text against the phrase table, word for word with no fuzzy matching, so that a near
-/// miss is never the wrong action (docs/voice.md "Matching", ADR 0013). It keeps nothing.
+/// miss is never the wrong action (docs/voice-commands.md "Matching", ADR 0013). It keeps nothing.
 /// </summary>
 public static partial class PhraseMatcher
 {

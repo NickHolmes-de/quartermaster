@@ -6,13 +6,14 @@ namespace Quartermaster.Voice.Speaking;
 
 /// <summary>
 /// The one queue everything the app says goes through, on a thread of its own from voice's load to the app's exit
-/// (docs/voice.md "The Rules", ADR 0015). One thing plays at a time: an answer first, then a callout, then a debrief,
-/// which lets the others in between its sentences. Nothing starts while a push-to-talk button is held, and a press stops what plays at once
-/// and drops it. A callout that waited 30 seconds, or whose condition is gone, is dropped. Dynamic text is made ready
-/// (<see cref="SpokenText"/>), checked word by word against the voice's lexicons, and spoken sentence by sentence as
-/// the voice makes it. The voice is loaded on a worker thread as the queue starts, and freed only at the exit, since
-/// freeing it gives back none of its memory (ADR 0017). A clip that is missing has a Windows system sound stand in for
-/// it, and text the voice can't speak is not spoken. The log names clips and counts, never a word of the text (DATA-19).
+/// (docs/voice-callouts.md "The Rules", ADR 0015). One thing plays at a time: an answer first, then a callout, then a
+/// debrief, which lets the others in between its sentences. Nothing starts while a push-to-talk button is held, and a
+/// press stops what plays at once and drops it. A callout that waited 30 seconds, or whose condition is gone, is
+/// dropped. Dynamic text is made ready (<see cref="SpokenText"/>), checked word by word against the voice's lexicons,
+/// and spoken sentence by sentence as the voice makes it. The voice is loaded on a worker thread as the queue starts,
+/// and freed only at the exit, since freeing it gives back none of its memory (ADR 0017). A clip that is missing has a
+/// Windows system sound stand in for it, and text the voice can't speak is not spoken. The log names clips and counts,
+/// never a word of the text (DATA-19).
 /// </summary>
 /// <param name="standIn">Plays the system sound that stands in for a missing clip, given the clip's name.</param>
 /// <param name="spelledWords">

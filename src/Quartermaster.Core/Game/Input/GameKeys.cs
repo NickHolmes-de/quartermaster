@@ -4,7 +4,7 @@ namespace Quartermaster.Game.Input;
 
 /// <summary>
 /// The keys as the game names them, for the parts that check a key against the player's bindings: the mute key and
-/// a push-to-talk key (docs/voice.md "Muting the Chat", "Picking a Button").
+/// a push-to-talk key (docs/voice-listening.md "Muting the Chat", "Picking a Button").
 /// </summary>
 public static class GameKeys
 {

@@ -15,10 +15,10 @@ internal sealed record SetupFiles(PinnedDownload Model, PinnedDownload Archive, 
 
 /// <summary>
 /// <c>Quartermaster.exe setup [--keep-open]</c>: fetches voice's model files that are missing or fail their check, on
-/// the player's consent (ADR 0016, docs/voice.md "The Speech Model" and "The Speaking Voice"). It shows each download
-/// with its size and host and asks once; a file is kept only once it matches its pin. Then it checks what is in place,
-/// and offers to make the clips and play the test speech. Nothing is fetched without the player's yes, and nothing
-/// of it reaches the app's log.
+/// the player's consent (ADR 0016, docs/voice-listening.md "The Speech Model" and docs/voice-speaking.md "The Speaking
+/// Voice"). It shows each download with its size and host and asks once; a file is kept only once it matches its pin.
+/// Then it checks what is in place, and offers to make the clips and play the test speech. Nothing is fetched without
+/// the player's yes, and nothing of it reaches the app's log.
 /// </summary>
 internal sealed class SetupCommand(
     SetupFiles files,
@@ -120,7 +120,7 @@ internal sealed class SetupCommand(
         output.Write("Download them? [y/N] ");
         if (input.ReadLine()?.Trim() is not ("y" or "Y" or "yes"))
         {
-            output.WriteLine("Nothing was fetched. The files can be placed by hand instead, as docs/voice.md says.");
+            output.WriteLine("Nothing was fetched. The files can be placed by hand instead, as docs/voice.md \"Setting Voice Up\" says.");
             return false;
         }
 

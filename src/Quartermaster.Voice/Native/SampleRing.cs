@@ -2,10 +2,10 @@ namespace Quartermaster.Voice.Native;
 
 /// <summary>
 /// The samples of one playback stream waiting for the device, as 16-bit samples in a ring of fixed size, so that a
-/// clip or a sentence of any length is never held whole and nothing grows on the large object heap (docs/voice.md
-/// "The Audio"). One thread writes and one reads: <see cref="Write"/> converts into the ring and waits while it is full,
-/// and <see cref="Read"/> copies out what the device takes. <see cref="End"/> zeroes it, since it held what was said
-/// (DATA-19).
+/// clip or a sentence of any length is never held whole and nothing grows on the large object heap
+/// (docs/voice-listening.md "The Audio"). One thread writes and one reads: <see cref="Write"/> converts into the ring
+/// and waits while it is full, and <see cref="Read"/> copies out what the device takes. <see cref="End"/> zeroes it,
+/// since it held what was said (DATA-19).
 /// </summary>
 internal sealed class SampleRing : IDisposable
 {

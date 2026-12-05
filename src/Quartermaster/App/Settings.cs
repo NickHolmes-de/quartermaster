@@ -46,21 +46,28 @@ internal sealed record Settings
         init => SharedButton = value?.Button;
     }
 
-    /// <summary>The voice chat's push-to-mute key, by the game's name for it (docs/voice.md "Muting the Chat").</summary>
+    /// <summary>
+    /// The voice chat's push-to-mute key, by the game's name for it (docs/voice-listening.md "Muting the Chat").
+    /// </summary>
     public string MuteKey { get; init; } = "f13";
 
     /// <summary>
     /// The ID of the playback device the app speaks on, as Windows gives it, picked with <c>voice output</c>
-    /// (docs/voice.md "Where the App Speaks"); null for Windows' default, and then not written, so that a file from
-    /// before the setting writes back unchanged.
+    /// (docs/voice-speaking.md "Where the App Speaks"); null for Windows' default, and then not written, so that a file
+    /// from before the setting writes back unchanged.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? PlaybackDevice { get; init; }
 
-    /// <summary>Whether the callouts play (docs/voice.md "Silencing"); on until the player switches them off.</summary>
+    /// <summary>
+    /// Whether the callouts play (docs/voice-callouts.md "Silencing"); on until the player switches them off.
+    /// </summary>
     public bool Callouts { get; init; } = true;
 
-    /// <summary>Whether the debriefs are given unasked (docs/voice.md "Silencing"); on until the player switches them off.</summary>
+    /// <summary>
+    /// Whether the debriefs are given unasked (docs/voice-callouts.md "Silencing"); on until the player switches them
+    /// off.
+    /// </summary>
     public bool Debriefs { get; init; } = true;
 
     /// <summary>The push-to-talk buttons picked.</summary>

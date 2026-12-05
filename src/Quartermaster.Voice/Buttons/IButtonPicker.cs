@@ -1,8 +1,8 @@
 namespace Quartermaster.Voice.Buttons;
 
 /// <summary>
-/// Waits for the one press that picks a button (docs/voice.md "Picking a Button"), so that a test stands in for
-/// Raw Input.
+/// Waits for the one press that picks a button (docs/voice-listening.md "Picking a Button"), so that a test stands in
+/// for Raw Input.
 /// </summary>
 public interface IButtonPicker
 {

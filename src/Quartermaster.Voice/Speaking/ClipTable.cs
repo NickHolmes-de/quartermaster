@@ -4,9 +4,9 @@ using Quartermaster.Voice.Phrases;
 namespace Quartermaster.Voice.Speaking;
 
 /// <summary>
-/// Every fixed thing the app says, as a prerecorded clip, so that it plays at once (docs/voice.md "The Clips"): what
-/// the player hears back, the callouts and the app's own phrases. A number is part of a clip's words, written out,
-/// and a test checks that no clip holds a digit. The acknowledgement tone is no clip: the code makes it.
+/// Every fixed thing the app says, as a prerecorded clip, so that it plays at once (docs/voice-speaking.md "The
+/// Clips"): what the player hears back, the callouts and the app's own phrases. A number is part of a clip's words,
+/// written out, and a test checks that no clip holds a digit. The acknowledgement tone is no clip: the code makes it.
 /// </summary>
 public static class ClipTable
 {
@@ -43,7 +43,7 @@ public static class ClipTable
 
     public static IReadOnlyList<Clip> All { get; } =
     [
-        // What the player hears back (docs/voice.md "What the Player Hears").
+        // What the player hears back (docs/voice-callouts.md "What the Player Hears").
         new(SayAgain, "Say again."),
         new(NoKey, "No key for answers."),
         new(NoAnswer, "No answer came."),
@@ -60,7 +60,7 @@ public static class ClipTable
         new(Cancelled, "Cancelled."),
         .. PhraseTable.Commands.Where(p => p.Destructive).Select(p => new Clip(Question(p), $"{Sentence.Capital(p.Phrase)}? Say confirm.")),
 
-        // The callouts (docs/voice.md "The Callouts").
+        // The callouts (docs/voice-callouts.md "The Callouts").
         new(HydrogenTenMinutes, "Hydrogen for ten minutes at this burn."),
         new(HydrogenFiveMinutes, "Hydrogen for five minutes at this burn."),
         new(HydrogenTwoMinutes, "Hydrogen for two minutes at this burn."),
@@ -69,7 +69,7 @@ public static class ClipTable
         new(QuantumNotEnough, "Not enough quantum fuel for this trip."),
         new(QuantumTight, "Quantum fuel is tight for this trip."),
 
-        // The app's own phrases (docs/voice.md "The App's Own Phrases").
+        // The app's own phrases (docs/voice-callouts.md "The App's Own Phrases").
         new(CalloutsMuted, "Callouts muted."),
         new(CalloutsOn, "Callouts on."),
     ];

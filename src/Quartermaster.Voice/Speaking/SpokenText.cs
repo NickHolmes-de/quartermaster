@@ -6,8 +6,8 @@ using Quartermaster.Text;
 namespace Quartermaster.Voice.Speaking;
 
 /// <summary>
-/// Text made ready for the voice (docs/voice.md "Text From the Game Spoken", ADR 0015): the characters GAME-13 names
-/// taken out, every figure written in words, and nothing left but words and the punctuation that ends or splits a
+/// Text made ready for the voice (docs/voice-debriefs.md "Text From the Game Spoken", ADR 0015): the characters GAME-13
+/// names taken out, every figure written in words, and nothing left but words and the punctuation that ends or splits a
 /// sentence, so that the voice reads plain text and nothing can change how it is spoken (CLOUD-11).
 /// </summary>
 public static partial class SpokenText

@@ -9,10 +9,10 @@ namespace Quartermaster.ConsoleCommands;
 
 /// <summary>
 /// <c>Quartermaster.exe voice mute-key [--send] [--test]</c>: sets the voice chat's push-to-mute key up for the
-/// private mode (docs/voice.md "Muting the Chat"). Without an option it names the action the key is bound to in the
-/// game, if any, and offers the next free key of F13 to F24. <c>--send</c> sends the key once, five seconds after it
-/// starts, so that Discord can record it; <c>--test</c> holds it for five seconds, so that the player sees Discord's
-/// mute icon come on. A key bound in the game is never sent, since it would act in the game.
+/// private mode (docs/voice-listening.md "Muting the Chat"). Without an option it names the action the key is bound to
+/// in the game, if any, and offers the next free key of F13 to F24. <c>--send</c> sends the key once, five seconds
+/// after it starts, so that Discord can record it; <c>--test</c> holds it for five seconds, so that the player sees
+/// Discord's mute icon come on. A key bound in the game is never sent, since it would act in the game.
 /// </summary>
 internal static class MuteKeyCommand
 {

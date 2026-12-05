@@ -1,6 +1,8 @@
 namespace Quartermaster.Voice;
 
-/// <summary>A press that came to nothing, of which the player is told (docs/voice.md "What the Player Hears").</summary>
+/// <summary>
+/// A press that came to nothing, of which the player is told (docs/voice-callouts.md "What the Player Hears").
+/// </summary>
 public enum PressDropped
 {
     /// <summary>The clip was cut at 15 seconds and dropped.</summary>

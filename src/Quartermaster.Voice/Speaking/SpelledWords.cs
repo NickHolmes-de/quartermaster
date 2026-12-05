@@ -7,10 +7,10 @@ namespace Quartermaster.Voice.Speaking;
 /// <summary>
 /// The words the voice has spelled out, each with the count of times, over every session, in
 /// <c>spelled-words.txt</c> in the app's folder, so that it shows which words are worth an entry in
-/// <c>game-lexicon.txt</c> (docs/voice.md "The Speaking Voice"). A line a word: the word lower-cased, a tab, its count.
-/// The words are CIG's names and the LLM's text, so they stay in this file and never reach the log (DATA-5): a read or
-/// write that fails is logged by the exception's type and method only (DATA-6), and speaking goes on. Used on one thread
-/// at a time: loaded with the voice, then counted on the speaker's thread.
+/// <c>game-lexicon.txt</c> (docs/voice-speaking.md "The Speaking Voice"). A line a word: the word lower-cased, a tab,
+/// its count. The words are CIG's names and the LLM's text, so they stay in this file and never reach the log (DATA-5):
+/// a read or write that fails is logged by the exception's type and method only (DATA-6), and speaking goes on. Used on
+/// one thread at a time: loaded with the voice, then counted on the speaker's thread.
 /// </summary>
 public sealed class SpelledWords(string path, AppLog log)
 {

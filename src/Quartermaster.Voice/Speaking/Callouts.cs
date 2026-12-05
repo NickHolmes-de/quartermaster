@@ -3,11 +3,11 @@ using Quartermaster.GameState;
 namespace Quartermaster.Voice.Speaking;
 
 /// <summary>
-/// The rules of the callouts (docs/voice.md "When the App Speaks Unasked", "The Callouts"): a plain class, fed its
-/// input with the time and returning the clips due, so that a test drives each rule with made-up readings and a
+/// The rules of the callouts (docs/voice-callouts.md "When the App Speaks Unasked", "The Callouts"): a plain class, fed
+/// its input with the time and returning the clips due, so that a test drives each rule with made-up readings and a
 /// made-up clock. The LLM is never on this path. At most one callout plays in 30 seconds, whichever it is; one due
-/// within that gap waits, and is dropped once it has waited 30 seconds. A callout plays only while the player is in
-/// the universe, and nothing is due while the callouts are switched off or muted.
+/// within that gap waits, and is dropped once it has waited 30 seconds. A callout plays only while the player is in the
+/// universe, and nothing is due while the callouts are switched off or muted.
 /// </summary>
 /// <remarks>
 /// Fed on the dispatcher; <see cref="StillDue"/> is asked on the speaker's thread just before a clip plays, so one lock

@@ -28,9 +28,9 @@ What the crew member is for. It is the aim that the milestone Interactions and K
 
 - **Asking questions across all five kinds.** One question can join several kinds. "What do I still need for the power plant" is the recipe (the universe) minus what the player has, and the answer is "need minus have". The LLM writes the question as a query, and the app runs it, so that every figure comes from the app and none from the model's own arithmetic ("Where It Departs From the Current Documents").
 - **Changing the player's own data** through typed actions, such as adding to a list, setting a goal or recording what the player says they have. These never touch the game. Acting in the game is unchanged: only on the player's command, and each command one game action. One utterance may hold up to three commands, each carried out as its own, so that it is never a macro (`docs/brief.md` "Voice", GAME-15, GAME-17).
-- **Watching the player's goals** against the live state, so that it speaks unasked when one is met. Examples: "you can now craft it", "the refinery job is done", "you've reached Senior Contractor". The code checks the condition as events arrive, not the LLM, so that rules still decide when the app speaks (`docs/voice.md` "When the App Speaks Unasked").
+- **Watching the player's goals** against the live state, so that it speaks unasked when one is met. Examples: "you can now craft it", "the refinery job is done", "you've reached Senior Contractor". The code checks the condition as events arrive, not the LLM, so that rules still decide when the app speaks (`docs/voice-callouts.md` "When the App Speaks Unasked").
 
-**What Phase 2 answers stays.** Every request the player can make by voice today stays one the crew member carries out or answers, whatever form the tools take: the fixed phrases, the game's actions, and the questions the ledger's views, the game's readings and the places answer (`docs/voice.md` "The Fixed Phrases", "The Ledger's Views", "The Game's Readings as Views", "The Places' Views and Functions", "The Game's Actions as Tools"). "Where is", "how far is it from here", "how far between" and "do I have enough fuel" are among them. So the redesign adds to what the player can ask, and takes nothing away.
+**What Phase 2 answers stays.** Every request the player can make by voice today stays one the crew member carries out or answers, whatever form the tools take: the fixed phrases, the game's actions, and the questions the ledger's views, the game's readings and the places answer (`docs/voice-commands.md` "The Fixed Phrases", `docs/voice.md` "The Ledger's Views", "The Game's Readings as Views", "The Places' Views and Functions", "The Game's Actions as Tools"). "Where is", "how far is it from here", "how far between" and "do I have enough fuel" are among them. So the redesign adds to what the player can ask, and takes nothing away.
 
 ## When It Doesn't Know
 
@@ -411,7 +411,7 @@ Each stays in the list. What the crew member does without it:
   - for #378, on how long Quantanium lasts in the hold and where a resource is best found;
   - for 5.0, on the quantum fuel, the hull, the shields' level and the location by name.
 - **Never**: friends online. No source gives it, and whether another player is online is their personal data, not the player's. So "Something Is Wrong" ends without it ("try calling for a pick-up").
-- **The medpen** ("Something Is Wrong") has no action of its own: the bindings name only `melee_AttackSyringeStab` ("Medical Pen - Inject Other") and the consumables' radial menu (`pc_qs_consumables`), so healing oneself takes the radial and then a use, two inputs. An action on foot may be a phrase, but only as one action of the bindings table (GAME-15, `docs/voice.md` "The Fixed Phrases", #381), so the medpen waits until the game binds it as one. Until then the crew member says, in character, that it can't do that.
+- **The medpen** ("Something Is Wrong") has no action of its own: the bindings name only `melee_AttackSyringeStab` ("Medical Pen - Inject Other") and the consumables' radial menu (`pc_qs_consumables`), so healing oneself takes the radial and then a use, two inputs. An action on foot may be a phrase, but only as one action of the bindings table (GAME-15, `docs/voice-commands.md` "The Fixed Phrases", #381), so the medpen waits until the game binds it as one. Until then the crew member says, in character, that it can't do that.
 
 ### Sources Worth Adding
 
@@ -523,12 +523,12 @@ The only way the player's own data changes (ADR 0028). Each is a tool whose para
 - **The result says what was written**, by the store's own names, so that the answer says it back and a mishearing is heard ("Noted: six Omniskys for the Asgard").
 - **A name the store doesn't know** writes nothing, and the result says so, so that the crew member asks.
 - **None touches the game.** They are not `game_action`, and they are not counted by GAME-17.
-- **None is confirmed first but `clear`**, since each other is said back and undone by a later record. `clear` drops many lines at once, so it is confirmed as a destructive action is ("Destructive Actions" in `docs/voice.md`), matched on the PC, and it counts as one write.
+- **None is confirmed first but `clear`**, since each other is said back and undone by a later record. `clear` drops many lines at once, so it is confirmed as a destructive action is ("Destructive Actions" in `docs/voice-commands.md`), matched on the PC, and it counts as one write.
 - **They may follow a query** in the same exchange, unlike a game action (GAME-16), since "I've added the rest to the collecting list" follows the recipe's query. Text from the game in a result can then steer only which of the store's keys is written, which is said back and undone by a later record. At most five are written in one exchange.
 
 ### Watching
 
-A goal's condition is checked by the code, never the LLM, so that rules still decide when the app speaks (`docs/voice.md` "When the App Speaks Unasked").
+A goal's condition is checked by the code, never the LLM, so that rules still decide when the app speaks (`docs/voice-callouts.md` "When the App Speaks Unasked").
 
 - **Each kind of goal has its condition**, a fixed query over the store written in the code: to craft, the blueprint held and every part held in its amount; to own, the ship or item held; a standing, the standing told or seen at or above the one asked for; a reminder, its time reached.
 - **It is checked when its inputs change**: a record of the notebook, a ledger event that changes `has`, and a tick each minute for the times. A plain class of rules, as `Callouts` is, fed on the dispatcher, so that a test drives it with made-up events and a made-up clock.
@@ -751,7 +751,7 @@ The tasks it needs, in order. They are listed here, not filed:
 
 ADRs 0025 to 0028, 0033, 0035 and 0036 are accepted. What they change in the other documents, as each part is built:
 
-- `docs/voice.md`: the `query` tool is there, the only tool that reads, with the places and the readings as its views and functions ("The Ledger's Views", "The Places' Views and Functions", "The Game's Readings as Views", "The Limits", "The Models"); the typed actions, and "When the App Speaks Unasked" with the goals' watch, are still to come.
+- `docs/voice.md`: the `query` tool is there, the only tool that reads, with the places and the readings as its views and functions ("The Ledger's Views", "The Places' Views and Functions", "The Game's Readings as Views", "The Limits", "The Models"); the typed actions, and `docs/voice-callouts.md` "When the App Speaks Unasked" with the goals' watch, are still to come.
 - `docs/security/player-data.md`: DATA-23 lets the vitals leave in `query`'s result alone, beside the state note's bands (ADR 0035).
 - `docs/locations.md` "The Store": the places moved into the universe's file.
 - `docs/app.md`: the queries' connection is there ("The Wiring"); the files beside the executable and in the app's folder are still to come.
@@ -768,7 +768,7 @@ How Mags sounds, so that the crew member feels a little more alive: a tone that 
 |---|---|---|
 | `under fire` | `warning_hit` or `warning_misl` lit in the last 60 seconds, seated in a ship (S4) | One sentence: the answer and nothing else, no wry clause |
 | `just died` | the log's death line in the last 10 minutes (`docs/game-log.md` "A Death and the Respawn") | Sober and kind: no wry clause, a loss said plainly and never as a jibe |
-| `fuel low` | the hydrogen at this burn below 10 minutes, the callout's first threshold, until it rises above 15 (`HydrogenEndurance`, `docs/voice.md` "Hydrogen at This Burn") | At most two sentences, steady, no wry clause |
+| `fuel low` | the hydrogen at this burn below 10 minutes, the callout's first threshold, until it rises above 15 (`HydrogenEndurance`, `docs/voice-callouts.md` "Hydrogen at This Burn") | At most two sentences, steady, no wry clause |
 | `just paid` | a credit the ledger recorded in the last 5 minutes, a contract's reward once ADR 0022 is built | Easy: one pleased or wry clause welcome |
 | `in port` | landed (`CurrentTrip`), or on foot in an armistice zone (`armistice`) | Easy: up to three sentences, a wry clause welcome |
 | `in flight` | seated in a ship, not landed | As today |
@@ -822,7 +822,7 @@ A goal met or a reminder due ("Watching") is said in a fixed form, with no LLM:
 | Any other reminder | "Reminder: the XYZ power plant." |
 
 - **One sentence each, with no wry clause**: the same form is heard every time, and a joke heard twice wears thin.
-- **The names are the store's**, cleaned as all spoken text is (CLOUD-11), and spoken by the speaking voice as text, not a prerecorded clip, since they vary (`docs/voice.md` "The Speaking Voice").
+- **The names are the store's**, cleaned as all spoken text is (CLOUD-11), and spoken by the speaking voice as text, not a prerecorded clip, since they vary (`docs/voice-speaking.md` "The Speaking Voice").
 - **No LLM**, so it speaks offline and costs nothing, and needs no situation.
 - **The rules are "When the App Speaks Unasked"'s**: one voice at a time, nothing while a button is held, only while the game runs and the player is in the universe. It plays after a callout and before a debrief, and counts towards the 30 seconds between callouts.
 - **It waits while `under fire`, or while the note holds a major item**, and plays once that has passed: a goal is never urgent, and a line mid-fight is noise.
@@ -830,7 +830,7 @@ A goal met or a reminder due ("Watching") is said in a fixed form, with no LLM:
 - **Checked again just before it plays**, as a callout is: one no longer met (the material sold) is dropped, not marked spoken, and is due again once met again.
 - **Silencing**:
   - **The tray's "Callouts" item** unchecked silences it. It follows "Callouts", since both are short sayings rules decide; it gets an item of its own only if play shows a player wants one without the other.
-  - **"Mute callouts"** holds it for as long as the mute lasts (until "callouts on", the game's stop or the app's restart, `docs/voice.md` "Silencing"), and it is not marked spoken. Unlike a callout's moment, a goal met is still true when the mute ends.
+  - **"Mute callouts"** holds it for as long as the mute lasts (until "callouts on", the game's stop or the app's restart, `docs/voice-callouts.md` "Silencing"), and it is not marked spoken. Unlike a callout's moment, a goal met is still true when the mute ends.
   - **A press** cuts it, and it is then marked spoken, as a callout cut short is not played again. The player can ask which goals are met.
 
 ### The Measure
@@ -855,7 +855,7 @@ Its tasks are in the milestone The Crew Member's Store, but for goals met, which
 - **The prompt** (`Answers.SystemPrompt`): the rule on lists, its two examples and the sentence for memory (#388), and the sentence for the situation's registers (`Answers.SituationSentence`, #389), are in it.
 - **The situation** is built (#389): `Situation` and `SituationTable` in `LlmAllowList`, worked out by `SituationWatch` in `App`, which keeps the times the game-state layer does not, and read with the note's items by `IGameReadings.StateNoteAsync` (`docs/voice.md` "The State Note").
 - **The measure** (`LlmMeasure`): `none` as a question's expected tools, `ListWords` and `RecallWords` with their counts (#388), and the situation's words in the note's column with each line's sentences against its situation (#389), are in it.
-- **Still to come**: goals met, in `docs/voice.md` "When the App Speaks Unasked", with the goals' watch.
+- **Still to come**: goals met, in `docs/voice-callouts.md` "When the App Speaks Unasked", with the goals' watch.
 
 ## Where It Departs From the Current Documents
 
@@ -866,7 +866,7 @@ The aim departs from what is built in these places. This document doesn't change
 - **No parameter is free text** (`docs/voice.md` "The Ledger's Views"): a query the LLM writes is free text by nature. The rule becomes "no query reaches a value the views don't hold", and the typed actions keep the old one (ADR 0027, "The Typed Actions").
 - **The fixed tools** (`docs/voice.md` "The Ledger's Views"): each answered one question. Each has left for `query` and the views (ADR 0035, "The Fixed Tools"), and every voice request of Phase 2 stays ("The Three Abilities").
 - **The code computes every figure** (`CLAUDE.md` "Ground Rules"): today the code's own queries do the arithmetic. A query the LLM writes is run by the code, but the LLM chooses what it adds up, so a wrong join or column would give a wrong figure the app worked out. How such a query is guarded, and how the rule reads for it, is ADR 0025's ("The Query").
-- **Unasked speech** (`docs/voice.md` "When the App Speaks Unasked"): a goal met is a new kind of it. How it is watched is in "Watching", and how it is spoken in "Unasked Speech".
+- **Unasked speech** (`docs/voice-callouts.md` "When the App Speaks Unasked"): a goal met is a new kind of it. How it is watched is in "Watching", and how it is spoken in "Unasked Speech".
 
 The other ground rules hold as they are: nothing touches the game's process, the app acts in the game only on the player's command, and the player's data stays on the PC, reaching the LLM only as the allow-list names it (`CLAUDE.md` "Ground Rules").
 

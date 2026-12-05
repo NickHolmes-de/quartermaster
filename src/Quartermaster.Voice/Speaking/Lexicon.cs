@@ -105,7 +105,7 @@ public sealed partial class Lexicon
     /// <summary>
     /// The words of text made by <see cref="SpokenText.ForVoice"/> that the lexicons lack, lower-cased, split as
     /// <see cref="Prepare"/> splits them, so that <c>voice lexicon-gaps</c> counts the words <see cref="Prepare"/> would
-    /// spell out (docs/voice.md "The Speaking Voice").
+    /// spell out (docs/voice-speaking.md "The Speaking Voice").
     /// </summary>
     public IEnumerable<string> Unknown(string text)
     {

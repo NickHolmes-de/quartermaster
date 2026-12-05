@@ -6,10 +6,10 @@ using Quartermaster.Voice.Buttons;
 namespace Quartermaster.Voice.Native;
 
 /// <summary>
-/// Reads a <c>WM_INPUT</c>'s data and the game controllers present (docs/voice.md "Reading the Button"). A keyboard's
-/// input gives its scan code; a controller's report is parsed by the HID parser in <c>hid.dll</c> into the buttons
-/// held, and only for a device the caller asks about. The path every report takes allocates nothing. It is used on
-/// the window's thread alone.
+/// Reads a <c>WM_INPUT</c>'s data and the game controllers present (docs/voice-listening.md "Reading the Button"). A
+/// keyboard's input gives its scan code; a controller's report is parsed by the HID parser in <c>hid.dll</c> into the
+/// buttons held, and only for a device the caller asks about. The path every report takes allocates nothing. It is used
+/// on the window's thread alone.
 /// </summary>
 internal sealed class RawInputData : IDisposable
 {

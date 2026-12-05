@@ -6,10 +6,10 @@ using Quartermaster.Voice.Phrases;
 namespace Quartermaster.Voice.Commands;
 
 /// <summary>
-/// Carries out what an utterance said (docs/voice.md "Carrying Out a Command", "Destructive Actions"): each command
-/// as one press of its action, in the order spoken, at most three of them (GAME-15, GAME-17); a destructive one only
-/// once "confirm", spoken alone in a new utterance, has confirmed it within the time-out (GAME-11). Nothing is sent but
-/// the commands of an utterance, and nothing is sent again without a new one. What the player hears goes to
+/// Carries out what an utterance said (docs/voice-commands.md "Carrying Out a Command", "Destructive Actions"): each
+/// command as one press of its action, in the order spoken, at most three of them (GAME-15, GAME-17); a destructive one
+/// only once "confirm", spoken alone in a new utterance, has confirmed it within the time-out (GAME-11). Nothing is
+/// sent but the commands of an utterance, and nothing is sent again without a new one. What the player hears goes to
 /// <c>reply</c>, and the log names each command by its name, never the words.
 /// </summary>
 /// <remarks>
@@ -22,7 +22,10 @@ namespace Quartermaster.Voice.Commands;
 /// Hands an utterance no fixed phrase matched to the LLM (docs/voice.md "When It Is Called"), with the token that ends
 /// its exchange; with none, it is not understood.
 /// </param>
-/// <param name="ownPhrase">Carries out one of the app's own phrases (docs/voice.md "The App's Own Phrases"); with none, it does nothing.</param>
+/// <param name="ownPhrase">
+/// Carries out one of the app's own phrases (docs/voice-callouts.md "The App's Own Phrases"); with none, it does
+/// nothing.
+/// </param>
 public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Action<Action> post, TimeProvider time, AppLog log, Action<Unmatched, CancellationToken>? ask = null, Action<WholePhraseKind>? ownPhrase = null) : IDisposable
 {
     /// <summary>How long a destructive command waits for its confirmation, from the end of its question's clip.</summary>

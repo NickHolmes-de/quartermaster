@@ -3,10 +3,10 @@ using Quartermaster.Logging;
 namespace Quartermaster.App;
 
 /// <summary>
-/// The waits before an unasked debrief (docs/voice.md "When One Is Given"): 2 minutes after a credit for a run's, and
-/// 10 seconds after a session's end for a session's. Whether debriefs are wanted is checked when the wait starts and
-/// again when it ends, so that one muted, switched off or left without voice meanwhile is never asked for. Every
-/// method runs on the dispatcher, and the timers post their end to it.
+/// The waits before an unasked debrief (docs/voice-debriefs.md "When One Is Given"): 2 minutes after a credit for a
+/// run's, and 10 seconds after a session's end for a session's. Whether debriefs are wanted is checked when the wait
+/// starts and again when it ends, so that one muted, switched off or left without voice meanwhile is never asked for.
+/// Every method runs on the dispatcher, and the timers post their end to it.
 /// </summary>
 /// <param name="post">Posts to the dispatcher.</param>
 /// <param name="wanted">Whether a debrief may be given unasked: the debriefs switched on and not muted.</param>

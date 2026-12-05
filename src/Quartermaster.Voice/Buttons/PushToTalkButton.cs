@@ -16,9 +16,9 @@ public sealed record ControllerButton(ushort VendorId, ushort ProductId, string?
 }
 
 /// <summary>
-/// A push-to-talk button the player picked (docs/voice.md "Picking a Button"): a key or a controller's button, each
-/// with only its own fields, so that a third kind is a compile error until each rule handles it. Nothing else of the
-/// device is kept. The settings keep it flat, and map it once as they are read and written.
+/// A push-to-talk button the player picked (docs/voice-listening.md "Picking a Button"): a key or a controller's
+/// button, each with only its own fields, so that a third kind is a compile error until each rule handles it. Nothing
+/// else of the device is kept. The settings keep it flat, and map it once as they are read and written.
 /// </summary>
 public union PushToTalkButton(KeyButton, ControllerButton)
 {

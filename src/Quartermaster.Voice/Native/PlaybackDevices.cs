@@ -6,7 +6,7 @@ using static Quartermaster.Voice.Native.WasapiMicrophone;
 namespace Quartermaster.Voice.Native;
 
 /// <summary>
-/// The playback devices Windows has connected, for the player to pick the one the app speaks on (docs/voice.md
+/// The playback devices Windows has connected, for the player to pick the one the app speaks on (docs/voice-speaking.md
 /// "Where the App Speaks"). Their names and IDs are shown only in the console and kept only in the settings, never
 /// logged.
 /// </summary>

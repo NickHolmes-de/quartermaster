@@ -8,14 +8,15 @@ using Quartermaster.Voice.Speaking;
 namespace Quartermaster.Voice.Llm;
 
 /// <summary>
-/// Speaks a debrief (docs/voice.md "The Debriefs"): the code has worked out every figure; the LLM words them in one
-/// request with no tools, so that nothing it returns can act in the game (GAME-16), and the code checks the whole text
-/// before any of it is spoken: every number must be one of the figures sent, and it must keep to the debrief's length.
-/// With no key, past the hourly bound (CLOUD-7), when the request fails, when the text fails its check or when the
-/// wording fails in any other way, the debrief is the fallback, a template filled with the same figures, so that a debrief works offline. Either way it is spoken
-/// as a debrief, which lets a callout in between its sentences. The log names the kind and whose words it was, never
-/// a figure or a word; its request is sent, timed and logged by the same <see cref="LlmSender"/> as an answer's, so that
-/// a key refused or accepted during a debrief shows on the tray.
+/// Speaks a debrief (docs/voice-debriefs.md "The Debriefs"): the code has worked out every figure; the LLM words them
+/// in one request with no tools, so that nothing it returns can act in the game (GAME-16), and the code checks the
+/// whole text before any of it is spoken: every number must be one of the figures sent, and it must keep to the
+/// debrief's length. With no key, past the hourly bound (CLOUD-7), when the request fails, when the text fails its
+/// check or when the wording fails in any other way, the debrief is the fallback, a template filled with the same
+/// figures, so that a debrief works offline. Either way it is spoken as a debrief, which lets a callout in between its
+/// sentences. The log names the kind and whose words it was, never a figure or a word; its request is sent, timed and
+/// logged by the same <see cref="LlmSender"/> as an answer's, so that a key refused or accepted during a debrief shows
+/// on the tray.
 /// </summary>
 /// <param name="say">Queues the debrief to be spoken.</param>
 public sealed class Debriefs(LlmSender sender, ExchangeBudget budget, Action<Saying> say, TimeProvider time, AppLog log)

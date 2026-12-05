@@ -5,10 +5,10 @@ namespace Quartermaster.Voice.Buttons;
 internal readonly record struct ControllerDevice(nint Handle, ushort VendorId, ushort ProductId, string Path);
 
 /// <summary>
-/// Turns what Raw Input reports into the picked buttons' presses and releases (docs/voice.md "Reading the Button").
-/// It keeps only whether each picked button is held and which device is each controller button's, so that any
-/// other key or button is dropped at once and nothing of it is kept or passed on (DATA-21). It is not thread-safe:
-/// the reader calls it on voice's own thread.
+/// Turns what Raw Input reports into the picked buttons' presses and releases (docs/voice-listening.md "Reading the
+/// Button"). It keeps only whether each picked button is held and which device is each controller button's, so that any
+/// other key or button is dropped at once and nothing of it is kept or passed on (DATA-21). It is not thread-safe: the
+/// reader calls it on voice's own thread.
 /// </summary>
 internal sealed class ButtonMatcher
 {

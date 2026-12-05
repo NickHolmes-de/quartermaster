@@ -5,9 +5,9 @@ using Quartermaster.Voice.Phrases;
 namespace Quartermaster.Voice.Recognition;
 
 /// <summary>
-/// Turns a clip into text and matches it against the phrases (docs/voice.md "Matching"), handing what was said to
-/// <c>heard</c>. The text is held in memory only, until it is handed on (DATA-19): the log names the times, the count
-/// of parts and each command matched by its name, never the words.
+/// Turns a clip into text and matches it against the phrases (docs/voice-commands.md "Matching"), handing what was said
+/// to <c>heard</c>. The text is held in memory only, until it is handed on (DATA-19): the log names the times, the
+/// count of parts and each command matched by its name, never the words.
 /// </summary>
 /// <remarks>
 /// One lock guards the model and whether a clip is with it, held only briefly, so that <see cref="Unload"/> never waits

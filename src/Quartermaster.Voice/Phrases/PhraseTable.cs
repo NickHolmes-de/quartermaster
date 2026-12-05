@@ -1,17 +1,20 @@
 namespace Quartermaster.Voice.Phrases;
 
 /// <summary>
-/// The fixed phrases, the confirmations and the app's own phrases, as docs/voice.md's tables list them, in one place
-/// in the code so that a test checks every action is in the bindings table and every phrase and variant is unique once
-/// normalised ("The Fixed Phrases"). A phrase is added only with its reason in that document's table.
+/// The fixed phrases, the confirmations and the app's own phrases, as the tables of docs/voice-commands.md and
+/// docs/voice-callouts.md list them, in one place in the code so that a test checks every action is in the bindings
+/// table and every phrase and variant is unique once normalised (docs/voice-commands.md "The Fixed Phrases"). A phrase
+/// is added only with its reason in its document's table.
 /// </summary>
 public static class PhraseTable
 {
-    /// <summary>The actions that are destructive wherever they appear (docs/voice.md "Destructive Actions").</summary>
+    /// <summary>
+    /// The actions that are destructive wherever they appear (docs/voice-commands.md "Destructive Actions").
+    /// </summary>
     public static IReadOnlySet<string> DestructiveActions { get; } =
         new HashSet<string>(StringComparer.Ordinal) { "v_eject", "v_self_destruct", "v_emergency_exit", "force_respawn" };
 
-    /// <summary>The fixed phrases, in the order of docs/voice.md "The First List".</summary>
+    /// <summary>The fixed phrases, in the order of docs/voice-commands.md "The First List".</summary>
     public static IReadOnlyList<FixedPhrase> Commands { get; } =
     [
         new("deploy landing gear", ["gear down", "landing gear down"], "spaceship_movement", "v_deploy_landing_system"),
@@ -35,14 +38,14 @@ public static class PhraseTable
         new("self destruct", ["initiate self destruct"], "spaceship_general", "v_self_destruct", Destructive: true),
     ];
 
-    /// <summary>The confirmation and its cancel (docs/voice.md "Destructive Actions").</summary>
+    /// <summary>The confirmation and its cancel (docs/voice-commands.md "Destructive Actions").</summary>
     public static IReadOnlyList<WholePhrase> Confirmations { get; } =
     [
         new("confirm", ["confirmed"], WholePhraseKind.Confirm),
         new("cancel", [], WholePhraseKind.Cancel),
     ];
 
-    /// <summary>The app's own phrases (docs/voice.md "The App's Own Phrases").</summary>
+    /// <summary>The app's own phrases (docs/voice-callouts.md "The App's Own Phrases").</summary>
     public static IReadOnlyList<WholePhrase> AppPhrases { get; } =
     [
         new("mute callouts", ["quiet", "be quiet"], WholePhraseKind.MuteCallouts),
@@ -63,7 +66,7 @@ public static class PhraseTable
 
     /// <summary>
     /// The prompt for the speech-to-text: every phrase, the words of the variants no phrase has, the whole phrases and
-    /// the game's names, so that a new phrase is in it (docs/voice.md "Matching").
+    /// the game's names, so that a new phrase is in it (docs/voice-commands.md "Matching").
     /// </summary>
     public static string Prompt { get; } = BuildPrompt();
 

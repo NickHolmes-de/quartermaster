@@ -35,14 +35,14 @@ public sealed record Question(FixedPhrase Command, Action<bool>? Ended = null);
 public sealed record Cancelled;
 
 /// <summary>
-/// What the player hears back for an utterance (docs/voice.md "What the Player Hears"): a case of its own for each
-/// reply, so that a new one is a compile error until it has a clip, and only a question names a command.
+/// What the player hears back for an utterance (docs/voice-callouts.md "What the Player Hears"): a case of its own for
+/// each reply, so that a new one is a compile error until it has a clip, and only a question names a command.
 /// </summary>
 public union Reply(Sent, SayAgain, NoFocus, NotBound, GameRefused, NoGame, OnlyFirstThree, Question, Cancelled)
 {
     /// <summary>
-    /// The name of the clip it plays (docs/voice.md "The Clips"), which the log may name: <c>say_again</c>, or a
-    /// question's <c>confirm_eject</c>; the tone for a command sent.
+    /// The name of the clip it plays (docs/voice-speaking.md "The Clips"), which the log may name: <c>say_again</c>, or
+    /// a question's <c>confirm_eject</c>; the tone for a command sent.
     /// </summary>
     public string Clip => this switch
     {

@@ -8,13 +8,14 @@ using Quartermaster.Voice.Llm;
 namespace Quartermaster.App;
 
 /// <summary>
-/// When a debrief is given, and its figures (docs/voice.md "When One Is Given", "What It Covers"): the rules decide,
-/// never the LLM. A run's debrief follows a check 2 minutes after each credit (<see cref="Balance"/>), for the newest
-/// run closed in the last session after the last one debriefed, so that a run is debriefed once. A session's follows
-/// its end as <c>left</c> or <c>quit</c> (<see cref="Took"/>), when it closed a run. "Debrief" and "debrief session"
-/// ask for one at any time (<see cref="Requested"/>). The waits are <see cref="DebriefWaits"/>'s, and each debrief is
-/// given off the dispatcher. The figures come from <see cref="LedgerMeasures"/> and <see cref="LedgerDebriefs"/>,
-/// rounded by <c>Figures</c>, as every figure the tools send is, and reach the LLM only as the allow-list's records.
+/// When a debrief is given, and its figures (docs/voice-debriefs.md "When One Is Given", "What It Covers"): the rules
+/// decide, never the LLM. A run's debrief follows a check 2 minutes after each credit (<see cref="Balance"/>), for the
+/// newest run closed in the last session after the last one debriefed, so that a run is debriefed once. A session's
+/// follows its end as <c>left</c> or <c>quit</c> (<see cref="Took"/>), when it closed a run. "Debrief" and "debrief
+/// session" ask for one at any time (<see cref="Requested"/>). The waits are <see cref="DebriefWaits"/>'s, and each
+/// debrief is given off the dispatcher. The figures come from <see cref="LedgerMeasures"/> and <see
+/// cref="LedgerDebriefs"/>, rounded by <c>Figures</c>, as every figure the tools send is, and reach the LLM only as the
+/// allow-list's records.
 /// </summary>
 /// <param name="load">Reads the ledger's records: <see cref="LedgerRecords.FromFile"/>.</param>
 /// <param name="post">Posts to the dispatcher, where the waits end.</param>

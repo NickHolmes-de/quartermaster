@@ -6,7 +6,7 @@ namespace Quartermaster.Text;
 /// The characters GAME-13 names, which text from the game must not carry into what the app shows or says: a location,
 /// a contract's title or a faction can be chosen by other players, so it must not be able to move the cursor, rewrite
 /// the screen, set the clipboard, or hide or reorder what is shown. The console report replaces them, and the voice
-/// takes them out (docs/voice.md "Text From the Game Spoken").
+/// takes them out (docs/voice-debriefs.md "Text From the Game Spoken").
 /// </summary>
 public static class UnsafeCharacters
 {

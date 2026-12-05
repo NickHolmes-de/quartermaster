@@ -1,8 +1,8 @@
 namespace Quartermaster.Voice.Speaking;
 
 /// <summary>
-/// The playback device the player picked, or Windows' default, through WASAPI in shared mode (docs/voice.md "Where the
-/// App Speaks"), so that a test stands in for it.
+/// The playback device the player picked, or Windows' default, through WASAPI in shared mode
+/// (docs/voice-speaking.md "Where the App Speaks"), so that a test stands in for it.
 /// </summary>
 public interface IAudioOutput
 {

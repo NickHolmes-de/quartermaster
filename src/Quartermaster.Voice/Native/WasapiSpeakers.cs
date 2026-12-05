@@ -8,11 +8,11 @@ namespace Quartermaster.Voice.Native;
 
 /// <summary>
 /// Playback through WASAPI in shared mode, on the device the player picked by its ID, or on Windows' default playback
-/// device without one or while it is missing (docs/voice.md "Where the App Speaks"), with Windows converting from mono
-/// 16-bit at the stream's rate (docs/voice.md "The Clips"), with the same source-generated COM interop as the
-/// microphone. Each stream has a thread of its own from the client's creation to its release, so that nothing is held
-/// open between two things said. The device is opened by its ID rather than left to Windows' per-app setting, which
-/// does not hold for an app whose streams come and go.
+/// device without one or while it is missing (docs/voice-speaking.md "Where the App Speaks"), with Windows converting
+/// from mono 16-bit at the stream's rate (docs/voice-speaking.md "The Clips"), with the same source-generated COM
+/// interop as the microphone. Each stream has a thread of its own from the client's creation to its release, so that
+/// nothing is held open between two things said. The device is opened by its ID rather than left to Windows' per-app
+/// setting, which does not hold for an app whose streams come and go.
 /// </summary>
 /// <param name="log">Says when the picked device goes missing and comes back, never which device it is (DATA-21).</param>
 public sealed partial class WasapiSpeakers(AppLog log) : IAudioOutput

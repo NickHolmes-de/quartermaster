@@ -8,7 +8,7 @@ namespace Quartermaster.Voice.Speaking;
 /// Called once the clip is done with: true when its own samples began to play, and it then ended or was cut off by a
 /// press; false when a system sound stood in for it, it was dropped, or the speaker was off. It is called on the
 /// speaker's thread, or on the caller's for a clip dropped from the queue or never queued, so that a destructive
-/// command's question can time its confirmation from the clip's end (docs/voice.md "Destructive Actions").
+/// command's question can time its confirmation from the clip's end (docs/voice-commands.md "Destructive Actions").
 /// </param>
 public sealed record ClipSaying(string Clip, SpeechPriority Priority = SpeechPriority.Answer, Func<bool>? StillDue = null, Action<bool>? Ended = null);
 

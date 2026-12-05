@@ -17,11 +17,12 @@ namespace Quartermaster.ConsoleCommands;
 
 /// <summary>
 /// <c>Quartermaster.exe voice pick|clear private|shared [--keep-open]</c>: picks a push-to-talk button with one
-/// press, or forgets it (docs/voice.md "Picking a Button"). The button's name is shown only here, never logged.
-/// The choice takes effect at once in the running app, which sees the settings change. <c>voice mute-key</c> sets up the chat's mute key
-/// (<see cref="MuteKeyCommand"/>). <c>voice clips</c> makes the prerecorded clips, <c>voice test-speech</c> plays one
-/// and speaks a made-up answer (docs/voice.md "The Clips"), <c>voice measure</c> measures the models (<see cref="VoiceMeasure"/>),
-/// and <c>voice lexicon-gaps</c> counts the words neither lexicon holds (<see cref="LexiconGaps"/>).
+/// press, or forgets it (docs/voice-listening.md "Picking a Button"). The button's name is shown only here, never
+/// logged. The choice takes effect at once in the running app, which sees the settings change. <c>voice mute-key</c>
+/// sets up the chat's mute key (<see cref="MuteKeyCommand"/>). <c>voice clips</c> makes the prerecorded clips, <c>voice
+/// test-speech</c> plays one and speaks a made-up answer (docs/voice-speaking.md "The Clips"), <c>voice measure</c>
+/// measures the models (<see cref="VoiceMeasure"/>), and <c>voice lexicon-gaps</c> counts the words neither lexicon
+/// holds (<see cref="LexiconGaps"/>).
 /// </summary>
 internal static class VoiceCommand
 {
@@ -186,8 +187,8 @@ internal static class VoiceCommand
     /// <summary>
     /// Without <paramref name="choice"/>, lists the devices, numbered, marking Windows' default and the one the app
     /// speaks on. With a number, keeps that device's ID as the playback device; with <c>default</c>, forgets it
-    /// (docs/voice.md "Where the App Speaks"). The names are shown only here, never logged. Exits 0, or 1 for a choice
-    /// that is not in the list or settings that can't be written.
+    /// (docs/voice-speaking.md "Where the App Speaks"). The names are shown only here, never logged. Exits 0, or 1 for
+    /// a choice that is not in the list or settings that can't be written.
     /// </summary>
     internal static int Output(IReadOnlyList<PlaybackDevice> devices, string? choice, SettingsStore store, TextWriter output)
     {
@@ -496,8 +497,8 @@ internal static class VoiceCommand
     /// <summary>
     /// Lists each fixed phrase whose action has no keyboard binding in <paramref name="bindings"/>, a phrase and its
     /// variants on one line, with where the game's key-bindings screen shows the action and its action map and name
-    /// (docs/voice.md "The Fixed Phrases"). Says whether the bindings are the player's or the defaults. Exits 0 either
-    /// way, since it is advice, not a failure.
+    /// (docs/voice-commands.md "The Fixed Phrases"). Says whether the bindings are the player's or the defaults. Exits
+    /// 0 either way, since it is advice, not a failure.
     /// </summary>
     internal static int Check(IReadOnlyList<FixedPhrase> phrases, ActionBindings bindings, bool players, TextWriter output)
     {

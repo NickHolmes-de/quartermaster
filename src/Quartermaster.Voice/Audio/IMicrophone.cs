@@ -1,8 +1,8 @@
 namespace Quartermaster.Voice.Audio;
 
 /// <summary>
-/// The microphone, opened at a press and closed at its release (docs/voice.md "The Audio"), so that a test stands in
-/// for WASAPI.
+/// The microphone, opened at a press and closed at its release (docs/voice-listening.md "The Audio"), so that a test
+/// stands in for WASAPI.
 /// </summary>
 public interface IMicrophone
 {

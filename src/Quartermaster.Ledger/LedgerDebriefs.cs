@@ -2,8 +2,8 @@ namespace Quartermaster.Ledger;
 
 /// <summary>
 /// The debriefs' figures, worked out in code from the same methods as the report (<c>CLAUDE.md</c> "Ground Rules",
-/// docs/voice.md "What It Covers"): a run's place among the last ten of its activity, and a session's figures with its
-/// rate, the derived reading "this session's aUEC per hour".
+/// docs/voice-debriefs.md "What It Covers"): a run's place among the last ten of its activity, and a session's figures
+/// with its rate, the derived reading "this session's aUEC per hour".
 /// </summary>
 public static class LedgerDebriefs
 {

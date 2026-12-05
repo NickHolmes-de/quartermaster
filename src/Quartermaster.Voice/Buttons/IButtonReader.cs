@@ -1,8 +1,8 @@
 namespace Quartermaster.Voice.Buttons;
 
 /// <summary>
-/// Reads the picked push-to-talk buttons on a thread of its own while push-to-talk runs (docs/voice.md "Reading the
-/// Button"), so that a test stands in for Raw Input.
+/// Reads the picked push-to-talk buttons on a thread of its own while push-to-talk runs
+/// (docs/voice-listening.md "Reading the Button"), so that a test stands in for Raw Input.
 /// </summary>
 public interface IButtonReader
 {

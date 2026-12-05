@@ -4,9 +4,9 @@ namespace Quartermaster.Game.Input;
 
 /// <summary>
 /// Holds down the voice chat's push-to-mute key, sent as a scan code, while a private push-to-talk press is held
-/// (docs/voice.md "Muting the Chat"). The key goes to whatever window has the focus, the game's during play, so it is
-/// checked against the player's bindings at each press, and one bound to any action is not sent. Nothing touches the
-/// chat's process.
+/// (docs/voice-listening.md "Muting the Chat"). The key goes to whatever window has the focus, the game's during play,
+/// so it is checked against the player's bindings at each press, and one bound to any action is not sent. Nothing
+/// touches the chat's process.
 /// </summary>
 /// <param name="key">The game's name of the mute key, as the settings keep it: <c>f13</c>.</param>
 /// <param name="bindings">The player's bindings now, as <see cref="BindingStore.Current"/> gives them.</param>

@@ -5,7 +5,7 @@ using Quartermaster.Voice.Phrases;
 namespace Quartermaster.Voice.Commands;
 
 /// <summary>
-/// Sends a command as one press of its action through the input queue (docs/voice.md "Carrying Out a Command",
+/// Sends a command as one press of its action through the input queue (docs/voice-commands.md "Carrying Out a Command",
 /// GAME-15): through the telemetry service where it takes the action, and otherwise as scan codes from the player's
 /// bindings, with the focus checked before each key down (GAME-12).
 /// </summary>

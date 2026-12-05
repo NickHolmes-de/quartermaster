@@ -2,12 +2,12 @@ namespace Quartermaster.GameState;
 
 /// <summary>
 /// The derived reading "hydrogen at this burn": the minutes of hydrogen left, the hydrogen now over its fall per
-/// minute (docs/voice.md "Hydrogen at This Burn"), so that the voice, and later the overlay and the Stream Deck, take
-/// the same reading. The fall is measured over the last 3 minutes of flight from the times the reading crossed its
-/// steps of 0.01 of the tank: with fewer than two steps crossed, or less than 60 seconds between the first and the
-/// last, there is no reading. It keeps no rule of its own for a refill: it starts again whenever the caller says so
-/// (<c>CalloutFeed</c>), at a landing or a take-off, a change of ship, the stream going down, leaving the seat, and the
-/// recorder's confirmed refill, so that the ledger's rule is the only one.
+/// minute (docs/voice-callouts.md "Hydrogen at This Burn"), so that the voice, and later the overlay and the Stream
+/// Deck, take the same reading. The fall is measured over the last 3 minutes of flight from the times the reading
+/// crossed its steps of 0.01 of the tank: with fewer than two steps crossed, or less than 60 seconds between the first
+/// and the last, there is no reading. It keeps no rule of its own for a refill: it starts again whenever the caller
+/// says so (<c>CalloutFeed</c>), at a landing or a take-off, a change of ship, the stream going down, leaving the seat,
+/// and the recorder's confirmed refill, so that the ledger's rule is the only one.
 /// </summary>
 public sealed class HydrogenEndurance
 {

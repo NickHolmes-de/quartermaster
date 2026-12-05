@@ -390,7 +390,7 @@ public sealed class Recorder
 
     /// <summary>
     /// A refill confirmed, with its fuel and the time of its last rise, raised on the dispatcher in or out of a session,
-    /// so that the callouts count a refill by the ledger's one rule (docs/voice.md "Hydrogen at This Burn").
+    /// so that the callouts count a refill by the ledger's one rule (docs/voice-callouts.md "Hydrogen at This Burn").
     /// </summary>
     public event Action<FuelKind, DateTimeOffset>? Refilled;
 

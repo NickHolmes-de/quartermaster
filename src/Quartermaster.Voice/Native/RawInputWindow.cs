@@ -8,8 +8,8 @@ namespace Quartermaster.Voice.Native;
 /// <summary>
 /// A thread of its own with a message-only window that receives <c>WM_INPUT</c> from the keyboard, the game
 /// controllers or both, registered with <c>RIDEV_INPUTSINK</c> so that the input arrives while another window, the
-/// game's, has the focus (docs/voice.md "Reading the Button"). Raw Input opens no device for exclusive use and
-/// installs no hook, so the game sees what it always sees (DATA-21). The mouse is never registered.
+/// game's, has the focus (docs/voice-listening.md "Reading the Button"). Raw Input opens no device for exclusive use
+/// and installs no hook, so the game sees what it always sees (DATA-21). The mouse is never registered.
 /// </summary>
 internal sealed class RawInputWindow : IDisposable
 {
