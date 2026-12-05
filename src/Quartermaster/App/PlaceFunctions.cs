@@ -55,7 +55,9 @@ internal sealed class PlaceFunctions : IDisposable
         _reader = SqliteConnection.Open(universe, SqliteOpenOptions.ReadOnly | SqliteOpenOptions.Uri);
         try
         {
-            _positionsRead = _reader.Prepare($"SELECT record, x, y, z FROM {StoreTables.PlacePositions.Name}");
+            // A position is by the place's number, and the place's record is in the places' table.
+            _positionsRead = _reader.Prepare(
+                $"SELECT p.record, q.x, q.y, q.z FROM {StoreTables.PlacePositions.Name} q JOIN {StoreTables.Places.Name} p ON p.number = q.place");
             _version = _reader.Prepare("PRAGMA data_version");
         }
         catch

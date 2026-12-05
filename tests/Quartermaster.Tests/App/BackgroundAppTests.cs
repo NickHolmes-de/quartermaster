@@ -347,7 +347,7 @@ public sealed class BackgroundAppTests : IDisposable
         Assert.True(Commands.PlacesNeedUpdate);
         Commands.OpenPlacesUpdate();
         await Eventually(() => _commands.Count > 0);
-        Assert.Equal($"places update --game-folder \"{GameFolders.Default}\"", _commands[0]);
+        Assert.Equal($"game-data update --game-folder \"{GameFolders.Default}\"", _commands[0]);
 
         // A store written while the app runs, as by the update, takes the note away.
         Quartermaster.Places.PlaceStoreFile.Write(
@@ -370,7 +370,7 @@ public sealed class BackgroundAppTests : IDisposable
         Commands.OpenPlacesUpdate();
         await Eventually(() => _commands.Count > 0);
 
-        Assert.Equal(@"places update --game-folder ""C:\Games\StarCitizen\PTU""", _commands[0]);
+        Assert.Equal(@"game-data update --game-folder ""C:\Games\StarCitizen\PTU""", _commands[0]);
 
         await _app.ShutdownAsync();
         await run;

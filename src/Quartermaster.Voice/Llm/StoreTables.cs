@@ -142,30 +142,40 @@ public static class StoreTables
     public static StoreTable Warnings { get; } = Table(Now, "warnings", ("light", Word), ("level", Word));
 
     /// <summary>
-    /// The places of the store of places: each with its kind, the place it is on, its body and system, and its own
-    /// description, without any sentence holding a digit, null when nothing is left of it.
+    /// The places of the store of places: each with its record's name (the game's key), its kind, the place it is on,
+    /// its body and system, whether the starmap shows it, and its own description, without any sentence holding a digit,
+    /// null when nothing is left of it (docs/universe-store.md "The Places in It").
     /// </summary>
     public static StoreTable Places { get; } = Table(Universe, "places",
-        ("number", Key), ("name", Name), ("kind", Word), ("on_place", Key), ("body", Name), ("system", Name), ("description", Description));
+        ("number", Key), ("record", Word), ("name", Name), ("kind", Word), ("on_place", Key), ("body", Name), ("system", Name),
+        ("shown", Word), ("description", Description));
 
     /// <summary>Each place's services, by the store's keys.</summary>
     public static StoreTable PlaceServices { get; } = Table(Universe, "place_services",
         ("place", Key), ("service", Word));
 
     /// <summary>
-    /// Each place's position in metres within its system, by its number and its record's name in the store of places,
-    /// for the places that have one. No view reads it (docs/crew-member-query.md "The Views"): only <c>distance_km</c>
-    /// does, so that a query gives a distance the code works out and never a position.
+    /// Each place's position in metres within its system, by its number, for the places that have one. No view reads it
+    /// (docs/crew-member-query.md "The Views"): only <c>distance_km</c> does, so that a query gives a distance the code
+    /// works out and never a position.
     /// </summary>
     public static StoreTable PlacePositions { get; } = Table(Universe, "place_positions",
-        ("place", Key), ("record", Word), ("x", Metres), ("y", Metres), ("z", Metres));
+        ("place", Key), ("x", Metres), ("y", Metres), ("z", Metres));
+
+    /// <summary>
+    /// Each entity name that stands for a place in the game's logs, such as <c>OOC_Stanton_1b_Aberdeen</c>, by the place's
+    /// number. No view reads it: the stops' names are mapped through the store of places (docs/locations.md "Stops Named
+    /// by the Store").
+    /// </summary>
+    public static StoreTable PlaceEntities { get; } = Table(Universe, "place_entities",
+        ("place", Key), ("entity_name", Word));
 
     /// <summary>The schemas the app fills, each one database.</summary>
     public static IReadOnlyList<string> Schemas { get; } = [History, Now, Universe];
 
     /// <summary>Every table, by schema.</summary>
     public static IReadOnlyList<StoreTable> All { get; } =
-        [Sessions, Runs, OpenRuns, ShipMonths, Routes, Books, Entries, Legs, Stops, RunningCosts, State, TripFuel, Player, Ship, Warnings, Places, PlaceServices, PlacePositions];
+        [Sessions, Runs, OpenRuns, ShipMonths, Routes, Books, Entries, Legs, Stops, RunningCosts, State, TripFuel, Player, Ship, Warnings, Places, PlaceServices, PlacePositions, PlaceEntities];
 
     /// <summary>The kind of every table's column, by <c>schema.table.column</c>, as SQLite's column metadata names it.</summary>
     public static IReadOnlyDictionary<string, StoreColumn> Kinds { get; } = All

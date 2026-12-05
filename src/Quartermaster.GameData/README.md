@@ -1,6 +1,6 @@
 # Quartermaster.GameData
 
-The game's data, read from the player's own `Data.p4k`: the archive, CryXmlB, the DataForge database, the object containers, and the extraction of the places. It ships in the executable for `places update`, and runs only in a command's process, never in the background app (ADR 0018). It reads only the archive's open entries (ADR 0024). How is `docs/locations.md` "The Code", and what the archive holds is `docs/game-data.md`.
+The game's data, read from the player's own `Data.p4k`: the archive, CryXmlB, the DataForge database, the object containers, and the extraction of the places. It ships in the executable for `game-data update`, and runs only in a command's process, never in the background app (ADR 0018). It reads only the archive's open entries (ADR 0024). How is `docs/locations.md` "The Code", and what the archive holds is `docs/game-data.md`.
 
 ## Entry Points
 

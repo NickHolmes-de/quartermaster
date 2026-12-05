@@ -26,7 +26,7 @@ internal static class AppCommands
             ConsoleCommands.VoiceCommand.Create(),
             ConsoleCommands.KeyCommand.Create(),
             ConsoleCommands.SetupCommand.Create(),
-            ConsoleCommands.PlacesCommand.Create(),
+            ConsoleCommands.GameDataCommand.Create(),
         };
 
         // Running with no command starts the background app (docs/app.md "One Executable, Two Faces").

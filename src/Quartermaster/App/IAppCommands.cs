@@ -46,7 +46,7 @@ internal interface IAppCommands
     /// </summary>
     bool PlacesNeedUpdate { get; }
 
-    /// <summary>Opens <c>quartermaster places update</c> in a terminal, with the game's folder the app knows.</summary>
+    /// <summary>Opens <c>quartermaster game-data update</c> in a terminal, with the game's folder the app knows.</summary>
     void OpenPlacesUpdate();
 
     /// <summary>Opens the app's data folder for the player.</summary>

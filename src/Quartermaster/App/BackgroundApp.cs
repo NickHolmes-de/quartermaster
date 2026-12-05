@@ -644,8 +644,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     {
         var install = GameFolder();
         _launcher.OpenCommand(install is null
-            ? ConsoleCommands.PlacesCommand.UpdateCommand
-            : $"{ConsoleCommands.PlacesCommand.UpdateCommand} {ConsoleCommands.PlacesCommand.GameFolderName} \"{install.Folder}\"");
+            ? ConsoleCommands.GameDataCommand.UpdateCommand
+            : $"{ConsoleCommands.GameDataCommand.UpdateCommand} {ConsoleCommands.GameDataCommand.GameFolderName} \"{install.Folder}\"");
     });
 
     /// <inheritdoc/>

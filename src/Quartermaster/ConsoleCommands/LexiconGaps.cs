@@ -153,7 +153,7 @@ internal static class LexiconGaps
 
         if (stores.Count == 0)
         {
-            output.WriteLine("No store of places: build one with \"quartermaster places update\".");
+            output.WriteLine("No store of places: build one with \"quartermaster game-data update\".");
         }
 
         IReadOnlyList<LedgerRecord> records = [];

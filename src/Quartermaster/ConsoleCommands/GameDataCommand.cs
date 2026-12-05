@@ -7,20 +7,22 @@ using Quartermaster.GameData.Archive;
 using Quartermaster.GameData.Extraction;
 using Quartermaster.Places;
 using Quartermaster.Reports;
+using Quartermaster.Store.Sqlite;
 
 namespace Quartermaster.ConsoleCommands;
 
 /// <summary>
-/// <c>Quartermaster.exe places update</c> builds the store of places for one channel from its own <c>Data.p4k</c>,
-/// and <c>places status</c> says each store's build and whether it matches the game's (ADR 0018, docs/locations.md
-/// "The Command"). It reads the game's folder only, and writes only the store. It prints counts, never a place, and the
+/// <c>Quartermaster.exe game-data update</c> builds the universe's file for one channel from its own <c>Data.p4k</c>,
+/// and <c>game-data status</c> says each file's build and whether it matches the game's (ADR 0018, docs/locations.md
+/// "The Command", docs/universe-store.md "How the Extraction Writes It"). It reads the game's folder only, and writes
+/// only the file and the store of places beside it. It prints counts, never a place.
 /// </summary>
-internal static class PlacesCommand
+internal static class GameDataCommand
 {
-    public const string Name = "places";
+    public const string Name = "game-data";
 
-    /// <summary>The command the tray menu opens to update the store, before the folder's option.</summary>
-    public const string UpdateCommand = "places update";
+    /// <summary>The command the tray menu opens to update the file, before the folder's option.</summary>
+    public const string UpdateCommand = "game-data update";
 
     /// <summary>The option that names the channel's folder.</summary>
     public const string GameFolderName = "--game-folder";
@@ -29,7 +31,7 @@ internal static class PlacesCommand
     {
         var session = new ConsoleSession();
         var updateFolder = FolderOption();
-        var update = new Command("update", "Build the store of places from the game's own archive, once after each patch.")
+        var update = new Command("update", "Build the game's data from its own archive, once after each patch.")
         {
             updateFolder,
             session.KeepOpen,
@@ -45,7 +47,7 @@ internal static class PlacesCommand
         }));
 
         var statusFolder = FolderOption();
-        var status = new Command("status", "Say each store of places' build, and whether it matches the game's last build.")
+        var status = new Command("status", "Say each channel's game data's build, and whether it matches the game's last build.")
         {
             statusFolder,
             session.KeepOpen,
@@ -60,13 +62,13 @@ internal static class PlacesCommand
                 : Status(AppFolder.Path, channel => ChannelFolder(install, channel), Console.Out));
         }));
 
-        return new Command(Name, "Build or check the store of places the voice's answers come from.") { update, status };
+        return new Command(Name, "Build or check the game's data the voice's answers come from.") { update, status };
     }
 
     /// <summary>
-    /// Builds and writes the store for <paramref name="install"/>'s channel, and prints one line. Exits 0 when the
-    /// store is written, 1 when the extraction fails and the store stays as it was, and 2 when the folder holds no
-    /// <c>Data.p4k</c>.
+    /// Builds and writes the universe's file for <paramref name="install"/>'s channel, and the store of places beside it
+    /// until the app reads the file, and prints one line. Exits 0 when both are written, 1 when the extraction or the
+    /// write fails and the file stays as it was, and 2 when the folder holds no <c>Data.p4k</c>.
     /// </summary>
     internal static int Update(GameInstall install, string appFolder, TimeProvider time, TextWriter output)
     {
@@ -80,54 +82,61 @@ internal static class PlacesCommand
         try
         {
             var result = PlacesExtraction.Run(install, time.GetUtcNow());
-            PlaceStoreFile.Write(PlaceStoreFile.PathFor(appFolder, install.Channel), result.Store);
             var store = result.Store;
+            // The store the app reads first, so that it is written even when SQLite can't write the file.
+            PlaceStoreFile.Write(PlaceStoreFile.PathFor(appFolder, install.Channel), store);
+            UniverseFile.Write(UniverseFile.PathFor(appFolder, install.Channel), store);
             var seconds = time.GetElapsedTime(started).TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture);
             output.WriteLine($"Wrote {store.Places.Count} places from {ConsoleText.Clean(store.Channel)}, {ConsoleText.Clean(store.Version)} (build {ConsoleText.Clean(store.Build)}) in {seconds} s{Unknown(result)}");
             return 0;
         }
-        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or NotSupportedException)
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or NotSupportedException or SqliteException or SqliteLoadException)
         {
-            output.WriteLine($"The places were not updated, and the store stays as it was: {ConsoleText.Clean(e.Message)}");
+            output.WriteLine($"The game's data was not updated, and the file stays as it was: {ConsoleText.Clean(e.Message)}");
             return 1;
         }
     }
 
     /// <summary>
-    /// Says, for each channel's store, its build and when it was built, and whether that matches the last build the
-    /// channel's <c>Game.log</c> named. Exits 0, or 1 when a store can't be read.
+    /// Says, for each channel's universe's file, its build and when it was built, from its header alone, and whether that
+    /// matches the last build the channel's <c>Game.log</c> named. Exits 0, or 1 when a file can't be read.
     /// </summary>
     /// <param name="channelFolder">The game's folder for a channel.</param>
     internal static int Status(string appFolder, Func<string, string> channelFolder, TextWriter output)
     {
-        var stores = PlaceStoreFile.Paths(appFolder);
-        if (stores.Count == 0)
+        var files = UniverseFile.Paths(appFolder);
+        if (files.Count == 0)
         {
-            output.WriteLine($"No store of places yet: run quartermaster {UpdateCommand}.");
+            output.WriteLine($"No game data yet: run quartermaster {UpdateCommand}.");
             return 0;
         }
 
         var exit = 0;
-        foreach (var path in stores)
+        foreach (var path in files)
         {
             var channel = Path.GetFileNameWithoutExtension(path);
-            PlaceStore store;
+            UniverseHeader header;
             try
             {
-                store = PlaceStoreFile.Read(path);
+                header = UniverseFile.ReadHeader(path);
+            }
+            catch (SqliteLoadException e)
+            {
+                output.WriteLine($"The game's data can't be read: {ConsoleText.Clean(e.Message)}.");
+                return 1;
             }
             catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
             {
-                output.WriteLine($"{ConsoleText.Clean(channel)}: the store can't be read ({ConsoleText.Clean(e.Message)}): run quartermaster {UpdateCommand}.");
+                output.WriteLine($"{ConsoleText.Clean(channel)}: the game's data can't be read ({ConsoleText.Clean(e.Message)}): run quartermaster {UpdateCommand}.");
                 exit = 1;
                 continue;
             }
 
-            var built = store.BuiltAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
-            var line = $"{ConsoleText.Clean(store.Channel)}: {ConsoleText.Clean(store.Version)} (build {ConsoleText.Clean(store.Build)}), built {built}";
-            var build = LastBuild(channelFolder(store.Channel));
+            var built = header.BuiltAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+            var line = $"{ConsoleText.Clean(header.Channel)}: {ConsoleText.Clean(header.Version)} (build {ConsoleText.Clean(header.Build)}), built {built}";
+            var build = LastBuild(channelFolder(header.Channel));
             output.WriteLine(build is null ? $"{line}; no Game.log names the game's build."
-                : PlaceStoreFile.Stale(store, build) ? $"{line}; the game's last build is {ConsoleText.Clean(build)}: run quartermaster {UpdateCommand}."
+                : UniverseFile.Stale(header, build) ? $"{line}; the game's last build is {ConsoleText.Clean(build)}: run quartermaster {UpdateCommand}."
                 : $"{line}; it matches the game's last build.");
         }
 
