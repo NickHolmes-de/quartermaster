@@ -115,6 +115,8 @@ This is the design of #167, from a probe of LIVE 4.10 (`sc-alpha-4.10.0`, 4.10.2
 
 ## The Store
 
+The universe's file is to replace this store, with the places' tables in a SQLite database per channel, read whole into memory (`docs/universe-store.md` "The Universe's File"). #476 has the command write it, and #477 has the app read it; until then, the app reads the store as this section says.
+
 - **One file per channel**: `%LOCALAPPDATA%\Quartermaster\places\<CHANNEL>.json` (`docs/app-files.md` "Where Its Files Live"), since LIVE and PTU differ.
 - **Its form**: one JSON document, written and read through a source-generated context (`Quartermaster.Places`, #172). A header holds `format` (2, since a place's `description` was added), the channel, branch, version and build, and when it was built; then the places. Its names are in snake case (`built_at`, `entity_names`), and a kind is its name (`Outpost`). On LIVE 4.10 it holds 1,974 places, 850 of them shown and 980 with a position, in a file of about 0.47 MB.
 - **Written whole**, to a temporary file in the folder that then replaces the store, so that the background app never reads half a store.
@@ -124,6 +126,8 @@ This is the design of #167, from a probe of LIVE 4.10 (`sc-alpha-4.10.0`, 4.10.2
 - **No personal data**: it holds only the game's data. It is still never sent whole anywhere: a query's result carries only what the views hold (`docs/voice-llm-allow-list.md` "The Allow-List").
 
 ## Knowing When to Update
+
+With the universe's file (#477), the check reads the file's header, and a file of another format is refused as a store is here (`docs/universe-store.md` "Its Header"). The notes and the menu item stay, under the names #486 decides.
 
 - **At each game start**, the build `Game.log` names (`BuildNamedLine.Build`) is compared with the store's for the game's channel (`PlacesStatus`, `docs/app-wiring.md` "The Wiring"), by one check, `PlaceStoreFile.Stale`, which `places status` uses too. `PlacesStatus` keeps the outcome as the union `PlacesState(NotWanted, NotBuilt, Refused, Stale, Matches)`, each case holding only its own details (the refusal's reason, the two builds), and the tray's note and the log's reason are exhaustive switches over it. `NotWanted` holds only until the app's start has loaded the store, so the note shows from then on, whatever voice's state.
 - **On a mismatch, or with no store**:
