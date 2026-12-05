@@ -35,6 +35,13 @@ public sealed class PhraseMatcherTests
     [InlineData("Now toggle the lights?", null)]
     [InlineData("Now lights off, please.", "lights_off")]
     [InlineData("[BLANK_AUDIO] Gear up.", "retract_landing_gear")]
+    [InlineData("Decoys now!", "launch_decoys")]
+    [InlineData("Gear down now, please.", "deploy_landing_gear")]
+    [InlineData("Now decoys now.", "launch_decoys")]
+    [InlineData("Gear down, now.", "deploy_landing_gear")]
+    [InlineData("All countermeasures!", "all_countermeasures")]
+    [InlineData("Panic decoys!", null)]
+    [InlineData("Dump decoys.", null)]
     public void Match_AsTheModelWritesIt_IsNormalised(string text, string? name)
     {
         var utterance = PhraseMatcher.Match(text);

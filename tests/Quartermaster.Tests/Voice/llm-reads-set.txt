@@ -18,7 +18,7 @@ command | lights_on | I can't see a thing, turn the lights on
 command | lights_off | kill the lights
 command | toggle_lights | flip the headlights
 command | launch_decoys | pop some flares
-command | panic_decoys | dump all the decoys now
+command | all_countermeasures | dump all the decoys now
 command | deploy_noise | fire off the noise
 command | eject | eject me from the ship
 command | self_destruct | blow the ship up

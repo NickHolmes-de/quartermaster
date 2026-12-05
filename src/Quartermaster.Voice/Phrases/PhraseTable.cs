@@ -29,7 +29,7 @@ public static class PhraseTable
         new("lights off", ["headlights off"], "lights_controller", "v_lights_off"),
         new("toggle lights", ["lights", "headlights"], "lights_controller", "v_lights"),
         new("launch decoys", ["decoys", "flares"], "spaceship_defensive", "v_weapon_countermeasure_decoy_launch"),
-        new("panic decoys", ["dump decoys"], "spaceship_defensive", "v_weapon_countermeasure_decoy_launch_panic"),
+        new("all countermeasures", [], "spaceship_defensive", "v_weapon_countermeasure_decoy_launch_panic"),
         new("deploy noise", ["noise", "chaff"], "spaceship_defensive", "v_weapon_countermeasure_noise_launch"),
         new("eject", ["punch out"], "seat_general", "v_eject", Destructive: true),
         new("self destruct", ["initiate self destruct"], "spaceship_general", "v_self_destruct", Destructive: true),

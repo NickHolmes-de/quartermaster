@@ -182,7 +182,7 @@ public static partial class PhraseMatcher
         return into[..length];
     }
 
-    /// <summary>A part without "please" at either end and without a leading "now".</summary>
+    /// <summary>A part without "please" or "now" at either end.</summary>
     private static ReadOnlySpan<char> Polite(ReadOnlySpan<char> part)
     {
         int before;
@@ -190,7 +190,7 @@ public static partial class PhraseMatcher
         {
             before = part.Length;
             part = StripWord(part, "please");
-            part = StripStart(part, "now");
+            part = StripWord(part, "now");
         }
         while (part.Length != before);
 

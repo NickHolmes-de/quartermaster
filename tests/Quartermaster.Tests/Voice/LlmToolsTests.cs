@@ -310,8 +310,8 @@ public sealed class LlmToolsTests
     {
         var description = LlmTools.GameActionTool.Description;
 
-        Assert.EndsWith("Chaff is noise: deploy_noise. Decoys are flares: launch_decoys; dumping all of them is panic_decoys. Gear in or up is retract_landing_gear. Asking the tower for a pad is request_landing. Unlocking everything is unlock_the_doors. Blowing the ship up is self_destruct. Getting the player out is eject.", description, StringComparison.Ordinal);
-        string[] actions = ["deploy_noise", "launch_decoys", "panic_decoys", "retract_landing_gear", "request_landing", "unlock_the_doors", "self_destruct", "eject"];
+        Assert.EndsWith("Chaff is noise: deploy_noise. Decoys are flares: launch_decoys; dumping all of them is all_countermeasures. Gear in or up is retract_landing_gear. Asking the tower for a pad is request_landing. Unlocking everything is unlock_the_doors. Blowing the ship up is self_destruct. Getting the player out is eject.", description, StringComparison.Ordinal);
+        string[] actions = ["deploy_noise", "launch_decoys", "all_countermeasures", "retract_landing_gear", "request_landing", "unlock_the_doors", "self_destruct", "eject"];
         Assert.All(actions, action => Assert.Contains(PhraseTable.Commands, command => command.Name == action));
     }
 
