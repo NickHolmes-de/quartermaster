@@ -68,6 +68,14 @@ public sealed class GlobalIni
     public string? Resolve(string locale) =>
         locale.StartsWith('@') && Value(locale.AsSpan(1)) is { Length: > 0 } text ? text : null;
 
+    /// <summary>
+    /// A name a locale names, as <see cref="Resolve"/> gives it, but null for one of the game's placeholders, such as
+    /// <c>&lt;= PLACEHOLDER =&gt;</c>, so that no placeholder is ever a name (docs/universe-store.md "The Rules for Every
+    /// Table").
+    /// </summary>
+    public string? ResolveName(string locale) =>
+        Resolve(locale) is { } text && !(text.StartsWith("<=", StringComparison.Ordinal) && text.EndsWith("=>", StringComparison.Ordinal)) ? text : null;
+
     /// <summary>The value of <paramref name="key"/>, trimmed, decoded only now; null when the file lacks it.</summary>
     public string? Value(ReadOnlySpan<char> key) =>
         _values.TryGetValue(key, out var value) ? Encoding.UTF8.GetString(_utf8.AsSpan(value)).Trim() : null;

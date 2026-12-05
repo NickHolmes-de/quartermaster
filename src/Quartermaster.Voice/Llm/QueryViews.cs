@@ -193,7 +193,7 @@ public static class QueryViews
         ("share", StoreUnit.Share),
         ("count", StoreUnit.Count),
         ("days", StoreUnit.Count),
-        ("scu", StoreUnit.Count),
+        ("scu", StoreUnit.Scu),
         ("km", StoreUnit.Kilometres),
     ];
 

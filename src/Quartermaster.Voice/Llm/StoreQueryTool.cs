@@ -257,6 +257,7 @@ public sealed partial class StoreQueryTool(QueryConnection connection, Action<St
                 StoreUnit.Degrees => Figures.Degrees(number, 1),
                 StoreUnit.DegreesWhole => Figures.Degrees(number, 0),
                 StoreUnit.BeatsPerMinute => Figures.BeatsPerMinute(number),
+                StoreUnit.Scu => Figures.Scu(number),
                 _ => Figures.Count((long)Math.Round(number, MidpointRounding.AwayFromZero)),
             },
             _ => Convert.ToString(value, CultureInfo.InvariantCulture),

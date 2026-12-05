@@ -33,7 +33,7 @@ public sealed class GameDataCommandTests : IDisposable
         var exit = GameDataCommand.Update(_install, _appFolder, new ManualTime(DateTimeOffset.UnixEpoch), _output);
 
         Assert.Equal(0, exit);
-        Assert.Matches(@"^Wrote 4 places from LIVE, 9\.9\.1\.1 \(build 1234567\) in \d+\.\d s, with 1 type and 1 amenity the app doesn't know$", _output.ToString().Trim());
+        Assert.Matches(@"^Wrote 4 places and 2 ships from LIVE, 9\.9\.1\.1 \(build 1234567\) in \d+\.\d s, with 1 type and 1 amenity the app doesn't know; 1 ship name whose records disagree, 1 loadout entry naming no record$", _output.ToString().Trim());
         Assert.Equal(4, UniverseFile.Read(UniverseFile.PathFor(_appFolder, "LIVE")).Places.Count);
         Assert.False(Directory.Exists(Path.Combine(_appFolder, "places")));
     }

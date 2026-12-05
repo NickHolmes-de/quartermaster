@@ -83,12 +83,13 @@ internal static class GameDataCommand
         var started = time.GetTimestamp();
         try
         {
-            var result = PlacesExtraction.Run(install, time.GetUtcNow());
-            var store = result.Store;
-            UniverseFile.Write(UniverseFile.PathFor(appFolder, install.Channel), store);
+            var result = GameDataExtraction.Run(install, time.GetUtcNow());
+            var store = result.Places.Store;
+            var ships = result.Ships;
+            UniverseFile.Write(UniverseFile.PathFor(appFolder, install.Channel), store, ships.Ships);
             DeleteOldStore(appFolder, install.Channel);
             var seconds = time.GetElapsedTime(started).TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture);
-            output.WriteLine($"Wrote {store.Places.Count} places from {ConsoleText.Clean(store.Channel)}, {ConsoleText.Clean(store.Version)} (build {ConsoleText.Clean(store.Build)}) in {seconds} s{Unknown(result)}");
+            output.WriteLine($"Wrote {store.Places.Count} places and {ships.Ships.Count} ships from {ConsoleText.Clean(store.Channel)}, {ConsoleText.Clean(store.Version)} (build {ConsoleText.Clean(store.Build)}) in {seconds} s{Unknown(result.Places)}{LeftOut(ships)}");
             return 0;
         }
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or NotSupportedException or SqliteException or SqliteLoadException)
@@ -198,6 +199,33 @@ internal static class GameDataCommand
         }
 
         return parts.Count == 0 ? string.Empty : $", with {string.Join(" and ", parts)} the app doesn't know";
+    }
+
+    /// <summary>What the ships' extraction counted and left out, naming none: "; 3 ship names whose records disagree, 2 records missing".</summary>
+    private static string LeftOut(ShipsResult ships)
+    {
+        var parts = new List<string>();
+        if (ships.NamesDisagreeing > 0)
+        {
+            parts.Add($"{ships.NamesDisagreeing} ship {(ships.NamesDisagreeing == 1 ? "name whose records disagree" : "names whose records disagree")}");
+        }
+
+        if (ships.MissingRecords > 0)
+        {
+            parts.Add($"{ships.MissingRecords} loadout {(ships.MissingRecords == 1 ? "entry" : "entries")} naming no record");
+        }
+
+        if (ships.EncryptedLoadouts > 0)
+        {
+            parts.Add($"{ships.EncryptedLoadouts} encrypted {(ships.EncryptedLoadouts == 1 ? "loadout" : "loadouts")} left out");
+        }
+
+        if (ships.UnreadableRecords > 0)
+        {
+            parts.Add($"{ships.UnreadableRecords} vehicle {(ships.UnreadableRecords == 1 ? "record" : "records")} the app can't read");
+        }
+
+        return parts.Count == 0 ? string.Empty : "; " + string.Join(", ", parts);
     }
 
     private static int NoFolder(string? given, TextWriter output)

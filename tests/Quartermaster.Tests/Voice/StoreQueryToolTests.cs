@@ -75,6 +75,8 @@ public sealed class StoreQueryToolTests : IDisposable
     [InlineData("SELECT sum(hours) AS mined_hours FROM runs WHERE activity = 'mining'", "3.5")]
     [InlineData("SELECT max(hydrogen_share) AS most_share FROM legs", "14%")]
     [InlineData("SELECT count(*) AS legs_scu FROM legs", "14")]
+    [InlineData("SELECT max(hours) / 7 AS hold_scu FROM runs", "0.21")]
+    [InlineData("SELECT max(hours) / 3 AS hold_scu FROM runs", "0.5")]
     [InlineData("SELECT count(*) AS leg_count FROM legs", "14")]
     [InlineData("SELECT max(hours) AS longest_km FROM runs", "1.5 km")]
     public void AComputedColumn_IsRoundedByItsNamesEnding(string sql, string expected) =>

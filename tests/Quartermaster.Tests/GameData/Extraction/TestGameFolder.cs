@@ -7,8 +7,8 @@ using static Quartermaster.Tests.GameData.DataForge.TestDataForge;
 namespace Quartermaster.Tests.GameData.Extraction;
 
 /// <summary>
-/// A made-up channel's folder for the places: a <c>Data.p4k</c> holding a made-up DataForge database, English text
-/// and object containers, and a <c>build_manifest.id</c>, with no bytes from the game (DEV-7).
+/// A made-up channel's folder for the game data: a <c>Data.p4k</c> holding a made-up DataForge database of places and
+/// ships, English text and object containers, and a <c>build_manifest.id</c>, with no bytes from the game (DEV-7).
 /// </summary>
 internal static class TestGameFolder
 {
@@ -26,9 +26,10 @@ internal static class TestGameFolder
     /// </summary>
     public static void Write(string channelFolder, bool withDatabase = true, bool withManifest = true)
     {
+        var (database, shipText) = Database();
         var files = new List<TestArchive.File>
         {
-            new(@"Data\Localization\english\global.ini", Encoding.UTF8.GetBytes("﻿Sun_Name=Ostrin\r\nKesh_Name=Kesh\r\nRest_Name,P=Miller's Rest\r\nOdd_Name=Odd Spot\r\nTemplate_Name=Template\r\nKesh_Desc=A wet world.\\nKnown for <EM4>rain</EM4> and ~mission(Contractor|Name) storms, 40 days a year.\r\nShared_Desc=A place in the system.\r\n")),
+            new(@"Data\Localization\english\global.ini", Encoding.UTF8.GetBytes("﻿Sun_Name=Ostrin\r\nKesh_Name=Kesh\r\nRest_Name,P=Miller's Rest\r\nOdd_Name=Odd Spot\r\nTemplate_Name=Template\r\nKesh_Desc=A wet world.\\nKnown for <EM4>rain</EM4> and ~mission(Contractor|Name) storms, 40 days a year.\r\nShared_Desc=A place in the system.\r\n" + shipText)),
             new(@"Data\ObjectContainers\PU\system\ostrin\ostrinsystem.socpak", Container("ostrinsystem", $"""
                 <Child name="Data/ObjectContainers/PU/system/ostrin/star.socpak" pos="0,0,0" starMapRecord="{Star}" entityName="Ostrin_Star" />
                 <Child name="Data/ObjectContainers/PU/loc/kesh.socpak" external="1" pos="1000,0,0" rot="0.70710678118654752,0,0,0.70710678118654752" starMapRecord="{Planet}" entityName="Kesh_Planet">
@@ -47,7 +48,7 @@ internal static class TestGameFolder
         };
         if (withDatabase)
         {
-            files.Add(new(@"Data\Game2.dcb", Database()));
+            files.Add(new(@"Data\Game2.dcb", database));
         }
 
         File.WriteAllBytes(Path.Combine(channelFolder, "Data.p4k"), TestArchive.Write([.. files]));
@@ -69,7 +70,11 @@ internal static class TestGameFolder
         return bytes.ToArray();
     }
 
-    private static byte[] Database()
+    /// <summary>
+    /// The database, with the places' records and two ships of one name whose cargo differs, one naming an item the
+    /// database lacks, and the English text that names the ships.
+    /// </summary>
+    private static (byte[] Database, string ShipText) Database()
     {
         var dataForge = new TestDataForge();
         var type = dataForge.Struct("StarMapObjectType", -1, new Field("name", StringType));
@@ -108,6 +113,12 @@ internal static class TestGameFolder
         Place("Odd", Hidden, "@Odd_Name", weird, Star, [], hidden: true, description: "@Shared_Desc");
         Place("Template", Template, "@Template_Name", outpost, Guid.Empty, []);
         Place("Beacon", Beacon, "@No_Such_Key", outpost, Planet, []);
-        return dataForge.Write();
+
+        var ships = new TestShips(dataForge);
+        var maker = ships.Manufacturer("ANVL", "Anvil Aerospace");
+        var grid = ships.Grid("Grid_Test", 2.5f, 2.5f, 2.5f);
+        ships.Ship("ANVL_Asgard", "Anvil Asgard", maker, loadout: [new(grid), new(Guid.NewGuid())]);
+        ships.Ship("ANVL_Asgard_BIS2950", "Anvil Asgard", maker);
+        return (dataForge.Write(), ships.TextLines);
     }
 }

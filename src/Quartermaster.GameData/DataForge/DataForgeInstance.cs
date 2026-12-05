@@ -100,6 +100,12 @@ internal sealed class DataForgeInstance
     public DataForgeRecord? GetReference(string name) => _database.ReadReference(At(name, DataType.Reference));
 
     /// <summary>
+    /// The GUID a reference field names, <see cref="Guid.Empty"/> for none, so that a reference to a record the database
+    /// lacks can be told from none.
+    /// </summary>
+    public Guid GetReferenceId(string name) => _database.ReadGuid(At(name, DataType.Reference) + 4);
+
+    /// <summary>
     /// The records an array of references names, each null when it names none or a record the database lacks.
     /// </summary>
     public IReadOnlyList<DataForgeRecord?> GetReferences(string name) => _database.ReadReferenceArray(AtArray(name, DataType.Reference));

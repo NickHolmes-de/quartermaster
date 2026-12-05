@@ -6,8 +6,8 @@ namespace Quartermaster.Voice.Llm;
 /// <summary>
 /// The figures a query returns, rounded and written as they are to be spoken (docs/voice-llm-views.md "The Ledger's
 /// Views", CLOUD-10), so that the LLM rounds nothing: an amount of aUEC to three significant figures (12,437 is
-/// 12,400, and 845 stays 845), hours to one decimal place, a share of the tank to a whole percent, and a distance in
-/// kilometres to two significant figures. Hours and shares are written by
+/// 12,400, and 845 stays 845), hours to one decimal place, a share of the tank to a whole percent, a distance in
+/// kilometres to two significant figures, and SCU to at most two decimal places. Hours and shares are written by
 /// <see cref="Decimals.Fixed"/>, as the console report writes them, so that a figure spoken and printed agree.
 /// </summary>
 public static class Figures
@@ -84,6 +84,24 @@ public static class Figures
 
     /// <summary>A whole count, as digits: <c>4</c>.</summary>
     public static string Count(long count) => count.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// SCU to at most two decimal places, without trailing zeros: <c>180</c>, <c>15.6</c>, <c>0.04</c>. An amount that
+    /// rounds to 0 is <c>0</c>, never <c>-0</c>.
+    /// </summary>
+    public static string Scu(double scu)
+    {
+        // Rounded as the decimal it reads as, its shortest form, so that 1.005 is 1.01; a figure past what a decimal holds
+        // is no SCU, and is rounded as a double.
+        if (double.IsFinite(scu) && Math.Abs(scu) < 1e15)
+        {
+            var shortest = decimal.Parse(scu.ToString(CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture);
+            var exact = Math.Round(shortest, 2, MidpointRounding.AwayFromZero);
+            return (exact == 0 ? 0m : exact).ToString("0.##", CultureInfo.InvariantCulture);
+        }
+
+        return Math.Round(scu, 2, MidpointRounding.AwayFromZero).ToString("0.##", CultureInfo.InvariantCulture);
+    }
 
     private static double TwoFigures(double value)
     {

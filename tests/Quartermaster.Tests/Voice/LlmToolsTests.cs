@@ -118,6 +118,19 @@ public sealed class LlmToolsTests
     public void Kilometres_ADistance_IsTwoSignificantFigures(double metres, string spoken) =>
         Assert.Equal(spoken, Figures.Kilometres(metres));
 
+    [Theory]
+    [InlineData(180, "180")]
+    [InlineData(15.6, "15.6")]
+    [InlineData(58.799999237, "58.8")]
+    [InlineData(0.04, "0.04")]
+    [InlineData(0.005, "0.01")]
+    [InlineData(1.005, "1.01")]
+    [InlineData(2.675, "2.68")]
+    [InlineData(1.10, "1.1")]
+    [InlineData(-0.001, "0")]
+    public void Scu_IsAtMostTwoDecimalPlacesWithoutTrailingZeros(double scu, string spoken) =>
+        Assert.Equal(spoken, Figures.Scu(scu));
+
     [Fact]
     public void HoursAndShares_AreRoundedAsSpoken()
     {

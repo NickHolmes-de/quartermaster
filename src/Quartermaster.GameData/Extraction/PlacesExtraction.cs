@@ -1,5 +1,4 @@
 using System.Text.RegularExpressions;
-using Quartermaster.Game;
 using Quartermaster.GameData.Archive;
 using Quartermaster.GameData.DataForge;
 using Quartermaster.Places;
@@ -9,20 +8,11 @@ namespace Quartermaster.GameData.Extraction;
 /// <summary>
 /// Builds a channel's store of places from its own <c>Data.p4k</c> (ADR 0018, docs/locations.md "The Extraction"):
 /// the starmap's records and the amenity types from the DataForge database, the names from <c>global.ini</c>, and
-/// the positions and entity names from the systems' object containers. It only reads the game's folder.
+/// the positions and entity names from the systems' object containers. <see cref="GameDataExtraction"/> opens the
+/// archive and runs it.
 /// </summary>
 public static partial class PlacesExtraction
 {
-    /// <summary>
-    /// The DataForge database's path in the archive.
-    /// </summary>
-    internal const string DatabaseEntry = @"Data\Game2.dcb";
-
-    /// <summary>
-    /// The English text's path in the archive.
-    /// </summary>
-    internal const string TextEntry = @"Data\Localization\english\global.ini";
-
     private const string ContainersFolder = @"data\objectcontainers\pu\";
 
     private static readonly Dictionary<string, PlaceKind> Kinds = new(StringComparer.Ordinal)
@@ -79,47 +69,23 @@ public static partial class PlacesExtraction
     internal static IReadOnlyList<string> ForAmenity(string amenity) => Amenities.GetValueOrDefault(amenity) ?? [];
 
     /// <summary>
-    /// The store for the channel <paramref name="install"/> names, built at <paramref name="builtAt"/>.
+    /// The places of the channel <paramref name="archive"/> is from: the systems' containers among
+    /// <paramref name="containers"/> walked for positions and entity names, then the starmap's records read.
     /// </summary>
-    /// <exception cref="FileNotFoundException">The folder holds no <c>build_manifest.id</c>.</exception>
-    /// <exception cref="InvalidDataException">The archive lacks the database or the text, or one of them can't be read.</exception>
-    public static PlacesResult Run(GameInstall install, DateTimeOffset builtAt)
+    internal static PlacesResult Run(P4kArchive archive, Dictionary<string, P4kEntry> containers, DataForgeDatabase records, GlobalIni names, string channel, BuildManifest manifest, DateTimeOffset builtAt)
     {
-        ArgumentNullException.ThrowIfNull(install);
-        var manifest = BuildManifest.Read(install.Folder);
-        using var archive = P4kArchive.Open(Path.Combine(install.Folder, P4kArchive.FileName));
-
-        // One pass over the directory finds the database, the text and every container of the systems.
-        P4kEntry? database = null;
-        P4kEntry? text = null;
-        var containers = new Dictionary<string, P4kEntry>(StringComparer.Ordinal);
-        foreach (var entry in archive.ReadDirectory(IsWanted))
-        {
-            if (entry.Name.Equals(DatabaseEntry, StringComparison.OrdinalIgnoreCase))
-            {
-                database = entry;
-            }
-            else if (entry.Name.Equals(TextEntry, StringComparison.OrdinalIgnoreCase))
-            {
-                text = entry;
-            }
-            else if (entry.Name.EndsWith(".socpak", StringComparison.OrdinalIgnoreCase) && entry.Name.StartsWith(ContainersFolder, StringComparison.OrdinalIgnoreCase))
-            {
-                containers.TryAdd(entry.Name.ToLowerInvariant(), entry);
-            }
-        }
-
-        var records = DataForgeDatabase.Read(archive.Read(database ?? throw new InvalidDataException($"The archive holds no {DatabaseEntry}")));
-        var names = GlobalIni.Parse(archive.Read(text ?? throw new InvalidDataException($"The archive holds no {TextEntry}")));
-
         var walker = new ObjectContainers(archive, containers);
         foreach (var system in containers.Keys.Where(key => SystemContainer().IsMatch(key)).Order(StringComparer.Ordinal))
         {
             walker.WalkSystem(system);
         }
 
-        return Build(records, names, walker, install.Channel, manifest, builtAt);
+        return Build(records, names, walker, channel, manifest, builtAt);
     }
+
+    /// <summary>Whether <paramref name="name"/> is an object container under the systems' folder, which the places' walk may open.</summary>
+    internal static bool IsContainer(ReadOnlySpan<char> name) =>
+        name.EndsWith(".socpak", StringComparison.OrdinalIgnoreCase) && name.StartsWith(ContainersFolder, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// The places of the starmap's records, keeping each whose parents lead to a star and whose name the text holds
@@ -187,12 +153,6 @@ public static partial class PlacesExtraction
         var store = new PlaceStore(channel, manifest.Branch, manifest.Version, manifest.Build, builtAt, places);
         return new PlacesResult(store, walker.Opened, [.. unknownKinds], [.. unknownServices]);
     }
-
-    /// <summary>Whether <see cref="Run"/> wants a directory entry: the database, the text or a container of the systems.</summary>
-    private static bool IsWanted(ReadOnlySpan<char> name) =>
-        name.Equals(DatabaseEntry, StringComparison.OrdinalIgnoreCase)
-        || name.Equals(TextEntry, StringComparison.OrdinalIgnoreCase)
-        || (name.EndsWith(".socpak", StringComparison.OrdinalIgnoreCase) && name.StartsWith(ContainersFolder, StringComparison.OrdinalIgnoreCase));
 
     private static bool LeadsToAStar(DataForgeRecord record)
     {

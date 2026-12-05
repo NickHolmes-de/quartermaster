@@ -17,8 +17,11 @@ public enum StoreUnit
     /// <summary>Kilometres to two significant figures.</summary>
     Kilometres,
 
-    /// <summary>A whole count, or SCU.</summary>
+    /// <summary>A whole count.</summary>
     Count,
+
+    /// <summary>SCU, to at most two decimal places, without trailing zeros.</summary>
+    Scu,
 
     /// <summary>A temperature in °C to one decimal place, said as degrees.</summary>
     Degrees,

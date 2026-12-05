@@ -13,6 +13,10 @@ namespace Quartermaster.App;
 /// </summary>
 internal static class PlacesAdapter
 {
+    /// <summary>The places' tables, the ones <see cref="Store"/> reads.</summary>
+    public static IReadOnlyList<StoreTable> Tables { get; } =
+        [StoreTables.Places, StoreTables.PlaceServices, StoreTables.PlacePositions, StoreTables.PlaceEntities];
+
     /// <summary>The tables' rows for the store of places, each place numbered in the store's order.</summary>
     /// <param name="places">The store of places; null for none, which leaves the tables empty.</param>
     public static StoreRows Rows(PlaceIndex? places)

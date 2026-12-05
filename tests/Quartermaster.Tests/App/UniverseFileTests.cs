@@ -1,7 +1,9 @@
 using Quartermaster.App;
+using Quartermaster.GameData.Extraction;
 using Quartermaster.Places;
 using Quartermaster.Store.Sqlite;
 using Quartermaster.Tests.Places;
+using Quartermaster.Voice.Llm;
 
 namespace Quartermaster.Tests.App;
 
@@ -135,6 +137,86 @@ public sealed class UniverseFileTests : IDisposable
         Assert.Equal("7654321", UniverseFile.ReadHeader(path).Build);
         Assert.False(File.Exists(left));
         Assert.Equal([path], Directory.GetFiles(Path.GetDirectoryName(path)!));
+    }
+
+    private static readonly ExtractedShip[] Ships =
+    [
+        new("ANVL_Asgard", "Anvil Asgard", true, "spaceship", "Anvil Aerospace", "Combat", null, 2, 180, null, 15.6, 7.7, ["SHLD_A", "SHLD_A", "QDRV_B"]),
+        new("ANVL_Asgard_BIS2950", "Anvil Asgard", false, "spaceship", "Anvil Aerospace", "Combat", null, 2, 180, null, 15.6, 7.7, []),
+    ];
+
+    [Fact]
+    public void Write_TheShips_FillsShipsAndTheirLoadouts()
+    {
+        var path = UniverseFile.PathFor(_folder, "LIVE");
+        UniverseFile.Write(path, TestPlaces.Store(), Ships);
+
+        using var connection = SqliteConnection.Open(path, SqliteOpenOptions.ReadOnly);
+        using (var ships = connection.Prepare("SELECT class, ship, name, stock, kind, role, crew_count, cargo_scu, ore_scu, hydrogen_scu FROM ships ORDER BY class"))
+        {
+            Assert.True(ships.Step());
+            Assert.Equal(("ANVL_Asgard", "Asgard", "Anvil Asgard", "yes", "spaceship"), (ships.GetText(0), ships.GetText(1), ships.GetText(2), ships.GetText(3), ships.GetText(4)));
+            Assert.Equal(SqliteValueKind.Null, ships.Kind(5));
+            Assert.Equal((2L, 180.0, 15.6), (ships.GetInt64(6), ships.GetDouble(7), ships.GetDouble(9)));
+            Assert.Equal(SqliteValueKind.Null, ships.Kind(8));
+            Assert.True(ships.Step());
+            Assert.Equal(("Asgard BIS2950", "no"), (ships.GetText(1), ships.GetText(3)));
+            Assert.False(ships.Step());
+        }
+
+        using var loadouts = connection.Prepare("SELECT ship, item FROM ship_loadouts");
+        var rows = new List<string>();
+        while (loadouts.Step())
+        {
+            rows.Add($"{loadouts.GetText(0)}:{loadouts.GetText(1)}");
+        }
+
+        Assert.Equal(["ANVL_Asgard:SHLD_A", "ANVL_Asgard:SHLD_A", "ANVL_Asgard:QDRV_B"], rows);
+    }
+
+    [Fact]
+    public void Load_TheShips_AreCopiedWithThePlaces()
+    {
+        var path = UniverseFile.PathFor(_folder, "LIVE");
+        UniverseFile.Write(path, TestPlaces.Store(), Ships);
+        using var writer = Universe();
+
+        UniverseFile.Load(writer, UniverseFile.Bytes(path));
+
+        Assert.Equal(2, Count(writer, "ships"));
+        Assert.Equal(3, Count(writer, "ship_loadouts"));
+        Assert.Equal(TestPlaces.Store().Places.Count, Count(writer, "places"));
+    }
+
+    [Theory]
+    [InlineData("DROP TABLE ship_loadouts")]
+    [InlineData("ALTER TABLE ships DROP COLUMN ore_scu")]
+    public void Load_AFileWithoutTheShipsOrAColumnOfThem_IsRefused(string change)
+    {
+        var path = Changed(change);
+        using var writer = Universe();
+
+        Assert.Throws<InvalidDataException>(() => UniverseFile.Load(writer, UniverseFile.Bytes(path)));
+        Assert.Equal(0, Count(writer, "places"));
+    }
+
+    /// <summary>A connection whose <c>main</c> holds the <c>universe</c> schema's tables, empty, as the crew member's store's writer does.</summary>
+    private static SqliteConnection Universe()
+    {
+        var writer = SqliteConnection.Open(":memory:", SqliteOpenOptions.ReadWrite | SqliteOpenOptions.Create);
+        foreach (var table in StoreTables.All.Where(t => t.Schema == StoreTables.Universe))
+        {
+            writer.Execute(table.Create);
+        }
+
+        return writer;
+    }
+
+    private static long Count(SqliteConnection connection, string table)
+    {
+        using var count = connection.Prepare($"SELECT count(*) FROM main.{table}");
+        count.Step();
+        return count.GetInt64(0);
     }
 
     public static TheoryData<string[]> Refusals => new()

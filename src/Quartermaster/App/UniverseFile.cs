@@ -1,5 +1,6 @@
 using System.Globalization;
 using Quartermaster.Game;
+using Quartermaster.GameData.Extraction;
 using Quartermaster.Places;
 using Quartermaster.Store.Sqlite;
 using Quartermaster.Voice.Llm;
@@ -20,7 +21,7 @@ internal static class UniverseFile
     public const string FolderName = "universe";
 
     /// <summary>The format this code writes and reads, which rises with every change to the file's tables or columns.</summary>
-    public const int Format = 1;
+    public const int Format = 2;
 
     /// <summary>The header's table, the file's own and never the store's.</summary>
     public const string HeaderTable = "header";
@@ -139,8 +140,8 @@ internal static class UniverseFile
 
     /// <summary>
     /// Replaces each table of the <c>universe</c> schema in <paramref name="writer"/>'s <c>main</c> with the same table
-    /// of <paramref name="schema"/>, by its named columns, each checked as a table first, in one transaction that takes
-    /// the write lock as it begins, as <c>CrewStore.Write</c> does.
+    /// of <paramref name="schema"/>, by its named columns, each checked as a table with those columns first, in one
+    /// transaction that takes the write lock as it begins, as <c>CrewStore.Write</c> does.
     /// </summary>
     private static void Copy(SqliteConnection writer, string schema)
     {
@@ -150,6 +151,9 @@ internal static class UniverseFile
             foreach (var table in tables)
             {
                 RequireTable(writer, schema, table.Name);
+
+                // Prepared, not run, so that a table lacking a column the copy reads refuses the file before the copy begins.
+                using var columns = writer.Prepare($"SELECT {string.Join(", ", table.Columns.Select(c => c.Name))} FROM {Quoted(schema)}.{table.Name}");
             }
         });
 
@@ -181,18 +185,20 @@ internal static class UniverseFile
     }
 
     /// <summary>
-    /// Writes <paramref name="store"/>'s places into a new file at <paramref name="path"/>: first deletes any temporary
-    /// file a killed update left, then writes the header and every table of the <c>universe</c> schema in one transaction
-    /// into a temporary file beside it, with no journal and synced to disk, and moves it over the old file, so that a
-    /// crash leaves the old file or the new, never half of either.
+    /// Writes <paramref name="store"/>'s places and <paramref name="ships"/> into a new file at <paramref name="path"/>:
+    /// first deletes any temporary file a killed update left, then writes the header and every table of the
+    /// <c>universe</c> schema in one transaction into a temporary file beside it, with no journal and synced to disk, and
+    /// moves it over the old file, so that a crash leaves the old file or the new, never half of either.
     /// </summary>
     /// <exception cref="SqliteLoadException">SQLite's DLL can't be loaded; the file stays as it was.</exception>
     /// <exception cref="SqliteException">SQLite refused the file or a row; the file stays as it was.</exception>
     /// <exception cref="IOException">The file can't be written or moved; the file stays as it was.</exception>
-    public static void Write(string path, PlaceStore store)
+    /// <param name="ships">The ships; null for none, which leaves their tables empty.</param>
+    public static void Write(string path, PlaceStore store, IEnumerable<ExtractedShip>? ships = null)
     {
         ArgumentNullException.ThrowIfNull(store);
         var rows = PlacesAdapter.Rows(new PlaceIndex(store));
+        ShipsAdapter.Add(rows, ships ?? []);
         var folder = Path.GetDirectoryName(Path.GetFullPath(path))!;
         Directory.CreateDirectory(folder);
         DeleteLeftOver(folder, Path.GetFileName(path));
@@ -303,7 +309,7 @@ internal static class UniverseFile
     /// <summary>
     /// The store of places the file in <paramref name="schema"/> on <paramref name="connection"/> holds: its header
     /// first, as <see cref="Header(SqliteConnection, string)"/> reads it, then <c>PRAGMA quick_check</c>, then each of the
-    /// places' tables, checked as a table and read by its named columns.
+    /// places' tables, checked as a table and read by its named columns. The file's other tables are not read here.
     /// </summary>
     /// <exception cref="InvalidDataException">The file is refused: as the header refuses it, or it fails the check, or a
     /// table is missing, is no table, or lacks a column the app reads.</exception>
@@ -321,7 +327,7 @@ internal static class UniverseFile
             }
 
             var rows = new StoreRows(StoreTables.Universe);
-            foreach (var table in rows.Tables)
+            foreach (var table in PlacesAdapter.Tables)
             {
                 RequireTable(connection, schema, table.Name);
                 using var read = connection.Prepare($"SELECT {string.Join(", ", table.Columns.Select(c => c.Name))} FROM {Quoted(schema)}.{table.Name}");

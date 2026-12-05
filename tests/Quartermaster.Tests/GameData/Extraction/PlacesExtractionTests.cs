@@ -17,12 +17,14 @@ public sealed class PlacesExtractionTests : IDisposable
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
+    private PlacesResult Run() => GameDataExtraction.Run(_install, Now).Places;
+
     [Fact]
     public void Run_AMadeUpArchive_KeepsThePlacesWhoseParentsLeadToAStarAndThatHaveAName()
     {
         TestGameFolder.Write(_install.Folder);
 
-        var result = PlacesExtraction.Run(_install, Now);
+        var result = Run();
 
         Assert.Equal(["StarMapObject.Ostrin", "StarMapObject.Kesh", "StarMapObject.Rest", "StarMapObject.Odd"], result.Store.Places.Select(place => place.Key));
     }
@@ -32,7 +34,7 @@ public sealed class PlacesExtractionTests : IDisposable
     {
         TestGameFolder.Write(_install.Folder);
 
-        var store = PlacesExtraction.Run(_install, Now).Store;
+        var store = Run().Store;
 
         Assert.Equal(("LIVE", "sc-alpha-9.9.0", "9.9.1.1", "1234567", Now), (store.Channel, store.Branch, store.Version, store.Build, store.BuiltAt));
     }
@@ -42,7 +44,7 @@ public sealed class PlacesExtractionTests : IDisposable
     {
         TestGameFolder.Write(_install.Folder);
 
-        var outpost = PlacesExtraction.Run(_install, Now).Store.Places.Single(place => place.Key == "StarMapObject.Rest");
+        var outpost = Run().Store.Places.Single(place => place.Key == "StarMapObject.Rest");
 
         Assert.Equal("Miller's Rest", outpost.Name);
         Assert.Equal(PlaceKind.Outpost, outpost.Kind);
@@ -63,7 +65,7 @@ public sealed class PlacesExtractionTests : IDisposable
     {
         TestGameFolder.Write(_install.Folder);
 
-        var places = PlacesExtraction.Run(_install, Now).Store.Places;
+        var places = Run().Store.Places;
 
         Assert.Equal("A wet world. Known for rain and storms, 40 days a year.", places.Single(place => place.Key == "StarMapObject.Kesh").Description);
         Assert.All(places.Where(place => place.Key != "StarMapObject.Kesh"), place => Assert.Null(place.Description));
@@ -74,7 +76,7 @@ public sealed class PlacesExtractionTests : IDisposable
     {
         TestGameFolder.Write(_install.Folder);
 
-        var planet = PlacesExtraction.Run(_install, Now).Store.Places.Single(place => place.Key == "StarMapObject.Kesh");
+        var planet = Run().Store.Places.Single(place => place.Key == "StarMapObject.Kesh");
 
         Assert.Equal(new Position(1000, 0, 0), planet.Position);
         Assert.Equal(["Kesh_Planet", "kesh_planet_alias"], planet.EntityNames);
@@ -85,7 +87,7 @@ public sealed class PlacesExtractionTests : IDisposable
     {
         TestGameFolder.Write(_install.Folder);
 
-        var result = PlacesExtraction.Run(_install, Now);
+        var result = Run();
 
         Assert.Equal(2, result.ContainersOpened);
         var hidden = result.Store.Places.Single(place => place.Key == "StarMapObject.Odd");
@@ -98,7 +100,7 @@ public sealed class PlacesExtractionTests : IDisposable
     {
         TestGameFolder.Write(_install.Folder);
 
-        var result = PlacesExtraction.Run(_install, Now);
+        var result = Run();
 
         Assert.Equal(["Weird"], result.UnknownKinds);
         Assert.Equal(["Sell Hats"], result.UnknownServices);
@@ -110,7 +112,7 @@ public sealed class PlacesExtractionTests : IDisposable
     {
         TestGameFolder.Write(_install.Folder, withDatabase: false);
 
-        var error = Assert.Throws<InvalidDataException>(() => PlacesExtraction.Run(_install, Now));
+        var error = Assert.Throws<InvalidDataException>(() => Run());
 
         Assert.Contains("Game2.dcb", error.Message, StringComparison.Ordinal);
     }
@@ -120,7 +122,7 @@ public sealed class PlacesExtractionTests : IDisposable
     {
         TestGameFolder.Write(_install.Folder, withManifest: false);
 
-        Assert.Throws<FileNotFoundException>(() => PlacesExtraction.Run(_install, Now));
+        Assert.Throws<FileNotFoundException>(() => Run());
     }
 
     [Fact]
