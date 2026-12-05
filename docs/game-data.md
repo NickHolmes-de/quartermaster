@@ -40,7 +40,7 @@ A ship is an `EntityClassDefinition` record, such as `EntityClassDefinition.ANVL
 The 1,111 vehicle records hold 305 name keys. Most of the rest are copies of a ship for the game's own use: AI crews (`_PU_AI_CIV`, `_PU_AI_CRIM`), templates, unmanned and derelict copies, events (`_BIS2950`, `_Fleetweek`) and showroom displays. No field the probe found marks the one a player owns. So:
 
 - **By the class name the game sends**, the record is exact: it is the record's name ("How the Game's Names Join").
-- **By display name** ("a stock Idris"), several records answer. Dropping the records whose names end in a variant's suffix leaves 297 records with 248 names, and the rest are mostly event paints of one ship. The store's rule, waiting on ADR 0026, is in `docs/crew-member.md` "The Tables".
+- **By display name** ("a stock Idris"), several records answer. Dropping the records whose names end in a variant's suffix leaves 297 records with 248 names, and the rest are mostly event paints of one ship. The store's rule, waiting on ADR 0026, is in `docs/crew-member-store.md` "The Tables".
 
 ### Cargo, Fuel and the Quantum Drive
 

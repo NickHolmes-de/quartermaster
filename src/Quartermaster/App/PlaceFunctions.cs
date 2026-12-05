@@ -6,7 +6,7 @@ using Quartermaster.Voice.Llm;
 namespace Quartermaster.App;
 
 /// <summary>
-/// The places' functions <c>query</c> calls (ADR 0035, docs/crew-member.md "The Query"):
+/// The places' functions <c>query</c> calls (ADR 0035, docs/crew-member-query.md "The Query"):
 /// <list type="bullet">
 /// <item><see cref="PlaceNamed"/>, <c>place_named(text)</c>: the charts' name of the place that best matches what was
 /// said, by the store of places' own match (<see cref="PlaceIndex.Find"/>), or null. It gives a name from the store, so that

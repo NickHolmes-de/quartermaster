@@ -5,13 +5,13 @@ using Quartermaster.Voice.Llm;
 namespace Quartermaster.App;
 
 /// <summary>
-/// The LLM's <c>query</c> over the crew member's store (ADR 0025, docs/crew-member.md "The Query"): before each query
-/// the store is made fresh (<see cref="StoreFill.BeforeQueryAsync"/>), and the query runs on the guarded read-only
-/// connection, which attaches the store's databases (<see cref="StoreFill.Databases"/>) with the views over them
-/// (<see cref="QueryViews.Open"/>) and the places' functions over the store of places the app holds
-/// (<see cref="PlaceFunctions"/>), opened at the first query and kept. One query runs at a time, off the dispatcher.
-/// With no store, as when SQLite failed to open it, or one that can't be made fresh or opened, a query is answered
-/// <see cref="StoreQueryTool.NoStoreNote"/>, and the failure is logged by its type alone (DATA-6).
+/// The LLM's <c>query</c> over the crew member's store (ADR 0025, docs/crew-member-query.md "The Query"): before each
+/// query the store is made fresh (<see cref="StoreFill.BeforeQueryAsync"/>), and the query runs on the guarded
+/// read-only connection, which attaches the store's databases (<see cref="StoreFill.Databases"/>) with the views over
+/// them (<see cref="QueryViews.Open"/>) and the places' functions over the store of places the app holds (<see
+/// cref="PlaceFunctions"/>), opened at the first query and kept. One query runs at a time, off the dispatcher. With no
+/// store, as when SQLite failed to open it, or one that can't be made fresh or opened, a query is answered <see
+/// cref="StoreQueryTool.NoStoreNote"/>, and the failure is logged by its type alone (DATA-6).
 /// </summary>
 /// <param name="fill">The store's filling, once it is open; null before, and when SQLite failed to open it.</param>
 internal sealed class StoreQueries(Func<StoreFill?> fill, AppLog log) : IStoreQueries, IDisposable

@@ -217,7 +217,7 @@ Samples, made up in the shapes of build 13220821:
 
 ## Lines Found, Not Parsed
 
-Lines that give a fact the crew member needs (`docs/crew-member-facts.md` "The Facts and Their Sources"), found in a survey of the developer's 4.10 logs (#363, #366), read on the PC as tags, counts and shapes with every value masked. Nothing parses them yet. Which are taken, and what of each is kept, is below the samples (#370). The values are to be kept as the ledger's raw events and read through the crew member's store (`docs/crew-member.md` "The Store and Its Queries", waiting on ADR 0026), and the ledger's design names each field with its feature (DATA-3).
+Lines that give a fact the crew member needs (`docs/crew-member-facts.md` "The Facts and Their Sources"), found in a survey of the developer's 4.10 logs (#363, #366), read on the PC as tags, counts and shapes with every value masked. Nothing parses them yet. Which are taken, and what of each is kept, is below the samples (#370). The values are to be kept as the ledger's raw events and read through the crew member's store (`docs/crew-member-store.md` "The Store and Its Queries", waiting on ADR 0026), and the ledger's design names each field with its feature (DATA-3).
 
 | Pattern | What it gives | Seen |
 |---|---|---|

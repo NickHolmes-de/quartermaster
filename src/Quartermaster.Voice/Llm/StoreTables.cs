@@ -1,11 +1,11 @@
 namespace Quartermaster.Voice.Llm;
 
 /// <summary>
-/// The store's tables the app fills (ADR 0026, docs/crew-member.md "The Tables"): <c>history</c> from the ledger's
-/// derived model, <c>now</c> from what the game shows now, and the places in <c>universe</c>, each column with its kind
-/// (ADR 0027), so that a value read through a view is cleaned and rounded by the table's column. Every name, word and
-/// date is written here by its adapter, a stop's name chosen through the store of places, so that a view works out only
-/// figures. The views over them, the allow-list for queries, are <see cref="QueryViews"/>.
+/// The store's tables the app fills (ADR 0026, docs/crew-member-store.md "The Tables"): <c>history</c> from the
+/// ledger's derived model, <c>now</c> from what the game shows now, and the places in <c>universe</c>, each column with
+/// its kind (ADR 0027), so that a value read through a view is cleaned and rounded by the table's column. Every name,
+/// word and date is written here by its adapter, a stop's name chosen through the store of places, so that a view works
+/// out only figures. The views over them, the allow-list for queries, are <see cref="QueryViews"/>.
 /// </summary>
 public static class StoreTables
 {
@@ -153,8 +153,8 @@ public static class StoreTables
 
     /// <summary>
     /// Each place's position in metres within its system, by its number and its record's name in the store of places,
-    /// for the places that have one. No view reads it (docs/crew-member.md "The Views"): only <c>distance_km</c> does, so
-    /// that a query gives a distance the code works out and never a position.
+    /// for the places that have one. No view reads it (docs/crew-member-query.md "The Views"): only <c>distance_km</c>
+    /// does, so that a query gives a distance the code works out and never a position.
     /// </summary>
     public static StoreTable PlacePositions { get; } = Table(Universe, "place_positions",
         ("place", Key), ("record", Word), ("x", Metres), ("y", Metres), ("z", Metres));

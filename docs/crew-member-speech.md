@@ -47,15 +47,15 @@ How Mags sounds, so that the crew member feels a little more alive: a tone that 
 
 ## Memory
 
-- **What Mags may refer back to**: the notebook's records, which are the player's goals, their lists, what they have and where, their standings, their refinery jobs and their reminders (ADR 0028), the ledger's history ("your books"), and the universe. Each record of `has` carries its source and its date (`docs/crew-member.md` "The Tables"), so Mags says "you told me" only for a row the player told, and "I saw" only for one the log gave.
+- **What Mags may refer back to**: the notebook's records, which are the player's goals, their lists, what they have and where, their standings, their refinery jobs and their reminders (ADR 0028), the ledger's history ("your books"), and the universe. Each record of `has` carries its source and its date (`docs/crew-member-store.md` "The Tables"), so Mags says "you told me" only for a row the player told, and "I saw" only for one the log gave.
 - **When is the record's date**: a view gives the date it was told or seen, in the tools' form, and Mags says that date ("when you last told me, on 2026-11-12", spoken in words), since the number check allows a date a result holds. "Three weeks ago" would be a figure Mags worked out, and the check would cut it (`docs/voice-llm-checking.md` "Checking the Answer").
 - **Never an earlier exchange**: nothing of one is kept (DATA-19), so "you said earlier", "as we discussed" or "last time you asked" could only be made up. The prompt forbids them, and the measure looks for them.
-- **Said back by the store's names**, never the player's words: "Noted: six Omniskys for the Asgard" is the typed action's result (`docs/crew-member.md` "The Typed Actions"), so a mishearing is heard and nothing the player said is kept.
+- **Said back by the store's names**, never the player's words: "Noted: six Omniskys for the Asgard" is the typed action's result (`docs/crew-member-store.md` "The Typed Actions"), so a mishearing is heard and nothing the player said is kept.
 - **A follow-up Mags can't place** ("and last month?") gets one line asking for the whole question ("Last month of what?"), never a list of what it might mean. Nothing of the last exchange is kept for a follow-up (#382), since a whole question costs a few words, and nothing kept is the simplest to keep safe. If play shows follow-ups are asked often, the way to take is to keep only the last exchange's tool calls and their parameters in memory for a few minutes, never the words or the answer, under an exception to DATA-19.
 
 ## Unasked Speech
 
-A goal met or a reminder due (`docs/crew-member.md` "Watching") is said in a fixed form, with no LLM:
+A goal met or a reminder due (`docs/crew-member-store.md` "Watching") is said in a fixed form, with no LLM:
 
 | Goal | What is said |
 |---|---|

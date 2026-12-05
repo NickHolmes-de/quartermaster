@@ -2,7 +2,7 @@
 
 The part of voice (`docs/voice.md`) on the game's readings the LLM reads as views: the hydrogen at this burn, and the player's and the ship's state with their bands.
 
-What the game shows now reaches the LLM as three views `query` reads (ADR 0035): the hydrogen at this burn, from #178's item 11, and the player's and the ship's state, from #349. Each column is in `docs/crew-member.md` "The Views".
+What the game shows now reaches the LLM as three views `query` reads (ADR 0035): the hydrogen at this burn, from #178's item 11, and the player's and the ship's state, from #349. Each column is in `docs/crew-member-query.md` "The Views".
 
 | View | Holds |
 |---|---|
@@ -14,7 +14,7 @@ What the game shows now reaches the LLM as three views `query` reads (ADR 0035):
 - **No reading** comes, as for the callouts, when the burn is too slow to measure or the flight has just begun (fewer than two steps, or less than 60 seconds between them). `hydrogen_lasts` then holds "no reading at this burn", and `query`'s description asks the LLM to say that the burn is too slow to measure yet, not that the fuel is fine.
 - **The rounding is the code's**, as every figure's (CLOUD-10).
 - **The ship** is the one `CurrentTrip` names while the player is seated; seated elsewhere than the pilot's seat, `hydrogen_lasts` is "not flying as pilot", and the tank's share is `CurrentTrip`'s too.
-- **The code**: `NowAdapter` in `App` writes `now.player`, `now.ship` and `now.warnings` from `NowReadings`, read on the dispatcher as the store is made fresh (`docs/crew-member.md` "The Tables"). `PlayerNow.From` reads the layer and the feed's last frame's time; `ShipNow.From` reads the layer, `CurrentTrip` and the same time. `ReadingQueries.Result` rounds each field by `Figures` and bands it by `StatusBands`, the same table the state note reads, so that a view and the note never disagree. The parts both share are in `Quartermaster.Voice`: `StatusField`, a field's figure and band, made `unknown` with no value by `StatusField.Of`, and `StatusBands`, the bands' table with the warnings' words.
+- **The code**: `NowAdapter` in `App` writes `now.player`, `now.ship` and `now.warnings` from `NowReadings`, read on the dispatcher as the store is made fresh (`docs/crew-member-store.md` "The Tables"). `PlayerNow.From` reads the layer and the feed's last frame's time; `ShipNow.From` reads the layer, `CurrentTrip` and the same time. `ReadingQueries.Result` rounds each field by `Figures` and bands it by `StatusBands`, the same table the state note reads, so that a view and the note never disagree. The parts both share are in `Quartermaster.Voice`: `StatusField`, a field's figure and band, made `unknown` with no value by `StatusField.Of`, and `StatusBands`, the bands' table with the warnings' words.
 
 The player's and the ship's state (#349):
 

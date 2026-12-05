@@ -7,7 +7,7 @@ using Quartermaster.Voice.Llm;
 namespace Quartermaster.App;
 
 /// <summary>
-/// Maps the model the ledger derives into the store's <c>history</c> tables (ADR 0026, docs/crew-member.md "The
+/// Maps the model the ledger derives into the store's <c>history</c> tables (ADR 0026, docs/crew-member-store.md "The
 /// Tables"): the sessions, the closed and open runs, the entries, the legs, the stops' arrivals and the running costs,
 /// worked out by the ledger's own code, so that the tables and the console report agree. It holds no logic of the
 /// store's or the ledger's: it numbers the rows, gives each its local date and month, names each stop through the store

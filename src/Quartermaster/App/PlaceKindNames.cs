@@ -2,7 +2,9 @@ using Quartermaster.Places;
 
 namespace Quartermaster.App;
 
-/// <summary>A place's kind as the <c>places</c> view names it, in snake case (docs/crew-member.md "The Views").</summary>
+/// <summary>
+/// A place's kind as the <c>places</c> view names it, in snake case (docs/crew-member-query.md "The Views").
+/// </summary>
 internal static class PlaceKindNames
 {
     extension(PlaceKind kind)

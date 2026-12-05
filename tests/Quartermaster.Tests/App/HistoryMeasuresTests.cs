@@ -7,8 +7,9 @@ using Quartermaster.Voice.Llm;
 namespace Quartermaster.Tests.App;
 
 /// <summary>
-/// The ledger's measures as the store's tables and views (ADR 0035, docs/crew-member.md "The Tables"): <c>history</c> is
-/// built from one made-up ledger, and each view's rows are checked whole, so that a change to a measure shows.
+/// The ledger's measures as the store's tables and views (ADR 0035, docs/crew-member-store.md "The Tables"):
+/// <c>history</c> is built from one made-up ledger, and each view's rows are checked whole, so that a change to a
+/// measure shows.
 /// </summary>
 public sealed class HistoryMeasuresTests : IDisposable
 {

@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- SQLite's bindings and, later, the crew member's store with its connections and guards (ADR 0031,
-       docs/crew-member.md "The Store and Its Queries"), so that the native engine stays out of the other layers. -->
+       docs/crew-member-store.md "The Store and Its Queries"), so that the native engine stays out of the other layers. -->
   <PropertyGroup>
     <!-- The project is named after its namespace. -->
     <RootNamespace>Quartermaster.Store</RootNamespace>

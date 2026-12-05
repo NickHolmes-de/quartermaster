@@ -4,11 +4,11 @@ using Quartermaster.Places;
 namespace Quartermaster.App;
 
 /// <summary>
-/// When the crew member's store is filled (ADR 0026, docs/crew-member.md "The Tables"): <c>history</c> is built again
-/// when the ledger's file or the store of places has changed since its last build, before a query reads it; <c>now</c>
-/// is written just before a query runs, and never kept; and the places are written when the store of places changes.
-/// The adapters map each source, and every write is made on the dispatcher, through the store's own connections; the
-/// ledger is read and derived off it.
+/// When the crew member's store is filled (ADR 0026, docs/crew-member-store.md "The Tables"): <c>history</c> is built
+/// again when the ledger's file or the store of places has changed since its last build, before a query reads it;
+/// <c>now</c> is written just before a query runs, and never kept; and the places are written when the store of places
+/// changes. The adapters map each source, and every write is made on the dispatcher, through the store's own
+/// connections; the ledger is read and derived off it.
 /// </summary>
 /// <param name="store">The store it writes, which it owns.</param>
 /// <param name="load">Reads the ledger's records: <see cref="LedgerRecords.FromFile"/>.</param>

@@ -311,7 +311,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         // An utterance no fixed phrase matched goes to the LLM, with a query of the crew member's store and the game's
         // actions as its tools, off the dispatcher; its answer goes through the speaker's queue, and the actions it chose,
         // once checked, through the command runner, as a matched utterance's commands do.
-        // The store's readings are read on the dispatcher, as the state note's are (docs/crew-member.md "The Tables").
+        // The store's readings are read on the dispatcher, as the state note's are (docs/crew-member-store.md "The
+        // Tables").
         _nowReadings = () => new NowReadings(
             PlayerNow.From(layer, feed.LastFrame, DateTimeOffset.UtcNow),
             ShipNow.From(layer, _trip.Now, feed.LastFrame, DateTimeOffset.UtcNow),
