@@ -21,7 +21,8 @@ public sealed class RecorderTests : IDisposable
 
     public RecorderTests()
     {
-        var log = new AppLog(_logText, TimeProvider.System, profile: null);
+        // The log's clock stays at T0, so that no line's time can hold a marker a test looks for, such as 777.
+        var log = new AppLog(_logText, new ManualTime(T0), profile: null);
         var scheduler = new Scheduler(new Dispatcher(log), TimeProvider.System, log);
         _writer = new LedgerWriter(Path, (_, _) => Task.CompletedTask, log);
         _recorder = new Recorder(_writer, _time, scheduler);

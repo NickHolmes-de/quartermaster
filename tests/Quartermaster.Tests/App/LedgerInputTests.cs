@@ -26,7 +26,8 @@ public sealed class LedgerInputTests : IDisposable
 
     public LedgerInputTests()
     {
-        _log = new AppLog(_logText, TimeProvider.System, profile: null);
+        // The log's clock stays at T0, so that no line's time can hold a marker a test looks for, such as 0.432.
+        _log = new AppLog(_logText, new ManualTime(T0), profile: null);
         _scheduler = new Scheduler(new Dispatcher(_log), TimeProvider.System, _log);
     }
 
