@@ -1,6 +1,6 @@
 namespace Quartermaster.Voice.Llm;
 
-/// <summary>How a request asks the model to think (docs/voice.md "The Models").</summary>
+/// <summary>How a request asks the model to think (docs/voice-llm-models.md "The Models").</summary>
 public enum LlmThinking
 {
     /// <summary>Thinking off, as the app sends every request: <see cref="LlmModels.ThinkingOff"/>.</summary>

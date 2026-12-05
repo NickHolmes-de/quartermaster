@@ -9,7 +9,7 @@ namespace Quartermaster.Voice.Llm;
 /// Sends one request to the LLM for an exchange or a debrief alike, so that each is bounded, logged and judged the same
 /// way: it reads the key for the request alone (DATA-15), bounds it by 15 seconds (CLOUD-4), logs its model, its time
 /// and its token counts or the kind of failure (docs/voice.md "The App's Log"), and keeps whether the API refused the
-/// key, until a request is accepted (docs/voice.md "The Keys").
+/// key, until a request is accepted (docs/voice-llm-allow-list.md "The Keys").
 /// </summary>
 public sealed class LlmSender(ILlmClient client, IKeyStore keys, TimeProvider time, AppLog log)
 {

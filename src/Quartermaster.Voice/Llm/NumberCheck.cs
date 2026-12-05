@@ -7,16 +7,15 @@ using Quartermaster.Calendar;
 namespace Quartermaster.Voice.Llm;
 
 /// <summary>
-/// The check of an answer's numbers (CLOUD-10, docs/voice.md "Checking the Answer"): every number in a sentence, in
-/// digits or in words, must be one that a query of the exchange returned, as returned, or a checked input of a call
-/// (a count, a period's month, a <c>query</c>'s bare <c>LIMIT</c> and the dates it wrote). A date or month in the tools'
-/// form is one figure, allowed only where it is today's, a month a tool was called with or a <c>query</c> wrote, or one
-/// a result holds. What the player said counts for nothing. Each
-/// name the results sent is taken out of the sentence first, so that a digit in a stop's name is not read as a
-/// figure. A number's sign is part of it, so that "12% left" fails where the tool said -12%, a tank running dry. A
-/// lone "one" is not read as a number, since it is so often a pronoun ("the best one"), except after a number and "and"
-/// ("five and one"); every other word of a number is. "And" is part of a number only after a scale ("one hundred and
-/// three"), so that "five and three" is two numbers.
+/// The check of an answer's numbers (CLOUD-10, docs/voice-llm-checking.md "Checking the Answer"): every number in a
+/// sentence, in digits or in words, must be one that a query of the exchange returned, as returned, or a checked input
+/// of a call (a count, a period's month, a <c>query</c>'s bare <c>LIMIT</c> and the dates it wrote). A date or month in
+/// the tools' form is one figure, allowed only where it is today's, a month a tool was called with or a <c>query</c>
+/// wrote, or one a result holds. What the player said counts for nothing. Each name the results sent is taken out of
+/// the sentence first, so that a digit in a stop's name is not read as a figure. A number's sign is part of it, so that
+/// "12% left" fails where the tool said -12%, a tank running dry. A lone "one" is not read as a number, since it is so
+/// often a pronoun ("the best one"), except after a number and "and" ("five and one"); every other word of a number is.
+/// "And" is part of a number only after a scale ("one hundred and three"), so that "five and three" is two numbers.
 /// </summary>
 internal sealed partial class NumberCheck
 {
@@ -195,8 +194,8 @@ internal sealed partial class NumberCheck
     /// <summary>
     /// The first number or date of the sentence that is not allowed, as it is written in the sentence (<c>48%</c>,
     /// <c>twelve thousand</c>, <c>2026-11-29</c>), with its kind; null when every one is. Only <c>measure-llm</c> is
-    /// given what is written (docs/voice.md "Checking the Answer"), since it is a word of the answer (DATA-19); the app's
-    /// log is given the kind alone.
+    /// given what is written (docs/voice-llm-checking.md "Checking the Answer"), since it is a word of the answer
+    /// (DATA-19); the app's log is given the kind alone.
     /// </summary>
     public FailedFigure? FirstFailure(string sentence)
     {

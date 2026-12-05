@@ -121,7 +121,7 @@ This is the design of #167, from a probe of LIVE 4.10 (`sc-alpha-4.10.0`, 4.10.2
 - **Loaded** by the background app as it starts, whatever voice's state, and again when the file's last-write time changes, so that an update made while it runs takes effect. Its `format` is read first, alone, and the reading stops there, so that the document is parsed once. A store of another `format` is refused, and counts as no store, so that the views hold no place; the tray says so apart from a missing store ("Knowing When to Update"). So is a store with a null where the records hold none, as a list that is null (the context sets `RespectNullableAnnotations`), and any other store the index can't take, named in the log by the exception's type alone, so that no such store reaches the views or throws into the app.
 - **A read that fails**, as while a scanner holds the file, is logged by the exception's type, and the store counts as missing until the next check (a change of the file or a game start), which reads it again though its last-write time has not changed. Only a read that gave a store or a refusal keeps the file's time.
 - **Never committed, never shipped**: it lives only in the player's folder. The command has no option to write it anywhere else, and the tests build made-up stores (DEV-7).
-- **No personal data**: it holds only the game's data. It is still never sent whole anywhere: a query's result carries only what the views hold (`docs/voice.md` "The Allow-List").
+- **No personal data**: it holds only the game's data. It is still never sent whole anywhere: a query's result carries only what the views hold (`docs/voice-llm-allow-list.md` "The Allow-List").
 
 ## Knowing When to Update
 

@@ -144,7 +144,7 @@ internal static class VoiceCommand
         var setOption = new Option<string>("--set") { HelpName = "file", Description = "The measuring set: tests/Quartermaster.Tests/Voice/llm-measure-set.txt.", Required = true };
         var thinkingOption = new Option<string>("--thinking") { HelpName = "off|low", Description = "off, as the app sends its requests, or low for adaptive thinking at low effort, to compare the two. The app's own setting doesn't change.", DefaultValueFactory = _ => "off" };
         thinkingOption.AcceptOnlyFromAmong("off", "low");
-        var measureLlm = new Command("measure-llm", "Run the made-up commands and questions against the real API with your key and a made-up store of the ledger, the places and the readings, and print how many came out right (docs/voice.md \"The Models\"). Each costs a fraction of a cent.")
+        var measureLlm = new Command("measure-llm", "Run the made-up commands and questions against the real API with your key and a made-up store of the ledger, the places and the readings, and print how many came out right (docs/voice-llm-models.md \"The Models\"). Each costs a fraction of a cent.")
         {
             setOption,
             thinkingOption,

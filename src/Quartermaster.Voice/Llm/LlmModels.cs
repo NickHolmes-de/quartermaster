@@ -1,6 +1,8 @@
 namespace Quartermaster.Voice.Llm;
 
-/// <summary>The models, one constant per job, so that measuring changes it in one place (docs/voice.md "The Models").</summary>
+/// <summary>
+/// The models, one constant per job, so that measuring changes it in one place (docs/voice-llm-models.md "The Models").
+/// </summary>
 public static class LlmModels
 {
     /// <summary>An exchange, a command or a question: the fastest, since the player waits on it.</summary>

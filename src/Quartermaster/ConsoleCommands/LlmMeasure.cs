@@ -128,16 +128,16 @@ internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, b
 /// set through the same exchange as the background app (<see cref="Answers"/>), against the real API with the player's
 /// key, a made-up store (<see cref="MadeUpStore"/>) and a made-up state note (<see cref="MadeUpWorld"/>), and prints the share of commands given the right actions, of
 /// questions given the right queries, of answers passing the number check, and the time to the actions or the first
-/// sentence (docs/voice.md "The Models"). The developer runs it, never the tests, so that the tests call no service. Its
-/// exchanges count against the hourly bound like any (CLOUD-7), so a set holds at most 60. Each line gives the rounds
-/// the exchange took and, for an answer the number check cut, the number that failed and its kind, with the sentence on the line
-/// below, and, for an answer that names the
-/// game, the app or a patch, the word, with its sentence on the line below (docs/voice-llm.md "The Crew Member"); the
-/// summary says how many answers stayed in the world. <paramref name="thinking"/> runs it with thinking off, as the app
-/// does, or adaptive at low effort, to compare the two. <c>query</c> runs over a made-up store (<see
-/// cref="MadeUpStore"/>), the one tool that reads as in the app: each line gives its queries, their time, any refusal
-/// and what the guards can't see in them (<see cref="StoreQueryTool.Unguarded"/>), and a second summary line the
-/// answers that hold what they must, the queries refused and so named, and the tokens.
+/// sentence (docs/voice-llm-models.md "The Models"). The developer runs it, never the tests, so that the tests call no
+/// service. Its exchanges count against the hourly bound like any (CLOUD-7), so a set holds at most 60. Each line gives
+/// the rounds the exchange took and, for an answer the number check cut, the number that failed and its kind, with the
+/// sentence on the line below, and, for an answer that names the game, the app or a patch, the word, with its sentence
+/// on the line below (docs/voice-llm.md "The Crew Member"); the summary says how many answers stayed in the world.
+/// <paramref name="thinking"/> runs it with thinking off, as the app does, or adaptive at low effort, to compare the
+/// two. <c>query</c> runs over a made-up store (<see cref="MadeUpStore"/>), the one tool that reads as in the app: each
+/// line gives its queries, their time, any refusal and what the guards can't see in them (<see
+/// cref="StoreQueryTool.Unguarded"/>), and a second summary line the answers that hold what they must, the queries
+/// refused and so named, and the tokens.
 /// </summary>
 internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider time, TextWriter output, LlmThinking thinking = LlmThinking.Off)
 {

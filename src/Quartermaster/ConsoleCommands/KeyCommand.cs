@@ -6,9 +6,9 @@ namespace Quartermaster.ConsoleCommands;
 
 /// <summary>
 /// <c>Quartermaster.exe key set|remove &lt;service&gt;</c> and <c>key status</c>: keeps a cloud service's API key in
-/// Windows' Credential Manager, or forgets it, or says which are set (docs/voice.md "The Keys"). The key is read from
-/// the console without echo, never from an argument, an environment variable or a file (DATA-22), and is never
-/// printed, in whole or in part.
+/// Windows' Credential Manager, or forgets it, or says which are set (docs/voice-llm-allow-list.md "The Keys"). The key
+/// is read from the console without echo, never from an argument, an environment variable or a file (DATA-22), and is
+/// never printed, in whole or in part.
 /// </summary>
 internal static class KeyCommand
 {

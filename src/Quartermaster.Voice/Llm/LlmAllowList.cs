@@ -3,13 +3,13 @@ using System.Text.Json.Serialization;
 namespace Quartermaster.Voice.Llm;
 
 /// <summary>
-/// The allow-list's records written in code (DATA-13, docs/voice.md "The Allow-List"): a debrief's figures, a refused
-/// call's reason, and the state note and the situation of the first message. <see cref="LlmJson"/>, the
-/// source-generated context that writes them, knows only these records, so that a field not in them has no way into a
-/// request. A <c>query</c>'s result is the views' columns, written by <see cref="StoreQueryTool"/>. Every figure is a
-/// string, rounded as it is to be spoken (<see cref="Figures"/>), and every name from the game is a
-/// <see cref="GameName"/>, cleaned and cut at 64 characters. A field is added only by a commit that adds it here and to
-/// the table in <c>docs/voice.md</c> together.
+/// The allow-list's records written in code (DATA-13, docs/voice-llm-allow-list.md "The Allow-List"): a debrief's
+/// figures, a refused call's reason, and the state note and the situation of the first message. <see cref="LlmJson"/>,
+/// the source-generated context that writes them, knows only these records, so that a field not in them has no way into
+/// a request. A <c>query</c>'s result is the views' columns, written by <see cref="StoreQueryTool"/>. Every figure is a
+/// string, rounded as it is to be spoken (<see cref="Figures"/>), and every name from the game is a <see
+/// cref="GameName"/>, cleaned and cut at 64 characters. A field is added only by a commit that adds it here and to the
+/// table in <c>docs/voice-llm-allow-list.md</c> together.
 /// </summary>
 public static class LlmAllowList
 {

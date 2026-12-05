@@ -1,4 +1,4 @@
-# The measuring set of docs/voice.md "The Models": made-up utterances, as text fed past the speech-to-text (DEV-12).
+# The measuring set of docs/voice-llm-models.md "The Models": made-up utterances, as text fed past the speech-to-text (DEV-12).
 # A line is: command | the actions it means, joined by + | the words; or question | query, or none | the words.
 # A fourth column is a made-up state note, its items as the note words them, with at most one situation by its words; a fifth, unrelated, marks a question it does not bear on.
 # 4 questions carry a situation, each answered within its sentences: one under fire, two with fuel low or a major item, three otherwise.

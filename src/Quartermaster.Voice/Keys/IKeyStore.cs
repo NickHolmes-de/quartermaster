@@ -1,8 +1,8 @@
 namespace Quartermaster.Voice.Keys;
 
 /// <summary>
-/// Where the cloud services' API keys are kept (docs/voice.md "The Keys", DATA-15): Windows' Credential Manager, so
-/// that a test stands in for it. A key is read only when a call needs it, and is never kept in a field.
+/// Where the cloud services' API keys are kept (docs/voice-llm-allow-list.md "The Keys", DATA-15): Windows' Credential
+/// Manager, so that a test stands in for it. A key is read only when a call needs it, and is never kept in a field.
 /// </summary>
 public interface IKeyStore
 {

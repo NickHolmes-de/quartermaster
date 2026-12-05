@@ -1,6 +1,6 @@
 namespace Quartermaster.Voice.Llm;
 
-/// <summary>How a request failed, each ending its exchange (docs/voice.md "The Limits").</summary>
+/// <summary>How a request failed, each ending its exchange (docs/voice-llm-checking.md "The Limits").</summary>
 public enum LlmFailure
 {
     /// <summary>The API refused the key (401 or 403).</summary>

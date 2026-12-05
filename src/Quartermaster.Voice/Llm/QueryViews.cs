@@ -3,11 +3,11 @@ using Quartermaster.Store.Queries;
 namespace Quartermaster.Voice.Llm;
 
 /// <summary>
-/// The allow-list for the LLM's queries (ADR 0027, DATA-13, docs/voice.md "The Allow-List"): the views a query may read,
-/// over the store's tables (<see cref="StoreTables"/>), and the tables' columns they read, so that no query reaches a
-/// value the views don't hold. Each view is joined already where a question usually joins, works out only figures, each
-/// named with its unit's ending, and takes every name, word and date from a table's column, written by its adapter. A
-/// column is added to a view only with its row in docs/voice.md "The Allow-List".
+/// The allow-list for the LLM's queries (ADR 0027, DATA-13, docs/voice-llm-allow-list.md "The Allow-List"): the views a
+/// query may read, over the store's tables (<see cref="StoreTables"/>), and the tables' columns they read, so that no
+/// query reaches a value the views don't hold. Each view is joined already where a question usually joins, works out
+/// only figures, each named with its unit's ending, and takes every name, word and date from a table's column, written
+/// by its adapter. A column is added to a view only with its row in docs/voice-llm-allow-list.md "The Allow-List".
 /// </summary>
 public static class QueryViews
 {

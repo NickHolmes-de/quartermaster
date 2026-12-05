@@ -81,9 +81,9 @@ public sealed class Answers(
         MemorySentence;
 
     /// <summary>
-    /// The system prompt's one sentence on dates (docs/voice.md "Checking the Answer", #430): the number check reads a
-    /// date only in the tools' form as one figure, and a day or month in words as numbers it cuts, while the voice says
-    /// the tools' form in words anyway.
+    /// The system prompt's one sentence on dates (docs/voice-llm-checking.md "Checking the Answer", #430): the number
+    /// check reads a date only in the tools' form as one figure, and a day or month in words as numbers it cuts, while
+    /// the voice says the tools' form in words anyway.
     /// </summary>
     public const string DateSentence =
         "A date or month is a figure too: copy it as a tool gives it, in the form YYYY-MM-DD or YYYY-MM, or say today or this month where it is today's; never write a day of the month or a month's name. ";
@@ -152,8 +152,8 @@ public sealed class Answers(
 
     /// <summary>
     /// Runs one exchange for the player's words, bounded by what is left of 30 seconds from <paramref name="releasedAt"/>,
-    /// the button's release as the clock's timestamp (docs/voice.md "The Limits"), so that the recognition and the queue
-    /// before the exchange count towards it. Returns how it ended, which it has logged.
+    /// the button's release as the clock's timestamp (docs/voice-llm-checking.md "The Limits"), so that the recognition
+    /// and the queue before the exchange count towards it. Returns how it ended, which it has logged.
     /// </summary>
     public async Task<ExchangeEnding> AskAsync(string words, long releasedAt, CancellationToken cancellation = default)
     {
