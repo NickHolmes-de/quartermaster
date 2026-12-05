@@ -127,7 +127,7 @@ The universe's file is to replace this store, with the places' tables in a SQLit
 
 ## Knowing When to Update
 
-With the universe's file (#477), the check reads the file's header, and a file of another format is refused as a store is here (`docs/universe-store.md` "Its Header"). The notes and the menu item stay, under the names #486 decides.
+With the universe's file (#477), the check reads the file's header, and a file of another format is refused as a store is here (`docs/universe-store.md` "Its Header"). The notes and the menu item stay, renamed from "Places" to "Game data" ("Update game data", "Game data: update needed"), as `docs/universe-store.md` "How the Extraction Writes It" gives them.
 
 - **At each game start**, the build `Game.log` names (`BuildNamedLine.Build`) is compared with the store's for the game's channel (`PlacesStatus`, `docs/app-wiring.md` "The Wiring"), by one check, `PlaceStoreFile.Stale`, which `places status` uses too. `PlacesStatus` keeps the outcome as the union `PlacesState(NotWanted, NotBuilt, Refused, Stale, Matches)`, each case holding only its own details (the refusal's reason, the two builds), and the tray's note and the log's reason are exhaustive switches over it. `NotWanted` holds only until the app's start has loaded the store, so the note shows from then on, whatever voice's state.
 - **On a mismatch, or with no store**:
