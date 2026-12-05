@@ -7,7 +7,7 @@ namespace Quartermaster.ConsoleCommands.Telemetry;
 
 /// <summary>
 /// Sums up the frames of a stream, path by path: its type, in how many frames it was present, how often it
-/// changed, and the values it took (docs/telemetry.md "Watching the Stream"). A change is a value that
+/// changed, and the values it took (docs/telemetry-recording.md "Watching the Stream"). A change is a value that
 /// differs from the frame before, a path appearing again, or one going missing, since protobuf leaves out
 /// a field at its default value. Its first appearance is no change.
 /// </summary>

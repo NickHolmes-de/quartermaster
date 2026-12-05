@@ -12,7 +12,7 @@ Every file the app writes is in its folder under the player's local application 
 | `quartermaster.log` | The app's log, started afresh at each start | The background app |
 | `quartermaster.1.log` | The previous run's log | The background app, at its start |
 | `settings.json` | The settings | The background app, from the tray menu, and `voice pick`, `voice clear` and `voice output` |
-| `cache\` | The telemetry definitions per channel (`docs/telemetry.md` "The Definitions") | Any part that loads them |
+| `cache\` | The telemetry definitions per channel (`docs/telemetry-signals.md` "The Definitions") | Any part that loads them |
 | `clips\` | The prerecorded clips, with `clips.txt` naming each one's words and voice (`docs/voice-speaking.md` "The Clips") | `quartermaster voice clips` |
 | `spelled-words.txt` | Each word the speaking voice has spelled out, with its count, and its temporary file while it is written (`docs/voice-speaking.md` "The Speaking Voice") | The background app, once voice has loaded |
 | `places\<CHANNEL>.json` | The store of places for a channel, built from the player's own `Data.p4k` (`docs/locations.md` "The Store"), and its temporary file while it is written | `quartermaster places update` |

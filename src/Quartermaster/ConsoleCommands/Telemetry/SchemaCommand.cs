@@ -10,7 +10,7 @@ namespace Quartermaster.ConsoleCommands.Telemetry;
 /// <summary>
 /// <c>Quartermaster.exe telemetry-schema [--fields] [&lt;channel folder | exe&gt;]</c>: reads the telemetry
 /// definitions out of the game's exe, or from the cache, and prints the service, its methods and how long
-/// it took (docs/telemetry.md "The Definitions"). It is for the developer, and logs to the console, never
+/// it took (docs/telemetry-signals.md "The Definitions"). It is for the developer, and logs to the console, never
 /// to the app's log.
 /// </summary>
 internal static class SchemaCommand

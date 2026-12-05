@@ -130,7 +130,7 @@ internal sealed class TelemetryFacts
 
     /// <summary>
     /// The tracked contract's fields, found by the names <c>title</c>, <c>giver</c>, <c>objectives_done</c> and
-    /// <c>objectives_total</c> (docs/telemetry.md "What the Stream Holds"). Without a title there is no contract to
+    /// <c>objectives_total</c> (docs/telemetry-stream.md "What the Stream Holds"). Without a title there is no contract to
     /// record, so a build that names its fields otherwise records none.
     /// </summary>
     private static ContractFields? ResolveContract(ProtoSchema schema, FrameTree tree)

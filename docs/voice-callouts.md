@@ -73,7 +73,7 @@ Each callout speaks a derived reading (`docs/brief.md` "Derived Readings") at a 
 | | |
 |---|---|
 | **The reading** | The minutes of hydrogen left at the current burn: the hydrogen now over its fall per minute |
-| **Computed** | `HydrogenEndurance`, in `src/Quartermaster.Core/GameState/`, from the game-state layer's `hydrogen_fuel` (`docs/telemetry.md` "Readings"), fed by `CalloutFeed`, so that the overlay and the Stream Deck take the same reading later |
+| **Computed** | `HydrogenEndurance`, in `src/Quartermaster.Core/GameState/`, from the game-state layer's `hydrogen_fuel` (`docs/telemetry-signals.md` "Readings"), fed by `CalloutFeed`, so that the overlay and the Stream Deck take the same reading later |
 | **Triggers** | The minutes left fall below 10, then 5, then 2, and stay below for 15 seconds |
 | **Plays** | "Hydrogen for ten minutes at this burn.", and the same for five and two |
 | **Repeats** | Each threshold once, until the minutes left rise above one and a half times it, or the tank is refilled, or the player lands |

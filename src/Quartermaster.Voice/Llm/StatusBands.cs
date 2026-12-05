@@ -31,7 +31,7 @@ public static class StatusBands
     /// <summary>Cold and hot beyond the readings at the HUD's cold and hot warnings, in °C, from #353's session, set in #356.</summary>
     public static FieldBands BodyTemperature { get; } = new(LowWord: "cold", LowBelow: null, HighWord: "hot", HighAbove: null);
 
-    /// <summary>High above 113 bpm, the most seen on LIVE (docs/telemetry.md "What the Stream Holds"); checked against #353's calm play in #356.</summary>
+    /// <summary>High above 113 bpm, the most seen on LIVE (docs/telemetry-stream.md "What the Stream Holds"); checked against #353's calm play in #356.</summary>
     public static FieldBands HeartRate { get; } = new(HighWord: "high", HighAbove: 113);
 
     /// <summary>The hull and the shields, on 5.0: low below the reading at the HUD's first warning, from a 5.0 session, set in #357.</summary>

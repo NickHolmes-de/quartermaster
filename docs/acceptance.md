@@ -24,7 +24,7 @@ Every check of Phase 2 that needs the running game, a microphone or a listener, 
 
 Start the app, start the game, and sit as the pilot of a ship at a stop. A few runs, and a route flown three times or more, should already be in the ledger. Once seated, start `pwsh scripts/measure.ps1 -Minutes 60` in a terminal, for step 39.
 
-In a second terminal, start the recording for step 47 (#353): `quartermaster telemetry-watch --record <new capture file> <game folder>` (`docs/telemetry.md` "Recording a Session"). Its start is the notes' zero, and from then on eat and drink nothing, so that step 47's hunger and thirst warnings come. If the recording reads no frames while the app runs, the stream takes one reader only: stop it with Ctrl+C, leave step 47 out, and record #353's session on its own after this run.
+In a second terminal, start the recording for step 47 (#353): `quartermaster telemetry-watch --record <new capture file> <game folder>` (`docs/telemetry-recording.md` "Recording a Session"). Its start is the notes' zero, and from then on eat and drink nothing, so that step 47's hunger and thirst warnings come. If the recording reads no frames while the app runs, the stream takes one reader only: stop it with Ctrl+C, leave step 47 out, and record #353's session on its own after this run.
 
 11. **The model loads** [#138] `log`: the log says the speech model loaded and voice is ready. ☐
 12. **Two presses** [#137] `log`: a private press and a shared press, each with a command, each capture a clip; the log gives the time from the press to the first sample. ☐
@@ -70,7 +70,7 @@ In a second terminal, start the recording for step 47 (#353): `quartermaster tel
 
 Quit the game; leave the app running.
 
-The recording ends with the game's stop. Copy the game's `Game.log` out of the channel's folder now, before Part 4 starts the game again, and summarise it with the capture into a new file in your folder of recorded sessions, outside the repo (`docs/telemetry.md` "Recording a Session"). Keep step 47's notes beside it, and name both by file name only in a comment on #353.
+The recording ends with the game's stop. Copy the game's `Game.log` out of the channel's folder now, before Part 4 starts the game again, and summarise it with the capture into a new file in your folder of recorded sessions, outside the repo (`docs/telemetry-recording.md` "Recording a Session"). Keep step 47's notes beside it, and name both by file name only in a comment on #353.
 
 50. **No game** [#139] `log`: a command is refused with "The game isn't running.". ☐
 51. **The load idle** [#146] `yours`: with the app idle, `pwsh scripts/measure.ps1 -Minutes 5` gives its working set with both models loaded (about 720 MB, ADR 0030) and a CPU under 0.5 % of one core. ☐

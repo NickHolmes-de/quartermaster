@@ -3,7 +3,7 @@ namespace Quartermaster.Game.Telemetry.Decoding;
 /// <summary>
 /// The names of an enum's values without the prefix they share, as the game's definitions write them
 /// (<c>VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED</c> for <c>DEPLOYED</c>), so that a value is named by its whole
-/// name after the prefix (docs/telemetry.md "Signals").
+/// name after the prefix (docs/telemetry-signals.md "Signals").
 /// </summary>
 internal static class EnumNames
 {

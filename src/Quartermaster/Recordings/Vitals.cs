@@ -6,7 +6,7 @@ namespace Quartermaster.Recordings;
 
 /// <summary>
 /// The character's vitals and surroundings, and the ship's hull and shields, followed through a capture for the
-/// session's summary (docs/telemetry.md "Summarising a Session"): each one's least and most, and the moments it
+/// session's summary (docs/telemetry-recording.md "Summarising a Session"): each one's least and most, and the moments it
 /// crossed a step, so that <c>player_now</c>'s bands are set from a recorded session and not guessed.
 /// </summary>
 internal sealed class Vitals

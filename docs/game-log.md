@@ -267,7 +267,7 @@ Each looks useful and is not:
 
 ## What the Log Does Not Show
 
-These come from telemetry where its stream shows them (`docs/telemetry.md` "What the Stream Holds"), and otherwise stay assumed state:
+These come from telemetry where its stream shows them (`docs/telemetry-stream.md` "What the Stream Holds"), and otherwise stay assumed state:
 
 - **The landing gear**: the session raised and lowered it, and no line shows it.
 - **Power, engines, shields, weapons, lights, doors, flight modes (decoupled, VTOL, cruise)**: no line in any log.

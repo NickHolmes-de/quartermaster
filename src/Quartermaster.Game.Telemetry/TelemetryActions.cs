@@ -7,7 +7,7 @@ using Quartermaster.Logging;
 namespace Quartermaster.Game.Telemetry;
 
 /// <summary>
-/// The actions the game's telemetry service takes, for one game run (docs/telemetry.md "Actions"). The list is
+/// The actions the game's telemetry service takes, for one game run (docs/telemetry-signals.md "Actions"). The list is
 /// read with <c>ListTriggerableActions</c> the first time the service answers after the game's start
 /// (<see cref="Answered"/>), and kept until its stop (<see cref="Reset"/>). The input queue runs an action of
 /// it with <c>TriggerGameAction</c>, on the port that answered. The list is read off the dispatcher and the

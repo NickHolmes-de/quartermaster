@@ -34,7 +34,7 @@ The player's and the ship's state (#349):
 A field the app can't read is said as not known, never taken as well.
 
 - **No stream**, and so no row of `player_now` or `ship_now`: no game running, no telemetry stream, or no frame for 2 s. The stream sends about 17 frames a second (`docs/telemetry.md` "Status by Build"), so 2 s without one is a stall, not a quiet moment. The feed keeps the last frame's time (`docs/game.md` "The Game-State Layer", #351), since the layer holds a value unchanged while nothing moves and so can't show a stall itself.
-- **No ship seated**, and so no row of `ship_now`: the player is on foot, or seated but before the ship's first frame, about 6 s after sitting down (`docs/telemetry.md` "What the Stream Holds").
+- **No ship seated**, and so no row of `ship_now`: the player is on foot, or seated but before the ship's first frame, about 6 s after sitting down (`docs/telemetry-stream.md` "What the Stream Holds").
 - **A field's band `unknown`**, with no figure: the layer holds no value for it, a signal is not telemetry's, the outside temperature reads -273.15, a fuel has not been above 0 since the player sat down, or the build has no such field, as 4.10 has no `hull`, `shields` or `crime_stat`. It is in the row rather than left out, so that a question about the shields on 4.10 is answered as not known rather than read as nothing wrong.
 - **`query`'s description says so**: a band of `unknown` is not known, never fine; a figure with no band is said as itself, never judged high or low; and no row means nothing can be read now.
 
@@ -46,7 +46,7 @@ Each field's bands, and their thresholds, are one table in the code, `StatusBand
 |---|---|---|---|
 | `health`, `oxygen`, `food`, `drink` | `low`, `normal` | `low` below the reading at the HUD's first warning | #353's session, set in #356; no band until then |
 | `body_temperature` | `cold`, `normal`, `hot` | beyond the readings at the HUD's cold and hot warnings | #353's session, set in #356; no band until then |
-| `heart_rate` | `normal`, `high` | `high` above 113 bpm, the most seen on LIVE (`docs/telemetry.md` "What the Stream Holds") | LIVE; checked against #353's calm play in #356 |
+| `heart_rate` | `normal`, `high` | `high` above 113 bpm, the most seen on LIVE (`docs/telemetry-stream.md` "What the Stream Holds") | LIVE; checked against #353's calm play in #356 |
 | `breathable` | `yes`, `no` | the game's flag | the stream |
 | `outside_temperature` | none | the figure alone, since what is too hot or cold depends on the suit, which the stream does not name | — |
 | `crime_stat`, 5.0 | none | the level is its own scale | — |
@@ -54,13 +54,13 @@ Each field's bands, and their thresholds, are one table in the code, `StatusBand
 | `gear` | `down`, `up`, `moving` | the game's states | the stream |
 | `vtol` | `on`, `off`, `moving` | the game's states | the stream |
 | `landed` | `yes`, `no` | the game's flag | the stream |
-| a warning | `minor`, `major` | the game's states (`docs/telemetry.md` "Signals") | the stream |
+| a warning | `minor`, `major` | the game's states (`docs/telemetry-signals.md` "Signals") | the stream |
 | `hydrogen`, `quantum` | none | the figure alone; `hydrogen_lasts` says how long the hydrogen lasts | — |
 | `decoys`, `noise` | none | the count alone | — |
 | `hull`, `shields`, 5.0 | `low`, `normal` | `low` below the reading at the HUD's first warning | a 5.0 session, in #357; no band until then |
 
 - **Every field also has `unknown`** ("Unknown Is Not Well").
-- **The recording** (#353) is made with a capture, which keeps the vitals (`docs/telemetry.md` "Recording a Session"), and the design reads only its summary and notes, never the capture (`docs/telemetry.md` "Summarising a Session").
+- **The recording** (#353) is made with a capture, which keeps the vitals (`docs/telemetry-recording.md` "Recording a Session"), and the design reads only its summary and notes, never the capture (`docs/telemetry-recording.md` "Summarising a Session").
 - **A threshold the recording can't settle**, such as a warning that never showed, leaves the field with no band, and is filed.
 
 ## The Crew Member's Word for It

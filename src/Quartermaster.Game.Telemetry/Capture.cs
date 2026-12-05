@@ -4,7 +4,7 @@ namespace Quartermaster.Game.Telemetry;
 
 /// <summary>
 /// The capture file <c>telemetry-watch --record</c> writes and <c>summarise-session</c> reads
-/// (docs/telemetry.md "Recording a Session"): a header with the time the watch started, then one tab-separated
+/// (docs/telemetry-recording.md "Recording a Session"): a header with the time the watch started, then one tab-separated
 /// line per change, <c>seconds, path, value</c>, with no value for a path that went missing. It keeps what the
 /// ledger's design and the bands of the player's state need and no more: the enums, flags and parts of a frame,
 /// the numbers in <see cref="NumericPaths"/> and the text in <see cref="TextPaths"/>.

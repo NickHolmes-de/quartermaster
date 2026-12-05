@@ -4,7 +4,7 @@ namespace Quartermaster.Game.Telemetry.Decoding;
 
 /// <summary>
 /// The field numbers the decoders read, built once per schema, so that one walk of a frame finds every field a
-/// signal, reading or fact needs, and counts the ones the schema does not recognise (docs/telemetry.md "The Feed").
+/// signal, reading or fact needs, and counts the ones the schema does not recognise (docs/telemetry-stream.md "The Feed").
 /// It has a node for each message on a field's path, from the frame's root down, and on each node the leaves read
 /// there. Each decoder registers its fields as it is built; the first walk seals the tree. The walk writes into one
 /// <see cref="FrameValues"/> the tree reuses, so that a tree is walked by one thread at a time.

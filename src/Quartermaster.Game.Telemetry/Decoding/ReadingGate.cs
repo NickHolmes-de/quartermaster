@@ -4,7 +4,7 @@ namespace Quartermaster.Game.Telemetry.Decoding;
 
 /// <summary>
 /// Decides which of a frame's readings are worth posting to the dispatcher, so that 17 frames a second cost
-/// the dispatcher almost nothing (docs/telemetry.md "The Feed"). A reading is published only when
+/// the dispatcher almost nothing (docs/telemetry-stream.md "The Feed"). A reading is published only when
 /// it moves by its step or more from the value last published, and at most 4 times a second, timed by the
 /// frames' times, so that no clock is needed. A reading that counts every change (the balance) is published at
 /// each one, with no limit. It turns known or unknown at once, since a number that is gone

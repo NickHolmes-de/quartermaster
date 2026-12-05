@@ -6,7 +6,7 @@ namespace Quartermaster.Game.Telemetry.Layer;
 
 /// <summary>
 /// The most trusted source of the game-state layer: the signals the telemetry stream reports, each claimed
-/// while the stream reports it (docs/game.md "The Game-State Layer", docs/telemetry.md "What the App
+/// while the stream reports it (docs/game.md "The Game-State Layer", docs/telemetry-signals.md "What the App
 /// Takes From It"). It is called only on the dispatcher, with the frames <see cref="TelemetryFeed"/> found
 /// changed.
 /// </summary>

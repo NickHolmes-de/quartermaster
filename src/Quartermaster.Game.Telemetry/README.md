@@ -1,6 +1,6 @@
 # Quartermaster.Game.Telemetry
 
-The game's local telemetry service: switching it on, the connection, the gRPC and protobuf wire beneath it, decoding its frames, publishing them into the game-state layer, its actions, and the capture's format. It holds no console command. What it does is `docs/telemetry.md`.
+The game's local telemetry service: switching it on, the connection, the gRPC and protobuf wire beneath it, decoding its frames, publishing them into the game-state layer, its actions, and the capture's format. It holds no console command. What it does is `docs/telemetry.md` and its parts: `docs/telemetry-stream.md`, `docs/telemetry-signals.md` and `docs/telemetry-recording.md`.
 
 ## Entry Points
 

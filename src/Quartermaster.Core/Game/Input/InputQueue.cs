@@ -197,7 +197,7 @@ public sealed class InputQueue
     }
 
     /// <summary>
-    /// Runs the action through the telemetry service; true when the game took it (docs/telemetry.md "Actions").
+    /// Runs the action through the telemetry service; true when the game took it (docs/telemetry-signals.md "Actions").
     /// An action the game refused, or a call that failed, is logged and not sent again as scan codes, so that
     /// one press never acts twice (ADR 0003).
     /// </summary>

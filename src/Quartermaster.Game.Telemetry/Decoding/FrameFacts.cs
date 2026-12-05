@@ -5,7 +5,7 @@ namespace Quartermaster.Game.Telemetry.Decoding;
 /// the game gives them, the ship's class, whether it is landed, and whether its power is on. The ledger keeps
 /// these (docs/ledger.md "The Context"). A value is null when it is not known: the part is not sent, or the
 /// field is at its default and so means nothing for an enum or a string. A flag in a part that is sent is
-/// <c>false</c> when it is missing, as everywhere in the stream (docs/telemetry.md "What the Stream Holds").
+/// <c>false</c> when it is missing, as everywhere in the stream (docs/telemetry-stream.md "What the Stream Holds").
 /// </summary>
 /// <param name="Seat">The movement state, as the game names it without the enum's prefix: <c>SEATED</c>.</param>
 /// <param name="Role">The crew role, the same way: <c>PILOT</c>.</param>

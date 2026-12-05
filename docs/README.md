@@ -15,7 +15,10 @@ Read only what a task names or needs.
 - [The Recorder and the Game](ledger-recorder.md): what the recorder takes from the game, and what the first recorded session showed.
 - [The Game](game.md): how the app finds the game's folder and channel, the game-state layer (signals, readings and the sources' trust), and the telemetry code that feeds it.
 - [The Bindings](bindings.md): the tool that extracts the game's default bindings from its archive, the archive and the default profile, the generated table, the player's `actionmaps.xml` and the merge, how the input queue sends an action (through the telemetry service or as scan codes), the press types and timings, the focus check, the `send` command, and when to extract the table again.
-- [The Game's Telemetry](telemetry.md): how the game's local telemetry service is switched on, what it streams, the actions it takes, how its definitions are found, and which signals and readings the app takes from it, and how to record a session and summarise it without personal data.
+- [The Game's Telemetry](telemetry.md): the game's local telemetry service, its status by build, how it is switched on and the setup check, the service, the connection and the run, the personal data it carries, and where its parts are.
+- [The Stream](telemetry-stream.md): how the feed decodes the stream, what the stream holds, and what it does not show.
+- [What the App Takes From the Stream](telemetry-signals.md): the signals and readings the app takes from the stream, the actions it takes, and how its definitions are found.
+- [Recording the Stream](telemetry-recording.md): the developer's commands that watch the stream, and how to record a session and summarise it without personal data.
 - [The Game Log](game-log.md): the lines of `Game.log` the app reads and what each means, how it tails the file, the lines found but not parsed yet, the lines not to parse, what the log does not show, and the personal data it holds.
 - [Voice](voice.md): what voice is and where its parts are, loading voice with the app, its failures and trying it again, setting voice up with `setup`, what voice adds to the tray and the log, and where its code lives.
 - [The Allow-List and the Keys](voice-llm-allow-list.md): the fields the LLM may be sent, and the keys.

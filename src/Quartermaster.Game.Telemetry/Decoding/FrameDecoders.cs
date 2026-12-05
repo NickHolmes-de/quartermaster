@@ -6,7 +6,7 @@ namespace Quartermaster.Game.Telemetry.Decoding;
 /// <summary>
 /// One schema's decoding: the tree the three decoders register their fields in, the decoders, the reading gate, and
 /// the buffers they reuse, so that a frame is walked once and costs no allocation while it changes nothing
-/// (docs/telemetry.md "The Feed"). It keeps the last frame's signals and facts, and what the gate published. The
+/// (docs/telemetry-stream.md "The Feed"). It keeps the last frame's signals and facts, and what the gate published. The
 /// feed calls it under its lock, since its buffers are reused from frame to frame.
 /// </summary>
 internal sealed class FrameDecoders

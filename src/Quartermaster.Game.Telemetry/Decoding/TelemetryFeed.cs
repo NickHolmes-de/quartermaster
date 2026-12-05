@@ -8,7 +8,7 @@ namespace Quartermaster.Game.Telemetry.Decoding;
 /// <summary>
 /// Decodes the stream's frames off the dispatcher, and posts to it only a frame that changes a signal or
 /// that a reading's gate lets through, so that 17 frames a second cost the dispatcher nothing while nothing a
-/// subscriber shows changes (docs/telemetry.md "The Feed"). The connection calls it from its own thread; a lock keeps a
+/// subscriber shows changes (docs/telemetry-stream.md "The Feed"). The connection calls it from its own thread; a lock keeps a
 /// run that is stopping apart from the next.
 /// </summary>
 public sealed class TelemetryFeed

@@ -16,7 +16,7 @@ namespace Quartermaster.ConsoleCommands.Telemetry;
 /// <c>Quartermaster.exe telemetry-watch [--seconds N] [--port N] [--strings] [&lt;channel folder | exe&gt;]</c>:
 /// connects to the running game's telemetry service, lists the actions it takes, and reads its stream
 /// until the game stops, the seconds given pass or Ctrl+C, then prints each field path a frame held, with its type and how
-/// often it changed (docs/telemetry.md "Watching the Stream"). It is for the developer, and writes to the
+/// often it changed (docs/telemetry-recording.md "Watching the Stream"). It is for the developer, and writes to the
 /// console, never to the app's log.
 /// </summary>
 internal static class WatchCommand

@@ -7,7 +7,7 @@ using Quartermaster.Ledger;
 namespace Quartermaster.Recordings;
 
 /// <summary>
-/// Sums up a recorded play session as a timeline without personal data (docs/telemetry.md "Summarising a
+/// Sums up a recorded play session as a timeline without personal data (docs/telemetry-recording.md "Summarising a
 /// Session"), from a telemetry capture and a <c>Game.log</c>, so that the ledger's design can be done from it
 /// and never from the raw recording. Times are since the session started: the first join of a server, else the
 /// first thing recorded. A balance is shown only as the amount of each change.

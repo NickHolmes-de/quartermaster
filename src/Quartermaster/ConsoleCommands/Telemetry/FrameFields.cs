@@ -7,7 +7,7 @@ namespace Quartermaster.ConsoleCommands.Telemetry;
 
 /// <summary>
 /// Every value a message holds, as a dotted path of field names with its type and its value as text, read
-/// with the schema (docs/telemetry.md "Watching the Stream"). It is for looking at a frame, not for the
+/// with the schema (docs/telemetry-recording.md "Watching the Stream"). It is for looking at a frame, not for the
 /// game-state layer, which reads only the fields its signals need. A repeated field's items get
 /// <c>[i]</c>; a field the schema lacks is <c>#&lt;number&gt;</c>, so that a field a build adds shows.
 /// </summary>

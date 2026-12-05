@@ -7,7 +7,7 @@ namespace Quartermaster.Game.Telemetry.Decoding;
 /// The readings a frame feeds, read with the running build's schema. Each field
 /// is resolved by name once, when the decoder is made, so that a field the build lacks is never read. Its fields
 /// are registered in a <see cref="FrameTree"/>, so that one walk of a frame feeds it with the other decoders, and
-/// it reads their values from the walk (docs/telemetry.md "The Feed").
+/// it reads their values from the walk (docs/telemetry-stream.md "The Feed").
 /// </summary>
 internal sealed class TelemetryReadings
 {

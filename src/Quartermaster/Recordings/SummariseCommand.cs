@@ -4,7 +4,7 @@ namespace Quartermaster.Recordings;
 
 /// <summary>
 /// <c>Quartermaster.exe summarise-session [--telemetry file] [--log file] [--output file]</c>: sums up a
-/// recorded session as a timeline without personal data (docs/telemetry.md "Summarising a Session"). It reads
+/// recorded session as a timeline without personal data (docs/telemetry-recording.md "Summarising a Session"). It reads
 /// only the files named, and writes only to the file named by <c>--output</c>, which must be new, or else to
 /// the console.
 /// </summary>

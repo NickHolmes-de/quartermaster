@@ -10,7 +10,7 @@ Its parts are documents of their own, so that a task reads only what it needs: t
 - **Record wide**: every field a planned report needs is kept from the first session, even where the report waits for better data, since what was never recorded can't be recomputed.
 - **Only what a feature uses**: each field kept is named below with the feature it is for (DATA-3), and nothing about who played is kept ("What Is Never Kept").
 - **Each record stands alone**: a record made in play carries the whole context of its moment, so that a torn neighbour loses nothing but itself, and a rule never has to replay the file to know where the player was.
-- **Unknown is never a value**: a field the recorder doesn't know is left out of the record, never written as 0, false or an empty string. A field left out means "not known", unlike in the telemetry stream, where it means the default (`docs/telemetry.md` "What the Stream Holds").
+- **Unknown is never a value**: a field the recorder doesn't know is left out of the record, never written as 0, false or an empty string. A field left out means "not known", unlike in the telemetry stream, where it means the default (`docs/telemetry-stream.md` "What the Stream Holds").
 - **Nothing guessed** (GAME-10): a telemetry value or a `Game.log` line the app doesn't recognise is not turned into a record.
 
 ## The File
@@ -100,7 +100,7 @@ The `at` of every record made within a session: what the player was doing at tha
 | `contract`, 5.0 | `actor.tracked_contract`: its title and giver | An entry's contract, and its faction |
 
 - **Telemetry first** (ADR 0003): where both the stream and the log give a field, as `armistice` on 5.0, the stream's value is taken while it is sent.
-- **The ship's fields** (`ship`, `role`, `landed`, `power`, the fuels) are left out while the player is on foot, since the stream doesn't show the ship then (`docs/telemetry.md` "What the Stream Does Not Show").
+- **The ship's fields** (`ship`, `role`, `landed`, `power`, the fuels) are left out while the player is on foot, since the stream doesn't show the ship then (`docs/telemetry-stream.md` "What the Stream Does Not Show").
 - **The zones** are unknown at each join until the first notification (`docs/game-log.md` "Zones"), and are then kept until the session ends. The recorder's `LogContext` holds them and the destination.
 - **The start** is the route line's beside the target line: the log gives the two the same time, in either order (`docs/game-log.md` "The Route Line"). A route line within a second of the target is its pair (`Recorder.Beside`). A route line just before the target gives its start at once. Else the recorder holds the `quantum` record with `targeted`, with its context as it was at the target, until the next input from the log: a route line beside it adds its start, and any other line, or the app's or the game's stop, writes it with none. A telemetry reading meanwhile is written as it comes, so the target can be written after a record of a later time; the load orders the records by time ("The File").
 - **The values the rules read** are named once, in `Quartermaster.Ledger`: `Seats` (`SEATED`) and `CrewRoles` (`PILOT`) in files of their own, and `ZoneStates` (`inside`, `outside`) and `Modes` (`REFUEL`) in `LedgerRecord.cs`, beside `TelemetryStates` and `ContractStates`, so that a name the game changes is changed in one place. `LedgerContext.IsPilotSeated`, seated as `PILOT`, is worked out from the fields and never written.
@@ -137,7 +137,7 @@ An entry is a change of the balance with its time, its amount and its context. I
 - **An unwatched entry** spans a gap: the balance changed while the app was not watching. Its time is the span from the earlier record to the later, and it has no context. It is shown in the report as a change made while not recorded, and placed in no run, since nothing says what it was for.
 - **The first balance in the ledger** is no entry, only the start.
 - **The balance is kept whole**, not only its changes, so that an unwatched change is found at all, and so that the entries can be worked out again from the values.
-- **Every change is recorded**: two changes a fraction of a second apart are two records, so the balance is not held back by the readings' gate (`docs/telemetry.md` "Readings").
+- **Every change is recorded**: two changes a fraction of a second apart are two records, so the balance is not held back by the readings' gate (`docs/telemetry-signals.md` "Readings").
 
 ## Crashes and Gaps
 
