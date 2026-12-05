@@ -9,8 +9,9 @@ namespace Quartermaster.Voice.Llm;
 /// <summary>
 /// The check of an answer's numbers (CLOUD-10, docs/voice.md "Checking the Answer"): every number in a sentence, in
 /// digits or in words, must be one that a query of the exchange returned, as returned, or a checked input of a call
-/// (a count, a period's month). A date or month in the tools' form is one figure, allowed only where it is today's,
-/// a month a tool was called with, or one a result holds. What the player said counts for nothing. Each
+/// (a count, a period's month, a <c>query</c>'s bare <c>LIMIT</c> and the dates it wrote). A date or month in the tools'
+/// form is one figure, allowed only where it is today's, a month a tool was called with or a <c>query</c> wrote, or one
+/// a result holds. What the player said counts for nothing. Each
 /// name the results sent is taken out of the sentence first, so that a digit in a stop's name is not read as a
 /// figure. A number's sign is part of it, so that "12% left" fails where the tool said -12%, a tank running dry. A
 /// lone "one" is not read as a number, since it is so often a pronoun ("the best one"); every other word of a number
@@ -112,12 +113,29 @@ internal sealed partial class NumberCheck
         _allowedDates.Add(LocalCalendar.MonthOf(today));
     }
 
+    /// <summary>The most a <c>query</c>'s own <c>LIMIT</c> may be and still be allowed, as many rows as a result sends.</summary>
+    public const int MostLimitAllowed = StoreQueryTool.MostRows;
+
     /// <summary>
     /// Allows the checked inputs of a call <see cref="LlmTools.Parse"/> accepted: a count as its number, and a period's
-    /// month as that month. Nothing else the call holds is allowed.
+    /// month as that month. Of a <c>query</c> that ran, its outer select's <c>LIMIT</c> when it is one bare literal of
+    /// <see cref="MostLimitAllowed"/> or less, and each date or month it wrote in the tools' form, whole (#428). Nothing
+    /// else the call holds is allowed.
     /// </summary>
     public void AllowInputs(QueryCall call)
     {
+        if (call.Value is SqlQueryCall sql)
+        {
+            var written = QueryNumbers.Of(sql.Sql);
+            if (written.Limit is { } limit and <= MostLimitAllowed)
+            {
+                _allowed.Add(limit);
+            }
+
+            _allowedDates.UnionWith(written.Dates);
+            return;
+        }
+
         var period = call switch
         {
             EarningsCall earnings => earnings.Period,

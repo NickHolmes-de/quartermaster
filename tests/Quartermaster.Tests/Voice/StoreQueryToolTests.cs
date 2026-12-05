@@ -404,6 +404,123 @@ public sealed class StoreQueryToolTests : IDisposable
     public void QueryNumbers_FindsAJoinOutsideStringsAndComments(string sql, bool joins) =>
         Assert.Equal(joins, QueryNumbers.Of(sql).Joins);
 
+    [Theory]
+    [InlineData("SELECT x FROM t LIMIT 3", 3L)]
+    [InlineData("select x from t limit 3;", 3L)]
+    [InlineData("SELECT x FROM t LIMIT /* n */ 3 -- last", 3L)]
+    [InlineData("SELECT x FROM t LIMIT 21", 21L)]
+    [InlineData("SELECT x FROM t LIMIT 0x3", 3L)]
+    [InlineData("SELECT x FROM t LIMIT 3 OFFSET 0", null)]
+    [InlineData("SELECT x FROM t LIMIT 0, 3", null)]
+    [InlineData("SELECT x FROM t LIMIT 1 + 2", null)]
+    [InlineData("SELECT x FROM t LIMIT -3", null)]
+    [InlineData("SELECT x FROM t LIMIT '3'", null)]
+    [InlineData("SELECT x FROM t LIMIT (3)", null)]
+    [InlineData("SELECT x FROM t LIMIT (SELECT 3)", null)]
+    [InlineData("SELECT x FROM t LIMIT 2.5", null)]
+    [InlineData("SELECT count(*) FROM (SELECT x FROM t LIMIT 3)", null)]
+    [InlineData("SELECT x FROM t", null)]
+    public void QueryNumbers_GivesTheOuterLimit_OnlyWhenItIsOneBareLiteral(string sql, long? limit) =>
+        Assert.Equal(limit, QueryNumbers.Of(sql).Limit);
+
+    [Theory]
+    [InlineData("SELECT x FROM t WHERE month = '2026-11'", new[] { "2026-11" })]
+    [InlineData("SELECT x FROM t WHERE day BETWEEN '2026-11-01' AND '2026-11-30'", new[] { "2026-11-01", "2026-11-30" })]
+    [InlineData("SELECT x FROM t WHERE month = '2026-11' -- or '2026-10'\n /* '2026-09' */", new[] { "2026-11" })]
+    [InlineData("SELECT x AS \"2026-10\", y AS [2026-09], z AS `2026-08`, X'323032362D3037' FROM t", new string[0])]
+    [InlineData("SELECT x FROM t WHERE day = '2026-02-30' OR month = '2026-13'", new string[0])]
+    [InlineData("SELECT x FROM t WHERE note = '12026-11' OR note = '2026-11-3x' OR note = 'v2026-1'", new string[0])]
+    [InlineData("SELECT x FROM t WHERE y = 2026", new string[0])]
+    public void QueryNumbers_GivesTheDatesItsStringsWrite_Whole(string sql, string[] dates) =>
+        Assert.Equal(dates.Order(), QueryNumbers.Of(sql).Dates.Order());
+
+    [Fact]
+    public void AQueryOfLimit3_AllowsThree_AsAnInputOfTheCall()
+    {
+        var check = new NumberCheck();
+        check.AllowInputs(new SqlQueryCall("id", "SELECT activity FROM runs ORDER BY run DESC LIMIT 3"));
+
+        Assert.True(check.Passes("Your last three runs."));
+        Assert.True(check.Passes("Your last 3 runs."));
+        Assert.False(check.Passes("Your last four runs."));
+    }
+
+    [Theory]
+    [InlineData("SELECT activity FROM runs LIMIT 21", "Your last twenty-one runs.")]
+    [InlineData("SELECT activity FROM runs LIMIT 21", "Your last 21 runs.")]
+    [InlineData("SELECT activity FROM runs LIMIT 1 + 2", "Your last three runs.")]
+    [InlineData("SELECT activity FROM runs LIMIT 3 OFFSET 0", "Your last three runs.")]
+    [InlineData("SELECT count(*) AS run_count FROM (SELECT run FROM runs LIMIT 3)", "Your last three runs.")]
+    [InlineData("SELECT a.leg FROM legs a, legs b LIMIT 50000", "That's 50,000.")]
+    public void AQueryLimit_OverTwentyOrMoreThanABareLiteral_AllowsNothing(string sql, string sentence)
+    {
+        var check = new NumberCheck();
+        check.AllowInputs(new SqlQueryCall("id", sql));
+
+        Assert.False(check.Passes(sentence));
+    }
+
+    [Fact]
+    public void AQueryOfLimit150_CutsTheResult_AndAllowsNeitherTheBoundNorTheCount()
+    {
+        // 196 rows cut to 150 by the bound, which is over 20 and so no input.
+        const string Sql = "SELECT a.leg FROM legs a, legs b LIMIT 150";
+        var check = CheckOf(Run(Sql));
+        check.AllowInputs(new SqlQueryCall("id", Sql));
+
+        Assert.False(check.Passes("You made 150."));
+    }
+
+    [Fact]
+    public void AQueryOfLimit50000_AllowsNot50000_AndTheCountItDidNotReachIsTheStores()
+    {
+        const string Sql = "SELECT a.leg FROM legs a, legs b LIMIT 50000";
+        var check = CheckOf(Run(Sql));
+        check.AllowInputs(new SqlQueryCall("id", Sql));
+
+        Assert.False(check.Passes("You made 50,000."));
+        Assert.True(check.Passes("That's 196 pairs."));
+    }
+
+    [Fact]
+    public void AQueryOfAMonth_AllowsTheMonthWhole_AndNotItsYear()
+    {
+        var check = new NumberCheck();
+        check.AllowInputs(new SqlQueryCall("id", "SELECT sum(amount_auec) AS spent_auec FROM running_costs WHERE month = '2026-11' AND kind = 'ammunition'"));
+
+        Assert.True(check.Passes("Last month, 2026-11, you spent nothing on ammunition."));
+        Assert.False(check.Passes("In November 2026."));
+        Assert.False(check.Passes("In 2026-10."));
+    }
+
+    [Fact]
+    public async Task Ask_AnAnswerSayingTheQuerysLimitAndMonth_IsSpoken()
+    {
+        _llm.Call(("query", """{"sql": "SELECT activity FROM runs WHERE month = '2026-11' ORDER BY run DESC LIMIT 3"}"""));
+        _llm.Answer("Your last three runs in 2026-11.");
+
+        var ending = await Answers(_store.Tool).AskAsync("what were my last three runs", TestContext.Current.CancellationToken);
+
+        Assert.Equal(ExchangeOutcome.Answered, ending.Outcome);
+        Assert.Equal("Your last three runs in 2026-11.", Assert.IsType<TextSaying>(Assert.Single(_said)).Text);
+
+        // The result's count, 3, equals the bound and is withheld: only the LIMIT, as an input, allows "three".
+        var run = Run("SELECT activity FROM runs WHERE month = '2026-11' ORDER BY run DESC LIMIT 3");
+        Assert.Equal(3, Rows(run).Count);
+        Assert.DoesNotContain("3", run.Allowed);
+    }
+
+    [Fact]
+    public async Task Ask_ARefusedQuery_AllowsNotEvenItsLimit()
+    {
+        _llm.Call(("query", """{"sql": "SELECT * FROM history.runs LIMIT 3"}"""));
+        _llm.Answer("Your last three runs.");
+
+        var ending = await Answers(_store.Tool).AskAsync("what were my last three runs", TestContext.Current.CancellationToken);
+
+        Assert.Equal(ExchangeOutcome.AnswerCut, ending.Outcome);
+    }
+
     private readonly FakeLlmClient _llm = new();
     private readonly List<object> _said = [];
     private readonly List<IReadOnlyList<FixedPhrase>> _carried = [];

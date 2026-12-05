@@ -294,10 +294,15 @@ public sealed class Answers(
                     QueryCall { Value: SqlQueryCall sql } => await RunSqlAsync(sql, check, cancellation).ConfigureAwait(false),
                     QueryCall query => (await RunQueryAsync(query, cancellation).ConfigureAwait(false), false),
                 };
-                if (!refused && call.Value is QueryCall ran && ran.Value is not SqlQueryCall)
+                if (!refused && call.Value is QueryCall ran)
                 {
                     check.AllowInputs(ran);
-                    check.AllowResult(json);
+
+                    // A query's result is allowed as its runner chose it (RunSqlAsync), never by reading its JSON.
+                    if (ran.Value is not SqlQueryCall)
+                    {
+                        check.AllowResult(json);
+                    }
                 }
 
                 results.Add(new ToolResultBlock(call.Checked.Id, json, refused));

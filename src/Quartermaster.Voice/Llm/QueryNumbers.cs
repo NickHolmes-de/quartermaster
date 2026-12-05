@@ -19,7 +19,8 @@ namespace Quartermaster.Voice.Llm;
 /// <c>LIMIT</c> sets what its outer select counts, and so does one beside an arithmetic operator. Each is kept by its size, without its sign, since a minus before it is the
 /// query's arithmetic. A query that joins text with <c>||</c> outside its strings and comments can build a number from
 /// pieces (<c>CAST('5' || '0000' AS INTEGER)</c>), so its <see cref="WrittenNumbers.Joins"/> withholds every computed
-/// value.
+/// value. It also gives what the number check allows as the call's inputs (#428): the outer select's <c>LIMIT</c> when it
+/// is one bare literal, and each date or month the SQL writes in a string, whole.
 /// </summary>
 internal static partial class QueryNumbers
 {
@@ -35,7 +36,17 @@ internal static partial class QueryNumbers
     /// (<c>LIMIT 100 + 50</c>, <c>LIMIT length('…')</c>, <c>LIMIT -1</c>), or an offset other than 0, by <c>OFFSET</c>
     /// or the first number of <c>LIMIT 10, 5</c>, since the count is then the rows less a number the query chose.
     /// </param>
-    internal sealed record WrittenNumbers(HashSet<double> Sizes, HashSet<double> Bounds, bool Joins, bool Arithmetic, bool CountChosen)
+    /// <param name="Limit">
+    /// The outer select's <c>LIMIT</c> when it is one bare literal of a whole number, with nothing else in its bound (no
+    /// <c>OFFSET</c>, no comma, no sign or arithmetic), so that the number check may allow it as an input of the call
+    /// (#428); null otherwise.
+    /// </param>
+    /// <param name="Dates">
+    /// The dates and months in the tools' form (<c>YYYY-MM-DD</c>, <c>YYYY-MM</c>) the SQL writes in its single-quoted
+    /// strings, outside its comments, each whole and each one of the calendar's, so that the number check may allow them
+    /// as inputs of the call (#428). A quoted name's or a blob's are not among them.
+    /// </param>
+    internal sealed record WrittenNumbers(HashSet<double> Sizes, HashSet<double> Bounds, bool Joins, bool Arithmetic, bool CountChosen, long? Limit, HashSet<string> Dates)
     {
         /// <summary>Whether a computed value of this size may be one the query wrote.</summary>
         public bool Holds(double value) => Joins || Sizes.Contains(Math.Abs(value));
@@ -68,9 +79,14 @@ internal static partial class QueryNumbers
         var joins = false;
         var arithmetic = false;
         var countChosen = false;
+        var dates = new HashSet<string>(StringComparer.Ordinal);
 
         // Whether the outer select's LIMIT has been read: what follows it is its bound, which must be bare literals.
         var limited = false;
+
+        // How many things the outer bound holds, and the literal straight after LIMIT, a bare limit when it is the only one.
+        var boundParts = 0;
+        double? limitLiteral = null;
 
         // The last two things read outside comments and white space: a value ('v'), or an operator's own character.
         var last = '\0';
@@ -128,6 +144,15 @@ internal static partial class QueryNumbers
                 countChosen |= depth == 0 && limited
                     && (!bound || before || after || (offset && found.Any(n => n != 0)));
 
+                if (depth == 0 && limited)
+                {
+                    boundParts++;
+                    if (bound && last == 'k' && lastWord.Equals("limit", StringComparison.OrdinalIgnoreCase) && found.Count == 1)
+                    {
+                        limitLiteral = found.Single();
+                    }
+                }
+
                 Read(bound && !after ? 'b' : 'v');
                 continue;
             }
@@ -147,11 +172,12 @@ internal static partial class QueryNumbers
             var outer = depth == 0;
             depth += c == '(' ? 1 : c == ')' ? -1 : 0;
             var start = i;
-            i = Other(sql, i, numbers);
+            i = Other(sql, i, numbers, dates);
             lastWord = sql[start..i];
 
             // In the outer bound, anything but its literals, OFFSET, the comma and the end sets the count.
             countChosen |= outer && limited && !BoundWords.Contains(lastWord) && c is not (',' or ';');
+            boundParts += outer && limited && c != ';' ? 1 : 0;
             limited |= outer && lastWord.Equals("limit", StringComparison.OrdinalIgnoreCase);
 
             Read(IsNameCharacter(c) ? (Keywords.Contains(lastWord) ? 'k' : 'v')
@@ -159,7 +185,11 @@ internal static partial class QueryNumbers
                 : c);
         }
 
-        return new WrittenNumbers(numbers, bounds, joins, arithmetic, countChosen);
+        // A bare limit is a whole number: one with a fraction, or too large to count, allows nothing.
+        long? limit = boundParts == 1 && limitLiteral is { } literal && literal == Math.Floor(literal) && literal <= long.MaxValue
+            ? (long)literal
+            : null;
+        return new WrittenNumbers(numbers, bounds, joins, arithmetic, countChosen, limit, dates);
     }
 
     /// <summary>The words after which a minus is a number's sign, not arithmetic: <c>SELECT -5</c>, <c>WHEN x THEN -1</c>.</summary>
@@ -200,27 +230,28 @@ internal static partial class QueryNumbers
     /// Reads one thing that is neither a number literal, a comment nor white space: a blob, a quoted text or name, a
     /// bare name or one character; returns where it ends.
     /// </summary>
-    private static int Other(string sql, int i, HashSet<double> numbers)
+    private static int Other(string sql, int i, HashSet<double> numbers, HashSet<string> dates)
     {
         var c = sql[i];
         if (c is 'x' or 'X' && At(sql, i + 1) == '\'' && (i == 0 || !IsNameCharacter(sql[i - 1])))
         {
             var end = Quoted(sql, i + 1, '\'', out var hex);
-            InText(Blob(hex), numbers);
+            InText(Blob(hex), numbers, null);
             return end;
         }
 
+        // Only a string's dates are what the query asked for: a quoted name's or a blob's are allowed nothing.
         if (c is '\'' or '"' or '`')
         {
             var end = Quoted(sql, i, c, out var text);
-            InText(text, numbers);
+            InText(text, numbers, c == '\'' ? dates : null);
             return end;
         }
 
         if (c == '[')
         {
             var end = sql.IndexOf(']', i + 1) is var close and >= 0 ? close : sql.Length;
-            InText(sql[(i + 1)..end], numbers);
+            InText(sql[(i + 1)..end], numbers, null);
             return Math.Min(end + 1, sql.Length);
         }
 
@@ -283,12 +314,19 @@ internal static partial class QueryNumbers
         return Encoding.UTF8.GetString(bytes);
     }
 
-    /// <summary>The numbers in a text: each date or month as its year, and every other number.</summary>
-    private static void InText(string text, HashSet<double> numbers)
+    /// <summary>
+    /// The numbers in a text: each date or month as its year, and every other number; and into <paramref name="dates"/>,
+    /// when given, each date or month whole that is one of the calendar's.
+    /// </summary>
+    private static void InText(string text, HashSet<double> numbers, HashSet<string>? dates)
     {
         foreach (Match date in DateOrMonth().Matches(text))
         {
             numbers.Add(double.Parse(date.Groups[1].ValueSpan, CultureInfo.InvariantCulture));
+            if (dates is not null && DateOnly.TryParseExact(date.Value, ["yyyy-MM-dd", "yyyy-MM"], CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+            {
+                dates.Add(date.Value);
+            }
         }
 
         foreach (Match number in Number().Matches(DateOrMonth().Replace(text, " ")))
