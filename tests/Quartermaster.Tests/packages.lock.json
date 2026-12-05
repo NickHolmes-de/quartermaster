@@ -132,13 +132,13 @@
       "quartermaster": {
         "type": "Project",
         "dependencies": {
-          "Quartermaster.Core": "[0.3.0, )",
-          "Quartermaster.Game.GameLog": "[0.3.0, )",
-          "Quartermaster.Game.Telemetry": "[0.3.0, )",
-          "Quartermaster.GameData": "[0.3.0, )",
-          "Quartermaster.Ledger": "[0.3.0, )",
-          "Quartermaster.Places": "[0.3.0, )",
-          "Quartermaster.Voice": "[0.3.0, )",
+          "Quartermaster.Core": "[0.4.0, )",
+          "Quartermaster.Game.GameLog": "[0.4.0, )",
+          "Quartermaster.Game.Telemetry": "[0.4.0, )",
+          "Quartermaster.GameData": "[0.4.0, )",
+          "Quartermaster.Ledger": "[0.4.0, )",
+          "Quartermaster.Places": "[0.4.0, )",
+          "Quartermaster.Voice": "[0.4.0, )",
           "System.CommandLine": "[3.0.0, )"
         }
       },
@@ -148,50 +148,50 @@
       "quartermaster.defaultbindings": {
         "type": "Project",
         "dependencies": {
-          "Quartermaster.GameData": "[0.3.0, )"
+          "Quartermaster.GameData": "[0.4.0, )"
         }
       },
       "quartermaster.game.gamelog": {
         "type": "Project",
         "dependencies": {
-          "Quartermaster.Core": "[0.3.0, )"
+          "Quartermaster.Core": "[0.4.0, )"
         }
       },
       "quartermaster.game.telemetry": {
         "type": "Project",
         "dependencies": {
-          "Quartermaster.Core": "[0.3.0, )"
+          "Quartermaster.Core": "[0.4.0, )"
         }
       },
       "quartermaster.gamedata": {
         "type": "Project",
         "dependencies": {
-          "Quartermaster.Places": "[0.3.0, )"
+          "Quartermaster.Places": "[0.4.0, )"
         }
       },
       "quartermaster.ledger": {
         "type": "Project",
         "dependencies": {
-          "Quartermaster.Core": "[0.3.0, )"
+          "Quartermaster.Core": "[0.4.0, )"
         }
       },
       "quartermaster.places": {
         "type": "Project",
         "dependencies": {
-          "Quartermaster.Core": "[0.3.0, )"
+          "Quartermaster.Core": "[0.4.0, )"
         }
       },
       "quartermaster.store": {
         "type": "Project",
         "dependencies": {
-          "Quartermaster.Core": "[0.3.0, )"
+          "Quartermaster.Core": "[0.4.0, )"
         }
       },
       "quartermaster.voice": {
         "type": "Project",
         "dependencies": {
-          "Quartermaster.Core": "[0.3.0, )",
-          "Quartermaster.Store": "[0.3.0, )"
+          "Quartermaster.Core": "[0.4.0, )",
+          "Quartermaster.Store": "[0.4.0, )"
         }
       },
       "System.CommandLine": {

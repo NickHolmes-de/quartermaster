@@ -14,7 +14,7 @@
       "quartermaster.store": {
         "type": "Project",
         "dependencies": {
-          "Quartermaster.Core": "[0.3.0, )"
+          "Quartermaster.Core": "[0.4.0, )"
         }
       }
     },

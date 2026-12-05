@@ -36,7 +36,7 @@ A companion app for Star Citizen, written in C# and published as one NativeAOT e
 
 - `pwsh scripts/check.ps1` analyses the scripts (PSScriptAnalyzer), checks that `InternalsVisibleTo` names only `Quartermaster.Tests` (ADR 0011), fetches SQLite's pinned DLL into `artifacts/tools/` if absent and checks it (`scripts/get-sqlite.ps1`, ADR 0031), builds the solution and runs its tests. It prints only what needs reading, and exits 0 when everything passes, 1 when something fails, and 2 when the analyser is missing or crashes twice on one script.
 - PSScriptAnalyzer 1.25.0 is installed per user: `Install-PSResource PSScriptAnalyzer -Version 1.25.0 -Scope CurrentUser`.
-- `pwsh scripts/publish.ps1` publishes the app as one NativeAOT executable for `win-x64` into `artifacts/publish/`, with the version and commit stamped (`0.3.0+<sha>`, `.dirty` for uncommitted changes), no documentation or symbol files, and the pinned `whisper.cpp`, sherpa-onnx and SQLite DLLs beside it (ADR 0013, ADR 0015, ADR 0031), downloaded into `artifacts/tools/` and checked by their release's SHA-256, and runs the privacy scan over the executable (DEV-6). It exits 0 when it published without a warning and the scan passed, 1 when it failed or warned (an AOT or trim warning included) or the scan found something or could not run, and 2 when the C++ build tools are missing. NativeAOT needs them: "Desktop development with C++" in Visual Studio's installer.
+- `pwsh scripts/publish.ps1` publishes the app as one NativeAOT executable for `win-x64` into `artifacts/publish/`, with the version and commit stamped (`0.4.0+<sha>`, `.dirty` for uncommitted changes), no documentation or symbol files, and the pinned `whisper.cpp`, sherpa-onnx and SQLite DLLs beside it (ADR 0013, ADR 0015, ADR 0031), downloaded into `artifacts/tools/` and checked by their release's SHA-256, and runs the privacy scan over the executable (DEV-6). It exits 0 when it published without a warning and the scan passed, 1 when it failed or warned (an AOT or trim warning included) or the scan found something or could not run, and 2 when the C++ build tools are missing. NativeAOT needs them: "Desktop development with C++" in Visual Studio's installer.
 - `pwsh scripts/measure.ps1` samples the running published app, with voice loaded, against the brief's targets: the memory's growth, the CPU and gen 2's collections, with the working set reported without a target (ADR 0030). It prints one line without any detail of the PC (`docs/app-measuring.md` "Measuring"). It exits 0 when the memory is flat and the CPU's and gen 2's targets are met, 1 when any fails, and 2 when the app can't be measured.
 - `pwsh scripts/check.ps1` also fails on an AOT or trim warning, since `PublishAot` runs those analysers in every build and warnings are errors, so that one never slips in between publishes.
 - `pwsh scripts/check-acceptance.ps1` reports which of `docs/acceptance.md`'s in-game checks the app's log has evidenced in the developer's ordinary play, by step number, with no line of the log, so that the developer can paste its output (DEV-8). The list is frozen: no task adds a check to it. It exits 0 when every check is evidenced, 1 when one is not, and 2 when there is no log.
@@ -45,7 +45,7 @@ A companion app for Star Citizen, written in C# and published as one NativeAOT e
 - Exception to `languages/csharp.md` "Layout": projects are in `src/`, but one test project, `tests/Quartermaster.Tests`, tests every project, in place of `tests/<Project>.Tests/` per project, so that `InternalsVisibleTo` names one assembly (ADR 0011).
 - Exception to `languages/csharp.md` "Tests", its names: a test name may have two parts (`Method_Result`) where there is no condition, or more than three where the condition or the result has two, so that no name gets a filler condition such as `_Always_`. A failure still names what was tested, the case and the result. A name with a condition and one result is `Method_Condition_Result`.
 - Exception to `languages/csharp.md` "Tests", its mirrored files: a test file may be named for a feature whose behaviour spans several files (`Store/SqliteTests.cs`, `Places/DistancesAndNamesTests.cs`), so that a feature's tests stay together. A test of one file's behaviour is in that file's mirror.
-- A build from uncommitted changes to tracked files has `.dirty` after the commit in its informational version (`0.3.0+<sha>.dirty`).
+- A build from uncommitted changes to tracked files has `.dirty` after the commit in its informational version (`0.4.0+<sha>.dirty`).
 - A first build most often fails on these rules:
   - CA1305: a culture-sensitive call without a culture.
   - CA1822: a member that reads no instance data is static.
@@ -69,7 +69,7 @@ A companion app for Star Citizen, written in C# and published as one NativeAOT e
 
 The order of work, by title. The line marked `(current)` is the current milestone, wherever it stands. A milestone's scope is its description on GitHub.
 
-- The Universe
+- The Universe (current)
 - What the Log Tells
 - The Notebook and Goals
 - The Setup App
@@ -77,7 +77,6 @@ The order of work, by title. The line marked `(current)` is the current mileston
 - Phase 4: Front Ends
 - Phase 5: Extending Capabilities
 
-Outside the order, besides Backlog Grooming. Exception to `standard/planning.md` "Milestones", where only `Backlog Grooming` and rolling milestones stand outside the order: these two are neither, and stand outside it so that neither takes a version of its own under the minor-number rule in "Working Conventions". Closing Adopt the Standard marks the order's first milestone `(current)`.
+Outside the order, besides Backlog Grooming. Exception to `standard/planning.md` "Milestones", where only `Backlog Grooming` and rolling milestones stand outside the order: this one is neither, and stands outside it so that it takes no version of its own under the minor-number rule in "Working Conventions".
 
 - Star Citizen 5.0: started when a 5.0 build, PTU or LIVE, first starts the telemetry service, and done in whichever phase is current then, so that it takes that phase's version.
-- Adopt the Standard (current; what `/check-conventions` found, fixed or declared as an exception here, worked on before the order's first milestone starts, so that the version stays as it is until then)
