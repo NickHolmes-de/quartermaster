@@ -2,69 +2,6 @@ using Quartermaster.Calendar;
 
 namespace Quartermaster.Ledger;
 
-/// <summary>A run's figures (docs/ledger.md "The Measures").</summary>
-/// <param name="Ship">The ship the player piloted longest during its work; null when it was not piloted.</param>
-/// <param name="Hours">Its session time over its work, with time that runs share given equally.</param>
-/// <param name="Profit">Its earnings, less its costs and the running costs counted against it, in aUEC.</param>
-/// <param name="RunningCosts">The running costs counted against it, in aUEC.</param>
-/// <param name="Rate">aUEC per hour; null for a run of less than a minute's work.</param>
-public sealed record RunFigure(LedgerRun Run, string? Ship, double Hours, long Profit, long RunningCosts, double? Rate);
-
-/// <summary>The median and the quartiles of the runs' rates.</summary>
-public sealed record Spread(double Median, double LowerQuartile, double UpperQuartile);
-
-/// <summary>The figures of one group of runs: an activity, a ship or a faction.</summary>
-/// <param name="Name">The group; <see cref="LedgerMeasures.NoShip"/> and <see cref="LedgerMeasures.FactionUnknown"/> for the runs with none.</param>
-/// <param name="Runs">How many closed runs are in it.</param>
-/// <param name="Profit">Their profit together, in aUEC.</param>
-/// <param name="Hours">Their hours together.</param>
-/// <param name="Rate">The pooled rate, the profit over the hours, so that a long run weighs more than a short one; null with no hours.</param>
-/// <param name="RunRates">The rate of each run that has one.</param>
-/// <param name="Spread">Their median and quartiles, with at least four runs; with fewer, <paramref name="RunRates"/> is shown instead.</param>
-public sealed record GroupFigure(string Name, int Runs, long Profit, double Hours, double? Rate, IReadOnlyList<double> RunRates, Spread? Spread);
-
-/// <summary>The figures of the runs whose work ended at one stop (docs/ledger.md "Earnings by Place").</summary>
-/// <param name="Stop">The stop's raw name, as the ledger keeps it, of the run whose work ended first; null for "no stop".</param>
-/// <param name="Figures">Its runs, profit, hours, pooled rate and spread, as for any group of runs.</param>
-public sealed record StopEarnings(string? Stop, GroupFigure Figures);
-
-/// <summary>The figures of one period, in three cuts.</summary>
-/// <param name="Period"><see cref="LedgerMeasures.AllTime"/>, a calendar month, <c>2026-01</c>, or a day, <c>2026-01-31</c>, in the PC's local time.</param>
-public sealed record PeriodFigures(
-    string Period,
-    IReadOnlyList<GroupFigure> ByActivity,
-    IReadOnlyList<GroupFigure> ByShip,
-    IReadOnlyList<GroupFigure> ByFaction);
-
-/// <summary>What the money report holds.</summary>
-/// <param name="Runs">Each closed run's figures, by the time of its first entry.</param>
-/// <param name="Periods">All time first, then each month with a run, oldest first.</param>
-/// <param name="ApartSpent">The total of spending kept apart from the runs, as a positive number.</param>
-/// <param name="ApartReceived">The total of income kept apart.</param>
-/// <param name="RunningCostsOutsideRuns">The running costs that fall between runs and count against none, as a positive number.</param>
-/// <param name="OpenRuns">The runs with costs and no earning yet, in no figure.</param>
-/// <param name="RunningCostFigures">Each running cost with the runs it counts against.</param>
-/// <param name="CostPeriods">Each ship's running costs by kind, all time and each month, with its hours flown.</param>
-/// <param name="Unplaced">How many entries wait for the player's label.</param>
-/// <param name="Unwatched">The changes made while the app was not watching.</param>
-/// <param name="LabelsNotFound">How many labels for one entry match no entry.</param>
-/// <param name="Set">The runs and each entry's place the report was worked out from, the same instances as <paramref name="Runs"/>' and <paramref name="OpenRuns"/>', so that a caller needs no second derivation.</param>
-/// <param name="Sessions">The sessions it was worked out from.</param>
-public sealed record MoneyReport(
-    IReadOnlyList<RunFigure> Runs,
-    IReadOnlyList<PeriodFigures> Periods,
-    long ApartSpent,
-    long ApartReceived,
-    long RunningCostsOutsideRuns,
-    IReadOnlyList<LedgerRun> OpenRuns,
-    IReadOnlyList<RunningCostFigure> RunningCostFigures,
-    IReadOnlyList<CostPeriod> CostPeriods,
-    int Unplaced,
-    IReadOnlyList<LedgerEntry> Unwatched,
-    int LabelsNotFound,
-    LedgerRunSet Set,
-    IReadOnlyList<LedgerSession> Sessions);
-
 /// <summary>
 /// Works out the money figures from the runs, in code (<c>CLAUDE.md</c> "Ground Rules"): aUEC per hour by activity,
 /// ship and contract faction, each run's profit net of the running costs counted against it, and its hours. These are

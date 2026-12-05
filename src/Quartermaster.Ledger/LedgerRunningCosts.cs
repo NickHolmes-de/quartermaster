@@ -2,49 +2,6 @@ using Quartermaster.Calendar;
 
 namespace Quartermaster.Ledger;
 
-/// <summary>An amount spent on one kind of running cost.</summary>
-/// <param name="Amount">In aUEC, as a positive number.</param>
-public sealed record KindCost(RunningCostKind Kind, long Amount);
-
-/// <summary>One running cost with the run or runs it counts against (docs/ledger.md "Running Costs").</summary>
-/// <param name="Ship">The ship it is kept against; <see cref="LedgerMeasures.NoShip"/> for none.</param>
-/// <param name="Amount">In aUEC, as a positive number.</param>
-/// <param name="Runs">The runs it counts against, the amount shared equally between them in whole aUEC (<see cref="LedgerMeasures.Share"/>); empty for a cost outside the runs.</param>
-public sealed record RunningCostFigure(DateTimeOffset Time, string Ship, RunningCostKind Kind, long Amount, IReadOnlyList<LedgerRun> Runs);
-
-/// <summary>One ship's running costs in one period.</summary>
-/// <param name="ByKind">Each kind with a cost, in the order fuel, ammunition, repair, unknown.</param>
-/// <param name="Total">All its running costs, in aUEC.</param>
-/// <param name="AgainstRuns">The part of the total that counts against a run.</param>
-/// <param name="OutsideRuns">The part of the total that counts against none.</param>
-/// <param name="HoursFlown">The time it was piloted and not landed (docs/ledger.md "Hours Flown").</param>
-/// <param name="PerHourFlown">The total over the hours flown; null when it was not flown.</param>
-public sealed record ShipCosts(
-    string Ship,
-    IReadOnlyList<KindCost> ByKind,
-    long Total,
-    long AgainstRuns,
-    long OutsideRuns,
-    double HoursFlown,
-    double? PerHourFlown);
-
-/// <summary>The ships' running costs over one period.</summary>
-/// <param name="Period"><see cref="LedgerMeasures.AllTime"/>, a calendar month, <c>2026-01</c>, or a day, <c>2026-01-31</c>, in the PC's local time.</param>
-/// <param name="Ships">Each ship with a cost or flown time in it, by name.</param>
-public sealed record CostPeriod(string Period, IReadOnlyList<ShipCosts> Ships);
-
-/// <summary>
-/// The running costs of one kind paid at one stop over a period (docs/ledger.md "Running Costs by Stop"): the player's
-/// own past payments, never a price per unit or the market's.
-/// </summary>
-/// <param name="Stop">The stop's raw name, as the ledger keeps it, of its first payment; null for "no stop".</param>
-/// <param name="Kind">The kind, or null for every kind together.</param>
-/// <param name="Payments">How many payments.</param>
-/// <param name="Total">Their total, in aUEC.</param>
-/// <param name="Median">The median payment, in aUEC.</param>
-/// <param name="Last">The time of the last payment.</param>
-public sealed record StopCosts(string? Stop, RunningCostKind? Kind, int Payments, long Total, double Median, DateTimeOffset Last);
-
 /// <summary>
 /// Works out each ship's running costs over time (docs/ledger.md "Running Costs Over Time"), from the costs the runs
 /// placed and the time the ships were flown, and the running costs by stop.

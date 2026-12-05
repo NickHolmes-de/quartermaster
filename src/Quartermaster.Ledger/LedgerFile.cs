@@ -4,9 +4,6 @@ using System.Text.Json;
 
 namespace Quartermaster.Ledger;
 
-/// <summary>What a load of the ledger found: the records it could read, and how many it set aside.</summary>
-public sealed record LedgerLoad(IReadOnlyList<LedgerRecord> Records, int SetAside);
-
 /// <summary>
 /// The ledger's file, <c>ledger.jsonl</c>: one JSON object a line, only appended to and read whole, by one process
 /// at a time (ADR 0009, docs/app.md "The Ledger's File").

@@ -199,108 +199,11 @@ public sealed record LedgerRecord
     };
 }
 
-/// <summary>Where a player's answer places an entry: the fields a <c>label</c> record gives it.</summary>
-/// <param name="Place">One of <see cref="LabelPlaces"/>.</param>
-/// <param name="Activity">For <c>run</c>: one of <see cref="Activities"/>.</param>
-/// <param name="Part">For <c>run</c>: one of <see cref="RunParts"/>.</param>
-/// <param name="Cost">For <c>running</c>: one of <see cref="RunningCosts"/>.</param>
-public readonly record struct LabelAnswer(string Place, string? Activity = null, string? Part = null, string? Cost = null);
-
-/// <summary>
-/// The kind of entry a label is for, as docs/ledger.md "The Question" fixes it for the label's format: credit or debit and
-/// these fields of the context, each left out where it is unknown.
-/// </summary>
-public sealed class LedgerMatch
-{
-    public bool Credit { get; init; }
-
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    [JsonConverter(typeof(LedgerNameConverter))]
-    public string? Seat { get; init; }
-
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    [JsonConverter(typeof(LedgerNameConverter))]
-    public string? Role { get; init; }
-
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public bool? Landed { get; init; }
-
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    [JsonConverter(typeof(LedgerNameConverter))]
-    public string? Armistice { get; init; }
-
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    [JsonConverter(typeof(LedgerNameConverter))]
-    public string? Monitored { get; init; }
-
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    [JsonConverter(typeof(LedgerNameConverter))]
-    public string? Mode { get; init; }
-}
-
 /// <summary>What a <c>label</c> is for.</summary>
 internal static class LabelFor
 {
     public const string Kind = "kind";
     public const string Entry = "entry";
-}
-
-/// <summary>Where a <c>label</c> places an entry.</summary>
-public static class LabelPlaces
-{
-    public const string Run = "run";
-    public const string Running = "running";
-    public const string Apart = "apart";
-}
-
-/// <summary>The activities a run is of (docs/ledger.md "The Activities").</summary>
-public static class Activities
-{
-    public const string Contract = "contract";
-    public const string Trade = "trade";
-    public const string Mining = "mining";
-    public const string Salvage = "salvage";
-
-    public static IReadOnlyList<string> All { get; } = [Contract, Trade, Mining, Salvage];
-}
-
-/// <summary>The part an entry has in a run.</summary>
-public static class RunParts
-{
-    public const string Earning = "earning";
-    public const string Cost = "cost";
-
-    /// <summary>The refinery's fee, for mining.</summary>
-    public const string Refining = "refining";
-}
-
-/// <summary>The kinds of running cost (docs/ledger.md "Running Costs").</summary>
-public static class RunningCosts
-{
-    public const string Fuel = "fuel";
-    public const string Ammunition = "ammunition";
-    public const string Repair = "repair";
-    public const string Unknown = "unknown";
-}
-
-/// <summary>A contract's objectives (docs/ledger.md "A Contract"); a count not known is left out.</summary>
-public sealed class LedgerObjectives
-{
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public int? Done { get; init; }
-
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public int? Total { get; init; }
-}
-
-/// <summary>The contract a context names: its title and the faction that issued it.</summary>
-public sealed record LedgerContractRef
-{
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? Title { get; init; }
-
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? Issuer { get; init; }
 }
 
 /// <summary>Why a <c>fuel</c> record is written.</summary>
@@ -325,25 +228,6 @@ internal static class ContractStates
 
     /// <summary>From the stream, on 5.0.</summary>
     public const string Untracked = "untracked";
-}
-
-/// <summary>The movement states of a context's <c>seat</c> that the rules read, as the game names them.</summary>
-public static class Seats
-{
-    public const string Seated = "SEATED";
-    public const string OnFoot = "ON_FOOT";
-
-    /// <summary>
-    /// The one rule for sitting as the pilot: seated, in the pilot's role. The ledger's context and
-    /// <see cref="CurrentTrip"/> both read it, so that the reports, the tools and the callouts agree.
-    /// </summary>
-    public static bool IsPilotSeated(string? seat, string? role) => seat == Seated && role == CrewRoles.Pilot;
-}
-
-/// <summary>The crew roles of a context's <c>role</c> that the rules read, as the game names them.</summary>
-public static class CrewRoles
-{
-    public const string Pilot = "PILOT";
 }
 
 /// <summary>A context's <c>armistice</c> and <c>monitored</c>, the app's own words.</summary>
@@ -386,81 +270,6 @@ internal static class QuantumStates
 {
     public const string Targeted = "targeted";
     public const string Arrived = "arrived";
-}
-
-/// <summary>How a session ends, as <c>session.end</c> writes it.</summary>
-public static class SessionEnds
-{
-    public const string Left = "left";
-    public const string Quit = "quit";
-    public const string GameStopped = "game_stopped";
-}
-
-/// <summary>
-/// The context of a record made within a session (docs/ledger.md "The Context"). Each field is left out while it
-/// is not known.
-/// </summary>
-public sealed record LedgerContext
-{
-    /// <summary>A context with nothing known, which a record leaves out.</summary>
-    public static LedgerContext Empty { get; } = new();
-
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    [JsonConverter(typeof(LedgerNameConverter))]
-    public string? Seat { get; init; }
-
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    [JsonConverter(typeof(LedgerNameConverter))]
-    public string? Role { get; init; }
-
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? Ship { get; init; }
-
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public bool? Landed { get; init; }
-
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public bool? Power { get; init; }
-
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public double? Hydrogen { get; init; }
-
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public double? Quantum { get; init; }
-
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    [JsonConverter(typeof(LedgerNameConverter))]
-    public string? Armistice { get; init; }
-
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    [JsonConverter(typeof(LedgerNameConverter))]
-    public string? Monitored { get; init; }
-
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? Jurisdiction { get; init; }
-
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? Destination { get; init; }
-
-    /// <summary>
-    /// The route line's start, a display name, written only on a <c>quantum</c> record with <c>targeted</c>
-    /// (docs/ledger.md "The Context").
-    /// </summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? Start { get; init; }
-
-    /// <summary>On 5.0, the operator mode as the game names it. The recorder does not write it yet (#51).</summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    [JsonConverter(typeof(LedgerNameConverter))]
-    public string? Mode { get; init; }
-
-    /// <summary>On 5.0, the tracked contract: its title and giver.</summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public LedgerContractRef? Contract { get; init; }
-
-    /// <summary>Whether the player sits in the ship as its pilot. Worked out from the fields, never written.</summary>
-    [JsonIgnore]
-    public bool IsPilotSeated => Seats.IsPilotSeated(Seat, Role);
 }
 
 /// <summary>

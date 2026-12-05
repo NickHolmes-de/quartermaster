@@ -93,9 +93,6 @@ public readonly record struct ShipFacts(string? Seat, string? Role, string? Ship
 /// <summary>The contract the player tracks, or null for none, at the time the game said it.</summary>
 public readonly record struct ContractTracked(ContractFacts? Contract, DateTimeOffset Time);
 
-/// <summary>A tracked contract: its title and giver as the game names them, and its objectives done and their total.</summary>
-public sealed record ContractFacts(string Title, string? Issuer, int? Done, int? Total);
-
 /// <summary>The telemetry stream answered, or ended.</summary>
 public readonly record struct StreamChanged(bool Up);
 
@@ -104,6 +101,3 @@ public readonly record struct BalanceRead(Sample? Value);
 
 /// <summary>A fuel changed, or turned unknown (null).</summary>
 public readonly record struct FuelRead(FuelKind Fuel, Sample? Value);
-
-/// <summary>A number the game gave, and the time it gave it.</summary>
-public readonly record struct Sample(double Number, DateTimeOffset Time);
