@@ -30,7 +30,7 @@ Five schemas, one for each kind of knowledge, each filled by an adapter from its
 
 - **Each row of `has` says where it came from**: `told` by the player, or `seen` in the log, and when. So "you told me" and "I saw" are said apart, and "not recorded" is never "not had" (`docs/crew-member.md` "When It Doesn't Know").
 - **The collecting list is not kept.** It is worked out in a view, for each goal to craft, as the recipe less what the player has, so that "need minus have" is the code's sum and never the LLM's.
-- **A ship asked for by name** ("a stock Idris") is the record with no variant's suffix that has that name, and of several such records (mostly event paints), the one whose record name is shortest, the base one. The extraction counts the names whose records disagree on a stat, without naming them, so that a rule that picks wrongly shows. A ship the game sends by class is its own record, exactly (`docs/game-data.md` "Which Record Is the Player's Ship").
+- **A ship asked for by name** ("a stock Idris") is the record with no variant's suffix that has that name, and of several such records (mostly event paints), the one whose record name is shortest, the base one, marked `stock` in `universe.ships` (`docs/universe-store.md` "Ships"). The extraction counts the names whose records disagree on a stat, without naming them, so that a rule that picks wrongly shows. A ship the game sends by class is its own record, exactly (`docs/game-data.md` "Which Record Is the Player's Ship").
 
 ## The Typed Actions
 

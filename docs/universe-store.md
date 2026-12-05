@@ -2,7 +2,7 @@
 
 The part of the crew member's store (`docs/crew-member-store.md`) that holds the game's own data: the `universe` schema, kept as one database file for each channel, which the extraction builds from the player's own `Data.p4k` once per patch and the app reads whole into memory (ADR 0026, ADR 0018).
 
-This is the design of #474. #476 has the extraction write the file, with the places in it, and #477 has the app read it in place of the places' JSON store (`docs/locations.md` "The Store"), which is what the app reads until then. The tables of ships, items, blueprints, contracts and mining are #475's design, in a section of their own here. UEX's prices and shops are a second file (ADR 0023), outside the milestone The Universe.
+This is a design. #476 has the extraction write the file, with the places in it, and #477 has the app read it in place of the places' JSON store (`docs/locations.md` "The Store"), which is what the app reads until then. #478 to #482 add the tables of ships, items, blueprints, contracts and mining ("The Tables"), and #483 and #484 the views over them (`docs/crew-member-query.md` "The Views"). UEX's prices and shops are a second file (ADR 0023), outside the milestone The Universe.
 
 ## The Universe's File
 
@@ -71,7 +71,8 @@ They read the places as today (`docs/locations.md` "Stops Named by the Store"), 
 ### Its Memory
 
 - **The places alone**: the JSON store is about 0.47 MB on LIVE 4.10, and the file should be about that. #476 measures it.
-- **Held once while the app runs**: the `universe` database in memory, at about the file's size, beside the `PlaceIndex`'s objects, which the app holds today. That is within ADR 0026's "a few megabytes", which #475 keeps the whole universe to.
+- **The whole universe**: about 3.3 MB on LIVE 4.10, by the estimate in "The Tables" ("Its Size"), which #478 to #482 each measure for their tables.
+- **Held once while the app runs**: the `universe` database in memory, at about the file's size, beside the `PlaceIndex`'s objects, which the app holds today. That is within ADR 0026's "a few megabytes".
 - **For a moment at each load**, about three times the file's size: the bytes read, SQLite's copy of them, and the database in memory. A load while the app runs, after an update, holds the old tables too until the copy commits, about four times. All but the new tables are freed once the copy is done.
 - **What `measure.ps1` sees**: the file is loaded as the app starts (ADR 0030), so the working set it samples holds it. The script doesn't change. #477 runs it before and after, and records the change in `docs/app-measuring.md`, as the crew member's store's was. The app logs one line at each load: the channel, the file's size in KB and the load's time in milliseconds, with no place, so that a file that grows shows in the log.
 
@@ -80,3 +81,195 @@ They read the places as today (`docs/locations.md` "Stops Named by the Store"), 
 - **Made-up files only** (DEV-7): a made-up `PlaceStore` written by the file's own write into a temporary folder, and read back.
 - **They check**: a place's round trip, a parent, a position, the services and the entity names among it; the header's fields; and each refusal of "Its Header", with another format, no header, a header that is a view, a file that is not SQLite, a table that lacks a column, and a view in place of a table.
 - **The app's load** is tested over a made-up file in the store in memory: the `places` view reads the same rows as from `PlacesAdapter` today, and a file replaced while the app runs is read again.
+
+## The Tables
+
+The tables of the game's own data beside the places, each a table of the `universe` schema in `StoreTables`, so that the file and the database in memory hold the same ("How the Extraction Writes It"). Where each fact is in the archive is `docs/game-data.md`; the views over the tables are `docs/crew-member-query.md` "The Views". #478 to #482 build them, each raising the header's format.
+
+### The Rules for Every Table
+
+- **The keys are the game's own** (ADR 0026), as text of the kind `Word`, as `place_positions.record` is: a ship's class (`ANVL_Asgard`, the record's name without its struct, as the stream and the purchase line give it), an item's, a blueprint's, a pool's, a resource's, a rock's, a faction's, a ladder's and a standing's record name, a contract's ID, and a place's record (`places.record`). A display name is a column, never a key. The views join on the keys and show none.
+- **A name** is the `global.ini` text of its key, of the kind `Name`, null where the key has no text or only a placeholder.
+- **In the tables below**, "key" is such a key, and "figure" a `Figure` whose unit its name's ending gives.
+- **A figure has its unit in its name**, the same ending a computed column is rounded by (`QueryViews.Endings`), so that a figure a query works out from a column, such as a difference, is rounded as the column is. The endings the tables add, each a `StoreUnit` with its `Figures` method and its rounding in `StoreQueryTool`, added by the task that first writes one:
+
+| Ending | What | Rounded to | Example | Added by |
+|---|---|---|---|---|
+| `scu` | SCU | at most two decimal places, without trailing zeros; it is a whole count today, which a recipe's 0.04 SCU can't be | 180, 15.6, 0.04 | #478 |
+| `size` | an item's size, a column named only `size` | a whole count | 2 | #479 |
+| `points`, `points_per_second` | a shield's health and its regeneration | three significant figures, as aUEC is | 42,200; 8,020 | #479 |
+| `km_per_second` | a quantum drive's speed | three significant figures | 238,000 | #479 |
+| `seconds` | a shield's delays, a drive's spool and cooldown | one decimal place | 6.9 | #479 |
+| `segments`, `units` | power, and a cooler's coolant | a whole count | 20, 46 | #479 |
+| `minutes` | a recipe's time | one decimal place | 8.0 | #480 |
+| `quality` | a material's least quality, 0 to 1,000 | a whole count | 500 | #480 |
+| `reputation` | reputation | a whole count, with its sign | 5800, -190500 | #481 |
+| `times` | a ratio a query works out | one decimal place | 2.1 | #483 |
+
+- **Nothing a view works out is text** (`docs/crew-member-query.md` "The Query"). So every `yes` or `no` a view shows is a table's column, and where a view would name one of two things it shows both columns, one of them null.
+- **What is left out is counted**: a reference to a record the database lacks, a loadout in an encrypted file (ADR 0024), and a place the places' table lacks. The command's line gives each count and names none.
+
+### Ships
+
+Built by #478, with the sums of the components' stats by #479.
+
+**Which records**: the 297 vehicle records whose name key has text and whose record name ends in no variant's suffix: AI crews (`_PU_AI_CIV`, `_PU_AI_CRIM`), templates, unmanned and derelict copies, and showroom displays. Event paints (`_BIS2950`, `_Fleetweek`) are kept, since a player may own one and the game sends its class. The other 814 are copies no player flies, so a class the game sends for one of them finds no ship, which is said as not known. #478 writes the suffixes it drops into this section.
+
+`ships`, one row for each:
+
+| Column | Kind | What |
+|---|---|---|
+| `class` | key | The record's name, `ANVL_Asgard` |
+| `ship` | Name | The class as the ledger speaks it (`SpokenText.ShipName`, "Asgard"), so that a view joins it to `now`'s and `runs`' `ship` exactly |
+| `name` | Name | Its display name, "Anvil Asgard" |
+| `stock` | Word | `yes` for the record a ship asked for by name stands for (`docs/crew-member-store.md` "The Tables"): of the kept records with this name, the one whose record name is shortest, and of those the first in ordinal order, so that one is chosen and always the same; else `no` |
+| `kind` | Word | `spaceship` or `ground vehicle`, from `AttachDef.SubType` |
+| `manufacturer`, `career`, `role` | Name | |
+| `crew_count` | figure | `crewSize` |
+| `cargo_scu` | figure | The sum of its cargo grids, in 1.25 m cells |
+| `ore_scu` | figure | The sum of its `Container` items that hold `InertMaterials`: the Prospector's 32 |
+| `hydrogen_scu`, `quantum_fuel_scu` | figure | The sums of its `FuelTank` and `QuantumFuelTank` items |
+| `shield_points`, `shield_regen_points_per_second`, `power_segments`, `coolant_units` | figure | The sums of its shields', power plants' and coolers' stats (#479) |
+| `quantum_speed_km_per_second` | figure | Its quantum drive's speed (#479) |
+
+- **Each figure is null** where the ship has none, such as a ground vehicle's quantum drive.
+- **The sums are the extraction's**, not a view's: the cargo and the tanks must be summed there, since the grids' sizes are not kept, and one rule for every figure of a ship keeps "the Asgard's shields" one plain column. Each sum is over the flattened stock loadout, nested loadouts included, at the default quality.
+- **The names whose records disagree**: the command's line counts the names whose kept records differ on any figure of `ships`, naming none, so that a stock rule that picks wrongly shows. #478 counts over its figures, and #479 adds its sums.
+
+`ship_loadouts`, one row for each filled port of a kept ship's flattened stock loadout whose item is a component `components` keeps, a ship's gun (`WeaponGun`) or a missile (`Missile`), about 6,000 rows, 2,879 of them components:
+
+| Column | Kind | What |
+|---|---|---|
+| `ship` | key | The ship's class |
+| `item` | key | The item's record |
+
+- **Not the whole loadout**: its 37,347 rows are mostly mounts, screens and seats, which no scenario asks about.
+- **No port's name**: what a port takes is not readable (ADR 0024), and the scenarios ask what a ship carries, not where.
+
+### Items and Components
+
+Built by #479.
+
+**Which items**: every item a player can hold, about 11,000 of the 26,901: with a name, and shown in a shop (`SCItemPurchasableParams`), made by a blueprint, or in a kept ship's stock loadout. Not only the components, since what the player holds, a purchase line and a blueprint's item are armour, weapons and the rest too. Not every record, since doors, fixed parts and placeholders, which no player holds, would double it.
+
+`items`, one row for each:
+
+| Column | Kind | What |
+|---|---|---|
+| `record` | key | The record's name, `POWR_AEGS_S02_Maelstrom_SCItem` |
+| `name` | Name | "Maelstrom" |
+| `type` | Word | `AttachDef.Type` as the game has it: `PowerPlant`, `Char_Armor_Helmet` |
+| `size` | figure | `AttachDef.Size` |
+| `grade` | Word | `A` to `D` from `AttachDef.Grade` 1 to 4, null where it has none: the field, never the description's text ("Items and Components" in `docs/game-data.md`) |
+| `class` | Word | `Civilian`, `Competition`, `Industrial`, `Military` or `Stealth`, from the description's `Class:` line, null where it has none |
+| `manufacturer` | Name | |
+
+`components`, one row for each of the 754 ship components of the types `PowerPlant`, `Shield`, `Cooler`, `QuantumDrive`, `JumpDrive`, `Radar`, `FuelTank` and `QuantumFuelTank` that `items` keeps, with its stats, each null where it doesn't apply:
+
+| Column | Kind | What |
+|---|---|---|
+| `item` | key | The item's record |
+| `power_segments` | figure | A power plant's output: the `Online` state's generation of `Power` |
+| `power_draw_segments` | figure | What it draws in its `Online` state |
+| `shield_points`, `shield_regen_points_per_second` | figure | `MaxShieldHealth`, `MaxShieldRegen` |
+| `shield_downed_delay_seconds`, `shield_damaged_delay_seconds` | figure | `DownedRegenDelay`, `DamagedRegenDelay` |
+| `coolant_units` | figure | A cooler's output of `Coolant` in its `Online` state |
+| `quantum_speed_km_per_second` | figure | `driveSpeed`, from metres a second |
+| `spool_seconds`, `cooldown_seconds` | figure | `spoolUpTime`, `cooldownTime` |
+| `capacity_scu` | figure | A fuel tank's `ResourceContainer.capacity` |
+
+**Left out**: heat and a quantum drive's fuel use (#376), a shield's twelve resistances and absorptions, which no scenario asks for, and a radar's figures, which were not probed.
+
+### Blueprints
+
+Built by #480.
+
+`blueprints`, one row for each of the 1,633 that name the item they make:
+
+| Column | Kind | What |
+|---|---|---|
+| `record` | key | `BP_CRAFT_POWR_JUST_S00_Jennet_SCItem` |
+| `item` | key | The item it makes |
+| `craft_minutes` | figure | Its first tier's `craftTime` |
+| `default_blueprint` | Word | `yes` for the 9 every player has (`defaultBlueprintSelection`), else `no`; not `default`, which SQL reserves |
+
+`recipe_parts`, one row for each material of a blueprint's first tier, the tree of costs flattened:
+
+| Column | Kind | What |
+|---|---|---|
+| `blueprint` | key | |
+| `slot` | Name | The slot's name, from its `nameInfo` key: "Shell" |
+| `resource` | key | The refined resource, null for an item |
+| `item` | key | An item it takes, such as a creature's part, null for a resource |
+| `amount_scu` | figure | A resource's amount |
+| `item_count` | figure | An item's quantity |
+| `least_quality` | figure | `minQuality` |
+| `pick_count` | figure | Null where every slot is taken; where the recipe lets the player choose, how many of the slots that carry it are taken: 2 on the three recipes that take any two of three |
+
+`resources`, one row for each `ResourceType` a recipe or a rock names: `record` (key), `name`, and `refined` (key: its refined version, null for a refined resource and a gem), so that a recipe's material joins to the ore it is mined as.
+
+`blueprint_pools`, one row for each entry of a `BlueprintPoolRecord`: `pool` and `blueprint` (keys). The weights are left out, since how a blueprint is drawn from a pool is not stated.
+
+### Contracts, Factions and Standings
+
+Built by #481.
+
+| Table | Columns | What |
+|---|---|---|
+| `factions` | `record` (key), `name` | The 39 `FactionReputation` records with a name |
+| `ladders` | `record` (key), `name` | Each standing scope, without the placeholders' (`Faction_Band_`, `Guild`): a ladder, as a player says it |
+| `standings` | `ladder`, `record` (keys), `name`, `min_reputation` (figure) | Each standing of a ladder, and the reputation it needs |
+| `contracts` | below | Each released contract, 2,229 |
+| `areas` | `area`, `place` (keys) | Each `MissionLocality` record with each of its places, and each place a `ContractPrerequisite_Location` names, as itself |
+| `contract_areas` | `contract`, `area` (keys) | Each area a contract's handler or the contract itself names |
+| `contract_pools` | `contract`, `pool` (keys), `pool_chance_share` (figure) | Each blueprint pool a contract gives, and its `chance`: the chance the pool is given, not that a blueprint of it is, which is not stated |
+
+`contracts`:
+
+| Column | Kind | What |
+|---|---|---|
+| `id` | key | Its GUID, the exact key ("How the Game's Names Join" in `docs/game-data.md`) |
+| `name` | Word | Its `debugName`, which `Game.log`'s marker names; 15 are shared by two contracts |
+| `title` | Name | The text of its `Title` key, any `~mission(…)` token left out, null where it has none |
+| `kind` | Name | Its template's name: `Bounty` |
+| `faction`, `ladder` | key | Its handler's `factionReputation` and `reputationScope` |
+| `min_standing`, `max_standing` | key | The standings it is offered at, null with no range |
+| `gives_reputation` | figure | The fixed amount of its `ContractResult_LegacyReputation`, below 0 where it takes reputation away, 0 where it gives none, and null where the amount is calculated, so that "none" and "not known" are said apart |
+
+- **Areas apart from contracts**: a locality holds a body with its moons and stations, so a row for each contract and place would be tens of thousands of rows, where 20 localities hold them once.
+- **Left out**: the crime stat and the other prerequisites, the difficulty, the time to complete, whose unit is not stated, a calculated reward, which the game's servers work out, the `MissionBrokerEntry` records, and the givers, whose places are text. ADR 0029's faction of a contract is unchanged.
+
+### Mining and Refining
+
+Built by #482.
+
+| Table | Columns | What |
+|---|---|---|
+| `provider_places` | `provider`, `place` (keys) | Each `HarvestableProviderPreset` tied to its place, through the places' walk of the containers |
+| `provider_rocks` | `provider` (key), `mined_by` (Word), `rock` (key), `rock_share` (figure) | Each rock a provider's group may hold: `mined_by` is `ship`, `vehicle` or `on foot`, from the group's name, and `rock_share` its `relativeProbability` over its group's sum. Salvage and plants are left out |
+| `rocks` | `record` (key), `name` | Each `MineableComposition`, by its `depositName`: "Quantainium (Raw)" |
+| `rock_parts` | `rock`, `ore` (keys), `least_share`, `most_share` (figures) | Each part of a rock, its ore, and its least and greatest share of it |
+| `refining_methods` | `record` (key), `name`, `speed`, `yield` (Words, the game's `refiningSpeed` and `refiningQuality`: `Slow`, `Careful`) | The 9 refining methods. Not `quality`, which is a figure's ending |
+
+- **A share is within one group at one place**, never across groups or places, since the groups' probabilities are on different scales (#378). So no table holds a figure that compares two places.
+- **Left out**: decay (#378), a part's probability and the mining figures (instability, resistance, the optimal window), which no scenario asks for, and a refining method's yield, time and cost, which the archive lacks.
+
+### What Is Not Known
+
+Each is said as not known, in `query`'s description (#483, #484), and #485 measures it: heat and a quantum drive's fuel use (#376); decay and where a resource is best found across places (#378); prices and which shop sells an item (UEX's, ADR 0023); what a port takes (ADR 0024); a calculated reward and what the board offers now; how a blueprint no released contract gives is got, unless it is a default one; and a refining method's figures.
+
+### Its Size
+
+An estimate on LIVE 4.10 from `docs/game-data.md` "A Measure of the Whole", in SQLite's pages:
+
+| Tables | Rows | Size |
+|---|---|---|
+| The places | | 0.47 MB |
+| `items` | about 11,000 | 1.2 MB |
+| `recipe_parts`, `blueprints`, `resources`, `blueprint_pools` | about 9,000 | 0.6 MB |
+| `contracts` and their areas, pools, factions and standings | about 6,000 | 0.6 MB |
+| `ship_loadouts`, `ships`, `components` | about 7,000 | 0.4 MB |
+| Mining and refining | about 1,000 | 0.05 MB |
+| **The file** | | **about 3.3 MB** |
+
+That is within ADR 0026's "a few megabytes". Each of #478 to #482 records its tables' added size and the command's added time in "Its Memory". A file over 5 MB is filed as a limitation, so that the choice of what to keep is made again from the measure.
