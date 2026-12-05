@@ -1,7 +1,9 @@
 using Quartermaster.App;
 using Quartermaster.Logging;
 using Quartermaster.Places;
+using Quartermaster.Store.Sqlite;
 using Quartermaster.Tests.Places;
+using Quartermaster.Voice.Llm;
 
 namespace Quartermaster.Tests.App;
 
@@ -26,14 +28,14 @@ public sealed class PlacesStatusTests : IDisposable
     }
 
     [Fact]
-    public async Task Watch_AStoreWritten_CallsChanged()
+    public async Task Watch_AFileWritten_CallsChanged()
     {
         // A write raises more than one event, and one may come after the watcher is gone, so nothing it calls is disposed.
         var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var watcher = _status.Watch(() => changed.TrySetResult());
         Assert.NotNull(watcher);
 
-        await File.WriteAllTextAsync(Path.Combine(_folder, PlaceStoreFile.FolderName, "LIVE.json"), "{}", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(_folder, UniverseFile.FolderName, "LIVE.db"), "x", TestContext.Current.CancellationToken);
 
         await changed.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
     }
@@ -46,20 +48,21 @@ public sealed class PlacesStatusTests : IDisposable
     }
 
     [Fact]
-    public void Load_NoStore_NotesItIsNotBuiltAndLogsIt()
+    public void Load_NoFile_NotesItIsNotBuiltAndLogsIt()
     {
         Assert.True(_status.Load("LIVE"));
 
         Assert.Equal(PlacesStatus.NotBuiltNote, _status.Note);
+        Assert.Equal("Game data: not built yet", _status.Note);
         Assert.True(_status.NeedsUpdate);
         Assert.Null(_status.Index);
-        Assert.Contains("There is no store of places for LIVE", _logText.ToString(), StringComparison.Ordinal);
+        Assert.Contains("There is no game data for LIVE", _logText.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
-    public void Load_AStore_GivesItsQueriesAndNoNoteUntilTheBuildIsKnown()
+    public void Load_AFile_GivesItsQueriesAndNoNoteUntilTheBuildIsKnown()
     {
-        WriteStore("LIVE", "1234567");
+        WriteFile("LIVE", "1234567");
 
         _status.Load("LIVE");
 
@@ -68,9 +71,21 @@ public sealed class PlacesStatusTests : IDisposable
     }
 
     [Fact]
-    public void GameBuild_TheStoresBuild_LeavesNoNote()
+    public void Load_AFile_LogsItsSizeAndTimeWithoutAPlace()
     {
-        WriteStore("LIVE", "1234567");
+        WriteFile("LIVE", "1234567");
+
+        _status.Load("LIVE");
+
+        var log = _logText.ToString();
+        Assert.Matches(@"Loaded the game's data for LIVE: \d+ KB in \d+ ms", log);
+        Assert.DoesNotContain("Miller", log, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GameBuild_TheFilesBuild_LeavesNoNote()
+    {
+        WriteFile("LIVE", "1234567");
         _status.Load("LIVE");
 
         Assert.False(_status.GameBuild("LIVE", "1234567"));
@@ -81,7 +96,7 @@ public sealed class PlacesStatusTests : IDisposable
     [Fact]
     public void GameBuild_AnotherBuild_NotesThePatchAndLogsBothBuildsWithoutAPlace()
     {
-        WriteStore("LIVE", "1234567");
+        WriteFile("LIVE", "1234567");
         _status.Load("LIVE");
 
         Assert.True(_status.GameBuild("LIVE", "7654321"));
@@ -89,7 +104,7 @@ public sealed class PlacesStatusTests : IDisposable
         Assert.Equal(PlacesStatus.PatchNote, _status.Note);
         Assert.NotNull(_status.Index);
         var log = _logText.ToString();
-        Assert.Contains("The store of places for LIVE is from build 1234567, and the game is build 7654321", log, StringComparison.Ordinal);
+        Assert.Contains("The game's data for LIVE is from build 1234567, and the game is build 7654321", log, StringComparison.Ordinal);
         Assert.DoesNotContain("Miller", log, StringComparison.Ordinal);
     }
 
@@ -98,11 +113,11 @@ public sealed class PlacesStatusTests : IDisposable
     [InlineData("1234567", "1234567", false)]
     [InlineData(null, "7654321", false)]
     [InlineData("1234567", null, false)]
-    public void ChartsDated_OnlyAStoreOfAnotherBuildThanTheGames_IsDated(string? storeBuild, string? gameBuild, bool dated)
+    public void ChartsDated_OnlyAFileOfAnotherBuildThanTheGames_IsDated(string? fileBuild, string? gameBuild, bool dated)
     {
-        if (storeBuild is not null)
+        if (fileBuild is not null)
         {
-            WriteStore("LIVE", storeBuild);
+            WriteFile("LIVE", fileBuild);
         }
 
         _status.Load("LIVE");
@@ -118,7 +133,7 @@ public sealed class PlacesStatusTests : IDisposable
     [Fact]
     public void GameBuild_TheSameMismatchAgain_LogsItOnce()
     {
-        WriteStore("LIVE", "1234567");
+        WriteFile("LIVE", "1234567");
         _status.Load("LIVE");
 
         _status.GameBuild("LIVE", "7654321");
@@ -128,13 +143,13 @@ public sealed class PlacesStatusTests : IDisposable
     }
 
     [Fact]
-    public void Refresh_AfterTheStoreIsUpdated_TakesTheNoteAway()
+    public void Refresh_AfterTheFileIsUpdated_TakesTheNoteAway()
     {
-        WriteStore("LIVE", "1234567");
+        WriteFile("LIVE", "1234567");
         _status.Load("LIVE");
         _status.GameBuild("LIVE", "7654321");
 
-        WriteStore("LIVE", "7654321", DateTime.UtcNow.AddMinutes(1));
+        WriteFile("LIVE", "7654321", DateTime.UtcNow.AddMinutes(1));
 
         Assert.True(_status.Refresh());
         Assert.Null(_status.Note);
@@ -142,7 +157,7 @@ public sealed class PlacesStatusTests : IDisposable
     }
 
     [Fact]
-    public void Refresh_AStoreUnchanged_ReadsNothing()
+    public void Refresh_AFileUnchanged_ReadsNothing()
     {
         _status.Load("LIVE");
 
@@ -151,31 +166,36 @@ public sealed class PlacesStatusTests : IDisposable
     }
 
     [Fact]
-    public void Load_AStoreOfAnOlderFormat_IsRefused_AndTheTraySaysAnUpdateIsNeeded()
+    public void Load_AFileOfAnotherFormat_IsRefused_AndTheTraySaysAnUpdateIsNeeded()
     {
-        Directory.CreateDirectory(Path.Combine(_folder, PlaceStoreFile.FolderName));
-        File.WriteAllText(PlaceStoreFile.PathFor(_folder, "LIVE"), """{ "format": 1 }""");
+        var path = WriteFile("LIVE", "1234567");
+        using (var connection = SqliteConnection.Open(path, SqliteOpenOptions.ReadWrite))
+        {
+            connection.Execute("UPDATE header SET format = 99");
+        }
 
         _status.Load("LIVE");
 
         Assert.Null(_status.Index);
         Assert.Equal(PlacesStatus.UpdateNeededNote, _status.Note);
         Assert.True(_status.NeedsUpdate);
-        Assert.Contains("The store of places for LIVE is refused: A store of places of format 1; the app reads format 2", _logText.ToString(), StringComparison.Ordinal);
+        Assert.Contains($"The game's data for LIVE is refused: A universe's file of format 99; the app reads format {UniverseFile.Format}", _logText.ToString(), StringComparison.Ordinal);
+
+        // A refused file is read again only once it changes.
+        Assert.False(_status.Refresh());
     }
 
     [Fact]
-    public void Refresh_AStoreAPassingLockKeptFromBeingRead_ReadsItAgain()
+    public void Refresh_AFileAPassingLockKeptFromBeingRead_ReadsItAgain()
     {
-        WriteStore("LIVE", "1234567");
-        var path = PlaceStoreFile.PathFor(_folder, "LIVE");
+        var path = WriteFile("LIVE", "1234567");
         using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
         {
             _status.Load("LIVE");
         }
 
         Assert.Null(_status.Index);
-        Assert.Contains("The store of places for LIVE can't be read: IOException", _logText.ToString(), StringComparison.Ordinal);
+        Assert.Contains("The game's data for LIVE can't be read: IOException", _logText.ToString(), StringComparison.Ordinal);
 
         // The file's time is unchanged, but the read failed, so the next refresh reads it.
         Assert.True(_status.Refresh());
@@ -183,35 +203,11 @@ public sealed class PlacesStatusTests : IDisposable
         Assert.Null(_status.Note);
     }
 
-    [Theory]
-    [InlineData(false, "places")]
-    [InlineData(true, "entity_names")]
-    [InlineData(true, "key")]
-    public void Load_AStoreWithANullPart_IsRefusedNotThrown(bool inAPlace, string part)
-    {
-        WriteStore("LIVE", "1234567");
-        var path = PlaceStoreFile.PathFor(_folder, "LIVE");
-        var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!;
-        var owner = inAPlace ? json["places"]![0]! : json;
-        Assert.NotNull(owner[part]);
-        owner[part] = null;
-        File.WriteAllText(path, json.ToJsonString());
-
-        _status.Load("LIVE");
-
-        Assert.Null(_status.Index);
-        Assert.Equal(PlacesStatus.UpdateNeededNote, _status.Note);
-        Assert.Contains("The store of places for LIVE is refused: A store of places that can't be read", _logText.ToString(), StringComparison.Ordinal);
-
-        // A refused store is read again only once it changes.
-        Assert.False(_status.Refresh());
-    }
-
     [Fact]
-    public void GameBuild_AnotherChannel_LoadsThatChannelsStore()
+    public void GameBuild_AnotherChannel_LoadsThatChannelsFile()
     {
-        WriteStore("LIVE", "1234567");
-        WriteStore("PTU", "2222222");
+        WriteFile("LIVE", "1234567");
+        WriteFile("PTU", "2222222");
         _status.Load("LIVE");
 
         _status.GameBuild("PTU", "2222222");
@@ -221,13 +217,99 @@ public sealed class PlacesStatusTests : IDisposable
         Assert.Null(_status.Note);
     }
 
-    private void WriteStore(string channel, string build, DateTime? written = null)
+    [Fact]
+    public void Load_WithTheCrewStore_WritesThePlacesTablesAsTheAdapterWouldFromTheStore()
     {
-        var path = PlaceStoreFile.PathFor(_folder, channel);
-        PlaceStoreFile.Write(path, TestPlaces.Store() with { Channel = channel, Build = build });
+        using var crew = CrewStore.Open();
+        var status = new PlacesStatus(_folder, _log, () => crew);
+        WriteFile("LIVE", "1234567");
+
+        status.Load("LIVE");
+
+        // The rows PlacesAdapter gives for the same store, row for row.
+        var expected = PlacesAdapter.Rows(new PlaceIndex(TestPlaces.Store() with { Build = "1234567" }));
+        foreach (var table in expected.Tables)
+        {
+            Assert.Equal(expected.Of(table), Rows(crew, table));
+        }
+
+        Assert.NotEmpty(Rows(crew, StoreTables.Places));
+    }
+
+    [Fact]
+    public void Refresh_WithTheCrewStore_AFileReplacedWhileTheAppRuns_IsLoadedAgain()
+    {
+        using var crew = CrewStore.Open();
+        var status = new PlacesStatus(_folder, _log, () => crew);
+        WriteFile("LIVE", "1234567");
+        status.Load("LIVE");
+
+        var store = TestPlaces.Store();
+        WriteFile("LIVE", "7654321", DateTime.UtcNow.AddMinutes(1), store with { Places = store.Places.Take(3).ToList() });
+
+        status.Refresh();
+
+        Assert.Equal("7654321", status.Index?.Store.Build);
+        Assert.Equal(3, Rows(crew, StoreTables.Places).Count);
+    }
+
+    [Fact]
+    public void Load_WithTheCrewStore_ARefusedFile_EmptiesThePlaces()
+    {
+        using var crew = CrewStore.Open();
+        var status = new PlacesStatus(_folder, _log, () => crew);
+        var path = WriteFile("LIVE", "1234567");
+        status.Load("LIVE");
+        Assert.NotEmpty(Rows(crew, StoreTables.Places));
+
+        using (var connection = SqliteConnection.Open(path, SqliteOpenOptions.ReadWrite))
+        {
+            connection.Execute("UPDATE header SET format = 99");
+        }
+
+        File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(1));
+        status.Refresh();
+
+        Assert.Null(status.Index);
+        Assert.Empty(Rows(crew, StoreTables.Places));
+        Assert.Empty(Rows(crew, StoreTables.PlaceEntities));
+    }
+
+    /// <summary>Every row of <paramref name="table"/> in the crew member's store, in its columns' order, by its first column.</summary>
+    private static List<object?[]> Rows(CrewStore crew, StoreTable table)
+    {
+        using var reader = SqliteConnection.Open(crew.Databases.Single(d => d.Schema == table.Schema).Uri, SqliteOpenOptions.ReadOnly | SqliteOpenOptions.Uri);
+        using var read = reader.Prepare($"SELECT * FROM {table.Name} ORDER BY rowid");
+        var rows = new List<object?[]>();
+        while (read.Step())
+        {
+            var row = new object?[table.Columns.Count];
+            for (var i = 0; i < row.Length; i++)
+            {
+                row[i] = read.Kind(i) switch
+                {
+                    SqliteValueKind.WholeNumber => read.GetInt64(i),
+                    SqliteValueKind.Real => read.GetDouble(i),
+                    SqliteValueKind.Text => read.GetText(i),
+                    _ => null,
+                };
+            }
+
+            rows.Add(row);
+        }
+
+        return rows;
+    }
+
+    private string WriteFile(string channel, string build, DateTime? written = null, PlaceStore? store = null)
+    {
+        var path = UniverseFile.PathFor(_folder, channel);
+        UniverseFile.Write(path, (store ?? TestPlaces.Store()) with { Channel = channel, Build = build });
         if (written is { } time)
         {
             File.SetLastWriteTimeUtc(path, time);
         }
+
+        return path;
     }
 }

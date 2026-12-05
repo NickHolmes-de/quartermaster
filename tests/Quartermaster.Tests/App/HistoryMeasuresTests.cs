@@ -21,7 +21,7 @@ public sealed class HistoryMeasuresTests : IDisposable
     private static readonly DateTimeOffset T0 = new(2026, 11, 2, 12, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset Now = T0.AddDays(3);
 
-    private static readonly PlaceIndex Places = new(new PlaceStore(PlaceStore.CurrentFormat, "LIVE", "made-up", "0.0", "0", T0,
+    private static readonly PlaceIndex Places = new(new PlaceStore("LIVE", "made-up", "0.0", "0", T0,
     [
         new("Sys", "Made-Up System", PlaceKind.System, null, true, null, [], []),
         new("Port", "Made-Up Port", PlaceKind.Station, "Sys", true, null, [], [Port, "OOC_Port_B"]),

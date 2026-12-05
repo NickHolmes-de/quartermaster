@@ -19,7 +19,6 @@ namespace Quartermaster.ConsoleCommands;
 internal sealed class MadeUpStore : IDisposable
 {
     private readonly CrewStore _store;
-    private readonly PlaceFunctions? _functions;
 
     public MadeUpStore(TimeProvider? time = null, Action<StoreQueryRun>? ran = null)
     {
@@ -33,8 +32,7 @@ internal sealed class MadeUpStore : IDisposable
             _store.Write(Now(history));
             var places = new PlaceIndex(MadeUpWorld.MadeUpPlaces());
             _store.Write(PlacesAdapter.Rows(places));
-            _functions = PlaceFunctions.On(_store.Databases, () => places);
-            Connection = QueryViews.Open(_store.Databases, _functions.All);
+            Connection = QueryViews.Open(_store.Databases, new PlaceFunctions(() => places).All);
         }
         catch
         {
@@ -54,7 +52,6 @@ internal sealed class MadeUpStore : IDisposable
     public void Dispose()
     {
         Connection?.Dispose();
-        _functions?.Dispose();
         _store.Dispose();
     }
 

@@ -120,8 +120,17 @@ public sealed class SqliteConnection : IDisposable
     /// in rollback mode, since the copy in memory has no WAL; a file's WAL not yet checkpointed is not read.
     /// </summary>
     /// <exception cref="SqliteException">SQLite refused it.</exception>
-    public unsafe void Deserialize(ReadOnlySpan<byte> database)
+    public void Deserialize(ReadOnlySpan<byte> database) => Deserialize("main", database);
+
+    /// <summary>
+    /// Makes the connection's database <paramref name="schema"/>, <c>main</c> or one attached, the one in
+    /// <paramref name="database"/>, as <see cref="Deserialize(ReadOnlySpan{byte})"/> does for <c>main</c>. A database
+    /// attached for it is freed when it is detached.
+    /// </summary>
+    /// <exception cref="SqliteException">SQLite refused it, as for a schema the connection lacks.</exception>
+    public unsafe void Deserialize(string schema, ReadOnlySpan<byte> database)
     {
+        ArgumentNullException.ThrowIfNull(schema);
         var handle = Handle;
 
         // SQLite frees the buffer when the connection closes, or at once if this fails, so it comes from SQLite.
@@ -141,7 +150,7 @@ public sealed class SqliteConnection : IDisposable
             copy[19] = 1;
         }
 
-        var result = SqliteMethods.Deserialize(handle, "main", buffer, database.Length, database.Length,
+        var result = SqliteMethods.Deserialize(handle, schema, buffer, database.Length, database.Length,
             SqliteMethods.DeserializeFreeOnClose | SqliteMethods.DeserializeResizeable);
         if (result != SqliteMethods.Ok)
         {

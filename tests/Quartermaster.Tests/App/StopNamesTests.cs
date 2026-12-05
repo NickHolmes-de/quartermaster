@@ -89,12 +89,12 @@ public sealed class StopNamesTests : IDisposable
     }
 
     [Fact]
-    public void Stores_ReadsEveryStoreLiveFirst_AndLeavesOutOneThatCantBeRead()
+    public void Stores_ReadsEveryFileLiveFirst_AndLeavesOutOneThatCantBeRead()
     {
         var store = TestPlaces.Store();
-        PlaceStoreFile.Write(PlaceStoreFile.PathFor(_folder, "PTU"), store with { Channel = "PTU", Places = [.. store.Places.Select(p => p with { Name = "PTU " + p.Name })] });
-        PlaceStoreFile.Write(PlaceStoreFile.PathFor(_folder, "LIVE"), store);
-        File.WriteAllText(PlaceStoreFile.PathFor(_folder, "HOTFIX"), """{"format": 1, "places": [""");
+        UniverseFile.Write(UniverseFile.PathFor(_folder, "PTU"), store with { Channel = "PTU", Places = [.. store.Places.Select(p => p with { Name = "PTU " + p.Name })] });
+        UniverseFile.Write(UniverseFile.PathFor(_folder, "LIVE"), store);
+        File.WriteAllText(UniverseFile.PathFor(_folder, "HOTFIX"), "not a database");
 
         var stores = StopNames.Stores(_folder);
 

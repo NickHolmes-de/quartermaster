@@ -1,3 +1,4 @@
+using Quartermaster.Places;
 using Quartermaster.Store.Sqlite;
 using Quartermaster.Voice.Llm;
 
@@ -66,6 +67,7 @@ internal sealed class CrewStore : IDisposable
     public void Write(StoreRows rows)
     {
         ArgumentNullException.ThrowIfNull(rows);
+        ObjectDisposedException.ThrowIf(_writers.Count == 0, this);
         var writer = _writers[rows.Schema];
         writer.Execute("BEGIN IMMEDIATE");
         try
@@ -104,6 +106,20 @@ internal sealed class CrewStore : IDisposable
 
             throw;
         }
+    }
+
+    /// <summary>
+    /// Loads the universe's file, its <paramref name="bytes"/>, into the <c>universe</c> database through its writer, as
+    /// <see cref="UniverseFile.Load"/> says, so that the load is the write (docs/universe-store.md "How the App Reads It").
+    /// </summary>
+    /// <returns>The store of places the file holds.</returns>
+    /// <exception cref="InvalidDataException">The file is refused; the tables are left as they were.</exception>
+    /// <exception cref="SqliteException">SQLite failed to copy it; the tables are left as they were.</exception>
+    /// <exception cref="ObjectDisposedException">The store is closed.</exception>
+    public PlaceStore LoadUniverse(byte[] bytes)
+    {
+        ObjectDisposedException.ThrowIf(_writers.Count == 0, this);
+        return UniverseFile.Load(_writers[StoreTables.Universe], bytes);
     }
 
     public void Dispose()

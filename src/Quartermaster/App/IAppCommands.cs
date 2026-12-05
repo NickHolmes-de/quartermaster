@@ -41,7 +41,7 @@ internal interface IAppCommands
     void OpenSetup();
 
     /// <summary>
-    /// Whether the store of places is missing or from another build of the game, so that the menu offers "Update places"
+    /// Whether the universe's file is missing, refused or from another build of the game, so that the menu offers "Update game data"
     /// (docs/locations.md "Knowing When to Update").
     /// </summary>
     bool PlacesNeedUpdate { get; }

@@ -9,11 +9,11 @@ namespace Quartermaster.Tests.App;
 /// <summary>
 /// The places' functions <c>query</c> calls (ADR 0035, docs/crew-member-query.md "The Query"): <c>place_named</c>
 /// matches a name by <see cref="PlaceIndex"/>' matching and leaves as a name, alone (ADR 0036); <c>distance_km</c>
-/// measures from the positions in the universe's table, which no view reads.
+/// measures from the store of places' positions, which no view reads.
 /// </summary>
 public sealed class PlaceFunctionsTests : IDisposable
 {
-    private static readonly PlaceIndex Places = new(new PlaceStore(PlaceStore.CurrentFormat, "LIVE", "made-up", "0.0", "0", DateTimeOffset.UnixEpoch,
+    private static readonly PlaceIndex Places = new(new PlaceStore("LIVE", "made-up", "0.0", "0", DateTimeOffset.UnixEpoch,
     [
         new("Stanton", "Stanton", PlaceKind.System, null, true, new(0, 0, 0), [], []),
         new("Hurston", "Hurston", PlaceKind.Planet, "Stanton", true, new(1.2e10, 0, 0), [], []),
@@ -37,7 +37,7 @@ public sealed class PlaceFunctionsTests : IDisposable
         var now = new StoreRows(StoreTables.Now);
         now.Add(StoreTables.State, "Lorville", "Hurston", "Stanton", null, null, null, null, null, null, null, null, StoreTables.No);
         _store.Write(now);
-        _functions = PlaceFunctions.On(_store.Databases, () => Places);
+        _functions = new PlaceFunctions(() => Places);
         _connection = QueryViews.Open(_store.Databases, _functions.All);
         _tool = new StoreQueryTool(_connection);
     }
@@ -45,7 +45,6 @@ public sealed class PlaceFunctionsTests : IDisposable
     public void Dispose()
     {
         _connection.Dispose();
-        _functions.Dispose();
         _store.Dispose();
     }
 
@@ -136,8 +135,7 @@ public sealed class PlaceFunctionsTests : IDisposable
         });
         using var store = CrewStore.Open();
         store.Write(PlacesAdapter.Rows(twice));
-        using var functions = PlaceFunctions.On(store.Databases, () => twice);
-        using var connection = QueryViews.Open(store.Databases, functions.All);
+        using var connection = QueryViews.Open(store.Databases, new PlaceFunctions(() => twice).All);
         var tool = new StoreQueryTool(connection);
 
         // Ruin Station is 300,000 km from Pyro's gateway, and Lorville about 500,000 km from Stanton's, whichever is matched first.
@@ -147,25 +145,18 @@ public sealed class PlaceFunctionsTests : IDisposable
     }
 
     [Fact]
-    public void DistanceKm_ReadsThePositionsAgain_OnceTheUniverseIsWritten()
+    public void DistanceKm_TakesThePositionsFromTheStoreOfPlacesNow()
     {
-        Assert.Equal(["400,000 km"], Values("SELECT distance_km('Miller''s Rest', 'Lorville') AS distance_km"));
-
-        _store.Write(PlacesAdapter.Rows(new PlaceIndex(Places.Store with { Places = [.. Places.Store.Places.Select(p => p with { Position = null })] })));
-
-        Assert.Equal([""], Values("SELECT distance_km('Miller''s Rest', 'Lorville') AS distance_km"));
-    }
-
-    [Fact]
-    public void DistanceKm_ReadsThePositionsTable_NotTheStoreOfPlaces()
-    {
-        // The universe written again from the same places with no positions: the store of places still has them.
+        // The store of places the app holds now, loaded from the same file as the table: one with no positions gives none.
+        var current = Places;
         var bare = new PlaceIndex(Places.Store with { Places = [.. Places.Store.Places.Select(p => p with { Position = null })] });
-        _store.Write(PlacesAdapter.Rows(bare));
-        using var functions = PlaceFunctions.On(_store.Databases, () => Places);
-        using var connection = QueryViews.Open(_store.Databases, functions.All);
+        using var connection = QueryViews.Open(_store.Databases, new PlaceFunctions(() => current).All);
+        var tool = new StoreQueryTool(connection);
+        Assert.Equal(["400,000 km"], Values(tool.Run("SELECT distance_km('Miller''s Rest', 'Lorville') AS distance_km")));
 
-        Assert.Equal([""], Values(new StoreQueryTool(connection).Run("SELECT distance_km('Miller''s Rest', 'Lorville') AS distance_km")));
+        current = bare;
+
+        Assert.Equal([""], Values(tool.Run("SELECT distance_km('Miller''s Rest', 'Lorville') AS distance_km")));
     }
 
     [Theory]

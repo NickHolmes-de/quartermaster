@@ -19,7 +19,7 @@ public sealed class CrewStoreTests : IDisposable
     private const string Ship = "DRAK_Cutlass_Black";
     private static readonly DateTimeOffset T0 = new(2026, 11, 2, 12, 0, 0, TimeSpan.Zero);
 
-    private static readonly PlaceIndex Places = new(new PlaceStore(PlaceStore.CurrentFormat, "LIVE", "made-up", "0.0", "0", T0,
+    private static readonly PlaceIndex Places = new(new PlaceStore("LIVE", "made-up", "0.0", "0", T0,
     [
         new("Sys", "Made-Up System", PlaceKind.System, null, true, null, [], []),
         new("Planet", "Made-Up Planet", PlaceKind.Planet, "Sys", true, null, [], []),
@@ -314,7 +314,7 @@ public sealed class CrewStoreTests : IDisposable
     }
 
     [Fact]
-    public async Task Fill_BeforeAQuery_WritesNow_AndThePlacesOnlyWhenTheStoreOfPlacesIsAnother()
+    public async Task Fill_BeforeAQuery_WritesNow_AndNeverThePlaces()
     {
         PlaceIndex? places = Places;
         var trip = new TripNow(Ship, true, "OOC_Port_A", null, 0.5, null, HydrogenSeen: true);
@@ -334,11 +334,7 @@ public sealed class CrewStoreTests : IDisposable
         await fill.BeforeQueryAsync(TestContext.Current.CancellationToken);
         Assert.Equal(["Made-Up Port", 0.25], Assert.Single(Read(fill, "SELECT place, hydrogen FROM now.state")));
 
-        Assert.True(fill.PlacesChanged());
-        Assert.False(fill.PlacesChanged());
-        Assert.Equal(4, Read(fill, "SELECT * FROM universe.places").Count);
-        places = null;
-        Assert.True(fill.PlacesChanged());
+        // The places are the universe's file's to load (PlacesStatus), so the fill leaves them empty.
         Assert.Empty(Read(fill, "SELECT * FROM universe.places"));
     }
 

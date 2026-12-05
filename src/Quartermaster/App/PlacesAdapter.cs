@@ -121,7 +121,7 @@ internal static class PlacesAdapter
                 row[8] is null ? null : Text(row[8])));
         }
 
-        return new PlaceStore(PlaceStore.CurrentFormat, header.Channel, header.Branch, header.Version, header.Build, header.BuiltAt, places);
+        return new PlaceStore(header.Channel, header.Branch, header.Version, header.Build, header.BuiltAt, places);
     }
 
     private static Dictionary<long, List<string>> Grouped(IReadOnlyList<object?[]> rows)

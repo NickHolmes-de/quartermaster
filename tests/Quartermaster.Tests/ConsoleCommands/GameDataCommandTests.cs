@@ -1,7 +1,6 @@
 using Quartermaster.App;
 using Quartermaster.ConsoleCommands;
 using Quartermaster.Game;
-using Quartermaster.Places;
 using Quartermaster.Tests.GameData.Extraction;
 using Quartermaster.Tests.Places;
 
@@ -27,7 +26,7 @@ public sealed class GameDataCommandTests : IDisposable
     }
 
     [Fact]
-    public void Update_AMadeUpArchive_WritesTheFileAndTheStoreAndPrintsOneLine()
+    public void Update_AMadeUpArchive_WritesTheFileAndPrintsOneLine()
     {
         TestGameFolder.Write(_install.Folder);
 
@@ -36,7 +35,22 @@ public sealed class GameDataCommandTests : IDisposable
         Assert.Equal(0, exit);
         Assert.Matches(@"^Wrote 4 places from LIVE, 9\.9\.1\.1 \(build 1234567\) in \d+\.\d s, with 1 type and 1 amenity the app doesn't know$", _output.ToString().Trim());
         Assert.Equal(4, UniverseFile.Read(UniverseFile.PathFor(_appFolder, "LIVE")).Places.Count);
-        Assert.Equal(4, PlaceStoreFile.Read(PlaceStoreFile.PathFor(_appFolder, "LIVE")).Places.Count);
+        Assert.False(Directory.Exists(Path.Combine(_appFolder, "places")));
+    }
+
+    [Fact]
+    public void Update_TheChannelsOldStore_IsDeleted_AndItsFolderOnceEmpty()
+    {
+        TestGameFolder.Write(_install.Folder);
+        var places = Directory.CreateDirectory(Path.Combine(_appFolder, "places")).FullName;
+        File.WriteAllText(Path.Combine(places, "LIVE.json"), "{}");
+        File.WriteAllText(Path.Combine(places, "PTU.json"), "{}");
+
+        GameDataCommand.Update(_install, _appFolder, new ManualTime(DateTimeOffset.UnixEpoch), _output);
+
+        Assert.Equal([Path.Combine(places, "PTU.json")], Directory.GetFiles(places));
+        GameDataCommand.DeleteOldStore(_appFolder, "ptu");
+        Assert.False(Directory.Exists(places));
     }
 
     [Fact]
@@ -46,7 +60,6 @@ public sealed class GameDataCommandTests : IDisposable
 
         Assert.Equal(2, exit);
         Assert.False(Directory.Exists(Path.Combine(_appFolder, UniverseFile.FolderName)));
-        Assert.False(Directory.Exists(Path.Combine(_appFolder, PlaceStoreFile.FolderName)));
     }
 
     [Fact]

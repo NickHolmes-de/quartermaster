@@ -27,6 +27,9 @@ internal static class UniverseFile
 
     private const string Extension = ".db";
 
+    // The name a file is attached by while it is loaded.
+    private const string LoadSchema = "file";
+
     // The header's columns, in the order they are written.
     private const string HeaderCreate = $"CREATE TABLE {HeaderTable} (format INTEGER, channel TEXT, branch TEXT, version TEXT, build TEXT, built_at TEXT)";
 
@@ -69,13 +72,112 @@ internal static class UniverseFile
     }
 
     /// <summary>
-    /// Whether the file <paramref name="header"/> heads is from another build than <paramref name="gameBuild"/>, the one
-    /// the game's <c>Game.log</c> named; false while the game's build is not known (docs/locations.md "Knowing When to Update").
+    /// Whether a file of <paramref name="fileBuild"/>, its header's build, is from another build than
+    /// <paramref name="gameBuild"/>, the one the game's <c>Game.log</c> named; false while the game's build is not known
+    /// (docs/locations.md "Knowing When to Update").
     /// </summary>
-    public static bool Stale(UniverseHeader header, string? gameBuild)
+    public static bool Stale(string fileBuild, string? gameBuild) => gameBuild is not null && gameBuild != fileBuild;
+
+    /// <summary>
+    /// The bytes of the file at <paramref name="path"/>, read whole and shared for read, write and delete, so that an
+    /// update can replace the file while it is read; the file is closed once they are read.
+    /// </summary>
+    /// <exception cref="FileNotFoundException">There is no file.</exception>
+    /// <exception cref="IOException">The file can't be read, as while a scanner holds it.</exception>
+    public static byte[] Bytes(string path)
     {
-        ArgumentNullException.ThrowIfNull(header);
-        return gameBuild is not null && gameBuild != header.Build;
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var bytes = new byte[file.Length];
+        file.ReadExactly(bytes);
+        return bytes;
+    }
+
+    /// <summary>
+    /// Loads a file's <paramref name="bytes"/> into the <c>universe</c> database that <paramref name="writer"/> writes
+    /// (docs/universe-store.md "How the App Reads It"): deserialized into a database attached to it for the load, read
+    /// (its header, its check and the places' tables), then each table of the schema copied by its named columns into
+    /// <c>main</c> in one write transaction, so that a query sees the old tables or the new, never between; then detached,
+    /// which frees the copy.
+    /// </summary>
+    /// <returns>The store of places the file holds.</returns>
+    /// <exception cref="InvalidDataException">The file is refused; the tables are left as they were.</exception>
+    /// <exception cref="SqliteException">SQLite failed to attach, copy or detach, as when a reader held its lock too
+    /// long; the tables are left as they were.</exception>
+    public static PlaceStore Load(SqliteConnection writer, byte[] bytes)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+
+        // A copy an earlier load failed to detach goes first, so that one failure never stops every later load.
+        Detach(writer);
+        writer.Execute($"ATTACH DATABASE ':memory:' AS {LoadSchema}");
+        try
+        {
+            Refusing(() => writer.Deserialize(LoadSchema, bytes));
+            var places = Places(writer, LoadSchema);
+            Copy(writer, LoadSchema);
+            return places;
+        }
+        finally
+        {
+            // A failure here leaves the copy for the next load to detach, and never hides the load's own failure.
+            Detach(writer);
+        }
+    }
+
+    /// <summary>Detaches a file attached for a load, if one is; a failure to is left for the next load.</summary>
+    private static void Detach(SqliteConnection writer)
+    {
+        try
+        {
+            writer.Execute($"DETACH DATABASE {LoadSchema}");
+        }
+        catch (SqliteException)
+        {
+            // None attached, or it can't be detached now.
+        }
+    }
+
+    /// <summary>
+    /// Replaces each table of the <c>universe</c> schema in <paramref name="writer"/>'s <c>main</c> with the same table
+    /// of <paramref name="schema"/>, by its named columns, each checked as a table first, in one transaction that takes
+    /// the write lock as it begins, as <c>CrewStore.Write</c> does.
+    /// </summary>
+    private static void Copy(SqliteConnection writer, string schema)
+    {
+        var tables = StoreTables.All.Where(t => t.Schema == StoreTables.Universe).ToList();
+        Refusing(() =>
+        {
+            foreach (var table in tables)
+            {
+                RequireTable(writer, schema, table.Name);
+            }
+        });
+
+        writer.Execute("BEGIN IMMEDIATE");
+        try
+        {
+            foreach (var table in tables)
+            {
+                var columns = string.Join(", ", table.Columns.Select(c => c.Name));
+                writer.Execute($"DELETE FROM main.{table.Name}");
+                writer.Execute($"INSERT INTO main.{table.Name} ({columns}) SELECT {columns} FROM {Quoted(schema)}.{table.Name}");
+            }
+
+            writer.Execute("COMMIT");
+        }
+        catch
+        {
+            try
+            {
+                writer.Execute("ROLLBACK");
+            }
+            catch (SqliteException)
+            {
+                // SQLite rolled it back already; the first failure is the one that matters.
+            }
+
+            throw;
+        }
     }
 
     /// <summary>
@@ -141,13 +243,18 @@ internal static class UniverseFile
     /// <exception cref="FileNotFoundException">There is no file.</exception>
     /// <exception cref="InvalidDataException">The file is refused, as <see cref="Header(SqliteConnection, string)"/> says.</exception>
     /// <exception cref="SqliteLoadException">SQLite's DLL can't be loaded.</exception>
-    public static UniverseHeader ReadHeader(string path) => OnCopy(path, Header);
+    public static UniverseHeader ReadHeader(string path) => OnCopy(Bytes(path), Header);
 
     /// <summary>The store of places the file at <paramref name="path"/> holds, read as <see cref="Places(SqliteConnection, string)"/> says.</summary>
     /// <exception cref="FileNotFoundException">There is no file.</exception>
     /// <exception cref="InvalidDataException">The file is refused.</exception>
     /// <exception cref="SqliteLoadException">SQLite's DLL can't be loaded.</exception>
-    public static PlaceStore Read(string path) => OnCopy(path, Places);
+    public static PlaceStore Read(string path) => OnCopy(Bytes(path), Places);
+
+    /// <summary>The store of places a file's <paramref name="bytes"/> hold, read on a connection of its own in memory.</summary>
+    /// <exception cref="InvalidDataException">The file is refused.</exception>
+    /// <exception cref="SqliteLoadException">SQLite's DLL can't be loaded.</exception>
+    public static PlaceStore Read(byte[] bytes) => OnCopy(bytes, Places);
 
     /// <summary>
     /// The header of the file in <paramref name="schema"/> on <paramref name="connection"/>: <c>header</c> checked as a
@@ -242,18 +349,11 @@ internal static class UniverseFile
     }
 
     /// <summary>
-    /// Reads the file at <paramref name="path"/> whole, shared for read, write and delete, into a database in memory on a
-    /// connection of its own, and runs <paramref name="read"/> on its <c>main</c>; the file is closed before SQLite reads it.
+    /// Deserializes a file's <paramref name="bytes"/> into a database in memory on a connection of its own, and runs
+    /// <paramref name="read"/> on its <c>main</c>.
     /// </summary>
-    private static T OnCopy<T>(string path, Func<SqliteConnection, string, T> read)
+    private static T OnCopy<T>(byte[] bytes, Func<SqliteConnection, string, T> read)
     {
-        byte[] bytes;
-        using (var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-        {
-            bytes = new byte[file.Length];
-            file.ReadExactly(bytes);
-        }
-
         using var connection = SqliteConnection.Open(":memory:", SqliteOpenOptions.ReadWrite | SqliteOpenOptions.Create);
         Refusing(() => connection.Deserialize(bytes));
         return read(connection, "main");

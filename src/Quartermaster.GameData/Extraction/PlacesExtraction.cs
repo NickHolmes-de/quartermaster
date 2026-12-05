@@ -184,7 +184,7 @@ public static partial class PlacesExtraction
             places[i] = places[i] with { Description = kept[i] };
         }
 
-        var store = new PlaceStore(PlaceStore.CurrentFormat, channel, manifest.Branch, manifest.Version, manifest.Build, builtAt, places);
+        var store = new PlaceStore(channel, manifest.Branch, manifest.Version, manifest.Build, builtAt, places);
         return new PlacesResult(store, walker.Opened, [.. unknownKinds], [.. unknownServices]);
     }
 

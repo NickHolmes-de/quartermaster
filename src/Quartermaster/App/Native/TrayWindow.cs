@@ -271,7 +271,7 @@ internal sealed class TrayWindow(AppLog log) : ITray
             NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, (nuint)MenuItem.SetUpVoice, "Set up voice");
             if (commands.PlacesNeedUpdate)
             {
-                NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, (nuint)MenuItem.UpdatePlaces, "Update places");
+                NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, (nuint)MenuItem.UpdatePlaces, "Update game data");
             }
 
             NativeMethods.AppendMenu(menu, NativeMethods.MF_SEPARATOR, 0, null);

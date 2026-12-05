@@ -56,9 +56,9 @@ public sealed class UniverseFileTests : IDisposable
     {
         var header = UniverseFile.ReadHeader(Written());
 
-        Assert.False(UniverseFile.Stale(header, header.Build));
-        Assert.True(UniverseFile.Stale(header, header.Build + "1"));
-        Assert.False(UniverseFile.Stale(header, null));
+        Assert.False(UniverseFile.Stale(header.Build, header.Build));
+        Assert.True(UniverseFile.Stale(header.Build, header.Build + "1"));
+        Assert.False(UniverseFile.Stale(header.Build, null));
     }
 
     [Fact]

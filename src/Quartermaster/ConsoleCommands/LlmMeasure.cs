@@ -576,7 +576,7 @@ internal sealed class MadeUpWorld(StateNow? state = null) : IGameReadings
         static Place P(string key, string name, PlaceKind kind, string? parent, Position position, string[]? services = null, string[]? entities = null) =>
             new(key, name, kind, parent, true, position, services ?? [], entities ?? []);
 
-        return new PlaceStore(PlaceStore.CurrentFormat, "LIVE", "made-up", "0.0.0.0", "0", DateTimeOffset.UnixEpoch,
+        return new PlaceStore("LIVE", "made-up", "0.0.0.0", "0", DateTimeOffset.UnixEpoch,
         [
             P("Stanton", "Stanton", PlaceKind.System, null, new(0, 0, 0)),
             P("StantonStar", "Stanton", PlaceKind.Star, "Stanton", new(0, 0, 0)),

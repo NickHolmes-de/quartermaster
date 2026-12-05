@@ -116,8 +116,8 @@ public sealed class ReportCommandTests : IDisposable
         static LedgerRecord Record(string kind, int minutes, LedgerContext? at = null, string? state = null) =>
             new() { Kind = kind, Time = T0.AddMinutes(minutes), Game = "LIVE 4.10.0.1", Session = T0, At = at, State = state };
         var store = Places.TestPlaces.Store();
-        Quartermaster.Places.PlaceStoreFile.Write(
-            Quartermaster.Places.PlaceStoreFile.PathFor(_folder, "LIVE"),
+        Quartermaster.App.UniverseFile.Write(
+            Quartermaster.App.UniverseFile.PathFor(_folder, "LIVE"),
             store with { Places = [.. store.Places.Select(p => p.Key == "HaldenPoint" ? p with { EntityNames = ["OOC_Example_Outpost"] } : p)] });
         await Write(
         [

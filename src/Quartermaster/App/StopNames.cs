@@ -1,4 +1,5 @@
 using Quartermaster.Places;
+using Quartermaster.Store.Sqlite;
 
 namespace Quartermaster.App;
 
@@ -110,22 +111,28 @@ internal static class StopNames
     }
 
     /// <summary>
-    /// Every store of places in the app's folder that can be read, LIVE's first and then by channel, so that the report,
-    /// which reads a ledger of every channel, names a stop through the store most likely to know it. A store that is
-    /// missing, of another format or unreadable is left out.
+    /// The store of places of every universe's file in the app's folder that can be read, LIVE's first and then by
+    /// channel, each read once on a connection of its own and closed, so that the report, which reads a ledger of every
+    /// channel, names a stop through the file most likely to know it. A file that is missing, refused or unreadable is
+    /// left out, and with no SQLite every file is.
     /// </summary>
     public static IReadOnlyList<PlaceIndex> Stores(string appFolder)
     {
         var stores = new List<PlaceIndex>();
-        foreach (var file in PlaceStoreFile.Paths(appFolder))
+        foreach (var file in UniverseFile.Paths(appFolder))
         {
             try
             {
-                stores.Add(new PlaceIndex(PlaceStoreFile.Read(file)));
+                stores.Add(new PlaceIndex(UniverseFile.Read(file)));
             }
-            catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
+            catch (SqliteLoadException)
             {
-                // A store that can't be read names nothing; its stops are shown as the ledger keeps them.
+                // No SQLite: no file can be read, and every stop is shown as the ledger keeps it.
+                break;
+            }
+            catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or SqliteException)
+            {
+                // A file that can't be read names nothing; its stops are shown as the ledger keeps them.
             }
         }
 

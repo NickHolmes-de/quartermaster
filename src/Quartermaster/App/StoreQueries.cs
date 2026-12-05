@@ -21,7 +21,6 @@ internal sealed class StoreQueries(Func<StoreFill?> fill, AppLog log) : IStoreQu
     // Read and written only under the gate.
     private StoreFill? _openedOn;
     private QueryConnection? _connection;
-    private PlaceFunctions? _functions;
     private StoreQueryTool? _tool;
     private bool _disposed;
 
@@ -59,8 +58,8 @@ internal sealed class StoreQueries(Func<StoreFill?> fill, AppLog log) : IStoreQu
             if (_tool is null || !ReferenceEquals(_openedOn, store))
             {
                 Close();
-                _functions = PlaceFunctions.On(store.Databases, () => store.Places);
-                _connection = QueryViews.Open(store.Databases, _functions.All);
+                var functions = new PlaceFunctions(() => store.Places);
+                _connection = QueryViews.Open(store.Databases, functions.All);
                 (_tool, _openedOn) = (new StoreQueryTool(_connection), store);
             }
 
@@ -96,11 +95,10 @@ internal sealed class StoreQueries(Func<StoreFill?> fill, AppLog log) : IStoreQu
         }
     }
 
-    /// <summary>Closes the queries' connection and the places' functions; under the gate.</summary>
+    /// <summary>Closes the queries' connection; under the gate.</summary>
     private void Close()
     {
         _connection?.Dispose();
-        _functions?.Dispose();
-        (_connection, _functions, _tool, _openedOn) = (null, null, null, null);
+        (_connection, _tool, _openedOn) = (null, null, null);
     }
 }

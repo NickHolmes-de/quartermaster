@@ -132,7 +132,7 @@ public sealed class TripFuelTests
     public void TripKinds_TwoEntityNamesTheStoreMapsToOnePlace_DrawOnBoth()
     {
         _records.AddRange([.. Leg(0, 0.10, to: "OOC_Port_A"), .. Leg(60, 0.30, to: "OOC_Port_B"), .. Leg(120, 0.20, to: "OOC_Port_A"), .. Leg(180, 0.50, to: "beacon_42")]);
-        var store = new PlaceIndex(new PlaceStore(PlaceStore.CurrentFormat, "LIVE", "made-up", "0.0", "0", T0,
+        var store = new PlaceIndex(new PlaceStore("LIVE", "made-up", "0.0", "0", T0,
         [
             new("StarMapObject.Port", "Made-Up Port", PlaceKind.Station, null, true, null, [], ["OOC_Port_A", "OOC_Port_B"]),
         ]));
@@ -206,7 +206,7 @@ public sealed class TripFuelTests
         }
 
         _records.Sort((a, b) => a.Time.CompareTo(b.Time));
-        var store = new PlaceIndex(new PlaceStore(PlaceStore.CurrentFormat, "LIVE", "made-up", "0.0", "0", T0,
+        var store = new PlaceIndex(new PlaceStore("LIVE", "made-up", "0.0", "0", T0,
         [
             new("StarMapObject.City", "Made-Up City", PlaceKind.City, null, true, null, [], []),
             new("StarMapObject.Port", "Made-Up Port", PlaceKind.Station, null, true, null, [], ["OOC_Port_A"]),

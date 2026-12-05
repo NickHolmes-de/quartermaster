@@ -34,7 +34,7 @@ public sealed class PlacesExtractionTests : IDisposable
 
         var store = PlacesExtraction.Run(_install, Now).Store;
 
-        Assert.Equal((PlaceStore.CurrentFormat, "LIVE", "sc-alpha-9.9.0", "9.9.1.1", "1234567", Now), (store.Format, store.Channel, store.Branch, store.Version, store.Build, store.BuiltAt));
+        Assert.Equal(("LIVE", "sc-alpha-9.9.0", "9.9.1.1", "1234567", Now), (store.Channel, store.Branch, store.Version, store.Build, store.BuiltAt));
     }
 
     [Fact]

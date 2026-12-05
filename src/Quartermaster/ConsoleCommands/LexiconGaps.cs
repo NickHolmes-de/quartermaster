@@ -2,6 +2,7 @@ using System.Globalization;
 using Quartermaster.App;
 using Quartermaster.Ledger;
 using Quartermaster.Places;
+using Quartermaster.Store.Sqlite;
 using Quartermaster.Voice.Llm;
 using Quartermaster.Voice.Speaking;
 
@@ -139,21 +140,21 @@ internal static class LexiconGaps
         }
 
         var stores = new List<PlaceStore>();
-        foreach (var path in PlaceStoreFile.Paths(appFolder))
+        foreach (var path in UniverseFile.Paths(appFolder))
         {
             try
             {
-                stores.Add(PlaceStoreFile.Read(path));
+                stores.Add(UniverseFile.Read(path));
             }
-            catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
+            catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or SqliteLoadException or SqliteException)
             {
-                output.WriteLine($"A store of places can't be read: {e.GetType().Name}.");
+                output.WriteLine($"The game's data can't be read: {e.GetType().Name}.");
             }
         }
 
         if (stores.Count == 0)
         {
-            output.WriteLine("No store of places: build one with \"quartermaster game-data update\".");
+            output.WriteLine($"No game data: build it with \"quartermaster {GameDataCommand.UpdateCommand}\".");
         }
 
         IReadOnlyList<LedgerRecord> records = [];

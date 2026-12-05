@@ -5,7 +5,6 @@ using Quartermaster.Game;
 using Quartermaster.Game.GameLog;
 using Quartermaster.GameData.Archive;
 using Quartermaster.GameData.Extraction;
-using Quartermaster.Places;
 using Quartermaster.Reports;
 using Quartermaster.Store.Sqlite;
 
@@ -15,7 +14,7 @@ namespace Quartermaster.ConsoleCommands;
 /// <c>Quartermaster.exe game-data update</c> builds the universe's file for one channel from its own <c>Data.p4k</c>,
 /// and <c>game-data status</c> says each file's build and whether it matches the game's (ADR 0018, docs/locations.md
 /// "The Command", docs/universe-store.md "How the Extraction Writes It"). It reads the game's folder only, and writes
-/// only the file and the store of places beside it. It prints counts, never a place.
+/// only the file. It prints counts, never a place.
 /// </summary>
 internal static class GameDataCommand
 {
@@ -26,6 +25,9 @@ internal static class GameDataCommand
 
     /// <summary>The option that names the channel's folder.</summary>
     public const string GameFolderName = "--game-folder";
+
+    // The folder of the old JSON stores of places, which nothing reads.
+    private const string OldStoreFolder = "places";
 
     public static Command Create()
     {
@@ -66,9 +68,9 @@ internal static class GameDataCommand
     }
 
     /// <summary>
-    /// Builds and writes the universe's file for <paramref name="install"/>'s channel, and the store of places beside it
-    /// until the app reads the file, and prints one line. Exits 0 when both are written, 1 when the extraction or the
-    /// write fails and the file stays as it was, and 2 when the folder holds no <c>Data.p4k</c>.
+    /// Builds and writes the universe's file for <paramref name="install"/>'s channel, deletes the channel's old store of
+    /// places, and prints one line. Exits 0 when the file is written, 1 when the extraction or the write fails and the file
+    /// stays as it was, and 2 when the folder holds no <c>Data.p4k</c>.
     /// </summary>
     internal static int Update(GameInstall install, string appFolder, TimeProvider time, TextWriter output)
     {
@@ -83,9 +85,8 @@ internal static class GameDataCommand
         {
             var result = PlacesExtraction.Run(install, time.GetUtcNow());
             var store = result.Store;
-            // The store the app reads first, so that it is written even when SQLite can't write the file.
-            PlaceStoreFile.Write(PlaceStoreFile.PathFor(appFolder, install.Channel), store);
             UniverseFile.Write(UniverseFile.PathFor(appFolder, install.Channel), store);
+            DeleteOldStore(appFolder, install.Channel);
             var seconds = time.GetElapsedTime(started).TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture);
             output.WriteLine($"Wrote {store.Places.Count} places from {ConsoleText.Clean(store.Channel)}, {ConsoleText.Clean(store.Version)} (build {ConsoleText.Clean(store.Build)}) in {seconds} s{Unknown(result)}");
             return 0;
@@ -136,7 +137,7 @@ internal static class GameDataCommand
             var line = $"{ConsoleText.Clean(header.Channel)}: {ConsoleText.Clean(header.Version)} (build {ConsoleText.Clean(header.Build)}), built {built}";
             var build = LastBuild(channelFolder(header.Channel));
             output.WriteLine(build is null ? $"{line}; no Game.log names the game's build."
-                : UniverseFile.Stale(header, build) ? $"{line}; the game's last build is {ConsoleText.Clean(build)}: run quartermaster {UpdateCommand}."
+                : UniverseFile.Stale(header.Build, build) ? $"{line}; the game's last build is {ConsoleText.Clean(build)}: run quartermaster {UpdateCommand}."
                 : $"{line}; it matches the game's last build.");
         }
 
@@ -158,6 +159,28 @@ internal static class GameDataCommand
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             return null;
+        }
+    }
+
+    /// <summary>
+    /// Deletes the channel's old JSON store of places, which nothing reads, <c>places\&lt;CHANNEL&gt;.json</c>,
+    /// and the <c>places</c> folder once it is empty, so that no stale store is left in the player's folder. One that
+    /// can't be deleted is left, and read by nothing.
+    /// </summary>
+    internal static void DeleteOldStore(string appFolder, string channel)
+    {
+        var folder = Path.Combine(appFolder, OldStoreFolder);
+        try
+        {
+            File.Delete(Path.Combine(folder, channel.ToUpperInvariant() + ".json"));
+            if (Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any())
+            {
+                Directory.Delete(folder);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Left as it is: nothing reads it.
         }
     }
 

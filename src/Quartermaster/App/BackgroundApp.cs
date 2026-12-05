@@ -159,7 +159,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _folder = folder;
 
         _dispatcher = new Dispatcher(log);
-        _places = new PlacesStatus(folder, log);
+        _places = new PlacesStatus(folder, log, () => _storeFill?.Store);
         _collections = new CollectionCounts(log, TimeProvider.System);
         var scheduler = new Scheduler(_dispatcher, TimeProvider.System, log);
         _calloutClock = new CalloutClock(scheduler, TimeProvider.System, Callout);
@@ -580,10 +580,16 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                 _recorder.Resume(load.Records);
                 _detection.Start();
 
-                // The store of places is wanted whatever voice's state, for the channel of the game's folder; a failure
-                // to read it is logged, so that voice still loads.
-                AppShutdown.Guarded(_log, "Loading the store of places", () => PlacesChanged(_places.Load(PlacesChannel())));
+                // The universe's file is wanted whatever voice's state, for the channel of the game's folder, and is
+                // loaded into the crew member's store, opened first; a failure of either is logged, so that voice still
+                // loads. The store's history is built once the places are loaded.
                 AppShutdown.Guarded(_log, "Opening the crew member's store", OpenStore);
+                AppShutdown.Guarded(_log, "Loading the store of places", () => PlacesChanged(_places.Load(PlacesChannel())));
+                if (_storeFill is { } fill)
+                {
+                    _ = BuildHistoryAsync(fill);
+                }
+
                 _voiceLoading = false;
                 LoadVoice(settingsChanged: false);
             }
@@ -934,17 +940,14 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     }
 
     /// <summary>
-    /// Opens the crew member's store, on the dispatcher once the store of places is loaded, writes the places into it and
-    /// builds its history off the dispatcher, so that it is loaded as the app starts (ADR 0026, ADR 0030). A failure is
-    /// logged by its type, and the app goes on without the store.
+    /// Opens the crew member's store, on the dispatcher as the app starts, before the universe's file is loaded into it;
+    /// its history is built off the dispatcher once the file is loaded, so that it is loaded as the app starts (ADR 0026,
+    /// ADR 0030). A failure is logged by its type, and the app goes on without the store.
     /// </summary>
     private void OpenStore()
     {
         var path = Path.Combine(_folder, LedgerFile.FileName);
-        var fill = new StoreFill(CrewStore.Open(), _ledgerRecords, () => FileStamp.Of(path), TimeZoneInfo.Local, () => _places.Index, () => _trip.Now, _dispatcher.Post, readings: _nowReadings, chartsDated: () => _places.ChartsDated);
-        _storeFill = fill;
-        _ = BuildHistoryAsync(fill);
-        AppShutdown.Guarded(_log, "Writing the places into the crew member's store", () => _ = fill.PlacesChanged());
+        _storeFill = new StoreFill(CrewStore.Open(), _ledgerRecords, () => FileStamp.Of(path), TimeZoneInfo.Local, () => _places.Index, () => _trip.Now, _dispatcher.Post, readings: _nowReadings, chartsDated: () => _places.ChartsDated);
     }
 
     private async Task BuildHistoryAsync(StoreFill fill)
@@ -973,11 +976,6 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private void PlacesChanged(bool noteChanged)
     {
         _placesNeedUpdate = _places.NeedsUpdate;
-        if (_storeFill is { } fill)
-        {
-            AppShutdown.Guarded(_log, "Writing the places into the crew member's store", () => _ = fill.PlacesChanged());
-        }
-
         if (noteChanged)
         {
             _tray.SetTooltip(Tooltip());

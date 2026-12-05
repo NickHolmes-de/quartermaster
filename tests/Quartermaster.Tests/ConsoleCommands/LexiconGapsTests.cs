@@ -11,7 +11,7 @@ public sealed class LexiconGapsTests
 
     private static readonly Lexicon Words = new(["made", "up", "port", "cutlass", "black"]);
 
-    private static readonly PlaceStore Store = new(PlaceStore.CurrentFormat, "LIVE", "made-up", "0.0", "0", T0,
+    private static readonly PlaceStore Store = new("LIVE", "made-up", "0.0", "0", T0,
     [
         new("StarMapObject.A", "Made-Up Port", PlaceKind.Station, null, true, null, [], []),
         new("StarMapObject.B", "Zyx Port", PlaceKind.Station, null, true, null, [], []),

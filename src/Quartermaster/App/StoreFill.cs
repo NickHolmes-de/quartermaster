@@ -5,10 +5,11 @@ namespace Quartermaster.App;
 
 /// <summary>
 /// When the crew member's store is filled (ADR 0026, docs/crew-member-store.md "The Tables"): <c>history</c> is built
-/// again when the ledger's file or the store of places has changed since its last build, before a query reads it;
-/// <c>now</c> is written just before a query runs, and never kept; and the places are written when the store of places
-/// changes. The adapters map each source, and every write is made on the dispatcher, through the store's own
-/// connections; the ledger is read and derived off it.
+/// again when the ledger's file or the store of places has changed since its last build, before a query reads it; and
+/// <c>now</c> is written just before a query runs, and never kept. The places are not its to write: the universe's file
+/// is loaded into <c>universe</c> as it is read (<see cref="PlacesStatus"/>), so that the load is the write. The adapters
+/// map each source, and every write is made on the dispatcher, through the store's own connections; the ledger is read
+/// and derived off it.
 /// </summary>
 /// <param name="store">The store it writes, which it owns.</param>
 /// <param name="load">Reads the ledger's records: <see cref="LedgerRecords.FromFile"/>.</param>
@@ -36,10 +37,6 @@ internal sealed class StoreFill(
 
     // What history was last built from; read and written only under the gate.
     private (FileStamp Ledger, PlaceIndex? Places, DateTimeOffset Hour)? _built;
-
-    // The store of places last written; read and written only on the dispatcher.
-    private PlaceIndex? _placesWritten;
-    private bool _placesEver;
 
     /// <summary>The store's databases, for the queries' read-only connection.</summary>
     public IReadOnlyList<(string Schema, string Uri)> Databases => store.Databases;
@@ -109,24 +106,8 @@ internal sealed class StoreFill(
         await OnDispatcher(() => store.Write(NowAdapter.Rows(now, places(), records, read, chartsDated?.Invoke() ?? false)), cancellation);
     }
 
-    /// <summary>
-    /// Writes the places when the store of places is another than the one last written, or none was; on the
-    /// dispatcher, where the store of places changes.
-    /// </summary>
-    /// <returns>Whether they were written.</returns>
-    public bool PlacesChanged()
-    {
-        var index = places();
-        if (_placesEver && ReferenceEquals(index, _placesWritten))
-        {
-            return false;
-        }
-
-        store.Write(PlacesAdapter.Rows(index));
-        _placesWritten = index;
-        _placesEver = true;
-        return true;
-    }
+    /// <summary>The store it writes, which the universe's file is loaded into (<see cref="PlacesStatus"/>).</summary>
+    public CrewStore Store => store;
 
     private Task OnDispatcher(Action write, CancellationToken cancellation)
     {

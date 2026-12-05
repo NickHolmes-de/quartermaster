@@ -8,7 +8,6 @@ namespace Quartermaster.Tests.Places;
 internal static class TestPlaces
 {
     public static PlaceStore Store() => new(
-        PlaceStore.CurrentFormat,
         "LIVE",
         "sc-alpha-9.9.0",
         "9.9.1.12345",
