@@ -167,20 +167,3 @@ public sealed class TelemetryDefinitions
         }
     }
 }
-
-/// <summary>Where a schema came from.</summary>
-public enum TelemetrySource
-{
-    /// <summary>Nowhere: the exe is missing or can't be read.</summary>
-    None,
-
-    /// <summary>The cache, since the exe has not changed.</summary>
-    Cache,
-
-    /// <summary>The exe, read in full.</summary>
-    Executable,
-}
-
-/// <summary>A loaded schema, with where it came from, the cache file that holds it, and how long it took.</summary>
-/// <param name="CachePath">The cache file; null when none was read or written.</param>
-public sealed record TelemetryLoad(ProtoSchema Schema, TelemetrySource Source, string? CachePath, TimeSpan Elapsed);

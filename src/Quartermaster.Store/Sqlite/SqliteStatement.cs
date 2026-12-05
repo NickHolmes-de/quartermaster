@@ -2,22 +2,6 @@ using System.Runtime.InteropServices;
 
 namespace Quartermaster.Store.Sqlite;
 
-/// <summary>A value's kind, SQLite's fundamental datatypes.</summary>
-public enum SqliteValueKind
-{
-    WholeNumber = 1,
-    Real = 2,
-    Text = 3,
-    Blob = 4,
-    Null = 5,
-}
-
-/// <summary>
-/// Where a plain column of a result is read from, through any view (ADR 0031): its database, its base table and that
-/// table's column.
-/// </summary>
-public sealed record SqliteColumnOrigin(string Database, string Table, string Column);
-
 /// <summary>One compiled statement of a <see cref="SqliteConnection"/>, stepped through its rows.</summary>
 public sealed class SqliteStatement : IDisposable
 {

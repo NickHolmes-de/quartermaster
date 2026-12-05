@@ -3,18 +3,6 @@ using System.Xml;
 namespace Quartermaster.Game.Bindings;
 
 /// <summary>
-/// An action, known by its action map and name together, since a name may be in more than one map.
-/// </summary>
-public readonly record struct ActionId(string ActionMap, string Name);
-
-/// <summary>
-/// The player's keyboard binding of one action in <c>actionmaps.xml</c>.
-/// </summary>
-/// <param name="Input">The binding's text as the file writes it: <c>kb1_lalt+n</c>, or <c>kb1_ </c> for a binding the player cleared.</param>
-/// <param name="ActivationMode">The activation mode the player chose for it; empty when the file names none.</param>
-public sealed record PlayerRebind(string Input, string ActivationMode);
-
-/// <summary>
 /// The player's own bindings, <c>actionmaps.xml</c> in the channel's profile folder (docs/bindings.md "The
 /// Player's Bindings").
 /// </summary>

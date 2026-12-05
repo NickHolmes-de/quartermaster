@@ -25,37 +25,3 @@ public sealed record Place(
     IReadOnlyList<string> Services,
     IReadOnlyList<string> EntityNames,
     string? Description = null);
-
-/// <summary>
-/// A position in metres within a system.
-/// </summary>
-public readonly record struct Position(double X, double Y, double Z)
-{
-    /// <summary>
-    /// The straight-line distance to <paramref name="other"/>, in metres.
-    /// </summary>
-    public double DistanceTo(Position other)
-    {
-        var (x, y, z) = (X - other.X, Y - other.Y, Z - other.Z);
-        return Math.Sqrt((x * x) + (y * y) + (z * z));
-    }
-}
-
-/// <summary>
-/// A place's kind (docs/locations.md "What Is Kept").
-/// </summary>
-public enum PlaceKind
-{
-    /// <summary>Any type the table lacks a kind for.</summary>
-    Place,
-    System,
-    Star,
-    Planet,
-    Moon,
-    City,
-    Station,
-    Outpost,
-    Asteroid,
-    JumpPoint,
-    PointOfInterest,
-}

@@ -1,65 +1,6 @@
 namespace Quartermaster.Game.GameLog;
 
 /// <summary>
-/// What a line of <c>Game.log</c> says, among the lines worth parsing (docs/game-log.md "Lines Worth Parsing").
-/// </summary>
-public enum GameLogKind
-{
-    /// <summary>A loading screen opens.</summary>
-    LoadingScreenOpened,
-
-    /// <summary>The main menu is ready.</summary>
-    MenuReady,
-
-    /// <summary>The player is in the universe.</summary>
-    InGame,
-
-    /// <summary>The player joins a server of the universe.</summary>
-    JoinedServer,
-
-    /// <summary>The player leaves the server, to the menu or to quit.</summary>
-    LeftServer,
-
-    ArmisticeEntered,
-
-    ArmisticeLeft,
-
-    MonitoredSpaceEntered,
-
-    MonitoredSpaceLeft,
-
-    /// <summary>The player calls a ship to a hangar or pad.</summary>
-    ShipCalled,
-
-    /// <summary>The player sets a quantum target.</summary>
-    QuantumTargeted,
-
-    /// <summary>A quantum jump ends at its destination.</summary>
-    QuantumArrived,
-
-    /// <summary>The player's body is unbound, the first half of a respawn, or of a move.</summary>
-    PlayerUnbound,
-
-    /// <summary>The client spawns, the second half of a respawn, or of a move.</summary>
-    ClientSpawned,
-
-    /// <summary>The log's first line, which names the game's build, as <see cref="BuildNamedLine"/>.</summary>
-    BuildNamed,
-
-    /// <summary>The game quits.</summary>
-    Quit,
-
-    /// <summary>The player enters a jurisdiction, as <see cref="JurisdictionEnteredLine"/>.</summary>
-    JurisdictionEntered,
-
-    /// <summary>The game tells the player that emergency services are on their way: the player has died.</summary>
-    PlayerDied,
-
-    /// <summary>The player's ship works out a route from where it is, as <see cref="RouteCalculatedLine"/>.</summary>
-    RouteCalculated,
-}
-
-/// <summary>
 /// One line worth parsing, with the time the game wrote on it, in UTC. The five kinds that carry a value the app
 /// keeps (docs/game-log.md "Lines Worth Parsing") are a case each, naming their value; every other kind is a
 /// <see cref="MarkerLine"/>, which carries none. A value is never an ID or a player's name (DATA-4).

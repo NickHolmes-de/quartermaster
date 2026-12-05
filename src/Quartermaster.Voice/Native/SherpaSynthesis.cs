@@ -5,31 +5,6 @@ using Quartermaster.Voice.Speaking;
 namespace Quartermaster.Voice.Native;
 
 /// <summary>
-/// Loads Kokoro v1.0 through sherpa-onnx, after checking every file against its pin (DEV-13, ADR 0015). The DLLs and
-/// the game's lexicon are beside the executable, and Kokoro's files in the folder the player placed them in.
-/// </summary>
-/// <param name="libraryFolder">The executable's folder, where the DLLs and the game's lexicon ship.</param>
-/// <param name="modelFolder">The folder the player placed Kokoro's files in.</param>
-public sealed class SherpaLoader(string libraryFolder, string modelFolder) : ISynthesisLoader
-{
-    public bool FilesPresent() => SynthesisFiles.Present(libraryFolder, modelFolder);
-
-    public ISpeechSynthesis Load()
-    {
-        SynthesisFiles.Check(libraryFolder, modelFolder);
-        try
-        {
-            SherpaMethods.Bind(libraryFolder);
-            return SherpaSynthesis.Load(libraryFolder, modelFolder);
-        }
-        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
-        {
-            throw new SpeechLoadException(new SpeechModelFailed(), $"the voice's library failed to load: {e.GetType().Name}");
-        }
-    }
-}
-
-/// <summary>
 /// Kokoro v1.0 in fp32 with the <c>bf_isabella</c> voice, through sherpa-onnx on the CPU, as ADR 0015 decides: four
 /// threads, Kokoro's British English lexicon with the game's beside it, and one sentence at a time. Its debug output is
 /// off, and every word is looked up before it is handed over (<see cref="Lexicon.Prepare"/>), so that the library has

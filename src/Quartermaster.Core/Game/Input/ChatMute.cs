@@ -2,27 +2,6 @@ using Quartermaster.Game.Bindings;
 
 namespace Quartermaster.Game.Input;
 
-/// <summary>How a press of the chat's mute key went.</summary>
-public enum ChatMuteOutcome
-{
-    Sent,
-
-    /// <summary>The key is bound to an action in the game, so it was not sent.</summary>
-    BoundInGame,
-
-    /// <summary>The key is not one the app can send, or Windows refused it.</summary>
-    Refused,
-}
-
-/// <summary>The mute key's name names no key the app can send.</summary>
-public sealed record KeyNotSendable;
-
-/// <summary>The mute key is bound in the game to <paramref name="Action"/>, so it is never sent, since holding it would act in the game.</summary>
-public sealed record KeyBoundInGame(BoundAction Action);
-
-/// <summary>Why a key can't be the chat's mute key (docs/voice.md "Muting the Chat").</summary>
-public union MuteKeyProblem(KeyNotSendable, KeyBoundInGame);
-
 /// <summary>
 /// Holds down the voice chat's push-to-mute key, sent as a scan code, while a private push-to-talk press is held
 /// (docs/voice.md "Muting the Chat"). The key goes to whatever window has the focus, the game's during play, so it is

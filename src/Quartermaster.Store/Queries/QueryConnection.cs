@@ -4,58 +4,6 @@ using Quartermaster.Store.Sqlite;
 
 namespace Quartermaster.Store.Queries;
 
-/// <summary>A column of a query's result: its name as the query gives it, and where it is read from, or null when computed.</summary>
-public sealed record QueryColumn(string Name, SqliteColumnOrigin? Origin);
-
-/// <summary>
-/// A query's result: its columns, the first rows, each value a <see cref="long"/>, a <see cref="double"/>, a
-/// <see cref="string"/> or null, and the count of all its rows.
-/// </summary>
-/// <param name="Quartiles">
-/// The quartiles (a fraction of 0.25 or 0.75) calls of <c>percentile_cont</c> gave as the query ran, anywhere in it, so
-/// that a value of the result can be told to be one; none when null.
-/// </param>
-/// <param name="TooFew">
-/// Whether a call of <c>percentile_cont</c> gave null over at least one value but fewer than
-/// <see cref="QueryConnection.LeastForSpread"/>, anywhere in the query.
-/// </param>
-public sealed record QueryRows(IReadOnlyList<QueryColumn> Columns, IReadOnlyList<object?[]> Rows, int Count, IReadOnlySet<double>? Quartiles = null, bool TooFew = false);
-
-/// <summary>
-/// A scalar function a query may call besides the connection's own, registered as deterministic and innocuous, so it
-/// must give the same value for the same arguments within one statement, all that SQLite relies on for a query on a
-/// connection that can create no index or generated column, though it may read state that changes between queries: its
-/// <paramref name="Body"/> takes the arguments, each a <see cref="long"/>, a <see cref="double"/>, a <see cref="string"/>
-/// or null, and gives one of those or an <see cref="int"/>. An exception it throws, or a value of another type, fails
-/// the query with no message of its own.
-/// </summary>
-/// <param name="GivesName">
-/// Whether it gives a name from the store, such as a place's as the charts have it, so that a computed column that is
-/// one call of it leaves a query as a name (ADR 0036); false for one that gives a figure.
-/// </param>
-public sealed record QueryFunction(string Name, int Arguments, Func<object?[], object?> Body, bool GivesName = false);
-
-/// <summary>
-/// A query the connection refused or stopped, with a note from <see cref="QueryConnection"/>'s fixed set, or SQLite's
-/// own message for a syntax error or an unknown name.
-/// </summary>
-public sealed class QueryRefusedException : Exception
-{
-    public QueryRefusedException()
-    {
-    }
-
-    public QueryRefusedException(string message)
-        : base(message)
-    {
-    }
-
-    public QueryRefusedException(string message, Exception inner)
-        : base(message, inner)
-    {
-    }
-}
-
 /// <summary>
 /// The connection the LLM's queries run on (ADR 0025, ADR 0027 and ADR 0032), guarded by SQLite's own means so that a
 /// query reads only the views and can't write, reach a file or run for long:

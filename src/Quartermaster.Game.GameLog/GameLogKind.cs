@@ -1,0 +1,60 @@
+namespace Quartermaster.Game.GameLog;
+
+/// <summary>
+/// What a line of <c>Game.log</c> says, among the lines worth parsing (docs/game-log.md "Lines Worth Parsing").
+/// </summary>
+public enum GameLogKind
+{
+    /// <summary>A loading screen opens.</summary>
+    LoadingScreenOpened,
+
+    /// <summary>The main menu is ready.</summary>
+    MenuReady,
+
+    /// <summary>The player is in the universe.</summary>
+    InGame,
+
+    /// <summary>The player joins a server of the universe.</summary>
+    JoinedServer,
+
+    /// <summary>The player leaves the server, to the menu or to quit.</summary>
+    LeftServer,
+
+    ArmisticeEntered,
+
+    ArmisticeLeft,
+
+    MonitoredSpaceEntered,
+
+    MonitoredSpaceLeft,
+
+    /// <summary>The player calls a ship to a hangar or pad.</summary>
+    ShipCalled,
+
+    /// <summary>The player sets a quantum target.</summary>
+    QuantumTargeted,
+
+    /// <summary>A quantum jump ends at its destination.</summary>
+    QuantumArrived,
+
+    /// <summary>The player's body is unbound, the first half of a respawn, or of a move.</summary>
+    PlayerUnbound,
+
+    /// <summary>The client spawns, the second half of a respawn, or of a move.</summary>
+    ClientSpawned,
+
+    /// <summary>The log's first line, which names the game's build, as <see cref="BuildNamedLine"/>.</summary>
+    BuildNamed,
+
+    /// <summary>The game quits.</summary>
+    Quit,
+
+    /// <summary>The player enters a jurisdiction, as <see cref="JurisdictionEnteredLine"/>.</summary>
+    JurisdictionEntered,
+
+    /// <summary>The game tells the player that emergency services are on their way: the player has died.</summary>
+    PlayerDied,
+
+    /// <summary>The player's ship works out a route from where it is, as <see cref="RouteCalculatedLine"/>.</summary>
+    RouteCalculated,
+}

@@ -19,31 +19,3 @@ public interface IActionService
     /// <exception cref="Exception">The call failed: the service is gone, did not answer in time, or broke off.</exception>
     Task<TriggerAnswer> TriggerAsync(string name, TimeSpan? hold, CancellationToken cancellationToken);
 }
-
-/// <summary>An action the service takes, as <c>ListTriggerableActions</c> lists it.</summary>
-/// <param name="Name">The action's name, as in <c>actionmaps.xml</c>.</param>
-/// <param name="Holdable">Whether it takes <c>hold_ms</c>.</param>
-public sealed record TriggerableAction(string Name, string Category, bool Holdable);
-
-/// <summary>The game's answer to <c>TriggerGameAction</c>.</summary>
-/// <param name="Name">The status's name, such as <c>MAP_INACTIVE</c>, for the log.</param>
-public sealed record TriggerAnswer(TriggerStatus Status, string Name)
-{
-    /// <summary>Whether the game took the action: <c>OK</c>, or <c>FILTERED</c>, taken but blocked now.</summary>
-    public bool Taken => Status is TriggerStatus.Ok or TriggerStatus.Filtered;
-}
-
-/// <summary>The statuses of <c>TriggerGameActionStatus</c> the app tells apart.</summary>
-public enum TriggerStatus
-{
-    /// <summary>Any other: unspecified, or one not yet seen, such as <c>RATE_LIMITED</c>.</summary>
-    Other,
-
-    Ok,
-
-    Filtered,
-
-    MapInactive,
-
-    Failed,
-}

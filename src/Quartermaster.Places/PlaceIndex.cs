@@ -314,23 +314,3 @@ public sealed class PlaceIndex
     /// <summary>A place's chain of parents, nearest first and starting with the place, its system and its body.</summary>
     private sealed record Lineage(Place[] Chain, Place? System, Place? Body);
 }
-
-/// <summary>
-/// What a place is: its kind, what it is on or at (its parent, unless that is its system), its system, and the
-/// services it offers by the table's keys.
-/// </summary>
-public sealed record PlaceDescription(Place Place, Place? On, Place? System, IReadOnlyList<string> Services);
-
-/// <summary>
-/// A place as seen from another: what it is, and how far it is (docs/locations.md "Distances").
-/// </summary>
-public sealed record NearbyPlace(PlaceDescription Description, Proximity Proximity);
-
-/// <summary>The place is <paramref name="Metres"/> away in a straight line, and on or around no body the other shares.</summary>
-public sealed record Away(double Metres);
-
-/// <summary>Both places are on or around <paramref name="Body"/>, so no distance is given, since it turns with the body.</summary>
-public sealed record AlsoAt(Place Body);
-
-/// <summary>How far a place is from another: a distance, or the body both are on or around instead.</summary>
-public union Proximity(Away, AlsoAt);
