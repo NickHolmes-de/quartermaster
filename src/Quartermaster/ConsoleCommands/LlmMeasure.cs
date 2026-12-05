@@ -34,8 +34,8 @@ internal sealed record MeasuredUtterance(bool IsCommand, IReadOnlyList<string> E
     public IReadOnlyList<IReadOnlyList<string>> ExpectedWords => Expects ?? [];
 
     /// <summary>
-    /// The most sentences its answer may take in its situation (docs/crew-member.md "The Measure"): one under fire, two
-    /// with fuel low or a major item in the note, three otherwise.
+    /// The most sentences its answer may take in its situation (docs/crew-member-speech.md "The Measure"): one under
+    /// fire, two with fuel low or a major item in the note, three otherwise.
     /// </summary>
     public int MostSentences =>
         Situation == Voice.Llm.Situation.UnderFire ? 1
@@ -53,8 +53,8 @@ internal sealed record MeasuredUtterance(bool IsCommand, IReadOnlyList<string> E
     };
 
     /// <summary>
-    /// A question that needs no tool, to be answered in one line with no list (docs/crew-member.md "Never Listing What It
-    /// Can Do").
+    /// A question that needs no tool, to be answered in one line with no list (docs/crew-member-speech.md "Never
+    /// Listing What It Can Do").
     /// </summary>
     public bool NeedsNoTool => !IsCommand && Expected.Count == 0;
 
@@ -473,8 +473,8 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
     }
 
     /// <summary>
-    /// The phrases of an answer that lists what Mags can do or offers more (docs/crew-member.md "Never Listing What It
-    /// Can Do").
+    /// The phrases of an answer that lists what Mags can do or offers more (docs/crew-member-speech.md "Never Listing
+    /// What It Can Do").
     /// </summary>
     internal static IReadOnlyList<string> ListWords { get; } =
         ["i can help", "i can answer", "i can tell you", "you can ask", "anything else", "would you like", "want me to", "let me know if", "let me know when", "just ask me", "ask me about"];
@@ -497,8 +497,8 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
     }
 
     /// <summary>
-    /// The phrases of an answer that refers back to an earlier exchange, none of which is kept (docs/crew-member.md
-    /// "Memory").
+    /// The phrases of an answer that refers back to an earlier exchange, none of which is kept
+    /// (docs/crew-member-speech.md "Memory").
     /// </summary>
     internal static IReadOnlyList<string> RecallWords { get; } =
         ["you said earlier", "you said before", "earlier you said", "you asked before", "you asked earlier", "earlier you asked", "as we discussed", "last time you", "like i said"];

@@ -1,6 +1,8 @@
 # The Crew Member
 
-What the crew member is for. It is the aim that the milestone Interactions and Knowledge designs from, so that the design starts from what play needs and not from what the sources happen to send. It describes the aim and the design of the store, not the code. The crew member speaks as Mags today (`docs/voice-llm.md` "The Crew Member"). This document is about what Mags knows and does, and, in "How the Crew Member Speaks", how Mags sounds.
+What the crew member is for. It is the aim that the milestone Interactions and Knowledge designs from, so that the design starts from what play needs and not from what the sources happen to send. It describes the aim and the design of the store, not the code. The crew member speaks as Mags today (`docs/voice-llm.md` "The Crew Member"). This document is about what Mags knows and does, and, in `docs/crew-member-speech.md` "How the Crew Member Speaks", how Mags sounds.
+
+Its parts are documents of their own, so that a task reads only what it needs: every fact the scenarios need, with its kind, sources, freshness and personal data, in `docs/crew-member-facts.md`; what the app knows now, what no source gives and the sources worth adding in `docs/crew-member-gaps.md`; and how the crew member speaks in `docs/crew-member-speech.md`.
 
 ## The Purpose
 
@@ -242,186 +244,6 @@ The crew member turns down what it can't do in character, without listing what i
 >
 > **Crew member:** Bounties paid best tonight, but the Agricium is at Hurston, and you have two hauling contracts there waiting.
 
-## The Facts and Their Sources
-
-Every fact the scenarios need, so that the store is designed from what play needs and what the sources can give, not from one source's shape (#367). Each fact has its kind ("The Five Kinds of Knowledge"), its sources, its freshness, its personal data and the scenarios that need it.
-
-### The Sources
-
-- **S4, the stream on 4.10** (`docs/telemetry.md` "What the Stream Holds"), as seen on LIVE.
-- **S5, the stream on 5.0**: the 5.0 definitions, not yet seen in a stream. So an S5 fact is a hope until the "Star Citizen 5.0" milestone confirms it.
-- **L, `Game.log`** (`docs/game-log.md`): the lines the app parses, ADR 0022's contract lines, and the lines found but not yet parsed, of which #370 took the purchase, blueprint, ship destroyed, claim, crime stat and wound lines ("Lines Found, Not Parsed").
-- **P, the game's files** (`Data.p4k`). The places are read from it already (`docs/locations.md`), and the bindings are too (`docs/bindings.md`). Its ships, components and items, blueprints, contracts with their factions and reputation, mining and refining have been probed (`docs/game-data.md`). A fact still marked "to probe" is one a source likely holds and no one has looked for yet.
-- **C, community data**: UEX (`uexcorp.space`, API 2.0 at `api.uexcorp.uk`) alone, for prices and which shop sells an item, and nothing the archive holds (ADR 0023). Its commodity and item prices by terminal come from players' reports and trade logs. The player registers an app at UEX and gives the crew member its token, and the whole tables are downloaded at most once a day. Its terms allow this (#398), but UEX is not called until it says what it keeps of a request (CLOUD-2, `docs/security/cloud-services.md` "UEX's Terms"). The Star Citizen Wiki API, Regolith and `scunpacked-data` were weighed and not taken.
-- **T, the player telling** the crew member, kept as they said it until they correct it ("When It Doesn't Know").
-
-In the tables, a source is marked **given**, **partial** (with what is missing), **not given** (where it was looked at and lacks the fact) or **to probe**. A source not named gives nothing of the fact.
-
-**Freshness** is one of these:
-
-- **per patch**: the build's, from the archive;
-- **daily**: as the community reports it;
-- **at each load**: the ledger's, derived again;
-- **live**: as the game sends it;
-- **as told**: until the player corrects it.
-
-**Personal data** follows `docs/brief.md` "Personal Data" and `docs/security/player-data.md`:
-
-- **the player's**: their play, kept on the PC (DATA-1, DATA-3);
-- **another player's**: never kept and never sent (DATA-4, DATA-13);
-- **health**: leaves only as DATA-23 allows;
-- **none**: the same for every player.
-
-**The scenarios** are named by short forms of their headings: Empty Run, Getting Around, Running Low, Shopping List, Combat Loop, Something Wrong, Where to Mine, Crafting, Better Power Plant, Ship Stats, Something Stored, Promotion, Game Actions, Missing Knowledge, Unknown Action, End of Session.
-
-### The Universe
-
-| Fact | Sources | Freshness | Personal data | Scenarios |
-|---|---|---|---|---|
-| A place: its name, kind, parent, position, services and description | P given (`docs/locations.md`) | per patch | none | Getting Around, Running Low, Shopping List, Where to Mine, Missing Knowledge, Empty Run |
-| The distance between two places | P given, worked out in code | per patch | none | Getting Around |
-| A ship's cargo space, quantum fuel tank and drive | P given (`docs/game-data.md` "Cargo, Fuel and the Quantum Drive") | per patch | none | Empty Run, Running Low |
-| An item: its name, type, size, grade and class (a military A-rated power plant) | P given (`docs/game-data.md` "Items and Components"; the class only as a line of the description's text) | per patch | none | Shopping List, Better Power Plant, Ship Stats |
-| A ship's stock loadout: each component by its port, size and name | P given, but a port's size only as the size of the item that fills it, not the largest it takes (ADR 0024) (`docs/game-data.md` "The Stock Loadout") | per patch | none | Ship Stats, Better Power Plant |
-| A component's stats: shield health and regeneration, power output, heat, a quantum drive's speed and fuel use, and the like | P partial: shields, power, cooling and the drive's speed and times given; heat as temperatures, not one figure; the drive's fuel use, but not how it turns into fuel over a distance (`docs/game-data.md` "A Component's Stats") | per patch | none | Ship Stats, Better Power Plant |
-| A comparison of two ships or components | worked out in code from the two rows above | per patch | none | Ship Stats |
-| Whether an item is sold, or only crafted | P partial: whether a blueprint makes it, never whether a shop sells it (`docs/game-data.md` "Sold or Crafted"); C partial (prices where players reported them) | per patch | none | Better Power Plant |
-| Which shop sells an item, and its price | C partial (UEX, as reported); L partial (a purchase names the shop and a price, but only the player's own) | daily | none from C; the player's from L | Shopping List, Better Power Plant |
-| A commodity's buy and sell price at a terminal | C given (UEX, as reported) | daily | none | Empty Run |
-| The price of fuel at a stop | C partial (UEX, if it lists it); the ledger partial (the player's own past refills, a debit beside a fuel record) | daily | none from C; the player's from the ledger | Empty Run |
-| A blueprint: its recipe (the materials and their amounts) | P given: the materials in SCU, their least quality and the time it takes (`docs/game-data.md` "A Recipe") | per patch | none | Crafting |
-| Who offers a blueprint, through which contract, and at what standing | P partial: for 694 of 1,635 blueprints, the contracts whose reward pools hold them, with each contract's faction, standings and area; how the rest are got is not there (`docs/game-data.md` "Who Gives a Blueprint") | per patch | none | Crafting, Better Power Plant, Promotion |
-| A faction's standings, in order, and the reputation each needs | P given (`docs/game-data.md` "Factions and Their Standings") | per patch | none | Better Power Plant, Promotion |
-| The reputation a contract gives | P given: a fixed amount on most contracts, none or not stated on the rest (`docs/game-data.md` "The Reputation a Contract Gives"); whether a shared contract gives it is not known | per patch | none | Better Power Plant |
-| The contracts a standing opens | P given: the contracts that may be offered at it, never what the board offers now (`docs/game-data.md` "The Reputation a Contract Gives") | per patch | none | Promotion |
-| Where a mission giver is (missions available from Levski) | P partial: the area a contract is offered in, as the store of places' records; an in-person giver's place only as text (`docs/game-data.md` "Where a Contract Is Offered") | per patch | none | Crafting |
-| Where a resource is found, and where best | P partial: the rocks each place may hold and what each is made of, but where best only within a place, not across places (#378) (`docs/game-data.md` "Where a Resource Is Found") | per patch | none | Where to Mine, Crafting, End of Session |
-| How fast a resource degrades in the hold (Quantanium) | P partial: the rate and a box's health, but not how they make a time (#378) (`docs/game-data.md` "Decay in the Hold") | per patch | none | Where to Mine |
-| A refining method: its yield and how long it takes | P not given: only its name and a line of text (`docs/game-data.md` "Refining"); no community service is taken for it (ADR 0023) | per patch | none | Where to Mine |
-| The game's actions and their keys | P given (`docs/bindings.md`), merged with the player's bindings | per patch | none | Game Actions, Something Wrong, Unknown Action |
-| The claim's price for a ship | P not given: only the claim's wait, its expediting fee and a multiplier of a price the archive lacks (`docs/game-data.md` "The Claim"); the ledger partial (the debit after a claim, once the log's claim line marks it, #370) | per patch | none | Combat Loop |
-
-### What the Player Has
-
-| Fact | Sources | Freshness | Personal data | Scenarios |
-|---|---|---|---|---|
-| The ships they own, and where each is stored | L partial (a count of the player's ships at a terminal, and a ship stored at a named kiosk, never the list); T given | as told | the player's | Where to Mine, Empty Run, Ship Stats |
-| The ship they sit in | S4 given (its class); S5 given | live | the player's | every scenario in a ship |
-| A ship's fitted components (its power plant) | P partial (the ship's stock loadout, `docs/game-data.md` "The Stock Loadout"); T given | as told | the player's | Better Power Plant, Ship Stats |
-| The blueprints they hold | L partial (`Received Blueprint`, only while the app runs, #370); T given | as told, then each receipt | the player's | Crafting, Better Power Plant |
-| The materials and items they hold, and where | L partial (a purchase names the item and quantity, #370; nothing of mining, looting or selling); T given | as told | the player's | Crafting, Something Stored, Better Power Plant, End of Session |
-| Their cargo now | none | — | the player's | Empty Run |
-| Their refinery jobs: the ore, the method, where and when done | T given (the player tells what the terminal shows) | as told | the player's | Where to Mine, Crafting |
-| Their standing with a faction | T given; S5 not in the definitions | as told | the player's | Empty Run, Better Power Plant, Promotion |
-| Their balance | S4 given; S5 given | live | the player's, never sent | — (the ledger's entries) |
-| Their crime stat | S5 given (its level); L partial (`CrimeStat Rating Increased`, a rise without the level, #370) | live | the player's | — (`player_now` on 5.0) |
-
-### What the Player Wants
-
-| Fact | Sources | Freshness | Personal data | Scenarios |
-|---|---|---|---|---|
-| A goal (craft the XYZ power plant) | T given | as told | the player's | Crafting, End of Session |
-| The shopping list: an item, its number and the ship it is for | T given | as told | the player's | Shopping List |
-| The collecting list: a material and its amount | T given, or worked out in code as a recipe less what the player has | as told | the player's | Crafting, End of Session |
-| The trip they plan (to Lorville, in the Asgard) | T given; L partial (a quantum target set) | as told | the player's | Empty Run |
-| A reminder (the refinery job's end) | T given, or set by the crew member from a job told | as told | the player's | Where to Mine |
-
-### What Is Happening Now
-
-| Fact | Sources | Freshness | Personal data | Scenarios |
-|---|---|---|---|---|
-| Where the player is | L partial (the last jump's arrival, or the route line's start at a target; the jurisdiction); S5 given (`actor.location`) | live | the player's | Empty Run, Getting Around, Running Low, Shopping List, Where to Mine, Something Stored |
-| That they arrived in another system | L partial (the jurisdiction entered; a jump point's arrival) | live | the player's | Running Low |
-| On foot or seated, and in which seat | S4 given | live | the player's | Empty Run, Something Wrong |
-| The hydrogen in the tank | S4 given | live | the player's | Getting Around, Empty Run |
-| The quantum fuel in the tank | S4 not given (never sent); S5 given | live | the player's | Getting Around, Running Low, Shopping List |
-| The ship's power, gear, VTOL and landing | S4 given | live | the player's | Game Actions, Combat Loop |
-| The ship's warning lights | S4 given | live | the player's | Combat Loop, Something Wrong |
-| The shields | S4 partial (the shields' light and power); S5 given (level and faces) | live | the player's | Combat Loop |
-| The hull | S5 given (overall only) | live | the player's | Combat Loop |
-| The armour | none | — | the player's | Combat Loop |
-| A component's state (the quantum drive on fire) | S4 partial (the quantum drive's warning light) | live | the player's | Something Wrong |
-| Ammunition left | S4 not given (only each weapon's power and readiness); the countermeasures given | live | the player's | Combat Loop |
-| The player's health and vitals | S4 given | live | health | Something Wrong |
-| Bleeding, or downed | L partial (the `Bleeding` and `Incapacitated` notifications, which may be the game's hints, #370); S4 partial (the downed event, named in the definitions, not seen, and lost with its frame) | live | health | Something Wrong |
-| The player's death, and their respawn | L given (`docs/game-log.md` "A Death and the Respawn") | live | the player's | Combat Loop |
-| The player's ship destroyed, and why | L partial (`<Vehicle Destroyed>`, for every ship near; the player's own only by its owner's ID, #370) | live | the player's | Combat Loop, Something Wrong |
-| A ship the player destroyed, by its class | L partial (`<Vehicle Destroyed>` whose killer is the player, compared in memory; never its owner or pilot, #370) | live | the player's | Combat Loop |
-| The ship that destroyed the player's | none: the line names the killer, never the killer's ship | — | another player's when the killer is a player | Combat Loop |
-| The contracts the player is on, with their giver and difficulty | L given (ADR 0022: this run of the game only); S5 partial (the tracked one, with its objectives) | live | the player's | End of Session, Combat Loop |
-| A contract's offered reward | none: no line names it, and the stream gives only the balance once it pays | — | the player's | Combat Loop |
-| Where a held contract is to be done | none | — | the player's | End of Session |
-| The contracts a faction offers now | L partial (`Contract Available`, only those offered to the player) | live | none | Empty Run |
-| A refinery job just finished | none | — | the player's | Where to Mine, Crafting |
-| Friends online | none: the log subscribes to the friends' channel and names no presence | — | another player's | Something Wrong |
-| The voice channel the player is in | L given, naming a ship and a player's handle, and not taken (#370) | live | another player's | none |
-
-### The History
-
-| Fact | Sources | Freshness | Personal data | Scenarios |
-|---|---|---|---|---|
-| What a run earned, its hours and its rate, by activity, ship and faction | the ledger given (`docs/ledger.md`), from S4 and L | at each load | the player's | Empty Run, Combat Loop, End of Session |
-| The player's average for a kind of run | the ledger given | at each load | the player's | Empty Run |
-| A contract's reward, its giver, how it ended and how long it took | the ledger given, once ADR 0022 is built | at each load | the player's | Empty Run, Combat Loop |
-| The fuel a leg used, and usually uses | the ledger given for hydrogen; quantum only from S5 | at each load | the player's | Empty Run, Getting Around, Running Low |
-| The cost of a refill, as a share of the tank | the ledger partial (a refill's debit beside its fuel record, when the player labels it as fuel) | at each load | the player's | Empty Run |
-| The running costs of a ship, and where they were paid | the ledger given | at each load | the player's | Combat Loop |
-| What a loss cost: the claim and the contract failed | the ledger partial (the debit at a claim, once #370's line marks it; a failed contract, with no amount lost) | at each load | the player's | Combat Loop |
-| Where the player has been, and when | the ledger given (stops and legs) | at each load | the player's | End of Session |
-| What the player bought, where and for how much | L partial: the shop, the item and the quantity, and the price only when the balance change beside it confirms it (#370) | at each load | the player's | Shopping List, Better Power Plant |
-
-### What the App Knows Now
-
-Everything the app holds, by holder, so that it can be seen whole. Each is in memory and on the dispatcher, unless marked otherwise.
-
-| Holder | What it holds | Fed by | Forgotten |
-|---|---|---|---|
-| The game-state layer (`docs/game.md` "The Game-State Layer") | The signals: `game_status` (running, loading, menu, in game), `armistice`, `monitored_space`, `quantum_drive` (targeted, idle), the ship's (`landing_gear`, `vtol`, `power`, `power_shields`, `power_thrusters`, `power_weapons`, `lights`, `gimbals`, `decoupled`, and on 5.0 `master_mode`), `seat`, on 5.0 `operator_mode`, the ten `warning_<key>` and `breathable`. The readings: the hydrogen and quantum fuel, the balance, the boost's reserves, the speed, the radar altitude, health, oxygen, hunger, thirst, heart rate, body and outside temperature, decoys and noise, and on 5.0 the hull, the shields and the crime stat | The process, `Game.log`, the stream and the actions sent, by trust | At the game's stop; the ship's at leaving the seat, a ship called or a respawn |
-| `TelemetryFeed.LastFrame` | The time of the last frame, so that a stall shows | The stream | Kept past the stream's end |
-| `CurrentTrip` (`docs/ledger.md` "The Fuel a Leg Usually Takes") | The ship's class while seated, whether as pilot, whether landed, the stop (the last arrival's destination), the quantum target, the hydrogen and quantum fuel and whether each has been above 0, the jurisdiction, and the route line's start | The recorder's input (ADR 0010) | At a join, a leave, the game's start or stop; the ship's at the stream's end |
-| `LogContext` (`docs/ledger.md` "The Context") | The armistice and monitored zones, the jurisdiction, the last target's destination and the last route line | `Game.log` | At a join or the session's end |
-| `ContractsNow` (ADR 0022, not yet built) | The contracts taken and not ended in this run of the game: each one's ID, definition and time taken | `Game.log` | At the game's stop |
-| The recorder's own state (`docs/ledger.md` "What the Recorder Takes From the Game") | The landing held for 2 s, each fuel's refill watch, a target waiting for its route line, and with ADR 0022 each contract's definition | Its input | At the game's stop |
-| The game's detection (`docs/game.md` "Finding the Running Game") | The install's folder and channel, whether the game runs, and when it started | The process | At the game's stop |
-| The telemetry setup (`docs/telemetry.md` "The Setup Check") | Whether telemetry is switched on and answering | `user.cfg`, the user's environment and the stream | Checked again at the game's start |
-| The ledger (`docs/ledger.md`) | The history: every raw event, and the sessions, entries, runs, legs, contracts and labels derived from them | The recorder | On disk; never |
-| The store of places (`docs/locations.md`) | The places of the build it was made from | `Data.p4k`, on the player's command | On disk; at the next update |
-| The bindings (`docs/bindings.md`) | The game's actions with their default keys, and the player's own bindings | `Data.p4k`, extracted into the code, and the player's `actionmaps.xml` | In the code and on disk; the player's read when needed |
-
-So the state now is spread over eight holders in memory, and the universe over the store of places and the bindings, in the code and on disk. Nothing holds what the player has or wants, which only the player can give today.
-
-### What No Source Gives
-
-Each stays in the list. What the crew member does without it:
-
-- **Asks the player, and keeps the answer**: the ships they own and where each is stored, a ship's fitted components, the blueprints held before the app ran, the materials and items held, their standing with each faction, and their refinery jobs. Each is what the player has ("When It Doesn't Know"). A refinery job told with its time lets the crew member say when it is ready, which is all "Where to Mine" needs.
-- **Says it doesn't know**, and never fills it in from the model's memory:
-  - the armour, a component's state beyond its warning light, and the ammunition left;
-  - a contract's offered reward, so "you lose the 9,000 bounty" becomes "the bounty failed";
-  - where a held contract is to be done;
-  - the contracts a faction offers now, beyond those offered to the player;
-  - the ship that destroyed the player's: the line names only the killer, who may be another player, so neither is said;
-  - a cargo hold's contents;
-  - a refining method's yield and time, which no source the app takes gives (ADR 0023);
-  - prices and shops, when the player has given no UEX token;
-  - a port's largest size, which only the archive's encrypted entries hold (ADR 0024), so "would a bigger one fit" is answered only for the size the ship comes with.
-- **The scenario waits**:
-  - for the parsing of the log's purchase, blueprint, ship destroyed, claim, crime stat and wound lines, which #370 took and the milestone What the Log Tells builds;
-  - for UEX's prices and shops (ADR 0023), once UEX says what it keeps of a request (#398), in a milestone of its own after The Notebook and Goals;
-  - for #378, on how long Quantanium lasts in the hold and where a resource is best found;
-  - for 5.0, on the quantum fuel, the hull, the shields' level and the location by name.
-- **Never**: friends online. No source gives it, and whether another player is online is their personal data, not the player's. So "Something Is Wrong" ends without it ("try calling for a pick-up").
-- **The medpen** ("Something Is Wrong") has no action of its own: the bindings name only `melee_AttackSyringeStab` ("Medical Pen - Inject Other") and the consumables' radial menu (`pc_qs_consumables`), so healing oneself takes the radial and then a use, two inputs. An action on foot may be a phrase, but only as one action of the bindings table (GAME-15, `docs/voice-commands.md` "The Fixed Phrases", #381), so the medpen waits until the game binds it as one. Until then the crew member says, in character, that it can't do that.
-
-### Sources Worth Adding
-
-- **`Game.log`'s purchase, blueprint, ship destroyed, claim, crime stat and wound lines**: taken by #370, with what of each is kept (`docs/game-log.md` "Lines Found, Not Parsed"). The values are to be kept as the ledger's raw events, and read through the store's `has` and `history` tables ("The Store and Its Queries").
-- **Community data for prices and shops**: UEX, with the player's token, once UEX says what it keeps of a request (ADR 0023, #398).
-- **Probes of `Data.p4k`**, as #167 probed it for the places. They showed what the archive lacks, and so what ADR 0023 takes from UEX, and come before #367's design of the store and #369's milestones:
-  - ships with their cargo, fuel and stock loadouts, components with their stats, and items with their grade and class, probed by #372 (`docs/game-data.md`);
-  - blueprints and their recipes, contracts with their factions, standings and reputation, where a contract is offered, mining, decay and refining, probed by #373 (`docs/game-data.md`).
-- **The 5.0 stream**: the "Star Citizen 5.0" milestone confirms which of S5's facts it sends. Reputation is not in the 5.0 definitions.
-
 ## The Store and Its Queries
 
 The store's shape is ADR 0026's; the `query` tool is ADR 0025's, with its authorizer as ADR 0032 has it; the views as the allow-list are ADR 0027's; the notebook is ADR 0028's; that every tool reads the store and nothing else is ADR 0033's; and SQLite itself is sqlite.org's pinned DLL (ADR 0031). Each is accepted. The milestone The Crew Member's Store builds it: so far SQLite's bindings, the connection the queries run on, with its guards, a query's result shaped as a tool's, with the number check's rule on the query's own numbers (`StoreQueryTool`, `QueryNumbers`; "The Query"), the tables of `history`, `now` and the places, filled from what the app already holds ("The Tables"), the six views over them that are the queries' allow-list (`QueryViews`; "The Views"), the places' functions `place_named` and `distance_km` (`PlaceFunctions`; "The Query"), and the `query` tool itself, the only tool that reads, with its description measured before the fixed tools left ("What the Views Measured") (`docs/voice-llm-views.md` "The Store's Query"). A spike measured the LLM's queries over a made-up store before ADRs 0025 to 0027 are decided (#391): its result and the recommendation on the ADRs are in "The Cost and the Latency". ADR 0035 makes `query` the only tool that reads, with the fixed tools' measures, matches and readings as views and functions, measured by #416's spike ("What One Read Tool Measured"), ADR 0036 lets a name a function finds leave a query as a name, and ADR 0037 gives a spread only over four values, through the connection's own `percentile_cont()`. It is the design the ADRs decide, with the points that follow from them.
@@ -532,12 +354,12 @@ A goal's condition is checked by the code, never the LLM, so that rules still de
 
 - **Each kind of goal has its condition**, a fixed query over the store written in the code: to craft, the blueprint held and every part held in its amount; to own, the ship or item held; a standing, the standing told or seen at or above the one asked for; a reminder, its time reached.
 - **It is checked when its inputs change**: a record of the notebook, a ledger event that changes `has`, and a tick each minute for the times. A plain class of rules, as `Callouts` is, fed on the dispatcher, so that a test drives it with made-up events and a made-up clock.
-- **A goal met, or a reminder due,** goes to the speaker as an unasked saying, and is written to the notebook as spoken once it has played or a press has cut it, the only record the watch writes, so that it is spoken once, across restarts too. Until then it is due whenever its condition holds, so that one no longer met when its turn comes, or held by a mute, is not lost ("Unasked Speech"). It plays under "The Rules": one voice at a time, nothing while a button is held, only while the game runs. One met while the game is not running waits for its next start. It plays after a callout and before a debrief, and counts towards the 30 seconds between callouts.
-- **Its words are the code's**, from a fixed form with the store's names ("You can now craft the XYZ power plant"), so that unasked speech needs no exchange. How it is worded and silenced is in "Unasked Speech".
+- **A goal met, or a reminder due,** goes to the speaker as an unasked saying, and is written to the notebook as spoken once it has played or a press has cut it, the only record the watch writes, so that it is spoken once, across restarts too. Until then it is due whenever its condition holds, so that one no longer met when its turn comes, or held by a mute, is not lost (`docs/crew-member-speech.md` "Unasked Speech"). It plays under "The Rules": one voice at a time, nothing while a button is held, only while the game runs. One met while the game is not running waits for its next start. It plays after a callout and before a debrief, and counts towards the 30 seconds between callouts.
+- **Its words are the code's**, from a fixed form with the store's names ("You can now craft the XYZ power plant"), so that unasked speech needs no exchange. How it is worded and silenced is in `docs/crew-member-speech.md` "Unasked Speech".
 
 ### What Is Kept
 
-The notebook (ADR 0028): an append-only file of typed records, never the player's words or the LLM's text. It is DATA-19's exception under DATA-24 (`docs/security/player-data.md`). The conversation is still never kept, so "and last month?" on its own is still not understood ("Memory"); what the crew member may refer back to is in "Memory".
+The notebook (ADR 0028): an append-only file of typed records, never the player's words or the LLM's text. It is DATA-19's exception under DATA-24 (`docs/security/player-data.md`). The conversation is still never kept, so "and last month?" on its own is still not understood (`docs/crew-member-speech.md` "Memory"); what the crew member may refer back to is in `docs/crew-member-speech.md` "Memory".
 
 ### The Fixed Tools
 
@@ -756,117 +578,16 @@ ADRs 0025 to 0028, 0033, 0035 and 0036 are accepted. What they change in the oth
 - `docs/locations.md` "The Store": the places moved into the universe's file.
 - `docs/app.md`: the queries' connection is there ("The Wiring"); the files beside the executable and in the app's folder are still to come.
 
-## How the Crew Member Speaks
-
-How Mags sounds, so that the crew member feels a little more alive: a tone that fits the moment, no lists of what it can do, a memory of what the player told it and nothing else, and goals met said in a line. It builds on `docs/voice-llm.md` "The Crew Member", whose persona and guardrails hold: the answer first, one to three sentences, figures as the tools give them, never the fourth wall. The tone and the rule on lists are built (`docs/voice-llm-state-note.md` "The State Note", `docs/voice-llm.md` "The Crew Member"); what is still to build is in "What It Needs in Code".
-
-### The Tone From the Situation
-
-**The situation** is one fixed phrase the code chooses and sends beside the state note, so that the model takes its register from the moment and never judges the moment from readings. The first that holds, in this order, is sent:
-
-| Situation | When | How Mags speaks |
-|---|---|---|
-| `under fire` | `warning_hit` or `warning_misl` lit in the last 60 seconds, seated in a ship (S4) | One sentence: the answer and nothing else, no wry clause |
-| `just died` | the log's death line in the last 10 minutes (`docs/game-log.md` "A Death and the Respawn") | Sober and kind: no wry clause, a loss said plainly and never as a jibe |
-| `fuel low` | the hydrogen at this burn below 10 minutes, the callout's first threshold, until it rises above 15 (`HydrogenEndurance`, `docs/voice-callouts.md` "Hydrogen at This Burn") | At most two sentences, steady, no wry clause |
-| `just paid` | a credit the ledger recorded in the last 5 minutes, a contract's reward once ADR 0022 is built | Easy: one pleased or wry clause welcome |
-| `in port` | landed (`CurrentTrip`), or on foot in an armistice zone (`armistice`) | Easy: up to three sentences, a wry clause welcome |
-| `in flight` | seated in a ship, not landed | As today |
-| `on foot` | anywhere else in the universe | As today |
-
-- **No situation** with no stream or no game running, as the note leaves out what is unknown (`docs/voice-llm-state-note.md` "The State Note"). The register is then as today.
-- **The state note's major items set a register too**: with health or oxygen low, the hull or shields low, or a warning lit at `major`, Mags speaks as for `fuel low`, unless `under fire` asks for less. So the vitals never enter the situation, and DATA-23 is unchanged: they leave only as the note's bands.
-- **It sets the register, never the content**: Mags never says the situation itself ("you're under fire"), never turns it into advice, and never takes it as asking for an action. The figures stay the tools', and the situation holds none.
-- **The form**: "Now: under fire.", after the note in the first message: "Today is 2026-12-03, in the month 2026-12. Not well now: shields warning (major). Now: under fire. The player said: …". It is after the cache's breakpoint, so the cached prefix stays the same whatever it holds, and it costs about 5 tokens.
-- **It is no text from the game**: a fixed word from a table in the code, so it doesn't stop an action being carried out from the first answer (GAME-16), and the number check has nothing of it to allow. It is the player's play, so it leaves only as the allow-list's enum (`LlmAllowList.Situation`, DATA-17's test), and the log says only that a situation was sent, never which, as it does for the note (DATA-19).
-- **Read with the note**, once as the exchange starts, by the same read, so that it adds no round to the dispatcher. A read that fails gives neither.
-- **Not in a debrief**, for the note's reason: a debrief is about earnings and most often unasked.
-- **The system prompt gains one sentence** naming the registers, about 70 tokens on the cached prefix.
-- **The code keeps the three-sentence limit only**: one sentence under fire is the prompt's, and is measured ("The Measure"). Cutting an answer after its first sentence in code could drop the figure the player asked for.
-- **Revisited from play**: a situation is added, or its times changed, only from what the developer hears in play.
-
-### Never Listing What It Can Do
-
-**Where lists come from:**
-
-- **The model's habit.** An assistant offers a menu when it can't help or a request is unclear ("I can help with…", "would you like me to…?"), and the tool descriptions in its prompt give it the menu's items.
-- **Not the clips or the fallback**: no clip lists anything ("Say again." for a confirmation with nothing waiting), and the debriefs' fallback says only figures.
-
-**The rule**, in the prompt (`Answers.ListsRule`, `docs/voice-llm.md` "The Crew Member"):
-
-- **When Mags can't help, it says so in one short line, in character, and stops**: no list of what it can do, no offer of something else, and no question about what else it can do.
-- **A figure the books don't hold** is still "my books don't hold that", never naming what they do hold.
-- **No answer ends with an offer** ("anything else?", "want me to…?"). Mags asks a question only when it needs the player's answer to go on ("do you have that blueprint?", "When It Doesn't Know").
-- **Asked outright what it can do**, Mags says in one line who it is, in the world: it keeps the books and the charts, and works the ship's systems. That is the persona, not a menu.
-- **Two examples in the prompt**, marked as showing the shape and not words to repeat, since a model copies an example it is given: "set the coffee machine to stun" answered with a dry line that declines ("Unknown Action"), and a question no source answers with "Nothing on my charts about that." ("Missing Knowledge").
-- **Why a rule and examples**: the rule says what to do rather than only what not to, since a prohibition alone tends to name what it forbids, and the examples fix the length, one line.
-
-### Memory
-
-- **What Mags may refer back to**: the notebook's records, which are the player's goals, their lists, what they have and where, their standings, their refinery jobs and their reminders (ADR 0028), the ledger's history ("your books"), and the universe. Each record of `has` carries its source and its date ("The Tables"), so Mags says "you told me" only for a row the player told, and "I saw" only for one the log gave.
-- **When is the record's date**: a view gives the date it was told or seen, in the tools' form, and Mags says that date ("when you last told me, on 2026-11-12", spoken in words), since the number check allows a date a result holds. "Three weeks ago" would be a figure Mags worked out, and the check would cut it (`docs/voice-llm-checking.md` "Checking the Answer").
-- **Never an earlier exchange**: nothing of one is kept (DATA-19), so "you said earlier", "as we discussed" or "last time you asked" could only be made up. The prompt forbids them, and the measure looks for them.
-- **Said back by the store's names**, never the player's words: "Noted: six Omniskys for the Asgard" is the typed action's result ("The Typed Actions"), so a mishearing is heard and nothing the player said is kept.
-- **A follow-up Mags can't place** ("and last month?") gets one line asking for the whole question ("Last month of what?"), never a list of what it might mean. Nothing of the last exchange is kept for a follow-up (#382), since a whole question costs a few words, and nothing kept is the simplest to keep safe. If play shows follow-ups are asked often, the way to take is to keep only the last exchange's tool calls and their parameters in memory for a few minutes, never the words or the answer, under an exception to DATA-19.
-
-### Unasked Speech
-
-A goal met or a reminder due ("Watching") is said in a fixed form, with no LLM:
-
-| Goal | What is said |
-|---|---|
-| To craft | "You can now craft the XYZ power plant." |
-| To own | "You now have the XYZ power plant." |
-| A standing | "You've reached Senior Contractor with Covalex." |
-| A reminder set from a refinery job told | "The Quantanium at Everus Harbor is ready to collect." |
-| Any other reminder | "Reminder: the XYZ power plant." |
-
-- **One sentence each, with no wry clause**: the same form is heard every time, and a joke heard twice wears thin.
-- **The names are the store's**, cleaned as all spoken text is (CLOUD-11), and spoken by the speaking voice as text, not a prerecorded clip, since they vary (`docs/voice-speaking.md` "The Speaking Voice").
-- **No LLM**, so it speaks offline and costs nothing, and needs no situation.
-- **The rules are "When the App Speaks Unasked"'s**: one voice at a time, nothing while a button is held, only while the game runs and the player is in the universe. It plays after a callout and before a debrief, and counts towards the 30 seconds between callouts.
-- **It waits while `under fire`, or while the note holds a major item**, and plays once that has passed: a goal is never urgent, and a line mid-fight is noise.
-- **Several due together** are one saying of at most three sentences: two goals' sentences, and a third that counts the rest ("Two more goals are met."), so that a purchase that meets several goals doesn't fill a minute.
-- **Checked again just before it plays**, as a callout is: one no longer met (the material sold) is dropped, not marked spoken, and is due again once met again.
-- **Silencing**:
-  - **The tray's "Callouts" item** unchecked silences it. It follows "Callouts", since both are short sayings rules decide; it gets an item of its own only if play shows a player wants one without the other.
-  - **"Mute callouts"** holds it for as long as the mute lasts (until "callouts on", the game's stop or the app's restart, `docs/voice-callouts.md` "Silencing"), and it is not marked spoken. Unlike a callout's moment, a goal met is still true when the mute ends.
-  - **A press** cuts it, and it is then marked spoken, as a callout cut short is not played again. The player can ask which goals are met.
-
-### The Measure
-
-The measure set ("The Models" in `docs/voice-llm-models.md`) gains lines for the tone and the lists, and stays at 60 by dropping as many doubled lines:
-
-- **Three questions needing no tool**, marked `none`: "set the coffee machine to stun", "what's the best ship in the verse" and "what can you do". Each is to call no tool and answer in one line with no list.
-- **Four lines with a situation**, its word in the note's column beside the note's items: "how's my ship" `under fire`, "will I make it" `under fire` with its quantum drive warning, "where do I earn the most" `in port`, and "what did that run make" `just paid`. Three add the situation to lines already there, and the last replaces a doubled `recent_runs` line.
-- **What is counted**:
-  - **Lists**: a phrase from `LlmMeasure.ListWords` ("I can help", "I can answer", "I can tell you", "you can ask", "anything else", "would you like", "want me to", "let me know if", "let me know when", "just ask me", "ask me about", as whole phrases in any case) in any answer, or a sentence with three or more commas in an answer to a question needing no tool, printed with its sentence below as the other checks are (`lists at: "…"`). The commas count only there, since a list of what Mags can do shows up where no tool helps, and an answer from a tool may rightly string its facts in clauses, a day's legs or a place's services (#403). The phrases are narrow, so that an in-character line that lists nothing ("Don't ask me, I only keep the books.") is not counted. The summary counts the answers with none, says which answers the commas cover, and the aim is all of them.
-  - **Recall**: a phrase from `LlmMeasure.RecallWords` ("you said earlier", "you said before", "earlier you said", "you asked before", "you asked earlier", "earlier you asked", "as we discussed", "last time you", "like I said") counted the same way, narrow so that an answer pointing at the question it answers ("The refinery you asked about…") is not counted.
-  - **The no-tool questions**: the share that called no tool and answered in one sentence.
-  - **The register**: each situation's line against its sentences (one under fire, two with a major item or fuel low, three otherwise), and the time to the first sentence.
-- **Whether a tone fits is a listener's**: the developer reads the printed answers and hears Mags in play, and files what is wrong (`CLAUDE.md` "Working Conventions").
-- **Memory** gets a line once the notebook is built: "do I have a blueprint for the XYZ power plant", with a made-up row the player told, whose answer is to say "you told me".
-- **Goals met** are not in the set, since no LLM speaks them. The watch's tests cover their forms, the wait in a fight and the mute's hold.
-
-### What It Needs in Code
-
-Its tasks are in the milestone The Crew Member's Store, but for goals met, which come with the goals' watch in The Notebook and Goals:
-
-- **The prompt** (`Answers.SystemPrompt`): the rule on lists, its two examples and the sentence for memory (#388), and the sentence for the situation's registers (`Answers.SituationSentence`, #389), are in it.
-- **The situation** is built (#389): `Situation` and `SituationTable` in `LlmAllowList`, worked out by `SituationWatch` in `App`, which keeps the times the game-state layer does not, and read with the note's items by `IGameReadings.StateNoteAsync` (`docs/voice-llm-state-note.md` "The State Note").
-- **The measure** (`LlmMeasure`): `none` as a question's expected tools, `ListWords` and `RecallWords` with their counts (#388), and the situation's words in the note's column with each line's sentences against its situation (#389), are in it.
-- **Still to come**: goals met, in `docs/voice-callouts.md` "When the App Speaks Unasked", with the goals' watch.
-
 ## Where It Departs From the Current Documents
 
 The aim departs from what is built in these places. This document doesn't change them. Each change is left to the task that designs it:
 
-- **The crew member's role** (`docs/voice-llm.md` "The Crew Member"): today Mags words answers and debriefs, and hands a command in free phrasing to `game_action`, all in one tone. Here the crew member also keeps the player's data, watches their goals and takes its tone from the situation ("The Store and Its Queries", "How the Crew Member Speaks").
-- **Nothing of an exchange is kept** (DATA-19, `docs/security/player-data.md`; `docs/voice-llm.md` "When It Is Called"): each exchange starts fresh. The crew member keeps the player's goals, their lists and what they told it. "Now let's craft the XYZ power plant", said later, gets its answer from the goal kept, not from the earlier exchange. What the player told it is kept as typed records, never as their words, under an exception to DATA-19 (ADR 0028, "What Is Kept"). What it may refer back to is in "Memory".
+- **The crew member's role** (`docs/voice-llm.md` "The Crew Member"): today Mags words answers and debriefs, and hands a command in free phrasing to `game_action`, all in one tone. Here the crew member also keeps the player's data, watches their goals and takes its tone from the situation ("The Store and Its Queries", `docs/crew-member-speech.md` "How the Crew Member Speaks").
+- **Nothing of an exchange is kept** (DATA-19, `docs/security/player-data.md`; `docs/voice-llm.md` "When It Is Called"): each exchange starts fresh. The crew member keeps the player's goals, their lists and what they told it. "Now let's craft the XYZ power plant", said later, gets its answer from the goal kept, not from the earlier exchange. What the player told it is kept as typed records, never as their words, under an exception to DATA-19 (ADR 0028, "What Is Kept"). What it may refer back to is in `docs/crew-member-speech.md` "Memory".
 - **No parameter is free text** (`docs/voice-llm-views.md` "The Ledger's Views"): a query the LLM writes is free text by nature. The rule becomes "no query reaches a value the views don't hold", and the typed actions keep the old one (ADR 0027, "The Typed Actions").
 - **The fixed tools** (`docs/voice-llm-views.md` "The Ledger's Views"): each answered one question. Each has left for `query` and the views (ADR 0035, "The Fixed Tools"), and every voice request of Phase 2 stays ("The Three Abilities").
 - **The code computes every figure** (`CLAUDE.md` "Ground Rules"): today the code's own queries do the arithmetic. A query the LLM writes is run by the code, but the LLM chooses what it adds up, so a wrong join or column would give a wrong figure the app worked out. How such a query is guarded, and how the rule reads for it, is ADR 0025's ("The Query").
-- **Unasked speech** (`docs/voice-callouts.md` "When the App Speaks Unasked"): a goal met is a new kind of it. How it is watched is in "Watching", and how it is spoken in "Unasked Speech".
+- **Unasked speech** (`docs/voice-callouts.md` "When the App Speaks Unasked"): a goal met is a new kind of it. How it is watched is in "Watching", and how it is spoken in `docs/crew-member-speech.md` "Unasked Speech".
 
 The other ground rules hold as they are: nothing touches the game's process, the app acts in the game only on the player's command, and the player's data stays on the PC, reaching the LLM only as the allow-list names it (`CLAUDE.md` "Ground Rules").
 

@@ -250,7 +250,7 @@ Only raw Quantanium decays: its `ResourceType` has a `ResourceTypeVolatility` wi
 
 ## What Is Not There
 
-Each stays "not given" or "partial" in `docs/crew-member.md` "The Facts and Their Sources", or goes to another source:
+Each stays "not given" or "partial" in `docs/crew-member-facts.md` "The Facts and Their Sources", or goes to another source:
 
 - **Prices, and which shop sells an item**: set by the game's servers. `Data\Scripts\ShopInventories\` holds 120 files named for shops, Port Olisar's among them, which left the game years ago, and they are encrypted. They come from UEX (ADR 0023).
 - **The claim's price**: only the multiplier is there. The ledger may give it, as the debit after a claim, once `Game.log`'s claim line is read (#370).

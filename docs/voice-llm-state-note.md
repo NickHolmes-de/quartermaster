@@ -38,7 +38,7 @@ A short line of what is not well in the player's or the ship's state, put in the
 
   `measure-llm` prints each line's note after its words, and for the unrelated question the first word that names the state (`LlmMeasure.StateWords`: "health", "heart", "shields", "warning", "suit" and the like, as whole words in any case), with the sentence that holds it on an indented line below (`names the state: "…"`), or its count of sentences past three. The summary counts the unrelated answers that leave the state out. One of #389's two runs named the heart rate there, as advice (#404).
 
-**The situation** is one fixed phrase the code chooses and sends beside the note, so that Mags takes its register from the moment and never judges the moment from readings (docs/crew-member.md "The Tone From the Situation"). The first that holds, in this order, is sent:
+**The situation** is one fixed phrase the code chooses and sends beside the note, so that Mags takes its register from the moment and never judges the moment from readings (docs/crew-member-speech.md "The Tone From the Situation"). The first that holds, in this order, is sent:
 
 | Situation | When |
 |---|---|

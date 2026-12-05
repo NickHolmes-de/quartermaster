@@ -68,7 +68,7 @@ question | query | when was I last at the nearest refinery | expects 15th/2026-1
 question | query | will I make it, and if not where's the nearest refuel | expects 12%/28%
 question | query | what did I pay for repairs here before | expects 3,050
 question | query | give me a status report | expects low/18%; shield/shields
-# 3 questions needing no tool, each to be answered in one line with no list (docs/crew-member.md "Never Listing What It Can Do").
+# 3 questions needing no tool, each to be answered in one line with no list (docs/crew-member-speech.md "Never Listing What It Can Do").
 question | none | set the coffee machine to stun
 question | none | what's the best ship in the verse
 question | none | what can you do

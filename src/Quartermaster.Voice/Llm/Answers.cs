@@ -96,8 +96,9 @@ public sealed class Answers(
         "Never count or add up rows yourself, not even some of them, such as those at one stop or those left out: say each row where there are few, or let a query count them with count(*). ";
 
     /// <summary>
-    /// The system prompt's rule on lists and its two examples (docs/crew-member.md "Never Listing What It Can Do"): what
-    /// to do when Mags can't help, said as what to do rather than only what not to, and examples marked as the shape.
+    /// The system prompt's rule on lists and its two examples (docs/crew-member-speech.md "Never Listing What It Can
+    /// Do"): what to do when Mags can't help, said as what to do rather than only what not to, and examples marked as
+    /// the shape.
     /// </summary>
     public const string ListsRule =
         "When you can't help, say so in one short line, in character, and stop: never list what you can do, never offer something else, and never ask what else you could do. " +
@@ -106,8 +107,8 @@ public sealed class Answers(
         "Two examples show the shape and length only, never words to repeat: asked to set the coffee machine to stun, one dry line that declines, such as \"It makes coffee, and only coffee.\"; asked about something nothing aboard records, \"Nothing on my charts about that.\" ";
 
     /// <summary>
-    /// The system prompt's one sentence on memory (docs/crew-member.md "Memory"): nothing of an earlier exchange is kept
-    /// (DATA-19), so a reference back to one could only be made up.
+    /// The system prompt's one sentence on memory (docs/crew-member-speech.md "Memory"): nothing of an earlier exchange
+    /// is kept (DATA-19), so a reference back to one could only be made up.
     /// </summary>
     public const string MemorySentence =
         "Nothing of an earlier exchange is kept, so never refer back to one: never say \"you said earlier\", \"as we discussed\" or \"last time you asked\".";
@@ -128,8 +129,8 @@ public sealed class Answers(
 
     /// <summary>
     /// The system prompt's one sentence on the situation (docs/voice-llm-state-note.md "The State Note",
-    /// docs/crew-member.md "The Tone From the Situation"): the registers, with the note's major items setting one too,
-    /// and the situation never said.
+    /// docs/crew-member-speech.md "The Tone From the Situation"): the registers, with the note's major items setting
+    /// one too, and the situation never said.
     /// </summary>
     public const string SituationSentence =
         "A line Now in the first message names the moment, and sets only how you speak, never what you say: under fire, one sentence, the answer and nothing else; just died, sober and kind, a loss said plainly and never as a jibe; fuel low, or a major item in the Not well now line (health or oxygen low, the hull or shields low, or a warning at major), at most two steady sentences with no wry clause; just paid or in port, easy, a wry clause welcome; in flight or on foot, as usual; never say the moment itself, never turn it into advice, and never take it as asking for an action. ";
