@@ -14,8 +14,9 @@ namespace Quartermaster.Voice.Llm;
 /// a result holds. What the player said counts for nothing. Each
 /// name the results sent is taken out of the sentence first, so that a digit in a stop's name is not read as a
 /// figure. A number's sign is part of it, so that "12% left" fails where the tool said -12%, a tank running dry. A
-/// lone "one" is not read as a number, since it is so often a pronoun ("the best one"); every other word of a number
-/// is.
+/// lone "one" is not read as a number, since it is so often a pronoun ("the best one"), except after a number and "and"
+/// ("five and one"); every other word of a number is. "And" is part of a number only after a scale ("one hundred and
+/// three"), so that "five and three" is two numbers.
 /// </summary>
 internal sealed partial class NumberCheck
 {
@@ -297,12 +298,14 @@ internal sealed partial class NumberCheck
             var signed = i > 0 && lowered[words[i - 1]] is "minus" or "negative" && lowered[words[i - 1].End..words[i].Start].Trim().IsEmpty;
             var start = signed ? words[i - 1].Start.Value : words[i].Start.Value;
             var first = i;
-            while (i < words.Count && (IsNumberWord(lowered[words[i]]) || (lowered[words[i]] is "and" or "point" && i + 1 < words.Count && IsNumberWord(lowered[words[i + 1]]) && i > first)))
+            while (i < words.Count && (IsNumberWord(lowered[words[i]]) || (JoinsRun(lowered, words, i) && i > first && i + 1 < words.Count && IsNumberWord(lowered[words[i + 1]]))))
             {
                 i++;
             }
 
-            if (i - first == 1 && lowered[words[first]] is "one" && !signed)
+            // A lone "one" is a number after a count and "and" ("five and one"), so that it is checked there.
+            var afterCount = first > 1 && lowered[words[first - 1]] is "and" && IsNumberWord(lowered[words[first - 2]]);
+            if (i - first == 1 && lowered[words[first]] is "one" && !signed && !afterCount)
             {
                 continue;
             }
@@ -337,6 +340,29 @@ internal sealed partial class NumberCheck
         }
 
         return kind;
+    }
+
+    /// <summary>
+    /// Whether the word at <paramref name="at"/>, inside a run, joins the run to the number word after it: "point"
+    /// always, and "and" only after "hundred", "thousand", "million" or "billion", where English puts it inside a
+    /// number ("one hundred and three"), so that two counts joined by "and" ("five and three") are two numbers (#438).
+    /// Neither joins across punctuation: "two hundred, and five" is two numbers.
+    /// </summary>
+    private static bool JoinsRun(ReadOnlySpan<char> text, List<Range> words, int at)
+    {
+        if (at == 0 || at + 1 >= words.Count
+            || !text[words[at - 1].End..words[at].Start].Trim().IsEmpty
+            || !text[words[at].End..words[at + 1].Start].Trim().IsEmpty)
+        {
+            return false;
+        }
+
+        return text[words[at]] switch
+        {
+            "point" => true,
+            "and" => text[words[at - 1]] is "hundred" or "thousand" or "million" or "billion",
+            _ => false,
+        };
     }
 
     private static bool IsNumberWord(ReadOnlySpan<char> word) =>

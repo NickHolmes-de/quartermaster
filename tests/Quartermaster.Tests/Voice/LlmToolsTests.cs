@@ -288,6 +288,38 @@ public sealed class NumberCheckTests
     }
 
     [Theory]
+    [InlineData("one hundred and three", new[] { 103 })]
+    [InlineData("two thousand and five", new[] { 2_005 })]
+    [InlineData("two thousand and twenty six", new[] { 2_026 })]
+    [InlineData("five and three", new[] { 5, 3 })]
+    [InlineData("one hundred and three and five", new[] { 103, 5 })]
+    [InlineData("twenty and thirty", new[] { 20, 30 })]
+    [InlineData("five and one", new[] { 5, 1 })]
+    [InlineData("two hundred, and five", new[] { 200, 5 })]
+    [InlineData("you and one other", new int[0])]
+    public void Numbers_JoinsAndOnlyAfterAScale(string text, int[] numbers) =>
+        Assert.Equal(numbers.Select(n => (decimal)n), NumberCheck.Numbers(text));
+
+    [Fact]
+    public void Passes_TwoCountsJoinedByAnd()
+    {
+        var check = new NumberCheck();
+        check.AllowValues(["5", "3", "1"]);
+
+        Assert.True(check.Passes("Contracts and mining rest on five and three runs, and trade on just one, so the trade figure is thin."));
+        Assert.False(check.Passes("Mining made five and seven contracts."));
+    }
+
+    [Fact]
+    public void Fails_AOneAfterACountAndAndNoQueryGave()
+    {
+        var check = new NumberCheck();
+        check.AllowValues(["5"]);
+
+        Assert.False(check.Passes("Mining made five and one contracts."));
+    }
+
+    [Theory]
     [InlineData("You made １２,４００ aUEC on ２０２６-１１-２８.")]
     [InlineData("You made ١٢٤٠٠ aUEC on ٢٠٢٦-١١-٢٨.")]
     public void Numbers_AUnicodeDigit_IsReadAsNoFigure(string text)
