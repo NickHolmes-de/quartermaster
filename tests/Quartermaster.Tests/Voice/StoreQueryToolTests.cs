@@ -532,7 +532,6 @@ public sealed class StoreQueryToolTests : IDisposable
         var log = new AppLog(_logText, TimeProvider.System, profile: null);
         return new Answers(
             new LlmSender(_llm, keys, TimeProvider.System, log),
-            new FakeLedgerQueries(),
             new FakePlaceQueries(),
             new FakeGameReadings(),
             new ExchangeBudget(TimeProvider.System),
@@ -547,7 +546,7 @@ public sealed class StoreQueryToolTests : IDisposable
         _llm.Requests[request].Messages[^1].Content.Select(b => b.Value).OfType<ToolResultBlock>().First();
 
     [Fact]
-    public async Task Ask_AQuery_IsOfferedBesideEveryFixedTool_AndItsAnswerFromTheResultIsSpoken()
+    public async Task Ask_AQuery_IsOfferedBesideThePlaceAndReadingTools_AndItsAnswerFromTheResultIsSpoken()
     {
         _llm.Call(("query", """{"sql": "SELECT sum(profit_auec) AS profit_auec FROM runs WHERE activity = 'mining'"}"""));
         _llm.Answer("Mining made 55,000.");
@@ -557,7 +556,6 @@ public sealed class StoreQueryToolTests : IDisposable
         Assert.Equal(ExchangeOutcome.Answered, ending.Outcome);
         Assert.Equal(LlmTools.All.Select(t => t.Name), _llm.Requests[0].Tools.Select(t => t.Name));
         Assert.Contains(LlmTools.Query, _llm.Requests[0].Tools.Select(t => t.Name));
-        Assert.Contains(LlmTools.Earnings, _llm.Requests[0].Tools.Select(t => t.Name));
         Assert.False(SentResult(1).IsError);
         Assert.Equal("Mining made 55,000.", Assert.IsType<TextSaying>(Assert.Single(_said)).Text);
         Assert.Contains("The tool query was called", _logText.ToString(), StringComparison.Ordinal);

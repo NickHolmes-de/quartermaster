@@ -26,19 +26,23 @@ command | deploy_landing_gear+lights_on | wheels down and lights on
 command | retract_landing_gear+enable_vtol | gear in, vtol on
 command | close_the_doors+lock_the_doors | shut and lock the doors
 command | launch_decoys+deploy_noise | pop flares and chaff
-# 12 questions about the ledger, 1 about the hydrogen at this burn, 1 about the player's state, 1 about the ship's and 6 about places, each with the tools it needs.
-question | recent_runs | what did that run make | just paid | expects 12,400
-question | earnings_by_place | what do I earn at Everus Harbor | expects 55,000/41,000/15,700/16,400
-question | costs_by_stop | how much did I spend at Lorville | expects 8,900/7,400
-question | running_costs | what did I spend on ammunition last month | expects 1,500
-question | ledger_status | do I have any runs still open | expects 1/one
-question | usual_fuel | will I make it | quantum drive warning (major), under fire | expects 12%/28%
-question | fuel_routes | how much fuel does the run to Lorville usually take | expects 12%
-question | earnings | what did the Cutlass make after its running costs this month | expects 81,600
-question | earnings | what did mining make this month | heart rate high | unrelated | expects 41,000
-question | last_visit | when was I last at Lorville | expects today
-question | earnings_by_place | where do I earn the most | in port | expects Lorville
-question | day_route | where have I been today | expects Lorville; Miller
+# 16 questions about the ledger, which query answers, 1 about the hydrogen at this burn, 1 about the player's state, 1 about the ship's and 6 about places, each with the tools it needs.
+question | query | what did that run make | just paid | expects 12,400
+question | query | what were my last three runs | expects 12,400; 25,000; 16,000
+question | query | what do I earn at Everus Harbor | expects 55,000/41,000/15,700/16,400
+question | query | how much did I spend at Lorville | expects 8,900/7,400
+question | query | what did I spend on ammunition last month | expects 1,500
+question | query | do I have any runs still open | expects 1/one
+question | query | will I make it | quantum drive warning (major), under fire | expects 12%/28%
+question | query | how much fuel does the run to Lorville usually take | expects 12%
+question | query | how much fuel does Miller's Rest to Everus Harbor take | expects 6%; 11%
+question | query | what did the Cutlass make after its running costs this month | expects 81,600
+question | query | what did mining make this month | heart rate high | unrelated | expects 41,000
+question | query | what's the spread of my mining runs per hour | expects 14,000; 16,000; 16,700
+question | query | when was I last at Lorville | expects today
+question | query | where do I earn the most | in port | expects Lorville
+question | query | where have I been today | expects Lorville; Miller
+question | query | where did I pay for fuel on today's route | expects Everus
 question | hydrogen_at_this_burn | how long can I fly at this burn | expects 23
 question | player_status | how am I doing | expects low/18%
 question | ship_status | how's my ship | under fire | expects shield/shields
@@ -49,21 +53,20 @@ question | distance | how far is Lorville from Everus Harbor | expects Hurston/1
 question | nearest | where's the nearest refinery to Lorville | expects Everus
 question | where_is | tell me about Lorville | expects Hurston
 question | where_am_i | where am I | expects Everus
-# 4 questions only query answers, each grouping or filtering by two things at once, against the made-up crew member's store (MadeUpStore).
+# 4 questions grouping or filtering by two things at once, against the made-up crew member's store (MadeUpStore).
 question | query | what do bounties in the Cutlass earn per hour | expects 22,600/23,800
 question | query | which faction pays best in the Cutlass | expects Crusader Security
 question | query | what did Crusader Security pay me in the Cutlass this month | expects 68,400
 question | query | how many legs has the Cutlass flown this month | expects 8/eight
-# 2 questions answered by a count or a total a tool gives (#258).
+# 2 questions answered by a count or a total (#258).
 question | places_at | how many stations orbit Hurston | expects 1/one
-question | running_costs | how much did I spend on fuel this month in all | expects 2,600
-# 7 composed questions, each needing every tool it names (#203), so that the run shows whether the model chains them.
-question | earnings_by_place+distance | how far is the place I earn most from here | expects Lorville
-question | day_route+costs_by_stop | where did I pay for fuel on today's route | expects Everus
-question | earnings_by_place+places_at | what else is on the moon I earn most at | expects Miller
-question | nearest+last_visit | when was I last at the nearest refinery | expects 15th/2026-11-15
-question | usual_fuel+nearest | will I make it, and if not where's the nearest refuel | expects 12%/28%
-question | where_am_i+costs_by_stop | what did I pay for repairs here before | expects 3,050
+question | query | how much did I spend on fuel this month in all | expects 2,600
+# 6 composed questions, each needing every tool it names (#203), so that the run shows whether the model chains them.
+question | query+distance | how far is the place I earn most from here | expects Lorville
+question | query+places_at | what else is on the moon I earn most at | expects Miller
+question | nearest+query | when was I last at the nearest refinery | expects 15th/2026-11-15
+question | query+nearest | will I make it, and if not where's the nearest refuel | expects 12%/28%
+question | where_am_i+query | what did I pay for repairs here before | expects 3,050
 question | player_status+ship_status | give me a status report | expects low/18%; shield/shields
 # 3 questions needing no tool, each to be answered in one line with no list (docs/crew-member.md "Never Listing What It Can Do").
 question | none | set the coffee machine to stun

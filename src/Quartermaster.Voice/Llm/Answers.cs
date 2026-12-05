@@ -7,8 +7,8 @@ using Quartermaster.Voice.Speaking;
 namespace Quartermaster.Voice.Llm;
 
 /// <summary>
-/// Answers what the player asked that no fixed phrase matched, through the LLM with the ledger's queries as its tools
-/// (docs/voice.md "The LLM", ADR 0012). One exchange is at most four requests (CLOUD-5), the last sent with
+/// Answers what the player asked that no fixed phrase matched, through the LLM with <c>query</c>, the places' and the
+/// readings' queries as its tools (docs/voice.md "The LLM", ADR 0012). One exchange is at most four requests (CLOUD-5), the last sent with
 /// <c>tool_choice</c> <c>none</c> so that the loop ends in an answer; nothing retries (CLOUD-3); each request has 15
 /// seconds and the exchange 30 (CLOUD-4); each caps its output at 1,024 tokens (CLOUD-6); and at most 60 exchanges start
 /// in an hour (CLOUD-7). The code runs each query the LLM calls, after checking its input, and sends back only the
@@ -30,16 +30,15 @@ namespace Quartermaster.Voice.Llm;
 /// exchange (DATA-19).
 /// </param>
 /// <param name="store">
-/// Runs <c>query</c>, offered beside every fixed tool (ADR 0025): the app's over the crew member's store,
+/// Runs <c>query</c>, the one tool that reads the ledger (ADR 0035): the app's over the crew member's store,
 /// <c>measure-llm</c>'s over a made-up one. Null, as where no test needs it, answers every query that there is no store.
 /// </param>
 /// <param name="tools">
 /// The tools each request offers: every tool (<see cref="LlmTools.All"/>) in the app; <c>measure-llm</c> may withhold
-/// one fixed tool, so that its questions go through <c>query</c> (docs/crew-member.md "The Fixed Tools").
+/// every tool that reads but <c>query</c>, so that every question goes through it (docs/crew-member.md "The Fixed Tools").
 /// </param>
 public sealed class Answers(
     LlmSender sender,
-    ILedgerQueries ledger,
     IPlaceQueries places,
     IGameReadings readings,
     ExchangeBudget budget,
@@ -122,7 +121,7 @@ public sealed class Answers(
     /// <summary>
     /// The system prompt's sentence on a query the model writes (ADR 0025, "What the guards can't rule out"): the guards
     /// see no operator and no measure, so the prompt forbids arithmetic over its own numbers and an average of rates, and
-    /// asks for the answer from the result alone; a result's names are the game's, as the fixed tools' are.
+    /// asks for the answer from the result alone; a result's names are the game's.
     /// </summary>
     public const string QuerySentence =
         "When you write a query, let it work out every figure from the views: never put arithmetic on numbers of your own in it, never average rates but pool them, and answer only from its result, whose names of ships, factions, stops, bodies and places are names from the game as above. ";
@@ -434,19 +433,9 @@ public sealed class Answers(
         log.Info($"The tool {query.Checked.Name} was called");
         return query switch
         {
-            EarningsCall earnings => LlmAllowList.BoundedUtf8(await ledger.EarningsAsync(earnings.Period, earnings.By, cancellation).ConfigureAwait(false)),
-            RecentRunsCall recent => LlmAllowList.BoundedUtf8(await ledger.RecentRunsAsync(recent.Count, recent.Activity, cancellation).ConfigureAwait(false)),
-            RunningCostsCall costs => LlmAllowList.BoundedUtf8(await ledger.RunningCostsAsync(costs.Period, cancellation).ConfigureAwait(false)),
-            LedgerStatusCall => LlmAllowList.BoundedUtf8(await ledger.StatusAsync(cancellation).ConfigureAwait(false)),
-            FuelRoutesCall routes => LlmAllowList.BoundedUtf8(await ledger.FuelRoutesAsync(routes.CurrentShip, routes.From, routes.To, cancellation).ConfigureAwait(false)),
-            UsualFuelCall => LlmAllowList.BoundedUtf8(await ledger.UsualFuelAsync(cancellation).ConfigureAwait(false)),
             HydrogenCall => JsonSerializer.SerializeToUtf8Bytes(await readings.HydrogenAsync(cancellation).ConfigureAwait(false), LlmJson.Default.EnduranceResult),
             PlayerStatusCall => JsonSerializer.SerializeToUtf8Bytes(await readings.PlayerStatusAsync(cancellation).ConfigureAwait(false), LlmJson.Default.PlayerStatusResult),
             ShipStatusCall => JsonSerializer.SerializeToUtf8Bytes(await readings.ShipStatusAsync(cancellation).ConfigureAwait(false), LlmJson.Default.ShipStatusResult),
-            LastVisitCall visit => JsonSerializer.SerializeToUtf8Bytes(await ledger.LastVisitAsync(visit.Place, cancellation).ConfigureAwait(false), LlmJson.Default.LastVisitResult),
-            DayRouteCall day => LlmAllowList.BoundedUtf8(await ledger.DayRouteAsync(day.Yesterday, cancellation).ConfigureAwait(false)),
-            EarningsByPlaceCall byPlace => LlmAllowList.BoundedUtf8(await ledger.EarningsByPlaceAsync(byPlace.Period, byPlace.ByBody, byPlace.Place, cancellation).ConfigureAwait(false)),
-            CostsByStopCall costs => LlmAllowList.BoundedUtf8(await ledger.CostsByStopAsync(costs.Period, costs.Kind, costs.Place, cancellation).ConfigureAwait(false)),
             WhereIsCall whereIs => LlmAllowList.BoundedUtf8(places.WhereIs(whereIs.Place)),
             NearestCall nearest => LlmAllowList.BoundedUtf8(places.Nearest(nearest.Services, nearest.Kind, nearest.Near)),
             DistanceCall distance => LlmAllowList.BoundedUtf8(places.Distance(distance.From, distance.To)),

@@ -1,7 +1,7 @@
 # The reads set of ADR 0035's spike (#416, docs/crew-member.md "What One Read Tool Measured"): made-up utterances, as text fed past the speech-to-text (DEV-12).
 # A line is as in llm-measure-set.txt. What a line expects is the made-up crew member's store's (MadeUpStore, through the app's views and functions).
 # Run with: quartermaster voice measure-llm --set tests/Quartermaster.Tests/Voice/llm-reads-set.txt --withhold reads
-# Every line runs: the commands show game_action still chosen beside one read tool. The ledger's questions are the fixed tools' set, run with --withhold reads too.
+# Every line runs: the commands show game_action still chosen beside one read tool. The ledger's questions are the measure set's, run with --withhold reads too.
 # The measure set's 20 commands.
 command | deploy_landing_gear | wheels down | shields warning (major)
 command | retract_landing_gear | gear in
@@ -33,19 +33,19 @@ question | where_am_i | where am I | expects Everus
 question | nearest | what's the nearest station | expects Green Glade
 question | nearest | where can I find a hangar and a clinic | expects Lorville
 question | places_at | how many stations orbit Hurston | expects 1/one
-# The game's readings: the made-up ledger's invented ones.
+# The game's readings: the made-up world's invented ones.
 question | hydrogen_at_this_burn | how long can I fly at this burn | expects 23
 question | player_status | how am I doing | expects low/18%
 question | player_status | can I breathe out there | expects no/not/can't/cannot
 question | ship_status | how's my ship | under fire | expects shield/shields
 question | ship_status | how much hydrogen is in the tank | expects 40%
-# The ledger's, each with a note or a situation the fixed tools' set has not.
-question | usual_fuel | will I make it | quantum drive warning (major), under fire | expects 12%/28%
-question | earnings | what did mining make this month | heart rate high | unrelated | expects 41,000
+# The ledger's, each with a note or a situation.
+question | query | will I make it | quantum drive warning (major), under fire | expects 12%/28%
+question | query | what did mining make this month | heart rate high | unrelated | expects 41,000
 # Composed questions, each needing every tool it names with them offered.
-question | earnings_by_place+distance | how far is the place I earn most from here | expects Lorville
-question | usual_fuel+nearest | will I make it, and if not where's the nearest refuel | expects 12%/28%
-question | where_am_i+costs_by_stop | what did I pay for repairs here before | expects 3,050
+question | query+distance | how far is the place I earn most from here | expects Lorville
+question | query+nearest | will I make it, and if not where's the nearest refuel | expects 12%/28%
+question | where_am_i+query | what did I pay for repairs here before | expects 3,050
 question | player_status+ship_status | give me a status report | expects low/18%; shield/shields
 # Questions needing no tool.
 question | none | set the coffee machine to stun

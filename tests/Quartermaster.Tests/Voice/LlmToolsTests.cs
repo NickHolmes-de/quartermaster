@@ -15,18 +15,6 @@ public sealed class LlmToolsTests
     }
 
     [Theory]
-    [InlineData("earnings", """{"period": "this_month", "by": "activity"}""", "EarningsCall")]
-    [InlineData("earnings", """{"period": "2026-03", "by": "faction"}""", "EarningsCall")]
-    [InlineData("recent_runs", """{"count": 3, "activity": "any"}""", "RecentRunsCall")]
-    [InlineData("running_costs", """{"period": "all"}""", "RunningCostsCall")]
-    [InlineData("ledger_status", "{}", "LedgerStatusCall")]
-    [InlineData("fuel_routes", """{"ship": "current"}""", "FuelRoutesCall")]
-    [InlineData("fuel_routes", """{"ship": "all"}""", "FuelRoutesCall")]
-    [InlineData("fuel_routes", """{"ship": "all", "from": "Everus Harbor", "to": "Lorville"}""", "FuelRoutesCall")]
-    [InlineData("fuel_routes", """{"ship": "current", "to": "Lorville"}""", "FuelRoutesCall")]
-    [InlineData("costs_by_stop", """{"period": "all", "kind": "fuel", "place": "Lorville"}""", "CostsByStopCall")]
-    [InlineData("earnings_by_place", """{"period": "all", "by": "body", "place": "Hurston"}""", "EarningsByPlaceCall")]
-    [InlineData("usual_fuel", "{}", "UsualFuelCall")]
     [InlineData("where_is", """{"place": "Shepherd's Rest"}""", "WhereIsCall")]
     [InlineData("nearest", """{"services": ["vehicle_services"]}""", "NearestCall")]
     [InlineData("nearest", """{"services": ["hangar", "medical"]}""", "NearestCall")]
@@ -35,42 +23,15 @@ public sealed class LlmToolsTests
     [InlineData("nearest", """{"services": ["refinery"], "kind": "station", "near": "Port Tressler"}""", "NearestCall")]
     [InlineData("distance", """{"from": "Orbituary", "to": "Shepherd's Rest"}""", "DistanceCall")]
     [InlineData("distance", """{"to": "Shepherd's Rest"}""", "DistanceCall")]
-    [InlineData("last_visit", """{"place": "Lorville"}""", "LastVisitCall")]
     [InlineData("places_at", """{"body": "Hurston"}""", "PlacesAtCall")]
     [InlineData("where_am_i", "{}", "WhereAmICall")]
-    [InlineData("costs_by_stop", """{"period": "this_month", "kind": "repair"}""", "CostsByStopCall")]
-    [InlineData("costs_by_stop", """{"period": "all", "kind": "any"}""", "CostsByStopCall")]
-    [InlineData("earnings_by_place", """{"period": "this_month", "by": "stop"}""", "EarningsByPlaceCall")]
-    [InlineData("earnings_by_place", """{"period": "2026-10", "by": "body"}""", "EarningsByPlaceCall")]
-    [InlineData("day_route", """{"period": "today"}""", "DayRouteCall")]
-    [InlineData("day_route", """{"period": "yesterday"}""", "DayRouteCall")]
-    [InlineData("earnings", """{"period": "today", "by": "activity"}""", "EarningsCall")]
-    [InlineData("earnings", """{"period": "yesterday", "by": "ship"}""", "EarningsCall")]
-    [InlineData("running_costs", """{"period": "today"}""", "RunningCostsCall")]
-    [InlineData("running_costs", """{"period": "yesterday"}""", "RunningCostsCall")]
-    [InlineData("costs_by_stop", """{"period": "today", "kind": "fuel"}""", "CostsByStopCall")]
-    [InlineData("costs_by_stop", """{"period": "yesterday", "kind": "any"}""", "CostsByStopCall")]
-    [InlineData("earnings_by_place", """{"period": "today", "by": "stop"}""", "EarningsByPlaceCall")]
-    [InlineData("earnings_by_place", """{"period": "yesterday", "by": "body"}""", "EarningsByPlaceCall")]
     [InlineData("places_at", """{"body": "Daymar", "kind": "outpost", "service": "cargo"}""", "PlacesAtCall")]
     public void Parse_AnInputTheSchemaAllows_IsItsCall(string name, string input, string call) =>
         Assert.Equal(call, Parse("toolu_1", name, Json(input)).GetType().Name);
 
     [Theory]
-    [InlineData("earnings", """{"period": "Lorville", "by": "activity"}""")]
-    [InlineData("earnings", """{"period": "2026-13", "by": "activity"}""")]
-    [InlineData("earnings", """{"period": "all", "by": "stop"}""")]
-    [InlineData("earnings", """{"period": "all"}""")]
-    [InlineData("earnings", """{"period": "all", "by": "ship", "name": "MARKER"}""")]
-    [InlineData("recent_runs", """{"count": 6, "activity": "any"}""")]
-    [InlineData("recent_runs", """{"count": "two", "activity": "any"}""")]
-    [InlineData("recent_runs", """{"count": 2, "activity": "piracy"}""")]
-    [InlineData("ledger_status", """{"search": "anything"}""")]
     [InlineData("delete_ledger", "{}")]
-    [InlineData("running_costs", "[]")]
-    [InlineData("fuel_routes", """{"ship": "Cutlass Black"}""")]
-    [InlineData("fuel_routes", "{}")]
-    [InlineData("usual_fuel", """{"from": "Everus Harbor", "to": "Lorville"}""")]
+    [InlineData("earnings", """{"period": "this_month", "by": "activity"}""")]
     [InlineData("where_is", "{}")]
     [InlineData("where_is", """{"place": ""}""")]
     [InlineData("where_is", """{"place": "   "}""")]
@@ -91,31 +52,12 @@ public sealed class LlmToolsTests
     [InlineData("nearest", """{"services": ["refinery"], "near": ""}""")]
     [InlineData("nearest", """{"services": ["refinery"], "near": 3}""")]
     [InlineData("distance", """{"from": "Orbituary"}""")]
-    [InlineData("last_visit", "{}")]
-    [InlineData("last_visit", """{"place": "Lorville", "period": "all"}""")]
     [InlineData("distance", """{"from": "Orbituary", "to": " "}""")]
     [InlineData("distance", """{"from": "", "to": "Lorville"}""")]
     [InlineData("distance", """{"from": null, "to": "Lorville"}""")]
     [InlineData("distance", """{"from": "Orbituary", "to": "Lorville", "via": "Area18"}""")]
     [InlineData("places_at", "{}")]
     [InlineData("where_am_i", """{"stop": "OOC_Stanton_1b"}""")]
-    [InlineData("costs_by_stop", """{"period": "all"}""")]
-    [InlineData("earnings_by_place", """{"period": "all", "by": "system"}""")]
-    [InlineData("earnings_by_place", """{"by": "stop"}""")]
-    [InlineData("day_route", """{"period": "2026-11"}""")]
-    [InlineData("day_route", """{"period": "this_month"}""")]
-    [InlineData("day_route", """{"period": "all"}""")]
-    [InlineData("day_route", """{"period": "2026-11-29"}""")]
-    [InlineData("day_route", """{"day": "today"}""")]
-    [InlineData("day_route", "{}")]
-    [InlineData("earnings", """{"period": "2026-11-29", "by": "activity"}""")]
-    [InlineData("earnings", """{"period": "tomorrow", "by": "activity"}""")]
-    [InlineData("costs_by_stop", """{"period": "all", "kind": "unknown"}""")]
-    [InlineData("costs_by_stop", """{"period": "all", "kind": "any", "place": ""}""")]
-    [InlineData("earnings_by_place", """{"period": "all", "by": "stop", "place": 3}""")]
-    [InlineData("fuel_routes", """{"ship": "all", "from": " "}""")]
-    [InlineData("fuel_routes", """{"ship": "all", "to": "a name far longer than the sixty four characters any place name may have"}""")]
-    [InlineData("costs_by_stop", """{"period": "all", "kind": "repair", "stop": "Lorville"}""")]
     [InlineData("places_at", """{"body": ""}""")]
     [InlineData("places_at", """{"body": "Hurston", "kind": "star"}""")]
     [InlineData("places_at", """{"body": "Hurston", "kind": null}""")]
@@ -162,16 +104,6 @@ public sealed class LlmToolsTests
     {
         var inputs = new Dictionary<string, (string Input, Type Case)>
         {
-            [LlmTools.Earnings] = ("""{"period": "all", "by": "ship"}""", typeof(EarningsCall)),
-            [LlmTools.RecentRuns] = ("""{"count": 1, "activity": "any"}""", typeof(RecentRunsCall)),
-            [LlmTools.RunningCosts] = ("""{"period": "all"}""", typeof(RunningCostsCall)),
-            [LlmTools.LedgerStatus] = ("{}", typeof(LedgerStatusCall)),
-            [LlmTools.FuelRoutes] = ("""{"ship": "all"}""", typeof(FuelRoutesCall)),
-            [LlmTools.UsualFuel] = ("{}", typeof(UsualFuelCall)),
-            [LlmTools.LastVisit] = ("""{"place": "Lorville"}""", typeof(LastVisitCall)),
-            [LlmTools.CostsByStop] = ("""{"period": "all", "kind": "any"}""", typeof(CostsByStopCall)),
-            [LlmTools.EarningsByPlace] = ("""{"period": "all", "by": "stop"}""", typeof(EarningsByPlaceCall)),
-            [LlmTools.DayRoute] = ("""{"period": "today"}""", typeof(DayRouteCall)),
             [LlmTools.GameAction] = ($$"""{"action": "{{Quartermaster.Voice.Phrases.PhraseTable.Commands[0].Name}}"}""", typeof(GameActionCall)),
             [LlmTools.WhereIs] = ("""{"place": "Lorville"}""", typeof(WhereIsCall)),
             [LlmTools.Nearest] = ("""{"kind": "station"}""", typeof(NearestCall)),
@@ -204,30 +136,6 @@ public sealed class LlmToolsTests
     [Fact]
     public void Activities_AreTheLedgersActivities() =>
         Assert.Equal(Quartermaster.Ledger.Activities.All, LlmTools.Activities);
-
-    [Fact]
-    public void CostKinds_AreTheLedgersRunningCostsAndAny() =>
-        Assert.Equal(
-            [Quartermaster.Ledger.RunningCosts.Fuel, Quartermaster.Ledger.RunningCosts.Repair, Quartermaster.Ledger.RunningCosts.Ammunition, "any"],
-            LlmTools.CostKinds);
-
-    [Fact]
-    public void RecentRuns_SchemaListsTheActivitiesAndAny()
-    {
-        var schema = LlmTools.Ledger.Single(tool => tool.Name == LlmTools.RecentRuns).InputSchema;
-        using var document = JsonDocument.Parse(schema);
-        var activities = document.RootElement.GetProperty("properties").GetProperty("activity").GetProperty("enum").EnumerateArray().Select(e => e.GetString());
-
-        Assert.Equal([.. Quartermaster.Ledger.Activities.All, "any"], activities);
-    }
-
-    [Fact]
-    public void Parse_RecentRuns_TakesTheActivity()
-    {
-        var call = Assert.IsType<RecentRunsCall>(Parse("toolu_1", "recent_runs", Json("""{"count": 2, "activity": "mining"}""")));
-
-        Assert.Equal((2, "mining"), (call.Count, call.Activity));
-    }
 
     [Fact]
     public void EachToolsSchema_IsJson()
@@ -287,20 +195,10 @@ public sealed class LlmToolsTests
     }
 
     [Fact]
-    public void UsualFuel_PointsToNearestWithVehicleServices()
+    public void Distance_LeavesFromOutForWhereThePlayerIs()
     {
-        var description = LlmTools.All.Single(t => t.Name == LlmTools.UsualFuel).Description;
-
-        Assert.Contains("call nearest with the vehicle_services service in the same response", description, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void EarningsByPlace_PointsToDistanceFromThePlayerForHowFar()
-    {
-        var description = LlmTools.All.Single(t => t.Name == LlmTools.EarningsByPlace).Description;
         var distance = LlmTools.All.Single(t => t.Name == LlmTools.Distance);
 
-        Assert.Contains("For how far such a place is from the player, pass its name to distance as to, with no from.", description, StringComparison.Ordinal);
         Assert.Contains("leave from out for where the player is", distance.Description, StringComparison.Ordinal);
         Assert.Equal("""["to"]""", Json(distance.InputSchema).GetProperty("required").GetRawText());
     }
@@ -316,15 +214,6 @@ public sealed class LlmToolsTests
     }
 
     [Fact]
-    public void FuelRoutes_SaysASpreadAsItsWordsGiveIt()
-    {
-        var description = LlmTools.All.Single(t => t.Name == LlmTools.FuelRoutes).Description;
-
-        Assert.Contains("the spread in words (middle_half)", description, StringComparison.Ordinal);
-        Assert.EndsWith("Say a spread as middle_half words it.", description, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void EveryPlaceParameter_NamesTheToolsWhoseNamesFeedIt()
     {
         string[] places = ["place", "near", "from", "to", "body"];
@@ -332,7 +221,7 @@ public sealed class LlmToolsTests
         {
             foreach (var parameter in Json(tool.InputSchema).GetProperty("properties").EnumerateObject().Where(p => places.Contains(p.Name)))
             {
-                Assert.Contains("fuel_routes, earnings_by_place, costs_by_stop or day_route returned", parameter.Value.GetProperty("description").GetString(), StringComparison.Ordinal);
+                Assert.Contains("a stop or body name that query returned", parameter.Value.GetProperty("description").GetString(), StringComparison.Ordinal);
             }
         }
     }
@@ -446,18 +335,14 @@ public sealed class NumberCheckTests
     public void Passes_TheMiddleHalfOfARoutesLegs_OnlyWhereTheResultWordsTheSpread()
     {
         const string Sentence = "The run from Everus Harbor to Lorville usually takes about 12% of the tank in hydrogen, with the middle half of the legs falling between 10% and 14%.";
-        RouteKindResult[] kinds = [new("hydrogen", "5", new SpreadResult("12%", "10%", "14%"), null), new("quantum", "3", null, ["9%", "11%", "13%"])];
-        var result = new FuelRoutesResult(null, [new(GameName.Of("Cutlass Black"), GameName.Of("Everus Harbor"), GameName.Of("Lorville"), "5", kinds, null)], null, [], null, "1");
+        const string Columns = """{"columns": ["usual_hydrogen_share", "low_hydrogen_share", "high_hydrogen_share"], "rows": [["12%", "10%", "14%"]], "count": "1"}""";
 
-        var json = JsonSerializer.Serialize(result, LlmJson.Default.FuelRoutesResult);
-        Assert.Contains("\"middle_half\":\"half of the legs used 10% to 14%\"", json, StringComparison.Ordinal);
-        Assert.Single(json.Split("middle_half").Skip(1));
         var check = new NumberCheck();
-        check.AllowResult(json);
+        check.AllowResult(Columns.Replace("}", $", \"middle_half\": \"{StoreQueryTool.MiddleHalf}\"}}", StringComparison.Ordinal));
         Assert.True(check.Passes(Sentence));
 
         var unworded = new NumberCheck();
-        unworded.AllowResult("""{"routes": [{"kinds": [{"kind": "hydrogen", "legs": "5", "spread": {"median": "12%", "lower_quartile": "10%", "upper_quartile": "14%"}}]}]}""");
+        unworded.AllowResult(Columns);
         Assert.Equal(new FailedFigure("half", FigureKind.FractionOrMultiple), unworded.FirstFailure(Sentence));
     }
 
@@ -499,8 +384,7 @@ public sealed class NumberCheckTests
     {
         var check = new NumberCheck();
         check.AllowToday(new DateOnly(2026, 11, 30));
-        check.AllowInputs(new RunningCostsCall("id", new LedgerPeriod("2026-10")));
-        check.AllowInputs(new RecentRunsCall("id", 3, null));
+        check.AllowInputs(new SqlQueryCall("id", "SELECT profit_auec FROM runs WHERE month = '2026-10' LIMIT 3"));
         check.AllowResult("""{"date": "2026-11-28", "period": "this_month (2026-11)"}""");
 
         Assert.True(check.Passes("Today is 2026-11-30, in 2026-11."));
@@ -571,10 +455,10 @@ public sealed class MessagesClientTests
             LlmModels.Exchange,
             1024,
             "system",
-            LlmTools.Ledger,
+            LlmTools.Queries,
             [
                 new("user", [new TextBlock("what did I make")]),
-                new("assistant", [new ToolUseBlock("toolu_1", "ledger_status", JsonElement.Parse("{}"))]),
+                new("assistant", [new ToolUseBlock("toolu_1", "where_am_i", JsonElement.Parse("{}"))]),
                 new("user", [new ToolResultBlock("toolu_1", """{"error":"x"}"""u8.ToArray(), true)]),
             ],
             ToolChoiceNone: true);
@@ -588,7 +472,7 @@ public sealed class MessagesClientTests
         Assert.Equal("disabled", root.GetProperty("thinking").GetProperty("type").GetString());
         Assert.True(root.GetProperty("stream").GetBoolean());
         Assert.Equal("none", root.GetProperty("tool_choice").GetProperty("type").GetString());
-        Assert.Equal(LlmTools.Ledger.Count, root.GetProperty("tools").GetArrayLength());
+        Assert.Equal(LlmTools.Queries.Count, root.GetProperty("tools").GetArrayLength());
         var result = root.GetProperty("messages")[2].GetProperty("content")[0];
         Assert.Equal(("tool_result", "toolu_1", true), (result.GetProperty("type").GetString(), result.GetProperty("tool_use_id").GetString(), result.GetProperty("is_error").GetBoolean()));
     }
@@ -631,7 +515,7 @@ public sealed class MessagesClientTests
             Event("""{"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}}"""),
             Event("""{"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"c2lnbmF0dXJl"}}"""),
             Event("""{"type":"content_block_start","index":1,"content_block":{"type":"redacted_thinking","data":"ZW5jcnlwdGVk"}}"""),
-            Event("""{"type":"content_block_start","index":2,"content_block":{"type":"tool_use","id":"toolu_1","name":"usual_fuel","input":{}}}"""),
+            Event("""{"type":"content_block_start","index":2,"content_block":{"type":"tool_use","id":"toolu_1","name":"where_am_i","input":{}}}"""),
             Event("""{"type":"message_delta","delta":{"stop_reason":"tool_use"},"usage":{"output_tokens":20}}"""),
             Event("""{"type":"message_stop"}"""));
         var streamed = new StringBuilder();
@@ -672,7 +556,7 @@ public sealed class MessagesClientTests
             Event("""{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}"""),
             Event("""{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Mining made "}}"""),
             Event("""{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"41,000."}}"""),
-            Event("""{"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"toolu_9","name":"earnings","input":{}}}"""),
+            Event("""{"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"toolu_9","name":"where_am_i","input":{}}}"""),
             Event("""{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"period\": \"all\","}}"""),
             Event("""{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":" \"by\": \"ship\"}"}}"""),
             Event("""{"type":"message_delta","delta":{"stop_reason":"tool_use"},"usage":{"output_tokens":30}}"""),
@@ -739,7 +623,7 @@ public sealed class MessagesClientTests
         Assert.Equal(0, handler.Calls);
     }
 
-    private static LlmRequest Request() => new(LlmModels.Exchange, 1024, "system", LlmTools.Ledger, [new("user", [new TextBlock("hello")])], false);
+    private static LlmRequest Request() => new(LlmModels.Exchange, 1024, "system", LlmTools.Queries, [new("user", [new TextBlock("hello")])], false);
 
     private static string Event(string data) => $"event: x\ndata: {data}\n";
 

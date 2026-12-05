@@ -10,22 +10,9 @@ public sealed class LlmAllowListTests
     [Fact]
     public void Bounded_AResultThatFits_IsWrittenWhole()
     {
-        var result = new RecentRunsResult([Run(0)], null, "1");
+        var result = new WhereIsResult(GameName.Of("Everus Harbor"), [Place("Lorville", "A city.")], null);
 
-        Assert.Equal(JsonSerializer.Serialize(result, LlmJson.Default.RecentRunsResult), LlmAllowList.Bounded(result));
-    }
-
-    [Fact]
-    public void Bounded_MoreRowsThanTheCap_SendsTwenty_AndCountsTheRest()
-    {
-        var groups = Enumerable.Range(0, 25).Select(i => new EarningsGroup("contract", null, null, "1", "1", "1.0", "1", null, null)).ToList();
-        var result = new EarningsResult("this_month", "activity", groups, null, "25", "25", "25.0", "1", null, "25");
-
-        var bounded = JsonSerializer.Deserialize(LlmAllowList.Bounded(result), LlmJson.Default.EarningsResult)!;
-
-        Assert.Equal(LlmAllowList.MostRows, bounded.Groups.Count);
-        Assert.Equal(25 - LlmAllowList.MostRows, bounded.MoreGroups);
-        Assert.Equal("25", bounded.Count);
+        Assert.Equal(JsonSerializer.Serialize(result, LlmJson.Default.WhereIsResult), LlmAllowList.Bounded(result));
     }
 
     [Fact]
@@ -80,7 +67,7 @@ public sealed class LlmAllowListTests
         var fields = AllowListRecords()
             .SelectMany(type => type.GetProperties().Select(p => (Record: type.Name, Field: JsonNamingPolicy.SnakeCaseLower.ConvertName(p.Name), p.PropertyType)))
             .ToList();
-        Assert.True(fields.Count > 100);
+        Assert.True(fields.Count > 50, $"{fields.Count} fields");
 
         foreach (var (record, field, type) in fields)
         {
@@ -127,21 +114,6 @@ public sealed class LlmAllowListTests
     }
 
     [Fact]
-    public void Bounded_AResultTooLarge_IsCutFromTheEnd_EachRowCounted()
-    {
-        var groups = Enumerable.Range(0, 200).Select(i => new EarningsGroup($"activity {i:D3}", null, null, "1", "1,000", "1.0", "1,000", null, ["1,000"])).ToList();
-        var result = new EarningsResult("this_month", "activity", groups, 3, "200", "200,000", "200.0", "1,000", null, "203");
-
-        var json = LlmAllowList.Bounded(result);
-
-        Assert.True(Encoding.UTF8.GetByteCount(json) <= LlmAllowList.LargestResult);
-        var bounded = JsonSerializer.Deserialize(json, LlmJson.Default.EarningsResult)!;
-        Assert.Equal(groups.Take(bounded.Groups.Count).Select(g => g.Activity), bounded.Groups.Select(g => g.Activity));
-        Assert.Equal(3 + 200 - bounded.Groups.Count, bounded.MoreGroups);
-        Assert.True(bounded.Groups.Count > 0);
-    }
-
-    [Fact]
     public void Bounded_APlaceTool_GivesAtMostThreePlaces_WithinTheSmallerBound()
     {
         var places = Enumerable.Range(0, 5).Select(i => Place($"Place {i}", new string('x', 290))).ToList();
@@ -175,8 +147,6 @@ public sealed class LlmAllowListTests
         Assert.True(Encoding.UTF8.GetByteCount(json) > LlmAllowList.LargestPlaceResult);
         Assert.Equal(JsonSerializer.Serialize(result, LlmJson.Default.DistanceResult), json);
     }
-
-    private static RunResult Run(int i) => new("contract", GameName.Of("Cutlass Black"), null, "2026-11-28", "12,400", "0.6", "20,700", i.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
     private static PlaceResult Place(string name, string description) =>
         new(GameName.Of(name), "city", GameName.Of("Hurston"), GameName.Of("Stanton"), [], "1,000 km", null, description);

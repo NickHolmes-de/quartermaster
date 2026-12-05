@@ -9,7 +9,7 @@ namespace Quartermaster.App;
 /// takes in this ship, off the dispatcher, from the ledger's records and what the game shows now
 /// (<see cref="CurrentTrip"/>), and hands it to the callouts' rules on the dispatcher as a <see cref="TripFuel"/>.
 /// </summary>
-/// <param name="records">Reads the ledger's records: <see cref="LedgerQueries.FromFile"/>.</param>
+/// <param name="records">Reads the ledger's records: <see cref="LedgerRecords.FromFile"/>.</param>
 /// <param name="now">What the game shows now: <see cref="CurrentTrip.Now"/>, read on the dispatcher.</param>
 /// <param name="stopKey">The key a stop's legs are grouped by: <see cref="StopNames.KeysThrough"/>.</param>
 /// <param name="startNamesStop">Whether a route's start names a stop no jump named: <see cref="StopNames.StartsThrough"/>.</param>

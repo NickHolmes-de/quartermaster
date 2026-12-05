@@ -101,7 +101,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private volatile StoreFill? _storeFill;
     private readonly Func<CancellationToken, Task<IReadOnlyList<LedgerRecord>>> _ledgerRecords;
 
-    // The LLM's query over the store, beside every fixed tool (ADR 0025).
+    // The LLM's query over the store, the one tool that reads the ledger (ADR 0025, ADR 0035).
     private readonly StoreQueries _storeQueries;
     private readonly Func<NowReadings> _nowReadings;
 
@@ -285,7 +285,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         var budget = new ExchangeBudget(TimeProvider.System);
         _llm = new LlmSender(voice.Llm, voice.Keys, TimeProvider.System, log);
         _llm.KeyRefusedChanged += PostTooltip;
-        var ledgerRecords = LedgerQueries.FromFile(Path.Combine(folder, LedgerFile.FileName));
+        var ledgerRecords = LedgerRecords.FromFile(Path.Combine(folder, LedgerFile.FileName));
         _ledgerRecords = ledgerRecords;
 
         // The debriefs: the rules decide when one is due, the code works out its figures, and the LLM or the fallback
@@ -308,8 +308,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             Ask,
             ownPhrases.Said);
 
-        // An utterance no fixed phrase matched goes to the LLM, with the ledger's queries, the store of places', a query
-        // of the crew member's store and the game's actions as its tools, off the dispatcher; its answer goes through the
+        // An utterance no fixed phrase matched goes to the LLM, with a query of the crew member's store, the store of
+        // places' queries, the game's readings and the game's actions as its tools, off the dispatcher; its answer goes through the
         // speaker's queue, and the actions it chose, once checked, through the command runner, as a matched utterance's
         // commands do.
         // The store's readings are read as the tools read them, on the dispatcher (docs/crew-member.md "The Tables").
@@ -320,7 +320,6 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _storeQueries = new StoreQueries(() => _storeFill, log);
         _answers = new Answers(
             _llm,
-            new LedgerQueries(ledgerRecords, TimeZoneInfo.Local, TimeProvider.System, () => _trip.Now, StopNames.Through(() => _places.Index), () => _places.Index),
             new PlaceQueries(() => _places.Index, () => _places.Note == PlacesStatus.PatchNote, () => _trip.Now),
             new ReadingQueries(
                 _dispatcher.Post,

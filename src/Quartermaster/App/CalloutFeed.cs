@@ -9,7 +9,7 @@ namespace Quartermaster.App;
 /// the one owner of the ship, the seat and the landing (docs/app.md "The Wiring"), and turns what that shows into the
 /// callouts' cases: <see cref="FlightState"/> when the flight changes, <see cref="HydrogenMinutes"/> from its own
 /// <see cref="HydrogenEndurance"/>, and <see cref="Refilled"/> at the recorder's confirmed refill. So the hydrogen at
-/// this burn, <c>usual_fuel</c> and the trip's callout read one ship, and forget it at the same moment. A plain class,
+/// this burn, <c>trip_fuel</c> and the trip's callout read one ship, and forget it at the same moment. A plain class,
 /// fed on the dispatcher, so that a test drives it with made-up input and no app.
 /// </summary>
 /// <param name="trip">The current trip, which only this feed hands the input to, so that it has always followed an input first.</param>

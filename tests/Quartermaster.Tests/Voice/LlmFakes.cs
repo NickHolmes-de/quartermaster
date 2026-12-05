@@ -192,77 +192,55 @@ internal sealed class FakePlaceQueries : IPlaceQueries
     }
 }
 
-/// <summary>Stands in for the ledger's queries: made-up results, each call kept.</summary>
-internal sealed class FakeLedgerQueries : ILedgerQueries
+/// <summary>
+/// Stands in for the store's <c>query</c>: one made-up result for every SQL, each SQL kept. Its values and names are
+/// allowed as <see cref="StoreQueryTool"/>'s are: every value sent and the count, and the names from the game.
+/// </summary>
+internal sealed class FakeStoreQueries : IStoreQueries
 {
     public List<string> Calls { get; } = [];
 
-    public EarningsResult Earnings { get; set; } = new("this_month (2026-11)", "activity", [new("mining", null, null, "3", "41,000", "2.5", "16,400", null, ["12,000", "16,000", "20,000"])], null, "3", "41,000", "2.5", "16,400", null);
+    /// <summary>The result's columns.</summary>
+    public string[] Columns { get; set; } = ["activity", "profit_auec", "rate_per_hour"];
 
-    public Task<EarningsResult> EarningsAsync(LedgerPeriod period, EarningsBy by, CancellationToken cancellation)
+    /// <summary>The result's rows, each value as the result writes it.</summary>
+    public string[][] Rows { get; set; } = [["mining", "41,000", "16,400"]];
+
+    /// <summary>The names from the game the result holds, which the number check reads as names.</summary>
+    public string[] Names { get; set; } = [];
+
+    public Task<StoreQueryRun> RunAsync(string sql, CancellationToken cancellation)
     {
-        Calls.Add($"earnings {period.Value} {by}");
-        return Task.FromResult(Earnings);
-    }
+        Calls.Add(sql);
+        var count = Rows.Length.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var buffer = new System.Buffers.ArrayBufferWriter<byte>();
+        using (var json = new Utf8JsonWriter(buffer))
+        {
+            json.WriteStartObject();
+            json.WriteStartArray("columns");
+            foreach (var column in Columns)
+            {
+                json.WriteStringValue(column);
+            }
 
-    public Task<RecentRunsResult> RecentRunsAsync(int count, string? activity, CancellationToken cancellation)
-    {
-        Calls.Add($"recent_runs {count} {activity ?? "any"}");
-        return Task.FromResult(new RecentRunsResult([new("contract", GameName.Of("Cutlass Black"), GameName.Of("Crusader Security"), "2026-11-28", "12,400", "0.6", "20,700", "300")], null));
-    }
+            json.WriteEndArray();
+            json.WriteStartArray("rows");
+            foreach (var row in Rows)
+            {
+                json.WriteStartArray();
+                foreach (var value in row)
+                {
+                    json.WriteStringValue(value);
+                }
 
-    public Task<RunningCostsResult> RunningCostsAsync(LedgerPeriod period, CancellationToken cancellation)
-    {
-        Calls.Add($"running_costs {period.Value}");
-        return Task.FromResult(new RunningCostsResult(period.Value, [], null, "no running cost in this period"));
-    }
+                json.WriteEndArray();
+            }
 
-    public Task<LedgerStatusResult> StatusAsync(CancellationToken cancellation)
-    {
-        Calls.Add("ledger_status");
-        return Task.FromResult(new LedgerStatusResult([], null, "0", "0", "2"));
-    }
+            json.WriteEndArray();
+            json.WriteString("count", count);
+            json.WriteEndObject();
+        }
 
-    public Task<FuelRoutesResult> FuelRoutesAsync(bool currentShip, string? fromName, string? toName, CancellationToken cancellation)
-    {
-        Calls.Add($"fuel_routes {(currentShip ? "current" : "all")}{(fromName is null ? "" : " from " + fromName)}{(toName is null ? "" : " to " + toName)}");
-        return Task.FromResult(new FuelRoutesResult(
-            currentShip ? GameName.Of("Cutlass Black") : null,
-            [new(GameName.Of("Cutlass Black"), GameName.Of("Everus Harbor"), GameName.Of("Lorville"), "3", [new("hydrogen", "3", null, ["10%", "12%", "14%"])], null)],
-            null,
-            [],
-            null));
-    }
-
-    public UsualFuelResult Usual { get; set; } = new(GameName.Of("Cutlass Black"), GameName.Of("Everus Harbor"), GameName.Of("Lorville"), [new("hydrogen", "3", "12%", "14%", null, "40%", "28%", "26%")], null);
-
-    public Task<UsualFuelResult> UsualFuelAsync(CancellationToken cancellation)
-    {
-        Calls.Add("usual_fuel");
-        return Task.FromResult(Usual);
-    }
-
-    public Task<DayRouteResult> DayRouteAsync(bool yesterday, CancellationToken cancellation)
-    {
-        Calls.Add($"day_route {(yesterday ? "yesterday" : "today")}");
-        return Task.FromResult(new DayRouteResult(yesterday ? "yesterday" : "today", [new(GameName.Of("Cutlass Black"), GameName.Of("Everus Harbor"), GameName.Of("Lorville"), "9%", null)], null, null));
-    }
-
-    public Task<EarningsByPlaceResult> EarningsByPlaceAsync(LedgerPeriod period, bool byBody, string? place, CancellationToken cancellation)
-    {
-        Calls.Add($"earnings_by_place {period.Value} {(byBody ? "body" : "stop")}{(place is null ? "" : " at " + place)}");
-        return Task.FromResult(new EarningsByPlaceResult(period.Value, byBody ? "body" : "stop", [new(null, GameName.Of("Hurston"), "6", "112,000", "4.8", "23,300")], null, null));
-    }
-
-    public Task<CostsByStopResult> CostsByStopAsync(LedgerPeriod period, string kind, string? place, CancellationToken cancellation)
-    {
-        Calls.Add($"costs_by_stop {period.Value} {kind}{(place is null ? "" : " at " + place)}");
-        return Task.FromResult(new CostsByStopResult(period.Value, kind, [new(GameName.Of("Lorville"), kind, "4", "18,400", "4,200", "2026-11-27")], null, "3", ["your own past payments, not today's prices", "some costs have no kind yet"]));
-    }
-
-    public Task<LastVisitResult> LastVisitAsync(string place, CancellationToken cancellation)
-    {
-        Calls.Add($"last_visit {place}");
-        return Task.FromResult(new LastVisitResult(GameName.Of("Lorville"), GameName.Of("Stanton"), "2026-11-27", "3", GameName.Of("Cutlass Black"), "5", null));
+        return Task.FromResult(new StoreQueryRun(sql, buffer.WrittenMemory.ToArray(), Names, [.. Rows.SelectMany(r => r), count], null, TimeSpan.Zero));
     }
 }

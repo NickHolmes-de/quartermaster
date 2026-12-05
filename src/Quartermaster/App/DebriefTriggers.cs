@@ -1,4 +1,5 @@
 using System.Globalization;
+using Quartermaster.Calendar;
 using Quartermaster.GameState;
 using Quartermaster.Ledger;
 using Quartermaster.Logging;
@@ -13,9 +14,9 @@ namespace Quartermaster.App;
 /// its end as <c>left</c> or <c>quit</c> (<see cref="Took"/>), when it closed a run. "Debrief" and "debrief session"
 /// ask for one at any time (<see cref="Requested"/>). The waits are <see cref="DebriefWaits"/>'s, and each debrief is
 /// given off the dispatcher. The figures come from <see cref="LedgerMeasures"/> and <see cref="LedgerDebriefs"/>,
-/// rounded as the queries' are, and reach the LLM only as the allow-list's records.
+/// rounded by <c>Figures</c>, as every figure the tools send is, and reach the LLM only as the allow-list's records.
 /// </summary>
-/// <param name="load">Reads the ledger's records: <see cref="LedgerQueries.FromFile"/>.</param>
+/// <param name="load">Reads the ledger's records: <see cref="LedgerRecords.FromFile"/>.</param>
 /// <param name="post">Posts to the dispatcher, where the waits end.</param>
 /// <param name="wanted">Whether a debrief may be given unasked: <see cref="Wanted"/> of the app's state now.</param>
 internal sealed class DebriefTriggers(
@@ -160,12 +161,23 @@ internal sealed class DebriefTriggers(
         await debriefs.GiveAsync(SessionFigures(figure), cancellation);
     }
 
+    /// <summary>A closed run as a debrief gives it, its date in <paramref name="local"/> time.</summary>
+    internal static RunResult Run(RunFigure figure, TimeZoneInfo local) => new(
+        figure.Run.Activity.Name,
+        figure.Ship is { } ship ? GameName.OfShip(ship) : null,
+        figure.Run.Issuer is { } issuer ? GameName.Of(issuer) : null,
+        LocalCalendar.DayOf(LocalCalendar.LocalDate(figure.Run.WorkEnd!.Value, local)),
+        Figures.Aeuc(figure.Profit),
+        Figures.Hours(figure.Hours),
+        figure.Rate is { } rate ? Figures.Aeuc(rate) : null,
+        Figures.Aeuc(figure.RunningCosts));
+
     /// <summary>A run's figures, with its place among the last ten of its activity where there are four or more.</summary>
     internal RunDebriefFigures RunFigures(MoneyReport report, RunFigure run)
     {
         var comparison = LedgerDebriefs.Compare(report, run);
         return new RunDebriefFigures(
-            LedgerQueries.Run(run, local),
+            Run(run, local),
             comparison is { } c ? Ordinal(c.Place) : null,
             comparison is { } of ? Figures.Count(of.Of) : null,
             comparison is { } median ? Figures.Aeuc(median.MedianRate) : null);
@@ -174,7 +186,7 @@ internal sealed class DebriefTriggers(
     /// <summary>A session's figures: its runs up to five, the most profitable first, with the count of the rest.</summary>
     internal SessionDebriefFigures SessionFigures(SessionFigure session) => new(
         Figures.Hours(session.Hours),
-        [.. session.Runs.Take(5).Select(r => LedgerQueries.Run(r, local))],
+        [.. session.Runs.Take(5).Select(r => Run(r, local))],
         session.Runs.Count > 5 ? session.Runs.Count - 5 : null,
         Figures.Count(session.Runs.Count),
         Figures.Aeuc(session.Profit),

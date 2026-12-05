@@ -8,8 +8,7 @@ namespace Quartermaster.Tests.App;
 
 /// <summary>
 /// The ledger's measures as the store's tables and views (ADR 0035, docs/crew-member.md "The Tables"): <c>history</c> is
-/// built from one made-up ledger, and each view's figures are checked against the answer the fixed tool gives over the
-/// same ledger, so that a query and the tool agree.
+/// built from one made-up ledger, and each view's rows are checked whole, so that a change to a measure shows.
 /// </summary>
 public sealed class HistoryMeasuresTests : IDisposable
 {
@@ -29,98 +28,45 @@ public sealed class HistoryMeasuresTests : IDisposable
 
     private readonly CrewStore _store = CrewStore.Open();
     private readonly List<LedgerRecord> _records = Ledger();
-    private readonly LedgerQueries _queries;
-
-    public HistoryMeasuresTests()
-    {
-        _queries = new LedgerQueries(
-            _ => Task.FromResult<IReadOnlyList<LedgerRecord>>(_records),
-            TimeZoneInfo.Utc,
-            new FixedTime(Now),
-            () => new TripNow(null, false, null, null, null, null),
-            StopNames.Through(() => Places),
-            () => Places);
-        _store.Write(HistoryAdapter.Rows(_records, TimeZoneInfo.Utc, Places, new FixedTime(Now)));
-    }
+    public HistoryMeasuresTests() => _store.Write(HistoryAdapter.Rows(_records, TimeZoneInfo.Utc, Places, new FixedTime(Now)));
 
     public void Dispose() => _store.Dispose();
 
     [Fact]
-    public async Task ShipMonths_EachShipAndMonth_AgreesWithEarningsByShipAndWithRunningCosts()
+    public void ShipMonths_EachShipAndMonth_GivesItsRunsProfitAndRunningCosts()
     {
-        var cancellation = TestContext.Current.CancellationToken;
-        var months = new[] { "2026-11", "2026-12" };
-        var expected = new List<List<object?>>();
-        foreach (var month in months)
-        {
-            var earned = (await _queries.EarningsAsync(new LedgerPeriod(month), EarningsBy.Ship, cancellation)).Groups;
-            var paid = (await _queries.RunningCostsAsync(new LedgerPeriod(month), cancellation)).Ships;
-            foreach (var ship in earned.Select(g => g.Ship!.Text).Union(paid.Select(s => s.Ship.Text)).Order(StringComparer.Ordinal))
-            {
-                var group = earned.SingleOrDefault(g => g.Ship!.Text == ship);
-                var cost = paid.SingleOrDefault(s => s.Ship.Text == ship);
-                expected.Add([ship, month, group?.Runs ?? "0", group?.Profit ?? "0", cost?.Total ?? "0", cost?.OutsideRuns ?? "0", group?.ProfitAfterRunningCosts ?? "0", cost?.HoursFlown ?? "0.0"]);
-            }
-        }
-
         var rows = Read(
             "SELECT ship, month, run_count, profit_auec, running_costs_auec, running_costs_outside_runs_auec, profit_after_running_costs_auec, flown_hours " +
             "FROM ship_months ORDER BY month, ship", QueryViews.ShipMonths);
 
-        Assert.Equal(expected.Count, rows.Count);
-        Assert.Contains(expected, e => (string)e[0]! == "Prospector");
-        Assert.Contains(expected, e => (string)e[1]! == "2026-12");
-        Assert.Contains(expected, e => (string)e[5]! != "0");
-        Assert.Equal(expected.Select(e => string.Join('|', e)), rows.Select(r => string.Join('|', (string)r[0]!, (string)r[1]!, Figures.Count((long)r[2]!), Figures.Aeuc((long)r[3]!), Figures.Aeuc((long)r[4]!), Figures.Aeuc((long)r[5]!), Figures.Aeuc((long)r[6]!), Figures.Hours((double)r[7]!))));
+        Assert.Equal(
+            ["Cutlass Black|2026-11|2|19,000|1,100|0|19,000|1.6", "Cutlass Black|2026-12|1|20,000|0|0|20,000|0.0", "Prospector|2026-12|1|12,000|500|500|11,500|0.6"],
+            rows.Select(r => string.Join('|', (string)r[0]!, (string)r[1]!, Figures.Count((long)r[2]!), Figures.Aeuc((long)r[3]!), Figures.Aeuc((long)r[4]!), Figures.Aeuc((long)r[5]!), Figures.Aeuc((long)r[6]!), Figures.Hours((double)r[7]!))));
     }
 
     [Fact]
-    public async Task Routes_EachRouteOneWay_AgreesWithFuelRoutes_AndGivesTheSpreadOnlyFromFourLegs()
+    public void Routes_EachRouteOneWay_GivesItsLegs_AndTheSpreadOnlyFromFourLegs()
     {
-        var result = await _queries.FuelRoutesAsync(currentShip: false, null, null, TestContext.Current.CancellationToken);
-        var expected = result.Routes
-            .Select(r =>
-            {
-                var hydrogen = r.Kinds.Single(k => k.Kind == "hydrogen");
-                return string.Join('|', r.Ship.Text, r.From.Text, r.To.Text, hydrogen.Legs, hydrogen.Spread?.Median, hydrogen.Spread?.LowerQuartile, hydrogen.Spread?.UpperQuartile);
-            })
-            .Order(StringComparer.Ordinal)
-            .ToList();
-
         var rows = Read(
             "SELECT ship, from_stop, to_stop, leg_count, spoiled_count, usual_hydrogen_share, low_hydrogen_share, high_hydrogen_share FROM routes",
             QueryViews.Routes);
-        var said = rows
-            .Select(r => string.Join('|', (string)r[0]!, (string)r[1]!, (string)r[2]!, Figures.Count((long)r[3]!), r[5] is double m ? Figures.Share(m) : null, r[6] is double l ? Figures.Share(l) : null, r[7] is double h ? Figures.Share(h) : null))
-            .Order(StringComparer.Ordinal)
-            .ToList();
 
-        // Only routes with a leg that counts are in the tool's answer; the view adds those with only spoiled legs, last.
-        Assert.Equal(expected, said.Where(s => !s.Contains("|0|", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
-        Assert.NotEmpty(result.Spoiled);
-        Assert.Contains(rows, r => r[5] is double && (long)r[3]! >= 4);
-        Assert.Contains(rows, r => r[5] is null && (long)r[3]! is > 0 and < 4);
-        Assert.Equal(result.Spoiled.Sum(s => int.Parse(s.Legs, System.Globalization.CultureInfo.InvariantCulture)), rows.Sum(r => (long)r[4]!));
+        Assert.Equal(
+            ["Cutlass Black|Made-Up Port|Made-Up Port|5|1|25%|20%|30%", "Cutlass Black|Made-Up Port|beacon_42|1|0|||"],
+            rows
+                .Select(r => string.Join('|', (string)r[0]!, (string)r[1]!, (string)r[2]!, Figures.Count((long)r[3]!), Figures.Count((long)r[4]!), r[5] is double m ? Figures.Share(m) : null, r[6] is double l ? Figures.Share(l) : null, r[7] is double h ? Figures.Share(h) : null))
+                .Order(StringComparer.Ordinal));
     }
 
     [Fact]
-    public async Task OpenRunsAndBooks_AgreeWithLedgerStatus()
+    public void OpenRunsAndBooks_GiveTheOpenRunsAndWhatWaits()
     {
-        var status = await _queries.StatusAsync(TestContext.Current.CancellationToken);
-
         var open = Read("SELECT activity, costs_auec, age_days FROM open_runs ORDER BY costs_auec DESC", QueryViews.OpenRuns);
         var books = Assert.Single(Read(
             "SELECT open_run_count, open_costs_auec, kept_apart_spent_auec, kept_apart_income_auec, unlabelled_count FROM books", QueryViews.Books));
 
-        Assert.NotEmpty(status.OpenRuns);
-        Assert.NotEqual("0", status.IncomeApart);
-        Assert.Equal(
-            status.OpenRuns.Select(r => $"{r.Activity}|{r.CostsSoFar}|{r.AgeDays}"),
-            open.Select(r => $"{r[0]}|{Figures.Aeuc((long)r[1]!)}|{Figures.Count((long)r[2]!)}"));
-        Assert.Equal(
-            (status.OpenRunsCount, status.SpendingApart, status.IncomeApart, status.WaitingForLabel),
-            (Figures.Count((long)books[0]!), Figures.Aeuc((long)books[2]!), Figures.Aeuc((long)books[3]!), Figures.Count((long)books[4]!)));
-        Assert.Equal(Figures.Aeuc(status.OpenRuns.Sum(r => long.Parse(r.CostsSoFar.Replace(",", "", StringComparison.Ordinal), System.Globalization.CultureInfo.InvariantCulture))), Figures.Aeuc((long)books[1]!));
+        Assert.Equal(["contract|800|-32"], open.Select(r => $"{r[0]}|{Figures.Aeuc((long)r[1]!)}|{Figures.Count((long)r[2]!)}"));
+        Assert.Equal("1|800|0|300|0", string.Join('|', Figures.Count((long)books[0]!), Figures.Aeuc((long)books[1]!), Figures.Aeuc((long)books[2]!), Figures.Aeuc((long)books[3]!), Figures.Count((long)books[4]!)));
     }
 
     [Fact]

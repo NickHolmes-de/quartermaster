@@ -143,9 +143,9 @@ internal static class VoiceCommand
         var setOption = new Option<string>("--set") { HelpName = "file", Description = "The measuring set: tests/Quartermaster.Tests/Voice/llm-measure-set.txt.", Required = true };
         var thinkingOption = new Option<string>("--thinking") { HelpName = "off|low", Description = "off, as the app sends its requests, or low for adaptive thinking at low effort, to compare the two. The app's own setting doesn't change.", DefaultValueFactory = _ => "off" };
         thinkingOption.AcceptOnlyFromAmong("off", "low");
-        var withholdOption = new Option<string?>("--withhold") { HelpName = "tool|all|reads", Description = "One of the ledger's fixed tools to leave out of every request, or all for every one of them, so that its questions go through query: only the set's lines that need it are run, each with what its answer must hold, as in tests/Quartermaster.Tests/Voice/llm-fixed-tools-set.txt (docs/crew-member.md \"The Fixed Tools\"). reads leaves out every tool but query and game_action, with query as the only tool that reads (ADR 0035), and runs every line of any set." };
-        withholdOption.AcceptOnlyFromAmong([.. LlmMeasure.Withholdable, LlmMeasure.EveryLedgerTool, LlmMeasure.EveryReadTool]);
-        var measureLlm = new Command("measure-llm", "Run the made-up commands and questions against the real API with your key, a made-up ledger and a made-up store, and print how many came out right (docs/voice.md \"The Models\"). Each costs a fraction of a cent.")
+        var withholdOption = new Option<string?>("--withhold") { HelpName = "reads", Description = "reads leaves out every tool but query and game_action, so that query is the only tool that reads (ADR 0035), and runs every line of the set (docs/crew-member.md \"The Fixed Tools\")." };
+        withholdOption.AcceptOnlyFromAmong(LlmMeasure.EveryReadTool);
+        var measureLlm = new Command("measure-llm", "Run the made-up commands and questions against the real API with your key, a made-up store and made-up places and readings, and print how many came out right (docs/voice.md \"The Models\"). Each costs a fraction of a cent.")
         {
             setOption,
             thinkingOption,
@@ -254,7 +254,8 @@ internal static class VoiceCommand
 
     /// <summary>
     /// Runs <see cref="LlmMeasure"/> on the set's file with the player's key. Exits 0 when it ran, 1 without a key or
-    /// when the set can't be read or, with a tool withheld, holds no line that needs it.
+    /// when the set can't be read or, with the tools that read withheld, holds a question that needs one and says not
+    /// what its answer must hold.
     /// </summary>
     private static async Task<int> MeasureLlmAsync(string setFile, LlmThinking thinking, string? withheld, CancellationToken cancellation)
     {
@@ -269,22 +270,11 @@ internal static class VoiceCommand
             return 1;
         }
 
-        if (withheld is not null)
+        // An answer through query is checked only against what its line expects: with nothing, any figure would pass.
+        if (set.Any(u => !u.IsCommand && u.Expected.Any(e => e == LlmTools.Query || LlmMeasure.Withholds(withheld, e)) && u.ExpectedWords.Count == 0))
         {
-            var named = withheld == LlmMeasure.EveryLedgerTool ? "any of the ledger's tools" : withheld == LlmMeasure.EveryReadTool ? "a tool that reads" : withheld;
-            set = LlmMeasure.Needing(set, withheld);
-            if (set.Count == 0)
-            {
-                Console.Out.WriteLine($"No line of the set needs {named}.");
-                return 1;
-            }
-
-            // An answer through query is checked only against what its line expects: with nothing, any figure would pass.
-            if (set.Any(u => !u.IsCommand && u.Expected.Any(e => LlmMeasure.Withholds(withheld, e)) && u.ExpectedWords.Count == 0))
-            {
-                Console.Out.WriteLine($"A line that needs {named} has no expects column: run it with the fixed tools' set.");
-                return 1;
-            }
+            Console.Out.WriteLine("A line answered through query has no expects column.");
+            return 1;
         }
 
         if (set.Count > ExchangeBudget.Most)

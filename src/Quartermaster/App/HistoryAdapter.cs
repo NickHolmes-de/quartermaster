@@ -197,7 +197,7 @@ internal static class HistoryAdapter
     }
 
     /// <summary>
-    /// Each route one way, by ship, on the stops' keys, as <c>fuel_routes</c> gives it: its legs with a hydrogen figure and
+    /// Each route one way, by ship, on the stops' keys: its legs with a hydrogen figure and
     /// the spread of them from four legs, and with it the legs spoiled between its two stops, which are in no figure. A
     /// route with only spoiled legs has none counted.
     /// </summary>
@@ -228,7 +228,7 @@ internal static class HistoryAdapter
             ShipName(ship), Named(from, places).Name, Named(to, places).Name, (long)legs, (long)spoiled,
             spread?.Median, spread?.LowerQuartile, spread?.UpperQuartile);
 
-    /// <summary>An open run's age in whole days, as <c>ledger_status</c> gives it.</summary>
+    /// <summary>An open run's age in whole days.</summary>
     private static long AgeDays(LedgerRun run, DateTimeOffset now) => (long)(now - run.Start).TotalDays;
 
     /// <summary>

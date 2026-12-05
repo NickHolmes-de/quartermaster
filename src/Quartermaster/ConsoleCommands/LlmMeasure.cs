@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Quartermaster.App;
-using Quartermaster.Calendar;
 using Quartermaster.GameState;
 using Quartermaster.Ledger;
 using Quartermaster.Places;
@@ -70,11 +69,11 @@ internal sealed record MeasuredUtterance(bool IsCommand, IReadOnlyList<string> E
 /// <param name="Rounds">The requests the exchange made, at most <see cref="Answers.MostRequests"/>.</param>
 /// <param name="CutAt">
 /// The number or date that failed the number check, as written in the answer, when it was cut. It is the made-up
-/// ledger's, never the player's, and is printed to the console only (DATA-19).
+/// store's, never the player's, and is printed to the console only (DATA-19).
 /// </param>
 /// <param name="CutSentence">
 /// The sentence the number check cut, so that the reading of a failed number is seen rather than guessed (#322). It
-/// answers a made-up utterance from the made-up ledger, and is printed to the console only (DATA-19).
+/// answers a made-up utterance from the made-up store, and is printed to the console only (DATA-19).
 /// </param>
 /// <param name="OutOfWorld">
 /// The first word of an answer's spoken text that breaks the crew member's fourth wall (<see cref="LlmMeasure.OutOfWorld"/>),
@@ -82,7 +81,7 @@ internal sealed record MeasuredUtterance(bool IsCommand, IReadOnlyList<string> E
 /// </param>
 /// <param name="OutOfWorldSentence">
 /// The sentence that holds <paramref name="OutOfWorld"/>, so that a word said in the world ("repair tools") is told from
-/// one that breaks it (#326). It answers a made-up utterance from the made-up ledger, and is printed to the console only
+/// one that breaks it (#326). It answers a made-up utterance from the made-up store, and is printed to the console only
 /// (DATA-19).
 /// </param>
 /// <param name="CutKind">The kind of the figure that failed the number check, as the app's log names it, when it was cut.</param>
@@ -127,7 +126,7 @@ internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, b
 /// <summary>
 /// <c>quartermaster voice measure-llm --set &lt;file&gt;</c>: runs the made-up commands and questions of the measuring
 /// set through the same exchange as the background app (<see cref="Answers"/>), against the real API with the player's
-/// key and a made-up ledger (<see cref="MadeUpLedger"/>), and prints the share of commands given the right actions, of
+/// key, a made-up store (<see cref="MadeUpStore"/>) and a made-up world (<see cref="MadeUpWorld"/>), and prints the share of commands given the right actions, of
 /// questions given the right queries, of answers passing the number check, and the time to the actions or the first
 /// sentence (docs/voice.md "The Models"). The developer runs it, never the tests, so that the tests call no service. Its
 /// exchanges count against the hourly bound like any (CLOUD-7), so a set holds at most 60. Each line gives the rounds
@@ -136,53 +135,28 @@ internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, b
 /// game, the app or a patch, the word, with its sentence on the line below (docs/voice.md "The Crew Member"); the summary says how many composed questions
 /// called every tool they need, and how many answers stayed in the world. <paramref name="thinking"/>
 /// runs it with thinking off, as the app does, or adaptive at low effort, to compare the two. <c>query</c> runs over a
-/// made-up store (<see cref="MadeUpStore"/>), beside every fixed tool as in the app: each line gives its queries, their
-/// time, any refusal and what the guards can't see in them (<see cref="StoreQueryTool.Unguarded"/>), and a second
-/// summary line the answers that hold what they must, the queries refused and so named, and the tokens.
-/// <paramref name="withheld"/>, one of the ledger's fixed tools or <see cref="EveryLedgerTool"/> for all ten, is left out
-/// of every request, so that its questions go through <c>query</c> and a line's need of it is met by <c>query</c>
-/// (docs/crew-member.md "The Fixed Tools").
+/// made-up store (<see cref="MadeUpStore"/>), the one tool that reads the ledger as in the app: each line gives its
+/// queries, their time, any refusal and what the guards can't see in them (<see cref="StoreQueryTool.Unguarded"/>), and
+/// a second summary line the answers that hold what they must, the queries refused and so named, and the tokens.
+/// <paramref name="withheld"/>, <see cref="EveryReadTool"/> or null, leaves every tool that reads but <c>query</c> out of
+/// every request, so that every question goes through <c>query</c> and a line's need of a place tool or a reading is met
+/// by <c>query</c> (docs/crew-member.md "The Fixed Tools").
 /// </summary>
 internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider time, TextWriter output, LlmThinking thinking = LlmThinking.Off, string? withheld = null)
 {
     /// <summary>
-    /// The fixed tools <c>--withhold</c> takes: the ledger's, whose questions <c>query</c> could answer from the views
-    /// (docs/crew-member.md "The Fixed Tools").
-    /// </summary>
-    public static IReadOnlyList<string> Withholdable { get; } = [.. LlmTools.Ledger.Select(t => t.Name)];
-
-    /// <summary>What <c>--withhold</c> takes for every one of <see cref="Withholdable"/> at once, so that <c>query</c> is the ledger's only tool.</summary>
-    public const string EveryLedgerTool = "all";
-
-    /// <summary>
-    /// What <c>--withhold</c> takes for every tool that reads but <c>query</c> (ADR 0035): the ledger's, the places' and
-    /// the game's readings, with <c>query</c> as the only tool that reads (<see cref="LlmTools.QueryAloneTool"/>) over the
-    /// app's views and functions, so that a request offers <c>query</c> and <c>game_action</c> alone.
+    /// What <c>--withhold</c> takes, and all it takes: every tool that reads but <c>query</c> (ADR 0035), the places' and
+    /// the game's readings, so that a request offers <c>query</c> and <c>game_action</c> alone.
     /// </summary>
     public const string EveryReadTool = "reads";
 
-    /// <summary>
-    /// Whether <paramref name="tool"/> is withheld by <paramref name="withheld"/>: that tool, <see cref="EveryLedgerTool"/>
-    /// for one of the ledger's, or <see cref="EveryReadTool"/> for any but <c>query</c> and <c>game_action</c>.
-    /// </summary>
+    /// <summary>Whether <paramref name="tool"/> is withheld by <paramref name="withheld"/>: with <see cref="EveryReadTool"/>, any but <c>query</c> and <c>game_action</c>.</summary>
     public static bool Withholds(string? withheld, string tool) =>
-        withheld == tool
-        || (withheld == EveryLedgerTool && Withholdable.Contains(tool, StringComparer.Ordinal))
-        || (withheld == EveryReadTool && tool is not (LlmTools.Query or LlmTools.GameAction));
+        withheld == EveryReadTool && tool is not (LlmTools.Query or LlmTools.GameAction);
 
-    /// <summary>
-    /// The lines of the set its run measures: those that need a tool <paramref name="withheld"/> withholds, or, with
-    /// <see cref="EveryReadTool"/>, every line, so that the commands show <c>game_action</c> still chosen beside one read
-    /// tool and a question needing no tool still calls none.
-    /// </summary>
-    public static IReadOnlyList<MeasuredUtterance> Needing(IReadOnlyList<MeasuredUtterance> set, string withheld) =>
-        withheld == EveryReadTool ? set : [.. set.Where(u => u.Expected.Any(e => Withholds(withheld, e)))];
-
-    /// <summary>Every tool, but those withheld; with <see cref="EveryReadTool"/>, <c>query</c> as the only tool that reads, and <c>game_action</c>.</summary>
+    /// <summary>Every tool, or with <see cref="EveryReadTool"/>, <c>query</c> and <c>game_action</c> alone.</summary>
     private readonly IReadOnlyList<ToolDefinition> _tools =
-        withheld == EveryReadTool ? [LlmTools.QueryAloneTool, LlmTools.GameActionTool]
-        : withheld is null ? LlmTools.All
-        : [.. LlmTools.All.Where(t => !Withholds(withheld, t.Name))];
+        withheld == EveryReadTool ? [LlmTools.QueryTool, LlmTools.GameActionTool] : LlmTools.All;
 
     /// <summary>The expected column of a question that needs no tool.</summary>
     public const string NoTool = "none";
@@ -417,7 +391,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
 
     private async Task<MeasuredResult> RunOneAsync(MeasuredUtterance utterance, ExchangeBudget budget, CancellationToken cancellation)
     {
-        var ledger = new MadeUpLedger(time, new StateNow(utterance.NoteItems, utterance.Situation));
+        var world = new MadeUpWorld(new StateNow(utterance.NoteItems, utterance.Situation));
         var queries = new List<StoreQueryRun>();
         using var store = new MadeUpStore(time, run => queries.Add(run));
         var counting = new CountingClient(client);
@@ -430,9 +404,8 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
         using var log = ConsoleSession.Log(TextWriter.Null, time);
         var answers = new Answers(
             new LlmSender(counting, keys, time, log),
-            ledger,
-            ledger,
-            ledger,
+            world,
+            world,
             budget,
             saying =>
             {
@@ -474,11 +447,11 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
             return new MeasuredResult(utterance, carried.SequenceEqual(utterance.Expected, StringComparer.Ordinal), true, carried, first, ending, rounds, FirstInputTokens: firstInput, ToolCallOutputTokens: callOutputs);
         }
 
-        IReadOnlyList<string> tools = queries.Count > 0 ? [.. ledger.Called, LlmTools.Query] : ledger.Called;
-        // A need of the tool withheld is met by query alone, should the model call the withheld tool by its name anyway.
+        IReadOnlyList<string> tools = queries.Count > 0 ? [.. world.Called, LlmTools.Query] : world.Called;
+        // A need of a tool withheld is met by query alone, should the model call the withheld tool by its name anyway.
         var right = utterance.NeedsNoTool ? tools.Count == 0 : utterance.Expected.All(e => tools.Contains(Withholds(withheld, e) ? LlmTools.Query : e, StringComparer.Ordinal));
-        // What the line expects is the made-up store's: an answer from a fixed tool gives the made-up ledger's figures,
-        // which are the code's, so it is checked only where query answers the line.
+        // What the line expects is the made-up store's: an answer from a place tool or a reading gives the made-up
+        // world's figures, which are the code's, so it is checked only where query answers the line.
         var throughQuery = utterance.Expected.Any(e => e == LlmTools.Query || Withholds(withheld, e));
         var answered = heard.Any(s => s is TextSaying);
         var cut = heard.Any(s => s is ClipSaying { Clip: ClipTable.CouldntCheck or ClipTable.NoAnswer });
@@ -590,39 +563,16 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
 }
 
 /// <summary>
-/// A made-up ledger, store of places and game reading for the measuring, whose figures and positions are fixed and
-/// invented, so that no player's data reaches the API while the questions are measured. The places are answered by the app's own
+/// A made-up store of places and game reading for the measuring, whose figures and positions are fixed and invented, so
+/// that no player's data reaches the API while the questions are measured. The places are answered by the app's own
 /// <see cref="PlaceQueries"/>, with the player at Everus Harbor, so that a misspelt name is matched as in the app. It
 /// keeps the tools called, in order.
 /// </summary>
-/// <param name="time">
-/// The clock a period's month or day is worked out from, as <see cref="LedgerQueries"/> does, so that "this month" is
-/// the month the run is in and the model sees no period that disagrees with today's date (#326). The system's clock when
-/// none is given.
-/// </param>
 /// <param name="state">The made-up state note's items and situation, as the set's line gives them; none when null.</param>
-internal sealed class MadeUpLedger(TimeProvider? time = null, StateNow? state = null) : ILedgerQueries, IPlaceQueries, IGameReadings
+internal sealed class MadeUpWorld(StateNow? state = null) : IPlaceQueries, IGameReadings
 {
-    private readonly TimeProvider _time = time ?? TimeProvider.System;
-
     /// <summary>The made-up note and situation the set's line gives, read as the app reads its own; not a tool, so not among <see cref="Called"/>.</summary>
     public Task<StateNow> StateNoteAsync(CancellationToken cancellation) => Task.FromResult(state ?? StateNow.None);
-
-    /// <summary>A period as the real queries label it: <c>this_month (2026-12)</c>, or <c>all</c> or a month as it is.</summary>
-    internal string Label(LedgerPeriod period)
-    {
-        var today = LocalCalendar.LocalDate(_time.GetUtcNow(), _time.LocalTimeZone);
-        var span = period.Value switch
-        {
-            LedgerPeriod.All => LocalCalendar.AllTime,
-            LedgerPeriod.Today => LocalCalendar.DayOf(today),
-            LedgerPeriod.Yesterday => LocalCalendar.DayOf(today.AddDays(-1)),
-            LedgerPeriod.ThisMonth => LocalCalendar.MonthOf(today),
-            LedgerPeriod.LastMonth => LocalCalendar.MonthOf(today.AddMonths(-1)),
-            var month => month,
-        };
-        return period.Value == span ? span : $"{period.Value} ({span})";
-    }
 
     public Task<EnduranceResult> HydrogenAsync(CancellationToken cancellation)
     {
@@ -732,184 +682,6 @@ internal sealed class MadeUpLedger(TimeProvider? time = null, StateNow? state = 
                 return [.. _called];
             }
         }
-    }
-
-    public Task<EarningsResult> EarningsAsync(LedgerPeriod period, EarningsBy by, CancellationToken cancellation)
-    {
-        Call(LlmTools.Earnings);
-        var name = by.ToString().ToLowerInvariant();
-        IReadOnlyList<EarningsGroup> groups = by switch
-        {
-            EarningsBy.Activity =>
-            [
-                new("contract", null, null, "6", "128,000", "5.5", "23,300", new("21,000", "17,500", "26,000"), null),
-                new("mining", null, null, "3", "41,000", "2.5", "16,400", null, ["12,000", "16,000", "20,000"]),
-            ],
-            // By ship, the running costs outside runs are running_costs' made-up OutsideRuns, and the profit after them is
-            // worked out and rounded as LedgerQueries does, so that the two tools agree.
-            EarningsBy.Ship =>
-            [
-                new(null, GameName.Of("Cutlass Black"), null, "7", "139,000", "6.4", "21,700", new("20,500", "16,800", "25,100"), null, Figures.Aeuc(1_850), Figures.Aeuc(139_000 - 1_850)),
-                new(null, GameName.Of("Prospector"), null, "2", "30,000", "1.6", "18,800", null, ["15,000", "22,000"], Figures.Aeuc(0), Figures.Aeuc(30_000)),
-            ],
-            _ =>
-            [
-                new(null, null, GameName.Of("Crusader Security"), "4", "92,000", "3.6", "25,600", new("24,000", "20,000", "29,000"), null),
-                new(null, null, GameName.Of("faction unknown"), "2", "36,000", "1.9", "18,900", null, ["17,000", "21,000"]),
-            ],
-        };
-        return Task.FromResult(new EarningsResult(Label(period), name, groups, null, "9", "169,000", "8.0", "21,100", null, Figures.Count(groups.Count)));
-    }
-
-    public Task<RecentRunsResult> RecentRunsAsync(int count, string? activity, CancellationToken cancellation)
-    {
-        Call(LlmTools.RecentRuns);
-        RunResult[] runs =
-        [
-            new("contract", GameName.Of("Cutlass Black"), GameName.Of("Crusader Security"), "2026-11-28", "12,400", "0.6", "20,700", "300"),
-            new("mining", GameName.Of("Prospector"), null, "2026-11-27", "16,000", "1.0", "16,000", "1,200"),
-            new("trade", GameName.Of("Cutlass Black"), null, "2026-11-25", "8,450", "0.8", "10,600", "150"),
-        ];
-        var chosen = runs.Where(r => activity is null || r.Activity == activity).Take(count).ToList();
-        return Task.FromResult(new RecentRunsResult(chosen, chosen.Count == 0 ? "no closed run" : null, Figures.Count(chosen.Count)));
-    }
-
-    public Task<RunningCostsResult> RunningCostsAsync(LedgerPeriod period, CancellationToken cancellation)
-    {
-        Call(LlmTools.RunningCosts);
-        return Task.FromResult(new RunningCostsResult(
-            Label(period),
-            [
-                new(GameName.Of("Cutlass Black"), [new("fuel", "3,200"), new("repair", "1,800"), new("ammunition", "950")], "5,950", "6.4", "930", "4,100", "1,850"),
-                new(GameName.Of("Prospector"), [new("fuel", "1,100")], "1,100", "1.6", "688", "1,100", "0"),
-            ],
-            null,
-            null,
-            "2",
-            new CostTotalsResult([new("fuel", "4,300"), new("repair", "1,800"), new("ammunition", "950")], "7,050", "5,200", "1,850")));
-    }
-
-    public Task<LedgerStatusResult> StatusAsync(CancellationToken cancellation)
-    {
-        Call(LlmTools.LedgerStatus);
-        return Task.FromResult(new LedgerStatusResult([new("contract", "2,300", "1")], null, "45,000", "0", "3", "1"));
-    }
-
-    public Task<FuelRoutesResult> FuelRoutesAsync(bool currentShip, string? fromName, string? toName, CancellationToken cancellation)
-    {
-        Call(LlmTools.FuelRoutes);
-        var (fromPlace, toPlace) = (Found(fromName), Found(toName));
-        if ((fromName is not null && fromPlace is null) || (toName is not null && toPlace is null))
-        {
-            return Task.FromResult(new FuelRoutesResult(null, [], null, [], PlaceQueries.NoSuchPlaceNote, null, fromPlace, toPlace));
-        }
-
-        RouteResult[] routes =
-        [
-            new(GameName.Of("Cutlass Black"), GameName.Of("Everus Harbor"), GameName.Of("Lorville"), "5", [new("hydrogen", "5", new("12%", "10%", "14%"), null)], null),
-            new(GameName.Of("Cutlass Black"), GameName.Of("Lorville"), GameName.Of("Everus Harbor"), "3", [new("hydrogen", "3", null, ["9%", "11%", "13%"])], null),
-        ];
-        bool End(RouteResult route, FoundPlaceResult place) => Under(route.From, place) || Under(route.To, place);
-        var kept = routes.Where(r => (fromPlace is null || End(r, fromPlace)) && (toPlace is null || End(r, toPlace))).ToList();
-        return Task.FromResult(new FuelRoutesResult(currentShip ? GameName.Of("Cutlass Black") : null, kept, null, [new("refilled on the way", "2")], kept.Count == 0 ? LedgerQueries.NoLegNote : null, kept.Count.ToString(CultureInfo.InvariantCulture), fromPlace, toPlace));
-    }
-
-    /// <summary>The place a name finds in the made-up store, as the real queries find it; null when none.</summary>
-    private FoundPlaceResult? Found(string? name) =>
-        name is not null && _places.WhereIs(name).Places is [var place, ..] ? new FoundPlaceResult(place.Place, place.System) : null;
-
-    /// <summary>Whether a stop is the place found or on or around it, through the made-up store.</summary>
-    private bool Under(GameName? stop, FoundPlaceResult place) =>
-        stop == place.Place || (stop is not null && _places.WhereIs(stop.Text).Places is [var at, ..] && at.Place == stop && at.At == place.Place);
-
-    public Task<UsualFuelResult> UsualFuelAsync(CancellationToken cancellation)
-    {
-        Call(LlmTools.UsualFuel);
-        return Task.FromResult(new UsualFuelResult(
-            GameName.Of("Cutlass Black"),
-            GameName.Of("Everus Harbor"),
-            GameName.Of("Lorville"),
-            [new("hydrogen", "5", "12%", "16%", null, "40%", "28%", "24%")],
-            null));
-    }
-
-    public Task<DayRouteResult> DayRouteAsync(bool yesterday, CancellationToken cancellation)
-    {
-        Call(LlmTools.DayRoute);
-        DayLegResult[] legs =
-        [
-            new(GameName.Of("Cutlass Black"), GameName.Of("Everus Harbor"), GameName.Of("Lorville"), "9%", null),
-            new(GameName.Of("Cutlass Black"), GameName.Of("Lorville"), GameName.Of("Miller's Rest"), null, "refilled on the way"),
-            new(GameName.Of("Cutlass Black"), GameName.Of("Miller's Rest"), GameName.Of("Everus Harbor"), "11%", null),
-        ];
-        return Task.FromResult(new DayRouteResult(yesterday ? "yesterday" : "today", legs, null, null, Figures.Count(legs.Length)));
-    }
-
-    public Task<EarningsByPlaceResult> EarningsByPlaceAsync(LedgerPeriod period, bool byBody, string? place, CancellationToken cancellation)
-    {
-        Call(LlmTools.EarningsByPlace);
-        var found = Found(place);
-        if (place is not null && found is null)
-        {
-            return Task.FromResult(new EarningsByPlaceResult(Label(period), byBody ? "body" : "stop", [], null, PlaceQueries.NoSuchPlaceNote));
-        }
-
-        IReadOnlyList<PlaceEarningsResult> places = byBody
-            ? [new(null, GameName.Of("Hurston"), "6", "112,000", "4.8", "23,300"), new(null, GameName.Of("Crusader"), "3", "57,000", "3.2", "17,800")]
-            : [new(GameName.Of("Lorville"), null, "4", "81,000", "3.1", "26,100"), new(GameName.Of("Everus Harbor"), null, "2", "31,000", "1.7", "18,200"), new(GameName.Of("Orison"), null, "3", "57,000", "3.2", "17,800")];
-        var kept = places.Where(p => found is null || p.Body == found.Place || Under(p.Stop, found)).ToList();
-        return Task.FromResult(new EarningsByPlaceResult(Label(period), byBody ? "body" : "stop", kept, null, kept.Count == 0 ? LedgerQueries.NoRunNote : null, kept.Count.ToString(CultureInfo.InvariantCulture), found?.Place, found?.System));
-    }
-
-    public Task<CostsByStopResult> CostsByStopAsync(LedgerPeriod period, string kind, string? place, CancellationToken cancellation)
-    {
-        Call(LlmTools.CostsByStop);
-        var found = Found(place);
-        if (place is not null && found is null)
-        {
-            return Task.FromResult(new CostsByStopResult(Label(period), kind, [], null, null, [LedgerQueries.OwnPaymentsNote, PlaceQueries.NoSuchPlaceNote]));
-        }
-
-        // Each stop with its payments and total unrounded, so that the totals are worked out as LedgerQueries does.
-        (StopCostResult Row, int Payments, long Total)[] stops =
-        [
-            (new(GameName.Of("Lorville"), kind, "4", "18,400", "4,200", "2026-11-27"), 4, 18_400),
-            (new(GameName.Of("Everus Harbor"), kind, "2", "6,100", "3,050", "2026-11-20"), 2, 6_100),
-        ];
-        var kept = stops.Where(s => found is null || Under(s.Row.Stop, found)).ToList();
-        var unknown = kind != "any" && kept.Count > 0;
-        List<string> notes = [LedgerQueries.OwnPaymentsNote];
-        if (unknown)
-        {
-            notes.Add(LedgerQueries.NoKindYetNote);
-        }
-
-        if (kept.Count == 0)
-        {
-            notes.Add(LedgerQueries.NoCostNote);
-        }
-
-        return Task.FromResult(new CostsByStopResult(
-            Label(period),
-            kind,
-            [.. kept.Select(s => s.Row)],
-            null,
-            unknown ? "3" : null,
-            notes,
-            Figures.Count(kept.Count),
-            kept.Count == 0 ? null : Figures.Count(kept.Sum(s => s.Payments)),
-            kept.Count == 0 ? null : Figures.Aeuc(kept.Sum(s => s.Total)),
-            found?.Place,
-            found?.System));
-    }
-
-    public Task<LastVisitResult> LastVisitAsync(string place, CancellationToken cancellation)
-    {
-        Call(LlmTools.LastVisit);
-        var found = _places.WhereIs(place).Places;
-        return Task.FromResult(found.Count == 0
-            ? new LastVisitResult(null, null, null, null, null, null, PlaceQueries.NoSuchPlaceNote)
-            : new LastVisitResult(found[0].Place, found[0].System, "2026-11-27", "3", GameName.Of("Cutlass Black"), "5", null));
     }
 
     private void Call(string tool)

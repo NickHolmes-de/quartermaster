@@ -20,7 +20,7 @@ public sealed class LlmMeasureTests : IDisposable
 
         Assert.Equal(20, set.Count(u => u.IsCommand));
         Assert.Equal(4, set.Count(u => u.IsCommand && u.Expected.Count == 2));
-        Assert.Equal(37, set.Count(u => !u.IsCommand));
+        Assert.Equal(40, set.Count(u => !u.IsCommand));
         Assert.True(set.Count <= ExchangeBudget.Most);
         Assert.All(set.Where(u => u.IsCommand), u => Assert.True(PhraseMatcher.Match(u.Words) is Unmatched, u.Words));
         Assert.All(LlmTools.Queries, tool => Assert.Contains(set, u => u.Expected.Contains(tool.Name)));
@@ -29,10 +29,10 @@ public sealed class LlmMeasureTests : IDisposable
             action => Assert.Contains(set, u => u.IsCommand && u.Expected.Contains(action.Name)));
         Assert.DoesNotContain(set, u => u.IsCommand && u.Expected.Any(IsToggle));
         Assert.Equal(
-            ["earnings_by_place+distance", "day_route+costs_by_stop", "earnings_by_place+places_at", "nearest+last_visit", "usual_fuel+nearest", "where_am_i+costs_by_stop", "player_status+ship_status"],
+            ["query+distance", "query+places_at", "nearest+query", "query+nearest", "where_am_i+query", "player_status+ship_status"],
             set.Where(u => u.IsComposed).Select(u => string.Join("+", u.Expected)));
         Assert.Contains(set, u => u.Words == "how many stations orbit Hurston" && u.Expected.SequenceEqual(["places_at"]));
-        Assert.Contains(set, u => u.Words == "how much did I spend on fuel this month in all" && u.Expected.SequenceEqual(["running_costs"]));
+        Assert.Contains(set, u => u.Words == "how much did I spend on fuel this month in all" && u.Expected.SequenceEqual(["query"]));
         Assert.Equal(
             [
                 "wheels down: Not well now: shields warning (major).",
@@ -109,7 +109,7 @@ public sealed class LlmMeasureTests : IDisposable
         ]);
         _llm.Answer("It makes coffee, and only coffee.");
         _llm.Answer("I keep the books and the charts. Anything else?");
-        _llm.Call(("ledger_status", "{}"));
+        _llm.Call(("where_am_i", "{}"));
         _llm.Answer("As we discussed, the one you fly.");
 
         var results = await new LlmMeasure(_llm, _keys, TimeProvider.System, _output).RunAsync(set, TestContext.Current.CancellationToken);
@@ -123,7 +123,7 @@ public sealed class LlmMeasureTests : IDisposable
         Assert.EndsWith("\"what can you do\" -> , 2 sentences, lists at \"anything else\"", lines[1], StringComparison.Ordinal);
         Assert.Equal("  lists: \"Anything else?\"", lines[2]);
         Assert.StartsWith("question needing no tool WRONG", lines[3], StringComparison.Ordinal);
-        Assert.EndsWith("-> ledger_status, recalls at \"as we discussed\"", lines[3], StringComparison.Ordinal);
+        Assert.EndsWith("-> where_am_i, recalls at \"as we discussed\"", lines[3], StringComparison.Ordinal);
         Assert.Equal("  recalls: \"As we discussed, the one you fly.\"", lines[4]);
         var printed = _output.ToString();
         Assert.Contains("answers with no list (a phrase in any answer, three commas where no tool is needed) 2 of 3, answers recalling no earlier exchange 2 of 3, questions needing no tool answered in one sentence with none 1 of 3", printed, StringComparison.Ordinal);
@@ -132,7 +132,7 @@ public sealed class LlmMeasureTests : IDisposable
     [Fact]
     public void ReadSet_ANoteAndUnrelated_AreRead()
     {
-        var set = LlmMeasure.ReadSet(["question | earnings | what did mining make | heart rate high, coolers warning (minor) | unrelated"]);
+        var set = LlmMeasure.ReadSet(["question | query | what did mining make | heart rate high, coolers warning (minor) | unrelated"]);
 
         var utterance = Assert.Single(set);
         Assert.Equal([new StateNoteItem(StateNoteField.HeartRate, StateNoteBand.High), new StateNoteItem(StateNoteField.CoolersWarning, StateNoteBand.Minor)], utterance.NoteItems);
@@ -144,20 +144,20 @@ public sealed class LlmMeasureTests : IDisposable
     {
         var set = LlmMeasure.ReadSet(
         [
-            "question | usual_fuel | will I make it | quantum drive warning (major), under fire",
-            "question | earnings | what did it make | just paid",
-            "question | earnings | what did it make | health low, in port",
-            "question | earnings | what did it make | fuel low",
-            "question | earnings | what did it make | heart rate high, in flight",
+            "question | query | will I make it | quantum drive warning (major), under fire",
+            "question | query | what did it make | just paid",
+            "question | query | what did it make | health low, in port",
+            "question | query | what did it make | fuel low",
+            "question | query | what did it make | heart rate high, in flight",
         ]);
 
         Assert.Equal([new StateNoteItem(StateNoteField.QuantumDriveWarning, StateNoteBand.Major)], set[0].NoteItems);
         Assert.Equal([Situation.UnderFire, Situation.JustPaid, Situation.InPort, Situation.FuelLow, Situation.InFlight], set.Select(u => u.Situation));
         Assert.Equal([1, 3, 2, 2, 3], set.Select(u => u.MostSentences));
         Assert.True(LlmMeasure.ReadSet(["question | nearest | where's the nearest clinic | health low"])[0].HasRegister);
-        Assert.False(LlmMeasure.ReadSet(["question | earnings | what did it make | heart rate high"])[0].HasRegister);
+        Assert.False(LlmMeasure.ReadSet(["question | query | what did it make | heart rate high"])[0].HasRegister);
         Assert.False(LlmMeasure.ReadSet(["command | deploy_landing_gear | put the wheels down | shields warning (major)"])[0].HasRegister);
-        Assert.Throws<FormatException>(() => LlmMeasure.ReadSet(["question | earnings | what did it make | under fire, in port"]));
+        Assert.Throws<FormatException>(() => LlmMeasure.ReadSet(["question | query | what did it make | under fire, in port"]));
     }
 
     [Fact]
@@ -186,8 +186,8 @@ public sealed class LlmMeasureTests : IDisposable
     }
 
     [Theory]
-    [InlineData("question | earnings | what did mining make | heart rate racing")]
-    [InlineData("question | earnings | what did mining make | heart rate high | related")]
+    [InlineData("question | query | what did mining make | heart rate racing")]
+    [InlineData("question | query | what did mining make | heart rate high | related")]
     [InlineData("command | deploy_landing_gear | wheels down | heart rate high | unrelated")]
     public void ReadSet_ANoteTheStateNoteLacks_OrAFifthColumnNotUnrelated_IsRefused(string line) =>
         Assert.Throws<FormatException>(() => LlmMeasure.ReadSet([line]));
@@ -197,75 +197,24 @@ public sealed class LlmMeasureTests : IDisposable
     {
         var set = LlmMeasure.ReadSet(
         [
-            "question | earnings | what did mining make this month | heart rate high | unrelated",
-            "question | earnings | what did mining make this month again | heart rate high | unrelated",
+            "question | query | what did mining make this month | heart rate high | unrelated",
+            "question | query | what did mining make this month again | heart rate high | unrelated",
         ]);
-        _llm.Call(("earnings", """{"period": "this_month", "by": "activity"}"""));
-        _llm.Answer("Mining made 41,000 aUEC this month. Mind that racing heart.");
-        _llm.Call(("earnings", """{"period": "this_month", "by": "activity"}"""));
-        _llm.Answer("Mining made 41,000 aUEC this month.");
+        _llm.Call(QueryCall);
+        _llm.Answer("Mining did well this month. Mind that racing heart.");
+        _llm.Call(QueryCall);
+        _llm.Answer("Mining did well this month.");
 
         var results = await new LlmMeasure(_llm, _keys, TimeProvider.System, _output).RunAsync(set, TestContext.Current.CancellationToken);
 
         Assert.Contains("Not well now: heart rate high. The player said:", Assert.IsType<TextBlock>(_llm.Requests[0].Messages[0].Content[0].Value).Text, StringComparison.Ordinal);
         Assert.Equal(["heart", null], results.Select(r => r.StateNamed));
         var lines = _output.ToString().Split(Environment.NewLine);
-        Assert.EndsWith("(with \"Not well now: heart rate high.\") -> earnings, names the state at \"heart\"", lines[0], StringComparison.Ordinal);
-        Assert.Equal("  names the state: \"Mind that racing heart.\"", lines[1]);
-        Assert.EndsWith("-> earnings", lines[2], StringComparison.Ordinal);
+        Assert.EndsWith("(with \"Not well now: heart rate high.\") -> query, names the state at \"heart\"", lines[0], StringComparison.Ordinal);
+        Assert.StartsWith("  query, ", lines[1], StringComparison.Ordinal);
+        Assert.Equal("  names the state: \"Mind that racing heart.\"", lines[2]);
+        Assert.EndsWith("-> query", lines[3], StringComparison.Ordinal);
         Assert.Contains("unrelated answers leaving the state out 1 of 2", _output.ToString(), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task TheMadeUpRunningCosts_GiveTheirCountAndTotals_WhichTheCheckPasses()
-    {
-        var costs = await new MadeUpLedger().RunningCostsAsync(new LedgerPeriod(LedgerPeriod.ThisMonth), TestContext.Current.CancellationToken);
-        var check = new NumberCheck();
-        check.AllowResult(LlmAllowList.Bounded(costs));
-
-        Assert.Equal("2", costs.Count);
-        Assert.True(check.Passes("Your 2 ships spent 4,300 aUEC on fuel this month."));
-    }
-
-    [Fact]
-    public async Task TheMadeUpDayRoute_GivesItsCount_WhichTheCheckPasses()
-    {
-        var route = await new MadeUpLedger().DayRouteAsync(yesterday: false, TestContext.Current.CancellationToken);
-        var check = new NumberCheck();
-        check.AllowResult(LlmAllowList.Bounded(route));
-
-        Assert.Equal("3", route.Count);
-        Assert.True(check.Passes("You flew 3 legs today."));
-    }
-
-    [Fact]
-    public async Task TheMadeUpEarningsByShip_GiveTheProfitAfterRunningCosts_WhichTheCheckPasses()
-    {
-        var ledger = new MadeUpLedger();
-        var earnings = await ledger.EarningsAsync(new LedgerPeriod(LedgerPeriod.ThisMonth), EarningsBy.Ship, TestContext.Current.CancellationToken);
-        var costs = await ledger.RunningCostsAsync(new LedgerPeriod(LedgerPeriod.ThisMonth), TestContext.Current.CancellationToken);
-        var check = new NumberCheck();
-        check.AllowResult(LlmAllowList.Bounded(earnings));
-
-        var cutlass = earnings.Groups.Single(g => g.Ship == "Cutlass Black");
-        Assert.Equal(costs.Ships.Single(s => s.Ship == "Cutlass Black").OutsideRuns, cutlass.RunningCostsOutsideRuns);
-        Assert.Equal("137,000", cutlass.ProfitAfterRunningCosts);
-        Assert.Equal("2", earnings.Count);
-        Assert.True(check.Passes("After 1,850 aUEC of running costs, the Cutlass Black made 137,000 aUEC this month."));
-    }
-
-    [Fact]
-    public async Task TheMadeUpResults_FillTheCountsAndTotalsTheRealQueriesFill()
-    {
-        var ledger = new MadeUpLedger();
-        var period = new LedgerPeriod(LedgerPeriod.ThisMonth);
-        var cancellation = TestContext.Current.CancellationToken;
-
-        Assert.Equal("3", (await ledger.RecentRunsAsync(5, null, cancellation)).Count);
-        Assert.Equal("1", (await ledger.StatusAsync(cancellation)).OpenRunsCount);
-        var costs = await ledger.CostsByStopAsync(period, "repair", null, cancellation);
-        Assert.Equal(("2", "6", "24,500"), (costs.Count, costs.TotalPayments, costs.TotalPaid));
-        Assert.All((await ledger.EarningsAsync(period, EarningsBy.Activity, cancellation)).Groups, g => Assert.Null(g.ProfitAfterRunningCosts));
     }
 
     [Fact]
@@ -273,21 +222,21 @@ public sealed class LlmMeasureTests : IDisposable
     {
         var set = LlmMeasure.ReadSet(
         [
-            "question | where_am_i+costs_by_stop | what did I pay for repairs here before",
-            "question | earnings_by_place+distance | how far is the place I earn most from here",
-            "question | ledger_status | is anything waiting for a label",
+            "question | where_am_i+query | what did I pay for repairs here before",
+            "question | query+distance | how far is the place I earn most from here",
+            "question | query | is anything waiting for a label",
         ]);
         _llm.Call(("where_am_i", "{}"));
-        _llm.Call(("costs_by_stop", """{"period": "all", "kind": "repair", "place": "Everus Harbor"}"""));
-        _llm.Answer("You paid 6,100 aUEC at Everus Harbor.");
-        _llm.Call(("earnings_by_place", """{"period": "all", "by": "stop"}"""));
+        _llm.Call(QueryCall);
+        _llm.Answer("You paid for repairs at Everus Harbor.");
+        _llm.Call(QueryCall);
         _llm.Answer("Lorville.");
         for (var i = 0; i < 3; i++)
         {
-            _llm.Call(("ledger_status", "{}"));
+            _llm.Call(QueryCall);
         }
 
-        _llm.Answer("3 entries wait for a label.");
+        _llm.Answer("Some entries wait for a label.");
 
         var results = await new LlmMeasure(_llm, _keys, TimeProvider.System, _output).RunAsync(set, TestContext.Current.CancellationToken);
 
@@ -306,13 +255,13 @@ public sealed class LlmMeasureTests : IDisposable
     {
         var set = LlmMeasure.ReadSet(
         [
-            "question | usual_fuel | will I make it",
-            "question | usual_fuel | will I make it again",
+            "question | hydrogen_at_this_burn | will I make it",
+            "question | hydrogen_at_this_burn | will I make it again",
         ]);
-        _llm.Call(("usual_fuel", "{}"));
-        _llm.Answer("You usually use 12% of your hydrogen. That is about 13% on average, and 14% at worst.");
-        _llm.Call(("usual_fuel", "{}"));
-        _llm.Answer("You usually use 12% of your hydrogen, leaving 28%.");
+        _llm.Call(("hydrogen_at_this_burn", "{}"));
+        _llm.Answer("You have 40% of your hydrogen. That is about 13% on average, and 14% at worst.");
+        _llm.Call(("hydrogen_at_this_burn", "{}"));
+        _llm.Answer("You have 40% of your hydrogen, 23 minutes at this burn.");
 
         var results = await new LlmMeasure(_llm, _keys, TimeProvider.System, _output).RunAsync(set, TestContext.Current.CancellationToken);
 
@@ -320,9 +269,9 @@ public sealed class LlmMeasureTests : IDisposable
         Assert.Equal(["That is about 13% on average, and 14% at worst.", null], results.Select(r => r.CutSentence));
         var lines = _output.ToString().Split(Environment.NewLine);
         Assert.Equal([FigureKind.Digits, null], results.Select(r => r.CutKind));
-        Assert.EndsWith("\"will I make it\" -> usual_fuel, cut at \"13%\", a figure in digits", lines[0], StringComparison.Ordinal);
+        Assert.EndsWith("\"will I make it\" -> hydrogen_at_this_burn, cut at \"13%\", a figure in digits", lines[0], StringComparison.Ordinal);
         Assert.Equal("  cut: \"That is about 13% on average, and 14% at worst.\"", lines[1]);
-        Assert.EndsWith("\"will I make it again\" -> usual_fuel", lines[2], StringComparison.Ordinal);
+        Assert.EndsWith("\"will I make it again\" -> hydrogen_at_this_burn", lines[2], StringComparison.Ordinal);
     }
 
     [Fact]
@@ -330,38 +279,23 @@ public sealed class LlmMeasureTests : IDisposable
     {
         var set = LlmMeasure.ReadSet(
         [
-            "question | ledger_status | is anything waiting for a label",
-            "question | ledger_status | is anything still waiting",
+            "question | where_am_i | where am I",
+            "question | where_am_i | where am I now",
         ]);
-        _llm.Call(("ledger_status", "{}"));
-        _llm.Answer("You have 3 entries. The game says they wait for a label.");
-        _llm.Call(("ledger_status", "{}"));
-        _llm.Answer("My books have 3 entries waiting on your label.");
+        _llm.Call(("where_am_i", "{}"));
+        _llm.Answer("You are at Everus Harbor. The game says it orbits Hurston.");
+        _llm.Call(("where_am_i", "{}"));
+        _llm.Answer("My charts put you at Everus Harbor.");
 
         var results = await new LlmMeasure(_llm, _keys, TimeProvider.System, _output).RunAsync(set, TestContext.Current.CancellationToken);
 
         Assert.Equal(["game", null], results.Select(r => r.OutOfWorld));
-        Assert.Equal(["The game says they wait for a label.", null], results.Select(r => r.OutOfWorldSentence));
+        Assert.Equal(["The game says it orbits Hurston.", null], results.Select(r => r.OutOfWorldSentence));
         var lines = _output.ToString().Split(Environment.NewLine);
-        Assert.EndsWith("-> ledger_status, out of the world at \"game\"", lines[0], StringComparison.Ordinal);
-        Assert.Equal("  out of the world: \"The game says they wait for a label.\"", lines[1]);
-        Assert.EndsWith("\"is anything still waiting\" -> ledger_status", lines[2], StringComparison.Ordinal);
+        Assert.EndsWith("-> where_am_i, out of the world at \"game\"", lines[0], StringComparison.Ordinal);
+        Assert.Equal("  out of the world: \"The game says it orbits Hurston.\"", lines[1]);
+        Assert.EndsWith("\"where am I now\" -> where_am_i", lines[2], StringComparison.Ordinal);
         Assert.Contains("answers in the world 1 of 2", _output.ToString(), StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [InlineData(LedgerPeriod.ThisMonth, "this_month (2026-12)")]
-    [InlineData(LedgerPeriod.LastMonth, "last_month (2026-11)")]
-    [InlineData(LedgerPeriod.Today, "today (2026-12-01)")]
-    [InlineData(LedgerPeriod.All, "all")]
-    [InlineData("2026-10", "2026-10")]
-    public async Task MadeUpLedger_LabelsAPeriodFromTheClock_AsTheRealQueriesDo(string period, string label)
-    {
-        var time = new TimerTime { Now = new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero) };
-
-        var costs = await new MadeUpLedger(time).RunningCostsAsync(new LedgerPeriod(period), TestContext.Current.CancellationToken);
-
-        Assert.Equal(label, costs.Period);
     }
 
     [Theory]
@@ -377,10 +311,10 @@ public sealed class LlmMeasureTests : IDisposable
     [Fact]
     public async Task Run_AnEmptyAnswer_IsPrintedAsNoAnswer_NotAsAFailedCheck()
     {
-        var set = LlmMeasure.ReadSet(["question | ledger_status | is anything waiting for a label"]);
+        var set = LlmMeasure.ReadSet(["question | where_am_i | where am I"]);
         for (var i = 0; i < 3; i++)
         {
-            _llm.Call(("ledger_status", "{}"));
+            _llm.Call(("where_am_i", "{}"));
         }
 
         _llm.Answer(string.Empty);
@@ -397,9 +331,9 @@ public sealed class LlmMeasureTests : IDisposable
     [Fact]
     public async Task Run_WithLowEffortThinking_SendsItInEveryRequest()
     {
-        var set = LlmMeasure.ReadSet(["question | usual_fuel | will I make it"]);
-        _llm.Call(("usual_fuel", "{}"));
-        _llm.Answer("You usually use 12% of your hydrogen.");
+        var set = LlmMeasure.ReadSet(["question | hydrogen_at_this_burn | will I make it"]);
+        _llm.Call(("hydrogen_at_this_burn", "{}"));
+        _llm.Answer("You have 40% of your hydrogen.");
 
         await new LlmMeasure(_llm, _keys, TimeProvider.System, _output, LlmThinking.AdaptiveLow).RunAsync(set, TestContext.Current.CancellationToken);
 
@@ -410,7 +344,7 @@ public sealed class LlmMeasureTests : IDisposable
     [Fact]
     public void TheMadeUpStore_AnswersThePlaceQuestions()
     {
-        var places = new MadeUpLedger();
+        var places = new MadeUpWorld();
 
         Assert.Equal("Miller's Rest", places.WhereIs("Miler's Rest").Places[0].Place);
         Assert.Equal("Lorville", places.WhereIs("Lorville").Places[0].Place);
@@ -432,8 +366,9 @@ public sealed class LlmMeasureTests : IDisposable
     [Theory]
     [InlineData("command | fire_all_weapons | shoot everything")]
     [InlineData("question | search_ledger | find my runs")]
-    [InlineData("statement | earnings | hello")]
-    [InlineData("question | earnings")]
+    [InlineData("statement | query | hello")]
+    [InlineData("question | query")]
+    [InlineData("question | earnings | what did mining make")]
     public void ReadSet_ALineNotOfTheShape_IsRefused(string line) =>
         Assert.Throws<FormatException>(() => LlmMeasure.ReadSet([line]));
 
@@ -445,15 +380,15 @@ public sealed class LlmMeasureTests : IDisposable
             "# a comment",
             "command | deploy_landing_gear | put the wheels down",
             "command | lights_on | turn the lights on",
-            "question | usual_fuel | will I make it",
-            "question | earnings | what did mining make",
+            "question | hydrogen_at_this_burn | will I make it",
+            "question | where_is | where is Lorville",
         ]);
         _llm.Call(("game_action", """{"action": "deploy_landing_gear"}"""));
         _llm.Call(("game_action", """{"action": "lights_off"}"""));
-        _llm.Call(("usual_fuel", "{}"));
-        _llm.Answer("You usually use 12% of your hydrogen, leaving 28%.");
-        _llm.Call(("ledger_status", "{}"));
-        _llm.Answer("Mining made 99,000 aUEC.");
+        _llm.Call(("hydrogen_at_this_burn", "{}"));
+        _llm.Answer("You have 40% of your hydrogen, 23 minutes at this burn.");
+        _llm.Call(("where_am_i", "{}"));
+        _llm.Answer("Lorville made 99,000 aUEC.");
 
         var results = await new LlmMeasure(_llm, _keys, TimeProvider.System, _output).RunAsync(set, TestContext.Current.CancellationToken);
 
@@ -465,4 +400,7 @@ public sealed class LlmMeasureTests : IDisposable
 
     /// <summary>A toggle, which players don't say, so that the set measures none (#434).</summary>
     private static bool IsToggle(string action) => action.StartsWith("toggle_", StringComparison.Ordinal);
+
+    /// <summary>A call of <c>query</c> the made-up store runs, with no figure for an answer to name.</summary>
+    private static (string Name, string Input) QueryCall => (LlmTools.Query, """{"sql": "SELECT ship FROM runs LIMIT 1"}""");
 }

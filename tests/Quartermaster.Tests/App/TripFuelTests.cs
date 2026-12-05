@@ -1,0 +1,312 @@
+using Quartermaster.App;
+using Quartermaster.GameState;
+using Quartermaster.Ledger;
+using Quartermaster.Logging;
+using Quartermaster.Places;
+using Quartermaster.Store.Sqlite;
+using Quartermaster.Voice.Llm;
+using Quartermaster.Voice.Speaking;
+
+namespace Quartermaster.Tests.App;
+
+/// <summary>
+/// <c>now.trip_fuel</c> and the trip's fuel callout against made-up legs and made-up readings of the game now. Every
+/// field the store does not take carries a marker value, and no row may hold one (DATA-17).
+/// </summary>
+public sealed class TripFuelTests
+{
+    private const string Ship = "DRAK_Cutlass_Black";
+    private const string Station = "Everus Harbor";
+    private const string Outpost = "Lorville";
+
+    private static readonly DateTimeOffset T0 = new(2026, 11, 2, 12, 0, 0, TimeSpan.Zero);
+
+    private readonly List<LedgerRecord> _records = [new() { Kind = LedgerKinds.SessionStart, Time = T0, Session = T0, Channel = "MARKERCHANNEL", Build = "MARKERBUILD" }];
+    private TripNow _trip = new(Ship, Pilot: true, Station, Outpost, Hydrogen: 0.5, Quantum: null);
+    private int _legs;
+
+    [Fact]
+    public void TripFuelView_ThreeLegs_GivesTheMedianTheMostAndWhatWouldBeLeft()
+    {
+        Legs(0.10, 0.30, 0.20);
+
+        var row = TripFuelRow(_trip);
+
+        Assert.Equal(("Cutlass Black", Station, Outpost, null), (Cleaned(row[0]), Cleaned(row[1]), Cleaned(row[2]), row[3]));
+        Assert.Equal(("3", "20%", "30%", "50%", "30%", "20%"), Hydrogen(row));
+        Assert.All(row[10..16], Assert.Null);
+        NoMarker(string.Join('|', row));
+    }
+
+    [Fact]
+    public void TripFuelView_ATankThatWouldRunDry_GivesWhatIsLeftBelowZero()
+    {
+        Legs(0.40, 0.60, 0.50);
+
+        var row = TripFuelRow(_trip with { Hydrogen = 0.45 });
+
+        Assert.Equal(("-5%", "-15%"), (Share(row[8]), Share(row[9])));
+    }
+
+    [Fact]
+    public void TripFuelView_FewerThanThreeLegs_GivesNoMedian_AndSaysWhy()
+    {
+        Legs(0.10, 0.20);
+
+        var row = TripFuelRow(_trip);
+
+        Assert.Equal(NowAdapter.FewLegsNote, row[3]);
+        Assert.Equal(("2", null), (Hydrogen(row).Legs, Hydrogen(row).Median));
+    }
+
+    [Fact]
+    public void TripFuelView_NoReading_GivesTheLegsButNothingLeft()
+    {
+        Legs(0.10, 0.20, 0.30);
+
+        var row = TripFuelRow(_trip with { Hydrogen = null });
+
+        Assert.Null(row[3]);
+        Assert.Equal(("3", "20%", "30%", null, null, null), Hydrogen(row));
+    }
+
+    [Theory]
+    [InlineData(null, Station, Outpost, NowAdapter.NoShipNote)]
+    [InlineData(Ship, Station, null, NowAdapter.NoTargetNote)]
+    [InlineData(Ship, null, Outpost, NowAdapter.NoStopNote)]
+    [InlineData(Ship, Outpost, Station, NowAdapter.NoRouteLegNote)]
+    public void TripFuelView_NoTrip_GivesTheReasonAndNoFigure(string? ship, string? stop, string? target, string note)
+    {
+        Legs(0.10, 0.20, 0.30);
+
+        var row = TripFuelRow(new(ship, ship is not null, stop, target, 0.5, null));
+
+        Assert.Equal(note, row[3]);
+        Assert.All(row[4..16], Assert.Null);
+    }
+
+    [Fact]
+    public void TripFuelView_AStopNamedByTheRoutesStart_IsTheStopTheLegsAreFoundFrom()
+    {
+        Legs(0.10, 0.30, 0.20);
+
+        var row = TripFuelRow(_trip with { Stop = null, Start = Station });
+
+        Assert.Equal(Station, row[1]);
+        Assert.Equal("20%", Hydrogen(row).Median);
+    }
+
+    [Fact]
+    public void TripFuelView_WithNoLedger_GivesTheReasonThereIsNoLegOfTheRoute()
+    {
+        var row = TripFuelRow(_trip, noLedger: true);
+
+        Assert.Equal(NowAdapter.NoRouteLegNote, row[3]);
+        Assert.All(row.Skip(4), Assert.Null);
+    }
+
+    [Fact]
+    public void TripKinds_ThreeLegsAndAReading_GiveWhatWouldBeLeftForTheCallout()
+    {
+        Legs(0.40, 0.60, 0.50);
+
+        var kind = Assert.Single(TripFuelCheck.Kinds(_records, Ship, Station, Outpost, _trip with { Hydrogen = 0.55 }));
+
+        // 0.55 in the tank less the median 0.50, and less the most 0.60.
+        Assert.Equal(FuelKind.Hydrogen, kind.Kind);
+        Assert.Equal(0.05, kind.LeftAfterMedian, 9);
+        Assert.Equal(-0.05, kind.LeftAfterMost, 9);
+    }
+
+    [Fact]
+    public void TripKinds_FewerThanThreeLegsOrNoReading_GiveNone()
+    {
+        Legs(0.40, 0.60);
+        Assert.Empty(TripFuelCheck.Kinds(_records, Ship, Station, Outpost, _trip));
+
+        Legs(0.50);
+        Assert.Empty(TripFuelCheck.Kinds(_records, Ship, Station, Outpost, _trip with { Hydrogen = null }));
+    }
+
+    [Fact]
+    public void TripKinds_TwoEntityNamesTheStoreMapsToOnePlace_DrawOnBoth()
+    {
+        _records.AddRange([.. Leg(0, 0.10, to: "OOC_Port_A"), .. Leg(60, 0.30, to: "OOC_Port_B"), .. Leg(120, 0.20, to: "OOC_Port_A"), .. Leg(180, 0.50, to: "beacon_42")]);
+        var store = new PlaceIndex(new PlaceStore(PlaceStore.CurrentFormat, "LIVE", "made-up", "0.0", "0", T0,
+        [
+            new("StarMapObject.Port", "Made-Up Port", PlaceKind.Station, null, true, null, [], ["OOC_Port_A", "OOC_Port_B"]),
+        ]));
+
+        Assert.Single(TripFuelCheck.Kinds(_records, Ship, Station, "OOC_Port_B", _trip, StopNames.KeysThrough(() => store)));
+        Assert.Empty(TripFuelCheck.Kinds(_records, Ship, Station, "OOC_Port_B", _trip));
+    }
+
+    [Fact]
+    public async Task TripFuelCheck_ThePilotAtANamedStop_HandsTheCalloutsTheTrip()
+    {
+        Legs(0.40, 0.60, 0.50);
+        var callouts = new List<object>();
+        using var log = new AppLog(new StringWriter(), TimeProvider.System, profile: null);
+        var check = new TripFuelCheck(_ => Task.FromResult<IReadOnlyList<LedgerRecord>>(_records), () => _trip with { Hydrogen = 0.55 }, stop => stop, (_, _) => false, action => action(), input => callouts.Add(input.Value!), TimeProvider.System, log);
+
+        await check.Targeted(T0);
+
+        var fuel = Assert.IsType<TripFuel>(Assert.Single(callouts));
+        Assert.Equal(Outpost, fuel.Destination);
+        Assert.Equal(FuelKind.Hydrogen, Assert.Single(fuel.Kinds).Kind);
+    }
+
+    [Theory]
+    [InlineData(false, Station)]
+    [InlineData(true, null)]
+    public async Task TripFuelCheck_NotThePilotOrNoStop_WorksNothingOut(bool pilot, string? stop)
+    {
+        Legs(0.40, 0.60, 0.50);
+        var callouts = new List<object>();
+        var read = 0;
+        using var log = new AppLog(new StringWriter(), TimeProvider.System, profile: null);
+        var check = new TripFuelCheck(
+            _ =>
+            {
+                read++;
+                return Task.FromResult<IReadOnlyList<LedgerRecord>>(_records);
+            },
+            () => _trip with { Pilot = pilot, Stop = stop, Hydrogen = 0.55 },
+            s => s,
+            (_, _) => false,
+            action => action(),
+            input => callouts.Add(input.Value!),
+            TimeProvider.System,
+            log);
+
+        await check.Targeted(T0);
+        await check.Routed(T0);
+
+        Assert.Equal(0, read);
+        Assert.Empty(callouts);
+    }
+
+    [Fact]
+    public async Task TripFuelCheck_ASessionsFirstDepartureNamedByARoutesStart_WaitsForTheRouteLine()
+    {
+        // Three sessions, each leaving the city it began at.
+        foreach (var (hour, used, start) in new[] { (0, 0.10, "Made-up City"), (1, 0.30, "made-up city"), (2, 0.20, "Made-up City") })
+        {
+            var session = T0.AddHours(hour);
+            LedgerRecord At(string kind, double minutes, LedgerContext context, string? state = null) =>
+                new() { Kind = kind, Time = session.AddMinutes(minutes), Game = "LIVE 4.10.0.1", Session = session, At = context, State = state };
+            _records.AddRange(
+            [
+                new() { Kind = LedgerKinds.SessionStart, Time = session, Session = session },
+                At(LedgerKinds.Landing, 1, Context(landed: false, 0.9)),
+                At(LedgerKinds.Quantum, 2, Context(landed: false, null, "OOC_Port_A") with { Start = start }, QuantumStates.Targeted),
+                At(LedgerKinds.Quantum, 3, Context(landed: false, null, "OOC_Port_A"), QuantumStates.Arrived),
+                At(LedgerKinds.Landing, 5, Context(landed: true, 0.9 - used)),
+            ]);
+        }
+
+        _records.Sort((a, b) => a.Time.CompareTo(b.Time));
+        var store = new PlaceIndex(new PlaceStore(PlaceStore.CurrentFormat, "LIVE", "made-up", "0.0", "0", T0,
+        [
+            new("StarMapObject.City", "Made-Up City", PlaceKind.City, null, true, null, [], []),
+            new("StarMapObject.Port", "Made-Up Port", PlaceKind.Station, null, true, null, [], ["OOC_Port_A"]),
+        ]));
+        _trip = new(Ship, Pilot: true, Stop: null, "OOC_Port_A", Hydrogen: 0.5, Quantum: null, Start: "Made-up City");
+        var callouts = new List<object>();
+        using var log = new AppLog(new StringWriter(), TimeProvider.System, profile: null);
+        var check = new TripFuelCheck(
+            _ => Task.FromResult<IReadOnlyList<LedgerRecord>>(_records),
+            () => _trip,
+            StopNames.KeysThrough(() => store),
+            StopNames.StartsThrough(() => store),
+            action => action(),
+            input => callouts.Add(input.Value!),
+            TimeProvider.System,
+            log);
+
+        // The callout waits for the route line that follows the target line, whose start names the stop.
+        var set = T0.AddHours(5);
+        await check.Targeted(set);
+        Assert.Empty(callouts);
+        await check.Routed(set);
+        Assert.Equal("OOC_Port_A", Assert.IsType<TripFuel>(Assert.Single(callouts)).Destination);
+
+        // A route line at a fuel request, with no target set beside it, checks nothing.
+        await check.Routed(set.AddMinutes(1));
+        Assert.Single(callouts);
+
+        // A route line just before its target line counts at the target.
+        await check.Routed(set.AddMinutes(2));
+        await check.Targeted(set.AddMinutes(2));
+        Assert.Equal(2, callouts.Count);
+
+        // A target with no route line beside it waits, and a later route line is not its own.
+        await check.Targeted(set.AddMinutes(3));
+        await check.Routed(set.AddMinutes(4));
+        Assert.Equal(2, callouts.Count);
+    }
+
+    private static string? Cleaned(object? name) => name is string text ? (string?)GameName.Of(text) : null;
+
+    private static string? Share(object? value) => value is double share ? Figures.Share(share) : null;
+
+    /// <summary>The hydrogen columns: the legs, the median, the most, what is in the tank, and what would be left after the median and the most.</summary>
+    private static (string? Legs, string? Median, string? Most, string? InTank, string? LeftAfterMedian, string? LeftAfterMost) Hydrogen(object?[] row) =>
+        (row[4] is long legs ? Figures.Count((int)legs) : null, Share(row[5]), Share(row[6]), Share(row[7]), Share(row[8]), Share(row[9]));
+
+    /// <summary>The one row of <c>now.trip_fuel</c> after <see cref="NowAdapter"/> writes it for the trip, read back through the store.</summary>
+    private object?[] TripFuelRow(TripNow trip, bool noLedger = false)
+    {
+        using var store = CrewStore.Open();
+        store.Write(NowAdapter.Rows(trip, places: null, noLedger ? null : _records));
+        using var reader = SqliteConnection.Open(":memory:", SqliteOpenOptions.ReadWrite | SqliteOpenOptions.Uri);
+        foreach (var (schema, uri) in store.Databases)
+        {
+            reader.Execute($"ATTACH '{uri}' AS {schema}");
+        }
+
+        using var statement = reader.Prepare("SELECT * FROM now.trip_fuel");
+        Assert.True(statement.Step());
+        var row = new object?[statement.ColumnCount];
+        for (var i = 0; i < row.Length; i++)
+        {
+            row[i] = statement.Kind(i) switch
+            {
+                SqliteValueKind.WholeNumber => statement.GetInt64(i),
+                SqliteValueKind.Real => statement.GetDouble(i),
+                SqliteValueKind.Null => null,
+                _ => statement.GetText(i),
+            };
+        }
+
+        Assert.False(statement.Step());
+        return row;
+    }
+
+    /// <summary>A leg from the station to the outpost for each share of the tank used, an hour apart.</summary>
+    private void Legs(params double[] used)
+    {
+        foreach (var share in used)
+        {
+            _records.AddRange(Leg(_legs++ * 60, share));
+        }
+    }
+
+    private static List<LedgerRecord> Leg(double start, double used, string ship = Ship, string to = Outpost) =>
+    [
+        Record(LedgerKinds.Quantum, start, Context(landed: false, null, Station, ship), QuantumStates.Arrived),
+        Record(LedgerKinds.Landing, start + 1, Context(landed: true, 0.9, ship: ship)),
+        Record(LedgerKinds.Landing, start + 10, Context(landed: false, 0.9, ship: ship)),
+        Record(LedgerKinds.Quantum, start + 11, Context(landed: false, null, to, ship), QuantumStates.Targeted),
+        Record(LedgerKinds.Quantum, start + 12, Context(landed: false, null, to, ship), QuantumStates.Arrived),
+        Record(LedgerKinds.Landing, start + 15, Context(landed: true, 0.9 - used, ship: ship)),
+    ];
+
+    private static LedgerContext Context(bool landed, double? hydrogen, string? destination = null, string ship = Ship) =>
+        new() { Seat = Seats.Seated, Role = CrewRoles.Pilot, Ship = ship, Landed = landed, Power = true, Hydrogen = hydrogen, Destination = destination, Armistice = "MARKERZONE" };
+
+    private static LedgerRecord Record(string kind, double minutes, LedgerContext? at, string? state = null) =>
+        new() { Kind = kind, Time = T0.AddMinutes(minutes), Game = "LIVE 4.10.0.1", Session = T0, At = at, State = state };
+
+    private static void NoMarker(string text) => Assert.DoesNotContain("MARKER", text, StringComparison.Ordinal);
+}

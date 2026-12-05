@@ -117,43 +117,25 @@ internal sealed partial class NumberCheck
     public const int MostLimitAllowed = StoreQueryTool.MostRows;
 
     /// <summary>
-    /// Allows the checked inputs of a call <see cref="LlmTools.Parse"/> accepted: a count as its number, and a period's
-    /// month as that month. Of a <c>query</c> that ran, its outer select's <c>LIMIT</c> when it is one bare literal of
-    /// <see cref="MostLimitAllowed"/> or less, and each date or month it wrote in the tools' form, whole (#428). Nothing
-    /// else the call holds is allowed.
+    /// Allows the checked inputs of a call <see cref="LlmTools.Parse"/> accepted: of a <c>query</c> that ran, its outer
+    /// select's <c>LIMIT</c> when it is one bare literal of <see cref="MostLimitAllowed"/> or less, and each date or month
+    /// it wrote in the tools' form, whole (#428). No other tool takes a number or a date, and nothing else the call holds
+    /// is allowed.
     /// </summary>
     public void AllowInputs(QueryCall call)
     {
-        if (call.Value is SqlQueryCall sql)
+        if (call.Value is not SqlQueryCall sql)
         {
-            var written = QueryNumbers.Of(sql.Sql);
-            if (written.Limit is { } limit and <= MostLimitAllowed)
-            {
-                _allowed.Add(limit);
-            }
-
-            _allowedDates.UnionWith(written.Dates);
             return;
         }
 
-        var period = call switch
+        var written = QueryNumbers.Of(sql.Sql);
+        if (written.Limit is { } limit and <= MostLimitAllowed)
         {
-            EarningsCall earnings => earnings.Period,
-            RunningCostsCall costs => costs.Period,
-            EarningsByPlaceCall places => places.Period,
-            CostsByStopCall stops => stops.Period,
-            RecentRunsCall or LedgerStatusCall or FuelRoutesCall or UsualFuelCall or HydrogenCall or PlayerStatusCall or ShipStatusCall or LastVisitCall or DayRouteCall
-                or WhereIsCall or NearestCall or DistanceCall or PlacesAtCall or WhereAmICall or SqlQueryCall => null,
-        };
-        if (period is not null && DateOrMonth().IsMatch(period.Value))
-        {
-            _allowedDates.Add(period.Value);
+            _allowed.Add(limit);
         }
 
-        if (call.Value is RecentRunsCall recent)
-        {
-            _allowed.Add(recent.Count);
-        }
+        _allowedDates.UnionWith(written.Dates);
     }
 
     /// <summary>The numbers and dates of a string a result holds.</summary>

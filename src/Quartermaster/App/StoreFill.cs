@@ -11,7 +11,7 @@ namespace Quartermaster.App;
 /// ledger is read and derived off it.
 /// </summary>
 /// <param name="store">The store it writes, which it owns.</param>
-/// <param name="load">Reads the ledger's records: <see cref="LedgerQueries.FromFile"/>.</param>
+/// <param name="load">Reads the ledger's records: <see cref="LedgerRecords.FromFile"/>.</param>
 /// <param name="stamp">The ledger's file's length and last write, read before each check, which tells a change by this app or by <c>label</c>.</param>
 /// <param name="local">The PC's time zone, which the dates and months are in.</param>
 /// <param name="places">The store of places now; null for none.</param>

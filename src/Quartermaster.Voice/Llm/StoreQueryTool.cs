@@ -60,8 +60,7 @@ public sealed partial class StoreQueryTool(QueryConnection connection, Action<St
 
     /// <summary>
     /// The spread in words, sent as <c>middle_half</c> with a result that holds quartiles, so that the model, which calls
-    /// the quartiles the middle half of its own accord, says a "half" the result holds and the number check passes (#432),
-    /// as <c>fuel_routes</c>' <c>middle_half</c> does (#322).
+    /// the quartiles the middle half of its own accord, says a "half" the result holds and the number check passes (#432).
     /// </summary>
     public const string MiddleHalf = "half of the rows lie between the quartiles";
 

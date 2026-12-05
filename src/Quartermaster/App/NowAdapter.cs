@@ -31,11 +31,26 @@ internal static class NowAdapter
         return State(rows, trip, places);
     }
 
+    /// <summary><c>trip_fuel</c>'s reason with no ship seated, from a fixed set in the code.</summary>
+    public const string NoShipNote = "no ship seated";
+
+    /// <summary><c>trip_fuel</c>'s reason with no quantum target set.</summary>
+    public const string NoTargetNote = "no quantum target set";
+
+    /// <summary><c>trip_fuel</c>'s reason when the stop the ship is at has no name.</summary>
+    public const string NoStopNote = "the stop the ship is at has no name";
+
+    /// <summary><c>trip_fuel</c>'s reason when no leg of the route was flown in this ship.</summary>
+    public const string NoRouteLegNote = "no leg of this route in this ship";
+
+    /// <summary><c>trip_fuel</c>'s reason when fewer legs were flown than a usual figure needs.</summary>
+    public const string FewLegsNote = "fewer than three legs";
+
     /// <summary>
-    /// The fuel for the trip from where the player is to the quantum target, as <c>usual_fuel</c> gives it
-    /// (<see cref="LedgerQueries.UsualFuelAsync"/>, docs/ledger.md "The Fuel a Leg Usually Takes"): the ship, the stop it is
-    /// at (a jump's, else the route's start) and the target, and for each fuel with a leg of the route in this ship the legs,
-    /// the usual and the most, what is in the tank and what would be left after each; or only the reason there is none.
+    /// The fuel for the trip from where the player is to the quantum target (docs/ledger.md "The Fuel a Leg Usually
+    /// Takes"): the ship, the stop it is at (a jump's, else the route's start) and the target, and for each fuel with a
+    /// leg of the route in this ship the legs, the usual and the most, what is in the tank and what would be left after
+    /// each; or only the reason there is none.
     /// </summary>
     private static object?[] TripFuel(TripNow trip, PlaceIndex? places, IReadOnlyList<LedgerRecord> records)
     {
@@ -44,7 +59,7 @@ internal static class NowAdapter
 
         if (trip.Ship is not { } shipClass)
         {
-            return Row(null, null, null, LedgerQueries.NoShipNote);
+            return Row(null, null, null, NoShipNote);
         }
 
         var ship = HistoryAdapter.ShipName(shipClass);
@@ -54,19 +69,19 @@ internal static class NowAdapter
         var to = trip.Target is null ? null : stopName(trip.Target);
         if (trip.Target is null)
         {
-            return Row(ship, from, null, LedgerQueries.NoTargetNote);
+            return Row(ship, from, null, NoTargetNote);
         }
 
         if (stop is null)
         {
-            return Row(ship, null, to, LedgerQueries.NoStopNote);
+            return Row(ship, null, to, NoStopNote);
         }
 
         // The route is matched on the stops' keys, as the routes are (docs/ledger.md "Routes").
         var usual = LedgerLegs.Usual(
             records, shipClass, stop, trip.Target, trip.Hydrogen, trip.Quantum,
             StopNames.KeysThrough(() => places), StopNames.StartsThrough(() => places)) ?? [];
-        var reason = usual.Count == 0 ? LedgerQueries.NoRouteLegNote : usual.All(u => u.Median is null) ? LedgerQueries.FewLegsNote : null;
+        var reason = usual.Count == 0 ? NoRouteLegNote : usual.All(u => u.Median is null) ? FewLegsNote : null;
         return Row(ship, from, to, reason, usual.FirstOrDefault(u => u.Kind == FuelKind.Hydrogen), usual.FirstOrDefault(u => u.Kind == FuelKind.Quantum));
     }
 

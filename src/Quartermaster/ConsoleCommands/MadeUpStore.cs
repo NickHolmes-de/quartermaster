@@ -9,12 +9,11 @@ namespace Quartermaster.ConsoleCommands;
 
 /// <summary>
 /// A made-up crew member's store for <c>measure-llm</c>: the app's own tables (<see cref="CrewStore"/>), filled with
-/// invented runs, legs, stops and running costs, the player at Everus Harbor in the Cutlass, and the made-up ledger's
+/// invented runs, legs, stops and running costs, the player at Everus Harbor in the Cutlass, and the made-up world's
 /// places written by the app's own <see cref="PlacesAdapter"/>, so that the place tools and the views know the same
 /// places; read through the app's own views (<see cref="QueryViews"/>) and places' functions
 /// (<see cref="PlaceFunctions"/>) on the guarded connection. No player's data
-/// reaches the API while <c>query</c> is measured. Its figures are its own, not the made-up ledger's fixed results: a
-/// line whose answer must hold a figure is one only <c>query</c> answers. Its dates are set from the clock: this month's
+/// reaches the API while <c>query</c> is measured. Its dates are set from the clock: this month's
 /// work on its first day and today, last month's on its 15th.
 /// </summary>
 internal sealed class MadeUpStore : IDisposable
@@ -32,7 +31,7 @@ internal sealed class MadeUpStore : IDisposable
             var history = History(today);
             _store.Write(history);
             _store.Write(Now(history));
-            var places = new PlaceIndex(MadeUpLedger.MadeUpPlaces());
+            var places = new PlaceIndex(MadeUpWorld.MadeUpPlaces());
             _store.Write(PlacesAdapter.Rows(places));
             _functions = PlaceFunctions.On(_store.Databases, () => places);
             Connection = QueryViews.Open(_store.Databases, _functions.All);
@@ -228,9 +227,9 @@ internal sealed class MadeUpStore : IDisposable
             (long)used.Count, usual, most, inTank, inTank - usual, inTank - most,
             null, null, null, null, null, null);
 
-        // The invented player and ship, as the app writes them: the food is given the low band the made-up ledger's tool gives it,
+        // The invented player and ship, as the app writes them: the food is given the low band the made-up world's tool gives it,
         // since no threshold is set before #356.
-        var readings = new NowReadings(MadeUpLedger.Player, MadeUpLedger.Ship, new HydrogenNow(CutlassClass, Pilot: true, Landed: false, InTank: inTank, MinutesLeft: 23.4));
+        var readings = new NowReadings(MadeUpWorld.Player, MadeUpWorld.Ship, new HydrogenNow(CutlassClass, Pilot: true, Landed: false, InTank: inTank, MinutesLeft: 23.4));
         var written = NowAdapter.Rows(new TripNow(null, false, null, null, null, null), places: null, records: null, readings);
         foreach (var table in new[] { StoreTables.Player, StoreTables.Ship, StoreTables.Warnings })
         {

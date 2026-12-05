@@ -13,7 +13,7 @@ public static class QueryViews
 {
     /// <summary>
     /// Each closed run, with its activity, ship, faction, the local date and stop where its work ended, and its figures:
-    /// its rate the ledger's own, none for a run of less than a minute's work, so that a query and the fixed tools agree.
+    /// its rate the ledger's own, none for a run of less than a minute's work, so that a query and the report agree.
     /// </summary>
     public const string Runs =
         "CREATE TEMP VIEW runs AS SELECT number AS run, activity, ship, faction, day, month, stop, body, " +

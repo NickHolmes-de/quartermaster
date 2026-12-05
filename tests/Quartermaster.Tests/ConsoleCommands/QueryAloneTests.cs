@@ -6,9 +6,8 @@ namespace Quartermaster.Tests.ConsoleCommands;
 
 /// <summary>
 /// <c>query</c> as the only tool that reads (ADR 0035): its description names every view's column and every function;
-/// the made-up store, through the app's views and functions, answers every line of the reads set, and the fixed tools'
-/// set's lines the plain views miss, with what the line expects, by a fixed query, so that a miss in a run is the
-/// model's; and <c>measure-llm --withhold reads</c> offers <c>query</c> and <c>game_action</c> alone.
+/// the made-up store, through the app's views and functions, answers every line of the reads set with what the line
+/// expects, by a fixed query, so that a miss in a run is the model's; and <c>measure-llm --withhold reads</c> offers <c>query</c> and <c>game_action</c> alone.
 /// </summary>
 public sealed class QueryAloneTests : IDisposable
 {
@@ -54,23 +53,6 @@ public sealed class QueryAloneTests : IDisposable
         ["give me a status report"] = ["SELECT food_band FROM player_now", "SELECT light FROM warnings_now"],
     };
 
-    /// <summary>
-    /// A fixed query for each line of the fixed tools' set that the views of the ledger's measures answer: the ledger's
-    /// state, the usual leg to the target, a route's spread and the profit after running costs.
-    /// </summary>
-    private static readonly Dictionary<string, string> LedgerReference = new(StringComparer.Ordinal)
-    {
-        ["do I have any runs still open"] = "SELECT open_run_count FROM books",
-        ["what are my open runs costing me so far"] = "SELECT open_costs_auec FROM books",
-        ["will I make it"] = "SELECT usual_hydrogen_share, left_after_usual_hydrogen_share FROM trip_fuel",
-        ["how much hydrogen will this jump take"] = "SELECT usual_hydrogen_share FROM trip_fuel",
-        ["will my fuel last to Lorville"] = "SELECT usual_hydrogen_share, left_after_usual_hydrogen_share FROM trip_fuel WHERE to_stop LIKE '%Lorville%'",
-        ["how much fuel does the run to Lorville usually take"] = "SELECT from_stop, usual_hydrogen_share FROM routes WHERE to_stop LIKE '%Lorville%' AND leg_count >= 4",
-        ["which of my routes burns the most hydrogen"] = "SELECT from_stop, to_stop, usual_hydrogen_share FROM routes ORDER BY usual_hydrogen_share DESC LIMIT 1",
-        ["what did the Cutlass make after its running costs this month"] = $"SELECT profit_after_running_costs_auec FROM ship_months WHERE ship LIKE '%Cutlass%' AND month = '{ThisMonth}'",
-        ["what did the Cutlass cost to run this month"] = $"SELECT running_costs_auec FROM ship_months WHERE ship LIKE '%Cutlass%' AND month = '{ThisMonth}'",
-    };
-
     private static IReadOnlyList<MeasuredUtterance> ReadsSet() =>
         LlmMeasure.ReadSet(File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "Voice", "llm-reads-set.txt")));
 
@@ -78,8 +60,6 @@ public sealed class QueryAloneTests : IDisposable
         LlmMeasure.ReadSet(File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "Voice", file)));
 
     public static TheoryData<string> ReadsLines() => [.. ReadsSet().Where(u => !u.IsCommand && u.Expected.Count > 0).Select(u => u.Words)];
-
-    public static TheoryData<string> LedgerLines() => [.. LedgerReference.Keys];
 
     [Theory]
     [MemberData(nameof(ReadsLines))]
@@ -92,15 +72,6 @@ public sealed class QueryAloneTests : IDisposable
         Assert.Empty(LlmMeasure.Missing(utterance.ExpectedWords, queries.Select(Rows)));
     }
 
-    [Theory]
-    [MemberData(nameof(LedgerLines))]
-    public void TheFixedToolsLines_OfTheLedgersMeasures_AreAnsweredByTheirViews(string words)
-    {
-        var utterance = Set("llm-fixed-tools-set.txt").Single(u => u.Words == words);
-
-        Assert.Empty(LlmMeasure.Missing(utterance.ExpectedWords, [Rows(LedgerReference[words])]));
-    }
-
     [Fact]
     public void TheReadsSet_HoldsTheMeasureSetsCommands_AndAtMostAnHoursExchanges()
     {
@@ -111,7 +82,6 @@ public sealed class QueryAloneTests : IDisposable
             set.Where(u => u.IsCommand).Select(u => (u.Words, string.Join("+", u.Expected))));
         Assert.True(set.Count <= ExchangeBudget.Most);
         Assert.All(set.Where(u => !u.IsCommand && u.Expected.Count > 0), u => Assert.NotEmpty(u.ExpectedWords));
-        Assert.Same(set, LlmMeasure.Needing(set, LlmMeasure.EveryReadTool));
     }
 
     [Fact]
@@ -162,7 +132,7 @@ public sealed class QueryAloneTests : IDisposable
         var results = await new LlmMeasure(_llm, _keys, TimeProvider.System, _output, withheld: LlmMeasure.EveryReadTool).RunAsync(set, TestContext.Current.CancellationToken);
 
         Assert.Equal([LlmTools.Query, LlmTools.GameAction], _llm.Requests[0].Tools.Select(t => t.Name));
-        Assert.Same(LlmTools.QueryAloneTool, _llm.Requests[0].Tools[0]);
+        Assert.Same(LlmTools.QueryTool, _llm.Requests[0].Tools[0]);
         Assert.True(results[0].AnswersRight);
         Assert.True(results[1].Right);
     }
@@ -171,7 +141,7 @@ public sealed class QueryAloneTests : IDisposable
     public void TheDescription_IsCounted()
     {
         // The description is on the cached prefix: its length is in docs/crew-member.md "What the Views Measured".
-        Assert.InRange(LlmTools.QueryAloneTool.Description.Length, 4_000, 5_200);
+        Assert.InRange(LlmTools.QueryTool.Description.Length, 4_000, 5_200);
     }
 
     /// <summary>
@@ -181,7 +151,7 @@ public sealed class QueryAloneTests : IDisposable
     [Fact]
     public void TheDescription_NamesEveryViewAndColumn_AndTheFunctions()
     {
-        var description = LlmTools.QueryAloneTool.Description;
+        var description = LlmTools.QueryTool.Description;
         foreach (var view in QueryViews.Names)
         {
             var run = _store.Tool.Run($"SELECT * FROM {view} LIMIT 1");

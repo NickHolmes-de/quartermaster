@@ -26,7 +26,7 @@ public enum StoreKind
     Figure,
 }
 
-/// <summary>A figure's unit, which decides how it is rounded and written, as <see cref="Figures"/> writes the fixed tools'.</summary>
+/// <summary>A figure's unit, which decides how it is rounded and written, as <see cref="Figures"/> writes every figure the tools send.</summary>
 public enum StoreUnit
 {
     None,
@@ -191,7 +191,7 @@ public static class StoreTables
         ("hydrogen", Share), ("quantum", Share), ("target", Name), ("landed", Word), ("jurisdiction", Name));
 
     /// <summary>
-    /// The fuel for the trip from where the player is to the quantum target, one row always, as <c>usual_fuel</c> gives it:
+    /// The fuel for the trip from where the player is to the quantum target, one row always:
     /// the ship, the stop it is at and the target, and for each fuel the legs of that route in this ship, the usual and the
     /// most a leg used (the usual from three legs), what is in the tank and what would be left after each, below 0 when
     /// the tank would run dry. A figure with no reading or too few legs is null, and the reason says why there is none.

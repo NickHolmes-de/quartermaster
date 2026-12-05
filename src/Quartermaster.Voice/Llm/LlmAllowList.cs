@@ -16,9 +16,6 @@ namespace Quartermaster.Voice.Llm;
 /// </summary>
 public static class LlmAllowList
 {
-    /// <summary>The most rows a result holds; the rest are counted (docs/voice.md "The Ledger's Queries as Tools").</summary>
-    public const int MostRows = 20;
-
     /// <summary>The largest result, as JSON, in bytes.</summary>
     public const int LargestResult = 8 * 1024;
 
@@ -56,12 +53,6 @@ public static class LlmAllowList
     /// <summary>The result <see cref="BoundedUtf8"/> writes, as text, for a reader of it as JSON text.</summary>
     public static string Bounded<T>(T result)
         where T : class, IToolResult<T> => Encoding.UTF8.GetString(BoundedUtf8(result));
-
-    /// <summary>
-    /// <paramref name="rows"/> cut to <see cref="MostRows"/>, and <paramref name="more"/> raised by the rows cut, so
-    /// that a result counts every row left out.
-    /// </summary>
-    internal static (IReadOnlyList<T> Rows, int? More) CapRows<T>(IReadOnlyList<T> rows, int? more) => Cap(rows, more, MostRows);
 
     /// <summary><paramref name="rows"/> cut to <see cref="MostPlaces"/>, the rest dropped uncounted, as a place tool gives them.</summary>
     internal static IReadOnlyList<T> CapPlaces<T>(IReadOnlyList<T> rows) => Cap(rows, null, MostPlaces).Rows;
@@ -107,61 +98,7 @@ public interface IToolResult<TSelf>
     TSelf? CutLast() => null;
 }
 
-/// <summary>The median and quartiles of a group's rates, in aUEC per hour.</summary>
-public sealed record SpreadResult(string Median, string LowerQuartile, string UpperQuartile);
-
-/// <summary>
-/// One group of <c>earnings</c>: an activity, a ship or a faction, with its closed runs, profit, hours and pooled rate,
-/// and the spread with four runs or more, or each run's rate with fewer.
-/// </summary>
-/// <param name="RunningCostsOutsideRuns">
-/// By ship only: what the ship paid in running costs in the period that counts against no run; null by activity or
-/// faction, since such costs belong to none.
-/// </param>
-/// <param name="ProfitAfterRunningCosts">By ship only: its profit less those costs; null by activity or faction.</param>
-public sealed record EarningsGroup(
-    string? Activity,
-    GameName? Ship,
-    GameName? Faction,
-    string Runs,
-    string Profit,
-    string Hours,
-    string? Rate,
-    SpreadResult? Spread,
-    IReadOnlyList<string>? RunRates,
-    string? RunningCostsOutsideRuns = null,
-    string? ProfitAfterRunningCosts = null);
-
-/// <summary>What <c>earnings</c> returns: the period's groups, largest profit first, and the total of all its runs.</summary>
-/// <param name="Period">The period asked for, as the tool takes it, and the month it stands for.</param>
-/// <param name="MoreGroups">How many groups are left out past the most rows; null with none.</param>
-/// <param name="Note">A note from a fixed set in the code, such as "no run in this period".</param>
-/// <param name="Count">How many groups there are, those left out included.</param>
-public sealed record EarningsResult(
-    string Period,
-    string By,
-    IReadOnlyList<EarningsGroup> Groups,
-    int? MoreGroups,
-    string TotalRuns,
-    string TotalProfit,
-    string TotalHours,
-    string? TotalRate,
-    string? Note,
-    string? Count = null) : IToolResult<EarningsResult>
-{
-    static JsonTypeInfo<EarningsResult> IToolResult<EarningsResult>.Json => LlmJson.Default.EarningsResult;
-
-    EarningsResult IToolResult<EarningsResult>.Capped()
-    {
-        var (rows, more) = LlmAllowList.CapRows(Groups, MoreGroups);
-        return this with { Groups = rows, MoreGroups = more };
-    }
-
-    EarningsResult? IToolResult<EarningsResult>.CutLast() =>
-        Groups.Count == 0 ? null : this with { Groups = [.. Groups.SkipLast(1)], MoreGroups = (MoreGroups ?? 0) + 1 };
-}
-
-/// <summary>One closed run, as <c>recent_runs</c> and a run's debrief give it.</summary>
+/// <summary>One closed run, as a debrief gives it.</summary>
 /// <param name="Date">The local date its work ended, without the time.</param>
 public sealed record RunResult(
     string Activity,
@@ -173,73 +110,8 @@ public sealed record RunResult(
     string? Rate,
     string RunningCosts);
 
-/// <summary>What <c>recent_runs</c> returns: the latest closed runs, newest first, and how many there are.</summary>
-public sealed record RecentRunsResult(IReadOnlyList<RunResult> Runs, string? Note, string? Count = null) : IToolResult<RecentRunsResult>
-{
-    static JsonTypeInfo<RecentRunsResult> IToolResult<RecentRunsResult>.Json => LlmJson.Default.RecentRunsResult;
-}
-
-/// <summary>A ship's running costs of one kind: fuel, ammunition, repair or unknown.</summary>
-public sealed record KindCostResult(string Kind, string Amount);
-
-/// <summary>One ship's running costs over the period.</summary>
-public sealed record ShipCostResult(
-    GameName Ship,
-    IReadOnlyList<KindCostResult> ByKind,
-    string Total,
-    string HoursFlown,
-    string? PerHourFlown,
-    string AgainstRuns,
-    string OutsideRuns);
-
-/// <summary>The running costs of every ship in a period together, the ships left out included.</summary>
-public sealed record CostTotalsResult(IReadOnlyList<KindCostResult> ByKind, string Total, string AgainstRuns, string OutsideRuns);
-
-/// <summary>What <c>running_costs</c> returns: each ship's costs, the largest first, how many ships, and their totals.</summary>
-/// <param name="Count">How many ships there are, those left out included.</param>
-/// <param name="Totals">The costs over every ship, by kind and in all, against runs and outside them; null with no ship.</param>
-public sealed record RunningCostsResult(string Period, IReadOnlyList<ShipCostResult> Ships, int? MoreShips, string? Note, string? Count = null, CostTotalsResult? Totals = null)
-    : IToolResult<RunningCostsResult>
-{
-    static JsonTypeInfo<RunningCostsResult> IToolResult<RunningCostsResult>.Json => LlmJson.Default.RunningCostsResult;
-
-    RunningCostsResult IToolResult<RunningCostsResult>.Capped()
-    {
-        var (rows, more) = LlmAllowList.CapRows(Ships, MoreShips);
-        return this with { Ships = rows, MoreShips = more };
-    }
-
-    RunningCostsResult? IToolResult<RunningCostsResult>.CutLast() =>
-        Ships.Count == 0 ? null : this with { Ships = [.. Ships.SkipLast(1)], MoreShips = (MoreShips ?? 0) + 1 };
-}
-
-/// <summary>A run still open: its activity, its costs so far and its age in days.</summary>
-public sealed record OpenRunResult(string Activity, string CostsSoFar, string AgeDays);
-
-/// <summary>What <c>ledger_status</c> returns.</summary>
-/// <param name="OpenRunsCount">How many runs are open, those left out included.</param>
-public sealed record LedgerStatusResult(
-    IReadOnlyList<OpenRunResult> OpenRuns,
-    int? MoreOpenRuns,
-    string SpendingApart,
-    string IncomeApart,
-    string WaitingForLabel,
-    string? OpenRunsCount = null) : IToolResult<LedgerStatusResult>
-{
-    static JsonTypeInfo<LedgerStatusResult> IToolResult<LedgerStatusResult>.Json => LlmJson.Default.LedgerStatusResult;
-
-    LedgerStatusResult IToolResult<LedgerStatusResult>.Capped()
-    {
-        var (rows, more) = LlmAllowList.CapRows(OpenRuns, MoreOpenRuns);
-        return this with { OpenRuns = rows, MoreOpenRuns = more };
-    }
-
-    LedgerStatusResult? IToolResult<LedgerStatusResult>.CutLast() =>
-        OpenRuns.Count == 0 ? null : this with { OpenRuns = [.. OpenRuns.SkipLast(1)], MoreOpenRuns = (MoreOpenRuns ?? 0) + 1 };
-}
-
 /// <summary>
-/// A run's debrief (docs/voice.md "What It Covers"): the run as <c>recent_runs</c> gives it, and with four runs or more
+/// A run's debrief (docs/voice.md "What It Covers"): the run, and with four runs or more
 /// of its activity its place by rate among the last ten, itself included, and their median rate.
 /// </summary>
 /// <param name="Place">The run's place as an ordinal: <c>3rd</c>.</param>
@@ -262,79 +134,6 @@ public sealed record SessionDebriefFigures(
     string Legs,
     string OpenRuns,
     string WaitingForLabel);
-
-/// <summary>
-/// The fuel of one kind a route's legs used, as shares of the tank: the spread (median and quartiles) with four legs or
-/// more, or each leg's share with fewer.
-/// </summary>
-public sealed record RouteKindResult(string Kind, string Legs, SpreadResult? Spread, IReadOnlyList<string>? Used)
-{
-    /// <summary>
-    /// The spread said in words, "half of the legs used 10% to 14%", so that the model need work nothing out to say it
-    /// as the middle half, which the number check would cut where no result held "half" (#322).
-    /// </summary>
-    public string? MiddleHalf => Spread is { } spread ? $"half of the legs used {spread.LowerQuartile} to {spread.UpperQuartile}" : null;
-}
-
-/// <summary>One route of a ship: its two stops, the legs that count, the fuel of each kind, and the game versions its legs span when more than one.</summary>
-public sealed record RouteResult(GameName Ship, GameName From, GameName To, string Legs, IReadOnlyList<RouteKindResult> Kinds, IReadOnlyList<string>? Versions);
-
-/// <summary>How many legs one reason spoiled, the reason from a fixed set in the code.</summary>
-public sealed record SpoiledResult(string Reason, string Legs);
-
-/// <summary>
-/// A place named to narrow a ledger tool by, as the store names it, with its system: the place found, as
-/// <c>last_visit</c> gives it (docs/voice.md "The Ledger's Queries as Tools").
-/// </summary>
-public sealed record FoundPlaceResult(GameName Place, GameName? System);
-
-/// <summary>What <c>fuel_routes</c> returns: the routes, by ship and each beside its return, and the spoiled legs by reason.</summary>
-/// <param name="Ship">The ship asked for with <c>current</c>; null for all.</param>
-/// <param name="Count">How many routes there are, those left out included.</param>
-/// <param name="FromPlace">The place found for <c>from</c>, first in the result; null when none was named or found.</param>
-/// <param name="ToPlace">The place found for <c>to</c>; null when none was named or found.</param>
-public sealed record FuelRoutesResult(
-    GameName? Ship,
-    IReadOnlyList<RouteResult> Routes,
-    int? MoreRoutes,
-    IReadOnlyList<SpoiledResult> Spoiled,
-    string? Note,
-    string? Count = null,
-    [property: JsonPropertyOrder(-2)] FoundPlaceResult? FromPlace = null,
-    [property: JsonPropertyOrder(-1)] FoundPlaceResult? ToPlace = null) : IToolResult<FuelRoutesResult>
-{
-    static JsonTypeInfo<FuelRoutesResult> IToolResult<FuelRoutesResult>.Json => LlmJson.Default.FuelRoutesResult;
-
-    FuelRoutesResult IToolResult<FuelRoutesResult>.Capped()
-    {
-        var (rows, more) = LlmAllowList.CapRows(Routes, MoreRoutes);
-        return this with { Routes = rows, MoreRoutes = more };
-    }
-
-    FuelRoutesResult? IToolResult<FuelRoutesResult>.CutLast() =>
-        Routes.Count == 0 ? null : this with { Routes = [.. Routes.SkipLast(1)], MoreRoutes = (MoreRoutes ?? 0) + 1 };
-}
-
-/// <summary>
-/// The fuel of one kind the next leg usually takes, as shares of the tank: the legs it is drawn from, the median from
-/// three legs, the most any used, what is in the tank now, and what would be left after the median and after the most,
-/// below 0 when the tank would run dry. With fewer than three legs, each leg's share instead of a median.
-/// </summary>
-public sealed record UsualKindResult(
-    string Kind,
-    string Legs,
-    string? Median,
-    string Most,
-    IReadOnlyList<string>? Used,
-    string? InTank,
-    string? LeftAfterMedian,
-    string? LeftAfterMost);
-
-/// <summary>What <c>usual_fuel</c> returns: the ship, the stop it is at and the target, and each kind's figures, or the reason there are none.</summary>
-public sealed record UsualFuelResult(GameName? Ship, GameName? From, GameName? To, IReadOnlyList<UsualKindResult> Kinds, string? Note) : IToolResult<UsualFuelResult>
-{
-    static JsonTypeInfo<UsualFuelResult> IToolResult<UsualFuelResult>.Json => LlmJson.Default.UsualFuelResult;
-}
 
 /// <summary>
 /// One place from the store of places, as the place tools give it (docs/voice.md "The Places as Tools"): its name, its
@@ -449,123 +248,6 @@ public sealed record PlacesAtResult(
 
     PlacesAtResult? IToolResult<PlacesAtResult>.CutLast() =>
         Places.Count == 0 ? null : this with { Places = [.. Places.SkipLast(1)], More = (More ?? 0) + 1 };
-}
-
-/// <summary>
-/// What <c>last_visit</c> returns: the place found, as the store names it, with its system, then the local date of the
-/// last arrival at it or at a place under it, without the time, the days since, the ship, and how many visits there
-/// were. Or a note: "no such place", "never visited" or "no place data".
-/// </summary>
-public sealed record LastVisitResult(GameName? Place, GameName? System, string? Date, string? DaysAgo, GameName? Ship, string? Visits, string? Note);
-
-/// <summary>
-/// The running costs paid at one stop, as <c>costs_by_stop</c> gives them: the player's own past payments, never a price
-/// per unit or the market's.
-/// </summary>
-/// <param name="Stop">The stop's name, through the store of places; <c>no stop</c> for those before the session's first arrival.</param>
-/// <param name="Kind">The kind asked for: <c>fuel</c>, <c>repair</c>, <c>ammunition</c>, or <c>any</c>.</param>
-/// <param name="Median">The median payment, in aUEC.</param>
-/// <param name="Last">The local date of the last payment, without the time.</param>
-public sealed record StopCostResult(GameName Stop, string Kind, string Payments, string Total, string Median, string Last);
-
-/// <summary>
-/// What <c>costs_by_stop</c> returns: the stops where the player paid running costs of the kind asked for, the most paid
-/// first, the payments of unknown kind at those stops when a kind was asked for, and the notes, always "your own past
-/// payments, not today's prices".
-/// </summary>
-/// <param name="UnknownPayments">How many payments of unknown kind were made at the stops given; null with none, or for <c>any</c>.</param>
-/// <param name="Count">How many stops there are, those left out included.</param>
-/// <param name="TotalPayments">The payments at every stop, those left out included; null with no stop.</param>
-/// <param name="TotalPaid">What they came to, in aUEC; null with no stop.</param>
-/// <param name="Place">The place named and found, first in the result; null when none was named or found.</param>
-/// <param name="System">The system of <paramref name="Place"/>.</param>
-public sealed record CostsByStopResult(
-    string Period,
-    string Kind,
-    IReadOnlyList<StopCostResult> Stops,
-    int? MoreStops,
-    string? UnknownPayments,
-    IReadOnlyList<string> Notes,
-    string? Count = null,
-    string? TotalPayments = null,
-    string? TotalPaid = null,
-    [property: JsonPropertyOrder(-2)] GameName? Place = null,
-    [property: JsonPropertyOrder(-1)] GameName? System = null) : IToolResult<CostsByStopResult>
-{
-    static JsonTypeInfo<CostsByStopResult> IToolResult<CostsByStopResult>.Json => LlmJson.Default.CostsByStopResult;
-
-    CostsByStopResult IToolResult<CostsByStopResult>.Capped()
-    {
-        var (rows, more) = LlmAllowList.CapRows(Stops, MoreStops);
-        return this with { Stops = rows, MoreStops = more };
-    }
-
-    CostsByStopResult? IToolResult<CostsByStopResult>.CutLast() =>
-        Stops.Count == 0 ? null : this with { Stops = [.. Stops.SkipLast(1)], MoreStops = (MoreStops ?? 0) + 1 };
-}
-
-/// <summary>
-/// One place's earnings, as <c>earnings_by_place</c> gives them: a stop, through the store of places, or a planet or moon
-/// the stops are on or around, with the runs whose work ended there, their profit, hours and pooled rate.
-/// </summary>
-/// <param name="Stop">The stop's name; <c>no stop</c> for the runs with none. Null for a body's group.</param>
-/// <param name="Body">The planet's or moon's name, as the store names it; null for a stop's group.</param>
-public sealed record PlaceEarningsResult(GameName? Stop, GameName? Body, string Runs, string Profit, string Hours, string? Rate);
-
-/// <summary>What <c>earnings_by_place</c> returns: the period's places, the largest profit first.</summary>
-/// <param name="By"><c>stop</c> or <c>body</c>.</param>
-/// <param name="MorePlaces">How many places are left out past the most rows; null with none.</param>
-/// <param name="Count">How many places there are, those left out included.</param>
-/// <param name="Place">The place named and found, first in the result; null when none was named or found.</param>
-/// <param name="System">The system of <paramref name="Place"/>.</param>
-public sealed record EarningsByPlaceResult(
-    string Period,
-    string By,
-    IReadOnlyList<PlaceEarningsResult> Places,
-    int? MorePlaces,
-    string? Note,
-    string? Count = null,
-    [property: JsonPropertyOrder(-2)] GameName? Place = null,
-    [property: JsonPropertyOrder(-1)] GameName? System = null) : IToolResult<EarningsByPlaceResult>
-{
-    static JsonTypeInfo<EarningsByPlaceResult> IToolResult<EarningsByPlaceResult>.Json => LlmJson.Default.EarningsByPlaceResult;
-
-    EarningsByPlaceResult IToolResult<EarningsByPlaceResult>.Capped()
-    {
-        var (rows, more) = LlmAllowList.CapRows(Places, MorePlaces);
-        return this with { Places = rows, MorePlaces = more };
-    }
-
-    EarningsByPlaceResult? IToolResult<EarningsByPlaceResult>.CutLast() =>
-        Places.Count == 0 ? null : this with { Places = [.. Places.SkipLast(1)], MorePlaces = (MorePlaces ?? 0) + 1 };
-}
-
-/// <summary>
-/// One leg of a day, as <c>day_route</c> gives it: its ship, its two stops through the store of places, and its
-/// hydrogen used as a share of the tank, or the reason it was spoiled; never its time.
-/// </summary>
-/// <param name="From">The stop it left; null when it has no name.</param>
-/// <param name="To">The stop it reached; null when it has no name or was cut short.</param>
-/// <param name="Hydrogen">Its hydrogen used: <c>12%</c>; null when spoiled or with no reading.</param>
-/// <param name="Spoiled">The reason it is in no figure, from a fixed set in the code; null for a leg that counts.</param>
-public sealed record DayLegResult(GameName? Ship, GameName? From, GameName? To, string? Hydrogen, string? Spoiled);
-
-/// <summary>What <c>day_route</c> returns: the period asked for, and its legs in the order flown, with no time of day.</summary>
-/// <param name="Period">The period asked for, as the tool takes it, which for <c>day_route</c> is only <c>today</c> or <c>yesterday</c>.</param>
-/// <param name="MoreLegs">How many legs are left out past the most rows; null with none.</param>
-/// <param name="Count">How many legs there are, those left out included.</param>
-public sealed record DayRouteResult(string Period, IReadOnlyList<DayLegResult> Legs, int? MoreLegs, string? Note, string? Count = null) : IToolResult<DayRouteResult>
-{
-    static JsonTypeInfo<DayRouteResult> IToolResult<DayRouteResult>.Json => LlmJson.Default.DayRouteResult;
-
-    DayRouteResult IToolResult<DayRouteResult>.Capped()
-    {
-        var (rows, more) = LlmAllowList.CapRows(Legs, MoreLegs);
-        return this with { Legs = rows, MoreLegs = more };
-    }
-
-    DayRouteResult? IToolResult<DayRouteResult>.CutLast() =>
-        Legs.Count == 0 ? null : this with { Legs = [.. Legs.SkipLast(1)], MoreLegs = (MoreLegs ?? 0) + 1 };
 }
 
 /// <summary>
@@ -859,21 +541,11 @@ internal sealed record ToolError(string Error);
 /// only their fields. Names are written in snake case, and a field with no value is left out.
 /// </summary>
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
-[JsonSerializable(typeof(EarningsResult))]
-[JsonSerializable(typeof(RecentRunsResult))]
-[JsonSerializable(typeof(RunningCostsResult))]
-[JsonSerializable(typeof(LedgerStatusResult))]
-[JsonSerializable(typeof(FuelRoutesResult))]
-[JsonSerializable(typeof(UsualFuelResult))]
 [JsonSerializable(typeof(WhereIsResult))]
 [JsonSerializable(typeof(NearestResult))]
 [JsonSerializable(typeof(DistanceResult))]
 [JsonSerializable(typeof(PlacesAtResult))]
 [JsonSerializable(typeof(WhereAmIResult))]
-[JsonSerializable(typeof(LastVisitResult))]
-[JsonSerializable(typeof(CostsByStopResult))]
-[JsonSerializable(typeof(EarningsByPlaceResult))]
-[JsonSerializable(typeof(DayRouteResult))]
 [JsonSerializable(typeof(EnduranceResult))]
 [JsonSerializable(typeof(PlayerStatusResult))]
 [JsonSerializable(typeof(ShipStatusResult))]

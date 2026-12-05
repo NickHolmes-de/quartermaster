@@ -206,7 +206,7 @@ public static class LedgerLegs
 
     /// <summary>
     /// Whether a route or a leg between <paramref name="one"/> and <paramref name="other"/> is kept when narrowed to the
-    /// raw stop names <paramref name="from"/> and <paramref name="to"/> (docs/voice.md "The Ledger's Queries as Tools"): with both,
+    /// raw stop names <paramref name="from"/> and <paramref name="to"/>, with no caller in the app (#440): with both,
     /// one end among each, in either order, so that a route's return stays beside it; with one, an end among it; with
     /// neither, every one. The sets compare the names as they compare them.
     /// </summary>

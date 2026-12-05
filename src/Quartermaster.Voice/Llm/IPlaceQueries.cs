@@ -1,52 +1,6 @@
 namespace Quartermaster.Voice.Llm;
 
 /// <summary>
-/// The ledger's queries, run by the executable from the same methods as the console report and returned as the
-/// allow-list's records, so that <c>Quartermaster.Voice</c> needs no reference to the ledger and a test stands in for it
-/// (docs/voice.md "The Ledger's Queries as Tools", "Where the Code Lives").
-/// </summary>
-public interface ILedgerQueries
-{
-    Task<EarningsResult> EarningsAsync(LedgerPeriod period, EarningsBy by, CancellationToken cancellation);
-
-    /// <param name="activity">One of the four activities, or null for any.</param>
-    Task<RecentRunsResult> RecentRunsAsync(int count, string? activity, CancellationToken cancellation);
-
-    Task<RunningCostsResult> RunningCostsAsync(LedgerPeriod period, CancellationToken cancellation);
-
-    Task<LedgerStatusResult> StatusAsync(CancellationToken cancellation);
-
-    /// <param name="currentShip">Only the ship the player sits in; else every ship.</param>
-    /// <param name="fromName">A place's name, matched as <see cref="LastVisitAsync"/>'s is: only the routes with an end there; null for any.</param>
-    /// <param name="toName">Another, the same way; with both, only the routes between the two, either way.</param>
-    Task<FuelRoutesResult> FuelRoutesAsync(bool currentShip, string? fromName, string? toName, CancellationToken cancellation);
-
-    /// <summary>The fuel the next leg usually takes, for the ship, stop, target and fuel the game shows now.</summary>
-    Task<UsualFuelResult> UsualFuelAsync(CancellationToken cancellation);
-
-    /// <summary>
-    /// The player's last visit to the place <paramref name="place"/> names, found in the store of places alone, and to
-    /// every place under it; the ledger is searched only for the store's entity names for them, never for the text.
-    /// </summary>
-    /// <param name="place">The name as the player said it, at most 64 characters; used for the match alone.</param>
-    Task<LastVisitResult> LastVisitAsync(string place, CancellationToken cancellation);
-
-    /// <summary>Where the player paid running costs of a kind in a period, by stop: their own past payments.</summary>
-    /// <param name="kind"><c>fuel</c>, <c>repair</c>, <c>ammunition</c>, or <c>any</c>.</param>
-    /// <param name="place">A place's name, matched as <see cref="LastVisitAsync"/>'s is: only its stops and those under it; null for every stop.</param>
-    Task<CostsByStopResult> CostsByStopAsync(LedgerPeriod period, string kind, string? place, CancellationToken cancellation);
-
-    /// <summary>What the player's closed runs earned in a period, by the stop where their work ended or its planet or moon.</summary>
-    /// <param name="byBody">By the planet or moon a stop is on or around; else by the stop.</param>
-    /// <param name="place">A place's name, matched as <see cref="LastVisitAsync"/>'s is: only its stops and those under it; null for every place.</param>
-    Task<EarningsByPlaceResult> EarningsByPlaceAsync(LedgerPeriod period, bool byBody, string? place, CancellationToken cancellation);
-
-    /// <summary>The legs flown on a day, in order, with their stops and hydrogen used, and no time of day.</summary>
-    /// <param name="yesterday">Yesterday, in the PC's local time; else today.</param>
-    Task<DayRouteResult> DayRouteAsync(bool yesterday, CancellationToken cancellation);
-}
-
-/// <summary>
 /// The queries of the player's store of places, run by the executable from <c>Quartermaster.Places</c> and returned as
 /// the allow-list's records, so that <c>Quartermaster.Voice</c> needs no reference to the store and a test stands in for
 /// it (docs/voice.md "The Places as Tools"). Where the player is comes from what the game shows, never from the LLM.
