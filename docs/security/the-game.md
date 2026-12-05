@@ -1,6 +1,6 @@
 # The Game
 
-What the app may do to the game, what CIG's terms say about it, and how it treats what it reads from it. Nothing touches the game's process, so that Easy Anti-Cheat has nothing to object to (`CLAUDE.md` "Ground Rules"), and the telemetry and `Game.log` are input from outside the app, which a patch can change at any time, so they are bounded and checked. Requirements are written as `docs/security/README.md` "How a Requirement Is Written" says; this document's prefix is `GAME`. The threats these answer are T1 to T6 and T12, from `[Voice]` T7, T8 and T41, and from `[Overlay]` T34, in `docs/security/threat-model.md`.
+What the app may do to the game, what CIG's terms say about it, and how it treats what it reads from it. Nothing touches the game's process, so that Easy Anti-Cheat has nothing to object to (`CLAUDE.md` "Ground Rules"), and the telemetry and `Game.log` are input from outside the app, which a patch can change at any time, so they are bounded and checked. Requirements are written as `docs/security/README.md` "How a Requirement Is Written" says; this document's prefix is `GAME`. The threats these answer are T1 to T6 and T12, from `[Voice]` T7, T8 and T41, and from `[Overlay]` T34, in `docs/security/threats-by-boundary.md`.
 
 ## CIG's Terms
 

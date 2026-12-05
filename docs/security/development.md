@@ -1,6 +1,6 @@
 # Development
 
-What keeps the developer's details, the player's data and secrets out of the public repo, and what keeps the build's inputs and outputs honest. Requirements are written as `docs/security/README.md` "How a Requirement Is Written" says; this document's prefix is `DEV`. The scans themselves are `docs/security/README.md` "The Secret Scan" and "The Privacy Scan". The threats these answer are T21 to T23 and T25, from `[Voice]` T24, and from `[Public]` T31, in `docs/security/threat-model.md`.
+What keeps the developer's details, the player's data and secrets out of the public repo, and what keeps the build's inputs and outputs honest. Requirements are written as `docs/security/README.md` "How a Requirement Is Written" says; this document's prefix is `DEV`. The scans themselves are `docs/security/README.md` "The Secret Scan" and "The Privacy Scan". The threats these answer are T21 to T23 and T25, from `[Voice]` T24, and from `[Public]` T31, in `docs/security/threats-by-boundary.md`.
 
 ## Nothing About the Developer
 

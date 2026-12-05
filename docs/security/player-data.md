@@ -1,6 +1,6 @@
 # The Player's Data
 
-Where the player's data is kept, what of it is kept, what the app's log may hold, how the ledger survives a crash, and what may leave the PC. Requirements are written as `docs/security/README.md` "How a Requirement Is Written" says; this document's prefix is `DATA`. What is personal data is `docs/brief.md` "Personal Data". The threats these answer are T3, T15 to T19, from `[Voice]` T24, T26 to T28, T36, T37 and T39, and from `[Public]` T32, in `docs/security/threat-model.md`.
+Where the player's data is kept, what of it is kept, what the app's log may hold, how the ledger survives a crash, and what may leave the PC. Requirements are written as `docs/security/README.md` "How a Requirement Is Written" says; this document's prefix is `DATA`. What is personal data is `docs/brief.md` "Personal Data". The threats these answer are T3, T15 to T19, from `[Voice]` T24, T26 to T28, T36, T37 and T39, and from `[Public]` T32, in `docs/security/threats-by-boundary.md`.
 
 ## Where It Is Kept
 

@@ -9,7 +9,9 @@ These are the `security` extra's rules (`standard/tiers.md` "The Extras"). Its o
 Each document is listed here once it is written, with its prefix where it holds requirements.
 
 - [Security](README.md) (this document): how a requirement is written and tagged, the phases, the secret scan, the privacy scan, and the starting point the other documents build on.
-- [Threat Model](threat-model.md) (`T` and `R` identifiers, no requirements): the assets and actors, the threats across each trust boundary, scored and ranked, the driving threats with their mitigations, the accepted risks, and what makes it run again.
+- [Threat Model](threat-model.md) (`R` identifiers, no requirements): the method, the assets and actors, the accepted risks, what makes it run again, and where its parts are.
+- [The Threats, by Boundary](threats-by-boundary.md) (`T` identifiers): the threats across each trust boundary, scored, with their mitigations in short.
+- [The Driving Threats](driving-threats.md): the threats that score highest, ranked for each phase, with their mitigations in full.
 - [The Player's Data](player-data.md) (`DATA`): where the app keeps its files, what the ledger keeps, what its log may hold, the ledger's integrity, the player's voice and words, what may leave the PC, and the API keys.
 - [Local Endpoints](local-endpoints.md) (`LOCAL`): the local channels the app opens, from `[Overlay]` the overlay's and from `[FrontEnds]` the Stream Deck plugin's, and who may reach them.
 - [The Game](the-game.md) (`GAME`): what the app may do to the game's process and files, what CIG's terms say, how it bounds the telemetry and `Game.log`, and acting in the game on a spoken command.
