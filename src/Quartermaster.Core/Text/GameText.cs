@@ -1,9 +1,9 @@
 namespace Quartermaster.Text;
 
 /// <summary>
-/// The bounds on text from the game (docs/voice.md "Text From the Game"), in the one project every layer references,
-/// so that the voice, the store of places and its extraction share one constant for each: a name the player says or
-/// the app sends, and a place's description.
+/// The bounds on text from the game (docs/voice-llm.md "Text From the Game"), in the one project every layer
+/// references, so that the voice, the store of places and its extraction share one constant for each: a name the player
+/// says or the app sends, and a place's description.
 /// </summary>
 public static class GameText
 {

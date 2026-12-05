@@ -5,12 +5,12 @@ using Quartermaster.Voice.Speaking;
 namespace Quartermaster.App;
 
 /// <summary>
-/// What the situation needs that the game-state layer does not keep (docs/voice.md "The State Note"): which of the
-/// <c>hit</c> and <c>misl</c> warnings is lit and when the last went out, the time of the log's last death, the time of
-/// the last credit, and whether the hydrogen at this burn is low, held below the callout's first threshold as the
-/// callout is and latched until it rises above 15 minutes. It works the
-/// situation out from these and the ship and the zone now. A plain class, fed and read on the dispatcher, so that a test
-/// drives it with made-up input.
+/// What the situation needs that the game-state layer does not keep (docs/voice-llm-state-note.md "The State Note"):
+/// which of the <c>hit</c> and <c>misl</c> warnings is lit and when the last went out, the time of the log's last
+/// death, the time of the last credit, and whether the hydrogen at this burn is low, held below the callout's first
+/// threshold as the callout is and latched until it rises above 15 minutes. It works the situation out from these and
+/// the ship and the zone now. A plain class, fed and read on the dispatcher, so that a test drives it with made-up
+/// input.
 /// </summary>
 /// <param name="time">The clock, for a light that goes unknown, which carries no time.</param>
 internal sealed class SituationWatch(TimeProvider time)

@@ -4,10 +4,10 @@ using Quartermaster.Voice.Phrases;
 namespace Quartermaster.Voice.Llm;
 
 /// <summary>
-/// The LLM's tools (docs/voice.md "The LLM"): <c>query</c>, the one tool that reads (ADR 0035), and the game's actions.
-/// <c>query</c>'s SQL is its one free text, run on the guarded connection alone; <c>game_action</c>'s action is an
-/// enum, written as the tool's schema and checked here. A call that fails a check is refused with its reason, and runs
-/// nothing.
+/// The LLM's tools (docs/voice-llm.md "The LLM"): <c>query</c>, the one tool that reads (ADR 0035), and the game's
+/// actions. <c>query</c>'s SQL is its one free text, run on the guarded connection alone; <c>game_action</c>'s action
+/// is an enum, written as the tool's schema and checked here. A call that fails a check is refused with its reason, and
+/// runs nothing.
 /// </summary>
 public static class LlmTools
 {
@@ -32,9 +32,9 @@ public static class LlmTools
     public static IReadOnlyList<string> Activities { get; } = ["contract", "trade", "mining", "salvage"];
 
     /// <summary>
-    /// The game's actions as one tool (docs/voice.md "The Game's Actions as Tools"): its one parameter, <c>action</c>,
-    /// is an enum of the fixed phrases' actions by the phrase table's names, built from the table, so that the actions
-    /// the LLM can reach are the ones the player reads there.
+    /// The game's actions as one tool (docs/voice-llm-views.md "The Game's Actions as Tools"): its one parameter,
+    /// <c>action</c>, is an enum of the fixed phrases' actions by the phrase table's names, built from the table, so
+    /// that the actions the LLM can reach are the ones the player reads there.
     /// </summary>
     public static ToolDefinition GameActionTool { get; } = new(
         GameAction,
@@ -45,7 +45,7 @@ public static class LlmTools
     /// The <c>query</c> tool (ADR 0025 to 0027), the one tool that reads (ADR 0035): one SQL <c>SELECT</c> over the views
     /// of <see cref="QueryViews"/>, with each view's columns and the questions it answers, the functions, the measures
     /// and the least counts, and the fixed notes, kept as short as it can be, since it is on the cached prefix
-    /// (docs/voice.md "The Store's Query").
+    /// (docs/voice-llm-views.md "The Store's Query").
     /// </summary>
     public static ToolDefinition QueryTool { get; } = new(
         Query,

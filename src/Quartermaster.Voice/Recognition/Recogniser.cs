@@ -52,8 +52,8 @@ public sealed class Recogniser(ISpeechLoader loader, Action<Utterance> heard, Ti
 
     /// <summary>
     /// Recognises a clip, outside the lock, and hands what it said on, inside it, unless the model was unloaded
-    /// meanwhile, as at the app's exit, so that a clip recognised across the exit is never carried out (docs/voice.md
-    /// "One Exchange"). <c>heard</c> only posts, so the lock is held no longer for it.
+    /// meanwhile, as at the app's exit, so that a clip recognised across the exit is never carried out
+    /// (docs/voice-llm.md "One Exchange"). <c>heard</c> only posts, so the lock is held no longer for it.
     /// </summary>
     public void Recognise(ReadOnlyMemory<float> clip, long releasedAt)
     {

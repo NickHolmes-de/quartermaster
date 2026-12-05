@@ -5,7 +5,7 @@ using Quartermaster.Voice.Speaking;
 namespace Quartermaster.Voice.Llm;
 
 /// <summary>
-/// A name from the game as the allow-list sends it (docs/voice.md "Text From the Game"): only <see cref="Of"/> and
+/// A name from the game as the allow-list sends it (docs/voice-llm.md "Text From the Game"): only <see cref="Of"/> and
 /// <see cref="OfShip"/> make one, through <see cref="SpokenText.Name"/> and <see cref="SpokenText.ShipName"/>, so that
 /// every name field of the allow-list's records, typed as this, is cleaned of GAME-13's characters and cut at 64
 /// characters, and a name field added without the cleaning does not compile. A name field typed as text instead, or

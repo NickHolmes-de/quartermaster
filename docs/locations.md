@@ -2,7 +2,7 @@
 
 Where a place is, and the nearest place that offers a service, answered from the game's own data: "where is Shepherd's Rest", "where's the nearest repair". Each player builds a store of places from their own `Data.p4k`, once per patch, with `quartermaster places update`. The app answers from that store and never opens the archive while it runs. The data is never committed and never shipped (ADR 0018).
 
-This passes the test for a feature (`docs/brief.md` "The Test for a Feature"): the starmap is hard to search in flight, and the game names no nearest service at all. The LLM only writes a query over the places' view and functions and words its result (`docs/voice.md` "The Places' Views and Functions"), so that every fact and distance it says is one the code found.
+This passes the test for a feature (`docs/brief.md` "The Test for a Feature"): the starmap is hard to search in flight, and the game names no nearest service at all. The LLM only writes a query over the places' view and functions and words its result (`docs/voice-llm-views.md` "The Places' Views and Functions"), so that every fact and distance it says is one the code found.
 
 This is the design of #167, from a probe of LIVE 4.10 (`sc-alpha-4.10.0`, 4.10.201.48085, build 13220821). It is built by #170 to #176. #169 decided that the LLM passes a place's name as text, matched in code.
 
@@ -87,7 +87,7 @@ This is the design of #167, from a probe of LIVE 4.10 (`sc-alpha-4.10.0`, 4.10.2
   - **Only when it is the place's own**: its cleaned text is shared by fewer than 3 of the places kept, so that a template text ("a mining outpost…") gives nothing.
   - **Cleaned**: the markup taken out (a literal `\n` as a space, a tag in `<…>` and a `~name(…)` token removed), then the characters GAME-13 replaces, then runs of spaces made one.
   - **Capped at 300 characters**: cut after the last sentence's stop within them, else at the last space, with nothing added, so that a long text gives its opening.
-  - **Never a figure**: its digits stay in the text, and the `places` view holds it without each sentence that holds one, so that the LLM speaks none (`docs/voice.md` "The Places' Views and Functions").
+  - **Never a figure**: its digits stay in the text, and the `places` view holds it without each sentence that holds one, so that the LLM speaks none (`docs/voice-llm-views.md` "The Places' Views and Functions").
   - **The code** is `PlaceDescriptions` in the extraction, and a database whose `StarMapObject` lacks the field gives every place none.
 - **The kind**, from the game's type: `SolarSystem` a system, `Star` a star, `Planet` a planet, `Moon` a moon, `LandingZone` a city, `Manmade` and `Manmade_VisibleOnInteraction` a station, `Outpost` and `Outpost_InvalidQT` an outpost, `Asteroid` and `Asteroid_ValidQT` an asteroid, `JumpPoint` and `ManmadeJumpPoint` a jump point, `PointOfInterest` a point of interest, and the rest a place. A type the table lacks is counted in the command's line, so that a patch that adds one shows.
 - **The services**, from the amenity's `name`. An amenity the table lacks is kept by its name, written to none of the crew member's tables, so that no query reaches it, and counted in the line:
@@ -159,7 +159,7 @@ The LLM passes the name as the player said it to `place_named` or `distance_km`,
   - **A planet, moon, Lagrange point or asteroid field is a place**, and the same-body rule ("Distances") covers what is on it.
   - **A name in two systems** (`Nyx Gateway`) is the one in the system of the trip's target, else of the stop. When neither is known, the place is not known.
   - **A name the store lacks**, as `Stanton System` where the store says `Stanton`, means the place is not known.
-- **No name** (no jump and no route yet in the session), or a destination the store doesn't know (a beacon or a nav point), means the player's place is not known. So does a jump made as crew, whose target and route lines only the pilot's log has (#339). `now` then has no place, and the jurisdiction `Game.log` last named still (#188, `docs/voice.md` "The Places' Views and Functions").
+- **No name** (no jump and no route yet in the session), or a destination the store doesn't know (a beacon or a nav point), means the player's place is not known. So does a jump made as crew, whose target and route lines only the pilot's log has (#339). `now` then has no place, and the jurisdiction `Game.log` last named still (#188, `docs/voice-llm-views.md` "The Places' Views and Functions").
 - **During a jump**, the place is still the one the trip left, until the arrival names the new stop, since no line says the ship is travelling.
 - **On 5.0**, `actor.location.hierarchy[]` names the place directly. The Star Citizen 5.0 milestone checks whether it matches the store's names or entity names.
 
@@ -181,7 +181,7 @@ The LLM passes the name as the player said it to `place_named` or `distance_km`,
 ### What Is On or Around a Place
 
 - **The places under it** (#187): a filter of `places` on what a place is on (`on_place`), its `body` or its `system`, so that an outpost on a moon is the moon's, and the moon's planet's through its `on_place`. The hierarchy is the game's, quirks included ("What Is Kept").
-- **Filtered** by kind and by a service as the query asks, and **bounded** at 20 rows with the count of them all, as every query's result is (`docs/voice.md` "The Store's Query").
+- **Filtered** by kind and by a service as the query asks, and **bounded** at 20 rows with the count of them all, as every query's result is (`docs/voice-llm-views.md` "The Store's Query").
 
 ## The Code
 
@@ -199,7 +199,7 @@ The LLM passes the name as the player said it to `place_named` or `distance_km`,
 The ledger keeps a stop's name as the game writes it (`docs/ledger.md` "A Stop's Name"), and leaves it so (DATA-10). That is an entity name such as `LOC_RR_S2_L1`, from a jump. For a stop no jump named, it is a display name such as `Levski`, from the route line's start. Where it is shown, it is mapped through the store to the place's name: an entity name through the entity names, a display name by the exact normalised name ("Where the Player Is"):
 
 - **The report** (`quartermaster report`) reads every store in the app's folder, LIVE's first and then by channel (`PlaceStoreFile.Paths`, which `places status` lists them by too), since the ledger holds every channel's play, and names each route's stops and each unnamed leg's named stop by the first store that knows it.
-- **The crew member's store** names the stops through the store the background app has loaded for the game's channel (`HistoryAdapter`, `NowAdapter`, `docs/voice.md` "The Ledger's Views"), as does the callout of fuel for the trip.
+- **The crew member's store** names the stops through the store the background app has loaded for the game's channel (`HistoryAdapter`, `NowAdapter`, `docs/voice-llm-views.md` "The Ledger's Views"), as does the callout of fuel for the trip.
 - **A name no store knows**, as a beacon or a nav point, or any name with no store, is shown as the ledger keeps it. So is a start several places share (`Nyx Gateway`), which is also its own key: the target that would tell them apart is not part of a stop's name.
 - **Which start names a stop** is the store's to say (`docs/ledger.md` "A Stop's Name"): the place `PlaceIndex.PlayerAt` finds for the start and the target set from it, when it is a city, a station or an outpost. The report asks the first store that finds the start as a place; the background app, the store it has loaded.
 - **`trip_fuel` and the callout of fuel for the trip** take the route's start (`TripNow.Start`) as the stop when no jump has named one in the session, keyed the same way.

@@ -2,9 +2,9 @@ namespace Quartermaster.Voice.Llm;
 
 /// <summary>
 /// One field of the player's or the ship's state: its figure, rounded as it is to be spoken, and its band
-/// (docs/voice.md "The Bands"). A field the layer holds no value for has the band <c>unknown</c> and no figure; one
-/// whose thresholds are not yet set has its figure and no band; one that is a state, such as <c>breathable</c>, has its
-/// band and no figure.
+/// (docs/voice-llm-readings.md "The Bands"). A field the layer holds no value for has the band <c>unknown</c> and no
+/// figure; one whose thresholds are not yet set has its figure and no band; one that is a state, such as
+/// <c>breathable</c>, has its band and no figure.
 /// </summary>
 public sealed record StatusField(string? Figure, string? Band)
 {

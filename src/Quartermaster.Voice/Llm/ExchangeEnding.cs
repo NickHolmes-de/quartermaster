@@ -3,9 +3,9 @@ using System.Globalization;
 namespace Quartermaster.Voice.Llm;
 
 /// <summary>
-/// How an exchange ended (docs/voice.md "One Exchange"), which <c>Answers.AskAsync</c> returns, so that the app's log and
-/// <c>voice measure-llm</c> take it from one place. It holds no word of the player's, the answer or a tool's result
-/// (DATA-19).
+/// How an exchange ended (docs/voice-llm.md "One Exchange"), which <c>Answers.AskAsync</c> returns, so that the app's
+/// log and <c>voice measure-llm</c> take it from one place. It holds no word of the player's, the answer or a tool's
+/// result (DATA-19).
 /// </summary>
 /// <param name="Requests">The requests the exchange sent, at most <see cref="Answers.MostRequests"/>.</param>
 /// <param name="Count">The sentences answered, or the actions handed on.</param>

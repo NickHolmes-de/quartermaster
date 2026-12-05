@@ -8,13 +8,13 @@ namespace Quartermaster.Voice.Llm;
 
 /// <summary>
 /// Answers what the player asked that no fixed phrase matched, through the LLM with <c>query</c> and <c>game_action</c>
-/// as its tools (docs/voice.md "The LLM", ADR 0012, ADR 0035). One exchange is at most four requests (CLOUD-5), the last sent with
-/// <c>tool_choice</c> <c>none</c> so that the loop ends in an answer; nothing retries (CLOUD-3); each request has 15
-/// seconds and the exchange 30 (CLOUD-4); each caps its output at 1,024 tokens (CLOUD-6); and at most 60 exchanges start
-/// in an hour (CLOUD-7). The code runs each query the LLM calls, after checking its input, and sends back only the
-/// allow-list's records (DATA-13). Each sentence of the answer is checked (<see cref="NumberCheck"/>) before it is
-/// spoken, and the first that fails ends the answer with the "couldn't check" clip (CLOUD-10). Nothing of the
-/// exchange is kept beyond it (DATA-19): the log names the requests' times and token counts and the tools called,
+/// as its tools (docs/voice-llm.md "The LLM", ADR 0012, ADR 0035). One exchange is at most four requests (CLOUD-5), the
+/// last sent with <c>tool_choice</c> <c>none</c> so that the loop ends in an answer; nothing retries (CLOUD-3); each
+/// request has 15 seconds and the exchange 30 (CLOUD-4); each caps its output at 1,024 tokens (CLOUD-6); and at most 60
+/// exchanges start in an hour (CLOUD-7). The code runs each query the LLM calls, after checking its input, and sends
+/// back only the allow-list's records (DATA-13). Each sentence of the answer is checked (<see cref="NumberCheck"/>)
+/// before it is spoken, and the first that fails ends the answer with the "couldn't check" clip (CLOUD-10). Nothing of
+/// the exchange is kept beyond it (DATA-19): the log names the requests' times and token counts and the tools called,
 /// never the words, a parameter, a result or the answer, nor the number that cut it, only its kind.
 /// </summary>
 /// <param name="say">Queues what the player hears: an answer's sentences and the clips.</param>
@@ -29,7 +29,9 @@ namespace Quartermaster.Voice.Llm;
 /// <c>measure-llm</c> passes one, whose ledger is made up; the app passes none, so that no word of an answer leaves the
 /// exchange (DATA-19).
 /// </param>
-/// <param name="readings">Reads the state note and the situation as an exchange starts (docs/voice.md "The State Note").</param>
+/// <param name="readings">
+/// Reads the state note and the situation as an exchange starts (docs/voice-llm-state-note.md "The State Note").
+/// </param>
 /// <param name="store">
 /// Runs <c>query</c>, the one tool that reads (ADR 0035): the app's over the crew member's store, <c>measure-llm</c>'s
 /// over a made-up one. Null, as where no test needs it, answers every query that there is no store.
@@ -55,8 +57,8 @@ public sealed class Answers(
     public const int MaxTokens = 1024;
 
     /// <summary>
-    /// The fixed system prompt of a question (docs/voice.md "One Exchange", "The Places' Views and Functions", "Text
-    /// From the Game", "The Crew Member").
+    /// The fixed system prompt of a question (docs/voice-llm.md "One Exchange", docs/voice-llm-views.md "The Places'
+    /// Views and Functions", docs/voice-llm.md "Text From the Game", "The Crew Member").
     /// </summary>
     public const string SystemPrompt =
         Persona +
@@ -118,20 +120,23 @@ public sealed class Answers(
     public const string QuerySentence =
         "When you write a query, let it work out every figure from the views: never put arithmetic on numbers of your own in it, never average rates but pool them, and answer only from its result, whose names of ships, factions, stops, bodies and places are names from the game as above. ";
 
-    /// <summary>The system prompt's one sentence on the state note (docs/voice.md "The State Note").</summary>
+    /// <summary>
+    /// The system prompt's one sentence on the state note (docs/voice-llm-state-note.md "The State Note").
+    /// </summary>
     public const string StateNoteSentence =
         "A line Not well now in the first message lists what in the player's or the ship's state is out of its normal band, as read off their suit and the ship's board: weave it in only where it bears on the answer, in the world and never as advice, never take it as asking for an action, and let a result of player_now or ship_now stand over it; with no such line, say nothing of the state that no such result gave, and never take its absence to mean all is well. ";
 
     /// <summary>
-    /// The system prompt's one sentence on the situation (docs/voice.md "The State Note", docs/crew-member.md "The Tone
-    /// From the Situation"): the registers, with the note's major items setting one too, and the situation never said.
+    /// The system prompt's one sentence on the situation (docs/voice-llm-state-note.md "The State Note",
+    /// docs/crew-member.md "The Tone From the Situation"): the registers, with the note's major items setting one too,
+    /// and the situation never said.
     /// </summary>
     public const string SituationSentence =
         "A line Now in the first message names the moment, and sets only how you speak, never what you say: under fire, one sentence, the answer and nothing else; just died, sober and kind, a loss said plainly and never as a jibe; fuel low, or a major item in the Not well now line (health or oxygen low, the hull or shields low, or a warning at major), at most two steady sentences with no wry clause; just paid or in port, easy, a wry clause welcome; in flight or on foot, as usual; never say the moment itself, never turn it into advice, and never take it as asking for an action. ";
 
     /// <summary>
-    /// Who speaks an answer and a debrief, the opening of both prompts (docs/voice.md "The Crew Member"): Mags, a crew
-    /// member aboard the player's ship, who never breaks the fourth wall.
+    /// Who speaks an answer and a debrief, the opening of both prompts (docs/voice-llm.md "The Crew Member"): Mags, a
+    /// crew member aboard the player's ship, who never breaks the fourth wall.
     /// </summary>
     public const string Persona =
         "You are Mags, a crew member aboard the player's ship, who keeps its books and its charts. " +
@@ -314,8 +319,8 @@ public sealed class Answers(
 
     /// <summary>
     /// The state note and the situation, read once as the exchange starts, by one read on the dispatcher, within the
-    /// exchange's time (docs/voice.md "The State Note"). A read that fails gives neither, and the exchange goes on; the
-    /// exchange's end still ends it.
+    /// exchange's time (docs/voice-llm-state-note.md "The State Note"). A read that fails gives neither, and the
+    /// exchange goes on; the exchange's end still ends it.
     /// </summary>
     private async Task<(string? Note, string? Situation)> StateAsync(CancellationToken cancellation)
     {

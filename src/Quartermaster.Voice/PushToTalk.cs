@@ -9,11 +9,11 @@ namespace Quartermaster.Voice;
 
 /// <summary>
 /// Push-to-talk, started as voice loads with the app and disposed at its exit (docs/voice.md "Loading Voice",
-/// "Push-to-Talk", "The Audio"). The microphone is open only while a picked button is held, for at most 15 seconds
-/// (DATA-14); the samples go into one buffer in memory (DATA-18), and a clip long enough is handed to the recogniser on
-/// a worker thread, after which the buffer is cleared. The recogniser's model is loaded at the first start that gets
-/// that far and freed at the exit. The log names a press's mode and a clip's length, never a key, a button or a sample
-/// (DATA-21).
+/// docs/voice-listening.md "Push-to-Talk", "The Audio"). The microphone is open only while a picked button is held, for
+/// at most 15 seconds (DATA-14); the samples go into one buffer in memory (DATA-18), and a clip long enough is handed
+/// to the recogniser on a worker thread, after which the buffer is cleared. The recogniser's model is loaded at the
+/// first start that gets that far and freed at the exit. The log names a press's mode and a clip's length, never a key,
+/// a button or a sample (DATA-21).
 /// </summary>
 /// <remarks>
 /// The reader's events arrive on its thread, the samples on the capture's, the limit on a timer's, and the start and

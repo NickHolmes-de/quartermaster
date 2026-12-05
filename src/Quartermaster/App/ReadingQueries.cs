@@ -120,11 +120,12 @@ internal sealed record ShipNow(
 }
 
 /// <summary>
-/// The game's readings as an exchange and <c>now</c>'s views read them (docs/voice.md "The State Note", "The Game's
-/// Readings as Views"). The player's and the ship's state are the game-state layer's, on the dispatcher, so the state
-/// note is posted there and its answer awaited, so that it is read at the moment asked. The <c>Result</c> methods band
-/// each field by <see cref="StatusBands"/>' one table, as <see cref="NowAdapter"/> writes <c>player_now</c>,
-/// <c>ship_now</c> and <c>warnings_now</c> from them, so that the note and the views never disagree.
+/// The game's readings as an exchange and <c>now</c>'s views read them (docs/voice-llm-state-note.md "The State Note",
+/// docs/voice-llm-readings.md "The Game's Readings as Views"). The player's and the ship's state are the game-state
+/// layer's, on the dispatcher, so the state note is posted there and its answer awaited, so that it is read at the
+/// moment asked. The <c>Result</c> methods band each field by <see cref="StatusBands"/>' one table, as <see
+/// cref="NowAdapter"/> writes <c>player_now</c>, <c>ship_now</c> and <c>warnings_now</c> from them, so that the note
+/// and the views never disagree.
 /// </summary>
 /// <param name="post">Posts an item to the dispatcher.</param>
 /// <param name="player">Reads the player's state now, null with no stream; called on the dispatcher.</param>

@@ -14,7 +14,7 @@ namespace Quartermaster.Voice.Llm;
 /// <param name="cutAt">Given the number or date that failed the check, as written, its kind and its sentence; only <c>measure-llm</c> passes one.</param>
 /// <param name="exchange">
 /// The exchange's token, which each sentence and the "couldn't check" clip carry, so that the speaker drops what is
-/// still queued once the player has moved on (docs/voice.md "One Exchange").
+/// still queued once the player has moved on (docs/voice-llm.md "One Exchange").
 /// </param>
 internal sealed class SpokenAnswer(NumberCheck check, Action<Saying> say, Action<CheckCut>? cutAt, bool speakAsItComes, CancellationToken exchange)
 {

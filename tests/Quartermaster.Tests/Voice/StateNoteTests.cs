@@ -2,7 +2,10 @@ using Quartermaster.Voice.Llm;
 
 namespace Quartermaster.Tests.Voice;
 
-/// <summary>The state note of docs/voice.md "The State Note": its order, its limit and its cut, and that it holds no number.</summary>
+/// <summary>
+/// The state note of docs/voice-llm-state-note.md "The State Note": its order, its limit and its cut, and that it holds
+/// no number.
+/// </summary>
 public sealed class StateNoteTests
 {
     [Fact]

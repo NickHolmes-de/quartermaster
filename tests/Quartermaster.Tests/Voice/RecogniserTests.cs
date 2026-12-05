@@ -80,7 +80,7 @@ public sealed class RecogniserTests : IDisposable
     public void Unload_WhileAClipIsWithTheModel_ReturnsAtOnceDropsTheClipAndFreesTheModelAfterIt()
     {
         // The exit never waits for a clip (docs/app.md "Shutting Down"), and that clip is not carried out
-        // (docs/voice.md "One Exchange").
+        // (docs/voice-llm.md "One Exchange").
         _recogniser.Load();
         var speech = _loader.Speech;
         speech.Texts.Enqueue(" Deploy landing gear.");

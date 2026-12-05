@@ -14,14 +14,14 @@ namespace Quartermaster.Voice.Llm;
 public static class LlmAllowList
 {
     /// <summary>
-    /// The state note for the first message (docs/voice.md "The State Note"): built only from the fields' and bands'
-    /// enums, its sentence from <see cref="StateNoteTable"/>'s fixed words, cut at 200 characters with ", and more.",
-    /// holding no number and no text from the game; null with nothing out of its normal band.
+    /// The state note for the first message (docs/voice-llm-state-note.md "The State Note"): built only from the
+    /// fields' and bands' enums, its sentence from <see cref="StateNoteTable"/>'s fixed words, cut at 200 characters
+    /// with ", and more.", holding no number and no text from the game; null with nothing out of its normal band.
     /// </summary>
     public static string? StateNote(IEnumerable<StateNoteItem> items) => StateNoteTable.Note(items);
 
     /// <summary>
-    /// The situation for the first message (docs/voice.md "The State Note"): "Now: under fire.", from
+    /// The situation for the first message (docs/voice-llm-state-note.md "The State Note"): "Now: under fire.", from
     /// <see cref="SituationTable"/>'s fixed words alone, holding no number and no text from the game; null with none.
     /// </summary>
     public static string? Situation(Situation? situation) =>

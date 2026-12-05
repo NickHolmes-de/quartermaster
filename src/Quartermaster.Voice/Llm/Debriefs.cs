@@ -30,7 +30,10 @@ public sealed class Debriefs(LlmSender sender, ExchangeBudget budget, Action<Say
     public const int RunTokens = 200;
     public const int SessionTokens = 400;
 
-    /// <summary>The system prompt of a debrief of at most <paramref name="sentences"/> sentences (docs/voice.md "The Crew Member").</summary>
+    /// <summary>
+    /// The system prompt of a debrief of at most <paramref name="sentences"/> sentences (docs/voice-llm.md "The Crew
+    /// Member").
+    /// </summary>
     private static string Prompt(int sentences) =>
         Answers.Persona +
         "You give the player a short spoken debrief from the figures in your books. It is read aloud. " +

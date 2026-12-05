@@ -227,7 +227,7 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
     /// <summary>
     /// A push-to-talk button pressed or released: while one is held nothing starts, and a press stops what plays at
     /// once, which is then dropped. True when a press found an answer of an exchange not yet ended playing or waiting,
-    /// so that a "cancel" spoken in it is answered as one even when the exchange had ended of itself (docs/voice.md
+    /// so that a "cancel" spoken in it is answered as one even when the exchange had ended of itself (docs/voice-llm.md
     /// "One Exchange").
     /// </summary>
     public bool Hold(bool held)

@@ -59,7 +59,8 @@ public static class Capture
 
     /// <summary>
     /// The numbers of the character's vitals and surroundings, and the ship's hull and shields, that a capture
-    /// keeps, so that <c>player_now</c>'s bands are set from a recorded session (docs/voice.md "The Bands").
+    /// keeps, so that <c>player_now</c>'s bands are set from a recorded session (docs/voice-llm-readings.md "The
+    /// Bands").
     /// </summary>
     public static readonly IReadOnlyList<string> VitalPaths =
     [

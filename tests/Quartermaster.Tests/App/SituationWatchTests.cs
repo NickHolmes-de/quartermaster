@@ -6,8 +6,8 @@ using Quartermaster.Voice.Speaking;
 namespace Quartermaster.Tests.App;
 
 /// <summary>
-/// The situation of docs/voice.md "The State Note": each one, the order between them, none with no stream, the time a
-/// fire warning was last lit, the fuel's latch, and that only its fixed words can leave (DATA-17).
+/// The situation of docs/voice-llm-state-note.md "The State Note": each one, the order between them, none with no
+/// stream, the time a fire warning was last lit, the fuel's latch, and that only its fixed words can leave (DATA-17).
 /// </summary>
 public sealed class SituationWatchTests
 {

@@ -18,7 +18,7 @@ public sealed record ToneSaying;
 /// <summary>Dynamic text, spoken through the voice: an answer or a debrief. It is held only until it is spoken.</summary>
 /// <param name="Exchange">
 /// For an answer, the token of the exchange it answers, so that a sentence still queued once the player has moved on
-/// is dropped (docs/voice.md "One Exchange"); none for a debrief.
+/// is dropped (docs/voice-llm.md "One Exchange"); none for a debrief.
 /// </param>
 public sealed record TextSaying(string Text, SpeechPriority Priority = SpeechPriority.Answer, CancellationToken Exchange = default)
 {

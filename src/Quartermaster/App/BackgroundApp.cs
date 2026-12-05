@@ -344,7 +344,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             log);
 
         // An utterance is carried out on the dispatcher, and a press ends the LLM's exchange in flight, so that nothing
-        // reaches the game once the player has moved on (docs/voice.md "One Exchange").
+        // reaches the game once the player has moved on (docs/voice-llm.md "One Exchange").
         var recogniser = new Recogniser(
             voice.Speech,
             utterance => PostUnlessStopped(() => _commands.Heard(utterance)),
@@ -366,7 +366,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         // A credit starts the 2 minutes after which a run's debrief may be due.
         _readingSubscriptions.Add(layer.SubscribeReading(GameReadings.Balance, _debriefs.Balance));
 
-        // The situation keeps what the layer does not: the last credit's time, and which fire warning is lit and when the last went out (docs/voice.md "The State Note").
+        // The situation keeps what the layer does not: the last credit's time, and which fire warning is lit and when
+        // the last went out (docs/voice-llm-state-note.md "The State Note").
         _readingSubscriptions.Add(layer.SubscribeReading(GameReadings.Balance, _situation.Balance));
         foreach (var key in SituationWatch.FireWarnings)
         {

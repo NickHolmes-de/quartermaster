@@ -1,0 +1,82 @@
+# The Game's Readings as Views
+
+The part of voice (`docs/voice.md`) on the game's readings the LLM reads as views: the hydrogen at this burn, and the player's and the ship's state with their bands.
+
+What the game shows now reaches the LLM as three views `query` reads (ADR 0035): the hydrogen at this burn, from #178's item 11, and the player's and the ship's state, from #349. Each column is in `docs/crew-member.md` "The Views".
+
+| View | Holds |
+|---|---|
+| `player_now` | The player's character now, one row: `health_share`, `oxygen_share`, `food_share` and `drink_share` to a whole percent, `body_temperature` in °C to one decimal place, and `heart_rate` in whole beats a minute, each with its band ("The Bands") in a column of its own (`health_band`); `breathable` (`yes` or `no`, the air where the player is); `outside_temperature` in whole °C; and on 5.0 `crime_stat` as its level. No row with no stream |
+| `ship_now` | The ship the player sits in, one row: `ship`; `power` and `shield_power` (`on`, `off`), `gear` (`down`, `up`, `moving`), `vtol` (`on`, `off`, `moving`) and `landed` (`yes`, `no`); `hydrogen_share` and `quantum_share` to a whole percent; `hydrogen_lasts`, the time the hydrogen lasts at the current burn ("under a minute", whole minutes up to 90, else hours to one decimal place) or the reason it can't be said ("not flying as pilot", "landed", "no reading at this burn"); `decoys` and `noise` as counts; `hull_share` and `shields_share` with their bands (5.0); and the count of warnings lit (`warning_count`). No row with no stream or no ship seated |
+| `warnings_now` | Each warning lit: its system's word (`light`) and `minor` or `major` (`level`) |
+
+- **The hydrogen's reading is the callouts'**: `CalloutFeed.Reading` (`docs/voice-callouts.md` "Hydrogen at This Burn"), the same `HydrogenEndurance` and the same `CurrentTrip`, read when the store is made fresh before a query rather than at a threshold, so that the view and the callouts never disagree.
+- **No reading** comes, as for the callouts, when the burn is too slow to measure or the flight has just begun (fewer than two steps, or less than 60 seconds between them). `hydrogen_lasts` then holds "no reading at this burn", and `query`'s description asks the LLM to say that the burn is too slow to measure yet, not that the fuel is fine.
+- **The rounding is the code's**, as every figure's (CLOUD-10).
+- **The ship** is the one `CurrentTrip` names while the player is seated; seated elsewhere than the pilot's seat, `hydrogen_lasts` is "not flying as pilot", and the tank's share is `CurrentTrip`'s too.
+- **The code**: `NowAdapter` in `App` writes `now.player`, `now.ship` and `now.warnings` from `NowReadings`, read on the dispatcher as the store is made fresh (`docs/crew-member.md` "The Tables"). `PlayerNow.From` reads the layer and the feed's last frame's time; `ShipNow.From` reads the layer, `CurrentTrip` and the same time. `ReadingQueries.Result` rounds each field by `Figures` and bands it by `StatusBands`, the same table the state note reads, so that a view and the note never disagree. The parts both share are in `Quartermaster.Voice`: `StatusField`, a field's figure and band, made `unknown` with no value by `StatusField.Of`, and `StatusBands`, the bands' table with the warnings' words.
+
+The player's and the ship's state (#349):
+
+- **Two views, not one**, so that "how am I" and "how's my ship" each read a small row, and no ship seated never hides the player's state. A status report ("status report", "how are we doing") queries both.
+- **Why they pass the test for a feature**: the HUD shows each field, but scattered over the visor, the ship's screens and the mobiGlas. Asked while both hands fly, one question gathers them, which saves the player the look away. They answer only when asked, so they mirror nothing unasked (`docs/voice-callouts.md` "What Is Not a Callout").
+- **What each holds** is what a status question needs, and no more. Left out though the stream sends it: the speed, the altitudes, the heading and the boost, which the HUD shows where the eyes already are; the G-meter, the pressure, the gravity and the IFCS settings, which no question needs yet; the seat and the crew role, which `docs/voice.md` "The Allow-List" never sends, so `ship_now` reads alike in any seat; and the gimbals, the lights, the thrusters' and weapons' power and decoupled mode, whose fields are not yet confirmed to follow their toggles (#33). A field is added only with a question that needs it, and its row in `docs/voice.md` "The Allow-List".
+- **`food` and `drink`** are the game's `hunger` and `thirst`, which fall as the character goes hungry or thirsty, so that a share is how fed they are. They are named for what the share means, so that "food 20%, low" can't be read the wrong way round.
+- **The crime stat may reach the LLM**, on 5.0, as its level alone, in `player_now`: it is the character's standing under the game's law and names no one, and "am I wanted" is a question asked in flight. It leaves only in the result of a query that read it, and is kept nowhere but the store's table in memory, written again before each query, so that the ledger's rule of never keeping it holds (`docs/ledger.md` "What Is Never Kept").
+- **Read at the moment asked**, from the game-state layer and `CurrentTrip`, on the dispatcher, as the store is made fresh before each query (`docs/game.md` "The Game-State Layer"). The tables hold them in memory only, replaced at each query, and nothing of them is written to a file or the app's log.
+- **The ship's figures**: the ship, the landing and the two fuels are `CurrentTrip`'s, so that the three views read one ship. A fuel is unknown until it has been above 0 since the player sat down, as the ledger's rule is (`docs/ledger.md` "The Ship's Fuel"), so that 4.10's quantum fuel, never sent, is not said as an empty tank. `CurrentTrip` keeps whether each has been (`TripNow.HydrogenSeen`, `QuantumSeen`), and forgets it when the ship goes, as the recorder does.
+- **A signal counts only when telemetry shows it**: a signal whose shown value comes from another source (`SignalValue.Source`), such as what the actions sent imply, is `unknown`, so that a guess is never said as the ship's state.
+- **The warnings** are only those lit (`minor` or `major`), each by a word from a fixed table in the code, `StatusBands.WarningWords`: `pwr` power, `wpn` weapons, `thr` thrusters, `shld` shields, `cool` coolers, `qdrv` quantum drive, `radr` radar, `prox` proximity, `hit` hit, `misl` missile. With none lit, `warnings_now` has no row and `warning_count` is 0. A warning whose state is unknown makes `warning_count` null with `warning_band` `unknown`, so that no row is never said as all clear when a light was not read; the lights read lit are still rows. A gear or VTOL deploying or retracting is `moving`, since the player asks where it is, not which way it goes.
+- **The figures are the code's**, rounded by `Figures` as every figure is (CLOUD-10), so that the number check passes each as given. A band is a word with no number in it.
+
+## Unknown Is Not Well
+
+A field the app can't read is said as not known, never taken as well.
+
+- **No stream**, and so no row of `player_now` or `ship_now`: no game running, no telemetry stream, or no frame for 2 s. The stream sends about 17 frames a second (`docs/telemetry.md` "Status by Build"), so 2 s without one is a stall, not a quiet moment. The feed keeps the last frame's time (`docs/game.md` "The Game-State Layer", #351), since the layer holds a value unchanged while nothing moves and so can't show a stall itself.
+- **No ship seated**, and so no row of `ship_now`: the player is on foot, or seated but before the ship's first frame, about 6 s after sitting down (`docs/telemetry.md` "What the Stream Holds").
+- **A field's band `unknown`**, with no figure: the layer holds no value for it, a signal is not telemetry's, the outside temperature reads -273.15, a fuel has not been above 0 since the player sat down, or the build has no such field, as 4.10 has no `hull`, `shields` or `crime_stat`. It is in the row rather than left out, so that a question about the shields on 4.10 is answered as not known rather than read as nothing wrong.
+- **`query`'s description says so**: a band of `unknown` is not known, never fine; a figure with no band is said as itself, never judged high or low; and no row means nothing can be read now.
+
+## The Bands
+
+Each field's bands, and their thresholds, are one table in the code, `StatusBands`, each field's `FieldBands` holding its words and thresholds in the unit the layer holds the reading in (a share as a fraction), so that a threshold is set in one place. A band is worked out from the unrounded reading. A threshold comes from a recorded session, never a guess. Where the game warns on the HUD, the band starts at the reading at its first warning, so that Mags calls "low" what the game calls low; where it doesn't warn, at the edge of what calm play showed. A field whose threshold no recording has set yet is sent with its figure and no band.
+
+| Field | Bands | Threshold | Set from |
+|---|---|---|---|
+| `health`, `oxygen`, `food`, `drink` | `low`, `normal` | `low` below the reading at the HUD's first warning | #353's session, set in #356; no band until then |
+| `body_temperature` | `cold`, `normal`, `hot` | beyond the readings at the HUD's cold and hot warnings | #353's session, set in #356; no band until then |
+| `heart_rate` | `normal`, `high` | `high` above 113 bpm, the most seen on LIVE (`docs/telemetry.md` "What the Stream Holds") | LIVE; checked against #353's calm play in #356 |
+| `breathable` | `yes`, `no` | the game's flag | the stream |
+| `outside_temperature` | none | the figure alone, since what is too hot or cold depends on the suit, which the stream does not name | — |
+| `crime_stat`, 5.0 | none | the level is its own scale | — |
+| `power`, `shield_power` | `on`, `off` | the game's flags | the stream |
+| `gear` | `down`, `up`, `moving` | the game's states | the stream |
+| `vtol` | `on`, `off`, `moving` | the game's states | the stream |
+| `landed` | `yes`, `no` | the game's flag | the stream |
+| a warning | `minor`, `major` | the game's states (`docs/telemetry.md` "Signals") | the stream |
+| `hydrogen`, `quantum` | none | the figure alone; `hydrogen_lasts` says how long the hydrogen lasts | — |
+| `decoys`, `noise` | none | the count alone | — |
+| `hull`, `shields`, 5.0 | `low`, `normal` | `low` below the reading at the HUD's first warning | a 5.0 session, in #357; no band until then |
+
+- **Every field also has `unknown`** ("Unknown Is Not Well").
+- **The recording** (#353) is made with a capture, which keeps the vitals (`docs/telemetry.md` "Recording a Session"), and the design reads only its summary and notes, never the capture (`docs/telemetry.md` "Summarising a Session").
+- **A threshold the recording can't settle**, such as a warning that never showed, leaves the field with no band, and is filed.
+
+## The Crew Member's Word for It
+
+- **In the world**: the player's state is read off their suit, and the ship's off its board ("the shields light is lit on the board"); `unknown` is a reading Mags can't get, and no row that the suit and the board aren't reading through to her. Neither names the stream, the game or a tool (`docs/voice-llm.md` "The Crew Member").
+- **Only what was asked**: an answer gives the fields the question asked for, or for a status report what is not `normal`, `unknown` included, then that the rest reads normal, so that a report stays within three sentences. A field with no band is given as its figure when asked for, and is not called fine or not.
+- **No advice the HUD already gives**: Mags says the state, not what to do about it ("food's low", never "you should eat"), since the game shows both.
+- **Never a callout**: what these views hold is said only in the answer to a question whose query read them. No rule speaks it unasked, and a band crossing a threshold plays nothing (`docs/voice-callouts.md` "What Is Not a Callout").
+
+## A Status Report Offline
+
+A status report is not a fixed phrase, and is not answered on the PC without the LLM. Offline, "how's my ship" is a question like any other, and the player hears "No key for answers." or "No answer came." (`docs/voice-llm.md` "Offline").
+
+- **Why**: the fixed phrases are actions for the moments both hands fly (`docs/voice-commands.md` "The Fixed Phrases"), and a status is a question; offline, the HUD still shows every field, so the player loses only the gathering of them, not the state. An answer worded on the PC would be a second wording of the state to keep in step with the views, and a phrase matched word for word would miss most of the ways a status is asked.
+- **Revisited** from real play: should the player ask for a status in a fight often enough that the round trip costs them, an app's own phrase ("status") with a fixed wording built from the bands is the change, with its own row in `docs/voice-callouts.md` "The App's Own Phrases".
+
+## The Measure
+
+The measure set (`docs/voice.md` "The Models") holds "how long can I fly at this burn", "how am I doing", "how's my ship", and "give me a status report", which needs both `player_now` and `warnings_now`. The made-up readings for them are invented, with one field low, one `unknown` and one warning lit, so that the run shows each said as designed. The made-up player (`MadeUpWorld`) has food `low`, which it sets itself since no threshold is set before #356, the crime stat `unknown` as on 4.10, the air not breathable, and the rest with their figures and no band. The made-up ship is a Cutlass Black in flight, its hydrogen lasting 23 minutes at this burn, with the shields' light lit at `major` and the coolers' at `minor`, the quantum fuel `unknown` as on 4.10, and the hull and shields `unknown` as before 5.0.

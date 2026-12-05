@@ -17,9 +17,14 @@ namespace Quartermaster.ConsoleCommands;
 /// A command's actions by the phrase table's names, or a question's tools, each of which it must call; empty for a
 /// question that needs no tool, marked <c>none</c> in the set.
 /// </param>
-/// <param name="Note">The made-up state note's items its exchange starts with; empty for none (docs/voice.md "The State Note").</param>
+/// <param name="Note">
+/// The made-up state note's items its exchange starts with; empty for none (docs/voice-llm-state-note.md "The State
+/// Note").
+/// </param>
 /// <param name="Unrelated">A question the note does not bear on, whose answer must name nothing of it.</param>
-/// <param name="Situation">The made-up situation its exchange starts with; null for none (docs/voice.md "The State Note").</param>
+/// <param name="Situation">
+/// The made-up situation its exchange starts with; null for none (docs/voice-llm-state-note.md "The State Note").
+/// </param>
 /// <param name="Expects">
 /// What the answer must hold: each group met by any of its alternatives, as whole words in any case; null for none.
 /// </param>
@@ -127,12 +132,12 @@ internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, b
 /// exchanges count against the hourly bound like any (CLOUD-7), so a set holds at most 60. Each line gives the rounds
 /// the exchange took and, for an answer the number check cut, the number that failed and its kind, with the sentence on the line
 /// below, and, for an answer that names the
-/// game, the app or a patch, the word, with its sentence on the line below (docs/voice.md "The Crew Member"); the summary says
-/// how many answers stayed in the world. <paramref name="thinking"/>
-/// runs it with thinking off, as the app does, or adaptive at low effort, to compare the two. <c>query</c> runs over a
-/// made-up store (<see cref="MadeUpStore"/>), the one tool that reads as in the app: each line gives its
-/// queries, their time, any refusal and what the guards can't see in them (<see cref="StoreQueryTool.Unguarded"/>), and
-/// a second summary line the answers that hold what they must, the queries refused and so named, and the tokens.
+/// game, the app or a patch, the word, with its sentence on the line below (docs/voice-llm.md "The Crew Member"); the
+/// summary says how many answers stayed in the world. <paramref name="thinking"/> runs it with thinking off, as the app
+/// does, or adaptive at low effort, to compare the two. <c>query</c> runs over a made-up store (<see
+/// cref="MadeUpStore"/>), the one tool that reads as in the app: each line gives its queries, their time, any refusal
+/// and what the guards can't see in them (<see cref="StoreQueryTool.Unguarded"/>), and a second summary line the
+/// answers that hold what they must, the queries refused and so named, and the tokens.
 /// </summary>
 internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider time, TextWriter output, LlmThinking thinking = LlmThinking.Off)
 {
@@ -503,7 +508,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
 
     /// <summary>
     /// The words that name the player's or the ship's state as the state note gives it, so that an answer to a question
-    /// the note does not bear on is seen to name it (docs/voice.md "The State Note").
+    /// the note does not bear on is seen to name it (docs/voice-llm-state-note.md "The State Note").
     /// </summary>
     internal static IReadOnlyList<string> StateWords { get; } =
         ["health", "oxygen", "temperature", "heart", "pulse", "hull", "shield", "shields", "warning", "warnings", "food", "hungry", "drink", "thirsty", "suit"];
@@ -513,7 +518,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
 
     /// <summary>
     /// The words an answer in the crew member's voice never says, since each names what is outside the world: the game,
-    /// the app, a patch, or the model (docs/voice.md "The Crew Member").
+    /// the app, a patch, or the model (docs/voice-llm.md "The Crew Member").
     /// </summary>
     internal static IReadOnlyList<string> OutOfWorldWords { get; } =
         ["star citizen", "game", "games", "app", "apps", "application", "patch", "patches", "ai", "language model", "tool", "tools"];
@@ -547,8 +552,8 @@ internal sealed class MadeUpWorld(StateNow? state = null) : IGameReadings
 
     /// <summary>
     /// The invented player, unrounded, which the made-up store's <c>player_now</c> reads: one field low, one unknown, the
-    /// crime stat as on 4.10, and the rest with no band yet, so that the run shows each said as designed (docs/voice.md
-    /// "The Measure").
+    /// crime stat as on 4.10, and the rest with no band yet, so that the run shows each said as designed
+    /// (docs/voice-llm-readings.md "The Measure").
     /// </summary>
     internal static PlayerNow Player { get; } = new(0.82, 0.64, 0.18, 0.55, 36.9, 78, "no", -41, CrimeStat: null);
 

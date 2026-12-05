@@ -24,7 +24,7 @@ A debrief tells the player, in a few sentences, what a run or a session earned a
 
 ### What It Covers
 
-The code builds the debrief's figures from the ledger's methods, as the views of `docs/voice.md` "The Ledger's Views" are, with the same rounding. They are not tools the LLM can call: the code runs them before the request.
+The code builds the debrief's figures from the ledger's methods, as the views of `docs/voice-llm-views.md` "The Ledger's Views" are, with the same rounding. They are not tools the LLM can call: the code runs them before the request.
 
 | Debrief | Figures |
 |---|---|
@@ -36,8 +36,8 @@ The code builds the debrief's figures from the ledger's methods, as the views of
 
 ### How It Is Worded
 
-- **One request**, with a system prompt of its own, today's date and the debrief's figures, with no state note (`docs/voice.md` "The State Note") and no tools, so that nothing a debrief returns can act in the game (GAME-16). It counts as an exchange against the hourly bound (CLOUD-7), and keeps the other limits of `docs/voice.md` "The Limits", with `max_tokens` of 200 for a run's debrief and 400 for a session's.
-- **The system prompt** opens with the crew member's persona (`docs/voice.md` "The Crew Member"), and asks for the length of the table above, the figures copied as given, plain spoken English, no lists, and no fact that is not in the figures.
+- **One request**, with a system prompt of its own, today's date and the debrief's figures, with no state note (`docs/voice-llm-state-note.md` "The State Note") and no tools, so that nothing a debrief returns can act in the game (GAME-16). It counts as an exchange against the hourly bound (CLOUD-7), and keeps the other limits of `docs/voice.md` "The Limits", with `max_tokens` of 200 for a run's debrief and 400 for a session's.
+- **The system prompt** opens with the crew member's persona (`docs/voice-llm.md` "The Crew Member"), and asks for the length of the table above, the figures copied as given, plain spoken English, no lists, and no fact that is not in the figures.
 - **Checked whole before any of it is spoken**, since no one waits on it: every number must be one of the figures sent, as for an answer (`docs/voice.md` "Checking the Answer"), and the sentences must be no more than the debrief's length. A debrief that fails either is replaced by the fallback below, so that a debrief is never cut part-way.
 - **Spoken through text-to-speech** (#141), as an answer is (ADR 0015), as a debrief in the speaker's queue.
 - **The code** is `Debriefs` in `Quartermaster.Voice` (`Llm/`), with the figures as the allow-list's records `RunDebriefFigures` and `SessionDebriefFigures`, and its fallback templates; and, in the executable's `App`, `DebriefTriggers`, which takes the credits, the session's end and the phrases, decides when one is due, gives it off the dispatcher and builds its figures, and its `DebriefWaits`, which holds the 2 minutes and the 10 seconds. The questions and the debriefs share one hourly bound (`ExchangeBudget`) and one sender (`LlmSender`), so that a debrief's request is logged as a question's, with its time, and a key refused or accepted during a debrief shows on the tray.

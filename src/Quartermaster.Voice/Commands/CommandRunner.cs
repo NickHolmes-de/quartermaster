@@ -14,13 +14,13 @@ namespace Quartermaster.Voice.Commands;
 /// </summary>
 /// <remarks>
 /// Runs on the dispatcher only, as do the queue's results; the time-out is posted to it. It ends the LLM's exchange in
-/// flight once the player has moved on (docs/voice.md "One Exchange"): at a press, at any utterance and at
+/// flight once the player has moved on (docs/voice-llm.md "One Exchange"): at a press, at any utterance and at
 /// <see cref="Dispose"/>. The actions an exchange chose are carried out only while it has not ended (GAME-11, GAME-15).
 /// </remarks>
 /// <param name="post">Runs work on the dispatcher: <c>Dispatcher.Post</c>.</param>
 /// <param name="ask">
-/// Hands an utterance no fixed phrase matched to the LLM (docs/voice.md "When It Is Called"), with the token that ends
-/// its exchange; with none, it is not understood.
+/// Hands an utterance no fixed phrase matched to the LLM (docs/voice-llm.md "When It Is Called"), with the token that
+/// ends its exchange; with none, it is not understood.
 /// </param>
 /// <param name="ownPhrase">
 /// Carries out one of the app's own phrases (docs/voice-callouts.md "The App's Own Phrases"); with none, it does
