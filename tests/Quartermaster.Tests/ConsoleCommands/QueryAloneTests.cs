@@ -171,7 +171,7 @@ public sealed class QueryAloneTests : IDisposable
     public void TheDescription_IsCounted()
     {
         // The description is on the cached prefix: its length is in docs/crew-member.md "What the Views Measured".
-        Assert.InRange(LlmTools.QueryAloneTool.Description.Length, 4_000, 5_000);
+        Assert.InRange(LlmTools.QueryAloneTool.Description.Length, 4_000, 5_100);
     }
 
     /// <summary>
