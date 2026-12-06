@@ -27,6 +27,7 @@ internal sealed class ObjectContainers(P4kArchive archive, IReadOnlyDictionary<s
     public const int LargestMainFile = 512 * 1024 * 1024;
     private readonly Dictionary<Guid, Position> _positions = [];
     private readonly Dictionary<Guid, List<string>> _entities = [];
+    private readonly Dictionary<Guid, Guid> _providers = [];
 
     /// <summary>
     /// The number of containers opened.
@@ -42,6 +43,13 @@ internal sealed class ObjectContainers(P4kArchive archive, IReadOnlyDictionary<s
     /// The entity names that stand for each record, in the order found.
     /// </summary>
     public IReadOnlyDictionary<Guid, List<string>> Entities => _entities;
+
+    /// <summary>
+    /// The starmap record each mining provider (a <c>HarvestableProviderPreset</c>) is tied to, by the provider's GUID:
+    /// the record of the <c>Child</c> that names the external container whose <c>&lt;body&gt;/pivot.entxml</c> names
+    /// the provider, the first found (docs/game-data.md "Where a Resource Is Found").
+    /// </summary>
+    public IReadOnlyDictionary<Guid, Guid> Providers => _providers;
 
     /// <summary>
     /// The archive's name for a container's path as a <c>Child</c> or the folder pattern gives it, in lower case,
@@ -79,7 +87,7 @@ internal sealed class ObjectContainers(P4kArchive archive, IReadOnlyDictionary<s
     /// <summary>
     /// Walks the container at <paramref name="key"/>, a system's, from the system's origin.
     /// </summary>
-    public void WalkSystem(string key) => Walk(key, new Position(0, 0, 0), Rotation.Identity, 0);
+    public void WalkSystem(string key) => Walk(key, new Position(0, 0, 0), Rotation.Identity, 0, Guid.Empty);
 
     private static Position ParsePosition(string? text)
     {
@@ -118,7 +126,8 @@ internal sealed class ObjectContainers(P4kArchive archive, IReadOnlyDictionary<s
         return true;
     }
 
-    private void Walk(string key, Position origin, Rotation rotation, int depth)
+    /// <param name="record">The starmap record of the <c>Child</c> that names the container, or none.</param>
+    private void Walk(string key, Position origin, Rotation rotation, int depth, Guid record)
     {
         if (!containers.TryGetValue(key, out var entry))
         {
@@ -135,6 +144,44 @@ internal sealed class ObjectContainers(P4kArchive archive, IReadOnlyDictionary<s
         if (CryXml.Read(ReadBounded(main)).Element("ChildObjectContainers") is { } children)
         {
             WalkChildren(children, origin, rotation, depth);
+        }
+
+        if (record != Guid.Empty)
+        {
+            AddProviders(zip, entry.Name, record);
+        }
+    }
+
+    /// <summary>
+    /// Ties each mining provider the container's <c>&lt;stem&gt;/pivot.entxml</c> names to <paramref name="record"/>:
+    /// each <c>HarvestableProviderComponent</c>'s <c>preset</c>. A file it can't read ties none, so that the places never
+    /// fail for the mining's sake; its providers are counted as tied to no place.
+    /// </summary>
+    private void AddProviders(ZipArchive zip, string containerName, Guid record)
+    {
+        var name = containerName.AsSpan();
+        var pivotName = string.Concat(Path.GetFileNameWithoutExtension(name[(name.LastIndexOfAny('\\', '/') + 1)..]), "/pivot.entxml");
+        if (zip.Entries.FirstOrDefault(candidate => candidate.FullName.Equals(pivotName, StringComparison.OrdinalIgnoreCase)) is not { } pivot)
+        {
+            return;
+        }
+
+        XElement entity;
+        try
+        {
+            entity = CryXml.Read(ReadBounded(pivot));
+        }
+        catch (InvalidDataException)
+        {
+            return;
+        }
+
+        foreach (var component in entity.DescendantsAndSelf("HarvestableProviderComponent"))
+        {
+            if (Guid.TryParse((string?)component.Attribute("preset"), out var provider) && provider != Guid.Empty)
+            {
+                _providers.TryAdd(provider, record);
+            }
         }
     }
 
@@ -201,7 +248,8 @@ internal sealed class ObjectContainers(P4kArchive archive, IReadOnlyDictionary<s
             var position = new Position(origin.X + offset.X, origin.Y + offset.Y, origin.Z + offset.Z);
             var turned = rotation * ParseRotation((string?)child.Attribute("rot"));
 
-            if (Guid.TryParse((string?)child.Attribute("starMapRecord"), out var record) && record != Guid.Empty)
+            var hasRecord = Guid.TryParse((string?)child.Attribute("starMapRecord"), out var record) && record != Guid.Empty;
+            if (hasRecord)
             {
                 _positions.TryAdd(record, position);
                 if ((string?)child.Attribute("entityName") is { Length: > 0 } entity)
@@ -225,7 +273,7 @@ internal sealed class ObjectContainers(P4kArchive archive, IReadOnlyDictionary<s
 
             if ((string?)child.Attribute("external") == "1" && depth < Depth && (string?)child.Attribute("name") is { Length: > 0 } name)
             {
-                Walk(Key(name), position, turned, depth + 1);
+                Walk(Key(name), position, turned, depth + 1, hasRecord ? record : Guid.Empty);
             }
         }
     }

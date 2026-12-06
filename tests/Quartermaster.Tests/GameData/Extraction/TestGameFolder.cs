@@ -24,9 +24,9 @@ internal static class TestGameFolder
     /// <summary>
     /// Writes the archive, and the manifest unless <paramref name="withManifest"/> is false, into <paramref name="channelFolder"/>.
     /// </summary>
-    public static void Write(string channelFolder, bool withDatabase = true, bool withManifest = true)
+    public static void Write(string channelFolder, bool withDatabase = true, bool withManifest = true, bool brokenPivot = false)
     {
-        var (database, shipText) = Database();
+        var (database, shipText, keshProvider, deepProvider) = Database();
         var files = new List<TestArchive.File>
         {
             new(@"Data\Localization\english\global.ini", Encoding.UTF8.GetBytes("﻿Sun_Name=Ostrin\r\nKesh_Name=Kesh\r\nRest_Name,P=Miller's Rest\r\nOdd_Name=Odd Spot\r\nTemplate_Name=Template\r\nKesh_Desc=A wet world.\\nKnown for <EM4>rain</EM4> and ~mission(Contractor|Name) storms, 40 days a year.\r\nShared_Desc=A place in the system.\r\n" + shipText)),
@@ -40,11 +40,11 @@ internal static class TestGameFolder
                 """), Method: 0),
             new(@"Data\ObjectContainers\PU\loc\kesh.socpak", Container("kesh", $"""
                 <Child name="Data/ObjectContainers/PU/loc/rest.socpak" pos="10,0,0" starMapRecord="{Outpost}" entityName="Outpost_Rest" />
-                <Child name="Data/ObjectContainers/PU/loc/deeper.socpak" external="1" pos="0,0,0" />
-                """)),
+                <Child name="Data/ObjectContainers/PU/loc/deeper.socpak" external="1" pos="0,0,0" starMapRecord="{Outpost}" />
+                """, keshProvider, brokenPivot)),
             new(@"Data\ObjectContainers\PU\loc\deeper.socpak", Container("deeper", $"""
                 <Child name="x" pos="1,1,1" starMapRecord="{Hidden}" entityName="Too_Deep" />
-                """)),
+                """, deepProvider)),
         };
         if (withDatabase)
         {
@@ -58,13 +58,27 @@ internal static class TestGameFolder
         }
     }
 
-    private static byte[] Container(string stem, string children)
+    /// <summary>
+    /// A container of <paramref name="children"/>, whose body's <c>pivot.entxml</c> names <paramref name="provider"/>, a
+    /// mining provider, when given, or is no XML when <paramref name="broken"/>.
+    /// </summary>
+    private static byte[] Container(string stem, string children, Guid? provider = null, bool broken = false)
     {
         using var bytes = new MemoryStream();
         using (var zip = new ZipArchive(bytes, ZipArchiveMode.Create, leaveOpen: true))
         {
-            using var writer = new StreamWriter(zip.CreateEntry(stem + ".xml").Open());
-            writer.Write($"<ObjectContainer><ChildObjectContainers>{children}</ChildObjectContainers></ObjectContainer>");
+            using (var writer = new StreamWriter(zip.CreateEntry(stem + ".xml").Open()))
+            {
+                writer.Write($"<ObjectContainer><ChildObjectContainers>{children}</ChildObjectContainers></ObjectContainer>");
+            }
+
+            if (provider is { } preset)
+            {
+                using var pivot = new StreamWriter(zip.CreateEntry(stem + "/pivot.entxml").Open());
+                pivot.Write(broken
+                    ? "<Entity Name="
+                    : $"""<Entity Name="{stem}"><PropertiesDataCore><HarvestableProviderComponent __type="HarvestableProviderParams" preset="{preset}" /></PropertiesDataCore></Entity>""");
+            }
         }
 
         return bytes.ToArray();
@@ -73,9 +87,10 @@ internal static class TestGameFolder
     /// <summary>
     /// The database, with the places' records, two ships of one name whose cargo differs, one naming an item the
     /// database lacks, a shop's item and one the extraction can't read, the item's blueprint in a pool with an entry
-    /// naming no record, and the English text that names them.
+    /// naming no record, a contract, two mining providers, one in Kesh's container and one in a container too deep to
+    /// open, and the English text that names them.
     /// </summary>
-    private static (byte[] Database, string ShipText) Database()
+    private static (byte[] Database, string ShipText, Guid KeshProvider, Guid DeepProvider) Database()
     {
         var dataForge = new TestDataForge();
         var type = dataForge.Struct("StarMapObjectType", -1, new Field("name", StringType));
@@ -126,6 +141,11 @@ internal static class TestGameFolder
         var contracts = new TestContracts(dataForge, ships);
         var ladder = contracts.Ladder("FactionReputationScope", "Reputation", contracts.Standing("Rank0", "Neutral", 0));
         contracts.Career("Test_Generator", contracts.Faction("Test_Faction", "Test Faction"), ladder, [contracts.AtLocation(Outpost)], [new("Test_Contract", Min: Guid.NewGuid())]);
-        return (dataForge.Write(), ships.TextLines);
+        var mining = new TestMining(dataForge, ships);
+        var rock = mining.Harvestable("Kesh_Rock", mining.Rock("Kesh_Rock", "Kesh Rock (Raw)", new TestMining.Part(mining.Ore("Ore_Kesh"), 10, 20)));
+        var keshProvider = mining.Provider("HPP_Kesh", new TestMining.Group("SpaceShip_Mineables", (rock, 1)));
+        var deepProvider = mining.Provider("HPP_Deep");
+        mining.Refining("Test_Refining", "Test Method", "Slow", "Careful");
+        return (dataForge.Write(), ships.TextLines, keshProvider, deepProvider);
     }
 }

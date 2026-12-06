@@ -96,6 +96,28 @@ public sealed class PlacesExtractionTests : IDisposable
     }
 
     [Fact]
+    public void Run_AMiningProviderAContainersPivotNames_IsTiedToItsChildsPlace_AndOneTooDeepIsCounted()
+    {
+        TestGameFolder.Write(_install.Folder);
+
+        var mining = GameDataExtraction.Run(_install, Now).Mining;
+
+        Assert.Equal(new ExtractedProviderPlace("HPP_Kesh", "StarMapObject.Kesh"), Assert.Single(mining.ProviderPlaces));
+        Assert.Equal(1, mining.UnplacedProviders);
+    }
+
+    [Fact]
+    public void Run_APivotThatIsNoXml_TiesNoProvider_AndKeepsThePlaces()
+    {
+        TestGameFolder.Write(_install.Folder, brokenPivot: true);
+
+        var result = GameDataExtraction.Run(_install, Now);
+
+        Assert.Equal((0, 2), (result.Mining.ProviderPlaces.Count, result.Mining.UnplacedProviders));
+        Assert.Equal(4, result.Places.Store.Places.Count);
+    }
+
+    [Fact]
     public void Run_ATypeOrAmenityTheTablesLack_IsCounted()
     {
         TestGameFolder.Write(_install.Folder);

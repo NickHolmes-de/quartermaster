@@ -260,12 +260,32 @@ public static class StoreTables
     public static StoreTable ContractPools { get; } = Table(Universe, "contract_pools",
         ("contract", Word), ("pool", Word), ("pool_chance_share", Share));
 
+    /// <summary>Each mining provider tied to its place (docs/universe-store.md "Mining and Refining").</summary>
+    public static StoreTable ProviderPlaces { get; } = Table(Universe, "provider_places",
+        ("provider", Word), ("place", Word));
+
+    /// <summary>Each rock a provider's ship, vehicle or on-foot group may hold, and its share within the group.</summary>
+    public static StoreTable ProviderRocks { get; } = Table(Universe, "provider_rocks",
+        ("provider", Word), ("mined_by", Word), ("rock", Word), ("rock_share", Share));
+
+    /// <summary>Each rock, and its name.</summary>
+    public static StoreTable Rocks { get; } = Table(Universe, "rocks",
+        ("rock", Word), ("name", Name));
+
+    /// <summary>Each ore of a rock, and its least and greatest share of it.</summary>
+    public static StoreTable RockParts { get; } = Table(Universe, "rock_parts",
+        ("rock", Word), ("ore", Word), ("least_share", Share), ("most_share", Share));
+
+    /// <summary>Each refining method, its name, and its speed and yield as the game's words.</summary>
+    public static StoreTable RefiningMethods { get; } = Table(Universe, "refining_methods",
+        ("method", Word), ("name", Name), ("speed", Word), ("yield", Word));
+
     /// <summary>The schemas the app fills, each one database.</summary>
     public static IReadOnlyList<string> Schemas { get; } = [History, Now, Universe];
 
     /// <summary>Every table, by schema.</summary>
     public static IReadOnlyList<StoreTable> All { get; } =
-        [Sessions, Runs, OpenRuns, ShipMonths, Routes, Books, Entries, Legs, Stops, RunningCosts, State, TripFuel, Player, Ship, Warnings, Places, PlaceServices, PlacePositions, PlaceEntities, Ships, ShipLoadouts, Items, Components, Blueprints, RecipeParts, Resources, BlueprintPools, Factions, Ladders, Standings, Contracts, Areas, ContractAreas, ContractPools];
+        [Sessions, Runs, OpenRuns, ShipMonths, Routes, Books, Entries, Legs, Stops, RunningCosts, State, TripFuel, Player, Ship, Warnings, Places, PlaceServices, PlacePositions, PlaceEntities, Ships, ShipLoadouts, Items, Components, Blueprints, RecipeParts, Resources, BlueprintPools, Factions, Ladders, Standings, Contracts, Areas, ContractAreas, ContractPools, ProviderPlaces, ProviderRocks, Rocks, RockParts, RefiningMethods];
 
     /// <summary>The kind of every table's column, by <c>schema.table.column</c>, as SQLite's column metadata names it.</summary>
     public static IReadOnlyDictionary<string, StoreColumn> Kinds { get; } = All

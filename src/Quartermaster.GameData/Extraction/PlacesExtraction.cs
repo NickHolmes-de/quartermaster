@@ -151,7 +151,7 @@ public static partial class PlacesExtraction
         }
 
         var store = new PlaceStore(channel, manifest.Branch, manifest.Version, manifest.Build, builtAt, places);
-        return new PlacesResult(store, walker.Opened, [.. unknownKinds], [.. unknownServices]);
+        return new PlacesResult(store, walker.Opened, [.. unknownKinds], [.. unknownServices], walker.Providers);
     }
 
     private static bool LeadsToAStar(DataForgeRecord record)

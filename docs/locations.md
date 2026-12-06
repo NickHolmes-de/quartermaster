@@ -66,6 +66,7 @@ This is the design of #167, from a probe of LIVE 4.10 (`sc-alpha-4.10.0`, 4.10.2
 2. `Data\Game2.dcb`: every `StarMapObject` with its name key, type, parent, amenities and `hideInStarmap`; each `StarMapObjectType`'s name; each `StarMapAmenityTypeEntry`'s `name`.
 3. `Data\Localization\english\global.ini`: the English names, as `docs/bindings.md` reads them.
 4. `Data\ObjectContainers\PU\system\<system>\<system>system.socpak` for `stanton`, `pyro` and `nyx`, and each external container they name, one level deep. Each `Child`'s position is its parent's plus its own `pos` turned by the parent's rotation (`rot` is w, x, y, z). A `Child` with a `starMapRecord` gives that place its position and its `entityName`. The systems are found by that folder pattern, so that a new system arrives with the next update.
+5. In each external container opened from a `Child` with a `starMapRecord`, the body's `<body>/pivot.entxml`: each `HarvestableProviderComponent`'s `preset`, the mining provider tied to that place (`docs/universe-store.md` "Mining and Refining").
 
 ### What Is Kept
 

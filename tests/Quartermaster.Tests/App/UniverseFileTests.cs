@@ -260,6 +260,43 @@ public sealed class UniverseFileTests : IDisposable
         Assert.Equal((1, 1, 1, 1), (Count(connection, "factions"), Count(connection, "ladders"), Count(connection, "areas"), Count(connection, "contract_areas")));
     }
 
+    private static readonly MiningResult Mining = new(
+        [new("HPP_Stanton1a", "StarMapObject.Stanton1a")],
+        [new("HPP_Stanton1a", "ship", "Quantainium", 0.125), new("HPP_Stanton1a", "on foot", "Hadanite", 1)],
+        [new("Quantainium", "Quantainium (Raw)", [new("Raw_Quantainium", 0.057, 0.783), new("Ore_Beryl", 0.05, 0.1)]), new("Hadanite", null, [])],
+        [new("DinyxSolventation", "Dinyx Solventation", "Slow", "Careful")],
+        0,
+        0,
+        0);
+
+    [Fact]
+    public void Write_TheMining_FillsItsFiveTables()
+    {
+        var path = UniverseFile.PathFor(_folder, "LIVE");
+        UniverseFile.Write(path, TestPlaces.Store(), mining: Mining);
+
+        using var connection = SqliteConnection.Open(path, SqliteOpenOptions.ReadOnly);
+        using (var rocks = connection.Prepare("SELECT provider, mined_by, rock, rock_share FROM provider_rocks ORDER BY rock_share"))
+        {
+            Assert.True(rocks.Step());
+            Assert.Equal(("HPP_Stanton1a", "ship", "Quantainium", 0.125), (rocks.GetText(0), rocks.GetText(1), rocks.GetText(2), rocks.GetDouble(3)));
+        }
+
+        using (var parts = connection.Prepare("SELECT rock, ore, least_share, most_share FROM rock_parts ORDER BY ore DESC"))
+        {
+            Assert.True(parts.Step());
+            Assert.Equal(("Quantainium", "Raw_Quantainium", 0.057, 0.783), (parts.GetText(0), parts.GetText(1), parts.GetDouble(2), parts.GetDouble(3)));
+        }
+
+        using (var methods = connection.Prepare("SELECT method, name, speed, yield FROM refining_methods"))
+        {
+            Assert.True(methods.Step());
+            Assert.Equal(("DinyxSolventation", "Dinyx Solventation", "Slow", "Careful"), (methods.GetText(0), methods.GetText(1), methods.GetText(2), methods.GetText(3)));
+        }
+
+        Assert.Equal((1, 2, 2), (Count(connection, "provider_places"), Count(connection, "rocks"), Count(connection, "rock_parts")));
+    }
+
     [Fact]
     public void Write_TheShipsSums_AreInTheirColumns()
     {
@@ -305,7 +342,7 @@ public sealed class UniverseFileTests : IDisposable
     public void Load_TheGamesTables_AreCopiedWithThePlaces()
     {
         var path = UniverseFile.PathFor(_folder, "LIVE");
-        UniverseFile.Write(path, TestPlaces.Store(), Ships, Items, Blueprints, Contracts);
+        UniverseFile.Write(path, TestPlaces.Store(), Ships, Items, Blueprints, Contracts, Mining);
         using var writer = Universe();
 
         UniverseFile.Load(writer, UniverseFile.Bytes(path));
@@ -321,6 +358,8 @@ public sealed class UniverseFileTests : IDisposable
         Assert.Equal(2, Count(writer, "contracts"));
         Assert.Equal(2, Count(writer, "standings"));
         Assert.Equal(1, Count(writer, "contract_pools"));
+        Assert.Equal(2, Count(writer, "provider_rocks"));
+        Assert.Equal(1, Count(writer, "refining_methods"));
         Assert.Equal(TestPlaces.Store().Places.Count, Count(writer, "places"));
     }
 
@@ -333,6 +372,8 @@ public sealed class UniverseFileTests : IDisposable
     [InlineData("ALTER TABLE recipe_parts DROP COLUMN pick_count")]
     [InlineData("DROP TABLE contract_areas")]
     [InlineData("ALTER TABLE contracts DROP COLUMN gives_reputation")]
+    [InlineData("DROP TABLE provider_places")]
+    [InlineData("ALTER TABLE rock_parts DROP COLUMN most_share")]
     public void Load_AFileWithoutTheShipsOrAColumnOfThem_IsRefused(string change)
     {
         var path = Changed(change);

@@ -392,6 +392,7 @@ internal sealed class TestShips
         return new Ptr(_manual, _db.Instance(_manual, new Run(Math.Max(first, 0), values.Count)));
     }
 
-    private Guid Entity(string entityClass, params Ptr[] components) =>
+    /// <summary>An entity's record, <c>EntityClassDefinition.&lt;entityClass&gt;</c>, with <paramref name="components"/>.</summary>
+    public Guid Entity(string entityClass, params Ptr[] components) =>
         _db.Record($"EntityClassDefinition.{entityClass}", _entity, _db.Instance(_entity, new object?[] { components.Select(c => (object?)c).ToArray() }));
 }
