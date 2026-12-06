@@ -211,6 +211,38 @@ public sealed class NumberCheckTests
         Assert.False(check.Passes("You'd have minus twelve percent left."));
     }
 
+    [Theory]
+    [InlineData("The F7C-M Super carries 4 missiles.")]
+    [InlineData("The Anvil F7C-M is underpowered.")]
+    [InlineData("Your F7CM Super has 4 missiles.")]
+    [InlineData("The (F7C-M), with 4 missiles.")]
+    public void Passes_ANameSaidInPart_WhoseWordHoldsADigit(string sentence)
+    {
+        var check = new NumberCheck();
+        check.AllowValues(["4"]);
+        check.AllowNames(["Anvil F7C-M Super Hornet", "Hornet F7CM Super"]);
+
+        Assert.True(check.Passes(sentence));
+    }
+
+    [Fact]
+    public void Fails_AFigureBesideANameSaidInPart()
+    {
+        var check = new NumberCheck();
+        check.AllowNames(["Anvil F7C-M Super Hornet", "Stanton 3", "Tacit 4x Scope", "Origin 125a", "Crusader C2 Hercules"]);
+
+        Assert.Equal("7", check.FirstFailure("The F7C-M Super carries 7 missiles.")?.Written);
+        Assert.Equal("3", check.FirstFailure("It made 3 runs.")?.Written);
+        Assert.Equal("4", check.FirstFailure("That route pays 4x the last.")?.Written);
+        Assert.Equal("125", check.FirstFailure("You earned 125aUEC.")?.Written);
+        Assert.Equal("20", check.FirstFailure("The C20 is ready.")?.Written);
+        Assert.Null(check.FirstFailure("The C2 is ready."));
+    }
+
+    [Fact]
+    public void DesignationsOf_GivesTheWordsWithALetterBeforeTheirFirstDigit_WithoutPunctuation() =>
+        Assert.Equal(["F7C-M", "Mk2"], NumberCheck.DesignationsOf("Anvil F7C-M (Mk2) Super 3 Hornet 4x 125a"));
+
     [Fact]
     public void FirstFailure_NamesTheFirstNumberOrDateThatFails_AsWritten()
     {

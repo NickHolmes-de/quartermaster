@@ -13,7 +13,8 @@ namespace Quartermaster.Voice.Llm;
 /// of a call (a count, a period's month, a <c>query</c>'s bare <c>LIMIT</c> and the dates it wrote). A date or month in
 /// the tools' form is one figure, allowed only where it is today's, a month a tool was called with or a <c>query</c>
 /// wrote, or one a result holds. What the player said counts for nothing. Each name the results sent is taken out of
-/// the sentence first, so that a digit in a stop's name is not read as a figure. A number's sign is part of it, so that
+/// the sentence first, with each of its words that holds a letter and a digit ("F7C-M"), so that a digit in a stop's
+/// name, or in a ship's said in part, is not read as a figure. A number's sign is part of it, so that
 /// "12% left" fails where the tool said -12%, a tank running dry. A lone "one" is not read as a number, since it is so
 /// often a pronoun ("the best one"), except after a number and "and" ("five and one"); every other word of a number is.
 /// "And" is part of a number only after a scale ("one hundred and three"), so that "five and three" is two numbers.
@@ -85,6 +86,7 @@ internal sealed partial class NumberCheck
     private readonly HashSet<decimal> _allowed = [];
     private readonly HashSet<string> _allowedDates = new(StringComparer.Ordinal);
     private readonly List<string> _names = [];
+    private readonly HashSet<string> _designations = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// A number in digits, with its sign: a minus sign (a hyphen or U+2212) right before it that follows no letter or
@@ -153,7 +155,17 @@ internal sealed partial class NumberCheck
     public void AllowNames(IEnumerable<string> names)
     {
         ArgumentNullException.ThrowIfNull(names);
-        _names.AddRange(names.Where(n => n.Length > 0));
+        foreach (var name in names.Where(n => n.Length > 0))
+        {
+            AddName(name);
+        }
+    }
+
+    /// <summary>Keeps a name, and its designations, to take out of a sentence.</summary>
+    private void AddName(string name)
+    {
+        _names.Add(name);
+        _designations.UnionWith(DesignationsOf(name));
     }
 
     /// <summary>
@@ -208,9 +220,81 @@ internal sealed partial class NumberCheck
             text = text.Replace(name, " ", StringComparison.OrdinalIgnoreCase);
         }
 
+        foreach (var designation in _designations.OrderByDescending(d => d.Length))
+        {
+            text = WithoutWord(text, designation);
+        }
+
         return Figures(text).FirstOrDefault(f => f.Kind is FigureKind.DateOrMonth ? !_allowedDates.Contains(f.Written) : !_allowed.Contains(f.Value)) is { } failed
             ? new FailedFigure(failed.Written, failed.Kind)
             : null;
+    }
+
+    /// <summary>
+    /// The designations of a name: its words with a letter before their first digit, such as <c>F7C-M</c> in "Anvil
+    /// F7C-M Super Hornet", without the punctuation around them, so that an answer that says only part of a name ("the
+    /// F7C-M") is not read as holding a figure (#499). A word that starts with its digits is none, so that a word of
+    /// digits alone ("Stanton 3") or a number with a unit ("4x", "3rd") in a name doesn't let that figure pass anywhere
+    /// in the sentence.
+    /// </summary>
+    internal static IEnumerable<string> DesignationsOf(string name) =>
+        name.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+            .Select(TrimToLettersAndDigits)
+            .Where(IsDesignation);
+
+    /// <summary>Whether a word has a letter before its first digit.</summary>
+    private static bool IsDesignation(string word)
+    {
+        var first = word.AsSpan().IndexOfAnyInRange('0', '9');
+        return first > 0 && word[..first].Any(char.IsLetter);
+    }
+
+    /// <summary>
+    /// The text with every whole-word occurrence of <paramref name="word"/> blanked, matched without case: one with no
+    /// letter or digit on either side, so that a designation such as <c>C2</c> is not taken out of "C20" or "125aUEC".
+    /// </summary>
+    private static string WithoutWord(string text, string word)
+    {
+        var at = text.IndexOf(word, StringComparison.OrdinalIgnoreCase);
+        if (at < 0)
+        {
+            return text;
+        }
+
+        var result = new System.Text.StringBuilder(text.Length);
+        var from = 0;
+        for (; at >= 0; at = text.IndexOf(word, at + 1, StringComparison.OrdinalIgnoreCase))
+        {
+            var end = at + word.Length;
+            if (at < from
+                || (at > 0 && char.IsLetterOrDigit(text[at - 1]))
+                || (end < text.Length && char.IsLetterOrDigit(text[end])))
+            {
+                continue;
+            }
+
+            result.Append(text, from, at - from).Append(' ');
+            from = end;
+        }
+
+        return result.Append(text, from, text.Length - from).ToString();
+    }
+
+    private static string TrimToLettersAndDigits(string word)
+    {
+        var start = 0;
+        var end = word.Length;
+        while (start < end && !char.IsLetterOrDigit(word[start]))
+        {
+            start++;
+        }
+
+        while (end > start && !char.IsLetterOrDigit(word[end - 1]))
+        {
+            end--;
+        }
+
+        return word[start..end];
     }
 
     /// <summary>
@@ -470,7 +554,7 @@ internal sealed partial class NumberCheck
                 {
                     if (value.Length > 0)
                     {
-                        _names.Add(value);
+                        AddName(value);
                     }
                 }
                 else
