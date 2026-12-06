@@ -72,6 +72,7 @@ The order of work, by title. The line marked `(current)` is the current mileston
 - The Universe (current)
 - What the Log Tells
 - The Notebook and Goals
+- Ship Builds
 - Choosing the UI
 - Package and Install
 - The Settings
