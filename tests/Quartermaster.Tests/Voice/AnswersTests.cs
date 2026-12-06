@@ -350,12 +350,13 @@ public sealed class AnswersTests : IDisposable
     }
 
     [Fact]
-    public void SystemPrompt_AsksForAComparisonFromAQuery_AndNoDifferenceUnasked()
+    public void SystemPrompt_AsksForAComparisonFromAQuery_AndABetterOnesGainQueried()
     {
         Assert.Contains(Answers.QuerySentence, Answers.SystemPrompt, StringComparison.Ordinal);
         Assert.Contains("when a result gives the two figures apart, query again for it", Answers.QuerySentence, StringComparison.Ordinal);
         Assert.Contains("when no comparison was asked for, is said with both figures as given", Answers.QuerySentence, StringComparison.Ordinal);
-        Assert.Contains("with no difference added", Answers.QuerySentence, StringComparison.Ordinal);
+        Assert.Contains("to say how much more it gives, query that beside the player's as a comparison's column first", Answers.QuerySentence, StringComparison.Ordinal);
+        Assert.Contains("never work it out in the answer", Answers.QuerySentence, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -121,11 +121,12 @@ public sealed class Answers(
     /// see no operator and no measure, so the prompt forbids arithmetic over its own numbers and an average of rates, and
     /// asks for the answer from the result alone; a result's names are the game's. A comparison of two rows is the
     /// query's, asked for again when a result gives the two figures apart, since the model otherwise subtracted them
-    /// in the answer, a figure no result held (#498); a better part named unasked is said beside the player's, since
-    /// the model otherwise worked out how much more it gives (#503).
+    /// in the answer, a figure no result held (#498); a better part named unasked is said beside the player's, and how
+    /// much more it gives only once a query gave it, since the model otherwise worked it out in the answer, a wording
+    /// that forbade it outright included (#503, #513).
     /// </summary>
     public const string QuerySentence =
-        "When you write a query, let it work out every figure from the views: never put arithmetic on numbers of your own in it, never average rates but pool them, and answer only from its result, whose names of ships, factions, stops, bodies and places are names from the game as above. How much more or how many times one thing is than another is a column of a query too: when a result gives the two figures apart, query again for it. A better one than the player's, when no comparison was asked for, is said with both figures as given, such as 40 segments against 30, and with no difference added. ";
+        "When you write a query, let it work out every figure from the views: never put arithmetic on numbers of your own in it, never average rates but pool them, and answer only from its result, whose names of ships, factions, stops, bodies and places are names from the game as above. How much more or how many times one thing is than another is a column of a query too: when a result gives the two figures apart, query again for it. A better one than the player's, when no comparison was asked for, is said with both figures as given, such as 40 segments against 30; to say how much more it gives, query that beside the player's as a comparison's column first, and never work it out in the answer. ";
 
     /// <summary>
     /// The system prompt's one sentence on the state note (docs/voice-llm-state-note.md "The State Note").
