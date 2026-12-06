@@ -103,7 +103,8 @@ internal sealed record MeasuredUtterance(bool IsCommand, IReadOnlyList<string> E
 /// <param name="Queries">Each <c>query</c> the exchange ran, with its SQL, its refusal and its time, printed to the console only: the store is made up (DATA-19).</param>
 /// <param name="FirstInputTokens">The first request's input tokens, read anew, from the cache and written to it: the prefix and the opening.</param>
 /// <param name="ToolCallOutputTokens">The output tokens of each request that ended in a tool's call.</param>
-internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, bool Checked, IReadOnlyList<string> Got, double? Milliseconds, string? Ending = null, int Rounds = 0, string? CutAt = null, string? OutOfWorld = null, string? CutSentence = null, string? OutOfWorldSentence = null, FigureKind? CutKind = null, string? StateNamed = null, string? StateSentence = null, int Sentences = 0, string? Lists = null, string? ListSentence = null, string? Recalls = null, string? RecallSentence = null, IReadOnlyList<string>? Misses = null, IReadOnlyList<StoreQueryRun>? Queries = null, int FirstInputTokens = 0, IReadOnlyList<int>? ToolCallOutputTokens = null)
+/// <param name="Answer">A question's answer as spoken, its sentences joined; printed with <c>--answers</c>, to the console only (DATA-19).</param>
+internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, bool Checked, IReadOnlyList<string> Got, double? Milliseconds, string? Ending = null, int Rounds = 0, string? CutAt = null, string? OutOfWorld = null, string? CutSentence = null, string? OutOfWorldSentence = null, FigureKind? CutKind = null, string? StateNamed = null, string? StateSentence = null, int Sentences = 0, string? Lists = null, string? ListSentence = null, string? Recalls = null, string? RecallSentence = null, IReadOnlyList<string>? Misses = null, IReadOnlyList<StoreQueryRun>? Queries = null, int FirstInputTokens = 0, IReadOnlyList<int>? ToolCallOutputTokens = null, string? Answer = null)
 {
     /// <summary>
     /// An answer that holds what its line says it must and passes the number check, and ran a query.
@@ -137,9 +138,10 @@ internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, b
 /// two. <c>query</c> runs over a made-up store (<see cref="MadeUpStore"/>), the one tool that reads as in the app: each
 /// line gives its queries, their time, any refusal and what the guards can't see in them (<see
 /// cref="StoreQueryTool.Unguarded"/>), and a second summary line the answers that hold what they must, the queries
-/// refused and so named, and the tokens.
+/// refused and so named, and the tokens. <paramref name="printAnswers"/> prints each question's answer below its line
+/// (<c>said:</c>), so that what a figure's line can't check, such as an answer saying what is not known, is read.
 /// </summary>
-internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider time, TextWriter output, LlmThinking thinking = LlmThinking.Off)
+internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider time, TextWriter output, LlmThinking thinking = LlmThinking.Off, bool printAnswers = false)
 {
     /// <summary>The expected column of a question that needs no tool.</summary>
     public const string NoTool = "none";
@@ -292,6 +294,11 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
             {
                 output.WriteLine($"  recalls: \"{recalled}\"");
             }
+
+            if (printAnswers && result.Answer is { Length: > 0 } answer)
+            {
+                output.WriteLine($"  said: \"{answer.ReplaceLineEndings(" ")}\"");
+            }
         }
 
         output.WriteLine();
@@ -441,7 +448,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
             utterance, right, answered && !cut, tools, first, ending, rounds, cutAt?.Failed, outOfWorld.Word, cutAt?.Sentence, outOfWorld.Word is null ? null : outOfWorld.Text, cutAt?.Kind,
             state.Word, state.Word is null ? null : state.Text, texts.Count,
             lists.Word, lists.Word is null ? null : lists.Text, recalls.Word, recalls.Word is null ? null : recalls.Text,
-            utterance.Expects is null ? null : Missing(utterance.ExpectedWords, texts.Select(t => t.Text)), queries, firstInput, callOutputs);
+            utterance.Expects is null ? null : Missing(utterance.ExpectedWords, texts.Select(t => t.Text)), queries, firstInput, callOutputs, string.Join(" ", texts.Select(t => t.Text)));
     }
 
     /// <summary>The client, keeping each response for its token counts.</summary>

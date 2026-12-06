@@ -1,0 +1,26 @@
+# The universe's measuring set of docs/voice-llm-models.md "The Models": made-up questions of the scenarios Ship Stats,
+# A Better Power Plant, Crafting a Power Plant, A Promotion and Where to Mine (docs/crew-member.md), over the made-up
+# universe of the made-up crew member's store (MadeUpStore), as text fed past the speech-to-text (DEV-12) (#485).
+# Its lines are read as llm-measure-set.txt's. Every name is said as a player says it ("Super Hornet", "Senior
+# Contractor", "Quantanium"), so that matching with LIKE is measured. Two lines ask, beside a figure, what is not known:
+# a power plant's heat, and the best spot across places, which the run's answers show (--answers).
+# Run with: quartermaster voice measure-llm --set tests/Quartermaster.Tests/Voice/llm-universe-set.txt --answers
+# Ship Stats.
+question | query | how are the shields on a stock Idris | expects Rampart; 2,160,000/2.16 million
+question | query | how do the Super Hornet's shields compare with the Cutlass's | expects 2.0/twice/two times/double
+question | query | how much more power does the Tempest put out than the Fierell | expects 7/seven
+question | query | what are the Tempest's stats, and does it run hot | expects 32
+# A Better Power Plant.
+question | query | my Super Hornet is underpowered, what are my options | expects Tempest
+question | query | what does a stock Super Hornet carry | expects Bulwark; Fierell; Glacier; Atlas
+question | query | where can I get the Tempest blueprint | expects Crusader; Sr. Contractor/Senior Contractor
+# Crafting a Power Plant.
+question | query | I'd like to craft a Tempest power plant | expects Crusader
+question | query | what does the Tempest take to craft | expects Quantanium; Torite
+# A Promotion.
+question | query | I'm now a Senior Contractor with Covalex | expects Priority
+question | query | what are the standings with Crusader Security, in order | expects Neutral; Sr. Contractor/Senior Contractor; Elite
+# Where to Mine.
+question | query | I need Quantanium, where should I go | expects Hurston; Arial
+question | query | what's the best refining option for a good yield, I don't mind waiting | expects Dinyx
+question | query | where's the best spot for Quantanium | expects Hurston; Arial

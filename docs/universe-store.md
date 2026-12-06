@@ -295,7 +295,7 @@ Built by #482. `MiningExtraction` builds the five tables.
 
 ### What Is Not Known
 
-Each is said as not known, in `query`'s description (#483, #484), and #485 measures it: heat and a quantum drive's fuel use (#376); decay and where a resource is best found across places (#378); prices and which shop sells an item (UEX's, ADR 0023); what a port takes (ADR 0024); a calculated reward and what the board offers now; how a blueprint no released contract gives is got, unless it is a default one; and a refining method's figures.
+Each is said as not known, in `query`'s description (#483, #484), and #485 measured heat and where a resource is best (`docs/crew-member-views-measured.md` "The Universe's Views Measured"; where it is best was not held, #495): heat and a quantum drive's fuel use (#376); decay and where a resource is best found across places (#378); prices and which shop sells an item (UEX's, ADR 0023); what a port takes (ADR 0024); a calculated reward and what the board offers now; how a blueprint no released contract gives is got, unless it is a default one; and a refining method's figures.
 
 ### Its Size
 

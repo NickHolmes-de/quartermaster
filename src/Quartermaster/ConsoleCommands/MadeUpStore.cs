@@ -256,10 +256,12 @@ internal sealed class MadeUpStore : IDisposable
 
     /// <summary>
     /// The made-up universe's ships, each with invented figures and a stock loadout of the components below: the
-    /// Cutlass and the Prospector the player flies, a stock Asgard and a paint of it, and an Idris with much larger shields.
+    /// Cutlass and the Prospector the player flies, a stock Asgard and a paint of it, an Idris with much larger shields,
+    /// and a Super Hornet with twice the Cutlass's shields and the Fierell, which the Tempest outpowers.
     /// </summary>
     private static readonly ExtractedShip[] Ships =
     [
+        new("ANVL_Hornet_F7CM_Super", "Anvil F7C-M Super Hornet", true, "spaceship", "Anvil Aerospace", "Combat", "Heavy Fighter", 2, null, null, 7.6, 2.6, 14_400, 720, 25, 80, 210_000, ["SHLD_Medium", "SHLD_Medium", "POWR_Medium", "COOL_Medium", "COOL_Medium", "QDRV_Small"]),
         new(CutlassClass, Cutlass, true, "spaceship", "Drake Interplanetary", "Multi-Role", "Light Freight", 2, 46, null, 9.6, 2.5, 7_200, 360, 18, 30, 210_000, ["SHLD_Small", "SHLD_Small", "POWR_Small", "COOL_Small", "QDRV_Small"]),
         new(ProspectorClass, Prospector, true, "spaceship", "MISC", "Industrial", "Mining", 1, null, 32, 5.4, 1.8, 3_600, 180, 12, 20, 210_000, ["SHLD_Small", "POWR_Small", "COOL_Small", "QDRV_Small"]),
         new("ANVL_Asgard", "Anvil Asgard", true, "spaceship", "Anvil Aerospace", "Combat", "Dropship", 2, 180, null, 15.6, 7.7, 14_400, 720, 25, 40, 210_000, ["SHLD_Medium", "SHLD_Medium", "POWR_Medium", "COOL_Medium", "QDRV_Small"]),
@@ -267,7 +269,7 @@ internal sealed class MadeUpStore : IDisposable
         new("AEGS_Idris_P", "Aegis Idris-P", true, "spaceship", "Aegis Dynamics", "Combat", "Frigate", 28, 832, null, 270, 48, 2_160_000, 21_600, 300, 500, 160_000, ["SHLD_Capital", "SHLD_Capital", "SHLD_Capital", "POWR_Large", "POWR_Large", "COOL_Large", "COOL_Large", "QDRV_Large"]),
     ];
 
-    /// <summary>The made-up components the ships carry, with invented stats, and a helmet no blueprint makes.</summary>
+    /// <summary>The made-up components the ships carry, with invented stats, a size-2 military power plant no stock ship carries, and a helmet no blueprint makes.</summary>
     private static readonly ExtractedItem[] Items =
     [
         new("SHLD_Small", "Palisade", "Shield", 1, "C", "Civilian", "Seal Corporation", new(null, 2, 3_600, 180, 6, 3, null, null, null, null, null)),
@@ -275,6 +277,7 @@ internal sealed class MadeUpStore : IDisposable
         new("SHLD_Capital", "Rampart", "Shield", 4, "A", "Military", "Gorgon Defender Industries", new(null, 20, 720_000, 7_200, 10, 5, null, null, null, null, null)),
         new("POWR_Small", "Regulus", "PowerPlant", 1, "C", "Civilian", "Amon & Reese Co.", new(18, null, null, null, null, null, null, null, null, null, null)),
         new("POWR_Medium", "Fierell", "PowerPlant", 2, "B", "Industrial", "Juno Starwerk", new(25, null, null, null, null, null, null, null, null, null, null)),
+        new("POWR_Medium_Mil", "Tempest", "PowerPlant", 2, "A", "Military", "Aegis Dynamics", new(32, null, null, null, null, null, null, null, null, null, null)),
         new("POWR_Large", "Maelstrom", "PowerPlant", 3, "A", "Military", "Aegis Dynamics", new(150, null, null, null, null, null, null, null, null, null, null)),
         new("COOL_Large", "Blizzard", "Cooler", 3, "A", "Military", "Aegis Dynamics", new(null, 12, null, null, null, null, 250, null, null, null, null)),
         new("COOL_Small", "Frost-Star", "Cooler", 1, "C", "Civilian", "J-Span", new(null, 2, null, null, null, null, 30, null, null, null, null)),
@@ -285,13 +288,14 @@ internal sealed class MadeUpStore : IDisposable
     ];
 
     /// <summary>
-    /// The made-up blueprints: the Bulwark's, which a Crusader Security bounty's pool gives, the Palisade's, which every
-    /// player has, and the Atlas', whose way to get is not known; the resources their recipes take, and the ores and gem
-    /// the rocks below hold.
+    /// The made-up blueprints: the Bulwark's and the Tempest's, which a Crusader Security bounty's pool gives, the
+    /// Palisade's, which every player has, and the Atlas', whose way to get is not known; the resources their recipes
+    /// take, and the ores and gem the rocks below hold.
     /// </summary>
     private static readonly BlueprintsResult Blueprints = new(
         [
             new("BP_Bulwark", "SHLD_Medium", 8.5, false, [new("Shell", "Quantanium", null, 0.08, null, 500, null), new("Frame", "Torite", null, 0.04, null, 0, null)]),
+            new("BP_Tempest", "POWR_Medium_Mil", 15, false, [new("Core", "Quantanium", null, 0.12, null, 500, null), new("Casing", "Torite", null, 0.06, null, 0, null)]),
             new("BP_Palisade", "SHLD_Small", 4, true, [new("Shell", "Torite", null, 0.03, null, 0, null)]),
             new("BP_Atlas", "QDRV_Small", 12, false, [new("Core", "Quantanium", null, 0.1, null, 250, null), new("Housing", null, "SHLD_Small", null, 1, 0, null)]),
         ],
@@ -299,13 +303,14 @@ internal sealed class MadeUpStore : IDisposable
             new("Raw_Quantainium", "Quantainium (Raw)", "Quantanium"), new("Quantanium", "Quantanium", null),
             new("Ore_Torite", "Torite (Ore)", "Torite"), new("Torite", "Torite", null), new("Gem_Hadanite", "Hadanite", null),
         ],
-        [new("Pool_Security_Rewards", "BP_Bulwark")],
+        [new("Pool_Security_Rewards", "BP_Bulwark"), new("Pool_Security_Rewards", "BP_Tempest")],
         0,
         0);
 
     /// <summary>
-    /// The made-up contracts, factions and standings: a Crusader Security bounty from Contractor to Elite Contractor
-    /// offered around Hurston and on Crusader, which gives the Bulwark's pool, and a Covalex delivery around Hurston.
+    /// The made-up contracts, factions and standings: a Crusader Security bounty from Sr. Contractor to Elite Contractor
+    /// offered around Hurston and on Crusader, which gives the Bulwark's and the Tempest's pool, and two Covalex
+    /// contracts around Hurston: a delivery up to Contractor, and a cargo run from Sr. Contractor, which a promotion opens.
     /// </summary>
     private static readonly ContractsResult Contracts = new(
         [new("CrusaderSecurity", Security), new("Covalex", Covalex)],
@@ -317,6 +322,7 @@ internal sealed class MadeUpStore : IDisposable
         [
             new("00000000-0000-4000-8000-000000000001", "CrusaderSecurity_Bounty_Hard", "Eliminate a Wanted Pilot", "Bounty", "CrusaderSecurity", "FactionReputationScope", "Rank3", "Rank6", 300, ["MissionLocality.Hurston", "Crusader"], [new("Pool_Security_Rewards", 0.25)]),
             new("00000000-0000-4000-8000-000000000002", "Covalex_Delivery_Local", "Local Delivery", "Delivery", "Covalex", "FactionReputationScope", "Rank0", "Rank2", 100, ["MissionLocality.Hurston"], []),
+            new("00000000-0000-4000-8000-000000000003", "Covalex_Hauling_Priority", "Priority Cargo Run", "Hauling", "Covalex", "FactionReputationScope", "Rank3", "Rank6", 200, ["MissionLocality.Hurston"], []),
         ],
         [
             new("MissionLocality.Hurston", "Hurston"), new("MissionLocality.Hurston", "Lorville"), new("MissionLocality.Hurston", "EverusHarbor"),
@@ -327,14 +333,14 @@ internal sealed class MadeUpStore : IDisposable
         0);
 
     /// <summary>
-    /// The made-up mining: Hurston's and Arial's providers, a Quantainium rock rare among Torite ones, and a Hadanite
-    /// deposit mined on foot, with the refining methods' words.
+    /// The made-up mining: Hurston's and Arial's providers, a Quantainium rock rare among Torite ones at both, so that no
+    /// place is the best spot by the data, and a Hadanite deposit mined on foot, with the refining methods' words.
     /// </summary>
     private static readonly MiningResult Mining = new(
         [new("HPP_Hurston", "Hurston"), new("HPP_Arial", "Arial")],
         [
             new("HPP_Hurston", "ship", "Quantainium", 0.1), new("HPP_Hurston", "ship", "Torite", 0.9),
-            new("HPP_Arial", "ship", "Torite", 1), new("HPP_Arial", "on foot", "Hadanite", 1),
+            new("HPP_Arial", "ship", "Quantainium", 0.05), new("HPP_Arial", "ship", "Torite", 0.95), new("HPP_Arial", "on foot", "Hadanite", 1),
         ],
         [
             new("Quantainium", "Quantainium (Raw)", [new("Raw_Quantainium", 0.057, 0.783), new("Ore_Torite", 0.05, 0.1)]),

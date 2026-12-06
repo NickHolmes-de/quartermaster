@@ -323,6 +323,33 @@ public sealed class LlmMeasureTests : IDisposable
     }
 
     [Fact]
+    public async Task Run_PrintAnswers_PrintsEachQuestionsAnswerBelowItsLine_AndNoCommands()
+    {
+        var set = LlmMeasure.ReadSet(["command | lights_on | turn the lights on", "question | query | where am I"]);
+        _llm.Call(("game_action", """{"action": "lights_on"}"""));
+        _llm.Call(HereCall);
+        _llm.Answer("You're at Everus Harbor. Heat is not on my charts.");
+
+        await new LlmMeasure(_llm, _keys, TimeProvider.System, _output, printAnswers: true).RunAsync(set, TestContext.Current.CancellationToken);
+
+        var lines = _output.ToString().Split(Environment.NewLine);
+        Assert.StartsWith("command right", lines[0], StringComparison.Ordinal);
+        Assert.StartsWith("question right", lines[1], StringComparison.Ordinal);
+        Assert.StartsWith("  query, ", lines[2], StringComparison.Ordinal);
+        Assert.Equal("  said: \"You're at Everus Harbor. Heat is not on my charts.\"", lines[3]);
+    }
+
+    [Fact]
+    public void TheUniverseSet_HoldsOnlyQuestionsThroughQuery_EachSayingWhatItMustHold()
+    {
+        var set = LlmMeasure.ReadSet(File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "Voice", "llm-universe-set.txt")));
+
+        Assert.Equal(14, set.Count);
+        Assert.All(set, u => Assert.Equal([LlmTools.Query], u.Expected));
+        Assert.All(set, u => Assert.NotEmpty(u.ExpectedWords));
+    }
+
+    [Fact]
     public async Task Run_WithLowEffortThinking_SendsItInEveryRequest()
     {
         var set = LlmMeasure.ReadSet(["question | query | will I make it"]);

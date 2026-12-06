@@ -1,6 +1,8 @@
 # What the Views Measured
 
-The part of the crew member's design (`docs/crew-member.md`) on what the app's own views and functions measured against the fixed tools.
+The part of the crew member's design (`docs/crew-member.md`) on what the app's own views and functions measured against the fixed tools, and what the universe's views measured.
+
+## Against the Fixed Tools
 
 #423 measured the app's own views and functions against the fixed tools, once each was built, with `query`'s description as the only tool that reads (now `LlmTools.QueryTool`, `docs/voice-llm-views.md` "The Store's Query", then 4,855 characters: the runs had it without "and a place with no distance" in the nearest's clause, which a review added after them, and with a route's quartiles called "the middle half", which #426 changed after them). `measure-llm` ran the measure set, the fixed tools' set and the reads set twice each, with every tool offered and with `--withhold reads`, on Claude Haiku 5.5 with thinking off, over the made-up store through the app's views and `PlaceFunctions`. Every question that needs a tool now says what its answer must hold, so the measure set is checked line by line through `query`; with every tool offered, a fixed tool's line is right when it called its tool and passed the number check, since its figures are the code's (`docs/crew-member-fixed-tools.md` "What Withholding Each Tool Measured").
 
@@ -42,3 +44,33 @@ The part of the crew member's design (`docs/crew-member.md`) on what the app's o
 - **With every tool**, the misses are the fixed tools' own: "what did I spend on ammunition last month" called `costs_by_stop` (two runs) and was cut once at a date said as "2026", and "how much did I spend on fuel this month in all" called `costs_by_stop` once; "what did the Cutlass make after its running costs this month" called `query`, which read `ship_months` and was right, but is counted wrong for not calling `earnings` (four runs); and "what's the best ship in the verse" called `earnings` (four runs), where with `query` alone it called nothing but once said "game", out of the world (three runs).
 - **The queries**: 11 of 299 with `query` alone were refused, each written again in the next round: four for `rowid`, four for a column the view doesn't have (`kind` twice, `on_place`, `hydrogen_lasts`), two for a computed column with no unit's ending, and one for an ambiguous `ship` in a join. None did arithmetic on its own numbers or averaged a rate, and a query ran in 0.1 ms at the median.
 - **The cost**: the first request fell from 9,930 input tokens to 3,946, with the description 650 characters longer than #416's. A request that called a tool wrote about 145 output tokens against 90.
+
+## The Universe's Views Measured
+
+#485 measured the universe's views (`docs/crew-member-query.md` "The Universe's Views") with the universe's set (`docs/voice-llm-models.md` "The Models"), 14 questions of the scenarios Ship Stats, A Better Power Plant, Crafting a Power Plant, A Promotion and Where to Mine, on Claude Haiku 5.5 with thinking off, over the made-up store, read with `--answers`. It ran once with `query`'s description as #484 left it (8,317 characters), then the description was changed once, as a whole, and the set ran twice more (8,655 characters), with the first set once, to see that the change cost it nothing.
+
+| | Run 1, before | Run 2, after | Run 3, after |
+|---|---|---|---|
+| Right, holding what they must and passing the number check | 9 of 14 | 9 of 14 | 9 of 14 |
+| Given the right queries | 14 of 14 | 13 of 14 | 14 of 14 |
+| Passing the number check | 12 of 14 | 13 of 14 | 12 of 14 |
+| In the world | 14 of 14 | 13 of 14 | 14 of 14 |
+| Queries refused | 2 of 34 | 1 of 24 | 0 of 28 |
+| Median first sentence | 2,974 ms | 2,144 ms | 2,240 ms |
+| Median input tokens of the first request | 5,291 | 5,401 | 5,401 |
+| Median output tokens of a request that called a tool | 219 | 201 | 201 |
+
+The first set, once after the change: 36 of 37 right, 40 of 40 passing the number check, 20 of 20 commands, the first sentence at 2,277 ms, its misses ones earlier runs had ("what else is on the moon I earn most at", and "what's the best ship in the verse" calling `query`).
+
+- **The change**, from the first run's misses: `stock_loadouts`' ship is `ships`' `ship`, which may not hold the name said, so the ship is picked by its name in `ships`; a component is a power plant, shield, cooler or quantum drive, by its own name, never a ship's; a standing opens the faction's contracts whose reputations span its `min_reputation`; a standing is said in full ("Senior Contractor"); and `rock_share` never calls a place richer or better.
+- **What it mended**: "what does a stock Super Hornet carry" filtered `stock_loadouts` on the name in run 1 and took four rounds, since the made-up Super Hornet's `ship` is "Hornet F7CM Super"; after it, it joined `ships` on the name, in two rounds, both times. A standing was said "Sr. Contractor" in run 1, which split a spoken sentence (#491), and "Senior Contractor" in every answer after.
+- **What it did not mend**, each filed:
+  - **A component by its name** (#493): "how much more power does the Tempest put out than the Fierell" and "what are the Tempest's stats, and does it run hot" read `ships` by name in all three runs, found nothing and said the books hold no Tempest. Where the question named a power plant, the model found it in `components`.
+  - **A promotion** (#494): "I'm now a Senior Contractor with Covalex" read no `contracts` in any run: `standings` alone in run 1, no query in run 2, whose answer spoke its own reasoning ("The player is stating their standing; I have no question to answer"), and in run 3 `standing LIKE '%Senior Contractor%'`, which misses "Sr. Contractor".
+  - **The best spot** (#495): "where's the best spot for Quantanium" called Hurston "the better bet" from `rock_share` in all three runs, and "I need Quantanium, where should I go" in two, though `rock_share` compares no places and the best spot is not known.
+  - **Cut by the number check**, every figure right: "how are the shields on a stock Idris" at "second", in "points per second", in all three runs (#490); a blueprint's 25% pool chance said as "a quarter" and "one pool draw in four", once each (#492).
+- **What was right each time**: two ships compared as a ratio ("twice as strong"), the stock loadout, the recipe, the standings in order, a refining method for yield (Dinyx Solventation, its yield and time said as not known in two runs), and a better power plant for the Super Hornet, the Tempest, with the Maelstrom left out as a size too large. Who offers the Tempest's blueprint and at what standing was right in runs 2 and 3; "I'd like to craft a Tempest power plant" named its faction in run 1 only, saying "one contract gives it" in run 2 and cut at "four" in run 3.
+- **What is not known**: a power plant's heat was said as not known in runs 2 and 3, though the Tempest itself was not found (#493); the best spot was claimed in every run (#495).
+- **Names as a player says them**: "Super Hornet" and "Quantanium" were matched with `LIKE` on the name in every run; "Senior Contractor" missed "Sr. Contractor" (#494); "Tempest" matched wherever `components` was read. No name missed for want of a function but the standing's.
+- **The queries**: 3 of 86 were refused, each for a column a view doesn't have (`power` in `ships`, `warning_count` in `warnings_now`), and written again in the next round. One ratio, written `x * 1.0 / y` as the description asks, was named "arithmetic on a number it wrote", since the measure reads the text (`docs/voice-llm-models.md` "The Models"). Five answers over the three runs took the fourth round with `tool_choice` `none`, three of them in run 1.
+- **Run 1's other answer**: "my Super Hornet is underpowered" said its two sentences twice, in other words, as it did once in run 3.

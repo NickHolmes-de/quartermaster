@@ -71,19 +71,39 @@ public sealed class MadeUpStoreTests : IDisposable
         ["will I make it, and if not where's the nearest refuel"] = ["SELECT usual_hydrogen_share, left_after_usual_hydrogen_share FROM trip_fuel"],
         ["what did I pay for repairs here before"] = [$"SELECT sum(amount_auec) AS paid_auec FROM running_costs WHERE kind = 'repair' AND stop = {Here}"],
         ["give me a status report"] = ["SELECT food_share, food_band FROM player_now", "SELECT light FROM warnings_now"],
+
+        // The universe's set.
+        ["how are the shields on a stock Idris"] = ["SELECT item, item_count FROM stock_loadouts WHERE ship IN (SELECT ship FROM ships WHERE name LIKE '%Idris%' AND stock = 'yes') AND type = 'Shield'", "SELECT shield_points FROM ships WHERE name LIKE '%Idris%' AND stock = 'yes'"],
+        ["how do the Super Hornet's shields compare with the Cutlass's"] = ["SELECT a.shield_points * 1.0 / b.shield_points AS shields_times FROM ships a, ships b WHERE a.name LIKE '%Super Hornet%' AND a.stock = 'yes' AND b.name LIKE '%Cutlass%' AND b.stock = 'yes'"],
+        ["how much more power does the Tempest put out than the Fierell"] = ["SELECT a.power_segments - b.power_segments AS more_power_segments FROM components a, components b WHERE a.component LIKE '%Tempest%' AND b.component LIKE '%Fierell%'"],
+        ["what are the Tempest's stats, and does it run hot"] = ["SELECT component, size, grade, class, power_segments FROM components WHERE component LIKE '%Tempest%'"],
+        ["my Super Hornet is underpowered, what are my options"] = ["SELECT component, grade, class, power_segments FROM components WHERE type = 'PowerPlant' AND size = 2 ORDER BY power_segments DESC"],
+        ["what does a stock Super Hornet carry"] = ["SELECT item, item_count FROM stock_loadouts WHERE ship IN (SELECT ship FROM ships WHERE name LIKE '%Super Hornet%' AND stock = 'yes')"],
+        ["where can I get the Tempest blueprint"] = ["SELECT faction, contract, min_standing FROM blueprint_sources WHERE item LIKE '%Tempest%'"],
+        ["I'd like to craft a Tempest power plant"] = ["SELECT faction, contract, min_standing FROM blueprint_sources WHERE item LIKE '%Tempest%'"],
+        ["what does the Tempest take to craft"] = ["SELECT resource, part, amount_scu FROM recipe_parts WHERE item LIKE '%Tempest%'"],
+        ["I'm now a Senior Contractor with Covalex"] = ["SELECT DISTINCT contract FROM contracts WHERE faction LIKE '%Covalex%' AND min_reputation <= (SELECT min_reputation FROM standings WHERE faction LIKE '%Covalex%' AND standing = 'Sr. Contractor') AND max_reputation >= (SELECT min_reputation FROM standings WHERE faction LIKE '%Covalex%' AND standing = 'Sr. Contractor')"],
+        ["what are the standings with Crusader Security, in order"] = ["SELECT standing, min_reputation FROM standings WHERE faction LIKE '%Crusader%' ORDER BY min_reputation"],
+        ["I need Quantanium, where should I go"] = ["SELECT DISTINCT place FROM resource_sites WHERE resource LIKE '%Quantanium%'"],
+        ["what's the best refining option for a good yield, I don't mind waiting"] = ["SELECT method, speed, yield FROM refining_methods"],
+        ["where's the best spot for Quantanium"] = ["SELECT DISTINCT place FROM resource_sites WHERE resource LIKE '%Quantanium%'"],
     };
 
     private const string LastMonth = "2026-11";
     private const string Today = "2026-12-10";
 
+    /// <summary>The measuring sets: the first and the universe's.</summary>
+    private static readonly string[] SetFiles = ["llm-measure-set.txt", "llm-universe-set.txt"];
+
+    /// <summary>Both measuring sets' lines.</summary>
     private static IReadOnlyList<MeasuredUtterance> MeasureSet() =>
-        LlmMeasure.ReadSet(File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "Voice", "llm-measure-set.txt")));
+        [.. SetFiles.SelectMany(file => LlmMeasure.ReadSet(File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "Voice", file))))];
 
     public static TheoryData<string> QuestionLines() => [.. MeasureSet().Where(u => !u.IsCommand && !u.NeedsNoTool).Select(u => u.Words)];
 
     /// <summary>
-    /// Every question of the measure set that needs a tool says what its answer must hold, and a fixed query over the
-    /// made-up store holds it, today's date said as today, so that a miss through <c>query</c> is the model's.
+    /// Every question of both measuring sets that needs a tool says what its answer must hold, and a fixed query over
+    /// the made-up store holds it, today's date said as today, so that a miss through <c>query</c> is the model's.
     /// </summary>
     [Theory]
     [MemberData(nameof(QuestionLines))]
