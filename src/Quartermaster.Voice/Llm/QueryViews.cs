@@ -152,11 +152,104 @@ public static class QueryViews
         "(SELECT count(*) FROM universe.blueprints b WHERE b.item = i.item) AS blueprint_count " +
         "FROM universe.items i";
 
+    /// <summary>
+    /// Each blueprint by what it makes: the item's name, type, size, grade and class, its craft time, whether every player
+    /// has it, and the released contracts whose pools hold it. 0 with <c>default_blueprint</c> <c>no</c> is a blueprint
+    /// whose way to get is not known.
+    /// </summary>
+    public const string Blueprints =
+        "CREATE TEMP VIEW blueprints AS SELECT i.name AS item, i.type, i.size, i.grade, i.class, b.craft_minutes, b.default_blueprint, " +
+        "(SELECT count(DISTINCT cp.contract) FROM universe.blueprint_pools bp JOIN universe.contract_pools cp ON cp.pool = bp.pool " +
+        "WHERE bp.blueprint = b.blueprint) AS contract_count " +
+        "FROM universe.blueprints b " +
+        "JOIN universe.items i ON i.item = b.item";
+
+    /// <summary>
+    /// Each material of a blueprint's recipe, by what the blueprint makes: its slot, the refined resource's name or the
+    /// item's, its amount or count, the least quality it takes, and how many of a choice are taken.
+    /// </summary>
+    public const string RecipeParts =
+        "CREATE TEMP VIEW recipe_parts AS SELECT i.name AS item, r.slot, res.name AS resource, p.name AS part, r.amount_scu, " +
+        "r.item_count AS part_count, r.least_quality, r.pick_count " +
+        "FROM universe.recipe_parts r " +
+        "JOIN universe.blueprints b ON b.blueprint = r.blueprint " +
+        "JOIN universe.items i ON i.item = b.item " +
+        "LEFT JOIN universe.resources res ON res.resource = r.resource " +
+        "LEFT JOIN universe.items p ON p.item = r.item";
+
+    // A contract's faction, ladder and range of standings by their names, and each system of its area, a contract
+    // repeated for each: an area's places joined to their systems once, so that a contract in one system is one row.
+    private const string ContractJoins =
+        "LEFT JOIN universe.factions f ON f.faction = c.faction " +
+        "LEFT JOIN universe.ladders l ON l.ladder = c.ladder " +
+        "LEFT JOIN universe.standings lo ON lo.ladder = c.ladder AND lo.standing = c.min_standing " +
+        "LEFT JOIN universe.standings hi ON hi.ladder = c.ladder AND hi.standing = c.max_standing " +
+        "LEFT JOIN (SELECT DISTINCT ca.contract, p.system FROM universe.contract_areas ca " +
+        "JOIN universe.areas a ON a.area = ca.area " +
+        "JOIN universe.places p ON p.record = a.place) s ON s.contract = c.id";
+
+    /// <summary>
+    /// Who gives a blueprint: each released contract whose pools hold it, its title, kind, faction, ladder, range of
+    /// standings and the reputation each needs, each system of its area, and the chance the contract gives the pool,
+    /// never that the blueprint is drawn from it. Each distinct row once.
+    /// </summary>
+    public const string BlueprintSources =
+        "CREATE TEMP VIEW blueprint_sources AS SELECT DISTINCT i.name AS item, c.title AS contract, c.kind, f.name AS faction, " +
+        "l.name AS ladder, lo.name AS min_standing, lo.min_reputation, hi.name AS max_standing, hi.min_reputation AS max_reputation, " +
+        "s.system, cp.pool_chance_share " +
+        "FROM universe.blueprints b " +
+        "JOIN universe.items i ON i.item = b.item " +
+        "JOIN universe.blueprint_pools bp ON bp.blueprint = b.blueprint " +
+        "JOIN universe.contract_pools cp ON cp.pool = bp.pool " +
+        "JOIN universe.contracts c ON c.id = cp.contract " +
+        ContractJoins;
+
+    /// <summary>
+    /// Each released contract, once for each system of its area, null where it names none: its title, kind, faction,
+    /// ladder, range of standings and the reputation each needs, the reputation it gives (0 for none, null where it is
+    /// calculated), and the blueprint pools it gives.
+    /// </summary>
+    public const string Contracts =
+        "CREATE TEMP VIEW contracts AS SELECT c.title AS contract, c.kind, f.name AS faction, l.name AS ladder, lo.name AS min_standing, " +
+        "lo.min_reputation, hi.name AS max_standing, hi.min_reputation AS max_reputation, c.gives_reputation, " +
+        "(SELECT count(*) FROM universe.contract_pools cp WHERE cp.contract = c.id) AS blueprint_pool_count, s.system " +
+        "FROM universe.contracts c " +
+        ContractJoins;
+
+    /// <summary>Each faction's ladders that its released contracts use, each standing in order and the reputation it needs.</summary>
+    public const string Standings =
+        "CREATE TEMP VIEW standings AS SELECT f.name AS faction, l.name AS ladder, s.name AS standing, s.min_reputation " +
+        "FROM (SELECT DISTINCT faction, ladder FROM universe.contracts) u " +
+        "JOIN universe.factions f ON f.faction = u.faction " +
+        "JOIN universe.ladders l ON l.ladder = u.ladder " +
+        "JOIN universe.standings s ON s.ladder = u.ladder " +
+        "ORDER BY f.name, l.name, s.min_reputation";
+
+    /// <summary>
+    /// Where a resource is found: the refined resource's name (null for a gem), the ore's, each place a provider is tied
+    /// to with its body and system, who mines it there, the rock, its share within its group at that place, and the ore's
+    /// least and greatest share of the rock. A provider tied to no place gives no row.
+    /// </summary>
+    public const string ResourceSites =
+        "CREATE TEMP VIEW resource_sites AS SELECT rf.name AS resource, o.name AS ore, p.name AS place, p.body, p.system, pr.mined_by, " +
+        "rk.name AS rock, pr.rock_share, rp.least_share, rp.most_share " +
+        "FROM universe.rock_parts rp " +
+        "JOIN universe.resources o ON o.resource = rp.ore " +
+        "LEFT JOIN universe.resources rf ON rf.resource = o.refined " +
+        "JOIN universe.rocks rk ON rk.rock = rp.rock " +
+        "JOIN universe.provider_rocks pr ON pr.rock = rp.rock " +
+        "JOIN universe.provider_places pp ON pp.provider = pr.provider " +
+        "JOIN universe.places p ON p.record = pp.place";
+
+    /// <summary>Each refining method by its name, and the game's words for its speed and yield.</summary>
+    public const string RefiningMethods =
+        "CREATE TEMP VIEW refining_methods AS SELECT name AS method, speed, yield FROM universe.refining_methods";
+
     /// <summary>The views, as SQL that creates each as a temporary view on the query's connection.</summary>
-    public static IReadOnlyList<string> All { get; } = [Runs, Legs, Stops, RunningCosts, ShipMonths, Routes, OpenRuns, Books, Places, Now, TripFuel, PlayerNow, ShipNow, WarningsNow, Ships, StockLoadouts, Components, Items];
+    public static IReadOnlyList<string> All { get; } = [Runs, Legs, Stops, RunningCosts, ShipMonths, Routes, OpenRuns, Books, Places, Now, TripFuel, PlayerNow, ShipNow, WarningsNow, Ships, StockLoadouts, Components, Items, Blueprints, RecipeParts, BlueprintSources, Contracts, Standings, ResourceSites, RefiningMethods];
 
     /// <summary>The views' names, the only tables a query may name.</summary>
-    public static IReadOnlyList<string> Names { get; } = ["runs", "legs", "stops", "running_costs", "ship_months", "routes", "open_runs", "books", "places", "now", "trip_fuel", "player_now", "ship_now", "warnings_now", "ships", "stock_loadouts", "components", "items"];
+    public static IReadOnlyList<string> Names { get; } = ["runs", "legs", "stops", "running_costs", "ship_months", "routes", "open_runs", "books", "places", "now", "trip_fuel", "player_now", "ship_now", "warnings_now", "ships", "stock_loadouts", "components", "items", "blueprints", "recipe_parts", "blueprint_sources", "contracts", "standings", "resource_sites", "refining_methods"];
 
     /// <summary>
     /// Every table's column the views read, as <c>schema.table.column</c>, each with its kind in
@@ -213,7 +306,22 @@ public static class QueryViews
         "universe.components.shield_downed_delay_seconds", "universe.components.shield_damaged_delay_seconds",
         "universe.components.coolant_units", "universe.components.quantum_speed_km_per_second", "universe.components.spool_seconds",
         "universe.components.cooldown_seconds", "universe.components.capacity_scu",
-        "universe.blueprints.item",
+        "universe.blueprints.item", "universe.blueprints.blueprint", "universe.blueprints.craft_minutes", "universe.blueprints.default_blueprint",
+        "universe.recipe_parts.blueprint", "universe.recipe_parts.slot", "universe.recipe_parts.resource", "universe.recipe_parts.item",
+        "universe.recipe_parts.amount_scu", "universe.recipe_parts.item_count", "universe.recipe_parts.least_quality", "universe.recipe_parts.pick_count",
+        "universe.resources.resource", "universe.resources.name", "universe.resources.refined",
+        "universe.blueprint_pools.pool", "universe.blueprint_pools.blueprint",
+        "universe.contract_pools.contract", "universe.contract_pools.pool", "universe.contract_pools.pool_chance_share",
+        "universe.contracts.id", "universe.contracts.title", "universe.contracts.kind", "universe.contracts.faction", "universe.contracts.ladder",
+        "universe.contracts.min_standing", "universe.contracts.max_standing", "universe.contracts.gives_reputation",
+        "universe.factions.faction", "universe.factions.name", "universe.ladders.ladder", "universe.ladders.name",
+        "universe.standings.ladder", "universe.standings.standing", "universe.standings.name", "universe.standings.min_reputation",
+        "universe.contract_areas.contract", "universe.contract_areas.area", "universe.areas.area", "universe.areas.place", "universe.places.record",
+        "universe.rock_parts.rock", "universe.rock_parts.ore", "universe.rock_parts.least_share", "universe.rock_parts.most_share",
+        "universe.rocks.rock", "universe.rocks.name",
+        "universe.provider_rocks.provider", "universe.provider_rocks.mined_by", "universe.provider_rocks.rock", "universe.provider_rocks.rock_share",
+        "universe.provider_places.provider", "universe.provider_places.place",
+        "universe.refining_methods.name", "universe.refining_methods.speed", "universe.refining_methods.yield",
     ];
 
     /// <summary>

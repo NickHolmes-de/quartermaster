@@ -49,7 +49,7 @@ public static class LlmTools
     /// </summary>
     public static ToolDefinition QueryTool { get; } = new(
         Query,
-        "Call for anything about the player's books, legs, ship, character or the charts, or the game's ships and items. Write one SQLite SELECT over these views; several queries may go in one response. " +
+        "Call for anything about the player's books, legs, ship, character or the charts, or the game's ships, items, blueprints, contracts, factions and mining. Write one SQLite SELECT over these views; several queries may go in one response. " +
         "runs(run, activity, ship, faction, day, month, stop, body, profit_auec, hours, running_costs_auec, rate_per_hour): each closed run; activity is " + string.Join(", ", Activities) + "; profit is already net of the running costs counted against it; stop and body are where its work ended; the highest run is the latest. " +
         "legs(leg, ship, from_stop, from_body, to_stop, to_body, day, month, hydrogen_share, quantum_share, spoiled, version): the fuel each leg used; spoiled is the reason a leg is left out of the fuel figures, so keep the others with spoiled IS NULL; the highest leg is the latest; for the fuel of several legs, say each leg's share by its stops, never a sum. " +
         "stops(leg, stop, body, ship, day, month): each arrival, a visit. " +
@@ -67,6 +67,14 @@ public static class LlmTools
         "stock_loadouts(ship, item, type, size, grade, class, item_count): what a ship carries stock, by item. " +
         "components(component, type, size, grade, class, manufacturer, power_segments, power_draw_segments, shield_points, shield_regen_points_per_second, shield_downed_delay_seconds, shield_damaged_delay_seconds, coolant_units, quantum_speed_km_per_second, spool_seconds, cooldown_seconds, capacity_scu): each ship component, its figures named as in ships. " +
         "items(item, type, size, grade, class, manufacturer, blueprint_count): each item a player can hold; blueprint_count 0 means no blueprint makes it, never where it is sold. " +
+        "blueprints(item, type, size, grade, class, craft_minutes, default_blueprint, contract_count): each blueprint by what it makes; contract_count 0 with default_blueprint no means how to get it is not known. " +
+        "recipe_parts(item, slot, resource, part, amount_scu, part_count, least_quality, pick_count): what the recipe for item takes, a resource or a part. " +
+        "blueprint_sources(item, contract, kind, faction, ladder, min_standing, min_reputation, max_standing, max_reputation, system, pool_chance_share): who gives a blueprint and at what standing, a row for each system; pool_chance_share is the chance the contract gives its pool, never that this blueprint is drawn. " +
+        "contracts(contract, kind, faction, ladder, min_standing, min_reputation, max_standing, max_reputation, gives_reputation, blueprint_pool_count, system): a row for each system a contract is offered in, so count one system; gives_reputation null is calculated, not known; max_reputation is where max_standing begins, and the contract is offered through all of that standing, so compare a reputation with the standings. " +
+        "standings(faction, ladder, standing, min_reputation): each ladder, in order by ORDER BY min_reputation; a standing is as the game words it, such as Sr. Contractor. " +
+        "resource_sites(resource, ore, place, body, system, mined_by, rock, rock_share, least_share, most_share): where a resource is mined; rock_share compares rocks at one place for one mined_by, never places; least_share and most_share are the ore's part of the rock. " +
+        "refining_methods(method, speed, yield): the game's words. " +
+        "Not known: a refining method's yield, time and cost, decay, where a resource is best across places, and a calculated reward. " +
         "Compare two figures as a difference or a ratio named _times, as x * 1.0 / y so that whole numbers divide whole. A ship's heat and its quantum drive's fuel use are not known. " +
         "A band unknown is not known, never fine; a figure with no band is said as itself. No row: nothing can be read now. " +
         "place_named('Miler''s Rest') gives the charts' name of the place said, even misspelt; distance_km(a, b) the straight-line km between two places, so say about; the nearest is SELECT DISTINCT place, distance_km(place, (SELECT place FROM now)) AS distance_km FROM places WHERE … AND distance_km > 0 ORDER BY distance_km, which leaves out where the player is and a place with no distance; two places on one body are both there, with no distance. " +

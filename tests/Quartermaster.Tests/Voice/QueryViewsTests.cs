@@ -68,8 +68,12 @@ public sealed class QueryViewsTests : IDisposable
         // Each place is on the one before it, and the first on none.
         { Name: "on_place" } when table == "places" => row == 0 ? null : (long)row,
 
-        // A ship's class is the key its loadout names it by.
+        // A record is named alike by the key a table joins on and by the table it names, so that every join finds its rows.
         { Name: "class" } when table == "ships" => "ship",
+        { Name: "id" } when table == "contracts" => "contract",
+        { Name: "min_standing" or "max_standing" } when table == "contracts" => "standing",
+        { Name: "record" } when table == "places" => "place",
+        { Name: "ore" } when table == "rock_parts" => "resource",
         { Kind.Kind: StoreKind.Key } => (long)(row + 1),
         { Kind.Kind: StoreKind.Name or StoreKind.Description } => $"Name {column.Name} {row}",
         { Kind.Kind: StoreKind.Word } => column.Name,
@@ -80,9 +84,19 @@ public sealed class QueryViewsTests : IDisposable
     private static bool HoldsMarker(QueryRows rows) => rows.Rows.Any(row => row.Any(value =>
         Convert.ToString(value, CultureInfo.InvariantCulture)?.Contains(Marker, StringComparison.OrdinalIgnoreCase) == true));
 
-    /// <summary>The game's records the universe's views join on without showing them: a ship's class and an item's record.</summary>
+    /// <summary>The game's records the universe's views join on without showing them, such as a ship's class and an item's record.</summary>
     private static readonly HashSet<string> GameKeys = new(
-        ["universe.ships.class", "universe.ship_loadouts.ship", "universe.ship_loadouts.item", "universe.items.item", "universe.components.item", "universe.blueprints.item"],
+        [
+            "universe.ships.class", "universe.ship_loadouts.ship", "universe.ship_loadouts.item", "universe.items.item", "universe.components.item",
+            "universe.blueprints.item", "universe.blueprints.blueprint", "universe.recipe_parts.blueprint", "universe.recipe_parts.resource",
+            "universe.recipe_parts.item", "universe.resources.resource", "universe.resources.refined", "universe.blueprint_pools.pool",
+            "universe.blueprint_pools.blueprint", "universe.contract_pools.contract", "universe.contract_pools.pool", "universe.contracts.id",
+            "universe.contracts.faction", "universe.contracts.ladder", "universe.contracts.min_standing", "universe.contracts.max_standing",
+            "universe.factions.faction", "universe.ladders.ladder", "universe.standings.ladder", "universe.standings.standing",
+            "universe.contract_areas.contract", "universe.contract_areas.area", "universe.areas.area", "universe.areas.place",
+            "universe.places.record", "universe.rock_parts.rock", "universe.rock_parts.ore", "universe.rocks.rock",
+            "universe.provider_rocks.provider", "universe.provider_rocks.rock", "universe.provider_places.provider", "universe.provider_places.place",
+        ],
         StringComparer.Ordinal);
 
     private static IEnumerable<StoreTable> TablesRead =>

@@ -12,8 +12,8 @@ namespace Quartermaster.ConsoleCommands;
 /// A made-up crew member's store for <c>measure-llm</c>: the app's own tables (<see cref="CrewStore"/>), filled with
 /// invented runs, legs, stops and running costs, the player at Everus Harbor in the Cutlass, the made-up world's
 /// places written by the app's own <see cref="PlacesAdapter"/>, so that <c>place_named</c> and the views know the same
-/// places, and a few ships, their stock loadouts and components, with invented figures, written by the extraction's own
-/// adapters; read through the app's own views (<see cref="QueryViews"/>) and places' functions
+/// places, and a few ships, their stock loadouts and components, blueprints, contracts with their factions and
+/// standings, resources and where they are mined, with invented figures, written by the extraction's own adapters; read through the app's own views (<see cref="QueryViews"/>) and places' functions
 /// (<see cref="PlaceFunctions"/>) on the guarded connection. No player's data
 /// reaches the API while <c>query</c> is measured. Its dates are set from the clock: this month's
 /// work on its first day and today, last month's on its 15th.
@@ -36,6 +36,9 @@ internal sealed class MadeUpStore : IDisposable
             var universe = PlacesAdapter.Rows(places);
             ShipsAdapter.Add(universe, Ships);
             ItemsAdapter.Add(universe, Items);
+            BlueprintsAdapter.Add(universe, Blueprints);
+            ContractsAdapter.Add(universe, Contracts);
+            MiningAdapter.Add(universe, Mining);
             _store.Write(universe);
             Connection = QueryViews.Open(_store.Databases, new PlaceFunctions(() => places).All);
         }
@@ -280,4 +283,66 @@ internal sealed class MadeUpStore : IDisposable
         new("QDRV_Large", "Yeager", "QuantumDrive", 3, "A", "Military", "Wei-Tek", new(null, 8, null, null, null, null, null, 160_000, 12, 20, null)),
         new("Helmet_Field", "Field Helmet", "Char_Armor_Helmet", null, null, null, null, null),
     ];
+
+    /// <summary>
+    /// The made-up blueprints: the Bulwark's, which a Crusader Security bounty's pool gives, the Palisade's, which every
+    /// player has, and the Atlas', whose way to get is not known; the resources their recipes take, and the ores and gem
+    /// the rocks below hold.
+    /// </summary>
+    private static readonly BlueprintsResult Blueprints = new(
+        [
+            new("BP_Bulwark", "SHLD_Medium", 8.5, false, [new("Shell", "Quantanium", null, 0.08, null, 500, null), new("Frame", "Torite", null, 0.04, null, 0, null)]),
+            new("BP_Palisade", "SHLD_Small", 4, true, [new("Shell", "Torite", null, 0.03, null, 0, null)]),
+            new("BP_Atlas", "QDRV_Small", 12, false, [new("Core", "Quantanium", null, 0.1, null, 250, null), new("Housing", null, "SHLD_Small", null, 1, 0, null)]),
+        ],
+        [
+            new("Raw_Quantainium", "Quantainium (Raw)", "Quantanium"), new("Quantanium", "Quantanium", null),
+            new("Ore_Torite", "Torite (Ore)", "Torite"), new("Torite", "Torite", null), new("Gem_Hadanite", "Hadanite", null),
+        ],
+        [new("Pool_Security_Rewards", "BP_Bulwark")],
+        0,
+        0);
+
+    /// <summary>
+    /// The made-up contracts, factions and standings: a Crusader Security bounty from Contractor to Elite Contractor
+    /// offered around Hurston and on Crusader, which gives the Bulwark's pool, and a Covalex delivery around Hurston.
+    /// </summary>
+    private static readonly ContractsResult Contracts = new(
+        [new("CrusaderSecurity", Security), new("Covalex", Covalex)],
+        [new("FactionReputationScope", "Reputation")],
+        [
+            new("FactionReputationScope", "Rank0", "Neutral", 0), new("FactionReputationScope", "Rank2", "Contractor", 2_200),
+            new("FactionReputationScope", "Rank3", "Sr. Contractor", 12_000), new("FactionReputationScope", "Rank6", "Elite Contractor", 95_250),
+        ],
+        [
+            new("00000000-0000-4000-8000-000000000001", "CrusaderSecurity_Bounty_Hard", "Eliminate a Wanted Pilot", "Bounty", "CrusaderSecurity", "FactionReputationScope", "Rank3", "Rank6", 300, ["MissionLocality.Hurston", "Crusader"], [new("Pool_Security_Rewards", 0.25)]),
+            new("00000000-0000-4000-8000-000000000002", "Covalex_Delivery_Local", "Local Delivery", "Delivery", "Covalex", "FactionReputationScope", "Rank0", "Rank2", 100, ["MissionLocality.Hurston"], []),
+        ],
+        [
+            new("MissionLocality.Hurston", "Hurston"), new("MissionLocality.Hurston", "Lorville"), new("MissionLocality.Hurston", "EverusHarbor"),
+            new("Crusader", "Crusader"),
+        ],
+        0,
+        0,
+        0);
+
+    /// <summary>
+    /// The made-up mining: Hurston's and Arial's providers, a Quantainium rock rare among Torite ones, and a Hadanite
+    /// deposit mined on foot, with the refining methods' words.
+    /// </summary>
+    private static readonly MiningResult Mining = new(
+        [new("HPP_Hurston", "Hurston"), new("HPP_Arial", "Arial")],
+        [
+            new("HPP_Hurston", "ship", "Quantainium", 0.1), new("HPP_Hurston", "ship", "Torite", 0.9),
+            new("HPP_Arial", "ship", "Torite", 1), new("HPP_Arial", "on foot", "Hadanite", 1),
+        ],
+        [
+            new("Quantainium", "Quantainium (Raw)", [new("Raw_Quantainium", 0.057, 0.783), new("Ore_Torite", 0.05, 0.1)]),
+            new("Torite", "Torite (Ore)", [new("Ore_Torite", 0.2, 0.6)]),
+            new("Hadanite", "Hadanite Deposit", [new("Gem_Hadanite", 1, 1)]),
+        ],
+        [new("ProcessingType-SlowCareful", "Dinyx Solventation", "Slow", "Careful"), new("ProcessingType-FastWasteful", "XCR Reaction", "Fast", "Wasteful")],
+        0,
+        0,
+        0);
 }

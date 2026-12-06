@@ -66,8 +66,48 @@ public sealed class StoreQueryToolTests : IDisposable
     [InlineData("SELECT component, shield_points, shield_regen_points_per_second, shield_downed_delay_seconds, power_draw_segments FROM components WHERE component = 'Bulwark'", "Bulwark", "7,200", "360", "5.0", "3")]
     [InlineData("SELECT component, coolant_units, spool_seconds FROM components WHERE type = 'Cooler' AND size = 2", "Glacier", "40", null)]
     [InlineData("SELECT item, manufacturer, blueprint_count FROM items WHERE item = 'Field Helmet'", "Field Helmet", null, "0")]
+    [InlineData("SELECT item, type, craft_minutes, default_blueprint, contract_count FROM blueprints WHERE item = 'Bulwark'", "Bulwark", "Shield", "8.5", "no", "1")]
+    [InlineData("SELECT contract_count FROM blueprints WHERE item = 'Atlas' AND default_blueprint = 'no'", "0")]
+    [InlineData("SELECT slot, resource, part, amount_scu, part_count, least_quality, pick_count FROM recipe_parts WHERE item = 'Atlas' AND slot = 'Housing'", "Housing", null, "Palisade", null, "1", "0", null)]
+    [InlineData("SELECT resource, amount_scu, least_quality FROM recipe_parts WHERE item = 'Bulwark' AND slot = 'Shell'", "Quantanium", "0.08", "500")]
+    [InlineData("SELECT contract, kind, gives_reputation, blueprint_pool_count, system FROM contracts WHERE faction LIKE '%Covalex%'", "Local Delivery", "Delivery", "100", "0", "Stanton")]
+    [InlineData("SELECT method, speed, yield FROM refining_methods WHERE speed = 'Slow'", "Dinyx Solventation", "Slow", "Careful")]
+    [InlineData("SELECT resource, ore, place, mined_by FROM resource_sites WHERE ore = 'Hadanite'", null, "Hadanite", "Arial", "on foot")]
     public void AUniverseView_GivesItsColumns_EachByItsKind(string sql, params string?[] expected) =>
         Assert.Equal(expected, Assert.Single(Rows(Run(sql))));
+
+    [Fact]
+    public void ABlueprintsSources_AreItsContractsJoinedToTheSystemsOfTheirAreas_EachOnce()
+    {
+        // The bounty is offered in two areas of one system: one row.
+        var run = Run("SELECT contract, kind, faction, ladder, min_standing, min_reputation, max_standing, max_reputation, system, pool_chance_share FROM blueprint_sources WHERE item LIKE '%Bulwark%'");
+
+        Assert.Equal(
+            ["Eliminate a Wanted Pilot", "Bounty", "Crusader Security", "Reputation", "Sr. Contractor", "12000", "Elite Contractor", "95250", "Stanton", "25%"],
+            Assert.Single(Rows(run)));
+    }
+
+    [Fact]
+    public void AResourcesSites_AreItsRocksJoinedToTheirProvidersPlaces()
+    {
+        var run = Run("SELECT resource, ore, place, body, system, mined_by, rock, rock_share, least_share, most_share FROM resource_sites WHERE resource = 'Torite' ORDER BY place, rock");
+
+        Assert.Equal(
+            [
+                ["Torite", "Torite (Ore)", "Arial", "Arial", "Stanton", "ship", "Torite (Ore)", "100%", "20%", "60%"],
+                ["Torite", "Torite (Ore)", "Hurston", "Hurston", "Stanton", "ship", "Quantainium (Raw)", "10%", "5%", "10%"],
+                ["Torite", "Torite (Ore)", "Hurston", "Hurston", "Stanton", "ship", "Torite (Ore)", "90%", "20%", "60%"],
+            ],
+            Rows(run));
+    }
+
+    [Fact]
+    public void AFactionsStandings_AreItsLaddersInOrder()
+    {
+        var run = Run("SELECT standing, min_reputation FROM standings WHERE faction = 'Covalex Shipping'");
+
+        Assert.Equal([["Neutral", "0"], ["Contractor", "2200"], ["Sr. Contractor", "12000"], ["Elite Contractor", "95250"]], Rows(run));
+    }
 
     [Fact]
     public void ThePlayersShip_JoinsNowOnShip()
