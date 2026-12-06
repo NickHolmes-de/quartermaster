@@ -36,7 +36,12 @@ public sealed class UniverseNames
     /// <summary>How the line starts.</summary>
     public const string Start = "Names the books hold: ";
 
-    /// <summary>The views a name is read from, each with its name's column and its type's, as the line names them.</summary>
+    /// <summary>
+    /// The views a name is read from, each with its name's column and its type's, as the line names them. Each is over the
+    /// universe's file alone, the records of the player's own archive, so that the line is not text from the game and
+    /// stops no action (GAME-16, ADR 0041): a view of a source others can write, such as UEX's names or a name a player
+    /// gave a ship, is never added here.
+    /// </summary>
     private static readonly (string View, string Column, string? Type)[] Views =
         [("ships", "name", null), ("components", "component", "type"), ("items", "item", "type")];
 

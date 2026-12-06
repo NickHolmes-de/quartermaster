@@ -925,21 +925,35 @@ public sealed class AnswersTests : IDisposable
     }
 
     [Fact]
-    public async Task Ask_AnActionAfterTheNamesLine_IsNotCarriedOut_SinceTheLineIsTextFromTheGame()
+    public async Task Ask_AnActionAfterTheNamesLine_IsCarriedOut_SinceTheLineIsNotTextFromTheGame()
     {
         _store.Held = new UniverseNames([new("Nomad", "ships", null)]);
         _llm.Call(("game_action", """{"action": "launch_decoys"}"""));
-        _llm.Answer("Say it on its own.");
 
         var ending = await _answers.AskAsync("launch decoys at the nomad", TestContext.Current.CancellationToken);
 
+        Assert.Equal(2, _llm.Requests[0].Messages[0].Content.Count);
+        Assert.Equal("launch_decoys", Assert.Single(Assert.Single(_carried)).Name);
+        Assert.Equal(ExchangeOutcome.ActionsHandedOn, ending.Outcome);
+        Assert.Single(_llm.Requests);
+        Assert.Empty(_said);
+        Assert.DoesNotContain("not carried out", _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Ask_AnActionBesideAQueryAfterTheNamesLine_IsNotCarriedOut()
+    {
+        _store.Held = new UniverseNames([new("Nomad", "ships", null)]);
+        _llm.Call(Query(), ("game_action", """{"action": "launch_decoys"}"""));
+        _llm.Answer("Mining made 41,000 aUEC.");
+
+        var ending = await _answers.AskAsync("how did the nomad do and launch decoys", TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, _llm.Requests[0].Messages[0].Content.Count);
         Assert.Empty(_carried);
         Assert.Equal(ExchangeOutcome.Answered, ending.Outcome);
-        Assert.Equal(2, _llm.Requests.Count);
-        var result = Assert.IsType<ToolResultBlock>(Assert.Single(_llm.Requests[1].Messages[^1].Content).Value);
-        Assert.True(result.IsError);
-        Assert.Contains(Answers.NotCarriedOut, result.Text(), StringComparison.Ordinal);
-        Assert.Contains("The action launch_decoys was not carried out, since the first request carried the names the books hold", _logText.ToString(), StringComparison.Ordinal);
+        Assert.Equal("command_on_its_own", Assert.IsType<ClipSaying>(_said[0]).Clip);
+        Assert.Contains("The action launch_decoys was not carried out, since the exchange called a query", _logText.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

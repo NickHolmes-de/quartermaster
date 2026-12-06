@@ -270,10 +270,10 @@ public sealed class Answers(
             var actions = calls.Where(c => c.IsAction).ToList();
             var queries = calls.Where(c => !c.IsAction).ToList();
 
-            // GAME-11 and GAME-16: actions are carried out only from the answer to the first request, and only when it
-            // held no text from the game, which the names' line is, and that answer calls no query; the exchange then
-            // ends. Actions after a names' line are answered as not carried out, as beside a query.
-            if (round == 1 && queries.Count == 0 && names is null)
+            // GAME-11 and GAME-16: actions are carried out only from the answer to the first request, and only when that
+            // answer calls no query; the exchange then ends. The names' line is the app's reference data, not text from
+            // the game, so it stops no action (ADR 0041).
+            if (round == 1 && queries.Count == 0)
             {
                 return CarryOut(actions, exchange) is var count and > 0
                     ? new(ExchangeOutcome.ActionsHandedOn, round, count)
@@ -286,7 +286,7 @@ public sealed class Answers(
             {
                 var (json, refused) = call switch
                 {
-                    GameActionCall chosen => NotCarriedOutFor($"The action {chosen.Phrase.Name} was not carried out, since {(round == 1 && queries.Count == 0 ? "the first request carried the names the books hold" : round == 1 && queries.All(q => q.Value is ShipBuildCall) ? $"the exchange called {LlmTools.ShipBuild}" : "the exchange called a query")}"),
+                    GameActionCall chosen => NotCarriedOutFor($"The action {chosen.Phrase.Name} was not carried out, since {(round == 1 && queries.All(q => q.Value is ShipBuildCall) ? $"the exchange called {LlmTools.ShipBuild}" : "the exchange called a query")}"),
                     RefusedCall { Name: LlmTools.GameAction } => NotCarriedOutFor("An action was refused: not one of the game's actions"),
                     RefusedCall refusedCall => RefusedWith(refusedCall),
                     SqlQueryCall sql => await RunSqlAsync(sql, cancellation).ConfigureAwait(false),
