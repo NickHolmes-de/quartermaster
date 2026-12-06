@@ -350,6 +350,15 @@ public sealed class AnswersTests : IDisposable
     }
 
     [Fact]
+    public void SystemPrompt_AsksForAComparisonFromAQuery_AndNoDifferenceUnasked()
+    {
+        Assert.Contains(Answers.QuerySentence, Answers.SystemPrompt, StringComparison.Ordinal);
+        Assert.Contains("when a result gives the two figures apart, query again for it", Answers.QuerySentence, StringComparison.Ordinal);
+        Assert.Contains("when no comparison was asked for, is said with both figures as given", Answers.QuerySentence, StringComparison.Ordinal);
+        Assert.Contains("with no difference added", Answers.QuerySentence, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void SystemPrompt_SaysNeverToList_WithItsExamplesAsTheShape_AndAsksForNoList()
     {
         Assert.Contains(Answers.ListsRule, Answers.SystemPrompt, StringComparison.Ordinal);
