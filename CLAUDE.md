@@ -76,6 +76,7 @@ The order of work, by title. The line marked `(current)` is the current mileston
 - Package and Install
 - The Settings
 - Phase 3: The Overlay
+- Alternative Voices
 - Phase 4: Front Ends
 - The Ledger's Store
 - Phase 5: Extending Capabilities
