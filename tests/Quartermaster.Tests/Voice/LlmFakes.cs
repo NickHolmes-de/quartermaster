@@ -121,6 +121,11 @@ internal sealed class FakeStoreQueries : IStoreQueries
     /// <summary>The names from the game the result holds, which the number check reads as names.</summary>
     public string[] Names { get; set; } = [];
 
+    /// <summary>The universe's names, which give the first request its names' line.</summary>
+    public UniverseNames Held { get; set; } = UniverseNames.None;
+
+    public Task<UniverseNames> NamesAsync(CancellationToken cancellation) => Task.FromResult(Held);
+
     public Task<StoreQueryRun> RunAsync(string sql, CancellationToken cancellation)
     {
         Calls.Add(sql);

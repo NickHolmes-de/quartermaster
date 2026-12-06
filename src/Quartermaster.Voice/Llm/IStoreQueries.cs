@@ -11,4 +11,10 @@ public interface IStoreQueries
     /// <see cref="StoreQueryTool.NoStore"/> when the store can't be read.
     /// </summary>
     Task<StoreQueryRun> RunAsync(string sql, CancellationToken cancellation);
+
+    /// <summary>
+    /// The names of the universe's ships, components and items (ADR 0039), read through the same guarded connection and
+    /// kept until the universe's database is written again; <see cref="UniverseNames.None"/> when the store can't be read.
+    /// </summary>
+    Task<UniverseNames> NamesAsync(CancellationToken cancellation);
 }

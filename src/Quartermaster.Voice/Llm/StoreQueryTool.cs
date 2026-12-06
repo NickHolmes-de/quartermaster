@@ -67,6 +67,26 @@ public sealed partial class StoreQueryTool(QueryConnection connection, Action<St
 
     public Task<StoreQueryRun> RunAsync(string sql, CancellationToken cancellation) => Task.FromResult(Run(sql));
 
+    // Read at the first call and kept, for measure-llm's made-up store, which is never written again; the app's
+    // StoreQueries keeps them itself, by the store of places, and calls ReadNames.
+    private UniverseNames? _names;
+
+    /// <summary>The universe's names, read on the first call and kept, whatever the read gave.</summary>
+    public Task<UniverseNames> NamesAsync(CancellationToken cancellation) => Task.FromResult(_names ??= ReadNames());
+
+    /// <summary>The universe's names, read now on the guarded connection; <see cref="UniverseNames.None"/> when a read is refused.</summary>
+    public UniverseNames ReadNames()
+    {
+        try
+        {
+            return UniverseNames.Read(connection);
+        }
+        catch (QueryRefusedException)
+        {
+            return UniverseNames.None;
+        }
+    }
+
     /// <summary>The words <see cref="Unguarded"/> names arithmetic beside a number the query wrote with.</summary>
     public const string ArithmeticOnItsNumbers = "arithmetic on a number it wrote";
 

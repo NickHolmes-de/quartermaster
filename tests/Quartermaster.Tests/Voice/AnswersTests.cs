@@ -462,6 +462,37 @@ public sealed class AnswersTests : IDisposable
     }
 
     [Fact]
+    public async Task Ask_ANameOfTheUniverseSaid_SendsTheNamesLine_InABlockAfterTheWords_AndLogsOnlyThatItDid()
+    {
+        _store.Held = new UniverseNames([new("Tempest", "components", "PowerPlant"), new("Tempest", "items", "PowerPlant")]);
+        _llm.Call(Query());
+        _llm.Answer("The Tempest gives 32 segments.");
+
+        await _answers.AskAsync("how much power does the Tempest put out", TestContext.Current.CancellationToken);
+
+        var opening = _llm.Requests[0].Messages[0].Content;
+        Assert.Equal(2, opening.Count);
+        Assert.EndsWith("The player said: how much power does the Tempest put out", Assert.IsType<TextBlock>(opening[0].Value).Text, StringComparison.Ordinal);
+        Assert.Equal("Names the books hold: \"Tempest\" is a PowerPlant in components and items.", Assert.IsType<TextBlock>(opening[1].Value).Text);
+        Assert.Equal(opening, _llm.Requests[1].Messages[0].Content);
+        var log = _logText.ToString();
+        Assert.Contains(Answers.NamesLine, log, StringComparison.Ordinal);
+        Assert.DoesNotContain("Tempest", log, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Ask_NoNameOfTheUniverseSaid_SendsNoNamesLine()
+    {
+        _store.Held = new UniverseNames([new("Tempest", "components", "PowerPlant")]);
+        _llm.Answer("Nothing to say.");
+
+        await _answers.AskAsync("hello", TestContext.Current.CancellationToken);
+
+        Assert.Single(_llm.Requests[0].Messages[0].Content);
+        Assert.DoesNotContain(Answers.NamesLine, _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Ask_AllWell_SendsNoNote_AndLogsNone()
     {
         _llm.Answer("Nothing to say.");
@@ -832,6 +863,24 @@ public sealed class AnswersTests : IDisposable
         Assert.Empty(_carried);
         Assert.Equal(3, _llm.Requests.Count);
         Assert.Contains("The action self_destruct was not carried out, since the exchange called a query", _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Ask_AnActionAfterTheNamesLine_IsNotCarriedOut_SinceTheLineIsTextFromTheGame()
+    {
+        _store.Held = new UniverseNames([new("Nomad", "ships", null)]);
+        _llm.Call(("game_action", """{"action": "launch_decoys"}"""));
+        _llm.Answer("Say it on its own.");
+
+        var ending = await _answers.AskAsync("launch decoys at the nomad", TestContext.Current.CancellationToken);
+
+        Assert.Empty(_carried);
+        Assert.Equal(ExchangeOutcome.Answered, ending.Outcome);
+        Assert.Equal(2, _llm.Requests.Count);
+        var result = Assert.IsType<ToolResultBlock>(Assert.Single(_llm.Requests[1].Messages[^1].Content).Value);
+        Assert.True(result.IsError);
+        Assert.Contains(Answers.NotCarriedOut, result.Text(), StringComparison.Ordinal);
+        Assert.Contains("The action launch_decoys was not carried out, since the first request carried the names the books hold", _logText.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

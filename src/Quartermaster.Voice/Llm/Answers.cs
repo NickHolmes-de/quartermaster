@@ -238,7 +238,9 @@ public sealed class Answers(
         var today = LocalCalendar.LocalDate(time.GetUtcNow(), time.LocalTimeZone);
         var (note, situation) = await StateAsync(cancellation).ConfigureAwait(false);
         var opening = $"Today is {LocalCalendar.DayOf(today)}, in the month {LocalCalendar.MonthOf(today)}. {(note is null ? string.Empty : note + " ")}{(situation is null ? string.Empty : situation + " ")}The player said: {words}";
-        var messages = new List<LlmMessage> { new("user", [new TextBlock(opening)]) };
+        var names = await NamesAsync(words, cancellation).ConfigureAwait(false);
+        LlmBlock[] first = names is null ? [new TextBlock(opening)] : [new TextBlock(opening), new TextBlock(names)];
+        var messages = new List<LlmMessage> { new("user", first) };
         var onItsOwn = false;
         for (var round = 1; round <= MostRequests; round++)
         {
@@ -268,9 +270,10 @@ public sealed class Answers(
             var actions = calls.Where(c => c.IsAction).ToList();
             var queries = calls.Where(c => !c.IsAction).ToList();
 
-            // GAME-11 and GAME-16: actions are carried out only from the answer to the first request, which holds no
-            // text from the game, and only when that answer calls no query; the exchange then ends.
-            if (round == 1 && queries.Count == 0)
+            // GAME-11 and GAME-16: actions are carried out only from the answer to the first request, and only when it
+            // held no text from the game, which the names' line is, and that answer calls no query; the exchange then
+            // ends. Actions after a names' line are answered as not carried out, as beside a query.
+            if (round == 1 && queries.Count == 0 && names is null)
             {
                 return CarryOut(actions, exchange) is var count and > 0
                     ? new(ExchangeOutcome.ActionsHandedOn, round, count)
@@ -283,7 +286,7 @@ public sealed class Answers(
             {
                 var (json, refused) = call switch
                 {
-                    GameActionCall chosen => NotCarriedOutFor($"The action {chosen.Phrase.Name} was not carried out, since the exchange called a query"),
+                    GameActionCall chosen => NotCarriedOutFor($"The action {chosen.Phrase.Name} was not carried out, since {(round == 1 && queries.Count == 0 ? "the first request carried the names the books hold" : "the exchange called a query")}"),
                     RefusedCall { Name: LlmTools.GameAction } => NotCarriedOutFor("An action was refused: not one of the game's actions"),
                     RefusedCall refusedCall => RefusedWith(refusedCall),
                     SqlQueryCall sql => await RunSqlAsync(sql, cancellation).ConfigureAwait(false),
@@ -343,6 +346,40 @@ public sealed class Answers(
         }
 
         return (note, situation);
+    }
+
+    /// <summary>The line of the app's log that says the first request carries the names' line, never which (DATA-19).</summary>
+    public const string NamesLine = "The first request carries the names the books hold";
+
+    /// <summary>
+    /// The line of the universe's names the player's words hold (ADR 0039, <see cref="LlmAllowList.Names"/>), sent as a
+    /// block of its own after the opening, so that the model reads it as the code's and never as the player's; null
+    /// with no store, no name said, or a read that failed, which is logged by its type alone, and the exchange goes on.
+    /// </summary>
+    private async Task<string?> NamesAsync(string words, CancellationToken cancellation)
+    {
+        if (store is null)
+        {
+            return null;
+        }
+
+        string? line;
+        try
+        {
+            line = LlmAllowList.Names(await store.NamesAsync(cancellation).ConfigureAwait(false), words);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            log.Error("The universe's names could not be read", e);
+            return null;
+        }
+
+        if (line is not null)
+        {
+            log.Info(NamesLine);
+        }
+
+        return line;
     }
 
     /// <summary>What an action asked for in an exchange that called a query is answered with (GAME-16).</summary>

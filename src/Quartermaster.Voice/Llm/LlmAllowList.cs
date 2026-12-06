@@ -26,6 +26,17 @@ public static class LlmAllowList
     /// </summary>
     public static string? Situation(Situation? situation) =>
         situation is { } known ? SituationTable.Start + SituationTable.Words[known] + "." : null;
+
+    /// <summary>
+    /// The names' line for the first message (ADR 0039, docs/crew-member-query.md "The Universe's Views"): each name of
+    /// <c>ships</c>, <c>components</c> or <c>items</c> the player's words hold, at most four, with the views that hold
+    /// it and its type, from the universe's database, holding no figure; null with none.
+    /// </summary>
+    public static string? Names(UniverseNames names, string words)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+        return names.Line(words);
+    }
 }
 
 /// <summary>A tool's input the code refused, so that no query ran: the reason from a fixed set in the code.</summary>
