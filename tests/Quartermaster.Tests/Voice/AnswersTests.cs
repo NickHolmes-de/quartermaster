@@ -82,6 +82,50 @@ public sealed class AnswersTests : IDisposable
     }
 
     [Theory]
+    [InlineData(new[] { "Mags: Mining made ", "41,000 aUEC. That is 16,400 an hour." }, new[] { "Mining made 41,000 aUEC.", "That is 16,400 an hour." })]
+    [InlineData(new[] { "**Mags:** Mining made 41,000 aUEC." }, new[] { "Mining made 41,000 aUEC." })]
+    [InlineData(new[] { "Mags here. Mining made 41,000 aUEC." }, new[] { "Mining made 41,000 aUEC." })]
+    [InlineData(new[] { "Mining made 41,000 aUEC. Mags: that's all." }, new[] { "Mining made 41,000 aUEC.", "Mags: that's all." })]
+    [InlineData(new[] { "This is Mags. Mags here, the books are open." }, new[] { "Mags here, the books are open." })]
+    public async Task Ask_AnAnswerOpeningWithASpeakersLabel_IsSpokenWithout(string[] pieces, string[] sentences)
+    {
+        _llm.Call(Query());
+        _llm.AnswerInPieces(pieces);
+
+        await _answers.AskAsync("what did mining make", TestContext.Current.CancellationToken);
+
+        Assert.Equal(sentences, Texts());
+    }
+
+    [Fact]
+    public async Task Ask_TheLastRoundOpeningWithASpeakersLabel_SpeaksItsSentencesWithout()
+    {
+        for (var i = 0; i < 3; i++)
+        {
+            _llm.Call(Query());
+        }
+
+        _llm.AnswerInPieces(["Mags", " here. Mining made ", "41,000 aUEC. That is 16,400 an hour."]);
+
+        await _answers.AskAsync("how is my ledger", TestContext.Current.CancellationToken);
+
+        Assert.Equal(["Mining made 41,000 aUEC.", "That is 16,400 an hour."], Texts());
+    }
+
+    [Fact]
+    public async Task Ask_AnAnswerThatIsOnlyASpeakersLabel_SpeaksTheNoAnswerClip()
+    {
+        _llm.Call(Query());
+        _llm.Answer("Mags here.");
+
+        var ending = await _answers.AskAsync("what did mining make", TestContext.Current.CancellationToken);
+
+        Assert.Empty(Texts());
+        Assert.Equal(ClipTable.NoAnswer, Assert.IsType<ClipSaying>(Assert.Single(_said)).Clip);
+        Assert.Equal(ExchangeOutcome.NoText, ending.Outcome);
+    }
+
+    [Theory]
     [InlineData("earnings", """{"period": "this_month", "by": "activity"}""")]
     [InlineData("where_is", """{"place": "Lorville"}""")]
     [InlineData("nearest", """{"services": ["vehicle_services"]}""")]

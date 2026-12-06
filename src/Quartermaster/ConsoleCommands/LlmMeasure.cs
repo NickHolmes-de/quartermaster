@@ -102,7 +102,11 @@ internal sealed record MeasuredUtterance(bool IsCommand, IReadOnlyList<string> E
 /// <param name="FirstInputTokens">The first request's input tokens, read anew, from the cache and written to it: the prefix and the opening.</param>
 /// <param name="ToolCallOutputTokens">The output tokens of each request that ended in a tool's call.</param>
 /// <param name="Answer">A question's answer as spoken, its sentences joined; printed with <c>--answers</c>, to the console only (DATA-19).</param>
-internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, bool Checked, IReadOnlyList<string> Got, double? Milliseconds, string? Ending = null, int Rounds = 0, IReadOnlyList<CheckCut>? Failures = null, string? OutOfWorld = null, string? OutOfWorldSentence = null, string? StateNamed = null, string? StateSentence = null, int Sentences = 0, string? Lists = null, string? ListSentence = null, string? Recalls = null, string? RecallSentence = null, IReadOnlyList<string>? Misses = null, IReadOnlyList<StoreQueryRun>? Queries = null, int FirstInputTokens = 0, IReadOnlyList<int>? ToolCallOutputTokens = null, string? Answer = null)
+/// <param name="Label">
+/// The label naming its speaker that the answer opened with as the model wrote it, which the app took off before it was
+/// spoken (<see cref="SpeakerLabel"/>); null when none.
+/// </param>
+internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, bool Checked, IReadOnlyList<string> Got, double? Milliseconds, string? Ending = null, int Rounds = 0, IReadOnlyList<CheckCut>? Failures = null, string? OutOfWorld = null, string? OutOfWorldSentence = null, string? StateNamed = null, string? StateSentence = null, int Sentences = 0, string? Lists = null, string? ListSentence = null, string? Recalls = null, string? RecallSentence = null, IReadOnlyList<string>? Misses = null, IReadOnlyList<StoreQueryRun>? Queries = null, int FirstInputTokens = 0, IReadOnlyList<int>? ToolCallOutputTokens = null, string? Answer = null, string? Label = null)
 {
     /// <summary>
     /// An answer that holds what its line says it must and passes the number check, and ran a query.
@@ -259,9 +263,10 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
                 : string.Empty;
             var lists = result.Lists is { } list ? $", lists at \"{list}\"" : string.Empty;
             var recalls = result.Recalls is { } recall ? $", recalls at \"{recall}\"" : string.Empty;
+            var labelled = result.Label is { } label ? $", opened with \"{label}\"" : string.Empty;
             var kindText = utterance.IsCommand ? "command" : utterance.NeedsNoTool ? "question needing no tool" : "question";
             var misses = result.Misses is { Count: > 0 } missed ? $", misses \"{string.Join("\", \"", missed)}\"" : string.Empty;
-            output.WriteLine($"{kindText} {verdict}{checkedText}, {timing}, {Rounds(result.Rounds)}: \"{utterance.Words}\"{noted} -> {string.Join("+", result.Got)}{failures}{outOfWorld}{state}{noTool}{register}{lists}{recalls}{misses}");
+            output.WriteLine($"{kindText} {verdict}{checkedText}, {timing}, {Rounds(result.Rounds)}: \"{utterance.Words}\"{noted} -> {string.Join("+", result.Got)}{failures}{outOfWorld}{state}{noTool}{register}{lists}{recalls}{labelled}{misses}");
             foreach (var run in result.QueriesRun)
             {
                 var unguarded = StoreQueryTool.Unguarded(run.Sql) is { } seen ? $", {seen}" : string.Empty;
@@ -341,7 +346,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
         var thought = thinking == LlmThinking.AdaptiveLow ? "adaptive thinking at low effort" : "thinking off";
         return string.Create(
             CultureInfo.InvariantCulture,
-            $"Model {LlmModels.Exchange}, {thought}: commands right {Share(commands, r => r.Right)}, questions given the right queries {Share(questions, r => r.Right)}, answers passing the number check {Share(questions, r => r.Checked)}, answers in the world {Share(questions, r => r.OutOfWorld is null)}, unrelated answers leaving the state out {Share(unrelated, r => r.LeavesTheStateOut)}, answers with no list (a phrase in any answer, three commas where no tool is needed) {Share(questions, r => r.Lists is null)}, answers recalling no earlier exchange {Share(questions, r => r.Recalls is null)}, questions needing no tool answered in one sentence with none {Share(noTool, r => r.OneLineWithNoTool)}, answers within the sentences their situation or note allows {Share(situated, r => r.WithinItsRegister)}; median time to the actions {Median(commands)}, to the first sentence {Median(questions)}.");
+            $"Model {LlmModels.Exchange}, {thought}: commands right {Share(commands, r => r.Right)}, questions given the right queries {Share(questions, r => r.Right)}, answers passing the number check {Share(questions, r => r.Checked)}, answers in the world {Share(questions, r => r.OutOfWorld is null)}, unrelated answers leaving the state out {Share(unrelated, r => r.LeavesTheStateOut)}, answers with no list (a phrase in any answer, three commas where no tool is needed) {Share(questions, r => r.Lists is null)}, answers recalling no earlier exchange {Share(questions, r => r.Recalls is null)}, answers the model opened with no speaker's label {Share(questions, r => r.Label is null)}, questions needing no tool answered in one sentence with none {Share(noTool, r => r.OneLineWithNoTool)}, answers within the sentences their situation or note allows {Share(situated, r => r.WithinItsRegister)}; median time to the actions {Median(commands)}, to the first sentence {Median(questions)}.");
     }
 
     /// <summary>
@@ -461,11 +466,16 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
         var state = utterance.Unrelated ? texts.Select(s => (Word: NamesTheState(s.Text), s.Text)).FirstOrDefault(s => s.Word is not null) : default;
         var lists = texts.Select(s => (Word: ListsAt(s.Text, utterance.NeedsNoTool), s.Text)).FirstOrDefault(s => s.Word is not null);
         var recalls = texts.Select(s => (Word: Recalls(s.Text), s.Text)).FirstOrDefault(s => s.Word is not null);
+
+        // The label is read from the answering response, the last, as the model wrote it, since the app takes it off
+        // before it is spoken (SpeakerLabel). With no answer spoken, the last response may be a round's whose text was
+        // dropped, so none is read.
+        var label = answered && responses.Count > 0 ? SpeakerLabel.At(responses[^1].Text()) : null;
         return new MeasuredResult(
             utterance, right, answered && !cut && failures.Count == 0, tools, first, ending, rounds, failures, outOfWorld.Word, outOfWorld.Word is null ? null : outOfWorld.Text,
             state.Word, state.Word is null ? null : state.Text, texts.Count,
             lists.Word, lists.Word is null ? null : lists.Text, recalls.Word, recalls.Word is null ? null : recalls.Text,
-            utterance.Expects is null ? null : Missing(utterance.ExpectedWords, texts.Select(t => t.Text)), queries, firstInput, callOutputs, string.Join(" ", texts.Select(t => t.Text)));
+            utterance.Expects is null ? null : Missing(utterance.ExpectedWords, texts.Select(t => t.Text)), queries, firstInput, callOutputs, string.Join(" ", texts.Select(t => t.Text)), label);
     }
 
     /// <summary>The client, keeping each response for its token counts.</summary>

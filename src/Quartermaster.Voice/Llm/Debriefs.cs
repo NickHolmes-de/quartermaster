@@ -164,7 +164,8 @@ public sealed class Debriefs(LlmSender sender, ExchangeBudget budget, Action<Say
             return (null, $"the request failed, {e.Message}");
         }
 
-        var text = string.Concat(response.Content.Select(b => b.Value).OfType<TextBlock>().Select(b => b.Text)).Trim();
+        // A label naming the speaker is taken off before the length is judged, as an answer's is (SpeakerLabel).
+        var text = SpeakerLabel.Off(response.Text().Trim()).Trim();
         var spoken = SpokenText.Sentences(text);
         return spoken.Count == 0 || spoken.Count > sentences ? (null, "the text was not the debrief's length") : (text, string.Empty);
     }

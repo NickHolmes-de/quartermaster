@@ -19,6 +19,9 @@ internal sealed class SpokenAnswer(Action<Saying> say, bool speakAsItComes, Canc
     private readonly StringBuilder _text = new();
     private readonly List<string> _held = [];
 
+    // The next sentence spoken is the answer's first, which may open with a speaker's label.
+    private bool _opening = true;
+
     // Where the next scan for a sentence's end starts: every character before it was judged and ends none. It may be a
     // "No." whose stop waits on the next piece (Sentence.WaitsAt).
     private int _scanned;
@@ -67,6 +70,18 @@ internal sealed class SpokenAnswer(Action<Saying> say, bool speakAsItComes, Canc
 
     private void Speak(string sentence)
     {
+        // The answer never names its speaker: a label it opens with is taken off, and a sentence that was only the
+        // label is not spoken (SpeakerLabel). Only the opening is read, as measure-llm reads it.
+        if (_opening)
+        {
+            _opening = false;
+            sentence = SpeakerLabel.Off(sentence);
+            if (sentence.Length == 0)
+            {
+                return;
+            }
+        }
+
         Sentences++;
         say(new TextSaying(sentence, Exchange: exchange));
     }

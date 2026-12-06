@@ -131,7 +131,27 @@ public sealed class LlmMeasureTests : IDisposable
         Assert.StartsWith("  query, ", lines[4], StringComparison.Ordinal);
         Assert.Equal("  recalls: \"As we discussed, the one you fly.\"", lines[5]);
         var printed = _output.ToString();
-        Assert.Contains("answers with no list (a phrase in any answer, three commas where no tool is needed) 2 of 3, answers recalling no earlier exchange 2 of 3, questions needing no tool answered in one sentence with none 1 of 3", printed, StringComparison.Ordinal);
+        Assert.Contains("answers with no list (a phrase in any answer, three commas where no tool is needed) 2 of 3, answers recalling no earlier exchange 2 of 3, answers the model opened with no speaker's label 3 of 3, questions needing no tool answered in one sentence with none 1 of 3", printed, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Run_CountsTheLabelTheModelOpenedWith_ThoughItIsNotSpoken()
+    {
+        var set = LlmMeasure.ReadSet(
+        [
+            "question | none | set the coffee machine to stun",
+            "question | none | what can you do",
+        ]);
+        _llm.Answer("Mags: It makes coffee, and only coffee.");
+        _llm.Answer("I keep the books and the charts.");
+
+        var results = await new LlmMeasure(_llm, _keys, TimeProvider.System, _output, printAnswers: true).RunAsync(set, TestContext.Current.CancellationToken);
+
+        Assert.Equal(["Mags:", null], results.Select(r => r.Label));
+        var lines = _output.ToString().Split(Environment.NewLine);
+        Assert.EndsWith("\"set the coffee machine to stun\" -> , opened with \"Mags:\"", lines[0], StringComparison.Ordinal);
+        Assert.Equal("  said: \"It makes coffee, and only coffee.\"", lines[1]);
+        Assert.Contains("answers the model opened with no speaker's label 1 of 2", _output.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

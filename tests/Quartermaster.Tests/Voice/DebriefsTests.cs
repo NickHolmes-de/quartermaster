@@ -98,6 +98,16 @@ public sealed class DebriefsTests : IDisposable
     }
 
     [Fact]
+    public async Task Give_WordsOpeningWithASpeakersLabel_AreSpokenWithout_AndTheLabelCountsNoSentence()
+    {
+        _llm.Answer("Mags here. You made 12,400 aUEC. That is 20,700 an hour.");
+
+        await _debriefs.GiveAsync(Run, TestContext.Current.CancellationToken);
+
+        Assert.Equal("You made 12,400 aUEC. That is 20,700 an hour.", Assert.IsType<TextSaying>(Assert.Single(_said)).Text);
+    }
+
+    [Fact]
     public async Task Give_WordsLongerThanTheDebrief_AreReplacedByTheFallback()
     {
         _llm.Answer("You made 12,400 aUEC. In 0.6 hours. At 20,700 an hour.");

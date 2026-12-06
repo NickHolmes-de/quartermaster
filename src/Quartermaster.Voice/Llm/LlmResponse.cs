@@ -20,4 +20,10 @@ public sealed record LlmResponse(
         Content.Select(b => b.Value).OfType<ToolUseBlock>()
             .Where(u => LlmTools.Parse(u.Id, u.Name, u.Input).Value is not RefusedCall)
             .Select(u => u.Name);
+
+    /// <summary>
+    /// The response's text blocks joined, as the LLM wrote them. A method, so that the record's <c>ToString</c> never
+    /// prints the text (DATA-19).
+    /// </summary>
+    public string Text() => string.Concat(Content.Select(b => b.Value).OfType<TextBlock>().Select(b => b.Text));
 }
