@@ -68,6 +68,20 @@ public sealed class AnswersTests : IDisposable
     }
 
     [Theory]
+    [InlineData(new[] { "You need Sr.", " Contractor standing. No.", " You lack it." }, new[] { "You need Sr. Contractor standing.", "No.", "You lack it." })]
+    [InlineData(new[] { "Mining made No. ", "41,000. No. ", "Done." }, new[] { "Mining made No. 41,000.", "No.", "Done." })]
+    [InlineData(new[] { "Ask again. No. " }, new[] { "Ask again.", "No." })]
+    public async Task Ask_AnAbbreviationStreamedInPieces_EndsNoSentence(string[] pieces, string[] sentences)
+    {
+        _llm.Call(Query());
+        _llm.AnswerInPieces(pieces);
+
+        await _answers.AskAsync("what do I need", TestContext.Current.CancellationToken);
+
+        Assert.Equal(sentences, _said.OfType<TextSaying>().Select(text => text.Text));
+    }
+
+    [Theory]
     [InlineData("earnings", """{"period": "this_month", "by": "activity"}""")]
     [InlineData("where_is", """{"place": "Lorville"}""")]
     [InlineData("nearest", """{"services": ["vehicle_services"]}""")]

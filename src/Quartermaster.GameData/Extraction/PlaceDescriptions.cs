@@ -45,7 +45,7 @@ internal static partial class PlaceDescriptions
 
         for (var i = GameText.LongestDescription - 1; i > 0; i--)
         {
-            if (Sentence.EndsAt(text[i], text[i + 1]))
+            if (Sentence.EndsAt(text, i))
             {
                 return text[..(i + 1)];
             }

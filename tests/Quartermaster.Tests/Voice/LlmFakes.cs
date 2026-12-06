@@ -28,6 +28,17 @@ internal sealed class FakeLlmClient : ILlmClient
         return Task.FromResult(new LlmResponse([new TextBlock(text)], "end_turn", 100, 20));
     });
 
+    /// <summary>Answers with text streamed in the pieces given.</summary>
+    public void AnswerInPieces(params string[] pieces) => Responses.Enqueue((_, stream, _) =>
+    {
+        foreach (var piece in pieces)
+        {
+            stream?.Invoke(piece);
+        }
+
+        return Task.FromResult(new LlmResponse([new TextBlock(string.Concat(pieces))], "end_turn", 100, 20));
+    });
+
     /// <summary>
     /// Answers with text streamed in two pieces, the first up to and with its first sentence's stop and space, and calls
     /// <paramref name="between"/> between them, so that a test can see what was spoken before the response ended.

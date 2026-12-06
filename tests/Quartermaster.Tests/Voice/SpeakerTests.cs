@@ -132,6 +132,19 @@ public sealed class SpeakerTests : IDisposable
     }
 
     [Fact]
+    public void Say_TextWithAnAbbreviation_SplitsItAsWritten_BeforeItsFiguresAreWords()
+    {
+        _speaker.Start();
+
+        _speaker.Say(new TextSaying("Mining made No. 12,400 as Sr. Contractor. Say again!"));
+        Quiet();
+
+        Assert.Equal(2, _events.Count);
+        Assert.Contains("twelve thousand four hundred", _events[0], StringComparison.Ordinal);
+        Assert.Equal("say Say again!", _events[1]);
+    }
+
+    [Fact]
     public void Say_TextWithAWordNoLexiconHas_SpellsItOut_AndLogsOnlyTheCount()
     {
         _speaker.Start();

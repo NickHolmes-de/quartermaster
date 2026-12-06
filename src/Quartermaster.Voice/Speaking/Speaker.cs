@@ -468,11 +468,24 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
             return;
         }
 
-        var ready = SpokenText.ForVoice(text.Text);
-        var prepared = voice.Words.Prepare(ready, out var spelled);
+        // Split as written, before the figures are words and unknown words spelled out, so that "No. 41,000" and
+        // "Sr." end no sentence here, as they end none in the number check.
+        var ready = SpokenText.Sentences(text.Text).Select(SpokenText.ForVoice).ToList();
+        var spelled = 0;
+        var sentences = new List<string>(ready.Count);
+        foreach (var sentence in ready)
+        {
+            var prepared = voice.Words.Prepare(sentence, out var spelledIn);
+            spelled += spelledIn;
+            if (Lexicon.HasWord(prepared))
+            {
+                sentences.Add(prepared);
+            }
+        }
+
         try
         {
-            SpeakSentences(text, voice, prepared, spelled, token);
+            SpeakSentences(text, voice, sentences, spelled, token);
         }
         finally
         {
@@ -480,14 +493,13 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
             // only a text with a word spelled out is split again, so that the rest costs nothing more.
             if (spelled > 0)
             {
-                spelledWords?.Add(voice.Words.Unknown(ready));
+                spelledWords?.Add(ready.SelectMany(voice.Words.Unknown));
             }
         }
     }
 
-    private void SpeakSentences(TextSaying text, ISpeechSynthesis voice, string prepared, int spelled, CancellationToken token)
+    private void SpeakSentences(TextSaying text, ISpeechSynthesis voice, List<string> sentences, int spelled, CancellationToken token)
     {
-        var sentences = SpokenText.Sentences(prepared).Where(Lexicon.HasWord).ToList();
         var start = time.GetTimestamp();
         using (var stream = output.Open(voice.SampleRate))
         {
