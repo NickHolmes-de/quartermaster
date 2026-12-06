@@ -38,6 +38,23 @@ A field the app can't read is said as not known, never taken as well.
 - **A field's band `unknown`**, with no figure: the layer holds no value for it, a signal is not telemetry's, the outside temperature reads -273.15, a fuel has not been above 0 since the player sat down, or the build has no such field, as 4.10 has no `hull`, `shields` or `crime_stat`. It is in the row rather than left out, so that a question about the shields on 4.10 is answered as not known rather than read as nothing wrong.
 - **`query`'s description says so**: a band of `unknown` is not known, never fine; a figure with no band is said as itself, never judged high or low; and no row means nothing can be read now.
 
+## A Reading Whose Sign Matters
+
+No fuel figure is to reach the LLM below 0. Where a sign would carry the meaning, the code says it in a word of its own and gives the figure as a positive one beside it, so that the model never has to read a minus sign to get the answer right. This is decided and not yet built: until #523, `trip_fuel` gives what would be left below 0% where the tank would run dry, as `docs/voice-llm-views.md` describes.
+
+- **Why**: nothing checks an answer's figures in the app (ADR 0038), so "12% left" could be spoken where the reading was -12%, a tank that would run dry (#253). The model reads a word it is given more reliably than it keeps a sign it must copy, and the word is the answer to "will I make it".
+- **`trip_fuel`, for each fuel**, `hydrogen_` and `quantum_`:
+  - **The tank runs dry** where what would be left is below 0, as the callouts' trip check has it; left at exactly 0 holds fuel.
+  - **`<fuel>_enough`**, a word the code works out from the unrounded figures, as the callouts' trip check does (`docs/voice-callouts.md` "Fuel for the Trip"): `yes` when the tank would still hold fuel after the leg that used the most; `tight` when it would run dry only after that leg, or when there is no usual (fewer than three legs) and the most would run it dry; `no` when the usual leg would run it dry. Null when the fuel has no figure, beside the `reason`.
+  - **`left_after_usual_<fuel>_share` and `left_after_most_<fuel>_share`** are never below 0%: null where the tank would run dry. They round as every share does, so that a tank left with under half a percent reads 0% beside `yes` or `tight`, and the word, not the figure, says whether the fuel lasts.
+  - **`short_after_usual_<fuel>_share` and `short_after_most_<fuel>_share`** take their place there: how much the tank lacks, as a positive share, rounded up to at least 1%, so that a tank that runs dry is never "short by 0%". Null where the tank would hold fuel. So of each pair, `left_after_` and `short_after_`, one holds a figure, or neither with no reading.
+  - **`query`'s description** asks the LLM to answer "will I make it" from `<fuel>_enough`, and to give a figure only as the column names it: what is left, or what it would be short by.
+- **A leg's fuel used** is never below 0% in `legs` and `routes`, nor the usual and the most in `trip_fuel` (`usual_<fuel>_share`, `most_<fuel>_share`): a fuel that rose by less than 0.02 over a leg leaves the leg in the figures (`docs/ledger-legs.md` "What Spoils a Leg"), and is given as 0% used, since the rise is the reading's noise and not fuel gained.
+- **The other fuel figures can't be below 0**: a share in the tank (`now`, `ship_now`) is the game's reading from 0 to 1, and `hydrogen_lasts` is words or a time.
+- **The ledger keeps its signs**: `UsualFuel` and the callouts' `TripKind` stay signed, since only the code reads them. The change is in what `NowAdapter` writes to `now.trip_fuel` and in the views.
+- **Money** is not a reading: a run's loss reaches the LLM as a negative profit or rate, and is #522's.
+- **The code** is #523's.
+
 ## The Bands
 
 Each field's bands, and their thresholds, are one table in the code, `StatusBands`, each field's `FieldBands` holding its words and thresholds in the unit the layer holds the reading in (a share as a fraction), so that a threshold is set in one place. A band is worked out from the unrounded reading. A threshold comes from a recorded session, never a guess. Where the game warns on the HUD, the band starts at the reading at its first warning, so that Mags calls "low" what the game calls low; where it doesn't warn, at the edge of what calm play showed. A field whose threshold no recording has set yet is sent with its figure and no band.
