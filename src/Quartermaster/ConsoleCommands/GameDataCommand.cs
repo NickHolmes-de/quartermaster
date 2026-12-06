@@ -86,10 +86,10 @@ internal static class GameDataCommand
             var result = GameDataExtraction.Run(install, time.GetUtcNow());
             var store = result.Places.Store;
             var ships = result.Ships;
-            UniverseFile.Write(UniverseFile.PathFor(appFolder, install.Channel), store, ships.Ships, result.Items.Items, result.Blueprints);
+            UniverseFile.Write(UniverseFile.PathFor(appFolder, install.Channel), store, ships.Ships, result.Items.Items, result.Blueprints, result.Contracts);
             DeleteOldStore(appFolder, install.Channel);
             var seconds = time.GetElapsedTime(started).TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture);
-            output.WriteLine($"Wrote {store.Places.Count} places, {ships.Ships.Count} ships, {result.Items.Items.Count} items and {result.Blueprints.Blueprints.Count} blueprints from {ConsoleText.Clean(store.Channel)}, {ConsoleText.Clean(store.Version)} (build {ConsoleText.Clean(store.Build)}) in {seconds} s{Unknown(result.Places)}{LeftOut(result)}");
+            output.WriteLine($"Wrote {store.Places.Count} places, {ships.Ships.Count} ships, {result.Items.Items.Count} items, {result.Blueprints.Blueprints.Count} blueprints and {result.Contracts.Contracts.Count} contracts from {ConsoleText.Clean(store.Channel)}, {ConsoleText.Clean(store.Version)} (build {ConsoleText.Clean(store.Build)}) in {seconds} s{Unknown(result.Places)}{LeftOut(result)}");
             return 0;
         }
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or NotSupportedException or SqliteException or SqliteLoadException)
@@ -201,7 +201,7 @@ internal static class GameDataCommand
         return parts.Count == 0 ? string.Empty : $", with {string.Join(" and ", parts)} the app doesn't know";
     }
 
-    /// <summary>What the ships', items' and blueprints' extraction counted and left out, naming none: "; 3 ship names whose records disagree, 2 loadout entries naming no record".</summary>
+    /// <summary>What the ships', items', blueprints' and contracts' extraction counted and left out, naming none: "; 3 ship names whose records disagree, 2 loadout entries naming no record".</summary>
     private static string LeftOut(GameDataResult result)
     {
         var (ships, items, blueprints) = (result.Ships, result.Items, result.Blueprints);
@@ -239,6 +239,22 @@ internal static class GameDataCommand
         if (blueprints.UnreadableRecords > 0)
         {
             parts.Add($"{blueprints.UnreadableRecords} blueprint, resource or pool {(blueprints.UnreadableRecords == 1 ? "record" : "records")} the app can't read");
+        }
+
+        var contracts = result.Contracts;
+        if (contracts.MissingRecords > 0)
+        {
+            parts.Add($"{contracts.MissingRecords} contract {(contracts.MissingRecords == 1 ? "reference" : "references")} naming no record");
+        }
+
+        if (contracts.UnreadableRecords > 0)
+        {
+            parts.Add($"{contracts.UnreadableRecords} contract, faction or standing {(contracts.UnreadableRecords == 1 ? "record" : "records")} the app can't read");
+        }
+
+        if (contracts.UnknownPlaces > 0)
+        {
+            parts.Add($"{contracts.UnknownPlaces} contract {(contracts.UnknownPlaces == 1 ? "place" : "places")} the places lack");
         }
 
         return parts.Count == 0 ? string.Empty : "; " + string.Join(", ", parts);

@@ -74,7 +74,13 @@ public sealed class GlobalIni
     /// Table").
     /// </summary>
     public string? ResolveName(string locale) =>
-        Resolve(locale) is { } text && !(text.StartsWith("<=", StringComparison.Ordinal) && text.EndsWith("=>", StringComparison.Ordinal)) ? text : null;
+        Resolve(locale) is { } text && !Placeholder(text) ? text : null;
+
+    /// <summary>Whether a locale names one of the game's placeholders, such as <c>&lt;= PLACEHOLDER =&gt;</c>.</summary>
+    public bool IsPlaceholder(string locale) => Resolve(locale) is { } text && Placeholder(text);
+
+    private static bool Placeholder(string text) =>
+        text.StartsWith("<=", StringComparison.Ordinal) && text.EndsWith("=>", StringComparison.Ordinal);
 
     /// <summary>The value of <paramref name="key"/>, trimmed, decoded only now; null when the file lacks it.</summary>
     public string? Value(ReadOnlySpan<char> key) =>

@@ -21,7 +21,7 @@ internal static class UniverseFile
     public const string FolderName = "universe";
 
     /// <summary>The format this code writes and reads, which rises with every change to the file's tables or columns.</summary>
-    public const int Format = 4;
+    public const int Format = 5;
 
     /// <summary>The header's table, the file's own and never the store's.</summary>
     public const string HeaderTable = "header";
@@ -185,7 +185,7 @@ internal static class UniverseFile
     }
 
     /// <summary>
-    /// Writes <paramref name="store"/>'s places, <paramref name="ships"/>, <paramref name="items"/> and <paramref name="blueprints"/> into a new file at <paramref name="path"/>:
+    /// Writes <paramref name="store"/>'s places, <paramref name="ships"/>, <paramref name="items"/>, <paramref name="blueprints"/> and <paramref name="contracts"/> into a new file at <paramref name="path"/>:
     /// first deletes any temporary file a killed update left, then writes the header and every table of the
     /// <c>universe</c> schema in one transaction into a temporary file beside it, with no journal and synced to disk, and
     /// moves it over the old file, so that a crash leaves the old file or the new, never half of either.
@@ -196,7 +196,8 @@ internal static class UniverseFile
     /// <param name="ships">The ships; null for none, which leaves their tables empty.</param>
     /// <param name="items">The items; null for none, which leaves their tables empty.</param>
     /// <param name="blueprints">The blueprints, resources and pools; null for none, which leaves their tables empty.</param>
-    public static void Write(string path, PlaceStore store, IEnumerable<ExtractedShip>? ships = null, IEnumerable<ExtractedItem>? items = null, BlueprintsResult? blueprints = null)
+    /// <param name="contracts">The contracts, factions, standings and areas; null for none, which leaves their tables empty.</param>
+    public static void Write(string path, PlaceStore store, IEnumerable<ExtractedShip>? ships = null, IEnumerable<ExtractedItem>? items = null, BlueprintsResult? blueprints = null, ContractsResult? contracts = null)
     {
         ArgumentNullException.ThrowIfNull(store);
         var rows = PlacesAdapter.Rows(new PlaceIndex(store));
@@ -205,6 +206,11 @@ internal static class UniverseFile
         if (blueprints is not null)
         {
             BlueprintsAdapter.Add(rows, blueprints);
+        }
+
+        if (contracts is not null)
+        {
+            ContractsAdapter.Add(rows, contracts);
         }
         var folder = Path.GetDirectoryName(Path.GetFullPath(path))!;
         Directory.CreateDirectory(folder);

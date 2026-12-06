@@ -2,7 +2,7 @@ namespace Quartermaster.Voice.Llm;
 
 /// <summary>
 /// The store's tables the app fills (ADR 0026, docs/crew-member-store.md "The Tables"): <c>history</c> from the
-/// ledger's derived model, <c>now</c> from what the game shows now, and the places, ships and items in <c>universe</c>, each column with
+/// ledger's derived model, <c>now</c> from what the game shows now, and the game's own data in <c>universe</c>, each column with
 /// its kind (ADR 0027), so that a value read through a view is cleaned and rounded by the table's column. Every name,
 /// word and date is written here by its adapter, a stop's name chosen through the store of places, so that a view works
 /// out only figures. The views over them, the allow-list for queries, are <see cref="QueryViews"/>.
@@ -228,12 +228,44 @@ public static class StoreTables
     public static StoreTable BlueprintPools { get; } = Table(Universe, "blueprint_pools",
         ("pool", Word), ("blueprint", Word));
 
+    /// <summary>Each faction (docs/universe-store.md "Contracts, Factions and Standings"), and its name.</summary>
+    public static StoreTable Factions { get; } = Table(Universe, "factions",
+        ("faction", Word), ("name", Name));
+
+    /// <summary>Each standing scope that is no placeholder: a ladder, as a player says it, and its name.</summary>
+    public static StoreTable Ladders { get; } = Table(Universe, "ladders",
+        ("ladder", Word), ("name", Name));
+
+    /// <summary>Each standing of a ladder, its name, and the reputation it needs.</summary>
+    public static StoreTable Standings { get; } = Table(Universe, "standings",
+        ("ladder", Word), ("standing", Word), ("name", Name), ("min_reputation", Count));
+
+    /// <summary>
+    /// Each released contract: its ID, its definition, its title, its template, its handler's faction and ladder, the
+    /// standings it is offered at, and the fixed reputation it gives, null where that is calculated.
+    /// </summary>
+    public static StoreTable Contracts { get; } = Table(Universe, "contracts",
+        ("id", Word), ("name", Word), ("title", Name), ("kind", Name), ("faction", Word), ("ladder", Word),
+        ("min_standing", Word), ("max_standing", Word), ("gives_reputation", Count));
+
+    /// <summary>Each place of each area a contract is offered in: a locality's places, and a place a contract names alone, as itself.</summary>
+    public static StoreTable Areas { get; } = Table(Universe, "areas",
+        ("area", Word), ("place", Word));
+
+    /// <summary>Each area a contract is offered in.</summary>
+    public static StoreTable ContractAreas { get; } = Table(Universe, "contract_areas",
+        ("contract", Word), ("area", Word));
+
+    /// <summary>Each blueprint pool a contract gives, and the chance the pool is given: not that a blueprint of it is.</summary>
+    public static StoreTable ContractPools { get; } = Table(Universe, "contract_pools",
+        ("contract", Word), ("pool", Word), ("pool_chance_share", Share));
+
     /// <summary>The schemas the app fills, each one database.</summary>
     public static IReadOnlyList<string> Schemas { get; } = [History, Now, Universe];
 
     /// <summary>Every table, by schema.</summary>
     public static IReadOnlyList<StoreTable> All { get; } =
-        [Sessions, Runs, OpenRuns, ShipMonths, Routes, Books, Entries, Legs, Stops, RunningCosts, State, TripFuel, Player, Ship, Warnings, Places, PlaceServices, PlacePositions, PlaceEntities, Ships, ShipLoadouts, Items, Components, Blueprints, RecipeParts, Resources, BlueprintPools];
+        [Sessions, Runs, OpenRuns, ShipMonths, Routes, Books, Entries, Legs, Stops, RunningCosts, State, TripFuel, Player, Ship, Warnings, Places, PlaceServices, PlacePositions, PlaceEntities, Ships, ShipLoadouts, Items, Components, Blueprints, RecipeParts, Resources, BlueprintPools, Factions, Ladders, Standings, Contracts, Areas, ContractAreas, ContractPools];
 
     /// <summary>The kind of every table's column, by <c>schema.table.column</c>, as SQLite's column metadata names it.</summary>
     public static IReadOnlyDictionary<string, StoreColumn> Kinds { get; } = All

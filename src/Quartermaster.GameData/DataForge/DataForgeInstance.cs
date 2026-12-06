@@ -39,6 +39,11 @@ internal sealed class DataForgeInstance
     public int GetInt32(string name) => _database.ReadInt32(At(name, DataType.Int32));
 
     /// <summary>
+    /// A signed 64-bit integer field.
+    /// </summary>
+    public long GetInt64(string name) => _database.ReadInt64(At(name, DataType.Int64));
+
+    /// <summary>
     /// An unsigned 32-bit integer field.
     /// </summary>
     public uint GetUInt32(string name) => _database.ReadUInt32(At(name, DataType.UInt32));

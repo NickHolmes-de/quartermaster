@@ -195,6 +195,7 @@ public static class QueryViews
         ("seconds", StoreUnit.Seconds),
         ("minutes", StoreUnit.Minutes),
         ("quality", StoreUnit.Count),
+        ("reputation", StoreUnit.Count),
         ("points", StoreUnit.Points),
         ("units", StoreUnit.Points),
         ("auec", StoreUnit.Aeuc),

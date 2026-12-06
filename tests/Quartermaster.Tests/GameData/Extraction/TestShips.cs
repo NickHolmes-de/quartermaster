@@ -296,7 +296,7 @@ internal sealed class TestShips
     }
 
     /// <summary>A blueprint pool holding <paramref name="blueprints"/>, each of weight 1.</summary>
-    public void Pool(string name, params Guid[] blueprints)
+    public Guid Pool(string name, params Guid[] blueprints)
     {
         var first = -1;
         foreach (var blueprint in blueprints)
@@ -305,7 +305,7 @@ internal sealed class TestShips
             first = first < 0 ? index : first;
         }
 
-        _db.Record($"BlueprintPoolRecord.{name}", _pool, _db.Instance(_pool, new Run(Math.Max(first, 0), blueprints.Length)));
+        return _db.Record($"BlueprintPoolRecord.{name}", _pool, _db.Instance(_pool, new Run(Math.Max(first, 0), blueprints.Length)));
     }
 
     /// <summary>The crafting's global parameters, naming <paramref name="blueprints"/> as every player's.</summary>

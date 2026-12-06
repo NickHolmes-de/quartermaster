@@ -18,14 +18,12 @@ internal sealed partial class BlueprintsExtraction
     // A tree of costs nests a select or two deep; a deeper one is a loop or a layout the extraction doesn't know.
     private const int MostDepth = 16;
 
-    private readonly DataForgeDatabase _records;
+    private readonly RecordWalk _walk;
     private readonly GlobalIni _names;
-    private int _missing;
-    private int _unreadable;
 
     private BlueprintsExtraction(DataForgeDatabase records, GlobalIni names)
     {
-        _records = records;
+        _walk = new RecordWalk(records);
         _names = names;
     }
 
@@ -40,9 +38,9 @@ internal sealed partial class BlueprintsExtraction
         ArgumentNullException.ThrowIfNull(made);
         var extraction = new BlueprintsExtraction(records, names);
         var defaults = new HashSet<Guid>();
-        extraction.Each("CraftingGlobalParams", global => extraction.Defaults(global, defaults));
+        extraction._walk.Each("CraftingGlobalParams", global => extraction.Defaults(global, defaults));
         var blueprints = new List<ExtractedBlueprint>();
-        extraction.Each(BlueprintStruct, record =>
+        extraction._walk.Each(BlueprintStruct, record =>
         {
             if (extraction.Blueprint(record, defaults.Contains(record.Id)) is { } blueprint)
             {
@@ -51,31 +49,10 @@ internal sealed partial class BlueprintsExtraction
             }
         });
         var resources = new List<ExtractedResource>();
-        extraction.Each("ResourceType", record => resources.Add(extraction.Resource(record)));
+        extraction._walk.Each("ResourceType", record => resources.Add(extraction.Resource(record)));
         var pools = new List<ExtractedPoolEntry>();
-        extraction.Each("BlueprintPoolRecord", record => pools.AddRange(extraction.Pool(record)));
-        return new BlueprintsResult(blueprints, resources, pools, extraction._missing, extraction._unreadable);
-    }
-
-    /// <summary>
-    /// Reads each record of <paramref name="structName"/> with <paramref name="read"/>. One it can't read is counted, and
-    /// the references to no record it counted before it failed are not, so that no record is counted twice.
-    /// </summary>
-    private void Each(string structName, Action<DataForgeRecord> read)
-    {
-        foreach (var record in _records.RecordsOf(structName))
-        {
-            var missing = _missing;
-            try
-            {
-                read(record);
-            }
-            catch (InvalidDataException)
-            {
-                _missing = missing;
-                _unreadable++;
-            }
-        }
+        extraction._walk.Each("BlueprintPoolRecord", record => pools.AddRange(extraction.Pool(record)));
+        return new BlueprintsResult(blueprints, resources, pools, extraction._walk.Missing, extraction._walk.Unreadable);
     }
 
     /// <summary>Adds to <paramref name="defaults"/> the blueprints every player has: <c>CraftingGlobalParams.defaultBlueprintSelection</c>'s.</summary>
@@ -86,16 +63,9 @@ internal sealed partial class BlueprintsExtraction
             return;
         }
 
-        foreach (var blueprint in selection.GetReferences("blueprintRecords"))
+        foreach (var blueprint in _walk.AllReferenced(selection, "blueprintRecords"))
         {
-            if (blueprint is null)
-            {
-                _missing++;
-            }
-            else
-            {
-                defaults.Add(blueprint.Id);
-            }
+            defaults.Add(blueprint.Id);
         }
     }
 
@@ -107,7 +77,7 @@ internal sealed partial class BlueprintsExtraction
     {
         var blueprint = record.Instance.GetPointer("blueprint");
         if (blueprint?.GetPointer("processSpecificData") is not { StructName: "CraftingProcess_Creation" } creation
-            || Referenced(creation, "entityClass") is not { } item)
+            || _walk.Referenced(creation, "entityClass") is not { } item)
         {
             return null;
         }
@@ -150,7 +120,7 @@ internal sealed partial class BlueprintsExtraction
 
                 break;
             case "CraftingCost_Resource":
-                if (Referenced(cost, "resource", required: true) is { } resource)
+                if (_walk.Referenced(cost, "resource", required: true) is { } resource)
                 {
                     var amount = cost.GetPointer("quantity") is { } quantity ? Scu(quantity) : null;
                     parts.Add(new ExtractedRecipePart(slot, ClassOf(resource), null, amount, null, cost.GetInt32("minQuality"), pick));
@@ -158,7 +128,7 @@ internal sealed partial class BlueprintsExtraction
 
                 break;
             case "CraftingCost_Item":
-                if (Referenced(cost, "entityClass", required: true) is { } item)
+                if (_walk.Referenced(cost, "entityClass", required: true) is { } item)
                 {
                     parts.Add(new ExtractedRecipePart(slot, null, ClassOf(item), null, cost.GetInt32("quantity"), cost.GetInt32("minQuality"), pick));
                 }
@@ -177,7 +147,7 @@ internal sealed partial class BlueprintsExtraction
         return new ExtractedResource(
             ClassOf(record),
             string.IsNullOrEmpty(name) ? null : name,
-            Referenced(instance, "refinedVersion") is { } refined ? ClassOf(refined) : null);
+            _walk.Referenced(instance, "refinedVersion") is { } refined ? ClassOf(refined) : null);
     }
 
     /// <summary>Each blueprint a <c>BlueprintPoolRecord</c> holds, an entry naming no record counted.</summary>
@@ -187,29 +157,13 @@ internal sealed partial class BlueprintsExtraction
         var entries = new List<ExtractedPoolEntry>();
         foreach (var reward in record.Instance.GetClasses("blueprintRewards"))
         {
-            if (Referenced(reward, "blueprintRecord", required: true) is { } blueprint)
+            if (_walk.Referenced(reward, "blueprintRecord", required: true) is { } blueprint)
             {
                 entries.Add(new ExtractedPoolEntry(pool, ClassOf(blueprint)));
             }
         }
 
         return entries;
-    }
-
-    /// <summary>
-    /// The record a reference names; null for none, and for one the database lacks, which is counted, as none is where
-    /// the reference is <paramref name="required"/>, such as a recipe's material's.
-    /// </summary>
-    private DataForgeRecord? Referenced(DataForgeInstance instance, string field, bool required = false)
-    {
-        var id = instance.GetReferenceId(field);
-        var record = id == Guid.Empty ? null : _records.Find(id);
-        if (record is null && (required || id != Guid.Empty))
-        {
-            _missing++;
-        }
-
-        return record;
     }
 
     /// <summary>A <c>TimeValue_Partitioned</c>'s days, hours, minutes and seconds, in minutes.</summary>

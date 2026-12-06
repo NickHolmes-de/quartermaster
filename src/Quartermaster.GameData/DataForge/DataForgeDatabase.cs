@@ -243,6 +243,8 @@ internal sealed class DataForgeDatabase
 
     internal int ReadInt32(int at) => BinaryPrimitives.ReadInt32LittleEndian(Span(at, 4));
 
+    internal long ReadInt64(int at) => BinaryPrimitives.ReadInt64LittleEndian(Span(at, 8));
+
     internal uint ReadUInt32(int at) => BinaryPrimitives.ReadUInt32LittleEndian(Span(at, 4));
 
     internal float ReadSingle(int at) => BinaryPrimitives.ReadSingleLittleEndian(Span(at, 4));

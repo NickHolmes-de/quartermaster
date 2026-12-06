@@ -11,6 +11,7 @@ internal sealed class TestDataForge
 {
     public const int BooleanType = 0x01;
     public const int Int32Type = 0x04;
+    public const int Int64Type = 0x05;
     public const int UInt32Type = 0x08;
     public const int StringType = 0x0A;
     public const int SingleType = 0x0B;
@@ -24,10 +25,10 @@ internal sealed class TestDataForge
     public const int ReferenceType = 0x310;
 
     // The value arrays, in the order the file holds them.
-    private static readonly int[] ValueOrder = [0x02, 0x03, Int32Type, 0x05, 0x06, 0x07, UInt32Type, 0x09, BooleanType, SingleType, DoubleType, GuidType, StringType, LocaleType, EnumChoiceType, StrongPointerType, WeakPointerType, ReferenceType];
+    private static readonly int[] ValueOrder = [0x02, 0x03, Int32Type, Int64Type, 0x06, 0x07, UInt32Type, 0x09, BooleanType, SingleType, DoubleType, GuidType, StringType, LocaleType, EnumChoiceType, StrongPointerType, WeakPointerType, ReferenceType];
 
     // The header's counts of the value arrays, in its order.
-    private static readonly int[] HeaderOrder = [BooleanType, 0x02, 0x03, Int32Type, 0x05, 0x06, 0x07, UInt32Type, 0x09, SingleType, DoubleType, GuidType, StringType, LocaleType, EnumChoiceType, StrongPointerType, WeakPointerType, ReferenceType];
+    private static readonly int[] HeaderOrder = [BooleanType, 0x02, 0x03, Int32Type, Int64Type, 0x06, 0x07, UInt32Type, 0x09, SingleType, DoubleType, GuidType, StringType, LocaleType, EnumChoiceType, StrongPointerType, WeakPointerType, ReferenceType];
 
     private readonly List<(string Name, int Parent, List<Field> Fields)> _structs = [];
     private readonly List<List<object?[]>> _instances = [];
@@ -245,6 +246,9 @@ internal sealed class TestDataForge
             case SingleType:
                 Int(stream, BitConverter.SingleToInt32Bits((float)value!));
                 break;
+            case Int64Type:
+                stream.Write(BitConverter.GetBytes((long)value!));
+                break;
             case DoubleType:
                 stream.Write(BitConverter.GetBytes((double)value!));
                 break;
@@ -285,7 +289,7 @@ internal sealed class TestDataForge
     {
         BooleanType => 1,
         Int32Type or UInt32Type or SingleType or StringType or LocaleType or EnumChoiceType => 4,
-        DoubleType or StrongPointerType or WeakPointerType => 8,
+        Int64Type or DoubleType or StrongPointerType or WeakPointerType => 8,
         GuidType => 16,
         ReferenceType => 20,
         ClassType => Size(field.Struct),

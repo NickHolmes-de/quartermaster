@@ -123,6 +123,9 @@ internal static class TestGameFolder
         var helmet = ships.NamedItem("Helmet_Test", "Char_Armor_Helmet", "Test Helmet", purchasable: true);
         ships.Pool("Pool_Test", ships.Blueprint("BP_Helmet", helmet), Guid.NewGuid());
         ships.NamedItem("SHLD_Changed", "Shield", "Changed", purchasable: true, parts: ships.ChangedShield());
+        var contracts = new TestContracts(dataForge, ships);
+        var ladder = contracts.Ladder("FactionReputationScope", "Reputation", contracts.Standing("Rank0", "Neutral", 0));
+        contracts.Career("Test_Generator", contracts.Faction("Test_Faction", "Test Faction"), ladder, [contracts.AtLocation(Outpost)], [new("Test_Contract", Min: Guid.NewGuid())]);
         return (dataForge.Write(), ships.TextLines);
     }
 }

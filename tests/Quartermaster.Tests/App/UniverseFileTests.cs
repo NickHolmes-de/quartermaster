@@ -217,6 +217,49 @@ public sealed class UniverseFileTests : IDisposable
         Assert.Equal(1, Count(connection, "blueprint_pools"));
     }
 
+    private static readonly ContractsResult Contracts = new(
+        [new("InterSec", "InterSec Defense Solutions")],
+        [new("FactionReputationScope", "Reputation")],
+        [new("FactionReputationScope", "Rank2", "Contractor", 2200), new("FactionReputationScope", "Rank6", "Elite Contractor", 95250)],
+        [
+            new("1850226f-16e3-4160-9172-698e5397ed18", "InterSec_Bounty_Nyx_Hard", "Bounty", "Bounty", "InterSec", "FactionReputationScope", "Rank2", "Rank6", -190500, ["MissionLocality.Nyx"], [new("Pool_Escort", 0.25)]),
+            new("aabd440e-cbf5-4136-adcf-6b9ca783ac80", "Wikelo_Trade", null, null, null, null, null, null, null, [], []),
+        ],
+        [new("MissionLocality.Nyx", "StarMapObject.Nyx")],
+        0,
+        0,
+        0);
+
+    [Fact]
+    public void Write_TheContracts_FillsTheirSevenTables()
+    {
+        var path = UniverseFile.PathFor(_folder, "LIVE");
+        UniverseFile.Write(path, TestPlaces.Store(), contracts: Contracts);
+
+        using var connection = SqliteConnection.Open(path, SqliteOpenOptions.ReadOnly);
+        using (var contracts = connection.Prepare("SELECT id, name, title, kind, faction, ladder, min_standing, max_standing, gives_reputation FROM contracts ORDER BY name"))
+        {
+            Assert.True(contracts.Step());
+            Assert.Equal(("InterSec_Bounty_Nyx_Hard", "InterSec", "Rank2", "Rank6", -190500L), (contracts.GetText(1), contracts.GetText(4), contracts.GetText(6), contracts.GetText(7), contracts.GetInt64(8)));
+            Assert.True(contracts.Step());
+            Assert.Equal((SqliteValueKind.Null, SqliteValueKind.Null), (contracts.Kind(2), contracts.Kind(8)));
+        }
+
+        using (var standings = connection.Prepare("SELECT ladder, standing, name, min_reputation FROM standings ORDER BY min_reputation DESC"))
+        {
+            Assert.True(standings.Step());
+            Assert.Equal(("Rank6", "Elite Contractor", 95250L), (standings.GetText(1), standings.GetText(2), standings.GetInt64(3)));
+        }
+
+        using (var pools = connection.Prepare("SELECT contract, pool, pool_chance_share FROM contract_pools"))
+        {
+            Assert.True(pools.Step());
+            Assert.Equal(("1850226f-16e3-4160-9172-698e5397ed18", "Pool_Escort", 0.25), (pools.GetText(0), pools.GetText(1), pools.GetDouble(2)));
+        }
+
+        Assert.Equal((1, 1, 1, 1), (Count(connection, "factions"), Count(connection, "ladders"), Count(connection, "areas"), Count(connection, "contract_areas")));
+    }
+
     [Fact]
     public void Write_TheShipsSums_AreInTheirColumns()
     {
@@ -262,7 +305,7 @@ public sealed class UniverseFileTests : IDisposable
     public void Load_TheGamesTables_AreCopiedWithThePlaces()
     {
         var path = UniverseFile.PathFor(_folder, "LIVE");
-        UniverseFile.Write(path, TestPlaces.Store(), Ships, Items, Blueprints);
+        UniverseFile.Write(path, TestPlaces.Store(), Ships, Items, Blueprints, Contracts);
         using var writer = Universe();
 
         UniverseFile.Load(writer, UniverseFile.Bytes(path));
@@ -275,6 +318,9 @@ public sealed class UniverseFileTests : IDisposable
         Assert.Equal(2, Count(writer, "recipe_parts"));
         Assert.Equal(2, Count(writer, "resources"));
         Assert.Equal(1, Count(writer, "blueprint_pools"));
+        Assert.Equal(2, Count(writer, "contracts"));
+        Assert.Equal(2, Count(writer, "standings"));
+        Assert.Equal(1, Count(writer, "contract_pools"));
         Assert.Equal(TestPlaces.Store().Places.Count, Count(writer, "places"));
     }
 
@@ -285,6 +331,8 @@ public sealed class UniverseFileTests : IDisposable
     [InlineData("ALTER TABLE items DROP COLUMN grade")]
     [InlineData("DROP TABLE blueprint_pools")]
     [InlineData("ALTER TABLE recipe_parts DROP COLUMN pick_count")]
+    [InlineData("DROP TABLE contract_areas")]
+    [InlineData("ALTER TABLE contracts DROP COLUMN gives_reputation")]
     public void Load_AFileWithoutTheShipsOrAColumnOfThem_IsRefused(string change)
     {
         var path = Changed(change);

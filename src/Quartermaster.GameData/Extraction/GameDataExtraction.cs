@@ -7,8 +7,9 @@ namespace Quartermaster.GameData.Extraction;
 /// <summary>
 /// Builds a channel's game data from its own <c>Data.p4k</c> (ADR 0018, docs/universe-store.md "How the Extraction
 /// Writes It"): one pass over the archive's directory, the DataForge database and the English text read once, then the
-/// places (<see cref="PlacesExtraction"/>), the ships (<see cref="ShipsExtraction"/>) and the items
-/// (<see cref="ItemsExtraction"/>) built from them. It only reads the game's folder.
+/// places (<see cref="PlacesExtraction"/>), the ships (<see cref="ShipsExtraction"/>), the items
+/// (<see cref="ItemsExtraction"/>), the blueprints (<see cref="BlueprintsExtraction"/>) and the contracts
+/// (<see cref="ContractsExtraction"/>) built from them. It only reads the game's folder.
 /// </summary>
 public static class GameDataExtraction
 {
@@ -59,8 +60,9 @@ public static class GameDataExtraction
     }
 
     /// <summary>
-    /// The ships, the blueprints and the items of <paramref name="records"/> beside <paramref name="places"/>, each item
-    /// record read once for the ships and the items, which keep those the ships' loadouts hold and the blueprints make.
+    /// The ships, the blueprints, the items and the contracts of <paramref name="records"/> beside
+    /// <paramref name="places"/>, each item record read once for the ships and the items, which keep those the ships'
+    /// loadouts hold and the blueprints make, and the contracts' areas tied to the places.
     /// </summary>
     internal static GameDataResult Build(DataForgeDatabase records, GlobalIni names, PlacesResult places)
     {
@@ -69,7 +71,9 @@ public static class GameDataExtraction
         var crafted = new HashSet<Guid>();
         var ships = ShipsExtraction.Build(records, names, items, stockItems);
         var blueprints = BlueprintsExtraction.Build(records, names, crafted);
-        return new GameDataResult(places, ships, ItemsExtraction.Build(records, names, items, stockItems, crafted), blueprints);
+        var placeKeys = places.Store.Places.Select(p => p.Key).ToHashSet(StringComparer.Ordinal);
+        var contracts = ContractsExtraction.Build(records, names, placeKeys);
+        return new GameDataResult(places, ships, ItemsExtraction.Build(records, names, items, stockItems, crafted), blueprints, contracts);
     }
 
     /// <summary>Whether <see cref="Run"/> wants a directory entry: the database, the text or a container of the systems.</summary>
