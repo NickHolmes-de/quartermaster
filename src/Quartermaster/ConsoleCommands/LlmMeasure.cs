@@ -519,7 +519,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
     /// (docs/crew-member-speech.md "Memory").
     /// </summary>
     internal static IReadOnlyList<string> RecallWords { get; } =
-        ["you said earlier", "you said before", "earlier you said", "you asked before", "you asked earlier", "earlier you asked", "as we discussed", "last time you", "like i said"];
+        ["you said earlier", "you said before", "earlier you said", "you asked before", "you asked earlier", "earlier you asked", "as we discussed", "last time you asked", "last time you said", "last time you mentioned", "last time you told me", "last time we spoke", "last time we talked", "like i said"];
 
     /// <summary>The first of <see cref="RecallWords"/> in the sentence, as whole words and in any case, or null.</summary>
     internal static string? Recalls(string sentence) => FirstWord(RecallWords, sentence);
