@@ -85,18 +85,15 @@ public static class QueryViews
         "FROM now.state";
 
     /// <summary>
-    /// The fuel for the trip from where the player is to the quantum target: one row, the ship and both stops, and for each
-    /// fuel the legs of the route in this ship, the usual and the most a leg used (the usual from three legs), what is in
-    /// the tank and what would be left after each, below 0% when it would run dry. Or <c>reason</c> says why there is none.
+    /// The fuel for the trip from where the player is to the quantum target: a row for each fuel with a leg of the route
+    /// in this ship, with the ship, both stops and the fuel, the legs, the usual and the most a leg used (the usual from
+    /// three legs), what is in the tank and what would be left after each, below 0% when it would run dry. With no fuel's
+    /// leg, one row whose <c>reason</c> says why there is none. A row per fuel, so that a fuel with no figure is never a
+    /// row of nulls the model reasons over (docs/crew-member-views-measured.md "One fuel read for the note").
     /// </summary>
     public const string TripFuel =
-        "CREATE TEMP VIEW trip_fuel AS SELECT ship, from_stop, to_stop, reason, " +
-        "hydrogen_legs AS hydrogen_leg_count, usual_hydrogen AS usual_hydrogen_share, most_hydrogen AS most_hydrogen_share, " +
-        "in_tank_hydrogen AS hydrogen_in_tank_share, left_after_usual_hydrogen AS left_after_usual_hydrogen_share, " +
-        "left_after_most_hydrogen AS left_after_most_hydrogen_share, " +
-        "quantum_legs AS quantum_leg_count, usual_quantum AS usual_quantum_share, most_quantum AS most_quantum_share, " +
-        "in_tank_quantum AS quantum_in_tank_share, left_after_usual_quantum AS left_after_usual_quantum_share, " +
-        "left_after_most_quantum AS left_after_most_quantum_share " +
+        "CREATE TEMP VIEW trip_fuel AS SELECT ship, from_stop, to_stop, fuel, reason, legs AS leg_count, usual AS usual_share, " +
+        "most AS most_share, in_tank AS in_tank_share, left_after_usual AS left_after_usual_share, left_after_most AS left_after_most_share " +
         "FROM now.trip_fuel";
 
     /// <summary>
@@ -283,11 +280,9 @@ public static class QueryViews
         "universe.place_services.place", "universe.place_services.service",
         "now.state.place", "now.state.body", "now.state.system", "now.state.ship", "now.state.hydrogen", "now.state.quantum",
         "now.state.target", "now.state.landed", "now.state.jurisdiction", "now.state.charts_dated",
-        "now.trip_fuel.ship", "now.trip_fuel.from_stop", "now.trip_fuel.to_stop", "now.trip_fuel.reason",
-        "now.trip_fuel.hydrogen_legs", "now.trip_fuel.usual_hydrogen", "now.trip_fuel.most_hydrogen", "now.trip_fuel.in_tank_hydrogen",
-        "now.trip_fuel.left_after_usual_hydrogen", "now.trip_fuel.left_after_most_hydrogen",
-        "now.trip_fuel.quantum_legs", "now.trip_fuel.usual_quantum", "now.trip_fuel.most_quantum", "now.trip_fuel.in_tank_quantum",
-        "now.trip_fuel.left_after_usual_quantum", "now.trip_fuel.left_after_most_quantum",
+        "now.trip_fuel.ship", "now.trip_fuel.from_stop", "now.trip_fuel.to_stop", "now.trip_fuel.fuel", "now.trip_fuel.reason",
+        "now.trip_fuel.legs", "now.trip_fuel.usual", "now.trip_fuel.most", "now.trip_fuel.in_tank",
+        "now.trip_fuel.left_after_usual", "now.trip_fuel.left_after_most",
         "now.player.health", "now.player.health_band", "now.player.oxygen", "now.player.oxygen_band", "now.player.food", "now.player.food_band",
         "now.player.drink", "now.player.drink_band", "now.player.body_temperature", "now.player.body_temperature_band",
         "now.player.heart_rate", "now.player.heart_rate_band", "now.player.breathable", "now.player.outside_temperature", "now.player.crime_stat",

@@ -40,7 +40,7 @@ public sealed class MadeUpStoreTests : IDisposable
         ["how much did I spend at Lorville"] = ["SELECT sum(amount_auec) AS paid_auec FROM running_costs WHERE stop LIKE '%Lorville%'"],
         ["what did I spend on ammunition last month"] = [$"SELECT sum(amount_auec) AS spent_auec FROM running_costs WHERE kind = 'ammunition' AND month = '{LastMonth}'"],
         ["do I have any runs still open"] = ["SELECT open_run_count FROM books"],
-        ["will I make it"] = ["SELECT usual_hydrogen_share, left_after_usual_hydrogen_share FROM trip_fuel"],
+        ["will I make it"] = ["SELECT fuel, usual_share, left_after_usual_share FROM trip_fuel"],
         ["how much fuel does the run to Lorville usually take"] = ["SELECT from_stop, usual_hydrogen_share FROM routes WHERE to_stop LIKE '%Lorville%' AND leg_count >= 4"],
         ["how much fuel does Miller's Rest to Everus Harbor take"] = ["SELECT hydrogen_share FROM legs WHERE from_stop LIKE '%Miller%' AND to_stop LIKE '%Everus%' AND spoiled IS NULL"],
         ["what did the Cutlass make after its running costs this month"] = [$"SELECT profit_after_running_costs_auec FROM ship_months WHERE ship LIKE '%Cutlass%' AND month = '{ThisMonth}'"],
@@ -68,7 +68,7 @@ public sealed class MadeUpStoreTests : IDisposable
         ["where did I pay for fuel on today's route"] = [$"SELECT stop, amount_auec FROM running_costs WHERE kind = 'fuel' AND day = '{Today}'"],
         ["what else is on the moon I earn most at"] = ["SELECT DISTINCT place FROM places WHERE on_place = (SELECT body FROM runs WHERE body IN (SELECT place FROM places WHERE kind = 'moon') GROUP BY body ORDER BY sum(profit_auec) DESC LIMIT 1)"],
         ["when was I last at the nearest refinery"] = [$"SELECT day FROM stops WHERE stop = (SELECT place FROM places WHERE service = 'refinery' AND distance_km(place, {Here}) > 0 ORDER BY distance_km(place, {Here}) LIMIT 1) ORDER BY leg DESC LIMIT 1"],
-        ["will I make it, and if not where's the nearest refuel"] = ["SELECT usual_hydrogen_share, left_after_usual_hydrogen_share FROM trip_fuel"],
+        ["will I make it, and if not where's the nearest refuel"] = ["SELECT fuel, usual_share, left_after_usual_share FROM trip_fuel"],
         ["what did I pay for repairs here before"] = [$"SELECT sum(amount_auec) AS paid_auec FROM running_costs WHERE kind = 'repair' AND stop = {Here}"],
         ["give me a status report"] = ["SELECT food_share, food_band FROM player_now", "SELECT light FROM warnings_now"],
 

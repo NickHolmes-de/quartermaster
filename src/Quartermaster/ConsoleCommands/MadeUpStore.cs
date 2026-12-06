@@ -1,6 +1,7 @@
 using Quartermaster.App;
 using Quartermaster.Calendar;
 using Quartermaster.GameData.Extraction;
+using Quartermaster.GameState;
 using Quartermaster.Ledger;
 using Quartermaster.Places;
 using Quartermaster.Store.Queries;
@@ -227,10 +228,10 @@ internal sealed class MadeUpStore : IDisposable
             .ToList();
         var usual = used.Count >= 3 ? used[used.Count / 2] : (double?)null;
         var most = used[^1];
+        // The hydrogen's row alone, since no made-up leg has a quantum figure.
         rows.Add(StoreTables.TripFuel,
-            Cutlass, Everus, Lorville, usual is null ? "fewer than three legs" : null,
-            (long)used.Count, usual, most, inTank, inTank - usual, inTank - most,
-            null, null, null, null, null, null);
+            Cutlass, Everus, Lorville, FuelKind.Hydrogen.Name, usual is null ? NowAdapter.FewLegsNote : null,
+            (long)used.Count, usual, most, inTank, inTank - usual, inTank - most);
 
         // The invented player and ship, as the app writes them: the food is given the low band here, since no threshold
         // is set before #356.

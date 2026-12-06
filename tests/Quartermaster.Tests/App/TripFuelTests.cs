@@ -30,12 +30,35 @@ public sealed class TripFuelTests
     {
         Legs(0.10, 0.30, 0.20);
 
-        var row = TripFuelRow(_trip);
+        var row = Assert.Single(TripFuelRows(_trip));
 
-        Assert.Equal(("Cutlass Black", Station, Outpost, null), (Cleaned(row[0]), Cleaned(row[1]), Cleaned(row[2]), row[3]));
-        Assert.Equal(("3", "20%", "30%", "50%", "30%", "20%"), Hydrogen(row));
-        Assert.All(row[10..16], Assert.Null);
+        Assert.Equal(("Cutlass Black", Station, Outpost, FuelKind.Hydrogen.Name, null), (Cleaned(row[0]), Cleaned(row[1]), Cleaned(row[2]), row[3], row[4]));
+        Assert.Equal(("3", "20%", "30%", "50%", "30%", "20%"), FuelFigures(row));
         NoMarker(string.Join('|', row));
+    }
+
+    [Fact]
+    public void TripFuelView_BothFuels_GivesARowForEach()
+    {
+        Legs((0.10, 0.02), (0.30, 0.04), (0.20, 0.03));
+
+        var rows = TripFuelRows(_trip with { Quantum = 0.80 });
+
+        Assert.Equal([FuelKind.Hydrogen.Name, FuelKind.Quantum.Name], rows.Select(r => r[3]));
+        Assert.Equal(("3", "20%", "30%", "50%", "30%", "20%"), FuelFigures(rows[0]));
+        Assert.Equal(("3", "3%", "4%", "80%", "77%", "76%"), FuelFigures(rows[1]));
+        Assert.All(rows, r => Assert.Null(r[4]));
+    }
+
+    [Fact]
+    public void TripFuelView_OnlyTheQuantumFuelHasLegs_GivesItsRowAlone()
+    {
+        Legs((null, 0.02), (null, 0.04), (null, 0.03));
+
+        var row = Assert.Single(TripFuelRows(_trip with { Quantum = 0.80 }));
+
+        Assert.Equal(FuelKind.Quantum.Name, row[3]);
+        Assert.Equal(("3", "3%", "4%", "80%", "77%", "76%"), FuelFigures(row));
     }
 
     [Fact]
@@ -43,9 +66,9 @@ public sealed class TripFuelTests
     {
         Legs(0.40, 0.60, 0.50);
 
-        var row = TripFuelRow(_trip with { Hydrogen = 0.45 });
+        var row = Assert.Single(TripFuelRows(_trip with { Hydrogen = 0.45 }));
 
-        Assert.Equal(("-5%", "-15%"), (Share(row[8]), Share(row[9])));
+        Assert.Equal(("-5%", "-15%"), (Share(row[9]), Share(row[10])));
     }
 
     [Fact]
@@ -53,10 +76,10 @@ public sealed class TripFuelTests
     {
         Legs(0.10, 0.20);
 
-        var row = TripFuelRow(_trip);
+        var row = Assert.Single(TripFuelRows(_trip));
 
-        Assert.Equal(NowAdapter.FewLegsNote, row[3]);
-        Assert.Equal(("2", null), (Hydrogen(row).Legs, Hydrogen(row).Median));
+        Assert.Equal(NowAdapter.FewLegsNote, row[4]);
+        Assert.Equal(("2", null), (FuelFigures(row).Legs, FuelFigures(row).Median));
     }
 
     [Fact]
@@ -64,10 +87,10 @@ public sealed class TripFuelTests
     {
         Legs(0.10, 0.20, 0.30);
 
-        var row = TripFuelRow(_trip with { Hydrogen = null });
+        var row = Assert.Single(TripFuelRows(_trip with { Hydrogen = null }));
 
-        Assert.Null(row[3]);
-        Assert.Equal(("3", "20%", "30%", null, null, null), Hydrogen(row));
+        Assert.Null(row[4]);
+        Assert.Equal(("3", "20%", "30%", null, null, null), FuelFigures(row));
     }
 
     [Theory]
@@ -75,14 +98,15 @@ public sealed class TripFuelTests
     [InlineData(Ship, Station, null, NowAdapter.NoTargetNote)]
     [InlineData(Ship, null, Outpost, NowAdapter.NoStopNote)]
     [InlineData(Ship, Outpost, Station, NowAdapter.NoRouteLegNote)]
-    public void TripFuelView_NoTrip_GivesTheReasonAndNoFigure(string? ship, string? stop, string? target, string note)
+    public void TripFuelView_NoTrip_GivesTheReasonAndNoFuel(string? ship, string? stop, string? target, string note)
     {
         Legs(0.10, 0.20, 0.30);
 
-        var row = TripFuelRow(new(ship, ship is not null, stop, target, 0.5, null));
+        var row = Assert.Single(TripFuelRows(new(ship, ship is not null, stop, target, 0.5, null)));
 
-        Assert.Equal(note, row[3]);
-        Assert.All(row[4..16], Assert.Null);
+        Assert.Null(row[3]);
+        Assert.Equal(note, row[4]);
+        Assert.All(row[5..], Assert.Null);
     }
 
     [Fact]
@@ -90,19 +114,19 @@ public sealed class TripFuelTests
     {
         Legs(0.10, 0.30, 0.20);
 
-        var row = TripFuelRow(_trip with { Stop = null, Start = Station });
+        var row = Assert.Single(TripFuelRows(_trip with { Stop = null, Start = Station }));
 
         Assert.Equal(Station, row[1]);
-        Assert.Equal("20%", Hydrogen(row).Median);
+        Assert.Equal("20%", FuelFigures(row).Median);
     }
 
     [Fact]
     public void TripFuelView_WithNoLedger_GivesTheReasonThereIsNoLegOfTheRoute()
     {
-        var row = TripFuelRow(_trip, noLedger: true);
+        var row = Assert.Single(TripFuelRows(_trip, noLedger: true));
 
-        Assert.Equal(NowAdapter.NoRouteLegNote, row[3]);
-        Assert.All(row.Skip(4), Assert.Null);
+        Assert.Equal((null, NowAdapter.NoRouteLegNote), (row[3], row[4]));
+        Assert.All(row.Skip(5), Assert.Null);
     }
 
     [Fact]
@@ -250,12 +274,12 @@ public sealed class TripFuelTests
 
     private static string? Share(object? value) => value is double share ? Figures.Share(share) : null;
 
-    /// <summary>The hydrogen columns: the legs, the median, the most, what is in the tank, and what would be left after the median and the most.</summary>
-    private static (string? Legs, string? Median, string? Most, string? InTank, string? LeftAfterMedian, string? LeftAfterMost) Hydrogen(object?[] row) =>
-        (row[4] is long legs ? Figures.Count((int)legs) : null, Share(row[5]), Share(row[6]), Share(row[7]), Share(row[8]), Share(row[9]));
+    /// <summary>A fuel's figures: the legs, the median, the most, what is in the tank, and what would be left after the median and the most.</summary>
+    private static (string? Legs, string? Median, string? Most, string? InTank, string? LeftAfterMedian, string? LeftAfterMost) FuelFigures(object?[] row) =>
+        (row[5] is long legs ? Figures.Count((int)legs) : null, Share(row[6]), Share(row[7]), Share(row[8]), Share(row[9]), Share(row[10]));
 
-    /// <summary>The one row of <c>now.trip_fuel</c> after <see cref="NowAdapter"/> writes it for the trip, read back through the store.</summary>
-    private object?[] TripFuelRow(TripNow trip, bool noLedger = false)
+    /// <summary>The rows of <c>now.trip_fuel</c> after <see cref="NowAdapter"/> writes them for the trip, read back through the store in order.</summary>
+    private List<object?[]> TripFuelRows(TripNow trip, bool noLedger = false)
     {
         using var store = CrewStore.Open();
         store.Write(NowAdapter.Rows(trip, places: null, noLedger ? null : _records));
@@ -265,45 +289,52 @@ public sealed class TripFuelTests
             reader.Execute($"ATTACH '{uri}' AS {schema}");
         }
 
-        using var statement = reader.Prepare("SELECT * FROM now.trip_fuel");
-        Assert.True(statement.Step());
-        var row = new object?[statement.ColumnCount];
-        for (var i = 0; i < row.Length; i++)
+        using var statement = reader.Prepare("SELECT * FROM now.trip_fuel ORDER BY rowid");
+        var rows = new List<object?[]>();
+        while (statement.Step())
         {
-            row[i] = statement.Kind(i) switch
+            var row = new object?[statement.ColumnCount];
+            for (var i = 0; i < row.Length; i++)
             {
-                SqliteValueKind.WholeNumber => statement.GetInt64(i),
-                SqliteValueKind.Real => statement.GetDouble(i),
-                SqliteValueKind.Null => null,
-                _ => statement.GetText(i),
-            };
+                row[i] = statement.Kind(i) switch
+                {
+                    SqliteValueKind.WholeNumber => statement.GetInt64(i),
+                    SqliteValueKind.Real => statement.GetDouble(i),
+                    SqliteValueKind.Null => null,
+                    _ => statement.GetText(i),
+                };
+            }
+
+            rows.Add(row);
         }
 
-        Assert.False(statement.Step());
-        return row;
+        return rows;
     }
 
-    /// <summary>A leg from the station to the outpost for each share of the tank used, an hour apart.</summary>
-    private void Legs(params double[] used)
+    /// <summary>A leg from the station to the outpost for each share of the hydrogen used, an hour apart.</summary>
+    private void Legs(params double[] used) => Legs([.. used.Select(u => ((double?)u, (double?)null))]);
+
+    /// <summary>A leg from the station to the outpost for each share of each fuel used, null for a fuel with no figure, an hour apart.</summary>
+    private void Legs(params (double? Hydrogen, double? Quantum)[] used)
     {
-        foreach (var share in used)
+        foreach (var (hydrogen, quantum) in used)
         {
-            _records.AddRange(Leg(_legs++ * 60, share));
+            _records.AddRange(Leg(_legs++ * 60, hydrogen, quantum: quantum));
         }
     }
 
-    private static List<LedgerRecord> Leg(double start, double used, string ship = Ship, string to = Outpost) =>
+    private static List<LedgerRecord> Leg(double start, double? used, string ship = Ship, string to = Outpost, double? quantum = null) =>
     [
         Record(LedgerKinds.Quantum, start, Context(landed: false, null, Station, ship), QuantumStates.Arrived),
-        Record(LedgerKinds.Landing, start + 1, Context(landed: true, 0.9, ship: ship)),
-        Record(LedgerKinds.Landing, start + 10, Context(landed: false, 0.9, ship: ship)),
+        Record(LedgerKinds.Landing, start + 1, Context(landed: true, used is null ? null : 0.9, ship: ship, quantum: quantum is null ? null : 0.9)),
+        Record(LedgerKinds.Landing, start + 10, Context(landed: false, used is null ? null : 0.9, ship: ship, quantum: quantum is null ? null : 0.9)),
         Record(LedgerKinds.Quantum, start + 11, Context(landed: false, null, to, ship), QuantumStates.Targeted),
         Record(LedgerKinds.Quantum, start + 12, Context(landed: false, null, to, ship), QuantumStates.Arrived),
-        Record(LedgerKinds.Landing, start + 15, Context(landed: true, 0.9 - used, ship: ship)),
+        Record(LedgerKinds.Landing, start + 15, Context(landed: true, 0.9 - used, ship: ship, quantum: 0.9 - quantum)),
     ];
 
-    private static LedgerContext Context(bool landed, double? hydrogen, string? destination = null, string ship = Ship) =>
-        new() { Seat = Seats.Seated, Role = CrewRoles.Pilot, Ship = ship, Landed = landed, Power = true, Hydrogen = hydrogen, Destination = destination, Armistice = "MARKERZONE" };
+    private static LedgerContext Context(bool landed, double? hydrogen, string? destination = null, string ship = Ship, double? quantum = null) =>
+        new() { Seat = Seats.Seated, Role = CrewRoles.Pilot, Ship = ship, Landed = landed, Power = true, Hydrogen = hydrogen, Quantum = quantum, Destination = destination, Armistice = "MARKERZONE" };
 
     private static LedgerRecord Record(string kind, double minutes, LedgerContext? at, string? state = null) =>
         new() { Kind = kind, Time = T0.AddMinutes(minutes), Game = "LIVE 4.10.0.1", Session = T0, At = at, State = state };

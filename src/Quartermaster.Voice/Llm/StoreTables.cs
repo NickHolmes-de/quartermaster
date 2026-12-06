@@ -109,17 +109,15 @@ public static class StoreTables
         ("hydrogen", Share), ("quantum", Share), ("target", Name), ("landed", Word), ("jurisdiction", Name), ("charts_dated", Word));
 
     /// <summary>
-    /// The fuel for the trip from where the player is to the quantum target, one row always:
-    /// the ship, the stop it is at and the target, and for each fuel the legs of that route in this ship, the usual and the
-    /// most a leg used (the usual from three legs), what is in the tank and what would be left after each, below 0 when
-    /// the tank would run dry. A figure with no reading or too few legs is null, and the reason says why there is none.
+    /// The fuel for the trip from where the player is to the quantum target: one row for each fuel with a leg of that route
+    /// in this ship, with the ship, the stop it is at, the target and the fuel, the legs, the usual and the most a leg used
+    /// (the usual from three legs), what is in the tank and what would be left after each, below 0 when the tank would run
+    /// dry. A figure with no reading or too few legs is null, and under three legs the reason says so. With no fuel's
+    /// leg, one row with no fuel and no figure, whose reason says why.
     /// </summary>
     public static StoreTable TripFuel { get; } = Table(Now, "trip_fuel",
-        ("ship", Name), ("from_stop", Name), ("to_stop", Name), ("reason", Word),
-        ("hydrogen_legs", Count), ("usual_hydrogen", Share), ("most_hydrogen", Share), ("in_tank_hydrogen", Share),
-        ("left_after_usual_hydrogen", Share), ("left_after_most_hydrogen", Share),
-        ("quantum_legs", Count), ("usual_quantum", Share), ("most_quantum", Share), ("in_tank_quantum", Share),
-        ("left_after_usual_quantum", Share), ("left_after_most_quantum", Share));
+        ("ship", Name), ("from_stop", Name), ("to_stop", Name), ("fuel", Word), ("reason", Word),
+        ("legs", Count), ("usual", Share), ("most", Share), ("in_tank", Share), ("left_after_usual", Share), ("left_after_most", Share));
 
     /// <summary>
     /// The player's character now, one row while the stream shows it, none without: each vital as the game-state layer holds

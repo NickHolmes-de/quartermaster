@@ -59,7 +59,18 @@ public sealed class QueryAloneTests : IDisposable
         // Lorville to Everus Harbor has three legs: no spread, so each leg is read from legs.
         Assert.Equal("Everus Harbor | 3 | ", Rows("SELECT to_stop, leg_count, usual_hydrogen_share FROM routes WHERE from_stop = 'Lorville' AND to_stop = 'Everus Harbor'"));
         Assert.Equal("12% | 11% | 12%", Rows("SELECT usual_hydrogen_share, low_hydrogen_share, high_hydrogen_share FROM routes WHERE from_stop = 'Everus Harbor' AND to_stop = 'Lorville'"));
-        Assert.Equal("5 | 12% | 14% | 40% | 28% | 26% | ", Rows("SELECT hydrogen_leg_count, usual_hydrogen_share, most_hydrogen_share, hydrogen_in_tank_share, left_after_usual_hydrogen_share, left_after_most_hydrogen_share, reason FROM trip_fuel"));
+        Assert.Equal("hydrogen | 5 | 12% | 14% | 40% | 28% | 26% | ", Rows("SELECT fuel, leg_count, usual_share, most_share, in_tank_share, left_after_usual_share, left_after_most_share, reason FROM trip_fuel"));
+    }
+
+    [Fact]
+    public void TripFuel_EachColumnKeepsItsKind()
+    {
+        // Each column read through the view names its table's column, so that a word is cleaned as a word and a share rounded as one.
+        using var json = System.Text.Json.JsonDocument.Parse(_store.Tool.Run("SELECT * FROM trip_fuel").Json);
+        Assert.Equal(
+            ["ship", "from_stop", "to_stop", "fuel", "reason", "leg_count", "usual_share", "most_share", "in_tank_share", "left_after_usual_share", "left_after_most_share"],
+            json.RootElement.GetProperty("columns").EnumerateArray().Select(c => c.GetString()));
+        Assert.Equal("Cutlass Black | Everus Harbor | Lorville | hydrogen |  | 5 | 12% | 14% | 40% | 28% | 26%", Rows("SELECT * FROM trip_fuel"));
     }
 
     [Fact]
@@ -115,8 +126,8 @@ public sealed class QueryAloneTests : IDisposable
     }
 
     /// <summary>
-    /// The description names every view with each of its columns, the quantum columns of <c>trip_fuel</c> as "the same
-    /// for quantum", and every function the queries may call but SQLite's plain ones.
+    /// The description names every view with each of its columns, and every function the queries may call but SQLite's
+    /// plain ones.
     /// </summary>
     [Fact]
     public void TheDescription_NamesEveryViewAndColumn_AndTheFunctions()
@@ -127,14 +138,12 @@ public sealed class QueryAloneTests : IDisposable
             var run = _store.Tool.Run($"SELECT * FROM {view} LIMIT 1");
             Assert.Null(run.Refused);
             using var json = System.Text.Json.JsonDocument.Parse(run.Json);
-            var columns = json.RootElement.GetProperty("columns").EnumerateArray().Select(c => c.GetString()!)
-                .Where(c => !(view == "trip_fuel" && c.Contains("quantum", StringComparison.Ordinal)));
+            var columns = json.RootElement.GetProperty("columns").EnumerateArray().Select(c => c.GetString()!);
             var listed = System.Text.RegularExpressions.Regex.Match(description, $@"\b{view}\(([^)]*)\)").Groups[1].Value;
             Assert.All(columns, c => Assert.Contains(c, listed.Split(", "), StringComparer.Ordinal));
         }
 
         Assert.All(["place_named(", "distance_km(", "pooled_rate(", "median(", "percentile_cont("], f => Assert.Contains(f, description, StringComparison.Ordinal));
-        Assert.Contains("and the same for quantum", description, StringComparison.Ordinal);
     }
 
     [Fact]

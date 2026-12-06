@@ -24,14 +24,19 @@ internal static class NowAdapter
     /// </param>
     /// <returns>
     /// The state's one row, or none when nothing is known: no place, no ship, no target, no jurisdiction and charts not
-    /// dated, as while the game is not running; the trip's fuel, one row always; and the player's and the ship's
+    /// dated, as while the game is not running; the trip's fuel, a row for each fuel with a leg of the route, or one row
+    /// of the reason there is none; and the player's and the ship's
     /// readings, each one row or none (<see cref="Readings"/>).
     /// </returns>
     public static StoreRows Rows(TripNow trip, PlaceIndex? places, IReadOnlyList<LedgerRecord>? records = null, NowReadings? readings = null, bool chartsDated = false)
     {
         ArgumentNullException.ThrowIfNull(trip);
         var rows = new StoreRows(StoreTables.Now);
-        rows.Add(StoreTables.TripFuel, TripFuel(trip, places, records ?? []));
+        foreach (var row in TripFuel(trip, places, records ?? []))
+        {
+            rows.Add(StoreTables.TripFuel, row);
+        }
+
         Readings(rows, readings);
         return State(rows, trip, places, chartsDated);
     }
@@ -48,23 +53,23 @@ internal static class NowAdapter
     /// <summary><c>trip_fuel</c>'s reason when no leg of the route was flown in this ship.</summary>
     public const string NoRouteLegNote = "no leg of this route in this ship";
 
-    /// <summary><c>trip_fuel</c>'s reason when fewer legs were flown than a usual figure needs.</summary>
+    /// <summary><c>trip_fuel</c>'s reason on a fuel's row when fewer of its legs were flown than a usual figure needs.</summary>
     public const string FewLegsNote = "fewer than three legs";
 
     /// <summary>
     /// The fuel for the trip from where the player is to the quantum target (docs/ledger-measures.md "The Fuel a Leg Usually
-    /// Takes"): the ship, the stop it is at (a jump's, else the route's start) and the target, and for each fuel with a
-    /// leg of the route in this ship the legs, the usual and the most, what is in the tank and what would be left after
-    /// each; or only the reason there is none.
+    /// Takes"): for each fuel with a leg of the route in this ship, a row of the ship, the stop it is at (a jump's, else
+    /// the route's start), the target and the fuel, with the legs, the usual and the most, what is in the tank and what
+    /// would be left after each; or one row of only the stops known and the reason there is none.
     /// </summary>
-    private static object?[] TripFuel(TripNow trip, PlaceIndex? places, IReadOnlyList<LedgerRecord> records)
+    private static object?[][] TripFuel(TripNow trip, PlaceIndex? places, IReadOnlyList<LedgerRecord> records)
     {
-        object?[] Row(string? ship, string? from, string? to, string? reason, UsualFuel? hydrogen = null, UsualFuel? quantum = null) =>
-            [ship, from, to, reason, .. Kind(hydrogen, trip.Hydrogen), .. Kind(quantum, trip.Quantum)];
+        static object?[][] None(string? ship, string? from, string? to, string reason) =>
+            [[ship, from, to, null, reason, null, null, null, null, null, null]];
 
         if (trip.Ship is not { } shipClass)
         {
-            return Row(null, null, null, NoShipNote);
+            return None(null, null, null, NoShipNote);
         }
 
         var ship = HistoryAdapter.ShipName(shipClass);
@@ -74,20 +79,28 @@ internal static class NowAdapter
         var to = trip.Target is null ? null : stopName(trip.Target);
         if (trip.Target is null)
         {
-            return Row(ship, from, null, NoTargetNote);
+            return None(ship, from, null, NoTargetNote);
         }
 
         if (stop is null)
         {
-            return Row(ship, null, to, NoStopNote);
+            return None(ship, null, to, NoStopNote);
         }
 
         // The route is matched on the stops' keys, as the routes are (docs/ledger-legs.md "Routes").
         var usual = LedgerLegs.Usual(
             records, shipClass, stop, trip.Target, trip.Hydrogen, trip.Quantum,
             StopNames.KeysThrough(() => places), StopNames.StartsThrough(() => places)) ?? [];
-        var reason = usual.Count == 0 ? NoRouteLegNote : usual.All(u => u.Median is null) ? FewLegsNote : null;
-        return Row(ship, from, to, reason, usual.FirstOrDefault(u => u.Kind == FuelKind.Hydrogen), usual.FirstOrDefault(u => u.Kind == FuelKind.Quantum));
+        if (usual.Count == 0)
+        {
+            return None(ship, from, to, NoRouteLegNote);
+        }
+
+        return [.. usual.Select(u => new object?[]
+        {
+            ship, from, to, u.Kind.Name, u.Median is null ? FewLegsNote : null,
+            (long)u.Used.Count, u.Median, u.Most, u.Kind == FuelKind.Hydrogen ? trip.Hydrogen : trip.Quantum, u.LeftAfterMedian, u.LeftAfterMost,
+        })];
     }
 
     /// <summary>
@@ -126,11 +139,6 @@ internal static class NowAdapter
             rows.Add(StoreTables.Warnings, warning.Light, warning.Level);
         }
     }
-
-    /// <summary>One fuel's six columns: its legs, the usual, the most, what is in the tank and what would be left after each; all null for a fuel with no leg.</summary>
-    private static object?[] Kind(UsualFuel? usual, double? inTank) => usual is null
-        ? [null, null, null, null, null, null]
-        : [(long)usual.Used.Count, usual.Median, usual.Most, inTank, usual.LeftAfterMedian, usual.LeftAfterMost];
 
     private static StoreRows State(StoreRows rows, TripNow trip, PlaceIndex? places, bool chartsDated)
     {
