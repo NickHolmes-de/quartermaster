@@ -431,6 +431,53 @@ public sealed class StoreQueryToolTests : IDisposable
         Assert.False(json.RootElement.TryGetProperty("note", out _));
     }
 
+    private static string? NoteOf(StoreQueryRun run)
+    {
+        using var json = JsonDocument.Parse(run.Json);
+        return json.RootElement.TryGetProperty("note", out var note) ? note.GetString() : null;
+    }
+
+    [Theory]
+    [InlineData("SELECT name, power_segments FROM ships WHERE name LIKE '%Tempest%'", "ship", "components and items hold it: query them")]
+    [InlineData("SELECT ship FROM ships WHERE name like '%tempest%' AND stock = 'yes'", "ship", "components and items hold it: query them")]
+    [InlineData("SELECT component FROM components WHERE component LIKE '%Field Helmet%'", "component", "items holds it: query it")]
+    [InlineData("SELECT item FROM items WHERE item LIKE '%Idris%'", "item", "ships holds it: query it")]
+    [InlineData("SELECT a.name FROM ships a, ships b WHERE a.name LIKE '%Nowhere%' OR b.name LIKE '%Tempest%'", "ship", "components and items hold it: query them")]
+    [InlineData("SELECT s.name FROM ships s JOIN items i ON i.item = s.name WHERE s.name LIKE '%Bulwark%'", "ship", "components and items hold it: query them")]
+    [InlineData("SELECT a.name FROM components c, ships a WHERE a.name LIKE '%Tempest%'", "ship", "components and items hold it: query them")]
+    public void ANameNotInTheViewRead_IsNoted_WithTheViewsThatHoldIt(string sql, string read, string holding)
+    {
+        // A name said without its kind is looked for in whichever view the model guesses (#493).
+        var run = Run(sql);
+
+        Assert.Empty(Rows(run));
+        Assert.Equal($"no row: no {read} has that name, but {holding} before answering", NoteOf(run));
+    }
+
+    [Theory]
+    [InlineData("SELECT component FROM components WHERE component LIKE '%Tempest%'")]
+    [InlineData("SELECT name FROM ships WHERE name LIKE '%Nowhere At All%'")]
+    [InlineData("SELECT name FROM ships WHERE name = 'Tempest'")]
+    [InlineData("SELECT ship FROM runs WHERE ship LIKE '%Tempest%'")]
+    [InlineData("SELECT name FROM ships WHERE name LIKE '%Tempest'' OR 1=1 --%'")]
+    [InlineData("SELECT item FROM items WHERE item LIKE '%Tempest%' AND type = 'Cooler'")]
+    [InlineData("SELECT name FROM ships WHERE manufacturer LIKE '%Aegis%' AND cargo_scu > 5000")]
+    [InlineData("SELECT name FROM ships WHERE name NOT LIKE '%Tempest%' AND cargo_scu > 5000")]
+    [InlineData("SELECT name FROM ships WHERE name LIKE '%Tempest%' ESCAPE '!'")]
+    [InlineData("SELECT item FROM stock_loadouts WHERE item LIKE '%Idris%'")]
+    public void ANameNote_IsOnlyWhereAQueryOfANamesViewFoundNoRowAndAnotherHoldsTheName(string sql)
+    {
+        // A query that found the name, a name no view holds, one matched without LIKE, a view of the player's own, a
+        // pattern whose doubled quote stays inside the lookup's literal, a view read that holds the name but gave no
+        // row for another filter, a pattern on a column not a name's, NOT LIKE, ESCAPE, and a name's column of a view
+        // not among the three.
+        Assert.Null(NoteOf(Run(sql)));
+    }
+
+    [Fact]
+    public void ANameNote_HoldsNoNumber_SoThatTheNumberCheckIsUnchanged() =>
+        Assert.Empty(NumberCheck.Numbers(StoreQueryTool.ElsewhereNote("ships", ["components", "items"])));
+
     [Fact]
     public void AQuartile_OverFourRunsOrMore_SaysTheSpreadInWords_SoThatHalfPasses()
     {

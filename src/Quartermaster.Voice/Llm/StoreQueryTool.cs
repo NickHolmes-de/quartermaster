@@ -47,6 +47,15 @@ public sealed partial class StoreQueryTool(QueryConnection connection, Action<St
     /// </summary>
     public const string TooFewNote = "too few rows for a spread: query each row and say each one";
 
+    /// <summary>
+    /// The views a name the player says may be held in, each with its name's column: a ship, a component or an item.
+    /// A name said without its kind ("the Tempest") is looked for in whichever the model guesses (#493).
+    /// </summary>
+    private static readonly (string View, string Column)[] NameViews = [("ships", "name"), ("components", "component"), ("items", "item")];
+
+    /// <summary>The most names of one query looked for in the other views, so that a query can't make many lookups.</summary>
+    private const int MostNamesLookedFor = 4;
+
     /// <summary>The kind of a computed column that is one call of a function giving a store's name (ADR 0036).</summary>
     private static readonly StoreColumn NameKind = new(StoreKind.Name);
 
@@ -92,7 +101,7 @@ public sealed partial class StoreQueryTool(QueryConnection connection, Action<St
         try
         {
             var rows = connection.Run(sql, MostRows);
-            result = Written(sql, rows, connection.NameFunctions, Stopwatch.GetElapsedTime(started));
+            result = Written(sql, rows, connection.NameFunctions, rows.Count == 0 ? () => Elsewhere(sql) : null, started);
         }
         catch (QueryRefusedException e)
         {
@@ -106,8 +115,95 @@ public sealed partial class StoreQueryTool(QueryConnection connection, Action<St
     private static StoreQueryRun Error(string sql, string note, TimeSpan took) =>
         new(sql, JsonSerializer.SerializeToUtf8Bytes(new ToolError(note), LlmJson.Default.ToolError), [], [], note, took);
 
-    private static StoreQueryRun Written(string sql, QueryRows rows, IReadOnlySet<string> nameFunctions, TimeSpan took)
+    /// <summary>
+    /// The note of a query with no row that matched a name with <c>LIKE</c> on the name's column of one of
+    /// <see cref="NameViews"/> it reads, when that view holds no such name and another of them does; null otherwise.
+    /// Each name is looked for as the query wrote its pattern, on the same guarded connection, so that the lookup reads
+    /// only what a query may, and all the lookups share one query's time, so that they add at most that to the call.
+    /// </summary>
+    private string? Elsewhere(string sql)
     {
+        var read = ReadView().Matches(sql).Select(m => m.Groups["view"].Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var named = NameLike().Matches(sql)
+            .Select(m => (View: NameViews.First(v => v.Column.Equals(m.Groups["column"].Value, StringComparison.OrdinalIgnoreCase)), Pattern: m.Groups["pattern"].Value))
+            .Where(n => read.Contains(n.View.View))
+            .Distinct()
+            .Take(MostNamesLookedFor);
+        var lookups = Stopwatch.StartNew();
+        foreach (var (view, pattern) in named)
+        {
+            // A view that holds the name gave no row for another reason, such as another filter.
+            if (Holds(view, pattern, lookups) is not false)
+            {
+                continue;
+            }
+
+            var holding = new List<string>();
+            foreach (var other in NameViews.Where(v => v != view))
+            {
+                switch (Holds(other, pattern, lookups))
+                {
+                    case true:
+                        holding.Add(other.View);
+                        break;
+                    case null:
+                        return null;
+                }
+            }
+
+            if (holding.Count > 0)
+            {
+                return ElsewhereNote(view.View, holding);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The note of a result with no row from one of <see cref="NameViews"/>, where a name the query matched with
+    /// <c>LIKE</c> is held in another of them, so that the model reads the view that holds it rather than say the books
+    /// hold no such thing (#493). It names only views, and holds no number.
+    /// </summary>
+    internal static string ElsewhereNote(string read, IReadOnlyList<string> holding) =>
+        $"no row: no {read.TrimEnd('s')} has that name, but {string.Join(" and ", holding)} {(holding.Count == 1 ? "holds" : "hold")} it: query {(holding.Count == 1 ? "it" : "them")} before answering";
+
+    /// <summary>
+    /// Whether the view holds a row whose name matches the pattern, as SQL's <c>LIKE</c> matches it; null once the
+    /// lookups have taken a query's time, or when the lookup fails, so that no note is given on a guess.
+    /// </summary>
+    private bool? Holds((string View, string Column) view, string pattern, Stopwatch lookups)
+    {
+        if (lookups.Elapsed >= QueryConnection.MostTime)
+        {
+            return null;
+        }
+
+        try
+        {
+            // The pattern is the query's own string literal, its quotes doubled as it wrote them.
+            var rows = connection.Run($"SELECT count(*) AS name_count FROM {view.View} WHERE {view.Column} LIKE '{pattern}'", 1);
+            return rows.Rows is [[long count, ..], ..] && count > 0;
+        }
+        catch (QueryRefusedException)
+        {
+            return null;
+        }
+    }
+
+    // A view of NameViews in a FROM, a JOIN or after a comma among the tables.
+    [GeneratedRegex(@"(?:\b(?:FROM|JOIN)\s+|,\s*)(?<view>ships|components|items)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ReadView();
+
+    // A name's column of NameViews, with or without its table's alias, then LIKE (never NOT LIKE) and a string literal,
+    // its doubled quotes kept as written, with no ESCAPE after it, since the lookup matches the pattern without one.
+    [GeneratedRegex(@"(?<![\w.])(?:\w+\.)?(?<column>name|component|item)\s+LIKE\s+'(?<pattern>(?:[^']|'')*)'(?!\s*ESCAPE\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex NameLike();
+
+    /// <param name="elsewhere">The note of a result with no row, worked out only once its columns have passed.</param>
+    private static StoreQueryRun Written(string sql, QueryRows rows, IReadOnlySet<string> nameFunctions, Func<string?>? elsewhere, long started)
+    {
+        var took = Stopwatch.GetElapsedTime(started);
         // A computed column that is one call of a function giving a store's name leaves as a name (ADR 0036). The
         // calls are read from the SQL, and count only where its columns are the result's, one for one.
         var calls = QueryColumns.NameCalls(sql, nameFunctions);
@@ -173,11 +269,14 @@ public sealed partial class StoreQueryTool(QueryConnection connection, Action<St
             withheld.Add(ownNumbers);
         }
 
+        var nameNote = elsewhere?.Invoke();
+        took = Stopwatch.GetElapsedTime(started);
+
         // Rows are left out from the end until the result fits its bound.
         for (var kept = cleaned.Count; kept >= 0; kept--)
         {
             var middleHalf = HoldsQuartiles(rows, cleaned, kept) ? MiddleHalf : null;
-            var json = Json(rows.Columns, cleaned, kept, rows.Count, middleHalf, ShowsTooFew(rows, kept) ? TooFewNote : null);
+            var json = Json(rows.Columns, cleaned, kept, rows.Count, middleHalf, ShowsTooFew(rows, kept) ? TooFewNote : nameNote);
             if (json.Length <= MostBytes)
             {
                 // The names and values of the rows sent, and only those, are kept for the number check.
