@@ -174,7 +174,7 @@ The HUD shows the shields but not the armour, the hull or the components' state,
 >
 > **Crew member:** Noted about the power plant. Faction ABC offers it, but only at Senior Contractor. When you last told me, you were an Applicant with them, so you're looking at at least 60 missions.
 
-The crew member asks what it can't know, keeps the answer, builds on what the player told it before, and takes a correction without arguing.
+The crew member asks what it can't know, keeps the answer, builds on what the player told it before, and takes a correction without arguing. "The best choice" is the build model's, for the goal of power: worked out in code from the ship's whole configuration, never judged by the LLM from one part's stats (ADR 0040).
 
 ### Ship Stats
 
