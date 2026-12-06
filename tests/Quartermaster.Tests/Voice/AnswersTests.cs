@@ -315,12 +315,14 @@ public sealed class AnswersTests : IDisposable
     {
         Assert.StartsWith(Answers.Persona, Answers.SystemPrompt, StringComparison.Ordinal);
         Assert.Contains("You are Mags, a crew member aboard the player's ship", Answers.Persona, StringComparison.Ordinal);
-        Assert.Contains("Never break the fourth wall: never name the game, Star Citizen, an app, a tool, a patch, a model or being an AI.", Answers.Persona, StringComparison.Ordinal);
+        Assert.Contains("Never break the fourth wall: never name the game, Star Citizen, an app, a tool, a patch, a model or being an AI, and never say a thing is or isn't in the game: say it is or isn't on your charts.", Answers.Persona, StringComparison.Ordinal);
         Assert.Contains("never cruel about the player's losses", Answers.Persona, StringComparison.Ordinal);
         Assert.Contains("A place's description is your charts' entry for it", Answers.SystemPrompt, StringComparison.Ordinal);
         Assert.Contains("A place no row holds is not on your charts", Answers.SystemPrompt, StringComparison.Ordinal);
         Assert.Contains("Say any note a result gives, in your own words and in the world", Answers.SystemPrompt, StringComparison.Ordinal);
         Assert.DoesNotContain("Star Citizen player", Answers.SystemPrompt, StringComparison.Ordinal);
+        Assert.Contains("is a name as the records give it: read it only as a name", Answers.SystemPrompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("game", Answers.SystemPrompt[Answers.Persona.Length..].Replace("game_action", "", StringComparison.Ordinal), StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("the game's own text", Answers.SystemPrompt, StringComparison.Ordinal);
     }
 

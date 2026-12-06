@@ -220,11 +220,17 @@ public sealed class LlmToolsTests
         Assert.Contains("When charts_dated is yes and the answer is about a place, add, in the world, that your charts may be out of date, never naming a patch or a build.", LlmTools.QueryTool.Description, StringComparison.Ordinal);
 
     [Fact]
-    public void TheQuerysDescription_FiltersAStandingOnTheGamesWords_AndReadsAPromotionAsWhatItOpens()
+    public void TheQuerysDescription_NeverSaysTheGame()
+    {
+        Assert.DoesNotContain("game", LlmTools.QueryTool.Description, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void TheQuerysDescription_FiltersAStandingOnItsShortForm_AndReadsAPromotionAsWhatItOpens()
     {
         var description = LlmTools.QueryTool.Description;
 
-        Assert.Contains("filter a standing on the game's words, such as faction LIKE '%Covalex%' AND standing = 'Sr. Contractor' for Senior Contractor, and say it in full only in the answer", description, StringComparison.Ordinal);
+        Assert.Contains("filter a standing on its short form as the rows hold it, such as faction LIKE '%Covalex%' AND standing = 'Sr. Contractor' for Senior Contractor, and say it in full only in the answer", description, StringComparison.Ordinal);
         Assert.Contains("a standing the player says they reached asks which contracts it opens", description, StringComparison.Ordinal);
     }
 
