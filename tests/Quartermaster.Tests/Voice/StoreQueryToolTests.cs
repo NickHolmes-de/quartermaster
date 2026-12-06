@@ -90,16 +90,35 @@ public sealed class StoreQueryToolTests : IDisposable
     [Fact]
     public void AResourcesSites_AreItsRocksJoinedToTheirProvidersPlaces()
     {
-        var run = Run("SELECT resource, ore, place, body, system, mined_by, rock, rock_share, least_share, most_share FROM resource_sites WHERE resource = 'Torite' ORDER BY place, rock");
+        var run = Run("SELECT resource, ore, place, body, system, mined_by, rock, least_share, most_share FROM resource_sites WHERE resource = 'Torite' ORDER BY place, rock");
 
         Assert.Equal(
             [
-                ["Torite", "Torite (Ore)", "Arial", "Arial", "Stanton", "ship", "Quantainium (Raw)", "5%", "5%", "10%"],
-                ["Torite", "Torite (Ore)", "Arial", "Arial", "Stanton", "ship", "Torite (Ore)", "95%", "20%", "60%"],
-                ["Torite", "Torite (Ore)", "Hurston", "Hurston", "Stanton", "ship", "Quantainium (Raw)", "10%", "5%", "10%"],
-                ["Torite", "Torite (Ore)", "Hurston", "Hurston", "Stanton", "ship", "Torite (Ore)", "90%", "20%", "60%"],
+                ["Torite", "Torite (Ore)", "Arial", "Arial", "Stanton", "ship", "Quantainium (Raw)", "5%", "10%"],
+                ["Torite", "Torite (Ore)", "Arial", "Arial", "Stanton", "ship", "Torite (Ore)", "20%", "60%"],
+                ["Torite", "Torite (Ore)", "Hurston", "Hurston", "Stanton", "ship", "Quantainium (Raw)", "5%", "10%"],
+                ["Torite", "Torite (Ore)", "Hurston", "Hurston", "Stanton", "ship", "Torite (Ore)", "20%", "60%"],
             ],
             Rows(run));
+    }
+
+    // A rock's share within its group at one place is never read, so that no place is compared by it (#495).
+    [Theory]
+    [InlineData("SELECT rock_share FROM resource_sites")]
+    [InlineData("WITH resource_sites AS (SELECT rock_share FROM universe.provider_rocks) SELECT rock_share FROM resource_sites")]
+    public void Run_RockShare_IsRefused(string sql)
+    {
+        var run = _store.Tool.Run(sql);
+
+        Assert.NotNull(run.Refused);
+        Assert.Empty(run.Allowed);
+    }
+
+    [Fact]
+    public void Run_ProviderRocksRockThroughAViewsName_IsNotRefused()
+    {
+        // The control for Run_RockShare_IsRefused: the same expression reading the rock is allowed.
+        Run("WITH resource_sites AS (SELECT rock FROM universe.provider_rocks) SELECT rock FROM resource_sites");
     }
 
     [Fact]

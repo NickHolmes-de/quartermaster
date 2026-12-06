@@ -227,12 +227,14 @@ public static class QueryViews
 
     /// <summary>
     /// Where a resource is found: the refined resource's name (null for a gem), the ore's, each place a provider is tied
-    /// to with its body and system, who mines it there, the rock, its share within its group at that place, and the ore's
-    /// least and greatest share of the rock. A provider tied to no place gives no row.
+    /// to with its body and system, who mines it there, the rock, and the ore's least and greatest share of the rock. A
+    /// provider tied to no place gives no row. The rock's share within its group at a place is left out, since the model
+    /// compared it across places, and where a resource is best across places is not known (#495). Without it, two
+    /// providers at one place that hold the same rock would give the same row twice, so the rows are distinct.
     /// </summary>
     public const string ResourceSites =
-        "CREATE TEMP VIEW resource_sites AS SELECT rf.name AS resource, o.name AS ore, p.name AS place, p.body, p.system, pr.mined_by, " +
-        "rk.name AS rock, pr.rock_share, rp.least_share, rp.most_share " +
+        "CREATE TEMP VIEW resource_sites AS SELECT DISTINCT rf.name AS resource, o.name AS ore, p.name AS place, p.body, p.system, pr.mined_by, " +
+        "rk.name AS rock, rp.least_share, rp.most_share " +
         "FROM universe.rock_parts rp " +
         "JOIN universe.resources o ON o.resource = rp.ore " +
         "LEFT JOIN universe.resources rf ON rf.resource = o.refined " +
@@ -319,7 +321,7 @@ public static class QueryViews
         "universe.contract_areas.contract", "universe.contract_areas.area", "universe.areas.area", "universe.areas.place", "universe.places.record",
         "universe.rock_parts.rock", "universe.rock_parts.ore", "universe.rock_parts.least_share", "universe.rock_parts.most_share",
         "universe.rocks.rock", "universe.rocks.name",
-        "universe.provider_rocks.provider", "universe.provider_rocks.mined_by", "universe.provider_rocks.rock", "universe.provider_rocks.rock_share",
+        "universe.provider_rocks.provider", "universe.provider_rocks.mined_by", "universe.provider_rocks.rock",
         "universe.provider_places.provider", "universe.provider_places.place",
         "universe.refining_methods.name", "universe.refining_methods.speed", "universe.refining_methods.yield",
     ];
