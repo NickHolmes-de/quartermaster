@@ -396,6 +396,7 @@ public sealed class AnswersTests : IDisposable
     {
         Assert.Contains(Answers.ListsRule, Answers.SystemPrompt, StringComparison.Ordinal);
         Assert.Contains("never list what you can do", Answers.ListsRule, StringComparison.Ordinal);
+        Assert.Contains("never say what would let you help or who else could", Answers.ListsRule, StringComparison.Ordinal);
         Assert.Contains("show the shape and length only, never words to repeat", Answers.ListsRule, StringComparison.Ordinal);
         Assert.Contains("coffee machine to stun", Answers.ListsRule, StringComparison.Ordinal);
         Assert.Contains("Nothing on my charts about that.", Answers.ListsRule, StringComparison.Ordinal);

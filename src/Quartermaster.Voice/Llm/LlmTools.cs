@@ -32,7 +32,7 @@ public static class LlmTools
     /// no part and no figure.
     /// </summary>
     public const string ShipBuildNote =
-        "A ship's build is weighed whole, and your books can't weigh one yet, so they name no better part and no figure for it.";
+        "A ship's build is weighed whole, and your books can't weigh one yet, so this is one you can't help with: they name no better part and no figure for it.";
 
     /// <summary>
     /// The services the <c>places</c> view names, the keys of docs/locations.md "What Is Kept"; a test checks that they

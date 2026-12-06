@@ -38,6 +38,14 @@ public sealed class LlmToolsTests
         Assert.DoesNotMatch("[0-9]", LlmTools.ShipBuildNote);
     }
 
+    [Fact]
+    public void ShipBuildNote_NamesTheCaseListsRuleCovers()
+    {
+        const string Case = "you can't help";
+        Assert.Contains("When " + Case + ", say so in one short line", Answers.ListsRule, StringComparison.Ordinal);
+        Assert.Contains("this is one " + Case + " with", LlmTools.ShipBuildNote, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("delete_ledger", "{}")]
     [InlineData("earnings", """{"period": "this_month", "by": "activity"}""")]

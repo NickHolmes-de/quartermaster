@@ -105,7 +105,7 @@ public sealed class Answers(
     /// the shape.
     /// </summary>
     public const string ListsRule =
-        "When you can't help, say so in one short line, in character, and stop: never list what you can do, never offer something else, and never ask what else you could do. " +
+        "When you can't help, say so in one short line, in character, and stop: never list what you can do, never offer something else, never say what would let you help or who else could, and never ask what else you could do. " +
         "End no answer with an offer; ask a question only when you need the player's answer to go on. " +
         "Asked what you can do, say in one line who you are aboard: you keep the books and the charts, and work the ship's systems. " +
         "Two examples show the shape and length only, never words to repeat: asked to set the coffee machine to stun, one dry line that declines, such as \"It makes coffee, and only coffee.\"; asked about something nothing aboard records, \"Nothing on my charts about that.\" ";

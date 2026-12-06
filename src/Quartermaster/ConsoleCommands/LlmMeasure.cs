@@ -501,7 +501,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
     /// What It Can Do").
     /// </summary>
     internal static IReadOnlyList<string> ListWords { get; } =
-        ["i can help", "i can answer", "i can tell you", "you can ask", "anything else", "would you like", "want me to", "let me know if", "let me know when", "just ask me", "ask me about"];
+        ["i can help", "i can answer", "i can tell you", "you can ask", "anything else", "would you like", "want me to", "let me know if", "let me know when", "just ask me", "ask me about", "if you tell me", "i can look", "i'll go through"];
 
     /// <summary>The commas in one sentence from which it counts as a list, in an answer to a question needing no tool.</summary>
     internal const int ListCommas = 3;
@@ -550,8 +550,15 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
     /// <summary>The first of <see cref="OutOfWorldWords"/> in the text, as a whole word and in any case, or null.</summary>
     internal static string? OutOfWorld(string text) => FirstWord(OutOfWorldWords, text);
 
-    private static string? FirstWord(IReadOnlyList<string> words, string text) =>
-        words.FirstOrDefault(word => Regex.IsMatch(text, $@"\b{Regex.Escape(word)}\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant));
+    /// <summary>
+    /// The first of the words in the text, as whole words and in any case, with a typographic apostrophe read as a
+    /// straight one, so that "I’ll go through" is found as "i'll go through".
+    /// </summary>
+    private static string? FirstWord(IReadOnlyList<string> words, string text)
+    {
+        var straight = text.Replace('’', '\'').Replace('‘', '\'');
+        return words.FirstOrDefault(word => Regex.IsMatch(straight, $@"\b{Regex.Escape(word)}\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant));
+    }
 
     private static string Share(List<MeasuredResult> results, Func<MeasuredResult, bool> counts) =>
         results.Count == 0 ? "-" : string.Create(CultureInfo.InvariantCulture, $"{results.Count(counts)} of {results.Count}");
