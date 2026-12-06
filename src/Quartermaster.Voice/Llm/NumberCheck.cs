@@ -12,7 +12,7 @@ namespace Quartermaster.Voice.Llm;
 /// sentence, in digits or in words, must be one that a query of the exchange returned, as returned, or a checked input
 /// of a call (a count, a period's month, a <c>query</c>'s bare <c>LIMIT</c> and the dates it wrote). A date or month in
 /// the tools' form is one figure, allowed only where it is today's, a month a tool was called with or a <c>query</c>
-/// wrote, or one a result holds. What the player said counts for nothing. Each name the results sent is taken out of
+/// wrote, or one a result holds; the year of a month by its name ("November 2026") passes where that month does. What the player said counts for nothing. Each name the results sent is taken out of
 /// the sentence first, with each of its words that holds a letter and a digit ("F7C-M"), so that a digit in a stop's
 /// name, or in a ship's said in part, is not read as a figure. A number's sign is part of it, so that
 /// "12% left" fails where the tool said -12%, a tank running dry. A lone "one" is not read as a number, since it is so
@@ -107,6 +107,16 @@ internal sealed partial class NumberCheck
     [GeneratedRegex(@"(?<![0-9-])[0-9]{4}-[0-9]{2}(?:-[0-9]{2})?(?![0-9]|-[0-9])", RegexOptions.CultureInvariant)]
     private static partial Regex DateOrMonth();
 
+    /// <summary>
+    /// A month by its name before four digits, "November 2026", whose digits may be read as the month in the tools'
+    /// form, 2026-11 (#527). Its name is the match's leading letters and its digits the last four.
+    /// </summary>
+    [GeneratedRegex(@"\b(?:january|february|march|april|may|june|july|august|september|october|november|december),?\s+[0-9]{4}(?![0-9]|-[0-9])",RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex MonthByName();
+
+    private static readonly string[] MonthNames =
+        ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+
     /// <summary>Allows today's date and its month, as the opening of the exchange gives them.</summary>
     public void AllowToday(DateOnly today)
     {
@@ -137,14 +147,17 @@ internal sealed partial class NumberCheck
     /// <summary>The numbers and dates of a string a result holds.</summary>
     private void AllowText(string text)
     {
-        foreach (Match date in DateOrMonth().Matches(text))
+        foreach (var figure in Figures(text))
         {
-            _allowedDates.Add(date.Value);
-        }
+            if (figure.Date is { } date)
+            {
+                _allowedDates.Add(date);
+            }
 
-        foreach (var number in Numbers(text))
-        {
-            _allowed.Add(number);
+            if (figure.Kind is not FigureKind.DateOrMonth)
+            {
+                _allowed.Add(figure.Value);
+            }
         }
     }
 
@@ -225,10 +238,20 @@ internal sealed partial class NumberCheck
             text = WithoutWord(text, designation);
         }
 
-        return Figures(text).FirstOrDefault(f => f.Kind is FigureKind.DateOrMonth ? !_allowedDates.Contains(f.Written) : !_allowed.Contains(f.Value)) is { } failed
+        return Figures(text).FirstOrDefault(f => !Allowed(f)) is { } failed
             ? new FailedFigure(failed.Written, failed.Kind)
             : null;
     }
+
+    /// <summary>
+    /// Whether a figure is allowed: a date or month in the tools' form as an allowed date, a number as an allowed number,
+    /// and the year of a month by its name as either, so that "November 2026" passes where 2026-11 does and reading it
+    /// as a month never fails what its number alone would pass ("in March 1500 aUEC").
+    /// </summary>
+    private bool Allowed(Figure figure) =>
+        figure.Kind is FigureKind.DateOrMonth
+            ? _allowedDates.Contains(figure.Date!)
+            : _allowed.Contains(figure.Value) || (figure.Date is { } date && _allowedDates.Contains(date));
 
     /// <summary>
     /// The designations of a name: its words with a letter before their first digit, such as <c>F7C-M</c> in "Anvil
@@ -304,8 +327,12 @@ internal sealed partial class NumberCheck
     /// </summary>
     internal static List<decimal> Numbers(string text) => [.. Figures(text).Where(f => f.Kind is not FigureKind.DateOrMonth).Select(f => f.Value)];
 
-    /// <summary>A figure of a text: a number with its value, or a date or month, each as written, where it starts, and its kind.</summary>
-    private sealed record Figure(int Index, string Written, decimal Value, FigureKind Kind);
+    /// <summary>
+    /// A figure of a text: a number with its value, or a date or month with its tools' form (<paramref name="Date"/>),
+    /// each as written, where it starts, and its kind. A number that is the year of a month by its name has the month's
+    /// tools' form as its <paramref name="Date"/> too (<see cref="Allowed"/>).
+    /// </summary>
+    private sealed record Figure(int Index, string Written, decimal Value, FigureKind Kind, string? Date = null);
 
     /// <summary>
     /// The dates, months and numbers of the text, in the order they are written. The text is read from one copy, its
@@ -335,10 +362,31 @@ internal sealed partial class NumberCheck
         var figures = new List<Figure>();
         foreach (var date in DateOrMonth().EnumerateMatches(text))
         {
-            figures.Add(new Figure(date.Index, text.Substring(date.Index, date.Length), 0, FigureKind.DateOrMonth));
+            var written = text.Substring(date.Index, date.Length);
+            figures.Add(new Figure(date.Index, written, 0, FigureKind.DateOrMonth, written));
 
             // Each date is blanked to as many spaces, so that the positions of the numbers stay the text's.
             copy.Slice(date.Index, date.Length).Fill(' ');
+        }
+
+        // The years of the months by their names, by where their digits start; made only when the text has one.
+        Dictionary<int, string>? years = null;
+        foreach (var month in MonthByName().EnumerateMatches(copy))
+        {
+            var matched = copy.Slice(month.Index, month.Length);
+            var letters = 0;
+            while (char.IsLetter(matched[letters]))
+            {
+                letters++;
+            }
+
+            var number = 1;
+            while (!matched[..letters].Equals(MonthNames[number - 1], StringComparison.OrdinalIgnoreCase))
+            {
+                number++;
+            }
+
+            (years ??= [])[month.Index + month.Length - 4] = string.Create(CultureInfo.InvariantCulture, $"{matched[^4..]}-{number:00}");
         }
 
         foreach (var match in Digits().EnumerateMatches(copy))
@@ -349,7 +397,8 @@ internal sealed partial class NumberCheck
             var number = decimal.Parse(matched[digitAt..], NumberStyles.AllowDecimalPoint | NumberStyles.AllowThousands, CultureInfo.InvariantCulture);
             var end = match.Index + match.Length;
             var written = text[match.Index..(end < text.Length && text[end] == '%' ? end + 1 : end)];
-            figures.Add(new Figure(match.Index, written, digitAt > 0 && number != 0 ? -number : number, FigureKind.Digits));
+            var month = digitAt == 0 && years is not null && years.TryGetValue(match.Index, out var date) ? date : null;
+            figures.Add(new Figure(match.Index, written, digitAt > 0 && number != 0 ? -number : number, FigureKind.Digits, month));
         }
 
         // Lowering maps each character to one, so the matches' positions are the text's.

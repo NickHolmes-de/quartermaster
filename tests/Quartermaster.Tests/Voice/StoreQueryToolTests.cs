@@ -635,13 +635,17 @@ public sealed class StoreQueryToolTests : IDisposable
     }
 
     [Fact]
-    public void AQueryOfAMonth_AllowsTheMonthWhole_AndNotItsYear()
+    public void AQueryOfAMonth_AllowsTheMonthWhole_ByItsNameToo_AndNotItsYear()
     {
         var check = new NumberCheck();
         check.AllowInputs(new SqlQueryCall("id", "SELECT sum(amount_auec) AS spent_auec FROM running_costs WHERE month = '2026-11' AND kind = 'ammunition'"));
 
         Assert.True(check.Passes("Last month, 2026-11, you spent nothing on ammunition."));
-        Assert.False(check.Passes("In November 2026."));
+        Assert.True(check.Passes("Your books have one ammunition payment for November 2026."));
+        Assert.True(check.Passes("In november, 2026."));
+        Assert.False(check.Passes("In 2026."));
+        Assert.False(check.Passes("In October 2026."));
+        Assert.False(check.Passes("On the 3rd of November 2026."));
         Assert.False(check.Passes("In 2026-10."));
     }
 

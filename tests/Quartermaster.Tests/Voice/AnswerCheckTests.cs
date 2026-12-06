@@ -39,6 +39,8 @@ public sealed class AnswerCheckTests
     [InlineData("Your run on 2026-11-29 made 12,400.", false)]
     [InlineData("You made 30 aUEC.", false)]
     [InlineData("Your run on the 28th made 12,400.", false)]
+    [InlineData("In November 2026 you made 12,400 aUEC.", true)]
+    [InlineData("In December 2026 you made 12,400 aUEC.", false)]
     public void Failures_OnTheThirtieth_AllowsTodaysDateOnlyWhole(string sentence, bool passes) =>
         Assert.Equal(passes, Failures(sentence, Ran("SELECT day, profit_auec FROM runs ORDER BY run DESC LIMIT 1", ["2026-11-28", "12,400"])).Count == 0);
 
@@ -72,8 +74,17 @@ public sealed class AnswerCheckTests
     [InlineData("That is twice what salvage made.", "twice", FigureKind.FractionOrMultiple)]
     [InlineData("You flew two dozen runs.", "two dozen", FigureKind.FractionOrMultiple)]
     [InlineData("On 2026-10-17 it made more.", "2026-10-17", FigureKind.DateOrMonth)]
+    [InlineData("In October 2026 it made more.", "2026", FigureKind.Digits)]
     public void Failures_GivesTheFigureAsWritten_AndItsKind(string sentence, string figure, FigureKind kind) =>
         Assert.Equal(new CheckCut(figure, kind, sentence), Assert.Single(Failures(sentence, Ran("SELECT x FROM runs", ["41,000"]))));
+
+    [Theory]
+    [InlineData("In March 1500 aUEC went on fuel.", true)]
+    [InlineData("It was founded in 2945.", true)]
+    [InlineData("It was founded in March 2945.", true)]
+    [InlineData("In May 2026 it made 1500.", false)]
+    public void Failures_AMonthByItsName_NeverFailsWhatItsYearAlonePasses_AndAResultsMonthByNameAllowsBoth(string sentence, bool passes) =>
+        Assert.Equal(passes, Failures(sentence, Ran("SELECT description, spent FROM places", ["founded in March 2945", "1500"])).Count == 0);
 
     [Fact]
     public void Failures_ReportsEverySentenceThatFails_InOrder_AndNotThoseThatPass()
