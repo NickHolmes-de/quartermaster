@@ -437,6 +437,14 @@ public sealed class AnswersTests : IDisposable
     }
 
     [Fact]
+    public void SystemPrompt_AnswersWhatThePlayerTells_AndSpeaksNoReasoning()
+    {
+        Assert.Contains(Answers.StatementSentence, Answers.SystemPrompt, StringComparison.Ordinal);
+        Assert.Contains("something they reached rather than asks, such as a standing, answer what it opens for them, querying for it", Answers.StatementSentence, StringComparison.Ordinal);
+        Assert.Contains("never your reasoning", Answers.StatementSentence, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void SystemPrompt_ForbidsReferringBackToAnEarlierExchange()
     {
         Assert.EndsWith(Answers.MemorySentence, Answers.SystemPrompt, StringComparison.Ordinal);

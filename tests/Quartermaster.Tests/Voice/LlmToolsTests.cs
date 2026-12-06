@@ -219,5 +219,14 @@ public sealed class LlmToolsTests
     public void TheQuerysDescription_SaysTheChartsMayBeOutOfDate_WithoutAPatch() =>
         Assert.Contains("When charts_dated is yes and the answer is about a place, add, in the world, that your charts may be out of date, never naming a patch or a build.", LlmTools.QueryTool.Description, StringComparison.Ordinal);
 
+    [Fact]
+    public void TheQuerysDescription_FiltersAStandingOnTheGamesWords_AndReadsAPromotionAsWhatItOpens()
+    {
+        var description = LlmTools.QueryTool.Description;
+
+        Assert.Contains("filter a standing on the game's words, such as faction LIKE '%Covalex%' AND standing = 'Sr. Contractor' for Senior Contractor, and say it in full only in the answer", description, StringComparison.Ordinal);
+        Assert.Contains("a standing the player says they reached asks which contracts it opens", description, StringComparison.Ordinal);
+    }
+
     private static JsonElement Json(string text) => JsonElement.Parse(text);
 }

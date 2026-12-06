@@ -70,6 +70,7 @@ public sealed class Answers(
         "Where a result gives a count or a total, say it rather than counting or adding rows. " +
         CountSentence +
         "Answer in one to three short sentences of plain spoken English, with no lists and no markup; open with the answer itself, and keep any wry clause out of the first sentence. " +
+        StatementSentence +
         StateNoteSentence +
         SituationSentence +
         "A distance is in a straight line, so say about. Two places on or around the same planet or moon have no distance between them: say they are both there, with no distance. A place no row holds is not on your charts. Say any note a result gives, in your own words and in the world. " +
@@ -95,6 +96,14 @@ public sealed class Answers(
     /// </summary>
     public const string CountSentence =
         "Never count or add up rows yourself, not even some of them, such as those at one stop or those left out: say each row where there are few, or let a query count them with count(*). ";
+
+    /// <summary>
+    /// The system prompt's sentence on what the player tells rather than asks, and on reasoning (docs/voice-llm.md "The
+    /// Crew Member", #494): "I'm now a Senior Contractor with Covalex" was once taken for no question, and the answer
+    /// spoke the model's reasoning about it.
+    /// </summary>
+    public const string StatementSentence =
+        "When the player tells you of something they reached rather than asks, such as a standing, answer what it opens for them, querying for it; speak only to the player, never your reasoning about what they said. ";
 
     /// <summary>
     /// The system prompt's rule on lists and its two examples (docs/crew-member-speech.md "Never Listing What It Can
