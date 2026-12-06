@@ -95,8 +95,42 @@ public sealed class NumberCheckTests
     [InlineData("the ninetieth", 90)]
     [InlineData("the hundredth run", 100)]
     [InlineData("the thousandth contract", 1_000)]
+    [InlineData("the second run", 2)]
+    [InlineData("your second best month", 2)]
+    [InlineData("every second run", 2)]
+    [InlineData("a second contract", 2)]
+    [InlineData("each second leg", 2)]
     public void Numbers_ReadsFractionsMultiplesAndOrdinals(string text, double number) =>
         Assert.Equal([(decimal)number], NumberCheck.Numbers(text));
+
+    [Theory]
+    [InlineData("regenerating at points per second")]
+    [InlineData("per second regeneration")]
+    [InlineData("a per-second rate")]
+    [InlineData("points Per  Second")]
+    [InlineData("points a second.")]
+    [InlineData("points each second, while boosting")]
+    [InlineData("points every second")]
+    public void Numbers_SecondAsAUnitOfTime_IsReadAsNoFigure(string text) =>
+        Assert.Empty(NumberCheck.Numbers(text));
+
+    [Fact]
+    public void Passes_ARegenerationPerSecondReturned_True()
+    {
+        var check = new NumberCheck();
+        check.AllowValues(["2160000", "21600"]);
+
+        Assert.True(check.Passes("Its shields hold 2,160,000 points, regenerating at 21,600 points per second."));
+    }
+
+    [Fact]
+    public void Passes_AnOrdinalSecondBesideARatePerSecond_False()
+    {
+        var check = new NumberCheck();
+        check.AllowValues(["21600"]);
+
+        Assert.False(check.Passes("It was the second fastest, at 21,600 points per second."));
+    }
 
     [Fact]
     public void Fails_AFractionOrAMultipleNoQueryGave()

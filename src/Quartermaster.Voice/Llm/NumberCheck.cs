@@ -16,6 +16,7 @@ namespace Quartermaster.Voice.Llm;
 /// "12% left" fails where the tool said -12%, a tank running dry. A lone "one" is not read as a number, since it is so
 /// often a pronoun ("the best one"), except after a number and "and" ("five and one"); every other word of a number is.
 /// "And" is part of a number only after a scale ("one hundred and three"), so that "five and three" is two numbers.
+/// "Second" as a unit of time ("per second", "a second" at a clause's end) is not the ordinal 2.
 /// </summary>
 internal sealed partial class NumberCheck
 {
@@ -281,7 +282,7 @@ internal sealed partial class NumberCheck
 
         for (var i = 0; i < words.Count; i++)
         {
-            if (!IsNumberWord(lowered[words[i]]))
+            if (!IsNumberWord(lowered[words[i]]) || IsUnitOfTime(lowered, words, i))
             {
                 continue;
             }
@@ -354,6 +355,40 @@ internal sealed partial class NumberCheck
             "and" => text[words[at - 1]] is "hundred" or "thousand" or "million" or "billion",
             _ => false,
         };
+    }
+
+    /// <summary>
+    /// Whether the word at <paramref name="at"/> is "second" as a unit of time, so that it is not read as the ordinal 2,
+    /// as "points" is no figure (#490): straight after "per", by a space or a hyphen ("21,600 points per second",
+    /// "per-second"), or after "a", "each" or "every" at the end of a clause ("21,600 points a second."), where no
+    /// word follows that it could count. "Every second run" and "a second contract" stay ordinals, as "the second run" does.
+    /// </summary>
+    private static bool IsUnitOfTime(ReadOnlySpan<char> text, List<Range> words, int at)
+    {
+        if (at == 0 || text[words[at]] is not "second")
+        {
+            return false;
+        }
+
+        var gap = text[words[at - 1].End..words[at].Start].Trim();
+        if (!gap.IsEmpty && gap is not "-")
+        {
+            return false;
+        }
+
+        return text[words[at - 1]] switch
+        {
+            "per" => true,
+            "a" or "each" or "every" => gap.IsEmpty && EndsClause(text[words[at].End..]),
+            _ => false,
+        };
+    }
+
+    /// <summary>Whether the text after a word ends its clause: nothing, or a punctuation mark, before any other word or number.</summary>
+    private static bool EndsClause(ReadOnlySpan<char> after)
+    {
+        var rest = after.TrimStart();
+        return rest.IsEmpty || !char.IsLetterOrDigit(rest[0]);
     }
 
     private static bool IsNumberWord(ReadOnlySpan<char> word) =>
