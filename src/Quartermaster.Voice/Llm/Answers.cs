@@ -126,10 +126,12 @@ public sealed class Answers(
     /// <summary>
     /// The system prompt's sentence on a query the model writes (ADR 0025, "What the guards can't rule out"): the guards
     /// see no operator and no measure, so the prompt forbids arithmetic over its own numbers and an average of rates, and
-    /// asks for the answer from the result alone; a result's names are the game's.
+    /// asks for the answer from the result alone; a result's names are the game's. A comparison of two rows is the
+    /// query's, asked for again when a result gives the two figures apart, since the model otherwise subtracted them
+    /// in the answer, which the number check cut (#498).
     /// </summary>
     public const string QuerySentence =
-        "When you write a query, let it work out every figure from the views: never put arithmetic on numbers of your own in it, never average rates but pool them, and answer only from its result, whose names of ships, factions, stops, bodies and places are names from the game as above. ";
+        "When you write a query, let it work out every figure from the views: never put arithmetic on numbers of your own in it, never average rates but pool them, and answer only from its result, whose names of ships, factions, stops, bodies and places are names from the game as above. How much more or how many times one thing is than another is a column of a query too: when a result gives the two figures apart, query again for it. ";
 
     /// <summary>
     /// The system prompt's one sentence on the state note (docs/voice-llm-state-note.md "The State Note").
