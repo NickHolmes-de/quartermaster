@@ -72,7 +72,9 @@ The order of work, by title. The line marked `(current)` is the current mileston
 - The Universe (current)
 - What the Log Tells
 - The Notebook and Goals
-- The Setup App
+- Choosing the UI
+- Package and Install
+- The Settings
 - Phase 3: The Overlay
 - Phase 4: Front Ends
 - The Ledger's Store
