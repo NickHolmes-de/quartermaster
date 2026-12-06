@@ -60,6 +60,37 @@ public sealed class StoreQueryToolTests : IDisposable
         Assert.DoesNotContain("Cutlass Black", run.Allowed);
     }
 
+    [Theory]
+    [InlineData("SELECT name, stock, shield_points, cargo_scu, quantum_speed_km_per_second, crew_count FROM ships WHERE name LIKE '%Asgard%' AND stock = 'yes'", "Anvil Asgard", "yes", "14,400", "180", "210,000", "2")]
+    [InlineData("SELECT item, type, size, grade, item_count FROM stock_loadouts WHERE ship = 'Cutlass Black' AND type = 'Shield'", "Palisade", "Shield", "1", "C", "2")]
+    [InlineData("SELECT component, shield_points, shield_regen_points_per_second, shield_downed_delay_seconds, power_draw_segments FROM components WHERE component = 'Bulwark'", "Bulwark", "7,200", "360", "5.0", "3")]
+    [InlineData("SELECT component, coolant_units, spool_seconds FROM components WHERE type = 'Cooler' AND size = 2", "Glacier", "40", null)]
+    [InlineData("SELECT item, manufacturer, blueprint_count FROM items WHERE item = 'Field Helmet'", "Field Helmet", null, "0")]
+    public void AUniverseView_GivesItsColumns_EachByItsKind(string sql, params string?[] expected) =>
+        Assert.Equal(expected, Assert.Single(Rows(Run(sql))));
+
+    [Fact]
+    public void ThePlayersShip_JoinsNowOnShip()
+    {
+        Assert.Equal("46", Cell(Run("SELECT s.cargo_scu FROM ships s JOIN now n ON n.ship = s.ship")));
+    }
+
+    [Fact]
+    public void AComparison_OfTwoShips_IsARatioNamedTimes()
+    {
+        var run = Run("SELECT i.shield_points / a.shield_points AS shields_times FROM ships i, ships a WHERE i.name LIKE '%Idris%' AND a.name LIKE '%Asgard%' AND a.stock = 'yes'");
+
+        Assert.Equal("150.0", Cell(run));
+    }
+
+    [Fact]
+    public void ARatio_OfTwoCounts_KeepsItsFractionWhenWrittenAsTheDescriptionSays()
+    {
+        var run = Run("SELECT a.power_segments * 1.0 / c.power_segments AS power_times FROM ships a, ships c WHERE a.name LIKE '%Asgard%' AND a.stock = 'yes' AND c.ship = 'Cutlass Black'");
+
+        Assert.Equal("1.4", Cell(run));
+    }
+
     [Fact]
     public void APlainColumn_ReadThroughAViewOfAnotherName_KeepsItsKind()
     {
@@ -88,6 +119,8 @@ public sealed class StoreQueryToolTests : IDisposable
     [InlineData("SELECT max(hours) * 5.37 AS longest_craft_minutes FROM runs", "8.1")]
     [InlineData("SELECT max(hours) * 333.5 AS best_quality FROM runs", "500")]
     [InlineData("SELECT max(hours) * -127000 AS lost_reputation FROM runs", "-190500")]
+    [InlineData("SELECT max(hours) * 1.4 AS shields_times FROM runs", "2.1")]
+    [InlineData("SELECT max(hours) * 4 / 3 AS shields_times FROM runs", "2.0")]
     public void AComputedColumn_IsRoundedByItsNamesEnding(string sql, string expected) =>
         Assert.Equal(expected, Cell(Run(sql)));
 

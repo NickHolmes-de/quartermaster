@@ -159,6 +159,13 @@ public sealed class LlmToolsTests
     public void Minutes_IsOneDecimalPlace(double minutes, string spoken) =>
         Assert.Equal(spoken, Figures.Minutes(minutes));
 
+    [Theory]
+    [InlineData(2, "2.0")]
+    [InlineData(2.06, "2.1")]
+    [InlineData(0.333, "0.3")]
+    public void Times_IsOneDecimalPlace(double ratio, string spoken) =>
+        Assert.Equal(spoken, Figures.Times(ratio));
+
     [Fact]
     public void HoursAndShares_AreRoundedAsSpoken()
     {

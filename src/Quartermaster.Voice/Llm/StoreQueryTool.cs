@@ -262,6 +262,7 @@ public sealed partial class StoreQueryTool(QueryConnection connection, Action<St
                 StoreUnit.KilometresPerSecond => Figures.KilometresPerSecond(number),
                 StoreUnit.Seconds => Figures.Seconds(number),
                 StoreUnit.Minutes => Figures.Minutes(number),
+                StoreUnit.Times => Figures.Times(number),
                 _ => Figures.Count((long)Math.Round(number, MidpointRounding.AwayFromZero)),
             },
             _ => Convert.ToString(value, CultureInfo.InvariantCulture),

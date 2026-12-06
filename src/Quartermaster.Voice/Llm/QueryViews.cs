@@ -117,16 +117,51 @@ public static class QueryViews
     /// <summary>Each warning light lit on the ship, its system's word and its level.</summary>
     public const string WarningsNow = "CREATE TEMP VIEW warnings_now AS SELECT light, level FROM now.warnings";
 
+    /// <summary>
+    /// Each kept ship record (docs/crew-member-query.md "The Universe's Views"): the ship as the ledger speaks it, its
+    /// display name, whether it is the stock record of its name, its kind, maker, career, role and crew, and its cargo,
+    /// ore hold, tanks, shields, power, cooling and quantum drive's speed, summed over its stock loadout.
+    /// </summary>
+    public const string Ships =
+        "CREATE TEMP VIEW ships AS SELECT ship, name, stock, kind, manufacturer, career, role, crew_count, cargo_scu, ore_scu, " +
+        "hydrogen_scu, quantum_fuel_scu, shield_points, shield_regen_points_per_second, power_segments, coolant_units, " +
+        "quantum_speed_km_per_second FROM universe.ships";
+
+    /// <summary>What each ship carries stock, grouped by item: the item's name, type, size, grade and class, and how many.</summary>
+    public const string StockLoadouts =
+        "CREATE TEMP VIEW stock_loadouts AS SELECT s.ship, i.name AS item, i.type, i.size, i.grade, i.class, count(*) AS item_count " +
+        "FROM universe.ship_loadouts l " +
+        "JOIN universe.ships s ON s.class = l.ship " +
+        "JOIN universe.items i ON i.item = l.item " +
+        "GROUP BY l.ship, l.item";
+
+    /// <summary>
+    /// Each ship component with its stats, named as in <c>ships</c> where a ship sums them, so that a ship's stock figure
+    /// and a component's compare column by column.
+    /// </summary>
+    public const string Components =
+        "CREATE TEMP VIEW components AS SELECT i.name AS component, i.type, i.size, i.grade, i.class, i.manufacturer, " +
+        "c.power_segments, c.power_draw_segments, c.shield_points, c.shield_regen_points_per_second, c.shield_downed_delay_seconds, " +
+        "c.shield_damaged_delay_seconds, c.coolant_units, c.quantum_speed_km_per_second, c.spool_seconds, c.cooldown_seconds, c.capacity_scu " +
+        "FROM universe.components c " +
+        "JOIN universe.items i ON i.item = c.item";
+
+    /// <summary>Each item a player can hold, and the blueprints that make it: 0 means none does, never that a shop sells it.</summary>
+    public const string Items =
+        "CREATE TEMP VIEW items AS SELECT i.name AS item, i.type, i.size, i.grade, i.class, i.manufacturer, " +
+        "(SELECT count(*) FROM universe.blueprints b WHERE b.item = i.item) AS blueprint_count " +
+        "FROM universe.items i";
+
     /// <summary>The views, as SQL that creates each as a temporary view on the query's connection.</summary>
-    public static IReadOnlyList<string> All { get; } = [Runs, Legs, Stops, RunningCosts, ShipMonths, Routes, OpenRuns, Books, Places, Now, TripFuel, PlayerNow, ShipNow, WarningsNow];
+    public static IReadOnlyList<string> All { get; } = [Runs, Legs, Stops, RunningCosts, ShipMonths, Routes, OpenRuns, Books, Places, Now, TripFuel, PlayerNow, ShipNow, WarningsNow, Ships, StockLoadouts, Components, Items];
 
     /// <summary>The views' names, the only tables a query may name.</summary>
-    public static IReadOnlyList<string> Names { get; } = ["runs", "legs", "stops", "running_costs", "ship_months", "routes", "open_runs", "books", "places", "now", "trip_fuel", "player_now", "ship_now", "warnings_now"];
+    public static IReadOnlyList<string> Names { get; } = ["runs", "legs", "stops", "running_costs", "ship_months", "routes", "open_runs", "books", "places", "now", "trip_fuel", "player_now", "ship_now", "warnings_now", "ships", "stock_loadouts", "components", "items"];
 
     /// <summary>
     /// Every table's column the views read, as <c>schema.table.column</c>, each with its kind in
     /// <see cref="StoreTables.Kinds"/>: the only columns the query's authorizer lets a view read (ADR 0032). Each is a
-    /// column a view shows, or a key of the universe's that <c>places</c> joins on. A query can read such a key through a
+    /// column a view shows, or a key of the universe's that a view joins on: a place's number or a game's record. A query can read such a key through a
     /// common table expression named as a view, since SQLite names one as it names a view, so a key a view joins on but
     /// doesn't show is only ever the game's data, never the player's.
     /// </summary>
@@ -165,6 +200,20 @@ public static class QueryViews
         "now.ship.hydrogen", "now.ship.quantum", "now.ship.hydrogen_lasts", "now.ship.decoys", "now.ship.noise",
         "now.ship.hull", "now.ship.hull_band", "now.ship.shields", "now.ship.shields_band", "now.ship.warning_count", "now.ship.warning_band",
         "now.warnings.light", "now.warnings.level",
+        "universe.ships.class", "universe.ships.ship", "universe.ships.name", "universe.ships.stock", "universe.ships.kind",
+        "universe.ships.manufacturer", "universe.ships.career", "universe.ships.role", "universe.ships.crew_count",
+        "universe.ships.cargo_scu", "universe.ships.ore_scu", "universe.ships.hydrogen_scu", "universe.ships.quantum_fuel_scu",
+        "universe.ships.shield_points", "universe.ships.shield_regen_points_per_second", "universe.ships.power_segments",
+        "universe.ships.coolant_units", "universe.ships.quantum_speed_km_per_second",
+        "universe.ship_loadouts.ship", "universe.ship_loadouts.item",
+        "universe.items.item", "universe.items.name", "universe.items.type", "universe.items.size", "universe.items.grade",
+        "universe.items.class", "universe.items.manufacturer",
+        "universe.components.item", "universe.components.power_segments", "universe.components.power_draw_segments",
+        "universe.components.shield_points", "universe.components.shield_regen_points_per_second",
+        "universe.components.shield_downed_delay_seconds", "universe.components.shield_damaged_delay_seconds",
+        "universe.components.coolant_units", "universe.components.quantum_speed_km_per_second", "universe.components.spool_seconds",
+        "universe.components.cooldown_seconds", "universe.components.capacity_scu",
+        "universe.blueprints.item",
     ];
 
     /// <summary>
@@ -194,6 +243,7 @@ public static class QueryViews
         ("segments", StoreUnit.Count),
         ("seconds", StoreUnit.Seconds),
         ("minutes", StoreUnit.Minutes),
+        ("times", StoreUnit.Times),
         ("quality", StoreUnit.Count),
         ("reputation", StoreUnit.Count),
         ("points", StoreUnit.Points),

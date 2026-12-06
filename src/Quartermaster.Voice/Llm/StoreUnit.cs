@@ -35,6 +35,9 @@ public enum StoreUnit
     /// <summary>Minutes to one decimal place.</summary>
     Minutes,
 
+    /// <summary>A ratio a query works out, such as one ship's shields over another's, to one decimal place.</summary>
+    Times,
+
     /// <summary>A temperature in °C to one decimal place, said as degrees.</summary>
     Degrees,
 

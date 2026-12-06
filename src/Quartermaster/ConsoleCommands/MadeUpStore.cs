@@ -1,5 +1,6 @@
 using Quartermaster.App;
 using Quartermaster.Calendar;
+using Quartermaster.GameData.Extraction;
 using Quartermaster.Ledger;
 using Quartermaster.Places;
 using Quartermaster.Store.Queries;
@@ -9,9 +10,10 @@ namespace Quartermaster.ConsoleCommands;
 
 /// <summary>
 /// A made-up crew member's store for <c>measure-llm</c>: the app's own tables (<see cref="CrewStore"/>), filled with
-/// invented runs, legs, stops and running costs, the player at Everus Harbor in the Cutlass, and the made-up world's
+/// invented runs, legs, stops and running costs, the player at Everus Harbor in the Cutlass, the made-up world's
 /// places written by the app's own <see cref="PlacesAdapter"/>, so that <c>place_named</c> and the views know the same
-/// places; read through the app's own views (<see cref="QueryViews"/>) and places' functions
+/// places, and a few ships, their stock loadouts and components, with invented figures, written by the extraction's own
+/// adapters; read through the app's own views (<see cref="QueryViews"/>) and places' functions
 /// (<see cref="PlaceFunctions"/>) on the guarded connection. No player's data
 /// reaches the API while <c>query</c> is measured. Its dates are set from the clock: this month's
 /// work on its first day and today, last month's on its 15th.
@@ -31,7 +33,10 @@ internal sealed class MadeUpStore : IDisposable
             _store.Write(history);
             _store.Write(Now(history));
             var places = new PlaceIndex(MadeUpWorld.MadeUpPlaces());
-            _store.Write(PlacesAdapter.Rows(places));
+            var universe = PlacesAdapter.Rows(places);
+            ShipsAdapter.Add(universe, Ships);
+            ItemsAdapter.Add(universe, Items);
+            _store.Write(universe);
             Connection = QueryViews.Open(_store.Databases, new PlaceFunctions(() => places).All);
         }
         catch
@@ -245,4 +250,34 @@ internal sealed class MadeUpStore : IDisposable
     }
 
     private static string Month(string day) => day[..7];
+
+    /// <summary>
+    /// The made-up universe's ships, each with invented figures and a stock loadout of the components below: the
+    /// Cutlass and the Prospector the player flies, a stock Asgard and a paint of it, and an Idris with much larger shields.
+    /// </summary>
+    private static readonly ExtractedShip[] Ships =
+    [
+        new(CutlassClass, Cutlass, true, "spaceship", "Drake Interplanetary", "Multi-Role", "Light Freight", 2, 46, null, 9.6, 2.5, 7_200, 360, 18, 30, 210_000, ["SHLD_Small", "SHLD_Small", "POWR_Small", "COOL_Small", "QDRV_Small"]),
+        new(ProspectorClass, Prospector, true, "spaceship", "MISC", "Industrial", "Mining", 1, null, 32, 5.4, 1.8, 3_600, 180, 12, 20, 210_000, ["SHLD_Small", "POWR_Small", "COOL_Small", "QDRV_Small"]),
+        new("ANVL_Asgard", "Anvil Asgard", true, "spaceship", "Anvil Aerospace", "Combat", "Dropship", 2, 180, null, 15.6, 7.7, 14_400, 720, 25, 40, 210_000, ["SHLD_Medium", "SHLD_Medium", "POWR_Medium", "COOL_Medium", "QDRV_Small"]),
+        new("ANVL_Asgard_Paint", "Anvil Asgard", false, "spaceship", "Anvil Aerospace", "Combat", "Dropship", 2, 180, null, 15.6, 7.7, 14_400, 720, 25, 40, 210_000, []),
+        new("AEGS_Idris_P", "Aegis Idris-P", true, "spaceship", "Aegis Dynamics", "Combat", "Frigate", 28, 832, null, 270, 48, 2_160_000, 21_600, 300, 500, 160_000, ["SHLD_Capital", "SHLD_Capital", "SHLD_Capital", "POWR_Large", "POWR_Large", "COOL_Large", "COOL_Large", "QDRV_Large"]),
+    ];
+
+    /// <summary>The made-up components the ships carry, with invented stats, and a helmet no blueprint makes.</summary>
+    private static readonly ExtractedItem[] Items =
+    [
+        new("SHLD_Small", "Palisade", "Shield", 1, "C", "Civilian", "Seal Corporation", new(null, 2, 3_600, 180, 6, 3, null, null, null, null, null)),
+        new("SHLD_Medium", "Bulwark", "Shield", 2, "B", "Military", "Gorgon Defender Industries", new(null, 3, 7_200, 360, 5, 2.5, null, null, null, null, null)),
+        new("SHLD_Capital", "Rampart", "Shield", 4, "A", "Military", "Gorgon Defender Industries", new(null, 20, 720_000, 7_200, 10, 5, null, null, null, null, null)),
+        new("POWR_Small", "Regulus", "PowerPlant", 1, "C", "Civilian", "Amon & Reese Co.", new(18, null, null, null, null, null, null, null, null, null, null)),
+        new("POWR_Medium", "Fierell", "PowerPlant", 2, "B", "Industrial", "Juno Starwerk", new(25, null, null, null, null, null, null, null, null, null, null)),
+        new("POWR_Large", "Maelstrom", "PowerPlant", 3, "A", "Military", "Aegis Dynamics", new(150, null, null, null, null, null, null, null, null, null, null)),
+        new("COOL_Large", "Blizzard", "Cooler", 3, "A", "Military", "Aegis Dynamics", new(null, 12, null, null, null, null, 250, null, null, null, null)),
+        new("COOL_Small", "Frost-Star", "Cooler", 1, "C", "Civilian", "J-Span", new(null, 2, null, null, null, null, 30, null, null, null, null)),
+        new("COOL_Medium", "Glacier", "Cooler", 2, "B", "Industrial", "J-Span", new(null, 3, null, null, null, null, 40, null, null, null, null)),
+        new("QDRV_Small", "Atlas", "QuantumDrive", 1, "C", "Civilian", "RSI", new(null, 2, null, null, null, null, null, 210_000, 4.6, 5.5, null)),
+        new("QDRV_Large", "Yeager", "QuantumDrive", 3, "A", "Military", "Wei-Tek", new(null, 8, null, null, null, null, null, 160_000, 12, 20, null)),
+        new("Helmet_Field", "Field Helmet", "Char_Armor_Helmet", null, null, null, null, null),
+    ];
 }

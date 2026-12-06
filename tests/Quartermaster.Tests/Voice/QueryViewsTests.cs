@@ -67,6 +67,9 @@ public sealed class QueryViewsTests : IDisposable
     {
         // Each place is on the one before it, and the first on none.
         { Name: "on_place" } when table == "places" => row == 0 ? null : (long)row,
+
+        // A ship's class is the key its loadout names it by.
+        { Name: "class" } when table == "ships" => "ship",
         { Kind.Kind: StoreKind.Key } => (long)(row + 1),
         { Kind.Kind: StoreKind.Name or StoreKind.Description } => $"Name {column.Name} {row}",
         { Kind.Kind: StoreKind.Word } => column.Name,
@@ -76,6 +79,11 @@ public sealed class QueryViewsTests : IDisposable
 
     private static bool HoldsMarker(QueryRows rows) => rows.Rows.Any(row => row.Any(value =>
         Convert.ToString(value, CultureInfo.InvariantCulture)?.Contains(Marker, StringComparison.OrdinalIgnoreCase) == true));
+
+    /// <summary>The game's records the universe's views join on without showing them: a ship's class and an item's record.</summary>
+    private static readonly HashSet<string> GameKeys = new(
+        ["universe.ships.class", "universe.ship_loadouts.ship", "universe.ship_loadouts.item", "universe.items.item", "universe.components.item", "universe.blueprints.item"],
+        StringComparer.Ordinal);
 
     private static IEnumerable<StoreTable> TablesRead =>
         StoreTables.All.Where(t => QueryViews.Columns.Any(c => c.StartsWith($"{t.Schema}.{t.Name}.", StringComparison.Ordinal)));
@@ -108,12 +116,12 @@ public sealed class QueryViewsTests : IDisposable
         }
 
         // A key a view reads but doesn't show can still be read through a common table expression named as a view
-        // (ADR 0032), so it must be the universe's, never the player's.
+        // (ADR 0032), so it must be the universe's, never the player's: a place's number, or one of the game's records named.
         foreach (var column in QueryViews.Columns)
         {
             var kind = Assert.Contains(column, StoreTables.Kinds);
             Assert.True(
-                shown.Contains(column) || (kind.Kind == StoreKind.Key && column.StartsWith($"{StoreTables.Universe}.", StringComparison.Ordinal)),
+                shown.Contains(column) || (kind.Kind == StoreKind.Key && column.StartsWith($"{StoreTables.Universe}.", StringComparison.Ordinal)) || GameKeys.Contains(column),
                 $"{column} is read but neither shown nor a key of the universe's");
         }
 
