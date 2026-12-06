@@ -270,7 +270,7 @@ internal static class VoiceCommand
         }
 
         // An answer through query is checked only against what its line expects: with nothing, any figure would pass.
-        if (set.Any(u => !u.IsCommand && !u.NeedsNoTool && u.ExpectedWords.Count == 0))
+        if (set.Any(u => !u.IsCommand && u.Expected.Contains(LlmTools.Query) && u.ExpectedWords.Count == 0))
         {
             Console.Out.WriteLine("A line answered through query has no expects column.");
             return 1;

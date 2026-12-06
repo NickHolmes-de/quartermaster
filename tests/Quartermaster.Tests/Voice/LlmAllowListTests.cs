@@ -29,10 +29,10 @@ public sealed class LlmAllowListTests
     }
 
     [Fact]
-    public void TheJsonContext_WritesNoToolResultButTheDebriefsAndARefusal()
+    public void TheJsonContext_WritesNoToolResultButTheDebriefsARefusalAndAFixedNote()
     {
         Assert.Equal(
-            [typeof(RunDebriefFigures), typeof(SessionDebriefFigures), typeof(ToolError)],
+            [typeof(RunDebriefFigures), typeof(SessionDebriefFigures), typeof(ToolError), typeof(ToolNote)],
             JsonContextTypes().OrderBy(t => t.Name, StringComparer.Ordinal));
     }
 
@@ -44,7 +44,7 @@ public sealed class LlmAllowListTests
     /// </summary>
     private static readonly string[] TextNotNames =
     [
-        "activity", "date", "error", "hours", "legs", "median_rate", "more_runs", "of", "open_runs", "place", "profit",
+        "activity", "date", "error", "hours", "legs", "median_rate", "more_runs", "note", "of", "open_runs", "place", "profit",
         "rate", "running_costs", "runs_closed", "waiting_for_label",
     ];
 

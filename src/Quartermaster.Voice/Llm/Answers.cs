@@ -7,8 +7,8 @@ using Quartermaster.Voice.Speaking;
 namespace Quartermaster.Voice.Llm;
 
 /// <summary>
-/// Answers what the player asked that no fixed phrase matched, through the LLM with <c>query</c> and <c>game_action</c>
-/// as its tools (docs/voice-llm.md "The LLM", ADR 0012, ADR 0035). One exchange is at most four requests (CLOUD-5), the
+/// Answers what the player asked that no fixed phrase matched, through the LLM with <c>query</c>, <c>ship_build</c> and
+/// <c>game_action</c> as its tools (docs/voice-llm.md "The LLM", ADR 0012, ADR 0035, ADR 0040). One exchange is at most four requests (CLOUD-5), the
 /// last sent with <c>tool_choice</c> <c>none</c> so that the loop ends in an answer; nothing retries (CLOUD-3); each
 /// request has 15 seconds and the exchange 30 (CLOUD-4); each caps its output at 1,024 tokens (CLOUD-6); and at most 60
 /// exchanges start in an hour (CLOUD-7). The code runs each query the LLM calls, after checking its input, and sends
@@ -122,12 +122,10 @@ public sealed class Answers(
     /// see no operator and no measure, so the prompt forbids arithmetic over its own numbers and an average of rates, and
     /// asks for the answer from the result alone; a result's names are the game's. A comparison of two rows is the
     /// query's, asked for again when a result gives the two figures apart, since the model otherwise subtracted them
-    /// in the answer, a figure no result held (#498); a better part named unasked is said beside the player's, and how
-    /// much more it gives only once a query gave it, since the model otherwise worked it out in the answer, a wording
-    /// that forbade it outright included (#503, #513).
+    /// in the answer, a figure no result held (#498).
     /// </summary>
     public const string QuerySentence =
-        "When you write a query, let it work out every figure from the views: never put arithmetic on numbers of your own in it, never average rates but pool them, and answer only from its result, whose names of ships, factions, stops, bodies and places are names as above. How much more or how many times one thing is than another is a column of a query too: when a result gives the two figures apart, query again for it. A better one than the player's, when no comparison was asked for, is said with both figures as given, such as 40 segments against 30; to say how much more it gives, query that beside the player's as a comparison's column first, and never work it out in the answer. ";
+        "When you write a query, let it work out every figure from the views: never put arithmetic on numbers of your own in it, never average rates but pool them, and answer only from its result, whose names of ships, factions, stops, bodies and places are names as above. How much more or how many times one thing is than another is a column of a query too: when a result gives the two figures apart, query again for it. ";
 
     /// <summary>
     /// The system prompt's one sentence on the state note (docs/voice-llm-state-note.md "The State Note").
@@ -288,10 +286,11 @@ public sealed class Answers(
             {
                 var (json, refused) = call switch
                 {
-                    GameActionCall chosen => NotCarriedOutFor($"The action {chosen.Phrase.Name} was not carried out, since {(round == 1 && queries.Count == 0 ? "the first request carried the names the books hold" : "the exchange called a query")}"),
+                    GameActionCall chosen => NotCarriedOutFor($"The action {chosen.Phrase.Name} was not carried out, since {(round == 1 && queries.Count == 0 ? "the first request carried the names the books hold" : round == 1 && queries.All(q => q.Value is ShipBuildCall) ? $"the exchange called {LlmTools.ShipBuild}" : "the exchange called a query")}"),
                     RefusedCall { Name: LlmTools.GameAction } => NotCarriedOutFor("An action was refused: not one of the game's actions"),
                     RefusedCall refusedCall => RefusedWith(refusedCall),
                     SqlQueryCall sql => await RunSqlAsync(sql, cancellation).ConfigureAwait(false),
+                    ShipBuildCall => ShipBuildResult(),
                 };
 
                 results.Add(new ToolResultBlock(call.Checked.Id, json, refused));
@@ -447,6 +446,16 @@ public sealed class Answers(
         }
 
         return (run.Json, false);
+    }
+
+    /// <summary>
+    /// <c>ship_build</c>'s result until the build model exists (ADR 0040): the code's fixed note that a build can't be
+    /// weighed yet, so that no part is named.
+    /// </summary>
+    private (ReadOnlyMemory<byte> Json, bool Refused) ShipBuildResult()
+    {
+        log.Info($"The tool {LlmTools.ShipBuild} was called");
+        return (JsonSerializer.SerializeToUtf8Bytes(new ToolNote(LlmTools.ShipBuildNote), LlmJson.Default.ToolNote), false);
     }
 
     /// <summary>A tool's name for the log: one of the code's own, or "an unknown tool", never the LLM's text.</summary>

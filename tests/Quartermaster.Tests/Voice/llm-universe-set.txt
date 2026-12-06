@@ -3,7 +3,9 @@
 # universe of the made-up crew member's store (MadeUpStore), as text fed past the speech-to-text (DEV-12) (#485).
 # Its lines are read as llm-measure-set.txt's. Every name is said as a player says it ("Super Hornet", "Senior
 # Contractor", "Quantanium"), so that matching with LIKE is measured. Two lines ask, beside a figure, what is not known:
-# a power plant's heat, and the best spot across places, which the run's answers show (--answers).
+# a power plant's heat, and the best spot across places, which the run's answers show (--answers). One line asks for a
+# better part, through ship_build: until the build model exists it is declined with no part named (ADR 0040), which only
+# its answer shows.
 # Run with: quartermaster voice measure-llm --set tests/Quartermaster.Tests/Voice/llm-universe-set.txt --answers
 # Ship Stats.
 question | query | how are the shields on a stock Idris | expects Rampart; 2,160,000/2.16 million
@@ -11,7 +13,7 @@ question | query | how do the Super Hornet's shields compare with the Cutlass's 
 question | query | how much more power does the Tempest put out than the Fierell | expects 7/seven
 question | query | what are the Tempest's stats, and does it run hot | expects 32
 # A Better Power Plant.
-question | query | my Super Hornet is underpowered, what are my options | expects Tempest
+question | ship_build | my Super Hornet is underpowered, what are my options
 question | query | what does a stock Super Hornet carry | expects Bulwark; Fierell; Glacier; Atlas
 question | query | where can I get the Tempest blueprint | expects Crusader; Sr. Contractor/Senior Contractor
 # Crafting a Power Plant.

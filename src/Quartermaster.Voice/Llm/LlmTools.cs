@@ -4,15 +4,35 @@ using Quartermaster.Voice.Phrases;
 namespace Quartermaster.Voice.Llm;
 
 /// <summary>
-/// The LLM's tools (docs/voice-llm.md "The LLM"): <c>query</c>, the one tool that reads (ADR 0035), and the game's
-/// actions. <c>query</c>'s SQL is its one free text, run on the guarded connection alone; <c>game_action</c>'s action
-/// is an enum, written as the tool's schema and checked here. A call that fails a check is refused with its reason, and
-/// runs nothing.
+/// The LLM's tools (docs/voice-llm.md "The LLM"): <c>query</c>, the one tool that reads (ADR 0035), <c>ship_build</c>,
+/// which judges a ship's build (ADR 0040), and the game's actions. <c>query</c>'s SQL is its one free text, run on the
+/// guarded connection alone; <c>ship_build</c> takes no input; <c>game_action</c>'s action is an enum, written as the
+/// tool's schema and checked here. A call that fails a check is refused with its reason, and runs nothing.
 /// </summary>
 public static class LlmTools
 {
     public const string GameAction = "game_action";
     public const string Query = "query";
+    public const string ShipBuild = "ship_build";
+
+    /// <summary>
+    /// The <c>ship_build</c> tool (ADR 0040, docs/voice-llm-views.md "The Ship's Build"): until the build model exists it
+    /// takes no input and its result is <see cref="ShipBuildNote"/>, so that a request to improve a ship, or for a
+    /// better part than one fitted, is declined with no part named. It is a tool rather than a sentence of the system
+    /// prompt, since the model, told to query nothing, reasoned aloud over whether to, and stopped short in other
+    /// questions' chains of queries (docs/crew-member-views-measured.md "The Universe's Views Measured").
+    /// </summary>
+    public static ToolDefinition ShipBuildTool { get; } = new(
+        ShipBuild,
+        "Call when the player asks how to improve a ship, or for a part better than one it has, such as more power, stronger shields or a faster drive: it weighs the ship's whole build, never one part alone. Call it on its own, with no query. How two parts the player names compare is query's.",
+        """{"type": "object", "properties": {}, "additionalProperties": false}""");
+
+    /// <summary>
+    /// What <c>ship_build</c> answers until the build model exists (ADR 0040): that a build can't be weighed yet, with
+    /// no part and no figure.
+    /// </summary>
+    public const string ShipBuildNote =
+        "A ship's build is weighed whole, and your books can't weigh one yet, so they name no better part and no figure for it.";
 
     /// <summary>
     /// The services the <c>places</c> view names, the keys of docs/locations.md "What Is Kept"; a test checks that they
@@ -85,10 +105,10 @@ public static class LlmTools
         """{"type": "object", "properties": {"sql": {"type": "string", "minLength": 1, "maxLength": 2048, "description": "one SQLite SELECT over the views"}}, "required": ["sql"], "additionalProperties": false}""");
 
     /// <summary>
-    /// Every tool, as each request of an exchange lists them: <c>query</c>, the one that reads, and the game's actions,
-    /// apart so that a result read can never carry out an action in the same exchange (GAME-16).
+    /// Every tool, as each request of an exchange lists them: <c>query</c>, the one that reads, <c>ship_build</c>, and
+    /// the game's actions, apart so that a result read can never carry out an action in the same exchange (GAME-16).
     /// </summary>
-    public static IReadOnlyList<ToolDefinition> All { get; } = [QueryTool, GameActionTool];
+    public static IReadOnlyList<ToolDefinition> All { get; } = [QueryTool, ShipBuildTool, GameActionTool];
 
     /// <summary>A call of one of <see cref="All"/>'s tools, checked against its schema.</summary>
     public static ToolCall Parse(string id, string name, JsonElement input)
@@ -102,6 +122,7 @@ public static class LlmTools
         {
             GameAction => ["action"],
             Query => ["sql"],
+            ShipBuild => [],
             _ => null,
         };
         if (parameters is null)
@@ -119,6 +140,11 @@ public static class LlmTools
             return PhraseTable.Commands.FirstOrDefault(c => c.Name == String(input, "action")) is { } phrase
                 ? new GameActionCall(id, phrase)
                 : new RefusedCall(id, name, "not one of the game's actions");
+        }
+
+        if (name == ShipBuild)
+        {
+            return new ShipBuildCall(id);
         }
 
         return String(input, "sql") is { Length: > 0 and <= StoreQueryTool.MostSqlCharacters } sql

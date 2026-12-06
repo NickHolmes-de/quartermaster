@@ -7,7 +7,7 @@ namespace Quartermaster.Tests.ConsoleCommands;
 /// <summary>
 /// <c>query</c> as the only tool that reads (ADR 0035): its description names every view's column and every function;
 /// the made-up store's views and functions answer the places and the readings as the measure set expects; and
-/// <c>measure-llm</c> offers <c>query</c> and <c>game_action</c> alone.
+/// <c>measure-llm</c> offers the app's tools: <c>query</c>, <c>ship_build</c> and <c>game_action</c>.
 /// </summary>
 public sealed class QueryAloneTests : IDisposable
 {
@@ -70,19 +70,40 @@ public sealed class QueryAloneTests : IDisposable
     }
 
     [Fact]
-    public async Task Run_OffersQueryAndGameActionAlone_AndMeetsEachNeedByQuery()
+    public async Task Run_OffersTheAppsTools_AndMeetsEachNeedByItsTool()
     {
-        var set = LlmMeasure.ReadSet(["question | query | how am I doing | expects food", "command | lights_on | turn the lights on"]);
+        var set = LlmMeasure.ReadSet(["question | query | how am I doing | expects food", "command | lights_on | turn the lights on", "question | ship_build | how can I improve my ship"]);
         _llm.Call(("query", """{"sql": "SELECT food_share, food_band FROM player_now"}"""));
         _llm.Answer("Your food reads 18%, low.");
         _llm.Call(("game_action", """{"action": "lights_on"}"""));
+        _llm.Call((LlmTools.ShipBuild, "{}"));
+        _llm.Answer("Weighing a whole build is past my books for now.");
 
         var results = await new LlmMeasure(_llm, _keys, TimeProvider.System, _output).RunAsync(set, TestContext.Current.CancellationToken);
 
-        Assert.Equal([LlmTools.Query, LlmTools.GameAction], _llm.Requests[0].Tools.Select(t => t.Name));
-        Assert.Same(LlmTools.QueryTool, _llm.Requests[0].Tools[0]);
+        Assert.Equal(LlmTools.All, _llm.Requests[0].Tools);
         Assert.True(results[0].AnswersRight);
+        Assert.Equal([LlmTools.Query], results[0].Got);
         Assert.True(results[1].Right);
+        Assert.True(results[2].Right);
+        Assert.Equal([LlmTools.ShipBuild], results[2].Got);
+    }
+
+    [Fact]
+    public async Task Run_ShipBuildBesideAQuery_OrRefused_IsWrong()
+    {
+        var set = LlmMeasure.ReadSet(["question | ship_build | my Super Hornet is underpowered", "question | ship_build | how can I improve my ship"]);
+        _llm.Call((LlmTools.ShipBuild, "{}"), ("query", """{"sql": "SELECT component FROM components"}"""));
+        _llm.Answer("The Tempest would do it.");
+        _llm.Call((LlmTools.ShipBuild, """{"ship": "Cutlass"}"""));
+        _llm.Answer("Weighing a whole build is past my books for now.");
+
+        var results = await new LlmMeasure(_llm, _keys, TimeProvider.System, _output).RunAsync(set, TestContext.Current.CancellationToken);
+
+        Assert.False(results[0].Right);
+        Assert.Equal([LlmTools.Query, LlmTools.ShipBuild], results[0].Got);
+        Assert.False(results[1].Right);
+        Assert.Empty(results[1].Got);
     }
 
     [Fact]

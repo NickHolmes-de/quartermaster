@@ -103,7 +103,38 @@ public sealed class AnswersTests : IDisposable
         Assert.True(result.IsError);
         Assert.Contains("no such tool", result.Text(), StringComparison.Ordinal);
         Assert.DoesNotContain(tool, _logText.ToString(), StringComparison.Ordinal);
-        Assert.Equal([LlmTools.Query, LlmTools.GameAction], _llm.Requests[0].Tools.Select(t => t.Name));
+        Assert.Equal([LlmTools.Query, LlmTools.ShipBuild, LlmTools.GameAction], _llm.Requests[0].Tools.Select(t => t.Name));
+    }
+
+    [Fact]
+    public async Task Ask_ABetterPart_CallsShipBuild_AndSendsItsNote_WithNoQuery()
+    {
+        _llm.Call((LlmTools.ShipBuild, "{}"));
+        _llm.Answer("Weighing a whole build is past my books for now.");
+
+        await _answers.AskAsync("my Super Hornet is underpowered, what are my options", TestContext.Current.CancellationToken);
+
+        Assert.Empty(_store.Calls);
+        Assert.Contains(LlmTools.ShipBuildTool, _llm.Requests[0].Tools);
+        var result = Assert.IsType<ToolResultBlock>(Assert.Single(_llm.Requests[1].Messages[^1].Content).Value);
+        Assert.False(result.IsError);
+        using var json = System.Text.Json.JsonDocument.Parse(result.Text());
+        Assert.Equal(LlmTools.ShipBuildNote, Assert.Single(json.RootElement.EnumerateObject(), p => p.Name == "note").Value.GetString());
+        Assert.Single(json.RootElement.EnumerateObject());
+        Assert.Equal(["Weighing a whole build is past my books for now."], Texts());
+        Assert.Contains($"The tool {LlmTools.ShipBuild} was called", _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Ask_ShipBuildBesideAnAction_CarriesOutNone()
+    {
+        _llm.Call((LlmTools.ShipBuild, "{}"), ("game_action", """{"action": "deploy_landing_gear"}"""));
+        _llm.Answer("Weighing a whole build is past my books for now.");
+
+        await _answers.AskAsync("improve my ship and put the gear down", TestContext.Current.CancellationToken);
+
+        Assert.Empty(_carried);
+        Assert.Contains("The action deploy_landing_gear was not carried out, since the exchange called ship_build", _logText.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -352,13 +383,12 @@ public sealed class AnswersTests : IDisposable
     }
 
     [Fact]
-    public void SystemPrompt_AsksForAComparisonFromAQuery_AndABetterOnesGainQueried()
+    public void SystemPrompt_AsksForAComparisonFromAQuery_AndNoBetterPartsFigures()
     {
         Assert.Contains(Answers.QuerySentence, Answers.SystemPrompt, StringComparison.Ordinal);
         Assert.Contains("when a result gives the two figures apart, query again for it", Answers.QuerySentence, StringComparison.Ordinal);
-        Assert.Contains("when no comparison was asked for, is said with both figures as given", Answers.QuerySentence, StringComparison.Ordinal);
-        Assert.Contains("to say how much more it gives, query that beside the player's as a comparison's column first", Answers.QuerySentence, StringComparison.Ordinal);
-        Assert.Contains("never work it out in the answer", Answers.QuerySentence, StringComparison.Ordinal);
+        Assert.DoesNotContain("A better one than the player's", Answers.SystemPrompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("with both figures as given", Answers.SystemPrompt, StringComparison.Ordinal);
     }
 
     [Fact]

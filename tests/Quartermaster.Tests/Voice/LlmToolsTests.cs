@@ -10,11 +10,32 @@ public sealed class LlmToolsTests
     internal static object Parse(string id, string name, JsonElement input) => LlmTools.Parse(id, name, input).Value!;
 
     [Fact]
-    public void All_IsQueryAndGameActionAlone()
+    public void All_IsQueryShipBuildAndGameActionAlone()
     {
-        Assert.Equal([LlmTools.Query, LlmTools.GameAction], LlmTools.All.Select(t => t.Name));
+        Assert.Equal([LlmTools.Query, LlmTools.ShipBuild, LlmTools.GameAction], LlmTools.All.Select(t => t.Name));
         Assert.Same(LlmTools.QueryTool, LlmTools.All[0]);
-        Assert.Same(LlmTools.GameActionTool, LlmTools.All[1]);
+        Assert.Same(LlmTools.ShipBuildTool, LlmTools.All[1]);
+        Assert.Same(LlmTools.GameActionTool, LlmTools.All[2]);
+    }
+
+    [Fact]
+    public void ShipBuild_TakesNoInput_AndIsCalledForABetterPartAlone_NeverForAComparison()
+    {
+        var description = LlmTools.ShipBuildTool.Description;
+
+        Assert.Empty(Json(LlmTools.ShipBuildTool.InputSchema).GetProperty("properties").EnumerateObject());
+        Assert.Contains("Call when the player asks how to improve a ship, or for a part better than one it has", description, StringComparison.Ordinal);
+        Assert.Contains("Call it on its own, with no query.", description, StringComparison.Ordinal);
+        Assert.Contains("How two parts the player names compare is query's.", description, StringComparison.Ordinal);
+        Assert.DoesNotContain("game", description, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void ShipBuildNote_DeclinesWithNoPartAndNoFigure()
+    {
+        Assert.Contains("your books can't weigh one yet", LlmTools.ShipBuildNote, StringComparison.Ordinal);
+        Assert.Contains("they name no better part and no figure for it", LlmTools.ShipBuildNote, StringComparison.Ordinal);
+        Assert.DoesNotMatch("[0-9]", LlmTools.ShipBuildNote);
     }
 
     [Theory]
@@ -38,6 +59,8 @@ public sealed class LlmToolsTests
     [InlineData(LlmTools.Query, """{"sql": "SELECT ship FROM runs", "limit": 3}""")]
     [InlineData(LlmTools.GameAction, """{"action": "fire_all_weapons"}""")]
     [InlineData(LlmTools.GameAction, """{"action": "eject", "now": true}""")]
+    [InlineData(LlmTools.ShipBuild, """{"ship": "Super Hornet"}""")]
+    [InlineData(LlmTools.ShipBuild, "[]")]
     public void Parse_AnInputTheSchemaRefuses_RunsNothing(string name, string input) =>
         Assert.IsType<RefusedCall>(Parse("toolu_1", name, Json(input)));
 
@@ -62,6 +85,7 @@ public sealed class LlmToolsTests
         {
             [LlmTools.GameAction] = ($$"""{"action": "{{Quartermaster.Voice.Phrases.PhraseTable.Commands[0].Name}}"}""", typeof(GameActionCall)),
             [LlmTools.Query] = ("""{"sql": "SELECT ship FROM runs"}""", typeof(SqlQueryCall)),
+            [LlmTools.ShipBuild] = ("{}", typeof(ShipBuildCall)),
         };
 
         Assert.Equal(LlmTools.All.Select(t => t.Name).Order(StringComparer.Ordinal), inputs.Keys.Order(StringComparer.Ordinal));

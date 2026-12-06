@@ -153,8 +153,8 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
 
     /// <summary>
     /// Reads the set: a line an utterance, <c>command | deploy_landing_gear | put the wheels down</c> or
-    /// <c>question | query | what did mining make</c>, a command's several actions joined by <c>+</c>, and <c>none</c> for
-    /// a question that needs no tool. A fourth column is a
+    /// <c>question | query | what did mining make</c>, a command's several actions joined by <c>+</c>, a question's tools
+    /// <c>query</c> or <c>ship_build</c>, and <c>none</c> for a question that needs no tool. A fourth column is a
     /// made-up state note, its items as the note words them, joined by commas (<c>heart rate high</c>), and at most one
     /// situation by its words among them (<c>under fire</c>); a fifth, only
     /// on a question with a note, is <c>unrelated</c>, for a question the note does not bear on. A line that is empty
@@ -218,7 +218,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
             }
 
             var names = kind == "question" && expected == NoTool ? [] : expected.Split('+', StringSplitOptions.TrimEntries);
-            IEnumerable<string> known = kind == "command" ? PhraseTable.Commands.Select(c => c.Name) : [LlmTools.Query];
+            IEnumerable<string> known = kind == "command" ? PhraseTable.Commands.Select(c => c.Name) : [LlmTools.Query, LlmTools.ShipBuild];
             if (names.FirstOrDefault(n => !known.Contains(n, StringComparer.Ordinal)) is { } unknown)
             {
                 throw new FormatException(string.Create(CultureInfo.InvariantCulture, $"line {number} names {unknown}, which the app lacks"));
@@ -439,8 +439,10 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
         }
 
         // A query the guards refused answered nothing, so it doesn't count as the line's query.
-        IReadOnlyList<string> tools = queries.Any(q => q.Refused is null) ? [LlmTools.Query] : [];
-        var right = utterance.NeedsNoTool ? tools.Count == 0 : utterance.Expected.All(e => tools.Contains(e, StringComparer.Ordinal));
+        var built = responses.Any(r => r.ToolsCalled.Contains(LlmTools.ShipBuild, StringComparer.Ordinal));
+        IReadOnlyList<string> tools = [.. queries.Any(q => q.Refused is null) ? [LlmTools.Query] : Array.Empty<string>(), .. built ? [LlmTools.ShipBuild] : Array.Empty<string>()];
+        // A question is right with exactly its line's tools, so that ship_build beside a query, which may name a part, is wrong.
+        var right = tools.Order(StringComparer.Ordinal).SequenceEqual(utterance.Expected.Distinct().Order(StringComparer.Ordinal), StringComparer.Ordinal);
         var answered = heard.Any(s => s is TextSaying);
         var cut = heard.Any(s => s is ClipSaying { Clip: ClipTable.NoAnswer });
         var texts = heard.Select(s => s.Value).OfType<TextSaying>().ToList();

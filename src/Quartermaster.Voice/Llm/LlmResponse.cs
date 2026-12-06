@@ -10,4 +10,14 @@ public sealed record LlmResponse(
     int InputTokens,
     int OutputTokens,
     int CacheReadTokens = 0,
-    int CacheWriteTokens = 0);
+    int CacheWriteTokens = 0)
+{
+    /// <summary>
+    /// The names of the tools the response called whose input passed <see cref="LlmTools.Parse"/>'s check, in order; a
+    /// call it refused is left out.
+    /// </summary>
+    public IEnumerable<string> ToolsCalled =>
+        Content.Select(b => b.Value).OfType<ToolUseBlock>()
+            .Where(u => LlmTools.Parse(u.Id, u.Name, u.Input).Value is not RefusedCall)
+            .Select(u => u.Name);
+}

@@ -77,7 +77,6 @@ public sealed class MadeUpStoreTests : IDisposable
         ["how do the Super Hornet's shields compare with the Cutlass's"] = ["SELECT a.shield_points * 1.0 / b.shield_points AS shields_times FROM ships a, ships b WHERE a.name LIKE '%Super Hornet%' AND a.stock = 'yes' AND b.name LIKE '%Cutlass%' AND b.stock = 'yes'"],
         ["how much more power does the Tempest put out than the Fierell"] = ["SELECT a.power_segments - b.power_segments AS more_power_segments FROM components a, components b WHERE a.component LIKE '%Tempest%' AND b.component LIKE '%Fierell%'"],
         ["what are the Tempest's stats, and does it run hot"] = ["SELECT component, size, grade, class, power_segments FROM components WHERE component LIKE '%Tempest%'"],
-        ["my Super Hornet is underpowered, what are my options"] = ["SELECT component, grade, class, power_segments FROM components WHERE type = 'PowerPlant' AND size = 2 ORDER BY power_segments DESC"],
         ["what does a stock Super Hornet carry"] = ["SELECT item, item_count FROM stock_loadouts WHERE ship IN (SELECT ship FROM ships WHERE name LIKE '%Super Hornet%' AND stock = 'yes')"],
         ["where can I get the Tempest blueprint"] = ["SELECT faction, contract, min_standing FROM blueprint_sources WHERE item LIKE '%Tempest%'"],
         ["I'd like to craft a Tempest power plant"] = ["SELECT faction, contract, min_standing FROM blueprint_sources WHERE item LIKE '%Tempest%'"],
@@ -99,7 +98,7 @@ public sealed class MadeUpStoreTests : IDisposable
     private static IReadOnlyList<MeasuredUtterance> MeasureSet() =>
         [.. SetFiles.SelectMany(file => LlmMeasure.ReadSet(File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "Voice", file))))];
 
-    public static TheoryData<string> QuestionLines() => [.. MeasureSet().Where(u => !u.IsCommand && !u.NeedsNoTool).Select(u => u.Words)];
+    public static TheoryData<string> QuestionLines() => [.. MeasureSet().Where(u => !u.IsCommand && u.Expected.Contains(LlmTools.Query)).Select(u => u.Words)];
 
     /// <summary>
     /// Every question of both measuring sets that needs a tool says what its answer must hold, and a fixed query over

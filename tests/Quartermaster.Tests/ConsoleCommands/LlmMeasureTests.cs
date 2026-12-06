@@ -351,13 +351,17 @@ public sealed class LlmMeasureTests : IDisposable
     }
 
     [Fact]
-    public void TheUniverseSet_HoldsOnlyQuestionsThroughQuery_EachSayingWhatItMustHold()
+    public void TheUniverseSet_HoldsQuestionsThroughQuery_EachSayingWhatItMustHold_AndOneBuildDeclined()
     {
         var set = LlmMeasure.ReadSet(File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "Voice", "llm-universe-set.txt")));
 
         Assert.Equal(14, set.Count);
-        Assert.All(set, u => Assert.Equal([LlmTools.Query], u.Expected));
-        Assert.All(set, u => Assert.NotEmpty(u.ExpectedWords));
+        var declined = Assert.Single(set, u => u.Expected.SequenceEqual([LlmTools.ShipBuild]));
+        Assert.Equal("my Super Hornet is underpowered, what are my options", declined.Words);
+        Assert.Empty(declined.ExpectedWords);
+        var queried = set.Where(u => u != declined).ToList();
+        Assert.All(queried, u => Assert.Equal([LlmTools.Query], u.Expected));
+        Assert.All(queried, u => Assert.NotEmpty(u.ExpectedWords));
     }
 
     [Fact]

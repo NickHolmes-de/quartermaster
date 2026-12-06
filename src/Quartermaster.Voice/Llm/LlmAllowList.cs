@@ -42,12 +42,16 @@ public static class LlmAllowList
 /// <summary>A tool's input the code refused, so that no query ran: the reason from a fixed set in the code.</summary>
 internal sealed record ToolError(string Error);
 
+/// <summary>A tool's result that is a fixed note of the code's own, holding no figure and no text from the game.</summary>
+internal sealed record ToolNote(string Note);
+
 /// <summary>
 /// The source-generated JSON context of the allow-list's records, and of nothing else, so that a tool result can hold
 /// only their fields. Names are written in snake case, and a field with no value is left out.
 /// </summary>
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(ToolError))]
+[JsonSerializable(typeof(ToolNote))]
 [JsonSerializable(typeof(RunDebriefFigures))]
 [JsonSerializable(typeof(SessionDebriefFigures))]
 internal sealed partial class LlmJson : JsonSerializerContext;
