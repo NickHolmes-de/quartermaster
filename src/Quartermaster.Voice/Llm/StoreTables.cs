@@ -17,6 +17,9 @@ public static class StoreTables
     public const string Yes = "yes";
     public const string No = "no";
 
+    /// <summary><c>trip_fuel</c>'s <c>enough</c> where only a leg like the one that used the most would run the tank dry.</summary>
+    public const string Tight = "tight";
+
     private static readonly StoreColumn Name = new(StoreKind.Name);
     private static readonly StoreColumn Description = new(StoreKind.Description);
     private static readonly StoreColumn Word = new(StoreKind.Word);
@@ -111,13 +114,16 @@ public static class StoreTables
     /// <summary>
     /// The fuel for the trip from where the player is to the quantum target: one row for each fuel with a leg of that route
     /// in this ship, with the ship, the stop it is at, the target and the fuel, the legs, the usual and the most a leg used
-    /// (the usual from three legs), what is in the tank and what would be left after each, below 0 when the tank would run
-    /// dry. A figure with no reading or too few legs is null, and under three legs the reason says so. With no fuel's
-    /// leg, one row with no fuel and no figure, whose reason says why.
+    /// (the usual from three legs, each never below 0), what is in the tank, whether the fuel is enough (<c>yes</c>,
+    /// <c>tight</c> or <c>no</c>), and after each what would be left or, where the tank would run dry, what it would be
+    /// short by, so that no figure is below 0 (docs/voice-llm-readings.md "A Reading Whose Sign Matters"). A figure with
+    /// no reading or too few legs is null, and under three legs the reason says so. With no fuel's leg, one row with no
+    /// fuel and no figure, whose reason says why.
     /// </summary>
     public static StoreTable TripFuel { get; } = Table(Now, "trip_fuel",
-        ("ship", Name), ("from_stop", Name), ("to_stop", Name), ("fuel", Word), ("reason", Word),
-        ("legs", Count), ("usual", Share), ("most", Share), ("in_tank", Share), ("left_after_usual", Share), ("left_after_most", Share));
+        ("ship", Name), ("from_stop", Name), ("to_stop", Name), ("fuel", Word), ("reason", Word), ("enough", Word),
+        ("legs", Count), ("usual", Share), ("most", Share), ("in_tank", Share), ("left_after_usual", Share), ("left_after_most", Share),
+        ("short_after_usual", Share), ("short_after_most", Share));
 
     /// <summary>
     /// The player's character now, one row while the stream shows it, none without: each vital as the game-state layer holds

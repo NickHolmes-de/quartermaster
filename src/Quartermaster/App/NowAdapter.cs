@@ -59,13 +59,14 @@ internal static class NowAdapter
     /// <summary>
     /// The fuel for the trip from where the player is to the quantum target (docs/ledger-measures.md "The Fuel a Leg Usually
     /// Takes"): for each fuel with a leg of the route in this ship, a row of the ship, the stop it is at (a jump's, else
-    /// the route's start), the target and the fuel, with the legs, the usual and the most, what is in the tank and what
-    /// would be left after each; or one row of only the stops known and the reason there is none.
+    /// the route's start), the target and the fuel, with whether it is enough, the legs, the usual and the most, what is
+    /// in the tank and, after each, what would be left or what the tank would be short by; or one row of only the stops
+    /// known and the reason there is none. No figure is below 0 (docs/voice-llm-readings.md "A Reading Whose Sign Matters").
     /// </summary>
     private static object?[][] TripFuel(TripNow trip, PlaceIndex? places, IReadOnlyList<LedgerRecord> records)
     {
         static object?[][] None(string? ship, string? from, string? to, string reason) =>
-            [[ship, from, to, null, reason, null, null, null, null, null, null]];
+            [[ship, from, to, null, reason, null, null, null, null, null, null, null, null, null]];
 
         if (trip.Ship is not { } shipClass)
         {
@@ -96,12 +97,45 @@ internal static class NowAdapter
             return None(ship, from, to, NoRouteLegNote);
         }
 
-        return [.. usual.Select(u => new object?[]
+        return [.. usual.Select(u =>
         {
-            ship, from, to, u.Kind.Name, u.Median is null ? FewLegsNote : null,
-            (long)u.Used.Count, u.Median, u.Most, u.Kind == FuelKind.Hydrogen ? trip.Hydrogen : trip.Quantum, u.LeftAfterMedian, u.LeftAfterMost,
+            // What would be left is worked out from the usual and the most as given, never below 0, so that a row never
+            // reads more left than is in the tank; a rise only adds, so whether the tank runs dry is the ledger's sign.
+            var inTank = u.Kind == FuelKind.Hydrogen ? trip.Hydrogen : trip.Quantum;
+            var (median, most) = (HistoryAdapter.Used(u.Median), HistoryAdapter.Used(u.Most));
+            var (afterMedian, afterMost) = (inTank - median, inTank - most);
+            return new object?[]
+            {
+                ship, from, to, u.Kind.Name, u.Median is null ? FewLegsNote : null, Enough(afterMedian, afterMost),
+                (long)u.Used.Count, median, most, inTank,
+                Left(afterMedian), Left(afterMost), Short(afterMedian), Short(afterMost),
+            };
         })];
     }
+
+    /// <summary>The least shortfall given, so that a tank that runs dry is never short by 0%.</summary>
+    private const double LeastShort = 0.01;
+
+    /// <summary>
+    /// Whether the fuel lasts, from the unrounded figures, with a usual as the callouts' trip check has it
+    /// (docs/voice-callouts.md "Fuel for the Trip"): <c>no</c> when a usual leg would run the tank dry, <c>tight</c> when
+    /// only the leg that used the most would, and <c>yes</c> when the tank would still hold fuel after it. With no usual,
+    /// where the callouts say nothing, <c>tight</c> when the most would run it dry, else <c>yes</c>. Null with no reading now.
+    /// </summary>
+    private static string? Enough(double? afterMedian, double? afterMost) =>
+        afterMost is not { } most ? null
+            : afterMedian < 0 ? StoreTables.No
+            : most < 0 ? StoreTables.Tight
+            : StoreTables.Yes;
+
+    /// <summary>What the tank would still hold, never below 0: null where it would run dry or with no reading.</summary>
+    private static double? Left(double? left) => left >= 0 ? left : null;
+
+    /// <summary>
+    /// What the tank would lack, as a positive share of at least <see cref="LeastShort"/>: null where it would hold fuel
+    /// or with no reading.
+    /// </summary>
+    private static double? Short(double? left) => left < 0 ? Math.Max(-left.Value, LeastShort) : null;
 
     /// <summary>
     /// The player's and the ship's readings, banded by <see cref="ReadingQueries"/> as the state note is, so that a view

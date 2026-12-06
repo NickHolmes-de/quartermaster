@@ -32,8 +32,9 @@ public sealed class TripFuelTests
 
         var row = Assert.Single(TripFuelRows(_trip));
 
-        Assert.Equal(("Cutlass Black", Station, Outpost, FuelKind.Hydrogen.Name, null), (Cleaned(row[0]), Cleaned(row[1]), Cleaned(row[2]), row[3], row[4]));
+        Assert.Equal(("Cutlass Black", Station, Outpost, FuelKind.Hydrogen.Name, null, StoreTables.Yes), (Cleaned(row[0]), Cleaned(row[1]), Cleaned(row[2]), row[3], row[4], row[5]));
         Assert.Equal(("3", "20%", "30%", "50%", "30%", "20%"), FuelFigures(row));
+        Assert.Equal((null, null), ShortFigures(row));
         NoMarker(string.Join('|', row));
     }
 
@@ -62,13 +63,65 @@ public sealed class TripFuelTests
     }
 
     [Fact]
-    public void TripFuelView_ATankThatWouldRunDry_GivesWhatIsLeftBelowZero()
+    public void TripFuelView_AUsualLegWouldRunTheTankDry_IsNo_AndGivesWhatItWouldBeShortBy()
     {
         Legs(0.40, 0.60, 0.50);
 
         var row = Assert.Single(TripFuelRows(_trip with { Hydrogen = 0.45 }));
 
-        Assert.Equal(("-5%", "-15%"), (Share(row[9]), Share(row[10])));
+        Assert.Equal(StoreTables.No, row[5]);
+        Assert.Equal((null, null), (FuelFigures(row).LeftAfterMedian, FuelFigures(row).LeftAfterMost));
+        Assert.Equal(("5%", "15%"), ShortFigures(row));
+    }
+
+    [Fact]
+    public void TripFuelView_OnlyTheMostWouldRunTheTankDry_IsTight_AndGivesWhatIsLeftAfterTheUsual()
+    {
+        Legs(0.40, 0.60, 0.50);
+
+        var row = Assert.Single(TripFuelRows(_trip with { Hydrogen = 0.55 }));
+
+        Assert.Equal(StoreTables.Tight, row[5]);
+        Assert.Equal(("5%", null), (FuelFigures(row).LeftAfterMedian, FuelFigures(row).LeftAfterMost));
+        Assert.Equal((null, "5%"), ShortFigures(row));
+    }
+
+    [Fact]
+    public void TripFuelView_UnderHalfAPercentLeftAfterTheMost_IsYes_AndReadsZeroPercentLeft()
+    {
+        Legs(0.40, 0.497, 0.45);
+
+        var row = Assert.Single(TripFuelRows(_trip));
+
+        Assert.Equal(StoreTables.Yes, row[5]);
+        Assert.Equal(("5%", "0%"), (FuelFigures(row).LeftAfterMedian, FuelFigures(row).LeftAfterMost));
+        Assert.Equal((null, null), ShortFigures(row));
+    }
+
+    [Theory]
+    [InlineData(0.30, StoreTables.Yes)]
+    [InlineData(0.15, StoreTables.Tight)]
+    public void TripFuelView_FewerThanThreeLegs_IsYesOrTightByTheMost(double inTank, string enough)
+    {
+        Legs(0.10, 0.20);
+
+        var row = Assert.Single(TripFuelRows(_trip with { Hydrogen = inTank }));
+
+        Assert.Equal(enough, row[5]);
+        Assert.Null(FuelFigures(row).LeftAfterMedian);
+        Assert.Null(ShortFigures(row).AfterMedian);
+    }
+
+    [Fact]
+    public void TripFuelView_AShortfallUnderOnePercent_IsGivenAsOnePercent()
+    {
+        Legs(0.40, 0.503, 0.45);
+
+        var row = Assert.Single(TripFuelRows(_trip));
+
+        Assert.Equal(StoreTables.Tight, row[5]);
+        Assert.Equal(1.0 / 100, (double)row[13]!, 9);
+        Assert.Equal((null, "1%"), ShortFigures(row));
     }
 
     [Fact]
@@ -83,14 +136,31 @@ public sealed class TripFuelTests
     }
 
     [Fact]
-    public void TripFuelView_NoReading_GivesTheLegsButNothingLeft()
+    public void TripFuelView_NoReading_GivesTheLegsButNothingLeftAndNoWord()
     {
         Legs(0.10, 0.20, 0.30);
 
         var row = Assert.Single(TripFuelRows(_trip with { Hydrogen = null }));
 
-        Assert.Null(row[4]);
+        Assert.Equal((null, null), (row[4], row[5]));
         Assert.Equal(("3", "20%", "30%", null, null, null), FuelFigures(row));
+        Assert.Equal((null, null), ShortFigures(row));
+    }
+
+    [Fact]
+    public void LegsRoutesAndTripFuel_ASmallRiseOverALeg_AreGivenAsNoneUsed()
+    {
+        Legs(-0.01, -0.01, -0.01, -0.01);
+
+        var trip = Assert.Single(TripFuelRows(_trip));
+        var history = HistoryAdapter.Rows(_records, TimeZoneInfo.Utc, places: null);
+
+        // What would be left is what is in the tank, never more.
+        Assert.Equal(("4", "0%", "0%", "50%", "50%", "50%"), FuelFigures(trip));
+        Assert.Equal(StoreTables.Yes, trip[5]);
+        Assert.All(history.Of(StoreTables.Legs), leg => Assert.Equal(0.0, leg[9]));
+        var route = Assert.Single(history.Of(StoreTables.Routes));
+        Assert.Equal(new object?[] { 0.0, 0.0, 0.0 }, route[5..]);
     }
 
     [Theory]
@@ -276,7 +346,10 @@ public sealed class TripFuelTests
 
     /// <summary>A fuel's figures: the legs, the median, the most, what is in the tank, and what would be left after the median and the most.</summary>
     private static (string? Legs, string? Median, string? Most, string? InTank, string? LeftAfterMedian, string? LeftAfterMost) FuelFigures(object?[] row) =>
-        (row[5] is long legs ? Figures.Count((int)legs) : null, Share(row[6]), Share(row[7]), Share(row[8]), Share(row[9]), Share(row[10]));
+        (row[6] is long legs ? Figures.Count((int)legs) : null, Share(row[7]), Share(row[8]), Share(row[9]), Share(row[10]), Share(row[11]));
+
+    /// <summary>What the tank would be short by after the median and the most.</summary>
+    private static (string? AfterMedian, string? AfterMost) ShortFigures(object?[] row) => (Share(row[12]), Share(row[13]));
 
     /// <summary>The rows of <c>now.trip_fuel</c> after <see cref="NowAdapter"/> writes them for the trip, read back through the store in order.</summary>
     private List<object?[]> TripFuelRows(TripNow trip, bool noLedger = false)

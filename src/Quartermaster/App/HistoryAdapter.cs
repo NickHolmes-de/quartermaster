@@ -156,7 +156,7 @@ internal static class HistoryAdapter
             var (to, toBody) = Named(leg.Arrival?.Name, places);
             rows.Add(StoreTables.Legs,
                 number, ShipName(leg.Ship), leg.Ship, from, fromBody, to, toBody,
-                LocalCalendar.DayOf(departed), LocalCalendar.MonthOf(departed), leg.Hydrogen, leg.Quantum,
+                LocalCalendar.DayOf(departed), LocalCalendar.MonthOf(departed), Used(leg.Hydrogen, leg.Spoiled), Used(leg.Quantum, leg.Spoiled),
                 leg.Spoiled?.Words, leg.Version);
             if (leg.Arrival is { } end)
             {
@@ -226,7 +226,19 @@ internal static class HistoryAdapter
     private static void AddRoute(StoreRows rows, string ship, string from, string to, int legs, int spoiled, Spread? spread, PlaceIndex? places) =>
         rows.Add(StoreTables.Routes,
             ShipName(ship), Named(from, places).Name, Named(to, places).Name, (long)legs, (long)spoiled,
-            spread?.Median, spread?.LowerQuartile, spread?.UpperQuartile);
+            Used(spread?.Median), Used(spread?.LowerQuartile), Used(spread?.UpperQuartile));
+
+    /// <summary>
+    /// A leg's fuel used as the LLM is given it, never below 0: a fuel that rose over a leg by the reading's noise was used
+    /// at 0 (docs/voice-llm-readings.md "A Reading Whose Sign Matters"). The ledger keeps the sign.
+    /// </summary>
+    internal static double? Used(double? used) => used is { } u ? Math.Max(u, 0) : null;
+
+    /// <summary>
+    /// A leg's fuel used as the LLM is given it: as <see cref="Used(double?)"/>, but null where a spoiled leg's fuel rose,
+    /// since a refill on the way, not the reading's noise, is what raised it, and 0% would say the leg took no fuel.
+    /// </summary>
+    private static double? Used(double? used, LegSpoiler? spoiled) => spoiled is not null && used < 0 ? null : Used(used);
 
     /// <summary>An open run's age in whole days.</summary>
     private static long AgeDays(LedgerRun run, DateTimeOffset now) => (long)(now - run.Start).TotalDays;

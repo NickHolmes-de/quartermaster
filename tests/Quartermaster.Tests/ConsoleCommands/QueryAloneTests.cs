@@ -68,9 +68,9 @@ public sealed class QueryAloneTests : IDisposable
         // Each column read through the view names its table's column, so that a word is cleaned as a word and a share rounded as one.
         using var json = System.Text.Json.JsonDocument.Parse(_store.Tool.Run("SELECT * FROM trip_fuel").Json);
         Assert.Equal(
-            ["ship", "from_stop", "to_stop", "fuel", "reason", "leg_count", "usual_share", "most_share", "in_tank_share", "left_after_usual_share", "left_after_most_share"],
+            ["ship", "from_stop", "to_stop", "fuel", "reason", "enough", "leg_count", "usual_share", "most_share", "in_tank_share", "left_after_usual_share", "left_after_most_share", "short_after_usual_share", "short_after_most_share"],
             json.RootElement.GetProperty("columns").EnumerateArray().Select(c => c.GetString()));
-        Assert.Equal("Cutlass Black | Everus Harbor | Lorville | hydrogen |  | 5 | 12% | 14% | 40% | 28% | 26%", Rows("SELECT * FROM trip_fuel"));
+        Assert.Equal("Cutlass Black | Everus Harbor | Lorville | hydrogen |  | yes | 5 | 12% | 14% | 40% | 28% | 26% |  | ", Rows("SELECT * FROM trip_fuel"));
     }
 
     [Fact]

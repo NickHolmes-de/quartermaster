@@ -49,8 +49,9 @@ public static class Figures
     public static string Hours(double hours) => Decimals.Fixed(hours, 1);
 
     /// <summary>
-    /// A share of the tank, given as a fraction, to a whole percent: <c>12%</c>, and <c>-12%</c> below 0, a tank that
-    /// would run dry. A share that rounds to 0 is <c>0%</c>, never <c>-0%</c>.
+    /// A share, given as a fraction, to a whole percent: <c>12%</c>, and <c>-12%</c> below 0, though no fuel figure
+    /// reaches the LLM below 0 (docs/voice-llm-readings.md "A Reading Whose Sign Matters"). A share that rounds to 0 is
+    /// <c>0%</c>, never <c>-0%</c>.
     /// </summary>
     public static string Share(double fraction) => Decimals.Fixed(fraction * 100, 0) + "%";
 

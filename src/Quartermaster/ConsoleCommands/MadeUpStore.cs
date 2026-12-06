@@ -228,10 +228,16 @@ internal sealed class MadeUpStore : IDisposable
             .ToList();
         var usual = used.Count >= 3 ? used[used.Count / 2] : (double?)null;
         var most = used[^1];
-        // The hydrogen's row alone, since no made-up leg has a quantum figure.
+        // The hydrogen's row alone, since no made-up leg has a quantum figure; the tank holds fuel after the most, so the
+        // fuel is enough and nothing is short.
+        if (inTank - most < 0)
+        {
+            throw new InvalidOperationException("The made-up trip is to leave fuel in the tank after the leg that used the most.");
+        }
+
         rows.Add(StoreTables.TripFuel,
-            Cutlass, Everus, Lorville, FuelKind.Hydrogen.Name, usual is null ? NowAdapter.FewLegsNote : null,
-            (long)used.Count, usual, most, inTank, inTank - usual, inTank - most);
+            Cutlass, Everus, Lorville, FuelKind.Hydrogen.Name, usual is null ? NowAdapter.FewLegsNote : null, StoreTables.Yes,
+            (long)used.Count, usual, most, inTank, inTank - usual, inTank - most, null, null);
 
         // The invented player and ship, as the app writes them: the food is given the low band here, since no threshold
         // is set before #356.

@@ -40,7 +40,7 @@ A field the app can't read is said as not known, never taken as well.
 
 ## A Reading Whose Sign Matters
 
-No fuel figure is to reach the LLM below 0. Where a sign would carry the meaning, the code says it in a word of its own and gives the figure as a positive one beside it, so that the model never has to read a minus sign to get the answer right. This is decided and not yet built: until #523, `trip_fuel` gives what would be left below 0% where the tank would run dry, as `docs/voice-llm-views.md` describes.
+No fuel figure is to reach the LLM below 0. Where a sign would carry the meaning, the code says it in a word of its own and gives the figure as a positive one beside it, so that the model never has to read a minus sign to get the answer right.
 
 - **Why**: nothing checks an answer's figures in the app (ADR 0038), so "12% left" could be spoken where the reading was -12%, a tank that would run dry (#253). The model reads a word it is given more reliably than it keeps a sign it must copy, and the word is the answer to "will I make it".
 - **`trip_fuel`, on each fuel's row**:
@@ -49,11 +49,10 @@ No fuel figure is to reach the LLM below 0. Where a sign would carry the meaning
   - **`left_after_usual_share` and `left_after_most_share`** are never below 0%: null where the tank would run dry. They round as every share does, so that a tank left with under half a percent reads 0% beside `yes` or `tight`, and the word, not the figure, says whether the fuel lasts.
   - **`short_after_usual_share` and `short_after_most_share`** take their place there: how much the tank lacks, as a positive share, rounded up to at least 1%, so that a tank that runs dry is never "short by 0%". Null where the tank would hold fuel. So of each pair, `left_after_` and `short_after_`, one holds a figure, or neither with no reading.
   - **`query`'s description** asks the LLM to answer "will I make it" from `enough`, and to give a figure only as the column names it: what is left, or what it would be short by.
-- **A leg's fuel used** is never below 0% in `legs` and `routes`, nor the usual and the most in `trip_fuel` (`usual_share`, `most_share`): a fuel that rose by less than 0.02 over a leg leaves the leg in the figures (`docs/ledger-legs.md` "What Spoils a Leg"), and is given as 0% used, since the rise is the reading's noise and not fuel gained.
+- **A leg's fuel used** is never below 0% in `legs` and `routes`, nor the usual and the most in `trip_fuel` (`usual_share`, `most_share`): a fuel that rose by less than 0.02 over a leg leaves the leg in the figures (`docs/ledger-legs.md` "What Spoils a Leg"), and is given as 0% used, since the rise is the reading's noise and not fuel gained. What would be left is worked out from the usual and the most as given, so that it is never more than is in the tank. A spoiled leg whose fuel rose, as on a refill on the way, has no figure, since 0% would say it took none.
 - **The other fuel figures can't be below 0**: a share in the tank (`now`, `ship_now`) is the game's reading from 0 to 1, and `hydrogen_lasts` is words or a time.
 - **The ledger keeps its signs**: `UsualFuel` and the callouts' `TripKind` stay signed, since only the code reads them. The change is in what `NowAdapter` writes to `now.trip_fuel` and in the views.
 - **Money** is not a reading: a run's loss reaches the LLM as a negative profit or rate, and is #522's.
-- **The code** is #523's.
 
 ## The Bands
 
