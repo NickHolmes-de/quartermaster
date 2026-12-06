@@ -484,6 +484,32 @@ public sealed class AnswersTests : IDisposable
     }
 
     [Fact]
+    public async Task Ask_ANameOfTheUniverseSaid_HandsOnTheNamesTheLineSent()
+    {
+        _store.Held = new UniverseNames([new("Anvil F7C-M Super Hornet", "ships", null), new("Tempest", "components", "PowerPlant")]);
+        var named = new List<IReadOnlyList<string>>();
+        var answers = new Answers(_sender, _readings, new ExchangeBudget(TimeProvider.System), Say, (_, _) => { }, _time, _log, store: _store, namesSent: named.Add);
+        _llm.Answer("It carries its stock guns.");
+
+        await answers.AskAsync("what does a stock Super Hornet carry", TestContext.Current.CancellationToken);
+
+        Assert.Equal(["Anvil F7C-M Super Hornet"], Assert.Single(named));
+    }
+
+    [Fact]
+    public async Task Ask_NoNameOfTheUniverseSaid_HandsOnNoNames()
+    {
+        _store.Held = new UniverseNames([new("Tempest", "components", "PowerPlant")]);
+        var named = new List<IReadOnlyList<string>>();
+        var answers = new Answers(_sender, _readings, new ExchangeBudget(TimeProvider.System), Say, (_, _) => { }, _time, _log, store: _store, namesSent: named.Add);
+        _llm.Answer("Nothing to say.");
+
+        await answers.AskAsync("hello", TestContext.Current.CancellationToken);
+
+        Assert.Empty(named);
+    }
+
+    [Fact]
     public async Task Ask_NoNameOfTheUniverseSaid_SendsNoNamesLine()
     {
         _store.Held = new UniverseNames([new("Tempest", "components", "PowerPlant")]);

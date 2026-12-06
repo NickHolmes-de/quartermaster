@@ -30,6 +30,12 @@ public sealed class AnswerCheck
         _check.AllowInputs(new SqlQueryCall(string.Empty, run.Sql));
     }
 
+    /// <summary>
+    /// Takes out of each sentence the names the exchange's names' line sent (<see cref="UniverseNames.NamesSent"/>), as
+    /// a result's names are, so that a digit in a ship's name said from that line is not read as a figure (#521).
+    /// </summary>
+    public void Named(IEnumerable<string> names) => _check.AllowNames(names);
+
     /// <summary>Each sentence that fails the check, in order, with the first number or date of it the check does not allow.</summary>
     public IReadOnlyList<CheckCut> Failures(IEnumerable<string> sentences)
     {

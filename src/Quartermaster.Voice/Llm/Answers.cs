@@ -40,7 +40,8 @@ public sealed class Answers(
     TimeProvider time,
     AppLog log,
     LlmThinking thinking = LlmThinking.Off,
-    IStoreQueries? store = null)
+    IStoreQueries? store = null,
+    Action<IReadOnlyList<string>>? namesSent = null)
 {
     public static readonly TimeSpan ExchangeTimeout = TimeSpan.FromSeconds(30);
 
@@ -356,6 +357,7 @@ public sealed class Answers(
     /// The line of the universe's names the player's words hold (ADR 0039, <see cref="LlmAllowList.Names"/>), sent as a
     /// block of its own after the opening, so that the model reads it as the code's and never as the player's; null
     /// with no store, no name said, or a read that failed, which is logged by its type alone, and the exchange goes on.
+    /// The names it sends are handed to <c>namesSent</c>, which only <c>measure-llm</c> gives, for its number check (#521).
     /// </summary>
     private async Task<string?> NamesAsync(string words, CancellationToken cancellation)
     {
@@ -367,7 +369,12 @@ public sealed class Answers(
         string? line;
         try
         {
-            line = LlmAllowList.Names(await store.NamesAsync(cancellation).ConfigureAwait(false), words);
+            var held = await store.NamesAsync(cancellation).ConfigureAwait(false);
+            line = LlmAllowList.Names(held, words);
+            if (line is not null)
+            {
+                namesSent?.Invoke(held.NamesSent(words));
+            }
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {

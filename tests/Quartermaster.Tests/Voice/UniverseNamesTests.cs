@@ -48,6 +48,20 @@ public sealed class UniverseNamesTests
     }
 
     [Fact]
+    public void NamesSent_GivesTheLinesNamesAsHeld_InItsOrder()
+    {
+        var names = Names(Component("Tempest"), Item("Tempest"), Ship("Anvil F7C-M Super Hornet"), Ship("Cutlass Black"));
+
+        Assert.Equal(["Anvil F7C-M Super Hornet", "Tempest"], names.NamesSent("does my super hornet carry a tempest"));
+    }
+
+    [Fact]
+    public void NamesSent_NoNameSaid_GivesNone()
+    {
+        Assert.Empty(Names(Component("Tempest")).NamesSent("how much did I make"));
+    }
+
+    [Fact]
     public void Line_AWordShorterThanThreeLetters_MatchesNothingOnItsOwn()
     {
         Assert.Null(Names(Ship("Anvil F7C-M Super Hornet")).Line("m"));

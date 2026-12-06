@@ -112,6 +112,20 @@ public sealed class UniverseNames
     /// </summary>
     public string? Line(string words)
     {
+        var sent = Sent(words);
+        return sent.Count == 0 ? null : Start + string.Join("; ", sent.Select(Said)) + ".";
+    }
+
+    /// <summary>
+    /// The names the line of <paramref name="words"/> sends, as the views hold them, in the line's order; none when it
+    /// sends none. <c>Answers</c> hands them to <c>measure-llm</c>'s number check, which takes them out of a sentence as
+    /// it does a result's names (#521).
+    /// </summary>
+    public IReadOnlyList<string> NamesSent(string words) => [.. Sent(words).Select(e => e.Name)];
+
+    /// <summary>The entries the player's words hold, at most <see cref="MostNames"/>, in the order they were first said.</summary>
+    private List<Entry> Sent(string words)
+    {
         ArgumentNullException.ThrowIfNull(words);
         var said = Words(words);
         var found = new Dictionary<Entry, Match>();
@@ -135,19 +149,13 @@ public sealed class UniverseNames
             }
         }
 
-        if (found.Count == 0)
-        {
-            return null;
-        }
-
-        var sent = found
+        return [.. found
             .OrderByDescending(f => f.Value.Whole)
             .ThenByDescending(f => f.Value.Words.Count)
             .ThenBy(f => f.Value.First)
             .Take(MostNames)
             .OrderBy(f => f.Value.First)
-            .Select(f => Said(f.Key));
-        return Start + string.Join("; ", sent) + ".";
+            .Select(f => f.Key)];
     }
 
     /// <summary>One name said: <c>"Tempest" is a PowerPlant in components and items</c>.</summary>

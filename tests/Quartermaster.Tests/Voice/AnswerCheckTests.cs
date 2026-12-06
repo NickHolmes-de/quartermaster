@@ -47,6 +47,20 @@ public sealed class AnswerCheckTests
         Assert.Empty(Failures("You are at HUR-L2.", Ran("SELECT place FROM now", names: ["HUR-L2"])));
 
     [Fact]
+    public void Failures_ANameTheNamesLineSent_IsNotReadAsAFigure_WholeOrByItsDesignation()
+    {
+        var check = new AnswerCheck(Thirtieth);
+        check.Ran(Ran("SELECT l.slot, l.item FROM stock_loadouts l JOIN ships s ON s.ship_id = l.ship_id WHERE s.name LIKE '%Super Hornet%'"));
+        check.Named(["Anvil F7C-M Super Hornet"]);
+
+        Assert.Empty(check.Failures(["All as listed in my books for the stock Anvil F7C-M Super Hornet.", "The F7C-M carries its stock guns."]));
+    }
+
+    [Fact]
+    public void Failures_NoNamesLine_StillReadsTheNamesDigitAsAFigure() =>
+        Assert.Equal("7", Assert.Single(Failures("That is the stock Anvil F7C-M Super Hornet.", Ran("SELECT item FROM stock_loadouts"))).Failed);
+
+    [Fact]
     public void Failures_ARefusedRun_AllowsNothing() =>
         Assert.Single(Failures("Mining made 41,000 aUEC.", Ran("SELECT 1", ["41,000"], refused: "not allowed")));
 

@@ -387,6 +387,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
         using var store = new MadeUpStore(time, run => queries.Add(run));
         var counting = new CountingClient(client);
         var carried = new List<string>();
+        var named = new List<string>();
         var said = new List<Saying>();
         var started = Stopwatch.GetTimestamp();
         double? first = null;
@@ -417,7 +418,8 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
             time,
             log,
             thinking,
-            store.Tool);
+            store.Tool,
+            sent => named.AddRange(sent));
         var exchange = await answers.AskAsync(utterance.Words, cancellation).ConfigureAwait(false);
         var ending = exchange.Text;
         var rounds = exchange.Requests;
@@ -443,8 +445,10 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
         var cut = heard.Any(s => s is ClipSaying { Clip: ClipTable.NoAnswer });
         var texts = heard.Select(s => s.Value).OfType<TextSaying>().ToList();
 
-        // The whole answer is checked once it is spoken, against what every query the store ran gave (ADR 0038).
+        // The whole answer is checked once it is spoken, against what every query the store ran gave (ADR 0038), with
+        // the names the exchange's names' line sent taken out as a result's are (#521).
         var check = new AnswerCheck(today);
+        check.Named(named);
         foreach (var run in queries)
         {
             check.Ran(run);
