@@ -18,7 +18,6 @@ public static class ClipTable
     public const string NoKey = "no_key";
     public const string NoAnswer = "no_answer";
     public const string AnswersPaused = "answers_paused";
-    public const string CouldntCheck = "couldnt_check";
     public const string CommandOnItsOwn = "command_on_its_own";
     public const string NoFocus = "no_focus";
     public const string NotBound = "not_bound";
@@ -48,7 +47,6 @@ public static class ClipTable
         new(NoKey, "No key for answers."),
         new(NoAnswer, "No answer came."),
         new(AnswersPaused, "Answers are paused for now."),
-        new(CouldntCheck, "I couldn't check that answer."),
         new(CommandOnItsOwn, "Say the command on its own."),
         new(NoFocus, "The game needs the focus."),
         new(NotBound, "That command has no key."),

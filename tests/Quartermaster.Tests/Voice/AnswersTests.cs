@@ -38,7 +38,7 @@ public sealed class AnswersTests : IDisposable
         (LlmTools.Query, $$"""{"sql": "{{sql}}"}""");
 
     [Fact]
-    public async Task Ask_AQuestion_CallsTheQuery_AndSpeaksTheCheckedAnswer()
+    public async Task Ask_AQuestion_CallsTheQuery_AndSpeaksTheAnswer()
     {
         _llm.Call(Query());
         _llm.Answer("Mining made 41,000 aUEC this month. That is 16,400 an hour.");
@@ -116,12 +116,12 @@ public sealed class AnswersTests : IDisposable
         await _answers.AskAsync("where is Lorvill", TestContext.Current.CancellationToken);
 
         Assert.Single(_store.Calls);
-        Assert.Equal(["Lorville is a city on Hurston, about 1,700 km away."], Texts());
-        Assert.Equal("couldnt_check", Assert.IsType<ClipSaying>(_said[^1]).Clip);
+        Assert.Equal(["Lorville is a city on Hurston, about 1,700 km away.", "It is 45 km from the pad."], Texts());
+        Assert.Empty(_said.OfType<ClipSaying>());
     }
 
     [Fact]
-    public async Task Ask_HowAmIDoing_RunsAQuery_AndAFigureItDidNotGiveIsCut()
+    public async Task Ask_HowAmIDoing_RunsAQuery_AndAFigureItDidNotGiveIsSpoken()
     {
         (_store.Columns, _store.Rows) = (["health_share", "health_band", "food_share", "food_band"], [["82%", "normal", "18%", "low"]]);
         _llm.Call(Query("SELECT health_share, health_band, food_share, food_band FROM player_now"));
@@ -130,8 +130,7 @@ public sealed class AnswersTests : IDisposable
         await _answers.AskAsync("how am I doing", TestContext.Current.CancellationToken);
 
         Assert.Single(_store.Calls);
-        Assert.Equal(["Food's low at 18%, and your health reads 82%."], Texts());
-        Assert.Equal("couldnt_check", Assert.IsType<ClipSaying>(_said[^1]).Clip);
+        Assert.Equal(["Food's low at 18%, and your health reads 82%.", "Your oxygen reads 64%."], Texts());
     }
 
     [Fact]
@@ -147,92 +146,29 @@ public sealed class AnswersTests : IDisposable
     }
 
     [Fact]
-    public async Task Ask_ANumberOnlyThePlayerSaid_IsCut()
+    public async Task Ask_ANumberOnlyThePlayerSaid_IsSpoken()
     {
         _llm.Call(Query());
         _llm.Answer("Yes, you made 50,000 aUEC.");
 
         await _answers.AskAsync("did I make 50,000 this month", TestContext.Current.CancellationToken);
 
-        Assert.Empty(Texts());
-        Assert.Equal("couldnt_check", Assert.IsType<ClipSaying>(_said[^1]).Clip);
+        Assert.Equal(["Yes, you made 50,000 aUEC."], Texts());
+        Assert.Empty(_said.OfType<ClipSaying>());
     }
 
     [Fact]
-    public async Task Ask_TheLimitAQueryWasMadeWith_Passes()
-    {
-        _llm.Call(Query("SELECT activity, profit_auec FROM runs ORDER BY run DESC LIMIT 4"));
-        _llm.Answer("Of your last 4 runs, mining made 41,000 aUEC.");
-
-        await _answers.AskAsync("what did my last four runs make", TestContext.Current.CancellationToken);
-
-        Assert.Equal(["Of your last 4 runs, mining made 41,000 aUEC."], Texts());
-    }
-
-    [Fact]
-    public async Task Ask_TheMonthAQueryWasMadeWith_Passes()
-    {
-        _llm.Call(Query("SELECT sum(profit_auec) AS profit_auec FROM runs WHERE activity = 'mining' AND month = '2026-10'"));
-        _llm.Answer("In 2026-10 mining made 41,000 aUEC.");
-
-        await _answers.AskAsync("what did mining make in October", TestContext.Current.CancellationToken);
-
-        Assert.Equal(["In 2026-10 mining made 41,000 aUEC."], Texts());
-    }
-
-    [Theory]
-    [InlineData("Today, 2026-11-30, you made 12,400 aUEC.", true)]
-    [InlineData("In 2026-11 you made 12,400 aUEC.", true)]
-    [InlineData("Your run on 2026-11-28 made 12,400.", true)]
-    [InlineData("Your run on 2026-11-29 made 12,400.", false)]
-    [InlineData("You made 30 aUEC.", false)]
-    [InlineData("Your run on the 28th made 12,400.", false)]
-    public async Task Ask_OnTheThirtieth_AllowsTodaysDateOnlyWhole(string answer, bool passes)
-    {
-        _time.Now = new DateTimeOffset(2026, 11, 30, 12, 0, 0, TimeSpan.Zero);
-        (_store.Columns, _store.Rows) = (["day", "profit_auec"], [["2026-11-28", "12,400"]]);
-        _llm.Call(Query("SELECT day, profit_auec FROM runs ORDER BY run DESC LIMIT 1"));
-        _llm.Answer(answer);
-
-        await _answers.AskAsync("what did I make today", TestContext.Current.CancellationToken);
-
-        Assert.Equal(passes ? [answer] : [], Texts());
-    }
-
-    [Fact]
-    public async Task Ask_AnAnswerWithANumberNoQueryGave_IsCutThere()
+    public async Task Ask_AnAnswerWithANumberNoQueryGave_IsSpokenWhole()
     {
         _llm.Call(Query());
         _llm.Answer("Mining made 41,000 aUEC. That is about 25,000 an hour. Well done.");
 
-        await _answers.AskAsync("what did mining make", TestContext.Current.CancellationToken);
-
-        Assert.Equal(["Mining made 41,000 aUEC."], Texts());
-        Assert.Equal("couldnt_check", Assert.IsType<ClipSaying>(_said[^1]).Clip);
-        Assert.Contains("an answer cut by the number check", _logText.ToString(), StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [InlineData("That is 98,765 an hour.", "98,765", "a figure in digits")]
-    [InlineData("That is ninety-eight thousand an hour.", "ninety-eight thousand", "a number in words")]
-    [InlineData("It was your twenty-third run.", "twenty-third", "an ordinal")]
-    [InlineData("That is about three quarters of salvage.", "three quarters", "a fraction or multiple")]
-    [InlineData("That is twice what salvage made.", "twice", "a fraction or multiple")]
-    [InlineData("You flew two dozen runs.", "two dozen", "a fraction or multiple")]
-    [InlineData("On 2026-10-17 it made more.", "2026-10-17", "a date or month")]
-    public async Task Ask_AnAnswerCutInTheAppsPath_LogsTheKindOfTheFailedFigure_NeverTheFigure(string sentence, string figure, string kind)
-    {
-        _llm.Call(Query());
-        _llm.Answer($"Mining made 41,000 aUEC. {sentence}");
-
         var ending = await _answers.AskAsync("what did mining make", TestContext.Current.CancellationToken);
 
-        var log = _logText.ToString();
-        Assert.Contains($"an answer cut by the number check, at {kind}", log, StringComparison.Ordinal);
-        Assert.Equal(kind, ending.CutAt?.Text());
-        Assert.DoesNotContain(figure, log, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain(figure.Replace(",", string.Empty, StringComparison.Ordinal), log, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain(sentence, log, StringComparison.Ordinal);
+        Assert.Equal(["Mining made 41,000 aUEC.", "That is about 25,000 an hour.", "Well done."], Texts());
+        Assert.Empty(_said.OfType<ClipSaying>());
+        Assert.Equal(new ExchangeEnding(ExchangeOutcome.Answered, 2, 3), ending);
+        Assert.DoesNotContain("number check", _logText.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -319,18 +255,6 @@ public sealed class AnswersTests : IDisposable
 
         Assert.Equal(0, spokenMidway);
         Assert.Equal(["Mining made 41,000 aUEC this month.", "That is 16,400 an hour."], Texts());
-    }
-
-    [Fact]
-    public async Task Ask_RoundTwoEndingWithoutACall_IsChecked()
-    {
-        _llm.Call(Query());
-        _llm.Answer("That is about 25,000 an hour. Mining made 41,000 aUEC.");
-
-        await _answers.AskAsync("what did mining make", TestContext.Current.CancellationToken);
-
-        Assert.Empty(Texts());
-        Assert.Equal("couldnt_check", Assert.IsType<ClipSaying>(Assert.Single(_said)).Clip);
     }
 
     [Fact]

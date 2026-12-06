@@ -4,7 +4,7 @@ The part of voice (`docs/voice.md`) on the debriefs and their fallback, and on t
 
 ## The Debriefs
 
-A debrief tells the player, in a few sentences, what a run or a session earned and how it compares, from figures the code worked out (`CLAUDE.md` "Ground Rules"). The LLM words it, Claude Sonnet 5.5 (`docs/voice-llm-models.md` "The Models"), and the code checks every number before it is spoken.
+A debrief tells the player, in a few sentences, what a run or a session earned and how it compares, from figures the code worked out (`CLAUDE.md` "Ground Rules"). The LLM words it, Claude Sonnet 5.5 (`docs/voice-llm-models.md` "The Models"), and it is spoken as the LLM wrote it, its numbers unchecked (ADR 0038).
 
 ### When One Is Given
 
@@ -38,13 +38,13 @@ The code builds the debrief's figures from the ledger's methods, as the views of
 
 - **One request**, with a system prompt of its own, today's date and the debrief's figures, with no state note (`docs/voice-llm-state-note.md` "The State Note") and no tools, so that nothing a debrief returns can act in the game (GAME-16). It counts as an exchange against the hourly bound (CLOUD-7), and keeps the other limits of `docs/voice-llm-checking.md` "The Limits", with `max_tokens` of 200 for a run's debrief and 400 for a session's.
 - **The system prompt** opens with the crew member's persona (`docs/voice-llm.md` "The Crew Member"), and asks for the length of the table above, the figures copied as given, plain spoken English, no lists, and no fact that is not in the figures.
-- **Checked whole before any of it is spoken**, since no one waits on it: every number must be one of the figures sent, as for an answer (`docs/voice-llm-checking.md` "Checking the Answer"), and the sentences must be no more than the debrief's length. A debrief that fails either is replaced by the fallback below, so that a debrief is never cut part-way.
+- **Its length is checked whole before any of it is spoken**, since no one waits on it: the sentences must be no more than the debrief's length. A debrief longer than that is replaced by the fallback below, so that a debrief is never cut part-way. Its numbers are not checked, as an answer's are not (`docs/voice-llm-checking.md` "Checking the Answer"): a figure the LLM works out is spoken as written. No measure checks them either, since `measure-llm` gives no debrief.
 - **Spoken through text-to-speech** (#141), as an answer is (ADR 0015), as a debrief in the speaker's queue.
 - **The code** is `Debriefs` in `Quartermaster.Voice` (`Llm/`), with the figures as the allow-list's records `RunDebriefFigures` and `SessionDebriefFigures`, and its fallback templates; and, in the executable's `App`, `DebriefTriggers`, which takes the credits, the session's end and the phrases, decides when one is due, gives it off the dispatcher and builds its figures, and its `DebriefWaits`, which holds the 2 minutes and the 10 seconds. The questions and the debriefs share one hourly bound (`ExchangeBudget`) and one sender (`LlmSender`), so that a debrief's request is logged as a question's, with its time, and a key refused or accepted during a debrief shows on the tray.
 
 ### Without the LLM
 
-With no key, no network, the API failing, the hourly bound reached, a debrief that fails its check, or its wording failing in any other way, the debrief is the fallback: a template in the code for each debrief, filled with the same figures and spoken through text-to-speech. So a debrief works offline, in plainer words.
+With no key, no network, the API failing, the hourly bound reached, a debrief longer than its length, or its wording failing in any other way, the debrief is the fallback: a template in the code for each debrief, filled with the same figures and spoken through text-to-speech. So a debrief works offline, in plainer words.
 
 - **A run's**, made up: "Contract run done. Profit 12,400 aUEC in 0.6 hours, 20,700 an hour, 3rd of your last 10."
 - **A session's**, made up: "Session over: 2.5 hours, 4 runs, profit 51,000 aUEC, 20,400 an hour. 1 run still open."
@@ -57,7 +57,7 @@ A faction, a stop's name and a ship's class come from the game, in an answer, a 
 - **Cleaned before it is spoken**: the characters GAME-13 replaces are taken out (`UnsafeCharacters` in `Quartermaster.Core`, whose ranges the report's `ConsoleText.Clean` replaces), and a value longer than 64 characters (`GameText.LongestName`) is cut there (`SpokenText.Name`, CLOUD-11). A name in a tool's result is a `GameName`, which only `SpokenText.Name` and `SpokenText.ShipName` make, so that it reaches the answer cleaned (`docs/voice-llm-allow-list.md` "The Allow-List").
 - **A ship's class is spoken as a name** (`SpokenText.ShipName`): its underscores made spaces, and a leading maker's code of four capitals dropped, so that `DRAK_Cutlass_Black` is "Cutlass Black". Where the class has no such code, it is spoken as it is, cleaned.
 - **A word in neither lexicon is spelled out** and counted in the log without its text (ADR 0015), so that a name is never dropped silently.
-- **A number in a name** is spoken as part of the name, and is not checked as a figure: the check of an answer's or a debrief's numbers first takes out each name the exchange sent, so that a stop named with a digit doesn't fail it (`docs/voice-llm-checking.md` "Checking the Answer").
-- **Only 0 to 9 are digits**, where a figure or a date is read, to be spoken in words or checked: `NumberWords`, `SpokenText`'s dates and `NumberCheck`. A fullwidth or Arabic-Indic digit in a name is read as no figure, so that it can't throw. It is not spoken either, since only letters and a few signs reach the voice.
+- **A number in a name** is spoken as part of the name. `measure-llm`'s number check first takes out each name the exchange sent, so that a stop named with a digit doesn't fail it (`docs/voice-llm-checking.md` "Checking the Answer").
+- **Only 0 to 9 are digits**, where a figure or a date is read, to be spoken in words or checked by `measure-llm`: `NumberWords`, `SpokenText`'s dates and `NumberCheck`. A fullwidth or Arabic-Indic digit in a name is read as no figure, so that it can't throw. It is not spoken either, since only letters and a few signs reach the voice.
 - **Spoken as plain text** (CLOUD-11), with nothing that could change how it is spoken.
 - **Made ready with few copies**: `SpokenText.ForVoice` keeps the words and signs, joins a sign to its word and makes runs of spaces one in a single pass into one buffer; `NumberWords` writes each figure from the span of its match into one builder; `Lexicon` looks each word up lowered on the stack, through the set's alternate lookup, and builds a text anew only when a word is spelled out; and `Sentence.Split` makes each sentence a string once, trimmed.

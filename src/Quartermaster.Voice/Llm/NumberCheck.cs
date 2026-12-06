@@ -7,7 +7,8 @@ using Quartermaster.Calendar;
 namespace Quartermaster.Voice.Llm;
 
 /// <summary>
-/// The check of an answer's numbers (CLOUD-10, docs/voice-llm-checking.md "Checking the Answer"): every number in a
+/// The check of an answer's numbers, which only <c>measure-llm</c> runs (<see cref="AnswerCheck"/>, ADR 0038,
+/// docs/voice-llm-checking.md "Checking the Answer"): every number in a
 /// sentence, in digits or in words, must be one that a query of the exchange returned, as returned, or a checked input
 /// of a call (a count, a period's month, a <c>query</c>'s bare <c>LIMIT</c> and the dates it wrote). A date or month in
 /// the tools' form is one figure, allowed only where it is today's, a month a tool was called with or a <c>query</c>

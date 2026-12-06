@@ -245,7 +245,7 @@ public sealed class LlmMeasureTests : IDisposable
     }
 
     [Fact]
-    public async Task Run_PrintsTheNumberThatFailedTheCheck_AndItsSentenceBelow_ForEachAnswerItCut()
+    public async Task Run_PrintsEverySentenceThatFailsTheCheck_WithItsNumberAndKind_AndScoresTheAnswerWhole()
     {
         var set = LlmMeasure.ReadSet(
         [
@@ -253,19 +253,24 @@ public sealed class LlmMeasureTests : IDisposable
             "question | query | will I make it again",
         ]);
         _llm.Call(HydrogenCall);
-        _llm.Answer("You have 40% of your hydrogen. That is about 13% on average, and 14% at worst.");
+        _llm.Answer("That is about 13% on average. You have 40% of your hydrogen. It is twice what you need.");
         _llm.Call(HydrogenCall);
         _llm.Answer("You have 40% of your hydrogen, 23 minutes at this burn.");
 
         var results = await new LlmMeasure(_llm, _keys, TimeProvider.System, _output).RunAsync(set, TestContext.Current.CancellationToken);
 
-        Assert.Equal(["13%", null], results.Select(r => r.CutAt));
-        Assert.Equal(["That is about 13% on average, and 14% at worst.", null], results.Select(r => r.CutSentence));
+        Assert.Equal(
+            [new CheckCut("13%", FigureKind.Digits, "That is about 13% on average."), new CheckCut("twice", FigureKind.FractionOrMultiple, "It is twice what you need.")],
+            results[0].FailuresFound);
+        Assert.Empty(results[1].FailuresFound);
+        Assert.Equal([3, 1], results.Select(r => r.Sentences));
+        Assert.Equal([false, true], results.Select(r => r.Checked));
         var lines = _output.ToString().Split(Environment.NewLine);
-        Assert.Equal([FigureKind.Digits, null], results.Select(r => r.CutKind));
-        Assert.EndsWith("\"will I make it\" -> query, cut at \"13%\", a figure in digits", lines[0], StringComparison.Ordinal);
-        Assert.Equal("  cut: \"That is about 13% on average, and 14% at worst.\"", lines[2]);
-        Assert.EndsWith("\"will I make it again\" -> query", lines[3], StringComparison.Ordinal);
+        Assert.EndsWith("\"will I make it\" -> query, fails at \"13%\", a figure in digits, fails at \"twice\", a fraction or multiple", lines[0], StringComparison.Ordinal);
+        Assert.Contains(", failed the number check,", lines[0], StringComparison.Ordinal);
+        Assert.Equal("  fails: \"That is about 13% on average.\"", lines[2]);
+        Assert.Equal("  fails: \"It is twice what you need.\"", lines[3]);
+        Assert.EndsWith("\"will I make it again\" -> query", lines[4], StringComparison.Ordinal);
     }
 
     [Fact]

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Quartermaster.ConsoleCommands;
@@ -659,17 +660,22 @@ public sealed class StoreQueryToolTests : IDisposable
         var run = Run("SELECT activity FROM runs WHERE month = '2026-11' ORDER BY run DESC LIMIT 3");
         Assert.Equal(3, Rows(run).Count);
         Assert.DoesNotContain("3", run.Allowed);
+        var check = new AnswerCheck(DateOnly.Parse(Today, CultureInfo.InvariantCulture));
+        check.Ran(run);
+        Assert.Empty(check.Failures(["Your last three runs in 2026-11."]));
     }
 
     [Fact]
-    public async Task Ask_ARefusedQuery_AllowsNotEvenItsLimit()
+    public void AnswerCheck_ARefusedQuery_AllowsNotEvenItsLimit()
     {
-        _llm.Call(("query", """{"sql": "SELECT * FROM history.runs LIMIT 3"}"""));
-        _llm.Answer("Your last three runs.");
+        var run = _store.Tool.Run("SELECT * FROM history.runs LIMIT 3");
+        Assert.NotNull(run.Refused);
+        var check = new AnswerCheck(DateOnly.Parse(Today, CultureInfo.InvariantCulture));
 
-        var ending = await Answers(_store.Tool).AskAsync("what were my last three runs", TestContext.Current.CancellationToken);
+        check.Ran(run);
 
-        Assert.Equal(ExchangeOutcome.AnswerCut, ending.Outcome);
+        var failure = Assert.Single(check.Failures(["Your last three runs."]));
+        Assert.Equal(new CheckCut("three", FigureKind.Words, "Your last three runs."), failure);
     }
 
     private readonly FakeLlmClient _llm = new();
@@ -713,17 +719,17 @@ public sealed class StoreQueryToolTests : IDisposable
     }
 
     [Fact]
-    public async Task Ask_ARefusedQuery_IsAnErrorResult_ThatAllowsNoFigure()
+    public async Task Ask_ARefusedQuery_IsAnErrorResult_AndTheAnswerAfterItIsSpokenUnchecked()
     {
         _llm.Call(("query", """{"sql": "SELECT * FROM history.runs"}"""));
         _llm.Answer("Mining made 55,000.");
 
         var ending = await Answers(_store.Tool).AskAsync("what did mining make", TestContext.Current.CancellationToken);
 
-        Assert.Equal(ExchangeOutcome.AnswerCut, ending.Outcome);
+        Assert.Equal(ExchangeOutcome.Answered, ending.Outcome);
         Assert.True(SentResult(1).IsError);
         Assert.Contains(QueryConnection.NotAllowed, SentResult(1).Text(), StringComparison.Ordinal);
-        Assert.Equal("couldnt_check", Assert.IsType<ClipSaying>(Assert.Single(_said)).Clip);
+        Assert.Equal("Mining made 55,000.", Assert.IsType<TextSaying>(Assert.Single(_said)).Text);
         Assert.Contains("The tool query was refused", _logText.ToString(), StringComparison.Ordinal);
     }
 
@@ -740,7 +746,7 @@ public sealed class StoreQueryToolTests : IDisposable
     }
 
     [Fact]
-    public async Task Ask_AnAnswerWithAFigureTheQueryWrote_IsCut_AndAnActionBesideItIsNotCarriedOut()
+    public async Task Ask_AnActionBesideAQuery_IsNotCarriedOut_AndAFigureTheQueryWroteIsSpokenButFailsTheCheck()
     {
         var llm = _llm;
         var said = _said;
@@ -753,11 +759,15 @@ public sealed class StoreQueryToolTests : IDisposable
 
         Assert.Empty(carried);
         Assert.Equal("command_on_its_own", Assert.IsType<ClipSaying>(said[0]).Clip);
-        Assert.Equal("couldnt_check", Assert.IsType<ClipSaying>(said[^1]).Clip);
-        Assert.Empty(said.OfType<TextSaying>());
+        Assert.Equal("You made 50,000.", Assert.IsType<TextSaying>(said[^1]).Text);
         var result = llm.Requests[1].Messages[^1].Content.Select(b => b.Value).OfType<ToolResultBlock>().First();
         Assert.False(result.IsError);
         Assert.Contains("50,000", result.Text(), StringComparison.Ordinal);
+
+        // measure-llm's check still tells the query's own number from one the store gave (ADR 0038).
+        var check = new AnswerCheck(DateOnly.Parse(Today, CultureInfo.InvariantCulture));
+        check.Ran(Run("SELECT 50000 AS profit_auec"));
+        Assert.Equal("50,000", Assert.Single(check.Failures(["You made 50,000."])).Failed);
     }
 
     private sealed class FixedTime(DateTimeOffset now) : TimeProvider

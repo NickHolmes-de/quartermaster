@@ -18,9 +18,6 @@ public enum ExchangeOutcome
     /// <summary>The answer was spoken whole, in <see cref="ExchangeEnding.Count"/> sentences.</summary>
     Answered,
 
-    /// <summary>A sentence failed the number check, and the answer was cut there (CLOUD-10).</summary>
-    AnswerCut,
-
     /// <summary>The answer held no sentence.</summary>
     NoText,
 

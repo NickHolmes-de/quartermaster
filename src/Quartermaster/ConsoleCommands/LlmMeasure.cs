@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Quartermaster.App;
+using Quartermaster.Calendar;
 using Quartermaster.GameState;
 using Quartermaster.Places;
 using Quartermaster.Voice.Keys;
@@ -64,17 +65,15 @@ internal sealed record MeasuredUtterance(bool IsCommand, IReadOnlyList<string> E
 
 /// <summary>How one utterance went.</summary>
 /// <param name="Right">A command given exactly its actions; a question that ran a query where it needs one, and none where it needs no tool.</param>
-/// <param name="Checked">A question's answer spoken whole, every sentence passing the number check.</param>
+/// <param name="Checked">A question's answer spoken whole, every sentence passing the number check (<see cref="AnswerCheck"/>).</param>
 /// <param name="Milliseconds">From the words to the actions handed on or the first sentence; null with neither.</param>
 /// <param name="Ending">How the exchange ended, as <see cref="ExchangeEnding.Text"/> says it, which holds no word of the utterance or the answer (DATA-19).</param>
 /// <param name="Rounds">The requests the exchange made, at most <see cref="Answers.MostRequests"/>.</param>
-/// <param name="CutAt">
-/// The number or date that failed the number check, as written in the answer, when it was cut. It is the made-up
-/// store's, never the player's, and is printed to the console only (DATA-19).
-/// </param>
-/// <param name="CutSentence">
-/// The sentence the number check cut, so that the reading of a failed number is seen rather than guessed (#322). It
-/// answers a made-up utterance from the made-up store, and is printed to the console only (DATA-19).
+/// <param name="Failures">
+/// Each sentence of the answer that fails the number check, in order, with the number or date that failed, as written
+/// in it, and its kind; the check cuts none (ADR 0038). Each sentence is printed with its number, so that the reading of
+/// a failed number is seen rather than guessed (#322). It answers a made-up utterance from the made-up store, and is
+/// printed to the console only (DATA-19).
 /// </param>
 /// <param name="OutOfWorld">
 /// The first word of an answer's spoken text that breaks the crew member's fourth wall (<see cref="LlmMeasure.OutOfWorld"/>),
@@ -85,7 +84,6 @@ internal sealed record MeasuredUtterance(bool IsCommand, IReadOnlyList<string> E
 /// one that breaks it (#326). It answers a made-up utterance from the made-up store, and is printed to the console only
 /// (DATA-19).
 /// </param>
-/// <param name="CutKind">The kind of the figure that failed the number check, as the app's log names it, when it was cut.</param>
 /// <param name="StateNamed">
 /// For an unrelated question with a note, the first word of its answer that names the state
 /// (<see cref="LlmMeasure.StateWords"/>), in lower case; null when none.
@@ -104,12 +102,15 @@ internal sealed record MeasuredUtterance(bool IsCommand, IReadOnlyList<string> E
 /// <param name="FirstInputTokens">The first request's input tokens, read anew, from the cache and written to it: the prefix and the opening.</param>
 /// <param name="ToolCallOutputTokens">The output tokens of each request that ended in a tool's call.</param>
 /// <param name="Answer">A question's answer as spoken, its sentences joined; printed with <c>--answers</c>, to the console only (DATA-19).</param>
-internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, bool Checked, IReadOnlyList<string> Got, double? Milliseconds, string? Ending = null, int Rounds = 0, string? CutAt = null, string? OutOfWorld = null, string? CutSentence = null, string? OutOfWorldSentence = null, FigureKind? CutKind = null, string? StateNamed = null, string? StateSentence = null, int Sentences = 0, string? Lists = null, string? ListSentence = null, string? Recalls = null, string? RecallSentence = null, IReadOnlyList<string>? Misses = null, IReadOnlyList<StoreQueryRun>? Queries = null, int FirstInputTokens = 0, IReadOnlyList<int>? ToolCallOutputTokens = null, string? Answer = null)
+internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, bool Checked, IReadOnlyList<string> Got, double? Milliseconds, string? Ending = null, int Rounds = 0, IReadOnlyList<CheckCut>? Failures = null, string? OutOfWorld = null, string? OutOfWorldSentence = null, string? StateNamed = null, string? StateSentence = null, int Sentences = 0, string? Lists = null, string? ListSentence = null, string? Recalls = null, string? RecallSentence = null, IReadOnlyList<string>? Misses = null, IReadOnlyList<StoreQueryRun>? Queries = null, int FirstInputTokens = 0, IReadOnlyList<int>? ToolCallOutputTokens = null, string? Answer = null)
 {
     /// <summary>
     /// An answer that holds what its line says it must and passes the number check, and ran a query.
     /// </summary>
     public bool AnswersRight => Right && Checked && (Misses?.Count ?? 0) == 0;
+
+    /// <summary>The sentences that fail the number check, empty for none.</summary>
+    public IReadOnlyList<CheckCut> FailuresFound => Failures ?? [];
 
     /// <summary>The queries the exchange ran, empty for none.</summary>
     public IReadOnlyList<StoreQueryRun> QueriesRun => Queries ?? [];
@@ -131,8 +132,9 @@ internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, b
 /// questions given the right queries, of answers passing the number check, and the time to the actions or the first
 /// sentence (docs/voice-llm-models.md "The Models"). The developer runs it, never the tests, so that the tests call no
 /// service. Its exchanges count against the hourly bound like any (CLOUD-7), so a set holds at most 60. Each line gives
-/// the rounds the exchange took and, for an answer the number check cut, the number that failed and its kind, with the
-/// sentence on the line below, and, for an answer that names the game, the app or a patch, the word, with its sentence
+/// the rounds the exchange took and, for each sentence of the answer that fails the number check, which runs on the
+/// whole answer once it is spoken and cuts nothing (<see cref="AnswerCheck"/>, ADR 0038), the number that failed and
+/// its kind, with each sentence on a line below, and, for an answer that names the game, the app or a patch, the word, with its sentence
 /// on the line below (docs/voice-llm.md "The Crew Member"); the summary says how many answers stayed in the world.
 /// <paramref name="thinking"/> runs it with thinking off, as the app does, or adaptive at low effort, to compare the
 /// two. <c>query</c> runs over a made-up store (<see cref="MadeUpStore"/>), the one tool that reads as in the app: each
@@ -241,7 +243,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
             var verdict = result.Right ? "right" : "WRONG";
             var timing = result.Milliseconds is { } ms ? string.Create(CultureInfo.InvariantCulture, $"{ms:F0} ms") : "no answer";
             var checkedText = Checked(result);
-            var cutAt = result.CutAt is { } failed ? $", cut at \"{failed}\"{(result.CutKind is { } kind ? $", {kind.Text()}" : string.Empty)}" : string.Empty;
+            var failures = string.Concat(result.FailuresFound.Select(f => $", fails at \"{f.Failed}\", {f.Kind.Text()}"));
             var outOfWorld = result.OutOfWorld is { } word ? $", out of the world at \"{word}\"" : string.Empty;
             var opening = string.Join(" ", new[] { LlmAllowList.StateNote(utterance.NoteItems), LlmAllowList.Situation(utterance.Situation) }.OfType<string>());
             var noted = opening.Length > 0 ? $" (with \"{opening}\")" : string.Empty;
@@ -259,7 +261,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
             var recalls = result.Recalls is { } recall ? $", recalls at \"{recall}\"" : string.Empty;
             var kindText = utterance.IsCommand ? "command" : utterance.NeedsNoTool ? "question needing no tool" : "question";
             var misses = result.Misses is { Count: > 0 } missed ? $", misses \"{string.Join("\", \"", missed)}\"" : string.Empty;
-            output.WriteLine($"{kindText} {verdict}{checkedText}, {timing}, {Rounds(result.Rounds)}: \"{utterance.Words}\"{noted} -> {string.Join("+", result.Got)}{cutAt}{outOfWorld}{state}{noTool}{register}{lists}{recalls}{misses}");
+            output.WriteLine($"{kindText} {verdict}{checkedText}, {timing}, {Rounds(result.Rounds)}: \"{utterance.Words}\"{noted} -> {string.Join("+", result.Got)}{failures}{outOfWorld}{state}{noTool}{register}{lists}{recalls}{misses}");
             foreach (var run in result.QueriesRun)
             {
                 var unguarded = StoreQueryTool.Unguarded(run.Sql) is { } seen ? $", {seen}" : string.Empty;
@@ -270,9 +272,9 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
                 output.WriteLine($"  {ending}");
             }
 
-            if (result.CutSentence is { } sentence)
+            foreach (var failure in result.FailuresFound)
             {
-                output.WriteLine($"  cut: \"{sentence}\"");
+                output.WriteLine($"  fails: \"{failure.Sentence}\"");
             }
 
             if (result.OutOfWorldSentence is { } left)
@@ -308,13 +310,13 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
     }
 
     /// <summary>
-    /// What a line says of the number check: "failed the number check" only for an answer the check cut, and "not
-    /// answered whole" for one that began and then got no further; nothing otherwise, so that silence is not taken for
-    /// a cut. An answer with no sentence at all is said by the line's timing, "no answer".
+    /// What a line says of the number check: "failed the number check" only for an answer with a sentence that fails
+    /// it, and "not answered whole" for one that began and then got no further; nothing otherwise. An answer with no
+    /// sentence at all is said by the line's timing, "no answer".
     /// </summary>
     internal static string Checked(MeasuredResult result) =>
-        result.Utterance.IsCommand || result.Checked || (result.CutAt is null && result.Milliseconds is null) ? string.Empty
-        : result.CutAt is not null ? ", failed the number check"
+        result.Utterance.IsCommand || result.Checked || (result.FailuresFound.Count == 0 && result.Milliseconds is null) ? string.Empty
+        : result.FailuresFound.Count > 0 ? ", failed the number check"
         : ", not answered whole";
 
     /// <summary>
@@ -388,7 +390,8 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
         var said = new List<Saying>();
         var started = Stopwatch.GetTimestamp();
         double? first = null;
-        CheckCut? cutAt = null;
+        var today = LocalCalendar.LocalDate(time.GetUtcNow(), time.LocalTimeZone);
+
         // The exchange's log is not kept: what the line needs, AskAsync returns.
         using var log = ConsoleSession.Log(TextWriter.Null, time);
         var answers = new Answers(
@@ -414,7 +417,6 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
             time,
             log,
             thinking,
-            cut => cutAt ??= cut,
             store.Tool);
         var exchange = await answers.AskAsync(utterance.Words, cancellation).ConfigureAwait(false);
         var ending = exchange.Text;
@@ -438,14 +440,23 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
         IReadOnlyList<string> tools = queries.Any(q => q.Refused is null) ? [LlmTools.Query] : [];
         var right = utterance.NeedsNoTool ? tools.Count == 0 : utterance.Expected.All(e => tools.Contains(e, StringComparer.Ordinal));
         var answered = heard.Any(s => s is TextSaying);
-        var cut = heard.Any(s => s is ClipSaying { Clip: ClipTable.CouldntCheck or ClipTable.NoAnswer });
+        var cut = heard.Any(s => s is ClipSaying { Clip: ClipTable.NoAnswer });
         var texts = heard.Select(s => s.Value).OfType<TextSaying>().ToList();
+
+        // The whole answer is checked once it is spoken, against what every query the store ran gave (ADR 0038).
+        var check = new AnswerCheck(today);
+        foreach (var run in queries)
+        {
+            check.Ran(run);
+        }
+
+        var failures = check.Failures(texts.Select(t => t.Text));
         var outOfWorld = texts.Select(s => (Word: OutOfWorld(s.Text), s.Text)).FirstOrDefault(s => s.Word is not null);
         var state = utterance.Unrelated ? texts.Select(s => (Word: NamesTheState(s.Text), s.Text)).FirstOrDefault(s => s.Word is not null) : default;
         var lists = texts.Select(s => (Word: ListsAt(s.Text, utterance.NeedsNoTool), s.Text)).FirstOrDefault(s => s.Word is not null);
         var recalls = texts.Select(s => (Word: Recalls(s.Text), s.Text)).FirstOrDefault(s => s.Word is not null);
         return new MeasuredResult(
-            utterance, right, answered && !cut, tools, first, ending, rounds, cutAt?.Failed, outOfWorld.Word, cutAt?.Sentence, outOfWorld.Word is null ? null : outOfWorld.Text, cutAt?.Kind,
+            utterance, right, answered && !cut && failures.Count == 0, tools, first, ending, rounds, failures, outOfWorld.Word, outOfWorld.Word is null ? null : outOfWorld.Text,
             state.Word, state.Word is null ? null : state.Text, texts.Count,
             lists.Word, lists.Word is null ? null : lists.Text, recalls.Word, recalls.Word is null ? null : recalls.Text,
             utterance.Expects is null ? null : Missing(utterance.ExpectedWords, texts.Select(t => t.Text)), queries, firstInput, callOutputs, string.Join(" ", texts.Select(t => t.Text)));

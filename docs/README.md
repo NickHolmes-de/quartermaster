@@ -24,7 +24,7 @@ Read only what a task names or needs.
 - [Quantum Travel and Contracts in the Log](game-log-travel.md): the lines of quantum travel and its route line, and of contracts, which the ledger reads.
 - [Voice](voice.md): what voice is and where its parts are, loading voice with the app, its failures and trying it again, setting voice up with `setup`, what voice adds to the tray and the log, and where its code lives.
 - [The Allow-List and the Keys](voice-llm-allow-list.md): the fields the LLM may be sent, and the keys.
-- [Checking the Answer and Its Limits](voice-llm-checking.md): the number check on the LLM's answer, its limits, and the cost of the worst hour.
+- [Checking the Answer and Its Limits](voice-llm-checking.md): how the LLM's answer is spoken unchecked, the number check `measure-llm` runs on it, its limits, and the cost of the worst hour.
 - [The Models](voice-llm-models.md): the model for each of the LLM's jobs, and how each was measured.
 - [The LLM](voice-llm.md): what the LLM handles and nothing else, when it is called, one exchange, the crew member who speaks its answers and debriefs, text from the game, and what works offline.
 - [The LLM's Views and Tools](voice-llm-views.md): the one `query` tool over the ledger's views and the store's query, the places' views and functions, and the game's actions as a tool.

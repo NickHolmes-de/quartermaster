@@ -10,11 +10,7 @@ namespace Quartermaster.Voice.Llm;
 /// <param name="Requests">The requests the exchange sent, at most <see cref="Answers.MostRequests"/>.</param>
 /// <param name="Count">The sentences answered, or the actions handed on.</param>
 /// <param name="Failure">A failed request's kind, or the type of what threw.</param>
-/// <param name="CutAt">
-/// For an answer the number check cut, the kind of the figure that failed, never the figure, so that how often the
-/// check cuts, and on what, shows in the log (#332).
-/// </param>
-public sealed record ExchangeEnding(ExchangeOutcome Outcome, int Requests = 0, int Count = 0, string? Failure = null, FigureKind? CutAt = null)
+public sealed record ExchangeEnding(ExchangeOutcome Outcome, int Requests = 0, int Count = 0, string? Failure = null)
 {
     /// <summary>Whether an exchange started, and so counted against the hourly bound.</summary>
     public bool Started => Outcome is not (ExchangeOutcome.NotStartedMovedOn or ExchangeOutcome.NotStartedNoKey or ExchangeOutcome.NotStartedTimedOut or ExchangeOutcome.NotStartedPaused);
@@ -32,7 +28,6 @@ public sealed record ExchangeEnding(ExchangeOutcome Outcome, int Requests = 0, i
     private string How => Outcome switch
     {
         ExchangeOutcome.Answered => string.Create(CultureInfo.InvariantCulture, $"answered in {Count} sentences"),
-        ExchangeOutcome.AnswerCut => CutAt is { } kind ? $"an answer cut by the number check, at {kind.Text()}" : "an answer cut by the number check",
         ExchangeOutcome.NoText => "no text in the answer",
         ExchangeOutcome.ActionsHandedOn => string.Create(CultureInfo.InvariantCulture, $"{Count} actions handed on to be carried out"),
         ExchangeOutcome.NoActionFound => "no action found among the game's",

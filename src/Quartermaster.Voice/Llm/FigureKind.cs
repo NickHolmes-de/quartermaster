@@ -1,9 +1,8 @@
 namespace Quartermaster.Voice.Llm;
 
 /// <summary>
-/// The kind of a figure the number check read, from how it was read and never from its text, so that the app's log can
-/// say what kind of figure cut an answer without a word of the answer (docs/voice-llm-checking.md "Checking the
-/// Answer", DATA-19).
+/// The kind of a figure the number check read, from how it was read and never from its text, so that <c>measure-llm</c>
+/// says what kind of figure failed it (docs/voice-llm-checking.md "Checking the Answer").
 /// </summary>
 public enum FigureKind
 {

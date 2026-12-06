@@ -9,10 +9,10 @@ namespace Quartermaster.Voice.Llm;
 
 /// <summary>
 /// Speaks a debrief (docs/voice-debriefs.md "The Debriefs"): the code has worked out every figure; the LLM words them
-/// in one request with no tools, so that nothing it returns can act in the game (GAME-16), and the code checks the
-/// whole text before any of it is spoken: every number must be one of the figures sent, and it must keep to the
-/// debrief's length. With no key, past the hourly bound (CLOUD-7), when the request fails, when the text fails its
-/// check or when the wording fails in any other way, the debrief is the fallback, a template filled with the same
+/// in one request with no tools, so that nothing it returns can act in the game (GAME-16), and the code checks only
+/// that the whole text keeps to the debrief's length before any of it is spoken; its numbers are not checked (ADR
+/// 0038). With no key, past the hourly bound (CLOUD-7), when the request fails, when the text is not the debrief's
+/// length or when the wording fails in any other way, the debrief is the fallback, a template filled with the same
 /// figures, so that a debrief works offline. Either way it is spoken as a debrief, which lets a callout in between its
 /// sentences. The log names the kind and whose words it was, never a figure or a word; its request is sent, timed and
 /// logged by the same <see cref="LlmSender"/> as an answer's, so that a key refused or accepted during a debrief shows
@@ -132,7 +132,7 @@ public sealed class Debriefs(LlmSender sender, ExchangeBudget budget, Action<Say
         say(new TextSaying(text, SpeechPriority.Debrief));
     }
 
-    /// <summary>The LLM's words for the figures, checked; or null, with why not.</summary>
+    /// <summary>The LLM's words for the figures, of the debrief's length; or null, with why not.</summary>
     private async Task<(string? Text, string Why)> WordAsync(string figures, int sentences, int tokens, CancellationToken cancellation)
     {
         if (!sender.HasKey())
@@ -165,15 +165,8 @@ public sealed class Debriefs(LlmSender sender, ExchangeBudget budget, Action<Say
         }
 
         var text = string.Concat(response.Content.Select(b => b.Value).OfType<TextBlock>().Select(b => b.Text)).Trim();
-        var check = new NumberCheck();
-        check.AllowResult(figures.AsMemory(figures.IndexOf('{', StringComparison.Ordinal)));
         var spoken = SpokenText.Sentences(text);
-        if (spoken.Count == 0 || spoken.Count > sentences)
-        {
-            return (null, "the text was not the debrief's length");
-        }
-
-        return spoken.All(check.Passes) ? (text, string.Empty) : (null, "a number was not one of the figures");
+        return spoken.Count == 0 || spoken.Count > sentences ? (null, "the text was not the debrief's length") : (text, string.Empty);
     }
 
     private static string Plural(string count, string word) => count == "1" ? word : word + "s";

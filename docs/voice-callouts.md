@@ -13,7 +13,6 @@ Quiet by default (`docs/brief.md` "Voice"): a command that was sent gets a short
 | An utterance for the LLM, with no key | "No key for answers." |
 | An utterance for the LLM, its request failed, timed out or refused, its answer held no text, or the exchange failed in any other way | "No answer came." |
 | An utterance for the LLM, past 60 exchanges in the hour | "Answers are paused for now." |
-| An answer with a number no query gave | "I couldn't check that answer." |
 | An action asked for in an exchange that called a query | "Say the command on its own." |
 | A part not sent: no focus | "The game needs the focus." |
 | A part not sent: no keyboard binding | "That command has no key." |

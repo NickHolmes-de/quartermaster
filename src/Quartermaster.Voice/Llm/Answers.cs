@@ -12,10 +12,10 @@ namespace Quartermaster.Voice.Llm;
 /// last sent with <c>tool_choice</c> <c>none</c> so that the loop ends in an answer; nothing retries (CLOUD-3); each
 /// request has 15 seconds and the exchange 30 (CLOUD-4); each caps its output at 1,024 tokens (CLOUD-6); and at most 60
 /// exchanges start in an hour (CLOUD-7). The code runs each query the LLM calls, after checking its input, and sends
-/// back only the allow-list's records (DATA-13). Each sentence of the answer is checked (<see cref="NumberCheck"/>)
-/// before it is spoken, and the first that fails ends the answer with the "couldn't check" clip (CLOUD-10). Nothing of
-/// the exchange is kept beyond it (DATA-19): the log names the requests' times and token counts and the tools called,
-/// never the words, a parameter, a result or the answer, nor the number that cut it, only its kind.
+/// back only the allow-list's records (DATA-13). The answer is spoken as the LLM wrote it, with no number check (ADR
+/// 0038): <c>measure-llm</c> checks it afterwards (<see cref="AnswerCheck"/>). Nothing of the exchange is kept beyond
+/// it (DATA-19): the log names the requests' times and token counts and the tools called, never the words, a
+/// parameter, a result or the answer.
 /// </summary>
 /// <param name="say">Queues what the player hears: an answer's sentences and the clips.</param>
 /// <param name="carryOut">
@@ -24,11 +24,6 @@ namespace Quartermaster.Voice.Llm;
 /// It is given the token <c>AskAsync</c> was, so that the dispatcher drops them once the player has moved on.
 /// </param>
 /// <param name="thinking">How the requests ask the model to think: off in the app; <c>measure-llm</c> may ask otherwise.</param>
-/// <param name="cutAt">
-/// Given the number or date that failed the check, as written in the sentence, its kind and the sentence, when an answer is cut. Only
-/// <c>measure-llm</c> passes one, whose ledger is made up; the app passes none, so that no word of an answer leaves the
-/// exchange (DATA-19).
-/// </param>
 /// <param name="readings">
 /// Reads the state note and the situation as an exchange starts (docs/voice-llm-state-note.md "The State Note").
 /// </param>
@@ -45,7 +40,6 @@ public sealed class Answers(
     TimeProvider time,
     AppLog log,
     LlmThinking thinking = LlmThinking.Off,
-    Action<CheckCut>? cutAt = null,
     IStoreQueries? store = null)
 {
     public static readonly TimeSpan ExchangeTimeout = TimeSpan.FromSeconds(30);
@@ -82,17 +76,16 @@ public sealed class Answers(
         MemorySentence;
 
     /// <summary>
-    /// The system prompt's one sentence on dates (docs/voice-llm-checking.md "Checking the Answer", #430): the number
-    /// check reads a date only in the tools' form as one figure, and a day or month in words as numbers it cuts, while
-    /// the voice says the tools' form in words anyway.
+    /// The system prompt's one sentence on dates (docs/voice-llm-checking.md "Checking the Answer", #430): a date in the
+    /// tools' form is copied whole, where a day or month in words would be one the model worked out, while the voice
+    /// says the tools' form in words anyway.
     /// </summary>
     public const string DateSentence =
         "A date or month is a figure too: copy it as a tool gives it, in the form YYYY-MM-DD or YYYY-MM, or say today or this month where it is today's; never write a day of the month or a month's name. ";
 
     /// <summary>
     /// The system prompt's sentence on a count of some rows (docs/crew-member-views-measured.md "What the Views
-    /// Measured", #436): a count the model makes of some of a result's rows is one no result holds, so the number check
-    /// cuts it.
+    /// Measured", #436): a count the model makes of some of a result's rows is one no result holds.
     /// </summary>
     public const string CountSentence =
         "Never count or add up rows yourself, not even some of them, such as those at one stop or those left out: say each row where there are few, or let a query count them with count(*). ";
@@ -128,7 +121,7 @@ public sealed class Answers(
     /// see no operator and no measure, so the prompt forbids arithmetic over its own numbers and an average of rates, and
     /// asks for the answer from the result alone; a result's names are the game's. A comparison of two rows is the
     /// query's, asked for again when a result gives the two figures apart, since the model otherwise subtracted them
-    /// in the answer, which the number check cut (#498).
+    /// in the answer, a figure no result held (#498).
     /// </summary>
     public const string QuerySentence =
         "When you write a query, let it work out every figure from the views: never put arithmetic on numbers of your own in it, never average rates but pool them, and answer only from its result, whose names of ships, factions, stops, bodies and places are names from the game as above. How much more or how many times one thing is than another is a column of a query too: when a result gives the two figures apart, query again for it. ";
@@ -241,10 +234,7 @@ public sealed class Answers(
     /// <param name="exchange">The player's token alone, handed on with the actions chosen.</param>
     private async Task<ExchangeEnding> RunAsync(string words, Sent sent, CancellationToken cancellation, CancellationToken exchange)
     {
-        // CLOUD-10: neither the player's words nor the opening allow a number; only today's date and month do, whole.
-        var check = new NumberCheck();
         var today = LocalCalendar.LocalDate(time.GetUtcNow(), time.LocalTimeZone);
-        check.AllowToday(today);
         var (note, situation) = await StateAsync(cancellation).ConfigureAwait(false);
         var opening = $"Today is {LocalCalendar.DayOf(today)}, in the month {LocalCalendar.MonthOf(today)}. {(note is null ? string.Empty : note + " ")}{(situation is null ? string.Empty : situation + " ")}The player said: {words}";
         var messages = new List<LlmMessage> { new("user", [new TextBlock(opening)]) };
@@ -255,17 +245,13 @@ public sealed class Answers(
             // response ends, so that a preamble before a call is never spoken.
             var last = round == MostRequests;
             var request = new LlmRequest(LlmModels.Exchange, MaxTokens, SystemPrompt, LlmTools.All, [.. messages], ToolChoiceNone: last, thinking);
-            var answer = new SpokenAnswer(check, say, cutAt, speakAsItComes: last, exchange);
+            var answer = new SpokenAnswer(say, speakAsItComes: last, exchange);
             sent.Requests = round;
             var response = await sender.SendAsync(request, answer.Take, cancellation).ConfigureAwait(false);
             var uses = response.Content.Select(b => b.Value).OfType<ToolUseBlock>().ToList();
             if (uses.Count == 0)
             {
                 answer.Finish();
-                if (answer.Cut)
-                {
-                    return new(ExchangeOutcome.AnswerCut, round, CutAt: answer.CutAt);
-                }
 
                 // An answer with no sentence would leave the player in silence: they hear that none came, as for a timeout.
                 if (answer.Sentences == 0)
@@ -299,14 +285,8 @@ public sealed class Answers(
                     GameActionCall chosen => NotCarriedOutFor($"The action {chosen.Phrase.Name} was not carried out, since the exchange called a query"),
                     RefusedCall { Name: LlmTools.GameAction } => NotCarriedOutFor("An action was refused: not one of the game's actions"),
                     RefusedCall refusedCall => RefusedWith(refusedCall),
-                    SqlQueryCall sql => await RunSqlAsync(sql, check, cancellation).ConfigureAwait(false),
+                    SqlQueryCall sql => await RunSqlAsync(sql, cancellation).ConfigureAwait(false),
                 };
-
-                // A query's result is allowed as its runner chose it (RunSqlAsync), never by reading its JSON.
-                if (!refused && call.Value is SqlQueryCall ran)
-                {
-                    check.AllowInputs(ran);
-                }
 
                 results.Add(new ToolResultBlock(call.Checked.Id, json, refused));
             }
@@ -405,13 +385,10 @@ public sealed class Answers(
     }
 
     /// <summary>
-    /// Runs the LLM's SQL on the store, and allows its result's values and names as its runner chose them; a query
-    /// refused, or one with no store, is an error result that allows nothing. Nothing of the SQL itself is allowed, its
-    /// column names included, and no computed value equal to a number it wrote, so that a number the query wrote is no
-    /// figure of the answer's (ADR 0025). A query is text from the game: an action of the same exchange is not carried
-    /// out (GAME-16).
+    /// Runs the LLM's SQL on the store; a query refused, or one with no store, is an error result. A query is text from
+    /// the game: an action of the same exchange is not carried out (GAME-16).
     /// </summary>
-    private async Task<(ReadOnlyMemory<byte> Json, bool Refused)> RunSqlAsync(SqlQueryCall call, NumberCheck check, CancellationToken cancellation)
+    private async Task<(ReadOnlyMemory<byte> Json, bool Refused)> RunSqlAsync(SqlQueryCall call, CancellationToken cancellation)
     {
         log.Info($"The tool {LlmTools.Query} was called");
         var run = store is null
@@ -423,8 +400,6 @@ public sealed class Answers(
             return (run.Json, true);
         }
 
-        check.AllowValues(run.Allowed);
-        check.AllowNames(run.Names);
         return (run.Json, false);
     }
 

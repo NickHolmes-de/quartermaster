@@ -109,7 +109,7 @@ From Phase 3, the app has a window of its own, with two faces:
 
 - **Where language is the problem**: spoken commands, questions about the ledger and about where a place is, and debriefs.
 - **It knows only what the app gives it.** A fact about the game comes from the player's own game data, which the code reads (ADR 0018), never from the model's memory, so that it matches the build they play.
-- **It never does the arithmetic.** It calls the ledger's queries as tools, and the code computes, so that every number it says is one the app worked out.
+- **It never does the arithmetic.** It calls the ledger's queries as tools, and the code computes every figure it gives the LLM, which is asked to say each as given. Its answer is not checked in the app; `measure-llm` reports a figure no result held (ADR 0038).
 - **Never on the path of an urgent callout**, since its round trip takes seconds.
 - **Everything else works without it**, offline or without a key.
 - **The crew member** is who the LLM speaks as. It is to know the universe, what the player has and wants, what is happening now and the history, and to answer across them. It is also to keep the player's goals and lists, and to speak when a goal is met. That aim is in `docs/crew-member.md`, which the milestone Interactions and Knowledge designs from.

@@ -1,9 +1,9 @@
 namespace Quartermaster.Voice.Llm;
 
-/// <summary>How the app's log and <c>measure-llm</c> name a <see cref="FigureKind"/>.</summary>
+/// <summary>How <c>measure-llm</c> names a <see cref="FigureKind"/>.</summary>
 public static class FigureKinds
 {
-    /// <summary>The kind's name in a sentence: "an answer cut by the number check, at an ordinal".</summary>
+    /// <summary>The kind's name in a sentence: "fails at \"third\", an ordinal".</summary>
     public static string Text(this FigureKind kind) => kind switch
     {
         FigureKind.Digits => "a figure in digits",

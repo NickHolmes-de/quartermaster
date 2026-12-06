@@ -38,7 +38,7 @@ The built-in phrases cover the everyday commands. If you'd like to talk naturall
 
 - **It's entirely optional.** Without it you keep everything else: the ledger, the reports, the built-in commands, the callouts and the debriefs.
 - **You pay Anthropic directly.** You'll need your own Anthropic API key, and Anthropic bills you for what you use. Quartermaster doesn't sell, bundle or mark up access. A typical question costs well under a tenth of a cent, the app limits how many requests it can make in an hour, and it reminds you to set a monthly spending cap in your Anthropic account.
-- **Claude doesn't do the maths.** It asks the ledger, and Quartermaster's own code does the calculating. Every number you hear has been worked out by the app, not guessed.
+- **Claude doesn't do the maths.** It asks the ledger, and Quartermaster's own code does the calculating. Claude is told to say each figure as the app gave it; its answer is not checked before you hear it.
 
 ## Privacy and Security
 

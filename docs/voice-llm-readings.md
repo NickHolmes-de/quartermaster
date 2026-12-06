@@ -12,7 +12,7 @@ What the game shows now reaches the LLM as three views `query` reads (ADR 0035):
 
 - **The hydrogen's reading is the callouts'**: `CalloutFeed.Reading` (`docs/voice-callouts.md` "Hydrogen at This Burn"), the same `HydrogenEndurance` and the same `CurrentTrip`, read when the store is made fresh before a query rather than at a threshold, so that the view and the callouts never disagree.
 - **No reading** comes, as for the callouts, when the burn is too slow to measure or the flight has just begun (fewer than two steps, or less than 60 seconds between them). `hydrogen_lasts` then holds "no reading at this burn", and `query`'s description asks the LLM to say that the burn is too slow to measure yet, not that the fuel is fine.
-- **The rounding is the code's**, as every figure's (CLOUD-10).
+- **The rounding is the code's**, as every figure's (ADR 0025).
 - **The ship** is the one `CurrentTrip` names while the player is seated; seated elsewhere than the pilot's seat, `hydrogen_lasts` is "not flying as pilot", and the tank's share is `CurrentTrip`'s too.
 - **The code**: `NowAdapter` in `App` writes `now.player`, `now.ship` and `now.warnings` from `NowReadings`, read on the dispatcher as the store is made fresh (`docs/crew-member-store.md` "The Tables"). `PlayerNow.From` reads the layer and the feed's last frame's time; `ShipNow.From` reads the layer, `CurrentTrip` and the same time. `ReadingQueries.Result` rounds each field by `Figures` and bands it by `StatusBands`, the same table the state note reads, so that a view and the note never disagree. The parts both share are in `Quartermaster.Voice`: `StatusField`, a field's figure and band, made `unknown` with no value by `StatusField.Of`, and `StatusBands`, the bands' table with the warnings' words.
 
@@ -27,7 +27,7 @@ The player's and the ship's state (#349):
 - **The ship's figures**: the ship, the landing and the two fuels are `CurrentTrip`'s, so that the three views read one ship. A fuel is unknown until it has been above 0 since the player sat down, as the ledger's rule is (`docs/ledger-legs.md` "The Ship's Fuel"), so that 4.10's quantum fuel, never sent, is not said as an empty tank. `CurrentTrip` keeps whether each has been (`TripNow.HydrogenSeen`, `QuantumSeen`), and forgets it when the ship goes, as the recorder does.
 - **A signal counts only when telemetry shows it**: a signal whose shown value comes from another source (`SignalValue.Source`), such as what the actions sent imply, is `unknown`, so that a guess is never said as the ship's state.
 - **The warnings** are only those lit (`minor` or `major`), each by a word from a fixed table in the code, `StatusBands.WarningWords`: `pwr` power, `wpn` weapons, `thr` thrusters, `shld` shields, `cool` coolers, `qdrv` quantum drive, `radr` radar, `prox` proximity, `hit` hit, `misl` missile. With none lit, `warnings_now` has no row and `warning_count` is 0. A warning whose state is unknown makes `warning_count` null with `warning_band` `unknown`, so that no row is never said as all clear when a light was not read; the lights read lit are still rows. A gear or VTOL deploying or retracting is `moving`, since the player asks where it is, not which way it goes.
-- **The figures are the code's**, rounded by `Figures` as every figure is (CLOUD-10), so that the number check passes each as given. A band is a word with no number in it.
+- **The figures are the code's**, rounded by `Figures` as every figure is (ADR 0025), so that the LLM can say each as given. A band is a word with no number in it.
 
 ## Unknown Is Not Well
 

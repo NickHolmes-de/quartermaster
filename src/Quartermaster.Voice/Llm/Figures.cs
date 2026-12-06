@@ -5,7 +5,7 @@ namespace Quartermaster.Voice.Llm;
 
 /// <summary>
 /// The figures a query returns, rounded and written as they are to be spoken (docs/voice-llm-views.md "The Ledger's
-/// Views", CLOUD-10), so that the LLM rounds nothing: an amount of aUEC to three significant figures (12,437 is
+/// Views", ADR 0025), so that the LLM rounds nothing: an amount of aUEC to three significant figures (12,437 is
 /// 12,400, and 845 stays 845), hours to one decimal place, a share of the tank to a whole percent, a distance in
 /// kilometres to two significant figures, SCU to at most two decimal places, a shield's points and a quantum drive's
 /// speed to three significant figures, as aUEC are, and seconds, minutes and a ratio to one decimal place. Hours and shares are written by

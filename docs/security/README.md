@@ -27,7 +27,7 @@ Each requirement has an identifier and a phase tag, in this form:
 
 > **<PREFIX>-1** `[<phase>]` The <component> MUST <do one thing that can be checked>.
 
-- **The identifier** is the document's prefix and a number, never reused once given, even if the requirement is deleted, so that a citation never comes to mean another requirement. Each document's prefix is in its line in "Documents". Other documents, the threat model's mitigations and `requirements-met.md` cite requirements by identifier.
+- **The identifier** is the document's prefix and a number, never reused once given, so that a citation never comes to mean another requirement. A requirement withdrawn keeps its identifier, with no phase tag, and in its place one line saying the ADR that withdrew it and what it required, so that an old citation still leads somewhere; it is cited nowhere else, and `requirements-met.md` drops its line. Each document's prefix is in its line in "Documents". Other documents, the threat model's mitigations and `requirements-met.md` cite requirements by identifier.
 - **The phase tag** names the phase by whose close the requirement must hold: `[Ledger]`, `[Voice]`, `[Crew]`, `[Overlay]`, `[FrontEnds]` or `[Public]`, from the table in "The Phases". A requirement holds in its phase and every phase after it. A phase's start finds its own requirements with one search for its tag (`Select-String -SimpleMatch '[Ledger]' -Path docs/security/*.md`), and reads those of earlier phases that it is the first to touch.
 
 A requirement that matters only from a late phase MAY be stated in a sentence, with its tag, rather than specified in full: it is written in full when that phase is planned. A decided page beats an exhaustive one.
