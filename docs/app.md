@@ -2,7 +2,7 @@
 
 How the app runs on its own: one process with a tray icon, started with Windows, that waits for the game and records while it runs (`docs/brief.md` "Runs on Its Own"). It covers one executable as both the app and the console commands, the process, the tray icon, its states, and how it shuts down. The report is read in the console until the overlay's phase (ADR 0008). The code is in `src/Quartermaster/`, on the layers beneath it in the other projects ("The Projects" in `docs/app-wiring.md`). The records themselves, what the recorder subscribes to and what it writes, are `docs/ledger.md`.
 
-Its parts are documents of their own, so that a task reads only what it needs: how its parts are wired and the projects the code is split into in `docs/app-wiring.md`; where its files live, the ledger's file, the settings and the app's log in `docs/app-files.md`; how it is measured in `docs/app-measuring.md`; and the console commands in `docs/app-commands.md`.
+Its parts are documents of their own, so that a task reads only what it needs: how its parts are wired and the projects the code is split into in `docs/app-wiring.md`; the pipe the UI process talks to in `docs/app-pipe.md`; where its files live, the ledger's file, the settings and the app's log in `docs/app-files.md`; how it is measured in `docs/app-measuring.md`; and the console commands in `docs/app-commands.md`.
 
 ## One Executable, Two Faces
 
@@ -60,6 +60,7 @@ What the tray's tooltip shows of the state is `AppStatus`, the C# union `AppStat
 The app ends on Quit, at the end of the Windows session (`WM_ENDSESSION`), and on Ctrl+C or the console closing when it was started from a terminal. Each takes the same path, `AppShutdown.ShutdownAsync`, whose steps run once however many ways the app ends at once, so that no record already read is lost:
 
 1. **Nothing new is read**, and only what must happen at once happens, on the dispatcher, each part's step on its own (`ShutdownStep`), in this order:
+   - the pipe to the UI is closed, so that the UI asks for nothing once the app has begun to stop (`docs/app-pipe.md`);
    - the ledger's sources: the detection's job stops; `Game.log` is read once more, so that its last lines, such as leaving the server, are not lost, and then its job stops; the telemetry connection is stopped, and the frames it already decoded are posted, with the stream's end;
    - voice's: the command runner ends the LLM's exchanges and drops a command waiting, and carries out nothing after; push-to-talk is disposed: it ends a press, closing the capture and letting the mute key up, and stops reading the buttons, waiting up to 1 s for the reading thread (`RawInputWindow.EndWait`); the speech model is freed at once, or by the worker of a clip being recognised once that clip is done, which is then dropped, so that no step waits for it; the speaker is silenced (`Speaker.Silence`), its thread left to step 5; the callouts' clock stops, and the debriefs' waits end;
    - the input queue is completed, a build of the crew member's store still waiting is cancelled, and the garbage collections are logged.

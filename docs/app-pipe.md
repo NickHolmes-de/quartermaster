@@ -1,0 +1,38 @@
+# The Pipe to the UI
+
+The part of the background app (`docs/app.md`) that the UI process talks to: one named pipe, its messages and its handshake (ADR 0043). The UI process holds the settings window, the report window and the overlay. It sends the app each change and action, and the app sends back what a window shows. Its requirements are LOCAL-11 in `docs/security/local-endpoints.md`. The code is `Quartermaster.Core`'s `Pipe/`, so that the UI executable shares the protocol without referencing the background app's project (ADR 0011).
+
+## The Pipe
+
+- **Its name is in the player's Windows session**: `Quartermaster.<session>.BackgroundApp` (`PipeServer.NameForThisSession`), so that the players of two sessions on one PC each reach their own app. Pipe names are global to the PC, so the session's number is in the name.
+- **Only the player's account can open it**: it is created with `PipeOptions.CurrentUserOnly`, whose access list admits only the account the app runs as. A client opens it with the same option, so that it refuses a pipe another account made.
+- **It is the first instance of its name** (`PipeOptions.FirstPipeInstance`), with one instance, so that a second server of the name can't be created and another process can't stand in for the app. If a pipe of the name exists when the app starts, the app logs it and runs without the pipe, so that the recording never depends on the UI.
+- **One client at a time.** The one instance serves a client until it goes, then waits for the next. A client that has made the handshake may hold the connection for as long as it likes, since the UI holds it while a window is open. So another process running as the player could keep the UI out: T33 accepts that, since such a process can already write the settings file.
+- **It starts as the app runs** (`BackgroundApp.RunAsync`, once the loops run), and **is closed in the shutdown's first step**, before the ledger's sources, so that the UI asks for nothing once the app has begun to stop (`docs/app.md` "Shutting Down").
+- **It is never a port**: no web page can reach a named pipe.
+
+## The Messages
+
+- **A frame** is the message's length, 4 bytes little-endian, then that many bytes of UTF-8 JSON (`PipeFraming`).
+- **The bound**: a length above 0 and at most 64 KiB (`PipeFraming.MaxLength`). A length outside it is refused before anything is allocated for it, so that a client can't make the app allocate without limit. A message over the bound is never sent either.
+- **The JSON** goes through a source-generated `JsonSerializerContext` (`PipeJsonContext`), so that no reflection is needed under NativeAOT. A message is a case of `PipeMessage`, named by its `type`, so that a case a build does not know is refused rather than misread.
+- **The cases so far**: `hello`, with the protocol's `version`, and `refused`, with the `reason`. The settings' changes, the actions and the state sent back are added by the tasks that need them.
+
+## The Handshake
+
+- **Each side's first message is a `hello`** with the protocol's version (`PipeFraming.Version`, now 1).
+- **The client speaks first.** The app answers a `hello` of its own version with its own `hello`, and the connection is open.
+- **A connection is closed with a `refused` and its reason** when the client's version differs, when its first message is no `hello`, when it sends no `hello` within 5 seconds (`PipeServer.HelloWait`), so that a silent client can't hold the one connection, or when a message breaks the protocol: a length outside the bound or JSON that is no message. The app then gives the client 1 second to read the reason and close before it closes its own end, so that the reason is not discarded unread. So a UI and a background app from different builds refuse each other clearly.
+
+## On the Dispatcher
+
+- **Every event is posted to the dispatcher**: a client connected after its `hello`, each message it sends after that, and its going (`PipeServer.Connected`, `Received`, `Disconnected`). So state stays on the dispatcher (`docs/app.md` "The Tray Icon").
+- **One message at a time**: the next message is read only once the dispatcher has handled the last, so that a client that sends faster than the app handles waits on its own write, and can't make the dispatcher's queue grow without limit.
+- **A failure of the pipe itself** is logged where it happens, and the app goes on without the pipe.
+- **They are posted through `PostUnlessStopped`**, so that a message that arrives during the shutdown does nothing.
+- **A message the app does not act on** is logged at debug by its type alone.
+
+## What Is Logged
+
+- A client connected, a client gone, and each refusal with the protocol's own reason.
+- **Nothing from a message but a refused client's protocol version**, a number: no other value a message carries is logged or sent back in a reason, since a message may hold the player's settings or what the ledger and the game showed (`docs/brief.md` "Personal Data").

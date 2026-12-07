@@ -11,6 +11,7 @@ using Quartermaster.Game.Telemetry.Layer;
 using Quartermaster.GameState;
 using Quartermaster.Ledger;
 using Quartermaster.Logging;
+using Quartermaster.Pipe;
 using Quartermaster.Scheduling;
 using Quartermaster.Voice;
 using Quartermaster.Voice.Buttons;
@@ -118,6 +119,9 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     // The settings' file watched, so that a button picked or a device chosen while the app runs takes effect.
     private readonly FileSystemWatcher? _settingsWatcher;
 
+    // The pipe the UI process talks to (docs/app-pipe.md); null when the app was built without one, as in a test.
+    private readonly PipeServer? _pipe;
+
     // Changed on the dispatcher; read by the tray's menu on its own thread (CalloutsOn, DebriefsOn).
     private volatile Settings _settings;
     private volatile bool _startsWithWindows;
@@ -145,6 +149,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     /// <param name="launcher">Opens Explorer and the console commands for the player.</param>
     /// <param name="folder">The app's folder, whose <c>cache</c> holds the telemetry definitions.</param>
     /// <param name="voice">The devices voice reads and sends to.</param>
+    /// <param name="pipeName">The name of the pipe the UI process talks to; null for no pipe.</param>
     public BackgroundApp(
         AppLog log,
         Settings settings,
@@ -154,7 +159,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         ITray tray,
         ILauncher launcher,
         string folder,
-        VoiceParts voice)
+        VoiceParts voice,
+        string? pipeName = null)
     {
         _log = log;
         _settings = settings;
@@ -392,6 +398,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             log,
             stopReading:
             [
+                // The pipe first, so that the UI asks for nothing once the app has begun to stop.
+                new("the pipe", () => _pipe?.Stop()),
                 // The ledger's sources first, then what voice must do at once: the command runner ends the LLM's
                 // exchanges and drops a command waiting before push-to-talk, so that a clip recognised meanwhile is not
                 // carried out, and push-to-talk lets the mute key up, closes the capture, stops reading the buttons and
@@ -429,6 +437,13 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         // Voice is tried again when the settings change, as when a console command picks a button (docs/voice.md
         // "Loading Voice").
         _settingsWatcher = store.Watch(() => PostUnlessStopped(() => LoadVoice(settingsChanged: true)));
+
+        // The UI process's messages are handled on the dispatcher, and none once the shutdown's first step has run.
+        if (pipeName is not null)
+        {
+            _pipe = new PipeServer(pipeName, PostUnlessStopped, log);
+            _pipe.Received += PipeReceived;
+        }
     }
 
     /// <inheritdoc/>
@@ -486,7 +501,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                     new CredentialKeyStore(),
                     new WasapiSpeakers(log),
                     new SherpaLoader(AppContext.BaseDirectory, Path.Combine(AppFolder.Path, SynthesisFiles.FolderName)),
-                    new MessagesClient()));
+                    new MessagesClient()),
+                PipeServer.NameForThisSession());
 
             // When the app was started from a terminal: SIGINT is Ctrl+C or Ctrl+Break, SIGHUP the console
             // closing, and SIGTERM logoff or shutdown. Windows ends the process once the handler of the last two
@@ -550,6 +566,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         // cancelled at the deadline.
         _shutdown.StartLoops(_writer.WriteAsync, _queue.RunAsync);
         _collections.Start();
+        StartPipe();
 
         ResumeLater(await LoadLedgerAsync());
 
@@ -674,8 +691,31 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     public void OpenLabelling() => PostUnlessStopped(() => _launcher.OpenCommand(Labelling.LabelCommand.Name));
 
     /// <summary>
-    /// Posts an item the tray, a timer, the watcher or an utterance asks for, which does nothing once the shutdown's
-    /// first step has run (docs/app.md "Shutting Down"), so that nothing is switched on or carried out during it.
+    /// Starts serving the pipe the UI process talks to. A pipe of its name made first by another process is logged, and
+    /// the app goes on without one, so that the recording never depends on the UI (docs/app-pipe.md "The Pipe").
+    /// </summary>
+    private void StartPipe()
+    {
+        try
+        {
+            _pipe?.Start();
+        }
+        catch (Exception e) when (e is UnauthorizedAccessException or IOException)
+        {
+            _log.Error("The pipe for the UI could not be made, so the app runs without it", e);
+        }
+    }
+
+    /// <summary>
+    /// On the dispatcher: a message the UI sent after its hello. This milestone's protocol has none for the app to act
+    /// on yet, so it is logged by its type alone.
+    /// </summary>
+    private void PipeReceived(PipeMessage message) =>
+        _log.Debug($"The pipe's message {message.GetType().Name} was not expected, and was ignored");
+
+    /// <summary>
+    /// Posts an item the tray, a timer, the watcher, an utterance or the pipe asks for, which does nothing once the
+    /// shutdown's first step has run (docs/app.md "Shutting Down"), so that nothing is switched on or carried out during it.
     /// </summary>
     private void PostUnlessStopped(Action action) => _dispatcher.Post(() =>
     {
@@ -699,6 +739,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
     public void Dispose()
     {
+        _pipe?.Dispose();
         _placesWatcher?.Dispose();
         _settingsWatcher?.Dispose();
         _pushToTalk.Dispose();

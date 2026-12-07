@@ -52,8 +52,9 @@ public sealed class ClipTableTests
             .SelectMany(path => names.Where(name => File.ReadAllText(path).Contains($"\"{name}\"", StringComparison.Ordinal)).Select(name => $"{Path.GetFileName(path)}: {name}"))
             .ToList();
 
-        // CommandRunner logs a command Windows or the game refused as "refused": a word of the log, not a clip.
-        Assert.Equal(["CommandRunner.cs: refused"], found);
+        // CommandRunner logs a command Windows or the game refused as "refused": a word of the log, not a clip. The pipe
+        // names its message that closes a connection "refused": a word of the protocol, not a clip.
+        Assert.Equal(["CommandRunner.cs: refused", "PipeMessage.cs: refused"], found.Order(StringComparer.Ordinal));
     }
 
     [Fact]
