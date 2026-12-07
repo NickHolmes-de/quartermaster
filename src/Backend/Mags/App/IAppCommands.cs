@@ -58,6 +58,18 @@ internal interface IAppCommands
     /// <summary>Shows the overlay, starting the UI executable for it when none is connected, or hides it.</summary>
     void ToggleOverlay();
 
+    /// <summary>
+    /// The version of the update downloaded, while the game isn't running and none is being applied, so that the menu
+    /// offers "Update to" it; null otherwise (docs/app.md "Updates").
+    /// </summary>
+    string? UpdateOffered { get; }
+
+    /// <summary>
+    /// Applies the update downloaded: closes the UI, shuts the app down, and lets Velopack apply the update and start the
+    /// app again.
+    /// </summary>
+    void ApplyUpdate();
+
     /// <summary>Opens the app's data folder for the player.</summary>
     void OpenDataFolder();
 

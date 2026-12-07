@@ -57,6 +57,7 @@ internal sealed class TrayWindow(AppLog log) : ITray
         UpdatePlaces = 11,
         Settings = 12,
         Overlay = 13,
+        Update = 14,
     }
 
     /// <summary>
@@ -284,6 +285,11 @@ internal sealed class TrayWindow(AppLog log) : ITray
             NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING | check, (nuint)MenuItem.StartWithWindows, "Start with Windows");
             NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, (nuint)MenuItem.OpenDataFolder, "Open the data folder");
             NativeMethods.AppendMenu(menu, NativeMethods.MF_SEPARATOR, 0, null);
+            if (commands.UpdateOffered is { } version)
+            {
+                NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, (nuint)MenuItem.Update, $"Update to {version}");
+            }
+
             NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, (nuint)MenuItem.Quit, "Quit");
 
             NativeMethods.GetCursorPos(out var point);
@@ -338,6 +344,9 @@ internal sealed class TrayWindow(AppLog log) : ITray
                     break;
                 case MenuItem.Quit:
                     commands.Quit();
+                    break;
+                case MenuItem.Update:
+                    commands.ApplyUpdate();
                     break;
             }
         }

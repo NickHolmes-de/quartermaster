@@ -47,7 +47,11 @@ public sealed class BackgroundAppTests : IDisposable
         new VoiceParts(_reader, new FakeMicrophone(), _keyboard, _speech, _ => { }, _keys, _output, _voiceLoader, new FakeLlmClient()),
         pipeName,
         events,
-        updater);
+        updater,
+        _uiMutex);
+
+    // The UI's single instance as this test's app knows it, so that a UI the developer runs plays no part.
+    private readonly string _uiMutex = $@"Local\Mags.Tests.UI.{Guid.NewGuid():N}";
 
     private readonly string _pipeName = $"Mags.Tests.{Guid.NewGuid():N}";
     private readonly (string Show, string Quit) _eventNames = ($@"Local\Mags.Tests.Show.{Guid.NewGuid():N}", $@"Local\Mags.Tests.Quit.{Guid.NewGuid():N}");
@@ -97,6 +101,138 @@ public sealed class BackgroundAppTests : IDisposable
         await app.ShutdownAsync();
         Assert.Equal(0, await run.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
         Assert.Empty(host.Requests);
+    }
+
+    [Fact]
+    public async Task RunAsync_AnUpdateDownloadedAtTheStart_AppliesItAndShutsDown()
+    {
+        using var feed = new Install.UpdateTestFeed();
+        using var app = BuildWithUpdate(feed);
+
+        // The app ends on its own, as at "Quit", once Velopack's updater was started.
+        Assert.Equal(0, await app.RunAsync().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+
+        var (_, arguments) = Assert.Single(feed.Process.Started);
+        Assert.Contains("apply", arguments);
+        Assert.Contains("Update 0.4.2 is applied once the app has exited", _logText.ToString(), StringComparison.Ordinal);
+        Assert.Contains("The app stopped", _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RunAsync_TheGameRunsAtTheStart_OffersTheUpdateOnlyWhileItIsNotRunningAndAppliesNone()
+    {
+        using var feed = new Install.UpdateTestFeed();
+        using var app = BuildWithUpdate(feed);
+        _process.Game = new RunningGame(@"C:\Games\StarCitizen\LIVE\Bin64\StarCitizen.exe", null);
+        var run = app.RunAsync();
+        await Eventually(() => _tray.Tooltips.Any(t => t.StartsWith("Mags: recording (LIVE)\n", StringComparison.Ordinal)));
+        Assert.Null(Commands.UpdateOffered);
+
+        // The game stops: the update is downloaded, and offered, never applied, since it is not the start's.
+        _process.Game = null;
+        await Eventually(() => Commands.UpdateOffered == "0.4.2", TimeSpan.FromSeconds(20));
+        Assert.Empty(feed.Process.Started);
+
+        // The game starts again: the offer goes.
+        _process.Game = new RunningGame(@"C:\Games\StarCitizen\LIVE\Bin64\StarCitizen.exe", null);
+        await Eventually(() => Commands.UpdateOffered is null, TimeSpan.FromSeconds(20));
+
+        await app.ShutdownAsync();
+        Assert.Equal(0, await run.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        Assert.Empty(feed.Process.Started);
+    }
+
+    [Fact]
+    public async Task RunAsync_AUiRunsAtTheStart_LeavesTheUpdateToTheTray()
+    {
+        using var feed = new Install.UpdateTestFeed();
+        using var app = BuildWithUpdate(feed);
+        using var ui = new HeldMutex(_uiMutex);
+        var run = app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        await Eventually(() => _logText.ToString().Contains("The update downloaded waits for the tray's item, since a UI is running", StringComparison.Ordinal));
+        Assert.Equal("0.4.2", Commands.UpdateOffered);
+        Assert.Empty(feed.Process.Started);
+
+        await app.ShutdownAsync();
+        Assert.Equal(0, await run.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Command_ApplyUpdate_ClosesTheUiThenAppliesOnceItHasEnded()
+    {
+        using var feed = new Install.UpdateTestFeed();
+        using var app = BuildWithUpdate(feed);
+        using var ui = new HeldMutex(_uiMutex);
+        var run = app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await using var pipe = await OpenUiAsync();
+        await Eventually(() => Commands.UpdateOffered == "0.4.2");
+
+        Commands.ApplyUpdate();
+
+        // The UI is asked to close, and nothing is applied while it runs.
+        Assert.IsType<CloseUi>(await ReadAsync(pipe));
+        await Eventually(() => Commands.UpdateOffered is null);
+        await Task.Delay(200, TestContext.Current.CancellationToken);
+        Assert.Empty(feed.Process.Started);
+
+        ui.Dispose();
+        Assert.Equal(0, await run.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        Assert.Single(feed.Process.Started);
+    }
+
+    [Fact]
+    public async Task Command_ApplyUpdate_TheUiNeverEnds_AppliesNothingAndOffersItAgain()
+    {
+        using var feed = new Install.UpdateTestFeed();
+        using var app = BuildWithUpdate(feed);
+        using var ui = new HeldMutex(_uiMutex);
+        var run = app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await Eventually(() => Commands.UpdateOffered == "0.4.2");
+
+        Commands.ApplyUpdate();
+
+        await Eventually(() => _logText.ToString().Contains("The update was not applied, since the UI did not close", StringComparison.Ordinal), BackgroundApp.UiCloseWait * 2);
+        await Eventually(() => Commands.UpdateOffered == "0.4.2");
+        Assert.Empty(feed.Process.Started);
+
+        await app.ShutdownAsync();
+        Assert.Equal(0, await run.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Command_ApplyUpdate_TheGameStartsWhileTheUiCloses_AppliesNothing()
+    {
+        using var feed = new Install.UpdateTestFeed();
+        using var app = BuildWithUpdate(feed);
+        using var ui = new HeldMutex(_uiMutex);
+        var run = app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await Eventually(() => Commands.UpdateOffered == "0.4.2");
+
+        Commands.ApplyUpdate();
+        _process.Game = new RunningGame(@"C:\Games\StarCitizen\LIVE\Bin64\StarCitizen.exe", null);
+        await Eventually(() => _tray.Tooltips.Any(t => t.StartsWith("Mags: recording (LIVE)\n", StringComparison.Ordinal)));
+        ui.Dispose();
+
+        await Eventually(() => _logText.ToString().Contains("The update was not applied, since the game started", StringComparison.Ordinal));
+        Assert.Empty(feed.Process.Started);
+        Assert.Null(Commands.UpdateOffered);
+
+        await app.ShutdownAsync();
+        Assert.Equal(0, await run.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>An app on this test's pipe, whose settings name a feed folder with 0.4.2, above the install's 0.4.1.</summary>
+    private BackgroundApp BuildWithUpdate(Install.UpdateTestFeed feed)
+    {
+        feed.WriteFolder(new Install.FeedEntry("0.4.2", Install.UpdateTestFeed.Bytes(4096)));
+        var settings = new Settings { StartWithWindows = false, UpdateFeed = feed.Folder };
+        new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Save(settings);
+        return Build(settings, _pipeName, events: null, new Mags.Install.Updater(feed.Locator, new Install.FakeFeedHost(), _log));
     }
 
     [Fact]
@@ -813,12 +949,13 @@ public sealed class BackgroundAppTests : IDisposable
         return count;
     }
 
-    private static async Task Eventually(Func<bool> condition)
+    private static async Task Eventually(Func<bool> condition, TimeSpan? within = null)
     {
-        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+        var wait = within ?? TimeSpan.FromSeconds(10);
+        var deadline = DateTime.UtcNow + wait;
         while (!condition())
         {
-            Assert.True(DateTime.UtcNow < deadline, "The condition was not met in 10 seconds.");
+            Assert.True(DateTime.UtcNow < deadline, $"The condition was not met in {wait.TotalSeconds} seconds.");
             await Task.Delay(20, TestContext.Current.CancellationToken);
         }
     }
@@ -884,6 +1021,43 @@ public sealed class BackgroundAppTests : IDisposable
             commands.Add(overlay ? UiStartedForOverlay : UiStarted);
             return null;
         }
+    }
+}
+
+/// <summary>
+/// A named mutex held on a thread of its own, as a running UI holds its single instance, until it is disposed.
+/// </summary>
+internal sealed class HeldMutex : IDisposable
+{
+    private readonly ManualResetEventSlim _release = new();
+    private readonly Thread _thread;
+    private bool _disposed;
+
+    public HeldMutex(string name)
+    {
+        using var held = new ManualResetEventSlim();
+        _thread = new Thread(() =>
+        {
+            using var mutex = new Mutex(initiallyOwned: true, name);
+            held.Set();
+            _release.Wait();
+            mutex.ReleaseMutex();
+        });
+        _thread.Start();
+        held.Wait();
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _release.Set();
+        _thread.Join();
+        _release.Dispose();
     }
 }
 

@@ -10,7 +10,7 @@ namespace MagsUI;
 internal sealed class UiInstance : IDisposable
 {
     /// <summary>The mutex's name; <c>Local\</c> is the player's own session.</summary>
-    public const string MutexName = @"Local\MagsUI";
+    public const string MutexName = Mags.Protocol.UiInstanceName.Mutex;
 
     /// <summary>The event a second start sets.</summary>
     public const string ShowName = @"Local\MagsUI.Show";

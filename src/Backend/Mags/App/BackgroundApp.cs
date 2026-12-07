@@ -23,6 +23,7 @@ using Mags.Voice.Native;
 using Mags.Voice.Phrases;
 using Mags.Voice.Recognition;
 using Mags.Voice.Speaking;
+using Velopack;
 
 namespace Mags.App;
 
@@ -133,6 +134,18 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private readonly Updater? _updater;
     private string? _updateNote;
 
+    // On the dispatcher: whether the detection has made its first check, so that the look it starts is the start's, and
+    // whether an update is being applied. The version the tray's "Update to" offers, read by its menu.
+    private bool _detectionChecked;
+    private bool _applyingUpdate;
+    private volatile string? _updateOffered;
+
+    // The UI's single instance, which an update waits on (docs/app.md "Updates").
+    private readonly string _uiMutexName;
+
+    /// <summary>How long an update waits for the UI it asked to close to end, before it gives up.</summary>
+    public static readonly TimeSpan UiCloseWait = TimeSpan.FromSeconds(10);
+
     // On the dispatcher: whether a UI is connected, and the app's state last sent to it, so that a state is sent once
     // at each change (docs/app-pipe.md "The Overlay").
     private bool _uiConnected;
@@ -173,6 +186,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     /// <param name="pipeName">The name of the pipe the UI process talks to; null for no pipe.</param>
     /// <param name="events">The events Show and Quit, made once the mutex was held, which the app disposes; null for none.</param>
     /// <param name="updater">Looks for an update, which the app disposes; null for none.</param>
+    /// <param name="uiMutexName">The UI's single instance, which an update waits on; another in a test.</param>
     public BackgroundApp(
         AppLog log,
         Settings settings,
@@ -185,11 +199,13 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         VoiceParts voice,
         string? pipeName = null,
         AppEvents? events = null,
-        Updater? updater = null)
+        Updater? updater = null,
+        string uiMutexName = UiInstanceName.Mutex)
     {
         _log = log;
         _events = events;
         _updater = updater;
+        _uiMutexName = uiMutexName;
         _settings = settings;
         _startsWithWindows = settings.StartWithWindows;
         _store = store;
@@ -302,16 +318,29 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
             // The detection's first check says whether the game runs at the app's start, so that an update is looked
             // for then and at each stop, never during play, and a look still running is stopped as the game starts.
+            // An update the start's look leaves downloaded is applied then (INSTALL-11).
             AppShutdown.Guarded(log, "Looking for an update", () =>
             {
+                var atStart = !_detectionChecked;
+                _detectionChecked = true;
                 if (_detection.IsRunning)
                 {
                     _updater?.Cancel();
                 }
-                else
+                else if (_updater?.Look(_settings.UpdateFeed) is { } look && atStart)
                 {
-                    _ = _updater?.Look(_settings.UpdateFeed);
+                    _ = look.ContinueWith(
+                        ended =>
+                        {
+                            if (ended.IsCompletedSuccessfully && ended.Result == UpdateLook.Downloaded)
+                            {
+                                PostUnlessStopped(ApplyAtStart);
+                            }
+                        },
+                        TaskScheduler.Default);
                 }
+
+                OfferUpdate();
             });
         };
 
@@ -808,9 +837,17 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     /// <summary>On the dispatcher: starts the UI for the overlay alone; the overlay is held as hidden if it can't be.</summary>
     private void StartUiForOverlay() => _overlayShown = OpenUi(overlay: true);
 
-    /// <summary>Starts the UI executable, for its overlay alone or its window; false, logged, when it could not be.</summary>
+    /// <summary>
+    /// Starts the UI executable, for its overlay alone or its window; false, logged, when it could not be. None is started
+    /// while an update is applied, which waits for the UI to end.
+    /// </summary>
     private bool OpenUi(bool overlay)
     {
+        if (_applyingUpdate)
+        {
+            return false;
+        }
+
         if (_launcher.OpenUi(overlay) is not { } failure)
         {
             return true;
@@ -831,6 +868,12 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         SendSettings();
         SendAppState();
         _pipe?.Send(new OverlayState(_overlayShown));
+
+        // A UI that connects while an update waits for the UI to end is asked to close too.
+        if (_applyingUpdate)
+        {
+            _pipe?.Send(new CloseUi());
+        }
     }
 
     /// <summary>
@@ -1106,11 +1149,116 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     /// <summary>On the dispatcher: shows the update feed's note once a look has ended, when it changed.</summary>
     private void ShowUpdateNote()
     {
+        OfferUpdate();
         if (_updater?.Note != _updateNote)
         {
             _updateNote = _updater?.Note;
             _tray.SetTooltip(Tooltip());
         }
+    }
+
+    /// <inheritdoc/>
+    public string? UpdateOffered => _updateOffered;
+
+    /// <inheritdoc/>
+    public void ApplyUpdate() => PostUnlessStopped(BeginApply);
+
+    /// <summary>
+    /// On the dispatcher: the version the tray's "Update to" offers, while an update is downloaded, the game isn't
+    /// running and none is being applied (INSTALL-11).
+    /// </summary>
+    private void OfferUpdate() =>
+        _updateOffered = !_applyingUpdate && !_detection.IsRunning && _updater is { Looking: false, Downloaded: { } update }
+            ? update.Version.ToNormalizedString()
+            : null;
+
+    /// <summary>
+    /// On the dispatcher: the start's look downloaded an update. It is applied while the game still isn't running, unless
+    /// a UI runs, as one that outlived the last background app with its window open: that UI may be in use, so the update
+    /// is left to the tray's item.
+    /// </summary>
+    private void ApplyAtStart()
+    {
+        if (_detection.IsRunning)
+        {
+            return;
+        }
+
+        if (!SingleInstance.Released(_uiMutexName, TimeSpan.Zero))
+        {
+            _log.Info("The update downloaded waits for the tray's item, since a UI is running or its guard can't be opened");
+            return;
+        }
+
+        BeginApply();
+    }
+
+    /// <summary>
+    /// On the dispatcher: applies the update downloaded, at the start or on the tray's click, while the game isn't
+    /// running. A connected UI is asked to close, and the UI's mutex waited for, off the dispatcher, for at most
+    /// <see cref="UiCloseWait"/>; then the package is checked again, and the apply finished on the dispatcher.
+    /// </summary>
+    private void BeginApply()
+    {
+        // A look running may change the packages' folder, so the apply waits for the offer it brings back.
+        if (_updater is not { } updater || _applyingUpdate || _detection.IsRunning || updater.Downloaded is null || updater.Looking)
+        {
+            return;
+        }
+
+        _applyingUpdate = true;
+        OfferUpdate();
+        if (_uiConnected)
+        {
+            _pipe?.Send(new CloseUi());
+        }
+
+        _ = Task.Run(async () =>
+        {
+            VelopackAsset? target = null;
+            try
+            {
+                if (SingleInstance.Released(_uiMutexName, UiCloseWait))
+                {
+                    target = await updater.ReadyApplyAsync(CancellationToken.None);
+                }
+                else
+                {
+                    _log.Warning("The update was not applied, since the UI did not close");
+                }
+            }
+            catch (Exception e)
+            {
+                _log.Error("Readying the update failed", e);
+            }
+
+            PostUnlessStopped(() => FinishApply(updater, target));
+        }, CancellationToken.None);
+    }
+
+    /// <summary>
+    /// On the dispatcher: starts Velopack's updater for <paramref name="target"/> and shuts the app down as "Quit" does, so
+    /// that the updater applies the update once the app has exited and starts it again. A game started meanwhile, or no
+    /// update readied, gives the apply up, and the tray offers it again.
+    /// </summary>
+    private void FinishApply(Updater updater, VelopackAsset? target)
+    {
+        if (target is not null)
+        {
+            if (_detection.IsRunning)
+            {
+                _log.Info("The update was not applied, since the game started");
+                updater.CancelApply();
+            }
+            else if (updater.StartApply(target))
+            {
+                Quit();
+                return;
+            }
+        }
+
+        _applyingUpdate = false;
+        OfferUpdate();
     }
 
     /// <summary>

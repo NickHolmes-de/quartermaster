@@ -135,6 +135,22 @@ public sealed class BackgroundLinkTests : IDisposable
     }
 
     [Fact]
+    public async Task RunAsync_AppAsksTheUiToClose_RaisesCloseAsked()
+    {
+        var stream = new MemoryStream();
+        await PipeFraming.WriteAsync(stream, new CloseUi(), TestContext.Current.CancellationToken);
+        stream.Position = 0;
+        _outcomes.Enqueue(() => new HandshakeOpened(stream));
+        var link = Link();
+        var asked = 0;
+        link.CloseAsked += () => asked++;
+
+        await link.RunAsync(_stop.Token);
+
+        Assert.Equal(1, asked);
+    }
+
+    [Fact]
     public async Task SendAsync_Connected_WritesTheMessage()
     {
         // A connection the app holds open until the test has sent, then closes.

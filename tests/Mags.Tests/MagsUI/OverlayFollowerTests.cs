@@ -77,6 +77,43 @@ public sealed class OverlayFollowerTests
     }
 
     [Fact]
+    public void CloseAsked_TheOverlayShownAndConnected_HidesItAndLeavesNothingOnceTheWindowCloses()
+    {
+        var follower = new OverlayFollower(startedForOverlay: false);
+        follower.LinkChanged(new Connected());
+        follower.AppSaid(true);
+
+        follower.CloseAsked();
+
+        Assert.False(follower.Shown);
+        Assert.True(follower.Closing);
+        Assert.False(follower.NothingLeft(windowOpen: true, new Connected()));
+        Assert.True(follower.NothingLeft(windowOpen: false, new Connected()));
+    }
+
+    [Fact]
+    public void CloseAsked_StartedForTheOverlayBeforeTheAppsWord_LeavesNothing()
+    {
+        var follower = new OverlayFollower(startedForOverlay: true);
+        follower.LinkChanged(new Connected());
+
+        follower.CloseAsked();
+
+        Assert.True(follower.NothingLeft(windowOpen: false, new Connected()));
+    }
+
+    [Fact]
+    public void AppSaid_ShownAfterCloseAsked_KeepsTheOverlayHidden()
+    {
+        var follower = new OverlayFollower(startedForOverlay: false);
+        follower.CloseAsked();
+
+        follower.AppSaid(true);
+
+        Assert.False(follower.Shown);
+    }
+
+    [Fact]
     public void NothingLeft_StartedForTheOverlayAndTurnedAway_IsTrue()
     {
         var follower = new OverlayFollower(startedForOverlay: true);

@@ -24,6 +24,9 @@ internal sealed partial class App : Application
     private BackgroundLink? _link;
     private CancellationToken _token;
 
+    // Set once the process has been told to end, so that it is told once.
+    private bool _ending;
+
     // The link's state as last posted to the UI thread.
     private LinkState _linkState = new Reaching();
 
@@ -67,6 +70,7 @@ internal sealed partial class App : Application
                 _follower.AppSaid(state.Shown);
                 ShowOverlay();
             });
+            link.CloseAsked += () => Dispatcher.UIThread.Post(Close);
             _model.CalloutsRequested += on => _ = RequestCalloutsAsync(on);
             if (!OverlayOnly)
             {
@@ -85,6 +89,12 @@ internal sealed partial class App : Application
     /// <summary>On the UI thread: opens the settings' window, or brings it forward when it is open.</summary>
     private void OpenWindow()
     {
+        // A UI the app asked to close opens nothing, so that it ends.
+        if (_follower.Closing)
+        {
+            return;
+        }
+
         if (_window is not null)
         {
             _window.BringForward();
@@ -98,6 +108,17 @@ internal sealed partial class App : Application
             EndIfNothingLeft();
         };
         _window.Show();
+    }
+
+    /// <summary>
+    /// On the UI thread: the app asked the UI to close, as before it applies an update. The window is closed and the
+    /// overlay hidden, and the process ends.
+    /// </summary>
+    private void Close()
+    {
+        _follower.CloseAsked();
+        _window?.Close();
+        ShowOverlay();
     }
 
     /// <summary>On the UI thread: the link changed state.</summary>
@@ -137,8 +158,9 @@ internal sealed partial class App : Application
     /// <summary>On the UI thread: ends the process when neither the window nor the overlay is shown, nor asked for.</summary>
     private void EndIfNothingLeft()
     {
-        if (_follower.NothingLeft(_window is not null, _linkState))
+        if (!_ending && _follower.NothingLeft(_window is not null, _linkState))
         {
+            _ending = true;
             _desktop?.Shutdown();
         }
     }

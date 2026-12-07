@@ -31,15 +31,16 @@ internal enum UpdateLook
     /// <summary>The look was stopped, as the game started or the app is stopping.</summary>
     Stopped,
 
-    /// <summary>A look was already running, so none was started.</summary>
+    /// <summary>A look was already running, or an update is being applied, so none was started.</summary>
     Busy,
 }
 
 /// <summary>
 /// Looks for an update at the feed the settings name, and downloads it in the background (ADR 0045, docs/app.md
 /// "Updates"), only when the background app asks: at its start and each time the game stops, never during play, and
-/// never again for a failure until the next (INSTALL-8). The log holds no feed path or address and no install path, and a
-/// Velopack exception by its type (INSTALL-12). Applying the update is not this class's.
+/// never again for a failure until the next (INSTALL-8). It applies the update downloaded when the app asks, which decides
+/// when (INSTALL-11). The log holds no feed path or address and no install path, and a Velopack exception by its type
+/// (INSTALL-12).
 /// </summary>
 internal sealed class Updater(IVelopackLocator locator, HttpMessageHandler handler, AppLog log) : IDisposable
 {
@@ -51,6 +52,10 @@ internal sealed class Updater(IVelopackLocator locator, HttpMessageHandler handl
     private CancellationTokenSource? _running;
     private Task _look = Task.CompletedTask;
     private bool _ended;
+
+    // Set while an update is checked for its apply, and kept once Velopack's updater was started, so that no look starts
+    // meanwhile and changes the packages' folder.
+    private bool _applying;
     private volatile VelopackAsset? _downloaded;
     private volatile string? _note;
 
@@ -59,6 +64,18 @@ internal sealed class Updater(IVelopackLocator locator, HttpMessageHandler handl
     /// Changed before <see cref="Looked"/> is raised.
     /// </summary>
     public string? Note => _note;
+
+    /// <summary>Whether a look runs now, when no update can be readied for its apply.</summary>
+    public bool Looking
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _running is not null;
+            }
+        }
+    }
 
     /// <summary>The update downloaded and checked, waiting to be applied; null when there is none.</summary>
     public VelopackAsset? Downloaded => _downloaded;
@@ -74,7 +91,7 @@ internal sealed class Updater(IVelopackLocator locator, HttpMessageHandler handl
     {
         lock (_gate)
         {
-            if (_ended || _running is not null)
+            if (_ended || _running is not null || _applying)
             {
                 return Task.FromResult(UpdateLook.Busy);
             }
@@ -109,6 +126,84 @@ internal sealed class Updater(IVelopackLocator locator, HttpMessageHandler handl
             Looked?.Invoke(look);
             return look;
         });
+
+    /// <summary>
+    /// Readies the update downloaded for its apply: checks its package in the packages' folder again against the feed's
+    /// size and SHA-256, since only its check at the download vouches for it (INSTALL-9), and starts no look until
+    /// <see cref="StartApply"/> or <see cref="CancelApply"/>. Null, with no look held off, when there is none, a look
+    /// runs, the app is stopping, or the package differs, which is then deleted and forgotten.
+    /// </summary>
+    public async Task<VelopackAsset?> ReadyApplyAsync(CancellationToken cancellation)
+    {
+        VelopackAsset? target;
+        lock (_gate)
+        {
+            target = _downloaded;
+            if (target is null || _ended || _running is not null || _applying)
+            {
+                log.Info("The update was not applied, since there is none, a look runs, the app is stopping, or one is applied");
+                return null;
+            }
+
+            _applying = true;
+        }
+
+        var path = string.Empty;
+        try
+        {
+            path = UpdateChecks.PackagePath(locator, target);
+            await UpdateChecks.VerifyAsync(target, path, cancellation);
+            return target;
+        }
+        catch (UpdateRefusedException e)
+        {
+            if (path.Length > 0)
+            {
+                FeedDownloader.Delete(path);
+            }
+
+            _downloaded = null;
+            log.Warning($"The update downloaded was refused before its apply: {e.Message}");
+        }
+        catch (Exception e)
+        {
+            log.Warning($"The update downloaded could not be checked before its apply: {AppLog.Describe(e)}");
+        }
+
+        CancelApply();
+        return null;
+    }
+
+    /// <summary>
+    /// Starts Velopack's updater for <paramref name="target"/>, as <c>WaitExitThenApplyUpdates</c> does: it waits for this
+    /// process to exit, for up to 60 seconds, then applies the update and starts the app again. The app is to shut down
+    /// once this returns true. False, logged by the exception's type, when the updater could not be started.
+    /// </summary>
+    public bool StartApply(VelopackAsset target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        try
+        {
+            UpdateExe.Apply(locator, target, silent: false, locator.Process.GetCurrentProcessId(), restart: true, restartArgs: []);
+            log.Info($"Update {target.Version.ToNormalizedString()} is applied once the app has exited");
+            return true;
+        }
+        catch (Exception e)
+        {
+            log.Warning($"The update could not be applied: {AppLog.Describe(e)}");
+            CancelApply();
+            return false;
+        }
+    }
+
+    /// <summary>Gives up an apply readied, so that looks start again; the update downloaded is still offered.</summary>
+    public void CancelApply()
+    {
+        lock (_gate)
+        {
+            _applying = false;
+        }
+    }
 
     /// <summary>Stops the look running, as when the game starts; a later <see cref="Look"/> starts one again.</summary>
     public void Cancel()

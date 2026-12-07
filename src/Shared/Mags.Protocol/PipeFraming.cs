@@ -11,7 +11,7 @@ namespace Mags.Protocol;
 public static class PipeFraming
 {
     /// <summary>The protocol's version, which each side's <see cref="Hello"/> carries.</summary>
-    public const int Version = 3;
+    public const int Version = 4;
 
     /// <summary>The longest message either side takes, in bytes of JSON.</summary>
     public const int MaxLength = 64 * 1024;

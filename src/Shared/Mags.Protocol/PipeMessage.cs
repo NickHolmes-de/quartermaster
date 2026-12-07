@@ -14,6 +14,7 @@ namespace Mags.Protocol;
 [JsonDerivedType(typeof(SetCallouts), "setCallouts")]
 [JsonDerivedType(typeof(AppState), "appState")]
 [JsonDerivedType(typeof(OverlayState), "overlay")]
+[JsonDerivedType(typeof(CloseUi), "closeUi")]
 public abstract record PipeMessage;
 
 /// <summary>Each side's first message: the protocol's version it speaks.</summary>
@@ -63,6 +64,12 @@ public sealed record AppState(AppActivity Activity, string? Channel) : PipeMessa
 /// "Overlay" switches. Sent once a client connects and after each change.
 /// </summary>
 public sealed record OverlayState(bool Shown) : PipeMessage;
+
+/// <summary>
+/// From the background app: the UI is to close its windows and end, as before an update is applied, so that no UI
+/// outlives the app it belongs to (docs/app.md "Updates").
+/// </summary>
+public sealed record CloseUi : PipeMessage;
 
 /// <summary>The messages' JSON, generated at build time so that no reflection is needed under NativeAOT.</summary>
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]

@@ -36,6 +36,9 @@ internal sealed class BackgroundLink(Func<CancellationToken, Task<PipeHandshake>
     /// <summary>Raised on the loop's thread each time the app says whether the overlay is shown.</summary>
     public event Action<OverlayState>? OverlayChanged;
 
+    /// <summary>Raised on the loop's thread when the app asks the UI to close, as before it applies an update.</summary>
+    public event Action? CloseAsked;
+
     /// <summary>The state last raised.</summary>
     public LinkState State { get; private set; } = new Reaching();
 
@@ -167,6 +170,9 @@ internal sealed class BackgroundLink(Func<CancellationToken, Task<PipeHandshake>
                         break;
                     case OverlayState state:
                         OverlayChanged?.Invoke(state);
+                        break;
+                    case CloseUi:
+                        CloseAsked?.Invoke();
                         break;
                     default:
                         // A case the app does not send to the UI is ignored.

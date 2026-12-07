@@ -19,7 +19,7 @@ internal sealed class UninstallHook(Func<bool> askToQuit, Func<TimeSpan, bool> w
     /// <summary>The hook for this process's install, on the real events, mutex and Run key.</summary>
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     public static UninstallHook ForThisInstall(string executablePath) =>
-        new(() => AppEvents.AskToQuit(), wait => AppEnded(SingleInstance.MutexName, wait), new RegistryRunKey(), executablePath);
+        new(() => AppEvents.AskToQuit(), wait => SingleInstance.Released(SingleInstance.MutexName, wait), new RegistryRunKey(), executablePath);
 
     /// <summary>
     /// Asks the app to quit and waits for it, then sees to the Run key. Returns whether the app had ended, or was not
@@ -32,52 +32,6 @@ internal sealed class UninstallHook(Func<bool> askToQuit, Func<TimeSpan, bool> w
         var ended = waitForTheApp(AppWait);
         RemoveRunKeyValue();
         return ended;
-    }
-
-    /// <summary>
-    /// Waits for at most <paramref name="wait"/> for the mutex <paramref name="name"/> to be released: true once it is, or
-    /// when no process holds it.
-    /// </summary>
-    public static bool AppEnded(string name, TimeSpan wait)
-    {
-        if (!OperatingSystem.IsWindows())
-        {
-            return true;
-        }
-
-        Mutex? mutex;
-        try
-        {
-            if (!Mutex.TryOpenExisting(name, out mutex))
-            {
-                return true;
-            }
-        }
-        catch (Exception e) when (e is UnauthorizedAccessException or IOException or WaitHandleCannotBeOpenedException)
-        {
-            return false;
-        }
-
-        using (mutex)
-        {
-            bool taken;
-            try
-            {
-                taken = mutex.WaitOne(wait);
-            }
-            catch (AbandonedMutexException)
-            {
-                // The app's process ended holding it, as it does: the mutex is ours now.
-                taken = true;
-            }
-
-            if (taken)
-            {
-                mutex.ReleaseMutex();
-            }
-
-            return taken;
-        }
     }
 
     /// <summary>

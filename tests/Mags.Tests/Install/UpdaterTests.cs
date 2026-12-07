@@ -239,8 +239,81 @@ public sealed class UpdaterTests : IDisposable
         UpdateTestFeed.Serve(_host, entry);
         Assert.Equal(UpdateLook.Downloaded, await _updater.Look(UpdateTestFeed.Address));
 
+        // The apply, which names the install's paths to Velopack's updater.
+        var target = await _updater.ReadyApplyAsync(CancellationToken.None);
+        Assert.NotNull(target);
+        Assert.True(_updater.StartApply(target));
+
         var log = _logText.ToString();
         Assert.NotEmpty(log);
         Assert.DoesNotContain(UpdateTestFeed.Marker, log, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task ReadyApplyAsync_NothingDownloaded_IsNull() =>
+        Assert.Null(await _updater.ReadyApplyAsync(CancellationToken.None));
+
+    [Fact]
+    public async Task ReadyApplyAsync_ThePackageUnchanged_GivesItAndHoldsLooksOff()
+    {
+        _feed.WriteFolder(new FeedEntry("0.4.2", UpdateTestFeed.Bytes(4096)));
+        Assert.Equal(UpdateLook.Downloaded, await _updater.Look(_feed.Folder));
+
+        var target = await _updater.ReadyApplyAsync(CancellationToken.None);
+
+        Assert.Equal("0.4.2", target?.Version.ToString());
+        Assert.Equal(UpdateLook.Busy, await _updater.Look(_feed.Folder));
+
+        // Given up, the apply lets looks start again, and the update is still offered.
+        _updater.CancelApply();
+        Assert.Equal(UpdateLook.Downloaded, await _updater.Look(_feed.Folder));
+        Assert.NotNull(_updater.Downloaded);
+    }
+
+    [Fact]
+    public async Task ReadyApplyAsync_ThePackageChangedSinceItsDownload_DeletesAndForgetsIt()
+    {
+        var entry = new FeedEntry("0.4.2", UpdateTestFeed.Bytes(4096));
+        _feed.WriteFolder(entry);
+        Assert.Equal(UpdateLook.Downloaded, await _updater.Look(_feed.Folder));
+        await File.WriteAllBytesAsync(Path.Combine(_feed.Packages, entry.FileName), UpdateTestFeed.Bytes(4096, seed: 2), CancellationToken.None);
+
+        Assert.Null(await _updater.ReadyApplyAsync(CancellationToken.None));
+
+        Assert.Null(_updater.Downloaded);
+        Assert.Empty(_feed.PackageFiles());
+        Assert.Contains("The update downloaded was refused before its apply", _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task StartApply_StartsVelopacksUpdaterToWaitForThisProcessAndRestart()
+    {
+        var entry = new FeedEntry("0.4.2", UpdateTestFeed.Bytes(4096));
+        _feed.WriteFolder(entry);
+        Assert.Equal(UpdateLook.Downloaded, await _updater.Look(_feed.Folder));
+        var target = await _updater.ReadyApplyAsync(CancellationToken.None);
+
+        Assert.True(_updater.StartApply(target!));
+
+        var (path, arguments) = Assert.Single(_feed.Process.Started);
+        Assert.Equal(Path.Combine(_feed.Root, "install", "Update.exe"), path);
+        Assert.Contains("apply", arguments);
+        Assert.Contains(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture), arguments);
+        Assert.Contains(Path.Combine(_feed.Packages, entry.FileName), arguments);
+        Assert.Equal(UpdateLook.Busy, await _updater.Look(_feed.Folder));
+    }
+
+    [Fact]
+    public async Task StartApply_TheUpdaterCantStart_LogsItAndLetsLooksStartAgain()
+    {
+        _feed.WriteFolder(new FeedEntry("0.4.2", UpdateTestFeed.Bytes(4096)));
+        Assert.Equal(UpdateLook.Downloaded, await _updater.Look(_feed.Folder));
+        var target = await _updater.ReadyApplyAsync(CancellationToken.None);
+        _feed.Process.FailToStart = true;
+
+        Assert.False(_updater.StartApply(target!));
+
+        Assert.Contains("The update could not be applied: Win32Exception", _logText.ToString(), StringComparison.Ordinal);
+        Assert.Equal(UpdateLook.Downloaded, await _updater.Look(_feed.Folder));
     }
 }

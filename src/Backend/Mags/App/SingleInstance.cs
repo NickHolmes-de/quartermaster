@@ -29,4 +29,51 @@ internal sealed class SingleInstance : IDisposable
     }
 
     public void Dispose() => _mutex.Dispose();
+
+    /// <summary>
+    /// Waits for at most <paramref name="wait"/> for the mutex <paramref name="name"/>, a single instance's, to be released:
+    /// true once it is, or when no process holds it, and false when the wait passed or the mutex can't be opened. With no
+    /// wait, it says whether the instance is running now.
+    /// </summary>
+    public static bool Released(string name, TimeSpan wait)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return true;
+        }
+
+        Mutex? mutex;
+        try
+        {
+            if (!Mutex.TryOpenExisting(name, out mutex))
+            {
+                return true;
+            }
+        }
+        catch (Exception e) when (e is UnauthorizedAccessException or IOException or WaitHandleCannotBeOpenedException)
+        {
+            return false;
+        }
+
+        using (mutex)
+        {
+            bool taken;
+            try
+            {
+                taken = mutex.WaitOne(wait);
+            }
+            catch (AbandonedMutexException)
+            {
+                // Its process ended holding it, as an app's does: the mutex is ours now.
+                taken = true;
+            }
+
+            if (taken)
+            {
+                mutex.ReleaseMutex();
+            }
+
+            return taken;
+        }
+    }
 }

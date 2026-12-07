@@ -4,7 +4,6 @@ using System.Security.Cryptography;
 using System.Text;
 using Mags.Install;
 using Velopack.Locators;
-using Velopack.Logging;
 
 namespace Mags.Tests.Install;
 
@@ -40,8 +39,11 @@ internal sealed class UpdateTestFeed : IDisposable
         File.WriteAllText(Path.Combine(current, InstalledLocator.ManifestName), Nuspec(installedVersion));
         Packages = Directory.CreateDirectory(Path.Combine(Root, "install", "packages")).FullName;
         Folder = Directory.CreateDirectory(Path.Combine(Root, "feed")).FullName;
-        Locator = new InstalledLocator(Path.Combine(current, "Mags.exe"), new DefaultProcessImpl(NullVelopackLogger.Instance));
+        Locator = new InstalledLocator(Path.Combine(current, "Mags.exe"), Process);
     }
+
+    /// <summary>Stands in for the process, so that Velopack's updater is never started.</summary>
+    public FakeProcess Process { get; } = new();
 
     public string Root { get; }
 
@@ -121,6 +123,45 @@ internal sealed class UpdateTestFeed : IDisposable
           </metadata>
         </package>
         """;
+}
+
+/// <summary>The process as Velopack sees it, which keeps each process it is asked to start, and starts none.</summary>
+internal sealed class FakeProcess : IProcessImpl
+{
+    private readonly List<(string Path, string[] Arguments)> _started = [];
+
+    /// <summary>Whether a start throws, as Windows refuses an executable it can't run.</summary>
+    public bool FailToStart { get; set; }
+
+    public IReadOnlyList<(string Path, string[] Arguments)> Started
+    {
+        get
+        {
+            lock (_started)
+            {
+                return [.. _started];
+            }
+        }
+    }
+
+    public string GetCurrentProcessPath() => Environment.ProcessPath ?? "Mags.exe";
+
+    public uint GetCurrentProcessId() => (uint)Environment.ProcessId;
+
+    public void StartProcess(string exePath, IEnumerable<string> args, string? workDir, bool showWindow)
+    {
+        if (FailToStart)
+        {
+            throw new System.ComponentModel.Win32Exception(2);
+        }
+
+        lock (_started)
+        {
+            _started.Add((exePath, [.. args]));
+        }
+    }
+
+    public void Exit(int exitCode) => throw new InvalidOperationException("A test's process is never exited.");
 }
 
 /// <summary>A made-up HTTP host that serves <see cref="Files"/> by path and keeps every request it was sent.</summary>
