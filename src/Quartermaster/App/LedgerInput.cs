@@ -29,9 +29,21 @@ internal static class LedgerInput
         QuantumTargetedLine target => new QuantumTargeted(target.Time, target.Destination),
         RouteCalculatedLine route => new RouteCalculated(route.Time, route.Start),
 
-        // The recorder takes no contract line yet (ADR 0022, #530).
-        ContractAcceptedLine or ContractEndedLine or ObjectiveMarkedLine => null,
+        // The title is left behind, so that it can't reach the ledger (ADR 0022).
+        ContractAcceptedLine accepted => new ContractAccepted(accepted.Time, accepted.Contract),
+        ContractEndedLine ended => new ContractEnded(ended.Time, ended.Contract, Ending(ended.End)),
+        ObjectiveMarkedLine marked => new ObjectiveMarked(marked.Time, marked.Contract, marked.Definition, marked.DefinitionId),
         MarkerLine marker => Marker(marker),
+    };
+
+    /// <summary>How the log says a contract ended, as the ledger's state; a <c>CompletionType</c> that is no word is an end of no known kind.</summary>
+    private static ContractEnding Ending(ContractEnd? end) => end switch
+    {
+        ContractEnd.Completed => ContractEnding.Completed,
+        ContractEnd.Failed => ContractEnding.Failed,
+        ContractEnd.Abandoned => ContractEnding.Abandoned,
+        ContractEnd.Ended or null => ContractEnding.Ended,
+        _ => throw new ArgumentOutOfRangeException(nameof(end), end, "Not an end the adapter knows."),
     };
 
     private static GameEvent? Marker(MarkerLine line) => line.Kind switch

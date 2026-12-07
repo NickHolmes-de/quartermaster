@@ -6,17 +6,26 @@ The part of the ledger (`docs/ledger.md`) on contracts and the runs the entries 
 
 A contract is kept as it is taken and as it ends, with the faction that issued it wherever the game names it, so that its reward and costs can be credited to that faction.
 
-| Field | What it holds |
-|---|---|
-| `state` | `taken`, `completed`, `failed`, `abandoned`, `ended` (an end of no known kind), `tracked` or `untracked` (5.0) |
-| `contract` | The contract's ID where the source gives one, only to pair its records |
-| `title` | The contract's title, as the game names it |
-| `issuer` | The faction that issued it, as the game names it |
-| `reward` | The reward in aUEC, where the source names it |
-| `objectives` | On 5.0, the objectives done and their total |
-| `source` | `log` or `telemetry` |
+| Field | What it holds | What it is for (DATA-3) |
+|---|---|---|
+| `state` | `taken`, `completed`, `failed`, `abandoned`, `ended` (an end of no known kind), `tracked` or `untracked` (5.0) | The run's start and end |
+| `contract` | The contract's ID where the source gives one | Only to pair its records |
+| `definition` | From the log: the contract's definition, such as `InterSec_Bounty_Nyx_Hard` | The giver and the difficulty, derived at load: aUEC per hour by faction (#44) and by difficulty |
+| `definition_id` | From the log: the definition's ID | The faction's name from the universe's store (ADR 0029) |
+| `title` | From the stream (5.0): the contract's title, as the game names it | Pairing the stream's records |
+| `issuer` | From the stream (5.0): the faction that issued it, as the game names it | The faction, where the store doesn't know the contract |
+| `reward` | The reward in aUEC, where the source names it | The run's earning |
+| `objectives` | On 5.0, the objectives done and their total | The run's progress |
+| `source` | `log` or `telemetry` | Where it came from |
 
-- **From `Game.log`**, on 4.10 and later: no `contract` record is written yet. The log gives, for each contract, its ID, its taking (`Contract Accepted`), its end and how it ended (`<EndMission>`: complete, fail, abandon or deactivate), and its definition (`InterSec_Bounty_Nyx_Hard`), which names the giver and often the difficulty. It gives no reward's amount, and its title is the game's text (`docs/game-log-travel.md` "Contracts"). ADR 0022 decides, not yet built: a `taken` record at the first accept of a run of the game and an end record at `<EndMission>`, keyed by the ID, each with a `definition` field from which the giver and the difficulty are derived at load, and no title.
+- **From `Game.log`**, on 4.10 and later (ADR 0022, ADR 0029), with `source` `log`:
+  - **A `taken` record** at the first `Contract Accepted` of a contract in the run of the game. The game announces held contracts again, several at one moment; an accept of a contract already taken in this run writes nothing. An accept outside a session writes nothing either, and the contract is taken at its next accept in one. The accepts that came several at one moment, within a second of each other with only contract lines between, go to the app's log as a count only (`Ledger: 3 contracts accepted at one moment.`), those announced again included, so that how often the game announces contracts again can be seen.
+  - **An end record** at `<EndMission>`, with the state its `CompletionType` gives: `completed`, `failed`, `abandoned`, or `ended` for any other word. Only a contract's first end in a run of the game is written.
+  - **A contract line doesn't release a held quantum target**, so that a marker between a target line and its route line leaves the target its start ("The Context" in `docs/ledger.md`).
+  - **`definition` and `definition_id`** come from the objective marker, which came at or just before the accept. The recorder keeps them in memory for the run of the game, and writes them on each of the contract's records once known, so that a record written before the marker has neither.
+  - **A line with no valid ID** writes nothing, since its records could not be paired.
+  - **Never the title**: the log's title is the game's text, held by the parser only for 5.0's match, and the ledger's input doesn't carry it. The log gives no reward's amount (`docs/game-log-travel.md` "Contracts").
+  - **The recorder's memory** of the run's contracts is forgotten when the game starts or stops, and rebuilt after a restart of the app from the lines it skips as already written ("Crashes and Gaps" in `docs/ledger.md`).
 - **From the stream**, on 5.0: `actor.tracked_contract` gives the tracked contract only. A record is written when it appears (`tracked`), when its objectives done change, and when it goes (`untracked`). With no ID in the stream, its title and giver pair its records. The app looks for the fields `title`, `giver`, `objectives_done` and `objectives_total` by those names, which are not yet seen in a 5.0 stream (#45): a build that names them otherwise gives no `contract` record. The context's `contract` is the tracked contract's title and giver. A contract that goes with all its objectives done is taken as completed when derived.
 - **The states** are `ContractStates` in the code.
 - **Its key**: a contract's records are paired by its ID where the source gives one, else by its title and issuer. In the code that rule is `ContractKey`, and every place that pairs contracts goes through it. A cost from the stream, keyed by title, and a completion from the log, keyed by ID, would not pair; ADR 0022, not yet built, pairs them by matching the tracked contract's title to the log's accept in memory, so that the context names the contract by its ID.

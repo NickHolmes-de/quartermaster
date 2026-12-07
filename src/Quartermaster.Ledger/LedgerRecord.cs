@@ -138,6 +138,18 @@ public sealed record LedgerRecord
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Contract { get; init; }
 
+    /// <summary>
+    /// <c>contract</c> from the log: the contract's definition, such as <c>InterSec_Bounty_Nyx_Hard</c>, from which its
+    /// giver and difficulty are derived at load (ADR 0022).
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Definition { get; init; }
+
+    /// <summary><c>contract</c> from the log: the definition's ID, which names its faction in the universe's store (ADR 0029).</summary>
+    [JsonPropertyName("definition_id")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DefinitionId { get; init; }
+
     /// <summary><c>label</c>: what the answer is for, <see cref="LabelFor"/>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonConverter(typeof(LedgerNameConverter))]

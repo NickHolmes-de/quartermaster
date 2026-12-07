@@ -1,4 +1,5 @@
 using Quartermaster.GameState;
+using Quartermaster.Logging;
 using Quartermaster.Scheduling;
 
 namespace Quartermaster.Ledger;
@@ -31,7 +32,15 @@ public sealed class Recorder
     private readonly FuelLevel _quantum = new();
     private readonly LedgerWriter _writer;
     private readonly TimeProvider _time;
+    private readonly AppLog _appLog;
     private readonly DateTimeOffset _startedAt;
+
+    // The contracts of this run of the game, by ID: their definitions and whether one was taken (ADR 0022).
+    private readonly Dictionary<Guid, KnownContract> _contracts = [];
+
+    // The accepts not written before that came at one moment, counted for the app's log.
+    private DateTimeOffset? _acceptsAt;
+    private int _acceptsCount;
 
     private bool _running;
 
@@ -54,11 +63,13 @@ public sealed class Recorder
     private DateTimeOffset? _openSession;
 
     /// <param name="scheduler">Runs the job that confirms a stop and a refill, which is on only while one waits to be confirmed.</param>
-    public Recorder(LedgerWriter writer, TimeProvider time, Scheduler scheduler)
+    /// <param name="log">The app's log, which is told only counts: how many contracts were accepted at one moment.</param>
+    public Recorder(LedgerWriter writer, TimeProvider time, Scheduler scheduler, AppLog log)
     {
         _confirm = scheduler.Add(JobName, TimeSpan.FromSeconds(1), Confirm);
         _writer = writer;
         _time = time;
+        _appLog = log;
         _startedAt = time.GetUtcNow();
     }
 
@@ -73,7 +84,8 @@ public sealed class Recorder
         // app stopped, which would then be skipped.
         _logSeenUpTo = existing
             .Where(record => record.Kind is LedgerKinds.SessionStart or LedgerKinds.SessionInGame or LedgerKinds.SessionEnd
-                or LedgerKinds.Zone or LedgerKinds.Quantum or LedgerKinds.ShipCalled)
+                or LedgerKinds.Zone or LedgerKinds.Quantum or LedgerKinds.ShipCalled
+                || record is { Kind: LedgerKinds.Contract, Source: ContractSources.Log })
             .Select(record => (DateTimeOffset?)record.Time)
             .Max();
 
@@ -95,10 +107,16 @@ public sealed class Recorder
             return;
         }
 
-        // A held target waits only for its route line: any other input that is no telemetry reading writes it first.
-        if (input is not (RouteCalculated or ShipFacts or ContractTracked or StreamChanged or BalanceRead or FuelRead))
+        // A held target waits only for its route line: any other input that is no telemetry reading or contract line writes it first.
+        if (input is not (RouteCalculated or ShipFacts or ContractTracked or StreamChanged or BalanceRead or FuelRead or ContractAccepted or ContractEnded or ObjectiveMarked))
         {
             Release(start: null);
+        }
+
+        // The accepts of one moment are counted until a line of the log other than a contract's comes.
+        if (input is not (ContractAccepted or ContractEnded or ObjectiveMarked or ShipFacts or ContractTracked or StreamChanged or BalanceRead or FuelRead))
+        {
+            CountAccepts();
         }
 
         Action take = input switch
@@ -122,8 +140,158 @@ public sealed class Recorder
             StreamChanged stream => stream.Up ? StreamUp : StreamDown,
             BalanceRead balance => () => Balance(balance),
             FuelRead fuel => () => Fuel(fuel),
+            ContractAccepted accepted => () => Accepted(accepted),
+            ContractEnded ended => () => Ended(ended),
+            ObjectiveMarked marked => () => Marked(marked),
         };
         take();
+    }
+
+    /// <summary>
+    /// <c>Contract Accepted</c>: the first of a contract in this run of the game writes <c>taken</c>, and one the game
+    /// announces again writes nothing (ADR 0022). A line written before a restart is not written again, but still
+    /// counts as the contract's taking.
+    /// </summary>
+    private void Accepted(ContractAccepted accepted)
+    {
+        if (accepted.Contract is not { } id)
+        {
+            return;
+        }
+
+        var known = Known(id);
+        if (SeenBefore(accepted.Time))
+        {
+            known.Taken = true;
+            return;
+        }
+
+        if (_session is null)
+        {
+            return;
+        }
+
+        // Every accept of one moment is counted, those the game announces again included.
+        if (_acceptsAt is { } at && Beside(at, accepted.Time))
+        {
+            _acceptsCount++;
+        }
+        else
+        {
+            CountAccepts();
+            _acceptsCount = 1;
+        }
+
+        _acceptsAt = accepted.Time;
+        if (known.Taken)
+        {
+            return;
+        }
+
+        known.Taken = true;
+        WriteContract(ContractStates.Taken, id, known, accepted.Time);
+    }
+
+    /// <summary>
+    /// <c>&lt;EndMission&gt;</c>: writes the contract's end, with its state, once in a run of the game (ADR 0022). A line
+    /// written before a restart is not written again, but still counts as the contract's end.
+    /// </summary>
+    private void Ended(ContractEnded ended)
+    {
+        if (ended.Contract is not { } id)
+        {
+            return;
+        }
+
+        var known = Known(id);
+        if (known.Ended || SeenBefore(ended.Time))
+        {
+            known.Ended = true;
+            return;
+        }
+
+        if (_session is null)
+        {
+            return;
+        }
+
+        known.Ended = true;
+
+        var state = ended.End switch
+        {
+            ContractEnding.Completed => ContractStates.Completed,
+            ContractEnding.Failed => ContractStates.Failed,
+            ContractEnding.Abandoned => ContractStates.Abandoned,
+            ContractEnding.Ended => ContractStates.Ended,
+            _ => throw new ArgumentOutOfRangeException(nameof(ended), ended.End, "Not an end the recorder knows."),
+        };
+        WriteContract(state, id, known, ended.Time);
+    }
+
+    /// <summary>
+    /// The objective marker: the contract's definition and its ID are kept for the run of the game, and written on each
+    /// of its records from now on (ADR 0022, ADR 0029). It writes nothing itself.
+    /// </summary>
+    private void Marked(ObjectiveMarked marked)
+    {
+        if (marked.Contract is not { } id)
+        {
+            return;
+        }
+
+        var known = Known(id);
+        known.Definition = marked.Definition ?? known.Definition;
+        known.DefinitionId = marked.DefinitionId ?? known.DefinitionId;
+    }
+
+    private KnownContract Known(Guid id)
+    {
+        if (!_contracts.TryGetValue(id, out var known))
+        {
+            known = new KnownContract();
+            _contracts.Add(id, known);
+        }
+
+        return known;
+    }
+
+    private void WriteContract(string state, Guid id, KnownContract known, DateTimeOffset time) =>
+        Write(new()
+        {
+            Kind = LedgerKinds.Contract,
+            Time = Truncate(time),
+            State = state,
+            Contract = id.ToString("D"),
+            Definition = known.Definition,
+            DefinitionId = known.DefinitionId?.ToString("D"),
+            Source = ContractSources.Log,
+        });
+
+    /// <summary>
+    /// Tells the app's log how many accepts came at the moment just passed, when there were several, as a count only,
+    /// so that how often the game announces held contracts again can be seen (ADR 0022 "A contract run's start").
+    /// </summary>
+    private void CountAccepts()
+    {
+        if (_acceptsCount > 1)
+        {
+            _appLog.Info(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Ledger: {_acceptsCount} contracts accepted at one moment."));
+        }
+
+        _acceptsAt = null;
+        _acceptsCount = 0;
+    }
+
+    /// <summary>What the recorder knows of one contract in this run of the game.</summary>
+    private sealed class KnownContract
+    {
+        public string? Definition { get; set; }
+
+        public Guid? DefinitionId { get; set; }
+
+        public bool Taken { get; set; }
+
+        public bool Ended { get; set; }
     }
 
     /// <summary>The log's first line names the build, which <c>game.start</c> waits for.</summary>
@@ -505,6 +673,7 @@ public sealed class Recorder
         if (_running && !_stopped)
         {
             Release(start: null);
+            CountAccepts();
             Write(new() { Kind = LedgerKinds.AppStop, Time = Now() });
         }
 
@@ -528,6 +697,7 @@ public sealed class Recorder
         _telemetryUp = false;
         ForgetTelemetry();
         _log.Forget();
+        _contracts.Clear();
         var processStart = game.ProcessStart ?? Now();
 
         // The session the app left open belongs to this run of the game only when the app saw the run start.
@@ -565,6 +735,7 @@ public sealed class Recorder
         Write(new() { Kind = LedgerKinds.GameStop, Time = now, Quit = _quit });
         _running = false;
         ForgetTelemetry();
+        _contracts.Clear();
         _channel = null;
         _version = null;
         _build = null;

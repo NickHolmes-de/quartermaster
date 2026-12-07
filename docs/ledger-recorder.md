@@ -22,10 +22,13 @@ The recorder takes the game only through its own input, `GameEvent`: a C# union 
 | `ContractTracked` | The tracked contract, or none | The same frame, on a build that sends one |
 | `StreamChanged` | The stream answered, or ended | `TelemetryConnection` |
 | `BalanceRead`, `FuelRead` | The balance, the hydrogen or the quantum fuel, or that it turned unknown | The layer's readings `balance`, `hydrogen_fuel` and `quantum_fuel`, which the adapter subscribes to |
+| `ContractAccepted` | A contract accepted, by its ID, without its title | The log's `Contract Accepted` |
+| `ContractEnded` | A contract's end, by its ID, and how it ended (`ContractEnding`) | The log's `<EndMission>`; a `CompletionType` that is no word is `Ended` |
+| `ObjectiveMarked` | A contract's definition and the definition's ID | The log's objective marker |
 
 - **One method**, `Recorder.Take`, with a switch expression over the union, so that a case the union gains is a compile error until the recorder handles it. Every case but `GameStarted` is ignored while the game is not running.
 - **A case of its own for each event**, with only its own fields, so that no switch maps a tag to a zone, a phase or a jump with a default arm: `LogContext.Cross` has one overload for each crossing.
-- **The recorder's parts**: `Recorder` holds the run and the session, stamps each record with the game's version, the session and its context, and holds a target for its route line ("The Context" in `docs/ledger.md`). It hands the rest to a part each, none of which knows a clock or the scheduler, so that each is tested on its own:
+- **The recorder's parts**: `Recorder` holds the run and the session, stamps each record with the game's version, the session and its context, holds a target for its route line ("The Context" in `docs/ledger.md`), and holds the run's contracts, each with its definition and whether it was taken ("A Contract" in `docs/ledger-runs.md`). It hands the rest to a part each, none of which knows a clock or the scheduler, so that each is tested on its own:
   - `LogContext`: the zones, the destination and the last route line from the log ("The Context" in `docs/ledger.md`).
   - `LandingDebounce`: `is_landed` as it has held, and the stops it confirms ("The Ship's Fuel" in `docs/ledger-legs.md`).
   - `RefillWatch`, one for each fuel: the rises that are refills ("The Ship's Fuel" in `docs/ledger-legs.md`).

@@ -100,13 +100,26 @@ public sealed class LedgerInputTests : IDisposable
     }
 
     [Fact]
-    public void Log_AContractLine_IsNothingUntilTheRecorderTakesIt()
+    public void Log_AContractLine_IsItsCaseWithoutTheTitle()
+    {
+        var contract = Guid.Parse("0b9e6f3a-1c2d-4e5f-8a9b-0c1d2e3f4a5b");
+        var definition = Guid.Parse("1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f");
+
+        Assert.Equal(new ContractAccepted(T0, contract), LedgerInput.Log(new ContractAcceptedLine(T0, contract, "Example Bounty"))?.Value);
+        Assert.Equal(new ObjectiveMarked(T0, contract, "Example_Bounty", definition), LedgerInput.Log(new ObjectiveMarkedLine(T0, contract, "Example_Bounty", definition))?.Value);
+    }
+
+    [Theory]
+    [InlineData(ContractEnd.Completed, ContractEnding.Completed)]
+    [InlineData(ContractEnd.Failed, ContractEnding.Failed)]
+    [InlineData(ContractEnd.Abandoned, ContractEnding.Abandoned)]
+    [InlineData(ContractEnd.Ended, ContractEnding.Ended)]
+    [InlineData(null, ContractEnding.Ended)]
+    public void Log_AContractsEnd_IsTheLedgersEnding(ContractEnd? end, ContractEnding ending)
     {
         var contract = Guid.Parse("0b9e6f3a-1c2d-4e5f-8a9b-0c1d2e3f4a5b");
 
-        Assert.Null(LedgerInput.Log(new ContractAcceptedLine(T0, contract, "Example Bounty")));
-        Assert.Null(LedgerInput.Log(new ContractEndedLine(T0, contract, ContractEnd.Completed)));
-        Assert.Null(LedgerInput.Log(new ObjectiveMarkedLine(T0, contract, "Example_Bounty", contract)));
+        Assert.Equal(new ContractEnded(T0, contract, ending), LedgerInput.Log(new ContractEndedLine(T0, contract, end))?.Value);
     }
 
     [Fact]
@@ -259,7 +272,7 @@ public sealed class LedgerInputTests : IDisposable
     {
         var path = Path.Combine(_folder, LedgerFile.FileName);
         var writer = new LedgerWriter(path, (_, _) => Task.CompletedTask, _log);
-        var recorder = new Recorder(writer, _time, _scheduler);
+        var recorder = new Recorder(writer, _time, _scheduler, _log);
 
         async Task<IReadOnlyList<LedgerRecord>> Written()
         {

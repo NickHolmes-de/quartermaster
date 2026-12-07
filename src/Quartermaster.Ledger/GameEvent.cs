@@ -26,7 +26,10 @@ public union GameEvent(
     ContractTracked,
     StreamChanged,
     BalanceRead,
-    FuelRead);
+    FuelRead,
+    ContractAccepted,
+    ContractEnded,
+    ObjectiveMarked);
 
 /// <summary>The game's process started.</summary>
 /// <param name="ProcessStart">When the process started; null when it can't be read.</param>
@@ -101,3 +104,33 @@ public readonly record struct BalanceRead(Sample? Value);
 
 /// <summary>A fuel changed, or turned unknown (null).</summary>
 public readonly record struct FuelRead(FuelKind Fuel, Sample? Value);
+
+/// <summary>
+/// The game says a contract is accepted: the player takes it, or the game announces again one already held (ADR 0022).
+/// The title is not carried, so that it can't be written.
+/// </summary>
+/// <param name="Contract">The contract's ID; null when the line gives no valid one.</param>
+public readonly record struct ContractAccepted(DateTimeOffset Time, Guid? Contract);
+
+/// <summary>A contract ended, and how (ADR 0022).</summary>
+/// <param name="Contract">The contract's ID; null when the line gives no valid one.</param>
+public readonly record struct ContractEnded(DateTimeOffset Time, Guid? Contract, ContractEnding End);
+
+/// <summary>
+/// An objective's marker names a contract's definition and the definition's ID (ADR 0022, ADR 0029). Each value is
+/// null when the line gives no valid one.
+/// </summary>
+public readonly record struct ObjectiveMarked(DateTimeOffset Time, Guid? Contract, string? Definition, Guid? DefinitionId);
+
+/// <summary>How a contract ended: each is a state of the <c>contract</c> record (docs/ledger-runs.md "A Contract").</summary>
+public enum ContractEnding
+{
+    Completed,
+
+    Failed,
+
+    Abandoned,
+
+    /// <summary>An end of no known kind, <c>Deactivate</c> among them.</summary>
+    Ended,
+}

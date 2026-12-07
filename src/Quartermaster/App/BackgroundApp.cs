@@ -177,7 +177,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _writer.FailingChanged += PostTooltip;
         // The recorder takes every source through its own input, each translated by an adapter of LedgerInput
         // (ADR 0010), so that the ledger knows no source.
-        _recorder = new Recorder(_writer, TimeProvider.System, scheduler);
+        _recorder = new Recorder(_writer, TimeProvider.System, scheduler, log);
 
         // The callouts count a refill by the recorder's rule alone (docs/voice-callouts.md "Hydrogen at This Burn").
         _recorder.Refilled += _feed.Refilled;

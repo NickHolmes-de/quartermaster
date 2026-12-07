@@ -39,7 +39,7 @@ Samples, the target and the arrival from build 13165946, the route from build 13
 
 ## Contracts
 
-Seen in build 13220821, `Abandon` up to build 12519617. `GameLogParser` reads three of these lines, each into an event of its own: the accept, `<EndMission>` and the objective marker ("What the Parser Reads"). Which become the ledger's records is ADR 0022; the recorder does not take them yet (`docs/ledger-runs.md` "A Contract"). Each line carries the contract's ID, a GUID, which names the contract and not the player.
+Seen in build 13220821, `Abandon` up to build 12519617. `GameLogParser` reads three of these lines, each into an event of its own: the accept, `<EndMission>` and the objective marker ("What the Parser Reads"). The recorder writes the ledger's `contract` records from them, as ADR 0022 and ADR 0029 decide (`docs/ledger-runs.md` "A Contract"), with every value but the title. Each line carries the contract's ID, a GUID, which names the contract and not the player.
 
 | Pattern | Meaning | ADR 0022 makes it |
 |---|---|---|

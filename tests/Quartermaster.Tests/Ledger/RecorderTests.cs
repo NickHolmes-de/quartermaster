@@ -25,7 +25,7 @@ public sealed class RecorderTests : IDisposable
         var log = new AppLog(_logText, new ManualTime(T0), profile: null);
         var scheduler = new Scheduler(new Dispatcher(log), TimeProvider.System, log);
         _writer = new LedgerWriter(Path, (_, _) => Task.CompletedTask, log);
-        _recorder = new Recorder(_writer, _time, scheduler);
+        _recorder = new Recorder(_writer, _time, scheduler, log);
     }
 
     private string Path => System.IO.Path.Combine(_folder, LedgerFile.FileName);
@@ -894,6 +894,189 @@ public sealed class RecorderTests : IDisposable
         Assert.Equal(1, _writer.Unwritten);
         Assert.DoesNotContain("MARKER", _logText.ToString(), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task AFirstAccept_WritesTakenWithTheDefinitionMarkedBeforeIt()
+    {
+        InSession();
+        Take(new ObjectiveMarked(At(60), ContractA, "Example_Bounty_Hard", DefinitionA));
+        Take(new ContractAccepted(At(60), ContractA));
+
+        var taken = Assert.Single(await Written(), record => record.Kind == LedgerKinds.Contract);
+
+        Assert.Equal(ContractStates.Taken, taken.State);
+        Assert.Equal(ContractA.ToString("D"), taken.Contract);
+        Assert.Equal("Example_Bounty_Hard", taken.Definition);
+        Assert.Equal(DefinitionA.ToString("D"), taken.DefinitionId);
+        Assert.Equal(ContractSources.Log, taken.Source);
+        Assert.Null(taken.Title);
+        Assert.Equal(At(30), taken.Session);
+        Assert.Contains("\"definition_id\":", await File.ReadAllTextAsync(Path, TestContext.Current.CancellationToken), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AnAcceptRepeated_WritesNothingMore()
+    {
+        InSession();
+        Take(new ContractAccepted(At(60), ContractA));
+        Take(new ContractAccepted(At(600), ContractA));
+
+        Assert.Single(await Written(), record => record.Kind == LedgerKinds.Contract);
+    }
+
+    [Fact]
+    public async Task AcceptsAtOneMoment_GoToTheAppsLogAsACountOnly()
+    {
+        InSession();
+        Take(new ContractAccepted(At(50), ContractA));
+
+        // The game announces the held contract again beside a new one, each after its marker.
+        Take(new ObjectiveMarked(At(60), ContractA, "Example_Bounty_Hard", DefinitionA));
+        Take(new ContractAccepted(At(60), ContractA));
+        Take(new ObjectiveMarked(At(60.5), ContractB, "Example_Delivery_Easy", DefinitionA));
+        Take(new ContractAccepted(At(60.5), ContractB));
+        Take(new ArmisticeCrossed(Inside: true, At(70)));
+
+        await Written();
+
+        var logged = _logText.ToString();
+        Assert.Contains("2 contracts accepted at one moment", logged, StringComparison.Ordinal);
+        Assert.DoesNotContain(ContractA.ToString("D"), logged, StringComparison.Ordinal);
+        Assert.DoesNotContain("Example", logged, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AnAcceptOutsideASession_IsTakenAtTheNextAcceptInOne()
+    {
+        GameStarts(processStarted: At(2));
+        NamesBuild();
+        Take(new ContractAccepted(At(20), ContractA));
+        Take(new ServerJoined(At(30)));
+        Take(new ContractAccepted(At(60), ContractA));
+
+        var taken = Assert.Single(await Written(), record => record.Kind == LedgerKinds.Contract);
+        Assert.Equal(At(60), taken.Time);
+    }
+
+    [Fact]
+    public async Task AnEndRepeated_WritesOnlyTheFirst()
+    {
+        InSession();
+        Take(new ContractEnded(At(900), ContractA, ContractEnding.Ended));
+        Take(new ContractEnded(At(901), ContractA, ContractEnding.Completed));
+
+        var end = Assert.Single(await Written(), record => record.Kind == LedgerKinds.Contract);
+        Assert.Equal(ContractStates.Ended, end.State);
+    }
+
+    [Fact]
+    public async Task AContractLineBetweenATargetAndItsRoute_KeepsTheRoutesStart()
+    {
+        InSession();
+        Take(new QuantumTargeted(At(60), "Example Station"));
+        Take(new ObjectiveMarked(At(60.2), ContractA, "Example_Bounty_Hard", DefinitionA));
+        Take(new RouteCalculated(At(60.5), "Example Start"));
+
+        var target = Assert.Single(await Written(), record => record.Kind == LedgerKinds.Quantum);
+        Assert.Equal("Example Start", target.At?.Start);
+    }
+
+    [Theory]
+    [InlineData(ContractEnding.Completed, ContractStates.Completed)]
+    [InlineData(ContractEnding.Failed, ContractStates.Failed)]
+    [InlineData(ContractEnding.Abandoned, ContractStates.Abandoned)]
+    [InlineData(ContractEnding.Ended, ContractStates.Ended)]
+    public async Task AnEnd_WritesItsState(ContractEnding ending, string state)
+    {
+        InSession();
+        Take(new ObjectiveMarked(At(60), ContractA, "Example_Bounty_Hard", DefinitionA));
+        Take(new ContractAccepted(At(60), ContractA));
+        Take(new ContractEnded(At(900), ContractA, ending));
+
+        var records = (await Written()).Where(record => record.Kind == LedgerKinds.Contract).ToList();
+
+        Assert.Equal([ContractStates.Taken, state], records.Select(record => record.State));
+        Assert.Equal(At(900), records[1].Time);
+        Assert.Equal("Example_Bounty_Hard", records[1].Definition);
+        Assert.Equal(DefinitionA.ToString("D"), records[1].DefinitionId);
+    }
+
+    [Fact]
+    public async Task ADefinitionMarkedAfterTheAccept_IsOnTheRecordsFromThenOn()
+    {
+        InSession();
+        Take(new ContractAccepted(At(60), ContractA));
+        Take(new ObjectiveMarked(At(61), ContractA, "Example_Bounty_Hard", DefinitionA));
+        Take(new ContractEnded(At(900), ContractA, ContractEnding.Completed));
+
+        var records = (await Written()).Where(record => record.Kind == LedgerKinds.Contract).ToList();
+
+        Assert.Null(records[0].Definition);
+        Assert.Equal("Example_Bounty_Hard", records[1].Definition);
+        Assert.Equal(DefinitionA.ToString("D"), records[1].DefinitionId);
+    }
+
+    [Fact]
+    public async Task AContractLineWithNoId_WritesNothing()
+    {
+        InSession();
+        Take(new ContractAccepted(At(60), null));
+        Take(new ContractEnded(At(900), null, ContractEnding.Completed));
+
+        Assert.DoesNotContain(await Written(), record => record.Kind == LedgerKinds.Contract);
+    }
+
+    [Fact]
+    public async Task ARestartMidRun_WritesNoAcceptAgainAndTheEndKeepsItsDefinition()
+    {
+        var run = T0.AddMinutes(-10);
+        var session = run.AddSeconds(30);
+        var before = new[]
+        {
+            new LedgerRecord { Kind = LedgerKinds.GameStart, Time = run.AddSeconds(3), Game = "LIVE 4.10.0.1" },
+            new LedgerRecord { Kind = LedgerKinds.SessionStart, Time = session, Session = session },
+            new LedgerRecord
+            {
+                Kind = LedgerKinds.Contract, Time = run.AddSeconds(60), Session = session, State = ContractStates.Taken,
+                Contract = ContractA.ToString("D"), Definition = "Example_Bounty_Hard", Source = ContractSources.Log,
+            },
+            new LedgerRecord { Kind = LedgerKinds.AppStop, Time = run.AddSeconds(70), Session = session },
+        };
+        _recorder.Resume(before);
+        GameStarts(processStarted: run);
+
+        // The log is read again from its start, then the game announces the contract again and it ends.
+        Take(new ServerJoined(session));
+        Take(new ObjectiveMarked(run.AddSeconds(60), ContractA, "Example_Bounty_Hard", DefinitionA));
+        Take(new ContractAccepted(run.AddSeconds(60), ContractA));
+        Take(new ContractAccepted(run.AddSeconds(300), ContractA));
+        Take(new ContractEnded(run.AddSeconds(500), ContractA, ContractEnding.Completed));
+
+        var records = await Written();
+
+        Assert.Equal([LedgerKinds.AppStart, LedgerKinds.Contract], records.Select(record => record.Kind));
+        Assert.Equal(ContractStates.Completed, records[1].State);
+        Assert.Equal("Example_Bounty_Hard", records[1].Definition);
+        Assert.Equal(DefinitionA.ToString("D"), records[1].DefinitionId);
+    }
+
+    [Fact]
+    public async Task ANewRunOfTheGame_TakesAContractAgain()
+    {
+        InSession();
+        Take(new ContractAccepted(At(60), ContractA));
+        GameStops(TimeSpan.FromMinutes(20));
+        GameStarts(processStarted: _time.GetUtcNow());
+        NamesBuild();
+        Take(new ServerJoined(At(1500)));
+        Take(new ContractAccepted(At(1600), ContractA));
+
+        Assert.Equal(2, (await Written()).Count(record => record.State == ContractStates.Taken));
+    }
+
+    private static readonly Guid ContractA = Guid.Parse("0b9e6f3a-1c2d-4e5f-8a9b-0c1d2e3f4a5b");
+    private static readonly Guid ContractB = Guid.Parse("2d3e4f5a-6b7c-4d8e-9f0a-1b2c3d4e5f6a");
+    private static readonly Guid DefinitionA = Guid.Parse("1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f");
 
     private void Take(GameEvent input) => _recorder.Take(input);
 

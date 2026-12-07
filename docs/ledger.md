@@ -76,7 +76,7 @@ The kinds, with when the recorder writes each and what it holds besides the fiel
 | `fuel` | A refill has settled ("The Ship's Fuel" in `docs/ledger-legs.md`) | `why`: `refill` |
 | `zone` | A zone notification from the log | `zone`: `armistice`, `monitored` or `jurisdiction` |
 | `quantum` | A quantum target is set or reached (the log); on 5.0, each change of the quantum travel's state | `state`: `targeted`, `arrived`, or the 5.0 state; `destination` when the source names it |
-| `contract` | A contract is taken, tracked or ended ("A Contract" in `docs/ledger-runs.md`) | see "A Contract" in `docs/ledger-runs.md` |
+| `contract` | A contract is taken or ended (the log), or tracked (5.0's stream) ("A Contract" in `docs/ledger-runs.md`) | see "A Contract" in `docs/ledger-runs.md` |
 | `label` | The player answers a question in `quartermaster label` | see "A Label" in `docs/ledger-runs.md` |
 
 ## The Context
@@ -115,7 +115,7 @@ The recorder keeps, of the stream and the log, only the fields named on this pag
 - the ship's instance name (`vehicle.state.name`), which names one ship and its owner's claim of it, nor any entity ID from the log;
 - the crime stat, the vitals, the weapons, and every other field of the stream and line of the log that no report uses.
 
-A contract's ID, where the log gives one, is kept to pair the records of one contract ("A Contract" in `docs/ledger-runs.md`). It names the contract, not the player.
+A contract's ID, where the log gives one, is kept to pair the records of one contract, and its definition's ID to name its faction ("A Contract" in `docs/ledger-runs.md`, ADR 0022, ADR 0029). Each names what the game defines, not the player. The IDs never kept are the player's, the server's and the entities' (the ship's, the handle's and the player's in `<EndMission>` and `<CommsNotifications>` among them), and a contract's title is never kept from the log.
 
 ## A Session
 
@@ -142,7 +142,7 @@ An entry is a change of the balance with its time, its amount and its context. I
 ## Crashes and Gaps
 
 - **The app or the PC stops** without writing its last batch: at most that batch is lost, and at most one torn record, which the next load sets aside (DATA-9; `docs/app.md` "Shutting Down"). The session it was in has no end and is cut short when derived.
-- **The app starts again while the game runs**: it writes `app.start`. The log is read again from its start (`docs/game-log.md` "Tailing"), so at its start the recorder reads the ledger once, and keeps the newest session and the time of the newest record the log writes (`session.*`, `zone`, `quantum` and `ship.called`). A session the ledger left open is taken up again when its `game.start` is within 10 seconds of the running game's process start, so that it belongs to this run. A log line at or before that time is not written again, so nothing is doubled. Records from telemetry don't count towards that time, since one can be newer than a log line not yet read when the app stopped, which would then be skipped. A line after that time but before `app.start`, lost in the crash, is written without its `at`.
+- **The app starts again while the game runs**: it writes `app.start`. The log is read again from its start (`docs/game-log.md` "Tailing"), so at its start the recorder reads the ledger once, and keeps the newest session and the time of the newest record the log writes (`session.*`, `zone`, `quantum`, `ship.called` and `contract` with `source` `log`). A session the ledger left open is taken up again when its `game.start` is within 10 seconds of the running game's process start, so that it belongs to this run. A log line at or before that time is not written again, so nothing is doubled. Records from telemetry don't count towards that time, since one can be newer than a log line not yet read when the app stopped, which would then be skipped. A line after that time but before `app.start`, lost in the crash, is written without its `at`. The contract lines skipped as already written still fill the recorder's memory of the run's contracts taken and their definitions, so that an accept the game announces again writes nothing, and an end read after the restart still carries its definition ("A Contract" in `docs/ledger-runs.md`).
 - **The game crashes**: `<SystemQuit>` never comes, so the game's stop writes `session.end` with `game_stopped` and `game.stop` with `quit` false.
 - **The app stops while the game runs**, by Quit or the end of the Windows session: it writes `app.stop`, so that a session cut short by a shutdown is told apart from one the player left. It is the run's last record: the frames read before it, and the stream's end, are written first, and nothing is taken after it.
 - **The telemetry connection is lost**: `telemetry` with `down`, and `up` when it answers again (GAME-7). Meanwhile the ship's fields are unknown and left out. The first balance after `up` is recorded, and a change across the gap is an unwatched entry ("An Entry").

@@ -35,7 +35,8 @@ public sealed class CalloutFeedTests : IDisposable
         var recorder = new Recorder(
             new LedgerWriter(Path.Combine(_folder, LedgerFile.FileName), (_, _) => Task.CompletedTask, log),
             _time,
-            new Scheduler(new Dispatcher(log), TimeProvider.System, log));
+            new Scheduler(new Dispatcher(log), TimeProvider.System, log),
+            log);
         var callouts = new Callouts();
         var feed = new CalloutFeed(_trip, _time, input => callouts.Take(input));
         recorder.Refilled += feed.Refilled;
