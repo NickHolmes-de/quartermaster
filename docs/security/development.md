@@ -48,7 +48,7 @@ From `[Install]`, `scripts/pack.ps1` packs what `scripts/publish.ps1` publishes 
 
 > **DEV-16** `[Install]` Every file `vpk pack` writes MUST pass the privacy scan before the release is kept, and the full package MUST be scanned entry by entry, each unpacked, since in a compressed archive the scan would find nothing (T22). A release that fails any scan MUST NOT be kept, none of its files.
 
-What the full package's scan covers:
+`scripts/pack.ps1` scans every file `vpk pack` wrote or changed with `check-privacy.ps1 -Path`, and the full package entry by entry with `scripts/check-package.ps1`, which unpacks it under `artifacts/scan/` and scans every entry's full name too. It checks `vpk`'s package and the files NuGet extracted from it, which are what runs, each against a SHA-256 it pins. A pack or a scan that fails deletes the files the release added and puts back the feed's files it changed. No portable zip is made (`--noPortable`), so the release holds nothing the scans don't cover. What the full package's scan covers:
 
 - **The installer** holds the full package, so the package's scan covers what it holds, and the installer is scanned as a file too.
 - **A delta** holds diffs, which the scan can't read even unpacked. It rebuilds the full package of its own release, and it is kept only beside that package once the package has passed, so that nothing it rebuilds was unscanned.
