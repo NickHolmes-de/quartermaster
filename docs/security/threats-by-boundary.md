@@ -117,7 +117,7 @@ From `[Overlay]`: the overlay's process takes its readings from the background a
 | ID | Threat | STRIDE | L | I | S | From | Mitigation |
 |---|---|---|---|---|---|---|---|
 | T33 | **Another process reads the readings through the overlay's channel**, or answers as the app and shows the player made-up ones | S, I | 2 | 3 | 6 | `[Overlay]` | Reachable only by the player's own processes, readings out only (LOCAL-11) |
-| T34 | **Easy Anti-Cheat takes the overlay for a cheat's**: a transparent window kept on top of the game is the shape of a cheat's overlay, though it touches nothing of the game | E | 2 | 5 | 10 | `[Overlay]` | Driving in `[Overlay]`: nothing drawn into the game, every click let through, never the focus (GAME-14); the published stance read before the phase (#32) |
+| T34 | **Easy Anti-Cheat takes the overlay for a cheat's**: a transparent window kept on top of the game is the shape of a cheat's overlay, though it touches nothing of the game | E | 2 | 5 | 10 | `[Overlay]` | Driving in `[Overlay]`: nothing drawn into the game, every click let through, never the focus (GAME-14); the published stance read: CIG's terms and its one statement on third-party tools neither object to nor approve such a window, and RSI support's and Easy Anti-Cheat's own guidance is still to be read in a browser (`docs/security/the-game.md` "A Window Over the Game"); whether to build is #32's |
 
 ## B11: The App and the Player's Devices
 
