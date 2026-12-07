@@ -200,7 +200,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         string? pipeName = null,
         AppEvents? events = null,
         Updater? updater = null,
-        string uiMutexName = UiInstanceName.Mutex)
+        string uiMutexName = Contract.UiMutexName)
     {
         _log = log;
         _events = events;
@@ -613,7 +613,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                     new WasapiSpeakers(log),
                     new SherpaLoader(AppContext.BaseDirectory, Path.Combine(AppFolder.Path, SynthesisFiles.FolderName)),
                     new MessagesClient()),
-                PipeName.ForThisSession(),
+                Contract.PipeName,
                 events,
                 new Updater(
                     new InstalledLocator(executable, new Velopack.Locators.DefaultProcessImpl(Velopack.Logging.NullVelopackLogger.Instance)),

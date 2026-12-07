@@ -1,3 +1,4 @@
+using Mags.Protocol;
 using MagsUI.Native;
 
 namespace MagsUI;
@@ -9,9 +10,6 @@ namespace MagsUI;
 /// </summary>
 internal sealed class UiInstance : IDisposable
 {
-    /// <summary>The mutex's name; <c>Local\</c> is the player's own session.</summary>
-    public const string MutexName = Mags.Protocol.UiInstanceName.Mutex;
-
     /// <summary>The event a second start sets.</summary>
     public const string ShowName = @"Local\MagsUI.Show";
 
@@ -32,7 +30,7 @@ internal sealed class UiInstance : IDisposable
     /// when another start holds it, asks that one to bring its window forward, if <paramref name="askFirst"/>, and
     /// returns null.
     /// </summary>
-    public static UiInstance? TryAcquire(Action bringForward, bool askFirst = true, string mutexName = MutexName, string showName = ShowName)
+    public static UiInstance? TryAcquire(Action bringForward, bool askFirst = true, string mutexName = Contract.UiMutexName, string showName = ShowName)
     {
         // The event is made before the mutex is taken, so that a second start that finds the mutex finds the event.
         var show = new EventWaitHandle(false, EventResetMode.AutoReset, showName);

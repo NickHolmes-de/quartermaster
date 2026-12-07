@@ -6,15 +6,16 @@ using Mags.Protocol;
 namespace Mags.Pipe;
 
 /// <summary>
-/// The background app's end of the pipe the UI process talks to (ADR 0043, docs/app-pipe.md): one named pipe that only
-/// the player's account can open, created as the first instance of its name, serving one client at a time. Each side's
-/// first message is a <see cref="Hello"/>, and a version that differs, a first message that is no hello, or a message
-/// that breaks the protocol closes the connection with a <see cref="Refused"/>. What a client sends after the hello is
-/// handed to <see cref="Received"/> through <c>post</c>, one at a time, so that state stays on the dispatcher, and what
-/// the dispatcher sends goes out through <see cref="Send"/>, written by the connection's own writer. Nothing from a
-/// message is logged but a refused client's protocol version, a number.
+/// The background app's end of the pipe the UI process talks to (ADR 0043, docs/app-pipe.md): one named pipe,
+/// <c>Mags.BackgroundApp</c> (<see cref="Contract.PipeName"/>, ADR 0048), that only the player's account can open,
+/// created as the first instance of its name, serving one client at a time. Each side's first message is a
+/// <see cref="Hello"/>, and a version that differs, a first message that is no hello, or a message that breaks the
+/// protocol closes the connection with a <see cref="Refused"/>. What a client sends after the hello is handed to
+/// <see cref="Received"/> through <c>post</c>, one at a time, so that state stays on the dispatcher, and what the
+/// dispatcher sends goes out through <see cref="Send"/>, written by the connection's own writer. Nothing from a message
+/// is logged but a refused client's protocol version, a number.
 /// </summary>
-/// <param name="name">The pipe's name; <see cref="PipeName.ForThisSession"/> unless a test gives another.</param>
+/// <param name="name">The pipe's name; <see cref="Contract.PipeName"/> unless a test gives another.</param>
 /// <param name="post">Posts an item to the dispatcher; every event is raised in such an item.</param>
 /// <param name="helloWait">How long a client may take to send its hello, so that one that sends nothing can't hold the
 /// one connection; <see cref="HelloWait"/> unless a test gives another.</param>

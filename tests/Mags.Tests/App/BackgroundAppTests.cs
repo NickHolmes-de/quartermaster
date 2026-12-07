@@ -889,7 +889,7 @@ public sealed class BackgroundAppTests : IDisposable
         var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
         while (true)
         {
-            switch (await PipeClient.ConnectAsync(_pipeName, TestContext.Current.CancellationToken))
+            switch (await new PipeClient(_pipeName).ConnectAsync(TestContext.Current.CancellationToken))
             {
                 case HandshakeOpened { Stream: var stream }:
                     return stream;

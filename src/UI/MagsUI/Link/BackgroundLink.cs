@@ -42,12 +42,8 @@ internal sealed class BackgroundLink(Func<CancellationToken, Task<PipeHandshake>
     /// <summary>The state last raised.</summary>
     public LinkState State { get; private set; } = new Reaching();
 
-    /// <summary>The link to the background app of this Windows session.</summary>
-    public static BackgroundLink ForThisSession()
-    {
-        var name = PipeName.ForThisSession();
-        return new BackgroundLink(token => PipeClient.ConnectAsync(name, token));
-    }
+    /// <summary>The link to the background app's pipe.</summary>
+    public static BackgroundLink ForTheBackgroundApp() => new(new PipeClient(Contract.PipeName).ConnectAsync);
 
     /// <summary>
     /// Reaches the app and holds the connection until <paramref name="cancellationToken"/> is cancelled or the app

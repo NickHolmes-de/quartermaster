@@ -17,7 +17,7 @@ internal interface ILauncher
     void OpenCommand(string command);
 
     /// <summary>
-    /// Starts the UI executable from beside this one, with <see cref="UiArguments.Overlay"/> when
+    /// Starts the UI executable from beside this one, with <see cref="Contract.OverlayArgument"/> when
     /// <paramref name="overlay"/>, so that it shows the overlay alone; null when it started, else why not, as the log may
     /// hold it: no path and no message.
     /// </summary>
@@ -78,7 +78,7 @@ internal sealed class Launcher(string? executable, Func<ProcessStartInfo, IDispo
             var info = new ProcessStartInfo(Path.Combine(folder, UiExecutableName)) { UseShellExecute = false, WorkingDirectory = folder };
             if (overlay)
             {
-                info.ArgumentList.Add(UiArguments.Overlay);
+                info.ArgumentList.Add(Contract.OverlayArgument);
             }
 
             start(info)?.Dispose();

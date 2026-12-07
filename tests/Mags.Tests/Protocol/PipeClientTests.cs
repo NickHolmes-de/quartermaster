@@ -26,7 +26,7 @@ public sealed class PipeClientTests : IDisposable
     [Fact]
     public async Task ConnectAsync_NoPipe_IsUnreached()
     {
-        var outcome = await PipeClient.ConnectAsync(_name, Token, ShortWait);
+        var outcome = await new PipeClient(_name, connectWait: ShortWait).ConnectAsync(Token);
 
         Assert.IsType<HandshakeUnreached>(outcome.Value);
     }
@@ -39,7 +39,7 @@ public sealed class PipeClientTests : IDisposable
         server.Connected += connected.SetResult;
         server.Start();
 
-        var outcome = await PipeClient.ConnectAsync(_name, Token);
+        var outcome = await new PipeClient(_name).ConnectAsync(Token);
 
         var opened = Assert.IsType<HandshakeOpened>(outcome.Value);
         await using var stream = opened.Stream;
@@ -51,7 +51,7 @@ public sealed class PipeClientTests : IDisposable
     {
         var serving = ServeOnceAsync(new Refused("The background app speaks protocol 2, not 1"));
 
-        var outcome = await PipeClient.ConnectAsync(_name, Token);
+        var outcome = await new PipeClient(_name).ConnectAsync(Token);
 
         var refused = Assert.IsType<HandshakeRefused>(outcome.Value);
         Assert.Equal("The background app speaks protocol 2, not 1", refused.Reason);
@@ -63,7 +63,7 @@ public sealed class PipeClientTests : IDisposable
     {
         var serving = ServeOnceAsync(new Hello(PipeFraming.Version + 1));
 
-        var outcome = await PipeClient.ConnectAsync(_name, Token);
+        var outcome = await new PipeClient(_name).ConnectAsync(Token);
 
         var refused = Assert.IsType<HandshakeRefused>(outcome.Value);
         Assert.Equal($"The background app speaks protocol {PipeFraming.Version + 1}, not {PipeFraming.Version}", refused.Reason);
@@ -75,9 +75,22 @@ public sealed class PipeClientTests : IDisposable
     {
         var serving = ServeOnceAsync(answer: null);
 
-        var outcome = await PipeClient.ConnectAsync(_name, Token);
+        var outcome = await new PipeClient(_name).ConnectAsync(Token);
 
         Assert.IsType<HandshakeUnreached>(outcome.Value);
+        await serving;
+    }
+
+    [Fact]
+    public async Task ConnectAsync_NoAnswerWithinItsWait_IsUnreached()
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        var serving = ServeOnceAsync(answer: null, holdUntil: stop.Token);
+
+        var outcome = await new PipeClient(_name, answerWait: ShortWait).ConnectAsync(Token);
+
+        Assert.IsType<HandshakeUnreached>(outcome.Value);
+        await stop.CancelAsync();
         await serving;
     }
 
@@ -87,12 +100,12 @@ public sealed class PipeClientTests : IDisposable
         using var cancelled = new CancellationTokenSource();
         await cancelled.CancelAsync();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => PipeClient.ConnectAsync(_name, cancelled.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new PipeClient(_name).ConnectAsync(cancelled.Token));
     }
 
     /// <summary>A server of the test's own that takes one client's hello, sends <paramref name="answer"/> unless it is
-    /// null, and closes.</summary>
-    private Task ServeOnceAsync(PipeMessage? answer)
+    /// null, holds the connection until <paramref name="holdUntil"/> is cancelled, if given, and closes.</summary>
+    private Task ServeOnceAsync(PipeMessage? answer, CancellationToken? holdUntil = null)
     {
         var server = new NamedPipeServerStream(_name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
         return Task.Run(
@@ -105,6 +118,18 @@ public sealed class PipeClientTests : IDisposable
                     if (answer is not null)
                     {
                         await PipeFraming.WriteAsync(server, answer, Token);
+                    }
+
+                    if (holdUntil is { } hold)
+                    {
+                        // Until the client has given up waiting; the test cancels it.
+                        try
+                        {
+                            await Task.Delay(Timeout.InfiniteTimeSpan, hold);
+                        }
+                        catch (OperationCanceledException)
+                        {
+                        }
                     }
                 }
             },

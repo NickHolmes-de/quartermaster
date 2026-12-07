@@ -15,7 +15,7 @@ internal static class Program
     {
         // Started for the overlay alone, a second start asks the first for nothing: the background app tells it over
         // the pipe to show the overlay.
-        var overlayOnly = args.Contains(UiArguments.Overlay, StringComparer.Ordinal);
+        var overlayOnly = args.Contains(Contract.OverlayArgument, StringComparer.Ordinal);
         App? app = null;
         using var instance = UiInstance.TryAcquire(() => app?.BringForward(), askFirst: !overlayOnly);
         if (instance is null)

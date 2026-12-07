@@ -24,7 +24,10 @@ public union PipeHandshake(HandshakeOpened, HandshakeUnreached, HandshakeRefused
 /// The UI process's end of the pipe (ADR 0043, docs/app-pipe.md): it opens the background app's pipe, refusing one
 /// another account made, and makes the version handshake, speaking first.
 /// </summary>
-public static class PipeClient
+/// <param name="name">The pipe's name; <see cref="Contract.PipeName"/> unless a test gives another.</param>
+/// <param name="connectWait">How long to wait for the pipe to accept the client; <see cref="ConnectWait"/> unless a test gives another.</param>
+/// <param name="answerWait">How long to wait for the app's answer to the hello; <see cref="AnswerWait"/> unless a test gives another.</param>
+public sealed class PipeClient(string name, TimeSpan? connectWait = null, TimeSpan? answerWait = null)
 {
     /// <summary>How long a client waits for the pipe to accept it.</summary>
     public static readonly TimeSpan ConnectWait = TimeSpan.FromSeconds(1);
@@ -32,12 +35,15 @@ public static class PipeClient
     /// <summary>How long a client waits for the app's answer to its hello.</summary>
     public static readonly TimeSpan AnswerWait = TimeSpan.FromSeconds(5);
 
+    private readonly TimeSpan _connectWait = connectWait ?? ConnectWait;
+    private readonly TimeSpan _answerWait = answerWait ?? AnswerWait;
+
     /// <summary>
-    /// Opens the pipe <paramref name="name"/> and makes the handshake. The stream of a <see cref="HandshakeOpened"/>
-    /// is the caller's; every other outcome leaves nothing open.
+    /// Opens the pipe and makes the handshake. The stream of a <see cref="HandshakeOpened"/> is the caller's; every
+    /// other outcome leaves nothing open.
     /// </summary>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
-    public static async Task<PipeHandshake> ConnectAsync(string name, CancellationToken cancellationToken, TimeSpan? connectWait = null)
+    public async Task<PipeHandshake> ConnectAsync(CancellationToken cancellationToken)
     {
         // CurrentUserOnly refuses a pipe whose owner is not this process's account, so that another account's process
         // can't stand in for the app.
@@ -45,10 +51,10 @@ public static class PipeClient
         PipeHandshake outcome = new HandshakeUnreached();
         try
         {
-            await stream.ConnectAsync(connectWait ?? ConnectWait, cancellationToken);
+            await stream.ConnectAsync(_connectWait, cancellationToken);
             await PipeFraming.WriteAsync(stream, new Hello(PipeFraming.Version), cancellationToken);
             using var wait = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            wait.CancelAfter(AnswerWait);
+            wait.CancelAfter(_answerWait);
             outcome = await PipeFraming.ReadAsync(stream, wait.Token) switch
             {
                 Hello { Version: PipeFraming.Version } => new HandshakeOpened(stream),

@@ -33,7 +33,7 @@ internal sealed partial class App : Application
     /// <summary>Called on the UI thread as the app exits.</summary>
     public Action? Exiting { get; init; }
 
-    /// <summary>Whether the UI was started for the overlay alone (<see cref="UiArguments.Overlay"/>), with no window.</summary>
+    /// <summary>Whether the UI was started for the overlay alone (<see cref="Contract.OverlayArgument"/>), with no window.</summary>
     public bool OverlayOnly { get; init; }
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
@@ -51,7 +51,7 @@ internal sealed partial class App : Application
 
             // The link ends as the app exits; the process ends with it.
             var stop = new CancellationTokenSource();
-            var link = BackgroundLink.ForThisSession();
+            var link = BackgroundLink.ForTheBackgroundApp();
             _link = link;
             _token = stop.Token;
             desktop.Exit += (_, _) =>
