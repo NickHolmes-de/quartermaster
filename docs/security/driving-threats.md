@@ -36,10 +36,16 @@ Ranked by score, the highest first, and among equal scores the higher impact fir
 3. **T61 A log names the install's or the feed's path** (12). The log holds neither path, Velopack's library logs through the app's log or not at all, and an exception of Velopack's is logged by its type (INSTALL-12, DATA-6). A test gives the feed and the install marker paths, runs the check, the download and the apply through them, and fails if a marker reaches the log (INSTALL-12). What remains: a log line added in a path no test feeds, accepted with T16's as R4; and the log Velopack's own executables keep, accepted as R21.
 4. **T54 An install, an update or an uninstall reaches the player's data** (12). The install has a folder of its own, `%LOCALAPPDATA%\MagsApp`, apart from the data folder (INSTALL-1), and an install, an update and an uninstall change nothing in the data folder (INSTALL-3). The background app refuses to run when its data folder is the install's root, inside it or holds it, so that a changed pack ID can never put the ledger where an uninstall deletes it (INSTALL-2). Velopack force-stops the installed app before it removes a file, and nothing can ask the app to quit first, so an uninstall loses no more than a crash: the batch not yet written and one torn record, which the ledger sets aside (INSTALL-4, DATA-9). That loss is accepted (R22, ADR 0046). Deleting the data stays the player's own act.
 
+## `[Overlay]`
+
+The settings window's threats are scored in full, since the milestone The Settings builds it before Phase 3; the overlay's are written in full when Phase 3 is planned.
+
+1. **T64 The Anthropic key leaks from the UI process** (12). The key crosses the pipe in neither direction: the UI keeps it through the code that keeps it for `key set`, in a project of `src/Shared/` both executables reference, as a generic credential on this PC alone (DATA-15), and tells the app only that a key changed, by the key's name (DATA-25), so that the app says whether a key is set as `key status` does and the window never reads one back. The field is masked (DATA-22), with copying, cutting, undo and dragging its text out turned off, and is cleared once the key is kept or refused, or the page is left (DATA-25). Nothing of the key reaches a file, a log or an exception's message (DATA-15, DATA-25), and an exception is logged by its type, never its message (DATA-6). As with `key set`, the player is told to set a monthly spending limit at the service, which bounds what a taken key can spend (CLOUD-8). What remains: the key in the UI process's memory until the collector frees it, and in a crash dump Windows writes of the UI meanwhile; accepted as R24.
+2. **T34 The overlay taken for a cheat's by Easy Anti-Cheat** (10), a driving threat for its impact of 5. GAME-14, with what remains accepted as R18; written in full when Phase 3 is planned.
+
 ## Later Phases
 
 The driving threats of later phases, written in full when their phase is planned:
 
 - **T30** (15) `[FrontEnds]`: the plugin's channel driven by another process or a page. LOCAL-10.
 - **T31** (10) `[Public]`: a tampered build handed to players. DEV-11, and signing, decided with publishing (ADR 0045).
-- **T34** (10) `[Overlay]`: the overlay taken for a cheat's by Easy Anti-Cheat. GAME-14.

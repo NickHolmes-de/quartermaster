@@ -1,6 +1,6 @@
 # The Game
 
-What the app may do to the game, what CIG's terms say about it, and how it treats what it reads from it. Nothing touches the game's process, so that Easy Anti-Cheat has nothing to object to (`CLAUDE.md` "Ground Rules"), and the telemetry and `Game.log` are input from outside the app, which a patch can change at any time, so they are bounded and checked. Requirements are written as `docs/security/README.md` "How a Requirement Is Written" says; this document's prefix is `GAME`. The threats these answer are T1 to T6 and T12, from `[Voice]` T7, T8 and T41, and from `[Overlay]` T34, in `docs/security/threats-by-boundary.md`.
+What the app may do to the game, what CIG's terms say about it, and how it treats what it reads from it. Nothing touches the game's process, so that Easy Anti-Cheat has nothing to object to (`CLAUDE.md` "Ground Rules"), and the telemetry and `Game.log` are input from outside the app, which a patch can change at any time, so they are bounded and checked. Requirements are written as `docs/security/README.md` "How a Requirement Is Written" says; this document's prefix is `GAME`. The threats these answer are T1 to T6 and T12, from `[Voice]` T7, T8 and T41, and from `[Overlay]` T34, T63, T65 and T67, in `docs/security/threats-by-boundary.md`.
 
 ## CIG's Terms
 
@@ -47,6 +47,12 @@ What it means for the overlay: nothing read objects to a window of its own proce
 
 > **GAME-18** `[Ledger]` The archive reader MUST refuse to read an entry of the game's archive that is marked as encrypted, and the app MUST NOT hold a key that decrypts one or read one by any other means (T6, ADR 0024). CIG chose to encrypt those entries, which says "not this".
 
+## The Game's Folder
+
+The app finds the game's folder from its running process, and the player may name it in the settings for when Windows refuses the process's path (`docs/game.md`): from `[Overlay]` in the settings window's General page, which sends it over the pipe (ADR 0047). The app tails `Game.log` there and the store of places' update reads `Data.p4k` from it. A folder on another host makes Windows sign in to that host with the player's account as the file is opened, which hands it a hash of their password (T63).
+
+> **GAME-21** `[Overlay]` A game folder the app takes from the settings, whether the settings window or the file set it, MUST be an absolute path on a drive of the PC that Windows reports as fixed or removable, never a network drive, a UNC path (`\\host\share`) or a device path (`\\?\`, `\\.\`), both as given and as Windows resolves it through every link and junction, and MUST be checked before the app opens a file in it or hands it to a child process; one that fails MUST be refused, and the player told, naming no path (T63). A link on a local drive can point to another host, so the path as given is not enough.
+
 ## The Telemetry
 
 > **GAME-5** `[Ledger]` The telemetry client MUST connect only to `127.0.0.1`, and only while the game's process runs (T1, T6).
@@ -76,6 +82,14 @@ Locations, contract titles, factions and, on 5.0, other players' names come from
 Written in full when Phase 3 is planned.
 
 > **GAME-14** `[Overlay]` The overlay MUST be a window of its own process that draws nothing into the game's window, its frames or its process, MUST let every click through and MUST never take the focus, so that it changes nothing the game sees (T6, T34).
+
+## The Settings Window
+
+The settings window, built in the milestone The Settings (ADR 0047), opens by itself at the first start, and the background app registers the overlay's hotkey, the first key it takes from every other program. A registered combination never reaches the game, so one bound there would take that action from the player (T65, T67).
+
+> **GAME-19** `[Overlay]` The overlay's hotkey MUST be none by default. The background app MUST refuse a combination bound to an action in the game's bindings (`docs/bindings.md` "The Merge"), naming the action, and one `RegisterHotKey` refuses since another program holds it, and MUST keep only a combination it registered. It MUST check the registered combination again each time it reads the bindings, the player's own file as the game starts among them, since the defaults it checks against while the game is not running may lack the player's binding; a combination then found bound MUST be unregistered and the player told, naming the action (T65).
+
+> **GAME-20** `[Overlay]` A settings window MUST NOT be activated or take the focus as it opens while the game's window is the foreground window, whether the first start, the named event or a click opened it, and a control that starts an action or gives consent MUST NOT hold the focus as a page opens, nor be a page's default button, so that a key meant for the game neither stops reaching it nor presses a control (T67).
 
 ## Acting in the Game
 

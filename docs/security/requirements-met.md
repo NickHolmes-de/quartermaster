@@ -96,7 +96,7 @@ The threat model was walked against what was built. Each driving threat tagged `
 No accepted risk's "Revisit" condition has come true:
 
 - **R19**: the feed is still a folder or host of the developer's own, nothing is published, and the app is handed to no one.
-- **R20**: its threats are scored again at The Settings' start, and the install is under the player's local application data, which no other account can write.
+- **R20**: its threats were scored again at The Settings' start, for what the settings window adds, and none changed: the window names no feed and applies no update, and its child process is the app's own executable from the install (`docs/security/threats-by-boundary.md` "B12: The Install, Its Updates and the PC"). The install is still under the player's local application data, which no other account can write.
 - **R21**: no log of Velopack's was asked for or shared. Its two logs were read through an install, an update and an uninstall of a package (#580). They hold paths that name the account, Windows' version and edition, the drive's free space and the package's details, but no feed address and nothing of play, as R21's row says, so its mitigation holds.
 - **R22**: Velopack 1.2.161 and its main branch still force-stop the app before the uninstall hook (#581), and nothing is published.
 
