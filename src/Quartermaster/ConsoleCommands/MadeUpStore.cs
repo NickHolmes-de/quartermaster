@@ -212,7 +212,7 @@ internal sealed class MadeUpStore : IDisposable
 
     /// <summary>
     /// The player at Everus Harbor, seated as the pilot of the Cutlass with 40% hydrogen, its target Lorville, and the
-    /// fuel for that trip from the made-up legs between the two: their median and most, from three legs.
+    /// fuel for that trip from the made-up legs between the two: their median and most, from three legs; and on one contract.
     /// </summary>
     private static StoreRows Now(StoreRows history)
     {
@@ -256,6 +256,8 @@ internal sealed class MadeUpStore : IDisposable
             }
         }
 
+        // One contract held, the open run's, taken 42 minutes ago.
+        rows.Add(StoreTables.ContractsHeld, Security, "medium", 42.0);
         return rows;
     }
 

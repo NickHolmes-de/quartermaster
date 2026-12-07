@@ -39,7 +39,7 @@ public class MessagesClientWriteTests
             ToolChoiceNone: false,
             LlmThinking.AdaptiveLow);
 
-        Assert.Equal("f1ec98acdf7bc7b4c80886929e930c11", Hash(MessagesClient.Write(request)));
+        Assert.Equal("05eaf53df251044faa875cbb0dbd69e9", Hash(MessagesClient.Write(request)));
     }
 
     [Fact]

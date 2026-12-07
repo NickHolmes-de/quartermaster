@@ -151,6 +151,13 @@ public static class StoreTables
     public static StoreTable Warnings { get; } = Table(Now, "warnings", ("light", Word), ("level", Word));
 
     /// <summary>
+    /// Each contract the player is on in this run of the game (ADR 0022 "Where the state of play lives"): its faction, by
+    /// ADR 0029's order, its difficulty as a fixed word, null for none, and the minutes since it was taken. Never its ID
+    /// or its definition.
+    /// </summary>
+    public static StoreTable ContractsHeld { get; } = Table(Now, "contracts", ("faction", Name), ("difficulty", Word), ("minutes_since_taken", Minutes));
+
+    /// <summary>
     /// The places of the store of places: each with its record's name (the game's key), its kind, the place it is on,
     /// its body and system, whether the starmap shows it, and its own description, without any sentence holding a digit,
     /// null when nothing is left of it (docs/universe-store.md "The Places in It").
@@ -289,7 +296,7 @@ public static class StoreTables
 
     /// <summary>Every table, by schema.</summary>
     public static IReadOnlyList<StoreTable> All { get; } =
-        [Sessions, Runs, OpenRuns, ShipMonths, Routes, Books, Entries, Legs, Stops, RunningCosts, State, TripFuel, Player, Ship, Warnings, Places, PlaceServices, PlacePositions, PlaceEntities, Ships, ShipLoadouts, Items, Components, Blueprints, RecipeParts, Resources, BlueprintPools, Factions, Ladders, Standings, Contracts, Areas, ContractAreas, ContractPools, ProviderPlaces, ProviderRocks, Rocks, RockParts, RefiningMethods];
+        [Sessions, Runs, OpenRuns, ShipMonths, Routes, Books, Entries, Legs, Stops, RunningCosts, State, TripFuel, Player, Ship, Warnings, ContractsHeld, Places, PlaceServices, PlacePositions, PlaceEntities, Ships, ShipLoadouts, Items, Components, Blueprints, RecipeParts, Resources, BlueprintPools, Factions, Ladders, Standings, Contracts, Areas, ContractAreas, ContractPools, ProviderPlaces, ProviderRocks, Rocks, RockParts, RefiningMethods];
 
     /// <summary>The kind of every table's column, by <c>schema.table.column</c>, as SQLite's column metadata names it.</summary>
     public static IReadOnlyDictionary<string, StoreColumn> Kinds { get; } = All

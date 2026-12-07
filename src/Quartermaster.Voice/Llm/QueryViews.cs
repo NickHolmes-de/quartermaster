@@ -118,6 +118,12 @@ public static class QueryViews
     public const string WarningsNow = "CREATE TEMP VIEW warnings_now AS SELECT light, level FROM now.warnings";
 
     /// <summary>
+    /// Each contract the player is on, as this run of the game shows it: its faction, its difficulty and the minutes since
+    /// it was taken (ADR 0022 "What the LLM's tools gain"). A contract taken in an earlier run of the game is not in it.
+    /// </summary>
+    public const string ContractsNow = "CREATE TEMP VIEW contracts_now AS SELECT faction, difficulty, minutes_since_taken FROM now.contracts";
+
+    /// <summary>
     /// Each kept ship record (docs/crew-member-query.md "The Universe's Views"): the ship as the ledger speaks it, its
     /// display name, whether it is the stock record of its name, its kind, maker, career, role and crew, and its cargo,
     /// ore hold, tanks, shields, power, cooling and quantum drive's speed, summed over its stock loadout.
@@ -248,10 +254,10 @@ public static class QueryViews
         "CREATE TEMP VIEW refining_methods AS SELECT name AS method, speed, yield FROM universe.refining_methods";
 
     /// <summary>The views, as SQL that creates each as a temporary view on the query's connection.</summary>
-    public static IReadOnlyList<string> All { get; } = [Runs, Legs, Stops, RunningCosts, ShipMonths, Routes, OpenRuns, Books, Places, Now, TripFuel, PlayerNow, ShipNow, WarningsNow, Ships, StockLoadouts, Components, Items, Blueprints, RecipeParts, BlueprintSources, Contracts, Standings, ResourceSites, RefiningMethods];
+    public static IReadOnlyList<string> All { get; } = [Runs, Legs, Stops, RunningCosts, ShipMonths, Routes, OpenRuns, Books, Places, Now, TripFuel, PlayerNow, ShipNow, WarningsNow, ContractsNow, Ships, StockLoadouts, Components, Items, Blueprints, RecipeParts, BlueprintSources, Contracts, Standings, ResourceSites, RefiningMethods];
 
     /// <summary>The views' names, the only tables a query may name.</summary>
-    public static IReadOnlyList<string> Names { get; } = ["runs", "legs", "stops", "running_costs", "ship_months", "routes", "open_runs", "books", "places", "now", "trip_fuel", "player_now", "ship_now", "warnings_now", "ships", "stock_loadouts", "components", "items", "blueprints", "recipe_parts", "blueprint_sources", "contracts", "standings", "resource_sites", "refining_methods"];
+    public static IReadOnlyList<string> Names { get; } = ["runs", "legs", "stops", "running_costs", "ship_months", "routes", "open_runs", "books", "places", "now", "trip_fuel", "player_now", "ship_now", "warnings_now", "contracts_now", "ships", "stock_loadouts", "components", "items", "blueprints", "recipe_parts", "blueprint_sources", "contracts", "standings", "resource_sites", "refining_methods"];
 
     /// <summary>
     /// Every table's column the views read, as <c>schema.table.column</c>, each with its kind in
@@ -293,6 +299,7 @@ public static class QueryViews
         "now.ship.hydrogen", "now.ship.quantum", "now.ship.hydrogen_lasts", "now.ship.decoys", "now.ship.noise",
         "now.ship.hull", "now.ship.hull_band", "now.ship.shields", "now.ship.shields_band", "now.ship.warning_count", "now.ship.warning_band",
         "now.warnings.light", "now.warnings.level",
+        "now.contracts.faction", "now.contracts.difficulty", "now.contracts.minutes_since_taken",
         "universe.ships.class", "universe.ships.ship", "universe.ships.name", "universe.ships.stock", "universe.ships.kind",
         "universe.ships.manufacturer", "universe.ships.career", "universe.ships.role", "universe.ships.crew_count",
         "universe.ships.cargo_scu", "universe.ships.ore_scu", "universe.ships.hydrogen_scu", "universe.ships.quantum_fuel_scu",

@@ -65,6 +65,9 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
     // What the game shows now for the next trip, from the recorder's own input (docs/ledger-measures.md "The Fuel a Leg Usually Takes").
     private readonly CurrentTrip _trip = new();
+
+    // The contracts the player is on in this run of the game, from the recorder's own input, those it skips included (ADR 0022).
+    private readonly ContractsNow _contracts = new();
     private readonly TelemetryConnection _connection;
     private readonly AppShutdown _shutdown;
     private readonly List<IDisposable> _readingSubscriptions = [];
@@ -767,13 +770,15 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     }
 
     /// <summary>
-    /// One input to the recorder, then to the callouts' feed, which hands it to the current trip, so that all three see
-    /// the same game. The feed passes on only what changed, so <see cref="CalloutClock"/> lets time pass for the rules.
+    /// One input to the recorder, then to the callouts' feed, which hands it to the current trip, and to the contracts
+    /// held, so that all see the same game. The feed passes on only what changed, so <see cref="CalloutClock"/> lets time
+    /// pass for the rules.
     /// </summary>
     private void Record(GameEvent input)
     {
         _recorder.Take(input);
         _feed.Take(input);
+        _contracts.Take(input);
     }
 
     /// <summary>Feeds the callouts' rules, and queues each callout due, checked again before it plays.</summary>
@@ -952,7 +957,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private void OpenStore()
     {
         var path = Path.Combine(_folder, LedgerFile.FileName);
-        _storeFill = new StoreFill(CrewStore.Open(), _ledgerRecords, () => FileStamp.Of(path), TimeZoneInfo.Local, () => _places.Index, () => _trip.Now, _dispatcher.Post, readings: _nowReadings, chartsDated: () => _places.ChartsDated, factions: _factions.Current);
+        _storeFill = new StoreFill(CrewStore.Open(), _ledgerRecords, () => FileStamp.Of(path), TimeZoneInfo.Local, () => _places.Index, () => _trip.Now, _dispatcher.Post, readings: _nowReadings, chartsDated: () => _places.ChartsDated, factions: _factions.Current, contracts: () => _contracts.Now);
     }
 
     private async Task BuildHistoryAsync(StoreFill fill)

@@ -22,13 +22,24 @@ internal static class NowAdapter
     /// Whether the store of places is from another build than the game's (<see cref="PlacesStatus.ChartsDated"/>), so that an answer about
     /// a place says the charts may be out of date (ADR 0018).
     /// </param>
+    /// <param name="contracts">The contracts held in this run of the game (<see cref="ContractsNow"/>); null for none.</param>
+    /// <param name="factions">The universe's files' factions of contracts (ADR 0029); null for none.</param>
+    /// <param name="time">The moment the minutes since a contract was taken are told to; needed only with contracts.</param>
     /// <returns>
     /// The state's one row, or none when nothing is known: no place, no ship, no target, no jurisdiction and charts not
     /// dated, as while the game is not running; the trip's fuel, a row for each fuel with a leg of the route, or one row
-    /// of the reason there is none; and the player's and the ship's
-    /// readings, each one row or none (<see cref="Readings"/>).
+    /// of the reason there is none; the player's and the ship's readings, each one row or none
+    /// (<see cref="Readings"/>); and a row for each contract held (<see cref="Contracts"/>).
     /// </returns>
-    public static StoreRows Rows(TripNow trip, PlaceIndex? places, IReadOnlyList<LedgerRecord>? records = null, NowReadings? readings = null, bool chartsDated = false)
+    public static StoreRows Rows(
+        TripNow trip,
+        PlaceIndex? places,
+        IReadOnlyList<LedgerRecord>? records = null,
+        NowReadings? readings = null,
+        bool chartsDated = false,
+        HeldContracts? contracts = null,
+        ContractFactions? factions = null,
+        DateTimeOffset time = default)
     {
         ArgumentNullException.ThrowIfNull(trip);
         var rows = new StoreRows(StoreTables.Now);
@@ -38,7 +49,26 @@ internal static class NowAdapter
         }
 
         Readings(rows, readings);
+        Contracts(rows, contracts, factions ?? ContractFactions.None, time);
         return State(rows, trip, places, chartsDated);
+    }
+
+    /// <summary>
+    /// Each contract held, oldest taken first: its faction, from the universe's store of the game's channel first, else the
+    /// giver its definition names (ADR 0029; <see cref="ContractsNow"/> holds no issuer, so where a run's entries name
+    /// one, <c>open_runs</c> may give it and this the giver), else "faction unknown" as history has it; its
+    /// difficulty's fixed word, null for none; and the minutes since it was taken, never below 0. Never its ID or its
+    /// definition (ADR 0022 "What the LLM's tools gain").
+    /// </summary>
+    private static void Contracts(StoreRows rows, HeldContracts? contracts, ContractFactions factions, DateTimeOffset time)
+    {
+        foreach (var held in contracts?.Contracts ?? [])
+        {
+            var faction = factions.Of(contracts!.Channel, held.DefinitionId, held.Definition)
+                ?? ContractDefinition.Giver(held.Definition)
+                ?? LedgerMeasures.FactionUnknown;
+            rows.Add(StoreTables.ContractsHeld, faction, ContractDefinition.Difficulty(held.Definition), Math.Max((time - held.Taken).TotalMinutes, 0));
+        }
     }
 
     /// <summary><c>trip_fuel</c>'s reason with no ship seated, from a fixed set in the code.</summary>

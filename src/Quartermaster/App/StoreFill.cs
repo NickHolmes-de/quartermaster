@@ -22,6 +22,7 @@ namespace Quartermaster.App;
 /// <param name="chartsDated">Whether the store of places is from another build than the game's (<see cref="PlacesStatus.ChartsDated"/>), read on the dispatcher with the store; null for never.</param>
 /// <param name="time">The clock an open run's age is told by; the system's by default. History is built again each hour, so that an age is never an hour out of date.</param>
 /// <param name="factions">The universe's files' factions of contracts now (ADR 0029), read off the dispatcher; none by default. History is built again when they change.</param>
+/// <param name="contracts">The contracts held in this run of the game (<see cref="ContractsNow"/>), read on the dispatcher; none by default.</param>
 /// <param name="post">Posts to the dispatcher. An item it drops, as after the dispatcher completes, leaves a wait to its cancellation.</param>
 internal sealed class StoreFill(
     CrewStore store,
@@ -34,7 +35,8 @@ internal sealed class StoreFill(
     TimeProvider? time = null,
     Func<NowReadings>? readings = null,
     Func<bool>? chartsDated = null,
-    Func<ContractFactions>? factions = null) : IDisposable
+    Func<ContractFactions>? factions = null,
+    Func<HeldContracts>? contracts = null) : IDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
 
@@ -93,22 +95,27 @@ internal sealed class StoreFill(
     /// <summary>
     /// Writes <c>now</c> from what the game shows, on the dispatcher. The trip's fuel is worked out from the ledger's
     /// records, read here and not kept, and only when a ship and a target are set, since else it holds only the reason.
+    /// The contracts' factions are read off the dispatcher, and only while a contract is held.
     /// </summary>
     public async Task NowAsync(CancellationToken cancellation)
     {
-        // What the game shows is read on the dispatcher, where the game-state layer changes it.
+        // What the game shows is read on the dispatcher, where the game-state layer and the contracts held change it.
         TripNow? now = null;
         NowReadings? read = null;
+        HeldContracts? held = null;
         await OnDispatcher(
             () =>
             {
                 now = trip();
                 read = readings?.Invoke();
+                held = contracts?.Invoke();
             },
             cancellation);
         var records = now!.Ship is not null && now.Target is not null ? await load(cancellation) : null;
+        var known = held is { Contracts.Count: > 0 } && factions is not null ? await Task.Run(factions, cancellation) : null;
+        var at = (time ?? TimeProvider.System).GetUtcNow();
         // The store and whether it is dated are read together on the dispatcher, where both change.
-        await OnDispatcher(() => store.Write(NowAdapter.Rows(now, places(), records, read, chartsDated?.Invoke() ?? false)), cancellation);
+        await OnDispatcher(() => store.Write(NowAdapter.Rows(now, places(), records, read, chartsDated?.Invoke() ?? false, held, known, at)), cancellation);
     }
 
     /// <summary>The store it writes, which the universe's file is loaded into (<see cref="PlacesStatus"/>).</summary>
