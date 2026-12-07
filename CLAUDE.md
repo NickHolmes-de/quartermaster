@@ -69,8 +69,7 @@ A companion app for Star Citizen, written in C# and published as one NativeAOT e
 
 The order of work, by title. The line marked `(current)` is the current milestone, wherever it stands. A milestone's scope is its description on GitHub.
 
-- What the Log Tells (current)
-- Choosing the UI
+- Choosing the UI (current)
 - Package and Install
 - The Settings
 - Phase 3: The Overlay
