@@ -1,0 +1,31 @@
+using System.Text.Json.Serialization;
+
+namespace Mags.Protocol;
+
+/// <summary>
+/// A message the UI sends the background app (ADR 0049, docs/app-pipe.md "The Messages"). A closed hierarchy, so that
+/// a switch expression over it is checked for every case, and each case is named in the JSON by <c>type</c>, its name
+/// in camelCase, so that a case a build does not know, or one of the app's, is refused rather than misread.
+/// </summary>
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
+[JsonDerivedType(typeof(Hello), "hello")]
+[JsonDerivedType(typeof(SetCallouts), "setCallouts")]
+public closed record UiMessage
+{
+    /// <summary>The UI's first message: the protocol's version it speaks.</summary>
+    public sealed record Hello(int Version) : UiMessage;
+
+    /// <summary>
+    /// The player switched the callouts <paramref name="On"/> or off. The app writes it and answers with a
+    /// <see cref="AppMessage.SettingsState"/> of what was written.
+    /// </summary>
+    public sealed record SetCallouts(bool On) : UiMessage;
+}
+
+/// <summary>
+/// The UI's messages' JSON, generated at build time so that no reflection is needed under NativeAOT. Every value a
+/// case holds must be there, so that a message without one is no message, not one with its default.
+/// </summary>
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, RespectRequiredConstructorParameters = true)]
+[JsonSerializable(typeof(UiMessage))]
+internal sealed partial class UiMessageJsonContext : JsonSerializerContext;

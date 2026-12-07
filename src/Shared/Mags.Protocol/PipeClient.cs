@@ -12,10 +12,11 @@ public sealed record HandshakeOpened(Stream Stream);
 public sealed record HandshakeUnreached;
 
 /// <summary>
-/// The background app, or a pipe of its name, refused the connection, with the reason, which is one of the protocol's
-/// own sentences.
+/// The background app, or a pipe of its name, refused the connection, with the <paramref name="Reason"/>, which the UI
+/// puts into words, and the app's protocol <paramref name="AppVersion"/> where it is known: from its hello or its
+/// refusal.
 /// </summary>
-public sealed record HandshakeRefused(string Reason);
+public sealed record HandshakeRefused(RefusalReason Reason, int? AppVersion);
 
 /// <summary>What became of a client's handshake (docs/app-pipe.md "The Handshake").</summary>
 public union PipeHandshake(HandshakeOpened, HandshakeUnreached, HandshakeRefused);
@@ -52,25 +53,26 @@ public sealed class PipeClient(string name, TimeSpan? connectWait = null, TimeSp
         try
         {
             await stream.ConnectAsync(_connectWait, cancellationToken);
-            await PipeFraming.WriteAsync(stream, new Hello(PipeFraming.Version), cancellationToken);
+            await PipeFraming.WriteAsync(stream, new UiMessage.Hello(ProtocolVersion.Current), cancellationToken);
             using var wait = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             wait.CancelAfter(_answerWait);
-            outcome = await PipeFraming.ReadAsync(stream, wait.Token) switch
+            outcome = await PipeFraming.ReadAppMessageAsync(stream, wait.Token) switch
             {
-                Hello { Version: PipeFraming.Version } => new HandshakeOpened(stream),
-                Hello other => new HandshakeRefused($"The background app speaks protocol {other.Version}, not {PipeFraming.Version}"),
-                Refused refused => new HandshakeRefused(refused.Reason),
+                AppMessage.Hello { Version: ProtocolVersion.Current } => new HandshakeOpened(stream),
+                AppMessage.Hello { Version: var other } => new HandshakeRefused(RefusalReason.VersionDiffers, other),
+                AppMessage.Refused { Reason: var reason, Version: var version } => new HandshakeRefused(reason, version),
+                AppMessage.SettingsState or AppMessage.AppState or AppMessage.OverlayState or AppMessage.CloseUi =>
+                    new HandshakeRefused(RefusalReason.FirstMessageNotHello, null),
                 null => new HandshakeUnreached(),
-                _ => new HandshakeRefused("The background app's first message was no hello"),
             };
         }
         catch (PipeProtocolException e)
         {
-            outcome = new HandshakeRefused(e.Message);
+            outcome = new HandshakeRefused(e.Reason, null);
         }
         catch (UnauthorizedAccessException)
         {
-            outcome = new HandshakeRefused("The pipe belongs to another account");
+            outcome = new HandshakeRefused(RefusalReason.AnotherAccountsPipe, null);
         }
         catch (Exception e) when (e is TimeoutException or IOException or ObjectDisposedException
             || (e is OperationCanceledException && !cancellationToken.IsCancellationRequested))

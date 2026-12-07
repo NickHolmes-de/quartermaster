@@ -5,14 +5,20 @@ namespace Mags.Tests.MagsUI;
 
 public sealed class OverlayModelTests
 {
-    [Theory]
-    [InlineData(AppActivity.Recording, "LIVE", "Recording · LIVE")]
-    [InlineData(AppActivity.Recording, null, "Recording")]
-    [InlineData(AppActivity.Waiting, null, "Waiting for the game")]
-    [InlineData(AppActivity.LedgerProblem, null, "The ledger can't be written")]
-    public void Text_AppState_SaysWhatTheAppIsDoing(AppActivity activity, string? channel, string text)
+    /// <summary>Each activity, with the reading it gives.</summary>
+    public static TheoryData<AppActivity, string> Activities() => new()
     {
-        Assert.Equal(text, OverlayModel.Text(new AppState(activity, channel)));
+        { new AppActivity.Recording("LIVE"), "Recording · LIVE" },
+        { new AppActivity.Recording(null), "Recording" },
+        { new AppActivity.Waiting(), "Waiting for the game" },
+        { new AppActivity.LedgerProblem(), "The ledger can't be written" },
+    };
+
+    [Theory]
+    [MemberData(nameof(Activities))]
+    public void Text_AppActivity_SaysWhatTheAppIsDoing(AppActivity activity, string text)
+    {
+        Assert.Equal(text, OverlayModel.Text(activity));
     }
 
     [Fact]
@@ -28,8 +34,8 @@ public sealed class OverlayModelTests
         var raised = new List<string?>();
         model.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
 
-        model.Show(new AppState(AppActivity.Waiting, null));
-        model.Show(new AppState(AppActivity.Waiting, null));
+        model.Show(new AppMessage.AppState(new AppActivity.Waiting()));
+        model.Show(new AppMessage.AppState(new AppActivity.Waiting()));
 
         Assert.Equal([nameof(OverlayModel.Reading)], raised);
         Assert.Equal("Waiting for the game", model.Reading);

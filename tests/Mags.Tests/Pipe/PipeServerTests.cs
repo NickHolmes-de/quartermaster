@@ -43,10 +43,10 @@ public sealed class PipeServerTests : IDisposable
         _server.Start();
         await using var client = await ConnectAsync();
 
-        await PipeFraming.WriteAsync(client, new Hello(PipeFraming.Version), Token);
-        var answer = await PipeFraming.ReadAsync(client, Token).WaitAsync(Wait, Token);
+        await PipeFraming.WriteAsync(client, new UiMessage.Hello(ProtocolVersion.Current), Token);
+        var answer = await PipeFraming.ReadAppMessageAsync(client, Token).WaitAsync(Wait, Token);
 
-        Assert.Equal(new Hello(PipeFraming.Version), answer);
+        Assert.Equal(new AppMessage.Hello(ProtocolVersion.Current), answer);
         await Eventually(() => _events.Contains("connected"));
         Assert.Contains("The UI connected", _logText.ToString(), StringComparison.Ordinal);
     }
@@ -57,11 +57,11 @@ public sealed class PipeServerTests : IDisposable
         _server.Start();
         await using var client = await ConnectAsync();
 
-        await PipeFraming.WriteAsync(client, new Hello(PipeFraming.Version + 1), Token);
-        var answer = await PipeFraming.ReadAsync(client, Token).WaitAsync(Wait, Token);
+        await PipeFraming.WriteAsync(client, new UiMessage.Hello(ProtocolVersion.Current + 1), Token);
+        var answer = await PipeFraming.ReadAppMessageAsync(client, Token).WaitAsync(Wait, Token);
 
-        var refused = Assert.IsType<Refused>(answer);
-        Assert.Contains($"protocol {PipeFraming.Version}, not {PipeFraming.Version + 1}", refused.Reason, StringComparison.Ordinal);
+        Assert.Equal(new AppMessage.Refused(RefusalReason.VersionDiffers, ProtocolVersion.Current), answer);
+        Assert.Contains($"The pipe refused a client of protocol {ProtocolVersion.Current + 1}, since the app speaks {ProtocolVersion.Current}", _logText.ToString(), StringComparison.Ordinal);
         client.Dispose();
         Assert.DoesNotContain("connected", _events);
     }
@@ -76,12 +76,25 @@ public sealed class PipeServerTests : IDisposable
         BinaryPrimitives.WriteInt32LittleEndian(prefix, PipeFraming.MaxLength + 1);
         await client.WriteAsync(prefix, Token);
         await client.FlushAsync(Token);
-        var answer = await PipeFraming.ReadAsync(client, Token).WaitAsync(Wait, Token);
+        var answer = await PipeFraming.ReadAppMessageAsync(client, Token).WaitAsync(Wait, Token);
 
-        Assert.IsType<Refused>(answer);
+        Assert.Equal(new AppMessage.Refused(RefusalReason.LengthOutsideBound, ProtocolVersion.Current), answer);
         client.Dispose();
         await Eventually(() => _events.Contains("disconnected"));
         Assert.Contains("The pipe refused a message: The message's length is outside the bound", _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Start_TheAppsMessageFromTheClient_RefusesAsNoMessage()
+    {
+        _server.Start();
+        await using var client = await HandshakeAsync();
+
+        await PipeFraming.WriteAsync(client, new AppMessage.CloseUi(), Token);
+        var answer = await PipeFraming.ReadAppMessageAsync(client, Token).WaitAsync(Wait, Token);
+
+        Assert.Equal(new AppMessage.Refused(RefusalReason.NotAMessage, ProtocolVersion.Current), answer);
+        Assert.DoesNotContain(_events, e => e.StartsWith("received", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -90,10 +103,10 @@ public sealed class PipeServerTests : IDisposable
         _server.Start();
         await using var client = await ConnectAsync();
 
-        await PipeFraming.WriteAsync(client, new Refused("Not a hello"), Token);
-        var answer = await PipeFraming.ReadAsync(client, Token).WaitAsync(Wait, Token);
+        await PipeFraming.WriteAsync(client, new UiMessage.SetCallouts(On: true), Token);
+        var answer = await PipeFraming.ReadAppMessageAsync(client, Token).WaitAsync(Wait, Token);
 
-        Assert.Equal(new Refused("The first message must be a hello"), answer);
+        Assert.Equal(new AppMessage.Refused(RefusalReason.FirstMessageNotHello, ProtocolVersion.Current), answer);
     }
 
     [Fact]
@@ -102,9 +115,9 @@ public sealed class PipeServerTests : IDisposable
         _server.Start();
         await using var client = await ConnectAsync();
 
-        var answer = await PipeFraming.ReadAsync(client, Token).WaitAsync(Wait, Token);
+        var answer = await PipeFraming.ReadAppMessageAsync(client, Token).WaitAsync(Wait, Token);
 
-        Assert.Equal(new Refused("No hello came in time"), answer);
+        Assert.Equal(new AppMessage.Refused(RefusalReason.NoHelloInTime, ProtocolVersion.Current), answer);
     }
 
     [Fact]
@@ -113,7 +126,7 @@ public sealed class PipeServerTests : IDisposable
         _server.Start();
         await using var client = await HandshakeAsync();
 
-        await PipeFraming.WriteAsync(client, new Hello(PipeFraming.Version), Token);
+        await PipeFraming.WriteAsync(client, new UiMessage.Hello(ProtocolVersion.Current), Token);
 
         await Eventually(() => _events.Contains("received Hello"));
     }
@@ -129,8 +142,8 @@ public sealed class PipeServerTests : IDisposable
         server.Start();
         await using var client = new NamedPipeClientStream(".", $"{_name}.held", PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
         await client.ConnectAsync(Wait, Token);
-        await PipeFraming.WriteAsync(client, new Hello(PipeFraming.Version), Token);
-        await PipeFraming.ReadAsync(client, Token).WaitAsync(Wait, Token);
+        await PipeFraming.WriteAsync(client, new UiMessage.Hello(ProtocolVersion.Current), Token);
+        await PipeFraming.ReadAppMessageAsync(client, Token).WaitAsync(Wait, Token);
         await Eventually(() => held.TryDequeue(out var connected) && Run(connected));
 
         // The pipe has no buffer of its own, so each write waits until the app reads it: the writes run beside the test.
@@ -139,7 +152,7 @@ public sealed class PipeServerTests : IDisposable
             {
                 for (var i = 0; i < 3; i++)
                 {
-                    await PipeFraming.WriteAsync(client, new Hello(PipeFraming.Version), Token);
+                    await PipeFraming.WriteAsync(client, new UiMessage.Hello(ProtocolVersion.Current), Token);
                 }
             },
             Token);
@@ -198,25 +211,25 @@ public sealed class PipeServerTests : IDisposable
         await using var client = await HandshakeAsync();
         await Eventually(() => _events.Contains("connected"));
 
-        _server.Send(new SettingsState(Callouts: true));
-        _server.Send(new SettingsState(Callouts: false));
+        _server.Send(new AppMessage.SettingsState(Callouts: true));
+        _server.Send(new AppMessage.SettingsState(Callouts: false));
 
-        Assert.Equal(new SettingsState(true), await PipeFraming.ReadAsync(client, Token).WaitAsync(Wait, Token));
-        Assert.Equal(new SettingsState(false), await PipeFraming.ReadAsync(client, Token).WaitAsync(Wait, Token));
+        Assert.Equal(new AppMessage.SettingsState(true), await PipeFraming.ReadAppMessageAsync(client, Token).WaitAsync(Wait, Token));
+        Assert.Equal(new AppMessage.SettingsState(false), await PipeFraming.ReadAppMessageAsync(client, Token).WaitAsync(Wait, Token));
     }
 
     [Fact]
     public async Task Send_NoClient_DoesNothing()
     {
         _server.Start();
-        _server.Send(new SettingsState(Callouts: true));
+        _server.Send(new AppMessage.SettingsState(Callouts: true));
 
         // A client that connects after it gets nothing of what was sent before.
         await using var client = await HandshakeAsync();
         await Eventually(() => _events.Contains("connected"));
-        _server.Send(new SettingsState(Callouts: false));
+        _server.Send(new AppMessage.SettingsState(Callouts: false));
 
-        Assert.Equal(new SettingsState(false), await PipeFraming.ReadAsync(client, Token).WaitAsync(Wait, Token));
+        Assert.Equal(new AppMessage.SettingsState(false), await PipeFraming.ReadAppMessageAsync(client, Token).WaitAsync(Wait, Token));
     }
 
     [Fact]
@@ -229,7 +242,7 @@ public sealed class PipeServerTests : IDisposable
         // The pipe's buffer takes some before the outbox fills.
         await Eventually(() =>
         {
-            _server.Send(new SettingsState(Callouts: true));
+            _server.Send(new AppMessage.SettingsState(Callouts: true));
             return _logText.ToString().Contains("The pipe dropped its client, since it read nothing of what was sent", StringComparison.Ordinal);
         });
 
@@ -247,7 +260,7 @@ public sealed class PipeServerTests : IDisposable
         _server.Stop();
 
         await _server.Running.WaitAsync(Wait, Token);
-        Assert.Null(await PipeFraming.ReadAsync(client, Token).WaitAsync(Wait, Token));
+        Assert.Null(await PipeFraming.ReadAppMessageAsync(client, Token).WaitAsync(Wait, Token));
     }
 
     private async Task<NamedPipeClientStream> ConnectAsync()
@@ -260,8 +273,8 @@ public sealed class PipeServerTests : IDisposable
     private async Task<NamedPipeClientStream> HandshakeAsync()
     {
         var client = await ConnectAsync();
-        await PipeFraming.WriteAsync(client, new Hello(PipeFraming.Version), Token);
-        Assert.Equal(new Hello(PipeFraming.Version), await PipeFraming.ReadAsync(client, Token).WaitAsync(Wait, Token));
+        await PipeFraming.WriteAsync(client, new UiMessage.Hello(ProtocolVersion.Current), Token);
+        Assert.Equal(new AppMessage.Hello(ProtocolVersion.Current), await PipeFraming.ReadAppMessageAsync(client, Token).WaitAsync(Wait, Token));
         return client;
     }
 

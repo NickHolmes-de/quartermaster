@@ -149,7 +149,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     // On the dispatcher: whether a UI is connected, and the app's state last sent to it, so that a state is sent once
     // at each change (docs/app-pipe.md "The Overlay").
     private bool _uiConnected;
-    private AppState? _appStateSent;
+    private AppMessage.AppState? _appStateSent;
 
     // Whether the overlay is shown: changed on the dispatcher, read by the tray's menu (OverlayShown). Whether the last
     // click showed it to a connected UI, so that a UI that went as the click came is started again, once.
@@ -773,7 +773,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     }
 
     /// <summary>On the dispatcher: sends a connected window the settings it shows, as they were last written or read.</summary>
-    private void SendSettings() => _pipe?.Send(new SettingsState(_settings.Callouts));
+    private void SendSettings() => _pipe?.Send(new AppMessage.SettingsState(_settings.Callouts));
 
     /// <inheritdoc/>
     public bool DebriefsOn => _settings.Debriefs;
@@ -824,7 +824,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             // A show sent to a UI that is ending as it comes starts the UI again once it has gone (UiDisconnected).
             _overlayShown = !_overlayShown;
             _showSentToUi = _overlayShown;
-            _pipe?.Send(new OverlayState(_overlayShown));
+            _pipe?.Send(new AppMessage.OverlayState(_overlayShown));
             return;
         }
 
@@ -867,12 +867,12 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _appStateSent = null;
         SendSettings();
         SendAppState();
-        _pipe?.Send(new OverlayState(_overlayShown));
+        _pipe?.Send(new AppMessage.OverlayState(_overlayShown));
 
         // A UI that connects while an update waits for the UI to end is asked to close too.
         if (_applyingUpdate)
         {
-            _pipe?.Send(new CloseUi());
+            _pipe?.Send(new AppMessage.CloseUi());
         }
     }
 
@@ -920,24 +920,21 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     }
 
     /// <summary>
-    /// On the dispatcher: a message the UI sent after its hello. One the app does not act on is logged by its type
-    /// alone (docs/app-pipe.md "On the Dispatcher").
+    /// On the dispatcher: a message the UI sent after its hello (docs/app-pipe.md "On the Dispatcher"). A switch
+    /// expression, so that a message added to <see cref="UiMessage"/> and not handled here fails the build.
     /// </summary>
-    private void PipeReceived(PipeMessage message)
+    private void PipeReceived(UiMessage message)
     {
-        switch (message)
+        Action handle = message switch
         {
             // A window that asks for what is already held, as one that raced the tray's change, is only answered.
-            case SetCallouts { On: var on } when on == _settings.Callouts:
-                SendSettings();
-                break;
-            case SetCallouts { On: var on }:
-                SetCallouts(_ => on);
-                break;
-            default:
-                _log.Debug($"The pipe's message {message.GetType().Name} was not expected, and was ignored");
-                break;
-        }
+            UiMessage.SetCallouts { On: var on } when on == _settings.Callouts => SendSettings,
+            UiMessage.SetCallouts { On: var on } => () => SetCallouts(_ => on),
+
+            // A hello after the handshake asks for nothing.
+            UiMessage.Hello => () => { },
+        };
+        handle();
     }
 
     /// <summary>
@@ -1120,12 +1117,12 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             return;
         }
 
-        var state = Status() switch
+        var state = new AppMessage.AppState(Status() switch
         {
-            Recording { Channel: var channel } => new AppState(AppActivity.Recording, channel),
-            LedgerProblem => new AppState(AppActivity.LedgerProblem, null),
-            Idle => new AppState(AppActivity.Waiting, null),
-        };
+            Recording { Channel: var channel } => new AppActivity.Recording(channel),
+            LedgerProblem => new AppActivity.LedgerProblem(),
+            Idle => new AppActivity.Waiting(),
+        });
         if (state == _appStateSent)
         {
             return;
@@ -1210,7 +1207,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         OfferUpdate();
         if (_uiConnected)
         {
-            _pipe?.Send(new CloseUi());
+            _pipe?.Send(new AppMessage.CloseUi());
         }
 
         _ = Task.Run(async () =>

@@ -8,16 +8,59 @@ public sealed class PipeFramingTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    [Fact]
-    public async Task WriteAsync_ThenReadAsync_GivesTheMessageBack()
+    /// <summary>Each case of the app's messages, with its JSON.</summary>
+    public static TheoryData<AppMessage, string> AppMessages() => new()
+    {
+        { new AppMessage.Hello(5), """{"type":"hello","version":5}""" },
+        { new AppMessage.Refused(RefusalReason.VersionDiffers, 5), """{"type":"refused","reason":"versionDiffers","version":5}""" },
+        { new AppMessage.Refused(RefusalReason.NoHelloInTime, 5), """{"type":"refused","reason":"noHelloInTime","version":5}""" },
+        { new AppMessage.Refused(RefusalReason.FirstMessageNotHello, 5), """{"type":"refused","reason":"firstMessageNotHello","version":5}""" },
+        { new AppMessage.Refused(RefusalReason.LengthOutsideBound, 5), """{"type":"refused","reason":"lengthOutsideBound","version":5}""" },
+        { new AppMessage.Refused(RefusalReason.NotAMessage, 5), """{"type":"refused","reason":"notAMessage","version":5}""" },
+        { new AppMessage.SettingsState(Callouts: true), """{"type":"settingsState","callouts":true}""" },
+        { new AppMessage.AppState(new AppActivity.Waiting()), """{"type":"appState","activity":{"type":"waiting"}}""" },
+        { new AppMessage.AppState(new AppActivity.Recording("LIVE")), """{"type":"appState","activity":{"type":"recording","channel":"LIVE"}}""" },
+        { new AppMessage.AppState(new AppActivity.Recording(null)), """{"type":"appState","activity":{"type":"recording","channel":null}}""" },
+        { new AppMessage.AppState(new AppActivity.LedgerProblem()), """{"type":"appState","activity":{"type":"ledgerProblem"}}""" },
+        { new AppMessage.OverlayState(Shown: true), """{"type":"overlayState","shown":true}""" },
+        { new AppMessage.CloseUi(), """{"type":"closeUi"}""" },
+    };
+
+    /// <summary>Each case of the UI's messages, with its JSON.</summary>
+    public static TheoryData<UiMessage, string> UiMessages() => new()
+    {
+        { new UiMessage.Hello(5), """{"type":"hello","version":5}""" },
+        { new UiMessage.SetCallouts(On: true), """{"type":"setCallouts","on":true}""" },
+    };
+
+    [Theory]
+    [MemberData(nameof(AppMessages))]
+    public async Task WriteAsync_AppMessage_WritesItsJsonAndReadsBack(AppMessage message, string json)
     {
         using var stream = new MemoryStream();
 
-        await PipeFraming.WriteAsync(stream, new Refused("A reason"), Token);
-        stream.Position = 0;
+        await PipeFraming.WriteAsync(stream, message, Token);
 
-        Assert.Equal(new Refused("A reason"), await PipeFraming.ReadAsync(stream, Token));
-        Assert.Null(await PipeFraming.ReadAsync(stream, Token));
+        var bytes = stream.ToArray();
+        Assert.Equal(json, Encoding.UTF8.GetString(bytes, 4, bytes.Length - 4));
+        stream.Position = 0;
+        Assert.Equal(message, await PipeFraming.ReadAppMessageAsync(stream, Token));
+        Assert.Null(await PipeFraming.ReadAppMessageAsync(stream, Token));
+    }
+
+    [Theory]
+    [MemberData(nameof(UiMessages))]
+    public async Task WriteAsync_UiMessage_WritesItsJsonAndReadsBack(UiMessage message, string json)
+    {
+        using var stream = new MemoryStream();
+
+        await PipeFraming.WriteAsync(stream, message, Token);
+
+        var bytes = stream.ToArray();
+        Assert.Equal(json, Encoding.UTF8.GetString(bytes, 4, bytes.Length - 4));
+        stream.Position = 0;
+        Assert.Equal(message, await PipeFraming.ReadUiMessageAsync(stream, Token));
+        Assert.Null(await PipeFraming.ReadUiMessageAsync(stream, Token));
     }
 
     [Fact]
@@ -25,35 +68,68 @@ public sealed class PipeFramingTests
     {
         using var stream = new MemoryStream();
 
-        await PipeFraming.WriteAsync(stream, new Hello(1), Token);
+        await PipeFraming.WriteAsync(stream, new UiMessage.Hello(1), Token);
 
         var bytes = stream.ToArray();
         Assert.Equal(bytes.Length - 4, BinaryPrimitives.ReadInt32LittleEndian(bytes));
-        Assert.Equal("""{"type":"hello","version":1}""", Encoding.UTF8.GetString(bytes, 4, bytes.Length - 4));
     }
 
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]
     [InlineData(PipeFraming.MaxLength + 1)]
-    public async Task ReadAsync_LengthOutsideTheBound_Throws(int length)
+    public async Task ReadAsync_LengthOutsideTheBound_ThrowsWithItsReason(int length)
     {
         var prefix = new byte[4];
         BinaryPrimitives.WriteInt32LittleEndian(prefix, length);
         using var stream = new MemoryStream(prefix);
 
-        await Assert.ThrowsAsync<PipeProtocolException>(() => PipeFraming.ReadAsync(stream, Token));
+        var thrown = await Assert.ThrowsAsync<PipeProtocolException>(() => PipeFraming.ReadUiMessageAsync(stream, Token));
+
+        Assert.Equal(RefusalReason.LengthOutsideBound, thrown.Reason);
     }
 
     [Theory]
     [InlineData("""{"type":"unknown"}""")]
     [InlineData("""{"version":1}""")]
+    [InlineData("""{"type":"refused","reason":"aReasonNoBuildKnows","version":5}""")]
+    [InlineData("""{"type":"refused","reason":0,"version":5}""")]
+    [InlineData("""{"type":"refused","reason":"versionDiffers"}""")]
+    [InlineData("""{"type":"hello"}""")]
+    [InlineData("""{"type":"appState"}""")]
+    [InlineData("""{"type":"appState","activity":{"type":"unknown"}}""")]
+    [InlineData("null")]
     [InlineData("not json")]
-    public async Task ReadAsync_JsonNoMessage_Throws(string json)
+    public async Task ReadAppMessageAsync_JsonNoMessage_ThrowsNotAMessage(string json)
     {
-        using var stream = Frame(Encoding.UTF8.GetBytes(json));
+        using var stream = Frame(json);
 
-        await Assert.ThrowsAsync<PipeProtocolException>(() => PipeFraming.ReadAsync(stream, Token));
+        var thrown = await Assert.ThrowsAsync<PipeProtocolException>(() => PipeFraming.ReadAppMessageAsync(stream, Token));
+
+        Assert.Equal(RefusalReason.NotAMessage, thrown.Reason);
+    }
+
+    [Fact]
+    public async Task ReadAppMessageAsync_TheUisMessage_ThrowsNotAMessage()
+    {
+        using var stream = Frame("""{"type":"setCallouts","on":true}""");
+
+        var thrown = await Assert.ThrowsAsync<PipeProtocolException>(() => PipeFraming.ReadAppMessageAsync(stream, Token));
+
+        Assert.Equal(RefusalReason.NotAMessage, thrown.Reason);
+    }
+
+    [Theory]
+    [InlineData("""{"type":"settingsState","callouts":true}""")]
+    [InlineData("""{"type":"closeUi"}""")]
+    [InlineData("""{"type":"refused","reason":"versionDiffers","version":5}""")]
+    public async Task ReadUiMessageAsync_TheAppsMessage_ThrowsNotAMessage(string json)
+    {
+        using var stream = Frame(json);
+
+        var thrown = await Assert.ThrowsAsync<PipeProtocolException>(() => PipeFraming.ReadUiMessageAsync(stream, Token));
+
+        Assert.Equal(RefusalReason.NotAMessage, thrown.Reason);
     }
 
     [Fact]
@@ -63,21 +139,24 @@ public sealed class PipeFramingTests
         BinaryPrimitives.WriteInt32LittleEndian(prefix, 10);
         using var stream = new MemoryStream([.. prefix, 1, 2]);
 
-        await Assert.ThrowsAsync<EndOfStreamException>(() => PipeFraming.ReadAsync(stream, Token));
+        await Assert.ThrowsAsync<EndOfStreamException>(() => PipeFraming.ReadAppMessageAsync(stream, Token));
     }
 
     [Fact]
     public async Task WriteAsync_MessageOverTheBound_ThrowsAndWritesNothing()
     {
         using var stream = new MemoryStream();
+        var message = new AppMessage.AppState(new AppActivity.Recording(new string('x', PipeFraming.MaxLength)));
 
-        await Assert.ThrowsAsync<PipeProtocolException>(
-            () => PipeFraming.WriteAsync(stream, new Refused(new string('x', PipeFraming.MaxLength)), Token));
+        var thrown = await Assert.ThrowsAsync<PipeProtocolException>(() => PipeFraming.WriteAsync(stream, message, Token));
+
+        Assert.Equal(RefusalReason.LengthOutsideBound, thrown.Reason);
         Assert.Equal(0, stream.Length);
     }
 
-    private static MemoryStream Frame(byte[] body)
+    private static MemoryStream Frame(string json)
     {
+        var body = Encoding.UTF8.GetBytes(json);
         var frame = new byte[4 + body.Length];
         BinaryPrimitives.WriteInt32LittleEndian(frame, body.Length);
         body.CopyTo(frame, 4);

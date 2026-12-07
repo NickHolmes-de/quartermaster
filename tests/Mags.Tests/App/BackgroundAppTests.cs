@@ -173,7 +173,7 @@ public sealed class BackgroundAppTests : IDisposable
         Commands.ApplyUpdate();
 
         // The UI is asked to close, and nothing is applied while it runs.
-        Assert.IsType<CloseUi>(await ReadAsync(pipe));
+        Assert.IsType<AppMessage.CloseUi>(await ReadAsync(pipe));
         await Eventually(() => Commands.UpdateOffered is null);
         await Task.Delay(200, TestContext.Current.CancellationToken);
         Assert.Empty(feed.Process.Started);
@@ -685,9 +685,9 @@ public sealed class BackgroundAppTests : IDisposable
 
         await using var ui = await ConnectUiAsync();
 
-        Assert.Equal(new SettingsState(Callouts: true), await ReadAsync(ui));
-        Assert.Equal(new AppState(AppActivity.Waiting, null), await ReadAsync(ui));
-        Assert.Equal(new OverlayState(Shown: false), await ReadAsync(ui));
+        Assert.Equal(new AppMessage.SettingsState(Callouts: true), await ReadAsync(ui));
+        Assert.Equal(new AppMessage.AppState(new AppActivity.Waiting()), await ReadAsync(ui));
+        Assert.Equal(new AppMessage.OverlayState(Shown: false), await ReadAsync(ui));
 
         await _app.ShutdownAsync();
         await run;
@@ -702,13 +702,13 @@ public sealed class BackgroundAppTests : IDisposable
 
         Commands.ToggleOverlay();
 
-        Assert.Equal(new OverlayState(Shown: true), await ReadAsync(ui));
+        Assert.Equal(new AppMessage.OverlayState(Shown: true), await ReadAsync(ui));
         Assert.True(Commands.OverlayShown);
         Assert.DoesNotContain(UiStartedForOverlay, _commands);
 
         Commands.ToggleOverlay();
 
-        Assert.Equal(new OverlayState(Shown: false), await ReadAsync(ui));
+        Assert.Equal(new AppMessage.OverlayState(Shown: false), await ReadAsync(ui));
         Assert.False(Commands.OverlayShown);
 
         await _app.ShutdownAsync();
@@ -742,7 +742,7 @@ public sealed class BackgroundAppTests : IDisposable
         await ReadAsync(ui);
         await ReadAsync(ui);
 
-        Assert.Equal(new OverlayState(Shown: true), await ReadAsync(ui));
+        Assert.Equal(new AppMessage.OverlayState(Shown: true), await ReadAsync(ui));
 
         await _app.ShutdownAsync();
         await run;
@@ -810,9 +810,9 @@ public sealed class BackgroundAppTests : IDisposable
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         await using var ui = await OpenUiAsync();
 
-        await PipeFraming.WriteAsync(ui, new SetCallouts(On: false), TestContext.Current.CancellationToken);
+        await PipeFraming.WriteAsync(ui, new UiMessage.SetCallouts(On: false), TestContext.Current.CancellationToken);
 
-        Assert.Equal(new SettingsState(Callouts: false), await ReadAsync(ui));
+        Assert.Equal(new AppMessage.SettingsState(Callouts: false), await ReadAsync(ui));
         Assert.False(Commands.CalloutsOn);
         Assert.False(new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Load().Callouts);
         Assert.Contains("The callouts were switched off", _logText.ToString(), StringComparison.Ordinal);
@@ -828,9 +828,9 @@ public sealed class BackgroundAppTests : IDisposable
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         await using var ui = await OpenUiAsync();
 
-        await PipeFraming.WriteAsync(ui, new SetCallouts(On: true), TestContext.Current.CancellationToken);
+        await PipeFraming.WriteAsync(ui, new UiMessage.SetCallouts(On: true), TestContext.Current.CancellationToken);
 
-        Assert.Equal(new SettingsState(Callouts: true), await ReadAsync(ui));
+        Assert.Equal(new AppMessage.SettingsState(Callouts: true), await ReadAsync(ui));
         Assert.DoesNotContain("The callouts were switched", _logText.ToString(), StringComparison.Ordinal);
 
         await _app.ShutdownAsync();
@@ -846,7 +846,7 @@ public sealed class BackgroundAppTests : IDisposable
 
         Commands.ToggleCallouts();
 
-        Assert.Equal(new SettingsState(Callouts: false), await ReadAsync(ui));
+        Assert.Equal(new AppMessage.SettingsState(Callouts: false), await ReadAsync(ui));
 
         await _app.ShutdownAsync();
         await run;
@@ -861,9 +861,9 @@ public sealed class BackgroundAppTests : IDisposable
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         await using var ui = await OpenUiAsync();
 
-        await PipeFraming.WriteAsync(ui, new SetCallouts(On: false), TestContext.Current.CancellationToken);
+        await PipeFraming.WriteAsync(ui, new UiMessage.SetCallouts(On: false), TestContext.Current.CancellationToken);
 
-        Assert.Equal(new SettingsState(Callouts: true), await ReadAsync(ui));
+        Assert.Equal(new AppMessage.SettingsState(Callouts: true), await ReadAsync(ui));
         Assert.True(Commands.CalloutsOn);
         Assert.Contains("The callouts' setting was not kept, since the settings can't be written", _logText.ToString(), StringComparison.Ordinal);
 
@@ -904,8 +904,8 @@ public sealed class BackgroundAppTests : IDisposable
         }
     }
 
-    private static async Task<PipeMessage?> ReadAsync(Stream ui) =>
-        await PipeFraming.ReadAsync(ui, TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    private static async Task<AppMessage?> ReadAsync(Stream ui) =>
+        await PipeFraming.ReadAppMessageAsync(ui, TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
     /// <summary>The app's commands, as the tray was given them when it started.</summary>
     private IAppCommands Commands => _tray.Commands ?? throw new InvalidOperationException("The tray has not started.");

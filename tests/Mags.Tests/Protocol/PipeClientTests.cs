@@ -46,27 +46,41 @@ public sealed class PipeClientTests : IDisposable
         await connected.Task.WaitAsync(TimeSpan.FromSeconds(10), Token);
     }
 
-    [Fact]
-    public async Task ConnectAsync_ServerRefuses_GivesItsReason()
+    [Theory]
+    [InlineData(RefusalReason.VersionDiffers)]
+    [InlineData(RefusalReason.NoHelloInTime)]
+    [InlineData(RefusalReason.FirstMessageNotHello)]
+    [InlineData(RefusalReason.LengthOutsideBound)]
+    [InlineData(RefusalReason.NotAMessage)]
+    public async Task ConnectAsync_ServerRefuses_GivesItsReasonAndVersion(RefusalReason reason)
     {
-        var serving = ServeOnceAsync(new Refused("The background app speaks protocol 2, not 1"));
+        var serving = ServeOnceAsync(new AppMessage.Refused(reason, ProtocolVersion.Current + 1));
 
         var outcome = await new PipeClient(_name).ConnectAsync(Token);
 
-        var refused = Assert.IsType<HandshakeRefused>(outcome.Value);
-        Assert.Equal("The background app speaks protocol 2, not 1", refused.Reason);
+        Assert.Equal(new HandshakeRefused(reason, ProtocolVersion.Current + 1), outcome.Value);
         await serving;
     }
 
     [Fact]
-    public async Task ConnectAsync_ServerAnswersAnotherVersion_IsRefusedNamingBoth()
+    public async Task ConnectAsync_ServerAnswersNoHello_IsRefusedAsFirstMessageNotHello()
     {
-        var serving = ServeOnceAsync(new Hello(PipeFraming.Version + 1));
+        var serving = ServeOnceAsync(new AppMessage.CloseUi());
 
         var outcome = await new PipeClient(_name).ConnectAsync(Token);
 
-        var refused = Assert.IsType<HandshakeRefused>(outcome.Value);
-        Assert.Equal($"The background app speaks protocol {PipeFraming.Version + 1}, not {PipeFraming.Version}", refused.Reason);
+        Assert.Equal(new HandshakeRefused(RefusalReason.FirstMessageNotHello, null), outcome.Value);
+        await serving;
+    }
+
+    [Fact]
+    public async Task ConnectAsync_ServerAnswersAnotherVersion_IsRefusedWithItsVersion()
+    {
+        var serving = ServeOnceAsync(new AppMessage.Hello(ProtocolVersion.Current + 1));
+
+        var outcome = await new PipeClient(_name).ConnectAsync(Token);
+
+        Assert.Equal(new HandshakeRefused(RefusalReason.VersionDiffers, ProtocolVersion.Current + 1), outcome.Value);
         await serving;
     }
 
@@ -105,7 +119,7 @@ public sealed class PipeClientTests : IDisposable
 
     /// <summary>A server of the test's own that takes one client's hello, sends <paramref name="answer"/> unless it is
     /// null, holds the connection until <paramref name="holdUntil"/> is cancelled, if given, and closes.</summary>
-    private Task ServeOnceAsync(PipeMessage? answer, CancellationToken? holdUntil = null)
+    private Task ServeOnceAsync(AppMessage? answer, CancellationToken? holdUntil = null)
     {
         var server = new NamedPipeServerStream(_name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
         return Task.Run(
@@ -114,7 +128,7 @@ public sealed class PipeClientTests : IDisposable
                 await using (server)
                 {
                     await server.WaitForConnectionAsync(Token);
-                    Assert.IsType<Hello>(await PipeFraming.ReadAsync(server, Token));
+                    Assert.IsType<UiMessage.Hello>(await PipeFraming.ReadUiMessageAsync(server, Token));
                     if (answer is not null)
                     {
                         await PipeFraming.WriteAsync(server, answer, Token);

@@ -1,0 +1,80 @@
+using System.Text.Json.Serialization;
+
+namespace Mags.Protocol;
+
+/// <summary>
+/// A message the background app sends the UI (ADR 0049, docs/app-pipe.md "The Messages"). A closed hierarchy, so that
+/// a switch expression over it is checked for every case, and each case is named in the JSON by <c>type</c>, its name
+/// in camelCase, so that a case a build does not know, or one of the UI's, is refused rather than misread.
+/// </summary>
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
+[JsonDerivedType(typeof(Hello), "hello")]
+[JsonDerivedType(typeof(Refused), "refused")]
+[JsonDerivedType(typeof(SettingsState), "settingsState")]
+[JsonDerivedType(typeof(AppState), "appState")]
+[JsonDerivedType(typeof(OverlayState), "overlayState")]
+[JsonDerivedType(typeof(CloseUi), "closeUi")]
+public closed record AppMessage
+{
+    /// <summary>The app's answer to the UI's hello: the protocol's version it speaks.</summary>
+    public sealed record Hello(int Version) : AppMessage;
+
+    /// <summary>
+    /// The last message before the app closes the connection: the <paramref name="Reason"/>, from a fixed set the UI
+    /// puts into words, so that no text crosses the pipe, and the app's protocol <paramref name="Version"/>.
+    /// </summary>
+    public sealed record Refused(RefusalReason Reason, int Version) : AppMessage;
+
+    /// <summary>
+    /// The settings a window shows, as they were written, sent once a client connects and after each change, whoever
+    /// made it, so that the window and the tray never disagree.
+    /// </summary>
+    public sealed record SettingsState(bool Callouts) : AppMessage;
+
+    /// <summary>
+    /// The overlay's one reading so far, what the app is doing, sent once a client connects and at each change. It
+    /// holds no value from the ledger.
+    /// </summary>
+    public sealed record AppState(AppActivity Activity) : AppMessage;
+
+    /// <summary>
+    /// Whether the overlay is <paramref name="Shown"/>, which the app holds and the tray's "Overlay" switches. Sent once
+    /// a client connects and after each change.
+    /// </summary>
+    public sealed record OverlayState(bool Shown) : AppMessage;
+
+    /// <summary>
+    /// The UI is to close its windows and end, as before an update is applied, so that no UI outlives the app it
+    /// belongs to (docs/app-install.md "Updates").
+    /// </summary>
+    public sealed record CloseUi : AppMessage;
+}
+
+/// <summary>
+/// What the background app is doing, as the tray's first line says it (docs/app.md "Its States"): a closed hierarchy,
+/// so that a channel is carried only while recording.
+/// </summary>
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
+[JsonDerivedType(typeof(Waiting), "waiting")]
+[JsonDerivedType(typeof(Recording), "recording")]
+[JsonDerivedType(typeof(LedgerProblem), "ledgerProblem")]
+public closed record AppActivity
+{
+    /// <summary>The game is not running.</summary>
+    public sealed record Waiting : AppActivity;
+
+    /// <summary>The game is running, and the app records it, with the game's <paramref name="Channel"/> (<c>LIVE</c>,
+    /// <c>PTU</c>), null when not known.</summary>
+    public sealed record Recording(string? Channel) : AppActivity;
+
+    /// <summary>The ledger can't be written.</summary>
+    public sealed record LedgerProblem : AppActivity;
+}
+
+/// <summary>
+/// The app's messages' JSON, generated at build time so that no reflection is needed under NativeAOT. Every value a
+/// case holds must be there, so that a message without one is no message, not one with its default.
+/// </summary>
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, RespectRequiredConstructorParameters = true)]
+[JsonSerializable(typeof(AppMessage))]
+internal sealed partial class AppMessageJsonContext : JsonSerializerContext;

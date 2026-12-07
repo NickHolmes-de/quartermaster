@@ -168,7 +168,7 @@ internal sealed partial class App : Application
     // A flip no app was connected to take is put back, since the switch shows what the app holds.
     private async Task RequestCalloutsAsync(bool on)
     {
-        if (_link is not { } link || !await link.SendAsync(new SetCallouts(on), _token))
+        if (_link is not { } link || !await link.SendAsync(new UiMessage.SetCallouts(on), _token))
         {
             Dispatcher.UIThread.Post(() => _model.PutCalloutsBack(!on));
         }

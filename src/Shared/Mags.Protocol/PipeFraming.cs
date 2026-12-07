@@ -1,30 +1,47 @@
 using System.Buffers.Binary;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 
 namespace Mags.Protocol;
 
 /// <summary>
 /// A message's frame on the pipe (docs/app-pipe.md "The Messages"): its length as 4 bytes, little-endian, then that many
-/// bytes of UTF-8 JSON. A length over <see cref="MaxLength"/> is refused before anything is allocated for it, so that a
-/// client can't make the app allocate without limit.
+/// bytes of UTF-8 JSON, through the direction's own context. A length over <see cref="MaxLength"/> is refused before
+/// anything is allocated for it, so that a client can't make the app allocate without limit.
 /// </summary>
 public static class PipeFraming
 {
-    /// <summary>The protocol's version, which each side's <see cref="Hello"/> carries.</summary>
-    public const int Version = 4;
-
     /// <summary>The longest message either side takes, in bytes of JSON.</summary>
     public const int MaxLength = 64 * 1024;
 
     private const int PrefixLength = sizeof(int);
 
-    /// <summary>
-    /// Reads the next message; null when the other side closed the pipe before a new message began.
-    /// </summary>
+    /// <summary>Reads the next message the app sent; null when it closed the pipe before a new message began.</summary>
     /// <exception cref="PipeProtocolException">The length is not above 0 or over the bound, or the JSON is no message
-    /// this build knows.</exception>
+    /// of the app's this build knows.</exception>
     /// <exception cref="EndOfStreamException">The pipe closed within a message.</exception>
-    public static async Task<PipeMessage?> ReadAsync(Stream stream, CancellationToken cancellationToken)
+    public static Task<AppMessage?> ReadAppMessageAsync(Stream stream, CancellationToken cancellationToken) =>
+        ReadAsync(stream, AppMessageJsonContext.Default.AppMessage, cancellationToken);
+
+    /// <summary>Reads the next message the UI sent; null when it closed the pipe before a new message began.</summary>
+    /// <exception cref="PipeProtocolException">The length is not above 0 or over the bound, or the JSON is no message
+    /// of the UI's this build knows.</exception>
+    /// <exception cref="EndOfStreamException">The pipe closed within a message.</exception>
+    public static Task<UiMessage?> ReadUiMessageAsync(Stream stream, CancellationToken cancellationToken) =>
+        ReadAsync(stream, UiMessageJsonContext.Default.UiMessage, cancellationToken);
+
+    /// <summary>Writes the app's <paramref name="message"/> as one frame, in one write.</summary>
+    /// <exception cref="PipeProtocolException">The message is over the bound, so that it is never sent.</exception>
+    public static Task WriteAsync(Stream stream, AppMessage message, CancellationToken cancellationToken) =>
+        WriteAsync(stream, message, AppMessageJsonContext.Default.AppMessage, cancellationToken);
+
+    /// <summary>Writes the UI's <paramref name="message"/> as one frame, in one write.</summary>
+    /// <exception cref="PipeProtocolException">The message is over the bound, so that it is never sent.</exception>
+    public static Task WriteAsync(Stream stream, UiMessage message, CancellationToken cancellationToken) =>
+        WriteAsync(stream, message, UiMessageJsonContext.Default.UiMessage, cancellationToken);
+
+    private static async Task<T?> ReadAsync<T>(Stream stream, JsonTypeInfo<T> type, CancellationToken cancellationToken)
+        where T : class
     {
         var prefix = new byte[PrefixLength];
         var read = await stream.ReadAtLeastAsync(prefix, PrefixLength, throwOnEndOfStream: false, cancellationToken);
@@ -41,30 +58,28 @@ public static class PipeFraming
         var length = BinaryPrimitives.ReadInt32LittleEndian(prefix);
         if (length is <= 0 or > MaxLength)
         {
-            throw new PipeProtocolException("The message's length is outside the bound");
+            throw new PipeProtocolException(RefusalReason.LengthOutsideBound, "The message's length is outside the bound");
         }
 
         var body = new byte[length];
         await stream.ReadExactlyAsync(body, cancellationToken);
         try
         {
-            return JsonSerializer.Deserialize(body, PipeJsonContext.Default.PipeMessage)
-                ?? throw new PipeProtocolException("The message is empty");
+            return JsonSerializer.Deserialize(body, type)
+                ?? throw new PipeProtocolException(RefusalReason.NotAMessage, "The message is empty");
         }
         catch (Exception e) when (e is JsonException or NotSupportedException)
         {
-            throw new PipeProtocolException("The message was not understood");
+            throw new PipeProtocolException(RefusalReason.NotAMessage, "The message was not understood");
         }
     }
 
-    /// <summary>Writes <paramref name="message"/> as one frame, in one write.</summary>
-    /// <exception cref="PipeProtocolException">The message is over the bound, so that it is never sent.</exception>
-    public static async Task WriteAsync(Stream stream, PipeMessage message, CancellationToken cancellationToken)
+    private static async Task WriteAsync<T>(Stream stream, T message, JsonTypeInfo<T> type, CancellationToken cancellationToken)
     {
-        var json = JsonSerializer.SerializeToUtf8Bytes(message, PipeJsonContext.Default.PipeMessage);
+        var json = JsonSerializer.SerializeToUtf8Bytes(message, type);
         if (json.Length > MaxLength)
         {
-            throw new PipeProtocolException("The message's length is outside the bound");
+            throw new PipeProtocolException(RefusalReason.LengthOutsideBound, "The message's length is outside the bound");
         }
 
         var frame = new byte[PrefixLength + json.Length];
@@ -76,22 +91,11 @@ public static class PipeFraming
 }
 
 /// <summary>
-/// A message that breaks the protocol: the connection is closed with <see cref="Exception.Message"/> as the reason,
-/// which is one of the protocol's own sentences and holds no value from the message.
+/// A message that breaks the protocol: the connection is closed with a refusal of <see cref="Reason"/>.
+/// <see cref="Exception.Message"/> is for the log alone, and holds no value from the message.
 /// </summary>
-public sealed class PipeProtocolException : Exception
+public sealed class PipeProtocolException(RefusalReason reason, string message) : Exception(message)
 {
-    public PipeProtocolException()
-    {
-    }
-
-    public PipeProtocolException(string message)
-        : base(message)
-    {
-    }
-
-    public PipeProtocolException(string message, Exception innerException)
-        : base(message, innerException)
-    {
-    }
+    /// <summary>Why the message breaks the protocol, which the refusal carries.</summary>
+    public RefusalReason Reason { get; } = reason;
 }

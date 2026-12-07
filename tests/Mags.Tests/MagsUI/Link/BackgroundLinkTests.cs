@@ -1,3 +1,4 @@
+using System.Globalization;
 using Mags.Protocol;
 using MagsUI.Link;
 
@@ -8,7 +9,7 @@ public sealed class BackgroundLinkTests : IDisposable
     private readonly CancellationTokenSource _stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
     private readonly Queue<Func<PipeHandshake>> _outcomes = new();
     private readonly List<LinkState> _states = [];
-    private readonly List<SettingsState> _settings = [];
+    private readonly List<AppMessage.SettingsState> _settings = [];
     private readonly List<BackgroundLink> _links = [];
 
     public void Dispose()
@@ -91,14 +92,14 @@ public sealed class BackgroundLinkTests : IDisposable
     [Fact]
     public async Task RunAsync_AppRefusesTheVersion_SaysSoAndStopsTrying()
     {
-        _outcomes.Enqueue(() => new HandshakeRefused("The background app speaks protocol 2, not 1"));
+        _outcomes.Enqueue(() => new HandshakeRefused(RefusalReason.VersionDiffers, 6));
         _outcomes.Enqueue(() => throw new InvalidOperationException("tried again after a refusal"));
 
         await Link().RunAsync(_stop.Token);
 
         var state = Assert.Single(_states);
         Assert.IsType<TurnedAway>(state.Value);
-        Assert.Equal("The background app refused this window: The background app speaks protocol 2, not 1.", state.Text);
+        Assert.Equal($"This window can't work with the background app: it speaks protocol 6, and this window {ProtocolVersion.Current}.", state.Text);
         Assert.Single(_outcomes);
     }
 
@@ -106,7 +107,7 @@ public sealed class BackgroundLinkTests : IDisposable
     public async Task RunAsync_AppRefusesWhileConnected_SaysSoAndStopsTrying()
     {
         var stream = new MemoryStream();
-        await PipeFraming.WriteAsync(stream, new Refused("The app is stopping"), TestContext.Current.CancellationToken);
+        await PipeFraming.WriteAsync(stream, new AppMessage.Refused(RefusalReason.NotAMessage, ProtocolVersion.Current), TestContext.Current.CancellationToken);
         stream.Position = 0;
         _outcomes.Enqueue(() => new HandshakeOpened(stream));
         _outcomes.Enqueue(() => throw new InvalidOperationException("tried again after a refusal"));
@@ -116,29 +117,61 @@ public sealed class BackgroundLinkTests : IDisposable
         Assert.Collection(
             _states,
             state => Assert.IsType<Connected>(state.Value),
-            state => Assert.Equal("The app is stopping", Assert.IsType<TurnedAway>(state.Value).Reason));
+            state => Assert.Equal(new TurnedAway(RefusalReason.NotAMessage, ProtocolVersion.Current), state.Value));
         Assert.Throws<ObjectDisposedException>(() => stream.Position);
+    }
+
+    [Fact]
+    public async Task RunAsync_TheUisMessageFromTheApp_TurnsAwayAsNoMessage()
+    {
+        var stream = new MemoryStream();
+        await PipeFraming.WriteAsync(stream, new UiMessage.SetCallouts(On: true), TestContext.Current.CancellationToken);
+        stream.Position = 0;
+        _outcomes.Enqueue(() => new HandshakeOpened(stream));
+        _outcomes.Enqueue(() => throw new InvalidOperationException("tried again after a refusal"));
+
+        await Link().RunAsync(_stop.Token);
+
+        Assert.Collection(
+            _states,
+            state => Assert.IsType<Connected>(state.Value),
+            state => Assert.Equal(new TurnedAway(RefusalReason.NotAMessage, null), state.Value));
+    }
+
+    [Theory]
+    [InlineData(RefusalReason.VersionDiffers, 6, "it speaks protocol 6, and this window {0}")]
+    [InlineData(RefusalReason.VersionDiffers, null, "it speaks another protocol than this window's {0}")]
+    [InlineData(RefusalReason.NoHelloInTime, 5, "it had no hello from this window in time")]
+    [InlineData(RefusalReason.FirstMessageNotHello, null, "a first message was no hello")]
+    [InlineData(RefusalReason.LengthOutsideBound, 5, "a message's length was outside the bound")]
+    [InlineData(RefusalReason.NotAMessage, null, "a message was not understood")]
+    [InlineData(RefusalReason.AnotherAccountsPipe, null, "its pipe belongs to another account")]
+    public void TurnedAway_EachReason_IsPutIntoWords(RefusalReason reason, int? appVersion, string words)
+    {
+        var expected = string.Format(CultureInfo.InvariantCulture, words, ProtocolVersion.Current);
+
+        Assert.Equal($"This window can't work with the background app: {expected}.", new LinkState(new TurnedAway(reason, appVersion)).Text);
     }
 
     [Fact]
     public async Task RunAsync_AppSendsTheSettings_RaisesEachInOrder()
     {
         var stream = new MemoryStream();
-        await PipeFraming.WriteAsync(stream, new SettingsState(Callouts: true), TestContext.Current.CancellationToken);
-        await PipeFraming.WriteAsync(stream, new SettingsState(Callouts: false), TestContext.Current.CancellationToken);
+        await PipeFraming.WriteAsync(stream, new AppMessage.SettingsState(Callouts: true), TestContext.Current.CancellationToken);
+        await PipeFraming.WriteAsync(stream, new AppMessage.SettingsState(Callouts: false), TestContext.Current.CancellationToken);
         stream.Position = 0;
         _outcomes.Enqueue(() => new HandshakeOpened(stream));
 
         await Link().RunAsync(_stop.Token);
 
-        Assert.Equal([new SettingsState(true), new SettingsState(false)], _settings);
+        Assert.Equal([new AppMessage.SettingsState(true), new AppMessage.SettingsState(false)], _settings);
     }
 
     [Fact]
     public async Task RunAsync_AppAsksTheUiToClose_RaisesCloseAsked()
     {
         var stream = new MemoryStream();
-        await PipeFraming.WriteAsync(stream, new CloseUi(), TestContext.Current.CancellationToken);
+        await PipeFraming.WriteAsync(stream, new AppMessage.CloseUi(), TestContext.Current.CancellationToken);
         stream.Position = 0;
         _outcomes.Enqueue(() => new HandshakeOpened(stream));
         var link = Link();
@@ -163,7 +196,7 @@ public sealed class BackgroundLinkTests : IDisposable
             {
                 _ = Task.Run(async () =>
                 {
-                    await link.SendAsync(new SetCallouts(On: false), TestContext.Current.CancellationToken);
+                    await link.SendAsync(new UiMessage.SetCallouts(On: false), TestContext.Current.CancellationToken);
                     app.HangUp();
                 });
             }
@@ -172,7 +205,7 @@ public sealed class BackgroundLinkTests : IDisposable
         await link.RunAsync(_stop.Token);
 
         app.Written.Position = 0;
-        Assert.Equal(new SetCallouts(false), await PipeFraming.ReadAsync(app.Written, TestContext.Current.CancellationToken));
+        Assert.Equal(new UiMessage.SetCallouts(false), await PipeFraming.ReadUiMessageAsync(app.Written, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -180,7 +213,7 @@ public sealed class BackgroundLinkTests : IDisposable
     {
         var link = Link();
 
-        var sent = await link.SendAsync(new SetCallouts(On: true), TestContext.Current.CancellationToken);
+        var sent = await link.SendAsync(new UiMessage.SetCallouts(On: true), TestContext.Current.CancellationToken);
 
         Assert.False(sent);
         Assert.IsType<Reaching>(link.State.Value);

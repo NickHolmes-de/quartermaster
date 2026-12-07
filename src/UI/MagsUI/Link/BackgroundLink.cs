@@ -28,13 +28,13 @@ internal sealed class BackgroundLink(Func<CancellationToken, Task<PipeHandshake>
     public event Action<LinkState>? Changed;
 
     /// <summary>Raised on the loop's thread with each state of the settings the app sends.</summary>
-    public event Action<SettingsState>? SettingsChanged;
+    public event Action<AppMessage.SettingsState>? SettingsChanged;
 
     /// <summary>Raised on the loop's thread with each state of the app it sends, for the overlay's reading.</summary>
-    public event Action<AppState>? AppStateChanged;
+    public event Action<AppMessage.AppState>? AppStateChanged;
 
     /// <summary>Raised on the loop's thread each time the app says whether the overlay is shown.</summary>
-    public event Action<OverlayState>? OverlayChanged;
+    public event Action<AppMessage.OverlayState>? OverlayChanged;
 
     /// <summary>Raised on the loop's thread when the app asks the UI to close, as before it applies an update.</summary>
     public event Action? CloseAsked;
@@ -65,28 +65,28 @@ internal sealed class BackgroundLink(Func<CancellationToken, Task<PipeHandshake>
                                 // The stream is set first, so that a send the window makes once it shows the
                                 // connection reaches the app.
                                 _stream = stream;
-                                string? reason;
+                                TurnedAway? turnedAway;
                                 try
                                 {
                                     Set(new Connected());
-                                    reason = await HoldAsync(stream, cancellationToken);
+                                    turnedAway = await HoldAsync(stream, cancellationToken);
                                 }
                                 finally
                                 {
                                     _stream = null;
                                 }
 
-                                if (reason is not null)
+                                if (turnedAway is not null)
                                 {
-                                    Set(new TurnedAway(reason));
+                                    Set(turnedAway);
                                     return;
                                 }
                             }
 
                             Set(new NotRunning());
                             break;
-                        case HandshakeRefused { Reason: var reason }:
-                            Set(new TurnedAway(reason));
+                        case HandshakeRefused { Reason: var reason, AppVersion: var version }:
+                            Set(new TurnedAway(reason, version));
                             return;
                         case HandshakeUnreached:
                             Set(new NotRunning());
@@ -114,7 +114,7 @@ internal sealed class BackgroundLink(Func<CancellationToken, Task<PipeHandshake>
     /// False when it was dropped, since no app is connected; a write that fails is left to the reading loop, which sees
     /// the app go.
     /// </summary>
-    public async Task<bool> SendAsync(PipeMessage message, CancellationToken cancellationToken)
+    public async Task<bool> SendAsync(UiMessage message, CancellationToken cancellationToken)
     {
         if (_stream is not { } stream)
         {
@@ -145,46 +145,56 @@ internal sealed class BackgroundLink(Func<CancellationToken, Task<PipeHandshake>
     public void Dispose() => _writing.Dispose();
 
     /// <summary>
-    /// Reads what the app sends until it goes; the reason when it refused the window or broke the protocol, and null
-    /// when it closed the pipe.
+    /// Reads what the app sends until it goes; the window turned away when the app refused it or broke the protocol,
+    /// and null when it closed the pipe.
     /// </summary>
-    private async Task<string?> HoldAsync(Stream stream, CancellationToken cancellationToken)
+    private async Task<TurnedAway?> HoldAsync(Stream stream, CancellationToken cancellationToken)
     {
         try
         {
-            while (await PipeFraming.ReadAsync(stream, cancellationToken) is { } message)
+            while (await PipeFraming.ReadAppMessageAsync(stream, cancellationToken) is { } message)
             {
-                switch (message)
+                // A switch expression, so that a message added to AppMessage and not handled here fails the build.
+                var turnedAway = message switch
                 {
-                    case Refused { Reason: var reason }:
-                        return reason;
-                    case SettingsState state:
-                        SettingsChanged?.Invoke(state);
-                        break;
-                    case AppState state:
-                        AppStateChanged?.Invoke(state);
-                        break;
-                    case OverlayState state:
-                        OverlayChanged?.Invoke(state);
-                        break;
-                    case CloseUi:
-                        CloseAsked?.Invoke();
-                        break;
-                    default:
-                        // A case the app does not send to the UI is ignored.
-                        break;
+                    AppMessage.Refused { Reason: var reason, Version: var version } => new TurnedAway(reason, version),
+                    AppMessage.SettingsState state => Raised(SettingsChanged, state),
+                    AppMessage.AppState state => Raised(AppStateChanged, state),
+                    AppMessage.OverlayState state => Raised(OverlayChanged, state),
+                    AppMessage.CloseUi => Raised(CloseAsked),
+
+                    // A hello after the handshake says nothing new.
+                    AppMessage.Hello => null,
+                };
+                if (turnedAway is not null)
+                {
+                    return turnedAway;
                 }
             }
         }
         catch (PipeProtocolException e)
         {
-            return e.Message;
+            return new TurnedAway(e.Reason, null);
         }
         catch (Exception e) when (e is IOException or EndOfStreamException or ObjectDisposedException)
         {
             // The app is gone.
         }
 
+        return null;
+    }
+
+    /// <summary>Raises <paramref name="handler"/> with <paramref name="value"/>; null, since the window stays connected.</summary>
+    private static TurnedAway? Raised<T>(Action<T>? handler, T value)
+    {
+        handler?.Invoke(value);
+        return null;
+    }
+
+    /// <summary>Raises <paramref name="handler"/>; null, since the window stays connected.</summary>
+    private static TurnedAway? Raised(Action? handler)
+    {
+        handler?.Invoke();
         return null;
     }
 

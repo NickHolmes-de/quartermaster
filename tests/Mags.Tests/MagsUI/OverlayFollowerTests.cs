@@ -1,3 +1,4 @@
+using Mags.Protocol;
 using MagsUI;
 using MagsUI.Link;
 
@@ -117,8 +118,8 @@ public sealed class OverlayFollowerTests
     public void NothingLeft_StartedForTheOverlayAndTurnedAway_IsTrue()
     {
         var follower = new OverlayFollower(startedForOverlay: true);
-        follower.LinkChanged(new TurnedAway("another version"));
+        follower.LinkChanged(new TurnedAway(RefusalReason.VersionDiffers, 4));
 
-        Assert.True(follower.NothingLeft(windowOpen: false, new TurnedAway("another version")));
+        Assert.True(follower.NothingLeft(windowOpen: false, new TurnedAway(RefusalReason.VersionDiffers, 4)));
     }
 }

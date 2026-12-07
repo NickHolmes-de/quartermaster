@@ -52,7 +52,7 @@ The app's windows live in a second executable, `MagsUI.exe`, which only the back
 - **Reaching**, until the first try ends: "Reaching the background app…".
 - **Connected**, once the handshake is made (a `PipeClient` of the pipe `Mags.BackgroundApp`, `BackgroundLink.ForTheBackgroundApp`, "The Handshake" in `docs/app-pipe.md`): "Connected to the background app." The link then reads what the app sends, the settings' state among it, until the app closes the pipe, and sends what the window changes (`docs/app-pipe.md` "The Settings").
 - **Not running**, when no app answered, the app it held went, or the link failed in a way the pipe's own handling did not foresee: "The background app is not running. Start Mags, and this window connects to it." The link tries again every 2 seconds (`BackgroundLink.RetryWait`), so that the window connects once the app starts. The window can't tell an app that is not running from one whose one connection another client holds.
-- **Turned away**, when the app refused the window, or a message broke the protocol: "The background app refused this window: " and the protocol's own reason, such as the two versions. The link stops trying, since a build that differs stays different.
+- **Turned away**, when the app refused the window, or a message broke the protocol: "This window can't work with the background app: " and the UI's own words for the refusal's reason (`LinkState`), such as "it speaks protocol 6, and this window 5", or "its pipe belongs to another account", since no text crosses the pipe in a refusal (`docs/app-pipe.md` "The Handshake"). The link stops trying, since a build that differs stays different.
 
 A state is raised only when it changes, so that the window is not redrawn at every try.
 

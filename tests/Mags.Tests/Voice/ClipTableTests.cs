@@ -54,7 +54,7 @@ public sealed class ClipTableTests
 
         // CommandRunner logs a command Windows or the game refused as "refused": a word of the log, not a clip. The pipe
         // names its message that closes a connection "refused": a word of the protocol, not a clip.
-        Assert.Equal(["CommandRunner.cs: refused", "PipeMessage.cs: refused"], found.Order(StringComparer.Ordinal));
+        Assert.Equal(["AppMessage.cs: refused", "CommandRunner.cs: refused"], found.Order(StringComparer.Ordinal));
     }
 
     [Fact]

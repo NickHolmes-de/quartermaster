@@ -8,9 +8,9 @@ namespace Mags.Pipe;
 /// <summary>
 /// The background app's end of the pipe the UI process talks to (ADR 0043, docs/app-pipe.md): one named pipe,
 /// <c>Mags.BackgroundApp</c> (<see cref="Contract.PipeName"/>, ADR 0048), that only the player's account can open,
-/// created as the first instance of its name, serving one client at a time. Each side's first message is a
-/// <see cref="Hello"/>, and a version that differs, a first message that is no hello, or a message that breaks the
-/// protocol closes the connection with a <see cref="Refused"/>. What a client sends after the hello is handed to
+/// created as the first instance of its name, serving one client at a time. Each side's first message is a hello, and
+/// a version that differs, a first message that is no hello, or a message that breaks the protocol closes the
+/// connection with an <see cref="AppMessage.Refused"/> of its reason. What a client sends after the hello is handed to
 /// <see cref="Received"/> through <c>post</c>, one at a time, so that state stays on the dispatcher, and what the
 /// dispatcher sends goes out through <see cref="Send"/>, written by the connection's own writer. Nothing from a message
 /// is logged but a refused client's protocol version, a number.
@@ -52,7 +52,7 @@ public sealed class PipeServer(string name, Action<Action> post, AppLog log, Tim
     public event Action? Disconnected;
 
     /// <summary>Raised on the dispatcher with each message a connected client sends after its hello.</summary>
-    public event Action<PipeMessage>? Received;
+    public event Action<UiMessage>? Received;
 
     /// <summary>Completes once the server's loop has ended, after <see cref="Stop"/>.</summary>
     public Task Running { get; private set; } = Task.CompletedTask;
@@ -104,7 +104,7 @@ public sealed class PipeServer(string name, Action<Action> post, AppLog log, Tim
     /// the dispatcher never waits on the pipe. Messages are written in the order sent. A client whose outbox is full,
     /// since it reads nothing, is dropped and logged.
     /// </summary>
-    public void Send(PipeMessage message)
+    public void Send(AppMessage message)
     {
         if (_outbox is not { } outbox || outbox.Messages.Writer.TryWrite(message))
         {
@@ -199,7 +199,7 @@ public sealed class PipeServer(string name, Action<Action> post, AppLog log, Tim
             // The next message is read only once the dispatcher has handled this one, so that a client that sends faster
             // than the app handles waits on its own write, and can't make the dispatcher's queue grow without limit.
             // An item the shutdown drops never completes; Stop's cancellation, or the client's drop, ends the wait.
-            while (await PipeFraming.ReadAsync(stream, outbox.End) is { } message)
+            while (await PipeFraming.ReadUiMessageAsync(stream, outbox.End) is { } message)
             {
                 var handled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 post(() =>
@@ -286,53 +286,58 @@ public sealed class PipeServer(string name, Action<Action> post, AppLog log, Tim
     {
         using var wait = CancellationTokenSource.CreateLinkedTokenSource(token);
         wait.CancelAfter(_helloWait);
-        PipeMessage? first;
+        UiMessage? first;
         try
         {
-            first = await PipeFraming.ReadAsync(stream, wait.Token);
+            first = await PipeFraming.ReadUiMessageAsync(stream, wait.Token);
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         {
             log.Warning("The pipe refused a client that sent no hello in time");
-            await RefuseAsync(stream, "No hello came in time", token);
+            await RefuseAsync(stream, RefusalReason.NoHelloInTime, token);
             return false;
         }
 
-        switch (first)
+        if (first is null)
         {
-            case null:
-                return false;
-            case Hello { Version: PipeFraming.Version }:
-                await PipeFraming.WriteAsync(stream, new Hello(PipeFraming.Version), token);
-                return true;
-            case Hello other:
-                log.Warning($"The pipe refused a client of protocol {other.Version}, since the app speaks {PipeFraming.Version}");
-                await RefuseAsync(stream, $"The background app speaks protocol {PipeFraming.Version}, not {other.Version}", token);
-                return false;
-            default:
-                throw new PipeProtocolException("The first message must be a hello");
+            return false;
         }
+
+        var version = first switch
+        {
+            UiMessage.Hello { Version: var spoken } => spoken,
+            UiMessage.SetCallouts => throw new PipeProtocolException(RefusalReason.FirstMessageNotHello, "The first message must be a hello"),
+        };
+        if (version != ProtocolVersion.Current)
+        {
+            log.Warning($"The pipe refused a client of protocol {version}, since the app speaks {ProtocolVersion.Current}");
+            await RefuseAsync(stream, RefusalReason.VersionDiffers, token);
+            return false;
+        }
+
+        await PipeFraming.WriteAsync(stream, new AppMessage.Hello(ProtocolVersion.Current), token);
+        return true;
     }
 
-    /// <summary>Refuses a message that broke the protocol, with the protocol's own sentence as the reason.</summary>
+    /// <summary>Refuses a message that broke the protocol, with its reason.</summary>
     private async Task RefuseAsync(NamedPipeServerStream stream, PipeProtocolException broken, CancellationToken token)
     {
-        // The reason is the protocol's own sentence, never a value from the message.
+        // The exception's message is the protocol's own sentence, never a value from the message.
         log.Warning($"The pipe refused a message: {broken.Message}");
-        await RefuseAsync(stream, broken.Message, token);
+        await RefuseAsync(stream, broken.Reason, token);
     }
 
     /// <summary>
-    /// Sends the reason, then waits briefly for the client to close, so that closing this end does not discard the
-    /// reason before the client has read it.
+    /// Sends the reason, with the app's version, then waits briefly for the client to close, so that closing this end
+    /// does not discard the reason before the client has read it.
     /// </summary>
-    private static async Task RefuseAsync(NamedPipeServerStream stream, string reason, CancellationToken token)
+    private static async Task RefuseAsync(NamedPipeServerStream stream, RefusalReason reason, CancellationToken token)
     {
         using var wait = CancellationTokenSource.CreateLinkedTokenSource(token);
         wait.CancelAfter(RefusedWait);
         try
         {
-            await PipeFraming.WriteAsync(stream, new Refused(reason), wait.Token);
+            await PipeFraming.WriteAsync(stream, new AppMessage.Refused(reason, ProtocolVersion.Current), wait.Token);
             var buffer = new byte[256];
             while (await stream.ReadAsync(buffer, wait.Token) > 0)
             {
@@ -360,7 +365,7 @@ public sealed class PipeServer(string name, Action<Action> post, AppLog log, Tim
             End = _end.Token;
         }
 
-        public Channel<PipeMessage> Messages { get; } = Channel.CreateBounded<PipeMessage>(
+        public Channel<AppMessage> Messages { get; } = Channel.CreateBounded<AppMessage>(
             new BoundedChannelOptions(OutboxLength) { SingleReader = true, FullMode = BoundedChannelFullMode.Wait });
 
         /// <summary>The token that ends the connection, read after the outbox is disposed too.</summary>

@@ -1,3 +1,5 @@
+using Mags.Protocol;
+
 namespace MagsUI.Link;
 
 /// <summary>The window has not yet tried to reach the background app.</summary>
@@ -10,10 +12,11 @@ internal sealed record Connected;
 internal sealed record NotRunning;
 
 /// <summary>
-/// The background app refused the window, with the protocol's own reason; the window stops trying, since a build that
-/// differs stays different.
+/// The background app refused the window, or a pipe of its name was another account's, with the
+/// <paramref name="Reason"/> and the app's protocol <paramref name="AppVersion"/> where it is known; the window stops
+/// trying, since a build that differs stays different.
 /// </summary>
-internal sealed record TurnedAway(string Reason);
+internal sealed record TurnedAway(RefusalReason Reason, int? AppVersion);
 
 /// <summary>
 /// Whether the window reached the background app (docs/app.md "The UI Executable"), and the sentence the window shows
@@ -27,6 +30,23 @@ internal union LinkState(Reaching, Connected, NotRunning, TurnedAway)
         Reaching => "Reaching the background app…",
         Connected => "Connected to the background app.",
         NotRunning => "The background app is not running. Start Mags, and this window connects to it.",
-        TurnedAway { Reason: var reason } => $"The background app refused this window: {reason}.",
+        TurnedAway { Reason: var reason, AppVersion: var version } => $"This window can't work with the background app: {Words(reason, version)}.",
+    };
+
+    /// <summary>
+    /// The UI's own words for a refusal's reason, since none crosses the pipe. They say no more than the reason does,
+    /// since the app sends most and the window finds some itself in what the app sent.
+    /// </summary>
+    private static string Words(RefusalReason reason, int? appVersion) => reason switch
+    {
+        RefusalReason.VersionDiffers when appVersion is { } version =>
+            $"it speaks protocol {version}, and this window {ProtocolVersion.Current}",
+        RefusalReason.VersionDiffers => $"it speaks another protocol than this window's {ProtocolVersion.Current}",
+        RefusalReason.NoHelloInTime => "it had no hello from this window in time",
+        RefusalReason.FirstMessageNotHello => "a first message was no hello",
+        RefusalReason.LengthOutsideBound => "a message's length was outside the bound",
+        RefusalReason.NotAMessage => "a message was not understood",
+        RefusalReason.AnotherAccountsPipe => "its pipe belongs to another account",
+        _ => $"a reason this window does not know ({reason})",
     };
 }
