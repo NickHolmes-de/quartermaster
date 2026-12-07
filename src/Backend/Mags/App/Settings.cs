@@ -70,6 +70,13 @@ internal sealed record Settings
     /// </summary>
     public bool Debriefs { get; init; } = true;
 
+    /// <summary>
+    /// The update feed, a folder's full path or an HTTPS address (docs/app.md "Updates"); null for none, the default, when
+    /// the app never looks for an update, and then not written.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? UpdateFeed { get; init; }
+
     /// <summary>The push-to-talk buttons picked.</summary>
     internal PushToTalkButtons Buttons => new(PrivateButton, SharedButton);
 

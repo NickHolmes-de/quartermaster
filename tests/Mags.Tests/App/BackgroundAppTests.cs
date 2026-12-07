@@ -31,20 +31,23 @@ public sealed class BackgroundAppTests : IDisposable
     public BackgroundAppTests()
     {
         _log = new AppLog(_logText, TimeProvider.System, profile: null);
-        var settings = new Settings { StartWithWindows = false };
-        _app = new BackgroundApp(
-            _log,
-            settings,
-            new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log),
-            _process,
-            new StartWithWindows(_key, @"C:\App\Mags.exe", _log),
-            _tray,
-            new FakeLauncher(_opened, _commands),
-            _folder,
-            new VoiceParts(_reader, new FakeMicrophone(), _keyboard, _speech, _ => { }, _keys, _output, _voiceLoader, new FakeLlmClient()),
-            _pipeName,
-            AppEvents.Create(_eventNames.Show, _eventNames.Quit));
+        _app = Build(new Settings { StartWithWindows = false }, _pipeName, AppEvents.Create(_eventNames.Show, _eventNames.Quit));
     }
+
+    /// <summary>An app over the test's fakes, with <paramref name="settings"/> and, when given, an updater.</summary>
+    private BackgroundApp Build(Settings settings, string pipeName, AppEvents? events, Mags.Install.Updater? updater = null) => new(
+        _log,
+        settings,
+        new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log),
+        _process,
+        new StartWithWindows(_key, @"C:\App\Mags.exe", _log),
+        _tray,
+        new FakeLauncher(_opened, _commands),
+        _folder,
+        new VoiceParts(_reader, new FakeMicrophone(), _keyboard, _speech, _ => { }, _keys, _output, _voiceLoader, new FakeLlmClient()),
+        pipeName,
+        events,
+        updater);
 
     private readonly string _pipeName = $"Mags.Tests.{Guid.NewGuid():N}";
     private readonly (string Show, string Quit) _eventNames = ($@"Local\Mags.Tests.Show.{Guid.NewGuid():N}", $@"Local\Mags.Tests.Quit.{Guid.NewGuid():N}");
@@ -73,6 +76,27 @@ public sealed class BackgroundAppTests : IDisposable
 
         await _app.ShutdownAsync();
         Assert.Equal(0, await run.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task RunAsync_AnUpdateFeedNotHttps_NotedOnItsOwnLineWithNoRequest()
+    {
+        using var feed = new Install.UpdateTestFeed();
+        var host = new Install.FakeFeedHost();
+        var settings = new Settings { StartWithWindows = false, UpdateFeed = "http://feed.example/mags/" };
+        new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Save(settings);
+        using var app = Build(
+            settings,
+            $"Mags.Tests.{Guid.NewGuid():N}",
+            events: null,
+            new Mags.Install.Updater(feed.Locator, host, _log));
+
+        var run = app.RunAsync();
+        await Eventually(() => _tray.Tooltips.Count > 0 && _tray.Tooltips[^1].EndsWith("\nGame data: not built yet\nUpdate feed: not HTTPS", StringComparison.Ordinal));
+
+        await app.ShutdownAsync();
+        Assert.Equal(0, await run.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        Assert.Empty(host.Requests);
     }
 
     [Fact]

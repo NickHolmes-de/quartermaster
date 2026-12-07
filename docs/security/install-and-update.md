@@ -28,13 +28,27 @@ The feed is a folder or a URL that the settings name, `updateFeed`, with none by
 
 > **INSTALL-7** `[Install]` A feed named by a URL MUST be read only over HTTPS, with Windows' certificate checks left on, and a redirect to an address that is not HTTPS MUST be refused. A URL that is not HTTPS MUST be refused with no request made, and the player told (T52). CLOUD-12 holds the model files' downloads to HTTPS the same way, though their address is the code's and the feed's is the player's.
 
+Velopack 1.2.161's own web source and downloader don't meet it: the downloader follows up to 10 redirects by itself, to HTTP too, and tries each address again in lower case, and a feed's entry may name a package at any absolute address, HTTP included. So the app reads a feed through a source and a downloader of its own (`FeedSource`, `FeedDownloader`, `docs/app.md` "Updates"), which check every address, a redirect's included, before it is requested, and take only an entry with a package's plain file name, so that every package comes from the feed's own address.
+
 > **INSTALL-8** `[Install]` The app MUST read the feed's own file up to a bound the code names, and MUST write a package no further than the size the feed gives for it, deleting what was written past it. A check or a download that fails MUST NOT be retried before the app's next start or the game's next stop (T60).
+
+Velopack reads the feed's file whole and writes a package however long, and its folder source, when a folder has no feed file, hashes every package in it. The app's source reads the feed's file up to 1 MiB, from a folder or an address, reads nothing else in a folder, writes a package no further than its entry's size, and fails a request whose host stalls for 60 s, so that a look can't hang and keep every later one from starting. Velopack retries nothing but the lower-case address, which the app's downloader doesn't do.
 
 ## Checking an Update Before It Is Applied
 
 > **INSTALL-9** `[Install]` An update MUST be applied only once its full package was checked against the size and the SHA-256 that the feed gives for it. Each delta downloaded MUST be checked against its own entry's SHA-256 before it is used, and the full package rebuilt from deltas against the full release's SHA-256 before it is applied. An update whose feed entry gives no SHA-256, or whose package or delta differs, MUST be refused, and nothing of it kept (T51).
 
+What Velopack 1.2.161 checks itself, and what the app adds (`CheckedUpdateManager`, `UpdateChecks`, `docs/app.md` "Updates"):
+
+- **Velopack checks a package's or a delta's size, and its SHA-256 only when the entry gives one**: without one, a SHA-1 is enough. The app passes Velopack no entry without a SHA-256, and checks each package and delta against it in place of Velopack's check.
+- **Velopack doesn't check a package rebuilt from deltas** against the full release's entry. The app does, before Velopack moves it into place, and one that differs makes Velopack download the full package instead.
+- **Velopack takes a package already in the install's `packages\` unchecked.** The app checks the package there once the download ends, and deletes one that differs.
+- **Velopack extracts `Update.exe` from a package as soon as it is downloaded**, into the install's root, before any apply. Since the app's checks run before Velopack moves a package into place, only a checked package reaches that step, except one already in `packages\`, which only someone who can write the install folder could put there, and who could replace `Update.exe` itself.
+- **What fails a check is cleared by Velopack**: it deletes every package and partial download in `packages\` but the one it kept, at the end of each download.
+
 > **INSTALL-10** `[Install]` An update MUST be applied only for a package whose ID is the install's own and whose version is above the installed one, so that a feed can't roll the app back to an older build with a flaw since fixed (T51).
+
+Velopack refuses a version that is not above the installed one unless a downgrade is allowed, which the app never allows, but it doesn't check an entry's pack ID. The app passes Velopack only the entries of the install's own pack ID, and checks the version and the ID of the update Velopack picks.
 
 > **INSTALL-11** `[Install]` An update MUST be applied only while the game isn't running, at the app's start or on the player's click on the tray's item, and never by Velopack's own apply at start (`SetAutoApplyOnStartup(false)`), so that an update never stops a session (T55).
 
@@ -42,7 +56,11 @@ The feed is a folder or a URL that the settings name, `updateFeed`, with none by
 
 > **INSTALL-12** `[Install]` The app's log MUST NOT hold the feed's path or URL or the install's path, since each may name the player's account, and an exception of Velopack's is logged as DATA-6 says. Velopack's library, in the app's process, MUST log through the app's log under this rule, or not at all. A test MUST give the feed and the install marker paths, run the check, the download and the apply through them, and fail if a marker appears in the log (T61). What Velopack's own executables log outside the app's process is accepted as R21.
 
+Velopack's update code logs the feed's address and folder and the packages' paths, through the locator's logger, which in the app logs nowhere ("The Install" in `docs/app.md`). The app's own lines about a look hold no path or address, and a refusal is logged in the app's own words; `UpdaterTests` runs looks at a feed folder, a feed address and an install whose paths all hold a marker, and fails if the marker reaches the log.
+
 > **INSTALL-13** `[Install]` A request to a feed MUST carry nothing about the player or the install but what Velopack sends to pick the package: the install's pack ID, its installed version, and the PC's architecture, operating system and runtime ID. It MUST carry no identifier that links one check to the next, and no value from the ledger or the settings, the feed's own address aside (T56, DATA-16).
+
+Velopack 1.2.161's web source asks for the feed's file with the query `arch`, `os` and `rid`, and `id` and `localVersion` from the newest package in `packages\`, and its downloader adds a User-Agent with Velopack's version. Its web source sends no staged user ID, though Velopack's locator keeps one in `packages\.betaId` for the sources that do; the app's locator keeps none. The app's source sends the same five fields, with the install's own pack ID and installed version, and no header of its own: no User-Agent, no cookie and no `Accept-Encoding`. A request for a package carries only its address.
 
 > **INSTALL-14** `[Public]` A feed on a host that is not the player's own MUST be read on a timer of the app's own, never at the game's start or stop, so that its host doesn't learn when the player plays (T56). Written in full when publishing decides the default feed.
 

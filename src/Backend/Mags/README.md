@@ -12,7 +12,7 @@ The background executable: one NativeAOT program that is both the background app
 ## Folders
 
 - `App/`: the background app, the adapters, the settings, the tray and its Windows calls in `Native/`.
-- `Install/`: Velopack's start, its locator, the folders' guard and the uninstall hook.
+- `Install/`: Velopack's start, its locator, the folders' guard, the uninstall hook, and the look for an update: the feed's setting, its source and downloader, the checks Velopack lacks, and the updater the background app runs.
 - `ConsoleCommands/`: every console command, the telemetry ones in `Telemetry/`.
 - `Reports/`: the console report.
 - `Labelling/`: the `label` command's questions.

@@ -9,6 +9,7 @@ using Mags.Game.Telemetry.Decoding;
 using Mags.Game.Telemetry.Grpc;
 using Mags.Game.Telemetry.Layer;
 using Mags.GameState;
+using Mags.Install;
 using Mags.Ledger;
 using Mags.Logging;
 using Mags.Pipe;
@@ -127,6 +128,11 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     // without them, as in a test.
     private readonly AppEvents? _events;
 
+    // Looks for an update when the game is not running (docs/app.md "Updates"); null when the app was built without one,
+    // as in a test. The tray's line about the feed, set on the dispatcher.
+    private readonly Updater? _updater;
+    private string? _updateNote;
+
     // On the dispatcher: whether a UI is connected, and the app's state last sent to it, so that a state is sent once
     // at each change (docs/app-pipe.md "The Overlay").
     private bool _uiConnected;
@@ -166,6 +172,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     /// <param name="voice">The devices voice reads and sends to.</param>
     /// <param name="pipeName">The name of the pipe the UI process talks to; null for no pipe.</param>
     /// <param name="events">The events Show and Quit, made once the mutex was held, which the app disposes; null for none.</param>
+    /// <param name="updater">Looks for an update, which the app disposes; null for none.</param>
     public BackgroundApp(
         AppLog log,
         Settings settings,
@@ -177,10 +184,12 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         string folder,
         VoiceParts voice,
         string? pipeName = null,
-        AppEvents? events = null)
+        AppEvents? events = null,
+        Updater? updater = null)
     {
         _log = log;
         _events = events;
+        _updater = updater;
         _settings = settings;
         _startsWithWindows = settings.StartWithWindows;
         _store = store;
@@ -290,7 +299,26 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             AppShutdown.Guarded(log, "Following Game.log", _gameLog.Update);
             AppShutdown.Guarded(log, "Following the telemetry", _run.Update);
             AppShutdown.Guarded(log, "Showing the state", ShowState);
+
+            // The detection's first check says whether the game runs at the app's start, so that an update is looked
+            // for then and at each stop, never during play, and a look still running is stopped as the game starts.
+            AppShutdown.Guarded(log, "Looking for an update", () =>
+            {
+                if (_detection.IsRunning)
+                {
+                    _updater?.Cancel();
+                }
+                else
+                {
+                    _ = _updater?.Look(_settings.UpdateFeed);
+                }
+            });
         };
+
+        if (_updater is not null)
+        {
+            _updater.Looked += _ => PostUnlessStopped(ShowUpdateNote);
+        }
 
         // Voice: the mute key and the commands are checked against the player's bindings, from the game's folder while
         // it runs and the defaults while it does not. What a clip said is carried out on the dispatcher; the unmatched
@@ -423,6 +451,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                 // carried out, and push-to-talk lets the mute key up, closes the capture, stops reading the buttons and
                 // frees the speech model.
                 new("the detection", _detection.Stop),
+                new("the updates", () => _updater?.End()),
                 new("Game.log", _gameLog.Stop),
                 new("the telemetry", _connection.Stop),
                 new("the command runner", _commands.Dispose),
@@ -530,7 +559,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             log.Info($"The callouts are {(settings.Callouts ? "on" : "off")} and the debriefs {(settings.Debriefs ? "on" : "off")}");
             ProcessSettings.KeepOutOfTheWay(log);
 
-            var startup = new StartWithWindows(new RegistryRunKey(), Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "Mags.exe"), log);
+            var executable = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "Mags.exe");
+            var startup = new StartWithWindows(new RegistryRunKey(), executable, log);
             startup.Apply(settings.StartWithWindows);
 
             // The tray is built first and gets the app's commands when it runs, so that neither needs the other to
@@ -555,7 +585,11 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                     new SherpaLoader(AppContext.BaseDirectory, Path.Combine(AppFolder.Path, SynthesisFiles.FolderName)),
                     new MessagesClient()),
                 PipeName.ForThisSession(),
-                events);
+                events,
+                new Updater(
+                    new InstalledLocator(executable, new Velopack.Locators.DefaultProcessImpl(Velopack.Logging.NullVelopackLogger.Instance)),
+                    FeedDownloader.Handler(),
+                    log));
 
             // When the app was started from a terminal: SIGINT is Ctrl+C or Ctrl+Break, SIGHUP the console
             // closing, and SIGTERM logoff or shutdown. Windows ends the process once the handler of the last two
@@ -909,6 +943,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             subscription.Dispose();
         }
 
+        _updater?.Dispose();
         _shutdown.Dispose();
     }
 
@@ -1059,12 +1094,23 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
     /// <summary>
     /// The tooltip: the app's state, voice's on a second line with its notes (<see cref="VoiceStatus.Line"/>,
-    /// docs/voice.md "The App's States"), and the store of places' note on a third.
+    /// docs/voice.md "The App's States"), then the store of places' note and the update feed's, each when there is one.
     /// </summary>
     private string Tooltip()
     {
         var line = _pushToTalk.Status.Line(_answerKeySet, _llm.KeyRefused, _speaker.ClipsMissing, _speaker.VoiceMissing);
-        return _places.Note is { } places ? $"{Status().Tooltip}\n{line}\n{places}" : $"{Status().Tooltip}\n{line}";
+        var text = _places.Note is { } places ? $"{Status().Tooltip}\n{line}\n{places}" : $"{Status().Tooltip}\n{line}";
+        return _updateNote is { } update ? $"{text}\n{update}" : text;
+    }
+
+    /// <summary>On the dispatcher: shows the update feed's note once a look has ended, when it changed.</summary>
+    private void ShowUpdateNote()
+    {
+        if (_updater?.Note != _updateNote)
+        {
+            _updateNote = _updater?.Note;
+            _tray.SetTooltip(Tooltip());
+        }
     }
 
     /// <summary>
