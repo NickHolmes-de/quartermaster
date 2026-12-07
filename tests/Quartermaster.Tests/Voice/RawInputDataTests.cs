@@ -31,6 +31,10 @@ public sealed class RawInputDataTests : IDisposable
         return hid;
     }
 
+    /// <summary>
+    /// The least of several rounds is taken, so that what the runtime allocates once on this thread, such as tiered
+    /// compilation or on-stack replacement of the loop, isn't counted; an allocation in the parse comes in every round.
+    /// </summary>
     [Fact]
     public void HeldButtons_AReport_AllocatesNothing()
     {
@@ -38,13 +42,19 @@ public sealed class RawInputDataTests : IDisposable
         var usages = new ushort[32];
         RawInputData.HeldButtons(hid, _preparsed, usages);
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 1000; i++)
+        var least = long.MaxValue;
+        for (var round = 0; round < 5; round++)
         {
-            RawInputData.HeldButtons(hid, _preparsed, usages);
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 1000; i++)
+            {
+                RawInputData.HeldButtons(hid, _preparsed, usages);
+            }
+
+            least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
         }
 
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(0, least);
     }
 
     [Theory]
