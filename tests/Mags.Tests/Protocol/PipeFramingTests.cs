@@ -17,7 +17,15 @@ public sealed class PipeFramingTests
         { new AppMessage.Refused(RefusalReason.FirstMessageNotHello, 5), """{"type":"refused","reason":"firstMessageNotHello","version":5}""" },
         { new AppMessage.Refused(RefusalReason.LengthOutsideBound, 5), """{"type":"refused","reason":"lengthOutsideBound","version":5}""" },
         { new AppMessage.Refused(RefusalReason.NotAMessage, 5), """{"type":"refused","reason":"notAMessage","version":5}""" },
-        { new AppMessage.SettingsState(Callouts: true), """{"type":"settingsState","callouts":true}""" },
+        {
+            new AppMessage.SettingsState(Callouts: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null),
+            """{"type":"settingsState","callouts":true,"startWithWindows":false,"gameFolder":null,"gameFolderProblem":null}"""
+        },
+        {
+            new AppMessage.SettingsState(Callouts: false, StartWithWindows: true, GameFolder: @"D:\Games\StarCitizen\LIVE", GameFolderProblem: GameFolderProblem.NotOnThisPc),
+            """{"type":"settingsState","callouts":false,"startWithWindows":true,"gameFolder":"D:\\Games\\StarCitizen\\LIVE","gameFolderProblem":"notOnThisPc"}"""
+        },
+        { new AppMessage.GameFolderRefused(GameFolderProblem.NoChannelFolder), """{"type":"gameFolderRefused","problem":"noChannelFolder"}""" },
         { new AppMessage.AppState(new AppActivity.Waiting()), """{"type":"appState","activity":{"type":"waiting"}}""" },
         { new AppMessage.AppState(new AppActivity.Recording("LIVE")), """{"type":"appState","activity":{"type":"recording","channel":"LIVE"}}""" },
         { new AppMessage.AppState(new AppActivity.Recording(null)), """{"type":"appState","activity":{"type":"recording","channel":null}}""" },
@@ -37,6 +45,9 @@ public sealed class PipeFramingTests
         { new UiMessage.Hello(5), """{"type":"hello","version":5}""" },
         { new UiMessage.SetCallouts(On: true), """{"type":"setCallouts","on":true}""" },
         { new UiMessage.SetupSeen(), """{"type":"setupSeen"}""" },
+        { new UiMessage.SetStartWithWindows(On: true), """{"type":"setStartWithWindows","on":true}""" },
+        { new UiMessage.SetGameFolder(@"D:\Games\StarCitizen\LIVE"), """{"type":"setGameFolder","folder":"D:\\Games\\StarCitizen\\LIVE"}""" },
+        { new UiMessage.SetGameFolder(null), """{"type":"setGameFolder","folder":null}""" },
     };
 
     [Theory]

@@ -149,14 +149,14 @@ public sealed class BackgroundLinkTests : IDisposable
     public async Task RunAsync_AppSendsTheSettings_RaisesEachInOrder()
     {
         var stream = new MemoryStream();
-        await PipeFraming.WriteAsync(stream, new AppMessage.SettingsState(Callouts: true), TestContext.Current.CancellationToken);
-        await PipeFraming.WriteAsync(stream, new AppMessage.SettingsState(Callouts: false), TestContext.Current.CancellationToken);
+        await PipeFraming.WriteAsync(stream, new AppMessage.SettingsState(Callouts: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null), TestContext.Current.CancellationToken);
+        await PipeFraming.WriteAsync(stream, new AppMessage.SettingsState(Callouts: false, StartWithWindows: false, GameFolder: null, GameFolderProblem: null), TestContext.Current.CancellationToken);
         stream.Position = 0;
         _outcomes.Enqueue(() => new HandshakeOpened(new UiEnd(stream)));
 
         await Link().RunAsync(_stop.Token);
 
-        Assert.Equal([new AppMessage.SettingsState(true), new AppMessage.SettingsState(false)], _settings);
+        Assert.Equal([new AppMessage.SettingsState(Callouts: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null), new AppMessage.SettingsState(Callouts: false, StartWithWindows: false, GameFolder: null, GameFolderProblem: null)], _settings);
     }
 
     [Fact]
@@ -182,18 +182,22 @@ public sealed class BackgroundLinkTests : IDisposable
         var stream = new MemoryStream();
         await PipeFraming.WriteAsync(stream, state, TestContext.Current.CancellationToken);
         await PipeFraming.WriteAsync(stream, new AppMessage.ShowPage(SettingsPage.PushToTalk), TestContext.Current.CancellationToken);
+        await PipeFraming.WriteAsync(stream, new AppMessage.GameFolderRefused(GameFolderProblem.NotOnThisPc), TestContext.Current.CancellationToken);
         stream.Position = 0;
         _outcomes.Enqueue(() => new HandshakeOpened(new UiEnd(stream)));
         var link = Link();
         var states = new List<AppMessage.SetupState>();
         var pages = new List<SettingsPage>();
+        var problems = new List<GameFolderProblem>();
         link.SetupChanged += states.Add;
         link.PageAsked += pages.Add;
+        link.GameFolderRefused += problems.Add;
 
         await link.RunAsync(_stop.Token);
 
         Assert.Equal([state], states);
         Assert.Equal([SettingsPage.PushToTalk], pages);
+        Assert.Equal([GameFolderProblem.NotOnThisPc], problems);
     }
 
     [Fact]

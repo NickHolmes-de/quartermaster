@@ -23,6 +23,7 @@ internal sealed class SettingsModel : INotifyPropertyChanged
     {
         Status = status;
         _settingUp = new SettingUpModel(Show);
+        General = new GeneralModel(status);
         Pages =
         [
             _settingUp,
@@ -34,7 +35,7 @@ internal sealed class SettingsModel : INotifyPropertyChanged
             new PlainPageModel(SettingsPage.GameData),
             new PlainPageModel(SettingsPage.Overlay),
             new PlainPageModel(SettingsPage.Phrases),
-            new PlainPageModel(SettingsPage.General),
+            General,
         ];
         _current = _settingUp;
         Next = new RelayCommand(Advance);
@@ -51,6 +52,9 @@ internal sealed class SettingsModel : INotifyPropertyChanged
 
     /// <summary>The overview.</summary>
     public SettingUpModel SettingUp => _settingUp;
+
+    /// <summary>General, whose folder the player picks.</summary>
+    public GeneralModel General { get; }
 
     /// <summary>The page shown; set by the list of pages as the player picks one.</summary>
     public PageModel Current

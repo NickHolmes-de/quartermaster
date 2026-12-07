@@ -18,7 +18,8 @@ internal static class GameFolders
     /// <paramref name="setting"/>, then <paramref name="defaultFolder"/>. Null when the folder given names no channel's
     /// folder, or when none of the others gives one. The running game and the setting are asked only when needed.
     /// </summary>
-    public static GameInstall? Find(string? given, Func<GameInstall?> running, Func<string?> setting, string? defaultFolder)
+    /// <param name="setting">The setting's folder, once <see cref="GameFolderCheck"/> passed it (GAME-21); null when none is set or it failed.</param>
+    public static GameInstall? Find(string? given, Func<GameInstall?> running, Func<GameInstall?> setting, string? defaultFolder)
     {
         ArgumentNullException.ThrowIfNull(running);
         ArgumentNullException.ThrowIfNull(setting);
@@ -27,7 +28,7 @@ internal static class GameFolders
             return GameInstall.FromSetting(given);
         }
 
-        return running() ?? GameInstall.FromSetting(setting()) ?? GameInstall.FromSetting(defaultFolder);
+        return running() ?? setting() ?? GameInstall.FromSetting(defaultFolder);
     }
 
     /// <summary>
@@ -35,7 +36,8 @@ internal static class GameFolders
     /// path. Null while the game is absent, and never the default, which is a guess that could read another channel's
     /// files.
     /// </summary>
-    public static GameInstall? WhileRunning(bool isRunning, GameInstall? running, Func<string?> setting) =>
+    /// <param name="setting">The setting's folder, once <see cref="GameFolderCheck"/> passed it (GAME-21); null when none is set or it failed.</param>
+    public static GameInstall? WhileRunning(bool isRunning, GameInstall? running, Func<GameInstall?> setting) =>
         isRunning ? Find(null, () => running, setting, defaultFolder: null) : null;
 
     /// <summary>The folder of the game's process, from its path; null when it is absent or its path was refused.</summary>

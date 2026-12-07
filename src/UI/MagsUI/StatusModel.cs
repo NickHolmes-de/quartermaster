@@ -1,99 +1,179 @@
 using System.ComponentModel;
+using Mags.Protocol;
 using MagsUI.Link;
 
 namespace MagsUI;
 
 /// <summary>
-/// What the window shows, which it binds to with compiled bindings: the link's sentence, and the Callouts switch as the
-/// background app last sent it. The switch can be used only while the app's state is known.
+/// What the window shows, which it binds to with compiled bindings: the link's sentence, and the settings as the
+/// background app last sent them: the Callouts and Start with Windows switches, and the game's folder with a note on
+/// why it is not used. The settings can be changed only while the app's state is known.
 /// </summary>
 internal sealed class StatusModel : INotifyPropertyChanged
 {
+    /// <summary>What the folder's line says while none is set.</summary>
+    public const string NoGameFolder = "Not set: the running game's folder is used, or LIVE in the default install folder.";
+
+    /// <summary>What the note says when a folder picked or cleared did not reach the app.</summary>
+    public const string NotSent = "The background app was not reached, so the folder was not changed.";
+
+    /// <summary>What the note says when the folder dialog failed.</summary>
+    public const string PickFailed = "The folder dialog could not be opened, so the folder was not changed.";
+
     private string _status = new LinkState(new Reaching()).Text;
-    private bool _calloutsKnown;
+    private bool _known;
     private bool _calloutsOn;
+    private bool _startWithWindows;
+    private string? _gameFolder;
+    private string _gameFolderNote = "";
+
+    // Why the last pick was not kept, until the folder changes.
+    private string _pickNote = "";
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    /// <summary>Raised when the player flips the switch, with the state they asked for.</summary>
+    /// <summary>Raised when the player flips the Callouts switch, with the state they asked for.</summary>
     public event Action<bool>? CalloutsRequested;
+
+    /// <summary>Raised when the player flips the Start with Windows switch, with the state they asked for.</summary>
+    public event Action<bool>? StartWithWindowsRequested;
 
     /// <summary>The sentence that says whether the window reached the background app.</summary>
     public string Status
     {
         get => _status;
-        set
-        {
-            if (_status == value)
-            {
-                return;
-            }
-
-            _status = value;
-            Raise(nameof(Status));
-        }
+        set => Set(ref _status, value, nameof(Status));
     }
 
-    /// <summary>Whether the app has sent the callouts' state since the window last connected.</summary>
-    public bool CalloutsKnown
+    /// <summary>Whether the app has sent the settings' state since the window last connected.</summary>
+    public bool Known
     {
-        get => _calloutsKnown;
-        private set
-        {
-            if (_calloutsKnown == value)
-            {
-                return;
-            }
-
-            _calloutsKnown = value;
-            Raise(nameof(CalloutsKnown));
-        }
+        get => _known;
+        private set => Set(ref _known, value, nameof(Known));
     }
 
     /// <summary>
-    /// The switch: set by the binding when the player flips it, which asks the app for the change. The switch then
-    /// shows what the app answers it wrote (<see cref="ShowCallouts"/>).
+    /// The Callouts switch: set by the binding when the player flips it, which asks the app for the change. The switch
+    /// then shows what the app answers it wrote (<see cref="Show"/>).
     /// </summary>
     public bool CalloutsOn
     {
         get => _calloutsOn;
         set
         {
-            if (_calloutsOn == value)
+            if (Set(ref _calloutsOn, value, nameof(CalloutsOn)))
             {
-                return;
+                CalloutsRequested?.Invoke(value);
             }
-
-            _calloutsOn = value;
-            Raise(nameof(CalloutsOn));
-            CalloutsRequested?.Invoke(value);
         }
     }
 
-    /// <summary>Shows the callouts' state the app sent, without asking it for a change.</summary>
-    public void ShowCallouts(bool on)
+    /// <summary>The Start with Windows switch, as <see cref="CalloutsOn"/> is.</summary>
+    public bool StartWithWindows
     {
-        CalloutsKnown = true;
-        PutCalloutsBack(on);
+        get => _startWithWindows;
+        set
+        {
+            if (Set(ref _startWithWindows, value, nameof(StartWithWindows)))
+            {
+                StartWithWindowsRequested?.Invoke(value);
+            }
+        }
+    }
+
+    /// <summary>The game's folder set as the override, as the app wrote it; null when none is.</summary>
+    public string? GameFolder
+    {
+        get => _gameFolder;
+        private set
+        {
+            if (Set(ref _gameFolder, value, nameof(GameFolder)))
+            {
+                Raise(nameof(GameFolderText));
+                Raise(nameof(HasGameFolder));
+            }
+        }
+    }
+
+    /// <summary>The folder's line: the folder set, or what is used while none is.</summary>
+    public string GameFolderText => _gameFolder ?? NoGameFolder;
+
+    /// <summary>Whether a folder is set, so that it can be cleared.</summary>
+    public bool HasGameFolder => _gameFolder is not null;
+
+    /// <summary>Why the folder set is not used, or why the one picked was not kept; empty when there is nothing to say.</summary>
+    public string GameFolderNote
+    {
+        get => _gameFolderNote;
+        private set => Set(ref _gameFolderNote, value, nameof(GameFolderNote));
     }
 
     /// <summary>
-    /// Puts the switch back to <paramref name="on"/> after a flip no app was connected to take, without asking for a
-    /// change.
+    /// Shows the settings the app sent, without asking it for a change. A note on a pick not kept stays until the
+    /// folder changes, so that a change of another setting does not take it away.
     /// </summary>
-    public void PutCalloutsBack(bool on)
+    public void Show(AppMessage.SettingsState state)
     {
-        if (_calloutsOn == on)
+        Known = true;
+        PutCalloutsBack(state.Callouts);
+        PutStartWithWindowsBack(state.StartWithWindows);
+        if (state.GameFolder != _gameFolder)
         {
-            return;
+            _pickNote = "";
         }
 
-        _calloutsOn = on;
-        Raise(nameof(CalloutsOn));
+        GameFolder = state.GameFolder;
+        GameFolderNote = state.GameFolderProblem is { } problem ? NotUsed(problem) : _pickNote;
     }
 
-    /// <summary>The connection went: the switch waits for the app's state again.</summary>
-    public void ForgetCallouts() => CalloutsKnown = false;
+    /// <summary>Says why the folder the player picked was not kept, as the app answered.</summary>
+    public void ShowGameFolderRefused(GameFolderProblem problem) => GameFolderNote = _pickNote = NotKept(problem);
+
+    /// <summary>Says that a folder picked or cleared did not reach the app, so that nothing changed.</summary>
+    public void ShowGameFolderNotSent() => GameFolderNote = _pickNote = NotSent;
+
+    /// <summary>Says that the folder dialog failed, so that nothing changed.</summary>
+    public void ShowGameFolderPickFailed() => GameFolderNote = _pickNote = PickFailed;
+
+    /// <summary>
+    /// Puts the Callouts switch back to <paramref name="on"/> after a flip no app was connected to take, without
+    /// asking for a change.
+    /// </summary>
+    public void PutCalloutsBack(bool on) => Set(ref _calloutsOn, on, nameof(CalloutsOn));
+
+    /// <summary>Puts the Start with Windows switch back, as <see cref="PutCalloutsBack"/> does.</summary>
+    public void PutStartWithWindowsBack(bool on) => Set(ref _startWithWindows, on, nameof(StartWithWindows));
+
+    /// <summary>The connection went: the settings wait for the app's state again.</summary>
+    public void Forget() => Known = false;
+
+    /// <summary>Why the folder set is not used.</summary>
+    public static string NotUsed(GameFolderProblem problem) => problem switch
+    {
+        GameFolderProblem.NotOnThisPc => "This folder is not used: it is not on a drive of this PC.",
+        GameFolderProblem.NoChannelFolder => @"This folder is not used: it is no channel's folder, such as StarCitizen\LIVE.",
+        _ => "This folder is not used.",
+    };
+
+    /// <summary>Why the folder picked was not kept.</summary>
+    public static string NotKept(GameFolderProblem problem) => problem switch
+    {
+        GameFolderProblem.NotOnThisPc => "The folder picked was not kept: it is not on a drive of this PC.",
+        GameFolderProblem.NoChannelFolder => @"The folder picked was not kept: pick a channel's folder, such as StarCitizen\LIVE.",
+        _ => "The folder picked was not kept.",
+    };
+
+    private bool Set<T>(ref T field, T value, string name)
+    {
+        if (EqualityComparer<T>.Default.Equals(field, value))
+        {
+            return false;
+        }
+
+        field = value;
+        Raise(name);
+        return true;
+    }
 
     private void Raise(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }

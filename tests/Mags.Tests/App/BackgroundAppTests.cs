@@ -819,7 +819,7 @@ public sealed class BackgroundAppTests : IDisposable
 
         await using var ui = await ConnectUiAsync();
 
-        Assert.Equal(new AppMessage.SettingsState(Callouts: true), await ReadAsync(ui));
+        Assert.Equal(new AppMessage.SettingsState(Callouts: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null), await ReadAsync(ui));
         Assert.Equal(new AppMessage.AppState(new AppActivity.Waiting()), await ReadAsync(ui));
         Assert.IsType<AppMessage.SetupState>(await ReadAsync(ui));
         Assert.Equal(new AppMessage.OverlayState(Shown: false), await ReadAsync(ui));
@@ -948,7 +948,7 @@ public sealed class BackgroundAppTests : IDisposable
 
         await ui.WriteAsync(new UiMessage.SetCallouts(On: false), TestContext.Current.CancellationToken);
 
-        Assert.Equal(new AppMessage.SettingsState(Callouts: false), await ReadAsync(ui));
+        Assert.Equal(new AppMessage.SettingsState(Callouts: false, StartWithWindows: false, GameFolder: null, GameFolderProblem: null), await ReadAsync(ui));
         Assert.False(Commands.CalloutsOn);
         Assert.False(new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Load().Callouts);
         Assert.Contains("The callouts were switched off", _logText.ToString(), StringComparison.Ordinal);
@@ -966,10 +966,142 @@ public sealed class BackgroundAppTests : IDisposable
 
         await ui.WriteAsync(new UiMessage.SetCallouts(On: true), TestContext.Current.CancellationToken);
 
-        Assert.Equal(new AppMessage.SettingsState(Callouts: true), await ReadAsync(ui));
+        Assert.Equal(new AppMessage.SettingsState(Callouts: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null), await ReadAsync(ui));
         Assert.DoesNotContain("The callouts were switched", _logText.ToString(), StringComparison.Ordinal);
 
         await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Pipe_SetStartWithWindows_WritesTheRunKeyAndTheFileAndSendsWhatWasWritten()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await using var ui = await OpenUiAsync();
+
+        await ui.WriteAsync(new UiMessage.SetStartWithWindows(On: true), TestContext.Current.CancellationToken);
+
+        Assert.True(Assert.IsType<AppMessage.SettingsState>(await ReadAsync(ui)).StartWithWindows);
+        Assert.True(Commands.StartsWithWindows);
+        Assert.Equal("\"C:\\App\\Mags.exe\"", _key.Value);
+        Assert.True(new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Load().StartWithWindows);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Pipe_SetStartWithWindows_TheRunKeyRefused_SendsTheStateUnchanged()
+    {
+        _key.RefuseWrites = true;
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await using var ui = await OpenUiAsync();
+
+        await ui.WriteAsync(new UiMessage.SetStartWithWindows(On: true), TestContext.Current.CancellationToken);
+
+        Assert.False(Assert.IsType<AppMessage.SettingsState>(await ReadAsync(ui)).StartWithWindows);
+        Assert.False(Commands.StartsWithWindows);
+        Assert.Contains("Start with Windows was left as it was, since the Run key can't be changed", _logText.ToString(), StringComparison.Ordinal);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Pipe_SetStartWithWindows_AlreadyHeld_AnswersWithoutWriting()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await using var ui = await OpenUiAsync();
+
+        await ui.WriteAsync(new UiMessage.SetStartWithWindows(On: false), TestContext.Current.CancellationToken);
+
+        Assert.False(Assert.IsType<AppMessage.SettingsState>(await ReadAsync(ui)).StartWithWindows);
+        Assert.Null(_key.Value);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Pipe_TheTrayTogglesStartWithWindows_SendsTheNewState()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await using var ui = await OpenUiAsync();
+
+        Commands.ToggleStartWithWindows();
+
+        Assert.True(Assert.IsType<AppMessage.SettingsState>(await ReadAsync(ui)).StartWithWindows);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Pipe_SetGameFolder_AChannelsFolder_WritesItAndSendsItWithoutLoggingIt()
+    {
+        var live = Directory.CreateDirectory(Path.Combine(_folder, "Game", "StarCitizen", "LIVE")).FullName;
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await using var ui = await OpenUiAsync();
+
+        await ui.WriteAsync(new UiMessage.SetGameFolder(live), TestContext.Current.CancellationToken);
+
+        var state = Assert.IsType<AppMessage.SettingsState>(await ReadAsync(ui));
+        Assert.Equal((live, null), (state.GameFolder, state.GameFolderProblem));
+        Assert.Equal(live, new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Load().GameFolder);
+        Assert.Contains("The game's folder was set", _logText.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain(live, _logText.ToString(), StringComparison.OrdinalIgnoreCase);
+
+        await ui.WriteAsync(new UiMessage.SetGameFolder(null), TestContext.Current.CancellationToken);
+
+        Assert.Null(Assert.IsType<AppMessage.SettingsState>(await ReadAsync(ui)).GameFolder);
+        Assert.Null(new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Load().GameFolder);
+        Assert.Contains("The game's folder was cleared", _logText.ToString(), StringComparison.Ordinal);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Pipe_SetGameFolder_AnotherHostsFolder_KeepsNothingAndSaysWhy()
+    {
+        const string Remote = @"\\host\share\StarCitizen\LIVE";
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await using var ui = await OpenUiAsync();
+
+        await ui.WriteAsync(new UiMessage.SetGameFolder(Remote), TestContext.Current.CancellationToken);
+
+        Assert.Null(Assert.IsType<AppMessage.SettingsState>(await ReadAsync(ui)).GameFolder);
+        Assert.Equal(new AppMessage.GameFolderRefused(GameFolderProblem.NotOnThisPc), await ReadAsync(ui));
+        Assert.Null(new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Load().GameFolder);
+        Assert.Contains("The game's folder picked was not kept, since it is not on a drive of this PC", _logText.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("host", _logText.ToString(), StringComparison.Ordinal);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Pipe_AFolderInTheFileRefused_IsSentWithWhyAndLoggedOnce()
+    {
+        var settings = new Settings { StartWithWindows = false, SetupSeen = true, GameFolder = @"\\host\share\StarCitizen\LIVE" };
+        new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Save(settings);
+        using var app = Build(settings, _pipeName, events: null);
+        var run = app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await using var ui = await ConnectUiAsync();
+
+        Assert.Equal(GameFolderProblem.NotOnThisPc, Assert.IsType<AppMessage.SettingsState>(await ReadAsync(ui)).GameFolderProblem);
+        await Eventually(() => _logText.ToString().Contains("The game's folder in the settings is not used, since it is not on a drive of this PC", StringComparison.Ordinal));
+        Assert.Equal(1, Count("The game's folder in the settings is not used"));
+        Assert.DoesNotContain("host", _logText.ToString(), StringComparison.Ordinal);
+
+        await app.ShutdownAsync();
         await run;
     }
 
@@ -982,7 +1114,7 @@ public sealed class BackgroundAppTests : IDisposable
 
         Commands.ToggleCallouts();
 
-        Assert.Equal(new AppMessage.SettingsState(Callouts: false), await ReadAsync(ui));
+        Assert.Equal(new AppMessage.SettingsState(Callouts: false, StartWithWindows: false, GameFolder: null, GameFolderProblem: null), await ReadAsync(ui));
 
         await _app.ShutdownAsync();
         await run;
@@ -1000,7 +1132,7 @@ public sealed class BackgroundAppTests : IDisposable
 
         await ui.WriteAsync(new UiMessage.SetCallouts(On: false), TestContext.Current.CancellationToken);
 
-        Assert.Equal(new AppMessage.SettingsState(Callouts: true), await ReadAsync(ui));
+        Assert.Equal(new AppMessage.SettingsState(Callouts: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null), await ReadAsync(ui));
         Assert.True(Commands.CalloutsOn);
         Assert.Contains("The callouts' setting was not kept, since the settings can't be written", _logText.ToString(), StringComparison.Ordinal);
 

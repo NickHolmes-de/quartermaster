@@ -7,8 +7,9 @@ The pipe's protocol, which the background app and the UI executable share (ADR 0
 - `UiEnd` and `AppEnd`: the UI's end and the app's end of a connection, the only way a message is read or written. Each reads one direction and writes the other, one write at a time. `UiEnd` owns its stream; `AppEnd` does not, and makes the server's half of the handshake (`AnswerHelloAsync`, ending in a `ClientHandshake`) and refuses a client (`RefuseAsync`), logging nothing.
 - `PipeFraming`, internal: reading and writing one message of either direction, each through its own context, with the bound; `PipeProtocolException`, with its `RefusalReason`, for a message that breaks it.
 - `AppMessage` and `UiMessage`: the messages, one closed record hierarchy per direction with its cases nested, each with its own source-generated context (ADR 0049); `AppActivity`, the app's state's nested hierarchy.
-- `RefusalReason`: why a connection was refused, a fixed set the UI puts into words, with each one's sentence for the log (`Sentence`); `ProtocolVersion.Current`, now 6.
+- `RefusalReason`: why a connection was refused, a fixed set the UI puts into words, with each one's sentence for the log (`Sentence`); `ProtocolVersion.Current`, now 7.
 - `SettingsPage`: the settings window's pages in ADR 0047's order, each written as its camelCase name (`Name`, `Find`), in `showPage` and after the page argument.
+- `GameFolderProblem`: why a game's folder set is not used, or one picked was not kept, a fixed set the window puts into words, so that no path crosses back in a reason.
 - `PipeClient`: the client's half of the handshake, an instance holding the pipe's name and its waits, whose `ConnectAsync` works through a `UiEnd` and ends in a `PipeHandshake`.
 - `Contract`: the names both executables share, as constants: the pipe's, `Mags.BackgroundApp` (ADR 0048), which the server serves and the client opens; the UI's single instance, which the background app waits on before an update; and the UI's arguments: the overlay's, the page's and the one that opens the window without activating it.
 

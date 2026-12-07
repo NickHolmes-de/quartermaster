@@ -1,0 +1,32 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:pages="using:MagsUI.Pages"
+             x:Class="MagsUI.Pages.GeneralPage"
+             x:DataType="pages:GeneralModel">
+  <StackPanel Spacing="16">
+    <TextBlock FontSize="20" Text="{Binding Title}" />
+    <ToggleSwitch Content="Start with Windows"
+                  OnContent="On"
+                  OffContent="Off"
+                  IsEnabled="{Binding Settings.Known}"
+                  IsChecked="{Binding Settings.StartWithWindows, Mode=TwoWay}" />
+    <StackPanel Spacing="6">
+      <TextBlock FontWeight="SemiBold" Text="The game's folder" />
+      <TextBlock TextWrapping="Wrap"
+                 Opacity="0.7"
+                 Text="Only for when Windows won't tell the app where the running game is: the channel's folder, such as StarCitizen\LIVE." />
+      <TextBlock TextWrapping="Wrap" Text="{Binding Settings.GameFolderText}" />
+      <TextBlock TextWrapping="Wrap"
+                 Foreground="OrangeRed"
+                 IsVisible="{Binding Settings.GameFolderNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                 Text="{Binding Settings.GameFolderNote}" />
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button Content="Pick…" IsEnabled="{Binding Settings.Known}" Click="PickGameFolder" />
+        <Button Content="Clear"
+                Command="{Binding ClearGameFolder}"
+                IsEnabled="{Binding Settings.Known}"
+                IsVisible="{Binding Settings.HasGameFolder}" />
+      </StackPanel>
+    </StackPanel>
+  </StackPanel>
+</UserControl>

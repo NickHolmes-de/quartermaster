@@ -98,7 +98,7 @@ public sealed class AppEnd : IDisposable
         int? version = first switch
         {
             UiMessage.Hello { Version: var spoken } => spoken,
-            UiMessage.SetCallouts or UiMessage.SetupSeen => null,
+            UiMessage.SetCallouts or UiMessage.SetupSeen or UiMessage.SetStartWithWindows or UiMessage.SetGameFolder => null,
         };
         if (version is not { } clientVersion)
         {

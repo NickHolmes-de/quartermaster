@@ -11,6 +11,8 @@ namespace Mags.Protocol;
 [JsonDerivedType(typeof(Hello), "hello")]
 [JsonDerivedType(typeof(SetCallouts), "setCallouts")]
 [JsonDerivedType(typeof(SetupSeen), "setupSeen")]
+[JsonDerivedType(typeof(SetStartWithWindows), "setStartWithWindows")]
+[JsonDerivedType(typeof(SetGameFolder), "setGameFolder")]
 public closed record UiMessage
 {
     /// <summary>The UI's first message: the protocol's version it speaks.</summary>
@@ -21,6 +23,19 @@ public closed record UiMessage
     /// <see cref="AppMessage.SettingsState"/> of what was written.
     /// </summary>
     public sealed record SetCallouts(bool On) : UiMessage;
+
+    /// <summary>
+    /// The player switched Start with Windows <paramref name="On"/> or off. The app applies it as the tray's item does
+    /// and answers with a <see cref="AppMessage.SettingsState"/> of what was written.
+    /// </summary>
+    public sealed record SetStartWithWindows(bool On) : UiMessage;
+
+    /// <summary>
+    /// The player picked the game's <paramref name="Folder"/> with the folder dialog, or cleared it with null. The app
+    /// checks it (GAME-21), writes it or refuses it, and answers with a <see cref="AppMessage.SettingsState"/>, after
+    /// which a <see cref="AppMessage.GameFolderRefused"/> says why one was not kept.
+    /// </summary>
+    public sealed record SetGameFolder(string? Folder) : UiMessage;
 
     /// <summary>
     /// The window opened while the setup was not seen has closed, whether the player finished the walk or left it, so

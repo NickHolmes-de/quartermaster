@@ -1,3 +1,4 @@
+using System.Windows.Input;
 using Mags.Protocol;
 
 namespace MagsUI.Pages;
@@ -44,4 +45,27 @@ internal sealed class SpeakingModel(StatusModel settings) : PageModel(SettingsPa
 {
     /// <summary>The settings' state the switch shows and changes.</summary>
     public StatusModel Settings { get; } = settings;
+}
+
+/// <summary>
+/// General: Start with Windows, and the game's folder for when Windows refuses the process's path, picked with the
+/// folder dialog, which the view opens, or cleared. Debug logging and the update feed stay in the settings file alone.
+/// </summary>
+/// <param name="settings">The settings' state the page shows and changes.</param>
+internal sealed class GeneralModel(StatusModel settings) : PageModel(SettingsPage.General)
+{
+    /// <summary>The settings' state the page shows and changes.</summary>
+    public StatusModel Settings { get; } = settings;
+
+    /// <summary>Raised with the folder the player picked, or null when they cleared it.</summary>
+    public event Action<string?>? GameFolderRequested;
+
+    /// <summary>Clears the folder set.</summary>
+    public ICommand ClearGameFolder => field ??= new RelayCommand(() => GameFolderRequested?.Invoke(null));
+
+    /// <summary>The player picked <paramref name="folder"/> in the folder dialog; asks the app to keep it.</summary>
+    public void GameFolderPicked(string folder) => GameFolderRequested?.Invoke(folder);
+
+    /// <summary>The folder dialog failed: the page says so, and the folder stays as it was.</summary>
+    public void PickFailed() => Settings.ShowGameFolderPickFailed();
 }

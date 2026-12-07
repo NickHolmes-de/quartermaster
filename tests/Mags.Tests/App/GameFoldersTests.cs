@@ -9,14 +9,15 @@ public sealed class GameFoldersTests
     private static readonly string Given = Path.Combine(Root, "Given", "PTU");
     private static readonly GameInstall Running = new(Path.Combine(Root, "Running", "LIVE"), "LIVE");
     private static readonly string Setting = Path.Combine(Root, "Setting", "EPTU");
+    private static readonly GameInstall? SettingInstall = GameInstall.FromSetting(Setting);
     private static readonly string Fallback = Path.Combine(Root, "Default", "LIVE");
 
     [Fact]
     public void Find_TakesTheOneGivenThenTheRunningGamesThenTheSettingThenTheDefault()
     {
-        Assert.Equal("PTU", GameFolders.Find(Given, () => Running, () => Setting, Fallback)?.Channel);
-        Assert.Equal(Running, GameFolders.Find(null, () => Running, () => Setting, Fallback));
-        Assert.Equal("EPTU", GameFolders.Find(null, () => null, () => Setting, Fallback)?.Channel);
+        Assert.Equal("PTU", GameFolders.Find(Given, () => Running, () => SettingInstall, Fallback)?.Channel);
+        Assert.Equal(Running, GameFolders.Find(null, () => Running, () => SettingInstall, Fallback));
+        Assert.Equal("EPTU", GameFolders.Find(null, () => null, () => SettingInstall, Fallback)?.Channel);
         Assert.Equal(Fallback, GameFolders.Find(null, () => null, () => null, Fallback)?.Folder);
         Assert.Null(GameFolders.Find(null, () => null, () => null, defaultFolder: null));
     }
@@ -27,7 +28,7 @@ public sealed class GameFoldersTests
 
     [Fact]
     public void WhileRunning_TheGameAbsent_IsNullAndNeverTheSettingOrTheDefault() =>
-        Assert.Null(GameFolders.WhileRunning(isRunning: false, running: null, () => Setting));
+        Assert.Null(GameFolders.WhileRunning(isRunning: false, running: null, () => SettingInstall));
 
     /// <summary>
     /// When Windows refuses the process's path, the game runs with no folder of its own, and the setting's folder is
@@ -38,8 +39,8 @@ public sealed class GameFoldersTests
     {
         var game = new RunningGame(ExecutablePath: null, StartTime: null);
 
-        Assert.Equal("EPTU", GameFolders.WhileRunning(isRunning: true, GameFolders.Of(game), () => Setting)?.Channel);
-        Assert.Equal(Running, GameFolders.WhileRunning(isRunning: true, Running, () => Setting));
+        Assert.Equal("EPTU", GameFolders.WhileRunning(isRunning: true, GameFolders.Of(game), () => SettingInstall)?.Channel);
+        Assert.Equal(Running, GameFolders.WhileRunning(isRunning: true, Running, () => SettingInstall));
     }
 
     [Fact]

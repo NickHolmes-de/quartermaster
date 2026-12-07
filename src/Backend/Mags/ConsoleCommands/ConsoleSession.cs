@@ -35,7 +35,7 @@ internal sealed partial class ConsoleSession
     /// game's, the setting's, then the default. Null when the folder given names no channel's folder.
     /// </summary>
     public static GameInstall? GameFolder(string? given, AppLog log) =>
-        GameFolders.Find(given, () => GameFolders.Of(new WindowsGameProcess().Find()), () => Settings(log).Load().GameFolder, GameFolders.Default);
+        GameFolders.Find(given, () => GameFolders.Of(new WindowsGameProcess().Find()), () => SettingFolder(log), GameFolders.Default);
 
     /// <summary>
     /// The running game's folder (<see cref="GameFolders.WhileRunning"/>): its process's, or the setting's when Windows
@@ -44,8 +44,11 @@ internal sealed partial class ConsoleSession
     public static GameInstall? RunningGameFolder(AppLog log)
     {
         var game = new WindowsGameProcess().Find();
-        return GameFolders.WhileRunning(game is not null, GameFolders.Of(game), () => Settings(log).Load().GameFolder);
+        return GameFolders.WhileRunning(game is not null, GameFolders.Of(game), () => SettingFolder(log));
     }
+
+    /// <summary>The settings' game folder once checked (GAME-21), with why one is not used written to the command's log.</summary>
+    private static GameInstall? SettingFolder(AppLog log) => GameFolderCheck.OnDisk.Install(Settings(log).Load().GameFolder, log);
 
     /// <summary>
     /// Opens a console when the process has none, runs <paramref name="command"/>, and with <c>--keep-open</c> waits

@@ -16,6 +16,9 @@
     <DataTemplate DataType="pages:SpeakingModel">
       <pages:SpeakingPage />
     </DataTemplate>
+    <DataTemplate DataType="pages:GeneralModel">
+      <pages:GeneralPage />
+    </DataTemplate>
     <DataTemplate DataType="pages:PlainPageModel">
       <pages:PlainPage />
     </DataTemplate>

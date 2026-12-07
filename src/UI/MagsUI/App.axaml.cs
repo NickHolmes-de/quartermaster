@@ -70,7 +70,8 @@ internal sealed partial class App : Application
             };
 
             link.Changed += state => Dispatcher.UIThread.Post(() => LinkChanged(state));
-            link.SettingsChanged += settings => Dispatcher.UIThread.Post(() => _model.ShowCallouts(settings.Callouts));
+            link.SettingsChanged += settings => Dispatcher.UIThread.Post(() => _model.Show(settings));
+            link.GameFolderRefused += problem => Dispatcher.UIThread.Post(() => _model.ShowGameFolderRefused(problem));
             link.AppStateChanged += state => Dispatcher.UIThread.Post(() => _overlayModel.Show(state));
             link.OverlayChanged += state => Dispatcher.UIThread.Post(() =>
             {
@@ -80,7 +81,9 @@ internal sealed partial class App : Application
             link.CloseAsked += () => Dispatcher.UIThread.Post(Close);
             link.SetupChanged += state => Dispatcher.UIThread.Post(() => _settings.ShowSetup(state));
             link.PageAsked += page => Dispatcher.UIThread.Post(() => OpenWindow(page));
-            _model.CalloutsRequested += on => _ = RequestCalloutsAsync(on);
+            _model.CalloutsRequested += on => _ = RequestAsync(new UiMessage.SetCallouts(on), () => _model.PutCalloutsBack(!on));
+            _model.StartWithWindowsRequested += on => _ = RequestAsync(new UiMessage.SetStartWithWindows(on), () => _model.PutStartWithWindowsBack(!on));
+            _settings.General.GameFolderRequested += folder => _ = RequestAsync(new UiMessage.SetGameFolder(folder), _model.ShowGameFolderNotSent);
             if (!Start.OverlayOnly)
             {
                 OpenWindow(Start.Page, Start.Activate);
@@ -167,7 +170,7 @@ internal sealed partial class App : Application
         _model.Status = state.Text;
         if (state.Value is not Connected)
         {
-            _model.ForgetCallouts();
+            _model.Forget();
             _settings.ShowSetup(null);
             _overlayModel.Show(null);
         }
@@ -208,12 +211,12 @@ internal sealed partial class App : Application
         }
     }
 
-    // A flip no app was connected to take is put back, since the switch shows what the app holds.
-    private async Task RequestCalloutsAsync(bool on)
+    // A change no app was connected to take is put back, since the window shows what the app holds.
+    private async Task RequestAsync(UiMessage change, Action putBack)
     {
-        if (_link is not { } link || !await link.SendAsync(new UiMessage.SetCallouts(on), _token))
+        if (_link is not { } link || !await link.SendAsync(change, _token))
         {
-            Dispatcher.UIThread.Post(() => _model.PutCalloutsBack(!on));
+            Dispatcher.UIThread.Post(putBack);
         }
     }
 }

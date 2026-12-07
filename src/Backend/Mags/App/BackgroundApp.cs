@@ -160,6 +160,12 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     // not connected takes the page's start as a second start, which brings its window forward without the page.
     private SettingsPage? _pageAsked;
 
+    // The game's folder in the settings as last checked (GAME-21), on the dispatcher: the install the game's parts take,
+    // read from their own threads, and why none is; and why, as last logged, so that each problem is logged once in turn.
+    private volatile GameInstall? _settingFolder;
+    private GameFolderProblem? _gameFolderProblem;
+    private GameFolderProblem? _gameFolderNoted;
+
     // Says whether the game has the focus, so that the first start's window does not take it (GAME-20).
     private readonly IGameKeyboard _keyboard;
 
@@ -220,6 +226,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _uiMutexName = uiMutexName;
         _settings = settings;
         _startsWithWindows = settings.StartWithWindows;
+        CheckGameFolder();
         _store = store;
         _startup = startup;
         _tray = tray;
@@ -240,7 +247,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _detection = new GameDetection(scheduler, layer, process, TimeProvider.System, log);
 
         // The folder while the game runs; null while it is absent, as TelemetryRun expects.
-        GameInstall? Install() => GameFolders.WhileRunning(_detection.IsRunning, _detection.Install, () => _settings.GameFolder);
+        GameInstall? Install() => GameFolders.WhileRunning(_detection.IsRunning, _detection.Install, () => _settingFolder);
 
         _gameLog = new GameLogSource(scheduler, layer, Install, () => _detection.StartedAt, log);
 
@@ -755,7 +762,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         });
 
     /// <inheritdoc/>
-    public void ToggleStartWithWindows() => PostUnlessStopped(ChangeStartWithWindows);
+    public void ToggleStartWithWindows() => PostUnlessStopped(() => ChangeStartWithWindows(!_startsWithWindows));
 
     /// <inheritdoc/>
     public void TryVoiceAgain() => PostUnlessStopped(LoadVoice);
@@ -787,8 +794,74 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         SendSettings();
     }
 
-    /// <summary>On the dispatcher: sends a connected window the settings it shows, as they were last written or read.</summary>
-    private void SendSettings() => _pipe?.Send(new AppMessage.SettingsState(_settings.Callouts));
+    /// <summary>
+    /// On the dispatcher: sends a connected window the settings it shows, as they were last written or read, with the
+    /// game's folder checked again, since a link in it may have changed.
+    /// </summary>
+    private void SendSettings()
+    {
+        CheckGameFolder();
+        _pipe?.Send(SettingsShown());
+    }
+
+    /// <summary>
+    /// The settings a window shows, as they were last written or read: Start with Windows as the tray's check mark
+    /// shows it, and the game's folder with why it is not used, as last checked (GAME-21).
+    /// </summary>
+    private AppMessage.SettingsState SettingsShown() => new(_settings.Callouts, _startsWithWindows, _settings.GameFolder, _gameFolderProblem);
+
+    /// <summary>
+    /// Checks the game's folder in the settings (GAME-21) and holds the outcome: the install the game's parts take, or
+    /// none, with why. It reads the disk, so it is made as the settings are read or changed and as a window is sent
+    /// them, never at each poll. Why a folder is not used is logged, naming no path, once for each problem in turn, so
+    /// that a folder set in the file and refused is told without a line at each read.
+    /// </summary>
+    private void CheckGameFolder()
+    {
+        var folder = _settings.GameFolder;
+        var problem = string.IsNullOrWhiteSpace(folder) ? null : GameFolderCheck.OnDisk.Problem(folder);
+        _gameFolderProblem = problem;
+        _settingFolder = problem is null ? GameInstall.FromSetting(folder) : null;
+        if (problem == _gameFolderNoted)
+        {
+            return;
+        }
+
+        _gameFolderNoted = problem;
+        if (problem is { } shown)
+        {
+            _log.Warning($"The game's folder in the settings is not used, since {shown.Sentence}");
+        }
+    }
+
+    /// <summary>
+    /// On the dispatcher: keeps the game's folder the player picked in the window, or clears it with null, once
+    /// <see cref="GameFolderCheck"/> passes it (GAME-21). A folder refused is not written: the window is sent the
+    /// settings unchanged, then why. The path is never logged.
+    /// </summary>
+    private void SetGameFolder(string? folder)
+    {
+        var wanted = string.IsNullOrWhiteSpace(folder) ? null : folder.Trim();
+        if (wanted is not null && GameFolderCheck.OnDisk.Problem(wanted) is { } problem)
+        {
+            _log.Warning($"The game's folder picked was not kept, since {problem.Sentence}");
+            SendSettings();
+            _pipe?.Send(new AppMessage.GameFolderRefused(problem));
+            return;
+        }
+
+        if (_store.Update(settings => settings with { GameFolder = wanted }) is { } changed)
+        {
+            _settings = changed;
+            _log.Info(wanted is null ? "The game's folder was cleared" : "The game's folder was set");
+        }
+        else
+        {
+            _log.Warning("The game's folder was not kept, since the settings can't be written");
+        }
+
+        SendSettings();
+    }
 
     /// <inheritdoc/>
     public bool DebriefsOn => _settings.Debriefs;
@@ -992,6 +1065,9 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             UiMessage.SetCallouts { On: var on } => () => SetCallouts(_ => on),
 
             UiMessage.SetupSeen => MarkSetupSeen,
+
+            UiMessage.SetStartWithWindows { On: var on } => () => ChangeStartWithWindows(on),
+            UiMessage.SetGameFolder { Folder: var folder } => () => SetGameFolder(folder),
 
             // A hello after the handshake asks for nothing.
             UiMessage.Hello => () => { },
@@ -1408,12 +1484,14 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         if (_store.Read() is { } read)
         {
             // A change made outside the app, as in an editor, reaches an open window too.
-            var calloutsChanged = read.Callouts != _settings.Callouts;
+            var shown = SettingsShown();
             _settings = read;
             _settingsRetries = 0;
-            if (calloutsChanged)
+            CheckGameFolder();
+            var shownNow = SettingsShown();
+            if (shownNow != shown)
             {
-                SendSettings();
+                _pipe?.Send(shownNow);
             }
 
             SendSetupState();
@@ -1515,7 +1593,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     }
 
     /// <summary>The game's folder in <see cref="GameFolders.Find"/>'s order: the running game's, the setting's, then the default.</summary>
-    private GameInstall? GameFolder() => GameFolders.Find(null, () => _detection.Install, () => _settings.GameFolder, GameFolders.Default);
+    private GameInstall? GameFolder() => GameFolders.Find(null, () => _detection.Install, () => _settingFolder, GameFolders.Default);
 
     /// <summary>The channel whose store of places the app loads: the game's folder's (<see cref="GameFolder"/>).</summary>
     private string PlacesChannel() => GameFolder()?.Channel ?? GameInstall.Live;
@@ -1537,14 +1615,24 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _detection.IsRunning ? new Recording(_detection.Install?.Channel) : new Idle();
 
     /// <summary>
-    /// Turns "Start with Windows" over (docs/app.md "The Tray Icon"). The Run key is written first, and the setting
-    /// and the check mark change only once both it and the settings' file are written; a file that can't be written
-    /// puts the Run key back, so that the two never disagree. A failure is logged without the path or the key's
-    /// value, since the tray has no way to say it.
+    /// Sets "Start with Windows" to <paramref name="wanted"/>, as the tray's item or the window asks (docs/app.md "The
+    /// Tray Icon"). The Run key is written first, and the setting and the check mark change only once both it and the
+    /// settings' file are written; a file that can't be written puts the Run key back, so that the two never disagree.
+    /// A failure is logged without the path or the key's value, since the tray has no way to say it. A connected window
+    /// is sent what was written, even when nothing was, so that a switch the app could not keep goes back.
     /// </summary>
-    private void ChangeStartWithWindows()
+    private void ChangeStartWithWindows(bool wanted)
     {
-        var wanted = !_startsWithWindows;
+        if (wanted != _startsWithWindows)
+        {
+            ApplyStartWithWindows(wanted);
+        }
+
+        SendSettings();
+    }
+
+    private void ApplyStartWithWindows(bool wanted)
+    {
         if (!_startup.Apply(wanted))
         {
             _log.Warning("Start with Windows was left as it was, since the Run key can't be changed");

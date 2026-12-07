@@ -16,6 +16,7 @@ namespace Mags.Protocol;
 [JsonDerivedType(typeof(CloseUi), "closeUi")]
 [JsonDerivedType(typeof(SetupState), "setupState")]
 [JsonDerivedType(typeof(ShowPage), "showPage")]
+[JsonDerivedType(typeof(GameFolderRefused), "gameFolderRefused")]
 public closed record AppMessage
 {
     /// <summary>The app's answer to the UI's hello: the protocol's version it speaks.</summary>
@@ -31,7 +32,17 @@ public closed record AppMessage
     /// The settings a window shows, as they were written, sent once a client connects and after each change, whoever
     /// made it, so that the window and the tray never disagree.
     /// </summary>
-    public sealed record SettingsState(bool Callouts) : AppMessage;
+    /// <param name="Callouts">Whether the callouts play.</param>
+    /// <param name="StartWithWindows">Whether the app starts with Windows, as the tray's check mark shows it.</param>
+    /// <param name="GameFolder">The game's folder set as the override, as written; null when none is.</param>
+    /// <param name="GameFolderProblem">Why the folder set is not used (GAME-21); null when none is set or it is used.</param>
+    public sealed record SettingsState(bool Callouts, bool StartWithWindows, string? GameFolder, GameFolderProblem? GameFolderProblem) : AppMessage;
+
+    /// <summary>
+    /// The game's folder the player picked was not kept, for <paramref name="Problem"/>; sent after the
+    /// <see cref="SettingsState"/> that answers the pick, so that the window says why the folder did not change.
+    /// </summary>
+    public sealed record GameFolderRefused(GameFolderProblem Problem) : AppMessage;
 
     /// <summary>
     /// The overlay's one reading so far, what the app is doing, sent once a client connects and at each change. It

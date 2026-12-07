@@ -8,7 +8,7 @@
     <ToggleSwitch Content="Callouts"
                   OnContent="On"
                   OffContent="Off"
-                  IsEnabled="{Binding Settings.CalloutsKnown}"
+                  IsEnabled="{Binding Settings.Known}"
                   IsChecked="{Binding Settings.CalloutsOn, Mode=TwoWay}" />
   </StackPanel>
 </UserControl>
