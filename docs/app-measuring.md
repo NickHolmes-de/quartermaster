@@ -27,7 +27,15 @@ The results of `measure.ps1` on the developer's PC, the app published from the c
 
 ## The UI Executable
 
-The UI executable ("The UI Executable" in `docs/app.md`) has no targets yet: ADR 0044, proposed, sets them from the overlay's measurements beside the game below. Its first figures, on the developer's PC, with the one window that says whether it reached the background app:
+The UI executable ("The UI Executable" in `docs/app.md`) has targets of its own with the overlay shown beside the game (ADR 0044), set from the measurements below:
+
+- **Memory that does not grow** once the overlay has settled, by the growth rule above, after a warm-up of 5 minutes from the overlay's first frame over the game, so that the step as it first draws over it (#564) is not counted, over at least 30 minutes.
+- **Under 0.5 % of one core** while its reading does not change, the background app's own target. A reading that changes says what it costs when it is added.
+- **A working set of at most 150 MB**, judged on the peak, so that the UI stays small beside voice's models.
+- **Its collections are not judged**, since it writes no log.
+- **Missed**, a target is filed as a `bug` with the line the script printed; one Avalonia can't meet is the case for the Direct2D fallback (ADR 0043).
+
+Its first figures, on the developer's PC, with the one window that says whether it reached the background app:
 
 | Figure | Result |
 |---|---|
@@ -37,14 +45,14 @@ The UI executable ("The UI Executable" in `docs/app.md`) has no targets yet: ADR
 
 - **How the start was timed**: a throwaway script starts the executable, polls every 5 ms until its main window exists and is visible (`IsWindowVisible`), and stops it 1.5 s later, after reading its working set. So the figure is the time until the window is shown; its first frame was not timed apart.
 
-**With the overlay shown**: show the overlay from the tray's "Overlay", then run `pwsh scripts/measure.ps1 -Ui -Minutes 30` beside the game. `-Ui` samples the running `MagsUI.exe` in place of the background app, as the background app is sampled, and reports one line in the same form. Until ADR 0044 is accepted its CPU is reported with no target and only the memory's growth is judged; its collections are not read, since the UI writes no log. `-Launch` is refused with `-Ui`, since only the background app shows the overlay, and the script can't tell what the UI shows, so the overlay is shown first by hand.
+**With the overlay shown**: show the overlay from the tray's "Overlay", then run `pwsh scripts/measure.ps1 -Ui -Minutes 30` beside the game. `-Ui` samples the running `MagsUI.exe` in place of the background app, as the background app is sampled, and reports one line in the same form, judged against the targets above, with a warm-up of 5 minutes unless `-WarmupMinutes` is given; its collections are not read, since the UI writes no log. `-Launch` is refused with `-Ui`, since only the background app shows the overlay, and the script can't tell what the UI shows, so the overlay is shown first by hand.
 
 | Run | Commit | Result |
 |---|---|---|
 | `-Ui -Minutes 10 -WarmupMinutes 1`, the game running for part of it | f20e433, with #561's changes before its review, whose label read "(UI, overlay shown)" | measure MISSED (UI, overlay shown): 10.0 min, 120 samples. Working set peak 95.5 MB, average 84.6 MB. Growth, last quarter on first: working set +12.2 MB (allowed 2.0), private bytes +65.8 MB (allowed 2.0): GROWS. CPU 0.22 % of one core (no target yet) |
 | Sampled every 10 s for 6 min just after, the game running | the same | working set 95.2 to 95.4 MB, private bytes 190.2 to 190.3 MB, flat; about 0.1 s of CPU, near 0.03 % of one core |
 
-- **The growth is one step**, not a climb: the memory rose once in the first run, and held flat after it. Its cause is #564; ADR 0044 leaves it out through a warm-up of 5 minutes from the overlay's first frame over the game.
+- **The growth is one step**, not a climb: the memory rose once in the first run, and held flat after it. Its cause is #564; the warm-up leaves it out. Taken against the targets, the working set (95.5 MB peak) and the CPU are met, and the memory is flat once settled; a run of 30 minutes beside the game with the warm-up is still to judge it in full.
 - **The overlay over the game**: the developer ran the game in borderless windowed mode with the overlay and the settings window shown, and both drew over it. On the published executable, the overlay took no click and left the focus where it was: `WindowFromPoint` at its middle gave the window beneath, and the foreground window did not change as it showed.
 
 ## With Voice

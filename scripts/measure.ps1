@@ -37,10 +37,10 @@ Starts the published app, measures it idle for 30 minutes with voice loaded, and
 .EXAMPLE
 pwsh scripts/measure.ps1 -Ui -Minutes 30
 Samples the running published UI process, artifacts/publish/MagsUI.exe, as beside the game: show the overlay from the
-tray's "Overlay" first, since the script can't tell what the UI shows. The UI has no targets yet
-(docs/app-measuring.md "The UI Executable"): its CPU is reported without one, its memory's growth is judged, and its
-collections are not read, since it writes no log. -Launch is refused with -Ui, since only the background app shows the
-overlay.
+tray's "Overlay" first, since the script can't tell what the UI shows. The UI's targets are ADR 0044's: the memory's
+growth, after a warm-up of 5 minutes unless -WarmupMinutes is given, the CPU under 0.5 % of one core, and a working set
+peak of at most 150 MB. Its collections are not read, since it writes no log. -Launch is refused with -Ui, since only
+the background app shows the overlay.
 
 .EXAMPLE
 pwsh scripts/measure.ps1 -Id 1234 -Minutes 2 -WarmupMinutes 0.25
@@ -48,7 +48,7 @@ Measures another process by its id, as a dry run of the growth rule on a process
 read.
 
 .NOTES
-Exits 0 when every target is met, 1 when the CPU's or gen 2's is missed or the memory grows, and 2 when the app can't be measured: the
+Exits 0 when every target is met, 1 when the CPU's, gen 2's or the UI's working set's is missed or the memory grows, and 2 when the app can't be measured: the
 executable is not there, or it is not running and -Launch is not given.
 #>
 param(
@@ -87,6 +87,9 @@ $gen2TargetPerHour = 6
 $growthAllowedMb = 2
 $growthAllowedShare = 0.02
 $growthMinimumSamples = 8
+
+# The UI process's working set target with the overlay shown (ADR 0044).
+$uiWorkingSetTargetMb = 150
 
 # The app's log, whose lines of garbage collections are read (docs/app-files.md "The App's Log").
 $logPath = Join-Path $env:LOCALAPPDATA 'Quartermaster/quartermaster.log'
@@ -186,6 +189,10 @@ if ($Ui) {
     if (-not $PSBoundParameters.ContainsKey('Executable')) {
         $Executable = 'artifacts/publish/MagsUI.exe'
     }
+    # ADR 0044: the step as the overlay first draws over the game is left out of the growth.
+    if (-not $PSBoundParameters.ContainsKey('WarmupMinutes')) {
+        $WarmupMinutes = 5
+    }
 }
 
 $launched = $null
@@ -259,12 +266,13 @@ try {
     $privateGrowth = if ($warm.Count -gt 0) { Measure-Growth @($warm | ForEach-Object { $privateBytes[$_] }) } else { $null }
     $collections = if ($Id -eq 0 -and -not $Ui) { Measure-CollectionRate $startedUtc $endedUtc } else { $null }
 
-    # The UI has no CPU target yet: its figure is reported, not judged (docs/app-measuring.md "The UI Executable").
-    $cpuMet = $Ui -or $cpuPercent -lt $cpuTargetPercent
+    # The UI's CPU target is the background app's; it adds a working set target (ADR 0044).
+    $cpuMet = $cpuPercent -lt $cpuTargetPercent
+    $workingSetMet = -not $Ui -or $peak -le $uiWorkingSetTargetMb
     $grows = ($null -ne $workingSetGrowth -and $workingSetGrowth.Grows) -or ($null -ne $privateGrowth -and $privateGrowth.Grows)
     $gen2Judged = $null -ne $collections -and $collections.Minutes -ge 60 / $gen2TargetPerHour
     $gen2Met = -not $gen2Judged -or $collections.PerHour[2] -le $gen2TargetPerHour
-    $ok = $cpuMet -and $gen2Met -and -not $grows
+    $ok = $cpuMet -and $gen2Met -and $workingSetMet -and -not $grows
 
     $inv = [Globalization.CultureInfo]::InvariantCulture
     $growthText = if ($null -eq $workingSetGrowth -or $null -eq $privateGrowth) {
@@ -275,11 +283,12 @@ try {
         [string]::Format($inv, 'Growth, last quarter on first: working set {0:+0.0;-0.0} MB (allowed {1:F1}), private bytes {2:+0.0;-0.0} MB (allowed {3:F1}): {4}',
             $workingSetGrowth.Change, $workingSetGrowth.Allowed, $privateGrowth.Change, $privateGrowth.Allowed, $verdict)
     }
-    $cpuText = if ($Ui) {
-        [string]::Format($inv, 'CPU {0:F2} % of one core (no target yet)', $cpuPercent)
+    $cpuText = [string]::Format($inv, 'CPU {0:F2} % of one core (target under {1} %: {2})', $cpuPercent, $cpuTargetPercent, $(if ($cpuMet) { 'met' } else { 'missed' }))
+    $workingSetText = if ($Ui) {
+        [string]::Format($inv, ' (target at most {0} MB: {1})', $uiWorkingSetTargetMb, $(if ($workingSetMet) { 'met' } else { 'missed' }))
     }
     else {
-        [string]::Format($inv, 'CPU {0:F2} % of one core (target under {1} %: {2})', $cpuPercent, $cpuTargetPercent, $(if ($cpuMet) { 'met' } else { 'missed' }))
+        ''
     }
     $collectionsText = if ($Ui) {
         'Collections not read: the UI writes no log'
@@ -297,9 +306,9 @@ try {
             $gen2Verdict, $collections.Minutes)
     }
     $line = [string]::Format($inv,
-        'measure {0}{1}: {2:F1} min, {3} samples. Working set peak {4:F1} MB, average {5:F1} MB. {6}. {7}. {8}',
-        $(if ($ok) { 'ok' } else { 'MISSED' }), $(if ($Ui) { ' (UI)' } else { '' }), ($wall / 60), $workingSet.Count, $peak, $average,
-        $growthText, $cpuText, $collectionsText)
+        'measure {0}{1}: {2:F1} min, {3} samples. Working set peak {4:F1} MB{5}, average {6:F1} MB. {7}. {8}. {9}',
+        $(if ($ok) { 'ok' } else { 'MISSED' }), $(if ($Ui) { ' (UI)' } else { '' }), ($wall / 60), $workingSet.Count, $peak,
+        $workingSetText, $average, $growthText, $cpuText, $collectionsText)
     if ($ok) {
         Write-Host $line -ForegroundColor Green
         exit 0
