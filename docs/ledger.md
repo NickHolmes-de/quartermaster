@@ -86,7 +86,7 @@ The kinds, with when the recorder writes each and what it holds besides the fiel
 
 ## The Log's Other Records
 
-The lines #370 took from `Game.log` (`docs/game-log.md` "The Crew Member's Lines"), each a record of its own with the fields below besides those every record has. Each value is read only from its named place in its line and checked there, so that a record holds nothing the parser did not check. The records are designed and not yet written (#537, #538, #539).
+The lines #370 took from `Game.log` (`docs/game-log.md` "The Crew Member's Lines"), each a record of its own with the fields below besides those every record has. Each value is read only from its named place in its line and checked there, so that a record holds nothing the parser did not check. The recorder writes them ("What the Recorder Takes From the Game" in `docs/ledger-recorder.md`).
 
 | Kind | Field | What it holds | What it is for (DATA-3) |
 |---|---|---|---|
@@ -109,11 +109,11 @@ The lines #370 took from `Game.log` (`docs/game-log.md` "The Crew Member's Lines
 
 `client_price` is kept as the game wrote it, and the price is worked out at each load, never written, so that a better rule recomputes the whole history (DATA-10).
 
-- **Beside it**: the first watched debit entry of the same session from 5 s before the record to 10 s after it, that no earlier purchase and no claim took ("The Claim's Debit" in `docs/ledger-runs.md`). The record's time is the confirmation's, and the debit may come as the request goes, a moment before. Purchases are paired in time order.
-- **Its match**: the debit's amount, as a positive figure, against `client_price` and `client_price` times the quantity, each rounded to whole aUEC; a match is within 1 aUEC, since the game rounds. The reading that matches says which the price is; with a quantity of 1 the two are one.
+- **Beside it**: the watched debit entries of the same session from 5 s before the record to 10 s after it, that no earlier purchase and no claim took ("The Claim's Debit" in `docs/ledger-runs.md`), in time order. The record's time is the confirmation's, and the debit may come as the request goes, a moment before. Purchases are paired in time order.
+- **Its match**: a debit's amount, as a positive figure, against `client_price` and `client_price` times the quantity, each rounded to whole aUEC; a match is within 1 aUEC, since the game rounds. The first debit beside it that a reading matches is its price, so that an unrelated debit just before, as a fuel charge, doesn't hide the purchase's own. The reading that matches says which the price is; with a quantity of 1 the two are one.
 - **The price** is the debit's amount when a reading matches, as the whole purchase's. With no debit beside it, or none that matches, the purchase has no price: shown as not known, never as `client_price`.
 - **The entry** stays where "How an Entry Is Placed" (`docs/ledger-runs.md`) places it: a purchase names what was bought, never which activity it was for.
-- **The code**: `LedgerPurchases`, in `src/Quartermaster.Ledger/`, beside `LedgerEntries`, which takes the records and the entries and gives each purchase with its price or none.
+- **The code**: `LedgerPurchases.Derive`, in `src/Quartermaster.Ledger/`, beside `LedgerEntries`, which takes the records and the entries and gives each purchase (`LedgerPurchase`) with its price or none. It takes the claims' debits first (`LedgerPurchases.ClaimDebits`), so that a debit a claim took is never a price.
 
 ## The Context
 

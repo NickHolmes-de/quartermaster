@@ -1074,6 +1074,94 @@ public sealed class RecorderTests : IDisposable
         Assert.Equal(2, (await Written()).Count(record => record.State == ContractStates.Taken));
     }
 
+    [Fact]
+    public async Task TheLogsOtherLines_WriteEachRecordWithOnlyItsOwnFieldsAndTheContext()
+    {
+        InSession();
+        Take(Ship(landed: false, at: 40));
+        Take(new Purchased(At(60), "Example_Shop", "example_item", 2, 12.5m));
+        Take(new BlueprintReceived(At(61), "Example Item"));
+        Take(new ShipLost(At(62), "EXMP_Lost", "Collision"));
+        Take(new ShipKilled(At(63), "EXMP_Killed"));
+        Take(new Claimed(At(64)));
+
+        var records = (await Written()).Where(record => record.Kind is LedgerKinds.Purchase or LedgerKinds.Blueprint
+            or LedgerKinds.ShipLost or LedgerKinds.Kill or LedgerKinds.Claim).ToList();
+        var json = await File.ReadAllTextAsync(Path, TestContext.Current.CancellationToken);
+
+        var session = At(30);
+        Assert.Equal(
+            [
+                new LedgerRecord { Kind = LedgerKinds.Purchase, Time = At(60), Shop = "Example_Shop", Item = "example_item", Quantity = 2, ClientPrice = 12.5m },
+                new LedgerRecord { Kind = LedgerKinds.Blueprint, Time = At(61), Item = "Example Item" },
+                new LedgerRecord { Kind = LedgerKinds.ShipLost, Time = At(62), ShipClass = "EXMP_Lost", Reason = "Collision" },
+                new LedgerRecord { Kind = LedgerKinds.Kill, Time = At(63), ShipClass = "EXMP_Killed" },
+                new LedgerRecord { Kind = LedgerKinds.Claim, Time = At(64) },
+            ],
+            records.Select(record => record with { Game = null, Session = null, At = null }));
+        Assert.All(records, record => Assert.Equal((session, "AEGS_Example"), (record.Session, record.At?.Ship)));
+        Assert.Contains("\"client_price\":12.5", json, StringComparison.Ordinal);
+        Assert.Contains("\"class\":\"EXMP_Lost\"", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task APurchaseWithNoBalanceChange_IsWrittenWithTheClientPriceAlone()
+    {
+        InSession();
+        Take(Balance(1000, 50));
+        Take(new Purchased(At(60), "Example_Shop", "example_item", 1, 12m));
+
+        var records = await Written();
+
+        var purchase = Assert.Single(records, record => record.Kind == LedgerKinds.Purchase);
+        Assert.Equal(12m, purchase.ClientPrice);
+        Assert.Single(records, record => record.Kind == LedgerKinds.Balance);
+    }
+
+    [Fact]
+    public async Task TheLogsOtherLinesOutsideASession_WriteNothing()
+    {
+        GameStarts(processStarted: At(2));
+        NamesBuild();
+        Take(new Purchased(At(20), "Example_Shop", "example_item", 1, 12m));
+        Take(new ShipLost(At(21), "EXMP_Lost", "Combat"));
+        Take(new Claimed(At(22)));
+
+        Assert.DoesNotContain(await Written(), record => record.Kind is LedgerKinds.Purchase or LedgerKinds.ShipLost or LedgerKinds.Claim);
+    }
+
+    [Fact]
+    public async Task ARestartMidRun_WritesTheLogsOtherLinesOnlyOnce()
+    {
+        var run = T0.AddMinutes(-10);
+        var session = run.AddSeconds(30);
+        var before = new[]
+        {
+            new LedgerRecord { Kind = LedgerKinds.GameStart, Time = run.AddSeconds(3), Game = "LIVE 4.10.0.1" },
+            new LedgerRecord { Kind = LedgerKinds.SessionStart, Time = session, Session = session },
+            new LedgerRecord { Kind = LedgerKinds.Purchase, Time = run.AddSeconds(60), Session = session, Item = "example_item", Quantity = 1, ClientPrice = 12m },
+            new LedgerRecord { Kind = LedgerKinds.ShipLost, Time = run.AddSeconds(65), Session = session, ShipClass = "EXMP_Lost" },
+            new LedgerRecord { Kind = LedgerKinds.AppStop, Time = run.AddSeconds(70), Session = session },
+        };
+        _recorder.Resume(before);
+        GameStarts(processStarted: run);
+
+        // The log is read again from its start: the lines written before are not written again, and a later one is.
+        Take(new ServerJoined(session));
+        Take(new Purchased(run.AddSeconds(60), "Example_Shop", "example_item", 1, 12m));
+        Take(new ShipLost(run.AddSeconds(65), "EXMP_Lost", "Combat"));
+        Take(new Claimed(run.AddSeconds(66)));
+        Take(new Purchased(run.AddSeconds(300), "Example_Shop", "example_other", 1, 40m));
+
+        var records = await Written();
+
+        Assert.Equal([LedgerKinds.AppStart, LedgerKinds.Claim, LedgerKinds.Purchase], records.Select(record => record.Kind));
+        Assert.Equal("example_other", records[2].Item);
+
+        // A line from before the app started again has no context, since it was not seen as it happened.
+        Assert.Null(records[1].At);
+    }
+
     private static readonly Guid ContractA = Guid.Parse("0b9e6f3a-1c2d-4e5f-8a9b-0c1d2e3f4a5b");
     private static readonly Guid ContractB = Guid.Parse("2d3e4f5a-6b7c-4d8e-9f0a-1b2c3d4e5f6a");
     private static readonly Guid DefinitionA = Guid.Parse("1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f");

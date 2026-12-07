@@ -26,12 +26,17 @@ internal static class LedgerKinds
     public const string Quantum = "quantum";
     public const string Contract = "contract";
     public const string Label = "label";
+    public const string Purchase = "purchase";
+    public const string Blueprint = "blueprint";
+    public const string ShipLost = "ship.lost";
+    public const string Kill = "kill";
+    public const string Claim = "claim";
 
     /// <summary>The kinds the loader knows; a record of any other kind is set aside.</summary>
     public static IReadOnlySet<string> All { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
         GameStart, GameStop, AppStart, AppStop, SessionStart, SessionInGame, SessionEnd, Telemetry, Balance, Seat,
-        ShipCalled, Landing, Power, Fuel, Zone, Quantum, Contract, Label,
+        ShipCalled, Landing, Power, Fuel, Zone, Quantum, Contract, Label, Purchase, Blueprint, ShipLost, Kill, Claim,
     };
 }
 
@@ -187,6 +192,38 @@ public sealed record LedgerRecord
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonConverter(typeof(LedgerNameConverter))]
     public string? Cost { get; init; }
+
+    /// <summary><c>purchase</c>: the shop's internal name, as the game writes it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Shop { get; init; }
+
+    /// <summary>
+    /// <c>purchase</c>: the item's class name, which names its record in the game's archive; <c>blueprint</c>: the item's
+    /// display name, as the notification gives it.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Item { get; init; }
+
+    /// <summary><c>purchase</c>: how many, a whole number.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Quantity { get; init; }
+
+    /// <summary>
+    /// <c>purchase</c>: the price the client sent, as the decimal the game wrote, the unit's or the whole purchase's; the
+    /// price is worked out at load (docs/ledger.md "A Purchase's Price").
+    /// </summary>
+    [JsonPropertyName("client_price")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? ClientPrice { get; init; }
+
+    /// <summary><c>ship.lost</c> and <c>kill</c>: the ship's class, apart from the context's ship, which the player may not be in.</summary>
+    [JsonPropertyName("class")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ShipClass { get; init; }
+
+    /// <summary><c>ship.lost</c>: why, as the game names it (<c>Combat</c>, <c>Collision</c>, <c>SelfDestruct</c>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Reason { get; init; }
 
     /// <summary>A time as the ledger holds it: in UTC, to the millisecond.</summary>
     public static DateTimeOffset ToLedgerTime(DateTimeOffset time) =>

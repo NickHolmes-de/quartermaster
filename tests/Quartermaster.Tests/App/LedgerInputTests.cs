@@ -94,6 +94,9 @@ public sealed class LedgerInputTests : IDisposable
     [InlineData(GameLogKind.PlayerUnbound)]
     [InlineData(GameLogKind.ClientSpawned)]
     [InlineData(GameLogKind.PlayerDied)]
+    [InlineData(GameLogKind.CrimeStatRaised)]
+    [InlineData(GameLogKind.Bleeding)]
+    [InlineData(GameLogKind.Incapacitated)]
     internal void Log_AKindTheRecorderDoesNotTake_IsNothing(GameLogKind kind)
     {
         Assert.Null(LedgerInput.Log(Line(kind, T0)));
@@ -107,6 +110,16 @@ public sealed class LedgerInputTests : IDisposable
 
         Assert.Equal(new ContractAccepted(T0, contract), LedgerInput.Log(new ContractAcceptedLine(T0, contract, "Example Bounty"))?.Value);
         Assert.Equal(new ObjectiveMarked(T0, contract, "Example_Bounty", definition), LedgerInput.Log(new ObjectiveMarkedLine(T0, contract, "Example_Bounty", definition))?.Value);
+    }
+
+    [Fact]
+    public void Log_TheCrewMembersLines_AreTheirCases_AKillWithoutItsReason()
+    {
+        Assert.Equal(new Purchased(T0, "Example_Shop", "example_item", 2, 12.5m), LedgerInput.Log(new PurchasedLine(T0, "Example_Shop", "example_item", 2, 12.5m))?.Value);
+        Assert.Equal(new BlueprintReceived(T0, "Example Item"), LedgerInput.Log(new BlueprintReceivedLine(T0, "Example Item"))?.Value);
+        Assert.Equal(new ShipLost(T0, "EXMP_Ship", "Combat"), LedgerInput.Log(new ShipLostLine(T0, "EXMP_Ship", "Combat"))?.Value);
+        Assert.Equal(new ShipKilled(T0, "EXMP_Ship"), LedgerInput.Log(new ShipKilledLine(T0, "EXMP_Ship", "Combat"))?.Value);
+        Assert.Equal(new Claimed(T0), LedgerInput.Log(new MarkerLine(GameLogKind.Claimed, T0))?.Value);
     }
 
     [Theory]

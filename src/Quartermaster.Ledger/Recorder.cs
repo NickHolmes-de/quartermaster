@@ -85,6 +85,7 @@ public sealed class Recorder
         _logSeenUpTo = existing
             .Where(record => record.Kind is LedgerKinds.SessionStart or LedgerKinds.SessionInGame or LedgerKinds.SessionEnd
                 or LedgerKinds.Zone or LedgerKinds.Quantum or LedgerKinds.ShipCalled
+                or LedgerKinds.Purchase or LedgerKinds.Blueprint or LedgerKinds.ShipLost or LedgerKinds.Kill or LedgerKinds.Claim
                 || record is { Kind: LedgerKinds.Contract, Source: ContractSources.Log })
             .Select(record => (DateTimeOffset?)record.Time)
             .Max();
@@ -143,8 +144,33 @@ public sealed class Recorder
             ContractAccepted accepted => () => Accepted(accepted),
             ContractEnded ended => () => Ended(ended),
             ObjectiveMarked marked => () => Marked(marked),
+            Purchased purchased => () => FromLog(new()
+            {
+                Kind = LedgerKinds.Purchase,
+                Time = Truncate(purchased.Time),
+                Shop = purchased.Shop,
+                Item = purchased.Item,
+                Quantity = purchased.Quantity,
+                ClientPrice = purchased.ClientPrice,
+            }),
+            BlueprintReceived blueprint => () => FromLog(new() { Kind = LedgerKinds.Blueprint, Time = Truncate(blueprint.Time), Item = blueprint.Item }),
+            ShipLost lost => () => FromLog(new() { Kind = LedgerKinds.ShipLost, Time = Truncate(lost.Time), ShipClass = lost.ShipClass, Reason = lost.Reason }),
+            ShipKilled killed => () => FromLog(new() { Kind = LedgerKinds.Kill, Time = Truncate(killed.Time), ShipClass = killed.ShipClass }),
+            Claimed claimed => () => FromLog(new() { Kind = LedgerKinds.Claim, Time = Truncate(claimed.Time) }),
         };
         take();
+    }
+
+    /// <summary>
+    /// A record of one of the log's other lines (docs/ledger.md "The Log's Other Records"), written within a session
+    /// with only its own fields (DATA-3), once: a line written before a restart is not written again.
+    /// </summary>
+    private void FromLog(LedgerRecord record)
+    {
+        if (!SeenBefore(record.Time) && _session is not null)
+        {
+            Write(record);
+        }
     }
 
     /// <summary>

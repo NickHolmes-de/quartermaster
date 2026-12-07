@@ -101,7 +101,7 @@ The rules place only what the context shows. They are built from the first data 
 
 ### The Claim's Debit
 
-Designed, and not yet built (#539, #540).
+Which debit a claim took is built (`LedgerPurchases.ClaimDebits`); the ship it is for and its place as a running cost are designed, and not yet built (#540).
 
 - **Beside it**: the first watched debit of the same session from 5 s before the `claim` record to 30 s after it, that no other claim took, since the record's time is the server's answer and the fee may be charged as the request goes. Claims are paired in time order, and before purchases, so that a debit a claim took is never a purchase's price (`docs/ledger.md` "A Purchase's Price"). A claim with no debit beside it has no fee, and places nothing.
 - **The ship it is for**: the ship of the last `ship.lost` record before it in the same session that no earlier claim took; with none, "no ship". The log names no ship in a claim, so a claim for a ship lost in another session, or while the app was not running, is of "no ship", and one made while a loss of this session is still unclaimed goes to that loss, since nothing tells the two apart (#548).

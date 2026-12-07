@@ -33,7 +33,12 @@ internal static class LedgerInput
         ContractAcceptedLine accepted => new ContractAccepted(accepted.Time, accepted.Contract),
         ContractEndedLine ended => new ContractEnded(ended.Time, ended.Contract, Ending(ended.End)),
         ObjectiveMarkedLine marked => new ObjectiveMarked(marked.Time, marked.Contract, marked.Definition, marked.DefinitionId),
-        PurchasedLine or BlueprintReceivedLine or ShipLostLine or ShipKilledLine => null,
+        PurchasedLine purchased => new Purchased(purchased.Time, purchased.Shop, purchased.Item, purchased.Quantity, purchased.ClientPrice),
+        BlueprintReceivedLine blueprint => new BlueprintReceived(blueprint.Time, blueprint.Item),
+        ShipLostLine lost => new ShipLost(lost.Time, lost.Class, lost.Reason),
+
+        // The reason of a kill is left behind: the ledger's kill keeps only the class (docs/ledger.md "The Log's Other Records").
+        ShipKilledLine killed => new ShipKilled(killed.Time, killed.Class),
         MarkerLine marker => Marker(marker),
     };
 
@@ -58,6 +63,7 @@ internal static class LedgerInput
         GameLogKind.MonitoredSpaceLeft => new MonitoredCrossed(Inside: false, line.Time),
         GameLogKind.ShipCalled => new ShipCalled(line.Time),
         GameLogKind.QuantumArrived => new QuantumArrived(line.Time),
+        GameLogKind.Claimed => new Claimed(line.Time),
         _ => null,
     };
 

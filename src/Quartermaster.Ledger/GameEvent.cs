@@ -29,7 +29,12 @@ public union GameEvent(
     FuelRead,
     ContractAccepted,
     ContractEnded,
-    ObjectiveMarked);
+    ObjectiveMarked,
+    Purchased,
+    BlueprintReceived,
+    ShipLost,
+    ShipKilled,
+    Claimed);
 
 /// <summary>The game's process started.</summary>
 /// <param name="ProcessStart">When the process started; null when it can't be read.</param>
@@ -121,6 +126,32 @@ public readonly record struct ContractEnded(DateTimeOffset Time, Guid? Contract,
 /// null when the line gives no valid one.
 /// </summary>
 public readonly record struct ObjectiveMarked(DateTimeOffset Time, Guid? Contract, string? Definition, Guid? DefinitionId);
+
+/// <summary>
+/// A shop confirmed the player's purchase (docs/ledger.md "The Log's Other Records"). Each value is null when the line
+/// gives no valid one.
+/// </summary>
+/// <param name="Shop">The shop's internal name.</param>
+/// <param name="Item">The item's class name, which names its record in the game's archive.</param>
+/// <param name="Quantity">How many.</param>
+/// <param name="ClientPrice">The price the client sent, the unit's or the whole purchase's, as the game wrote it.</param>
+public readonly record struct Purchased(DateTimeOffset Time, string? Shop, string? Item, int? Quantity, decimal? ClientPrice);
+
+/// <summary>The player received a blueprint.</summary>
+/// <param name="Item">The item's display name, as the notification gives it; null when it gives no valid one.</param>
+public readonly record struct BlueprintReceived(DateTimeOffset Time, string? Item);
+
+/// <summary>The player's own ship was destroyed. No ID or name is carried (DATA-4).</summary>
+/// <param name="ShipClass">The ship's class; null when the line gives no valid one.</param>
+/// <param name="Reason">Why, as the game names it (<c>Combat</c>, <c>Collision</c>); null when the line gives no valid one.</param>
+public readonly record struct ShipLost(DateTimeOffset Time, string? ShipClass, string? Reason);
+
+/// <summary>The player destroyed a ship that was not their own. No ID or name is carried (DATA-4).</summary>
+/// <param name="ShipClass">The class of the ship destroyed; null when the line gives no valid one.</param>
+public readonly record struct ShipKilled(DateTimeOffset Time, string? ShipClass);
+
+/// <summary>The game confirmed the player's claim of a ship, which names no ship and no price.</summary>
+public readonly record struct Claimed(DateTimeOffset Time);
 
 /// <summary>How a contract ended: each is a state of the <c>contract</c> record (docs/ledger-runs.md "A Contract").</summary>
 public enum ContractEnding
