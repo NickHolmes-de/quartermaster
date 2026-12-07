@@ -7,11 +7,12 @@ using Velopack.Logging;
 namespace Mags.Install;
 
 /// <summary>
-/// Where Velopack finds the installed app (docs/app.md "The Install"), in place of its own Windows locator, which always
-/// writes a log file of its own under the local application data: this one logs nowhere, so that Velopack's library logs
-/// nothing in the app's process (INSTALL-12). It knows only ADR 0045's layout: the executable in <c>current\</c>, with
-/// Velopack's manifest <c>sq.version</c> beside it and <c>Update.exe</c> in the install's root. Anywhere else, as in a
-/// copy run from <c>artifacts/publish/</c>, it finds no install, and Velopack does nothing.
+/// Where Velopack finds the installed app (docs/app-install.md "The Install"), in place of its own Windows locator,
+/// which always writes a log file of its own under the local application data: this one logs nowhere, so that
+/// Velopack's library logs nothing in the app's process (INSTALL-12). It knows only ADR 0045's layout: the executable
+/// in <c>current\</c>, with Velopack's manifest <c>sq.version</c> beside it and <c>Update.exe</c> in the install's
+/// root. Anywhere else, as in a copy run from <c>artifacts/publish/</c>, it finds no install, and Velopack does
+/// nothing.
 /// </summary>
 internal sealed class InstalledLocator : VelopackLocator, IVelopackLocator
 {

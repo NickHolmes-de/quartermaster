@@ -60,7 +60,7 @@ internal interface IAppCommands
 
     /// <summary>
     /// The version of the update downloaded, while the game isn't running and none is being applied, so that the menu
-    /// offers "Update to" it; null otherwise (docs/app.md "Updates").
+    /// offers "Update to" it; null otherwise (docs/app-install.md "Updates").
     /// </summary>
     string? UpdateOffered { get; }
 

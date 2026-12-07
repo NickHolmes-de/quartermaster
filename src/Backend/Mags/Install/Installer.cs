@@ -5,8 +5,8 @@ using Velopack.Logging;
 namespace Mags.Install;
 
 /// <summary>
-/// Velopack's part in the background executable's start (ADR 0045, docs/app.md "The Install"), its first line: a start
-/// with one of Velopack's hook arguments runs the hook and exits here, so that the app never starts for it.
+/// Velopack's part in the background executable's start (ADR 0045, docs/app-install.md "The Install"), its first line:
+/// a start with one of Velopack's hook arguments runs the hook and exits here, so that the app never starts for it.
 /// </summary>
 internal static class Installer
 {

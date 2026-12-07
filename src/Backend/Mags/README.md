@@ -1,18 +1,18 @@
 # Mags
 
-The background executable: one NativeAOT program that is both the background app and the console commands (ADR 0001, ADR 0007). It joins the layers below it: the adapters from the game's sources into the ledger (ADR 0010) and the store, the wiring, the tray, the settings, and the reports. How it runs is `docs/app.md`.
+The background executable: one NativeAOT program that is both the background app and the console commands (ADR 0001, ADR 0007). It joins the layers below it: the adapters from the game's sources into the ledger (ADR 0010) and the store, the wiring, the tray, the settings, and the reports. How it runs is `docs/app.md`, and how it is installed and updated `docs/app-install.md`.
 
 ## Entry Points
 
 - `Program` and `AppCommands`: the command line, defined with `System.CommandLine`; with no command, the background app.
 - `App/BackgroundApp`: the background app and its wiring (`docs/app-wiring.md` "The Wiring").
 - `App/LedgerInput`: the adapters from the sources into the ledger's input.
-- `Install/Installer`: Velopack's start, the first line of `Main`, which runs an install's hooks (`docs/app.md` "The Install").
+- `Install/Installer`: Velopack's start, the first line of `Main`, which runs an install's hooks (`docs/app-install.md` "The Install").
 
 ## Folders
 
 - `App/`: the background app, the adapters, the settings, the tray and its Windows calls in `Native/`.
-- `Install/`: Velopack's start, its locator, the folders' guard, the uninstall hook, and the look for an update: the feed's setting, its source and downloader, the checks Velopack lacks, and the updater the background app runs.
+- `Install/`: Velopack's start, its locator, the folders' guard, the uninstall hook, and the look for an update: the feed's setting, its source and downloader, the checks Velopack lacks, and the updater the background app runs, which also applies an update.
 - `ConsoleCommands/`: every console command, the telemetry ones in `Telemetry/`.
 - `Reports/`: the console report.
 - `Labelling/`: the `label` command's questions.

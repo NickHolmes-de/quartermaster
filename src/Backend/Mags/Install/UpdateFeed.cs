@@ -16,8 +16,8 @@ internal sealed record WebFeed(Uri Address);
 internal sealed record RefusedFeed(string Note);
 
 /// <summary>
-/// The update feed the setting <c>updateFeed</c> names (ADR 0045, docs/app.md "Updates"): a folder or an HTTPS address,
-/// or none, which is the default.
+/// The update feed the setting <c>updateFeed</c> names (ADR 0045, docs/app-install.md "Updates"): a folder or an HTTPS
+/// address, or none, which is the default.
 /// </summary>
 internal union UpdateFeed(NoFeed, FolderFeed, WebFeed, RefusedFeed)
 {

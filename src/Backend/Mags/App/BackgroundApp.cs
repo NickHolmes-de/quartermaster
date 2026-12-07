@@ -129,8 +129,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     // without them, as in a test.
     private readonly AppEvents? _events;
 
-    // Looks for an update when the game is not running (docs/app.md "Updates"); null when the app was built without one,
-    // as in a test. The tray's line about the feed, set on the dispatcher.
+    // Looks for an update when the game is not running (docs/app-install.md "Updates"); null when the app was built
+    // without one, as in a test. The tray's line about the feed, set on the dispatcher.
     private readonly Updater? _updater;
     private string? _updateNote;
 
@@ -140,7 +140,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private bool _applyingUpdate;
     private volatile string? _updateOffered;
 
-    // The UI's single instance, which an update waits on (docs/app.md "Updates").
+    // The UI's single instance, which an update waits on (docs/app-install.md "Updates").
     private readonly string _uiMutexName;
 
     /// <summary>How long an update waits for the UI it asked to close to end, before it gives up.</summary>

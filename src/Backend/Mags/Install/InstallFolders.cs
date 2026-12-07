@@ -1,8 +1,8 @@
 namespace Mags.Install;
 
 /// <summary>
-/// The guard on the folders' split (docs/app.md "The Install", INSTALL-2): the player's data folder must be apart from
-/// the folder the app is installed in, which an uninstall deletes whole.
+/// The guard on the folders' split (docs/app-install.md "The Install", INSTALL-2): the player's data folder must be
+/// apart from the folder the app is installed in, which an uninstall deletes whole.
 /// </summary>
 internal static class InstallFolders
 {

@@ -2,7 +2,7 @@ using Mags;
 using Mags.App;
 
 // Velopack's start comes first, before the single instance's mutex, so that its hooks run and exit without starting the
-// app (docs/app.md "The Install").
+// app (docs/app-install.md "The Install").
 if (OperatingSystem.IsWindows())
 {
     Mags.Install.Installer.Run(args);

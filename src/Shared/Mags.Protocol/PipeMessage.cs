@@ -67,7 +67,7 @@ public sealed record OverlayState(bool Shown) : PipeMessage;
 
 /// <summary>
 /// From the background app: the UI is to close its windows and end, as before an update is applied, so that no UI
-/// outlives the app it belongs to (docs/app.md "Updates").
+/// outlives the app it belongs to (docs/app-install.md "Updates").
 /// </summary>
 public sealed record CloseUi : PipeMessage;
 

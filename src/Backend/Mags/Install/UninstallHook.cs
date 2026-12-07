@@ -4,9 +4,9 @@ using Mags.App;
 namespace Mags.Install;
 
 /// <summary>
-/// What runs before Velopack deletes the install folder (docs/app.md "The Install", INSTALL-4, INSTALL-5): asks the
-/// running background app to quit as the tray's "Quit" does, waits for it to end, then deletes the Run key's value when it
-/// names this install's executable. It writes nothing into the data folder and opens no log (INSTALL-3).
+/// What runs before Velopack deletes the install folder (docs/app-install.md "The Install", INSTALL-4, INSTALL-5): asks
+/// the running background app to quit as the tray's "Quit" does, waits for it to end, then deletes the Run key's value
+/// when it names this install's executable. It writes nothing into the data folder and opens no log (INSTALL-3).
 /// </summary>
 /// <param name="askToQuit">Sets the event Quit; false when there is none to set.</param>
 /// <param name="waitForTheApp">Waits, for at most the time given, for the background app's mutex to be released.</param>

@@ -36,11 +36,11 @@ internal enum UpdateLook
 }
 
 /// <summary>
-/// Looks for an update at the feed the settings name, and downloads it in the background (ADR 0045, docs/app.md
+/// Looks for an update at the feed the settings name, and downloads it in the background (ADR 0045, docs/app-install.md
 /// "Updates"), only when the background app asks: at its start and each time the game stops, never during play, and
-/// never again for a failure until the next (INSTALL-8). It applies the update downloaded when the app asks, which decides
-/// when (INSTALL-11). The log holds no feed path or address and no install path, and a Velopack exception by its type
-/// (INSTALL-12).
+/// never again for a failure until the next (INSTALL-8). It applies the update downloaded when the app asks, which
+/// decides when (INSTALL-11). The log holds no feed path or address and no install path, and a Velopack exception by
+/// its type (INSTALL-12).
 /// </summary>
 internal sealed class Updater(IVelopackLocator locator, HttpMessageHandler handler, AppLog log) : IDisposable
 {

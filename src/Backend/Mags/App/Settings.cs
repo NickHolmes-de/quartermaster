@@ -71,8 +71,8 @@ internal sealed record Settings
     public bool Debriefs { get; init; } = true;
 
     /// <summary>
-    /// The update feed, a folder's full path or an HTTPS address (docs/app.md "Updates"); null for none, the default, when
-    /// the app never looks for an update, and then not written.
+    /// The update feed, a folder's full path or an HTTPS address (docs/app-install.md "Updates"); null for none, the
+    /// default, when the app never looks for an update, and then not written.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? UpdateFeed { get; init; }
