@@ -70,6 +70,10 @@ internal sealed class MadeUpStore : IDisposable
     private const string ProspectorClass = "MISC_Prospector";
     private const string Security = "Crusader Security";
     private const string Covalex = "Covalex Shipping";
+    private const string InterSec = "InterSec Defense Solutions";
+    private const string Guild = "Bounty Hunters Guild";
+    private const string SuperHornet = "Super Hornet";
+    private const string SuperHornetClass = "ANVL_Hornet_F7CM_Super";
     private const string Everus = "Everus Harbor";
     private const string Lorville = "Lorville";
     private const string Millers = "Miller's Rest";
@@ -85,7 +89,12 @@ internal sealed class MadeUpStore : IDisposable
         _ => null,
     };
 
-    private static string ClassOf(string ship) => ship == Cutlass ? CutlassClass : ProspectorClass;
+    private static string ClassOf(string ship) => ship switch
+    {
+        Cutlass => CutlassClass,
+        SuperHornet => SuperHornetClass,
+        _ => ProspectorClass,
+    };
 
     private static StoreRows History(DateOnly today)
     {
@@ -95,33 +104,40 @@ internal sealed class MadeUpStore : IDisposable
         var fifteenth = LocalCalendar.DayOf(new DateOnly(lastMonth.Year, lastMonth.Month, 15));
         var rows = new StoreRows(StoreTables.History);
 
-        (string Activity, string Ship, string? Faction, string Day, string Stop, long Profit, double Hours, long RunningCosts)[] runs =
+        // The Super Hornet's contracts, for InterSec and the Bounty Hunters Guild, end at Orison, so that the Cutlass's
+        // figures, the place earned most at and the last three runs stay as they were; one of the Guild's lost money.
+        (string Activity, string Ship, string? Faction, string? Difficulty, string Day, string Stop, long Profit, double Hours, long RunningCosts)[] runs =
         [
-            ("contract", Cutlass, Security, fifteenth, Lorville, 22_000, 1.0, 1_500),
-            ("trade", Cutlass, null, fifteenth, "Orison", 8_450, 0.8, 700),
-            ("mining", Prospector, null, fifteenth, Everus, 14_000, 1.0, 0),
-            ("contract", Cutlass, Security, first, Lorville, 30_000, 1.2, 1_200),
-            ("contract", Cutlass, Security, first, Lorville, 26_000, 1.0, 0),
-            ("contract", Cutlass, Covalex, first, Millers, 18_000, 1.0, 950),
-            ("mining", Prospector, null, first, Everus, 16_000, 1.0, 0),
-            ("mining", Prospector, null, day, Everus, 25_000, 1.5, 800),
-            ("contract", Cutlass, Security, day, Lorville, 12_400, 0.6, 2_000),
+            ("contract", Cutlass, Security, "hard", fifteenth, Lorville, 22_000, 1.0, 1_500),
+            ("trade", Cutlass, null, null, fifteenth, "Orison", 8_450, 0.8, 700),
+            ("mining", Prospector, null, null, fifteenth, Everus, 14_000, 1.0, 0),
+            ("contract", SuperHornet, InterSec, "hard", fifteenth, "Orison", 24_000, 1.0, 0),
+            ("contract", SuperHornet, Guild, "hard", fifteenth, "Orison", -4_000, 1.0, 0),
+            ("contract", Cutlass, Security, "hard", first, Lorville, 30_000, 1.2, 1_200),
+            ("contract", Cutlass, Security, "hard", first, Lorville, 26_000, 1.0, 0),
+            ("contract", Cutlass, Covalex, "easy", first, Millers, 18_000, 1.0, 950),
+            ("contract", SuperHornet, InterSec, "easy", first, "Orison", 12_000, 1.0, 0),
+            ("contract", SuperHornet, Guild, "very_hard", first, "Orison", 30_000, 1.0, 0),
+            ("mining", Prospector, null, null, first, Everus, 16_000, 1.0, 0),
+            ("mining", Prospector, null, null, day, Everus, 25_000, 1.5, 800),
+            ("contract", Cutlass, Security, "hard", day, Lorville, 12_400, 0.6, 2_000),
         ];
         for (var i = 0; i < runs.Length; i++)
         {
             var run = runs[i];
             rows.Add(StoreTables.Runs,
-                i + 1L, 1L, run.Activity, run.Ship, ClassOf(run.Ship), run.Faction, run.Activity == "contract" ? (run.Faction == Covalex ? "easy" : "hard") : null, run.Day, Month(run.Day), run.Stop, BodyOf(run.Stop),
+                i + 1L, 1L, run.Activity, run.Ship, ClassOf(run.Ship), run.Faction, run.Difficulty, run.Day, Month(run.Day), run.Stop, BodyOf(run.Stop),
                 run.Profit + run.RunningCosts, 0L, run.RunningCosts, Math.Abs(run.Profit), run.Hours, (long)Math.Round(Math.Abs(run.Profit) / run.Hours),
                 run.Activity == "contract" && run.Faction == Security ? 2L : 0L, Outcomes.Of(run.Profit));
         }
 
-        // A purchase confirmed by its debit and one not; a loss with no claim seen yet and a contract failed with it.
-        rows.Add(StoreTables.Purchases, 1L, first, Month(first), Lorville, BodyOf(Lorville), "Example_Shop", "example_rifle", 2L, 3_000L);
-        rows.Add(StoreTables.Purchases, 2L, day, Month(day), Lorville, BodyOf(Lorville), "Example_Shop", "example_medpen", 1L, null);
-        rows.Add(StoreTables.Losses, 1L, day, Month(day), Lorville, BodyOf(Lorville), Cutlass, CutlassClass, "combat", 9L, null, 1L, 26_000L, 26_000L, StoreTables.No);
+        // A helmet bought, its debit confirming the price, and a medpen whose item the store doesn't know and whose
+        // price no debit confirmed; the Cutlass lost today on the last run, with no claim seen yet and a contract failed with it.
+        rows.Add(StoreTables.Purchases, 1L, first, Month(first), Lorville, BodyOf(Lorville), "CenterMass_Lorville", "Helmet_Field", 1L, 3_000L);
+        rows.Add(StoreTables.Purchases, 2L, day, Month(day), Lorville, BodyOf(Lorville), "CenterMass_Lorville", "crlf_consumable_healing_01", 2L, null);
+        rows.Add(StoreTables.Losses, 1L, day, Month(day), Lorville, BodyOf(Lorville), Cutlass, CutlassClass, "combat", (long)runs.Length, null, 1L, 26_000L, 26_000L, StoreTables.No);
 
-        rows.Add(StoreTables.OpenRuns, 10L, 1L, "contract", Security, "medium", day, 2_300L, 0L);
+        rows.Add(StoreTables.OpenRuns, runs.Length + 1L, 1L, "contract", Security, "medium", day, 2_300L, 0L);
         rows.Add(StoreTables.Books, 1L, 2_300L, 45_000L, 0L, 3L);
 
         (string From, string To, string Day, double? Hydrogen)[] legs =
@@ -219,7 +235,7 @@ internal sealed class MadeUpStore : IDisposable
 
     /// <summary>
     /// The player at Everus Harbor, seated as the pilot of the Cutlass with 40% hydrogen, its target Lorville, and the
-    /// fuel for that trip from the made-up legs between the two: their median and most, from three legs; and on one contract.
+    /// fuel for that trip from the made-up legs between the two: their median and most, from three legs; and on two contracts, Crusader Security's and the Bounty Hunters Guild's.
     /// </summary>
     private static StoreRows Now(StoreRows history)
     {
@@ -263,8 +279,10 @@ internal sealed class MadeUpStore : IDisposable
             }
         }
 
-        // One contract held, the open run's, taken 42 minutes ago.
+        // Two contracts held: the open run's, taken 42 minutes ago, and the Bounty Hunters Guild's, taken 15 minutes ago,
+        // which is in no open run, since a run is open only once it has a cost (docs/ledger-runs.md).
         rows.Add(StoreTables.ContractsHeld, Security, "medium", 42.0);
+        rows.Add(StoreTables.ContractsHeld, Guild, "hard", 15.0);
         return rows;
     }
 

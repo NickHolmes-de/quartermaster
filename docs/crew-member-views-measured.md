@@ -1,13 +1,13 @@
 # What the Views Measured
 
-The part of the crew member's design (`docs/crew-member.md`) on what the app's own views and functions measured against the fixed tools, and what the universe's views measured.
+The part of the crew member's design (`docs/crew-member.md`) on what the app's own views and functions measured against the fixed tools, what the universe's views measured, and what the log's views measured.
 
 ## Against the Fixed Tools
 
 #423 measured the app's own views and functions against the fixed tools, once each was built, with `query`'s description as the only tool that reads (now `LlmTools.QueryTool`, `docs/voice-llm-views.md` "The Store's Query", then 4,855 characters: the runs had it without "and a place with no distance" in the nearest's clause, which a review added after them, and with a route's quartiles called "the middle half", which #426 changed after them). `measure-llm` ran the measure set, the fixed tools' set and the reads set twice each, with every tool offered and with `--withhold reads`, on Claude Haiku 5.5 with thinking off, over the made-up store through the app's views and `PlaceFunctions`. Every question that needs a tool now says what its answer must hold, so the measure set is checked line by line through `query`; with every tool offered, a fixed tool's line is right when it called its tool and passed the number check, since its figures are the code's (`docs/crew-member-fixed-tools.md` "What Withholding Each Tool Measured").
 
 | | Every tool, run 1 | Every tool, run 2 | `query` alone, run 1 | `query` alone, run 2 |
-|---|---|---|---|---|
+|---|---|---|---|---|---|
 | Measure set: right, holding what they must | 33 of 34 | 30 of 34 | 33 of 34 | 32 of 34 |
 | Measure set: passing the number check | 37 of 37 | 36 of 37 | 36 of 37 | 37 of 37 |
 | Fixed tools' set: right | 28 of 30 | 26 of 30 | 26 of 30 | 25 of 30 |
@@ -50,8 +50,8 @@ The part of the crew member's design (`docs/crew-member.md`) on what the app's o
 
 #485 measured the universe's views (`docs/crew-member-query.md` "The Universe's Views") with the universe's set (`docs/voice-llm-models.md` "The Models"), 14 questions of the scenarios Ship Stats, A Better Power Plant, Crafting a Power Plant, A Promotion and Where to Mine, on Claude Haiku 5.5 with thinking off, over the made-up store, read with `--answers`. It ran once with `query`'s description as #484 left it (8,317 characters), then the description was changed once, as a whole, and the set ran twice more (8,655 characters), with the first set once, to see that the change cost it nothing.
 
-| | Run 1, before | Run 2, after | Run 3, after |
-|---|---|---|---|
+| | Run 1, before | Run 2, after | Run 3, after | Run 4, shortened |
+|---|---|---|---|---|
 | Right, holding what they must and passing the number check | 9 of 14 | 9 of 14 | 9 of 14 |
 | Given the right queries | 14 of 14 | 13 of 14 | 14 of 14 |
 | Passing the number check | 12 of 14 | 13 of 14 | 12 of 14 |
@@ -122,3 +122,28 @@ The first set, once after the change: 36 of 37 right, 40 of 40 passing the numbe
 - **Names as a player says them**: "Super Hornet" and "Quantanium" were matched with `LIKE` on the name in every run; "Senior Contractor" missed "Sr. Contractor", and was matched in every run after #494's wording; "Tempest" matched wherever `components` was read. No name missed for want of a function.
 - **The queries**: 3 of 86 were refused, each for a column a view doesn't have (`power` in `ships`, `warning_count` in `warnings_now`), and written again in the next round. One ratio, written `x * 1.0 / y` as the description asks, was named "arithmetic on a number it wrote", since the measure reads the text (`docs/voice-llm-models.md` "The Models"). Five answers over the three runs took the fourth round with `tool_choice` `none`, three of them in run 1.
 - **Run 1's other answer**: "my Super Hornet is underpowered" said its two sentences twice, in other words, as it did once in run 3.
+
+## The Log's Views Measured
+
+#543 measured what the milestone What the Log Tells gave the LLM, the runs' factions and difficulties, `contracts_now`, `losses` and `purchases` (`docs/crew-member-query.md` "The Views"), with the log's set (`docs/voice-llm-models.md` "The Models"), 13 questions, on Claude Haiku 5.5 with thinking off, over the made-up store, read with `--answers`. It ran once with `query`'s description as #542 left it (11,016 characters), then the description was changed once, as a whole, and the set ran twice more (11,098 characters), with the first set once. A review then shortened the change's words to leave room under the test's bound on the description's length (11,100), and the set ran once more (11,073 characters).
+
+| | Run 1, before | Run 2, after | Run 3, after | Run 4, shortened |
+|---|---|---|---|---|
+| Right, holding what they must and passing the number check | 12 of 13 | 13 of 13 | 13 of 13 | 13 of 13 |
+| Given the right queries | 13 of 13 | 13 of 13 | 13 of 13 | 13 of 13 |
+| Passing the number check | 12 of 13 | 13 of 13 | 13 of 13 | 13 of 13 |
+| In the world | 13 of 13 | 13 of 13 | 13 of 13 | 13 of 13 |
+| Queries refused | 0 of 14 | 0 of 15 | 0 of 15 | 2 of 19 |
+| Median first sentence | 2,061 ms | 2,259 ms | 2,127 ms | 2,148 ms |
+| Median input tokens of the first request | 6,507 | 6,527 | 6,527 | 6,522 |
+| Median output tokens of a request that called a tool | 150 | 169 | 150 | 185 |
+
+The first set, once after the change, over the made-up store with the Super Hornet's contracts added: 32 of 37 right, 39 of 40 passing the number check, 20 of 20 commands, the first sentence at 2,272 ms. Each miss was of a kind earlier runs had, and none read the rows #543 added: "what else is on the moon I earn most at" ranked every body, not the moons; "when was I last at the nearest refinery" read the last refinery visited, not the nearest's; "give me a status report" left out the shields; "how many legs has the Cutlass flown this month" counted only those with `spoiled IS NULL`; "what do bounties in the Cutlass earn per hour" was cut at "five", a count of its own over rows grouped by difficulty (#436); and "what's the best ship in the verse" called `query`.
+
+- **The change**, from run 1's misses: `net_outcome` is the group's net word, never each row's ("the group's net word and never each row's" in runs 2 and 3, "the group's net, never each row's" in run 4); and a rank never orders by a number the query writes ("and never order by a number you write" after "never an alias" in runs 2 and 3, "never an alias or a number you write" in run 4).
+- **The factions as a player says them**: "InterSec" matched `InterSec Defense Solutions` with `LIKE '%InterSec%'` in all three runs, and "the bounty hunters" the Bounty Hunters Guild with `LIKE '%ounty%'` or `'%bounty%' OR '%hunter%'`. No name missed.
+- **What was right each time**: the rate by faction and by difficulty, every rate pooled with `pooled_rate` and none averaged; the best faction and the best difficulty, ranked by the `CASE` on the word; the contracts held, each with its faction, difficulty and minutes; the loss's 26,000 with the cost said as possibly more, since `cost_complete` is `no`, and with no claim seen; the one run that lost money, by its faction; and the purchases, the helmet by its name and its price, and the consumable by its class read as "two healing consumables", its price said as not held.
+- **What the change did not mend**, filed:
+  - **The net word said of each run** (#551): "what do I make per hour with the bounty hunters" said the Guild's 13,000 an hour was "all of it profit" in runs 1 and 3, and "what do hard contracts earn per hour" its 19,000 "all in profit" in runs 2 and 3, though one run of each group lost 4,000. Run 2's Guild answer said "net profit across all of them", which is right. In run 4 both said "a profit overall" or "overall they've come out in profit", which is right, but one run is too few to call it mended. The line's `expects` holds the rate, so the measure counts all of them right.
+  - **A number in `ORDER BY`** (#552): in run 1, "do easy contracts pay better than hard ones" ordered by `CASE difficulty WHEN 'easy' THEN 1 ELSE 2 END`, and its answer was cut at "2", the easy runs' count its result held. Runs 2 and 3 ordered by the `CASE` on the word, and neither was cut.
+- **Run 4's refusals**: a filter on `ladder`, which `runs` does not have, and a ratio of the easy and hard rates with its difficulties as computed columns with no unit, both written again in the next round. That ratio, `x * 1.0 / y` as the description asks, was named "arithmetic on a number it wrote", as in #485's runs. "Did any of my runs lose money" named the run by its number, "Run 5". a run's or a purchase's day was said as "2026-11-15" or "2026-12-01" in two or three answers of each run, which passes the number check; how the speaking voice reads it was not heard.

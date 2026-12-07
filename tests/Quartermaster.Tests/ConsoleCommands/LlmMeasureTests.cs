@@ -389,6 +389,16 @@ public sealed class LlmMeasureTests : IDisposable
     }
 
     [Fact]
+    public void TheLogSet_HoldsQuestionsThroughQuery_EachSayingWhatItMustHold()
+    {
+        var set = LlmMeasure.ReadSet(File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "Voice", "llm-log-set.txt")));
+
+        Assert.Equal(13, set.Count);
+        Assert.All(set, u => Assert.Equal([LlmTools.Query], u.Expected));
+        Assert.All(set, u => Assert.NotEmpty(u.ExpectedWords));
+    }
+
+    [Fact]
     public async Task Run_WithLowEffortThinking_SendsItInEveryRequest()
     {
         var set = LlmMeasure.ReadSet(["question | query | will I make it"]);

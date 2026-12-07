@@ -141,7 +141,7 @@ internal static class VoiceCommand
                 stop.Token);
         }));
 
-        var setOption = new Option<string>("--set") { HelpName = "file", Description = "A measuring set: tests/Quartermaster.Tests/Voice/llm-measure-set.txt, or llm-universe-set.txt beside it.", Required = true };
+        var setOption = new Option<string>("--set") { HelpName = "file", Description = "A measuring set: tests/Quartermaster.Tests/Voice/llm-measure-set.txt, or llm-universe-set.txt or llm-log-set.txt beside it.", Required = true };
         var thinkingOption = new Option<string>("--thinking") { HelpName = "off|low", Description = "off, as the app sends its requests, or low for adaptive thinking at low effort, to compare the two. The app's own setting doesn't change.", DefaultValueFactory = _ => "off" };
         thinkingOption.AcceptOnlyFromAmong("off", "low");
         var answersOption = new Option<bool>("--answers") { Description = "Print each question's answer below its line. The answers are of the made-up store, and are shown here only." };

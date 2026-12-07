@@ -1,0 +1,25 @@
+# The log's measuring set of docs/voice-llm-models.md "The Models": made-up questions over what the milestone What the
+# Log Tells added to the made-up crew member's store (MadeUpStore): the contracts' factions and difficulties, the
+# contracts the player is on now, what a loss cost, a run that lost money, and what the player bought, as text fed
+# past the speech-to-text (DEV-12) (#543).
+# Its lines are read as llm-measure-set.txt's. Factions are said as a player says them ("InterSec", "the bounty
+# hunters"), so that matching with LIKE is measured. Its dates are the store's, set from the clock.
+# Run with: quartermaster voice measure-llm --set tests/Quartermaster.Tests/Voice/llm-log-set.txt --answers
+# By faction.
+question | query | what does InterSec pay per hour | expects 18,000
+question | query | what do I make per hour with the bounty hunters | expects 13,000
+question | query | which faction pays best per hour | expects Crusader
+question | query | what did InterSec pay me last month | expects 24,000
+# By difficulty.
+question | query | what do hard contracts earn per hour | expects 19,000
+question | query | which difficulty pays best per hour | expects 30,000
+question | query | do easy contracts pay better than hard ones | expects 15,000; 19,000
+# The contracts the player is on now.
+question | query | what contracts am I on | expects Crusader; Bounty
+question | query | how many contracts do I have | expects 2/two
+# What a loss cost, and a run that lost money.
+question | query | what did losing the Cutlass cost me | expects 26,000
+question | query | did any of my runs lose money | expects 4,000; Bounty
+# What the player bought.
+question | query | what did I buy this month | expects Helmet
+question | query | what did that helmet cost me | expects 3,000

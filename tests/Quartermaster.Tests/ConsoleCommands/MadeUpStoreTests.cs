@@ -86,15 +86,30 @@ public sealed class MadeUpStoreTests : IDisposable
         ["I need Quantanium, where should I go"] = ["SELECT DISTINCT place FROM resource_sites WHERE resource LIKE '%Quantanium%'"],
         ["what's the best refining option for a good yield, I don't mind waiting"] = ["SELECT method, speed, yield FROM refining_methods"],
         ["where's the best spot for Quantanium"] = ["SELECT DISTINCT place FROM resource_sites WHERE resource LIKE '%Quantanium%'"],
+
+        // The log's set.
+        ["what does InterSec pay per hour"] = ["SELECT pooled_rate(profit_auec, outcome, hours) AS rate_per_hour FROM runs WHERE faction LIKE '%InterSec%'"],
+        ["what do I make per hour with the bounty hunters"] = ["SELECT pooled_rate(profit_auec, outcome, hours) AS rate_per_hour FROM runs WHERE faction LIKE '%Bounty Hunters%'"],
+        ["which faction pays best per hour"] = ["SELECT faction FROM runs WHERE faction IS NOT NULL GROUP BY faction ORDER BY CASE net_outcome(profit_auec, outcome) WHEN 'loss' THEN -pooled_rate(profit_auec, outcome, hours) ELSE pooled_rate(profit_auec, outcome, hours) END DESC LIMIT 1"],
+        ["what did InterSec pay me last month"] = [$"SELECT net_auec(profit_auec, outcome) AS profit_auec FROM runs WHERE faction LIKE '%InterSec%' AND month = '{LastMonth}'"],
+        ["what do hard contracts earn per hour"] = ["SELECT pooled_rate(profit_auec, outcome, hours) AS rate_per_hour FROM runs WHERE difficulty = 'hard'"],
+        ["which difficulty pays best per hour"] = ["SELECT difficulty, pooled_rate(profit_auec, outcome, hours) AS rate_per_hour FROM runs WHERE difficulty IS NOT NULL GROUP BY difficulty ORDER BY CASE net_outcome(profit_auec, outcome) WHEN 'loss' THEN -pooled_rate(profit_auec, outcome, hours) ELSE pooled_rate(profit_auec, outcome, hours) END DESC LIMIT 1"],
+        ["do easy contracts pay better than hard ones"] = ["SELECT difficulty, pooled_rate(profit_auec, outcome, hours) AS rate_per_hour FROM runs WHERE difficulty IN ('easy', 'hard') GROUP BY difficulty"],
+        ["what contracts am I on"] = ["SELECT faction, difficulty FROM contracts_now"],
+        ["how many contracts do I have"] = ["SELECT count(*) AS contract_count FROM contracts_now"],
+        ["what did losing the Cutlass cost me"] = ["SELECT cost_auec, cost_complete FROM losses WHERE ship LIKE '%Cutlass%' ORDER BY loss DESC LIMIT 1"],
+        ["did any of my runs lose money"] = ["SELECT faction, profit_auec FROM runs WHERE outcome = 'loss'"],
+        ["what did I buy this month"] = [$"SELECT item, item_class FROM purchases WHERE month = '{ThisMonth}'"],
+        ["what did that helmet cost me"] = ["SELECT price_auec FROM purchases WHERE item LIKE '%Helmet%'"],
     };
 
     private const string LastMonth = "2026-11";
     private const string Today = "2026-12-10";
 
-    /// <summary>The measuring sets: the first and the universe's.</summary>
-    private static readonly string[] SetFiles = ["llm-measure-set.txt", "llm-universe-set.txt"];
+    /// <summary>The measuring sets: the first, the universe's and the log's.</summary>
+    private static readonly string[] SetFiles = ["llm-measure-set.txt", "llm-universe-set.txt", "llm-log-set.txt"];
 
-    /// <summary>Both measuring sets' lines.</summary>
+    /// <summary>Every measuring set's lines.</summary>
     private static IReadOnlyList<MeasuredUtterance> MeasureSet() =>
         [.. SetFiles.SelectMany(file => LlmMeasure.ReadSet(File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "Voice", file))))];
 
@@ -166,7 +181,7 @@ public sealed class MadeUpStoreTests : IDisposable
     [Fact]
     public void AResult_IsRoundedByItsUnit_AndGivesItsNames()
     {
-        var run = _store.Tool.Run("SELECT ship, pooled_rate(profit_auec, outcome, hours) AS rate_per_hour, sum(hours) AS hours FROM runs WHERE activity = 'contract' GROUP BY ship");
+        var run = _store.Tool.Run("SELECT ship, pooled_rate(profit_auec, outcome, hours) AS rate_per_hour, sum(hours) AS hours FROM runs WHERE activity = 'contract' AND ship LIKE '%Cutlass%' GROUP BY ship");
 
         Assert.Equal("""{"columns":["ship","rate_per_hour","hours"],"rows":[["Cutlass Black","22,600","4.8"]],"count":"1"}""", Encoding.UTF8.GetString(run.Json.Span));
         Assert.Equal(["Cutlass Black"], run.Names);
