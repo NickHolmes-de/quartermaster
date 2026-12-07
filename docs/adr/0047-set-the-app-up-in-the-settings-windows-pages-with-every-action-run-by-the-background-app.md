@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-07.
+Accepted, 2026-12-07. Its "a case of `PipeMessage`" point is superseded by 0049.
 
 ## Context
 
