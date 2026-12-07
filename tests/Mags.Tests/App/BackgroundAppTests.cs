@@ -31,7 +31,7 @@ public sealed class BackgroundAppTests : IDisposable
     public BackgroundAppTests()
     {
         _log = new AppLog(_logText, TimeProvider.System, profile: null);
-        _app = Build(new Settings { StartWithWindows = false }, _pipeName, AppEvents.Create(_eventNames.Show, _eventNames.Quit));
+        _app = Build(new Settings { StartWithWindows = false }, _pipeName, AppEvents.Create(_showEvent));
     }
 
     /// <summary>An app over the test's fakes, with <paramref name="settings"/> and, when given, an updater.</summary>
@@ -54,7 +54,7 @@ public sealed class BackgroundAppTests : IDisposable
     private readonly string _uiMutex = $@"Local\Mags.Tests.UI.{Guid.NewGuid():N}";
 
     private readonly string _pipeName = $"Mags.Tests.{Guid.NewGuid():N}";
-    private readonly (string Show, string Quit) _eventNames = ($@"Local\Mags.Tests.Show.{Guid.NewGuid():N}", $@"Local\Mags.Tests.Quit.{Guid.NewGuid():N}");
+    private readonly string _showEvent = $@"Local\Mags.Tests.Show.{Guid.NewGuid():N}";
 
     private readonly FakeAudioOutput _output = new();
     private readonly FakeSpeechLoader _speech = new();
@@ -326,40 +326,12 @@ public sealed class BackgroundAppTests : IDisposable
     }
 
     [Fact]
-    public async Task Event_Quit_StopsTheAppAsQuitDoes()
-    {
-        var run = _app.RunAsync();
-        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
-
-        using (var quit = new EventWaitHandle(false, EventResetMode.AutoReset, _eventNames.Quit))
-        {
-            quit.Set();
-        }
-
-        Assert.Equal(0, await run.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
-        Assert.True(_tray.Closed);
-        Assert.Equal(1, Count("The app stopped"));
-    }
-
-    [Fact]
-    public async Task Event_QuitSetBeforeTheRun_StopsTheAppOnceItRuns()
-    {
-        using (var quit = new EventWaitHandle(false, EventResetMode.AutoReset, _eventNames.Quit))
-        {
-            quit.Set();
-        }
-
-        Assert.Equal(0, await _app.RunAsync().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
-        Assert.Equal(1, Count("The app stopped"));
-    }
-
-    [Fact]
     public async Task Event_Show_StartsTheUiExecutable()
     {
         var run = _app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
-        Assert.True(AppEvents.AskToShow(_eventNames.Show));
+        Assert.True(AppEvents.AskToShow(_showEvent));
         await Eventually(() => _commands.Count == 1);
 
         Assert.Equal(UiStarted, _commands[0]);

@@ -7,7 +7,6 @@ namespace Mags.Tests.App;
 public sealed class AppEventsTests : IDisposable
 {
     private readonly string _show = $@"Local\Mags.Tests.Show.{Guid.NewGuid():N}";
-    private readonly string _quit = $@"Local\Mags.Tests.Quit.{Guid.NewGuid():N}";
     private readonly StringWriter _logText = new();
     private readonly AppLog _log;
     private readonly FakeCommands _commands = new();
@@ -62,30 +61,12 @@ public sealed class AppEventsTests : IDisposable
     }
 
     [Fact]
-    public async Task Listen_ShowAndQuitSet_CallTheTraysCommands()
-    {
-        using var events = AppEvents.Create(_show, _quit);
-        events.Listen(_commands.OpenSettings, _commands.Quit, _log);
-
-        Assert.True(AppEvents.AskToShow(_show));
-        await Eventually(() => _commands.Settings == 1);
-        using (var quit = new EventWaitHandle(false, EventResetMode.AutoReset, _quit))
-        {
-            quit.Set();
-        }
-
-        await Eventually(() => _commands.Quits == 1);
-        Assert.Equal(1, _commands.Settings);
-        Assert.DoesNotContain("named event", _logText.ToString(), StringComparison.Ordinal);
-    }
-
-    [Fact]
     public async Task Listen_ShowSetBeforeIt_OpensTheSettingsOnce()
     {
-        using var events = AppEvents.Create(_show, _quit);
+        using var events = AppEvents.Create(_show);
         Assert.True(AppEvents.AskToShow(_show));
 
-        events.Listen(_commands.OpenSettings, _commands.Quit, _log);
+        events.Listen(_commands.OpenSettings, _log);
 
         await Eventually(() => _commands.Settings == 1);
         await Task.Delay(100, TestContext.Current.CancellationToken);
@@ -93,22 +74,19 @@ public sealed class AppEventsTests : IDisposable
     }
 
     [Fact]
-    public async Task Listen_AnEventMadeFirstByAnotherProcess_LeavesItUnusedAndLogsIt()
+    public async Task Listen_ShowMadeFirstByAnotherProcess_LeavesItUnusedAndLogsIt()
     {
-        using var foreign = new EventWaitHandle(false, EventResetMode.AutoReset, _quit);
+        using var foreign = new EventWaitHandle(false, EventResetMode.AutoReset, _show);
 
-        using var events = AppEvents.Create(_show, _quit);
-        events.Listen(_commands.OpenSettings, _commands.Quit, _log);
+        using var events = AppEvents.Create(_show);
+        events.Listen(_commands.OpenSettings, _log);
         foreign.Set();
-        Assert.True(AppEvents.AskToShow(_show));
-        await Eventually(() => _commands.Settings == 1);
+        await Task.Delay(100, TestContext.Current.CancellationToken);
 
-        Assert.Equal(0, _commands.Quits);
         // Nothing waited on it, so the set is still there.
         Assert.True(foreign.WaitOne(0));
-        var log = _logText.ToString();
-        Assert.Contains("The named event Quit was made by another process first, so the app runs without it", log, StringComparison.Ordinal);
-        Assert.DoesNotContain("Show was made", log, StringComparison.Ordinal);
+        Assert.Equal(0, _commands.Settings);
+        Assert.Contains("The named event Show was made by another process first, so the app runs without it", _logText.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -116,8 +94,8 @@ public sealed class AppEventsTests : IDisposable
     {
         using var mutex = new Mutex(false, _show);
 
-        using var events = AppEvents.Create(_show, _quit);
-        events.Listen(_commands.OpenSettings, _commands.Quit, _log);
+        using var events = AppEvents.Create(_show);
+        events.Listen(_commands.OpenSettings, _log);
 
         Assert.Contains("The named event Show was made by another process first, so the app runs without it", _logText.ToString(), StringComparison.Ordinal);
     }
@@ -135,14 +113,9 @@ public sealed class AppEventsTests : IDisposable
     private sealed class FakeCommands
     {
         private int _settings;
-        private int _quits;
 
         public int Settings => Volatile.Read(ref _settings);
 
-        public int Quits => Volatile.Read(ref _quits);
-
         public void OpenSettings() => Interlocked.Increment(ref _settings);
-
-        public void Quit() => Interlocked.Increment(ref _quits);
     }
 }

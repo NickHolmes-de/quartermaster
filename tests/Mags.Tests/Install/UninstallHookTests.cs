@@ -8,40 +8,6 @@ public sealed class UninstallHookTests
     private const string ThisInstall = @"C:\Users\Player\AppData\Local\MagsApp\current\Mags.exe";
 
     private readonly FakeRunKey _key = new();
-    private readonly List<string> _steps = [];
-
-    [Fact]
-    public void Run_AsksTheAppToQuitThenWaitsAtMostTwentySeconds()
-    {
-        var hook = new UninstallHook(
-            () =>
-            {
-                _steps.Add("quit");
-                return true;
-            },
-            wait =>
-            {
-                _steps.Add($"wait {wait.TotalSeconds}");
-                return true;
-            },
-            _key,
-            ThisInstall);
-
-        Assert.True(hook.Run());
-
-        Assert.Equal(["quit", "wait 20"], _steps);
-    }
-
-    [Fact]
-    public void Run_NoQuitToSet_StillWaitsAndSeesToTheRunKey()
-    {
-        _key.Value = $"\"{ThisInstall}\"";
-        var hook = new UninstallHook(() => false, _ => true, _key, ThisInstall);
-
-        Assert.True(hook.Run());
-
-        Assert.Null(_key.Value);
-    }
 
     [Theory]
     [InlineData("\"C:\\Users\\Player\\AppData\\Local\\MagsApp\\current\\Mags.exe\"")]
@@ -51,7 +17,7 @@ public sealed class UninstallHookTests
     {
         _key.Value = value;
 
-        new UninstallHook(() => true, _ => true, _key, ThisInstall).Run();
+        new UninstallHook(_key, ThisInstall).Run();
 
         Assert.Null(_key.Value);
     }
@@ -62,7 +28,7 @@ public sealed class UninstallHookTests
         const string other = "\"C:\\Dev\\quartermaster\\artifacts\\publish\\Mags.exe\"";
         _key.Value = other;
 
-        new UninstallHook(() => true, _ => true, _key, ThisInstall).Run();
+        new UninstallHook(_key, ThisInstall).Run();
 
         Assert.Equal(other, _key.Value);
     }
@@ -72,7 +38,7 @@ public sealed class UninstallHookTests
     {
         _key.Values["Other"] = "\"C:\\Other\\Other.exe\"";
 
-        new UninstallHook(() => true, _ => true, _key, ThisInstall).Run();
+        new UninstallHook(_key, ThisInstall).Run();
 
         Assert.Equal(["Other"], _key.Values.Keys);
     }

@@ -1,6 +1,6 @@
 # The Install and Its Updates
 
-What the installer, the app's updates and uninstalling must do, so that a new way for code to reach the PC can't bring someone else's code, and so that nothing of Velopack's reaches the player's data. The install, the update and the uninstall are ADR 0045's. Requirements are written as `docs/security/README.md` "How a Requirement Is Written" says; this document's prefix is `INSTALL`. The threats these answer are T51 to T55 and T58 to T61, and from `[Public]` T56, in `docs/security/threats-by-boundary.md` "B12: The Install, Its Updates and the PC". The packing on the developer's PC is `docs/security/development.md` "The Package", and the named events the uninstall uses are `docs/security/local-endpoints.md` "The Named Events".
+What the installer, the app's updates and uninstalling must do, so that a new way for code to reach the PC can't bring someone else's code, and so that nothing of Velopack's reaches the player's data. The install, the update and the uninstall are ADR 0045's. Requirements are written as `docs/security/README.md` "How a Requirement Is Written" says; this document's prefix is `INSTALL`. The threats these answer are T51 to T55 and T58 to T61, and from `[Public]` T56, in `docs/security/threats-by-boundary.md` "B12: The Install, Its Updates and the PC". The packing on the developer's PC is `docs/security/development.md` "The Package".
 
 ## The Install and Its Folders
 
@@ -10,13 +10,13 @@ Velopack's `Setup.exe` installs the app into `%LOCALAPPDATA%\MagsApp`, with the 
 
 > **INSTALL-2** `[Install]` The background app MUST check, at its start and before it opens its log or writes anything, that its data folder is not the install's root, not inside it, and does not hold it, and MUST otherwise tell the player why, naming no path, and exit (T54). The install's root is the parent of the executable's folder when that folder is Velopack's `current\`, and otherwise the executable's folder, so that a copy run from `artifacts/publish/` is checked too.
 
-> **INSTALL-3** `[Install]` Velopack's installer, its `Update.exe` and the app's install and uninstall hooks MUST NOT change or remove anything in the app's data folder (T54). The app's own shutdown, which the uninstall hook asks for (INSTALL-4), writes there as it always does. Taking the data away is the player's to do by hand, and the documents for the player say where it is.
+> **INSTALL-3** `[Install]` Velopack's installer, its `Update.exe` and the app's install and uninstall hooks MUST NOT change or remove anything in the app's data folder (T54). Taking the data away is the player's to do by hand, and the documents for the player say where it is.
 
 ## Uninstalling
 
-Velopack runs the app's uninstall hook for at most 60 seconds, with no UI, before it deletes the install folder, and force-stops every process running from the install before it runs the hook (#581).
+Velopack force-stops every process running from the install, then runs the app's uninstall hook, for at most 60 seconds and with no UI, then deletes the install folder. No hook of Velopack's runs before the force-stop, so the app can't be asked to quit first (ADR 0046).
 
-> **INSTALL-4** `[Install]` The uninstall hook MUST ask the running background app to quit as the tray's "Quit" does, and MUST wait for it to end, for at most 20 seconds, before Velopack removes a file, so that no write to the ledger is cut off (T54). A write cut off regardless is a torn record, which the ledger sets aside (DATA-9).
+> **INSTALL-4** `[Install]` An uninstall MUST NOT lose more of the ledger than a crash does: at most the batch not yet written and one torn record, which the ledger sets aside (DATA-9) (T54, R22). The uninstall hook MUST NOT ask the app to quit or wait for it, since Velopack has stopped the installed app by then and only a copy run beside the install could still be reached.
 
 > **INSTALL-5** `[Install]` The uninstall hook MUST delete the Run key's value when it names this install's executable, and MUST NOT change it when it names another copy (T58).
 

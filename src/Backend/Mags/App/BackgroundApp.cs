@@ -125,8 +125,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     // The pipe the UI process talks to (docs/app-pipe.md); null when the app was built without one, as in a test.
     private readonly PipeServer? _pipe;
 
-    // The events Show and Quit (docs/app.md "The Process"), listened to once the app runs; null when the app was built
-    // without them, as in a test.
+    // The event Show (docs/app.md "The Process"), listened to once the app runs; null when the app was built without it,
+    // as in a test.
     private readonly AppEvents? _events;
 
     // Looks for an update when the game is not running (docs/app-install.md "Updates"); null when the app was built
@@ -184,7 +184,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     /// <param name="folder">The app's folder, whose <c>cache</c> holds the telemetry definitions.</param>
     /// <param name="voice">The devices voice reads and sends to.</param>
     /// <param name="pipeName">The name of the pipe the UI process talks to; null for no pipe.</param>
-    /// <param name="events">The events Show and Quit, made once the mutex was held, which the app disposes; null for none.</param>
+    /// <param name="events">The event Show, made once the mutex was held, which the app disposes; null for none.</param>
     /// <param name="updater">Looks for an update, which the app disposes; null for none.</param>
     /// <param name="uiMutexName">The UI's single instance, which an update waits on; another in a test.</param>
     public BackgroundApp(
@@ -549,7 +549,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             return 0;
         }
 
-        // Made at once, so that a second start or the uninstall hook in the moments the app takes to start finds them.
+        // Made at once, so that a second start in the moments the app takes to start finds it.
         using var events = AppEvents.Create();
 
         // Before anything is written, so that the refusal is never written into the folder it refuses (INSTALL-2).
@@ -683,7 +683,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _shutdown.StartLoops(_writer.WriteAsync, _queue.RunAsync);
         _collections.Start();
         StartPipe();
-        _events?.Listen(OpenSettings, Quit, _log);
+        _events?.Listen(OpenSettings, _log);
 
         ResumeLater(await LoadLedgerAsync());
 
