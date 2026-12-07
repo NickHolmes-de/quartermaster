@@ -30,6 +30,8 @@ internal static class AppCommands
         };
 
         // Running with no command starts the background app (docs/app.md "One Executable, Two Faces").
+        // Only a start with no arguments reaches it: a command runs its own action, and any other argument is a parse
+        // error. So only such a start, finding the app running, asks it to open the settings (docs/app.md "The Process").
         root.SetAction((_, _) => OperatingSystem.IsWindows() ? App.BackgroundApp.StartAsync() : Task.FromResult(1));
         return root;
     }

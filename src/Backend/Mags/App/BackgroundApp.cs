@@ -123,6 +123,10 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     // The pipe the UI process talks to (docs/app-pipe.md); null when the app was built without one, as in a test.
     private readonly PipeServer? _pipe;
 
+    // The events Show and Quit (docs/app.md "The Process"), listened to once the app runs; null when the app was built
+    // without them, as in a test.
+    private readonly AppEvents? _events;
+
     // On the dispatcher: whether a UI is connected, and the app's state last sent to it, so that a state is sent once
     // at each change (docs/app-pipe.md "The Overlay").
     private bool _uiConnected;
@@ -161,6 +165,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     /// <param name="folder">The app's folder, whose <c>cache</c> holds the telemetry definitions.</param>
     /// <param name="voice">The devices voice reads and sends to.</param>
     /// <param name="pipeName">The name of the pipe the UI process talks to; null for no pipe.</param>
+    /// <param name="events">The events Show and Quit, made once the mutex was held, which the app disposes; null for none.</param>
     public BackgroundApp(
         AppLog log,
         Settings settings,
@@ -171,9 +176,11 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         ILauncher launcher,
         string folder,
         VoiceParts voice,
-        string? pipeName = null)
+        string? pipeName = null,
+        AppEvents? events = null)
     {
         _log = log;
+        _events = events;
         _settings = settings;
         _startsWithWindows = settings.StartWithWindows;
         _store = store;
@@ -471,7 +478,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     /// <summary>
     /// The executable's background app: takes the one-instance guard, moves what was kept under the app's old name,
     /// opens the log, reads the settings, and
-    /// runs the app with its tray icon. Returns 0 at once when the app already runs, and 1 when it failed.
+    /// runs the app with its tray icon. Returns 0 at once when the app already runs, having asked it to open the settings
+    /// window, and 1 when it failed.
     /// </summary>
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     public static async Task<int> StartAsync()
@@ -479,8 +487,12 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         using var guard = SingleInstance.TryAcquire();
         if (guard is null)
         {
+            AppEvents.AskToShow();
             return 0;
         }
+
+        // Made at once, so that a second start or the uninstall hook in the moments the app takes to start finds them.
+        using var events = AppEvents.Create();
 
         // A build from before the rename holds the old folder, so this one would start on a new, empty folder beside it.
         if (OldName.BuildRunning())
@@ -536,7 +548,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                     new WasapiSpeakers(log),
                     new SherpaLoader(AppContext.BaseDirectory, Path.Combine(AppFolder.Path, SynthesisFiles.FolderName)),
                     new MessagesClient()),
-                PipeName.ForThisSession());
+                PipeName.ForThisSession(),
+                events);
 
             // When the app was started from a terminal: SIGINT is Ctrl+C or Ctrl+Break, SIGHUP the console
             // closing, and SIGTERM logoff or shutdown. Windows ends the process once the handler of the last two
@@ -601,6 +614,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _shutdown.StartLoops(_writer.WriteAsync, _queue.RunAsync);
         _collections.Start();
         StartPipe();
+        _events?.Listen(OpenSettings, Quit, _log);
 
         ResumeLater(await LoadLedgerAsync());
 
@@ -869,6 +883,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
     public void Dispose()
     {
+        _events?.Dispose();
         _pipe?.Dispose();
         _placesWatcher?.Dispose();
         _settingsWatcher?.Dispose();
