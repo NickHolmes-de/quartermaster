@@ -101,7 +101,7 @@ In the tables, a source is marked **given**, **partial** (with what is missing),
 | A component's state (the quantum drive on fire) | S4 partial (the quantum drive's warning light) | live | the player's | Something Wrong |
 | Ammunition left | S4 not given (only each weapon's power and readiness); the countermeasures given | live | the player's | Combat Loop |
 | The player's health and vitals | S4 given | live | health | Something Wrong |
-| Bleeding, or downed | L partial (the `Bleeding` and `Incapacitated` notifications, which may be the game's hints, #370); S4 partial (the downed event, named in the definitions, not seen, and lost with its frame) | live | health | Something Wrong |
+| Bleeding, or downed | L partial (the `Bleeding` and `Incapacitated` notifications, which may be the game's hints, #370, held in memory and never in the ledger); S4 partial (the downed event, named in the definitions, not seen, and lost with its frame) | live | health | Something Wrong |
 | The player's death, and their respawn | L given (`docs/game-log-lines.md` "A Death and the Respawn") | live | the player's | Combat Loop |
 | The player's ship destroyed, and why | L partial (`<Vehicle Destroyed>`, for every ship near; the player's own only by its owner's ID, #370) | live | the player's | Combat Loop, Something Wrong |
 | A ship the player destroyed, by its class | L partial (`<Vehicle Destroyed>` whose killer is the player, compared in memory; never its owner or pilot, #370) | live | the player's | Combat Loop |
@@ -124,6 +124,6 @@ In the tables, a source is marked **given**, **partial** (with what is missing),
 | The fuel a leg used, and usually uses | the ledger given for hydrogen; quantum only from S5 | at each load | the player's | Empty Run, Getting Around, Running Low |
 | The cost of a refill, as a share of the tank | the ledger partial (a refill's debit beside its fuel record, when the player labels it as fuel) | at each load | the player's | Empty Run |
 | The running costs of a ship, and where they were paid | the ledger given | at each load | the player's | Combat Loop |
-| What a loss cost: the claim and the contract failed | the ledger partial (the debit at a claim, once #370's line marks it; a failed contract, with no amount lost) | at each load | the player's | Combat Loop |
+| What a loss cost: the claim and the contract failed | the ledger partial, designed (`docs/ledger-measures.md` "What a Loss Cost"): the claim's debit, and each contract failed with what it usually pays, never its offered reward | at each load | the player's | Combat Loop |
 | Where the player has been, and when | the ledger given (stops and legs) | at each load | the player's | End of Session |
 | What the player bought, where and for how much | L partial: the shop, the item and the quantity, and the price only when the balance change beside it confirms it (#370) | at each load | the player's | Shopping List, Better Power Plant |

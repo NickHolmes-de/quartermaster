@@ -78,6 +78,42 @@ The kinds, with when the recorder writes each and what it holds besides the fiel
 | `quantum` | A quantum target is set or reached (the log); on 5.0, each change of the quantum travel's state | `state`: `targeted`, `arrived`, or the 5.0 state; `destination` when the source names it |
 | `contract` | A contract is taken or ended (the log), or tracked (5.0's stream) ("A Contract" in `docs/ledger-runs.md`) | see "A Contract" in `docs/ledger-runs.md` |
 | `label` | The player answers a question in `quartermaster label` | see "A Label" in `docs/ledger-runs.md` |
+| `purchase` | A shop's purchase is confirmed (the log) | see "The Log's Other Records" |
+| `blueprint` | A blueprint is received (the log) | see "The Log's Other Records" |
+| `ship.lost` | The player's own ship is destroyed (the log) | see "The Log's Other Records" |
+| `kill` | A ship the player destroyed (the log) | see "The Log's Other Records" |
+| `claim` | A claim is confirmed (the log) | none |
+
+## The Log's Other Records
+
+The lines #370 took from `Game.log` (`docs/game-log.md` "Lines Found, Not Parsed"), each a record of its own with the fields below besides those every record has. Each value is read only from its named place in its line and checked there, so that a record holds nothing the parser did not check. The records are designed and not yet written (#537, #538, #539).
+
+| Kind | Field | What it holds | What it is for (DATA-3) |
+|---|---|---|---|
+| `purchase` | `shop` | The shop's internal name (`shopName`), as the game writes it | Where the player bought it: `purchases` (`docs/crew-member-query.md` "The Views") |
+| | `item` | The item's class name (`itemName`), which names its record in the archive | What the player bought: `purchases`, and the items held (`has`, `docs/crew-member-store.md` "The Tables") |
+| | `quantity` | How many, a whole number | The same |
+| | `client_price` | The price the client sent (`client_price`), as the decimal the game wrote, unit's or whole purchase's not known | Its price, worked out at load ("A Purchase's Price") |
+| `blueprint` | `item` | The item's display name, as the notification gives it | The blueprints held (`has`), seen while the app runs |
+| `ship.lost` | `class` | The ship's class (`class '<class>'`), as the stream names a ship | What a loss cost (`docs/ledger-measures.md` "What a Loss Cost") |
+| | `reason` | The reason, as the game names it (`Combat`, `Collision`, `SelfDestruct`, `BoundaryViolation`, `ShipItemCritical`), only of letters | Why the ship was lost: `losses` |
+| `kill` | `class` | The class of the ship the player destroyed | A run's kills: `runs`' `kill_count` |
+
+- **A record from the log** carries the context of its moment, as every record does, so that a purchase knows the stop and a loss the ship the player sat in.
+- **The claim** has no field: the log names no ship and no price. Its record marks the debit beside it as the claim's ("The Claim's Debit" in `docs/ledger-runs.md`).
+- **The ship's class** is a field of its own and not the context's `ship`, since a ship can be destroyed while the player is not in it.
+- **A ship lost or a kill** is told by the parser, from the player's own ID held in memory (`docs/game-log.md` "Lines Found, Not Parsed"): a line whose owner is the player is a `ship.lost`, whatever its killer, so that a self-destruct or a collision is a loss and never a kill; else a line whose killer is the player is a `kill`; any other line writes nothing. The record holds neither ID.
+- **The crime stat raised, bleeding and incapacitated** are not records ("What Is Never Kept").
+
+### A Purchase's Price
+
+`client_price` is kept as the game wrote it, and the price is worked out at each load, never written, so that a better rule recomputes the whole history (DATA-10).
+
+- **Beside it**: the first watched debit entry of the same session from 5 s before the record to 10 s after it, that no earlier purchase and no claim took ("The Claim's Debit" in `docs/ledger-runs.md`). The record's time is the confirmation's, and the debit may come as the request goes, a moment before. Purchases are paired in time order.
+- **Its match**: the debit's amount, as a positive figure, against `client_price` and `client_price` times the quantity, each rounded to whole aUEC; a match is within 1 aUEC, since the game rounds. The reading that matches says which the price is; with a quantity of 1 the two are one.
+- **The price** is the debit's amount when a reading matches, as the whole purchase's. With no debit beside it, or none that matches, the purchase has no price: shown as not known, never as `client_price`.
+- **The entry** stays where "How an Entry Is Placed" (`docs/ledger-runs.md`) places it: a purchase names what was bought, never which activity it was for.
+- **The code**: `LedgerPurchases`, in `src/Quartermaster.Ledger/`, beside `LedgerEntries`, which takes the records and the entries and gives each purchase with its price or none.
 
 ## The Context
 
@@ -113,7 +149,10 @@ The recorder keeps, of the stream and the log, only the fields named on this pag
 - the player's handle or name (`actor.player_name` on 5.0), their account or character IDs (GEID), or another player's handle;
 - a server's address or port, a shard, a session ID, or the join's location ID;
 - the ship's instance name (`vehicle.state.name`), which names one ship and its owner's claim of it, nor any entity ID from the log;
-- the crime stat, the vitals, the weapons, and every other field of the stream and line of the log that no report uses.
+- the crime stat, the vitals, the weapons, and every other field of the stream and line of the log that no report uses;
+- the log's crime stat raised, bleeding and incapacitated, which are held in memory only, for `player_now` (`docs/crew-member-query.md` "The Views"), since no report of the history needs them, and a record of the player's wounds on disk would say more about their play than any feature uses (DATA-23);
+- of a ship destroyed, its instance name, its entity ID, the level, the owner, the driver or the killer, by ID or by name;
+- of a purchase, the player's ID, the shop's or the kiosk's ID or the item's GUID.
 
 A contract's ID, where the log gives one, is kept to pair the records of one contract, and its definition's ID to name its faction ("A Contract" in `docs/ledger-runs.md`, ADR 0022, ADR 0029). Each names what the game defines, not the player. The IDs never kept are the player's, the server's and the entities' (the ship's, the handle's and the player's in `<EndMission>` and `<CommsNotifications>` among them), and a contract's title is never kept from the log.
 
@@ -142,7 +181,7 @@ An entry is a change of the balance with its time, its amount and its context. I
 ## Crashes and Gaps
 
 - **The app or the PC stops** without writing its last batch: at most that batch is lost, and at most one torn record, which the next load sets aside (DATA-9; `docs/app.md` "Shutting Down"). The session it was in has no end and is cut short when derived.
-- **The app starts again while the game runs**: it writes `app.start`. The log is read again from its start (`docs/game-log.md` "Tailing"), so at its start the recorder reads the ledger once, and keeps the newest session and the time of the newest record the log writes (`session.*`, `zone`, `quantum`, `ship.called` and `contract` with `source` `log`). A session the ledger left open is taken up again when its `game.start` is within 10 seconds of the running game's process start, so that it belongs to this run. A log line at or before that time is not written again, so nothing is doubled. Records from telemetry don't count towards that time, since one can be newer than a log line not yet read when the app stopped, which would then be skipped. A line after that time but before `app.start`, lost in the crash, is written without its `at`. The contract lines skipped as already written still fill the recorder's memory of the run's contracts taken and their definitions, so that an accept the game announces again writes nothing, and an end read after the restart still carries its definition ("A Contract" in `docs/ledger-runs.md`).
+- **The app starts again while the game runs**: it writes `app.start`. The log is read again from its start (`docs/game-log.md` "Tailing"), so at its start the recorder reads the ledger once, and keeps the newest session and the time of the newest record the log writes (`session.*`, `zone`, `quantum`, `ship.called`, `purchase`, `blueprint`, `ship.lost`, `kill`, `claim`, and `contract` with `source` `log`). A session the ledger left open is taken up again when its `game.start` is within 10 seconds of the running game's process start, so that it belongs to this run. A log line at or before that time is not written again, so nothing is doubled. Records from telemetry don't count towards that time, since one can be newer than a log line not yet read when the app stopped, which would then be skipped. A line after that time but before `app.start`, lost in the crash, is written without its `at`. The contract lines skipped as already written still fill the recorder's memory of the run's contracts taken and their definitions, so that an accept the game announces again writes nothing, and an end read after the restart still carries its definition ("A Contract" in `docs/ledger-runs.md`).
 - **The game crashes**: `<SystemQuit>` never comes, so the game's stop writes `session.end` with `game_stopped` and `game.stop` with `quit` false.
 - **The app stops while the game runs**, by Quit or the end of the Windows session: it writes `app.stop`, so that a session cut short by a shutdown is told apart from one the player left. It is the run's last record: the frames read before it, and the stream's end, are written first, and nothing is taken after it.
 - **The telemetry connection is lost**: `telemetry` with `down`, and `up` when it answers again (GAME-7). Meanwhile the ship's fields are unknown and left out. The first balance after `up` is recorded, and a change across the gap is an unwatched entry ("An Entry").

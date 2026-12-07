@@ -91,11 +91,21 @@ The rules place only what the context shows. They are built from the first data 
 | A credit while seated as `PILOT`, not landed | The entry | A contract's reward. On 4.10 the reward came in flight, and nothing else pays in flight |
 | A debit while seated as `PILOT`, landed, inside an armistice zone | The entry | A running cost of that ship. Its kind is fuel when `mode` is refuel (5.0), and otherwise unknown (#43) |
 | A credit within 10 s after a contract's `completed` record, or after it goes `untracked` with all its objectives done (5.0) | The entry | That contract's reward, ahead of the first rule |
+| A debit beside a `claim` record ("The Claim's Debit") | The entry | A running cost of kind `claim`, of the ship the claim is for, ahead of the second rule |
+
 
 - **Two contracts ending together**: each credit goes to the completion it follows most closely that has no reward yet, so one credit to each, since a reward came within a second of its end (ADR 0022 "How a reward pairs with its contract"). A contract left without a credit has no reward, and its completion closes its run as a failure does; so a contract that paid nothing doesn't take the credit of one that ended after it.
 - **A reward in two credits**: once every completion within the window has its reward, a credit goes to the closest, and joins its run when it came within 10 s of that run's last credit.
 - **One contract completed twice**, as `completed` and as `untracked` with all its objectives done on 5.0: the completions of one key within 10 s of each other take one credit between them.
 - **Across a gap**: a contract that ended in a gap of its session, between the app's stop and its start again, was recorded from the log read again, and is in no run: its end pairs no credit and closes no run. The costs that name it stay an open run. The report says how many contracts ended within the unwatched entries ("1 contract ended within them, and is in no run either."), so that the change is explained, but no rate is worked out from it (`LedgerRunSet.EndedUnwatched`).
+
+### The Claim's Debit
+
+Designed, and not yet built (#539, #540).
+
+- **Beside it**: the first watched debit of the same session from 5 s before the `claim` record to 30 s after it, that no other claim took, since the record's time is the server's answer and the fee may be charged as the request goes. Claims are paired in time order, and before purchases, so that a debit a claim took is never a purchase's price (`docs/ledger.md` "A Purchase's Price"). A claim with no debit beside it has no fee, and places nothing.
+- **The ship it is for**: the ship of the last `ship.lost` record before it in the same session that no earlier claim took; with none, "no ship". The log names no ship in a claim, so a claim for a ship lost in another session, or while the app was not running, is of "no ship", and one made while a loss of this session is still unclaimed goes to that loss, since nothing tells the two apart (#548).
+- **Only the claim's own debit**: a fee to expedite the claim, paid later, is not marked, and is placed as any debit is.
 
 ## A Contract's Faction
 
@@ -116,10 +126,10 @@ A contract run's faction is worked out at each load, never written, by ADR 0029'
 
 ## Running Costs
 
-What it costs to refuel, rearm and repair a ship: fuel, ammunition and repair, its kinds.
+What it costs to refuel, rearm, repair and claim a ship: fuel, ammunition, repair and claim, its kinds.
 
-- **Told apart** from other spending by the rules ("The Rules") or by the player's label. On 4.10 the kind is not in the data (#43), so a running cost placed by the rules has the kind unknown until the player names it ("The Question"). The report shows unknown as a kind of its own.
-- **Kept against the ship** in its context. A running cost paid on foot goes to the last ship the player piloted in that session, and with none to "no ship".
+- **Told apart** from other spending by the rules ("The Rules") or by the player's label. Only the rules give the kind `claim` ("The Claim's Debit"), so a label's `cost` never names it. On 4.10 the kind is not in the data (#43), so a running cost placed by the rules has the kind unknown until the player names it ("The Question"). The report shows unknown as a kind of its own.
+- **Kept against the ship** in its context, but a claim against the ship it is for ("The Claim's Debit"). A running cost paid on foot goes to the last ship the player piloted in that session, and with none to "no ship".
 - **Counted against the run it falls in**, so that a run's profit is net of what it cost the ship:
   - the runs at work at its time, shared equally between them when there are several, as time two runs share is ("A Run's Hours" in `docs/ledger-measures.md`, #49). The shares are whole aUEC: each run takes the whole part of the equal share, and the aUEC left over go one each to the first runs in time order, so that 100 aUEC over three runs is 34, 33 and 33, the shares add back to the cost exactly, and the split is the same at every load (`LedgerMeasures.Share`);
   - else the run whose work ended last, when the cost is paid at the first stop after that end: while landed at the next landing, before the next departure, in the same session. So the rearm and refuel at the return from a contract count against it, as in the first data;

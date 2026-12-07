@@ -52,7 +52,18 @@ No fuel figure is to reach the LLM below 0. Where a sign would carry the meaning
 - **A leg's fuel used** is never below 0% in `legs` and `routes`, nor the usual and the most in `trip_fuel` (`usual_share`, `most_share`): a fuel that rose by less than 0.02 over a leg leaves the leg in the figures (`docs/ledger-legs.md` "What Spoils a Leg"), and is given as 0% used, since the rise is the reading's noise and not fuel gained. What would be left is worked out from the usual and the most as given, so that it is never more than is in the tank. A spoiled leg whose fuel rose, as on a refill on the way, has no figure, since 0% would say it took none.
 - **The other fuel figures can't be below 0**: a share in the tank (`now`, `ship_now`) is the game's reading from 0 to 1, and `hydrogen_lasts` is words or a time.
 - **The ledger keeps its signs**: `UsualFuel` and the callouts' `TripKind` stay signed, since only the code reads them. The change is in what `NowAdapter` writes to `now.trip_fuel` and in the views.
-- **Money** is not a reading: a run's loss reaches the LLM as a negative profit or rate, and is #522's.
+- **Money** is not a reading: a run's loss still reaches the LLM as a negative profit or rate. The same rule for it is proposed in ADR 0042 ("A Money Figure's Sign").
+
+### A Money Figure's Sign
+
+Designed for #522, waiting on the proposed ADR 0042, and not yet built (#542): until then a run's loss reaches the LLM as a negative profit or rate.
+
+- **A figure and a word**: each money figure a view gives that can be below 0 is given as a positive one, with a word beside it that says which way it went, worked out by the code from the unrounded figure: `profit`, `loss` or `even` at exactly 0. The adapter writes the word into the table as a plain column, since a word a view worked out would be a computed text column, which `query` refuses.
+  - **`runs`**: `profit_auec` and `rate_per_hour`, with `outcome`, one word for both, since a rate has its profit's sign.
+  - **`ship_months`**: `profit_auec` with `outcome`, and `profit_after_running_costs_auec` with `outcome_after_running_costs`.
+  - **`contracts`** (the universe's): `gives_reputation` with `reputation_outcome`, `gain`, `loss` or `none`, null where the amount is calculated.
+- **Over several rows**: a sum or a pooled rate of positive figures would add a loss as a profit. So the aggregates take the figure and its word: `pooled_rate(profit_auec, outcome, hours)` gives the pooled rate as a positive figure, `net_auec(profit_auec, outcome)` the net profit as one, and `net_outcome(profit_auec, outcome)` the word for both. `query`'s description asks for these over a profit, never `sum` or `avg`, and for the word to be said with each figure.
+- **What stays as it is**: running costs, what is spent and kept apart, a claim's fee and a price are positive already; the ledger and the console report keep their signs, since only the code reads them.
 
 ## The Bands
 

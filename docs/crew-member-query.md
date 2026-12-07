@@ -54,7 +54,14 @@ Left out, though the tables hold them: the places' positions, which only `distan
 
 The functions in place of the place tools (ADR 0035, `docs/crew-member-fixed-tools.md` "The Fixed Tools"), `place_named` and `distance_km`, are in "The Query". A place's description and the jurisdiction are columns of `places` and `now`. `query`'s description names `trip_fuel` for how much a jump takes and `player_now` for how the player is doing, and a station as `kind = 'station'`.
 
-The views planned once their tables are filled: **`purchases`**; UEX's **`prices`**; and **`held`**, **`goals`**, **`still_needed`**, **`shopping_list`** and **`reminders`**, what the player has and wants, each row with its source and the date it was told or seen.
+The views planned once their tables are filled (#541), from `history`'s tables `purchases` and `losses`, which `HistoryAdapter` writes from the ledger's derivation:
+
+- **`purchases`**: each purchase (`docs/ledger.md` "A Purchase's Price"), with its day and month, the stop and body at its time, the shop's name, the item by its name in the universe's items where the store knows its class, else as the game writes it, how many (`item_count`), and its price (`price_auec`), null where no balance change confirmed it, as the description says, so that a price never comes from the client's own figure.
+- **`losses`**: each ship lost (`docs/ledger-measures.md` "What a Loss Cost"), with its day and month, the stop and body, the ship, the reason as a fixed word (`combat`, `collision`, `self_destruct`, `boundary`, `critical_failure`, else `other`), the run at work then (`run`, the first in time when several were), the claim's fee (`claim_auec`, null with no claim seen), the contracts failed with it (`failed_count`), what they would usually have paid (`usual_reward_lost_auec`, null where none is known), the cost (`cost_auec`) and whether every part of it is known (`cost_complete`, `yes` or `no`). "What did that cost me" is the last row.
+- **`runs`** gains `kill_count`: the ships the player destroyed during the run's work, from the `kill` records.
+- **`player_now`** gains, from the log's moments held in memory and never in the ledger (`docs/ledger.md` "What Is Never Kept"): `crime_stat_raised_minutes`, the whole minutes since the crime stat last rose in this session, null with none; and `wound` (the word `bleeding` or `downed`), the last such notice since the player last spawned in this session, with `wound_minutes` since it, null with none. The log doesn't say when a wound ends, nor whether the notice is a state or the game's hint, so `query`'s description says it was seen, not that it holds. They are health beside the vitals, and leave only through `player_now` (DATA-23).
+
+Then: UEX's **`prices`**; and **`held`**, **`goals`**, **`still_needed`**, **`shopping_list`** and **`reminders`**, what the player has and wants, each row with its source and the date it was told or seen.
 
 ### The Universe's Views
 

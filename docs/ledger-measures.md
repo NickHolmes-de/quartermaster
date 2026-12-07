@@ -4,7 +4,7 @@ The part of the ledger (`docs/ledger.md`) on the reports' measures, worked out i
 
 ## The Measures
 
-What `quartermaster report` shows, and what the crew member's store holds for the LLM's `query`, worked out in code from the runs and the legs (`CLAUDE.md` "Ground Rules"). "Visits", "Running Costs by Stop", "Earnings by Place" and "A Day's Route" are kept in code with no caller in the app, since the views answer their questions (#440). The code is `LedgerMeasures.Report`, a plain method that takes the ledger's records and the PC's time zone and gives typed results: each closed run's ship, hours, profit and rate, and for all time and each month the figures by activity, by ship and by contract faction, with the totals kept apart, and the runs and sessions it worked them from, so that the crew member's store takes one derivation (`docs/crew-member-store.md` "The Tables"). Runs that are open are in no figure. The console report prints these figures, and the store's `history` tables take them from the same method.
+What `quartermaster report` shows, and what the crew member's store holds for the LLM's `query`, worked out in code from the runs, the losses and the legs (`CLAUDE.md` "Ground Rules"). "Visits", "Running Costs by Stop", "Earnings by Place" and "A Day's Route" are kept in code with no caller in the app, since the views answer their questions (#440). The code is `LedgerMeasures.Report`, a plain method that takes the ledger's records and the PC's time zone and gives typed results: each closed run's ship, hours, profit and rate, and for all time and each month the figures by activity, by ship and by contract faction, with the totals kept apart, and the runs and sessions it worked them from, so that the crew member's store takes one derivation (`docs/crew-member-store.md` "The Tables"). Runs that are open are in no figure. The console report prints these figures, and the store's `history` tables take them from the same method.
 
 ### A Run's Hours
 
@@ -31,10 +31,23 @@ The time the player pilots a ship and it is not landed: seated, with `role` `PIL
 
 ### Running Costs Over Time
 
-- **For each ship**, by kind (fuel, ammunition, repair, unknown), all time and each calendar month in the PC's local time, a cost in the month it was paid. `LedgerRunningCosts.Over` gives one period the same way, a day included, with no caller in the app (#440).
+- **For each ship**, by kind (fuel, ammunition, repair, claim, unknown), all time and each calendar month in the PC's local time, a cost in the month it was paid. `LedgerRunningCosts.Over` gives one period the same way, a day included, with no caller in the app (#440).
 - **Per hour flown**: a ship's running costs over its hours flown in the same period.
 - **Beside its runs**: a ship's running costs counted against runs, and those outside runs, so that what a ship costs to keep shows beside what it earns. Each cost also names the runs it counts against, and the report shows a run's total beside its profit.
 - **The code** is `LedgerRunningCosts`, which `LedgerMeasures.Report` calls. The runs each cost counts against are worked out once, by `LedgerMeasures.RunsAt`, and shared by the runs' profit and the ships' costs. The report holds each cost and, for all time and each month, each ship's costs by kind, hours flown and cost per hour flown. A ship with flown time and no costs is in it with a total of 0. A flight is split at each local midnight, so that a flight across the end of a day or a month counts in each, and a ship that was not flown has no cost per hour.
+
+### What a Loss Cost
+
+What losing a ship cost the player: the claim's fee, and the contracts that failed with it. Designed, and not yet built (#540).
+
+- **A loss** is a `ship.lost` record in a session (`docs/ledger.md` "The Log's Other Records"), with its time, the ship's class, the reason, the stop at its time ("The Stop at a Time"), and the runs at work then.
+- **The claim's fee**: the debit of the claim for this loss ("The Claim's Debit" in `docs/ledger-runs.md`), as a positive figure; none while no claim for it is seen.
+- **The contracts failed with it**: those whose `failed` record came within 60 s after the loss, so that a contract the player abandons later is not counted, each with its faction and difficulty.
+- **What a failed contract would have paid**: the median earning of the closed contract runs of its `definition` that were paid, from three runs, so that one odd reward is never said to be usual; with fewer, none. It is what that contract usually pays, never its offered reward, which no source gives (`docs/crew-member-facts.md` "What Is Happening Now").
+- **The cost** is the claim's fee and what the failed contracts would have paid, the parts known added up, with whether every part is known, so that a cost with a part missing is never said as the whole. The claim's fee is also a running cost of the ship ("Running Costs" in `docs/ledger-runs.md`), so a loss's cost is never added to the running costs: `losses`' description says so.
+- **A contract failed with it** is any whose `failed` record comes in the window, whichever ship or run it was: the log ties no failure to a loss. How soon a contract fails after a loss is not yet seen in a log, so the 60 s are the developer's play's to confirm.
+- **In the report**: for all time and each month, by ship, the losses, the claims' fees, the contracts failed with them and the cost. A loss falls in the month of its time.
+- **The code** is `LedgerLosses`, called by `LedgerMeasures.Report`, which gives each loss with its parts and the figures by ship and period, from the same derivation as the runs.
 
 ### Fuel Between Stops
 
