@@ -64,12 +64,6 @@ if ($InstallHook) {
     exit 0
 }
 
-# The folder the patterns were kept in before the app was renamed, read until the developer moves the file.
-$oldPatternFile = Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'quartermaster' 'privacy-patterns.txt'
-if (-not $PSBoundParameters.ContainsKey('PatternFile') -and -not (Test-Path -LiteralPath $PatternFile) -and (Test-Path -LiteralPath $oldPatternFile)) {
-    Write-Host "The patterns file is still in the folder under the app's old name; move it to $PatternFile" -ForegroundColor Yellow
-    $PatternFile = $oldPatternFile
-}
 if (-not (Test-Path -LiteralPath $PatternFile)) { Write-Host "No patterns file at $PatternFile" -ForegroundColor Red; exit 2 }
 $patterns = @(Get-Content -LiteralPath $PatternFile | ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $_.StartsWith('#') })
 if ($patterns.Count -eq 0) { Write-Host "The patterns file at $PatternFile holds no pattern." -ForegroundColor Red; exit 2 }
