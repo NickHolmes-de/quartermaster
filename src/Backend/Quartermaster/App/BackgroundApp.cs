@@ -123,6 +123,16 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     // The pipe the UI process talks to (docs/app-pipe.md); null when the app was built without one, as in a test.
     private readonly PipeServer? _pipe;
 
+    // On the dispatcher: whether a UI is connected, and the app's state last sent to it, so that a state is sent once
+    // at each change (docs/app-pipe.md "The Overlay").
+    private bool _uiConnected;
+    private AppState? _appStateSent;
+
+    // Whether the overlay is shown: changed on the dispatcher, read by the tray's menu (OverlayShown). Whether the last
+    // click showed it to a connected UI, so that a UI that went as the click came is started again, once.
+    private volatile bool _overlayShown;
+    private bool _showSentToUi;
+
     // Changed on the dispatcher; read by the tray's menu on its own thread (CalloutsOn, DebriefsOn).
     private volatile Settings _settings;
     private volatile bool _startsWithWindows;
@@ -272,7 +282,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
             AppShutdown.Guarded(log, "Following Game.log", _gameLog.Update);
             AppShutdown.Guarded(log, "Following the telemetry", _run.Update);
-            AppShutdown.Guarded(log, "Showing the state", () => _tray.SetTooltip(Tooltip()));
+            AppShutdown.Guarded(log, "Showing the state", ShowState);
         };
 
         // Voice: the mute key and the commands are checked against the player's bindings, from the game's folder while
@@ -443,7 +453,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         if (pipeName is not null)
         {
             _pipe = new PipeServer(pipeName, PostUnlessStopped, log);
-            _pipe.Connected += SendSettings;
+            _pipe.Connected += UiConnected;
+            _pipe.Disconnected += UiDisconnected;
             _pipe.Received += PipeReceived;
         }
     }
@@ -696,13 +707,74 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     });
 
     /// <inheritdoc/>
-    public void OpenSettings() => PostUnlessStopped(() =>
+    public void OpenSettings() => PostUnlessStopped(() => OpenUi(overlay: false));
+
+    /// <inheritdoc/>
+    public bool OverlayShown => _overlayShown;
+
+    /// <inheritdoc/>
+    public void ToggleOverlay() => PostUnlessStopped(() =>
     {
-        if (_launcher.OpenUi() is { } failure)
+        if (_uiConnected)
         {
-            _log.Warning($"The UI executable could not be started: {failure}");
+            // A show sent to a UI that is ending as it comes starts the UI again once it has gone (UiDisconnected).
+            _overlayShown = !_overlayShown;
+            _showSentToUi = _overlayShown;
+            _pipe?.Send(new OverlayState(_overlayShown));
+            return;
         }
+
+        // With no UI connected, a click shows the overlay, even over a check mark left by a UI that never connected,
+        // so that the check mark heals itself: the UI is started for it, and shows it once the app says so as it
+        // connects (docs/app-pipe.md "The Overlay").
+        StartUiForOverlay();
     });
+
+    /// <summary>On the dispatcher: starts the UI for the overlay alone; the overlay is held as hidden if it can't be.</summary>
+    private void StartUiForOverlay() => _overlayShown = OpenUi(overlay: true);
+
+    /// <summary>Starts the UI executable, for its overlay alone or its window; false, logged, when it could not be.</summary>
+    private bool OpenUi(bool overlay)
+    {
+        if (_launcher.OpenUi(overlay) is not { } failure)
+        {
+            return true;
+        }
+
+        _log.Warning($"The UI executable could not be started: {failure}");
+        return false;
+    }
+
+    /// <summary>
+    /// On the dispatcher: a UI connected. It is sent the settings, the app's state and whether the overlay is shown, so
+    /// that its windows show what the app holds.
+    /// </summary>
+    private void UiConnected()
+    {
+        _uiConnected = true;
+        _appStateSent = null;
+        SendSettings();
+        SendAppState();
+        _pipe?.Send(new OverlayState(_overlayShown));
+    }
+
+    /// <summary>
+    /// On the dispatcher: the UI went, and its overlay with it, unless the player asked for the overlay as it went, when
+    /// the UI is started again for it, once for that click.
+    /// </summary>
+    private void UiDisconnected()
+    {
+        _uiConnected = false;
+        if (_overlayShown && _showSentToUi)
+        {
+            _showSentToUi = false;
+            StartUiForOverlay();
+            return;
+        }
+
+        _showSentToUi = false;
+        _overlayShown = false;
+    }
 
     /// <inheritdoc/>
     public void OpenDataFolder() => PostUnlessStopped(() => _launcher.OpenFolder(_folder));
@@ -908,7 +980,40 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     /// Works the tooltip out on the dispatcher, for a change raised on another thread, so that the state it reads stays
     /// on the dispatcher and the tooltips reach the tray in the order of the changes (docs/app.md "The Tray Icon").
     /// </summary>
-    private void PostTooltip() => _dispatcher.Post(() => _tray.SetTooltip(Tooltip()));
+    private void PostTooltip() => _dispatcher.Post(ShowState);
+
+    /// <summary>
+    /// On the dispatcher: shows the state in the tray's tooltip, and sends a connected UI the app's state when it changed,
+    /// for the overlay's reading (docs/app-pipe.md "The Overlay").
+    /// </summary>
+    private void ShowState()
+    {
+        _tray.SetTooltip(Tooltip());
+        SendAppState();
+    }
+
+    /// <summary>On the dispatcher: sends a connected UI the app's state, unless it was the last one sent.</summary>
+    private void SendAppState()
+    {
+        if (!_uiConnected)
+        {
+            return;
+        }
+
+        var state = Status() switch
+        {
+            Recording { Channel: var channel } => new AppState(AppActivity.Recording, channel),
+            LedgerProblem => new AppState(AppActivity.LedgerProblem, null),
+            Idle => new AppState(AppActivity.Waiting, null),
+        };
+        if (state == _appStateSent)
+        {
+            return;
+        }
+
+        _appStateSent = state;
+        _pipe?.Send(state);
+    }
 
     /// <summary>
     /// The tooltip: the app's state, voice's on a second line with its notes (<see cref="VoiceStatus.Line"/>,

@@ -5,7 +5,7 @@ Read only what a task names or needs.
 - [The Brief](brief.md): what the app is for, the test every feature must pass, its phases, what is decided and carried over from the earlier project, its requirements (running on its own, the ledger and its console report, derived readings, the overlay, voice, the LLM's place, personal data), the starting point, and the open points.
 - [The Background App](app.md): one executable as both the background app and the console commands, the UI executable and its link to the background app, the single instance and starting with Windows, the tray icon and its menu, its states, how it shuts down, and where its parts are.
 - [The Wiring and the Projects](app-wiring.md): how the app's parts are built and wired, and the projects the code is split into and what each references.
-- [The Pipe to the UI](app-pipe.md): the named pipe the UI process talks to, who can open it, its messages and their bound, the version handshake, what is posted to the dispatcher, the settings the window shows and changes, and what is logged.
+- [The Pipe to the UI](app-pipe.md): the named pipe the UI process talks to, who can open it, its messages and their bound, the version handshake, what is posted to the dispatcher, the settings the window shows and changes, the overlay's state and reading, and what is logged.
 - [The App's Files](app-files.md): where its files live and how the ledger's file is shared, the settings, and the app's log.
 - [Measuring](app-measuring.md): how the app is measured against the brief's targets, with voice loaded.
 - [The Console Commands](app-commands.md): the player's console commands, `report` and `label` among them.

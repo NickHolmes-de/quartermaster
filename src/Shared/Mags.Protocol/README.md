@@ -5,7 +5,8 @@ The pipe's protocol, which the background app and the UI executable share (ADR 0
 ## Entry Points
 
 - `PipeFraming`: reading and writing one message, with the protocol's version and the bound; `PipeProtocolException` for a message that breaks it.
-- `PipeMessage`: the messages, `Hello` and `Refused`, with `PipeJsonContext`.
+- `PipeMessage`: the messages, `Hello`, `Refused`, the settings', the app's state and the overlay's, with `PipeJsonContext`.
+- `UiArguments`: the UI executable's command-line arguments, which the background app starts it with.
 - `PipeClient.ConnectAsync`: the UI's side of the handshake, ending in a `PipeHandshake`.
 - `PipeName.ForThisSession`: the pipe's name, which the server serves and the client opens.
 

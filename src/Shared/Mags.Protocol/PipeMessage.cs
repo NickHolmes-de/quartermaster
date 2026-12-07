@@ -12,6 +12,8 @@ namespace Mags.Protocol;
 [JsonDerivedType(typeof(Refused), "refused")]
 [JsonDerivedType(typeof(SettingsState), "settings")]
 [JsonDerivedType(typeof(SetCallouts), "setCallouts")]
+[JsonDerivedType(typeof(AppState), "appState")]
+[JsonDerivedType(typeof(OverlayState), "overlay")]
 public abstract record PipeMessage;
 
 /// <summary>Each side's first message: the protocol's version it speaks.</summary>
@@ -34,6 +36,33 @@ public sealed record SettingsState(bool Callouts) : PipeMessage;
 /// with a <see cref="SettingsState"/> of what was written.
 /// </summary>
 public sealed record SetCallouts(bool On) : PipeMessage;
+
+/// <summary>What the background app is doing, as the tray's first line says it (docs/app.md "Its States").</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<AppActivity>))]
+public enum AppActivity
+{
+    /// <summary>The game is not running.</summary>
+    Waiting,
+
+    /// <summary>The game is running, and the app records it.</summary>
+    Recording,
+
+    /// <summary>The ledger can't be written.</summary>
+    LedgerProblem,
+}
+
+/// <summary>
+/// From the background app: the overlay's one reading so far, what the app is doing and, while it records, the game's
+/// <paramref name="Channel"/> (<c>LIVE</c>, <c>PTU</c>), null when not known. Sent once a client connects and at each
+/// change. It holds no value from the ledger.
+/// </summary>
+public sealed record AppState(AppActivity Activity, string? Channel) : PipeMessage;
+
+/// <summary>
+/// From the background app: whether the overlay is <paramref name="Shown"/>, which the app holds and the tray's
+/// "Overlay" switches. Sent once a client connects and after each change.
+/// </summary>
+public sealed record OverlayState(bool Shown) : PipeMessage;
 
 /// <summary>The messages' JSON, generated at build time so that no reflection is needed under NativeAOT.</summary>
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]

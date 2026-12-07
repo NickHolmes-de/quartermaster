@@ -29,9 +29,10 @@ internal sealed class UiInstance : IDisposable
 
     /// <summary>
     /// Takes the guard, calling <paramref name="bringForward"/> on a pool thread each time a later start asks; or,
-    /// when another start holds it, asks that one to bring its window forward and returns null.
+    /// when another start holds it, asks that one to bring its window forward, if <paramref name="askFirst"/>, and
+    /// returns null.
     /// </summary>
-    public static UiInstance? TryAcquire(Action bringForward, string mutexName = MutexName, string showName = ShowName)
+    public static UiInstance? TryAcquire(Action bringForward, bool askFirst = true, string mutexName = MutexName, string showName = ShowName)
     {
         // The event is made before the mutex is taken, so that a second start that finds the mutex finds the event.
         var show = new EventWaitHandle(false, EventResetMode.AutoReset, showName);
@@ -42,6 +43,11 @@ internal sealed class UiInstance : IDisposable
         }
 
         mutex.Dispose();
+        if (!askFirst)
+        {
+            show.Dispose();
+            return null;
+        }
 
         // The first start may take the foreground: this start was given it by the background app's click.
         NativeMethods.AllowSetForegroundWindow(NativeMethods.ASFW_ANY);

@@ -1,0 +1,25 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="using:MagsUI"
+        x:Class="MagsUI.OverlayWindow"
+        x:DataType="ui:OverlayModel"
+        Title="Quartermaster overlay"
+        WindowDecorations="None"
+        Background="Transparent"
+        TransparencyLevelHint="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        CanResize="False"
+        Focusable="False"
+        IsHitTestVisible="False"
+        SizeToContent="WidthAndHeight"
+        WindowStartupLocation="Manual">
+  <Border Background="#B0101418"
+          CornerRadius="6"
+          Padding="12,6">
+    <TextBlock Foreground="#E6EDF3"
+               FontSize="15"
+               Text="{Binding Reading}" />
+  </Border>
+</Window>

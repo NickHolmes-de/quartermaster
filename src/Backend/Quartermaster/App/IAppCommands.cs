@@ -52,6 +52,12 @@ internal interface IAppCommands
     /// <summary>Opens the UI executable's window, or brings it forward when it is open (ADR 0043).</summary>
     void OpenSettings();
 
+    /// <summary>Whether the overlay is shown, so that the menu's "Overlay" shows its check mark.</summary>
+    bool OverlayShown { get; }
+
+    /// <summary>Shows the overlay, starting the UI executable for it when none is connected, or hides it.</summary>
+    void ToggleOverlay();
+
     /// <summary>Opens the app's data folder for the player.</summary>
     void OpenDataFolder();
 

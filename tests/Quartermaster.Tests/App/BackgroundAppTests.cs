@@ -12,6 +12,7 @@ public sealed class BackgroundAppTests : IDisposable
 {
     /// <summary>What the fake launcher keeps for a start of the UI executable.</summary>
     private const string UiStarted = "(the UI)";
+    private const string UiStartedForOverlay = "(the UI, for the overlay)";
 
     private readonly StringWriter _logText = new();
     private readonly string _folder = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
@@ -500,7 +501,7 @@ public sealed class BackgroundAppTests : IDisposable
     }
 
     [Fact]
-    public async Task Pipe_TheUiConnects_SendsTheCalloutsSetting()
+    public async Task Pipe_TheUiConnects_SendsTheSettingsTheStateAndTheOverlay()
     {
         var run = _app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
@@ -508,6 +509,118 @@ public sealed class BackgroundAppTests : IDisposable
         await using var ui = await ConnectUiAsync();
 
         Assert.Equal(new SettingsState(Callouts: true), await ReadAsync(ui));
+        Assert.Equal(new AppState(AppActivity.Waiting, null), await ReadAsync(ui));
+        Assert.Equal(new OverlayState(Shown: false), await ReadAsync(ui));
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Pipe_TheTrayShowsTheOverlayWithTheUiConnected_SendsItWithoutStartingTheUi()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await using var ui = await OpenUiAsync();
+
+        Commands.ToggleOverlay();
+
+        Assert.Equal(new OverlayState(Shown: true), await ReadAsync(ui));
+        Assert.True(Commands.OverlayShown);
+        Assert.DoesNotContain(UiStartedForOverlay, _commands);
+
+        Commands.ToggleOverlay();
+
+        Assert.Equal(new OverlayState(Shown: false), await ReadAsync(ui));
+        Assert.False(Commands.OverlayShown);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task ToggleOverlay_NoUiConnected_StartsTheUiForTheOverlay()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Commands.ToggleOverlay();
+
+        await Eventually(() => _commands.Contains(UiStartedForOverlay));
+        Assert.True(Commands.OverlayShown);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Pipe_TheUiStartedForTheOverlayConnects_IsToldToShowIt()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Commands.ToggleOverlay();
+        await Eventually(() => _commands.Contains(UiStartedForOverlay));
+
+        await using var ui = await ConnectUiAsync();
+        await ReadAsync(ui);
+        await ReadAsync(ui);
+
+        Assert.Equal(new OverlayState(Shown: true), await ReadAsync(ui));
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task ToggleOverlay_ShownButNoUiConnected_StartsTheUiAgain()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Commands.ToggleOverlay();
+        await Eventually(() => _commands.Contains(UiStartedForOverlay));
+
+        // The UI started never connected: the check mark is left, and the next click shows the overlay again.
+        Commands.ToggleOverlay();
+
+        await Eventually(() => _commands.Count(command => command == UiStartedForOverlay) == 2);
+        Assert.True(Commands.OverlayShown);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Pipe_TheUiGoes_TheOverlayIsHidden()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Commands.ToggleOverlay();
+        await Eventually(() => _commands.Contains(UiStartedForOverlay));
+        var ui = await OpenUiAsync();
+
+        await ui.DisposeAsync();
+
+        await Eventually(() => !Commands.OverlayShown);
+        Assert.Single(_commands, command => command == UiStartedForOverlay);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Pipe_TheUiGoesAsTheOverlayIsShown_StartsTheUiAgain()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        var ui = await OpenUiAsync();
+        Commands.ToggleOverlay();
+        await ReadAsync(ui);
+
+        // The UI was ending as the click came.
+        await ui.DisposeAsync();
+
+        await Eventually(() => _commands.Contains(UiStartedForOverlay));
+        Assert.True(Commands.OverlayShown);
 
         await _app.ShutdownAsync();
         await run;
@@ -518,8 +631,7 @@ public sealed class BackgroundAppTests : IDisposable
     {
         var run = _app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
-        await using var ui = await ConnectUiAsync();
-        await ReadAsync(ui);
+        await using var ui = await OpenUiAsync();
 
         await PipeFraming.WriteAsync(ui, new SetCallouts(On: false), TestContext.Current.CancellationToken);
 
@@ -537,8 +649,7 @@ public sealed class BackgroundAppTests : IDisposable
     {
         var run = _app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
-        await using var ui = await ConnectUiAsync();
-        await ReadAsync(ui);
+        await using var ui = await OpenUiAsync();
 
         await PipeFraming.WriteAsync(ui, new SetCallouts(On: true), TestContext.Current.CancellationToken);
 
@@ -554,8 +665,7 @@ public sealed class BackgroundAppTests : IDisposable
     {
         var run = _app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
-        await using var ui = await ConnectUiAsync();
-        await ReadAsync(ui);
+        await using var ui = await OpenUiAsync();
 
         Commands.ToggleCallouts();
 
@@ -572,8 +682,7 @@ public sealed class BackgroundAppTests : IDisposable
         Directory.CreateDirectory(Path.Combine(_folder, SettingsStore.FileName));
         var run = _app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
-        await using var ui = await ConnectUiAsync();
-        await ReadAsync(ui);
+        await using var ui = await OpenUiAsync();
 
         await PipeFraming.WriteAsync(ui, new SetCallouts(On: false), TestContext.Current.CancellationToken);
 
@@ -583,6 +692,18 @@ public sealed class BackgroundAppTests : IDisposable
 
         await _app.ShutdownAsync();
         await run;
+    }
+
+    /// <summary>Connects as the UI does, and reads the three messages the app sends a UI that connects.</summary>
+    private async Task<Stream> OpenUiAsync()
+    {
+        var ui = await ConnectUiAsync();
+        for (var i = 0; i < 3; i++)
+        {
+            await ReadAsync(ui);
+        }
+
+        return ui;
     }
 
     /// <summary>Connects to the app's pipe as the UI does, trying until the app serves it.</summary>
@@ -688,10 +809,10 @@ public sealed class BackgroundAppTests : IDisposable
 
         public void OpenCommand(string command) => commands.Add(command);
 
-        /// <summary>Kept among the commands as <see cref="UiStarted"/>.</summary>
-        public string? OpenUi()
+        /// <summary>Kept among the commands as <see cref="UiStarted"/>, or <see cref="UiStartedForOverlay"/>.</summary>
+        public string? OpenUi(bool overlay)
         {
-            commands.Add(UiStarted);
+            commands.Add(overlay ? UiStartedForOverlay : UiStarted);
             return null;
         }
     }

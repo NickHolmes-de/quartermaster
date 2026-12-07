@@ -1,11 +1,12 @@
 # MagsUI
 
-The UI executable, `MagsUI.exe`: a NativeAOT program of its own, on Avalonia 12 with compiled bindings only, that holds the app's windows and is a facade over the background app, which it reaches over the pipe (ADR 0043). Only the background app starts it, from the tray's "Settings…". So far it shows one window, the settings' placeholder, which says whether it reached the background app and switches the callouts through it. How it runs is `docs/app.md` "The UI Executable".
+The UI executable, `MagsUI.exe`: a NativeAOT program of its own, on Avalonia 12 with compiled bindings only, that holds the app's windows and is a facade over the background app, which it reaches over the pipe (ADR 0043). Only the background app starts it, from the tray's "Settings…" and "Overlay". So far it shows the settings' placeholder, which says whether it reached the background app and switches the callouts through it, and the overlay's placeholder, which shows one reading over the game. How it runs is `docs/app.md` "The UI Executable".
 
 ## Entry Points
 
-- `Program`: the single instance (`UiInstance`), then Avalonia's Windows platform, Skia and HarfBuzz.
-- `App`: opens the window and runs the link to the background app while it is open.
+- `Program`: the single instance (`UiInstance`), `--overlay`, then Avalonia's Windows platform, Skia and HarfBuzz.
+- `App`: opens the window unless started for the overlay alone, runs the link to the background app, shows or hides the overlay as the app says (`OverlayFollower`), and ends the process once neither is shown.
+- `OverlayWindow`, with `OverlayModel`: the overlay, with GAME-14's window styles set on its handle.
 - `Link/BackgroundLink`: the handshake through `Mags.Protocol`'s `PipeClient`, holding the connection, and trying again while no app answers, with its states in `Link/LinkState`.
 
 ## Folders
@@ -21,4 +22,4 @@ The UI executable, `MagsUI.exe`: a NativeAOT program of its own, on Avalonia 12 
 
 ## Tests
 
-`tests/Quartermaster.Tests/MagsUI/`: `Link/` for the link's states. The handshake itself is tested in `Protocol/PipeClientTests.cs`.
+`tests/Quartermaster.Tests/MagsUI/`: `Link/` for the link's states, `OverlayFollowerTests` for when the overlay shows and the process ends, and `OverlayModelTests` for the reading and the overlay's window styles. The handshake itself is tested in `Protocol/PipeClientTests.cs`. The overlay drawn over a window, letting a click through and leaving the focus, was checked by hand on the published executable (`docs/app-measuring.md` "The UI Executable").

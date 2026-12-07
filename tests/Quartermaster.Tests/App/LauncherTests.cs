@@ -49,20 +49,31 @@ public class LauncherTests
     [Fact]
     public void OpenUi_StartsTheUiExecutableBesideThisOneWithoutTheShell()
     {
-        var failure = new Launcher(@"C:\App\Quartermaster.exe", Start).OpenUi();
+        var failure = new Launcher(@"C:\App\Quartermaster.exe", Start).OpenUi(overlay: false);
 
         Assert.Null(failure);
         var info = Assert.Single(_started);
         Assert.Equal(@"C:\App\MagsUI.exe", info.FileName);
         Assert.Equal(@"C:\App", info.WorkingDirectory);
         Assert.Empty(info.Arguments);
+        Assert.Empty(info.ArgumentList);
         Assert.False(info.UseShellExecute);
+    }
+
+    [Fact]
+    public void OpenUi_Overlay_StartsTheUiWithTheOverlayArgument()
+    {
+        Assert.Null(new Launcher(@"C:\App\Quartermaster.exe", Start).OpenUi(overlay: true));
+
+        var info = Assert.Single(_started);
+        Assert.Equal(@"C:\App\MagsUI.exe", info.FileName);
+        Assert.Equal(["--overlay"], info.ArgumentList);
     }
 
     [Fact]
     public void OpenUi_WithNoExecutable_StartsNothing()
     {
-        Assert.Equal("the executable's folder is not known", new Launcher(null, Start).OpenUi());
+        Assert.Equal("the executable's folder is not known", new Launcher(null, Start).OpenUi(overlay: false));
         Assert.Empty(_started);
     }
 
@@ -71,7 +82,7 @@ public class LauncherTests
     {
         var launcher = new Launcher(@"C:\App\Quartermaster.exe", _ => throw new Win32Exception(2));
 
-        Assert.Equal("error 2", launcher.OpenUi());
+        Assert.Equal("error 2", launcher.OpenUi(overlay: false));
     }
 
     private IDisposable? Start(ProcessStartInfo info)

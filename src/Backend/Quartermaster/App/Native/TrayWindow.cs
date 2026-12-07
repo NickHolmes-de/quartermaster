@@ -56,6 +56,7 @@ internal sealed class TrayWindow(AppLog log) : ITray
         SetUpVoice = 10,
         UpdatePlaces = 11,
         Settings = 12,
+        Overlay = 13,
     }
 
     /// <summary>
@@ -276,6 +277,8 @@ internal sealed class TrayWindow(AppLog log) : ITray
             }
 
             NativeMethods.AppendMenu(menu, NativeMethods.MF_SEPARATOR, 0, null);
+            var overlay = commands.OverlayShown ? NativeMethods.MF_CHECKED : 0;
+            NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING | overlay, (nuint)MenuItem.Overlay, "Overlay");
             NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, (nuint)MenuItem.Settings, "Settings…");
             var check = commands.StartsWithWindows ? NativeMethods.MF_CHECKED : 0;
             NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING | check, (nuint)MenuItem.StartWithWindows, "Start with Windows");
@@ -329,6 +332,9 @@ internal sealed class TrayWindow(AppLog log) : ITray
                     break;
                 case MenuItem.Settings:
                     commands.OpenSettings();
+                    break;
+                case MenuItem.Overlay:
+                    commands.ToggleOverlay();
                     break;
                 case MenuItem.Quit:
                     commands.Quit();

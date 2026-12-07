@@ -35,6 +35,14 @@ pwsh scripts/measure.ps1 -Launch -Minutes 30
 Starts the published app, measures it idle for 30 minutes with voice loaded, and stops it.
 
 .EXAMPLE
+pwsh scripts/measure.ps1 -Ui -Minutes 30
+Samples the running published UI process, artifacts/publish/MagsUI.exe, as beside the game: show the overlay from the
+tray's "Overlay" first, since the script can't tell what the UI shows. The UI has no targets yet
+(docs/app-measuring.md "The UI Executable"): its CPU is reported without one, its memory's growth is judged, and its
+collections are not read, since it writes no log. -Launch is refused with -Ui, since only the background app shows the
+overlay.
+
+.EXAMPLE
 pwsh scripts/measure.ps1 -Id 1234 -Minutes 2 -WarmupMinutes 0.25
 Measures another process by its id, as a dry run of the growth rule on a process that grows; its collections are not
 read.
@@ -63,7 +71,10 @@ param(
     [double] $WarmupMinutes = 2,
 
     # Measures the process with this id instead of the published app, as a dry run of the growth rule.
-    [int] $Id = 0
+    [int] $Id = 0,
+
+    # Measures the published UI process with the overlay shown instead of the background app.
+    [switch] $Ui
 )
 
 $ErrorActionPreference = 'Stop'
@@ -167,6 +178,16 @@ function Test-VoiceLoaded {
     $text -match 'INFO Voice is ready|Push-to-talk did not start'
 }
 
+if ($Ui) {
+    if ($Launch) {
+        Write-Host 'measure FAILED: -Launch is refused with -Ui; show the overlay from the tray, then measure' -ForegroundColor Red
+        exit 2
+    }
+    if (-not $PSBoundParameters.ContainsKey('Executable')) {
+        $Executable = 'artifacts/publish/MagsUI.exe'
+    }
+}
+
 $launched = $null
 if ($Id -ne 0) {
     $app = Get-Process -Id $Id -ErrorAction SilentlyContinue
@@ -236,9 +257,10 @@ try {
     $warm = @(0..($elapsed.Count - 1) | Where-Object { $elapsed[$_] -ge $WarmupMinutes })
     $workingSetGrowth = if ($warm.Count -gt 0) { Measure-Growth @($warm | ForEach-Object { $workingSet[$_] }) } else { $null }
     $privateGrowth = if ($warm.Count -gt 0) { Measure-Growth @($warm | ForEach-Object { $privateBytes[$_] }) } else { $null }
-    $collections = if ($Id -eq 0) { Measure-CollectionRate $startedUtc $endedUtc } else { $null }
+    $collections = if ($Id -eq 0 -and -not $Ui) { Measure-CollectionRate $startedUtc $endedUtc } else { $null }
 
-    $cpuMet = $cpuPercent -lt $cpuTargetPercent
+    # The UI has no CPU target yet: its figure is reported, not judged (docs/app-measuring.md "The UI Executable").
+    $cpuMet = $Ui -or $cpuPercent -lt $cpuTargetPercent
     $grows = ($null -ne $workingSetGrowth -and $workingSetGrowth.Grows) -or ($null -ne $privateGrowth -and $privateGrowth.Grows)
     $gen2Judged = $null -ne $collections -and $collections.Minutes -ge 60 / $gen2TargetPerHour
     $gen2Met = -not $gen2Judged -or $collections.PerHour[2] -le $gen2TargetPerHour
@@ -253,8 +275,16 @@ try {
         [string]::Format($inv, 'Growth, last quarter on first: working set {0:+0.0;-0.0} MB (allowed {1:F1}), private bytes {2:+0.0;-0.0} MB (allowed {3:F1}): {4}',
             $workingSetGrowth.Change, $workingSetGrowth.Allowed, $privateGrowth.Change, $privateGrowth.Allowed, $verdict)
     }
-    $cpuVerdict = if ($cpuMet) { 'met' } else { 'missed' }
-    $collectionsText = if ($Id -ne 0) {
+    $cpuText = if ($Ui) {
+        [string]::Format($inv, 'CPU {0:F2} % of one core (no target yet)', $cpuPercent)
+    }
+    else {
+        [string]::Format($inv, 'CPU {0:F2} % of one core (target under {1} %: {2})', $cpuPercent, $cpuTargetPercent, $(if ($cpuMet) { 'met' } else { 'missed' }))
+    }
+    $collectionsText = if ($Ui) {
+        'Collections not read: the UI writes no log'
+    }
+    elseif ($Id -ne 0) {
         'Collections not read for another process'
     }
     elseif ($null -eq $collections) {
@@ -267,9 +297,9 @@ try {
             $gen2Verdict, $collections.Minutes)
     }
     $line = [string]::Format($inv,
-        'measure {0}: {1:F1} min, {2} samples. Working set peak {3:F1} MB, average {4:F1} MB. {5}. CPU {6:F2} % of one core (target under {7} %: {8}). {9}',
-        $(if ($ok) { 'ok' } else { 'MISSED' }), ($wall / 60), $workingSet.Count, $peak, $average,
-        $growthText, $cpuPercent, $cpuTargetPercent, $cpuVerdict, $collectionsText)
+        'measure {0}{1}: {2:F1} min, {3} samples. Working set peak {4:F1} MB, average {5:F1} MB. {6}. {7}. {8}',
+        $(if ($ok) { 'ok' } else { 'MISSED' }), $(if ($Ui) { ' (UI)' } else { '' }), ($wall / 60), $workingSet.Count, $peak, $average,
+        $growthText, $cpuText, $collectionsText)
     if ($ok) {
         Write-Host $line -ForegroundColor Green
         exit 0

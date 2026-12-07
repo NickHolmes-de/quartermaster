@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Avalonia;
+using Mags.Protocol;
 
 namespace MagsUI;
 
@@ -12,8 +13,11 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        // Started for the overlay alone, a second start asks the first for nothing: the background app tells it over
+        // the pipe to show the overlay.
+        var overlayOnly = args.Contains(UiArguments.Overlay, StringComparer.Ordinal);
         App? app = null;
-        using var instance = UiInstance.TryAcquire(() => app?.BringForward());
+        using var instance = UiInstance.TryAcquire(() => app?.BringForward(), askFirst: !overlayOnly);
         if (instance is null)
         {
             return 0;
@@ -28,7 +32,7 @@ internal static class Program
 
         // The guard is given up as the window's app exits, so that a start that comes while this process ends opens a
         // window of its own rather than asking this one.
-        return AppBuilder.Configure(() => app = new App { Exiting = instance.Dispose })
+        return AppBuilder.Configure(() => app = new App { Exiting = instance.Dispose, OverlayOnly = overlayOnly })
             .UseWin32()
             .UseSkia()
             .UseHarfBuzz()
