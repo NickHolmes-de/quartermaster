@@ -15,7 +15,7 @@ namespace Quartermaster.GameData.Extraction;
 internal sealed partial class ContractsExtraction
 {
     // The fields of a generator's handler that hold its contracts. A legacy handler's ContractLegacy records are of
-    // another struct, which the design leaves out (#488).
+    // another struct, read through their broker entries, which the extraction doesn't read yet (#535).
     private static readonly string[] ContractLists = ["contracts", "introContracts", "serviceBeaconContracts", "PVPBountyContract"];
 
     private readonly RecordWalk _walk;

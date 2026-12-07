@@ -165,7 +165,7 @@ A blueprint is a `CraftingBlueprintRecord`, such as `BP_CRAFT_POWR_JUST_S00_Jenn
 
 ### A Contract
 
-Contracts are generated from 113 `ContractGenerator` records, such as `InterSec_KillShip`. Each holds `generators`, handlers of several kinds: `ContractGeneratorHandler_Career` (221, with 2,168 `CareerContract` and 19 introductory contracts), `_List` (57, with 370 `Contract`), and a few series, beacons and bounties. 349 of the 2,578 contracts are `notForRelease`, which leaves 2,229. A handler has a `notForRelease` of its own, which holds back 361 more, so the contracts' extraction keeps 1,874 ("Contracts, Factions and Standings" in `docs/universe-store.md`). A `ContractGeneratorHandler_Legacy` holds 419 `ContractLegacy` records besides, of a struct not traced (#488).
+Contracts are generated from 113 `ContractGenerator` records, such as `InterSec_KillShip`. Each holds `generators`, handlers of several kinds: `ContractGeneratorHandler_Career` (221, with 2,168 `CareerContract` and 19 introductory contracts), `_List` (57, with 370 `Contract`), and a few series, beacons and bounties. 349 of the 2,578 contracts are `notForRelease`, which leaves 2,229. A handler has a `notForRelease` of its own, which holds back 361 more, so the contracts' extraction keeps 1,874 ("Contracts, Factions and Standings" in `docs/universe-store.md`). One generator's `ContractGeneratorHandler_Legacy` holds 419 `ContractLegacy` records besides, in `legacyContracts`, whose faction and the rest are in another record ("A Legacy Contract").
 
 | What | Where | Example (`InterSec_Bounty_Nyx_Hard`) |
 |---|---|---|
@@ -182,7 +182,32 @@ Contracts are generated from 113 `ContractGenerator` records, such as `InterSec_
 
 Of the 2,229 released contracts, 1,867 have a range of standings, 1,940 give a fixed amount of reputation, 737 give a blueprint pool, and 2,080 give a calculated reward. A calculated reward's aUEC is the game's servers' to work out: the archive holds no amount.
 
-The 2,584 `MissionBrokerEntry` records are an older form of mission, with their own givers, rewards and localities. No definition in this build's logs named one ("How the Game's Names Join"), so they were not traced further.
+### A Legacy Contract
+
+#534's probe read the 419 `ContractLegacy` records of LIVE 4.10 on the PC, as the earlier probes did, and counted them, listing none by name.
+
+- **The record holds little of its own**: `id` (a GUID), `debugName`, `notForRelease` (17 are set), a `generationParams` of how many may be offered at once, and `missionBrokerEntry`, a reference to a `MissionBrokerEntry` record. Its `template`, `contractResults`, `additionalPrerequisites` and `paramOverrides` are empty on all 419, and its handler names no `factionReputation` and holds no prerequisites. So it names no faction, standing or area itself.
+- **Its ID and name are the exact key, as a contract's are**: the 419 IDs and the 419 names are all different, none of them a `Contract`'s or a `CareerContract`'s, and no record has the ID. The developer's logs named 54 of them, each by its `debugName` and its `id` as the marker's `contractDefinitionId` ("How the Game's Names Join").
+- **Its broker entry holds the rest**: each of the 402 whose own flag is not set names a different `MissionBrokerEntry`, whose record name is the contract's `debugName` after the struct (`MissionBrokerEntry.<debugName>`), though its record's GUID is not the contract's `id`. The entry has a `notForRelease` of its own, set on 16 of the 402, so that 386 are released by both.
+
+What the broker entry holds, against what `contracts` keeps (`docs/universe-store.md` "Contracts, Factions and Standings"):
+
+| What | Where in the `MissionBrokerEntry` | On LIVE 4.10 |
+|---|---|---|
+| Its faction and ladder | `reputationRequirements`, an `SReputationMissionRequirementsParams` whose `expression` holds one `SReputationMissionGiverRequirementParams`: `factionReputation` and `reputationScope` | Covalex Shipping on the Hauling ladder, all 402 |
+| The standing it is offered at | the same requirement's `standing` and `comparison` | `GreaterThanOrEqualTo` a standing on 394, from `ReputationStanding_Hauling_Rank1` to `_Rank6`; `EqualTo` `_Rank0` on 8. No upper standing is named |
+| The reputation it gives | `missionResultReputationRewards`, five `SReputationAmountListParams`, of which only the first holds an amount: an `SReputationAmountParams` with `factionReputation`, `reputationScope` and `reward`, an `SReputationRewardAmount` | the requirement's faction and ladder on all 402; 50 to 8,000, rising with the standing |
+| Where it is offered | `locationMissionAvailable`, one `StarMapObject`, or `localityAvailable`, a `MissionLocality`: the same records a contract's prerequisites name | a place on 319, a locality on 83 |
+| Its title | `title`, a key whose text holds `~mission(…)` tokens, as a contract's `Title` does | all 402 have text; 394 hold a token |
+| Its kind | `type`, a `MissionType` record | five hauling types: `Hauling_Planetary`, `Hauling_Solar`, `Hauling_Local`, `Hauling_Interstellar` and `Hauling` |
+| Its reward | `missionReward.reward`, an `int32` in `currencyType` `UEC` | a fixed amount on all 402, 172 different amounts |
+| Its difficulty | `missionDifficulty`, an `int32` | 2 or 3, not the four ratings a contract has |
+| Its giver | `missionGiverRecord`, a `MissionGiver`, and an organisation property naming a `MissionOrganization` | the giver's record has no faction field; the organisation is Covalex's, and was not read further |
+
+- **The faction and ladder agree**: the requirement's and the reward's are the same on all 402. Which of the five reward lists is which outcome is not stated; the first is most likely success, since the others are empty.
+- **Its aUEC is in the archive**, unlike a contract's calculated reward, which the game's servers work out.
+
+The rest of the 2,584 `MissionBrokerEntry` records, those no released `ContractLegacy` names, are an older form of mission, with their own givers, rewards and localities. They were not traced further.
 
 ### Factions and Their Standings
 
@@ -239,7 +264,7 @@ Only raw Quantanium decays: its `ResourceType` has a `ResourceTypeVolatility` wi
 - **`Game.log`'s purchase line** (`docs/game-log.md` "Lines Found, Not Parsed") names `itemClassGUID[…]`, which is the record's GUID, and `itemName[…]`, which is the record's name without `EntityClassDefinition.`, compared without case. In the developer's logs, every purchase line but one named a record both ways, the same record each time, ships among them. The probe only counted them, and read out no line.
 - **`vehicle.state.class_name`** (`docs/telemetry-stream.md`) is the ship's class, the same form of name as the purchase line's ships. It was not checked against the stream, which only the ledger holds.
 - **`Game.log`'s blueprint line** (`Received Blueprint: <item>`, `docs/game-log.md` "Lines Found, Not Parsed") names the item's display name. Matched to the items blueprints make, by the `global.ini` text of their name keys, 1,609 of the 1,620 names name one item; 11 name variants of one. In the 29 logs of this build on the PC at the probe, each of the 34 lines named one item, and so one blueprint. (The survey in `docs/game-log.md` counted fewer logs.)
-- **`Game.log`'s contract marker** (`docs/game-log-travel.md` "Contracts") names `contract [<definition>]`, a contract's `debugName`; `contractDefinitionId[…]`, its `id`; and `generator name […]`, its `ContractGenerator` record's name. In the logs of this build, 13 of the 14 definitions seen named exactly one contract, its ID matched each time, and every generator name was a record's. The 2,578 contracts hold 2,561 names: 15 names stand for two contracts each, such as `Refueling_Decoy_Nyx`, and 3 contracts have none, so the ID is the exact key.
+- **`Game.log`'s contract marker** (`docs/game-log-travel.md` "Contracts") names `contract [<definition>]`, a contract's `debugName`; `contractDefinitionId[…]`, its `id`; and `generator name […]`, its `ContractGenerator` record's name. In the logs of this build, 13 of the 14 definitions seen named exactly one contract, its ID matched each time, and every generator name was a record's. The 2,578 contracts hold 2,561 names: 15 names stand for two contracts each, such as `Refueling_Decoy_Nyx`, and 3 contracts have none, so the ID is the exact key. A legacy contract is named the same way: in all the developer's logs, 54 IDs were a `ContractLegacy`'s `id`, each with its `debugName` as the definition ("A Legacy Contract"). Some definitions keep their name and change their ID between builds, so an ID from an older build's log may find nothing (#545).
 - **A contract to its faction**: through its handler's `factionReputation` ("A Contract"), not the definition's first part. The ledger takes it from there, by the definition's ID, with the first part as a fallback (ADR 0029).
 - **A blueprint to a contract**: blueprint → the pools that hold it → the contracts whose results give those pools → each one's faction, standings and area.
 - **A recipe to where its materials are mined**: a recipe names refined resources; an ore's `refinedVersion` names its refined resource; a `MineableElement` names its ore; and so on up to the provider and its place ("Where a Resource Is Found").

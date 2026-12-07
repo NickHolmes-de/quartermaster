@@ -257,7 +257,25 @@ Built by #481. `ContractsExtraction` builds the seven tables.
 | `contract_areas` | `contract`, `area` (keys) | Each area a contract's handler or the contract itself names: 2,001 |
 | `contract_pools` | `contract`, `pool` (keys), `pool_chance_share` (figure) | Each blueprint pool a contract gives, once, and its `chance`: the chance the pool is given, not that a blueprint of it is, which is not stated: 968 |
 
-**Which contracts**: those of a `ContractGenerator`'s handlers in the fields that hold a `Contract` or a `CareerContract` (`contracts`, `introContracts`, `serviceBeaconContracts` and `PVPBountyContract`), where neither the contract nor its handler is `notForRelease`. On LIVE 4.10 that keeps 1,874 of the 2,587 these fields hold: 352 are not for release themselves, and 361 more are in a handler that is not. The handler's flag is kept since none of the 346 contract definitions in the developer's logs named a contract only such a handler holds. A legacy handler's 419 `ContractLegacy` records, of another struct, are left out (#488).
+**Which contracts**: those of a `ContractGenerator`'s handlers in the fields that hold a `Contract` or a `CareerContract` (`contracts`, `introContracts`, `serviceBeaconContracts` and `PVPBountyContract`), where neither the contract nor its handler is `notForRelease`. On LIVE 4.10 that keeps 1,874 of the 2,587 these fields hold: 352 are not for release themselves, and 361 more are in a handler that is not. The handler's flag is kept since none of the 346 contract definitions in the developer's logs named a contract only such a handler holds. A legacy handler's 419 `ContractLegacy` records, of another struct, are not read yet: "The legacy contracts" below designs how they are, and #535 builds it.
+
+**The legacy contracts**, as designed: a `ContractGeneratorHandler_Legacy`'s `legacyContracts`, read through the `MissionBrokerEntry` each names, since the record holds little of its own (`docs/game-data.md` "A Legacy Contract"). Each is a row of `contracts` and its areas, as a contract's are, so that the ledger's join by ID (ADR 0029), the views and the allow-list need no change. Once it is built, the descriptions of `contracts`, `areas` and their counts above say where a legacy contract's columns come from:
+
+| Column | From |
+|---|---|
+| `id`, `name` | the `ContractLegacy`'s `id` and `debugName` |
+| `title` | the entry's `title`, its tokens left out as a contract's `Title` is |
+| `kind` | the entry's `type`, its `MissionType` record's name without its struct: `Hauling_Planetary` |
+| `faction`, `ladder` | the `factionReputation` and `reputationScope` of the entry's one `SReputationMissionGiverRequirementParams` in `reputationRequirements.expression`, null as a contract's are where a record is missing or the ladder is a placeholder's |
+| `min_standing`, `max_standing` | that requirement's `standing` and its `comparison`: for `GreaterThanOrEqualTo`, the standing and the last standing of its ladder, in the ladder's order; for `EqualTo`, the standing as both; for any other comparison, or an expression of more or fewer than one requirement, both null and the entry counted as unreadable |
+| `gives_reputation` | the amount of the entry's `missionResultReputationRewards` for its own faction and ladder, taken from the first list that holds one, by the rule a contract's `ContractResult_LegacyReputation` follows: 0 where none does, and null where the amount's record or the requirement's faction is missing, so that "none" and "not known" stay apart |
+| its areas (`contract_areas`) | the entry's `localityAvailable`, a locality's record, or its `locationMissionAvailable`, a place as an area of itself, each counted where the places' table lacks it as a contract's prerequisites are |
+| its pools (`contract_pools`) | none, since the entry gives no blueprint |
+
+- **Which legacy contracts**: those whose handler, the `ContractLegacy` itself and its entry are each released, so that a contract held back anywhere is left out, as a career contract held back by its handler is: 386 of the 419 on LIVE 4.10. The developer's logs named 54, all among them.
+- **Why the last standing for "at least"**: the views read a contract as offered from its `min_standing` through its `max_standing` (`docs/crew-member-query.md` "The Views"). The top of the ladder says "from this standing on" in that form, where a null would read as no range.
+- **What is counted**, in the lines a contract's are: a reference of the contract or its entry to a record the database lacks, or an empty one where one is needed (a contract with no entry); and an entry the extraction can't read, by the rule of "The Rules for Every Table".
+- **Left out**: the entry's aUEC reward (`missionReward.reward`), which no other contract has, so that `contracts` keeps no column only the legacy contracts fill; its `missionDifficulty`, as a contract's difficulty is; its giver and organisation; and the `MissionBrokerEntry` records no released `ContractLegacy` names. What the other four reward lists stand for is not stated, so only the first that holds an amount is read.
 
 `contracts`:
 
