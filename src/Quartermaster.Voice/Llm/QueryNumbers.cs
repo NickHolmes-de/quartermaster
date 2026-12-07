@@ -16,7 +16,12 @@ namespace Quartermaster.Voice.Llm;
 /// after the comma of <c>LIMIT 10, 5</c>, is left out, since it bounds the rows sent and is never a value of the result,
 /// so that a computed count of 5 under <c>LIMIT 5</c> is still allowed. It is kept apart, in
 /// <see cref="WrittenNumbers.Bounds"/>, since it sets the result's row count when it cuts the result. One in brackets stays in, since a subquery's
-/// <c>LIMIT</c> sets what its outer select counts, and so does one beside an arithmetic operator. Each is kept by its size, without its sign, since a minus before it is the
+/// <c>LIMIT</c> sets what its outer select counts, and so does one beside an arithmetic operator. The numbers and joins
+/// of the outer select's <c>ORDER BY</c>, from its <c>BY</c> to its <c>LIMIT</c> or the end, brackets and all, are kept
+/// apart, in <see cref="WrittenNumbers.Ordered"/> (#552): they set only the rows' order when every row is sent and the
+/// outer select has no <c>LIMIT</c>, and otherwise pick which rows are sent, and so can choose a value. Its dates are
+/// no input of the call, and its arithmetic is named as anywhere else. A subquery's or a window's <c>ORDER BY</c> is in
+/// brackets and stays in. Each is kept by its size, without its sign, since a minus before it is the
 /// query's arithmetic. A query that joins text with <c>||</c> outside its strings and comments can build a number from
 /// pieces (<c>CAST('5' || '0000' AS INTEGER)</c>), so its <see cref="WrittenNumbers.Joins"/> withholds every computed
 /// value. It also gives what the number check allows as the call's inputs (#428): the outer select's <c>LIMIT</c> when it
@@ -48,15 +53,30 @@ internal static partial class QueryNumbers
     /// </param>
     internal sealed record WrittenNumbers(HashSet<double> Sizes, HashSet<double> Bounds, bool Joins, bool Arithmetic, bool CountChosen, long? Limit, HashSet<string> Dates)
     {
-        /// <summary>Whether a computed value of this size may be one the query wrote.</summary>
-        public bool Holds(double value) => Joins || Sizes.Contains(Math.Abs(value));
+        /// <summary>The numbers the outer select's <c>ORDER BY</c> writes, left out of <see cref="Sizes"/>.</summary>
+        public HashSet<double> Ordered { get; init; } = [];
+
+        /// <summary>Whether the outer select's <c>ORDER BY</c> joins text, left out of <see cref="Joins"/>.</summary>
+        public bool OrderingJoins { get; init; }
+
+        /// <summary>Whether the outer select has a <c>LIMIT</c>, which with its <c>ORDER BY</c> picks the rows sent.</summary>
+        public bool Bounded { get; init; }
+
+        /// <summary>
+        /// Whether a computed value of this size may be one the query wrote. The outer <c>ORDER BY</c>'s numbers and
+        /// joins count too unless <paramref name="sentWhole"/> and the outer select has no <c>LIMIT</c>, since only
+        /// then does the order pick no row (#552): <c>ORDER BY abs(x - 50000) LIMIT 1</c> chooses 50,000.
+        /// </summary>
+        public bool Holds(double value, bool sentWhole = false) =>
+            Joins || Sizes.Contains(Math.Abs(value))
+            || ((!sentWhole || Bounded) && (OrderingJoins || Ordered.Contains(Math.Abs(value))));
 
         /// <summary>
         /// Whether a row count of the result, all of it or the rows not sent, may be one the query chose: equal to a
         /// number it wrote, its outer <c>LIMIT</c> and <c>OFFSET</c> included, since a bound that cuts the result is its
-        /// count, or any count under a bound <see cref="CountChosen"/> marks.
+        /// count, or any count under a bound <see cref="CountChosen"/> marks. The outer <c>ORDER BY</c> sets no count.
         /// </summary>
-        public bool HoldsCount(long count) => CountChosen || Holds(count) || Bounds.Contains(count);
+        public bool HoldsCount(long count) => CountChosen || Joins || Sizes.Contains(count) || Bounds.Contains(count);
     }
 
     /// <summary>A number in text, as SQLite reads a text's leading number: digits, a fraction and an exponent.</summary>
@@ -99,6 +119,13 @@ internal static partial class QueryNumbers
         // How deep in brackets the reader is: 0 is the outer select, the only one whose LIMIT bounds the rows sent.
         var depth = 0;
 
+        // Whether the reader is in the outer select's ORDER BY, from its BY to its LIMIT or the end: its numbers and joins
+        // are kept apart, since they choose a value only where a bound picks the rows, and its dates are no input.
+        var ordering = false;
+        var ordered = new HashSet<double>();
+        var orderingJoins = false;
+        var orderingDates = new HashSet<string>(StringComparer.Ordinal);
+
         var i = 0;
         while (i < sql.Length)
         {
@@ -111,7 +138,8 @@ internal static partial class QueryNumbers
 
             if (c == '|' && At(sql, i + 1) == '|')
             {
-                joins = true;
+                joins |= !ordering;
+                orderingJoins |= ordering;
                 Read('|');
                 i += 2;
                 continue;
@@ -124,7 +152,8 @@ internal static partial class QueryNumbers
                 var bound = depth == 0
                     && ((last == 'k' && BoundWords.Contains(lastWord)) || (last == ',' && beforeLast == 'b'));
                 var before = last is '+' or '*' or '/' or '%' || (last == '-' && beforeLast is 'v' or 'b');
-                var found = bound ? new HashSet<double>() : numbers;
+                // The outer ORDER BY ends at the LIMIT, so none of its literals is a bound.
+                var found = bound ? new HashSet<double>() : ordering ? ordered : numbers;
                 i = Literal(sql, i, found);
                 var next = NextSignificant(sql, i);
                 var after = At(sql, next) is '+' or '*' or '%'
@@ -172,8 +201,15 @@ internal static partial class QueryNumbers
             var outer = depth == 0;
             depth += c == '(' ? 1 : c == ')' ? -1 : 0;
             var start = i;
-            i = Other(sql, i, numbers, dates);
+            var wordBefore = last is 'k' or 'v' ? lastWord : string.Empty;
+            i = ordering ? Other(sql, i, ordered, orderingDates) : Other(sql, i, numbers, dates);
             lastWord = sql[start..i];
+
+            // The outer ORDER BY runs to its LIMIT or the end; a subquery's, or a window's, is in brackets and stays in.
+            ordering = outer
+                ? (ordering && !lastWord.Equals("limit", StringComparison.OrdinalIgnoreCase) && c != ';')
+                    || (wordBefore.Equals("order", StringComparison.OrdinalIgnoreCase) && lastWord.Equals("by", StringComparison.OrdinalIgnoreCase))
+                : ordering;
 
             // In the outer bound, anything but its literals, OFFSET, the comma and the end sets the count.
             countChosen |= outer && limited && !BoundWords.Contains(lastWord) && c is not (',' or ';');
@@ -189,7 +225,12 @@ internal static partial class QueryNumbers
         long? limit = boundParts == 1 && limitLiteral is { } literal && literal == Math.Floor(literal) && literal <= long.MaxValue
             ? (long)literal
             : null;
-        return new WrittenNumbers(numbers, bounds, joins, arithmetic, countChosen, limit, dates);
+        return new WrittenNumbers(numbers, bounds, joins, arithmetic, countChosen, limit, dates)
+        {
+            Ordered = ordered,
+            OrderingJoins = orderingJoins,
+            Bounded = limited,
+        };
     }
 
     /// <summary>The words after which a minus is a number's sign, not arithmetic: <c>SELECT -5</c>, <c>WHEN x THEN -1</c>.</summary>

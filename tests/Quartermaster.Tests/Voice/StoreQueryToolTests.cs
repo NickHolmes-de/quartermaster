@@ -384,6 +384,7 @@ public sealed class StoreQueryToolTests : IDisposable
     [InlineData("SELECT count(*) FROM (SELECT x FROM t LIMIT 5 OFFSET 2)", new double[0], false)]
     [InlineData("WITH c AS (SELECT x FROM t LIMIT 2 + 3) SELECT count(*) FROM c LIMIT 1", new[] { 1d }, false)]
     [InlineData("SELECT x FROM t LIMIT 5 OFFSET (SELECT 3)", new[] { 5d }, true)]
+    [InlineData("SELECT x FROM t ORDER BY (x + 1) LIMIT 5 OFFSET 2", new[] { 2d, 5d }, true)]
     public void QueryNumbers_KeepsTheOuterBoundsApart(string sql, double[] bounds, bool chosen)
     {
         var written = QueryNumbers.Of(sql);
@@ -418,6 +419,13 @@ public sealed class StoreQueryToolTests : IDisposable
     [InlineData("SELECT X'3530303030', x'31'", new[] { 50000d, 1d })]
     [InlineData("SELECT max(x) FROM t", new double[0])]
     [InlineData("SELECT '12", new[] { 12d })]
+    [InlineData("SELECT d, count(*) AS n FROM t GROUP BY d ORDER BY CASE d WHEN 'easy' THEN 1 ELSE 2 END", new double[0])]
+    [InlineData("SELECT x FROM t WHERE y = 3 order /* c */ by abs(x - 4), '5' DESC LIMIT 6", new[] { 3d })]
+    [InlineData("SELECT x FROM t ORDER BY 2; SELECT 7", new[] { 7d })]
+    [InlineData("SELECT x FROM (SELECT x FROM t ORDER BY 7 LIMIT 2)", new[] { 7d, 2d })]
+    [InlineData("WITH c AS (SELECT x FROM t ORDER BY 7) SELECT x FROM c ORDER BY 8", new[] { 7d })]
+    [InlineData("SELECT row_number() OVER (ORDER BY 9) AS n FROM t", new[] { 9d })]
+    [InlineData("SELECT \"order\" FROM t WHERE y = 7", new[] { 7d })]
     public void QueryNumbers_ReadsTheNumbersTheSqlWrites(string sql, double[] expected)
     {
         var written = QueryNumbers.Of(sql);
@@ -538,6 +546,7 @@ public sealed class StoreQueryToolTests : IDisposable
     [InlineData("SELECT percentile_cont(hours, 0.25) AS hours FROM runs LIMIT 1", false)]
     [InlineData("SELECT x FROM t WHERE day = '2026-12-01' -- 5 + 5\n", false)]
     [InlineData("SELECT x FROM t /* 1 * 2 */ LIMIT 3", false)]
+    [InlineData("SELECT x FROM t ORDER BY x * 2 - 1", true)]
     public void QueryNumbers_FindsArithmeticBesideANumberItWrote(string sql, bool arithmetic) =>
         Assert.Equal(arithmetic, QueryNumbers.Of(sql).Arithmetic);
 
@@ -553,8 +562,35 @@ public sealed class StoreQueryToolTests : IDisposable
     [Theory]
     [InlineData("SELECT 'a' || 'b'", true)]
     [InlineData("SELECT 'a||b', \"c||d\" -- ||\n /* || */", false)]
+    [InlineData("SELECT x FROM t ORDER BY 'a' || x", false)]
     public void QueryNumbers_FindsAJoinOutsideStringsAndComments(string sql, bool joins) =>
         Assert.Equal(joins, QueryNumbers.Of(sql).Joins);
+
+    [Theory]
+    [InlineData("SELECT d FROM t ORDER BY CASE d WHEN 'easy' THEN 1 ELSE 2 END", new[] { 1d, 2d }, false, false)]
+    [InlineData("SELECT d FROM t ORDER BY abs(x - 50000) LIMIT 1", new[] { 50000d }, false, true)]
+    [InlineData("SELECT d FROM t ORDER BY 'a' || '5', '2026-11'", new[] { 5d, 2026d }, true, false)]
+    [InlineData("SELECT d FROM (SELECT d FROM t ORDER BY 7 LIMIT 1) ORDER BY 8", new[] { 8d }, false, false)]
+    public void QueryNumbers_KeepsTheOuterOrderByApart(string sql, double[] ordered, bool joins, bool bounded)
+    {
+        var written = QueryNumbers.Of(sql);
+
+        Assert.Equal(ordered.Order(), written.Ordered.Order());
+        Assert.Equal(joins, written.OrderingJoins);
+        Assert.False(written.Joins);
+        Assert.Equal(bounded, written.Bounded);
+        Assert.Empty(written.Dates);
+    }
+
+    [Theory]
+    [InlineData("SELECT activity, count(*) AS run_count FROM runs GROUP BY activity ORDER BY abs(count(*) - 3)", true)]
+    [InlineData("SELECT activity, count(*) AS run_count FROM runs GROUP BY activity ORDER BY abs(count(*) - 3) LIMIT 1", false)]
+    [InlineData("SELECT activity, count(*) AS run_count FROM runs GROUP BY activity ORDER BY abs(count(*) - CAST('3' || '' AS INTEGER)) LIMIT 1", false)]
+    public void AComputedValue_EqualToANumberOfTheOuterOrderBy_IsAllowedOnlyWhenTheOrderPicksNoRow(string sql, bool allowed)
+    {
+        // The three mining runs: under a LIMIT the order picks the row whose count is 3 (#552).
+        Assert.Equal(allowed, CheckOf(Run(sql)).Passes("You have 3 mining runs."));
+    }
 
     [Theory]
     [InlineData("SELECT x FROM t LIMIT 3", 3L)]
@@ -583,6 +619,7 @@ public sealed class StoreQueryToolTests : IDisposable
     [InlineData("SELECT x FROM t WHERE day = '2026-02-30' OR month = '2026-13'", new string[0])]
     [InlineData("SELECT x FROM t WHERE note = '12026-11' OR note = '2026-11-3x' OR note = 'v2026-1'", new string[0])]
     [InlineData("SELECT x FROM t WHERE y = 2026", new string[0])]
+    [InlineData("SELECT x FROM t ORDER BY day = '2026-11-03'", new string[0])]
     public void QueryNumbers_GivesTheDatesItsStringsWrite_Whole(string sql, string[] dates) =>
         Assert.Equal(dates.Order(), QueryNumbers.Of(sql).Dates.Order());
 

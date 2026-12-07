@@ -169,6 +169,16 @@ public sealed class MadeUpStoreTests : IDisposable
         Assert.Equal(holds, LlmMeasure.Missing([["41,000"]], [answer]).Count == 0);
 
     [Fact]
+    public void ACountEqualToANumberInTheOuterOrderBy_PassesTheCheck()
+    {
+        // One of #543's runs: the 2 of the ORDER BY's CASE sets only the rows' order, and withheld the easy runs' count (#552).
+        var check = new AnswerCheck(new DateOnly(2026, 12, 10));
+        check.Ran(_store.Tool.Run("SELECT difficulty, pooled_rate(profit_auec, outcome, hours) AS rate_per_hour, COUNT(*) AS run_count FROM runs WHERE difficulty IN ('easy', 'hard') GROUP BY difficulty ORDER BY CASE difficulty WHEN 'easy' THEN 1 ELSE 2 END"));
+
+        Assert.Empty(check.Failures(["That's from only 2 easy runs and 6 hard ones."]));
+    }
+
+    [Fact]
     public void AComputedColumn_WithNoUnit_OrWithText_IsAnError()
     {
         var unnamed = _store.Tool.Run("SELECT sum(profit_auec) FROM runs");

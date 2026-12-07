@@ -19,7 +19,8 @@ namespace Quartermaster.Voice.Llm;
 /// holds text, or whose name has no unit, or a plain column of no kind, gives an error instead, so that every value
 /// leaves with its kind. A computed value equal to a number the
 /// query wrote (<see cref="QueryNumbers"/>) is sent, but not allowed by the result, so that the model can't pass off a
-/// figure of its own as the store's; a plain column's values come from the store, and are allowed whatever the query
+/// figure of its own as the store's, a number of the outer <c>ORDER BY</c> among them unless every row is sent and the
+/// outer select has no <c>LIMIT</c> (#552); a plain column's values come from the store, and are allowed whatever the query
 /// filtered on. So is the result's row count, and the count of the rows not sent, when the query may have chosen it
 /// (<see cref="QueryNumbers.WrittenNumbers.HoldsCount"/>).
 /// </summary>
@@ -292,10 +293,12 @@ public sealed partial class StoreQueryTool(QueryConnection connection, Action<St
         var written = QueryNumbers.Of(sql);
         var cleaned = new List<string?[]>();
         var withheld = new List<bool[]>();
+        var withheldWhole = new List<bool[]>();
         foreach (var row in rows.Rows)
         {
             var values = new string?[row.Length];
             var ownNumbers = new bool[row.Length];
+            var ownNumbersWhole = new bool[row.Length];
             for (var i = 0; i < row.Length; i++)
             {
                 var computed = rows.Columns[i].Origin is null;
@@ -315,11 +318,15 @@ public sealed partial class StoreQueryTool(QueryConnection connection, Action<St
                 values[i] = computed && kinds[i].Kind == StoreKind.Word ? $"{value} {NetWordEnding}" : value;
 
                 // A name a function gave is the store's, never a number of the query's, and the number check reads it as a name.
-                ownNumbers[i] = computed && kinds[i].Kind == StoreKind.Figure && IsWritten(row[i], value, written);
+                // The outer ORDER BY's numbers withhold it too, unless every row is sent, which is known only once the
+                // result fits (#552).
+                ownNumbers[i] = computed && kinds[i].Kind == StoreKind.Figure && IsWritten(row[i], value, written, sentWhole: false);
+                ownNumbersWhole[i] = computed && kinds[i].Kind == StoreKind.Figure && IsWritten(row[i], value, written, sentWhole: true);
             }
 
             cleaned.Add(values);
             withheld.Add(ownNumbers);
+            withheldWhole.Add(ownNumbersWhole);
         }
 
         var nameNote = elsewhere?.Invoke();
@@ -338,6 +345,7 @@ public sealed partial class StoreQueryTool(QueryConnection connection, Action<St
                 // rows not sent, which it sets too.
                 var countWritten = written.HoldsCount(rows.Count);
                 var allowed = new List<string>();
+                var own = kept == rows.Count ? withheldWhole : withheld;
                 if (!countWritten)
                 {
                     allowed.Add(Figures.Count(rows.Count));
@@ -347,7 +355,7 @@ public sealed partial class StoreQueryTool(QueryConnection connection, Action<St
                 {
                     for (var i = 0; i < kinds.Length; i++)
                     {
-                        if (cleaned[r][i] is not { Length: > 0 } value || withheld[r][i])
+                        if (cleaned[r][i] is not { Length: > 0 } value || own[r][i])
                         {
                             continue;
                         }
@@ -375,11 +383,12 @@ public sealed partial class StoreQueryTool(QueryConnection connection, Action<St
 
     /// <summary>
     /// Whether a computed value may be one the query wrote: its size, as SQLite gave it or as it is rounded to be sent,
-    /// equal to one of <paramref name="written"/>, or any value of a query that joins text.
+    /// equal to one of <paramref name="written"/>, or any value of a query that joins text; the outer <c>ORDER BY</c>'s
+    /// counted unless <paramref name="sentWhole"/> (<see cref="QueryNumbers.WrittenNumbers.Holds"/>).
     /// </summary>
-    private static bool IsWritten(object? raw, string cleaned, QueryNumbers.WrittenNumbers written) =>
-        (raw is long or double && written.Holds(Convert.ToDouble(raw, CultureInfo.InvariantCulture)))
-        || NumberCheck.Numbers(cleaned).Any(n => written.Holds((double)n));
+    private static bool IsWritten(object? raw, string cleaned, QueryNumbers.WrittenNumbers written, bool sentWhole) =>
+        (raw is long or double && written.Holds(Convert.ToDouble(raw, CultureInfo.InvariantCulture), sentWhole))
+        || NumberCheck.Numbers(cleaned).Any(n => written.Holds((double)n, sentWhole));
 
     /// <summary>
     /// A value cleaned by its kind: a name as a <see cref="GameName"/> is, a key, word or date as it is, and a figure
