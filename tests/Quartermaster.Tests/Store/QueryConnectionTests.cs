@@ -17,14 +17,14 @@ public sealed class QueryConnectionTests : IDisposable
     public QueryConnectionTests()
     {
         _writer = SqliteConnection.Open(_name, SqliteOpenOptions.ReadWrite | SqliteOpenOptions.Create | SqliteOpenOptions.Uri);
-        _writer.Execute("CREATE TABLE runs (ship TEXT, profit REAL, hours REAL, secret TEXT)");
-        _writer.Execute("INSERT INTO runs VALUES ('Cutlass', 30000, 1.0, 'x'), ('Cutlass', 10000, 3.0, 'y'), ('Prospector', 5000, 1.0, 'z')");
+        _writer.Execute("CREATE TABLE runs (ship TEXT, profit REAL, outcome TEXT, hours REAL, secret TEXT)");
+        _writer.Execute("INSERT INTO runs VALUES ('Cutlass', 30000, 'profit', 1.0, 'x'), ('Cutlass', 10000, 'profit', 3.0, 'y'), ('Prospector', 5000, 'profit', 1.0, 'z')");
         _writer.Execute("CREATE TABLE hidden (word TEXT)");
         _writer.Execute("INSERT INTO hidden VALUES ('a'), ('b')");
         _otherWriter = SqliteConnection.Open(_other, SqliteOpenOptions.ReadWrite | SqliteOpenOptions.Create | SqliteOpenOptions.Uri);
         _otherWriter.Execute("CREATE TABLE ships (name TEXT, cargo REAL)");
         _otherWriter.Execute("INSERT INTO ships VALUES ('Cutlass', 46)");
-        _query = Open(["sum", "count", "pooled_rate", "median", "percentile_cont", "upper"]);
+        _query = Open(["sum", "count", "pooled_rate", "net_auec", "net_outcome", "median", "percentile_cont", "upper"]);
     }
 
     public void Dispose()
@@ -38,12 +38,12 @@ public sealed class QueryConnectionTests : IDisposable
         _name,
         [("universe", _other)],
         [
-            "CREATE TEMP VIEW runs_view AS SELECT ship, profit AS profit_auec, hours FROM main.runs",
+            "CREATE TEMP VIEW runs_view AS SELECT ship, profit AS profit_auec, outcome, hours FROM main.runs",
             "CREATE TEMP VIEW ships AS SELECT name AS ship, cargo AS cargo_scu FROM universe.ships",
-            "CREATE TEMP VIEW rates AS SELECT ship, pooled_rate(profit, hours) AS rate_per_hour FROM main.runs GROUP BY ship",
+            "CREATE TEMP VIEW rates AS SELECT ship, pooled_rate(profit, outcome, hours) AS rate_per_hour FROM main.runs GROUP BY ship",
         ],
         ["runs_view", "ships", "rates"],
-        ["main.runs.ship", "main.runs.profit", "main.runs.hours", "universe.ships.name", "universe.ships.cargo"],
+        ["main.runs.ship", "main.runs.profit", "main.runs.outcome", "main.runs.hours", "universe.ships.name", "universe.ships.cargo"],
         functions);
 
     [Fact]
@@ -69,7 +69,7 @@ public sealed class QueryConnectionTests : IDisposable
     [Fact]
     public void PooledRate_IsTheProfitOverTheHours()
     {
-        var rows = _query.Run("SELECT ship, pooled_rate(profit_auec, hours) AS rate_per_hour FROM runs_view GROUP BY ship ORDER BY ship", 20);
+        var rows = _query.Run("SELECT ship, pooled_rate(profit_auec, outcome, hours) AS rate_per_hour FROM runs_view GROUP BY ship ORDER BY ship", 20);
 
         Assert.Equal(10000.0, rows.Rows[0][1]);
         Assert.Null(rows.Columns[1].Origin);
@@ -104,20 +104,20 @@ public sealed class QueryConnectionTests : IDisposable
 
         var name = $"file:/qc-{Guid.NewGuid():N}?vfs=memdb";
         using var writer = SqliteConnection.Open(name, SqliteOpenOptions.ReadWrite | SqliteOpenOptions.Create | SqliteOpenOptions.Uri);
-        writer.Execute("CREATE TABLE runs (profit INTEGER, hours REAL)");
+        writer.Execute("CREATE TABLE runs (profit INTEGER, outcome TEXT, hours REAL)");
         foreach (var run in report.Runs)
         {
-            writer.Execute(string.Create(CultureInfo.InvariantCulture, $"INSERT INTO runs VALUES ({run.Profit}, {run.Hours:R})"));
+            writer.Execute(string.Create(CultureInfo.InvariantCulture, $"INSERT INTO runs VALUES ({Math.Abs(run.Profit)}, '{Outcomes.Of(run.Profit)}', {run.Hours:R})"));
         }
 
         using var query = QueryConnection.Open(
             name,
             [],
-            ["CREATE TEMP VIEW runs_view AS SELECT profit AS profit_auec, hours FROM main.runs"],
+            ["CREATE TEMP VIEW runs_view AS SELECT profit AS profit_auec, outcome, hours FROM main.runs"],
             ["runs_view"],
-            ["main.runs.profit", "main.runs.hours"],
+            ["main.runs.profit", "main.runs.outcome", "main.runs.hours"],
             ["pooled_rate", "avg"]);
-        var rows = query.Run("SELECT pooled_rate(profit_auec, hours) AS rate_per_hour, avg(profit_auec / hours) AS mean_per_hour FROM runs_view", 20);
+        var rows = query.Run("SELECT pooled_rate(profit_auec, outcome, hours) AS rate_per_hour, avg(profit_auec / hours) AS mean_per_hour FROM runs_view", 20);
 
         Assert.Equal(ledger.Rate!.Value, (double)rows.Rows[0][0]!, 6);
         Assert.NotEqual(ledger.Rate!.Value, (double)rows.Rows[0][1]!, 6);
@@ -126,9 +126,50 @@ public sealed class QueryConnectionTests : IDisposable
     [Fact]
     public void PooledRate_OfNoHours_IsNull()
     {
-        var rows = _query.Run("SELECT pooled_rate(profit_auec, hours) AS rate_per_hour FROM runs_view WHERE ship = 'none'", 20);
+        var rows = _query.Run("SELECT pooled_rate(profit_auec, outcome, hours) AS rate_per_hour FROM runs_view WHERE ship = 'none'", 20);
 
         Assert.Null(rows.Rows[0][0]);
+    }
+
+    [Theory]
+    [InlineData("Vulture", 5000.0, 2500.0, "loss")]
+    [InlineData("Aurora", 0.0, 0.0, "even")]
+    [InlineData("Cutlass", 40000.0, 10000.0, "profit")]
+    public void TheNetAggregates_SumTheSignedProfit_AndSayItsWord(string ship, double net, double rate, string word)
+    {
+        _writer.Execute("INSERT INTO runs VALUES ('Vulture', 8000, 'loss', 1.0, 'w'), ('Vulture', 3000, 'profit', 1.0, 'v'), ('Aurora', 2000, 'profit', 1.0, 'u'), ('Aurora', 2000, 'loss', 1.0, 't')");
+
+        var rows = _query.Run($"SELECT net_auec(profit_auec, outcome) AS profit_auec, pooled_rate(profit_auec, outcome, hours) AS rate_per_hour, net_outcome(profit_auec, outcome) AS outcome FROM runs_view WHERE ship = '{ship}'", 20);
+
+        Assert.Equal((net, rate, word), ((double)rows.Rows[0][0]!, (double)rows.Rows[0][1]!, (string)rows.Rows[0][2]!));
+    }
+
+    /// <summary>
+    /// A rank by the aggregates' own calls puts the biggest loss last. Inside an expression in <c>ORDER BY</c> SQLite
+    /// reads a name as the view's column before the select's alias, so a rank by the aliases would take one row's word.
+    /// </summary>
+    [Fact]
+    public void TheNetAggregates_RankedByTheirSignedCalls_PutALossLast()
+    {
+        _writer.Execute("INSERT INTO runs VALUES ('Vulture', 3000, 'profit', 1.0, 'v'), ('Vulture', 80000, 'loss', 1.0, 'w'), ('Vulture', 3000, 'profit', 1.0, 'u')");
+
+        var rows = _query.Run("SELECT ship, pooled_rate(profit_auec, outcome, hours) AS rate_per_hour, net_outcome(profit_auec, outcome) AS outcome FROM runs_view GROUP BY ship ORDER BY CASE net_outcome(profit_auec, outcome) WHEN 'loss' THEN -pooled_rate(profit_auec, outcome, hours) ELSE pooled_rate(profit_auec, outcome, hours) END DESC", 20);
+
+        Assert.Equal(["Cutlass", "Prospector", "Vulture"], rows.Rows.Select(row => (string)row[0]!));
+    }
+
+    [Theory]
+    [InlineData("SELECT net_auec(profit_auec, ship) AS profit_auec FROM runs_view")]
+    [InlineData("SELECT pooled_rate(profit_auec, 'gain', hours) AS rate_per_hour FROM runs_view")]
+    public void TheNetAggregates_WithAWordNotAnOutcome_FailTheQuery(string sql) =>
+        Assert.Equal(QueryConnection.OutcomeMisused, Assert.Throws<QueryRefusedException>(() => _query.Run(sql, 20)).Message);
+
+    [Fact]
+    public void TheNetAggregates_OfNoRows_AreNull()
+    {
+        var rows = _query.Run("SELECT net_auec(profit_auec, outcome) AS profit_auec, net_outcome(profit_auec, outcome) AS outcome FROM runs_view WHERE ship = 'none'", 20);
+
+        Assert.Equal([null, null], rows.Rows[0]);
     }
 
     [Fact]
@@ -324,7 +365,7 @@ public sealed class QueryConnectionTests : IDisposable
     [Fact]
     public void MedianAndPercentileCont_AreAllowed()
     {
-        _writer.Execute("INSERT INTO runs VALUES ('Prospector', 20000, 1.0, 'w')");
+        _writer.Execute("INSERT INTO runs VALUES ('Prospector', 20000, 'profit', 1.0, 'w')");
 
         var rows = _query.Run("SELECT median(profit_auec) AS m_auec, percentile_cont(profit_auec, 0.25) AS q_auec FROM runs_view", 20);
 
@@ -349,7 +390,7 @@ public sealed class QueryConnectionTests : IDisposable
     [Fact]
     public void PercentileCont_LeavesNullsOut_AndCountsByGroup()
     {
-        _writer.Execute("INSERT INTO runs VALUES ('Cutlass', 20000, 1.0, 'v'), ('Cutlass', 40000, 1.0, 'u'), ('Cutlass', NULL, 1.0, 't'), ('Prospector', NULL, 1.0, 's')");
+        _writer.Execute("INSERT INTO runs VALUES ('Cutlass', 20000, 'profit', 1.0, 'v'), ('Cutlass', 40000, 'profit', 1.0, 'u'), ('Cutlass', NULL, NULL, 1.0, 't'), ('Prospector', NULL, NULL, 1.0, 's')");
 
         var rows = _query.Run("SELECT ship, percentile_cont(profit_auec, 0.75) AS h_auec FROM runs_view GROUP BY ship ORDER BY ship", 20);
 
@@ -369,7 +410,7 @@ public sealed class QueryConnectionTests : IDisposable
     [InlineData(1.0)]
     public void PercentileCont_OverFourValuesOrMore_IsSqlitesOwn(double fraction)
     {
-        _writer.Execute("INSERT INTO runs VALUES ('Cutlass', 12000, 1.0, 'v'), ('Cutlass', 41000, 1.0, 'u'), ('Cutlass', 7000, 1.0, 't')");
+        _writer.Execute("INSERT INTO runs VALUES ('Cutlass', 12000, 'profit', 1.0, 'v'), ('Cutlass', 41000, 'profit', 1.0, 'u'), ('Cutlass', 7000, 'profit', 1.0, 't')");
         var sql = string.Create(CultureInfo.InvariantCulture, $"SELECT percentile_cont(profit, {fraction}) FROM main.runs");
         using var own = _writer.Prepare(sql);
         Assert.True(own.Step());

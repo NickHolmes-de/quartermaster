@@ -2,6 +2,7 @@ using Quartermaster.Calendar;
 using Quartermaster.GameState;
 using Quartermaster.Ledger;
 using Quartermaster.Places;
+using Quartermaster.Store.Queries;
 using Quartermaster.Voice.Llm;
 
 namespace Quartermaster.App;
@@ -52,7 +53,8 @@ internal static class HistoryAdapter
             rows.Add(StoreTables.Runs,
                 number, SessionOf(figure.Run, sessions), figure.Run.Activity.Name, ShipName(figure.Ship), figure.Ship, Faction(figure.Run), figure.Run.Difficulty,
                 LocalCalendar.DayOf(day), LocalCalendar.MonthOf(day), stop, body,
-                figure.Run.Earnings, figure.Run.Costs, figure.RunningCosts, figure.Profit, figure.Hours, figure.Rate, (long)figure.Kills);
+                figure.Run.Earnings, figure.Run.Costs, figure.RunningCosts, Outcomes.Positive(figure.Profit), figure.Hours, Outcomes.Positive(figure.Rate),
+                (long)figure.Kills, Outcomes.Of(figure.Profit));
         }
 
         var open = new Dictionary<LedgerRun, long>(ReferenceEqualityComparer.Instance);
@@ -232,7 +234,8 @@ internal static class HistoryAdapter
                 var profit = group?.Profit ?? 0;
                 var outside = costs?.OutsideRuns ?? 0;
                 rows.Add(StoreTables.ShipMonths,
-                    ShipName(ship) ?? ship, month, (long)(group?.Runs ?? 0), profit, costs?.Total ?? 0, outside, profit - outside, costs?.HoursFlown ?? 0.0);
+                    ShipName(ship) ?? ship, month, (long)(group?.Runs ?? 0), Math.Abs(profit), costs?.Total ?? 0, outside, Math.Abs(profit - outside), costs?.HoursFlown ?? 0.0,
+                    group is null ? null : Outcomes.Of(profit), Outcomes.Of(profit - outside));
             }
         }
     }

@@ -56,7 +56,7 @@ public static class StoreTables
     public static StoreTable Runs { get; } = Table(History, "runs",
         ("number", Key), ("session", Key), ("activity", Word), ("ship", Name), ("ship_class", Name), ("faction", Name), ("difficulty", Word),
         ("day", Date), ("month", Date), ("stop", Name), ("body", Name),
-        ("earnings", Aeuc), ("costs", Aeuc), ("running_costs", Aeuc), ("profit", Aeuc), ("hours", Hours), ("rate", Aeuc), ("kills", Count));
+        ("earnings", Aeuc), ("costs", Aeuc), ("running_costs", Aeuc), ("profit", Aeuc), ("hours", Hours), ("rate", Aeuc), ("kills", Count), ("outcome", Word));
 
     /// <summary>Each open run: costs and no earning yet, in no figure, and its age in whole days when the table was written.</summary>
     public static StoreTable OpenRuns { get; } = Table(History, "open_runs",
@@ -68,7 +68,7 @@ public static class StoreTables
     /// </summary>
     public static StoreTable ShipMonths { get; } = Table(History, "ship_months",
         ("ship", Name), ("month", Date), ("runs", Count), ("profit", Aeuc), ("running_costs", Aeuc), ("outside_runs", Aeuc),
-        ("profit_after", Aeuc), ("flown", Hours));
+        ("profit_after", Aeuc), ("flown", Hours), ("outcome", Word), ("outcome_after", Word));
 
     /// <summary>
     /// Each route one way, by ship, as the fuel report gives it: its legs with a hydrogen figure, the legs spoiled, and the
@@ -275,7 +275,7 @@ public static class StoreTables
     /// </summary>
     public static StoreTable Contracts { get; } = Table(Universe, "contracts",
         ("id", Word), ("name", Word), ("title", Name), ("kind", Name), ("faction", Word), ("ladder", Word),
-        ("min_standing", Word), ("max_standing", Word), ("gives_reputation", Count));
+        ("min_standing", Word), ("max_standing", Word), ("gives_reputation", Count), ("reputation_outcome", Word));
 
     /// <summary>Each place of each area a contract is offered in: a locality's places, and a place a contract names alone, as itself.</summary>
     public static StoreTable Areas { get; } = Table(Universe, "areas",

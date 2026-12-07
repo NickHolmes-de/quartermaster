@@ -255,12 +255,12 @@ public sealed class UniverseFileTests : IDisposable
         UniverseFile.Write(path, TestPlaces.Store(), contracts: Contracts);
 
         using var connection = SqliteConnection.Open(path, SqliteOpenOptions.ReadOnly);
-        using (var contracts = connection.Prepare("SELECT id, name, title, kind, faction, ladder, min_standing, max_standing, gives_reputation FROM contracts ORDER BY name"))
+        using (var contracts = connection.Prepare("SELECT id, name, title, kind, faction, ladder, min_standing, max_standing, gives_reputation, reputation_outcome FROM contracts ORDER BY name"))
         {
             Assert.True(contracts.Step());
-            Assert.Equal(("InterSec_Bounty_Nyx_Hard", "InterSec", "Rank2", "Rank6", -190500L), (contracts.GetText(1), contracts.GetText(4), contracts.GetText(6), contracts.GetText(7), contracts.GetInt64(8)));
+            Assert.Equal(("InterSec_Bounty_Nyx_Hard", "InterSec", "Rank2", "Rank6", 190500L, "loss"), (contracts.GetText(1), contracts.GetText(4), contracts.GetText(6), contracts.GetText(7), contracts.GetInt64(8), contracts.GetText(9)));
             Assert.True(contracts.Step());
-            Assert.Equal((SqliteValueKind.Null, SqliteValueKind.Null), (contracts.Kind(2), contracts.Kind(8)));
+            Assert.Equal((SqliteValueKind.Null, SqliteValueKind.Null, SqliteValueKind.Null), (contracts.Kind(2), contracts.Kind(8), contracts.Kind(9)));
         }
 
         using (var standings = connection.Prepare("SELECT ladder, standing, name, min_reputation FROM standings ORDER BY min_reputation DESC"))

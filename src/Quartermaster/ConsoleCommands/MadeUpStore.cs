@@ -112,8 +112,8 @@ internal sealed class MadeUpStore : IDisposable
             var run = runs[i];
             rows.Add(StoreTables.Runs,
                 i + 1L, 1L, run.Activity, run.Ship, ClassOf(run.Ship), run.Faction, run.Activity == "contract" ? (run.Faction == Covalex ? "easy" : "hard") : null, run.Day, Month(run.Day), run.Stop, BodyOf(run.Stop),
-                run.Profit + run.RunningCosts, 0L, run.RunningCosts, run.Profit, run.Hours, (long)Math.Round(run.Profit / run.Hours),
-                run.Activity == "contract" && run.Faction == Security ? 2L : 0L);
+                run.Profit + run.RunningCosts, 0L, run.RunningCosts, Math.Abs(run.Profit), run.Hours, (long)Math.Round(Math.Abs(run.Profit) / run.Hours),
+                run.Activity == "contract" && run.Faction == Security ? 2L : 0L, Outcomes.Of(run.Profit));
         }
 
         // A purchase confirmed by its debit and one not; a loss with no claim seen yet and a contract failed with it.
@@ -191,7 +191,8 @@ internal sealed class MadeUpStore : IDisposable
             var outside = paid.Where(c => (string)c[9]! == StoreTables.No).Sum(c => (long)c[6]!);
             var profit = mine.Sum(r => r.Profit);
             rows.Add(StoreTables.ShipMonths,
-                ship, month, (long)mine.Count, profit, paid.Sum(c => (long)c[6]!), outside, profit - outside, Math.Round(mine.Sum(r => r.Hours) * 1.2, 1));
+                ship, month, (long)mine.Count, Math.Abs(profit), paid.Sum(c => (long)c[6]!), outside, Math.Abs(profit - outside), Math.Round(mine.Sum(r => r.Hours) * 1.2, 1),
+                Outcomes.Of(profit), Outcomes.Of(profit - outside));
         }
     }
 

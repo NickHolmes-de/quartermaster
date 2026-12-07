@@ -59,6 +59,9 @@ public sealed partial class StoreQueryTool(QueryConnection connection, Action<St
     /// <summary>The kind of a computed column that is one call of a function giving a store's name (ADR 0036).</summary>
     private static readonly StoreColumn NameKind = new(StoreKind.Name);
 
+    /// <summary>The kind of a computed column that is one call of a function giving a fixed word (ADR 0042).</summary>
+    private static readonly StoreColumn WordKind = new(StoreKind.Word);
+
     /// <summary>The endings a computed column's name may take, as the error that asks for one lists them.</summary>
     private static readonly string UnitEndings = string.Join(", ", QueryViews.Endings.Select(e => "_" + e.Ending));
 
@@ -232,6 +235,13 @@ public sealed partial class StoreQueryTool(QueryConnection connection, Action<St
             calls = [];
         }
 
+        // So does one call of a function that gives a fixed word, as net_outcome's word for a net profit, as a word (ADR 0042).
+        var wordCalls = QueryColumns.NameCalls(sql, QueryViews.WordFunctions);
+        if (wordCalls.Count != rows.Columns.Count)
+        {
+            wordCalls = [];
+        }
+
         var kinds = new StoreColumn[rows.Columns.Count];
         for (var i = 0; i < kinds.Length; i++)
         {
@@ -248,6 +258,10 @@ public sealed partial class StoreQueryTool(QueryConnection connection, Action<St
             else if (calls.Count > 0 && calls[i])
             {
                 kinds[i] = NameKind;
+            }
+            else if (wordCalls.Count > 0 && wordCalls[i])
+            {
+                kinds[i] = WordKind;
             }
             else if (QueryViews.UnitOf(column.Name) is { } unit)
             {

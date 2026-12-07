@@ -52,17 +52,20 @@ No fuel figure is to reach the LLM below 0. Where a sign would carry the meaning
 - **A leg's fuel used** is never below 0% in `legs` and `routes`, nor the usual and the most in `trip_fuel` (`usual_share`, `most_share`): a fuel that rose by less than 0.02 over a leg leaves the leg in the figures (`docs/ledger-legs.md` "What Spoils a Leg"), and is given as 0% used, since the rise is the reading's noise and not fuel gained. What would be left is worked out from the usual and the most as given, so that it is never more than is in the tank. A spoiled leg whose fuel rose, as on a refill on the way, has no figure, since 0% would say it took none.
 - **The other fuel figures can't be below 0**: a share in the tank (`now`, `ship_now`) is the game's reading from 0 to 1, and `hydrogen_lasts` is words or a time.
 - **The ledger keeps its signs**: `UsualFuel` and the callouts' `TripKind` stay signed, since only the code reads them. The change is in what `NowAdapter` writes to `now.trip_fuel` and in the views.
-- **Money** is not a reading: a run's loss still reaches the LLM as a negative profit or rate. ADR 0042 gives it the same rule, not yet built ("A Money Figure's Sign").
+- **Money** is not a reading, but ADR 0042 gives it the same rule ("A Money Figure's Sign").
 
 ### A Money Figure's Sign
 
-Decided for #522 by ADR 0042, and not yet built (#542): until then a run's loss reaches the LLM as a negative profit or rate.
+Decided for #522 by ADR 0042. No money figure a view gives is below 0.
 
-- **A figure and a word**: each money figure a view gives that can be below 0 is given as a positive one, with a word beside it that says which way it went, worked out by the code from the unrounded figure: `profit`, `loss` or `even` at exactly 0. The adapter writes the word into the table as a plain column, since a word a view worked out would be a computed text column, which `query` refuses.
+- **A figure and a word**: each money figure a view gives that can be below 0 is given as a positive one, with a word beside it that says which way it went, worked out by the code from the unrounded figure: `profit`, `loss` or `even` at exactly 0. The adapter writes the word into the table as a plain column, since a word a view worked out would be a computed text column, which `query` refuses. `Outcomes` (`Quartermaster.Store.Queries`) holds the words and works them out, and `HistoryAdapter` and `ContractsAdapter` write each figure through it as its absolute value.
   - **`runs`**: `profit_auec` and `rate_per_hour`, with `outcome`, one word for both, since a rate has its profit's sign.
   - **`ship_months`**: `profit_auec` with `outcome`, and `profit_after_running_costs_auec` with `outcome_after_running_costs`.
   - **`contracts`** (the universe's): `gives_reputation` with `reputation_outcome`, `gain`, `loss` or `none`, null where the amount is calculated.
 - **Over several rows**: a sum or a pooled rate of positive figures would add a loss as a profit. So the aggregates take the figure and its word: `pooled_rate(profit_auec, outcome, hours)` gives the pooled rate as a positive figure, `net_auec(profit_auec, outcome)` the net profit as one, and `net_outcome(profit_auec, outcome)` the word for both. `query`'s description asks for these over a profit, never `sum` or `avg`, and for the word to be said with each figure.
+  - **How they add up**: each takes a row's profit as negative where its word is `loss`, and leaves out a row with any argument null; with no row left, each gives null, as `pooled_rate` does with no hours. A word other than `profit`, `loss` or `even` fails the query (`QueryConnection.OutcomeMisused`), so that a profit is never netted with another column's word, and the model reads the error and writes the query again.
+  - **A rank**: a positive figure ranks a big loss as a big profit, so the description asks for a rank as `CASE` on the word, the figure made negative for a loss, over the view's columns or the aggregate calls themselves. An alias won't do: inside an expression in `ORDER BY`, SQLite reads a name as the view's column before the select's alias, so a rank by `outcome` would take one row's word, not the group's.
+  - **`net_outcome`'s word** is a computed text column, which `query` would refuse. A column that is one bare call of it passes, as one of `place_named` does (ADR 0036), and the result reads it as a word, not a figure (`QueryViews.WordFunctions`).
 - **What stays as it is**: running costs, what is spent and kept apart, a claim's fee and a price are positive already; the ledger and the console report keep their signs, since only the code reads them.
 
 ## The Bands

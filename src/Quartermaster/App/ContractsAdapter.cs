@@ -1,4 +1,5 @@
 using Quartermaster.GameData.Extraction;
+using Quartermaster.Store.Queries;
 using Quartermaster.Voice.Llm;
 
 namespace Quartermaster.App;
@@ -43,7 +44,8 @@ internal static class ContractsAdapter
                 contract.Ladder,
                 contract.MinStanding,
                 contract.MaxStanding,
-                contract.GivesReputation);
+                Outcomes.Positive(contract.GivesReputation),
+                Outcomes.OfReputation(contract.GivesReputation));
             foreach (var area in contract.Areas)
             {
                 rows.Add(StoreTables.ContractAreas, contract.Id, area);

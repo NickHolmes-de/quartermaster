@@ -34,7 +34,7 @@ public sealed class AnswersTests : IDisposable
     /// A call of <c>query</c> with <paramref name="sql"/>, which holds no double quote or backslash, so that it goes into
     /// the JSON as it is; the fake store answers every SQL with its one result.
     /// </summary>
-    private static (string Name, string Input) Query(string sql = "SELECT activity, sum(profit_auec) AS profit_auec, pooled_rate(profit_auec, hours) AS rate_per_hour FROM runs GROUP BY activity") =>
+    private static (string Name, string Input) Query(string sql = "SELECT activity, sum(profit_auec) AS profit_auec, pooled_rate(profit_auec, outcome, hours) AS rate_per_hour FROM runs GROUP BY activity") =>
         (LlmTools.Query, $$"""{"sql": "{{sql}}"}""");
 
     [Fact]

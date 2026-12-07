@@ -34,20 +34,20 @@ public sealed class MadeUpStoreTests : IDisposable
     /// </summary>
     private static readonly Dictionary<string, string[]> Reference = new(StringComparer.Ordinal)
     {
-        ["what did that run make"] = ["SELECT profit_auec FROM runs ORDER BY run DESC LIMIT 1"],
-        ["what were my last three runs"] = ["SELECT activity, profit_auec FROM runs ORDER BY run DESC LIMIT 3"],
-        ["what do I earn at Everus Harbor"] = ["SELECT sum(profit_auec) AS profit_auec, pooled_rate(profit_auec, hours) AS rate_per_hour FROM runs WHERE stop LIKE '%Everus%'"],
+        ["what did that run make"] = ["SELECT profit_auec, outcome FROM runs ORDER BY run DESC LIMIT 1"],
+        ["what were my last three runs"] = ["SELECT activity, profit_auec, outcome FROM runs ORDER BY run DESC LIMIT 3"],
+        ["what do I earn at Everus Harbor"] = ["SELECT net_auec(profit_auec, outcome) AS profit_auec, net_outcome(profit_auec, outcome) AS outcome, pooled_rate(profit_auec, outcome, hours) AS rate_per_hour FROM runs WHERE stop LIKE '%Everus%'"],
         ["how much did I spend at Lorville"] = ["SELECT sum(amount_auec) AS paid_auec FROM running_costs WHERE stop LIKE '%Lorville%'"],
         ["what did I spend on ammunition last month"] = [$"SELECT sum(amount_auec) AS spent_auec FROM running_costs WHERE kind = 'ammunition' AND month = '{LastMonth}'"],
         ["do I have any runs still open"] = ["SELECT open_run_count FROM books"],
         ["will I make it"] = ["SELECT fuel, enough, left_after_usual_share, short_after_usual_share FROM trip_fuel"],
         ["how much fuel does the run to Lorville usually take"] = ["SELECT from_stop, usual_hydrogen_share FROM routes WHERE to_stop LIKE '%Lorville%' AND leg_count >= 4"],
         ["how much fuel does Miller's Rest to Everus Harbor take"] = ["SELECT hydrogen_share FROM legs WHERE from_stop LIKE '%Miller%' AND to_stop LIKE '%Everus%' AND spoiled IS NULL"],
-        ["what did the Cutlass make after its running costs this month"] = [$"SELECT profit_after_running_costs_auec FROM ship_months WHERE ship LIKE '%Cutlass%' AND month = '{ThisMonth}'"],
-        ["what did mining make this month"] = [$"SELECT sum(profit_auec) AS profit_auec FROM runs WHERE activity = 'mining' AND month = '{ThisMonth}'"],
+        ["what did the Cutlass make after its running costs this month"] = [$"SELECT profit_after_running_costs_auec, outcome_after_running_costs FROM ship_months WHERE ship LIKE '%Cutlass%' AND month = '{ThisMonth}'"],
+        ["what did mining make this month"] = [$"SELECT net_auec(profit_auec, outcome) AS profit_auec, net_outcome(profit_auec, outcome) AS outcome FROM runs WHERE activity = 'mining' AND month = '{ThisMonth}'"],
         ["what's the spread of my mining runs per hour"] = ["SELECT rate_per_hour FROM runs WHERE activity = 'mining'"],
         ["when was I last at Lorville"] = ["SELECT day FROM stops WHERE stop LIKE '%Lorville%' ORDER BY leg DESC LIMIT 1"],
-        ["where do I earn the most"] = ["SELECT stop, sum(profit_auec) AS profit_auec FROM runs GROUP BY stop ORDER BY profit_auec DESC LIMIT 1"],
+        ["where do I earn the most"] = ["SELECT stop, net_auec(profit_auec, outcome) AS profit_auec, net_outcome(profit_auec, outcome) AS outcome FROM runs GROUP BY stop ORDER BY CASE net_outcome(profit_auec, outcome) WHEN 'loss' THEN -net_auec(profit_auec, outcome) ELSE net_auec(profit_auec, outcome) END DESC LIMIT 1"],
         ["where have I been today"] = [$"SELECT from_stop, to_stop FROM legs WHERE day = '{Today}' ORDER BY leg"],
         ["how long can I fly at this burn"] = ["SELECT hydrogen_lasts FROM ship_now"],
         ["how am I doing"] = ["SELECT food_share, food_band FROM player_now"],
@@ -58,15 +58,15 @@ public sealed class MadeUpStoreTests : IDisposable
         ["where's the nearest refinery to Lorville"] = ["SELECT DISTINCT place, distance_km(place, 'Lorville') AS distance_km FROM places WHERE service = 'refinery' AND distance_km > 0 ORDER BY distance_km LIMIT 1"],
         ["tell me about Lorville"] = ["SELECT DISTINCT place, kind, body, description FROM places WHERE place = place_named('Lorville')"],
         ["where am I"] = ["SELECT place, body, jurisdiction FROM now"],
-        ["what do bounties in the Cutlass earn per hour"] = ["SELECT pooled_rate(profit_auec, hours) AS rate_per_hour FROM runs WHERE activity = 'contract' AND ship LIKE '%Cutlass%'"],
-        ["which faction pays best in the Cutlass"] = ["SELECT faction, pooled_rate(profit_auec, hours) AS rate_per_hour FROM runs WHERE ship LIKE '%Cutlass%' AND faction IS NOT NULL GROUP BY faction ORDER BY rate_per_hour DESC LIMIT 1"],
-        ["what did Crusader Security pay me in the Cutlass this month"] = [$"SELECT sum(profit_auec) AS profit_auec FROM runs WHERE faction = 'Crusader Security' AND ship LIKE '%Cutlass%' AND month = '{ThisMonth}'"],
+        ["what do bounties in the Cutlass earn per hour"] = ["SELECT pooled_rate(profit_auec, outcome, hours) AS rate_per_hour FROM runs WHERE activity = 'contract' AND ship LIKE '%Cutlass%'"],
+        ["which faction pays best in the Cutlass"] = ["SELECT faction, pooled_rate(profit_auec, outcome, hours) AS rate_per_hour FROM runs WHERE ship LIKE '%Cutlass%' AND faction IS NOT NULL GROUP BY faction ORDER BY CASE net_outcome(profit_auec, outcome) WHEN 'loss' THEN -pooled_rate(profit_auec, outcome, hours) ELSE pooled_rate(profit_auec, outcome, hours) END DESC LIMIT 1"],
+        ["what did Crusader Security pay me in the Cutlass this month"] = [$"SELECT net_auec(profit_auec, outcome) AS profit_auec, net_outcome(profit_auec, outcome) AS outcome FROM runs WHERE faction = 'Crusader Security' AND ship LIKE '%Cutlass%' AND month = '{ThisMonth}'"],
         ["how many legs has the Cutlass flown this month"] = [$"SELECT count(*) AS leg_count FROM legs WHERE ship LIKE '%Cutlass%' AND month = '{ThisMonth}'"],
         ["how many stations orbit Hurston"] = ["SELECT count(DISTINCT place) AS station_count FROM places WHERE kind = 'station' AND on_place = 'Hurston'"],
         ["how much did I spend on fuel this month in all"] = [$"SELECT sum(amount_auec) AS spent_auec FROM running_costs WHERE kind = 'fuel' AND month = '{ThisMonth}'"],
-        ["how far is the place I earn most from here"] = [$"SELECT stop, sum(profit_auec) AS profit_auec, distance_km(stop, {Here}) AS distance_km FROM runs GROUP BY stop ORDER BY profit_auec DESC LIMIT 1"],
+        ["how far is the place I earn most from here"] = [$"SELECT stop, net_auec(profit_auec, outcome) AS profit_auec, net_outcome(profit_auec, outcome) AS outcome, distance_km(stop, {Here}) AS distance_km FROM runs GROUP BY stop ORDER BY CASE net_outcome(profit_auec, outcome) WHEN 'loss' THEN -net_auec(profit_auec, outcome) ELSE net_auec(profit_auec, outcome) END DESC LIMIT 1"],
         ["where did I pay for fuel on today's route"] = [$"SELECT stop, amount_auec FROM running_costs WHERE kind = 'fuel' AND day = '{Today}'"],
-        ["what else is on the moon I earn most at"] = ["SELECT DISTINCT place FROM places WHERE on_place = (SELECT body FROM runs WHERE body IN (SELECT place FROM places WHERE kind = 'moon') GROUP BY body ORDER BY sum(profit_auec) DESC LIMIT 1)"],
+        ["what else is on the moon I earn most at"] = ["SELECT DISTINCT place FROM places WHERE on_place = (SELECT body FROM runs WHERE body IN (SELECT place FROM places WHERE kind = 'moon') GROUP BY body ORDER BY CASE net_outcome(profit_auec, outcome) WHEN 'loss' THEN -net_auec(profit_auec, outcome) ELSE net_auec(profit_auec, outcome) END DESC LIMIT 1)"],
         ["when was I last at the nearest refinery"] = [$"SELECT day FROM stops WHERE stop = (SELECT place FROM places WHERE service = 'refinery' AND distance_km(place, {Here}) > 0 ORDER BY distance_km(place, {Here}) LIMIT 1) ORDER BY leg DESC LIMIT 1"],
         ["will I make it, and if not where's the nearest refuel"] = ["SELECT fuel, enough, left_after_usual_share, short_after_usual_share FROM trip_fuel"],
         ["what did I pay for repairs here before"] = [$"SELECT sum(amount_auec) AS paid_auec FROM running_costs WHERE kind = 'repair' AND stop = {Here}"],
@@ -166,7 +166,7 @@ public sealed class MadeUpStoreTests : IDisposable
     [Fact]
     public void AResult_IsRoundedByItsUnit_AndGivesItsNames()
     {
-        var run = _store.Tool.Run("SELECT ship, pooled_rate(profit_auec, hours) AS rate_per_hour, sum(hours) AS hours FROM runs WHERE activity = 'contract' GROUP BY ship");
+        var run = _store.Tool.Run("SELECT ship, pooled_rate(profit_auec, outcome, hours) AS rate_per_hour, sum(hours) AS hours FROM runs WHERE activity = 'contract' GROUP BY ship");
 
         Assert.Equal("""{"columns":["ship","rate_per_hour","hours"],"rows":[["Cutlass Black","22,600","4.8"]],"count":"1"}""", Encoding.UTF8.GetString(run.Json.Span));
         Assert.Equal(["Cutlass Black"], run.Names);

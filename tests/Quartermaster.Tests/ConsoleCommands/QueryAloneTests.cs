@@ -54,6 +54,15 @@ public sealed class QueryAloneTests : IDisposable
     }
 
     [Fact]
+    public void NetOutcome_LeavesAsAWord_BesideAPlaceNamed_AndAnyOtherUseIsRefused()
+    {
+        Assert.Equal("profit", Rows("SELECT net_outcome(profit_auec, outcome) AS outcome FROM runs"));
+        Assert.Equal("Miller's Rest | profit", Rows("SELECT place_named('Miler''s Rest') AS place, net_outcome(profit_auec, outcome) AS outcome FROM runs"));
+        Assert.NotNull(_store.Tool.Run("SELECT upper(net_outcome(profit_auec, outcome)) AS outcome FROM runs").Refused);
+        Assert.NotNull(_store.Tool.Run("SELECT * FROM (SELECT net_outcome(profit_auec, outcome) AS outcome FROM runs)").Refused);
+    }
+
+    [Fact]
     public void TheMeasures_KeepTheLedgersLeastCounts()
     {
         // Lorville to Everus Harbor has three legs: no spread, so each leg is read from legs.
@@ -122,7 +131,7 @@ public sealed class QueryAloneTests : IDisposable
     {
         // The description is on the cached prefix: its length is in docs/voice-llm-views.md "The Store's Query", the
         // measures in docs/crew-member-views-measured.md "What the Views Measured".
-        Assert.InRange(LlmTools.QueryTool.Description.Length, 4_000, 10_400);
+        Assert.InRange(LlmTools.QueryTool.Description.Length, 4_000, 11_100);
     }
 
     /// <summary>
@@ -143,7 +152,7 @@ public sealed class QueryAloneTests : IDisposable
             Assert.All(columns, c => Assert.Contains(c, listed.Split(", "), StringComparer.Ordinal));
         }
 
-        Assert.All(["place_named(", "distance_km(", "pooled_rate(", "median(", "percentile_cont("], f => Assert.Contains(f, description, StringComparison.Ordinal));
+        Assert.All(["place_named(", "distance_km(", "pooled_rate(", "net_auec(", "net_outcome(", "median(", "percentile_cont("], f => Assert.Contains(f, description, StringComparison.Ordinal));
     }
 
     [Fact]

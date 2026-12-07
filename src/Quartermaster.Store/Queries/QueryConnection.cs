@@ -16,7 +16,9 @@ namespace Quartermaster.Store.Queries;
 /// <item>limits on its columns and its expressions' depth, and one select, with no compound;</item>
 /// <item>a progress handler that stops it after <see cref="MostTime"/>.</item>
 /// </list>
-/// It registers <c>pooled_rate(profit, hours)</c>, the ledger's pooled rate, and <c>percentile_cont(x, p)</c> in place
+/// It registers the money aggregates over a profit given as a positive figure with its word (ADR 0042):
+/// <c>pooled_rate(profit, outcome, hours)</c>, the ledger's pooled rate, <c>net_auec(profit, outcome)</c> and
+/// <c>net_outcome(profit, outcome)</c>; and <c>percentile_cont(x, p)</c> in place
 /// of SQLite's, which gives null under <see cref="LeastForSpread"/> values, the ledger's least count for a spread. Not
 /// for use by two threads at once.
 /// </summary>
@@ -36,6 +38,12 @@ public sealed unsafe class QueryConnection : IDisposable
 
     /// <summary>The message a call of <c>percentile_cont</c> fails with that SQLite's own would refuse too.</summary>
     public const string PercentileMisused = "percentile_cont(x, p) takes a number x and the same fraction p from 0 to 1 in every row";
+
+    /// <summary>
+    /// The message <c>pooled_rate</c>, <c>net_auec</c> and <c>net_outcome</c> fail with when the word is not an outcome, so
+    /// that a profit is never pooled with another column's word, nor a loss taken as a profit.
+    /// </summary>
+    public const string OutcomeMisused = "the second argument must be the figure's own outcome: profit, loss or even";
 
     /// <summary>The most columns a query's result, or one of its selects, may have.</summary>
     public const int MostColumns = 32;
@@ -118,11 +126,19 @@ public sealed unsafe class QueryConnection : IDisposable
         _handle = GCHandle.Alloc(guard);
         var data = GCHandle.ToIntPtr(_handle);
         SqliteMethods.ProgressHandler(handle, 1000, (nint)(delegate* unmanaged<nint, int>)&Progress, data);
-        if (SqliteMethods.CreateFunctionV2(handle, "pooled_rate", 2, SqliteMethods.Utf8 | Deterministic | Innocuous, 0, 0, (nint)(delegate* unmanaged<nint, int, nint*, void>)&PooledStep, (nint)(delegate* unmanaged<nint, void>)&PooledFinal, 0) is var created and not SqliteMethods.Ok)
+        foreach (var (name, arguments, final) in new (string, int, nint)[]
         {
-            _handle.Free();
-            FreeFunctions();
-            throw SqliteConnection.Failure(handle, created);
+            ("pooled_rate", 3, (nint)(delegate* unmanaged<nint, void>)&PooledFinal),
+            ("net_auec", 2, (nint)(delegate* unmanaged<nint, void>)&NetFinal),
+            ("net_outcome", 2, (nint)(delegate* unmanaged<nint, void>)&OutcomeFinal),
+        })
+        {
+            if (SqliteMethods.CreateFunctionV2(handle, name, arguments, SqliteMethods.Utf8 | Deterministic | Innocuous, 0, 0, (nint)(delegate* unmanaged<nint, int, nint*, void>)&PooledStep, final, 0) is var created and not SqliteMethods.Ok)
+            {
+                _handle.Free();
+                FreeFunctions();
+                throw SqliteConnection.Failure(handle, created);
+            }
         }
 
         // Registered over SQLite's own, which then no query of this connection can reach.
@@ -513,31 +529,73 @@ public sealed unsafe class QueryConnection : IDisposable
         return text == 0 ? string.Empty : Marshal.PtrToStringUTF8(text, SqliteMethods.ValueBytes(value));
     }
 
-    /// <summary>The pooled rate's sums for one group, in the aggregate's memory SQLite zeroes.</summary>
+    /// <summary>The sums of one group of the money aggregates, in the aggregate's memory SQLite zeroes.</summary>
     [StructLayout(LayoutKind.Sequential)]
     private struct PooledSums
     {
+        /// <summary>The profits with their signs again, a loss below 0.</summary>
         public double Profit;
         public double Hours;
+
+        /// <summary>Whether a row was added, so that a group with none gives null.</summary>
+        public int Rows;
     }
 
-    /// <summary>Adds a run's profit and hours to its group's sums; a row with either null adds nothing.</summary>
+    /// <summary>
+    /// Adds a row's profit, given as a positive figure, with its sign again from its word (ADR 0042: <see
+    /// cref="Outcomes.Loss"/> below 0), and for <c>pooled_rate(profit, outcome, hours)</c> its hours, to its group's
+    /// sums; a row with any argument null adds nothing.
+    /// </summary>
     [UnmanagedCallersOnly]
     private static void PooledStep(nint context, int count, nint* values)
     {
         var sums = (PooledSums*)SqliteMethods.AggregateContext(context, sizeof(PooledSums));
-        if (sums is null || count != 2 || SqliteMethods.ValueType(values[0]) == (int)SqliteValueKind.Null || SqliteMethods.ValueType(values[1]) == (int)SqliteValueKind.Null)
+        if (sums is null || count is not (2 or 3))
         {
             return;
         }
 
-        sums->Profit += SqliteMethods.ValueDouble(values[0]);
-        sums->Hours += SqliteMethods.ValueDouble(values[1]);
+        for (var i = 0; i < count; i++)
+        {
+            if (SqliteMethods.ValueType(values[i]) == (int)SqliteValueKind.Null)
+            {
+                return;
+            }
+        }
+
+        var sign = SignOf(values[1]);
+        if (sign == 0)
+        {
+            SqliteMethods.ResultError(context, OutcomeMisused, -1);
+            return;
+        }
+
+        sums->Profit += sign * Math.Abs(SqliteMethods.ValueDouble(values[0]));
+        sums->Hours += count == 3 ? SqliteMethods.ValueDouble(values[2]) : 0;
+        sums->Rows = 1;
+    }
+
+    /// <summary>
+    /// -1 for <see cref="Outcomes.Loss"/>, 1 for <see cref="Outcomes.Profit"/> or <see cref="Outcomes.Even"/>, and 0 for
+    /// any other value, read from SQLite's bytes without a string.
+    /// </summary>
+    private static int SignOf(nint value)
+    {
+        var text = (byte*)SqliteMethods.ValueText(value);
+        if (text is null)
+        {
+            return 0;
+        }
+
+        var word = new ReadOnlySpan<byte>(text, SqliteMethods.ValueBytes(value));
+        return word.SequenceEqual("loss"u8) ? -1
+            : word.SequenceEqual("profit"u8) || word.SequenceEqual("even"u8) ? 1
+            : 0;
     }
 
     /// <summary>
     /// The group's profit over its hours, as <c>LedgerMeasures</c> pools a group's rate, so that a long run weighs more
-    /// than a short one; null with no hours.
+    /// than a short one, as a positive figure, whose word <c>net_outcome</c> gives; null with no hours.
     /// </summary>
     [UnmanagedCallersOnly]
     private static void PooledFinal(nint context)
@@ -549,7 +607,39 @@ public sealed unsafe class QueryConnection : IDisposable
             return;
         }
 
-        SqliteMethods.ResultDouble(context, sums->Profit / sums->Hours);
+        SqliteMethods.ResultDouble(context, Math.Abs(sums->Profit / sums->Hours));
+    }
+
+    /// <summary>The group's net profit as a positive figure, whose word <c>net_outcome</c> gives; null with no row.</summary>
+    [UnmanagedCallersOnly]
+    private static void NetFinal(nint context)
+    {
+        var sums = (PooledSums*)SqliteMethods.AggregateContext(context, 0);
+        if (sums is null || sums->Rows == 0)
+        {
+            SqliteMethods.ResultNull(context);
+            return;
+        }
+
+        SqliteMethods.ResultDouble(context, Math.Abs(sums->Profit));
+    }
+
+    /// <summary>The word for the group's net profit (<see cref="Outcomes.Of"/>); null with no row.</summary>
+    [UnmanagedCallersOnly]
+    private static void OutcomeFinal(nint context)
+    {
+        var sums = (PooledSums*)SqliteMethods.AggregateContext(context, 0);
+        if (sums is null || sums->Rows == 0)
+        {
+            SqliteMethods.ResultNull(context);
+            return;
+        }
+
+        var word = System.Text.Encoding.UTF8.GetBytes(Outcomes.Of(sums->Profit));
+        fixed (byte* text = word)
+        {
+            SqliteMethods.ResultText(context, text, word.Length, SqliteMethods.Transient);
+        }
     }
 
     /// <summary>One group's values for <c>percentile_cont</c>, held by a handle in the aggregate's memory until its final call.</summary>

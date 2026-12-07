@@ -18,7 +18,7 @@ public static class QueryViews
     /// </summary>
     public const string Runs =
         "CREATE TEMP VIEW runs AS SELECT number AS run, activity, ship, faction, difficulty, day, month, stop, body, " +
-        "profit AS profit_auec, hours, running_costs AS running_costs_auec, rate AS rate_per_hour, kills AS kill_count " +
+        "profit AS profit_auec, hours, running_costs AS running_costs_auec, rate AS rate_per_hour, outcome, kills AS kill_count " +
         "FROM history.runs";
 
     /// <summary>Each leg, by its departure: its ship, its two stops and their bodies, the fuel it used as shares, and what spoiled it.</summary>
@@ -63,7 +63,8 @@ public static class QueryViews
     /// </summary>
     public const string ShipMonths =
         "CREATE TEMP VIEW ship_months AS SELECT ship, month, runs AS run_count, profit AS profit_auec, running_costs AS running_costs_auec, " +
-        "outside_runs AS running_costs_outside_runs_auec, profit_after AS profit_after_running_costs_auec, flown AS flown_hours " +
+        "outside_runs AS running_costs_outside_runs_auec, profit_after AS profit_after_running_costs_auec, flown AS flown_hours, " +
+        "outcome, outcome_after AS outcome_after_running_costs " +
         "FROM history.ship_months";
 
     /// <summary>
@@ -238,7 +239,7 @@ public static class QueryViews
     /// </summary>
     public const string Contracts =
         "CREATE TEMP VIEW contracts AS SELECT c.title AS contract, c.kind, f.name AS faction, l.name AS ladder, lo.name AS min_standing, " +
-        "lo.min_reputation, hi.name AS max_standing, hi.min_reputation AS max_reputation, c.gives_reputation, " +
+        "lo.min_reputation, hi.name AS max_standing, hi.min_reputation AS max_reputation, c.gives_reputation, c.reputation_outcome, " +
         "(SELECT count(*) FROM universe.contract_pools cp WHERE cp.contract = c.id) AS blueprint_pool_count, s.system " +
         "FROM universe.contracts c " +
         ContractJoins;
@@ -291,7 +292,7 @@ public static class QueryViews
     [
         "history.runs.number", "history.runs.activity", "history.runs.ship", "history.runs.faction", "history.runs.difficulty", "history.runs.day",
         "history.runs.month", "history.runs.stop", "history.runs.body", "history.runs.profit", "history.runs.hours",
-        "history.runs.running_costs", "history.runs.rate", "history.runs.kills",
+        "history.runs.running_costs", "history.runs.rate", "history.runs.kills", "history.runs.outcome",
         "history.legs.number", "history.legs.ship", "history.legs.from_stop", "history.legs.from_body", "history.legs.to_stop",
         "history.legs.to_body", "history.legs.day", "history.legs.month", "history.legs.hydrogen", "history.legs.quantum",
         "history.legs.spoiled", "history.legs.version",
@@ -305,7 +306,7 @@ public static class QueryViews
         "history.losses.reason", "history.losses.run", "history.losses.claim", "history.losses.failed", "history.losses.usual_lost",
         "history.losses.cost", "history.losses.complete",
         "history.ship_months.ship", "history.ship_months.month", "history.ship_months.runs", "history.ship_months.profit",
-        "history.ship_months.running_costs", "history.ship_months.outside_runs", "history.ship_months.profit_after", "history.ship_months.flown",
+        "history.ship_months.running_costs", "history.ship_months.outside_runs", "history.ship_months.profit_after", "history.ship_months.flown", "history.ship_months.outcome", "history.ship_months.outcome_after",
         "history.routes.ship", "history.routes.from_stop", "history.routes.to_stop", "history.routes.legs", "history.routes.spoiled",
         "history.routes.usual", "history.routes.low", "history.routes.high",
         "history.open_runs.activity", "history.open_runs.faction", "history.open_runs.difficulty", "history.open_runs.started", "history.open_runs.costs", "history.open_runs.age",
@@ -346,7 +347,7 @@ public static class QueryViews
         "universe.blueprint_pools.pool", "universe.blueprint_pools.blueprint",
         "universe.contract_pools.contract", "universe.contract_pools.pool", "universe.contract_pools.pool_chance_share",
         "universe.contracts.id", "universe.contracts.title", "universe.contracts.kind", "universe.contracts.faction", "universe.contracts.ladder",
-        "universe.contracts.min_standing", "universe.contracts.max_standing", "universe.contracts.gives_reputation",
+        "universe.contracts.min_standing", "universe.contracts.max_standing", "universe.contracts.gives_reputation", "universe.contracts.reputation_outcome",
         "universe.factions.faction", "universe.factions.name", "universe.ladders.ladder", "universe.ladders.name",
         "universe.standings.ladder", "universe.standings.standing", "universe.standings.name", "universe.standings.min_reputation",
         "universe.contract_areas.contract", "universe.contract_areas.area", "universe.areas.area", "universe.areas.place", "universe.places.record",
@@ -363,7 +364,13 @@ public static class QueryViews
     /// (ADR 0025, <c>QueryConnection</c>).
     /// </summary>
     public static IReadOnlyList<string> Functions { get; } =
-        ["count", "sum", "total", "min", "max", "avg", "median", "percentile_cont", "pooled_rate", "coalesce", "ifnull", "lower", "upper", "like", "abs", "date"];
+        ["count", "sum", "total", "min", "max", "avg", "median", "percentile_cont", "pooled_rate", "net_auec", "net_outcome", "coalesce", "ifnull", "lower", "upper", "like", "abs", "date"];
+
+    /// <summary>
+    /// The functions that give a fixed word, so that a computed column that is one call of one leaves as a word and not
+    /// as refused text (ADR 0042): <c>net_outcome</c>, the word for a net profit.
+    /// </summary>
+    public static IReadOnlySet<string> WordFunctions { get; } = new HashSet<string>(["net_outcome"], StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// The tables' columns a view reads as quartiles, as <c>schema.table.column</c>: <c>routes</c>' low and high, so that

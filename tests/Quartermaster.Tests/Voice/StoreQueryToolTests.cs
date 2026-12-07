@@ -163,7 +163,7 @@ public sealed class StoreQueryToolTests : IDisposable
 
     [Theory]
     [InlineData("SELECT sum(profit_auec) AS mined_auec FROM runs WHERE activity = 'mining'", "55,000")]
-    [InlineData("SELECT pooled_rate(profit_auec, hours) AS mined_per_hour FROM runs WHERE activity = 'mining'", "15,700")]
+    [InlineData("SELECT pooled_rate(profit_auec, outcome, hours) AS mined_per_hour FROM runs WHERE activity = 'mining'", "15,700")]
     [InlineData("SELECT sum(hours) AS mined_hours FROM runs WHERE activity = 'mining'", "3.5")]
     [InlineData("SELECT max(hydrogen_share) AS most_share FROM legs", "14%")]
     [InlineData("SELECT count(*) AS legs_scu FROM legs", "14")]
@@ -546,7 +546,7 @@ public sealed class StoreQueryToolTests : IDisposable
     [InlineData("SELECT avg(rate_per_hour) AS rate_per_hour FROM runs", StoreQueryTool.AverageOfRates)]
     [InlineData("SELECT AVG( r.rate_per_hour ) AS rate_per_hour FROM runs r", StoreQueryTool.AverageOfRates)]
     [InlineData("SELECT avg(profit_auec / hours) AS rate_per_hour FROM runs", StoreQueryTool.AverageOfRates)]
-    [InlineData("SELECT avg(hours) AS hours, pooled_rate(profit_auec, hours) AS rate_per_hour FROM runs", null)]
+    [InlineData("SELECT avg(hours) AS hours, pooled_rate(profit_auec, outcome, hours) AS rate_per_hour FROM runs", null)]
     public void Unguarded_NamesWhatTheGuardsCantSee(string sql, string? named) =>
         Assert.Equal(named, StoreQueryTool.Unguarded(sql));
 
