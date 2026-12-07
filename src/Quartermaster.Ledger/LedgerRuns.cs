@@ -89,7 +89,7 @@ public static class LedgerRuns
             }
         }
 
-        return new LedgerRunSet(Group(inRuns, marks, rewarded, sessions, factions ?? ContractFactions.None), running, apart, unplaced, unwatched, entryLabels.Count - found, endedUnwatched, claims);
+        return new LedgerRunSet(Group(inRuns, marks, rewarded, sessions, factions ?? ContractFactions.None), running, apart, unplaced, unwatched, entryLabels.Count - found, endedUnwatched, claims, entries);
     }
 
     /// <summary>The place a label gives, or null for no label or one that places nothing.</summary>

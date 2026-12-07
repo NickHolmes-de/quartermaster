@@ -33,6 +33,7 @@ public static class LedgerMeasures
         var piloted = PilotedTime(records);
         var runsAt = RunsAt(set.RunningCosts, closed, records);
         var against = RunningCostsAgainst(set.RunningCosts, runsAt, out var outside);
+        var kills = KillsOf(records, closed);
 
         var figures = new List<RunFigure>();
         for (var index = 0; index < closed.Count; index++)
@@ -48,7 +49,8 @@ public static class LedgerMeasures
                 runHours,
                 profit,
                 spent,
-                work >= LeastWork && runHours > 0 ? profit / runHours : null));
+                work >= LeastWork && runHours > 0 ? profit / runHours : null,
+                kills[index]));
         }
 
         var periods = new List<PeriodFigures> { Period(AllTime, figures) };
@@ -170,6 +172,36 @@ public static class LedgerMeasures
             hours > 0 ? profit / hours : null,
             rates,
             rates.Count >= LeastForSpread ? new Spread(Quantile(rates, 0.5), Quantile(rates, 0.25), Quantile(rates, 0.75)) : null);
+    }
+
+    /// <summary>
+    /// The ships the player destroyed during each run's work, by index in <paramref name="runs"/>: each <c>kill</c>
+    /// record counts once, in the run at work at its time that started first, so that a kill while runs share time is
+    /// never counted twice. One pass over the kills in time order, with the runs at work kept as it goes.
+    /// </summary>
+    private static int[] KillsOf(IReadOnlyList<LedgerRecord> records, List<LedgerRun> runs)
+    {
+        var counts = new int[runs.Count];
+        var byStart = Enumerable.Range(0, runs.Count).OrderBy(index => runs[index].Start).ToList();
+        var atWork = new List<int>();
+        var started = 0;
+        foreach (var time in records.Where(record => record.Kind == LedgerKinds.Kill).Select(record => record.Time).Order())
+        {
+            while (started < byStart.Count && runs[byStart[started]].Start <= time)
+            {
+                atWork.Add(byStart[started++]);
+            }
+
+            atWork.RemoveAll(index => runs[index].WorkEnd!.Value < time);
+
+            // The runs at work are added in order of their start, so the first is the one that started first.
+            if (atWork.Count > 0)
+            {
+                counts[atWork[0]]++;
+            }
+        }
+
+        return counts;
     }
 
     /// <summary>A quantile of sorted values, by linear interpolation between the nearest two.</summary>

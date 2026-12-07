@@ -13,11 +13,12 @@ public static class QueryViews
 {
     /// <summary>
     /// Each closed run, with its activity, ship, faction, the local date and stop where its work ended, and its figures:
-    /// its rate the ledger's own, none for a run of less than a minute's work, so that a query and the report agree.
+    /// its rate the ledger's own, none for a run of less than a minute's work, so that a query and the report agree, and
+    /// the ships the player destroyed during its work.
     /// </summary>
     public const string Runs =
         "CREATE TEMP VIEW runs AS SELECT number AS run, activity, ship, faction, difficulty, day, month, stop, body, " +
-        "profit AS profit_auec, hours, running_costs AS running_costs_auec, rate AS rate_per_hour " +
+        "profit AS profit_auec, hours, running_costs AS running_costs_auec, rate AS rate_per_hour, kills AS kill_count " +
         "FROM history.runs";
 
     /// <summary>Each leg, by its departure: its ship, its two stops and their bodies, the fuel it used as shares, and what spoiled it.</summary>
@@ -35,6 +36,26 @@ public static class QueryViews
     public const string RunningCosts =
         "CREATE TEMP VIEW running_costs AS SELECT ship, stop, body, kind, amount AS amount_auec, day, month, against_run " +
         "FROM history.running_costs";
+
+    /// <summary>
+    /// Each purchase: its day and month, the stop and body at its time, the shop, the item by its name in the universe's
+    /// items where a store knows its class, the record's name the purchase line gives exactly, null where none does, and its class as the game writes it, how many, and its
+    /// price, null where no balance change confirmed it, so that a price never comes from the client's own figure.
+    /// </summary>
+    public const string Purchases =
+        "CREATE TEMP VIEW purchases AS SELECT p.day, p.month, p.stop, p.body, p.shop, i.name AS item, p.item_class, " +
+        "p.quantity AS item_count, p.price AS price_auec " +
+        "FROM history.purchases p LEFT JOIN universe.items i ON i.item = p.item_class";
+
+    /// <summary>
+    /// Each ship lost: its day and month, the stop and body at its time, the ship, the reason as a fixed word, the run at
+    /// work then, the claim's fee, the contracts failed with it and what they would usually have paid, the cost and
+    /// whether every part of it is known.
+    /// </summary>
+    public const string Losses =
+        "CREATE TEMP VIEW losses AS SELECT number AS loss, day, month, stop, body, ship, reason, run, claim AS claim_auec, " +
+        "failed AS failed_count, usual_lost AS usual_reward_lost_auec, cost AS cost_auec, complete AS cost_complete " +
+        "FROM history.losses";
 
     /// <summary>
     /// Each ship's month: its closed runs and their profit, its running costs in all and outside runs, the profit after
@@ -254,10 +275,10 @@ public static class QueryViews
         "CREATE TEMP VIEW refining_methods AS SELECT name AS method, speed, yield FROM universe.refining_methods";
 
     /// <summary>The views, as SQL that creates each as a temporary view on the query's connection.</summary>
-    public static IReadOnlyList<string> All { get; } = [Runs, Legs, Stops, RunningCosts, ShipMonths, Routes, OpenRuns, Books, Places, Now, TripFuel, PlayerNow, ShipNow, WarningsNow, ContractsNow, Ships, StockLoadouts, Components, Items, Blueprints, RecipeParts, BlueprintSources, Contracts, Standings, ResourceSites, RefiningMethods];
+    public static IReadOnlyList<string> All { get; } = [Runs, Legs, Stops, RunningCosts, Purchases, Losses, ShipMonths, Routes, OpenRuns, Books, Places, Now, TripFuel, PlayerNow, ShipNow, WarningsNow, ContractsNow, Ships, StockLoadouts, Components, Items, Blueprints, RecipeParts, BlueprintSources, Contracts, Standings, ResourceSites, RefiningMethods];
 
     /// <summary>The views' names, the only tables a query may name.</summary>
-    public static IReadOnlyList<string> Names { get; } = ["runs", "legs", "stops", "running_costs", "ship_months", "routes", "open_runs", "books", "places", "now", "trip_fuel", "player_now", "ship_now", "warnings_now", "contracts_now", "ships", "stock_loadouts", "components", "items", "blueprints", "recipe_parts", "blueprint_sources", "contracts", "standings", "resource_sites", "refining_methods"];
+    public static IReadOnlyList<string> Names { get; } = ["runs", "legs", "stops", "running_costs", "purchases", "losses", "ship_months", "routes", "open_runs", "books", "places", "now", "trip_fuel", "player_now", "ship_now", "warnings_now", "contracts_now", "ships", "stock_loadouts", "components", "items", "blueprints", "recipe_parts", "blueprint_sources", "contracts", "standings", "resource_sites", "refining_methods"];
 
     /// <summary>
     /// Every table's column the views read, as <c>schema.table.column</c>, each with its kind in
@@ -270,7 +291,7 @@ public static class QueryViews
     [
         "history.runs.number", "history.runs.activity", "history.runs.ship", "history.runs.faction", "history.runs.difficulty", "history.runs.day",
         "history.runs.month", "history.runs.stop", "history.runs.body", "history.runs.profit", "history.runs.hours",
-        "history.runs.running_costs", "history.runs.rate",
+        "history.runs.running_costs", "history.runs.rate", "history.runs.kills",
         "history.legs.number", "history.legs.ship", "history.legs.from_stop", "history.legs.from_body", "history.legs.to_stop",
         "history.legs.to_body", "history.legs.day", "history.legs.month", "history.legs.hydrogen", "history.legs.quantum",
         "history.legs.spoiled", "history.legs.version",
@@ -278,6 +299,11 @@ public static class QueryViews
         "history.stops.month",
         "history.running_costs.ship", "history.running_costs.stop", "history.running_costs.body", "history.running_costs.kind",
         "history.running_costs.amount", "history.running_costs.day", "history.running_costs.month", "history.running_costs.against_run",
+        "history.purchases.day", "history.purchases.month", "history.purchases.stop", "history.purchases.body", "history.purchases.shop",
+        "history.purchases.item_class", "history.purchases.quantity", "history.purchases.price",
+        "history.losses.number", "history.losses.day", "history.losses.month", "history.losses.stop", "history.losses.body", "history.losses.ship",
+        "history.losses.reason", "history.losses.run", "history.losses.claim", "history.losses.failed", "history.losses.usual_lost",
+        "history.losses.cost", "history.losses.complete",
         "history.ship_months.ship", "history.ship_months.month", "history.ship_months.runs", "history.ship_months.profit",
         "history.ship_months.running_costs", "history.ship_months.outside_runs", "history.ship_months.profit_after", "history.ship_months.flown",
         "history.routes.ship", "history.routes.from_stop", "history.routes.to_stop", "history.routes.legs", "history.routes.spoiled",

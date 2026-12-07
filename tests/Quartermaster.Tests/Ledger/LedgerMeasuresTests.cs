@@ -118,6 +118,27 @@ public class LedgerMeasuresTests
     }
 
     [Fact]
+    public void Report_AKillWhileTwoRunsWork_CountsOnceInTheRunThatStartedFirst()
+    {
+        var report = Report(
+        [
+            .. Session(T0),
+            Mark(T0, ContractStates.Tracked, "First"),
+            Balance(T0, 100_000, OnFoot),
+            Mark(At(5), ContractStates.Tracked, "Second", "Guild B"),
+            new() { Kind = LedgerKinds.Kill, Time = At(10), Session = T0, ShipClass = "DRAK_Cutlass_Black" },
+            Mark(At(30), "completed", "First"),
+            Balance(At(30), 110_000, OnFoot),
+            Mark(At(60), "completed", "Second", "Guild B"),
+            Balance(At(60), 140_000, OnFoot),
+            new() { Kind = LedgerKinds.Kill, Time = At(90), Session = T0, ShipClass = "DRAK_Cutlass_Black" },
+        ]);
+
+        // The kill at ten minutes falls in both runs' work and counts in the first; the one after both counts in neither.
+        Assert.Equal([1, 0], report.Runs.OrderBy(run => run.Run.Start).Select(run => run.Kills));
+    }
+
+    [Fact]
     public void Report_ARunningCostThreeRunsShare_IsSplitInWholeAuecThatAddBackToIt()
     {
         var report = Report(

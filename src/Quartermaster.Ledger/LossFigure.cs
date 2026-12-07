@@ -21,4 +21,9 @@ public sealed record LossFigure(
     long? ClaimFee,
     IReadOnlyList<FailedContract> Failed,
     long Cost,
-    bool IsWhole);
+    bool IsWhole)
+{
+    /// <summary>What the failed contracts would usually have paid, the known ones added up; null where none is known.</summary>
+    public long? UsualRewardLost =>
+        Failed.Any(contract => contract.UsualEarning is not null) ? Failed.Sum(contract => contract.UsualEarning ?? 0) : null;
+}

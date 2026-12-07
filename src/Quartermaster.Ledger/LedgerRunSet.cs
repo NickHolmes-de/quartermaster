@@ -9,6 +9,7 @@ namespace Quartermaster.Ledger;
 /// <param name="LabelsNotFound">How many labels for one entry match no entry, by its time and amount.</param>
 /// <param name="EndedUnwatched">How many contracts ended within an unwatched entry, and so are in no run (ADR 0022).</param>
 /// <param name="Claims">Each <c>claim</c> record, in time order, with its loss and its fee (docs/ledger-runs.md "The Claim's Debit").</param>
+/// <param name="Entries">Every entry the records give, in time order, so that a caller needs no second derivation of them.</param>
 public sealed record LedgerRunSet(
     IReadOnlyList<LedgerRun> Runs,
     IReadOnlyList<RunningCostOf> RunningCosts,
@@ -17,4 +18,5 @@ public sealed record LedgerRunSet(
     IReadOnlyList<LedgerEntry> Unwatched,
     int LabelsNotFound,
     int EndedUnwatched,
-    IReadOnlyList<ClaimFee> Claims);
+    IReadOnlyList<ClaimFee> Claims,
+    IReadOnlyList<LedgerEntry> Entries);

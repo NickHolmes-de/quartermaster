@@ -50,12 +50,13 @@ public static class StoreTables
 
     /// <summary>
     /// Each closed run: its activity, ship, faction, the day and stop of its last earning, and its figures, its rate the
-    /// ledger's own, none for a run of less than <c>LedgerMeasures.LeastWork</c>'s work.
+    /// ledger's own, none for a run of less than <c>LedgerMeasures.LeastWork</c>'s work, and the ships the player destroyed
+    /// during its work.
     /// </summary>
     public static StoreTable Runs { get; } = Table(History, "runs",
         ("number", Key), ("session", Key), ("activity", Word), ("ship", Name), ("ship_class", Name), ("faction", Name), ("difficulty", Word),
         ("day", Date), ("month", Date), ("stop", Name), ("body", Name),
-        ("earnings", Aeuc), ("costs", Aeuc), ("running_costs", Aeuc), ("profit", Aeuc), ("hours", Hours), ("rate", Aeuc));
+        ("earnings", Aeuc), ("costs", Aeuc), ("running_costs", Aeuc), ("profit", Aeuc), ("hours", Hours), ("rate", Aeuc), ("kills", Count));
 
     /// <summary>Each open run: costs and no earning yet, in no figure, and its age in whole days when the table was written.</summary>
     public static StoreTable OpenRuns { get; } = Table(History, "open_runs",
@@ -101,6 +102,23 @@ public static class StoreTables
     public static StoreTable RunningCosts { get; } = Table(History, "running_costs",
         ("number", Key), ("ship", Name), ("ship_class", Name), ("stop", Name), ("body", Name), ("kind", Word),
         ("amount", Aeuc), ("day", Date), ("month", Date), ("against_run", Word));
+
+    /// <summary>
+    /// Each purchase: its day and month, the stop and body at its time, the shop's name, the item's class as the game
+    /// writes it, how many, and its price, null where no balance change confirmed it.
+    /// </summary>
+    public static StoreTable Purchases { get; } = Table(History, "purchases",
+        ("number", Key), ("day", Date), ("month", Date), ("stop", Name), ("body", Name), ("shop", Name), ("item_class", Name),
+        ("quantity", Count), ("price", Aeuc));
+
+    /// <summary>
+    /// Each ship lost: its day and month, the stop and body at its time, the ship, the reason as a fixed word, the closed
+    /// run at work then, the claim's fee, the contracts failed with it and what they would usually have paid, the cost
+    /// and whether every part of it is known.
+    /// </summary>
+    public static StoreTable Losses { get; } = Table(History, "losses",
+        ("number", Key), ("day", Date), ("month", Date), ("stop", Name), ("body", Name), ("ship", Name), ("ship_class", Name),
+        ("reason", Word), ("run", Key), ("claim", Aeuc), ("failed", Count), ("usual_lost", Aeuc), ("cost", Aeuc), ("complete", Word));
 
     /// <summary>
     /// What the game shows now, one row while it is known: where the player is, the ship, whether as its pilot, its fuels
@@ -296,7 +314,7 @@ public static class StoreTables
 
     /// <summary>Every table, by schema.</summary>
     public static IReadOnlyList<StoreTable> All { get; } =
-        [Sessions, Runs, OpenRuns, ShipMonths, Routes, Books, Entries, Legs, Stops, RunningCosts, State, TripFuel, Player, Ship, Warnings, ContractsHeld, Places, PlaceServices, PlacePositions, PlaceEntities, Ships, ShipLoadouts, Items, Components, Blueprints, RecipeParts, Resources, BlueprintPools, Factions, Ladders, Standings, Contracts, Areas, ContractAreas, ContractPools, ProviderPlaces, ProviderRocks, Rocks, RockParts, RefiningMethods];
+        [Sessions, Runs, OpenRuns, ShipMonths, Routes, Books, Entries, Legs, Stops, RunningCosts, Purchases, Losses, State, TripFuel, Player, Ship, Warnings, ContractsHeld, Places, PlaceServices, PlacePositions, PlaceEntities, Ships, ShipLoadouts, Items, Components, Blueprints, RecipeParts, Resources, BlueprintPools, Factions, Ladders, Standings, Contracts, Areas, ContractAreas, ContractPools, ProviderPlaces, ProviderRocks, Rocks, RockParts, RefiningMethods];
 
     /// <summary>The kind of every table's column, by <c>schema.table.column</c>, as SQLite's column metadata names it.</summary>
     public static IReadOnlyDictionary<string, StoreColumn> Kinds { get; } = All

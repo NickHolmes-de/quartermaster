@@ -112,8 +112,14 @@ internal sealed class MadeUpStore : IDisposable
             var run = runs[i];
             rows.Add(StoreTables.Runs,
                 i + 1L, 1L, run.Activity, run.Ship, ClassOf(run.Ship), run.Faction, run.Activity == "contract" ? (run.Faction == Covalex ? "easy" : "hard") : null, run.Day, Month(run.Day), run.Stop, BodyOf(run.Stop),
-                run.Profit + run.RunningCosts, 0L, run.RunningCosts, run.Profit, run.Hours, (long)Math.Round(run.Profit / run.Hours));
+                run.Profit + run.RunningCosts, 0L, run.RunningCosts, run.Profit, run.Hours, (long)Math.Round(run.Profit / run.Hours),
+                run.Activity == "contract" && run.Faction == Security ? 2L : 0L);
         }
+
+        // A purchase confirmed by its debit and one not; a loss with no claim seen yet and a contract failed with it.
+        rows.Add(StoreTables.Purchases, 1L, first, Month(first), Lorville, BodyOf(Lorville), "Example_Shop", "example_rifle", 2L, 3_000L);
+        rows.Add(StoreTables.Purchases, 2L, day, Month(day), Lorville, BodyOf(Lorville), "Example_Shop", "example_medpen", 1L, null);
+        rows.Add(StoreTables.Losses, 1L, day, Month(day), Lorville, BodyOf(Lorville), Cutlass, CutlassClass, "combat", 9L, null, 1L, 26_000L, 26_000L, StoreTables.No);
 
         rows.Add(StoreTables.OpenRuns, 10L, 1L, "contract", Security, "medium", day, 2_300L, 0L);
         rows.Add(StoreTables.Books, 1L, 2_300L, 45_000L, 0L, 3L);

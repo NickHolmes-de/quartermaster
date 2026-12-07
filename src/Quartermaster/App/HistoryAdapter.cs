@@ -8,7 +8,8 @@ namespace Quartermaster.App;
 
 /// <summary>
 /// Maps the model the ledger derives into the store's <c>history</c> tables (ADR 0026, docs/crew-member-store.md "The
-/// Tables"): the sessions, the closed and open runs, the entries, the legs, the stops' arrivals and the running costs,
+/// Tables"): the sessions, the closed and open runs, the entries, the legs, the stops' arrivals, the running costs, the
+/// purchases and the losses,
 /// worked out by the ledger's own code, so that the tables and the console report agree. It holds no logic of the
 /// store's or the ledger's: it numbers the rows, gives each its local date and month, names each stop through the store
 /// of places (<see cref="StopNames"/>), and each ship by its name beside its class.
@@ -51,7 +52,7 @@ internal static class HistoryAdapter
             rows.Add(StoreTables.Runs,
                 number, SessionOf(figure.Run, sessions), figure.Run.Activity.Name, ShipName(figure.Ship), figure.Ship, Faction(figure.Run), figure.Run.Difficulty,
                 LocalCalendar.DayOf(day), LocalCalendar.MonthOf(day), stop, body,
-                figure.Run.Earnings, figure.Run.Costs, figure.RunningCosts, figure.Profit, figure.Hours, figure.Rate);
+                figure.Run.Earnings, figure.Run.Costs, figure.RunningCosts, figure.Profit, figure.Hours, figure.Rate, (long)figure.Kills);
         }
 
         var open = new Dictionary<LedgerRun, long>(ReferenceEqualityComparer.Instance);
@@ -83,8 +84,47 @@ internal static class HistoryAdapter
                 LocalCalendar.DayOf(date), LocalCalendar.MonthOf(date), figure.Runs.Count > 0 ? StoreTables.Yes : StoreTables.No);
         }
 
+        var purchase = 0L;
+        foreach (var bought in LedgerPurchases.Derive(records, report.Set.Entries))
+        {
+            var date = LocalCalendar.LocalDate(bought.Time, local);
+            var (stop, body) = Stop(stopAt(bought.Time));
+            rows.Add(StoreTables.Purchases,
+                ++purchase, LocalCalendar.DayOf(date), LocalCalendar.MonthOf(date), stop, body, bought.Shop, bought.Item,
+                (long?)bought.Quantity, bought.Price);
+        }
+
+        var loss = 0L;
+        foreach (var lost in report.Losses)
+        {
+            var ship = lost.Ship == LedgerMeasures.NoShip ? null : lost.Ship;
+            var date = LocalCalendar.LocalDate(lost.Time, local);
+            var (stop, body) = Stop(lost.Stop);
+            long? run = lost.RunsAtWork.Select(r => closed.TryGetValue(r, out var n) ? n : (long?)null).FirstOrDefault(n => n is not null);
+            rows.Add(StoreTables.Losses,
+                ++loss, LocalCalendar.DayOf(date), LocalCalendar.MonthOf(date), stop, body, ShipName(ship), ship,
+                LossReason(lost.Reason), run, lost.ClaimFee, (long)lost.Failed.Count, lost.UsualRewardLost,
+                lost.Cost, lost.IsWhole ? StoreTables.Yes : StoreTables.No);
+        }
+
         return rows;
     }
+
+    /// <summary>
+    /// A loss's reason as the fixed word <c>losses</c> gives (docs/crew-member-query.md "The Views"): <c>combat</c>,
+    /// <c>collision</c>, <c>self_destruct</c>, <c>boundary</c>, <c>critical_failure</c>, else <c>other</c>; null where
+    /// the line gave none.
+    /// </summary>
+    internal static string? LossReason(string? reason) => reason switch
+    {
+        null => null,
+        "Combat" => "combat",
+        "Collision" => "collision",
+        "SelfDestruct" => "self_destruct",
+        "BoundaryViolation" => "boundary",
+        "ShipItemCritical" => "critical_failure",
+        _ => "other",
+    };
 
     /// <summary>Each session once, by its start, numbered in order; its hours are those in the universe, from its loading screen's close to its end.</summary>
     private static Dictionary<DateTimeOffset, long> Sessions(StoreRows rows, IReadOnlyList<LedgerSession> sessions, TimeZoneInfo local)
