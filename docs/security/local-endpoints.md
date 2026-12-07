@@ -12,7 +12,7 @@ The channel is a named pipe between the background app and the UI process, which
 - The next message is read only once the dispatcher has handled the last, so that a client can't make its queue grow without limit.
 - No case of the protocol sends an action to the game, and nothing from a message is logged but a refused client's protocol version.
 
-> **LOCAL-11** `[Overlay]` The channel between the background app and the UI process MUST be a named pipe in the player's session whose access list admits only the player's account, created by the background app as the first instance of its name so that another process can't stand in for it, and MUST NOT be a port a web page can reach. It MUST bound a message's length, MUST close a connection whose protocol version differs, and MUST NOT take a command that sends an action to the game, which is LOCAL-10's (T33).
+> **LOCAL-11** `[Overlay]` The channel between the background app and the UI process MUST be a named pipe whose access list admits only the player's account, created by the background app as the first instance of its name so that another process can't stand in for it, and MUST NOT be a port a web page can reach. It MUST bound a message's length, MUST close a connection whose protocol version differs, and MUST NOT take a command that sends an action to the game, which is LOCAL-10's (T33).
 
 ## The Settings Window's Actions
 

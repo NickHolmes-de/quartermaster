@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-07.
+Accepted, 2026-12-07. Its "in the player's session" point is superseded by 0048.
 
 ## Context
 
