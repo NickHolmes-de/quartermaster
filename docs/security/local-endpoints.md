@@ -1,6 +1,6 @@
 # Local Endpoints
 
-What every channel the app opens on the PC must do: the overlay's, from `[Overlay]`, and the Stream Deck plugin's, from `[FrontEnds]`. The background app opens one so far, the pipe to the UI process (`docs/app-pipe.md`). A port on `127.0.0.1` is reachable by every process of every user on the PC and, through DNS rebinding and cross-site requests, by every web page in a browser. So a channel is reachable only by the player's own processes, and answers only to what it expects (`docs/security/README.md` "Principles"). Requirements are written as `docs/security/README.md` "How a Requirement Is Written" says; this document's prefix is `LOCAL`. The numbers LOCAL-1 to LOCAL-9 are retired. The threats these answer are T30 and T33, in `docs/security/threats-by-boundary.md`.
+What every channel the app opens on the PC must do: the overlay's, from `[Overlay]`, and the Stream Deck plugin's, from `[FrontEnds]`. The background app opens the pipe to the UI process (`docs/app-pipe.md`), and from `[Install]` two named events. A port on `127.0.0.1` is reachable by every process of every user on the PC and, through DNS rebinding and cross-site requests, by every web page in a browser. So a channel is reachable only by the player's own processes, and answers only to what it expects (`docs/security/README.md` "Principles"). Requirements are written as `docs/security/README.md` "How a Requirement Is Written" says; this document's prefix is `LOCAL`. The numbers LOCAL-1 to LOCAL-9 are retired. The threats these answer are T30, T33 and T57, in `docs/security/threats-by-boundary.md`.
 
 ## The Overlay's Channel
 
@@ -13,6 +13,12 @@ The channel is a named pipe between the background app and the UI process, which
 - No case of the protocol sends an action to the game, and nothing from a message is logged but a refused client's protocol version.
 
 > **LOCAL-11** `[Overlay]` The channel between the background app and the UI process MUST be a named pipe in the player's session whose access list admits only the player's account, created by the background app as the first instance of its name so that another process can't stand in for it, and MUST NOT be a port a web page can reach. It MUST bound a message's length, MUST close a connection whose protocol version differs, and MUST NOT take a command that sends an action to the game, which is LOCAL-10's (T33).
+
+## The Named Events
+
+From `[Install]`, the background app waits on two named events beside its mutex, `Local\Mags.Show` and `Local\Mags.Quit` (ADR 0045). A second start with no arguments sets Show, which opens the settings window; the uninstall hook sets Quit, which shuts the app down as the tray's "Quit" does. An event carries no data, and Windows' `Local\` namespace holds it to the player's session.
+
+> **LOCAL-12** `[Install]` The app's named events MUST be in the `Local\` namespace of the player's session, with the access list Windows gives a new object of the player's account, never widened or left with none. The background app MUST create each once it holds its mutex, and MUST NOT wait on one that already existed, which another process made first: it then runs without that event and logs it, as it does without the pipe. Each MUST do only what a click in the tray does: Show opens the settings window, and Quit shuts the app down as "Quit" does (T57).
 
 ## The Stream Deck Plugin's Channel
 

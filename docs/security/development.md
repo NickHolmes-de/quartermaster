@@ -1,6 +1,6 @@
 # Development
 
-What keeps the developer's details, the player's data and secrets out of the public repo, and what keeps the build's inputs and outputs honest. Requirements are written as `docs/security/README.md` "How a Requirement Is Written" says; this document's prefix is `DEV`. The scans themselves are `docs/security/README.md` "The Secret Scan" and "The Privacy Scan". The threats these answer are T21 to T23 and T25, from `[Voice]` T24, and from `[Public]` T31, in `docs/security/threats-by-boundary.md`.
+What keeps the developer's details, the player's data and secrets out of the public repo, and what keeps the build's inputs and outputs honest. Requirements are written as `docs/security/README.md` "How a Requirement Is Written" says; this document's prefix is `DEV`. The scans themselves are `docs/security/README.md` "The Secret Scan" and "The Privacy Scan". The threats these answer are T21 to T23 and T25, from `[Voice]` T24, from `[Install]` T51, and from `[Public]` T31, in `docs/security/threats-by-boundary.md`.
 
 ## Nothing About the Developer
 
@@ -39,6 +39,21 @@ Every input to a build is pinned and checked, so that nothing changes under it u
 > **DEV-13** `[Voice]` A native library or a model file the app loads, such as a local speech model, MUST be pinned to a version and checked against its SHA-256 before the app first loads it, since native code parses it with the player's rights (T25).
 
 The native libraries the app ships are `whisper.cpp`'s (ADR 0013), sherpa-onnx's (ADR 0015) and SQLite's `sqlite3.dll` (ADR 0031). `scripts/publish.ps1` downloads each into `artifacts/tools/`, checks it by its SHA-256 and copies it beside the executable. SQLite's is fetched by `scripts/get-sqlite.ps1`, which `scripts/check.ps1` also runs before the build, so that the tests load the same checked DLL the app ships; it checks the zip's SHA-256 at the download and the DLL's at every run.
+
+## The Package
+
+From `[Install]`, `scripts/pack.ps1` packs what `scripts/publish.ps1` publishes with Velopack's `vpk` into `artifacts/releases/`: the installer, `Setup.exe`, the full package and each update's delta, and the feed's files (ADR 0045). What the app checks of a package before it applies one is `docs/security/install-and-update.md`. `vpk` puts Velopack's own `Update.exe` and the installer's stub beside the app, native code that runs with the player's rights, so it is held to DEV-10's rule (T25).
+
+> **DEV-15** `[Install]` `scripts/pack.ps1` MUST pack only what `scripts/publish.ps1` has just published, with its privacy scan passed (DEV-6), and MUST refuse a build with uncommitted changes, so that every package is the code of one commit, and a version that is not above the latest in `artifacts/releases/`, so that the feed's releases stay in order (T51).
+
+> **DEV-16** `[Install]` Every file `vpk pack` writes MUST pass the privacy scan before the release is kept, and the full package MUST be scanned entry by entry, each unpacked, since in a compressed archive the scan would find nothing (T22). A release that fails any scan MUST NOT be kept, none of its files.
+
+What the full package's scan covers:
+
+- **The installer** holds the full package, so the package's scan covers what it holds, and the installer is scanned as a file too.
+- **A delta** holds diffs, which the scan can't read even unpacked. It rebuilds the full package of its own release, and it is kept only beside that package once the package has passed, so that nothing it rebuilds was unscanned.
+
+> **DEV-17** `[Install]` `vpk` MUST be a local tool, pinned to its version in `.config/dotnet-tools.json` and restored from nuget.org alone under package source mapping, and `scripts/pack.ps1` MUST check its package as NuGet restored it against a SHA-256 the script pins before it runs it, as DEV-10 says of a tool a script downloads (T25). `vpk` and the `Velopack` package stay at the same version.
 
 ## Secrets
 
