@@ -13,7 +13,7 @@ namespace Mags.Install;
 /// <param name="executablePath">This install's executable, <c>current\Mags.exe</c>.</param>
 internal sealed class UninstallHook(Func<bool> askToQuit, Func<TimeSpan, bool> waitForTheApp, IRunKey runKey, string executablePath)
 {
-    /// <summary>How long the hook waits for the app, of the 30 seconds Velopack gives it.</summary>
+    /// <summary>How long the hook waits for the app, of the 60 seconds Velopack gives it.</summary>
     public static readonly TimeSpan AppWait = TimeSpan.FromSeconds(20);
 
     /// <summary>The hook for this process's install, on the real events, mutex and Run key.</summary>

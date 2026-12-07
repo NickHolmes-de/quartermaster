@@ -14,7 +14,7 @@ Velopack's `Setup.exe` installs the app into `%LOCALAPPDATA%\MagsApp`, with the 
 
 ## Uninstalling
 
-Velopack runs the app's uninstall hook for at most 30 seconds, with no UI, before it deletes the install folder.
+Velopack runs the app's uninstall hook for at most 60 seconds, with no UI, before it deletes the install folder, and force-stops every process running from the install before it runs the hook (#581).
 
 > **INSTALL-4** `[Install]` The uninstall hook MUST ask the running background app to quit as the tray's "Quit" does, and MUST wait for it to end, for at most 20 seconds, before Velopack removes a file, so that no write to the ledger is cut off (T54). A write cut off regardless is a torn record, which the ledger sets aside (DATA-9).
 
