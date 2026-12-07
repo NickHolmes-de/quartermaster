@@ -49,6 +49,9 @@ internal interface IAppCommands
     /// <summary>Opens <c>quartermaster game-data update</c> in a terminal, with the game's folder the app knows.</summary>
     void OpenPlacesUpdate();
 
+    /// <summary>Opens the UI executable's window, or brings it forward when it is open (ADR 0043).</summary>
+    void OpenSettings();
+
     /// <summary>Opens the app's data folder for the player.</summary>
     void OpenDataFolder();
 

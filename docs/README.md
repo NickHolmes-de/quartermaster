@@ -3,7 +3,7 @@
 Read only what a task names or needs.
 
 - [The Brief](brief.md): what the app is for, the test every feature must pass, its phases, what is decided and carried over from the earlier project, its requirements (running on its own, the ledger and its console report, derived readings, the overlay, voice, the LLM's place, personal data), the starting point, and the open points.
-- [The Background App](app.md): one executable as both the background app and the console commands, the single instance and starting with Windows, the tray icon and its menu, its states, how it shuts down, and where its parts are.
+- [The Background App](app.md): one executable as both the background app and the console commands, the UI executable and its link to the background app, the single instance and starting with Windows, the tray icon and its menu, its states, how it shuts down, and where its parts are.
 - [The Wiring and the Projects](app-wiring.md): how the app's parts are built and wired, and the projects the code is split into and what each references.
 - [The Pipe to the UI](app-pipe.md): the named pipe the UI process talks to, who can open it, its messages and their bound, the version handshake, and what is posted to the dispatcher and logged.
 - [The App's Files](app-files.md): where its files live and how the ledger's file is shared, the settings, and the app's log.
@@ -54,7 +54,7 @@ Read only what a task names or needs.
 
 Each project in `src/` has a `README.md` beside its `.csproj`: its purpose, its entry points, its folders, what it references and must not, and its tests. It points to the document here that describes its work, and to `docs/app-wiring.md` "The Projects" for the whole layering:
 
-- [Quartermaster](../src/Quartermaster/README.md), the executable
+- [Quartermaster](../src/Quartermaster/README.md), the background executable
 - [Quartermaster.Core](../src/Quartermaster.Core/README.md)
 - [Quartermaster.Game.Telemetry](../src/Quartermaster.Game.Telemetry/README.md)
 - [Quartermaster.Game.GameLog](../src/Quartermaster.Game.GameLog/README.md)
@@ -63,6 +63,7 @@ Each project in `src/` has a `README.md` beside its `.csproj`: its purpose, its 
 - [Quartermaster.Store](../src/Quartermaster.Store/README.md)
 - [Quartermaster.Places](../src/Quartermaster.Places/README.md)
 - [Quartermaster.GameData](../src/Quartermaster.GameData/README.md)
+- [Quartermaster.Ui](../src/Quartermaster.Ui/README.md), the UI executable
 - [Quartermaster.DefaultBindings](../src/Quartermaster.DefaultBindings/README.md), the developer's tool
 
 Known shortcomings and open questions are GitHub issues (labels `limitation` and `question`), each naming the document it concerns.

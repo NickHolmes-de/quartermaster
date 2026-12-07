@@ -55,6 +55,7 @@ internal sealed class TrayWindow(AppLog log) : ITray
         Debriefs = 9,
         SetUpVoice = 10,
         UpdatePlaces = 11,
+        Settings = 12,
     }
 
     /// <summary>
@@ -275,6 +276,7 @@ internal sealed class TrayWindow(AppLog log) : ITray
             }
 
             NativeMethods.AppendMenu(menu, NativeMethods.MF_SEPARATOR, 0, null);
+            NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, (nuint)MenuItem.Settings, "Settings…");
             var check = commands.StartsWithWindows ? NativeMethods.MF_CHECKED : 0;
             NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING | check, (nuint)MenuItem.StartWithWindows, "Start with Windows");
             NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, (nuint)MenuItem.OpenDataFolder, "Open the data folder");
@@ -324,6 +326,9 @@ internal sealed class TrayWindow(AppLog log) : ITray
                     break;
                 case MenuItem.UpdatePlaces:
                     commands.OpenPlacesUpdate();
+                    break;
+                case MenuItem.Settings:
+                    commands.OpenSettings();
                     break;
                 case MenuItem.Quit:
                     commands.Quit();

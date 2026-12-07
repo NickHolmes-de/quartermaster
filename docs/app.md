@@ -1,12 +1,12 @@
 # The Background App
 
-How the app runs on its own: one process with a tray icon, started with Windows, that waits for the game and records while it runs (`docs/brief.md` "Runs on Its Own"). It covers one executable as both the app and the console commands, the process, the tray icon, its states, and how it shuts down. The report is read in the console until the overlay's phase (ADR 0008). The code is in `src/Quartermaster/`, on the layers beneath it in the other projects ("The Projects" in `docs/app-wiring.md`). The records themselves, what the recorder subscribes to and what it writes, are `docs/ledger.md`.
+How the app runs on its own: one process with a tray icon, started with Windows, that waits for the game and records while it runs (`docs/brief.md` "Runs on Its Own"). It covers one executable as both the app and the console commands, the UI executable it starts, the process, the tray icon, its states, and how it shuts down. The report is read in the console until the overlay's phase (ADR 0008). The code is in `src/Quartermaster/`, on the layers beneath it in the other projects ("The Projects" in `docs/app-wiring.md`). The records themselves, what the recorder subscribes to and what it writes, are `docs/ledger.md`.
 
-Its parts are documents of their own, so that a task reads only what it needs: how its parts are wired and the projects the code is split into in `docs/app-wiring.md`; the pipe the UI process talks to in `docs/app-pipe.md`; where its files live, the ledger's file, the settings and the app's log in `docs/app-files.md`; how it is measured in `docs/app-measuring.md`; and the console commands in `docs/app-commands.md`.
+The app's windows are a second executable, which only the background app starts ("The UI Executable"). Its parts are documents of their own, so that a task reads only what it needs: how its parts are wired and the projects the code is split into in `docs/app-wiring.md`; the pipe the UI process talks to in `docs/app-pipe.md`; where its files live, the ledger's file, the settings and the app's log in `docs/app-files.md`; how it is measured in `docs/app-measuring.md`; and the console commands in `docs/app-commands.md`.
 
 ## One Executable, Two Faces
 
-The one executable (ADR 0001) is both the background app and the console commands (ADR 0007). Running it with no command starts the background app. Running it with a command, such as `report`, runs that command and exits.
+The background executable (ADR 0001), `Quartermaster.exe`, is both the background app and the console commands (ADR 0007). Running it with no command starts the background app. Running it with a command, such as `report`, runs that command and exits.
 
 - **A console program** (`OutputType` `Exe`), so that a command typed in a terminal prints in that terminal and the shell waits for it to end.
 - **Its manifest sets the console allocation policy to `detached`** (`consoleAllocationPolicy` in the application manifest), so that Windows gives it no console when it starts from Explorer or the Run key, and the background app shows no window. A command typed in a terminal still inherits that terminal's console.
@@ -25,6 +25,27 @@ The one executable (ADR 0001) is both the background app and the console command
 - **It keeps out of the game's way**: it sets its process to below-normal priority and asks Windows for EcoQoS (`SetProcessInformation` with `ProcessPowerThrottling`), so that it never competes with the game for a core. The working set and CPU are measured against the targets in #23.
 - **Win32 is called through `LibraryImport`**, since WinForms and WPF are not AOT-compatible (ADR 0001): the mutex, the window and its message loop, the tray icon and its menu, the Run key and the process settings.
 
+## The UI Executable
+
+The app's windows live in a second executable, `Quartermaster.Ui.exe`, which only the background app starts and which does nothing substantive itself (ADR 0043). It holds the settings window, the report window and the overlay as they are built. So far it shows one window, which says whether it reached the background app. The code is in `src/Quartermaster.Ui/`.
+
+- **Avalonia 12**, with its Windows platform, the Skia renderer and HarfBuzz's text shaping, and the Fluent theme, pinned in `Directory.Packages.props`. Avalonia's other platforms are not referenced. **Bindings are compiled only** (`AvaloniaUseCompiledBindingsByDefault`, with `x:DataType` on each view), so that none is resolved by reflection.
+- **A NativeAOT executable of its own**, a Windows program with no console, published by `scripts/publish.ps1` beside the background app's, with Avalonia's native DLLs (`libSkiaSharp.dll`, `libHarfBuzzSharp.dll` and ANGLE's `av_libglesv2.dll`), the same version stamped and the privacy scan run over it. It publishes with no AOT or trim warning. Its size and start are in `docs/app-measuring.md` "The UI Executable".
+- **It references `Quartermaster.Core` alone**, for the pipe's protocol, never the background app's project (ADR 0011).
+- **Started from the tray's "Settings…"** (`IAppCommands.OpenSettings`, `Launcher.OpenUi`), directly, never through the shell, from the folder of the background app's executable.
+- **One instance.** At its start it creates the named event `Local\Quartermaster.Ui.Show`, then the named mutex `Local\Quartermaster.Ui` (`UiInstance`). A second start that finds the mutex held lets any process take the foreground (`AllowSetForegroundWindow`), sets the event and exits with code 0. The first, waiting on the event, restores its window if it was minimised and activates it.
+- **It runs only while its window is open**: closing the window ends the process. The guard is given up as the window's app exits, before the process ends, so that a start in that moment opens a window of its own rather than asking a process that is ending.
+- **At normal priority**: it sets its own priority class as it starts, since it would otherwise inherit the background app's below-normal one ("The Process"), and a window the player is using should not wait on the game. Its targets beside the game are still to be set (`docs/app-measuring.md` "The UI Executable").
+
+**The link to the background app** (`BackgroundLink`) runs while the window is open, off the UI thread, and posts each change of its state to the window:
+
+- **Reaching**, until the first try ends: "Reaching the background app…".
+- **Connected**, once the handshake is made (`PipeClient`, "The Handshake" in `docs/app-pipe.md`): "Connected to the background app." The link then reads what the app sends, which is nothing yet, until the app closes the pipe.
+- **Not running**, when no app answered, the app it held went, or the link failed in a way the pipe's own handling did not foresee: "The background app is not running. Start Quartermaster, and this window connects to it." The link tries again every 2 seconds (`BackgroundLink.RetryWait`), so that the window connects once the app starts. The window can't tell an app that is not running from one whose one connection another client holds.
+- **Turned away**, when the app refused the window, or a message broke the protocol: "The background app refused this window: " and the protocol's own reason, such as the two versions. The link stops trying, since a build that differs stays different.
+
+A state is raised only when it changes, so that the window is not redrawn at every try.
+
 ## The Tray Icon
 
 The tray icon belongs to a hidden top-level window of the app's own, with its own thread and message loop (the UI thread). The window is top-level and not message-only, so that it receives `TaskbarCreated`, which tells it to add the icon again after Explorer restarts, and `WM_QUERYENDSESSION` and `WM_ENDSESSION`, which tell it Windows is shutting down ("Shutting Down").
@@ -38,6 +59,7 @@ The tray icon belongs to a hidden top-level window of the app's own, with its ow
   - **Try voice again**, shown only while voice failed to load and is not loading, which loads it again with the settings read again (`docs/voice.md` "Loading Voice"). There is no item that switches voice on or off (ADR 0030).
   - **Callouts** and **Debriefs**, each with a check mark, **Pick push-to-talk buttons**, which opens `quartermaster voice pick private` in a terminal, and **Set up voice**, which opens `quartermaster setup` in one, so that a player who sees a missing model or "no speaking voice" on voice's line has one place to go (`docs/voice.md` "The App's States" and "Setting Voice Up").
   - **Update game data**, shown only while the game data's note shows: opens `quartermaster game-data update` in a terminal, with `--game-folder` and the folder `GameFolders.Find` gives (the running game's, the setting's, or LIVE in the default install folder, `docs/game.md` "The Folder and the Channel").
+  - **Settings…**: starts the UI executable from beside the background app's, which brings its window forward when it is already open ("The UI Executable"). An executable that can't be started, as in a build that was not published, is logged with Windows' error code, and no path.
   - **Start with Windows**, with a check mark ("The Process"). A click writes the Run key first, then the settings. The check mark and the setting change only when both are written. If the Run key can't be changed, nothing changes. If the settings can't be written, the Run key is put back, so that the file and the key never disagree. Either failure is logged without the path or the key's value, and the menu offers the change again, since the tray has no way to say it.
   - **Open the data folder**: opens the app's folder in Explorer ("Where Its Files Live" in `docs/app-files.md`).
   - **Quit**: stops the app as "Shutting Down" says.

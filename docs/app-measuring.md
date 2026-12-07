@@ -25,6 +25,18 @@ The results of `measure.ps1` on the developer's PC, the app published from the c
 - **The start-up's collections**: the app makes two full collections in its first 5 minutes, while it loads voice and the store, and none after, idle. Counted from the line written as it starts, they read as 3 an hour over 40 minutes and 24 an hour over 5, which is why only lines written during the measuring are used.
 - **A session while recording** is measured when the developer next plays, with `measure.ps1 -Minutes 30` beside the game, and its line goes into this table.
 
+## The UI Executable
+
+The UI executable ("The UI Executable" in `docs/app.md`) has no targets yet: they are proposed from the overlay's measurements beside the game (ADR 0043). Its first figures, on the developer's PC, with the one window that says whether it reached the background app:
+
+| Figure | Result |
+|---|---|
+| `Quartermaster.Ui.exe` | 18.2 MB, with 18.0 MB of Avalonia's native DLLs beside it (`libSkiaSharp.dll` 11.1 MB, `av_libglesv2.dll` 5.1 MB, `libHarfBuzzSharp.dll` 1.7 MB); the background app's `Quartermaster.exe` is 16.5 MB |
+| Start to a visible window | 191 ms (median of 7 starts), 361 ms for the first after the publish |
+| Working set with the window shown | about 77 MB |
+
+- **How the start was timed**: a throwaway script starts the executable, polls every 5 ms until its main window exists and is visible (`IsWindowVisible`), and stops it 1.5 s later, after reading its working set. So the figure is the time until the window is shown; its first frame was not timed apart.
+
 ## With Voice
 
 Voice's models load with the app and are held until it exits (ADR 0030), so `measure.ps1` measures the app with them loaded. Their own figures, the cost of each model, its load time and the times to a reply, are measured apart, by `quartermaster voice measure` (`VoiceMeasure` in `src/Quartermaster/ConsoleCommands/`), a console command of the published executable that loads both models in its own process as the background app does, and prints figures only, with no detail of the PC.

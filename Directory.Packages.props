@@ -8,6 +8,12 @@
   <ItemGroup>
     <!-- The executable's commands, options and arguments (ADR 0007). -->
     <PackageVersion Include="System.CommandLine" Version="3.0.0" />
+    <!-- The UI executable's framework (ADR 0043): its Windows platform, Skia renderer, HarfBuzz text shaping and theme. -->
+    <PackageVersion Include="Avalonia" Version="12.2.1" />
+    <PackageVersion Include="Avalonia.Win32" Version="12.2.1" />
+    <PackageVersion Include="Avalonia.Skia" Version="12.2.1" />
+    <PackageVersion Include="Avalonia.HarfBuzz" Version="12.2.1" />
+    <PackageVersion Include="Avalonia.Themes.Fluent" Version="12.2.1" />
     <!-- The test framework, on Microsoft.Testing.Platform (languages/csharp.md "Tests"). -->
     <PackageVersion Include="xunit.v3" Version="4.0.3" />
   </ItemGroup>

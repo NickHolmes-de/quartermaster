@@ -46,6 +46,34 @@ public class LauncherTests
         launcher.OpenCommand("label");
     }
 
+    [Fact]
+    public void OpenUi_StartsTheUiExecutableBesideThisOneWithoutTheShell()
+    {
+        var failure = new Launcher(@"C:\App\Quartermaster.exe", Start).OpenUi();
+
+        Assert.Null(failure);
+        var info = Assert.Single(_started);
+        Assert.Equal(@"C:\App\Quartermaster.Ui.exe", info.FileName);
+        Assert.Equal(@"C:\App", info.WorkingDirectory);
+        Assert.Empty(info.Arguments);
+        Assert.False(info.UseShellExecute);
+    }
+
+    [Fact]
+    public void OpenUi_WithNoExecutable_StartsNothing()
+    {
+        Assert.Equal("the executable's folder is not known", new Launcher(null, Start).OpenUi());
+        Assert.Empty(_started);
+    }
+
+    [Fact]
+    public void OpenUi_NoUiExecutable_GivesWindowsErrorCode()
+    {
+        var launcher = new Launcher(@"C:\App\Quartermaster.exe", _ => throw new Win32Exception(2));
+
+        Assert.Equal("error 2", launcher.OpenUi());
+    }
+
     private IDisposable? Start(ProcessStartInfo info)
     {
         _started.Add(info);

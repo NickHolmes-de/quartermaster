@@ -682,6 +682,15 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     });
 
     /// <inheritdoc/>
+    public void OpenSettings() => PostUnlessStopped(() =>
+    {
+        if (_launcher.OpenUi() is { } failure)
+        {
+            _log.Warning($"The UI executable could not be started: {failure}");
+        }
+    });
+
+    /// <inheritdoc/>
     public void OpenDataFolder() => PostUnlessStopped(() => _launcher.OpenFolder(_folder));
 
     /// <inheritdoc/>

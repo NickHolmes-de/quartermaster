@@ -9,6 +9,9 @@ namespace Quartermaster.Tests.App;
 
 public sealed class BackgroundAppTests : IDisposable
 {
+    /// <summary>What the fake launcher keeps for a start of the UI executable.</summary>
+    private const string UiStarted = "(the UI)";
+
     private readonly StringWriter _logText = new();
     private readonly string _folder = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
     private readonly FakeGameProcess _process = new();
@@ -225,6 +228,21 @@ public sealed class BackgroundAppTests : IDisposable
         await Eventually(() => _opened.Count == 1);
 
         Assert.Equal(_folder, _opened[0]);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Command_Settings_StartsTheUiExecutable()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Commands.OpenSettings();
+        await Eventually(() => _commands.Count == 1);
+
+        Assert.Equal(UiStarted, _commands[0]);
 
         await _app.ShutdownAsync();
         await run;
@@ -555,6 +573,13 @@ public sealed class BackgroundAppTests : IDisposable
         public void OpenFolder(string folder) => folders.Add(folder);
 
         public void OpenCommand(string command) => commands.Add(command);
+
+        /// <summary>Kept among the commands as <see cref="UiStarted"/>.</summary>
+        public string? OpenUi()
+        {
+            commands.Add(UiStarted);
+            return null;
+        }
     }
 }
 
