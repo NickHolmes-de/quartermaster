@@ -166,7 +166,7 @@ internal sealed class DebriefTriggers(
     internal static RunResult Run(RunFigure figure, TimeZoneInfo local) => new(
         figure.Run.Activity.Name,
         figure.Ship is { } ship ? GameName.OfShip(ship) : null,
-        figure.Run.Issuer is { } issuer ? GameName.Of(issuer) : null,
+        figure.Run.Faction is { } faction ? GameName.Of(faction) : null,
         LocalCalendar.DayOf(LocalCalendar.LocalDate(figure.Run.WorkEnd!.Value, local)),
         Figures.Aeuc(figure.Profit),
         Figures.Hours(figure.Hours),

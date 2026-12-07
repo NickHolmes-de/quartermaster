@@ -40,6 +40,10 @@ internal static class ReportWriter
         {
             output.WriteLine(
                 $"{Plural(report.Unwatched.Count, "change was", "changes were")} made while the app was not recording, {Signed(report.Unwatched.Sum(entry => entry.Amount))} aUEC in all. They are in no run.");
+            if (report.Set.EndedUnwatched > 0)
+            {
+                output.WriteLine($"{Plural(report.Set.EndedUnwatched, "contract", "contracts")} ended within them, and {(report.Set.EndedUnwatched == 1 ? "is" : "are")} in no run either.");
+            }
         }
 
         if (report.LabelsNotFound > 0)
@@ -230,7 +234,7 @@ internal static class ReportWriter
                     Local(figure.Run.Start, local),
                     figure.Run.Activity.Name,
                     ConsoleText.Clean(figure.Ship ?? LedgerMeasures.NoShip),
-                    figure.Run.Activity == RunActivity.Contract ? ConsoleText.Clean(figure.Run.Issuer ?? LedgerMeasures.FactionUnknown) : string.Empty,
+                    figure.Run.Activity == RunActivity.Contract ? ConsoleText.Clean(figure.Run.Faction ?? LedgerMeasures.FactionUnknown) : string.Empty,
                     ConsoleText.Clean(figure.Run.Title),
                     Hours(figure.Hours),
                     $"{Signed(figure.Profit)} aUEC",

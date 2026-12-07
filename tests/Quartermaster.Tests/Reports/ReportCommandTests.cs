@@ -271,6 +271,29 @@ public sealed class ReportCommandTests : IDisposable
 
         Assert.Contains("1 change was made while the app was not recording, +5,000 aUEC in all. They are in no run.", _output.ToString(), StringComparison.Ordinal);
         Assert.Contains("No run has closed yet", _output.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("ended within them", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Run_AContractThatEndedAcrossAGap_IsCountedWithTheChangesNotRecorded()
+    {
+        await Write(
+        [
+            .. Session(),
+            Balance(T0, 1_000, InFlight),
+            new LedgerRecord { Kind = LedgerKinds.AppStop, Time = T0.AddMinutes(1), Session = T0 },
+            new LedgerRecord
+            {
+                Kind = LedgerKinds.Contract, Time = T0.AddMinutes(10), Session = T0, State = ContractStates.Completed,
+                Contract = "0b9e6f3a-1c2d-4e5f-8a9b-0c1d2e3f4a5b", Source = ContractSources.Log,
+            },
+            new LedgerRecord { Kind = LedgerKinds.AppStart, Time = T0.AddMinutes(20), Session = T0 },
+            Balance(T0.AddMinutes(30), 6_000, InFlight),
+        ]);
+
+        await Run();
+
+        Assert.Contains("1 contract ended within them, and is in no run either.", _output.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

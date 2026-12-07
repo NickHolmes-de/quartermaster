@@ -47,12 +47,14 @@ An unwatched entry has no place: it is shown as a change made while not recorded
 
 | Activity | Its earnings | Its costs | Its start | Its work ends |
 |---|---|---|---|---|
-| `contract` | The reward | A cost the contract asks for | Its `taken` or `tracked` record; else implied | Its reward, or its `failed`, `abandoned` or `ended` record |
+| `contract` | The reward | A cost the contract asks for | Its first `taken` record, no earlier than its implied start; its `tracked` record (5.0); else implied | Its reward, or its `failed`, `abandoned` or `ended` record |
 | `trade` | A sale | A purchase of cargo | Its first purchase | Its last sale |
 | `mining` | A sale of ore | A purchase for mining, and the refinery's fee | On 5.0 the first record with `mode` mining; else implied | The refinery's fee, or with none its last sale |
 | `salvage` | A sale of salvage | A purchase for salvage | On 5.0 the first record with `mode` salvage; else implied | Its last sale |
 
-- **An implied start** is the later of the session's `session.in_game` and the end of the work of the run before it in that session, of any activity, in the session of the run's first entry. On 4.10 no contract's taking is recorded yet (ADR 0022, not yet built), and no source marks the start of mining or salvage, so their hours run from there. Work done in an earlier session than the run's first entry is not seen.
+- **An implied start** is the later of the session's `session.in_game` and the end of the work of the run before it in that session, of any activity, in the session of the run's first entry. No source marks the start of mining or salvage, nor of a contract with no `contract` record, so their hours run from there. Work done in an earlier session than the run's first entry is not seen.
+- **A contract's taking** from the log (ADR 0022 "A contract run's start") starts its run no earlier than its implied start in the session of its end: the later of the two, worked out from the run's first entry in that session, or with none there its end. So a contract taken mid-session starts at its taking, and one held across sessions, or idle while the player did other work, doesn't take their hours; its start is then marked implied. The load takes a contract's first `taken` record, so that the game's announcing it again is no new taking. An accept the game announces again for a contract the ledger never saw taken, as one taken while the app was not running, is its first `taken` record, and its rate is too high; the app's log counts the accepts that come several at one moment ("A Contract").
+- **A `tracked` record** (5.0) starts its run at the last one at the run's first entry or before, as recorded, with no implied start against it.
 - **The refinery's wait is not work**: a mining run's work ends at the refinery's fee, so that the hours the ore waits are not counted as mining.
 - **A `mode` from 5.0** is taken as the game names it. Which of its values mean mining and salvage is #45's to confirm.
 
@@ -90,11 +92,17 @@ The rules place only what the context shows. They are built from the first data 
 | A debit while seated as `PILOT`, landed, inside an armistice zone | The entry | A running cost of that ship. Its kind is fuel when `mode` is refuel (5.0), and otherwise unknown (#43) |
 | A credit within 10 s after a contract's `completed` record, or after it goes `untracked` with all its objectives done (5.0) | The entry | That contract's reward, ahead of the first rule |
 
+- **Two contracts ending together**: each credit goes to the completion it follows most closely that has no reward yet, so one credit to each, since a reward came within a second of its end (ADR 0022 "How a reward pairs with its contract"). A contract left without a credit has no reward, and its completion closes its run as a failure does; so a contract that paid nothing doesn't take the credit of one that ended after it.
+- **A reward in two credits**: once every completion within the window has its reward, a credit goes to the closest, and joins its run when it came within 10 s of that run's last credit.
+- **One contract completed twice**, as `completed` and as `untracked` with all its objectives done on 5.0: the completions of one key within 10 s of each other take one credit between them.
+- **Across a gap**: a contract that ended in a gap of its session, between the app's stop and its start again, was recorded from the log read again, and is in no run: its end pairs no credit and closes no run. The costs that name it stay an open run. The report says how many contracts ended within the unwatched entries ("1 contract ended within them, and is in no run either."), so that the change is explained, but no rate is worked out from it (`LedgerRunSet.EndedUnwatched`).
+
 ## A Contract's Faction
 
-A contract run is credited to the `issuer` of its `contract` records, as the game names it ("A Contract").
+A contract run is credited to the `issuer` of its `contract` records, as the game names it, else to the giver derived from its definition ("A Contract"). `LedgerRun.Faction` gives it.
 
-- **With no issuer named**, as for every contract on 4.10 (#44), its faction is unknown. The report shows such runs as "faction unknown", in the by-faction figures as a row of their own. They count in the activity's and the ship's figures as any other run.
+- **The giver and the difficulty** are derived at each load from the run's `definition`, never written, so that a better rule recomputes the whole history (ADR 0022, `ContractDefinition`): the giver is its first part (`InterSec` of `InterSec_Bounty_Nyx_Hard`), and the difficulty the last of its other parts that is one of `VeryEasy`, `Easy`, `Medium`, `Hard`, `VeryHard` and `Super`, as the game spells them, else unknown. The giver is a short form and may be a person's name (`Vaughn`), shown as the game writes it. A run's `definition` and `definition_id` are the first its records hold.
+- **With neither**, as for a contract run with no `contract` record (#44), its faction is unknown. The report shows such runs as "faction unknown", in the by-faction figures as a row of their own. They count in the activity's and the ship's figures as any other run.
 - **The player is not asked** for a contract's faction, so that labelling stays to one answer per kind of entry and every faction shown is the game's own name (#50). A faction from a later source fills the history then, since the reward and its context are kept.
 
 ## Running Costs

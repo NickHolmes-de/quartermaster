@@ -22,7 +22,7 @@ internal static class LexiconGaps
 {
     /// <summary>
     /// The places, ships and factions, and the app's own text, each split into the words the lexicon lacks. The ships
-    /// and factions are each context's ship and each contract's issuer in the ledger.
+    /// and factions are each context's ship and each contract's issuer and giver in the ledger.
     /// </summary>
     public static IReadOnlyList<GapSource> Count(Lexicon lexicon, IReadOnlyList<PlaceStore> stores, IReadOnlyList<LedgerRecord> records)
     {
@@ -33,7 +33,7 @@ internal static class LexiconGaps
         var places = stores.SelectMany(s => s.Places).Select(p => SpokenText.Name(p.Name));
         var ships = records.Select(r => r.At?.Ship).OfType<string>().Select(SpokenText.ShipName);
         var factions = records
-            .SelectMany(r => new[] { r.Issuer, r.At?.Contract?.Issuer })
+            .SelectMany(r => new[] { r.Issuer, r.At?.Contract?.Issuer, ContractDefinition.Giver(r.Definition) })
             .OfType<string>()
             .Select(SpokenText.Name);
         return

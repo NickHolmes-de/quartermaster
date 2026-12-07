@@ -141,7 +141,7 @@ public static class LedgerMeasures
         period,
         Groups(figures, figure => figure.Run.Activity.Name),
         Groups(figures, figure => figure.Ship ?? NoShip),
-        Groups(figures.Where(figure => figure.Run.Activity == RunActivity.Contract).ToList(), figure => figure.Run.Issuer ?? FactionUnknown));
+        Groups(figures.Where(figure => figure.Run.Activity == RunActivity.Contract).ToList(), figure => figure.Run.Faction ?? FactionUnknown));
 
     private static List<GroupFigure> Groups(IReadOnlyList<RunFigure> figures, Func<RunFigure, string> by) =>
         [

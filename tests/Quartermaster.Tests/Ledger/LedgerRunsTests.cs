@@ -252,6 +252,212 @@ public class LedgerRunsTests
         Assert.Empty(set.Runs);
     }
 
+    private const string IdA = "0b9e6f3a-1c2d-4e5f-8a9b-0c1d2e3f4a5b";
+    private const string IdB = "2d3e4f5a-6b7c-4d8e-9f0a-1b2c3d4e5f6a";
+
+    /// <summary>A <c>contract</c> record from the log, as the recorder writes it (ADR 0022).</summary>
+    private static LedgerRecord FromLog(DateTimeOffset time, string state, string id = IdA, string? definition = "Example_Bounty_Hard", DateTimeOffset? session = null) =>
+        new()
+        {
+            Kind = LedgerKinds.Contract,
+            Time = time,
+            State = state,
+            Contract = id,
+            Definition = definition,
+            DefinitionId = definition is null ? null : "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f",
+            Source = ContractSources.Log,
+            Session = session ?? T0,
+        };
+
+    [Fact]
+    public void Log_AContractsFirstTaken_StartsItsRunWithItsDefinition()
+    {
+        var set = LedgerRuns.Derive(
+        [
+            .. Session(),
+            Balance(At(0, 30), 1000, OnFoot),
+            FromLog(At(1), ContractStates.Taken),
+            FromLog(At(3), ContractStates.Taken),
+            FromLog(At(5), ContractStates.Completed),
+            Balance(At(5, 1), 21_000, OnFoot),
+        ]);
+
+        var run = Assert.Single(set.Runs);
+        Assert.Equal(At(1), run.Start);
+        Assert.False(run.StartIsImplied);
+        Assert.Equal(At(5, 1), run.WorkEnd);
+        Assert.Equal(new ContractKey(IdA, null, null), run.Contract);
+        Assert.Equal("Example_Bounty_Hard", run.Definition);
+        Assert.Equal("1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f", run.DefinitionId);
+        Assert.Equal("Example", run.Giver);
+        Assert.Equal("Hard", run.Difficulty);
+        Assert.Equal("Example", run.Faction);
+    }
+
+    [Fact]
+    public void Log_AContractTakenInAnEarlierSession_StartsInTheSessionOfItsEnd()
+    {
+        var second = T0.AddHours(2);
+        var set = LedgerRuns.Derive(
+        [
+            .. Session(),
+            FromLog(At(1), ContractStates.Taken),
+            new LedgerRecord { Kind = LedgerKinds.SessionEnd, Time = At(30), Session = T0, How = SessionEnds.Left },
+            SessionStart(second),
+            InGame(second),
+            Balance(second.AddMinutes(1), 1000, OnFoot, second),
+            FromLog(second.AddMinutes(5), ContractStates.Completed, session: second),
+            Balance(second.AddMinutes(5).AddSeconds(1), 21_000, OnFoot, second),
+        ]);
+
+        var run = Assert.Single(set.Runs);
+        Assert.Equal(second.AddSeconds(20), run.Start);
+        Assert.True(run.StartIsImplied);
+    }
+
+    [Fact]
+    public void Log_AContractIdleDuringOtherWork_StartsWhereThatWorkEnded()
+    {
+        var set = LedgerRuns.Derive(
+        [
+            .. Session(),
+            FromLog(At(1), ContractStates.Taken),
+            Balance(At(2), 1000, InFlight),
+            Balance(At(10), 51_000, InFlight),
+            FromLog(At(20), ContractStates.Completed),
+            Balance(At(20, 2), 61_000, OnFoot),
+        ]);
+
+        Assert.Equal(2, set.Runs.Count);
+        var contract = Assert.Single(set.Runs, run => run.Contract is not null);
+        Assert.Equal(At(10), contract.Start);
+        Assert.True(contract.StartIsImplied);
+    }
+
+    [Fact]
+    public void Log_TwoContractsEndingTogether_TakeOneCreditEachTheClosestFirst()
+    {
+        var set = LedgerRuns.Derive(
+        [
+            .. Session(),
+            Balance(At(0, 30), 1000, OnFoot),
+            FromLog(At(1), ContractStates.Taken),
+            FromLog(At(1), ContractStates.Taken, IdB),
+            FromLog(At(5), ContractStates.Completed),
+            FromLog(At(5, 1), ContractStates.Completed, IdB),
+            Balance(At(5, 3), 11_000, OnFoot),
+            Balance(At(5, 4), 31_000, OnFoot),
+        ]);
+
+        Assert.Equal(2, set.Runs.Count);
+        Assert.Equal(10_000, Assert.Single(set.Runs, run => run.Contract?.Id == IdB).Earnings);
+        Assert.Equal(20_000, Assert.Single(set.Runs, run => run.Contract?.Id == IdA).Earnings);
+    }
+
+    [Fact]
+    public void Log_AContractThatPaidNothing_DoesNotTakeTheCreditOfOneThatEndedAfterIt()
+    {
+        var set = LedgerRuns.Derive(
+        [
+            .. Session(),
+            Balance(At(0, 30), 1000, OnFoot),
+            FromLog(At(5), ContractStates.Completed),
+            FromLog(At(5, 4), ContractStates.Completed, IdB),
+            Balance(At(5, 6), 11_000, OnFoot),
+        ]);
+
+        Assert.Equal(IdB, Assert.Single(set.Runs).Contract?.Id);
+    }
+
+    [Fact]
+    public void Log_AContractThatEndedWhileNotWatched_IsInNoRunAndIsCounted()
+    {
+        var set = LedgerRuns.Derive(
+        [
+            .. Session(),
+            FromLog(At(1), ContractStates.Taken),
+            Balance(At(2), 1000, InFlight),
+            new LedgerRecord { Kind = LedgerKinds.AppStop, Time = At(3), Session = T0 },
+            FromLog(At(5), ContractStates.Completed),
+            new LedgerRecord { Kind = LedgerKinds.AppStart, Time = At(9), Session = T0 },
+            Balance(At(9, 5), 21_000, InFlight),
+        ]);
+
+        Assert.Empty(set.Runs);
+        Assert.Single(set.Unwatched);
+        Assert.Equal(1, set.EndedUnwatched);
+    }
+
+    [Fact]
+    public void Log_AContractsEndAfterTheAppStartedAgain_IsNotCountedAsUnwatched()
+    {
+        var set = LedgerRuns.Derive(
+        [
+            .. Session(),
+            Balance(At(2), 1000, InFlight),
+            new LedgerRecord { Kind = LedgerKinds.AppStop, Time = At(3), Session = T0 },
+            new LedgerRecord { Kind = LedgerKinds.AppStart, Time = At(9), Session = T0 },
+            FromLog(At(20), ContractStates.Failed),
+            Balance(At(40), 2000, InFlight),
+        ]);
+
+        Assert.Equal(0, set.EndedUnwatched);
+    }
+
+    [Fact]
+    public void Log_ARewardPaidInTwoCredits_StaysWithItsContract()
+    {
+        var set = LedgerRuns.Derive(
+        [
+            .. Session(),
+            Balance(At(0, 30), 1000, OnFoot),
+            FromLog(At(1), ContractStates.Taken),
+            FromLog(At(5), ContractStates.Completed),
+            Balance(At(5, 1), 9_000, OnFoot),
+            Balance(At(5, 3), 11_000, OnFoot),
+        ]);
+
+        Assert.Equal(10_000, Assert.Single(set.Runs).Earnings);
+        Assert.Empty(set.Unplaced);
+    }
+
+    [Fact]
+    public void Runs_AContractCompletedWithNoCredit_IsClosedByItsCompletion()
+    {
+        var cost = new LedgerContext { Seat = "ON_FOOT", Contract = new LedgerContractRef { Title = "Made-up delivery", Issuer = "Made-up Guild" } };
+        var set = LedgerRuns.Derive(
+        [
+            .. Session(),
+            Contract(At(1), ContractStates.Tracked),
+            Balance(At(2), 10_000, cost),
+            Balance(At(3), 9_000, cost),
+            Contract(At(8), ContractStates.Completed),
+            KindLabel(new LedgerMatch { Credit = false, Seat = "ON_FOOT" }, LabelPlaces.Run, Activities.Contract, RunParts.Cost),
+        ]);
+
+        var run = Assert.Single(set.Runs);
+        Assert.True(run.IsClosed);
+        Assert.Equal(At(8), run.WorkEnd);
+    }
+
+    [Fact]
+    public void Runs_AContractCompletedTwiceBySources_TakesOneCredit()
+    {
+        var set = LedgerRuns.Derive(
+        [
+            .. Session(),
+            Balance(At(0, 30), 1000, OnFoot),
+            Contract(At(5), ContractStates.Completed, title: "Other delivery"),
+            Contract(At(5, 1), ContractStates.Completed),
+            Contract(At(5, 2), ContractStates.Untracked, done: 2, total: 2),
+            Balance(At(5, 2), 11_000, OnFoot),
+            Balance(At(5, 3), 31_000, OnFoot),
+        ]);
+
+        Assert.Equal(10_000, Assert.Single(set.Runs, run => run.Title == "Made-up delivery").Earnings);
+        Assert.Equal(20_000, Assert.Single(set.Runs, run => run.Title == "Other delivery").Earnings);
+    }
+
     [Fact]
     public void Runs_AContractWithNoRecords_StartsWhenTheLoadingScreenClosed()
     {

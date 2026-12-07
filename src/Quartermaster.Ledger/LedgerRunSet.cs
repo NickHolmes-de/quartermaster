@@ -7,10 +7,12 @@ namespace Quartermaster.Ledger;
 /// <param name="Unplaced">The entries no rule or label places.</param>
 /// <param name="Unwatched">The changes made while the app was not watching.</param>
 /// <param name="LabelsNotFound">How many labels for one entry match no entry, by its time and amount.</param>
+/// <param name="EndedUnwatched">How many contracts ended within an unwatched entry, and so are in no run (ADR 0022).</param>
 public sealed record LedgerRunSet(
     IReadOnlyList<LedgerRun> Runs,
     IReadOnlyList<RunningCostOf> RunningCosts,
     IReadOnlyList<KeptApart> Apart,
     IReadOnlyList<NotPlaced> Unplaced,
     IReadOnlyList<LedgerEntry> Unwatched,
-    int LabelsNotFound);
+    int LabelsNotFound,
+    int EndedUnwatched = 0);

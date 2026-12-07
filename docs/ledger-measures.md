@@ -10,7 +10,8 @@ What `quartermaster report` shows, and what the crew member's store holds for th
 
 - **A run's hours** are the session time over its work, from its start to the end of its work ("The Activities" in `docs/ledger-runs.md`). Only the time within sessions counts, from `session.in_game` to `session.end` or a cut-short session's last record. So a run that spans sessions counts the hours played and not the days between.
 - **Gaps** in a session while the stream was down count, since the player was still playing.
-- **Time two runs share** is shared equally between the runs at work then, so that each minute counts once (#49). Two contracts done together in an hour, each paying 10,000 aUEC, show 20,000 aUEC an hour each, which is what the hour earned. A mining run that shares time with a contract gets half of it, which its work span keeps small, since the span leaves out the wait for the refinery.
+- **A contract's start** from the log is no earlier than its implied start in the session of its end ("The Activities" in `docs/ledger-runs.md`), so a contract held across sessions, or idle while other work was done, doesn't take their hours. Two contracts taken together from the log don't share time: the one that ends later starts where the other's work ended.
+- **Time two runs share** is shared equally between the runs at work then, so that each minute counts once (#49). Two contracts tracked together in an hour (5.0), each paying 10,000 aUEC, show 20,000 aUEC an hour each, which is what the hour earned. A mining run that shares time with a contract gets half of it, which its work span keeps small, since the span leaves out the wait for the refinery.
 - **Time in no run's work** counts in no run.
 
 ### Hours Flown

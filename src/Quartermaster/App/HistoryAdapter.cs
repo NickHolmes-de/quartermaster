@@ -262,9 +262,9 @@ internal static class HistoryAdapter
     /// <summary>A ship's name as it is said, from its class; null for none.</summary>
     internal static string? ShipName(string? shipClass) => GameName.OfShip(shipClass)?.Text;
 
-    /// <summary>A run's faction: the contract's issuer, or for a contract with none "faction unknown", as the report groups it.</summary>
+    /// <summary>A run's faction: the contract's issuer or giver (ADR 0022), or for a contract with none "faction unknown", as the report groups it.</summary>
     private static string? Faction(LedgerRun run) =>
-        run.Issuer ?? (run.Activity == RunActivity.Contract ? LedgerMeasures.FactionUnknown : null);
+        run.Faction ?? (run.Activity == RunActivity.Contract ? LedgerMeasures.FactionUnknown : null);
 
     private static long? SessionOf(LedgerRun run, Dictionary<DateTimeOffset, long> sessions) =>
         run.Session is { } start && sessions.TryGetValue(start, out var number) ? number : null;

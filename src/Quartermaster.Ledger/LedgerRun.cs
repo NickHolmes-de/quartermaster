@@ -9,6 +9,8 @@ namespace Quartermaster.Ledger;
 /// <param name="Contract">For a contract run, the contract's key, where the records name it.</param>
 /// <param name="Title">The contract's title, where the records name it.</param>
 /// <param name="Issuer">The faction that issued the contract, where the records name it.</param>
+/// <param name="Definition">The contract's definition, where the log's records name it.</param>
+/// <param name="DefinitionId">The definition's ID, where the log's records name it.</param>
 public sealed record LedgerRun(
     RunActivity Activity,
     IReadOnlyList<InRun> Entries,
@@ -19,8 +21,22 @@ public sealed record LedgerRun(
     DateTimeOffset? Session,
     ContractKey? Contract,
     string? Title,
-    string? Issuer)
+    string? Issuer,
+    string? Definition = null,
+    string? DefinitionId = null)
 {
+    /// <summary>The giver, derived from the definition's first part (ADR 0022); null without a definition.</summary>
+    public string? Giver => ContractDefinition.Giver(Definition);
+
+    /// <summary>The difficulty, derived from the definition (ADR 0022); null when no part names one.</summary>
+    public string? Difficulty => ContractDefinition.Difficulty(Definition);
+
+    /// <summary>
+    /// The contract's faction, as the report groups it: the issuer a source names, else the giver (ADR 0022); null for
+    /// neither.
+    /// </summary>
+    public string? Faction => Issuer ?? Giver;
+
     /// <summary>What the run earned, in aUEC.</summary>
     public long Earnings => Entries.Where(entry => entry.Part == RunPart.Earning).Sum(entry => entry.Entry.Amount);
 
