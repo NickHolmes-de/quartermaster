@@ -178,6 +178,44 @@ public class SessionSummaryTests
     }
 
     [Fact]
+    public void Build_TheContractLines_ShowEachIdAndDefinitionAsAPlaceholder()
+    {
+        const string Contract = "0b9e6f3a-1c2d-4e5f-8a9b-0c1d2e3f4a5b";
+        const string DefinitionId = "7d6c5b4a-3f2e-4d1c-9b8a-7f6e5d4c3b2a";
+        var log = new[]
+        {
+            Stamp(0) + $"[Notice] <CLocalMissionPhaseMarker::CreateMarker> Creating objective marker: missionId [{Contract}], generator name [Madeupgenerator], contract [Madeup_Bounty_Nyx_Hard], contractDefinitionId[{DefinitionId}], objectiveId [1] [Team_MissionFeatures][Missions]",
+            Stamp(1) + $"[Notice] <SHUDEvent_OnNotification> Added notification \"Contract Accepted: Madeuptitle: \" [5] to queue. New queue size: 1, MissionId: [{Contract}], ObjectiveId: [1] [Team_CoreGameplayFeatures][Missions][Comms]",
+            Stamp(9) + $"[Notice] <EndMission> Ending mission for player. MissionId[{Contract}] Player[{Handle}] PlayerId[555] CompletionType[Fail] Reason[Madeupreason] [Team_MissionFeatures][Missions]",
+        };
+
+        var text = SessionSummary.Build(null, log);
+
+        Assert.Contains("objective marked, contract <contract-1>, definition <definition-1>, definition id <definition-id-1>", text, StringComparison.Ordinal);
+        Assert.Contains("contract accepted, contract <contract-1>", text, StringComparison.Ordinal);
+        Assert.Contains("contract ended, contract <contract-1>, failed", text, StringComparison.Ordinal);
+        foreach (var secret in new[] { Contract, DefinitionId, "Madeup_Bounty", "Madeuptitle", "Madeupgenerator", "Madeupreason", Handle, "555" })
+        {
+            Assert.DoesNotContain(secret, text, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void Build_AContractLinesValueTheParserDropped_HasNoPlaceholder()
+    {
+        var log = new[]
+        {
+            Stamp(0) + "[Notice] <SHUDEvent_OnNotification> Added notification \"Contract Accepted: Madeuptitle MissionId: [Madeupfake]: \" [5] to queue. New queue size: 1, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: []",
+        };
+
+        var text = SessionSummary.Build(null, log);
+
+        Assert.Contains("contract accepted\n", text.ReplaceLineEndings("\n"), StringComparison.Ordinal);
+        Assert.DoesNotContain("<contract-", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Madeup", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Build_ALineWhoseValuesCannotBeFound_ShowsItsKindAlone()
     {
         var log = new[] { Stamp(0) + "<Join PU> something else Madeupvalue", Stamp(1) + "<SHUDEvent_OnNotification> Added notification \"Entering Armistice Zone" };

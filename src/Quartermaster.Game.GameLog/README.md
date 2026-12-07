@@ -10,7 +10,7 @@ The game's `Game.log`: tailing the file, parsing its lines, and publishing what 
 
 ## Folders
 
-None: its four files sit at its root.
+None: its files sit at its root.
 
 ## Dependencies
 

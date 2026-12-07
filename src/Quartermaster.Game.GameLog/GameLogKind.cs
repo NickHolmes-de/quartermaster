@@ -57,4 +57,13 @@ public enum GameLogKind
 
     /// <summary>The player's ship works out a route from where it is, as <see cref="RouteCalculatedLine"/>.</summary>
     RouteCalculated,
+
+    /// <summary>The player takes a contract, or the game announces one already held, as <see cref="ContractAcceptedLine"/>.</summary>
+    ContractAccepted,
+
+    /// <summary>A contract ends, as <see cref="ContractEndedLine"/>.</summary>
+    ContractEnded,
+
+    /// <summary>A contract's objective gets its marker, which names the contract's definition, as <see cref="ObjectiveMarkedLine"/>.</summary>
+    ObjectiveMarked,
 }

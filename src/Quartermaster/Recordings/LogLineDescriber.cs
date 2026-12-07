@@ -11,7 +11,7 @@ namespace Quartermaster.Recordings;
 /// </summary>
 internal static class LogLineDescriber
 {
-    public static string Describe(GameLogKind kind, ReadOnlySpan<char> line, Placeholders placeholders) => kind switch
+    public static string Describe(GameLogEvent parsed, ReadOnlySpan<char> line, Placeholders placeholders) => parsed.Kind switch
     {
         GameLogKind.LoadingScreenOpened => "loading screen opened",
         GameLogKind.MenuReady => $"main menu ready{Seconds(line)}",
@@ -32,7 +32,36 @@ internal static class LogLineDescriber
         GameLogKind.JurisdictionEntered => "entered a jurisdiction",
         GameLogKind.PlayerDied => "player died",
         GameLogKind.RouteCalculated => $"route calculated{Ship(line, placeholders)}{Start(line, placeholders)}",
-        _ => kind.ToString(),
+        GameLogKind.ContractAccepted or GameLogKind.ContractEnded or GameLogKind.ObjectiveMarked => Contract(parsed, placeholders),
+        _ => parsed.Kind.ToString(),
+    };
+
+    /// <summary>
+    /// A contract line, from the values the parser read, so that a value it dropped gets no placeholder and the summary
+    /// pairs the lines as the parser does. The accept's title is never shown.
+    /// </summary>
+    private static string Contract(GameLogEvent parsed, Placeholders placeholders) => parsed switch
+    {
+        ContractAcceptedLine accepted => $"contract accepted{Value("contract", accepted.Contract?.ToString(), placeholders)}",
+        ContractEndedLine ended => $"contract ended{Value("contract", ended.Contract?.ToString(), placeholders)}{Ending(ended.End)}",
+        ObjectiveMarkedLine marked =>
+            $"objective marked{Value("contract", marked.Contract?.ToString(), placeholders)}{Value("definition", marked.Definition, placeholders)}"
+            + Value("definition-id", marked.DefinitionId?.ToString(), placeholders),
+        _ => parsed.Kind.ToString(),
+    };
+
+    /// <summary>A value as its placeholder of the kind, labelled by the kind; nothing when the parser kept none.</summary>
+    private static string Value(string kind, string? value, Placeholders placeholders) =>
+        value is null ? "" : $", {kind.Replace('-', ' ')} {placeholders.For(kind, value)}";
+
+    /// <summary>How a contract ended, as the parser read it: a fixed word, never the line's text.</summary>
+    private static string Ending(ContractEnd? end) => end switch
+    {
+        ContractEnd.Completed => ", completed",
+        ContractEnd.Failed => ", failed",
+        ContractEnd.Abandoned => ", abandoned",
+        ContractEnd.Ended => ", ended",
+        _ => "",
     };
 
     /// <summary>The seconds a loading screen took, a number with no value of the player in it.</summary>

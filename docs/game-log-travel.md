@@ -39,7 +39,7 @@ Samples, the target and the arrival from build 13165946, the route from build 13
 
 ## Contracts
 
-Seen in build 13220821, `Abandon` up to build 12519617. No parser reads these lines yet: which of them become the ledger's records is ADR 0022, not yet built (`docs/ledger-runs.md` "A Contract"). Each carries the contract's ID, a GUID, which names the contract and not the player.
+Seen in build 13220821, `Abandon` up to build 12519617. `GameLogParser` reads three of these lines, each into an event of its own: the accept, `<EndMission>` and the objective marker ("What the Parser Reads"). Which become the ledger's records is ADR 0022; the recorder does not take them yet (`docs/ledger-runs.md` "A Contract"). Each line carries the contract's ID, a GUID, which names the contract and not the player.
 
 | Pattern | Meaning | ADR 0022 makes it |
 |---|---|---|
@@ -70,3 +70,12 @@ Samples, made up in the shapes of build 13220821:
 - **A definition's parts vary**: `<giver>_<type>_<system>_<difficulty>` most often, but also `<giver>_<system>_<type>_<difficulty>_0`, one with no difficulty (`InterSec_Nyx_TSG_Solo_AssistShipInCombat`), and one with parts after it (`…_Nyx_Super_Van`). The giver is an organisation (`InterSec`, `BountyHuntersGuild`) or a person who gives contracts (`Vaughn`, `Battaglia`). The comms line spells one giver otherwise (`BountyHunterGuild`).
 - **A title can hold quote marks**, so a title is never taken as the text up to the next `"`. The ID and the definition are the values the ADR keeps, never the title.
 - **The texts are English**, as with the zones. `<EndMission>` and the marker are not shown to the player, so their text likely doesn't follow the game's language.
+
+### What the Parser Reads
+
+Each value comes only from its named place in its line, and is null in the event when it is not what it should be, so that the line still counts as its kind ("Personal Data" in `docs/game-log.md`). An ID is a GUID in its usual form (`D`), and the empty GUID, which names no contract, is none.
+
+- **The accept** (`ContractAcceptedLine`): `Added notification "Contract Accepted: ` matched among the notifications. The title is the text up to the `: " [` that ends the notification, never up to the next `"`, checked as a name (no control character, at most 80 characters); it is only for 5.0's match in memory (ADR 0022 "How 5.0 fits"), and never leaves the holder of the event. The contract's ID is `MissionId: [<id>]`, read only after the title, so that a title can't stand in for it. A line without the notification's end keeps neither.
+- **The end** (`ContractEndedLine`): the tag `<EndMission>` and the text `Ending mission for player.`. The contract's ID is `MissionId[<id>]`, and `CompletionType[<type>]` gives `ContractEnd`: `Complete` is `Completed`, `Fail` `Failed`, `Abandon` `Abandoned`, and any other word of letters `Ended`. A type that is not a word of letters is none.
+- **The marker** (`ObjectiveMarkedLine`): the tag `<CLocalMissionPhaseMarker::CreateMarker>` and the text `Creating objective marker:`. It gives the contract's ID (`missionId [<id>]`), the definition (`contract [<definition>]`, only letters, digits and `_`, at most 80 characters) and the definition's ID (`contractDefinitionId[<id>]`, ADR 0029).
+- **Never read**: the handle and the player's ID in `<EndMission>`, and the marker's generator, objective, entity, zone and position.

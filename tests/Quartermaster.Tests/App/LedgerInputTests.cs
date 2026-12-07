@@ -100,6 +100,16 @@ public sealed class LedgerInputTests : IDisposable
     }
 
     [Fact]
+    public void Log_AContractLine_IsNothingUntilTheRecorderTakesIt()
+    {
+        var contract = Guid.Parse("0b9e6f3a-1c2d-4e5f-8a9b-0c1d2e3f4a5b");
+
+        Assert.Null(LedgerInput.Log(new ContractAcceptedLine(T0, contract, "Example Bounty")));
+        Assert.Null(LedgerInput.Log(new ContractEndedLine(T0, contract, ContractEnd.Completed)));
+        Assert.Null(LedgerInput.Log(new ObjectiveMarkedLine(T0, contract, "Example_Bounty", contract)));
+    }
+
+    [Fact]
     public void Frame_IsTheShipsFactsThenTheContract()
     {
         var facts = new FrameFacts("SEATED", "PILOT", "AEGS_Example", true, false, new TrackedContract("Made-up delivery", "Made-up Guild", 1, 3));

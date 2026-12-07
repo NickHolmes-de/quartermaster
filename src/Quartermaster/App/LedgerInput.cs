@@ -28,6 +28,9 @@ internal static class LedgerInput
         JurisdictionEnteredLine jurisdiction => new JurisdictionEntered(jurisdiction.Time, jurisdiction.Jurisdiction),
         QuantumTargetedLine target => new QuantumTargeted(target.Time, target.Destination),
         RouteCalculatedLine route => new RouteCalculated(route.Time, route.Start),
+
+        // The recorder takes no contract line yet (ADR 0022, #530).
+        ContractAcceptedLine or ContractEndedLine or ObjectiveMarkedLine => null,
         MarkerLine marker => Marker(marker),
     };
 

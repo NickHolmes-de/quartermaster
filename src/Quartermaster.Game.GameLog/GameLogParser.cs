@@ -17,6 +17,15 @@ public static class GameLogParser
 
     private const string ProjectedStart = "Projected Start Location is ";
 
+    private const string ContractAccepted = "Added notification \"Contract Accepted: ";
+
+    /// <summary>What ends a notification's text, which may itself hold quote marks.</summary>
+    private const string NotificationEnd = ": \" [";
+
+    private const string EndMission = "<EndMission>";
+
+    private const string CreateMarker = "<CLocalMissionPhaseMarker::CreateMarker>";
+
     /// <summary>
     /// The first marker each kind is matched by, so that one pass over a line rejects nearly all of them before
     /// any kind is tried.
@@ -36,6 +45,8 @@ public static class GameLogParser
             "BackupNameAttachment=\"",
             "<SystemQuit> CSystem::Quit invoked",
             "[CSessionManager::OnClientSpawned] Spawned!",
+            EndMission,
+            CreateMarker,
         ],
         StringComparison.Ordinal);
 
@@ -88,8 +99,88 @@ public static class GameLogParser
         GameLogKind.JurisdictionEntered => new JurisdictionEnteredLine(time, Name(Between(message, "Added notification \"Entered ", " Jurisdiction"))),
         GameLogKind.QuantumTargeted => new QuantumTargetedLine(time, Destination(message)),
         GameLogKind.RouteCalculated => new RouteCalculatedLine(time, Name(Between(message, ProjectedStart, " for route to destination"))),
+        GameLogKind.ContractAccepted => Accepted(time, message),
+        GameLogKind.ContractEnded => new ContractEndedLine(time, Id(Between(message, "MissionId[", "]")), End(Between(message, "CompletionType[", "]"))),
+        GameLogKind.ObjectiveMarked => new ObjectiveMarkedLine(
+            time,
+            Id(Between(message, "missionId [", "]")),
+            Definition(Between(message, " contract [", "]")),
+            Id(Between(message, "contractDefinitionId[", "]"))),
         _ => new MarkerLine(kind, time),
     };
+
+    /// <summary>
+    /// A contract's accept: its title, the text up to the <c>: " [</c> that ends the notification, never up to the next
+    /// <c>"</c>, since a title can hold quote marks; and its ID, read only after the title, so that no title can
+    /// stand in for it.
+    /// </summary>
+    private static ContractAcceptedLine Accepted(DateTimeOffset time, ReadOnlySpan<char> message)
+    {
+        var start = message.IndexOf(ContractAccepted, StringComparison.Ordinal) + ContractAccepted.Length;
+        var text = message[start..];
+        var end = text.IndexOf(NotificationEnd, StringComparison.Ordinal);
+        if (end < 0)
+        {
+            return new ContractAcceptedLine(time, null, null);
+        }
+
+        var after = text[(end + NotificationEnd.Length)..];
+        return new ContractAcceptedLine(time, Id(Between(after, "MissionId: [", "]")), Name(text[..end]));
+    }
+
+    /// <summary>
+    /// An ID, when it is a GUID in its usual form and not the empty one, which names no contract, as <c>Contract
+    /// Shared</c>'s does.
+    /// </summary>
+    private static Guid? Id(ReadOnlySpan<char> text) =>
+        Guid.TryParseExact(text, "D", out var id) && id != Guid.Empty ? id : null;
+
+    /// <summary>A contract's definition, when it is only letters, digits and <c>_</c>, at most 80 characters (ADR 0022).</summary>
+    private static string? Definition(ReadOnlySpan<char> text)
+    {
+        if (text.IsEmpty || text.Length > LongestName)
+        {
+            return null;
+        }
+
+        foreach (var character in text)
+        {
+            if (!char.IsAsciiLetterOrDigit(character) && character != '_')
+            {
+                return null;
+            }
+        }
+
+        return text.ToString();
+    }
+
+    /// <summary>
+    /// How a contract ended, from its <c>CompletionType</c>: <c>Complete</c>, <c>Fail</c> and <c>Abandon</c> by name,
+    /// and any other word <see cref="ContractEnd.Ended"/>. Anything but a word of letters is no end.
+    /// </summary>
+    private static ContractEnd? End(ReadOnlySpan<char> text)
+    {
+        if (text.IsEmpty || text.Length > LongestName)
+        {
+            return null;
+        }
+
+        foreach (var character in text)
+        {
+            if (!char.IsAsciiLetter(character))
+            {
+                return null;
+            }
+        }
+
+        return text switch
+        {
+            "Complete" => ContractEnd.Completed,
+            "Fail" => ContractEnd.Failed,
+            "Abandon" => ContractEnd.Abandoned,
+            _ => ContractEnd.Ended,
+        };
+    }
 
     /// <summary>The build number of <c>Build(13220821)</c>, when it is only digits.</summary>
     private static string? Build(ReadOnlySpan<char> message)
@@ -240,6 +331,16 @@ public static class GameLogParser
             return GameLogKind.Quit;
         }
 
+        if (message.Contains(EndMission, StringComparison.Ordinal) && message.Contains("Ending mission for player.", StringComparison.Ordinal))
+        {
+            return GameLogKind.ContractEnded;
+        }
+
+        if (message.Contains(CreateMarker, StringComparison.Ordinal) && message.Contains("Creating objective marker:", StringComparison.Ordinal))
+        {
+            return GameLogKind.ObjectiveMarked;
+        }
+
         return message.Contains("[CSessionManager::OnClientSpawned] Spawned!", StringComparison.Ordinal) ? GameLogKind.ClientSpawned : null;
     }
 
@@ -261,11 +362,18 @@ public static class GameLogParser
     }
 
     /// <summary>
-    /// The zone notifications and the death's. Only <c>Added notification</c> counts, never
-    /// <c>UpdateNotificationItem</c>, which repeats each one as it fades.
+    /// The zone notifications, the death's and a contract's accept. Only <c>Added notification</c> counts, never
+    /// <c>UpdateNotificationItem</c>, which repeats each one as it fades. The other contract notifications
+    /// (<c>Contract Complete</c>, <c>Contract Failed</c>, <c>Contract Shared</c>, <c>Contract Available</c>) are not
+    /// parsed: <c>&lt;EndMission&gt;</c> says the end, and the rest are offers (ADR 0022).
     /// </summary>
     private static GameLogKind? Notification(ReadOnlySpan<char> message)
     {
+        if (message.Contains(ContractAccepted, StringComparison.Ordinal))
+        {
+            return GameLogKind.ContractAccepted;
+        }
+
         if (message.Contains("Added notification \"Standby, Local Emergency Services Are En Route", StringComparison.Ordinal))
         {
             return GameLogKind.PlayerDied;

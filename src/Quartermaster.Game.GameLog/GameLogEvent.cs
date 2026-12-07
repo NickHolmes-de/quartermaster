@@ -1,11 +1,23 @@
+using System.Globalization;
+
 namespace Quartermaster.Game.GameLog;
 
 /// <summary>
-/// One line worth parsing, with the time the game wrote on it, in UTC. The five kinds that carry a value the app
-/// keeps (docs/game-log-lines.md "Lines Worth Parsing", docs/game-log-travel.md) are a case each, naming their value; every other kind is a
-/// <see cref="MarkerLine"/>, which carries none. A value is never an ID or a player's name (DATA-4).
+/// One line worth parsing, with the time the game wrote on it, in UTC. The eight kinds that carry a value the app
+/// keeps (docs/game-log-lines.md "Lines Worth Parsing", docs/game-log-travel.md) are a case each, naming their values; every other kind is a
+/// <see cref="MarkerLine"/>, which carries none. A value is never a player's ID or name (DATA-4); the only IDs are a
+/// contract's and its definition's, which name what the game defines and not the player (ADR 0022, ADR 0029).
 /// </summary>
-public union GameLogEvent(MarkerLine, BuildNamedLine, InGameLine, JurisdictionEnteredLine, QuantumTargetedLine, RouteCalculatedLine)
+public union GameLogEvent(
+    MarkerLine,
+    BuildNamedLine,
+    InGameLine,
+    JurisdictionEnteredLine,
+    QuantumTargetedLine,
+    RouteCalculatedLine,
+    ContractAcceptedLine,
+    ContractEndedLine,
+    ObjectiveMarkedLine)
 {
     /// <summary>What the line says.</summary>
     public GameLogKind Kind => this switch
@@ -16,6 +28,9 @@ public union GameLogEvent(MarkerLine, BuildNamedLine, InGameLine, JurisdictionEn
         JurisdictionEnteredLine => GameLogKind.JurisdictionEntered,
         QuantumTargetedLine => GameLogKind.QuantumTargeted,
         RouteCalculatedLine => GameLogKind.RouteCalculated,
+        ContractAcceptedLine => GameLogKind.ContractAccepted,
+        ContractEndedLine => GameLogKind.ContractEnded,
+        ObjectiveMarkedLine => GameLogKind.ObjectiveMarked,
     };
 
     /// <summary>The time the game wrote on the line, in UTC.</summary>
@@ -27,6 +42,9 @@ public union GameLogEvent(MarkerLine, BuildNamedLine, InGameLine, JurisdictionEn
         JurisdictionEnteredLine jurisdiction => jurisdiction.Time,
         QuantumTargetedLine target => target.Time,
         RouteCalculatedLine route => route.Time,
+        ContractAcceptedLine accepted => accepted.Time,
+        ContractEndedLine ended => ended.Time,
+        ObjectiveMarkedLine marked => marked.Time,
     };
 }
 
@@ -35,7 +53,8 @@ public sealed record MarkerLine
 {
     public MarkerLine(GameLogKind kind, DateTimeOffset time)
     {
-        if (kind is GameLogKind.BuildNamed or GameLogKind.InGame or GameLogKind.JurisdictionEntered or GameLogKind.QuantumTargeted or GameLogKind.RouteCalculated)
+        if (kind is GameLogKind.BuildNamed or GameLogKind.InGame or GameLogKind.JurisdictionEntered or GameLogKind.QuantumTargeted or GameLogKind.RouteCalculated
+            or GameLogKind.ContractAccepted or GameLogKind.ContractEnded or GameLogKind.ObjectiveMarked)
         {
             throw new ArgumentOutOfRangeException(nameof(kind), kind, "A kind that carries a value has a case of its own.");
         }
@@ -69,3 +88,32 @@ public sealed record QuantumTargetedLine(DateTimeOffset Time, string? Destinatio
 /// is the start's display name, null when it is no name. The route's destination and the ship's ID are never kept.
 /// </summary>
 public sealed record RouteCalculatedLine(DateTimeOffset Time, string? Start);
+
+/// <summary>
+/// The notification <c>Contract Accepted</c> (docs/game-log-travel.md "Contracts"): the player takes a contract, or the
+/// game announces one already held. <paramref name="Contract"/> is the contract's ID, null when it is no GUID or the
+/// empty one. <paramref name="Title"/> is the notification's title, null when it is no name, and is only for matching
+/// 5.0's tracked contract in memory (ADR 0022 "How 5.0 fits"): it is never written, logged or sent, so that the
+/// record's text leaves it out.
+/// </summary>
+public sealed record ContractAcceptedLine(DateTimeOffset Time, Guid? Contract, string? Title)
+{
+    public override string ToString() => string.Create(
+        CultureInfo.InvariantCulture,
+        $"{nameof(ContractAcceptedLine)} {{ Time = {Time:O}, Contract = {Contract}, Title = {(Title is null ? "none" : "withheld")} }}");
+}
+
+/// <summary>
+/// <c>&lt;EndMission&gt;</c>: a contract ends. <paramref name="Contract"/> is its ID, null when it is no GUID or the empty
+/// one, and <paramref name="End"/> how it ended, null when the line's <c>CompletionType</c> is no word. The handle and
+/// the player's ID in the line are never read (DATA-4).
+/// </summary>
+public sealed record ContractEndedLine(DateTimeOffset Time, Guid? Contract, ContractEnd? End);
+
+/// <summary>
+/// <c>&lt;CLocalMissionPhaseMarker::CreateMarker&gt;</c>: an objective's marker. <paramref name="Contract"/> is the
+/// contract's ID, <paramref name="Definition"/> the name of its definition (letters, digits and <c>_</c>, at most 80
+/// characters), and <paramref name="DefinitionId"/> the definition's ID (ADR 0029), each null when it is not what it
+/// should be. No other value in the line is read.
+/// </summary>
+public sealed record ObjectiveMarkedLine(DateTimeOffset Time, Guid? Contract, string? Definition, Guid? DefinitionId);

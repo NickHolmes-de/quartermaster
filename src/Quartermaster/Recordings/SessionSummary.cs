@@ -131,7 +131,7 @@ internal sealed class SessionSummary
         {
             case ParsedLine.Event:
                 _logEvents++;
-                events.Add(new LoggedLine(parsed, LogLineDescriber.Describe(parsed.Kind, line, _placeholders)));
+                events.Add(new LoggedLine(parsed, LogLineDescriber.Describe(parsed, line, _placeholders)));
                 break;
             case ParsedLine.Unrecognised:
                 _logUnrecognised++;

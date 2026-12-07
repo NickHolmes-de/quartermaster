@@ -46,8 +46,115 @@ public class GameLogParserTests
         "[Notice] <Adding non kept item [CSCActorCorpseUtils::Foo]> something",
         "Large Hangar [Team_GameServices][ASOP]",
         "[Notice] <Calculate Route!> [ItemNavigation] | NOT AUTH | SHIP_1[1]|CSCItemNavigation::CalculateRoute|Projected Start Location is Somewhere Station for route to destination somewhere_station-001",
+        $"{Notification}\"Contract Complete: Example Bounty: \" [5] to queue. New queue size: 1, MissionId: [{ContractText}], ObjectiveId: []",
+        $"{Notification}\"Contract Failed: Example Bounty: \" [5] to queue. New queue size: 1, MissionId: [{ContractText}], ObjectiveId: []",
+        $"{Notification}\"Contract Shared: Example Bounty: \" [5] to queue. New queue size: 1, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: []",
+        $"{Notification}\"Contract Available: Example Bounty: \" [5] to queue. New queue size: 1, MissionId: [{ContractText}], ObjectiveId: []",
+        $"[Notice] <MissionEnded> Received MissionEnded push message for: mission_id {ContractText} - mission_state MISSION_STATE_COMPLETED [Team_GameServices][Missions]",
+        $"[Notice] <CommsNotifications> SendCommsNotification +Missions.Organization.Example,Missions.CommsNotifications.MissionAccept - [1] - Mission: [{ContractText}], Player: Someone[1]",
         string.Empty,
     };
+
+    private const string ContractText = "0b9e6f3a-1c2d-4e5f-8a9b-0c1d2e3f4a5b";
+
+    private const string DefinitionIdText = "7d6c5b4a-3f2e-4d1c-9b8a-7f6e5d4c3b2a";
+
+    private static readonly Guid Contract = Guid.Parse(ContractText);
+
+    private static readonly Guid DefinitionId = Guid.Parse(DefinitionIdText);
+
+    private static string Accept(string title, string id) =>
+        $"{Stamp} {Notification}\"Contract Accepted: {title}: \" [5] to queue. New queue size: 1, MissionId: [{id}], ObjectiveId: [1] [Team_CoreGameplayFeatures][Missions][Comms]";
+
+    private static string EndLine(string id, string completion) =>
+        $"{Stamp} [Notice] <EndMission> Ending mission for player. MissionId[{id}] Player[Someone] PlayerId[1234] CompletionType[{completion}] Reason[Something] [Team_MissionFeatures][Missions]";
+
+    private static string Marker(string id, string definition, string definitionId) =>
+        $"{Stamp} [Notice] <CLocalMissionPhaseMarker::CreateMarker> Creating objective marker: missionId [{id}], generator name [Something], contract [{definition}], contractDefinitionId[{definitionId}], objectiveId [1], markerEntityId [1], zoneHostId [1], position [1,2,3] [Team_MissionFeatures][Missions]";
+
+    [Fact]
+    public void Parse_AContractAccepted_GivesItsIdAndTitle_AQuoteMarkIncluded() =>
+        Assert.Equal(
+            new ContractAcceptedLine(Time, Contract, "The \"Example\" Bounty"),
+            GameLogParser.Parse(Accept("The \"Example\" Bounty", ContractText))?.Value);
+
+    [Fact]
+    public void ContractAcceptedLine_ItsText_LeavesTheTitleOut()
+    {
+        var text = new ContractAcceptedLine(Time, Contract, "Madeup Title").ToString();
+
+        Assert.DoesNotContain("Madeup", text, StringComparison.Ordinal);
+        Assert.Contains(ContractText, text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Parse_AContractAccepted_ReadsItsIdOnlyAfterTheTitle() =>
+        Assert.Equal(
+            new ContractAcceptedLine(Time, Contract, $"A MissionId: [{DefinitionIdText}] B"),
+            GameLogParser.Parse(Accept($"A MissionId: [{DefinitionIdText}] B", ContractText))?.Value);
+
+    [Theory]
+    [InlineData("Example Bounty", "not-a-guid", null, "Example Bounty")]
+    [InlineData("Example Bounty", "00000000-0000-0000-0000-000000000000", null, "Example Bounty")]
+    [InlineData("a\u001b[2Jb", ContractText, ContractText, null)]
+    public void Parse_AContractAcceptedWithAMalformedValue_DropsThatValue(string title, string id, string? expectedId, string? expectedTitle) =>
+        Assert.Equal(
+            new ContractAcceptedLine(Time, expectedId is null ? null : Guid.Parse(expectedId), expectedTitle),
+            GameLogParser.Parse(Accept(title, id))?.Value);
+
+    [Fact]
+    public void Parse_AContractAcceptedWithoutItsNotificationsEnd_KeepsNoValue() =>
+        Assert.Equal(
+            new ContractAcceptedLine(Time, null, null),
+            GameLogParser.Parse($"{Stamp} {Notification}\"Contract Accepted: Example Bounty\" MissionId: [{ContractText}]")?.Value);
+
+    [Theory]
+    [InlineData("Complete", ContractEnd.Completed)]
+    [InlineData("Fail", ContractEnd.Failed)]
+    [InlineData("Abandon", ContractEnd.Abandoned)]
+    [InlineData("Deactivate", ContractEnd.Ended)]
+    [InlineData("SomethingNew", ContractEnd.Ended)]
+    public void Parse_AnEndMission_GivesItsIdAndEnd(string completion, ContractEnd end) =>
+        Assert.Equal(new ContractEndedLine(Time, Contract, end), GameLogParser.Parse(EndLine(ContractText, completion))?.Value);
+
+    [Theory]
+    [InlineData("not-a-guid", "Complete", null, ContractEnd.Completed)]
+    [InlineData(ContractText, "", ContractText, null)]
+    [InlineData(ContractText, "Com plete", ContractText, null)]
+    [InlineData(ContractText, "Complete_1", ContractText, null)]
+    public void Parse_AnEndMissionWithAMalformedValue_DropsThatValue(string id, string completion, string? expectedId, ContractEnd? expectedEnd) =>
+        Assert.Equal(
+            new ContractEndedLine(Time, expectedId is null ? null : Guid.Parse(expectedId), expectedEnd),
+            GameLogParser.Parse(EndLine(id, completion))?.Value);
+
+    [Fact]
+    public void Parse_AnObjectiveMarker_GivesTheContractItsDefinitionAndTheDefinitionsId() =>
+        Assert.Equal(
+            new ObjectiveMarkedLine(Time, Contract, "Example_Bounty_Nyx_Hard", DefinitionId),
+            GameLogParser.Parse(Marker(ContractText, "Example_Bounty_Nyx_Hard", DefinitionIdText))?.Value);
+
+    [Theory]
+    [InlineData("not-a-guid", "Example_Bounty", DefinitionIdText, null, "Example_Bounty", DefinitionIdText)]
+    [InlineData(ContractText, "Example Bounty", DefinitionIdText, ContractText, null, DefinitionIdText)]
+    [InlineData(ContractText, "Example-Bounty", DefinitionIdText, ContractText, null, DefinitionIdText)]
+    [InlineData(ContractText, "", DefinitionIdText, ContractText, null, DefinitionIdText)]
+    [InlineData(ContractText, "Example_Bounty", "1234", ContractText, "Example_Bounty", null)]
+    public void Parse_AnObjectiveMarkerWithAMalformedValue_DropsThatValue(
+        string id, string definition, string definitionId, string? expectedId, string? expectedDefinition, string? expectedDefinitionId) =>
+        Assert.Equal(
+            new ObjectiveMarkedLine(
+                Time,
+                expectedId is null ? null : Guid.Parse(expectedId),
+                expectedDefinition,
+                expectedDefinitionId is null ? null : Guid.Parse(expectedDefinitionId)),
+            GameLogParser.Parse(Marker(id, definition, definitionId))?.Value);
+
+    [Fact]
+    public void Parse_AnObjectiveMarkersDefinition_IsAtMost80Characters()
+    {
+        Assert.Equal(new string('x', 80), (GameLogParser.Parse(Marker(ContractText, new string('x', 80), DefinitionIdText))?.Value as ObjectiveMarkedLine)?.Definition);
+        Assert.Null((GameLogParser.Parse(Marker(ContractText, new string('x', 81), DefinitionIdText))?.Value as ObjectiveMarkedLine)?.Definition);
+    }
 
     [Theory]
     [MemberData(nameof(Lines))]
