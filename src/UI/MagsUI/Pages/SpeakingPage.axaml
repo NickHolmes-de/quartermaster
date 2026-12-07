@@ -3,12 +3,24 @@
              xmlns:pages="using:MagsUI.Pages"
              x:Class="MagsUI.Pages.SpeakingPage"
              x:DataType="pages:SpeakingModel">
-  <StackPanel Spacing="16">
-    <TextBlock FontSize="20" Text="{Binding Title}" />
-    <ToggleSwitch Content="Callouts"
-                  OnContent="On"
-                  OffContent="Off"
-                  IsEnabled="{Binding Settings.Known}"
-                  IsChecked="{Binding Settings.CalloutsOn, Mode=TwoWay}" />
+  <StackPanel Spacing="20">
+    <TextBlock Classes="h1" Text="{Binding Title}" />
+    <!-- A setting's row: label on the left, switch on the right, a divider below. -->
+    <StackPanel Spacing="16">
+      <DockPanel>
+        <ToggleSwitch DockPanel.Dock="Right"
+                      OnContent=""
+                      OffContent=""
+                      MinWidth="0"
+                      AutomationProperties.LabeledBy="{Binding #CalloutsLabel}"
+                      IsEnabled="{Binding Settings.Known}"
+                      IsChecked="{Binding Settings.CalloutsOn, Mode=TwoWay}" />
+        <StackPanel Spacing="4" VerticalAlignment="Center">
+          <TextBlock x:Name="CalloutsLabel" Classes="label" Text="Callouts" />
+          <TextBlock Classes="muted" TextWrapping="Wrap" Text="Speaks up without being asked when something in the game needs saying." />
+        </StackPanel>
+      </DockPanel>
+      <Border Classes="divider" />
+    </StackPanel>
   </StackPanel>
 </UserControl>

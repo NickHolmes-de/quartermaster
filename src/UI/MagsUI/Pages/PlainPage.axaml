@@ -3,5 +3,5 @@
              xmlns:pages="using:MagsUI.Pages"
              x:Class="MagsUI.Pages.PlainPage"
              x:DataType="pages:PlainPageModel">
-  <TextBlock FontSize="20" Text="{Binding Title}" />
+  <TextBlock Classes="h1" Text="{Binding Title}" />
 </UserControl>

@@ -15,6 +15,7 @@ The UI executable, `MagsUI.exe`: a NativeAOT program of its own, on Avalonia 12 
 - `Link/`: the link to the background app and its states.
 - `Pages/`: the settings window's pages, each a model and its view: `SettingUpModel` (the overview and its steps), `SpeakingModel`, `GeneralModel`, whose view opens the folder dialog, and `PlainPageModel`.
 - `Native/`: the Windows calls beside Avalonia's, through `LibraryImport`.
+- `Themes/`: `MagsDark.axaml`, the UI's look, Mags Dark: its named colours and brushes, Fluent's dark palette and the style classes a view uses in place of a colour of its own, which `App.axaml` includes (`docs/app.md` "The UI Executable").
 
 ## Dependencies
 

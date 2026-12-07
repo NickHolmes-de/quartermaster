@@ -3,21 +3,35 @@
              xmlns:pages="using:MagsUI.Pages"
              x:Class="MagsUI.Pages.GeneralPage"
              x:DataType="pages:GeneralModel">
-  <StackPanel Spacing="16">
-    <TextBlock FontSize="20" Text="{Binding Title}" />
-    <ToggleSwitch Content="Start with Windows"
-                  OnContent="On"
-                  OffContent="Off"
-                  IsEnabled="{Binding Settings.Known}"
-                  IsChecked="{Binding Settings.StartWithWindows, Mode=TwoWay}" />
-    <StackPanel Spacing="6">
-      <TextBlock FontWeight="SemiBold" Text="The game's folder" />
+  <StackPanel Spacing="20">
+    <TextBlock Classes="h1" Text="{Binding Title}" />
+    <!-- A setting's row: label on the left, switch on the right, a divider below. -->
+    <StackPanel Spacing="16">
+      <DockPanel>
+        <ToggleSwitch DockPanel.Dock="Right"
+                      OnContent=""
+                      OffContent=""
+                      MinWidth="0"
+                      AutomationProperties.LabeledBy="{Binding #StartWithWindowsLabel}"
+                      IsEnabled="{Binding Settings.Known}"
+                      IsChecked="{Binding Settings.StartWithWindows, Mode=TwoWay}" />
+        <StackPanel Spacing="4" VerticalAlignment="Center">
+          <TextBlock x:Name="StartWithWindowsLabel" Classes="label" Text="Start with Windows" />
+          <TextBlock Classes="muted" TextWrapping="Wrap" Text="Starts Mags in the background when you sign in to Windows." />
+        </StackPanel>
+      </DockPanel>
+      <Border Classes="divider" />
+    </StackPanel>
+    <StackPanel Spacing="8">
+      <TextBlock Classes="section" Text="THE GAME'S FOLDER" />
       <TextBlock TextWrapping="Wrap"
-                 Opacity="0.7"
+                 Classes="muted"
                  Text="Only for when Windows won't tell the app where the running game is: the channel's folder, such as StarCitizen\LIVE." />
-      <TextBlock TextWrapping="Wrap" Text="{Binding Settings.GameFolderText}" />
+      <Border Classes="inset">
+        <TextBlock TextWrapping="Wrap" Text="{Binding Settings.GameFolderText}" />
+      </Border>
       <TextBlock TextWrapping="Wrap"
-                 Foreground="OrangeRed"
+                 Classes="error"
                  IsVisible="{Binding Settings.GameFolderNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                  Text="{Binding Settings.GameFolderNote}" />
       <StackPanel Orientation="Horizontal" Spacing="8">

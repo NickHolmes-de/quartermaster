@@ -23,22 +23,29 @@
       <pages:PlainPage />
     </DataTemplate>
   </Window.DataTemplates>
-  <Grid ColumnDefinitions="200,*">
-    <ListBox Grid.Column="0"
-             ItemsSource="{Binding Pages}"
-             SelectedItem="{Binding Current, Mode=TwoWay}">
-      <ListBox.ItemTemplate>
-        <DataTemplate x:DataType="pages:PageModel">
-          <TextBlock Text="{Binding Title}" />
-        </DataTemplate>
-      </ListBox.ItemTemplate>
-    </ListBox>
-    <DockPanel Grid.Column="1" Margin="24,16">
-      <TextBlock DockPanel.Dock="Top"
-                 Margin="0,0,0,16"
-                 TextWrapping="Wrap"
-                 Opacity="0.7"
-                 Text="{Binding Status.Status}" />
+  <Grid ColumnDefinitions="218,*">
+    <Border Grid.Column="0" Classes="sidebar" Padding="10,24,10,10">
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Top" Classes="section" Margin="10,0,0,8" Text="MAGS SETTINGS" />
+        <ListBox Classes="nav"
+                 ItemsSource="{Binding Pages}"
+                 SelectedItem="{Binding Current, Mode=TwoWay}">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="pages:PageModel">
+              <TextBlock Text="{Binding Title}" />
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+    </Border>
+    <DockPanel Grid.Column="1" Margin="40,24,40,20">
+      <Border DockPanel.Dock="Top" Classes="pill" Margin="0,0,0,20">
+        <!-- A DockPanel, not a horizontal StackPanel, so that a long sentence wraps. -->
+        <DockPanel>
+          <Ellipse DockPanel.Dock="Left" Classes="dot" Margin="0,0,8,0" VerticalAlignment="Center" />
+          <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Status.Status}" />
+        </DockPanel>
+      </Border>
       <!-- The walk's buttons: neither is a default button, and neither starts an action (GAME-20). -->
       <StackPanel DockPanel.Dock="Bottom"
                   Orientation="Horizontal"
@@ -47,7 +54,7 @@
                   Margin="0,16,0,0"
                   IsVisible="{Binding ShowsWalk}">
         <Button Content="Skip" Command="{Binding Skip}" />
-        <Button Content="Next" Command="{Binding Next}" />
+        <Button Classes="primary" Content="Next" Command="{Binding Next}" />
       </StackPanel>
       <ContentControl Content="{Binding Current}" />
     </DockPanel>

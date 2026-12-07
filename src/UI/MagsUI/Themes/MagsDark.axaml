@@ -1,0 +1,227 @@
+<!-- Mags Dark: the app's look, dark only, on Fluent's dark variant (docs/app.md "The UI Executable"). Each colour is a
+     named resource, and a page takes a brush or a style class from here, never a colour of its own, so that the
+     settings window and later windows look the same. The overlay keeps its own translucent look. -->
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Styles.Resources>
+    <!-- The palette. -->
+    <Color x:Key="BgPrimary">#313338</Color>
+    <Color x:Key="BgSecondary">#2B2D31</Color>
+    <Color x:Key="BgTertiary">#1E1F22</Color>
+    <Color x:Key="BgHover">#35373C</Color>
+    <Color x:Key="BgSelected">#404249</Color>
+    <Color x:Key="Divider">#3F4147</Color>
+    <Color x:Key="TextNormal">#DBDEE1</Color>
+    <Color x:Key="TextNav">#B5BAC1</Color>
+    <Color x:Key="TextMuted">#949BA4</Color>
+    <Color x:Key="TextOnFill">#FFFFFF</Color>
+    <Color x:Key="HeaderPrimary">#F2F3F5</Color>
+    <Color x:Key="Accent">#5865F2</Color>
+    <Color x:Key="AccentHover">#4752C4</Color>
+    <Color x:Key="AccentPressed">#3C45A5</Color>
+    <Color x:Key="Grey">#4E5058</Color>
+    <Color x:Key="GreyHover">#6D6F78</Color>
+    <Color x:Key="GreyPressed">#80848E</Color>
+    <Color x:Key="SwitchOn">#23A55A</Color>
+    <Color x:Key="Danger">#FA777C</Color>
+
+    <!-- A brush for each colour, which is what a page names. -->
+    <SolidColorBrush x:Key="BgPrimaryBrush" Color="{StaticResource BgPrimary}" />
+    <SolidColorBrush x:Key="BgSecondaryBrush" Color="{StaticResource BgSecondary}" />
+    <SolidColorBrush x:Key="BgTertiaryBrush" Color="{StaticResource BgTertiary}" />
+    <SolidColorBrush x:Key="BgHoverBrush" Color="{StaticResource BgHover}" />
+    <SolidColorBrush x:Key="BgSelectedBrush" Color="{StaticResource BgSelected}" />
+    <SolidColorBrush x:Key="DividerBrush" Color="{StaticResource Divider}" />
+    <SolidColorBrush x:Key="TextNormalBrush" Color="{StaticResource TextNormal}" />
+    <SolidColorBrush x:Key="TextNavBrush" Color="{StaticResource TextNav}" />
+    <SolidColorBrush x:Key="TextMutedBrush" Color="{StaticResource TextMuted}" />
+    <SolidColorBrush x:Key="TextOnFillBrush" Color="{StaticResource TextOnFill}" />
+    <SolidColorBrush x:Key="HeaderPrimaryBrush" Color="{StaticResource HeaderPrimary}" />
+    <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource Accent}" />
+    <SolidColorBrush x:Key="AccentHoverBrush" Color="{StaticResource AccentHover}" />
+    <SolidColorBrush x:Key="AccentPressedBrush" Color="{StaticResource AccentPressed}" />
+    <SolidColorBrush x:Key="GreyBrush" Color="{StaticResource Grey}" />
+    <SolidColorBrush x:Key="GreyHoverBrush" Color="{StaticResource GreyHover}" />
+    <SolidColorBrush x:Key="GreyPressedBrush" Color="{StaticResource GreyPressed}" />
+    <SolidColorBrush x:Key="SwitchOnBrush" Color="{StaticResource SwitchOn}" />
+    <SolidColorBrush x:Key="DangerBrush" Color="{StaticResource Danger}" />
+  </Styles.Resources>
+
+  <FluentTheme>
+    <FluentTheme.Palettes>
+      <ColorPaletteResources x:Key="Dark"
+                             Accent="{StaticResource Accent}"
+                             AltHigh="{StaticResource BgPrimary}"
+                             RegionColor="{StaticResource BgPrimary}"
+                             BaseHigh="{StaticResource HeaderPrimary}"
+                             ErrorText="{StaticResource Danger}" />
+    </FluentTheme.Palettes>
+  </FluentTheme>
+
+  <!-- :is(Window), since a window of the UI's own, such as MainWindow, has its own type. -->
+  <Style Selector=":is(Window)">
+    <Setter Property="Background" Value="{StaticResource BgPrimaryBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource TextNormalBrush}" />
+    <Setter Property="FontSize" Value="14" />
+  </Style>
+
+  <!-- Text: a page's title, a section's uppercase header, a setting's label, and secondary text. -->
+  <Style Selector="TextBlock.h1">
+    <Setter Property="FontSize" Value="20" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="Foreground" Value="{StaticResource HeaderPrimaryBrush}" />
+    <Setter Property="Margin" Value="0,0,0,4" />
+  </Style>
+  <Style Selector="TextBlock.section">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}" />
+  </Style>
+  <Style Selector="TextBlock.label">
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{StaticResource HeaderPrimaryBrush}" />
+  </Style>
+  <Style Selector="TextBlock.muted">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}" />
+  </Style>
+  <Style Selector="TextBlock.error">
+    <Setter Property="Foreground" Value="{StaticResource DangerBrush}" />
+  </Style>
+
+  <!-- Boxes: the sidebar, the status pill, a value inset, and the divider below a setting's row. -->
+  <Style Selector="Border.sidebar">
+    <Setter Property="Background" Value="{StaticResource BgSecondaryBrush}" />
+  </Style>
+  <Style Selector="Border.pill">
+    <Setter Property="Background" Value="{StaticResource BgSecondaryBrush}" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="12,8" />
+  </Style>
+  <Style Selector="Border.inset">
+    <Setter Property="Background" Value="{StaticResource BgTertiaryBrush}" />
+    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="Padding" Value="10,8" />
+  </Style>
+  <Style Selector="Border.divider">
+    <Setter Property="Height" Value="1" />
+    <Setter Property="Background" Value="{StaticResource DividerBrush}" />
+  </Style>
+  <Style Selector="Ellipse.dot">
+    <Setter Property="Width" Value="8" />
+    <Setter Property="Height" Value="8" />
+    <Setter Property="Fill" Value="{StaticResource TextMutedBrush}" />
+  </Style>
+
+  <!-- The sidebar's pages. -->
+  <Style Selector="ListBox.nav">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Padding" Value="0" />
+  </Style>
+  <Style Selector="ListBox.nav ListBoxItem">
+    <Setter Property="Padding" Value="10,6" />
+    <Setter Property="Margin" Value="0,1" />
+    <Setter Property="MinHeight" Value="32" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="FontSize" Value="15" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Foreground" Value="{StaticResource TextNavBrush}" />
+  </Style>
+  <Style Selector="ListBox.nav ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource BgHoverBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource TextNormalBrush}" />
+  </Style>
+  <Style Selector="ListBox.nav ListBoxItem:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource BgSelectedBrush}" />
+  </Style>
+  <Style Selector="ListBox.nav ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource BgSelectedBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource TextOnFillBrush}" />
+  </Style>
+  <Style Selector="ListBox.nav ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource BgSelectedBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource TextOnFillBrush}" />
+  </Style>
+
+  <!-- Buttons: grey by default, the accent for the primary one. -->
+  <Style Selector="Button">
+    <Setter Property="Background" Value="{StaticResource GreyBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource TextOnFillBrush}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="Padding" Value="16,7" />
+    <Setter Property="FontWeight" Value="Medium" />
+  </Style>
+  <Style Selector="Button:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource GreyHoverBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource TextOnFillBrush}" />
+  </Style>
+  <Style Selector="Button:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource GreyPressedBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource TextOnFillBrush}" />
+  </Style>
+  <Style Selector="Button.primary">
+    <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+  </Style>
+  <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource AccentHoverBrush}" />
+  </Style>
+  <Style Selector="Button.primary:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource AccentPressedBrush}" />
+  </Style>
+  <!-- A disabled button: a flat fill with muted text at full opacity, so that its words stay readable. -->
+  <Style Selector="Button:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource BgSelectedBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}" />
+  </Style>
+
+  <!-- A setup step: a card. -->
+  <Style Selector="Button.card">
+    <Setter Property="Background" Value="{StaticResource BgSecondaryBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource TextNormalBrush}" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="16,12" />
+    <Setter Property="FontWeight" Value="Normal" />
+  </Style>
+  <Style Selector="Button.card:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource BgHoverBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource TextNormalBrush}" />
+  </Style>
+  <Style Selector="Button.card:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource BgSelectedBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource TextNormalBrush}" />
+  </Style>
+
+  <!-- Switches: green when on, grey when off, with a white knob; a disabled one dim, with a muted knob. -->
+  <Style Selector="ToggleSwitch">
+    <Setter Property="Foreground" Value="{StaticResource HeaderPrimaryBrush}" />
+  </Style>
+  <Style Selector="ToggleSwitch:checked:not(:disabled) /template/ Border#SwitchKnobBounds">
+    <Setter Property="Background" Value="{StaticResource SwitchOnBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource SwitchOnBrush}" />
+  </Style>
+  <Style Selector="ToggleSwitch:unchecked:not(:disabled) /template/ Border#OuterBorder">
+    <Setter Property="Background" Value="{StaticResource GreyPressedBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource GreyPressedBrush}" />
+  </Style>
+  <Style Selector="ToggleSwitch:not(:disabled) /template/ Ellipse#SwitchKnobOff">
+    <Setter Property="Fill" Value="{StaticResource TextOnFillBrush}" />
+  </Style>
+  <Style Selector="ToggleSwitch:not(:disabled) /template/ Ellipse#SwitchKnobOn">
+    <Setter Property="Fill" Value="{StaticResource TextOnFillBrush}" />
+  </Style>
+  <Style Selector="ToggleSwitch:disabled /template/ Border#OuterBorder">
+    <Setter Property="Background" Value="{StaticResource BgSelectedBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource BgSelectedBrush}" />
+  </Style>
+  <Style Selector="ToggleSwitch:disabled /template/ Border#SwitchKnobBounds">
+    <Setter Property="Background" Value="{StaticResource BgSelectedBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource BgSelectedBrush}" />
+  </Style>
+  <Style Selector="ToggleSwitch:disabled /template/ Ellipse#SwitchKnobOff">
+    <Setter Property="Fill" Value="{StaticResource TextMutedBrush}" />
+  </Style>
+  <Style Selector="ToggleSwitch:disabled /template/ Ellipse#SwitchKnobOn">
+    <Setter Property="Fill" Value="{StaticResource TextMutedBrush}" />
+  </Style>
+</Styles>
