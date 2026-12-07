@@ -11,7 +11,7 @@ ADRs are append-only. A changed decision gets a new ADR that supersedes the old 
 | [0005](0005-find-the-game-from-its-running-process.md) | Watch for the game's process and find its folder and channel from its path. | Accepted |
 | [0006](0006-extract-the-default-bindings-from-the-game-archive.md) | Extract the default bindings from the game's archive with a tool in the repo, for sending actions as scan codes. | Accepted |
 | [0007](0007-handle-the-command-line-with-system-commandline.md) | Define the commands, options and arguments with `System.CommandLine`, kept NativeAOT-clean. | Accepted |
-| [0008](0008-read-the-report-in-the-console-until-the-overlay.md) | Read the report in the console in Phase 1, and from Phase 3 in a window of the app's own beside an overlay, in a process of its own. | Accepted |
+| [0008](0008-read-the-report-in-the-console-until-the-overlay.md) | Read the report in the console in Phase 1, and from Phase 3 in a window of the app's own beside an overlay, in a process of its own. | Accepted; "The overlay's process is fed by the background app" superseded by 0043 |
 | [0009](0009-keep-the-ledger-as-an-append-only-file-of-json-lines.md) | Keep the ledger as one append-only file of JSON lines, written with source-generated `System.Text.Json` and loaded whole. | Accepted |
 | [0010](0010-feed-the-recorder-through-a-ledger-owned-input.md) | Feed the recorder through a union of game events that `Ledger` defines, translated from each source by adapters in `App`. | Accepted |
 | [0011](0011-split-the-code-into-assemblies-by-layer.md) | Split the code into projects by layer (`Core`, telemetry, `Game.log`, the ledger and the executable), each depending only on those below it, linked into the one executable. | Accepted |

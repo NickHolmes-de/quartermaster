@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-11-28.
+Accepted, 2026-11-28. Its "The overlay's process is fed by the background app" point is superseded by 0043.
 
 ## Context
 
