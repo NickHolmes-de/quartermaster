@@ -68,6 +68,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
     // The contracts the player is on in this run of the game, from the recorder's own input, those it skips included (ADR 0022).
     private readonly ContractsNow _contracts = new();
+    private readonly LogMomentsNow _moments = new();
     private readonly TelemetryConnection _connection;
     private readonly AppShutdown _shutdown;
     private readonly List<IDisposable> _readingSubscriptions = [];
@@ -324,7 +325,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _nowReadings = () => new NowReadings(
             PlayerNow.From(layer, feed.LastFrame, DateTimeOffset.UtcNow),
             ShipNow.From(layer, _trip.Now, feed.LastFrame, DateTimeOffset.UtcNow),
-            _feed.Reading(DateTimeOffset.UtcNow));
+            _feed.Reading(DateTimeOffset.UtcNow),
+            _moments.Now);
         _storeQueries = new StoreQueries(() => _storeFill, log);
         _answers = new Answers(
             _llm,
@@ -755,6 +757,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             _situation.Died(line.Time);
         }
 
+        _moments.Take(line);
+
         switch (line)
         {
             case QuantumTargetedLine { Destination: not null } target:
@@ -771,7 +775,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
     /// <summary>
     /// One input to the recorder, then to the callouts' feed, which hands it to the current trip, and to the contracts
-    /// held, so that all see the same game. The feed passes on only what changed, so <see cref="CalloutClock"/> lets time
+    /// held and the log's moments held, so that all see the same game. The feed passes on only what changed, so <see cref="CalloutClock"/> lets time
     /// pass for the rules.
     /// </summary>
     private void Record(GameEvent input)
@@ -779,6 +783,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _recorder.Take(input);
         _feed.Take(input);
         _contracts.Take(input);
+        _moments.Take(input);
     }
 
     /// <summary>Feeds the callouts' rules, and queues each callout due, checked again before it plays.</summary>

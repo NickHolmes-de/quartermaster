@@ -147,7 +147,11 @@ public sealed class QueryViewsTests : IDisposable
     {
         // The character's vitals are health data and leave only through the one view of them (DATA-17, DATA-23): no other
         // view shows a column of its table, and no other view's SQL names it.
+        // The log's moments are columns of the same table, so that the wound and the crime stat raised are covered too.
         var vitals = StoreTables.Player.Columns.Select(c => $"{StoreTables.Now}.{StoreTables.Player.Name}.{c.Name}").ToList();
+        Assert.Contains("now.player.crime_stat_raised_minutes", vitals);
+        Assert.Contains("now.player.wound", vitals);
+        Assert.Contains("now.player.wound_minutes", vitals);
         foreach (var view in QueryViews.Names.Where(name => name != "player_now"))
         {
             var origins = _query.Run($"SELECT * FROM {view}", 1).Columns

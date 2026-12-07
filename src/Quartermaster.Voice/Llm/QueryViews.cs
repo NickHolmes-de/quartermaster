@@ -123,12 +123,13 @@ public static class QueryViews
 
     /// <summary>
     /// How the player is doing: one row of the character, banded as the state note is, each vital with its band, none
-    /// while nothing can be read. The only view of the vitals and the crime stat (DATA-23).
+    /// while nothing can be read, with the minutes since the crime stat last rose and the last wound seen. The only view of
+    /// the vitals, the crime stat and the wound (DATA-23).
     /// </summary>
     public const string PlayerNow =
         "CREATE TEMP VIEW player_now AS SELECT health AS health_share, health_band, oxygen AS oxygen_share, oxygen_band, " +
         "food AS food_share, food_band, drink AS drink_share, drink_band, body_temperature, body_temperature_band, " +
-        "heart_rate, heart_rate_band, breathable, outside_temperature, crime_stat FROM now.player";
+        "heart_rate, heart_rate_band, breathable, outside_temperature, crime_stat, crime_stat_raised_minutes, wound, wound_minutes FROM now.player";
 
     /// <summary>The ship the player sits in, one row with its states, bands and how long its hydrogen lasts at this burn; none with no ship seated.</summary>
     public const string ShipNow =
@@ -322,6 +323,7 @@ public static class QueryViews
         "now.player.health", "now.player.health_band", "now.player.oxygen", "now.player.oxygen_band", "now.player.food", "now.player.food_band",
         "now.player.drink", "now.player.drink_band", "now.player.body_temperature", "now.player.body_temperature_band",
         "now.player.heart_rate", "now.player.heart_rate_band", "now.player.breathable", "now.player.outside_temperature", "now.player.crime_stat",
+        "now.player.crime_stat_raised_minutes", "now.player.wound", "now.player.wound_minutes",
         "now.ship.ship", "now.ship.power", "now.ship.shield_power", "now.ship.gear", "now.ship.vtol", "now.ship.landed",
         "now.ship.hydrogen", "now.ship.quantum", "now.ship.hydrogen_lasts", "now.ship.decoys", "now.ship.noise",
         "now.ship.hull", "now.ship.hull_band", "now.ship.shields", "now.ship.shields_band", "now.ship.warning_count", "now.ship.warning_band",

@@ -24,7 +24,7 @@ internal static class NowAdapter
     /// </param>
     /// <param name="contracts">The contracts held in this run of the game (<see cref="ContractsNow"/>); null for none.</param>
     /// <param name="factions">The universe's files' factions of contracts (ADR 0029); null for none.</param>
-    /// <param name="time">The moment the minutes since a contract was taken are told to; needed only with contracts.</param>
+    /// <param name="time">The moment the minutes since a contract was taken, and since the log's moments, are told to; needed only with them.</param>
     /// <returns>
     /// The state's one row, or none when nothing is known: no place, no ship, no target, no jurisdiction and charts not
     /// dated, as while the game is not running; the trip's fuel, a row for each fuel with a leg of the route, or one row
@@ -48,7 +48,7 @@ internal static class NowAdapter
             rows.Add(StoreTables.TripFuel, row);
         }
 
-        Readings(rows, readings);
+        Readings(rows, readings, time);
         Contracts(rows, contracts, factions ?? ContractFactions.None, time);
         return State(rows, trip, places, chartsDated);
     }
@@ -174,15 +174,17 @@ internal static class NowAdapter
     /// reading by <see cref="StatusBands"/>' one table and a fixed word of its own, <c>unknown</c> where the layer holds no
     /// value. With no stream, no row; with no ship seated, no row of the ship or of its warnings.
     /// </summary>
-    private static void Readings(StoreRows rows, NowReadings? readings)
+    private static void Readings(StoreRows rows, NowReadings? readings, DateTimeOffset time)
     {
         if (readings?.Player is { } player)
         {
             var read = ReadingQueries.Result(player);
+            var moments = readings.Moments;
             rows.Add(StoreTables.Player,
                 player.Health, read.Health!.Band, player.Oxygen, read.Oxygen!.Band, player.Hunger, read.Food!.Band, player.Thirst, read.Drink!.Band,
                 player.BodyTemperature, read.BodyTemperature!.Band, player.HeartRate, read.HeartRate!.Band, read.Breathable!.Band,
-                player.OutsideTemperature, player.CrimeStat);
+                player.OutsideTemperature, player.CrimeStat,
+                Since(moments.CrimeStatRaised, time), moments.Wound, Since(moments.WoundAt, time));
         }
 
         if (readings?.Ship is not { Ship: not null } ship)
@@ -203,6 +205,10 @@ internal static class NowAdapter
             rows.Add(StoreTables.Warnings, warning.Light, warning.Level);
         }
     }
+
+    /// <summary>The minutes from a moment to <paramref name="time"/>, never below 0; null with no moment.</summary>
+    private static double? Since(DateTimeOffset? moment, DateTimeOffset time) =>
+        moment is { } at ? Math.Max((time - at).TotalMinutes, 0) : null;
 
     private static StoreRows State(StoreRows rows, TripNow trip, PlaceIndex? places, bool chartsDated)
     {
@@ -250,4 +256,5 @@ internal static class NowAdapter
 /// dispatcher as <see cref="ReadingQueries"/> reads it: null for the player or the ship with no stream.
 /// </summary>
 /// <param name="Hydrogen">The hydrogen now, from which how long it lasts at this burn is worked out.</param>
-internal sealed record NowReadings(PlayerNow? Player, ShipNow? Ship, HydrogenNow Hydrogen);
+/// <param name="Moments">The log's moments held (<see cref="LogMomentsNow"/>), given in the player's row; none by default.</param>
+internal sealed record NowReadings(PlayerNow? Player, ShipNow? Ship, HydrogenNow Hydrogen, HeldMoments Moments = default);

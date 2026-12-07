@@ -147,12 +147,16 @@ public static class StoreTables
     /// The player's character now, one row while the stream shows it, none without: each vital as the game-state layer holds
     /// it, unrounded, with its band (<see cref="StatusBands"/>, worked out from the unrounded reading; <c>unknown</c> with no
     /// value, null while the band's threshold is not set), whether the air is breathable, the outside temperature and the
-    /// crime stat. The vitals are health data and leave only through the view of this table (DATA-23).
+    /// crime stat; and from <c>Game.log</c>'s moments held in memory, the minutes since the crime stat last rose in this
+    /// session, and the last wound's word (<c>bleeding</c> or <c>downed</c>) since the player last spawned with the minutes
+    /// since it, each null with none. The vitals and the wound are health data and leave only through the view of this
+    /// table (DATA-23).
     /// </summary>
     public static StoreTable Player { get; } = Table(Now, "player",
         ("health", Share), ("health_band", Word), ("oxygen", Share), ("oxygen_band", Word), ("food", Share), ("food_band", Word),
         ("drink", Share), ("drink_band", Word), ("body_temperature", Degrees), ("body_temperature_band", Word),
-        ("heart_rate", BeatsPerMinute), ("heart_rate_band", Word), ("breathable", Word), ("outside_temperature", DegreesWhole), ("crime_stat", Count));
+        ("heart_rate", BeatsPerMinute), ("heart_rate_band", Word), ("breathable", Word), ("outside_temperature", DegreesWhole), ("crime_stat", Count),
+        ("crime_stat_raised_minutes", Minutes), ("wound", Word), ("wound_minutes", Minutes));
 
     /// <summary>
     /// The ship the player sits in, one row while the stream shows it and a ship is seated, none else: its states as their

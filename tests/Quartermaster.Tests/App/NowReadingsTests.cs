@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using Quartermaster.App;
+using Quartermaster.Game.GameLog;
 using Quartermaster.GameState;
 using Quartermaster.Ledger;
 using Quartermaster.Store.Queries;
@@ -44,9 +45,9 @@ public sealed class NowReadingsTests : IDisposable
         new(ship, pilot, landed, 0.404, minutes);
 
     /// <summary>The columns and the one-row-or-more result of <c>SELECT *</c> from a view, as the query tool sends it.</summary>
-    private (string[] Columns, List<string?[]> Rows) Read(NowReadings? readings, string view)
+    private (string[] Columns, List<string?[]> Rows) Read(NowReadings? readings, string view, DateTimeOffset time = default)
     {
-        _store.Write(NowAdapter.Rows(new TripNow(null, false, null, null, null, null), places: null, records: null, readings));
+        _store.Write(NowAdapter.Rows(new TripNow(null, false, null, null, null, null), places: null, records: null, readings, time: time));
         var run = _tool.Run($"SELECT * FROM {view}");
         Assert.Null(run.Refused);
         using var json = JsonDocument.Parse(run.Json);
@@ -69,12 +70,13 @@ public sealed class NowReadingsTests : IDisposable
         var tool = ReadingQueries.Result(player);
         Assert.Equal(
             ["health_share", "health_band", "oxygen_share", "oxygen_band", "food_share", "food_band", "drink_share", "drink_band", "body_temperature",
-             "body_temperature_band", "heart_rate", "heart_rate_band", "breathable", "outside_temperature", "crime_stat"],
+             "body_temperature_band", "heart_rate", "heart_rate_band", "breathable", "outside_temperature", "crime_stat",
+             "crime_stat_raised_minutes", "wound", "wound_minutes"],
             columns);
         Assert.Equal(
             [tool.Health!.Figure, tool.Health.Band, tool.Oxygen!.Figure, tool.Oxygen.Band, tool.Food!.Figure, tool.Food.Band, tool.Drink!.Figure, tool.Drink.Band,
              tool.BodyTemperature!.Figure, tool.BodyTemperature.Band, tool.HeartRate!.Figure, tool.HeartRate.Band, tool.Breathable!.Band,
-             tool.OutsideTemperature!.Figure, tool.CrimeStat!.Figure],
+             tool.OutsideTemperature!.Figure, tool.CrimeStat!.Figure, null, null, null],
             Assert.Single(rows));
         Assert.Equal(heartRate > 113 ? "high" : StatusBands.Normal, tool.HeartRate.Band);
     }
@@ -89,10 +91,41 @@ public sealed class NowReadingsTests : IDisposable
         var tool = ReadingQueries.Result(player);
         var row = Assert.Single(rows);
         Assert.Equal(
-            [null, StatusBands.Unknown, null, StatusBands.Unknown, null, StatusBands.Unknown, null, StatusBands.Unknown, null, StatusBands.Unknown, null, StatusBands.Unknown, StatusBands.Unknown, null, null],
+            [null, StatusBands.Unknown, null, StatusBands.Unknown, null, StatusBands.Unknown, null, StatusBands.Unknown, null, StatusBands.Unknown, null, StatusBands.Unknown, StatusBands.Unknown, null, null, null, null, null],
             row);
         Assert.All(new[] { tool.Health, tool.Oxygen, tool.Food, tool.Drink, tool.BodyTemperature, tool.HeartRate, tool.Breathable, tool.OutsideTemperature, tool.CrimeStat },
             field => Assert.Equal(StatusField.Unknown, field));
+    }
+
+    [Fact]
+    public void PlayerNow_TheLogsMoments_AreTheMinutesSinceEach_AndTheWoundsWord()
+    {
+        var at = new DateTimeOffset(2026, 12, 7, 12, 30, 0, TimeSpan.Zero);
+        var moments = new LogMomentsNow();
+        moments.Take(new MarkerLine(GameLogKind.CrimeStatRaised, at.AddMinutes(-12)));
+        moments.Take(new MarkerLine(GameLogKind.Incapacitated, at.AddMinutes(-2.5)));
+
+        var (columns, rows) = Read(new NowReadings(Player, null, Hydrogen(), moments.Now), "player_now", at);
+
+        Assert.Equal(["crime_stat_raised_minutes", "wound", "wound_minutes"], columns[^3..]);
+        Assert.Equal(["12.0", "downed", "2.5"], Assert.Single(rows)[^3..]);
+    }
+
+    [Fact]
+    public void PlayerNow_AMomentForgotten_IsNull()
+    {
+        var at = new DateTimeOffset(2026, 12, 7, 12, 30, 0, TimeSpan.Zero);
+        var moments = new LogMomentsNow();
+        moments.Take(new MarkerLine(GameLogKind.CrimeStatRaised, at.AddMinutes(-12)));
+        moments.Take(new MarkerLine(GameLogKind.Bleeding, at.AddMinutes(-1)));
+
+        moments.Take(new MarkerLine(GameLogKind.ClientSpawned, at));
+        var (_, respawned) = Read(new NowReadings(Player, null, Hydrogen(), moments.Now), "player_now", at);
+        moments.Take(new ServerLeft(at));
+        var (_, left) = Read(new NowReadings(Player, null, Hydrogen(), moments.Now), "player_now", at);
+
+        Assert.Equal(["12.0", null, null], Assert.Single(respawned)[^3..]);
+        Assert.Equal([null, null, null], Assert.Single(left)[^3..]);
     }
 
     [Fact]
