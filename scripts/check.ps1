@@ -6,7 +6,8 @@ Analyses the scripts, builds the solution and runs its tests, printing only what
 Serves CLAUDE.md "Build and Test" and languages/powershell.md "Build and Test Command".
 Runs PSScriptAnalyzer over the tracked scripts with PSScriptAnalyzerSettings.psd1, then
 checks that every InternalsVisibleTo, in a project file or the code, names only
-Quartermaster.Tests (ADR 0011), then fetches SQLite's pinned DLL with get-sqlite.ps1 (ADR 0031)
+Quartermaster.Tests (ADR 0011) and that a project under src/UI/ references only projects under
+src/Shared/ and one under src/Shared/ none, then fetches SQLite's pinned DLL with get-sqlite.ps1 (ADR 0031)
 if absent and checks it, then builds Quartermaster.slnx, then runs its tests. Prints
 each finding, each wrong InternalsVisibleTo and each build error or warning once, with its
 path from the repository; each failed test with its message and the stack frames in the
@@ -131,11 +132,34 @@ try {
     }
     $wrong = @($grants | Where-Object { $_.Friend -ne $testProject })
     $wrong | ForEach-Object { Write-Host "  $($_.Where): InternalsVisibleTo $($_.Friend), which is not $testProject" }
-    if ($wrong.Count -gt 0) {
-        Write-Host ("boundaries FAILED: {0} InternalsVisibleTo naming a project other than {1} ({2:F0} s)" -f $wrong.Count, $testProject, $watch.Elapsed.TotalSeconds) -ForegroundColor Red
+
+    # The UI's projects reference only the shared ones, and a shared project references none (docs/app-wiring.md
+    # "The Projects"), so that the UI can't reach the backend's code. A file of the backend's taken in another way, as
+    # a linked source or an assembly, is refused too.
+    $crossings = @()
+    foreach ($project in @($projects | Where-Object { $_ -like 'src/UI/*' -or $_ -like 'src/Shared/*' })) {
+        $folder = Split-Path -Parent (Join-Path $root $project)
+        $xml = [xml] (Get-Content -Raw (Join-Path $root $project))
+        foreach ($item in $xml.SelectNodes('//ItemGroup/*[@Include]')) {
+            $include = $item.GetAttribute('Include')
+            if ($item.LocalName -ne 'ProjectReference' -and $include -notmatch '[\\/]') { continue }
+            $target = [IO.Path]::GetFullPath((Join-Path $folder $include)).Replace($rootPrefix, '').Replace('\', '/')
+            $refused = if ($item.LocalName -eq 'ProjectReference') {
+                $project -like 'src/Shared/*' -or $target -notlike 'src/Shared/*'
+            }
+            else {
+                $target -like 'src/Backend/*'
+            }
+            if ($refused) { $crossings += "  ${project}: $($item.LocalName) $target, which it may not" }
+        }
+    }
+    $crossings | ForEach-Object { Write-Host $_ }
+
+    if ($wrong.Count + $crossings.Count -gt 0) {
+        Write-Host ("boundaries FAILED: {0} InternalsVisibleTo naming a project other than {1}, {2} references across the UI's boundary ({3:F0} s)" -f $wrong.Count, $testProject, $crossings.Count, $watch.Elapsed.TotalSeconds) -ForegroundColor Red
         exit 1
     }
-    Write-Host ("boundaries ok: {0} projects, InternalsVisibleTo only to {1} ({2:F0} s)" -f $projects.Count, $testProject, $watch.Elapsed.TotalSeconds) -ForegroundColor Green
+    Write-Host ("boundaries ok: {0} projects, InternalsVisibleTo only to {1}, the UI over the shared projects alone ({2:F0} s)" -f $projects.Count, $testProject, $watch.Elapsed.TotalSeconds) -ForegroundColor Green
 
     # SQLite's pinned DLL (ADR 0031), which Quartermaster.Store copies into the build's output for the tests.
     $watch.Restart()

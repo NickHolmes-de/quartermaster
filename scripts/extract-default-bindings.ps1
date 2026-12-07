@@ -3,10 +3,10 @@
 Extracts the game's default bindings from Data.p4k and writes the app's actions table.
 
 .DESCRIPTION
-Serves docs/bindings.md "The Tool" (ADR 0006). Runs src/Quartermaster.DefaultBindings, which reads
+Serves docs/bindings.md "The Tool" (ADR 0006). Runs src/Backend/Quartermaster.DefaultBindings, which reads
 defaultProfile.xml and the English text out of the channel's Data.p4k, without unpacking the
 archive and without writing to the game's folder, and writes
-src/Quartermaster.Core/Game/Bindings/DefaultActions.g.cs. Run it after a patch that changes bindings,
+src/Backend/Quartermaster.Core/Game/Bindings/DefaultActions.g.cs. Run it after a patch that changes bindings,
 then build, read the table's diff and commit it. Prints the tool's one line, or its error.
 
 .EXAMPLE
@@ -31,8 +31,8 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $root = Split-Path -Parent $PSScriptRoot
-$project = Join-Path $root 'src' 'Quartermaster.DefaultBindings' 'Quartermaster.DefaultBindings.csproj'
-$table = if ($TableFile) { $TableFile } else { Join-Path $root 'src' 'Quartermaster.Core' 'Game' 'Bindings' 'DefaultActions.g.cs' }
+$project = Join-Path $root 'src' 'Backend' 'Quartermaster.DefaultBindings' 'Quartermaster.DefaultBindings.csproj'
+$table = if ($TableFile) { $TableFile } else { Join-Path $root 'src' 'Backend' 'Quartermaster.Core' 'Game' 'Bindings' 'DefaultActions.g.cs' }
 
 if (-not (Test-Path -LiteralPath (Join-Path $GameFolder 'Data.p4k'))) {
     Write-Host "No Data.p4k in the folder given" -ForegroundColor Red

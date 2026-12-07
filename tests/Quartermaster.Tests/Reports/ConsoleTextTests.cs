@@ -84,7 +84,7 @@ public class ConsoleTextTests
     [InlineData("Quartermaster.Core", "Text", "UnsafeCharacters.cs")]
     public void Source_HoldsNoLiteralInvisibleCharacter(string project, string folder, string file)
     {
-        var source = File.ReadAllText(Path.Combine(RepoFiles.Root(), "src", project, folder, file));
+        var source = File.ReadAllText(Path.Combine(RepoFiles.Root(), "src", "Backend", project, folder, file));
 
         Assert.DoesNotContain(source, character => character > '~' || (character < ' ' && character is not ('\r' or '\n')));
     }

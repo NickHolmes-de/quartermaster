@@ -52,18 +52,19 @@ Read only what a task names or needs.
 - [Decisions](adr/README.md): the ADRs, one line each.
 - [Security](security/README.md): how a security requirement is written and tagged, the phases, the secret scan, the privacy scan and the starting point, with the threat model (its threats by boundary and its driving threats in documents of their own), the requirements documents (the player's data, local endpoints, the game, cloud services, development) and the record of requirements met beside it.
 
-Each project in `src/` has a `README.md` beside its `.csproj`: its purpose, its entry points, its folders, what it references and must not, and its tests. It points to the document here that describes its work, and to `docs/app-wiring.md` "The Projects" for the whole layering:
+Each project in `src/`, under `Backend/`, `Shared/` or `UI/`, has a `README.md` beside its `.csproj`: its purpose, its entry points, its folders, what it references and must not, and its tests. It points to the document here that describes its work, and to `docs/app-wiring.md` "The Projects" for the whole layering:
 
-- [Quartermaster](../src/Quartermaster/README.md), the background executable
-- [Quartermaster.Core](../src/Quartermaster.Core/README.md)
-- [Quartermaster.Game.Telemetry](../src/Quartermaster.Game.Telemetry/README.md)
-- [Quartermaster.Game.GameLog](../src/Quartermaster.Game.GameLog/README.md)
-- [Quartermaster.Ledger](../src/Quartermaster.Ledger/README.md)
-- [Quartermaster.Voice](../src/Quartermaster.Voice/README.md)
-- [Quartermaster.Store](../src/Quartermaster.Store/README.md)
-- [Quartermaster.Places](../src/Quartermaster.Places/README.md)
-- [Quartermaster.GameData](../src/Quartermaster.GameData/README.md)
-- [Quartermaster.Ui](../src/Quartermaster.Ui/README.md), the UI executable
-- [Quartermaster.DefaultBindings](../src/Quartermaster.DefaultBindings/README.md), the developer's tool
+- [Quartermaster](../src/Backend/Quartermaster/README.md), the background executable
+- [Quartermaster.Core](../src/Backend/Quartermaster.Core/README.md)
+- [Quartermaster.Game.Telemetry](../src/Backend/Quartermaster.Game.Telemetry/README.md)
+- [Quartermaster.Game.GameLog](../src/Backend/Quartermaster.Game.GameLog/README.md)
+- [Quartermaster.Ledger](../src/Backend/Quartermaster.Ledger/README.md)
+- [Quartermaster.Voice](../src/Backend/Quartermaster.Voice/README.md)
+- [Quartermaster.Store](../src/Backend/Quartermaster.Store/README.md)
+- [Quartermaster.Places](../src/Backend/Quartermaster.Places/README.md)
+- [Quartermaster.GameData](../src/Backend/Quartermaster.GameData/README.md)
+- [Quartermaster.Protocol](../src/Shared/Quartermaster.Protocol/README.md), the pipe's protocol the two share
+- [MagsUI](../src/UI/MagsUI/README.md), the UI executable
+- [Quartermaster.DefaultBindings](../src/Backend/Quartermaster.DefaultBindings/README.md), the developer's tool
 
 Known shortcomings and open questions are GitHub issues (labels `limitation` and `question`), each naming the document it concerns.

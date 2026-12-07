@@ -2,14 +2,14 @@
 
 Where the app's key bindings come from, and how it sends a game action. The game's defaults are extracted from its `Data.p4k` by a tool in the repo, into a table the app compiles in (ADR 0006). The app reads the player's own `actionmaps.xml` and merges it over them, so that each action resolves to the key the player uses. The input queue sends an action through the telemetry service where the service takes it, and otherwise sends the key as scan codes, with the timings the game's activation modes expect, and only while the game has the focus.
 
-The bindings and the input code are in `src/Quartermaster.Core/` (`Game/Bindings/` and `Game/Input/`), and the list of actions the telemetry service takes in `src/Quartermaster.Game.Telemetry/` (`TelemetryActions`), so that the input code knows no source (ADR 0011, `docs/app-wiring.md` "The Projects"). Nothing in the background app sends an action yet: only the developer's `send` command does ("Trying a Press"), until spoken commands use the queue (`docs/brief.md` "Voice").
+The bindings and the input code are in `src/Backend/Quartermaster.Core/` (`Game/Bindings/` and `Game/Input/`), and the list of actions the telemetry service takes in `src/Backend/Quartermaster.Game.Telemetry/` (`TelemetryActions`), so that the input code knows no source (ADR 0011, `docs/app-wiring.md` "The Projects"). Nothing in the background app sends an action yet: only the developer's `send` command does ("Trying a Press"), until spoken commands use the queue (`docs/brief.md` "Voice").
 
 ## The Tool
 
-- **`src/Quartermaster.DefaultBindings`**, a console tool, run by `pwsh scripts/extract-default-bindings.ps1`. It reads a channel's `Data.p4k` and writes `src/Quartermaster.Core/Game/Bindings/DefaultActions.g.cs`. It prints one line:
+- **`src/Backend/Quartermaster.DefaultBindings`**, a console tool, run by `pwsh scripts/extract-default-bindings.ps1`. It reads a channel's `Data.p4k` and writes `src/Backend/Quartermaster.Core/Game/Bindings/DefaultActions.g.cs`. It prints one line:
 
   ```text
-  Wrote 1104 actions from LIVE, sc-alpha-4.10.0, 4.10.201.48085 to src\Quartermaster.Core\Game\Bindings\DefaultActions.g.cs (0.4 s)
+  Wrote 1104 actions from LIVE, sc-alpha-4.10.0, 4.10.201.48085 to src\Backend\Quartermaster.Core\Game\Bindings\DefaultActions.g.cs (0.4 s)
   ```
 
 - **The channel** is LIVE in the default install folder, or the folder `-GameFolder` names, the one that holds `Data.p4k`. `-TableFile` writes the table elsewhere, so that a run can be compared with the committed table without changing it.
@@ -54,7 +54,7 @@ The entries it reads:
 
 ## The Table
 
-- **`DefaultActions.All`** in `src/Quartermaster.Core/Game/Bindings/DefaultActions.g.cs`, a list of `DefaultAction` records in the profile's order: action map, name, binding, activation mode, category and display name.
+- **`DefaultActions.All`** in `src/Backend/Quartermaster.Core/Game/Bindings/DefaultActions.g.cs`, a list of `DefaultAction` records in the profile's order: action map, name, binding, activation mode, category and display name.
 
   ```csharp
   new("spaceship_movement", "v_toggle_landing_system", "kb1_n", "tap", "Flight - Movement", "Landing System (Toggle)"),
@@ -127,7 +127,7 @@ On that LIVE profile, every one of the 69 keyboard bindings is of an action in t
 - **Otherwise**, and while the service does not answer, is switched off, or the build has none, it sends scan codes, as the rest of this section and the next describe. 4.10 LIVE takes no actions, so there every action goes as scan codes.
 - **The game's answer**: `OK` and `FILTERED` count as sent. `MAP_INACTIVE`, `FAILED`, any other status, and a call that fails or takes over 2 s, are not, and the log has a warning with the status. Such an action is not sent again as scan codes, so that one press never acts twice.
 
-**The service's list** (`TelemetryActions`, in `src/Quartermaster.Game.Telemetry/`) is read with `ListTriggerableActions` the first time the service answers after the game's start (`Answered`), on the port that answered, and kept until its stop (`Reset`). A build whose definitions lack the methods, or a service that answers `UNIMPLEMENTED`, gives an empty list, known as such, without an error. A call that fails leaves the list unknown, so that the next answer reads it. `Changed` is raised, off the dispatcher, when the list becomes known or is forgotten. The list is one snapshot, replaced whole, since it is read off the dispatcher and the queue runs on its own loop.
+**The service's list** (`TelemetryActions`, in `src/Backend/Quartermaster.Game.Telemetry/`) is read with `ListTriggerableActions` the first time the service answers after the game's start (`Answered`), on the port that answered, and kept until its stop (`Reset`). A build whose definitions lack the methods, or a service that answers `UNIMPLEMENTED`, gives an empty list, known as such, without an error. A call that fails leaves the list unknown, so that the next answer reads it. `Changed` is raised, off the dispatcher, when the list becomes known or is forgotten. The list is one snapshot, replaced whole, since it is read off the dispatcher and the queue runs on its own loop.
 
 For scan codes:
 
@@ -175,7 +175,7 @@ These are the queue's part of GAME-12 (`docs/security/the-game.md`); telling the
 
 ## Trying a Press
 
-`quartermaster send` (`SendCommand` in `src/Quartermaster/ConsoleCommands/`) sends one game action, five seconds after it starts, so that a binding can be tried in game without any other front end:
+`quartermaster send` (`SendCommand` in `src/Backend/Quartermaster/ConsoleCommands/`) sends one game action, five seconds after it starts, so that a binding can be tried in game without any other front end:
 
 ```powershell
 pwsh scripts/publish.ps1

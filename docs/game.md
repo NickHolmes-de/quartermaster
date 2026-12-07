@@ -1,6 +1,6 @@
 # The Game
 
-How the app finds the game's folder and channel, and what its game-state layer holds. The decisions are ADR 0005 (the game found from its running process) and ADR 0003 (the telemetry first, through one game-state layer). The code that finds the game, the game-state layer, and the bindings and input code are in `src/Quartermaster.Core/` (`Game/` and `GameState/`), the telemetry that feeds it in `src/Quartermaster.Game.Telemetry/`, and `Game.log`'s code in `src/Quartermaster.Game.GameLog/` (`docs/app-wiring.md` "The Projects").
+How the app finds the game's folder and channel, and what its game-state layer holds. The decisions are ADR 0005 (the game found from its running process) and ADR 0003 (the telemetry first, through one game-state layer). The code that finds the game, the game-state layer, and the bindings and input code are in `src/Backend/Quartermaster.Core/` (`Game/` and `GameState/`), the telemetry that feeds it in `src/Backend/Quartermaster.Game.Telemetry/`, and `Game.log`'s code in `src/Backend/Quartermaster.Game.GameLog/` (`docs/app-wiring.md` "The Projects").
 
 ## Finding the Running Game
 
@@ -58,13 +58,13 @@ One layer holds what the app knows of the game, whichever source it came from (A
 
 ## Telemetry
 
-The game's local telemetry service is read with the code in `src/Quartermaster.Game.Telemetry/` (ADR 0004), a project of its own that references only `Quartermaster.Core` (`docs/app-wiring.md` "The Projects"), sorted into folders by job, each its own namespace under `Quartermaster.Game.Telemetry`:
+The game's local telemetry service is read with the code in `src/Backend/Quartermaster.Game.Telemetry/` (ADR 0004), a project of its own that references only `Quartermaster.Core` (`docs/app-wiring.md` "The Projects"), sorted into folders by job, each its own namespace under `Quartermaster.Game.Telemetry`:
 
 - **The top folder** holds the connection's lifecycle: `TelemetryClient`, `TelemetryConnection`, `TelemetryRun`, `TelemetryPorts`, `TelemetryDefinitions` and `DescriptorSearch`. `Grpc/` and `Protobuf/` hold the wire beneath them. It also holds the capture's file format, `Capture` with `FieldKind`, so that `Recordings` reads a capture from the telemetry code and not from a command (`docs/telemetry-recording.md` "Recording a Session").
 - **`Decoding/`** holds what reads each frame: `TelemetryFeed`, `FrameDecoders`, `FrameTree`, `TelemetrySignals`, `TelemetryReadings`, `TelemetryFacts`, `ReadingGate` and `UnrecognisedFields`. The three decoders register the field numbers they resolved from the schema in one **`FrameTree`**: a node per message on a path, from the part down, with the leaves read on it (`Varint`, `Scalar` of a given type, `Text`) and, for a count, a `Pick` from a repeated message's items. One walk of a frame fills its `FrameValues`, from which each decoder reads its slots (`docs/telemetry-stream.md` "The Feed"). `FrameDecoders` holds one schema's tree, decoders, gate and buffers, and decodes a frame into what changed. `TelemetryReadings` holds each reading's shape as a union, `Shape(NumberField, GaugeField, CountField)` (`docs/telemetry-signals.md` "Readings"). Each decoder's `Decode(frame)` walks a frame alone, for a caller that has one frame, such as a test.
 - **`Layer/`** holds the glue into the game-state layer, `TelemetrySignalSource`. It takes a frame's signals as a dictionary by name, and its readings as their names with the changes by index (`ReadingChange`), and joins the two on the dispatcher, so that the feed's thread never makes a dictionary of readings.
 - **`Setup/`** holds the check and the switch-on: `TelemetrySetup`, `UserConfig` and `UserEnvironment`.
-- **No command is here**: the developer's `schema` and `watch` commands, with `FrameTally` and `FrameFields`, are console commands, in `src/Quartermaster/ConsoleCommands/Telemetry/`, so that nothing under `Game/` uses `System.CommandLine` or the console (ADR 0011).
+- **No command is here**: the developer's `schema` and `watch` commands, with `FrameTally` and `FrameFields`, are console commands, in `src/Backend/Quartermaster/ConsoleCommands/Telemetry/`, so that nothing under `Game/` uses `System.CommandLine` or the console (ADR 0011).
 
 The parts:
 
@@ -80,7 +80,7 @@ The parts:
 
 ## `Game.log`
 
-`src/Quartermaster.Game.GameLog/` tails `Game.log` in the channel's folder throughout each run of the game. `GameLogSource` publishes the game's phase, the zones and quantum travel into the layer as the game source, and resets the ship's signals when a ship is called or the player respawns. `docs/game-log-lines.md` and `docs/game-log-travel.md` have the lines it reads, and `docs/game-log.md` how it tails the file and what the log does not show.
+`src/Backend/Quartermaster.Game.GameLog/` tails `Game.log` in the channel's folder throughout each run of the game. `GameLogSource` publishes the game's phase, the zones and quantum travel into the layer as the game source, and resets the ship's signals when a ship is called or the player respawns. `docs/game-log-lines.md` and `docs/game-log-travel.md` have the lines it reads, and `docs/game-log.md` how it tails the file and what the log does not show.
 
 ## Pressing an Action
 

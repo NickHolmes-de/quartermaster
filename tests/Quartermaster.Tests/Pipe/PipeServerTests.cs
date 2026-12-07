@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.IO.Pipes;
 using Quartermaster.Logging;
 using Quartermaster.Pipe;
+using Quartermaster.Protocol;
 
 namespace Quartermaster.Tests.Pipe;
 
@@ -200,14 +201,6 @@ public sealed class PipeServerTests : IDisposable
 
         await _server.Running.WaitAsync(Wait, Token);
         Assert.Null(await PipeFraming.ReadAsync(client, Token).WaitAsync(Wait, Token));
-    }
-
-    [Fact]
-    public void NameForThisSession_NamesTheSession()
-    {
-        using var process = System.Diagnostics.Process.GetCurrentProcess();
-
-        Assert.Equal($"Quartermaster.{process.SessionId}.BackgroundApp", PipeServer.NameForThisSession());
     }
 
     private async Task<NamedPipeClientStream> ConnectAsync()

@@ -1,16 +1,22 @@
 <Solution>
-  <Folder Name="/src/">
-    <Project Path="src/Quartermaster/Quartermaster.csproj" />
-    <Project Path="src/Quartermaster.Core/Quartermaster.Core.csproj" />
-    <Project Path="src/Quartermaster.Game.Telemetry/Quartermaster.Game.Telemetry.csproj" />
-    <Project Path="src/Quartermaster.Game.GameLog/Quartermaster.Game.GameLog.csproj" />
-    <Project Path="src/Quartermaster.Ledger/Quartermaster.Ledger.csproj" />
-    <Project Path="src/Quartermaster.Voice/Quartermaster.Voice.csproj" />
-    <Project Path="src/Quartermaster.Places/Quartermaster.Places.csproj" />
-    <Project Path="src/Quartermaster.GameData/Quartermaster.GameData.csproj" />
-    <Project Path="src/Quartermaster.Store/Quartermaster.Store.csproj" />
-    <Project Path="src/Quartermaster.Ui/Quartermaster.Ui.csproj" />
-    <Project Path="src/Quartermaster.DefaultBindings/Quartermaster.DefaultBindings.csproj" />
+  <Folder Name="/src/" />
+  <Folder Name="/src/Backend/">
+    <Project Path="src/Backend/Quartermaster/Quartermaster.csproj" />
+    <Project Path="src/Backend/Quartermaster.Core/Quartermaster.Core.csproj" />
+    <Project Path="src/Backend/Quartermaster.Game.Telemetry/Quartermaster.Game.Telemetry.csproj" />
+    <Project Path="src/Backend/Quartermaster.Game.GameLog/Quartermaster.Game.GameLog.csproj" />
+    <Project Path="src/Backend/Quartermaster.Ledger/Quartermaster.Ledger.csproj" />
+    <Project Path="src/Backend/Quartermaster.Voice/Quartermaster.Voice.csproj" />
+    <Project Path="src/Backend/Quartermaster.Places/Quartermaster.Places.csproj" />
+    <Project Path="src/Backend/Quartermaster.GameData/Quartermaster.GameData.csproj" />
+    <Project Path="src/Backend/Quartermaster.Store/Quartermaster.Store.csproj" />
+    <Project Path="src/Backend/Quartermaster.DefaultBindings/Quartermaster.DefaultBindings.csproj" />
+  </Folder>
+  <Folder Name="/src/Shared/">
+    <Project Path="src/Shared/Quartermaster.Protocol/Quartermaster.Protocol.csproj" />
+  </Folder>
+  <Folder Name="/src/UI/">
+    <Project Path="src/UI/MagsUI/MagsUI.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Quartermaster.Tests/Quartermaster.Tests.csproj" />

@@ -53,7 +53,7 @@ public class LauncherTests
 
         Assert.Null(failure);
         var info = Assert.Single(_started);
-        Assert.Equal(@"C:\App\Quartermaster.Ui.exe", info.FileName);
+        Assert.Equal(@"C:\App\MagsUI.exe", info.FileName);
         Assert.Equal(@"C:\App", info.WorkingDirectory);
         Assert.Empty(info.Arguments);
         Assert.False(info.UseShellExecute);

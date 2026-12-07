@@ -1,18 +1,19 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\Quartermaster\Quartermaster.csproj" />
-    <ProjectReference Include="..\..\src\Quartermaster.Core\Quartermaster.Core.csproj" />
-    <ProjectReference Include="..\..\src\Quartermaster.Game.Telemetry\Quartermaster.Game.Telemetry.csproj" />
-    <ProjectReference Include="..\..\src\Quartermaster.Game.GameLog\Quartermaster.Game.GameLog.csproj" />
-    <ProjectReference Include="..\..\src\Quartermaster.Ledger\Quartermaster.Ledger.csproj" />
-    <ProjectReference Include="..\..\src\Quartermaster.Voice\Quartermaster.Voice.csproj" />
-    <ProjectReference Include="..\..\src\Quartermaster.Places\Quartermaster.Places.csproj" />
-    <ProjectReference Include="..\..\src\Quartermaster.GameData\Quartermaster.GameData.csproj" />
-    <ProjectReference Include="..\..\src\Quartermaster.Store\Quartermaster.Store.csproj" />
-    <ProjectReference Include="..\..\src\Quartermaster.Ui\Quartermaster.Ui.csproj" />
+    <ProjectReference Include="..\..\src\Backend\Quartermaster\Quartermaster.csproj" />
+    <ProjectReference Include="..\..\src\Backend\Quartermaster.Core\Quartermaster.Core.csproj" />
+    <ProjectReference Include="..\..\src\Backend\Quartermaster.Game.Telemetry\Quartermaster.Game.Telemetry.csproj" />
+    <ProjectReference Include="..\..\src\Backend\Quartermaster.Game.GameLog\Quartermaster.Game.GameLog.csproj" />
+    <ProjectReference Include="..\..\src\Backend\Quartermaster.Ledger\Quartermaster.Ledger.csproj" />
+    <ProjectReference Include="..\..\src\Backend\Quartermaster.Voice\Quartermaster.Voice.csproj" />
+    <ProjectReference Include="..\..\src\Backend\Quartermaster.Places\Quartermaster.Places.csproj" />
+    <ProjectReference Include="..\..\src\Backend\Quartermaster.GameData\Quartermaster.GameData.csproj" />
+    <ProjectReference Include="..\..\src\Backend\Quartermaster.Store\Quartermaster.Store.csproj" />
+    <ProjectReference Include="..\..\src\Shared\Quartermaster.Protocol\Quartermaster.Protocol.csproj" />
+    <ProjectReference Include="..\..\src\UI\MagsUI\MagsUI.csproj" />
     <!-- The extraction tool of ADR 0006, which no project of the app's references. -->
-    <ProjectReference Include="..\..\src\Quartermaster.DefaultBindings\Quartermaster.DefaultBindings.csproj" />
+    <ProjectReference Include="..\..\src\Backend\Quartermaster.DefaultBindings\Quartermaster.DefaultBindings.csproj" />
   </ItemGroup>
 
   <!-- The sample files the tests read from their output folder: the player's bindings, and the default profile

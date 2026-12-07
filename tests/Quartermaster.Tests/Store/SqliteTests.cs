@@ -72,7 +72,7 @@ public sealed class SqliteTests : IDisposable
         var parts = SqliteLibrary.Version.Split('.').Select(part => int.Parse(part, CultureInfo.InvariantCulture)).ToList();
         var number = string.Create(CultureInfo.InvariantCulture, $"{parts[0]}{parts[1]:00}{parts[2]:00}00");
 
-        Assert.Contains($"<SqliteVersion>{number}</SqliteVersion>", File.ReadAllText(Path.Combine(root, "src", "Quartermaster.Store", "Quartermaster.Store.csproj")), StringComparison.Ordinal);
+        Assert.Contains($"<SqliteVersion>{number}</SqliteVersion>", File.ReadAllText(Path.Combine(root, "src", "Backend", "Quartermaster.Store", "Quartermaster.Store.csproj")), StringComparison.Ordinal);
         var script = File.ReadAllText(Path.Combine(root, "scripts", "get-sqlite.ps1"));
         Assert.Contains($"$version = '{number}'", script, StringComparison.Ordinal);
         Assert.Contains($"$dllSha256 = '{SqliteLibrary.Sha256}'", script, StringComparison.Ordinal);

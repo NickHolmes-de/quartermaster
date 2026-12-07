@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The pipe's protocol, which the background app and the UI executable share (ADR 0043, docs/app-pipe.md): its
+       framing, its messages, the client's handshake and the pipe's name. It references nothing, so that the UI reaches
+       none of the backend's code (docs/app-wiring.md "The Projects"). -->
+  <PropertyGroup>
+    <!-- The AOT and trim analysers run on it, as PublishAot runs them on the executables. -->
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+
+  <!-- Only the tests see its internals, never another project of the app's, so that the boundary holds. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="Quartermaster.Tests" />
+  </ItemGroup>
+
+</Project>
