@@ -31,10 +31,10 @@ public sealed class AppEndTests
         var answering = AnswerOnceAsync(Wait);
         await using var ui = await ConnectAsync();
 
-        await ui.WriteAsync(new UiMessage.Hello(ProtocolVersion.Current + 1), Token);
+        await ui.WriteAsync(new UiMessage.Hello(Contract.ProtocolVersion + 1), Token);
 
-        Assert.Equal(new AppMessage.Refused(RefusalReason.VersionDiffers, ProtocolVersion.Current), await ui.ReadAsync(Token).WaitAsync(Wait, Token));
-        Assert.Equal(new ClientRefused(RefusalReason.VersionDiffers, ProtocolVersion.Current + 1), (await answering.WaitAsync(Wait, Token)).Value);
+        Assert.Equal(new AppMessage.Refused(RefusalReason.VersionDiffers, Contract.ProtocolVersion), await ui.ReadAsync(Token).WaitAsync(Wait, Token));
+        Assert.Equal(new ClientRefused(RefusalReason.VersionDiffers, Contract.ProtocolVersion + 1), (await answering.WaitAsync(Wait, Token)).Value);
     }
 
     [Fact]
@@ -43,7 +43,7 @@ public sealed class AppEndTests
         var answering = AnswerOnceAsync(TimeSpan.FromMilliseconds(200));
         await using var ui = await ConnectAsync();
 
-        Assert.Equal(new AppMessage.Refused(RefusalReason.NoHelloInTime, ProtocolVersion.Current), await ui.ReadAsync(Token).WaitAsync(Wait, Token));
+        Assert.Equal(new AppMessage.Refused(RefusalReason.NoHelloInTime, Contract.ProtocolVersion), await ui.ReadAsync(Token).WaitAsync(Wait, Token));
         Assert.Equal(new ClientRefused(RefusalReason.NoHelloInTime, null), (await answering.WaitAsync(Wait, Token)).Value);
     }
 
@@ -55,7 +55,7 @@ public sealed class AppEndTests
 
         await ui.WriteAsync(new UiMessage.SetCallouts(On: true), Token);
 
-        Assert.Equal(new AppMessage.Refused(RefusalReason.FirstMessageNotHello, ProtocolVersion.Current), await ui.ReadAsync(Token).WaitAsync(Wait, Token));
+        Assert.Equal(new AppMessage.Refused(RefusalReason.FirstMessageNotHello, Contract.ProtocolVersion), await ui.ReadAsync(Token).WaitAsync(Wait, Token));
         Assert.Equal(new ClientRefused(RefusalReason.FirstMessageNotHello, null), (await answering.WaitAsync(Wait, Token)).Value);
     }
 
@@ -71,7 +71,7 @@ public sealed class AppEndTests
         await client.WriteAsync(prefix, Token);
         await client.FlushAsync(Token);
 
-        Assert.Equal(new AppMessage.Refused(RefusalReason.LengthOutsideBound, ProtocolVersion.Current), await PipeFraming.ReadAppMessageAsync(client, Token).WaitAsync(Wait, Token));
+        Assert.Equal(new AppMessage.Refused(RefusalReason.LengthOutsideBound, Contract.ProtocolVersion), await PipeFraming.ReadAppMessageAsync(client, Token).WaitAsync(Wait, Token));
         Assert.Equal(new ClientRefused(RefusalReason.LengthOutsideBound, null), (await answering.WaitAsync(Wait, Token)).Value);
     }
 
@@ -100,7 +100,7 @@ public sealed class AppEndTests
             Token);
         var ui = await ConnectAsync();
 
-        Assert.Equal(new AppMessage.Refused(RefusalReason.NotAMessage, ProtocolVersion.Current), await ui.ReadAsync(Token).WaitAsync(Wait, Token));
+        Assert.Equal(new AppMessage.Refused(RefusalReason.NotAMessage, Contract.ProtocolVersion), await ui.ReadAsync(Token).WaitAsync(Wait, Token));
         await ui.DisposeAsync();
 
         await refusing.WaitAsync(AppEnd.RefusedWait / 2, Token);

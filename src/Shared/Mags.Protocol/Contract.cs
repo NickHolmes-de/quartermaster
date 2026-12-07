@@ -1,11 +1,19 @@
 namespace Mags.Protocol;
 
 /// <summary>
-/// The names the background app and the UI executable share, so that each is written once: the pipe's
-/// (docs/app-pipe.md "The Pipe"), the UI's single instance and its overlay argument (docs/app.md "The UI Executable").
+/// The names and the protocol's version the background app and the UI executable share, so that each is written once:
+/// the protocol's version (docs/app-pipe.md "The Handshake"), the pipe's name (docs/app-pipe.md "The Pipe"), the UI's
+/// single instance and its arguments (docs/app.md "The UI Executable").
 /// </summary>
 public static class Contract
 {
+    /// <summary>
+    /// The protocol's version this build speaks, which each side's hello carries (docs/app-pipe.md "The Handshake").
+    /// It is raised by each change to what crosses the pipe. It is here and not in the messages' hierarchies, since
+    /// each hello's own <c>Version</c> would hide it there.
+    /// </summary>
+    public const int ProtocolVersion = 7;
+
     /// <summary>
     /// The pipe's name, which the background app serves and the UI opens: the same in every Windows session (ADR 0048),
     /// since <c>CurrentUserOnly</c> and <c>FirstPipeInstance</c>, not the name, protect the pipe.

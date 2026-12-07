@@ -295,7 +295,7 @@ public sealed class PipeServer(string name, Action<Action> post, AppLog log, Tim
         {
             { Reason: RefusalReason.NoHelloInTime } => "The pipe refused a client that sent no hello in time",
             { Reason: RefusalReason.VersionDiffers, ClientVersion: var version } =>
-                $"The pipe refused a client of protocol {version}, since the app speaks {ProtocolVersion.Current}",
+                $"The pipe refused a client of protocol {version}, since the app speaks {Contract.ProtocolVersion}",
             { Reason: var reason } => $"The pipe refused a message: {reason.Sentence}",
         });
         return false;

@@ -105,14 +105,14 @@ public sealed class AppEnd : IDisposable
             return await RefusedAsync(RefusalReason.FirstMessageNotHello, null, cancellationToken);
         }
 
-        if (clientVersion != ProtocolVersion.Current)
+        if (clientVersion != Contract.ProtocolVersion)
         {
             return await RefusedAsync(RefusalReason.VersionDiffers, clientVersion, cancellationToken);
         }
 
         try
         {
-            await WriteAsync(new AppMessage.Hello(ProtocolVersion.Current), cancellationToken);
+            await WriteAsync(new AppMessage.Hello(Contract.ProtocolVersion), cancellationToken);
         }
         catch (IOException)
         {
@@ -133,7 +133,7 @@ public sealed class AppEnd : IDisposable
         wait.CancelAfter(RefusedWait);
         try
         {
-            await WriteAsync(new AppMessage.Refused(reason, ProtocolVersion.Current), wait.Token);
+            await WriteAsync(new AppMessage.Refused(reason, Contract.ProtocolVersion), wait.Token);
             var buffer = new byte[256];
             while (await _stream.ReadAsync(buffer, wait.Token) > 0)
             {

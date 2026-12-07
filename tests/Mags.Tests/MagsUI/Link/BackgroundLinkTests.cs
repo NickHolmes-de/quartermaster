@@ -91,7 +91,7 @@ public sealed class BackgroundLinkTests : IDisposable
 
         var state = Assert.Single(_states);
         Assert.IsType<TurnedAway>(state.Value);
-        Assert.Equal($"This window can't work with the background app: it speaks protocol 6, and this window {ProtocolVersion.Current}.", state.Text);
+        Assert.Equal($"This window can't work with the background app: it speaks protocol 6, and this window {Contract.ProtocolVersion}.", state.Text);
         Assert.Single(_outcomes);
     }
 
@@ -99,7 +99,7 @@ public sealed class BackgroundLinkTests : IDisposable
     public async Task RunAsync_AppRefusesWhileConnected_SaysSoAndStopsTrying()
     {
         var stream = new MemoryStream();
-        await PipeFraming.WriteAsync(stream, new AppMessage.Refused(RefusalReason.NotAMessage, ProtocolVersion.Current), TestContext.Current.CancellationToken);
+        await PipeFraming.WriteAsync(stream, new AppMessage.Refused(RefusalReason.NotAMessage, Contract.ProtocolVersion), TestContext.Current.CancellationToken);
         stream.Position = 0;
         _outcomes.Enqueue(() => new HandshakeOpened(new UiEnd(stream)));
         _outcomes.Enqueue(() => throw new InvalidOperationException("tried again after a refusal"));
@@ -109,7 +109,7 @@ public sealed class BackgroundLinkTests : IDisposable
         Assert.Collection(
             _states,
             state => Assert.IsType<Connected>(state.Value),
-            state => Assert.Equal(new TurnedAway(RefusalReason.NotAMessage, ProtocolVersion.Current), state.Value));
+            state => Assert.Equal(new TurnedAway(RefusalReason.NotAMessage, Contract.ProtocolVersion), state.Value));
         Assert.Throws<ObjectDisposedException>(() => stream.Position);
     }
 
@@ -140,7 +140,7 @@ public sealed class BackgroundLinkTests : IDisposable
     [InlineData(RefusalReason.AnotherAccountsPipe, null, "its pipe belongs to another account")]
     public void TurnedAway_EachReason_IsPutIntoWords(RefusalReason reason, int? appVersion, string words)
     {
-        var expected = string.Format(CultureInfo.InvariantCulture, words, ProtocolVersion.Current);
+        var expected = string.Format(CultureInfo.InvariantCulture, words, Contract.ProtocolVersion);
 
         Assert.Equal($"This window can't work with the background app: {expected}.", new LinkState(new TurnedAway(reason, appVersion)).Text);
     }

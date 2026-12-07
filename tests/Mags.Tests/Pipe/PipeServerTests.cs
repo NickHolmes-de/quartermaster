@@ -43,10 +43,10 @@ public sealed class PipeServerTests : IDisposable
         _server.Start();
         await using var client = await ConnectAsync();
 
-        await PipeFraming.WriteAsync(client, new UiMessage.Hello(ProtocolVersion.Current), Token);
+        await PipeFraming.WriteAsync(client, new UiMessage.Hello(Contract.ProtocolVersion), Token);
         var answer = await PipeFraming.ReadAppMessageAsync(client, Token).WaitAsync(Wait, Token);
 
-        Assert.Equal(new AppMessage.Hello(ProtocolVersion.Current), answer);
+        Assert.Equal(new AppMessage.Hello(Contract.ProtocolVersion), answer);
         await Eventually(() => _events.Contains("connected"));
         Assert.Contains("The UI connected", _logText.ToString(), StringComparison.Ordinal);
     }
@@ -57,12 +57,12 @@ public sealed class PipeServerTests : IDisposable
         _server.Start();
         await using var client = await ConnectAsync();
 
-        await PipeFraming.WriteAsync(client, new UiMessage.Hello(ProtocolVersion.Current + 1), Token);
+        await PipeFraming.WriteAsync(client, new UiMessage.Hello(Contract.ProtocolVersion + 1), Token);
         var answer = await PipeFraming.ReadAppMessageAsync(client, Token).WaitAsync(Wait, Token);
 
-        Assert.Equal(new AppMessage.Refused(RefusalReason.VersionDiffers, ProtocolVersion.Current), answer);
+        Assert.Equal(new AppMessage.Refused(RefusalReason.VersionDiffers, Contract.ProtocolVersion), answer);
         client.Dispose();
-        await Eventually(() => _logText.ToString().Contains($"The pipe refused a client of protocol {ProtocolVersion.Current + 1}, since the app speaks {ProtocolVersion.Current}", StringComparison.Ordinal));
+        await Eventually(() => _logText.ToString().Contains($"The pipe refused a client of protocol {Contract.ProtocolVersion + 1}, since the app speaks {Contract.ProtocolVersion}", StringComparison.Ordinal));
         Assert.DoesNotContain("connected", _events);
     }
 
@@ -78,7 +78,7 @@ public sealed class PipeServerTests : IDisposable
         await client.FlushAsync(Token);
         var answer = await PipeFraming.ReadAppMessageAsync(client, Token).WaitAsync(Wait, Token);
 
-        Assert.Equal(new AppMessage.Refused(RefusalReason.LengthOutsideBound, ProtocolVersion.Current), answer);
+        Assert.Equal(new AppMessage.Refused(RefusalReason.LengthOutsideBound, Contract.ProtocolVersion), answer);
         client.Dispose();
         await Eventually(() => _events.Contains("disconnected"));
         Assert.Contains("The pipe refused a message: The message's length is outside the bound", _logText.ToString(), StringComparison.Ordinal);
@@ -93,7 +93,7 @@ public sealed class PipeServerTests : IDisposable
         await PipeFraming.WriteAsync(client, new AppMessage.CloseUi(), Token);
         var answer = await PipeFraming.ReadAppMessageAsync(client, Token).WaitAsync(Wait, Token);
 
-        Assert.Equal(new AppMessage.Refused(RefusalReason.NotAMessage, ProtocolVersion.Current), answer);
+        Assert.Equal(new AppMessage.Refused(RefusalReason.NotAMessage, Contract.ProtocolVersion), answer);
         Assert.DoesNotContain(_events, e => e.StartsWith("received", StringComparison.Ordinal));
     }
 
@@ -106,7 +106,7 @@ public sealed class PipeServerTests : IDisposable
         await PipeFraming.WriteAsync(client, new UiMessage.SetCallouts(On: true), Token);
         var answer = await PipeFraming.ReadAppMessageAsync(client, Token).WaitAsync(Wait, Token);
 
-        Assert.Equal(new AppMessage.Refused(RefusalReason.FirstMessageNotHello, ProtocolVersion.Current), answer);
+        Assert.Equal(new AppMessage.Refused(RefusalReason.FirstMessageNotHello, Contract.ProtocolVersion), answer);
     }
 
     [Fact]
@@ -117,7 +117,7 @@ public sealed class PipeServerTests : IDisposable
 
         var answer = await PipeFraming.ReadAppMessageAsync(client, Token).WaitAsync(Wait, Token);
 
-        Assert.Equal(new AppMessage.Refused(RefusalReason.NoHelloInTime, ProtocolVersion.Current), answer);
+        Assert.Equal(new AppMessage.Refused(RefusalReason.NoHelloInTime, Contract.ProtocolVersion), answer);
     }
 
     [Fact]
@@ -126,7 +126,7 @@ public sealed class PipeServerTests : IDisposable
         _server.Start();
         await using var client = await HandshakeAsync();
 
-        await PipeFraming.WriteAsync(client, new UiMessage.Hello(ProtocolVersion.Current), Token);
+        await PipeFraming.WriteAsync(client, new UiMessage.Hello(Contract.ProtocolVersion), Token);
 
         await Eventually(() => _events.Contains("received Hello"));
     }
@@ -142,7 +142,7 @@ public sealed class PipeServerTests : IDisposable
         server.Start();
         await using var client = new NamedPipeClientStream(".", $"{_name}.held", PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
         await client.ConnectAsync(Wait, Token);
-        await PipeFraming.WriteAsync(client, new UiMessage.Hello(ProtocolVersion.Current), Token);
+        await PipeFraming.WriteAsync(client, new UiMessage.Hello(Contract.ProtocolVersion), Token);
         await PipeFraming.ReadAppMessageAsync(client, Token).WaitAsync(Wait, Token);
         await Eventually(() => held.TryDequeue(out var connected) && Run(connected));
 
@@ -152,7 +152,7 @@ public sealed class PipeServerTests : IDisposable
             {
                 for (var i = 0; i < 3; i++)
                 {
-                    await PipeFraming.WriteAsync(client, new UiMessage.Hello(ProtocolVersion.Current), Token);
+                    await PipeFraming.WriteAsync(client, new UiMessage.Hello(Contract.ProtocolVersion), Token);
                 }
             },
             Token);
@@ -273,8 +273,8 @@ public sealed class PipeServerTests : IDisposable
     private async Task<NamedPipeClientStream> HandshakeAsync()
     {
         var client = await ConnectAsync();
-        await PipeFraming.WriteAsync(client, new UiMessage.Hello(ProtocolVersion.Current), Token);
-        Assert.Equal(new AppMessage.Hello(ProtocolVersion.Current), await PipeFraming.ReadAppMessageAsync(client, Token).WaitAsync(Wait, Token));
+        await PipeFraming.WriteAsync(client, new UiMessage.Hello(Contract.ProtocolVersion), Token);
+        Assert.Equal(new AppMessage.Hello(Contract.ProtocolVersion), await PipeFraming.ReadAppMessageAsync(client, Token).WaitAsync(Wait, Token));
         return client;
     }
 

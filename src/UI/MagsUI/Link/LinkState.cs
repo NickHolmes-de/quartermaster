@@ -40,8 +40,8 @@ internal union LinkState(Reaching, Connected, NotRunning, TurnedAway)
     private static string Words(RefusalReason reason, int? appVersion) => reason switch
     {
         RefusalReason.VersionDiffers when appVersion is { } version =>
-            $"it speaks protocol {version}, and this window {ProtocolVersion.Current}",
-        RefusalReason.VersionDiffers => $"it speaks another protocol than this window's {ProtocolVersion.Current}",
+            $"it speaks protocol {version}, and this window {Contract.ProtocolVersion}",
+        RefusalReason.VersionDiffers => $"it speaks another protocol than this window's {Contract.ProtocolVersion}",
         RefusalReason.NoHelloInTime => "it had no hello from this window in time",
         RefusalReason.FirstMessageNotHello => "a first message was no hello",
         RefusalReason.LengthOutsideBound => "a message's length was outside the bound",

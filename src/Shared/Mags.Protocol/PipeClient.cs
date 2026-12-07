@@ -54,12 +54,12 @@ public sealed class PipeClient(string name, TimeSpan? connectWait = null, TimeSp
         try
         {
             await stream.ConnectAsync(_connectWait, cancellationToken);
-            await end.WriteAsync(new UiMessage.Hello(ProtocolVersion.Current), cancellationToken);
+            await end.WriteAsync(new UiMessage.Hello(Contract.ProtocolVersion), cancellationToken);
             using var wait = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             wait.CancelAfter(_answerWait);
             outcome = await end.ReadAsync(wait.Token) switch
             {
-                AppMessage.Hello { Version: ProtocolVersion.Current } => new HandshakeOpened(end),
+                AppMessage.Hello { Version: Contract.ProtocolVersion } => new HandshakeOpened(end),
                 AppMessage.Hello { Version: var other } => new HandshakeRefused(RefusalReason.VersionDiffers, other),
                 AppMessage.Refused { Reason: var reason, Version: var version } => new HandshakeRefused(reason, version),
                 AppMessage.SettingsState or AppMessage.AppState or AppMessage.OverlayState or AppMessage.CloseUi

@@ -54,11 +54,11 @@ public sealed class PipeClientTests : IDisposable
     [InlineData(RefusalReason.NotAMessage)]
     public async Task ConnectAsync_ServerRefuses_GivesItsReasonAndVersion(RefusalReason reason)
     {
-        var serving = ServeOnceAsync(new AppMessage.Refused(reason, ProtocolVersion.Current + 1));
+        var serving = ServeOnceAsync(new AppMessage.Refused(reason, Contract.ProtocolVersion + 1));
 
         var outcome = await new PipeClient(_name).ConnectAsync(Token);
 
-        Assert.Equal(new HandshakeRefused(reason, ProtocolVersion.Current + 1), outcome.Value);
+        Assert.Equal(new HandshakeRefused(reason, Contract.ProtocolVersion + 1), outcome.Value);
         await serving;
     }
 
@@ -76,11 +76,11 @@ public sealed class PipeClientTests : IDisposable
     [Fact]
     public async Task ConnectAsync_ServerAnswersAnotherVersion_IsRefusedWithItsVersion()
     {
-        var serving = ServeOnceAsync(new AppMessage.Hello(ProtocolVersion.Current + 1));
+        var serving = ServeOnceAsync(new AppMessage.Hello(Contract.ProtocolVersion + 1));
 
         var outcome = await new PipeClient(_name).ConnectAsync(Token);
 
-        Assert.Equal(new HandshakeRefused(RefusalReason.VersionDiffers, ProtocolVersion.Current + 1), outcome.Value);
+        Assert.Equal(new HandshakeRefused(RefusalReason.VersionDiffers, Contract.ProtocolVersion + 1), outcome.Value);
         await serving;
     }
 
