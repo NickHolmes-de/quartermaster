@@ -4,9 +4,9 @@ What every channel the app opens on the PC must do: the overlay's, from `[Overla
 
 ## The Overlay's Channel
 
-Written in full when Phase 3 is planned. A named pipe whose access list admits only the player's own account meets LOCAL-11 without a port, so that no web page can reach it at all.
+Written in full when Phase 3 is planned. The channel is a named pipe between the background app and the UI process, which holds the settings window, the report window and the overlay (ADR 0043). The UI sends the settings' changes and actions over it, so it takes commands; anything that can open it, running as the player, can already write the settings file.
 
-> **LOCAL-11** `[Overlay]` The channel between the background app and the overlay's process MUST be reachable only by processes running as the player, MUST NOT be a port a web page can reach, and MUST carry readings out only, taking no command (T33).
+> **LOCAL-11** `[Overlay]` The channel between the background app and the UI process MUST be a named pipe in the player's session whose access list admits only the player's account, created by the background app as the first instance of its name so that another process can't stand in for it, and MUST NOT be a port a web page can reach. It MUST bound a message's length, MUST close a connection whose protocol version differs, and MUST NOT take a command that sends an action to the game, which is LOCAL-10's (T33).
 
 ## The Stream Deck Plugin's Channel
 

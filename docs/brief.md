@@ -28,7 +28,7 @@ A feature shows or says something the game does not, or saves the player a step 
 
 Carried over from the earlier project, a Stream Deck plugin for the game kept in a private repo ("Starting Point"), each restated as an ADR here that names its origin:
 
-- **C# on .NET with NativeAOT**: one native executable, so that it uses little memory, starts fast, needs no runtime installed, and calls Windows directly (from its ADR 0001).
+- **C# on .NET with NativeAOT**: native executables, so that it uses little memory, starts fast, needs no runtime installed, and calls Windows directly (from its ADR 0001). The app is one background executable, with one UI executable beside it that only the background app starts (ADR 0043).
 - **Nothing touches the game's process**: no injection, no reading its memory, so that Easy Anti-Cheat has nothing to object to.
 - **The game's local telemetry service first**, with `Game.log` and assumed state for what it lacks, through one game-state layer (from its ADR 0008).
 - **gRPC without a package**, with the telemetry definitions read out of the game's executable (from its ADR 0009).
@@ -47,7 +47,7 @@ Carried over from the earlier project, a Stream Deck plugin for the game kept in
   - **Few garbage collections**: the code that runs throughout, such as reading the telemetry stream and tailing `Game.log`, allocates little, so that the collector seldom runs.
   - **Under 0.5 % of one core while recording**, with voice loaded.
   - **Voice's memory is the app's**: its two models, about 720 MB, are loaded as the app starts and held until it exits, with no switch for voice (ADR 0030). This is a voice app, in and out, so this cost is accepted. A feature that adds to it says by how much in its ADR or document.
-  - **The overlay's process** runs only while it is shown.
+  - **The UI process** runs only while one of its windows is shown (ADR 0043).
 
 ### The Ledger
 
@@ -89,7 +89,7 @@ From Phase 3, the app has a window of its own, with two faces:
 - **The report window**: a normal window, read away from play, which replaces the console's report. The entries the rules cannot place are labelled here, since all input is taken here: clicking an overlay would take the focus from the game.
 - **The overlay**: derived readings over the game, in a window that is transparent, always on top, lets every click through and never takes the focus. It shows over the game in borderless windowed mode only, since nothing draws over an exclusive-fullscreen game.
 - **Never drawn inside the game**: nothing goes into the game's process, its window or its frames, since drawing into its frames means loading code into its process (`CLAUDE.md` "Ground Rules").
-- **Its own process**, running only while the overlay or the report window is shown, so that the background app keeps its targets. It takes its readings from the background app over a local channel that only the player's own processes can reach.
+- **Its own process**, the UI executable, which also holds the settings window, runs only while one of its windows is shown, and is started only by the background app, so that the background app keeps its targets and the player starts one thing (ADR 0043). It is a facade: it takes what it shows from the background app, and sends each change to it, over a named pipe that only the player's account can open. Its windows are Avalonia 12, with Direct2D and DirectWrite the overlay's fallback.
 - **It shows only what passes the test**, so that the overlay never repeats the HUD.
 
 ### Voice
@@ -141,6 +141,6 @@ Each needs a decision before the work that depends on it. Recommendations in bra
 - **The LLM**: Claude through the Anthropic API. How the app calls it is decided (ADR 0012): with `HttpClient` and source-generated `System.Text.Json` in the main app, as ADR 0004 does for gRPC, without the Anthropic C# SDK, which fails under NativeAOT. The model for each job is chosen by measuring once its calls are built (#142, #143), from Claude Haiku 5.5 for an exchange and Claude Sonnet 5.5 for a debrief (`docs/voice-llm-models.md` "The Models"). [Keep Haiku 5.5 for an exchange unless it picks the wrong queries.]
 - **Actions on 4.10 LIVE**, which takes none through telemetry: [scan codes from the player's bindings, as the earlier project sends them.]
 - **CIG's terms**: the Terms of Service forbid "macro" software, and the EULA forbids unauthorised software that collects information from the game, with neither defining what it covers and CIG approving no tool by name (`docs/security/the-game.md` "CIG's Terms"). Sending actions is decided (#149): each spoken command maps to exactly one game action, and one utterance may hold several commands (GAME-15). Reading the telemetry, `Game.log` and the game's files is decided (#150): it goes on, for the developer's own use. Before publishing, CIG's support is asked in writing about both, and about the app reading each player's archive for the places (ADR 0018).
-- **The overlay's rendering**: the developer's own Vulkan engine, whose UI and text libraries it would reuse, or Direct2D and DirectWrite called directly. The engine is in a private repo, which `.local/sources.md` names so that this repo does not. It is not known to build under NativeAOT, it would have to be published to be used from this public repo, and a Vulkan device costs memory. [Check the engine's libraries under NativeAOT, and measure a window's working set, first. If both pass, move the engine to a public repo of its own and use it from there. Otherwise, Direct2D.]
+- **The overlay's rendering**: decided (#31, ADR 0043): Avalonia 12, as for the app's other windows, with Direct2D and DirectWrite as the fallback if Avalonia's overlay costs more beside the game than the developer accepts. The developer's own Vulkan engine is not used: it is not known to build under NativeAOT, a Vulkan device costs memory beside the game, and using it means publishing it.
 - **Easy Anti-Cheat and the overlay**: a transparent window kept on top of the game touches nothing of the game, but it is also the shape cheats' overlays take. Decided (#32): the published stance was read and nothing in it objects (`docs/security/the-game.md` "A Window Over the Game"), so the overlay is built, for the developer's own use, as a window of its own process that touches nothing of the game's (GAME-14), with what remains accepted as a risk (R18). The report window stays usable on its own, on a second monitor, so that the overlay can be turned off without losing the report. Before publishing, CIG's support is asked in writing about it with the other points under "CIG's terms".
 - **The name**: [check for a clash with an existing Star Citizen tool before publishing.]

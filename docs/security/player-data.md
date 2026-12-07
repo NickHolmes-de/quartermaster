@@ -82,4 +82,4 @@ From `[Voice]`, each cloud service is called with a key the player holds, which 
 
 > **DATA-15** `[Voice]` An API key MUST be kept by Windows' Credential Manager, as a generic credential persisted on this PC alone (`CRED_PERSIST_LOCAL_MACHINE`, so that a roaming profile does not carry it), read only when a request needs it, and never written to a file, the settings, the log, an exception's message or the repo (T24, T27).
 
-> **DATA-22** `[Voice]` The command that sets a key MUST read it from the console without echoing it, never from a command-line argument, an environment variable or a file, so that no key is kept in the shell's history, which PowerShell keeps under the roaming profile (T24, T27).
+> **DATA-22** `[Voice]` The command that sets a key MUST read it from the console without echoing it, never from a command-line argument, an environment variable or a file, so that no key is kept in the shell's history, which PowerShell keeps under the roaming profile (T24, T27). From `[Overlay]`, the settings window MAY set a key too, from a masked field, and MUST hand it straight to Credential Manager, never over the UI's channel (ADR 0043).

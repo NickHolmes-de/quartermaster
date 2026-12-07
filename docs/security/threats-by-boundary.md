@@ -112,11 +112,11 @@ From `[Public]`: the app handed to other players.
 
 ## B10: The Overlay, the App and the Game's Screen
 
-From `[Overlay]`: the overlay's process takes its readings from the background app over a local channel, and draws them in a transparent window kept on top of the game.
+From `[Overlay]`: the UI process, which holds the settings window, the report window and the overlay, takes what it shows from the background app over a named pipe and sends the settings' changes back over it (ADR 0043). The overlay draws its readings in a transparent window kept on top of the game. The settings window hands an API key straight to Credential Manager, never over the pipe (DATA-15).
 
 | ID | Threat | STRIDE | L | I | S | From | Mitigation |
 |---|---|---|---|---|---|---|---|
-| T33 | **Another process reads the readings through the overlay's channel**, or answers as the app and shows the player made-up ones | S, I | 2 | 3 | 6 | `[Overlay]` | Reachable only by the player's own processes, readings out only (LOCAL-11) |
+| T33 | **Another process uses the UI's channel**: reads what it carries, sends the app a change of a setting, or answers as the app and shows the player made-up readings | S, T, I | 2 | 3 | 6 | `[Overlay]` | A named pipe only the player's account can open, created first by the app, with a bound on a message and no command that acts in the game (LOCAL-11); a process that can open it runs as the player and can already write the settings file, accepted (R1) |
 | T34 | **Easy Anti-Cheat takes the overlay for a cheat's**: a transparent window kept on top of the game is the shape of a cheat's overlay, though it touches nothing of the game | E | 2 | 5 | 10 | `[Overlay]` | Driving in `[Overlay]`: nothing drawn into the game, every click let through, never the focus (GAME-14); the published stance read, and nothing in it objects to such a window or approves one (`docs/security/the-game.md` "A Window Over the Game"); what remains accepted by the developer on #32 (R18) |
 
 ## B11: The App and the Player's Devices

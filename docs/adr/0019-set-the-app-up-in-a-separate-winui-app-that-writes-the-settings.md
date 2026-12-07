@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed.
+Superseded by 0043, 2026-12-07.
 
 ## Context
 
