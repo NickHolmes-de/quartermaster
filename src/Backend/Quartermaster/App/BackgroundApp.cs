@@ -443,6 +443,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         if (pipeName is not null)
         {
             _pipe = new PipeServer(pipeName, PostUnlessStopped, log);
+            _pipe.Connected += SendSettings;
             _pipe.Received += PipeReceived;
         }
     }
@@ -633,9 +634,16 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     public bool CalloutsOn => _settings.Callouts;
 
     /// <inheritdoc/>
-    public void ToggleCallouts() => PostUnlessStopped(() =>
+    public void ToggleCallouts() => PostUnlessStopped(() => SetCallouts(settings => !settings.Callouts));
+
+    /// <summary>
+    /// On the dispatcher: switches the callouts as the tray or the window asks, from the settings as the file holds them,
+    /// writes it, and sends the window what was written, even when nothing was, so that a window's switch the app could
+    /// not keep goes back.
+    /// </summary>
+    private void SetCallouts(Func<Settings, bool> wanted)
     {
-        if (_store.Update(settings => settings with { Callouts = !settings.Callouts }) is { } changed)
+        if (_store.Update(settings => settings with { Callouts = wanted(settings) }) is { } changed)
         {
             _settings = changed;
             _callouts.Enabled = changed.Callouts;
@@ -645,7 +653,12 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         {
             _log.Warning("The callouts' setting was not kept, since the settings can't be written");
         }
-    });
+
+        SendSettings();
+    }
+
+    /// <summary>On the dispatcher: sends a connected window the settings it shows, as they were last written or read.</summary>
+    private void SendSettings() => _pipe?.Send(new SettingsState(_settings.Callouts));
 
     /// <inheritdoc/>
     public bool DebriefsOn => _settings.Debriefs;
@@ -717,11 +730,25 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     }
 
     /// <summary>
-    /// On the dispatcher: a message the UI sent after its hello. This milestone's protocol has none for the app to act
-    /// on yet, so it is logged by its type alone.
+    /// On the dispatcher: a message the UI sent after its hello. One the app does not act on is logged by its type
+    /// alone (docs/app-pipe.md "On the Dispatcher").
     /// </summary>
-    private void PipeReceived(PipeMessage message) =>
-        _log.Debug($"The pipe's message {message.GetType().Name} was not expected, and was ignored");
+    private void PipeReceived(PipeMessage message)
+    {
+        switch (message)
+        {
+            // A window that asks for what is already held, as one that raced the tray's change, is only answered.
+            case SetCallouts { On: var on } when on == _settings.Callouts:
+                SendSettings();
+                break;
+            case SetCallouts { On: var on }:
+                SetCallouts(_ => on);
+                break;
+            default:
+                _log.Debug($"The pipe's message {message.GetType().Name} was not expected, and was ignored");
+                break;
+        }
+    }
 
     /// <summary>
     /// Posts an item the tray, a timer, the watcher, an utterance or the pipe asks for, which does nothing once the
@@ -933,8 +960,14 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _voiceAgain = false;
         if (_store.Read() is { } read)
         {
+            // A change made outside the app, as in an editor, reaches an open window too.
+            var calloutsChanged = read.Callouts != _settings.Callouts;
             _settings = read;
             _settingsRetries = 0;
+            if (calloutsChanged)
+            {
+                SendSettings();
+            }
         }
         else if (_settingsRetries++ < SettingsRetries)
         {

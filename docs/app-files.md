@@ -40,7 +40,7 @@ The background app writes the ledger while the game runs, and the console comman
 
 ## The Settings
 
-`settings.json`, read at the start of each process, and by the background app again as voice loads and each time the file changes (`docs/voice.md` "Loading Voice"), and written by the background app when the player changes one from the tray menu, and by `voice pick`, `voice clear` and `voice output`.
+`settings.json`, read at the start of each process, and by the background app again as voice loads and each time the file changes (`docs/voice.md` "Loading Voice"), and written by the background app when the player changes one from the tray menu or the UI's window, which sends the change over the pipe (`docs/app-pipe.md` "The Settings"), and by `voice pick`, `voice clear` and `voice output`.
 
 - **What they hold**: whether the app starts with Windows (on unless the player turned it off), whether debug lines are logged (off), the game's folder, as an override for when Windows refuses the process's path (`docs/game.md` "The Folder and the Channel"), and for voice the push-to-talk buttons (`privateButton`, `sharedButton`) the chat's mute key (`muteKey`, `f13`), as `docs/voice-listening.md` "Picking a Button" says, the playback device's ID (`playbackDevice`, Windows' default when absent, and not written then), as `docs/voice-speaking.md` "Where the App Speaks" says, and whether the callouts and the debriefs play (`callouts`, `debriefs`, both on), as `docs/voice-callouts.md` "Silencing" says.
 - **Each write reads the file again and changes only its own setting** (`SettingsStore.Update`), so that the background app and a console command never overwrite each other's change.

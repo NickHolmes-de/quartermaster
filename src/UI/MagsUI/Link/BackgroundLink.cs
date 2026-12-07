@@ -6,19 +6,29 @@ namespace MagsUI.Link;
 /// The UI's connection to the background app (docs/app.md "The UI Executable"): it makes the handshake, holds the
 /// connection while the app answers, and tries again while none is running, so that the window connects once the app
 /// starts. A refusal ends it, since a build that differs stays different. Each change of state is raised once, on the
-/// loop's thread, through <see cref="Changed"/>.
+/// loop's thread, through <see cref="Changed"/>, and each state of the settings the app sends through
+/// <see cref="SettingsChanged"/>; what the window changes goes to the app through <see cref="SendAsync"/>.
 /// </summary>
 /// <param name="connect">Opens the pipe and makes the handshake, as <see cref="PipeClient.ConnectAsync"/> does.</param>
 /// <param name="retry">How long to wait before trying again; <see cref="RetryWait"/> unless a test gives another.</param>
-internal sealed class BackgroundLink(Func<CancellationToken, Task<PipeHandshake>> connect, TimeSpan? retry = null)
+internal sealed class BackgroundLink(Func<CancellationToken, Task<PipeHandshake>> connect, TimeSpan? retry = null) : IDisposable
 {
     /// <summary>How long the link waits before it tries to reach the app again.</summary>
     public static readonly TimeSpan RetryWait = TimeSpan.FromSeconds(2);
 
     private readonly TimeSpan _retry = retry ?? RetryWait;
 
+    // One write at a time, so that two frames never interleave.
+    private readonly SemaphoreSlim _writing = new(1, 1);
+
+    // The open connection, set on the loop's thread and read by Send on the UI thread.
+    private volatile Stream? _stream;
+
     /// <summary>Raised on the loop's thread at each change of state.</summary>
     public event Action<LinkState>? Changed;
+
+    /// <summary>Raised on the loop's thread with each state of the settings the app sends.</summary>
+    public event Action<SettingsState>? SettingsChanged;
 
     /// <summary>The state last raised.</summary>
     public LinkState State { get; private set; } = new Reaching();
@@ -47,8 +57,21 @@ internal sealed class BackgroundLink(Func<CancellationToken, Task<PipeHandshake>
                         case HandshakeOpened { Stream: var stream }:
                             await using (stream)
                             {
-                                Set(new Connected());
-                                if (await HoldAsync(stream, cancellationToken) is { } reason)
+                                // The stream is set first, so that a send the window makes once it shows the
+                                // connection reaches the app.
+                                _stream = stream;
+                                string? reason;
+                                try
+                                {
+                                    Set(new Connected());
+                                    reason = await HoldAsync(stream, cancellationToken);
+                                }
+                                finally
+                                {
+                                    _stream = null;
+                                }
+
+                                if (reason is not null)
                                 {
                                     Set(new TurnedAway(reason));
                                     return;
@@ -82,21 +105,61 @@ internal sealed class BackgroundLink(Func<CancellationToken, Task<PipeHandshake>
     }
 
     /// <summary>
+    /// Sends <paramref name="message"/> to the app, when connected; may be called on any thread, and never throws.
+    /// False when it was dropped, since no app is connected; a write that fails is left to the reading loop, which sees
+    /// the app go.
+    /// </summary>
+    public async Task<bool> SendAsync(PipeMessage message, CancellationToken cancellationToken)
+    {
+        if (_stream is not { } stream)
+        {
+            return false;
+        }
+
+        try
+        {
+            await _writing.WaitAsync(cancellationToken);
+            try
+            {
+                await PipeFraming.WriteAsync(stream, message, cancellationToken);
+            }
+            finally
+            {
+                _writing.Release();
+            }
+        }
+        catch (Exception e) when (e is IOException or ObjectDisposedException or OperationCanceledException or PipeProtocolException)
+        {
+            // The app is gone, or the window closed.
+        }
+
+        return true;
+    }
+
+    /// <summary>Called once the run has been cancelled, as the window closes; a send after it does nothing.</summary>
+    public void Dispose() => _writing.Dispose();
+
+    /// <summary>
     /// Reads what the app sends until it goes; the reason when it refused the window or broke the protocol, and null
     /// when it closed the pipe.
     /// </summary>
-    private static async Task<string?> HoldAsync(Stream stream, CancellationToken cancellationToken)
+    private async Task<string?> HoldAsync(Stream stream, CancellationToken cancellationToken)
     {
         try
         {
             while (await PipeFraming.ReadAsync(stream, cancellationToken) is { } message)
             {
-                if (message is Refused { Reason: var reason })
+                switch (message)
                 {
-                    return reason;
+                    case Refused { Reason: var reason }:
+                        return reason;
+                    case SettingsState state:
+                        SettingsChanged?.Invoke(state);
+                        break;
+                    default:
+                        // A case the app does not send to the UI is ignored.
+                        break;
                 }
-
-                // No other case is sent to the UI yet: the tasks that add the settings' state handle theirs.
             }
         }
         catch (PipeProtocolException e)

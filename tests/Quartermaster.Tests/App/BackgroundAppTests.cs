@@ -1,3 +1,4 @@
+using Mags.Protocol;
 using Quartermaster.App;
 using Quartermaster.Game;
 using Quartermaster.Logging;
@@ -39,8 +40,11 @@ public sealed class BackgroundAppTests : IDisposable
             _tray,
             new FakeLauncher(_opened, _commands),
             _folder,
-            new VoiceParts(_reader, new FakeMicrophone(), _keyboard, _speech, _ => { }, _keys, _output, _voiceLoader, new FakeLlmClient()));
+            new VoiceParts(_reader, new FakeMicrophone(), _keyboard, _speech, _ => { }, _keys, _output, _voiceLoader, new FakeLlmClient()),
+            _pipeName);
     }
+
+    private readonly string _pipeName = $"Quartermaster.Tests.{Guid.NewGuid():N}";
 
     private readonly FakeAudioOutput _output = new();
     private readonly FakeSpeechLoader _speech = new();
@@ -494,6 +498,116 @@ public sealed class BackgroundAppTests : IDisposable
         Assert.Contains("The tray icon failed", _logText.ToString(), StringComparison.Ordinal);
         Assert.Contains("The app stopped", _logText.ToString(), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task Pipe_TheUiConnects_SendsTheCalloutsSetting()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        await using var ui = await ConnectUiAsync();
+
+        Assert.Equal(new SettingsState(Callouts: true), await ReadAsync(ui));
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Pipe_SetCallouts_WritesItAndSendsWhatWasWritten()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await using var ui = await ConnectUiAsync();
+        await ReadAsync(ui);
+
+        await PipeFraming.WriteAsync(ui, new SetCallouts(On: false), TestContext.Current.CancellationToken);
+
+        Assert.Equal(new SettingsState(Callouts: false), await ReadAsync(ui));
+        Assert.False(Commands.CalloutsOn);
+        Assert.False(new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Load().Callouts);
+        Assert.Contains("The callouts were switched off", _logText.ToString(), StringComparison.Ordinal);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Pipe_SetCallouts_AlreadyHeld_AnswersWithoutWriting()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await using var ui = await ConnectUiAsync();
+        await ReadAsync(ui);
+
+        await PipeFraming.WriteAsync(ui, new SetCallouts(On: true), TestContext.Current.CancellationToken);
+
+        Assert.Equal(new SettingsState(Callouts: true), await ReadAsync(ui));
+        Assert.DoesNotContain("The callouts were switched", _logText.ToString(), StringComparison.Ordinal);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Pipe_TheTrayTogglesCallouts_SendsTheNewState()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await using var ui = await ConnectUiAsync();
+        await ReadAsync(ui);
+
+        Commands.ToggleCallouts();
+
+        Assert.Equal(new SettingsState(Callouts: false), await ReadAsync(ui));
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Pipe_SetCallouts_TheSettingsCantBeWritten_SendsTheStateUnchanged()
+    {
+        // A folder where the file goes, so that the file can't replace it.
+        Directory.CreateDirectory(Path.Combine(_folder, SettingsStore.FileName));
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await using var ui = await ConnectUiAsync();
+        await ReadAsync(ui);
+
+        await PipeFraming.WriteAsync(ui, new SetCallouts(On: false), TestContext.Current.CancellationToken);
+
+        Assert.Equal(new SettingsState(Callouts: true), await ReadAsync(ui));
+        Assert.True(Commands.CalloutsOn);
+        Assert.Contains("The callouts' setting was not kept, since the settings can't be written", _logText.ToString(), StringComparison.Ordinal);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    /// <summary>Connects to the app's pipe as the UI does, trying until the app serves it.</summary>
+    private async Task<Stream> ConnectUiAsync()
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+        while (true)
+        {
+            switch (await PipeClient.ConnectAsync(_pipeName, TestContext.Current.CancellationToken))
+            {
+                case HandshakeOpened { Stream: var stream }:
+                    return stream;
+                case HandshakeRefused { Reason: var reason }:
+                    Assert.Fail($"The app refused the UI: {reason}");
+                    break;
+                default:
+                    Assert.True(DateTime.UtcNow < deadline, "The app's pipe was not reached in 10 seconds.");
+                    await Task.Delay(20, TestContext.Current.CancellationToken);
+                    break;
+            }
+        }
+    }
+
+    private static async Task<PipeMessage?> ReadAsync(Stream ui) =>
+        await PipeFraming.ReadAsync(ui, TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
     /// <summary>The app's commands, as the tray was given them when it started.</summary>
     private IAppCommands Commands => _tray.Commands ?? throw new InvalidOperationException("The tray has not started.");

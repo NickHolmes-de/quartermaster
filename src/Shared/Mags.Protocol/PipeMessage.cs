@@ -10,6 +10,8 @@ namespace Mags.Protocol;
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(Hello), "hello")]
 [JsonDerivedType(typeof(Refused), "refused")]
+[JsonDerivedType(typeof(SettingsState), "settings")]
+[JsonDerivedType(typeof(SetCallouts), "setCallouts")]
 public abstract record PipeMessage;
 
 /// <summary>Each side's first message: the protocol's version it speaks.</summary>
@@ -20,6 +22,18 @@ public sealed record Hello(int Version) : PipeMessage;
 /// protocol's versions.
 /// </summary>
 public sealed record Refused(string Reason) : PipeMessage;
+
+/// <summary>
+/// From the background app: the settings a window shows, as they were written, sent once a client connects and after
+/// each change, whoever made it, so that the window and the tray never disagree.
+/// </summary>
+public sealed record SettingsState(bool Callouts) : PipeMessage;
+
+/// <summary>
+/// From the UI: the player switched the callouts <paramref name="On"/> or off. The background app writes it and answers
+/// with a <see cref="SettingsState"/> of what was written.
+/// </summary>
+public sealed record SetCallouts(bool On) : PipeMessage;
 
 /// <summary>The messages' JSON, generated at build time so that no reflection is needed under NativeAOT.</summary>
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]

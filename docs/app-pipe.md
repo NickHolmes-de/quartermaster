@@ -16,11 +16,12 @@ The part of the background app (`docs/app.md`) that the UI process talks to: one
 - **A frame** is the message's length, 4 bytes little-endian, then that many bytes of UTF-8 JSON (`PipeFraming`).
 - **The bound**: a length above 0 and at most 64 KiB (`PipeFraming.MaxLength`). A length outside it is refused before anything is allocated for it, so that a client can't make the app allocate without limit. A message over the bound is never sent either.
 - **The JSON** goes through a source-generated `JsonSerializerContext` (`PipeJsonContext`), so that no reflection is needed under NativeAOT. A message is a case of `PipeMessage`, named by its `type`, so that a case a build does not know is refused rather than misread.
-- **The cases so far**: `hello`, with the protocol's `version`, and `refused`, with the `reason`. The settings' changes, the actions and the state sent back are added by the tasks that need them.
+- **The cases so far**: `hello`, with the protocol's `version`, and `refused`, with the `reason`; from the app, `settings`, the settings a window shows (`SettingsState`, now `callouts` alone); and from the UI, `setCallouts`, with `on` (`SetCallouts`). The other settings and the actions are added by the tasks that need them, each raising the version.
+- **The app's messages go out through `PipeServer.Send`**, called on the dispatcher, which never waits on the pipe: the message goes into the connection's outbox, and the connection's own writer writes the outbox in order, so that two frames never interleave. A message sent while no client is connected is dropped. The outbox holds at most 16 messages (`PipeServer.OutboxLength`): a client that reads none of them while more are sent is dropped and logged, so that the outbox can't grow without limit. As a client goes, its outbox takes no more, what it holds is written first, for up to 1 second, and a refusal only after it.
 
 ## The Handshake
 
-- **Each side's first message is a `hello`** with the protocol's version (`PipeFraming.Version`, now 1).
+- **Each side's first message is a `hello`** with the protocol's version (`PipeFraming.Version`, now 2).
 - **The client speaks first.** The app answers a `hello` of its own version with its own `hello`, and the connection is open.
 - **The UI's side is `PipeClient.ConnectAsync`**: it opens the pipe with `PipeOptions.CurrentUserOnly`, waiting up to 1 second for it (`PipeClient.ConnectWait`), sends its `hello`, and waits up to 5 seconds for the answer (`PipeClient.AnswerWait`). It ends in one of three outcomes (`PipeHandshake`): **opened**, with the connection, after a `hello` of its own version; **refused**, with the reason, after a `refused`, a `hello` of another version, a first message that is no `hello`, a message that breaks the protocol, or a pipe another account made; **unreached** when there is no pipe, its one connection is held, it closed without an answer, or no answer came in time, each of which may pass, so the UI tries again ("The UI Executable" in `docs/app.md`).
 - **A connection is closed with a `refused` and its reason** when the client's version differs, when its first message is no `hello`, when it sends no `hello` within 5 seconds (`PipeServer.HelloWait`), so that a silent client can't hold the one connection, or when a message breaks the protocol: a length outside the bound or JSON that is no message. The app then gives the client 1 second to read the reason and close before it closes its own end, so that the reason is not discarded unread. So a UI and a background app from different builds refuse each other clearly.
@@ -33,7 +34,16 @@ The part of the background app (`docs/app.md`) that the UI process talks to: one
 - **They are posted through `PostUnlessStopped`**, so that a message that arrives during the shutdown does nothing.
 - **A message the app does not act on** is logged at debug by its type alone.
 
+## The Settings
+
+The background app is the only writer of the settings (ADR 0043). The window shows what was written, never what was asked.
+
+- **As a client connects**, the app sends it a `settings` with the settings as it holds them.
+- **A `setCallouts`** is applied on the dispatcher as the tray's "Callouts" is: written with `SettingsStore.Update`, then taken up by the callouts at once, with no restart. The app then sends a `settings` of what it holds, even when the write failed, so that a switch the app could not keep goes back in the window. One that asks for what the app already holds, as one that raced a change from the tray, is answered without a write. The tray's "Callouts" flips the value as the file holds it.
+- **A change from the tray**, or one read from the file as voice loads (`docs/voice.md` "Loading Voice"), sends a `settings` too, so that an open window and the tray never disagree.
+- **In the window** (`StatusModel`), the switch can be used only once the app's `settings` has come since the window last connected. A flip sends `setCallouts` (`BackgroundLink.SendAsync`) and leaves the switch where the player put it until the answer comes. A flip that reaches the link once the app has gone, before the window has disabled the switch, is put back.
+
 ## What Is Logged
 
-- A client connected, a client gone, and each refusal with the protocol's own reason.
+- A client connected, a client gone, a client dropped for reading nothing, and each refusal with the protocol's own reason.
 - **Nothing from a message but a refused client's protocol version**, a number: no other value a message carries is logged or sent back in a reason, since a message may hold the player's settings or what the ledger and the game showed (`docs/brief.md` "Personal Data").

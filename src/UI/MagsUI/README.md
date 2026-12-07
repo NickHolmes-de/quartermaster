@@ -1,6 +1,6 @@
 # MagsUI
 
-The UI executable, `MagsUI.exe`: a NativeAOT program of its own, on Avalonia 12 with compiled bindings only, that holds the app's windows and is a facade over the background app, which it reaches over the pipe (ADR 0043). Only the background app starts it, from the tray's "Settings…". So far it shows one window, which says whether it reached the background app. How it runs is `docs/app.md` "The UI Executable".
+The UI executable, `MagsUI.exe`: a NativeAOT program of its own, on Avalonia 12 with compiled bindings only, that holds the app's windows and is a facade over the background app, which it reaches over the pipe (ADR 0043). Only the background app starts it, from the tray's "Settings…". So far it shows one window, the settings' placeholder, which says whether it reached the background app and switches the callouts through it. How it runs is `docs/app.md` "The UI Executable".
 
 ## Entry Points
 

@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
+using Mags.Protocol;
 using MagsUI.Link;
 
 namespace MagsUI;
@@ -28,17 +29,36 @@ internal sealed partial class App : Application
             desktop.MainWindow = _window;
             // The link ends as the app exits; the process ends with it.
             var stop = new CancellationTokenSource();
+            var link = BackgroundLink.ForThisSession();
             desktop.Exit += (_, _) =>
             {
                 stop.Cancel();
                 stop.Dispose();
+                link.Dispose();
                 Exiting?.Invoke();
             };
 
-            var link = BackgroundLink.ForThisSession();
-            link.Changed += state => Dispatcher.UIThread.Post(() => model.Status = state.Text);
+            link.Changed += state => Dispatcher.UIThread.Post(() =>
+            {
+                model.Status = state.Text;
+                if (state.Value is not Connected)
+                {
+                    model.ForgetCallouts();
+                }
+            });
+            link.SettingsChanged += settings => Dispatcher.UIThread.Post(() => model.ShowCallouts(settings.Callouts));
             var token = stop.Token;
+            model.CalloutsRequested += on => _ = RequestCalloutsAsync(on);
             _ = Task.Run(() => link.RunAsync(token));
+
+            // A flip no app was connected to take is put back, since the switch shows what the app holds.
+            async Task RequestCalloutsAsync(bool on)
+            {
+                if (!await link.SendAsync(new SetCallouts(on), token))
+                {
+                    Dispatcher.UIThread.Post(() => model.PutCalloutsBack(!on));
+                }
+            }
         }
 
         base.OnFrameworkInitializationCompleted();

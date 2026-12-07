@@ -2,7 +2,10 @@ using Avalonia.Controls;
 
 namespace MagsUI;
 
-/// <summary>The UI's one window so far: it says whether it reached the background app.</summary>
+/// <summary>
+/// The UI's one window so far, the settings' placeholder: it says whether it reached the background app, and switches
+/// the callouts through it.
+/// </summary>
 internal sealed partial class MainWindow : Window
 {
     public MainWindow() => InitializeComponent();

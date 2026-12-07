@@ -8,8 +8,17 @@ public sealed class BackgroundLinkTests : IDisposable
     private readonly CancellationTokenSource _stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
     private readonly Queue<Func<PipeHandshake>> _outcomes = new();
     private readonly List<LinkState> _states = [];
+    private readonly List<SettingsState> _settings = [];
+    private readonly List<BackgroundLink> _links = [];
 
-    public void Dispose() => _stop.Dispose();
+    public void Dispose()
+    {
+        _stop.Dispose();
+        foreach (var link in _links)
+        {
+            link.Dispose();
+        }
+    }
 
     [Fact]
     public void State_BeforeRunning_IsReaching()
@@ -111,6 +120,56 @@ public sealed class BackgroundLinkTests : IDisposable
         Assert.Throws<ObjectDisposedException>(() => stream.Position);
     }
 
+    [Fact]
+    public async Task RunAsync_AppSendsTheSettings_RaisesEachInOrder()
+    {
+        var stream = new MemoryStream();
+        await PipeFraming.WriteAsync(stream, new SettingsState(Callouts: true), TestContext.Current.CancellationToken);
+        await PipeFraming.WriteAsync(stream, new SettingsState(Callouts: false), TestContext.Current.CancellationToken);
+        stream.Position = 0;
+        _outcomes.Enqueue(() => new HandshakeOpened(stream));
+
+        await Link().RunAsync(_stop.Token);
+
+        Assert.Equal([new SettingsState(true), new SettingsState(false)], _settings);
+    }
+
+    [Fact]
+    public async Task SendAsync_Connected_WritesTheMessage()
+    {
+        // A connection the app holds open until the test has sent, then closes.
+        var app = new HeldStream();
+        _outcomes.Enqueue(() => new HandshakeOpened(app));
+        var link = Link();
+        link.Changed += state =>
+        {
+            if (state.Value is Connected)
+            {
+                _ = Task.Run(async () =>
+                {
+                    await link.SendAsync(new SetCallouts(On: false), TestContext.Current.CancellationToken);
+                    app.HangUp();
+                });
+            }
+        };
+
+        await link.RunAsync(_stop.Token);
+
+        app.Written.Position = 0;
+        Assert.Equal(new SetCallouts(false), await PipeFraming.ReadAsync(app.Written, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task SendAsync_NotConnected_DoesNothing()
+    {
+        var link = Link();
+
+        var sent = await link.SendAsync(new SetCallouts(On: true), TestContext.Current.CancellationToken);
+
+        Assert.False(sent);
+        Assert.IsType<Reaching>(link.State.Value);
+    }
+
     /// <summary>
     /// A link whose handshakes are the queued outcomes, in turn, with no wait between them; once they are used up, the
     /// test's token is cancelled, which ends the run.
@@ -130,6 +189,64 @@ public sealed class BackgroundLinkTests : IDisposable
             },
             TimeSpan.Zero);
         link.Changed += _states.Add;
+        link.SettingsChanged += _settings.Add;
+        _links.Add(link);
         return link;
+    }
+
+    /// <summary>
+    /// The app's end of a connection: a read waits until <see cref="HangUp"/>, then finds the pipe closed, and what the
+    /// link writes is kept in <see cref="Written"/>, which outlives the link's dispose of the stream.
+    /// </summary>
+    private sealed class HeldStream : Stream
+    {
+        private readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public MemoryStream Written { get; } = new();
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => true;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public void HangUp() => _closed.TrySetResult();
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await _closed.Task.WaitAsync(cancellationToken);
+            return 0;
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) =>
+            Written.WriteAsync(buffer, cancellationToken);
+
+        public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            Written.WriteAsync(buffer, offset, count, cancellationToken);
+
+        public override void Flush()
+        {
+        }
+
+        public override Task FlushAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }

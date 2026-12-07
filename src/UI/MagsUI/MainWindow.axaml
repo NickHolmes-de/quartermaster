@@ -4,10 +4,15 @@
         x:Class="MagsUI.MainWindow"
         x:DataType="ui:StatusModel"
         Title="Quartermaster"
-        Width="480" Height="200"
+        Width="480" Height="220"
         WindowStartupLocation="CenterScreen">
-  <TextBlock Margin="24"
-             TextWrapping="Wrap"
-             VerticalAlignment="Center"
-             Text="{Binding Status}" />
+  <StackPanel Margin="24" Spacing="16" VerticalAlignment="Center">
+    <TextBlock TextWrapping="Wrap"
+               Text="{Binding Status}" />
+    <ToggleSwitch Content="Callouts"
+                  OnContent="On"
+                  OffContent="Off"
+                  IsEnabled="{Binding CalloutsKnown}"
+                  IsChecked="{Binding CalloutsOn, Mode=TwoWay}" />
+  </StackPanel>
 </Window>

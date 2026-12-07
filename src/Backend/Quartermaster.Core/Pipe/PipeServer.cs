@@ -1,4 +1,5 @@
 using System.IO.Pipes;
+using System.Threading.Channels;
 using Mags.Protocol;
 using Quartermaster.Logging;
 
@@ -9,8 +10,9 @@ namespace Quartermaster.Pipe;
 /// the player's account can open, created as the first instance of its name, serving one client at a time. Each side's
 /// first message is a <see cref="Hello"/>, and a version that differs, a first message that is no hello, or a message
 /// that breaks the protocol closes the connection with a <see cref="Refused"/>. What a client sends after the hello is
-/// handed to <see cref="Received"/> through <c>post</c>, one at a time, so that state stays on the dispatcher. Nothing
-/// from a message is logged but a refused client's protocol version, a number.
+/// handed to <see cref="Received"/> through <c>post</c>, one at a time, so that state stays on the dispatcher, and what
+/// the dispatcher sends goes out through <see cref="Send"/>, written by the connection's own writer. Nothing from a
+/// message is logged but a refused client's protocol version, a number.
 /// </summary>
 /// <param name="name">The pipe's name; <see cref="PipeName.ForThisSession"/> unless a test gives another.</param>
 /// <param name="post">Posts an item to the dispatcher; every event is raised in such an item.</param>
@@ -20,6 +22,12 @@ public sealed class PipeServer(string name, Action<Action> post, AppLog log, Tim
 {
     /// <summary>How long a client may take to send its hello.</summary>
     public static readonly TimeSpan HelloWait = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// The most messages waiting to be written to a client; one that reads none of them while more are sent is
+    /// dropped, so that the outbox can't grow without limit.
+    /// </summary>
+    public const int OutboxLength = 16;
 
     /// <summary>How long a client refused is given to read the reason and close, before the server closes its end.</summary>
     private static readonly TimeSpan RefusedWait = TimeSpan.FromSeconds(1);
@@ -31,6 +39,10 @@ public sealed class PipeServer(string name, Action<Action> post, AppLog log, Tim
     // comes first leaves no pipe made after it.
     private readonly Lock _gate = new();
     private NamedPipeServerStream? _stream;
+
+    // The connected client's outbox: set on the loop's thread before Connected is posted and cleared as the client
+    // goes, read by Send on the dispatcher.
+    private volatile Outbox? _outbox;
 
     /// <summary>Raised on the dispatcher once a client's hello was answered.</summary>
     public event Action? Connected;
@@ -86,6 +98,25 @@ public sealed class PipeServer(string name, Action<Action> post, AppLog log, Tim
         }
     }
 
+    /// <summary>
+    /// Sends <paramref name="message"/> to the connected client, if there is one, without waiting for the write, so that
+    /// the dispatcher never waits on the pipe. Messages are written in the order sent. A client whose outbox is full,
+    /// since it reads nothing, is dropped and logged.
+    /// </summary>
+    public void Send(PipeMessage message)
+    {
+        if (_outbox is not { } outbox || outbox.Messages.Writer.TryWrite(message))
+        {
+            return;
+        }
+
+        // A full outbox, or one completed as its client goes, in which case the drop changes nothing.
+        if (outbox.Drop())
+        {
+            log.Warning("The pipe dropped its client, since it read nothing of what was sent");
+        }
+    }
+
     public void Dispose()
     {
         Stop();
@@ -137,22 +168,37 @@ public sealed class PipeServer(string name, Action<Action> post, AppLog log, Tim
 
     private async Task ConnectionAsync(NamedPipeServerStream stream, CancellationToken token)
     {
-        var connected = false;
         try
         {
             if (!await HelloAsync(stream, token))
             {
                 return;
             }
+        }
+        catch (PipeProtocolException e)
+        {
+            await RefuseAsync(stream, e, token);
+            return;
+        }
+        catch (Exception e) when (e is OperationCanceledException or IOException or ObjectDisposedException)
+        {
+            // The client is gone, or the pipe was closed by Stop.
+            return;
+        }
 
-            connected = true;
-            log.Info("The UI connected");
-            post(() => Connected?.Invoke());
-
+        // The outbox's own writer is the only one writing to the stream from here, until it has ended.
+        using var outbox = new Outbox(token);
+        var writing = WriteAsync(stream, outbox);
+        _outbox = outbox;
+        log.Info("The UI connected");
+        post(() => Connected?.Invoke());
+        PipeProtocolException? broken = null;
+        try
+        {
             // The next message is read only once the dispatcher has handled this one, so that a client that sends faster
             // than the app handles waits on its own write, and can't make the dispatcher's queue grow without limit.
-            // An item the shutdown drops never completes; Stop's cancellation ends the wait.
-            while (await PipeFraming.ReadAsync(stream, token) is { } message)
+            // An item the shutdown drops never completes; Stop's cancellation, or the client's drop, ends the wait.
+            while (await PipeFraming.ReadAsync(stream, outbox.End) is { } message)
             {
                 var handled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 post(() =>
@@ -166,31 +212,71 @@ public sealed class PipeServer(string name, Action<Action> post, AppLog log, Tim
                         handled.SetResult();
                     }
                 });
-                await handled.Task.WaitAsync(token);
+                await handled.Task.WaitAsync(outbox.End);
             }
         }
         catch (PipeProtocolException e)
         {
-            // The reason is the protocol's own sentence, never a value from the message.
-            log.Warning($"The pipe refused a message: {e.Message}");
-            await RefuseAsync(stream, e.Message, token);
-        }
-        catch (OperationCanceledException) when (!token.IsCancellationRequested)
-        {
-            log.Warning("The pipe refused a client that sent no hello in time");
-            await RefuseAsync(stream, "No hello came in time", token);
+            broken = e;
         }
         catch (Exception e) when (e is OperationCanceledException or IOException or ObjectDisposedException)
         {
-            // The client is gone, or the pipe was closed by Stop.
+            // The client is gone or was dropped, or the pipe was closed by Stop.
         }
         finally
         {
-            if (connected)
+            // Closed first, so that a send from here on is not taken for a client that reads nothing, and so that the
+            // writer ends however the loop did.
+            outbox.Close();
+            _outbox = null;
+            log.Info("The UI left");
+            post(() => Disconnected?.Invoke());
+        }
+
+        // What was sent before is written first, so that the refusal's frame is never written into another's.
+        var written = true;
+        try
+        {
+            await writing.WaitAsync(RefusedWait, token);
+        }
+        catch (Exception e) when (e is TimeoutException or OperationCanceledException)
+        {
+            // The client reads nothing, or the pipe was closed by Stop: the write is cancelled, and no refusal can be
+            // written cleanly.
+            written = false;
+            outbox.Cancel();
+            await writing;
+        }
+
+        if (written && broken is not null)
+        {
+            await RefuseAsync(stream, broken, token);
+        }
+    }
+
+    /// <summary>
+    /// Writes what the dispatcher sends, in order, until the outbox is closed or the connection ends. A message over the
+    /// bound is logged and skipped, since nothing of it was written.
+    /// </summary>
+    private async Task WriteAsync(NamedPipeServerStream stream, Outbox outbox)
+    {
+        try
+        {
+            await foreach (var message in outbox.Messages.Reader.ReadAllAsync(outbox.End))
             {
-                log.Info("The UI left");
-                post(() => Disconnected?.Invoke());
+                try
+                {
+                    await PipeFraming.WriteAsync(stream, message, outbox.End);
+                }
+                catch (PipeProtocolException e)
+                {
+                    log.Warning($"The pipe did not send a message: {e.Message}");
+                }
             }
+        }
+        catch (Exception e) when (e is OperationCanceledException or IOException or ObjectDisposedException)
+        {
+            // The client is gone or was dropped, or the pipe was closed by Stop.
         }
     }
 
@@ -199,7 +285,19 @@ public sealed class PipeServer(string name, Action<Action> post, AppLog log, Tim
     {
         using var wait = CancellationTokenSource.CreateLinkedTokenSource(token);
         wait.CancelAfter(_helloWait);
-        switch (await PipeFraming.ReadAsync(stream, wait.Token))
+        PipeMessage? first;
+        try
+        {
+            first = await PipeFraming.ReadAsync(stream, wait.Token);
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        {
+            log.Warning("The pipe refused a client that sent no hello in time");
+            await RefuseAsync(stream, "No hello came in time", token);
+            return false;
+        }
+
+        switch (first)
         {
             case null:
                 return false;
@@ -213,6 +311,14 @@ public sealed class PipeServer(string name, Action<Action> post, AppLog log, Tim
             default:
                 throw new PipeProtocolException("The first message must be a hello");
         }
+    }
+
+    /// <summary>Refuses a message that broke the protocol, with the protocol's own sentence as the reason.</summary>
+    private async Task RefuseAsync(NamedPipeServerStream stream, PipeProtocolException broken, CancellationToken token)
+    {
+        // The reason is the protocol's own sentence, never a value from the message.
+        log.Warning($"The pipe refused a message: {broken.Message}");
+        await RefuseAsync(stream, broken.Message, token);
     }
 
     /// <summary>
@@ -234,6 +340,72 @@ public sealed class PipeServer(string name, Action<Action> post, AppLog log, Tim
         catch (Exception e) when (e is OperationCanceledException or IOException or ObjectDisposedException)
         {
             // The client did not close in time, or is gone already.
+        }
+    }
+
+    /// <summary>
+    /// A connected client's messages waiting to be written, and the token that ends its connection: cancelled by
+    /// <see cref="Stop"/>, by a drop, or by a write that does not end once the client has gone.
+    /// </summary>
+    private sealed class Outbox : IDisposable
+    {
+        private readonly CancellationTokenSource _end;
+        private readonly Lock _gate = new();
+        private bool _closed;
+
+        public Outbox(CancellationToken stop)
+        {
+            _end = CancellationTokenSource.CreateLinkedTokenSource(stop);
+            End = _end.Token;
+        }
+
+        public Channel<PipeMessage> Messages { get; } = Channel.CreateBounded<PipeMessage>(
+            new BoundedChannelOptions(OutboxLength) { SingleReader = true, FullMode = BoundedChannelFullMode.Wait });
+
+        /// <summary>The token that ends the connection, read after the outbox is disposed too.</summary>
+        public CancellationToken End { get; }
+
+        /// <summary>Ends the connection of a client that reads nothing; false when it had already ended.</summary>
+        public bool Drop()
+        {
+            lock (_gate)
+            {
+                if (_closed)
+                {
+                    return false;
+                }
+
+                _closed = true;
+                _end.Cancel();
+                return true;
+            }
+        }
+
+        /// <summary>Takes no more messages; those taken are still written.</summary>
+        public void Close()
+        {
+            lock (_gate)
+            {
+                _closed = true;
+                Messages.Writer.TryComplete();
+            }
+        }
+
+        /// <summary>Cancels the write under way, once the outbox is closed.</summary>
+        public void Cancel()
+        {
+            lock (_gate)
+            {
+                _end.Cancel();
+            }
+        }
+
+        public void Dispose()
+        {
+            lock (_gate)
+            {
+                _end.Dispose();
+            }
         }
     }
 }

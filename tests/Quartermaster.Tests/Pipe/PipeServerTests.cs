@@ -192,6 +192,53 @@ public sealed class PipeServerTests : IDisposable
     }
 
     [Fact]
+    public async Task Send_ClientConnected_WritesEachInOrder()
+    {
+        _server.Start();
+        await using var client = await HandshakeAsync();
+        await Eventually(() => _events.Contains("connected"));
+
+        _server.Send(new SettingsState(Callouts: true));
+        _server.Send(new SettingsState(Callouts: false));
+
+        Assert.Equal(new SettingsState(true), await PipeFraming.ReadAsync(client, Token).WaitAsync(Wait, Token));
+        Assert.Equal(new SettingsState(false), await PipeFraming.ReadAsync(client, Token).WaitAsync(Wait, Token));
+    }
+
+    [Fact]
+    public async Task Send_NoClient_DoesNothing()
+    {
+        _server.Start();
+        _server.Send(new SettingsState(Callouts: true));
+
+        // A client that connects after it gets nothing of what was sent before.
+        await using var client = await HandshakeAsync();
+        await Eventually(() => _events.Contains("connected"));
+        _server.Send(new SettingsState(Callouts: false));
+
+        Assert.Equal(new SettingsState(false), await PipeFraming.ReadAsync(client, Token).WaitAsync(Wait, Token));
+    }
+
+    [Fact]
+    public async Task Send_ClientReadsNothing_DropsItAndServesTheNext()
+    {
+        _server.Start();
+        await using var first = await HandshakeAsync();
+        await Eventually(() => _events.Contains("connected"));
+
+        // The pipe's buffer takes some before the outbox fills.
+        await Eventually(() =>
+        {
+            _server.Send(new SettingsState(Callouts: true));
+            return _logText.ToString().Contains("The pipe dropped its client, since it read nothing of what was sent", StringComparison.Ordinal);
+        });
+
+        await Eventually(() => _events.Contains("disconnected"));
+        await using var second = await HandshakeAsync();
+        await Eventually(() => _events.Count(e => e == "connected") == 2);
+    }
+
+    [Fact]
     public async Task Stop_ClientConnected_ClosesThePipeAndEndsTheLoop()
     {
         _server.Start();
