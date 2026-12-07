@@ -151,6 +151,18 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private bool _uiConnected;
     private AppMessage.AppState? _appStateSent;
 
+    // The setup's state as last sent to the UI, on the dispatcher, so that it is sent once at each change, and what it
+    // is worked out from (ADR 0047 "The pages and their order").
+    private AppMessage.SetupState? _setupStateSent;
+    private readonly SetupCheck _setupCheck;
+
+    // The page asked for while no UI was connected, sent to the next UI that connects, since a UI already running but
+    // not connected takes the page's start as a second start, which brings its window forward without the page.
+    private SettingsPage? _pageAsked;
+
+    // Says whether the game has the focus, so that the first start's window does not take it (GAME-20).
+    private readonly IGameKeyboard _keyboard;
+
     // Whether the overlay is shown: changed on the dispatcher, read by the tray's menu (OverlayShown). Whether the last
     // click showed it to a connected UI, so that a UI that went as the click came is started again, once.
     private volatile bool _overlayShown;
@@ -216,6 +228,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
         _dispatcher = new Dispatcher(log);
         _places = new PlacesStatus(folder, log, () => _storeFill?.Store);
+        _setupCheck = new SetupCheck(folder, voice.Keys);
+        _keyboard = voice.Keyboard;
         _factions = new ContractFactionFiles(folder);
         _collections = new CollectionCounts(log, TimeProvider.System);
         var scheduler = new Scheduler(_dispatcher, TimeProvider.System, log);
@@ -684,6 +698,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _collections.Start();
         StartPipe();
         _events?.Listen(OpenSettings, _log);
+        PostUnlessStopped(OpenForFirstStart);
 
         ResumeLater(await LoadLedgerAsync());
 
@@ -813,6 +828,44 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     /// <inheritdoc/>
     public void OpenSettings() => PostUnlessStopped(() => OpenUi(overlay: false));
 
+    /// <summary>
+    /// Opens the settings window at <paramref name="page"/>: a connected UI is sent a <c>showPage</c>, and none is
+    /// started with the page's argument and sent the <c>showPage</c> as it connects (docs/app-pipe.md "The Settings"),
+    /// so that a tray item can open a page.
+    /// </summary>
+    internal void OpenSettingsAt(SettingsPage page) => PostUnlessStopped(() =>
+    {
+        if (_uiConnected)
+        {
+            _pipe?.Send(new AppMessage.ShowPage(page));
+            return;
+        }
+
+        if (OpenUi(overlay: false, page))
+        {
+            _pageAsked = page;
+        }
+    });
+
+    /// <summary>
+    /// On the dispatcher, once the pipe runs: opens the settings window by itself while the player has not seen it
+    /// (ADR 0047 "The first start"), as "Settings…" opens it, and without activating it while the game has the focus
+    /// (GAME-20).
+    /// </summary>
+    private void OpenForFirstStart()
+    {
+        if (_settings.SetupSeen)
+        {
+            return;
+        }
+
+        var activate = !_keyboard.GameHasFocus();
+        if (OpenUi(overlay: false, page: null, activate))
+        {
+            _log.Info(activate ? "The settings window was opened for the first start" : "The settings window was opened for the first start, without the focus, since the game has it");
+        }
+    }
+
     /// <inheritdoc/>
     public bool OverlayShown => _overlayShown;
 
@@ -841,14 +894,14 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     /// Starts the UI executable, for its overlay alone or its window; false, logged, when it could not be. None is started
     /// while an update is applied, which waits for the UI to end.
     /// </summary>
-    private bool OpenUi(bool overlay)
+    private bool OpenUi(bool overlay, SettingsPage? page = null, bool activate = true)
     {
         if (_applyingUpdate)
         {
             return false;
         }
 
-        if (_launcher.OpenUi(overlay) is not { } failure)
+        if (_launcher.OpenUi(overlay, page, activate) is not { } failure)
         {
             return true;
         }
@@ -865,9 +918,16 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     {
         _uiConnected = true;
         _appStateSent = null;
+        _setupStateSent = null;
         SendSettings();
         SendAppState();
+        SendSetupState();
         _pipe?.Send(new AppMessage.OverlayState(_overlayShown));
+        if (_pageAsked is { } page)
+        {
+            _pageAsked = null;
+            _pipe?.Send(new AppMessage.ShowPage(page));
+        }
 
         // A UI that connects while an update waits for the UI to end is asked to close too.
         if (_applyingUpdate)
@@ -930,6 +990,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             // A window that asks for what is already held, as one that raced the tray's change, is only answered.
             UiMessage.SetCallouts { On: var on } when on == _settings.Callouts => SendSettings,
             UiMessage.SetCallouts { On: var on } => () => SetCallouts(_ => on),
+
+            UiMessage.SetupSeen => MarkSetupSeen,
 
             // A hello after the handshake asks for nothing.
             UiMessage.Hello => () => { },
@@ -1107,6 +1169,53 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     {
         _tray.SetTooltip(Tooltip());
         SendAppState();
+        SendSetupState();
+    }
+
+    /// <summary>
+    /// On the dispatcher: sends a connected UI the setup's state, unless it was the last one sent; worked out only for
+    /// a connected UI, since it reads the disk (docs/app-pipe.md "The Settings").
+    /// </summary>
+    private void SendSetupState()
+    {
+        if (!_uiConnected)
+        {
+            return;
+        }
+
+        var state = _setupCheck.State(_settings, placesDone: _places.Index is not null && !_places.NeedsUpdate);
+        if (state == _setupStateSent)
+        {
+            return;
+        }
+
+        _setupStateSent = state;
+        _pipe?.Send(state);
+    }
+
+    /// <summary>
+    /// On the dispatcher: the window opened while the setup was not seen has closed, so the app writes
+    /// <c>setupSeen</c>, and opens the window by itself no more. A write that fails is logged, and the window opens at
+    /// the next start again.
+    /// </summary>
+    private void MarkSetupSeen()
+    {
+        if (_settings.SetupSeen)
+        {
+            return;
+        }
+
+        if (_store.Update(settings => settings with { SetupSeen = true }) is { } changed)
+        {
+            _settings = changed;
+            _log.Info("The first start's settings window was seen");
+        }
+        else
+        {
+            _log.Warning("The first start's window was not marked seen, since the settings can't be written");
+        }
+
+        SendSetupState();
     }
 
     /// <summary>On the dispatcher: sends a connected UI the app's state, unless it was the last one sent.</summary>
@@ -1306,6 +1415,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             {
                 SendSettings();
             }
+
+            SendSetupState();
         }
         else if (_settingsRetries++ < SettingsRetries)
         {
@@ -1417,6 +1528,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         {
             _tray.SetTooltip(Tooltip());
         }
+
+        SendSetupState();
     }
 
     private AppStatus Status() =>

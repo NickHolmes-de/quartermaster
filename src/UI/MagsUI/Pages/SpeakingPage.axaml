@@ -1,0 +1,14 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:pages="using:MagsUI.Pages"
+             x:Class="MagsUI.Pages.SpeakingPage"
+             x:DataType="pages:SpeakingModel">
+  <StackPanel Spacing="16">
+    <TextBlock FontSize="20" Text="{Binding Title}" />
+    <ToggleSwitch Content="Callouts"
+                  OnContent="On"
+                  OffContent="Off"
+                  IsEnabled="{Binding Settings.CalloutsKnown}"
+                  IsChecked="{Binding Settings.CalloutsOn, Mode=TwoWay}" />
+  </StackPanel>
+</UserControl>

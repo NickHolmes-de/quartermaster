@@ -1,18 +1,52 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ui="using:MagsUI"
+        xmlns:pages="using:MagsUI.Pages"
         x:Class="MagsUI.MainWindow"
-        x:DataType="ui:StatusModel"
-        Title="Mags"
-        Width="480" Height="220"
+        x:DataType="ui:SettingsModel"
+        Title="Mags Settings"
+        Width="780" Height="520"
+        MinWidth="560" MinHeight="380"
         WindowStartupLocation="CenterScreen">
-  <StackPanel Margin="24" Spacing="16" VerticalAlignment="Center">
-    <TextBlock TextWrapping="Wrap"
-               Text="{Binding Status}" />
-    <ToggleSwitch Content="Callouts"
-                  OnContent="On"
-                  OffContent="Off"
-                  IsEnabled="{Binding CalloutsKnown}"
-                  IsChecked="{Binding CalloutsOn, Mode=TwoWay}" />
-  </StackPanel>
+  <!-- Each page is shown through the template of its model's type (ADR 0047 "The pages and their order"). -->
+  <Window.DataTemplates>
+    <DataTemplate DataType="pages:SettingUpModel">
+      <pages:SettingUpPage />
+    </DataTemplate>
+    <DataTemplate DataType="pages:SpeakingModel">
+      <pages:SpeakingPage />
+    </DataTemplate>
+    <DataTemplate DataType="pages:PlainPageModel">
+      <pages:PlainPage />
+    </DataTemplate>
+  </Window.DataTemplates>
+  <Grid ColumnDefinitions="200,*">
+    <ListBox Grid.Column="0"
+             ItemsSource="{Binding Pages}"
+             SelectedItem="{Binding Current, Mode=TwoWay}">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="pages:PageModel">
+          <TextBlock Text="{Binding Title}" />
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+    <DockPanel Grid.Column="1" Margin="24,16">
+      <TextBlock DockPanel.Dock="Top"
+                 Margin="0,0,0,16"
+                 TextWrapping="Wrap"
+                 Opacity="0.7"
+                 Text="{Binding Status.Status}" />
+      <!-- The walk's buttons: neither is a default button, and neither starts an action (GAME-20). -->
+      <StackPanel DockPanel.Dock="Bottom"
+                  Orientation="Horizontal"
+                  HorizontalAlignment="Right"
+                  Spacing="8"
+                  Margin="0,16,0,0"
+                  IsVisible="{Binding ShowsWalk}">
+        <Button Content="Skip" Command="{Binding Skip}" />
+        <Button Content="Next" Command="{Binding Next}" />
+      </StackPanel>
+      <ContentControl Content="{Binding Current}" />
+    </DockPanel>
+  </Grid>
 </Window>

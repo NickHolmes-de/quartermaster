@@ -10,6 +10,7 @@ namespace Mags.Protocol;
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(Hello), "hello")]
 [JsonDerivedType(typeof(SetCallouts), "setCallouts")]
+[JsonDerivedType(typeof(SetupSeen), "setupSeen")]
 public closed record UiMessage
 {
     /// <summary>The UI's first message: the protocol's version it speaks.</summary>
@@ -20,6 +21,12 @@ public closed record UiMessage
     /// <see cref="AppMessage.SettingsState"/> of what was written.
     /// </summary>
     public sealed record SetCallouts(bool On) : UiMessage;
+
+    /// <summary>
+    /// The window opened while the setup was not seen has closed, whether the player finished the walk or left it, so
+    /// that the app no longer opens it by itself at its start (ADR 0047 "The first start").
+    /// </summary>
+    public sealed record SetupSeen : UiMessage;
 }
 
 /// <summary>

@@ -23,4 +23,17 @@ public static class Contract
     /// background app says so as it connects, and ends if not.
     /// </summary>
     public const string OverlayArgument = "--overlay";
+
+    /// <summary>
+    /// The UI executable's argument that opens the settings window at a page, followed by the page's name
+    /// (<see cref="SettingsPageNames"/>), so that a tray item can open a page when no UI is connected.
+    /// </summary>
+    public const string PageArgument = "--page";
+
+    /// <summary>
+    /// The UI executable's argument that opens the settings window without activating it, as the background app
+    /// opens it by itself while the game's window is the foreground window, so that a key meant for the game never
+    /// reaches the window (GAME-20).
+    /// </summary>
+    public const string NoActivateArgument = "--no-activate";
 }

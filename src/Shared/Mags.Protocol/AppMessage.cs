@@ -14,6 +14,8 @@ namespace Mags.Protocol;
 [JsonDerivedType(typeof(AppState), "appState")]
 [JsonDerivedType(typeof(OverlayState), "overlayState")]
 [JsonDerivedType(typeof(CloseUi), "closeUi")]
+[JsonDerivedType(typeof(SetupState), "setupState")]
+[JsonDerivedType(typeof(ShowPage), "showPage")]
 public closed record AppMessage
 {
     /// <summary>The app's answer to the UI's hello: the protocol's version it speaks.</summary>
@@ -48,6 +50,26 @@ public closed record AppMessage
     /// belongs to (docs/app-install.md "Updates").
     /// </summary>
     public sealed record CloseUi : AppMessage;
+
+    /// <summary>
+    /// The setup's state, which the overview shows (ADR 0047 "The first start"): whether the player has
+    /// <paramref name="Seen"/> the first start's window, and whether each step is done, worked out by the app from what
+    /// is in place, never from a flag. Voice Chat has no state, since the app can't see whether the chat mutes. Sent
+    /// once a client connects and again when one of its parts changes.
+    /// </summary>
+    /// <param name="VoiceFiles">Whether the speech model's and the speaking voice's files are in place.</param>
+    /// <param name="PushToTalk">Whether a push-to-talk button is picked.</param>
+    /// <param name="Speaking">Whether every clip is made for the table and the voice.</param>
+    /// <param name="AnthropicKey">Whether a key is set, as <c>key status</c> says it, without reading it.</param>
+    /// <param name="GameData">Whether the store of places is there and matches the game's build, as far as it is known.</param>
+    /// <param name="Overlay">Whether the overlay's hotkey is set.</param>
+    public sealed record SetupState(bool Seen, bool VoiceFiles, bool PushToTalk, bool Speaking, bool AnthropicKey, bool GameData, bool Overlay) : AppMessage;
+
+    /// <summary>
+    /// The settings window is to show <paramref name="Page"/>, opened if it is not, as a tray item asks while a UI is
+    /// connected; a UI not connected is started with <see cref="Contract.PageArgument"/> in its place.
+    /// </summary>
+    public sealed record ShowPage(SettingsPage Page) : AppMessage;
 }
 
 /// <summary>

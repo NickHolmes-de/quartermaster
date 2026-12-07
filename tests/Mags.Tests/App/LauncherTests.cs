@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using Mags.App;
+using Mags.Protocol;
 
 namespace Mags.Tests.App;
 
@@ -68,6 +69,22 @@ public class LauncherTests
         var info = Assert.Single(_started);
         Assert.Equal(@"C:\App\MagsUI.exe", info.FileName);
         Assert.Equal(["--overlay"], info.ArgumentList);
+    }
+
+    [Fact]
+    public void OpenUi_APageNotActivated_StartsTheWindowWithBothArguments()
+    {
+        Assert.Null(new Launcher(@"C:\App\Mags.exe", Start).OpenUi(overlay: false, SettingsPage.AnthropicKey, activate: false));
+
+        Assert.Equal(["--page", "anthropicKey", "--no-activate"], Assert.Single(_started).ArgumentList);
+    }
+
+    [Fact]
+    public void OpenUi_OverlayWithAPage_GivesOnlyTheOverlayArgument()
+    {
+        Assert.Null(new Launcher(@"C:\App\Mags.exe", Start).OpenUi(overlay: true, SettingsPage.General, activate: false));
+
+        Assert.Equal(["--overlay"], Assert.Single(_started).ArgumentList);
     }
 
     [Fact]

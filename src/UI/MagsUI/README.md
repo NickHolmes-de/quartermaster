@@ -1,17 +1,19 @@
 # MagsUI
 
-The UI executable, `MagsUI.exe`: a NativeAOT program of its own, on Avalonia 12 with compiled bindings only, that holds the app's windows and is a facade over the background app, which it reaches over the pipe (ADR 0043). Only the background app starts it, from the tray's "Settings…" and "Overlay". So far it shows the settings' placeholder, which says whether it reached the background app and switches the callouts through it, and the overlay's placeholder, which shows one reading over the game. How it runs is `docs/app.md` "The UI Executable".
+The UI executable, `MagsUI.exe`: a NativeAOT program of its own, on Avalonia 12 with compiled bindings only, that holds the app's windows and is a facade over the background app, which it reaches over the pipe (ADR 0043). Only the background app starts it, from the tray's "Settings…" and "Overlay", and by itself at the first start. So far it shows the settings window, which says whether it reached the background app, has its pages in ADR 0047's order with the overview and the first start's walk, and switches the callouts through it, and the overlay's placeholder, which shows one reading over the game. How it runs is `docs/app.md` "The UI Executable".
 
 ## Entry Points
 
-- `Program`: the single instance (`UiInstance`, its mutex named by `Contract.UiMutexName`), `--overlay` (`Contract.OverlayArgument`), then Avalonia's Windows platform, Skia and HarfBuzz.
+- `Program`: the single instance (`UiInstance`, its mutex named by `Contract.UiMutexName`), the command line (`UiStart`: `--overlay`, `--page`, `--no-activate`), then Avalonia's Windows platform, Skia and HarfBuzz.
 - `App`: opens the window unless started for the overlay alone, runs the link to the background app, shows or hides the overlay as the app says (`OverlayFollower`), and ends the process once neither is shown.
+- `MainWindow`, with `SettingsModel`: the settings window, its list of pages, the walk's "Next" and "Skip", and the page shown, each page a model in `Pages/` matched to its view by type.
 - `OverlayWindow`, with `OverlayModel`: the overlay, with GAME-14's window styles set on its handle.
 - `Link/BackgroundLink`: the handshake through a `PipeClient` of `Mags.Protocol`'s, on the pipe `Contract.PipeName` (`ForTheBackgroundApp`), reading and sending through the `UiEnd` it opens, holding the connection, and trying again while no app answers, with its states in `Link/LinkState`.
 
 ## Folders
 
 - `Link/`: the link to the background app and its states.
+- `Pages/`: the settings window's pages, each a model and its view: `SettingUpModel` (the overview and its steps), `SpeakingModel` and `PlainPageModel`.
 - `Native/`: the Windows calls beside Avalonia's, through `LibraryImport`.
 
 ## Dependencies
@@ -22,4 +24,4 @@ The UI executable, `MagsUI.exe`: a NativeAOT program of its own, on Avalonia 12 
 
 ## Tests
 
-`tests/Mags.Tests/MagsUI/`: `Link/` for the link's states, `OverlayFollowerTests` for when the overlay shows and the process ends, and `OverlayModelTests` for the reading and the overlay's window styles. The handshake itself is tested in `Protocol/PipeClientTests.cs`. The overlay drawn over a window, letting a click through and leaving the focus, was checked by hand on the published executable (`docs/app-measuring.md` "The UI Executable").
+`tests/Mags.Tests/MagsUI/`: `Link/` for the link's states, `SettingsModelTests` for the pages, the walk and the overview's steps, `UiStartTests` for the command line, `OverlayFollowerTests` for when the overlay shows and the process ends, and `OverlayModelTests` for the reading and the overlay's window styles. The handshake itself is tested in `Protocol/PipeClientTests.cs`. The overlay drawn over a window, letting a click through and leaving the focus, was checked by hand on the published executable (`docs/app-measuring.md` "The UI Executable").

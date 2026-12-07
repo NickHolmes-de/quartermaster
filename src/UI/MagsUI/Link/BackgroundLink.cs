@@ -37,6 +37,12 @@ internal sealed class BackgroundLink(Func<CancellationToken, Task<PipeHandshake>
     /// <summary>Raised on the loop's thread when the app asks the UI to close, as before it applies an update.</summary>
     public event Action? CloseAsked;
 
+    /// <summary>Raised on the loop's thread with each state of the setup the app sends, for the overview.</summary>
+    public event Action<AppMessage.SetupState>? SetupChanged;
+
+    /// <summary>Raised on the loop's thread when the app asks the window to show a page.</summary>
+    public event Action<SettingsPage>? PageAsked;
+
     /// <summary>The state last raised.</summary>
     public LinkState State { get; private set; } = new Reaching();
 
@@ -149,6 +155,8 @@ internal sealed class BackgroundLink(Func<CancellationToken, Task<PipeHandshake>
                     AppMessage.AppState state => Raised(AppStateChanged, state),
                     AppMessage.OverlayState state => Raised(OverlayChanged, state),
                     AppMessage.CloseUi => Raised(CloseAsked),
+                    AppMessage.SetupState state => Raised(SetupChanged, state),
+                    AppMessage.ShowPage { Page: var page } => Raised(PageAsked, page),
 
                     // A hello after the handshake says nothing new.
                     AppMessage.Hello => null,

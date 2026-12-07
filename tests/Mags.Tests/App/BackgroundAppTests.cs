@@ -31,7 +31,12 @@ public sealed class BackgroundAppTests : IDisposable
     public BackgroundAppTests()
     {
         _log = new AppLog(_logText, TimeProvider.System, profile: null);
-        _app = Build(new Settings { StartWithWindows = false }, _pipeName, AppEvents.Create(_showEvent));
+
+        // The file too, since the app reads the settings again as it starts, so that the first start's window is seen.
+        Directory.CreateDirectory(_folder);
+        var settings = new Settings { StartWithWindows = false, SetupSeen = true };
+        new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Save(settings);
+        _app = Build(settings, _pipeName, AppEvents.Create(_showEvent));
     }
 
     /// <summary>An app over the test's fakes, with <paramref name="settings"/> and, when given, an updater.</summary>
@@ -87,7 +92,7 @@ public sealed class BackgroundAppTests : IDisposable
     {
         using var feed = new Install.UpdateTestFeed();
         var host = new Install.FakeFeedHost();
-        var settings = new Settings { StartWithWindows = false, UpdateFeed = "http://feed.example/mags/" };
+        var settings = new Settings { StartWithWindows = false, SetupSeen = true, UpdateFeed = "http://feed.example/mags/" };
         new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Save(settings);
         using var app = Build(
             settings,
@@ -230,7 +235,7 @@ public sealed class BackgroundAppTests : IDisposable
     private BackgroundApp BuildWithUpdate(Install.UpdateTestFeed feed)
     {
         feed.WriteFolder(new Install.FeedEntry("0.4.2", Install.UpdateTestFeed.Bytes(4096)));
-        var settings = new Settings { StartWithWindows = false, UpdateFeed = feed.Folder };
+        var settings = new Settings { StartWithWindows = false, SetupSeen = true, UpdateFeed = feed.Folder };
         new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Save(settings);
         return Build(settings, _pipeName, events: null, new Mags.Install.Updater(feed.Locator, new Install.FakeFeedHost(), _log));
     }
@@ -255,7 +260,7 @@ public sealed class BackgroundAppTests : IDisposable
         _process.Game = new RunningGame(@"C:\Games\StarCitizen\LIVE\Bin64\StarCitizen.exe", null);
         _reader.FailToStop = true;
         var store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
-        store.Save(new Settings { StartWithWindows = false, SharedButton = PushToTalkButton.Key(0x1D, extended: true) });
+        store.Save(new Settings { StartWithWindows = false, SetupSeen = true, SharedButton = PushToTalkButton.Key(0x1D, extended: true) });
         var run = _app.RunAsync();
         await Eventually(() => _tray.Tooltips.Any(t => t.StartsWith("Mags: recording (LIVE)\nVoice ready", StringComparison.Ordinal)));
 
@@ -275,7 +280,7 @@ public sealed class BackgroundAppTests : IDisposable
     public async Task LoadVoice_UsesThePlaybackDevicePickedBeforeTheStartAndMeanwhile()
     {
         var store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
-        store.Save(new Settings { StartWithWindows = false, SharedButton = PushToTalkButton.Key(0x1D, extended: true), PlaybackDevice = "{0.0.0.00000000}.{b}" });
+        store.Save(new Settings { StartWithWindows = false, SetupSeen = true, SharedButton = PushToTalkButton.Key(0x1D, extended: true), PlaybackDevice = "{0.0.0.00000000}.{b}" });
         Assert.Null(_output.Device);
         var run = _app.RunAsync();
         await Eventually(() => _output.Device == "{0.0.0.00000000}.{b}");
@@ -374,7 +379,7 @@ public sealed class BackgroundAppTests : IDisposable
 
         Assert.False(Commands.StartsWithWindows);
         Assert.Null(_key.Value);
-        Assert.False(File.Exists(Path.Combine(_folder, SettingsStore.FileName)));
+        Assert.False(new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Load().StartWithWindows);
         Assert.DoesNotContain("Mags.exe", _logText.ToString(), StringComparison.Ordinal);
 
         await _app.ShutdownAsync();
@@ -385,6 +390,7 @@ public sealed class BackgroundAppTests : IDisposable
     public async Task Command_StartWithWindows_TheSettingsCantBeWritten_PutsTheRunKeyBack()
     {
         // A folder where the file goes, so that the file can't replace it.
+        File.Delete(Path.Combine(_folder, SettingsStore.FileName));
         Directory.CreateDirectory(Path.Combine(_folder, SettingsStore.FileName));
         var run = _app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
@@ -425,6 +431,134 @@ public sealed class BackgroundAppTests : IDisposable
         await Eventually(() => _commands.Count == 1);
 
         Assert.Equal(UiStarted, _commands[0]);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task RunAsync_SetupNotSeen_OpensTheWindowForTheFirstStart()
+    {
+        _keyboard.HasFocus = false;
+        var unseen = new Settings { StartWithWindows = false };
+        new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Save(unseen);
+        using var app = Build(unseen, _pipeName, events: null);
+        var run = app.RunAsync();
+
+        await Eventually(() => _commands.Contains(UiStarted));
+        Assert.Contains("The settings window was opened for the first start", _logText.ToString(), StringComparison.Ordinal);
+
+        await app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task RunAsync_SetupNotSeenAndTheGameHasTheFocus_OpensTheWindowBehindIt()
+    {
+        _keyboard.HasFocus = true;
+        var unseen = new Settings { StartWithWindows = false };
+        new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Save(unseen);
+        using var app = Build(unseen, _pipeName, events: null);
+        var run = app.RunAsync();
+
+        await Eventually(() => _commands.Contains(UiStarted + " behind"));
+        Assert.Contains("The settings window was opened for the first start, without the focus, since the game has it", _logText.ToString(), StringComparison.Ordinal);
+
+        await app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task RunAsync_SetupSeen_OpensNoWindow()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        // The first start's check is posted before a UI's connection is handled, so it has run once a UI is open.
+        await using var ui = await OpenUiAsync();
+
+        Assert.Empty(_commands);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Pipe_AUiConnects_IsSentTheSetupsState()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await using var ui = await ConnectUiAsync();
+        await ReadAsync(ui);
+        await ReadAsync(ui);
+
+        var state = Assert.IsType<AppMessage.SetupState>(await ReadAsync(ui));
+
+        Assert.True(state.Seen);
+        Assert.False(state.VoiceFiles);
+        Assert.False(state.PushToTalk);
+        Assert.True(state.AnthropicKey);
+        Assert.False(state.Overlay);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Pipe_SetupSeen_WritesItAndSendsTheNewState()
+    {
+        var unseen = new Settings { StartWithWindows = false };
+        new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Save(unseen);
+        using var app = Build(unseen, _pipeName, events: null);
+        var run = app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await using var ui = await OpenUiAsync();
+
+        await ui.WriteAsync(new UiMessage.SetupSeen(), TestContext.Current.CancellationToken);
+
+        Assert.True(Assert.IsType<AppMessage.SetupState>(await ReadAsync(ui)).Seen);
+        Assert.True(new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Load().SetupSeen);
+        Assert.Contains("The first start's settings window was seen", _logText.ToString(), StringComparison.Ordinal);
+
+        await app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task OpenSettingsAt_AUiConnected_SendsItThePage()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await using var ui = await OpenUiAsync();
+
+        _app.OpenSettingsAt(SettingsPage.VoiceChat);
+
+        Assert.Equal(new AppMessage.ShowPage(SettingsPage.VoiceChat), await ReadAsync(ui));
+        Assert.Empty(_commands);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task OpenSettingsAt_NoUiConnected_StartsTheUiAtThePageAndSendsItAsItConnects()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        _app.OpenSettingsAt(SettingsPage.VoiceChat);
+
+        await Eventually(() => _commands.Contains(UiStarted + " at voiceChat"));
+
+        // A UI already running took the start as a second start, so the page is sent as a UI connects, once.
+        await using (var ui = await OpenUiAsync())
+        {
+            Assert.Equal(new AppMessage.ShowPage(SettingsPage.VoiceChat), await ReadAsync(ui));
+        }
+
+        await using var again = await OpenUiAsync();
+        Commands.ToggleOverlay();
+        Assert.Equal(new AppMessage.OverlayState(Shown: true), await ReadAsync(again));
 
         await _app.ShutdownAsync();
         await run;
@@ -488,7 +622,7 @@ public sealed class BackgroundAppTests : IDisposable
     public async Task Start_AButtonPicked_LoadsVoiceWithNoSwitch()
     {
         var store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
-        store.Save(new Settings { StartWithWindows = false, SharedButton = PushToTalkButton.Key(0x1D, extended: true) });
+        store.Save(new Settings { StartWithWindows = false, SetupSeen = true, SharedButton = PushToTalkButton.Key(0x1D, extended: true) });
         var run = _app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
@@ -515,7 +649,7 @@ public sealed class BackgroundAppTests : IDisposable
     {
         _speech.Problem = new Mags.Voice.SpeechModelMissing();
         var store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
-        store.Save(new Settings { StartWithWindows = false, SharedButton = PushToTalkButton.Key(0x1D, extended: true) });
+        store.Save(new Settings { StartWithWindows = false, SetupSeen = true, SharedButton = PushToTalkButton.Key(0x1D, extended: true) });
         var run = _app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice: the speech model is not in the app's folder\nGame data: not built yet", StringComparison.Ordinal));
@@ -581,7 +715,7 @@ public sealed class BackgroundAppTests : IDisposable
     {
         _keys.Keys.Clear();
         var store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
-        store.Save(new Settings { StartWithWindows = false, SharedButton = PushToTalkButton.Key(0x1D, extended: true) });
+        store.Save(new Settings { StartWithWindows = false, SetupSeen = true, SharedButton = PushToTalkButton.Key(0x1D, extended: true) });
         var run = _app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
@@ -599,7 +733,7 @@ public sealed class BackgroundAppTests : IDisposable
     {
         _voiceLoader.Present = false;
         var store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
-        store.Save(new Settings { StartWithWindows = false, SharedButton = PushToTalkButton.Key(0x1D, extended: true) });
+        store.Save(new Settings { StartWithWindows = false, SetupSeen = true, SharedButton = PushToTalkButton.Key(0x1D, extended: true) });
         var run = _app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
@@ -615,7 +749,7 @@ public sealed class BackgroundAppTests : IDisposable
     public async Task Voice_WithAKey_LogsNoPartOfIt()
     {
         var store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
-        store.Save(new Settings { StartWithWindows = false, SharedButton = PushToTalkButton.Key(0x1D, extended: true) });
+        store.Save(new Settings { StartWithWindows = false, SetupSeen = true, SharedButton = PushToTalkButton.Key(0x1D, extended: true) });
         var run = _app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
@@ -632,7 +766,7 @@ public sealed class BackgroundAppTests : IDisposable
     {
         _keyboard.Refuse = true;
         var store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
-        store.Save(new Settings { StartWithWindows = false, PrivateButton = PushToTalkButton.Key(0x1D, extended: true) });
+        store.Save(new Settings { StartWithWindows = false, SetupSeen = true, PrivateButton = PushToTalkButton.Key(0x1D, extended: true) });
         var run = _app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         await Eventually(() => _app.VoiceReady);
@@ -687,6 +821,7 @@ public sealed class BackgroundAppTests : IDisposable
 
         Assert.Equal(new AppMessage.SettingsState(Callouts: true), await ReadAsync(ui));
         Assert.Equal(new AppMessage.AppState(new AppActivity.Waiting()), await ReadAsync(ui));
+        Assert.IsType<AppMessage.SetupState>(await ReadAsync(ui));
         Assert.Equal(new AppMessage.OverlayState(Shown: false), await ReadAsync(ui));
 
         await _app.ShutdownAsync();
@@ -739,6 +874,7 @@ public sealed class BackgroundAppTests : IDisposable
         await Eventually(() => _commands.Contains(UiStartedForOverlay));
 
         await using var ui = await ConnectUiAsync();
+        await ReadAsync(ui);
         await ReadAsync(ui);
         await ReadAsync(ui);
 
@@ -856,6 +992,7 @@ public sealed class BackgroundAppTests : IDisposable
     public async Task Pipe_SetCallouts_TheSettingsCantBeWritten_SendsTheStateUnchanged()
     {
         // A folder where the file goes, so that the file can't replace it.
+        File.Delete(Path.Combine(_folder, SettingsStore.FileName));
         Directory.CreateDirectory(Path.Combine(_folder, SettingsStore.FileName));
         var run = _app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
@@ -871,11 +1008,11 @@ public sealed class BackgroundAppTests : IDisposable
         await run;
     }
 
-    /// <summary>Connects as the UI does, and reads the three messages the app sends a UI that connects.</summary>
+    /// <summary>Connects as the UI does, and reads the four messages the app sends a UI that connects.</summary>
     private async Task<UiEnd> OpenUiAsync()
     {
         var ui = await ConnectUiAsync();
-        for (var i = 0; i < 3; i++)
+        for (var i = 0; i < 4; i++)
         {
             await ReadAsync(ui);
         }
@@ -987,10 +1124,13 @@ public sealed class BackgroundAppTests : IDisposable
 
         public void OpenCommand(string command) => commands.Add(command);
 
-        /// <summary>Kept among the commands as <see cref="UiStarted"/>, or <see cref="UiStartedForOverlay"/>.</summary>
-        public string? OpenUi(bool overlay)
+        /// <summary>
+        /// Kept among the commands as <see cref="UiStarted"/>, or <see cref="UiStartedForOverlay"/>, with the page
+        /// and " behind" when it is not activated.
+        /// </summary>
+        public string? OpenUi(bool overlay, SettingsPage? page = null, bool activate = true)
         {
-            commands.Add(overlay ? UiStartedForOverlay : UiStarted);
+            commands.Add((overlay ? UiStartedForOverlay : UiStarted) + (page is { } shown ? $" at {shown.Name}" : "") + (activate ? "" : " behind"));
             return null;
         }
     }

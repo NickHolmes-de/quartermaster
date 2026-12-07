@@ -176,6 +176,27 @@ public sealed class BackgroundLinkTests : IDisposable
     }
 
     [Fact]
+    public async Task RunAsync_AppSendsTheSetupAndAPage_RaisesEach()
+    {
+        var state = new AppMessage.SetupState(Seen: false, VoiceFiles: true, PushToTalk: false, Speaking: false, AnthropicKey: false, GameData: false, Overlay: false);
+        var stream = new MemoryStream();
+        await PipeFraming.WriteAsync(stream, state, TestContext.Current.CancellationToken);
+        await PipeFraming.WriteAsync(stream, new AppMessage.ShowPage(SettingsPage.PushToTalk), TestContext.Current.CancellationToken);
+        stream.Position = 0;
+        _outcomes.Enqueue(() => new HandshakeOpened(new UiEnd(stream)));
+        var link = Link();
+        var states = new List<AppMessage.SetupState>();
+        var pages = new List<SettingsPage>();
+        link.SetupChanged += states.Add;
+        link.PageAsked += pages.Add;
+
+        await link.RunAsync(_stop.Token);
+
+        Assert.Equal([state], states);
+        Assert.Equal([SettingsPage.PushToTalk], pages);
+    }
+
+    [Fact]
     public async Task SendAsync_Connected_WritesTheMessage()
     {
         // A connection the app holds open until the test has sent, then closes.

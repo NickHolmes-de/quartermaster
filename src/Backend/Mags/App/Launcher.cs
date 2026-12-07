@@ -18,10 +18,11 @@ internal interface ILauncher
 
     /// <summary>
     /// Starts the UI executable from beside this one, with <see cref="Contract.OverlayArgument"/> when
-    /// <paramref name="overlay"/>, so that it shows the overlay alone; null when it started, else why not, as the log may
-    /// hold it: no path and no message.
+    /// <paramref name="overlay"/>, so that it shows the overlay alone, else with its window at <paramref name="page"/>,
+    /// when given, and not activated unless <paramref name="activate"/>; null when it started, else why not, as the log
+    /// may hold it: no path and no message.
     /// </summary>
-    string? OpenUi(bool overlay);
+    string? OpenUi(bool overlay, SettingsPage? page = null, bool activate = true);
 }
 
 /// <summary>
@@ -66,7 +67,7 @@ internal sealed class Launcher(string? executable, Func<ProcessStartInfo, IDispo
     /// Starts the UI executable directly, never through the shell, so that only the file beside this executable is
     /// started. A UI already running brings its window forward and exits (docs/app.md "The UI Executable").
     /// </summary>
-    public string? OpenUi(bool overlay)
+    public string? OpenUi(bool overlay, SettingsPage? page = null, bool activate = true)
     {
         if (Path.GetDirectoryName(executable) is not { Length: > 0 } folder)
         {
@@ -79,6 +80,19 @@ internal sealed class Launcher(string? executable, Func<ProcessStartInfo, IDispo
             if (overlay)
             {
                 info.ArgumentList.Add(Contract.OverlayArgument);
+            }
+            else
+            {
+                if (page is { } shown)
+                {
+                    info.ArgumentList.Add(Contract.PageArgument);
+                    info.ArgumentList.Add(shown.Name);
+                }
+
+                if (!activate)
+                {
+                    info.ArgumentList.Add(Contract.NoActivateArgument);
+                }
             }
 
             start(info)?.Dispose();

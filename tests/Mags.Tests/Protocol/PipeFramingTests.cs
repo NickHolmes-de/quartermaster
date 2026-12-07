@@ -24,6 +24,11 @@ public sealed class PipeFramingTests
         { new AppMessage.AppState(new AppActivity.LedgerProblem()), """{"type":"appState","activity":{"type":"ledgerProblem"}}""" },
         { new AppMessage.OverlayState(Shown: true), """{"type":"overlayState","shown":true}""" },
         { new AppMessage.CloseUi(), """{"type":"closeUi"}""" },
+        {
+            new AppMessage.SetupState(Seen: false, VoiceFiles: true, PushToTalk: false, Speaking: true, AnthropicKey: false, GameData: true, Overlay: false),
+            """{"type":"setupState","seen":false,"voiceFiles":true,"pushToTalk":false,"speaking":true,"anthropicKey":false,"gameData":true,"overlay":false}"""
+        },
+        { new AppMessage.ShowPage(SettingsPage.AnthropicKey), """{"type":"showPage","page":"anthropicKey"}""" },
     };
 
     /// <summary>Each case of the UI's messages, with its JSON.</summary>
@@ -31,6 +36,7 @@ public sealed class PipeFramingTests
     {
         { new UiMessage.Hello(5), """{"type":"hello","version":5}""" },
         { new UiMessage.SetCallouts(On: true), """{"type":"setCallouts","on":true}""" },
+        { new UiMessage.SetupSeen(), """{"type":"setupSeen"}""" },
     };
 
     [Theory]

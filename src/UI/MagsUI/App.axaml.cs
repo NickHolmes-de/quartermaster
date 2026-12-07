@@ -9,13 +9,16 @@ using MagsUI.Link;
 namespace MagsUI;
 
 /// <summary>
-/// The UI's Avalonia application: it opens the settings' window, unless it was started for the overlay alone, runs the
-/// link to the background app, shows each change of the link's state in the window, and shows or hides the overlay as
-/// the app says. It ends once neither is shown (docs/app.md "The UI Executable").
+/// The UI's Avalonia application: it opens the settings window, at the page it was started with and not activated when
+/// so started, unless it was started for the overlay alone, runs the link to the background app, shows each change of
+/// the link's state and the setup's in the window, opens a page the app asks for, and shows or hides the overlay as
+/// the app says. A window closed while the setup was not seen tells the app before the process may end. It ends once
+/// neither is shown (docs/app.md "The UI Executable").
 /// </summary>
 internal sealed partial class App : Application
 {
     private readonly StatusModel _model = new();
+    private readonly SettingsModel _settings;
     private readonly OverlayModel _overlayModel = new();
     private OverlayFollower _follower = new(startedForOverlay: false);
     private IClassicDesktopStyleApplicationLifetime? _desktop;
@@ -27,14 +30,19 @@ internal sealed partial class App : Application
     // Set once the process has been told to end, so that it is told once.
     private bool _ending;
 
+    // Set while setupSeen is being sent, so that the process does not end, cancelling the write, before the app has it.
+    private bool _sendingSetupSeen;
+
     // The link's state as last posted to the UI thread.
     private LinkState _linkState = new Reaching();
 
     /// <summary>Called on the UI thread as the app exits.</summary>
     public Action? Exiting { get; init; }
 
-    /// <summary>Whether the UI was started for the overlay alone (<see cref="Contract.OverlayArgument"/>), with no window.</summary>
-    public bool OverlayOnly { get; init; }
+    /// <summary>How the background app started the UI: for the overlay alone, or its window at a page.</summary>
+    public UiStart Start { get; init; } = new(OverlayOnly: false, Page: null, Activate: true);
+
+    public App() => _settings = new SettingsModel(_model);
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
@@ -43,7 +51,7 @@ internal sealed partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             _desktop = desktop;
-            _follower = new OverlayFollower(startedForOverlay: OverlayOnly);
+            _follower = new OverlayFollower(startedForOverlay: Start.OverlayOnly);
 
             // The process ends when neither the window nor the overlay is shown, not with the last window closed, since
             // the overlay is hidden rather than closed and a UI started for the overlay has no window to close.
@@ -70,10 +78,12 @@ internal sealed partial class App : Application
                 ShowOverlay();
             });
             link.CloseAsked += () => Dispatcher.UIThread.Post(Close);
+            link.SetupChanged += state => Dispatcher.UIThread.Post(() => _settings.ShowSetup(state));
+            link.PageAsked += page => Dispatcher.UIThread.Post(() => OpenWindow(page));
             _model.CalloutsRequested += on => _ = RequestCalloutsAsync(on);
-            if (!OverlayOnly)
+            if (!Start.OverlayOnly)
             {
-                OpenWindow();
+                OpenWindow(Start.Page, Start.Activate);
             }
 
             _ = Task.Run(() => link.RunAsync(_token));
@@ -83,15 +93,23 @@ internal sealed partial class App : Application
     }
 
     /// <summary>Opens the window, or brings it forward, as a second start asks; may be called on any thread.</summary>
-    public void BringForward() => Dispatcher.UIThread.Post(OpenWindow);
+    public void BringForward() => Dispatcher.UIThread.Post(() => OpenWindow());
 
-    /// <summary>On the UI thread: opens the settings' window, or brings it forward when it is open.</summary>
-    private void OpenWindow()
+    /// <summary>
+    /// On the UI thread: opens the settings window at <paramref name="page"/>, when given, activated unless not
+    /// <paramref name="activate"/>, or brings it forward at that page when it is open.
+    /// </summary>
+    private void OpenWindow(SettingsPage? page = null, bool activate = true)
     {
         // A UI the app asked to close opens nothing, so that it ends.
         if (_follower.Closing)
         {
             return;
+        }
+
+        if (page is { } shown)
+        {
+            _settings.Show(shown);
         }
 
         if (_window is not null)
@@ -100,13 +118,35 @@ internal sealed partial class App : Application
             return;
         }
 
-        _window = new MainWindow { DataContext = _model };
+        _window = new MainWindow { DataContext = _settings, ShowActivated = activate };
         _window.Closed += (_, _) =>
         {
             _window = null;
-            EndIfNothingLeft();
+            _ = WindowClosedAsync();
         };
         _window.Show();
+    }
+
+    /// <summary>
+    /// On the UI thread: the window closed. One opened while the setup was not seen sends <c>setupSeen</c> first, so
+    /// that the app has it before the process may end; then the process ends if nothing is left.
+    /// </summary>
+    private async Task WindowClosedAsync()
+    {
+        if (_settings.WindowClosed() && _link is { } link)
+        {
+            _sendingSetupSeen = true;
+            try
+            {
+                await link.SendAsync(new UiMessage.SetupSeen(), _token);
+            }
+            finally
+            {
+                _sendingSetupSeen = false;
+            }
+        }
+
+        EndIfNothingLeft();
     }
 
     /// <summary>
@@ -128,6 +168,7 @@ internal sealed partial class App : Application
         if (state.Value is not Connected)
         {
             _model.ForgetCallouts();
+            _settings.ShowSetup(null);
             _overlayModel.Show(null);
         }
 
@@ -154,10 +195,13 @@ internal sealed partial class App : Application
         EndIfNothingLeft();
     }
 
-    /// <summary>On the UI thread: ends the process when neither the window nor the overlay is shown, nor asked for.</summary>
+    /// <summary>
+    /// On the UI thread: ends the process when neither the window nor the overlay is shown, nor asked for, and no
+    /// <c>setupSeen</c> is being sent.
+    /// </summary>
     private void EndIfNothingLeft()
     {
-        if (!_ending && _follower.NothingLeft(_window is not null, _linkState))
+        if (!_ending && !_sendingSetupSeen && _follower.NothingLeft(_window is not null, _linkState))
         {
             _ending = true;
             _desktop?.Shutdown();

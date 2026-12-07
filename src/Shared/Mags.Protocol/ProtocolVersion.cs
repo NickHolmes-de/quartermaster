@@ -8,5 +8,5 @@ namespace Mags.Protocol;
 public static class ProtocolVersion
 {
     /// <summary>The version this build speaks.</summary>
-    public const int Current = 5;
+    public const int Current = 6;
 }
