@@ -7,7 +7,7 @@ Serves ADR 0031 and DEV-10. Downloads sqlite.org's sqlite-dll-win-x64 zip of the
 artifacts/tools/sqlite-<version>/ when the DLL is not there yet, checks the zip's SHA-256, extracts sqlite3.dll
 alone, and checks the DLL's SHA-256, every time, so that a DLL changed after its download is caught too. Writes the
 DLL's full path to the pipeline. Called by check.ps1 before the build, so that the build and the tests find the DLL
-(src/Backend/Quartermaster.Store/Quartermaster.Store.csproj copies it into the output), and by publish.ps1, which copies it
+(src/Backend/Mags.Store/Mags.Store.csproj copies it into the output), and by publish.ps1, which copies it
 beside the executable. Changes only artifacts/tools/sqlite-<version>/.
 
 .EXAMPLE
@@ -24,7 +24,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $root = Split-Path -Parent $PSScriptRoot
 
-# SQLite's version, as src/Backend/Quartermaster.Store/Sqlite/SqliteLibrary.cs and Quartermaster.Store.csproj pin it (ADR 0031).
+# SQLite's version, as src/Backend/Mags.Store/Sqlite/SqliteLibrary.cs and Mags.Store.csproj pin it (ADR 0031).
 # To move to a newer one, take its zip's SHA-256 and the DLL's into that file too, and check the exports and compile
 # options the ADR names again.
 $version = '3540100'

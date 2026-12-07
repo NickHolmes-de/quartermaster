@@ -82,7 +82,7 @@ $checks = @(
     @{ Step = 34; Title = 'A callout in a debrief'; Sequences = @(, @('debrief was given in the', 'The clip (hydrogen|quantum)_\w+ played', 'Spoke \d+ sentences of Debrief text')) }
     @{ Step = 35; Title = "The session's debrief"; Sequences = @(, @("A session's debrief was given in the", 'Spoke [1-4] sentences of Debrief text')) }
     @{ Step = 36; Title = 'The mute key bound'; Sequences = @(, @('A private press opened no microphone, since the mute key is bound in the game')) }
-    @{ Step = 37; Title = "The callouts' item"; Sequences = @(, @('The callouts were switched off', 'Quartermaster \S+ started', 'The callouts are off')) }
+    @{ Step = 37; Title = "The callouts' item"; Sequences = @(, @('The callouts were switched off', 'Mags \S+ started', 'The callouts are off')) }
     @{ Step = 40; Title = 'Where a place is'; Sequences = @(, @('The tool query was called', 'The exchange ended: answered in')) }
     @{ Step = 41; Title = 'The nearest repair'; Sequences = @(, @('The tool query was called', 'The exchange ended: answered in')) }
     @{ Step = 42; Title = 'How long at this burn'; Sequences = @(, @('The tool query was called', 'The exchange ended: answered in')) }

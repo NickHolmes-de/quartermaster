@@ -38,7 +38,7 @@ Two things, both read only when the game starts, so the RSI Launcher is quit ful
 
 ## The Setup Check
 
-The app checks whether telemetry is switched on, and adds what is missing on the player's click, never on its own (ADR 0003). The code is `TelemetrySetup`, `UserConfig` and `UserEnvironment` in `src/Backend/Quartermaster.Game.Telemetry/Setup/`. Whatever shows the result to the player is a front end, which this phase does not have yet.
+The app checks whether telemetry is switched on, and adds what is missing on the player's click, never on its own (ADR 0003). The code is `TelemetrySetup`, `UserConfig` and `UserEnvironment` in `src/Backend/Mags.Game.Telemetry/Setup/`. Whatever shows the result to the player is a front end, which this phase does not have yet.
 
 - **What it reads**: the `user.cfg` of the channel found (`docs/game.md` "The Folder and the Channel"), and the user's `GRPC_CLIENT_SERVER_ENABLED` in `HKCU\Environment`.
 - **Its folder** is the game detection's `Install` (`docs/game.md` "Finding the Running Game"), passed as a function, so that the check always reads the folder last seen.
@@ -68,7 +68,7 @@ A frame has the parts `actor`, `vehicle`, `weapons`, `events`, `turret` and `for
 
 ## The Connection
 
-The app's client is its own, with no package (ADR 0004). The code is in `src/Backend/Quartermaster.Game.Telemetry/`: `Grpc/` holds the gRPC layer, and `TelemetryClient`, `TelemetryPorts` and `TelemetryConnection` build on it.
+The app's client is its own, with no package (ADR 0004). The code is in `src/Backend/Mags.Game.Telemetry/`: `Grpc/` holds the gRPC layer, and `TelemetryClient`, `TelemetryPorts` and `TelemetryConnection` build on it.
 
 - **The transport**: `GrpcClient` posts to `http://127.0.0.1:<port>/<service>/<method>` with HTTP/2 over plain TCP (`RequestVersionExact`), `content-type: application/grpc` and `te: trailers`. A request and each response carry gRPC's 5-byte prefix: a compression flag, always 0, and the length, big-endian (`GrpcFraming`). A compressed message, a body that ends inside a message, and a message over 4 MB are errors. The request is kept until its response has been read to the end, a stream's included. It is framed in one buffer and sent from it (`ReadOnlyMemoryContent`), and each method's path is a `Uri` made once (`TelemetryClient`), so that a call copies its request once and builds no path.
 - **The answer**: the status is `grpc-status` in the trailers, or in the headers when the server sends no body, with `grpc-message` percent-decoded (`GrpcStatus`). A status other than OK, a missing one and an HTTP status other than 200 throw `GrpcException`. A server that is not there throws `HttpRequestException`. The connection waits at most 2 s.

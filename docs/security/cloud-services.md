@@ -40,9 +40,9 @@ What the LLM returns is untrusted input (`docs/security/README.md` "Principles")
 
 ## The Model Downloads
 
-`quartermaster setup` fetches voice's model files from their upstream hosts (ADR 0016). A download carries no key and nothing of the player's, so it is not a cloud service's call, and CLOUD-1 does not hold for it; this requirement does.
+`mags setup` fetches voice's model files from their upstream hosts (ADR 0016). A download carries no key and nothing of the player's, so it is not a cloud service's call, and CLOUD-1 does not hold for it; this requirement does.
 
-> **CLOUD-12** `[Voice]` A model file MUST be downloaded only by `quartermaster setup`, only after the player has seen each download's size and host and answered yes in the console, never from redirected input, and only from the address the code names beside the file's pin, over HTTPS with Windows' certificate checks left on. Redirects MAY be followed, and only for these downloads. Each MUST be written to a temporary file of no more than its pinned size, checked against its SHA-256 pin, and moved into place only on a match; one that fails, and any download cut short, MUST be deleted (T42).
+> **CLOUD-12** `[Voice]` A model file MUST be downloaded only by `mags setup`, only after the player has seen each download's size and host and answered yes in the console, never from redirected input, and only from the address the code names beside the file's pin, over HTTPS with Windows' certificate checks left on. Redirects MAY be followed, and only for these downloads. Each MUST be written to a temporary file of no more than its pinned size, checked against its SHA-256 pin, and moved into place only on a match; one that fails, and any download cut short, MUST be deleted (T42).
 
 ## UEX's Terms
 

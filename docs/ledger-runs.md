@@ -65,7 +65,7 @@ An unwatched entry has no place: it is shown as a change made while not recorded
 - **A run is closed**, and counts in the measures, once it has an earning, or, for a contract, once it has ended. An earning that comes later, before the next run of its activity opens, joins it, and the figures follow at the next load.
 - **An open run**, with costs and no earning yet, is shown with its costs so far and its age, and is in no measure.
 - **The run's ship** is the ship the player piloted longest during its work ("Hours Flown" in `docs/ledger-measures.md`). A run with no piloting is under "no ship" in the report.
-- **The code** is `LedgerEntries` (the entries) and `LedgerRuns` (their places and the runs), in `src/Backend/Quartermaster.Ledger/`. A run holds its entries, its start (and whether it is implied), the end of its work and whether it is closed. Its ship, its hours and the running costs counted against it are the measures' ("The Measures" in `docs/ledger-measures.md`, "Running Costs").
+- **The code** is `LedgerEntries` (the entries) and `LedgerRuns` (their places and the runs), in `src/Backend/Mags.Ledger/`. A run holds its entries, its start (and whether it is implied), the end of its work and whether it is closed. Its ship, its hours and the running costs counted against it are the measures' ("The Measures" in `docs/ledger-measures.md`, "Running Costs").
 - **A contract's costs** that name a contract in their context go to that contract's reward, and those that name none to the next reward of the session. A contract that ended with no reward takes its own costs and is closed by its `failed`, `abandoned` or `ended` record, and what no reward or end has taken is an open run.
 - **The start from a `mode`** (5.0) is not used while the recorder writes no `mode` (#51), so every start of mining and salvage is implied.
 
@@ -137,7 +137,7 @@ What it costs to refuel, rearm, repair and claim a ship: fuel, ammunition, repai
 
 ## The Question
 
-An entry the rules can't place is asked about by `quartermaster label` (`docs/app-commands.md` "The Console Commands"), once for each kind of entry. The answer is a `label` record, which the loader applies as a rule.
+An entry the rules can't place is asked about by `mags label` (`docs/app-commands.md` "The Console Commands"), once for each kind of entry. The answer is a `label` record, which the loader applies as a rule.
 
 - **A kind of entry** is the entries alike in these fields of their context: credit or debit, `seat`, `role`, `landed`, `armistice`, `monitored`, and on 5.0 `mode`. A field left out is part of the kind as unknown. The ship, the amount, the time and the place's names are not, so that one answer covers a kind wherever and in whichever ship it comes.
 - **What is asked**: the kinds with unplaced entries, the one with the most first. For each, the kind in words ("a debit, on foot, inside an armistice zone"), and its entries, each with its local time, its amount, the ship and the stop's name ("The Ship's Fuel" in `docs/ledger-legs.md`). Text from the game is cleaned of control characters before it is printed (GAME-13).

@@ -43,7 +43,7 @@
 
   <!-- The analysers' rules, in one file at the root that applies to every file of every project. -->
   <ItemGroup>
-    <GlobalAnalyzerConfigFiles Include="$(MSBuildThisFileDirectory)Quartermaster.globalconfig" />
+    <GlobalAnalyzerConfigFiles Include="$(MSBuildThisFileDirectory)Mags.globalconfig" />
   </ItemGroup>
 
   <!-- Test projects are set up here, so that their .csproj holds only its project references and what its tests need beyond this. -->

@@ -19,7 +19,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="Quartermaster.Tests" />
+    <InternalsVisibleTo Include="Mags.Tests" />
   </ItemGroup>
 
   <!-- Avalonia's Windows platform, its Skia renderer and HarfBuzz's text shaping, without the other platforms

@@ -22,4 +22,4 @@ The UI executable, `MagsUI.exe`: a NativeAOT program of its own, on Avalonia 12 
 
 ## Tests
 
-`tests/Quartermaster.Tests/MagsUI/`: `Link/` for the link's states, `OverlayFollowerTests` for when the overlay shows and the process ends, and `OverlayModelTests` for the reading and the overlay's window styles. The handshake itself is tested in `Protocol/PipeClientTests.cs`. The overlay drawn over a window, letting a click through and leaving the focus, was checked by hand on the published executable (`docs/app-measuring.md` "The UI Executable").
+`tests/Mags.Tests/MagsUI/`: `Link/` for the link's states, `OverlayFollowerTests` for when the overlay shows and the process ends, and `OverlayModelTests` for the reading and the overlay's window styles. The handshake itself is tested in `Protocol/PipeClientTests.cs`. The overlay drawn over a window, letting a click through and leaving the focus, was checked by hand on the published executable (`docs/app-measuring.md` "The UI Executable").

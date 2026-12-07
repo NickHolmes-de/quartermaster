@@ -1,0 +1,29 @@
+{
+  "version": 2,
+  "dependencies": {
+    "net11.0": {
+      "mags.protocol": {
+        "type": "Project"
+      },
+      "mags.core": {
+        "type": "Project",
+        "dependencies": {
+          "Mags.Protocol": "[0.4.0, )"
+        }
+      },
+      "mags.gamedata": {
+        "type": "Project",
+        "dependencies": {
+          "Mags.Places": "[0.4.0, )"
+        }
+      },
+      "mags.places": {
+        "type": "Project",
+        "dependencies": {
+          "Mags.Core": "[0.4.0, )"
+        }
+      }
+    },
+    "net11.0/win-x64": {}
+  }
+}

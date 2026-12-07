@@ -6,9 +6,9 @@ Analyses the scripts, builds the solution and runs its tests, printing only what
 Serves CLAUDE.md "Build and Test" and languages/powershell.md "Build and Test Command".
 Runs PSScriptAnalyzer over the tracked scripts with PSScriptAnalyzerSettings.psd1, then
 checks that every InternalsVisibleTo, in a project file or the code, names only
-Quartermaster.Tests (ADR 0011) and that a project under src/UI/ references only projects under
+Mags.Tests (ADR 0011) and that a project under src/UI/ references only projects under
 src/Shared/ and one under src/Shared/ none, then fetches SQLite's pinned DLL with get-sqlite.ps1 (ADR 0031)
-if absent and checks it, then builds Quartermaster.slnx, then runs its tests. Prints
+if absent and checks it, then builds Mags.slnx, then runs its tests. Prints
 each finding, each wrong InternalsVisibleTo and each build error or warning once, with its
 path from the repository; each failed test with its message and the stack frames in the
 repository's code; and one summary line per step. A passing run prints five lines. Stops at
@@ -65,8 +65,8 @@ Set-StrictMode -Version Latest
 $root = Split-Path -Parent $PSScriptRoot
 $rootPrefix = $root.TrimEnd('\') + '\'
 $analyserVersion = '1.25.0'
-$solution = 'Quartermaster.slnx'
-$testProject = 'Quartermaster.Tests'
+$solution = 'Mags.slnx'
+$testProject = 'Mags.Tests'
 
 function Shorten([string] $line) {
     $line.Replace($rootPrefix, '') -replace '\s+\[[^\]]+\.csproj[^\]]*\]$', ''
@@ -161,7 +161,7 @@ try {
     }
     Write-Host ("boundaries ok: {0} projects, InternalsVisibleTo only to {1}, the UI over the shared projects alone ({2:F0} s)" -f $projects.Count, $testProject, $watch.Elapsed.TotalSeconds) -ForegroundColor Green
 
-    # SQLite's pinned DLL (ADR 0031), which Quartermaster.Store copies into the build's output for the tests.
+    # SQLite's pinned DLL (ADR 0031), which Mags.Store copies into the build's output for the tests.
     $watch.Restart()
     try {
         $null = & (Join-Path $PSScriptRoot 'get-sqlite.ps1')

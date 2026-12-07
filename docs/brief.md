@@ -1,4 +1,4 @@
-# Quartermaster: Brief
+# Mags: Brief
 
 A companion app for Star Citizen, written by the developer for their own use first. It records what happens in play, works out what it means, and tells the player what the game does not: what earned money over weeks of play, what each ship costs to run, how much fuel a route takes, how long the fuel lasts at this burn, and how this run compares with the last ten. The player talks to it, and it answers and acts on their command. It reads the game's local telemetry service and `Game.log`, never the game's process. An overlay over the game and a Stream Deck are optional front ends.
 
@@ -71,7 +71,7 @@ The reports:
 - **Each ship's running costs over time**, by kind (fuel, ammunition, repair), and per hour flown, so that what a ship costs to keep shows beside what it earns.
 - **Fuel used between stops**, by ship and route, with its spread across the legs flown, so that the fuel a trip needs is known before it starts.
 
-**In Phase 1 the reports are read in the console.** `quartermaster report` prints them, and `quartermaster label` asks about each kind of entry the rules cannot place. The tray menu opens the report in a terminal. So Phase 1 opens no endpoint and adds no UI framework. The overlay's phase gives the report a window.
+**In Phase 1 the reports are read in the console.** `mags report` prints them, and `mags label` asks about each kind of entry the rules cannot place. The tray menu opens the report in a terminal. So Phase 1 opens no endpoint and adds no UI framework. The overlay's phase gives the report a window.
 
 ### Derived Readings
 

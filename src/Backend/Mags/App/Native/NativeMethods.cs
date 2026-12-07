@@ -1,0 +1,219 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+
+namespace Mags.App.Native;
+
+/// <summary>
+/// The calls into Windows that the tray icon needs, source-generated with <c>LibraryImport</c> so that they
+/// need no reflection under NativeAOT (docs/app.md "The Process"). WinForms and WPF are not AOT-compatible.
+/// </summary>
+internal static partial class NativeMethods
+{
+    /// <summary>Plays a system sound, asynchronously; a sound that can't play is skipped.</summary>
+    public static void Play(SystemSound sound) => MessageBeep((uint)sound);
+
+    [LibraryImport("user32.dll", EntryPoint = "MessageBeep")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool MessageBeep(uint type);
+
+    public const uint WM_DESTROY = 0x0002;
+    public const uint WM_CLOSE = 0x0010;
+    public const uint WM_QUERYENDSESSION = 0x0011;
+    public const uint WM_ENDSESSION = 0x0016;
+    public const uint WM_COMMAND = 0x0111;
+    public const uint WM_NULL = 0x0000;
+    public const uint WM_LBUTTONUP = 0x0202;
+    public const uint WM_RBUTTONUP = 0x0205;
+    public const uint WM_APP = 0x8000;
+
+    public const uint NIM_ADD = 0;
+    public const uint NIM_MODIFY = 1;
+    public const uint NIM_DELETE = 2;
+    public const uint NIF_MESSAGE = 0x1;
+    public const uint NIF_ICON = 0x2;
+    public const uint NIF_TIP = 0x4;
+
+    public const uint MF_STRING = 0x0;
+    public const uint MF_GRAYED = 0x1;
+    public const uint MF_DISABLED = 0x2;
+    public const uint MF_CHECKED = 0x8;
+    public const uint MF_SEPARATOR = 0x800;
+    public const uint TPM_RIGHTBUTTON = 0x2;
+    public const uint TPM_RETURNCMD = 0x100;
+
+    /// <summary>The system's own application icon, until the app has an icon of its own.</summary>
+    public const int IDI_APPLICATION = 32512;
+
+    /// <summary>Windows' size of a tip: 128 UTF-16 characters, the last a null.</summary>
+    public const int TipLength = 128;
+
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+    public delegate nint WindowProc(nint window, uint message, nuint wParam, nint lParam);
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct WindowClass
+    {
+        public uint Size;
+        public uint Style;
+        public nint Procedure;
+        public int ClassExtra;
+        public int WindowExtra;
+        public nint Instance;
+        public nint Icon;
+        public nint Cursor;
+        public nint Background;
+        public nint MenuName;
+        public nint ClassName;
+        public nint SmallIcon;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct Point
+    {
+        public int X;
+        public int Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct Message
+    {
+        public nint Window;
+        public uint Id;
+        public nuint WParam;
+        public nint LParam;
+        public uint Time;
+        public Point Point;
+        public uint Private;
+    }
+
+    [InlineArray(TipLength)]
+    public struct TipBuffer
+    {
+        private ushort _element0;
+    }
+
+    [InlineArray(256)]
+    public struct InfoBuffer
+    {
+        private ushort _element0;
+    }
+
+    [InlineArray(64)]
+    public struct InfoTitleBuffer
+    {
+        private ushort _element0;
+    }
+
+    /// <summary>The Vista layout of <c>NOTIFYICONDATAW</c>.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct NotifyIconData
+    {
+        public uint Size;
+        public nint Window;
+        public uint Id;
+        public uint Flags;
+        public uint CallbackMessage;
+        public nint Icon;
+        public TipBuffer Tip;
+        public uint State;
+        public uint StateMask;
+        public InfoBuffer Info;
+        public uint Version;
+        public InfoTitleBuffer InfoTitle;
+        public uint InfoFlags;
+        public Guid Item;
+        public nint BalloonIcon;
+    }
+
+    [LibraryImport("kernel32.dll", EntryPoint = "GetModuleHandleW", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial nint GetModuleHandle(string? name);
+
+    [LibraryImport("user32.dll", EntryPoint = "RegisterClassExW", SetLastError = true)]
+    public static partial ushort RegisterClass(in WindowClass windowClass);
+
+    [LibraryImport("user32.dll", EntryPoint = "CreateWindowExW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    public static partial nint CreateWindow(
+        uint extendedStyle,
+        nint className,
+        string windowName,
+        uint style,
+        int x,
+        int y,
+        int width,
+        int height,
+        nint parent,
+        nint menu,
+        nint instance,
+        nint parameter);
+
+    [LibraryImport("user32.dll", EntryPoint = "DefWindowProcW")]
+    public static partial nint DefWindowProc(nint window, uint message, nuint wParam, nint lParam);
+
+    [LibraryImport("user32.dll", EntryPoint = "DestroyWindow", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool DestroyWindow(nint window);
+
+    [LibraryImport("user32.dll", EntryPoint = "GetMessageW")]
+    public static partial int GetMessage(out Message message, nint window, uint filterMin, uint filterMax);
+
+    [LibraryImport("user32.dll", EntryPoint = "DispatchMessageW")]
+    public static partial nint DispatchMessage(in Message message);
+
+    [LibraryImport("user32.dll", EntryPoint = "PostMessageW", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool PostMessage(nint window, uint message, nuint wParam, nint lParam);
+
+    [LibraryImport("user32.dll")]
+    public static partial void PostQuitMessage(int exitCode);
+
+    [LibraryImport("user32.dll", EntryPoint = "RegisterWindowMessageW", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial uint RegisterWindowMessage(string name);
+
+    [LibraryImport("user32.dll", EntryPoint = "LoadIconW")]
+    public static partial nint LoadIcon(nint instance, nint name);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial nint CreatePopupMenu();
+
+    [LibraryImport("user32.dll", EntryPoint = "AppendMenuW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool AppendMenu(nint menu, uint flags, nuint id, string? text);
+
+    /// <summary>
+    /// <see cref="AppendMenu"/> with its text in a span, pinned and passed as it is, so that no string is made for it.
+    /// The span must end with a null character.
+    /// </summary>
+    [LibraryImport("user32.dll", EntryPoint = "AppendMenuW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool AppendMenuText(nint menu, uint flags, nuint id, ReadOnlySpan<char> nullTerminated);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool DestroyMenu(nint menu);
+
+    [LibraryImport("user32.dll")]
+    public static partial int TrackPopupMenu(nint menu, uint flags, int x, int y, int reserved, nint window, nint rectangle);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetCursorPos(out Point point);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool SetForegroundWindow(nint window);
+
+    [LibraryImport("shell32.dll", EntryPoint = "Shell_NotifyIconW")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool ShellNotifyIcon(uint message, ref NotifyIconData data);
+
+    /// <summary>
+    /// Copies <paramref name="text"/> into a tip, cut so that a null ends it.
+    /// </summary>
+    public static void SetTip(ref NotifyIconData data, string text)
+    {
+        Span<ushort> tip = data.Tip;
+        tip.Clear();
+        var length = Math.Min(text.Length, TipLength - 1);
+        MemoryMarshal.Cast<char, ushort>(text.AsSpan(0, length)).CopyTo(tip);
+    }
+}

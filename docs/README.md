@@ -1,4 +1,4 @@
-# Quartermaster: The Documents
+# Mags: The Documents
 
 Read only what a task names or needs.
 
@@ -54,17 +54,17 @@ Read only what a task names or needs.
 
 Each project in `src/`, under `Backend/`, `Shared/` or `UI/`, has a `README.md` beside its `.csproj`: its purpose, its entry points, its folders, what it references and must not, and its tests. It points to the document here that describes its work, and to `docs/app-wiring.md` "The Projects" for the whole layering:
 
-- [Quartermaster](../src/Backend/Quartermaster/README.md), the background executable
-- [Quartermaster.Core](../src/Backend/Quartermaster.Core/README.md)
-- [Quartermaster.Game.Telemetry](../src/Backend/Quartermaster.Game.Telemetry/README.md)
-- [Quartermaster.Game.GameLog](../src/Backend/Quartermaster.Game.GameLog/README.md)
-- [Quartermaster.Ledger](../src/Backend/Quartermaster.Ledger/README.md)
-- [Quartermaster.Voice](../src/Backend/Quartermaster.Voice/README.md)
-- [Quartermaster.Store](../src/Backend/Quartermaster.Store/README.md)
-- [Quartermaster.Places](../src/Backend/Quartermaster.Places/README.md)
-- [Quartermaster.GameData](../src/Backend/Quartermaster.GameData/README.md)
+- [Mags](../src/Backend/Mags/README.md), the background executable
+- [Mags.Core](../src/Backend/Mags.Core/README.md)
+- [Mags.Game.Telemetry](../src/Backend/Mags.Game.Telemetry/README.md)
+- [Mags.Game.GameLog](../src/Backend/Mags.Game.GameLog/README.md)
+- [Mags.Ledger](../src/Backend/Mags.Ledger/README.md)
+- [Mags.Voice](../src/Backend/Mags.Voice/README.md)
+- [Mags.Store](../src/Backend/Mags.Store/README.md)
+- [Mags.Places](../src/Backend/Mags.Places/README.md)
+- [Mags.GameData](../src/Backend/Mags.GameData/README.md)
 - [Mags.Protocol](../src/Shared/Mags.Protocol/README.md), the pipe's protocol the two share
 - [MagsUI](../src/UI/MagsUI/README.md), the UI executable
-- [Quartermaster.DefaultBindings](../src/Backend/Quartermaster.DefaultBindings/README.md), the developer's tool
+- [Mags.DefaultBindings](../src/Backend/Mags.DefaultBindings/README.md), the developer's tool
 
 Known shortcomings and open questions are GitHub issues (labels `limitation` and `question`), each naming the document it concerns.

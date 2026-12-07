@@ -14,8 +14,8 @@ The pipe's protocol, which the background app and the UI executable share (ADR 0
 
 - **References**: nothing.
 - **Must not reference** any project: `scripts/check.ps1` fails on a reference from `src/Shared/` (`docs/app-wiring.md` "The Projects").
-- **Referenced by** `Quartermaster.Core`, whose `Pipe/PipeServer` serves the pipe, and `MagsUI`.
+- **Referenced by** `Mags.Core`, whose `Pipe/PipeServer` serves the pipe, and `MagsUI`.
 
 ## Tests
 
-`tests/Quartermaster.Tests/Protocol/`: the framing, the client's handshake against the server, and the pipe's name.
+`tests/Mags.Tests/Protocol/`: the framing, the client's handshake against the server, and the pipe's name.

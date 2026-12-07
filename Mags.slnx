@@ -1,0 +1,24 @@
+<Solution>
+  <Folder Name="/src/" />
+  <Folder Name="/src/Backend/">
+    <Project Path="src/Backend/Mags/Mags.csproj" />
+    <Project Path="src/Backend/Mags.Core/Mags.Core.csproj" />
+    <Project Path="src/Backend/Mags.Game.Telemetry/Mags.Game.Telemetry.csproj" />
+    <Project Path="src/Backend/Mags.Game.GameLog/Mags.Game.GameLog.csproj" />
+    <Project Path="src/Backend/Mags.Ledger/Mags.Ledger.csproj" />
+    <Project Path="src/Backend/Mags.Voice/Mags.Voice.csproj" />
+    <Project Path="src/Backend/Mags.Places/Mags.Places.csproj" />
+    <Project Path="src/Backend/Mags.GameData/Mags.GameData.csproj" />
+    <Project Path="src/Backend/Mags.Store/Mags.Store.csproj" />
+    <Project Path="src/Backend/Mags.DefaultBindings/Mags.DefaultBindings.csproj" />
+  </Folder>
+  <Folder Name="/src/Shared/">
+    <Project Path="src/Shared/Mags.Protocol/Mags.Protocol.csproj" />
+  </Folder>
+  <Folder Name="/src/UI/">
+    <Project Path="src/UI/MagsUI/MagsUI.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Mags.Tests/Mags.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,31 @@
+namespace Mags.Store.Sqlite;
+
+/// <summary>A call into SQLite failed, with its result code and SQLite's message.</summary>
+public sealed class SqliteException : Exception
+{
+    public SqliteException()
+    {
+    }
+
+    public SqliteException(string message)
+        : base(message)
+    {
+    }
+
+    public SqliteException(string message, Exception inner)
+        : base(message, inner)
+    {
+    }
+
+    public SqliteException(int resultCode, string message)
+        : base(message)
+    {
+        ResultCode = resultCode;
+    }
+
+    /// <summary>SQLite's extended result code, such as <c>SQLITE_READONLY</c>'s 8.</summary>
+    public int ResultCode { get; }
+
+    /// <summary>The primary result code, the extended code's low byte.</summary>
+    public int PrimaryCode => ResultCode & 0xFF;
+}

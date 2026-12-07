@@ -5,7 +5,7 @@ one summary line.
 
 .DESCRIPTION
 Serves docs/app-measuring.md "Measuring" and docs/brief.md "Runs on Its Own". Samples the running published app,
-artifacts/publish/Quartermaster.exe (or -Executable), for -Minutes minutes: its working set and private bytes at each
+artifacts/publish/Mags.exe (or -Executable), for -Minutes minutes: its working set and private bytes at each
 sample, and its processor time at the first and the last. Reports the peak and the average working set, with no target,
 since voice's models load with the app (ADR 0030), and the CPU as a share of one core over the whole time, against its
 target: under 0.5 % of one core. The memory's growth is the other target.
@@ -61,7 +61,7 @@ param(
     [int] $IntervalSeconds = 5,
 
     # The published executable to measure, relative to the repository's root unless absolute.
-    [string] $Executable = 'artifacts/publish/Quartermaster.exe',
+    [string] $Executable = 'artifacts/publish/Mags.exe',
 
     # Starts the executable for the measurement and stops it after, instead of measuring one already running.
     [switch] $Launch,

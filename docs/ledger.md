@@ -1,6 +1,6 @@
 # The Ledger
 
-The record of what play earns, what it costs and what it uses (`docs/brief.md` "The Ledger"): the raw events the recorder keeps, how they are stored and how their format changes, the sessions and entries derived from them, and crashes and gaps. The decision to keep them as JSON lines is ADR 0009. The code is in `src/Backend/Quartermaster.Ledger/`, a project that references only `Quartermaster.Core` and no source of the game's (`docs/app-wiring.md` "The Projects"). Where the file lives and how it is shared is `docs/app-files.md` "Where Its Files Live" and "The Ledger's File".
+The record of what play earns, what it costs and what it uses (`docs/brief.md` "The Ledger"): the raw events the recorder keeps, how they are stored and how their format changes, the sessions and entries derived from them, and crashes and gaps. The decision to keep them as JSON lines is ADR 0009. The code is in `src/Backend/Mags.Ledger/`, a project that references only `Mags.Core` and no source of the game's (`docs/app-wiring.md` "The Projects"). Where the file lives and how it is shared is `docs/app-files.md` "Where Its Files Live" and "The Ledger's File".
 
 Its parts are documents of their own, so that a task reads only what it needs: the ship's fuel, the stops and the legs between them in `docs/ledger-legs.md`; a contract, the runs, a contract's faction, running costs, the question and spending kept apart in `docs/ledger-runs.md`; the reports' measures and recomputing in `docs/ledger-measures.md`; and what the recorder takes from the game, with what the first data showed, in `docs/ledger-recorder.md`.
 
@@ -77,7 +77,7 @@ The kinds, with when the recorder writes each and what it holds besides the fiel
 | `zone` | A zone notification from the log | `zone`: `armistice`, `monitored` or `jurisdiction` |
 | `quantum` | A quantum target is set or reached (the log); on 5.0, each change of the quantum travel's state | `state`: `targeted`, `arrived`, or the 5.0 state; `destination` when the source names it |
 | `contract` | A contract is taken or ended (the log), or tracked (5.0's stream) ("A Contract" in `docs/ledger-runs.md`) | see "A Contract" in `docs/ledger-runs.md` |
-| `label` | The player answers a question in `quartermaster label` | see "A Label" in `docs/ledger-runs.md` |
+| `label` | The player answers a question in `mags label` | see "A Label" in `docs/ledger-runs.md` |
 | `purchase` | A shop's purchase is confirmed (the log) | see "The Log's Other Records" |
 | `blueprint` | A blueprint is received (the log) | see "The Log's Other Records" |
 | `ship.lost` | The player's own ship is destroyed (the log) | see "The Log's Other Records" |
@@ -113,7 +113,7 @@ The lines #370 took from `Game.log` (`docs/game-log.md` "The Crew Member's Lines
 - **Its match**: a debit's amount, as a positive figure, against `client_price` and `client_price` times the quantity, each rounded to whole aUEC; a match is within 1 aUEC, since the game rounds. The first debit beside it that a reading matches is its price, so that an unrelated debit just before, as a fuel charge, doesn't hide the purchase's own. The reading that matches says which the price is; with a quantity of 1 the two are one.
 - **The price** is the debit's amount when a reading matches, as the whole purchase's. With no debit beside it, or none that matches, the purchase has no price: shown as not known, never as `client_price`.
 - **The entry** stays where "How an Entry Is Placed" (`docs/ledger-runs.md`) places it: a purchase names what was bought, never which activity it was for.
-- **The code**: `LedgerPurchases.Derive`, in `src/Backend/Quartermaster.Ledger/`, beside `LedgerEntries`, which takes the records and the entries and gives each purchase (`LedgerPurchase`) with its price or none. It takes the claims' debits first (`LedgerPurchases.ClaimDebits`), so that a debit a claim took is never a price.
+- **The code**: `LedgerPurchases.Derive`, in `src/Backend/Mags.Ledger/`, beside `LedgerEntries`, which takes the records and the entries and gives each purchase (`LedgerPurchase`) with its price or none. It takes the claims' debits first (`LedgerPurchases.ClaimDebits`), so that a debit a claim took is never a price.
 
 ## The Context
 
@@ -139,7 +139,7 @@ The `at` of every record made within a session: what the player was doing at tha
 - **The ship's fields** (`ship`, `role`, `landed`, `power`, the fuels) are left out while the player is on foot, since the stream doesn't show the ship then (`docs/telemetry-stream.md` "What the Stream Does Not Show").
 - **The zones** are unknown at each join until the first notification (`docs/game-log-lines.md` "Zones"), and are then kept until the session ends. The recorder's `LogContext` holds them and the destination.
 - **The start** is the route line's beside the target line: the log gives the two the same time, in either order (`docs/game-log-travel.md` "The Route Line"). A route line within a second of the target is its pair (`Recorder.Beside`). A route line just before the target gives its start at once. Else the recorder holds the `quantum` record with `targeted`, with its context as it was at the target, until the next input from the log: a route line beside it adds its start, and any other line, or the app's or the game's stop, writes it with none. A telemetry reading meanwhile is written as it comes, so the target can be written after a record of a later time; the load orders the records by time ("The File").
-- **The values the rules read** are named once, in `Quartermaster.Ledger`: `Seats` (`SEATED`) and `CrewRoles` (`PILOT`) in files of their own, and `ZoneStates` (`inside`, `outside`) and `Modes` (`REFUEL`) in `LedgerRecord.cs`, beside `TelemetryStates` and `ContractStates`, so that a name the game changes is changed in one place. `LedgerContext.IsPilotSeated`, seated as `PILOT`, is worked out from the fields and never written.
+- **The values the rules read** are named once, in `Mags.Ledger`: `Seats` (`SEATED`) and `CrewRoles` (`PILOT`) in files of their own, and `ZoneStates` (`inside`, `outside`) and `Modes` (`REFUEL`) in `LedgerRecord.cs`, beside `TelemetryStates` and `ContractStates`, so that a name the game changes is changed in one place. `LedgerContext.IsPilotSeated`, seated as `PILOT`, is worked out from the fields and never written.
 - **A record from the log read again** after the app started mid-run, with a line's time before `app.start`, has no `at`, since the context at that time was not seen ("Crashes and Gaps").
 
 ## What Is Never Kept

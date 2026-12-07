@@ -36,7 +36,7 @@ CIG changes what the game logs, so each line here and in its parts names the bui
 
 ## Tailing
 
-The code is in `src/Backend/Quartermaster.Game.GameLog/`, a project of its own that references only `Quartermaster.Core`, never the telemetry (`docs/app-wiring.md` "The Projects"): `GameLogParser` reads one line, `GameLogReader` the bytes the file gained, and `GameLogSource` feeds the layer.
+The code is in `src/Backend/Mags.Game.GameLog/`, a project of its own that references only `Mags.Core`, never the telemetry (`docs/app-wiring.md` "The Projects"): `GameLogParser` reads one line, `GameLogReader` the bytes the file gained, and `GameLogSource` feeds the layer.
 
 - **An event** (`GameLogEvent`) is a union of thirteen cases, each with the line's time. The twelve kinds that carry a value the app keeps have a case each, naming it: `BuildNamedLine.Build`, `InGameLine.Place`, `JurisdictionEnteredLine.Jurisdiction`, `QuantumTargetedLine.Destination`, `RouteCalculatedLine.Start`, the contract lines' `ContractAcceptedLine`, `ContractEndedLine` and `ObjectiveMarkedLine` ("Contracts" in `docs/game-log-travel.md`), and `PurchasedLine`, `BlueprintReceivedLine`, `ShipLostLine` and `ShipKilledLine` ("The Crew Member's Lines"), each value null when it is not what it should be. Every other kind is a `MarkerLine`, which carries only its `GameLogKind`, so that no kind holds a value it has no use for. `Kind` and `Time` read the same from any case.
 

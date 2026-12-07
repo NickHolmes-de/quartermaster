@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Voice: push-to-talk, the microphone's capture, the speech-to-text, the speaking and, later, the LLM (ADR 0011,
+       docs/voice.md "Where the Code Lives"), so that voice's native interop stays out of the ledger and the game's sources. -->
+  <PropertyGroup>
+    <!-- The AOT and trim analysers run on it, as PublishAot runs them on the executable. -->
+    <IsAotCompatible>true</IsAotCompatible>
+    <!-- Raw Input, the HID parser, WASAPI and sherpa-onnx are called through LibraryImport and source-generated COM, whose
+         generated code is unsafe. The project's own code has no unsafe block. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <!-- Only the tests see its internals, never another project of the app's, so that the boundary holds. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="Mags.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Mags.Core\Mags.Core.csproj" />
+    <!-- The store the LLM's query tool reads (ADR 0025 to 0027, proposed; the spike of #391). -->
+    <ProjectReference Include="..\Mags.Store\Mags.Store.csproj" />
+  </ItemGroup>
+
+  <!-- The game's own lexicon, in Kokoro's symbols, ships beside the executable (ADR 0015). -->
+  <ItemGroup>
+    <None Update="Speaking\game-lexicon.txt" Link="game-lexicon.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

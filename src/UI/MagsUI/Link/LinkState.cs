@@ -26,7 +26,7 @@ internal union LinkState(Reaching, Connected, NotRunning, TurnedAway)
     {
         Reaching => "Reaching the background app…",
         Connected => "Connected to the background app.",
-        NotRunning => "The background app is not running. Start Quartermaster, and this window connects to it.",
+        NotRunning => "The background app is not running. Start Mags, and this window connects to it.",
         TurnedAway { Reason: var reason } => $"The background app refused this window: {reason}.",
     };
 }

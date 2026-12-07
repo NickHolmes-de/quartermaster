@@ -2,22 +2,22 @@
 
 Where the app's key bindings come from, and how it sends a game action. The game's defaults are extracted from its `Data.p4k` by a tool in the repo, into a table the app compiles in (ADR 0006). The app reads the player's own `actionmaps.xml` and merges it over them, so that each action resolves to the key the player uses. The input queue sends an action through the telemetry service where the service takes it, and otherwise sends the key as scan codes, with the timings the game's activation modes expect, and only while the game has the focus.
 
-The bindings and the input code are in `src/Backend/Quartermaster.Core/` (`Game/Bindings/` and `Game/Input/`), and the list of actions the telemetry service takes in `src/Backend/Quartermaster.Game.Telemetry/` (`TelemetryActions`), so that the input code knows no source (ADR 0011, `docs/app-wiring.md` "The Projects"). Nothing in the background app sends an action yet: only the developer's `send` command does ("Trying a Press"), until spoken commands use the queue (`docs/brief.md` "Voice").
+The bindings and the input code are in `src/Backend/Mags.Core/` (`Game/Bindings/` and `Game/Input/`), and the list of actions the telemetry service takes in `src/Backend/Mags.Game.Telemetry/` (`TelemetryActions`), so that the input code knows no source (ADR 0011, `docs/app-wiring.md` "The Projects"). Nothing in the background app sends an action yet: only the developer's `send` command does ("Trying a Press"), until spoken commands use the queue (`docs/brief.md` "Voice").
 
 ## The Tool
 
-- **`src/Backend/Quartermaster.DefaultBindings`**, a console tool, run by `pwsh scripts/extract-default-bindings.ps1`. It reads a channel's `Data.p4k` and writes `src/Backend/Quartermaster.Core/Game/Bindings/DefaultActions.g.cs`. It prints one line:
+- **`src/Backend/Mags.DefaultBindings`**, a console tool, run by `pwsh scripts/extract-default-bindings.ps1`. It reads a channel's `Data.p4k` and writes `src/Backend/Mags.Core/Game/Bindings/DefaultActions.g.cs`. It prints one line:
 
   ```text
-  Wrote 1104 actions from LIVE, sc-alpha-4.10.0, 4.10.201.48085 to src\Backend\Quartermaster.Core\Game\Bindings\DefaultActions.g.cs (0.4 s)
+  Wrote 1104 actions from LIVE, sc-alpha-4.10.0, 4.10.201.48085 to src\Backend\Mags.Core\Game\Bindings\DefaultActions.g.cs (0.4 s)
   ```
 
 - **The channel** is LIVE in the default install folder, or the folder `-GameFolder` names, the one that holds `Data.p4k`. `-TableFile` writes the table elsewhere, so that a run can be compared with the committed table without changing it.
 - **It only reads the game's folder**: the archive is opened for reading, shared with a running game, and a table path inside the game's folder is refused.
 - **It reads two entries**, not the archive: one pass over the archive's directory until both are found, then each entry's bytes. On the LIVE archive (161 GB, 1,399,137 entries) a run takes under a second.
 - **The decoder is .NET's own** `ZstandardStream` (`System.IO.Compression`), so that the repo adds no package for it.
-- **It is not shipped.** It is an ordinary JIT executable, and no project of the app's references it. It shares the table's shape with the app: the namespace and the `DefaultAction` record it writes against. Its tests are in `tests/Quartermaster.Tests/DefaultBindings/`, in the one test project (ADR 0011), which references it.
-- **It reads the archive through `Quartermaster.GameData`**, the library that also builds the store of places (ADR 0018, `docs/locations.md` "The Code"). That library ships in the executable, but runs only in a command's process. Its `Archive/` folder holds the archive's directory and entries (`P4kArchive`), and CryXmlB, the engine's binary XML (`CryXml`). Their tests are in `tests/Quartermaster.Tests/GameData/`.
+- **It is not shipped.** It is an ordinary JIT executable, and no project of the app's references it. It shares the table's shape with the app: the namespace and the `DefaultAction` record it writes against. Its tests are in `tests/Mags.Tests/DefaultBindings/`, in the one test project (ADR 0011), which references it.
+- **It reads the archive through `Mags.GameData`**, the library that also builds the store of places (ADR 0018, `docs/locations.md` "The Code"). That library ships in the executable, but runs only in a command's process. Its `Archive/` folder holds the archive's directory and entries (`P4kArchive`), and CryXmlB, the engine's binary XML (`CryXml`). Their tests are in `tests/Mags.Tests/GameData/`.
 
 The tool's folders:
 
@@ -27,7 +27,7 @@ The tool's folders:
 
 ## The Archive
 
-`Data.p4k` is a ZIP64 archive with CIG's own extra fields (`P4kArchive` in `Quartermaster.GameData`):
+`Data.p4k` is a ZIP64 archive with CIG's own extra fields (`P4kArchive` in `Mags.GameData`):
 
 - **The directory** is found from the end: the end-of-directory record, the ZIP64 locator before it, and the ZIP64 record it points to. The game's archive has bytes after the end-of-directory record that its comment length does not cover, so the search looks back 128 KiB.
 - **An entry gives its sizes and offset in the ZIP64 extra field** (`0x0001`) where its header holds `0xFFFFFFFF`, as in the game's archive. Its local header is padded with a large extra field (3,968 bytes for the first entry), which the reader skips.
@@ -38,7 +38,7 @@ The tool's folders:
 
 The entries it reads:
 
-- **`Data\Libs\Config\defaultProfile.xml`**, the default profile, stored as **CryXmlB**, the engine's binary XML (`CryXml` in `Quartermaster.GameData`): a header, then tables of nodes, children, attributes and null-terminated strings. Each node names its parent, which comes before it, so the child table is not read. A text XML file is read as it is, in place. The names of a binary file's elements and attributes are decoded and checked once for each offset.
+- **`Data\Libs\Config\defaultProfile.xml`**, the default profile, stored as **CryXmlB**, the engine's binary XML (`CryXml` in `Mags.GameData`): a header, then tables of nodes, children, attributes and null-terminated strings. Each node names its parent, which comes before it, so the child table is not read. A text XML file is read as it is, in place. The names of a binary file's elements and attributes are decoded and checked once for each offset.
 - **`Data\Localization\english\global.ini`**, the English text, `key=value` lines, read by GameData's `GlobalIni`, the one parser the places' extraction uses too (`docs/locations.md` "The Command"): it indexes the file's UTF-8 and decodes only the texts asked for, which `Labels` in `Profile/` resolves. A key may carry a suffix after a comma (`ASD_01,P=01`). If the archive lacks it, the table is written without display names, and the tool says so.
 
 ## The Default Profile
@@ -54,7 +54,7 @@ The entries it reads:
 
 ## The Table
 
-- **`DefaultActions.All`** in `src/Backend/Quartermaster.Core/Game/Bindings/DefaultActions.g.cs`, a list of `DefaultAction` records in the profile's order: action map, name, binding, activation mode, category and display name.
+- **`DefaultActions.All`** in `src/Backend/Mags.Core/Game/Bindings/DefaultActions.g.cs`, a list of `DefaultAction` records in the profile's order: action map, name, binding, activation mode, category and display name.
 
   ```csharp
   new("spaceship_movement", "v_toggle_landing_system", "kb1_n", "tap", "Flight - Movement", "Landing System (Toggle)"),
@@ -127,7 +127,7 @@ On that LIVE profile, every one of the 69 keyboard bindings is of an action in t
 - **Otherwise**, and while the service does not answer, is switched off, or the build has none, it sends scan codes, as the rest of this section and the next describe. 4.10 LIVE takes no actions, so there every action goes as scan codes.
 - **The game's answer**: `OK` and `FILTERED` count as sent. `MAP_INACTIVE`, `FAILED`, any other status, and a call that fails or takes over 2 s, are not, and the log has a warning with the status. Such an action is not sent again as scan codes, so that one press never acts twice.
 
-**The service's list** (`TelemetryActions`, in `src/Backend/Quartermaster.Game.Telemetry/`) is read with `ListTriggerableActions` the first time the service answers after the game's start (`Answered`), on the port that answered, and kept until its stop (`Reset`). A build whose definitions lack the methods, or a service that answers `UNIMPLEMENTED`, gives an empty list, known as such, without an error. A call that fails leaves the list unknown, so that the next answer reads it. `Changed` is raised, off the dispatcher, when the list becomes known or is forgotten. The list is one snapshot, replaced whole, since it is read off the dispatcher and the queue runs on its own loop.
+**The service's list** (`TelemetryActions`, in `src/Backend/Mags.Game.Telemetry/`) is read with `ListTriggerableActions` the first time the service answers after the game's start (`Answered`), on the port that answered, and kept until its stop (`Reset`). A build whose definitions lack the methods, or a service that answers `UNIMPLEMENTED`, gives an empty list, known as such, without an error. A call that fails leaves the list unknown, so that the next answer reads it. `Changed` is raised, off the dispatcher, when the list becomes known or is forgotten. The list is one snapshot, replaced whole, since it is read off the dispatcher and the queue runs on its own loop.
 
 For scan codes:
 
@@ -175,11 +175,11 @@ These are the queue's part of GAME-12 (`docs/security/the-game.md`); telling the
 
 ## Trying a Press
 
-`quartermaster send` (`SendCommand` in `src/Backend/Quartermaster/ConsoleCommands/`) sends one game action, five seconds after it starts, so that a binding can be tried in game without any other front end:
+`mags send` (`SendCommand` in `src/Backend/Mags/ConsoleCommands/`) sends one game action, five seconds after it starts, so that a binding can be tried in game without any other front end:
 
 ```powershell
 pwsh scripts/publish.ps1
-& artifacts/publish/Quartermaster.exe send spaceship_movement/v_toggle_landing_system tap
+& artifacts/publish/Mags.exe send spaceship_movement/v_toggle_landing_system tap
 ```
 
 - **The action** is its action map and name, as the table has them.

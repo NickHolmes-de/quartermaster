@@ -3,7 +3,7 @@
         xmlns:ui="using:MagsUI"
         x:Class="MagsUI.OverlayWindow"
         x:DataType="ui:OverlayModel"
-        Title="Quartermaster overlay"
+        Title="Mags overlay"
         WindowDecorations="None"
         Background="Transparent"
         TransparencyLevelHint="Transparent"

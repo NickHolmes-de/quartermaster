@@ -7,7 +7,7 @@
 # fingerprint in `.gitleaksignore`, with its reason, since history is never
 # rewritten. Never to quiet a real secret: that one is replaced.
 
-title = "Quartermaster"
+title = "Mags"
 
 [extend]
 useDefault = true

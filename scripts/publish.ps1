@@ -4,7 +4,7 @@ Publishes the app's two NativeAOT executables for win-x64, printing only what ne
 
 .DESCRIPTION
 Serves CLAUDE.md "Build and Test", ADR 0001, ADR 0043 and the conventions' `publish` and `version-stamp` extras.
-Runs dotnet publish with NativeAOT on src/Backend/Quartermaster, the background app, and on src/UI/MagsUI, the UI
+Runs dotnet publish with NativeAOT on src/Backend/Mags, the background app, and on src/UI/MagsUI, the UI
 executable, into artifacts/publish/ (or -Output), which it empties first so that nothing of an earlier publish stays.
 The version is the one Directory.Build.props stamps on both: <Version> and the commit, with .dirty after it for
 uncommitted changes to tracked files. The documentation files stay out of the output (Directory.Build.props), and so
@@ -25,7 +25,7 @@ pwsh scripts/publish.ps1
 Publishes to artifacts/publish/.
 
 .EXAMPLE
-pwsh scripts/publish.ps1 -Output C:\Temp\quartermaster
+pwsh scripts/publish.ps1 -Output C:\Temp\mags
 Publishes to another folder, which is emptied first.
 
 .NOTES
@@ -44,17 +44,17 @@ $root = Split-Path -Parent $PSScriptRoot
 $rootPrefix = $root.TrimEnd('\') + '\'
 # The background app, then the UI executable, each with the name of the executable it publishes.
 $projects = [ordered]@{
-    'src/Backend/Quartermaster/Quartermaster.csproj' = 'Quartermaster.exe'
+    'src/Backend/Mags/Mags.csproj' = 'Mags.exe'
     'src/UI/MagsUI/MagsUI.csproj'                    = 'MagsUI.exe'
 }
 $folder = [IO.Path]::GetFullPath($Output, $root)
 
-# whisper.cpp's release, as src/Backend/Quartermaster.Voice/Recognition/SpeechFiles.cs pins it. To move to a newer one,
+# whisper.cpp's release, as src/Backend/Mags.Voice/Recognition/SpeechFiles.cs pins it. To move to a newer one,
 # take its whisper-bin-x64.zip's SHA-256 and each DLL's into that file too.
 $whisperRelease = 'b5907'
 $whisperSha256 = 'ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b'
 
-# sherpa-onnx's release, as src/Backend/Quartermaster.Voice/Speaking/ISpeechSynthesis.cs (SynthesisFiles) pins it (ADR 0015).
+# sherpa-onnx's release, as src/Backend/Mags.Voice/Speaking/ISpeechSynthesis.cs (SynthesisFiles) pins it (ADR 0015).
 # To move to a newer one, take its win-x64-shared-MT-Release archive's SHA-256 and each DLL's into that file too.
 $sherpaRelease = '2.0.3'
 $sherpaSha256 = '1d2414ac8921f718ba3188782f80475f525a3d82eeb59cef75ceb9360fbf8182'

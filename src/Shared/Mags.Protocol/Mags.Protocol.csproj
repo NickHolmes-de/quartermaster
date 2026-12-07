@@ -10,7 +10,7 @@
 
   <!-- Only the tests see its internals, never another project of the app's, so that the boundary holds. -->
   <ItemGroup>
-    <InternalsVisibleTo Include="Quartermaster.Tests" />
+    <InternalsVisibleTo Include="Mags.Tests" />
   </ItemGroup>
 
 </Project>

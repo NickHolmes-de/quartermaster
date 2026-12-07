@@ -39,7 +39,7 @@ Its first figures, on the developer's PC, with the one window that says whether 
 
 | Figure | Result |
 |---|---|
-| `MagsUI.exe` | 18.2 MB, with 18.0 MB of Avalonia's native DLLs beside it (`libSkiaSharp.dll` 11.1 MB, `av_libglesv2.dll` 5.1 MB, `libHarfBuzzSharp.dll` 1.7 MB); the background app's `Quartermaster.exe` is 16.5 MB |
+| `MagsUI.exe` | 18.2 MB, with 18.0 MB of Avalonia's native DLLs beside it (`libSkiaSharp.dll` 11.1 MB, `av_libglesv2.dll` 5.1 MB, `libHarfBuzzSharp.dll` 1.7 MB); the background app's `Mags.exe` is 16.5 MB |
 | Start to a visible window | 191 ms (median of 7 starts), 361 ms for the first after the publish |
 | Working set with the window shown | about 77 MB |
 
@@ -57,7 +57,7 @@ Its first figures, on the developer's PC, with the one window that says whether 
 
 ## With Voice
 
-Voice's models load with the app and are held until it exits (ADR 0030), so `measure.ps1` measures the app with them loaded. Their own figures, the cost of each model, its load time and the times to a reply, are measured apart, by `quartermaster voice measure` (`VoiceMeasure` in `src/Backend/Quartermaster/ConsoleCommands/`), a console command of the published executable that loads both models in its own process as the background app does, and prints figures only, with no detail of the PC.
+Voice's models load with the app and are held until it exits (ADR 0030), so `measure.ps1` measures the app with them loaded. Their own figures, the cost of each model, its load time and the times to a reply, are measured apart, by `mags voice measure` (`VoiceMeasure` in `src/Backend/Mags/ConsoleCommands/`), a console command of the published executable that loads both models in its own process as the background app does, and prints figures only, with no detail of the PC.
 
 - **What it does**: it takes the working set and the private bytes, then loads the speech model and the voice, and takes the working set after each; it measures the CPU idle with both loaded; it recognises a clip five times (`--repeats`), timing the release to the text and to the command, as `Recogniser` times them in the app's log; it speaks the first sentence of `test-speech`'s answer five times, timing the start to its first samples; then it frees both, and takes the working set, the private bytes and the idle CPU again. Each idle period is 10 seconds (`--idle-seconds`).
 - **The clip** is `--clip`, a 16 kHz mono 16-bit WAV file of a command; without one, the voice speaks "Deploy landing gear." and that is resampled and recognised. **The models** are the player's in the app's folder, or `--speech-model` and `--voice-folder`, checked against their pins all the same.
