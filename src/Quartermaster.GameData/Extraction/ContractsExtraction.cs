@@ -14,14 +14,17 @@ namespace Quartermaster.GameData.Extraction;
 /// </summary>
 internal sealed partial class ContractsExtraction
 {
-    // The fields of a generator's handler that hold its contracts. A legacy handler's ContractLegacy records are of
-    // another struct, read through their broker entries, which the extraction doesn't read yet (#535).
+    // The fields of a generator's handler that hold its contracts. A legacy handler's are in legacyContracts, of
+    // another struct, read through their broker entries (Legacy).
     private static readonly string[] ContractLists = ["contracts", "introContracts", "serviceBeaconContracts", "PVPBountyContract"];
 
     private readonly RecordWalk _walk;
     private readonly GlobalIni _names;
     private readonly IReadOnlySet<string> _places;
     private readonly HashSet<Guid> _placeholderLadders = [];
+
+    // Each kept ladder's last standing in its own order, for a legacy contract offered "at least" a standing.
+    private readonly Dictionary<Guid, string> _lastStandings = [];
 
     private ContractsExtraction(DataForgeDatabase records, GlobalIni names, IReadOnlySet<string> places)
     {
@@ -51,6 +54,10 @@ internal sealed partial class ContractsExtraction
             {
                 ladders.Add(ladder.Ladder);
                 standings.AddRange(ladder.Standings);
+                if (ladder.Standings.Count > 0)
+                {
+                    extraction._lastStandings[record.Id] = ladder.Standings[^1].Standing;
+                }
             }
             else
             {
@@ -144,6 +151,18 @@ internal sealed partial class ContractsExtraction
                 }
             }
 
+            // A legacy contract takes its areas from its entry alone, never the handler's.
+            if (handler.HasField("legacyContracts"))
+            {
+                foreach (var legacy in handler.GetClasses("legacyContracts"))
+                {
+                    if (Legacy(legacy, found) is { } contract)
+                    {
+                        contracts.Add(contract);
+                    }
+                }
+            }
+
             if (kept > 0)
             {
                 found.Add(handlerFound);
@@ -152,8 +171,9 @@ internal sealed partial class ContractsExtraction
     }
 
     /// <summary>
-    /// A handler's faction and ladder, each null where it names none or one the database lacks, the ladder also where it
-    /// is a placeholder's, which the ladders leave out; and whether it named a faction, found or not.
+    /// A handler's faction and ladder, or a legacy contract's requirement's, each null where it names none or one the
+    /// database lacks, the ladder also where it is a placeholder's, which the ladders leave out; and whether it named a
+    /// faction, found or not.
     /// </summary>
     private Owner OwnerOf(DataForgeInstance handler)
     {
@@ -161,6 +181,117 @@ internal sealed partial class ContractsExtraction
         var faction = namesFaction ? _walk.Referenced(handler, "factionReputation") : null;
         var ladder = handler.HasField("reputationScope") ? _walk.Referenced(handler, "reputationScope") : null;
         return new Owner(faction, ladder is not null && _placeholderLadders.Contains(ladder.Id) ? null : ladder, namesFaction);
+    }
+
+    /// <summary>
+    /// A legacy contract, read through its <c>MissionBrokerEntry</c> (docs/universe-store.md "The legacy contracts");
+    /// null where it or its entry is not for release, and where it names no entry the database holds or one it can't
+    /// read, each counted. Only a contract kept adds its places to <paramref name="found"/>.
+    /// </summary>
+    private ExtractedContract? Legacy(DataForgeInstance legacy, Found found)
+    {
+        ExtractedContract? contract = null;
+        var entryFound = new Found();
+        _walk.TryRead(() =>
+        {
+            if (!legacy.GetBoolean("notForRelease")
+                && _walk.Referenced(legacy, "missionBrokerEntry", required: true) is { } entry
+                && !entry.Instance.GetBoolean("notForRelease"))
+            {
+                contract = FromEntry(legacy, entry.Instance, entryFound);
+            }
+        });
+        if (contract is not null)
+        {
+            found.Add(entryFound);
+        }
+
+        return contract;
+    }
+
+    /// <summary>A released legacy contract's row from its own ID and name and its entry's faction, standings, reputation, areas, title and kind.</summary>
+    private ExtractedContract FromEntry(DataForgeInstance legacy, DataForgeInstance entry, Found found)
+    {
+        var requirement = Requirement(entry);
+
+        // With no requirement read, its faction is not known, so that no faction's amount is taken for its own.
+        var owner = requirement is null ? new Owner(null, null, NamesFaction: true) : OwnerOf(requirement);
+        var (min, max) = requirement is null ? (null, null) : Standings(requirement);
+        var areas = new List<string>();
+        if (_walk.Referenced(entry, "localityAvailable") is { } locality)
+        {
+            areas.Add(locality.Name);
+        }
+
+        if (_walk.Referenced(entry, "locationMissionAvailable") is { } place && Known(place.Name, found))
+        {
+            areas.Add(place.Name);
+            found.Locations.Add(place.Name);
+        }
+
+        // Which of the five lists is which outcome is not stated, so only the first that holds an amount is read.
+        var amounts = entry.GetClasses("missionResultReputationRewards")
+            .Select(list => list.GetClasses("reputationAmounts"))
+            .FirstOrDefault(list => list.Count > 0) ?? [];
+        var gives = Gives([.. amounts.Select(a => (a.GetReferenceId("factionReputation"), a.GetReferenceId("reputationScope"), a))], calculated: false, owner);
+        return new ExtractedContract(
+            legacy.GetGuid("id").ToString("D", CultureInfo.InvariantCulture),
+            legacy.GetString("debugName"),
+            Title(entry.GetString("title")),
+            _walk.Referenced(entry, "type") is { } type ? ClassOf(type) : null,
+            owner.Faction is null ? null : ClassOf(owner.Faction),
+            owner.Ladder is null ? null : ClassOf(owner.Ladder),
+            min,
+            max,
+            gives,
+            areas,
+            []);
+    }
+
+    /// <summary>
+    /// The one requirement of a broker entry's reputation requirements, which names its faction, ladder and standing;
+    /// null, and the entry counted as one it can't read, where it holds more or fewer, or one of another kind.
+    /// </summary>
+    private DataForgeInstance? Requirement(DataForgeInstance entry)
+    {
+        var expression = entry.GetPointer("reputationRequirements")?.GetPointers("expression") ?? [];
+        if (expression is [{ StructName: "SReputationMissionGiverRequirementParams" } requirement])
+        {
+            return requirement;
+        }
+
+        _walk.CountUnreadable();
+        return null;
+    }
+
+    /// <summary>
+    /// The standings a legacy contract is offered at, from its requirement: "at least" a standing as that standing
+    /// through the last of its ladder, "equal to" as the standing alone; both null for a standing or ladder the database
+    /// lacks, for a placeholder's ladder, whose standings <c>standings</c> leaves out, and for another comparison, which
+    /// counts the entry as one it can't read.
+    /// </summary>
+    private (string? Min, string? Max) Standings(DataForgeInstance requirement)
+    {
+        var comparison = requirement.GetString("comparison");
+        if (comparison is not ("GreaterThanOrEqualTo" or "EqualTo"))
+        {
+            _walk.CountUnreadable();
+            return (null, null);
+        }
+
+        if (_walk.Referenced(requirement, "standing", required: true) is not { } record
+            || _placeholderLadders.Contains(requirement.GetReferenceId("reputationScope")))
+        {
+            return (null, null);
+        }
+
+        var standing = ClassOf(record);
+        if (comparison == "EqualTo")
+        {
+            return (standing, standing);
+        }
+
+        return _lastStandings.TryGetValue(requirement.GetReferenceId("reputationScope"), out var last) ? (standing, last) : (null, null);
     }
 
     /// <summary>A released contract, with its handler's faction, ladder and areas.</summary>
@@ -229,9 +360,20 @@ internal sealed partial class ContractsExtraction
             }
         }
 
+        return (Gives(fixedAmounts, calculated, owner), pools);
+    }
+
+    /// <summary>
+    /// The fixed reputation of <paramref name="fixedAmounts"/>, each an <c>SReputationAmountParams</c> with its faction
+    /// and ladder, for <paramref name="owner"/>'s faction on its ladder, else for its faction, else, where it names no
+    /// faction, the first; 0 where none is, and null where <paramref name="calculated"/> stands for it, or the amount's
+    /// record or the owner's faction's is missing.
+    /// </summary>
+    private long? Gives(List<(Guid Faction, Guid Ladder, DataForgeInstance Amounts)> fixedAmounts, bool calculated, Owner owner)
+    {
         if (owner.NamesFaction && owner.Faction is null)
         {
-            return (fixedAmounts.Count == 0 && !calculated ? 0 : null, pools);
+            return fixedAmounts.Count == 0 && !calculated ? 0 : null;
         }
 
         var faction = owner.Faction;
@@ -242,10 +384,10 @@ internal sealed partial class ContractsExtraction
                 : fixedAmounts.Find(a => a.Faction == faction.Id);
         if (own.Amounts is null)
         {
-            return (calculated ? null : 0, pools);
+            return calculated ? null : 0;
         }
 
-        return (_walk.Referenced(own.Amounts, "reward", required: true) is { } reward ? reward.Instance.GetInt32("reputationAmount") : null, pools);
+        return _walk.Referenced(own.Amounts, "reward", required: true) is { } reward ? reward.Instance.GetInt32("reputationAmount") : null;
     }
 
     /// <summary>

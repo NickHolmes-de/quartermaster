@@ -32,6 +32,15 @@ internal sealed class TestContracts
     private readonly int _careerHandler;
     private readonly int _listHandler;
     private readonly int _generator;
+    private readonly int _amounts;
+    private readonly int _amountList;
+    private readonly int _requirement;
+    private readonly int _requirements;
+    private readonly int _entry;
+    private readonly int _contractLegacy;
+    private readonly int _legacyHandler;
+    private int _missionType = -1;
+    private int _changedEntry = -1;
 
     public TestContracts()
         : this(new TestDataForge())
@@ -57,8 +66,8 @@ internal sealed class TestContracts
         var availability = _db.Struct("ContractAvailability", -1, new Field("prerequisites", StrongPointerType, IsArray: true));
         _stringParam = _db.Struct("ContractStringParam", -1, new Field("param", EnumChoiceType), new Field("value", LocaleType));
         var overrides = _db.Struct("ContractParamOverrides", -1, new Field("stringParamOverrides", ClassType, IsArray: true, Struct: _stringParam));
-        var amounts = _db.Struct("SReputationAmountParams", -1, new Field("factionReputation", ReferenceType), new Field("reputationScope", ReferenceType), new Field("reward", ReferenceType));
-        _legacy = _db.Struct("ContractResult_LegacyReputation", -1, new Field("contractResultReputationAmounts", ClassType, Struct: amounts));
+        _amounts = _db.Struct("SReputationAmountParams", -1, new Field("factionReputation", ReferenceType), new Field("reputationScope", ReferenceType), new Field("reward", ReferenceType));
+        _legacy = _db.Struct("ContractResult_LegacyReputation", -1, new Field("contractResultReputationAmounts", ClassType, Struct: _amounts));
         _calculated = _db.Struct("ContractResult_CalculatedReputation", -1, new Field("factionReputation", ReferenceType));
         _blueprints = _db.Struct("BlueprintRewards", -1, new Field("chance", SingleType), new Field("blueprintPool", ReferenceType));
         var results = _db.Struct("ContractResults", -1, new Field("contractResults", StrongPointerType, IsArray: true));
@@ -86,6 +95,65 @@ internal sealed class TestContracts
             new Field("defaultAvailability", ClassType, Struct: availability),
             new Field("contracts", ClassType, IsArray: true, Struct: _contract));
         _generator = _db.Struct("ContractGenerator", -1, new Field("generators", StrongPointerType, IsArray: true));
+        _amountList = _db.Struct("SReputationAmountListParams", -1, new Field("reputationAmounts", ClassType, IsArray: true, Struct: _amounts));
+        _requirement = _db.Struct(
+            "SReputationMissionGiverRequirementParams",
+            -1,
+            new Field("factionReputation", ReferenceType),
+            new Field("reputationScope", ReferenceType),
+            new Field("comparison", EnumChoiceType),
+            new Field("standing", ReferenceType));
+        _requirements = _db.Struct("SReputationMissionRequirementsParams", -1, new Field("expression", StrongPointerType, IsArray: true));
+        _entry = _db.Struct(
+            "MissionBrokerEntry",
+            -1,
+            new Field("notForRelease", BooleanType),
+            new Field("title", LocaleType),
+            new Field("type", ReferenceType),
+            new Field("localityAvailable", ReferenceType),
+            new Field("locationMissionAvailable", ReferenceType),
+            new Field("missionResultReputationRewards", ClassType, IsArray: true, Struct: _amountList),
+            new Field("reputationRequirements", StrongPointerType));
+        _contractLegacy = _db.Struct(
+            "ContractLegacy",
+            -1,
+            new Field("id", GuidType),
+            new Field("notForRelease", BooleanType),
+            new Field("debugName", StringType),
+            new Field("missionBrokerEntry", ReferenceType));
+        _legacyHandler = _db.Struct(
+            "ContractGeneratorHandler_Legacy",
+            -1,
+            new Field("notForRelease", BooleanType),
+            new Field("defaultAvailability", ClassType, Struct: availability),
+            new Field("legacyContracts", ClassType, IsArray: true, Struct: _contractLegacy));
+    }
+
+    /// <summary>
+    /// A legacy contract and its broker entry: whether each is released, the entry's title, kind, the requirement's
+    /// faction, ladder, comparison and standing, held <paramref name="Requirements"/> times, where it is offered, and its
+    /// reward lists, each a list of a faction's amount on a ladder. <paramref name="Entry"/> names another record in
+    /// place of a new entry, such as none or one the database lacks; <paramref name="Changed"/> gives it an entry of a
+    /// struct a patch changed.
+    /// </summary>
+    public sealed record LegacySpec(
+        string Name,
+        string? Title = null,
+        Guid? Kind = null,
+        bool Released = true,
+        bool EntryReleased = true,
+        Guid? Faction = null,
+        Guid? Ladder = null,
+        string Comparison = "GreaterThanOrEqualTo",
+        Guid? Standing = null,
+        int Requirements = 1,
+        Guid? Locality = null,
+        Guid? Place = null,
+        (Guid Faction, Guid Ladder, int Amount)[][]? Rewards = null,
+        Guid? Entry = null,
+        bool Changed = false)
+    {
+        public Guid Id { get; init; } = Guid.NewGuid();
     }
 
     /// <summary>A contract to add to a handler: its definition, title and template, whether it is released, where it is offered, what it gives, and its standings.</summary>
@@ -173,7 +241,79 @@ internal sealed class TestContracts
         Generator(generator, new Ptr(changed, _db.Instance(changed, new object?[] { Array.Empty<object?>() })));
     }
 
+    /// <summary>A mission type, <c>MissionType.&lt;record&gt;</c>.</summary>
+    public Guid MissionType(string record)
+    {
+        _missionType = _missionType < 0 ? _db.Struct("MissionType", -1) : _missionType;
+        return _db.Record($"MissionType.{record}", _missionType, _db.Instance(_missionType));
+    }
+
+    /// <summary>A generator with a legacy handler holding <paramref name="contracts"/>, each with its broker entry, offered in <paramref name="areas"/>.</summary>
+    public void Legacy(string generator, LegacySpec[] contracts, bool released = true, Ptr[]? areas = null)
+    {
+        var rows = contracts.Select(spec => new object?[] { spec.Id, !spec.Released, spec.Name, new Ref(spec.Entry ?? Entry(spec)) }).ToList();
+        var first = -1;
+        foreach (var row in rows)
+        {
+            var index = _db.Instance(_contractLegacy, row);
+            first = first < 0 ? index : first;
+        }
+
+        Generator(generator, new Ptr(_legacyHandler, _db.Instance(_legacyHandler, !released, new object?[] { (areas ?? []).Select(a => (object?)a).ToArray() }, new Run(Math.Max(first, 0), rows.Count))));
+    }
+
     public (DataForgeDatabase Records, GlobalIni Names) Build() => Ships.Build();
+
+    /// <summary>A legacy contract's broker entry, <c>MissionBrokerEntry.&lt;name&gt;</c>, as the game names it.</summary>
+    private Guid Entry(LegacySpec spec)
+    {
+        var record = $"MissionBrokerEntry.{spec.Name}";
+        if (spec.Changed)
+        {
+            _changedEntry = _changedEntry < 0 ? _db.Struct("MissionBrokerEntry", -1, new Field("notForRelease", BooleanType)) : _changedEntry;
+            return _db.Record(record, _changedEntry, _db.Instance(_changedEntry, false));
+        }
+
+        if (spec.Title is not null)
+        {
+            Ships.Text($"title_{spec.Name}", spec.Title);
+        }
+
+        // Each list's amounts are a run of their own, written before the lists that hold them.
+        var lists = (spec.Rewards ?? []).Select(list =>
+        {
+            var amounts = list.Select(a => _db.Instance(
+                _amounts,
+                new Ref(a.Faction),
+                new Ref(a.Ladder),
+                new Ref(_db.Record($"SReputationRewardAmount.Amount_{a.Amount}_{Guid.NewGuid():N}", _amount, _db.Instance(_amount, a.Amount))))).ToList();
+            return new Run(amounts.Count > 0 ? amounts[0] : 0, amounts.Count);
+        }).ToList();
+        var firstList = -1;
+        foreach (var amounts in lists)
+        {
+            var index = _db.Instance(_amountList, amounts);
+            firstList = firstList < 0 ? index : firstList;
+        }
+
+        var requirements = Enumerable.Range(0, spec.Requirements)
+            .Select(_ => (object?)new Ptr(_requirement, _db.Instance(
+                _requirement,
+                new Ref(spec.Faction ?? Guid.Empty),
+                new Ref(spec.Ladder ?? Guid.Empty),
+                spec.Comparison,
+                new Ref(spec.Standing ?? Guid.Empty))))
+            .ToArray();
+        return _db.Record(record, _entry, _db.Instance(
+            _entry,
+            !spec.EntryReleased,
+            $"@title_{spec.Name}",
+            new Ref(spec.Kind ?? Guid.Empty),
+            new Ref(spec.Locality ?? Guid.Empty),
+            new Ref(spec.Place ?? Guid.Empty),
+            new Run(Math.Max(firstList, 0), lists.Count),
+            new Ptr(_requirements, _db.Instance(_requirements, new object?[] { requirements }))));
+    }
 
     private void Generator(string name, Ptr handler) =>
         _db.Record($"ContractGenerator.{name}", _generator, _db.Instance(_generator, new object?[] { new object?[] { handler } }));

@@ -191,6 +191,136 @@ public sealed class ContractsExtractionTests
         Assert.Equal((null, null), (contract.Faction, contract.GivesReputation));
     }
 
+    private LegacySpec Hauling(string name, string comparison = "GreaterThanOrEqualTo", Guid? standing = null) =>
+        new(name, Faction: _intersec, Ladder: _factionLadder, Comparison: comparison, Standing: standing ?? _contractor);
+
+    private void Legacy(params LegacySpec[] contracts) => _test.Legacy("Legacy_Hauling", contracts);
+
+    [Fact]
+    public void Build_ALegacyContract_TakesItsEntrysFactionLadderTitleKindAndArea()
+    {
+        var spec = Hauling("HaulCargo_AToB") with { Title = "Hauling: ~mission(Location)", Kind = _test.MissionType("Hauling_Planetary"), Place = _levski };
+        Legacy(spec);
+
+        var result = Build();
+
+        var contract = Assert.Single(result.Contracts);
+        Assert.Equal(
+            (spec.Id.ToString("D"), "HaulCargo_AToB", "Hauling", "Hauling_Planetary", "InterSec", "FactionReputationScope"),
+            (contract.Id, contract.Name, contract.Title, contract.Kind, contract.Faction, contract.Ladder));
+        Assert.Equal(["StarMapObject.Levski"], contract.Areas);
+        Assert.Equal(new ExtractedArea("StarMapObject.Levski", "StarMapObject.Levski"), Assert.Single(result.Areas));
+        Assert.Empty(contract.Pools);
+    }
+
+    [Fact]
+    public void Build_ALegacyContractsLocality_IsItsArea_AndAPlaceThePlacesLackIsCounted()
+    {
+        var locality = _test.Locality("Nyx", _nyx);
+        Legacy(Hauling("InNyx") with { Locality = locality }, Hauling("AtGone") with { Place = _test.Place("Gone") });
+
+        var result = Build();
+
+        Assert.Equal([["MissionLocality.Nyx"], []], result.Contracts.Select(c => c.Areas));
+        Assert.Equal(1, result.UnknownPlaces);
+    }
+
+    [Fact]
+    public void Build_ALegacyContractAtLeastAStanding_IsOfferedThroughTheLastOfItsLadder_AndOneEqualToItAtItAlone()
+    {
+        Legacy(Hauling("AtLeast"), Hauling("Equal", "EqualTo"));
+
+        Assert.Equal([("Rank2", "Rank6"), ("Rank2", "Rank2")], Build().Contracts.Select(c => (c.MinStanding, c.MaxStanding)));
+    }
+
+    [Fact]
+    public void Build_ALegacyContractsOtherComparisonOrRequirements_GiveNoStandings_AndAreCountedAsUnreadable()
+    {
+        Legacy(Hauling("Less", "LessThan"), Hauling("Two") with { Requirements = 2 }, Hauling("None") with { Requirements = 0 });
+
+        var result = Build();
+
+        Assert.Equal(
+            [("Less", "InterSec", null, null), ("Two", null, null, null), ("None", null, null, null)],
+            result.Contracts.Select(c => (c.Name, c.Faction, c.MinStanding, c.MaxStanding)));
+        Assert.Equal(3, result.UnreadableRecords);
+    }
+
+    [Fact]
+    public void Build_ALegacyContractsRequirementItCantRead_TakesNoFactionsReputation()
+    {
+        Legacy(Hauling("Two") with { Requirements = 2, Rewards = [[(_intersec, _factionLadder, 500)]] }, Hauling("NoneGiven") with { Requirements = 2 });
+
+        Assert.Equal([null, 0L], Build().Contracts.Select(c => c.GivesReputation));
+    }
+
+    [Fact]
+    public void Build_ALegacyContractOnAPlaceholdersLadder_HasNoLadderOrStandings()
+    {
+        var band = _test.Ladder("Faction_Band_A", "Band", _test.Standing("Band0", "<= PLACEHOLDER =>", 0));
+        Legacy(Hauling("OnABand") with { Ladder = band }, Hauling("EqualOnABand", "EqualTo") with { Ladder = band });
+
+        Assert.Equal([(null, null, null), (null, null, null)], Build().Contracts.Select(c => (c.Ladder, c.MinStanding, c.MaxStanding)));
+    }
+
+    [Fact]
+    public void Build_ALegacyHandlersOwnAvailability_GivesNoAreaAndCountsNoPlace()
+    {
+        _test.Legacy("Legacy_Hauling", [Hauling("Kept")], areas: [_test.AtLocation(_levski), _test.AtLocation(_test.Place("Gone"))]);
+
+        var result = Build();
+
+        Assert.Empty(Assert.Single(result.Contracts).Areas);
+        Assert.Empty(result.Areas);
+        Assert.Equal(0, result.UnknownPlaces);
+    }
+
+    [Fact]
+    public void Build_ALegacyContractsReputation_IsItsOwnFromTheFirstListThatHoldsOne()
+    {
+        Legacy(
+            Hauling("Rewarded") with { Rewards = [[], [(_intersec, _affinity, 50), (_intersec, _factionLadder, 300)], [(_intersec, _factionLadder, 999)]] },
+            Hauling("Unrewarded"));
+
+        Assert.Equal([300L, 0L], Build().Contracts.Select(c => c.GivesReputation));
+    }
+
+    [Fact]
+    public void Build_ALegacyContractsFactionTheDatabaseLacks_GivesNoReputationAndIsCounted()
+    {
+        var other = _test.Faction("Other", "Other");
+        Legacy(Hauling("Lost") with { Faction = Guid.NewGuid(), Rewards = [[(other, _factionLadder, 50)]] });
+
+        var result = Build();
+
+        Assert.Equal((null, null), (Assert.Single(result.Contracts).Faction, result.Contracts[0].GivesReputation));
+        Assert.Equal(1, result.MissingRecords);
+    }
+
+    [Fact]
+    public void Build_ALegacyContractHeldBackByItselfItsEntryOrItsHandler_IsLeftOut()
+    {
+        Legacy(Hauling("Released"), Hauling("Held") with { Released = false }, Hauling("EntryHeld") with { EntryReleased = false });
+        _test.Legacy("Held_Handler", [Hauling("InAHeldHandler")], released: false);
+
+        Assert.Equal(["Released"], Build().Contracts.Select(c => c.Name));
+    }
+
+    [Fact]
+    public void Build_ALegacyContractWithNoEntryOrOneItCantRead_IsLeftOutAndCounted_AndTheOthersKept()
+    {
+        Legacy(
+            Hauling("Kept"),
+            Hauling("NoEntry") with { Entry = Guid.Empty },
+            Hauling("MissingEntry") with { Entry = Guid.NewGuid() },
+            Hauling("Changed") with { Changed = true });
+
+        var result = Build();
+
+        Assert.Equal(["Kept"], result.Contracts.Select(c => c.Name));
+        Assert.Equal((2, 1), (result.MissingRecords, result.UnreadableRecords));
+    }
+
     [Fact]
     public void Build_AHandlerWithNoReleasedContract_GivesNoAreaAndCountsNoPlace()
     {

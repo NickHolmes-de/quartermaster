@@ -140,7 +140,9 @@ internal static class TestGameFolder
         ships.NamedItem("SHLD_Changed", "Shield", "Changed", purchasable: true, parts: ships.ChangedShield());
         var contracts = new TestContracts(dataForge, ships);
         var ladder = contracts.Ladder("FactionReputationScope", "Reputation", contracts.Standing("Rank0", "Neutral", 0));
-        contracts.Career("Test_Generator", contracts.Faction("Test_Faction", "Test Faction"), ladder, [contracts.AtLocation(Outpost)], [new("Test_Contract", Min: Guid.NewGuid())]);
+        var faction = contracts.Faction("Test_Faction", "Test Faction");
+        contracts.Career("Test_Generator", faction, ladder, [contracts.AtLocation(Outpost)], [new("Test_Contract", Min: Guid.NewGuid())]);
+        contracts.Legacy("Test_Legacy", [new("Test_Legacy_Contract", Faction: faction, Ladder: ladder, Standing: Guid.NewGuid(), Place: Outpost)]);
         var mining = new TestMining(dataForge, ships);
         var rock = mining.Harvestable("Kesh_Rock", mining.Rock("Kesh_Rock", "Kesh Rock (Raw)", new TestMining.Part(mining.Ore("Ore_Kesh"), 10, 20)));
         var keshProvider = mining.Provider("HPP_Kesh", new TestMining.Group("SpaceShip_Mineables", (rock, 1)));

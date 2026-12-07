@@ -165,7 +165,7 @@ A blueprint is a `CraftingBlueprintRecord`, such as `BP_CRAFT_POWR_JUST_S00_Jenn
 
 ### A Contract
 
-Contracts are generated from 113 `ContractGenerator` records, such as `InterSec_KillShip`. Each holds `generators`, handlers of several kinds: `ContractGeneratorHandler_Career` (221, with 2,168 `CareerContract` and 19 introductory contracts), `_List` (57, with 370 `Contract`), and a few series, beacons and bounties. 349 of the 2,578 contracts are `notForRelease`, which leaves 2,229. A handler has a `notForRelease` of its own, which holds back 361 more, so the contracts' extraction keeps 1,874 ("Contracts, Factions and Standings" in `docs/universe-store.md`). One generator's `ContractGeneratorHandler_Legacy` holds 419 `ContractLegacy` records besides, in `legacyContracts`, whose faction and the rest are in another record ("A Legacy Contract").
+Contracts are generated from 113 `ContractGenerator` records, such as `InterSec_KillShip`. Each holds `generators`, handlers of several kinds: `ContractGeneratorHandler_Career` (221, with 2,168 `CareerContract` and 19 introductory contracts), `_List` (57, with 370 `Contract`), and a few series, beacons and bounties. 349 of the 2,578 contracts are `notForRelease`, which leaves 2,229. A handler has a `notForRelease` of its own, which holds back 361 more, so the contracts' extraction keeps 1,874 ("Contracts, Factions and Standings" in `docs/universe-store.md`). One generator's `ContractGeneratorHandler_Legacy` holds 419 `ContractLegacy` records besides, in `legacyContracts`, whose faction and the rest are in another record ("A Legacy Contract"), and the extraction keeps 386 of them besides.
 
 | What | Where | Example (`InterSec_Bounty_Nyx_Hard`) |
 |---|---|---|
