@@ -1,6 +1,7 @@
 using System.Globalization;
 using Quartermaster.Game;
 using Quartermaster.GameData.Extraction;
+using Quartermaster.Ledger;
 using Quartermaster.Places;
 using Quartermaster.Store.Sqlite;
 using Quartermaster.Voice.Llm;
@@ -281,6 +282,37 @@ internal static class UniverseFile
     /// <exception cref="InvalidDataException">The file is refused.</exception>
     /// <exception cref="SqliteLoadException">SQLite's DLL can't be loaded.</exception>
     public static PlaceStore Read(byte[] bytes) => OnCopy(bytes, Places);
+
+    /// <summary>
+    /// The channel of the file at <paramref name="path"/> and its contracts, each with its ID, its definition's name and
+    /// its faction's name, for a contract run's faction (ADR 0029): the header read first, then <c>contracts</c> and
+    /// <c>factions</c>, each checked as a table. A contract with no ID or name is left out.
+    /// </summary>
+    /// <exception cref="FileNotFoundException">There is no file.</exception>
+    /// <exception cref="InvalidDataException">The file is refused.</exception>
+    /// <exception cref="SqliteLoadException">SQLite's DLL can't be loaded.</exception>
+    public static (string Channel, IReadOnlyList<StoreContract> Contracts) ReadContracts(string path) => OnCopy(Bytes(path), (connection, schema) =>
+    {
+        var header = Header(connection, schema);
+        return Refusing(() =>
+        {
+            RequireTable(connection, schema, StoreTables.Contracts.Name);
+            RequireTable(connection, schema, StoreTables.Factions.Name);
+            var contracts = new List<StoreContract>();
+            using var read = connection.Prepare(
+                $"SELECT c.id, c.name, f.name FROM {Quoted(schema)}.{StoreTables.Contracts.Name} c " +
+                $"LEFT JOIN {Quoted(schema)}.{StoreTables.Factions.Name} f ON f.faction = c.faction");
+            while (read.Step())
+            {
+                if (read.GetText(0) is { } id && read.GetText(1) is { } name)
+                {
+                    contracts.Add(new StoreContract(id, name, read.GetText(2)));
+                }
+            }
+
+            return ((string Channel, IReadOnlyList<StoreContract> Contracts))(header.Channel, contracts);
+        });
+    });
 
     /// <summary>
     /// The header of the file in <paramref name="schema"/> on <paramref name="connection"/>: <c>header</c> checked as a

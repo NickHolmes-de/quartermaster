@@ -154,6 +154,7 @@ internal static class ReportWriter
         WriteGroups(output, "By activity", period.ByActivity);
         WriteGroups(output, "By ship", period.ByShip);
         WriteGroups(output, "By contract faction", period.ByFaction);
+        WriteGroups(output, "By contract difficulty", period.ByDifficulty);
     }
 
     private static void WriteGroups(TextWriter output, string title, IReadOnlyList<GroupFigure> groups)

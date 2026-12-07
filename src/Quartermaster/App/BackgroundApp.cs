@@ -96,6 +96,9 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private readonly FileSystemWatcher? _placesWatcher;
     private volatile bool _placesNeedUpdate;
 
+    // The contracts' factions of the universe's files, which the ledger's load reads itself (ADR 0029).
+    private readonly ContractFactionFiles _factions;
+
     // The crew member's store, opened on the dispatcher as the app starts and held until it exits (ADR 0026); null until
     // then, or when SQLite failed to open it. Read from any thread.
     private volatile StoreFill? _storeFill;
@@ -160,6 +163,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
         _dispatcher = new Dispatcher(log);
         _places = new PlacesStatus(folder, log, () => _storeFill?.Store);
+        _factions = new ContractFactionFiles(folder);
         _collections = new CollectionCounts(log, TimeProvider.System);
         var scheduler = new Scheduler(_dispatcher, TimeProvider.System, log);
         _calloutClock = new CalloutClock(scheduler, TimeProvider.System, Callout);
@@ -297,7 +301,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             TimeProvider.System,
             PostUnlessStopped,
             () => DebriefTriggers.Wanted(_settings.Debriefs, _callouts.Muted),
-            log);
+            log,
+            _factions.Current);
         var ownPhrases = new OwnPhrases(_callouts, _speaker.Say, _debriefs.Requested, log);
         _commands = new CommandRunner(
             new GameCommands(_queue, () => bindings.Current, () => _detection.IsRunning),
@@ -947,7 +952,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private void OpenStore()
     {
         var path = Path.Combine(_folder, LedgerFile.FileName);
-        _storeFill = new StoreFill(CrewStore.Open(), _ledgerRecords, () => FileStamp.Of(path), TimeZoneInfo.Local, () => _places.Index, () => _trip.Now, _dispatcher.Post, readings: _nowReadings, chartsDated: () => _places.ChartsDated);
+        _storeFill = new StoreFill(CrewStore.Open(), _ledgerRecords, () => FileStamp.Of(path), TimeZoneInfo.Local, () => _places.Index, () => _trip.Now, _dispatcher.Post, readings: _nowReadings, chartsDated: () => _places.ChartsDated, factions: _factions.Current);
     }
 
     private async Task BuildHistoryAsync(StoreFill fill)

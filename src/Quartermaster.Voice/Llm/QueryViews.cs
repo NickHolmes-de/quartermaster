@@ -16,7 +16,7 @@ public static class QueryViews
     /// its rate the ledger's own, none for a run of less than a minute's work, so that a query and the report agree.
     /// </summary>
     public const string Runs =
-        "CREATE TEMP VIEW runs AS SELECT number AS run, activity, ship, faction, day, month, stop, body, " +
+        "CREATE TEMP VIEW runs AS SELECT number AS run, activity, ship, faction, difficulty, day, month, stop, body, " +
         "profit AS profit_auec, hours, running_costs AS running_costs_auec, rate AS rate_per_hour " +
         "FROM history.runs";
 
@@ -56,7 +56,7 @@ public static class QueryViews
 
     /// <summary>The runs still open, with their activity, faction, start, costs so far and age in days.</summary>
     public const string OpenRuns =
-        "CREATE TEMP VIEW open_runs AS SELECT activity, faction, started, costs AS costs_auec, age AS age_days " +
+        "CREATE TEMP VIEW open_runs AS SELECT activity, faction, difficulty, started, costs AS costs_auec, age AS age_days " +
         "FROM history.open_runs";
 
     /// <summary>What the figures leave out: the open runs and their costs, what is kept apart, and the entries waiting for a label.</summary>
@@ -262,7 +262,7 @@ public static class QueryViews
     /// </summary>
     public static IReadOnlyList<string> Columns { get; } =
     [
-        "history.runs.number", "history.runs.activity", "history.runs.ship", "history.runs.faction", "history.runs.day",
+        "history.runs.number", "history.runs.activity", "history.runs.ship", "history.runs.faction", "history.runs.difficulty", "history.runs.day",
         "history.runs.month", "history.runs.stop", "history.runs.body", "history.runs.profit", "history.runs.hours",
         "history.runs.running_costs", "history.runs.rate",
         "history.legs.number", "history.legs.ship", "history.legs.from_stop", "history.legs.from_body", "history.legs.to_stop",
@@ -276,7 +276,7 @@ public static class QueryViews
         "history.ship_months.running_costs", "history.ship_months.outside_runs", "history.ship_months.profit_after", "history.ship_months.flown",
         "history.routes.ship", "history.routes.from_stop", "history.routes.to_stop", "history.routes.legs", "history.routes.spoiled",
         "history.routes.usual", "history.routes.low", "history.routes.high",
-        "history.open_runs.activity", "history.open_runs.faction", "history.open_runs.started", "history.open_runs.costs", "history.open_runs.age",
+        "history.open_runs.activity", "history.open_runs.faction", "history.open_runs.difficulty", "history.open_runs.started", "history.open_runs.costs", "history.open_runs.age",
         "history.books.open_runs", "history.books.open_costs", "history.books.apart_spent", "history.books.apart_income", "history.books.unlabelled",
         "universe.places.number", "universe.places.name", "universe.places.kind", "universe.places.on_place",
         "universe.places.body", "universe.places.system", "universe.places.description",

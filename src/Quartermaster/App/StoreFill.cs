@@ -5,7 +5,8 @@ namespace Quartermaster.App;
 
 /// <summary>
 /// When the crew member's store is filled (ADR 0026, docs/crew-member-store.md "The Tables"): <c>history</c> is built
-/// again when the ledger's file or the store of places has changed since its last build, before a query reads it; and
+/// again when the ledger's file, the store of places or the contracts' factions have changed since its last build,
+/// before a query reads it; and
 /// <c>now</c> is written just before a query runs, and never kept. The places are not its to write: the universe's file
 /// is loaded into <c>universe</c> as it is read (<see cref="PlacesStatus"/>), so that the load is the write. The adapters
 /// map each source, and every write is made on the dispatcher, through the store's own connections; the ledger is read
@@ -20,6 +21,7 @@ namespace Quartermaster.App;
 /// <param name="readings">The player's and the ship's readings now, read on the dispatcher; null for none.</param>
 /// <param name="chartsDated">Whether the store of places is from another build than the game's (<see cref="PlacesStatus.ChartsDated"/>), read on the dispatcher with the store; null for never.</param>
 /// <param name="time">The clock an open run's age is told by; the system's by default. History is built again each hour, so that an age is never an hour out of date.</param>
+/// <param name="factions">The universe's files' factions of contracts now (ADR 0029), read off the dispatcher; none by default. History is built again when they change.</param>
 /// <param name="post">Posts to the dispatcher. An item it drops, as after the dispatcher completes, leaves a wait to its cancellation.</param>
 internal sealed class StoreFill(
     CrewStore store,
@@ -31,12 +33,13 @@ internal sealed class StoreFill(
     Action<Action> post,
     TimeProvider? time = null,
     Func<NowReadings>? readings = null,
-    Func<bool>? chartsDated = null) : IDisposable
+    Func<bool>? chartsDated = null,
+    Func<ContractFactions>? factions = null) : IDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     // What history was last built from; read and written only under the gate.
-    private (FileStamp Ledger, PlaceIndex? Places, DateTimeOffset Hour)? _built;
+    private (FileStamp Ledger, PlaceIndex? Places, DateTimeOffset Hour, ContractFactions? Factions)? _built;
 
     /// <summary>The store's databases, for the queries' read-only connection.</summary>
     public IReadOnlyList<(string Schema, string Uri)> Databases => store.Databases;
@@ -45,7 +48,7 @@ internal sealed class StoreFill(
     public PlaceIndex? Places => places();
 
     /// <summary>
-    /// What a query does first: builds <c>history</c> again if the ledger or the store of places has changed since its
+    /// What a query does first: builds <c>history</c> again if the ledger, the store of places or the factions have changed since its
     /// last build, then writes <c>now</c>, so that a query reads neither stale.
     /// </summary>
     public async Task BeforeQueryAsync(CancellationToken cancellation)
@@ -55,7 +58,7 @@ internal sealed class StoreFill(
     }
 
     /// <summary>
-    /// Builds <c>history</c> again when the ledger's file or the store of places has changed since its last build:
+    /// Builds <c>history</c> again when the ledger's file, the store of places or the factions have changed since its last build:
     /// the file is read and the model derived off the dispatcher, and the tables written on it. A second call meanwhile
     /// waits for the first, and then finds nothing changed.
     /// </summary>
@@ -67,14 +70,16 @@ internal sealed class StoreFill(
         {
             // The stamp is taken before the read, so that a write made meanwhile is built at the next call.
             var now = (time ?? TimeProvider.System).GetUtcNow();
-            var built = (stamp(), places(), new DateTimeOffset(now.Year, now.Month, now.Day, now.Hour, 0, 0, TimeSpan.Zero));
-            if (_built is { } last && last.Ledger == built.Item1 && ReferenceEquals(last.Places, built.Item2) && last.Hour == built.Item3)
+            // The factions are read off the dispatcher, since a first read deserializes every universe's file.
+            var current = factions is null ? null : await Task.Run(factions, cancellation);
+            var built = (stamp(), places(), new DateTimeOffset(now.Year, now.Month, now.Day, now.Hour, 0, 0, TimeSpan.Zero), current);
+            if (_built is { } last && last.Ledger == built.Item1 && ReferenceEquals(last.Places, built.Item2) && last.Hour == built.Item3 && ReferenceEquals(last.Factions, built.Item4))
             {
                 return false;
             }
 
             var records = await load(cancellation);
-            var rows = HistoryAdapter.Rows(records, local, built.Item2, time);
+            var rows = HistoryAdapter.Rows(records, local, built.Item2, time, built.Item4);
             await OnDispatcher(() => store.Write(rows), cancellation);
             _built = built;
             return true;

@@ -20,6 +20,7 @@ namespace Quartermaster.App;
 /// <param name="load">Reads the ledger's records: <see cref="LedgerRecords.FromFile"/>.</param>
 /// <param name="post">Posts to the dispatcher, where the waits end.</param>
 /// <param name="wanted">Whether a debrief may be given unasked: <see cref="Wanted"/> of the app's state now.</param>
+/// <param name="factions">The universe's files' factions of contracts now, which name a run's faction (ADR 0029); none by default.</param>
 internal sealed class DebriefTriggers(
     Func<CancellationToken, Task<IReadOnlyList<LedgerRecord>>> load,
     Debriefs debriefs,
@@ -27,7 +28,8 @@ internal sealed class DebriefTriggers(
     TimeProvider time,
     Action<Action> post,
     Func<bool> wanted,
-    AppLog log) : IDisposable
+    AppLog log,
+    Func<ContractFactions>? factions = null) : IDisposable
 {
     /// <summary>The ends a session's debrief follows; one that ends as <c>game_stopped</c>, as after a crash, gets none.</summary>
     public static IReadOnlyList<string> DebriefedEnds { get; } = [SessionEnds.Left, SessionEnds.Quit];
@@ -226,6 +228,6 @@ internal sealed class DebriefTriggers(
     private async Task<(IReadOnlyList<LedgerRecord> Records, MoneyReport Report)> LoadAsync(CancellationToken cancellation)
     {
         var records = await load(cancellation);
-        return (records, LedgerMeasures.Report(records, local));
+        return (records, LedgerMeasures.Report(records, local, factions?.Invoke()));
     }
 }

@@ -261,6 +261,25 @@ public class LedgerMeasuresTests
     }
 
     [Fact]
+    public void Report_ByDifficulty_NamesTheDefinitionsDifficultyAndCountsRunsWithNoneAsUnknown()
+    {
+        var report = Report(
+        [
+            .. Session(T0),
+            Balance(T0, 0, OnFoot),
+            Mark(At(60), "completed", "First") with { Definition = "BountyHunter_KillShip_VeryHard" },
+            Balance(At(60), 20_000, OnFoot),
+            Mark(At(120), "completed", "Second"),
+            Balance(At(120), 30_000, OnFoot),
+        ]);
+
+        var difficulties = report.Periods[0].ByDifficulty;
+        Assert.Equal([LedgerMeasures.DifficultyUnknown, "very_hard"], difficulties.Select(group => group.Name));
+        Assert.Equal(20_000, Group(difficulties, "very_hard").Profit);
+        Assert.Equal(10_000, Group(difficulties, LedgerMeasures.DifficultyUnknown).Profit);
+    }
+
+    [Fact]
     public void Report_ARunNobodyPiloted_IsUnderNoShip()
     {
         var report = Report([.. Session(T0), Balance(T0, 0, OnFoot), Mark(At(60), "completed", "First"), Balance(At(60), 20_000, OnFoot)]);

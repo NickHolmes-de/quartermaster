@@ -16,14 +16,15 @@ public class ContractDefinitionTests
     }
 
     [Theory]
-    [InlineData("Example_Bounty_Nyx_Hard", "Hard")]
-    [InlineData("Example_Bounty_VeryHard_Nyx", "VeryHard")]
-    [InlineData("Example_Delivery_Easy_Super", "Super")]
+    [InlineData("Example_Bounty_Nyx_Hard", "hard")]
+    [InlineData("Example_Bounty_VeryHard_Nyx", "very_hard")]
+    [InlineData("Example_Delivery_Easy_Super", "super")]
+    [InlineData("Example_Delivery_VeryEasy", "very_easy")]
     [InlineData("Example_Delivery_Nyx", null)]
     [InlineData("Hard_Delivery", null)]
     [InlineData("Example_hard", null)]
     [InlineData(null, null)]
-    public void Difficulty_IsTheLastPartAfterTheFirstThatNamesOne(string? definition, string? difficulty)
+    public void Difficulty_IsTheFixedWordOfTheLastPartAfterTheFirstThatNamesOne(string? definition, string? difficulty)
     {
         Assert.Equal(difficulty, ContractDefinition.Difficulty(definition));
     }

@@ -12,6 +12,7 @@ public static class LedgerMeasures
     public const string AllTime = LocalCalendar.AllTime;
     public const string NoShip = "no ship";
     public const string FactionUnknown = "faction unknown";
+    public const string DifficultyUnknown = "difficulty unknown";
 
     /// <summary>A run of less work than this has no rate of its own, and still counts in the pooled rate.</summary>
     public static readonly TimeSpan LeastWork = TimeSpan.FromMinutes(1);
@@ -22,9 +23,10 @@ public static class LedgerMeasures
     /// <summary>
     /// The report for the ledger's records. <paramref name="local"/> says which calendar months the runs fall in.
     /// </summary>
-    public static MoneyReport Report(IReadOnlyList<LedgerRecord> records, TimeZoneInfo local)
+    /// <param name="factions">The universe's stores' factions of contracts (ADR 0029); none by default.</param>
+    public static MoneyReport Report(IReadOnlyList<LedgerRecord> records, TimeZoneInfo local, ContractFactions? factions = null)
     {
-        var set = LedgerRuns.Derive(records);
+        var set = LedgerRuns.Derive(records, factions);
         var closed = set.Runs.Where(run => run.IsClosed && run.WorkEnd is not null).ToList();
         var sessions = LedgerSessions.Derive(records);
         var hours = Hours(closed, sessions);
@@ -141,7 +143,8 @@ public static class LedgerMeasures
         period,
         Groups(figures, figure => figure.Run.Activity.Name),
         Groups(figures, figure => figure.Ship ?? NoShip),
-        Groups(figures.Where(figure => figure.Run.Activity == RunActivity.Contract).ToList(), figure => figure.Run.Faction ?? FactionUnknown));
+        Groups(figures.Where(figure => figure.Run.Activity == RunActivity.Contract).ToList(), figure => figure.Run.Faction ?? FactionUnknown),
+        Groups(figures.Where(figure => figure.Run.Activity == RunActivity.Contract).ToList(), figure => figure.Run.Difficulty ?? DifficultyUnknown));
 
     private static List<GroupFigure> Groups(IReadOnlyList<RunFigure> figures, Func<RunFigure, string> by) =>
         [

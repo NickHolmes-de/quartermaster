@@ -7,8 +7,14 @@ namespace Quartermaster.Ledger;
 /// </summary>
 public static class ContractDefinition
 {
-    /// <summary>The difficulties a definition's part can name, as the game spells them.</summary>
-    public static IReadOnlyList<string> Difficulties { get; } = ["VeryEasy", "Easy", "Medium", "Hard", "VeryHard", "Super"];
+    /// <summary>
+    /// The difficulties a definition's part can name, as the game spells them, each with the fixed word the report, the
+    /// store and the allow-list give it.
+    /// </summary>
+    public static IReadOnlyList<(string Part, string Word)> Difficulties { get; } =
+    [
+        ("VeryEasy", "very_easy"), ("Easy", "easy"), ("Medium", "medium"), ("Hard", "hard"), ("VeryHard", "very_hard"), ("Super", "super"),
+    ];
 
     /// <summary>The giver: the definition's first part, as the game spells it; null for no definition.</summary>
     public static string? Giver(string? definition)
@@ -24,8 +30,8 @@ public static class ContractDefinition
     }
 
     /// <summary>
-    /// The difficulty: the last of the definition's parts after the first that is one of <see cref="Difficulties"/>;
-    /// null for none.
+    /// The difficulty, as its fixed word: from the last of the definition's parts after the first that is one of
+    /// <see cref="Difficulties"/>; null for none.
     /// </summary>
     public static string? Difficulty(string? definition)
     {
@@ -37,11 +43,11 @@ public static class ContractDefinition
         var parts = definition.Split('_');
         for (var index = parts.Length - 1; index > 0; index--)
         {
-            foreach (var difficulty in Difficulties)
+            foreach (var (part, word) in Difficulties)
             {
-                if (string.Equals(parts[index], difficulty, StringComparison.Ordinal))
+                if (string.Equals(parts[index], part, StringComparison.Ordinal))
                 {
-                    return difficulty;
+                    return word;
                 }
             }
         }

@@ -9,7 +9,8 @@ public static class LedgerRuns
     /// <summary>A reward within this long after a contract's completion is that contract's.</summary>
     public static readonly TimeSpan RewardWindow = TimeSpan.FromSeconds(10);
 
-    public static LedgerRunSet Derive(IReadOnlyList<LedgerRecord> records)
+    /// <param name="factions">The universe's stores' factions of contracts, which name a contract run's faction first (ADR 0029); none by default.</param>
+    public static LedgerRunSet Derive(IReadOnlyList<LedgerRecord> records, ContractFactions? factions = null)
     {
         var entries = LedgerEntries.Derive(records);
 
@@ -81,7 +82,7 @@ public static class LedgerRuns
             }
         }
 
-        return new LedgerRunSet(Group(inRuns, marks, rewarded, sessions), running, apart, unplaced, unwatched, entryLabels.Count - found, endedUnwatched);
+        return new LedgerRunSet(Group(inRuns, marks, rewarded, sessions, factions ?? ContractFactions.None), running, apart, unplaced, unwatched, entryLabels.Count - found, endedUnwatched);
     }
 
     /// <summary>The place a label gives, or null for no label or one that places nothing.</summary>
@@ -228,7 +229,8 @@ public static class LedgerRuns
                 record.Objectives?.Total,
                 record.Session,
                 record.Definition,
-                record.DefinitionId);
+                record.DefinitionId,
+                record.Game);
             if (mark.State == ContractStates.Taken && !taken.Add(mark.Key))
             {
                 continue;
@@ -260,7 +262,8 @@ public static class LedgerRuns
         int? Total,
         DateTimeOffset? Session,
         string? Definition,
-        string? DefinitionId)
+        string? DefinitionId,
+        string? Game)
     {
         /// <summary>The contract's work is done: completed, or untracked with all its objectives done.</summary>
         public bool IsCompletion =>
@@ -291,7 +294,8 @@ public static class LedgerRuns
         IReadOnlyList<InRun> placed,
         IReadOnlyList<Mark> marks,
         HashSet<Mark> rewarded,
-        IReadOnlyDictionary<DateTimeOffset, LedgerSession> sessions)
+        IReadOnlyDictionary<DateTimeOffset, LedgerSession> sessions,
+        ContractFactions factions)
     {
         var drafts = ContractDrafts(placed.Where(entry => entry.Activity == RunActivity.Contract), marks, rewarded);
         foreach (var activity in new[] { RunActivity.Trade, RunActivity.Mining, RunActivity.Salvage })
@@ -331,6 +335,8 @@ public static class LedgerRuns
                 : own.LastOrDefault(mark => mark.IsStart && mark.Time <= first.Time) is { } tracked ? (Min(tracked.Time, first.Time), false)
                 : (ImpliedStart(first.Session, first.Time, first, ends, sessions), true);
             var named = own.FirstOrDefault(mark => mark.Title is not null);
+            var definition = own.Select(mark => mark.Definition).FirstOrDefault(definition => definition is not null);
+            var definitionId = own.Select(mark => mark.DefinitionId).FirstOrDefault(id => id is not null);
             var context = draft.Entries.Select(entry => entry.Entry.Context?.Contract).FirstOrDefault(contract => contract?.Title is not null);
             runs.Add(new LedgerRun(
                 draft.Activity,
@@ -342,9 +348,10 @@ public static class LedgerRuns
                 first.Session,
                 draft.Contract,
                 named?.Title ?? context?.Title,
-                named?.Issuer ?? context?.Issuer,
-                own.Select(mark => mark.Definition).FirstOrDefault(definition => definition is not null),
-                own.Select(mark => mark.DefinitionId).FirstOrDefault(id => id is not null)));
+                own.Select(mark => mark.Issuer).FirstOrDefault(issuer => issuer is not null) ?? context?.Issuer,
+                definition,
+                definitionId,
+                factions.Of(ChannelOf(own.Select(mark => mark.Game).FirstOrDefault(game => game is not null)), definitionId, definition)));
         }
 
         return runs;
@@ -545,4 +552,20 @@ public static class LedgerRuns
     }
 
     private static DateTimeOffset Min(DateTimeOffset a, DateTimeOffset b) => a <= b ? a : b;
+
+    /// <summary>
+    /// The channel a record's <c>game</c> names: its first word, as in <c>LIVE 4.10.0.1</c>; null for none, or for a
+    /// game named by its build alone (DATA-12).
+    /// </summary>
+    internal static string? ChannelOf(string? game)
+    {
+        if (game is null)
+        {
+            return null;
+        }
+
+        var cut = game.IndexOf(' ', StringComparison.Ordinal);
+        var channel = cut < 0 ? game : game[..cut];
+        return channel.Length == 0 || channel == "build" ? null : channel;
+    }
 }

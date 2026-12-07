@@ -290,7 +290,7 @@ public class LedgerRunsTests
         Assert.Equal("Example_Bounty_Hard", run.Definition);
         Assert.Equal("1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f", run.DefinitionId);
         Assert.Equal("Example", run.Giver);
-        Assert.Equal("Hard", run.Difficulty);
+        Assert.Equal("hard", run.Difficulty);
         Assert.Equal("Example", run.Faction);
     }
 
@@ -386,6 +386,35 @@ public class LedgerRunsTests
         Assert.Empty(set.Runs);
         Assert.Single(set.Unwatched);
         Assert.Equal(1, set.EndedUnwatched);
+    }
+
+    [Theory]
+    [InlineData("LIVE 4.10.0.1", "LIVE")]
+    [InlineData("PTU build 1234567", "PTU")]
+    [InlineData("build 1234567", null)]
+    [InlineData("LIVE", "LIVE")]
+    [InlineData(null, null)]
+    public void ChannelOf_IsTheGamesFirstWord(string? game, string? channel)
+    {
+        Assert.Equal(channel, LedgerRuns.ChannelOf(game));
+    }
+
+    [Fact]
+    public void Faction_TheStoresFaction_ComesFirst_ThenTheIssuer_ThenTheGiver()
+    {
+        var factions = new ContractFactions([("LIVE", [new StoreContract("1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f", "Example_Bounty_Hard", "Example Security")])]);
+        List<LedgerRecord> Records(string? issuer) =>
+        [
+            .. Session(),
+            Balance(At(0, 30), 1000, OnFoot),
+            FromLog(At(1), ContractStates.Taken) with { Game = "LIVE 4.10.0.1", Issuer = issuer },
+            FromLog(At(5), ContractStates.Completed) with { Game = "LIVE 4.10.0.1", Issuer = issuer },
+            Balance(At(5, 1), 21_000, OnFoot),
+        ];
+
+        Assert.Equal("Example Security", Assert.Single(LedgerRuns.Derive(Records("Made-up Guild"), factions).Runs).Faction);
+        Assert.Equal("Made-up Guild", Assert.Single(LedgerRuns.Derive(Records("Made-up Guild")).Runs).Faction);
+        Assert.Equal("Example", Assert.Single(LedgerRuns.Derive(Records(null)).Runs).Faction);
     }
 
     [Fact]

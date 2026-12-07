@@ -29,11 +29,12 @@ internal static class HistoryAdapter
     /// <param name="local">The PC's time zone, which the dates and months are in.</param>
     /// <param name="places">The store of places, which names the stops and keys the routes; null for none, and then the raw names.</param>
     /// <param name="time">The clock an open run's age is told by; the system's by default.</param>
-    public static StoreRows Rows(IReadOnlyList<LedgerRecord> records, TimeZoneInfo local, PlaceIndex? places, TimeProvider? time = null)
+    /// <param name="factions">The universe's files' factions of contracts (ADR 0029); none by default.</param>
+    public static StoreRows Rows(IReadOnlyList<LedgerRecord> records, TimeZoneInfo local, PlaceIndex? places, TimeProvider? time = null, ContractFactions? factions = null)
     {
         ArgumentNullException.ThrowIfNull(records);
         var rows = new StoreRows(StoreTables.History);
-        var report = LedgerMeasures.Report(records, local);
+        var report = LedgerMeasures.Report(records, local, factions);
         var now = (time ?? TimeProvider.System).GetUtcNow();
         var sessions = Sessions(rows, report.Sessions, local);
         var stopAt = LedgerLegs.StopAt(records);
@@ -48,7 +49,7 @@ internal static class HistoryAdapter
             var day = LedgerMeasures.EarnedOn(figure, local);
             var (stop, body) = Stop(stopAt(figure.Run.WorkEnd!.Value));
             rows.Add(StoreTables.Runs,
-                number, SessionOf(figure.Run, sessions), figure.Run.Activity.Name, ShipName(figure.Ship), figure.Ship, Faction(figure.Run),
+                number, SessionOf(figure.Run, sessions), figure.Run.Activity.Name, ShipName(figure.Ship), figure.Ship, Faction(figure.Run), figure.Run.Difficulty,
                 LocalCalendar.DayOf(day), LocalCalendar.MonthOf(day), stop, body,
                 figure.Run.Earnings, figure.Run.Costs, figure.RunningCosts, figure.Profit, figure.Hours, figure.Rate);
         }
@@ -59,7 +60,7 @@ internal static class HistoryAdapter
             var number = open.Count + 1L;
             open.Add(run, number);
             rows.Add(StoreTables.OpenRuns,
-                number, SessionOf(run, sessions), run.Activity.Name, Faction(run),
+                number, SessionOf(run, sessions), run.Activity.Name, Faction(run), run.Difficulty,
                 LocalCalendar.DayOf(LocalCalendar.LocalDate(run.Start, local)), run.Costs, AgeDays(run, now));
         }
 

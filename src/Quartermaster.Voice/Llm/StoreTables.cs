@@ -53,13 +53,13 @@ public static class StoreTables
     /// ledger's own, none for a run of less than <c>LedgerMeasures.LeastWork</c>'s work.
     /// </summary>
     public static StoreTable Runs { get; } = Table(History, "runs",
-        ("number", Key), ("session", Key), ("activity", Word), ("ship", Name), ("ship_class", Name), ("faction", Name),
+        ("number", Key), ("session", Key), ("activity", Word), ("ship", Name), ("ship_class", Name), ("faction", Name), ("difficulty", Word),
         ("day", Date), ("month", Date), ("stop", Name), ("body", Name),
         ("earnings", Aeuc), ("costs", Aeuc), ("running_costs", Aeuc), ("profit", Aeuc), ("hours", Hours), ("rate", Aeuc));
 
     /// <summary>Each open run: costs and no earning yet, in no figure, and its age in whole days when the table was written.</summary>
     public static StoreTable OpenRuns { get; } = Table(History, "open_runs",
-        ("number", Key), ("session", Key), ("activity", Word), ("faction", Name), ("started", Date), ("costs", Aeuc), ("age", Count));
+        ("number", Key), ("session", Key), ("activity", Word), ("faction", Name), ("difficulty", Word), ("started", Date), ("costs", Aeuc), ("age", Count));
 
     /// <summary>
     /// Each ship's month, as the ledger's earnings by ship and running costs give it: its closed runs, their profit, its

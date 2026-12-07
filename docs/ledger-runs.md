@@ -99,7 +99,16 @@ The rules place only what the context shows. They are built from the first data 
 
 ## A Contract's Faction
 
-A contract run is credited to the `issuer` of its `contract` records, as the game names it, else to the giver derived from its definition ("A Contract"). `LedgerRun.Faction` gives it.
+A contract run's faction is worked out at each load, never written, by ADR 0029's order (`LedgerRun.Faction`), so that the whole history takes the archive's names as soon as a store holds the contracts, and each faction keeps one spelling across 4.10 and 5.0:
+
+1. **The universe's store's**: the display name of the faction of the contract's handler, found by the run's `definition_id`, or for a run with none by its `definition`'s name where that stands for one contract in the store. A name that stands for two contracts gives no faction from the store. A contract the store knows whose handler names no faction gives none either.
+2. **The `issuer`** of its `contract` records, where a source names one (5.0's stream).
+3. **The giver**, derived from its definition's first part (below).
+
+- **Which store**: the store of the channel the run's records name in their `game`, then the other channels' stores in the order the report reads them (LIVE's first, then by channel), the first that knows the contract. A store built from another build still answers, since the ID is the game's own key.
+- **The ledger's load reads the stores' files itself** (`ContractFactionFiles` in `App`, through `UniverseFile.ReadContracts`), not the crew member's store, so that the report, `history` and the debriefs name the same faction whether voice is on or not. The background app reads them again only when a file is added, changed or removed, and `history` is built again then. A file that can't be read names no faction, and with no SQLite none does.
+- **The difficulty** groups the report's aUEC per hour beside the faction ("aUEC per Hour" in `docs/ledger-measures.md`), and is `difficulty` in `runs` and `open_runs` (`docs/crew-member-query.md` "The Views").
+- **The factions' names** reach the speaking voice, so `voice lexicon-gaps` counts every faction the stores name for a contract, beside the issuers and givers the ledger holds (`docs/voice-speaking.md`).
 
 - **The giver and the difficulty** are derived at each load from the run's `definition`, never written, so that a better rule recomputes the whole history (ADR 0022, `ContractDefinition`): the giver is its first part (`InterSec` of `InterSec_Bounty_Nyx_Hard`), and the difficulty the last of its other parts that is one of `VeryEasy`, `Easy`, `Medium`, `Hard`, `VeryHard` and `Super`, as the game spells them, else unknown. The giver is a short form and may be a person's name (`Vaughn`), shown as the game writes it. A run's `definition` and `definition_id` are the first its records hold.
 - **With neither**, as for a contract run with no `contract` record (#44), its faction is unknown. The report shows such runs as "faction unknown", in the by-faction figures as a row of their own. They count in the activity's and the ship's figures as any other run.

@@ -1,5 +1,6 @@
 using Quartermaster.App;
 using Quartermaster.GameData.Extraction;
+using Quartermaster.Ledger;
 using Quartermaster.Places;
 using Quartermaster.Store.Sqlite;
 using Quartermaster.Tests.Places;
@@ -217,7 +218,7 @@ public sealed class UniverseFileTests : IDisposable
         Assert.Equal(1, Count(connection, "blueprint_pools"));
     }
 
-    private static readonly ContractsResult Contracts = new(
+    internal static readonly ContractsResult Contracts = new(
         [new("InterSec", "InterSec Defense Solutions")],
         [new("FactionReputationScope", "Reputation")],
         [new("FactionReputationScope", "Rank2", "Contractor", 2200), new("FactionReputationScope", "Rank6", "Elite Contractor", 95250)],
@@ -229,6 +230,23 @@ public sealed class UniverseFileTests : IDisposable
         0,
         0,
         0);
+
+    [Fact]
+    public void ReadContracts_GivesEachContractsIdNameAndFactionsName()
+    {
+        var path = UniverseFile.PathFor(_folder, "LIVE");
+        UniverseFile.Write(path, TestPlaces.Store(), contracts: Contracts);
+
+        var (channel, contracts) = UniverseFile.ReadContracts(path);
+
+        Assert.Equal(TestPlaces.Store().Channel, channel);
+        Assert.Equal(
+            [
+                new StoreContract("1850226f-16e3-4160-9172-698e5397ed18", "InterSec_Bounty_Nyx_Hard", "InterSec Defense Solutions"),
+                new StoreContract("aabd440e-cbf5-4136-adcf-6b9ca783ac80", "Wikelo_Trade", null),
+            ],
+            contracts.OrderBy(contract => contract.Name, StringComparer.Ordinal));
+    }
 
     [Fact]
     public void Write_TheContracts_FillsTheirSevenTables()

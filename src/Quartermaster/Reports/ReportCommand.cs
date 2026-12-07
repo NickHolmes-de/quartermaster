@@ -17,7 +17,7 @@ internal static class ReportCommand
     public static Command Create()
     {
         var session = new ConsoleSession();
-        var command = new Command(Name, "Print what play earned per hour, by activity, ship and contract faction, with the runs behind each figure.")
+        var command = new Command(Name, "Print what play earned per hour, by activity, ship, contract faction and contract difficulty, with the runs behind each figure.")
         {
             session.KeepOpen,
         };
@@ -51,7 +51,7 @@ internal static class ReportCommand
             return 1;
         }
 
-        ReportWriter.Write(output, LedgerMeasures.Report(loaded.Records, local), LedgerLegs.Report(loaded.Records, StopNames.KeysThrough(stores), StopNames.StartsThrough(stores)), loaded, local, time.GetUtcNow(), StopNames.Through(stores));
+        ReportWriter.Write(output, LedgerMeasures.Report(loaded.Records, local, ContractFactionFiles.Read(UniverseFile.Paths(Path.GetDirectoryName(Path.GetFullPath(ledgerPath))!))), LedgerLegs.Report(loaded.Records, StopNames.KeysThrough(stores), StopNames.StartsThrough(stores)), loaded, local, time.GetUtcNow(), StopNames.Through(stores));
         return 0;
     }
 }

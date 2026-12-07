@@ -111,11 +111,11 @@ internal sealed class MadeUpStore : IDisposable
         {
             var run = runs[i];
             rows.Add(StoreTables.Runs,
-                i + 1L, 1L, run.Activity, run.Ship, ClassOf(run.Ship), run.Faction, run.Day, Month(run.Day), run.Stop, BodyOf(run.Stop),
+                i + 1L, 1L, run.Activity, run.Ship, ClassOf(run.Ship), run.Faction, run.Activity == "contract" ? (run.Faction == Covalex ? "easy" : "hard") : null, run.Day, Month(run.Day), run.Stop, BodyOf(run.Stop),
                 run.Profit + run.RunningCosts, 0L, run.RunningCosts, run.Profit, run.Hours, (long)Math.Round(run.Profit / run.Hours));
         }
 
-        rows.Add(StoreTables.OpenRuns, 10L, 1L, "contract", Security, day, 2_300L, 0L);
+        rows.Add(StoreTables.OpenRuns, 10L, 1L, "contract", Security, "medium", day, 2_300L, 0L);
         rows.Add(StoreTables.Books, 1L, 2_300L, 45_000L, 0L, 3L);
 
         (string From, string To, string Day, double? Hydrogen)[] legs =
