@@ -42,7 +42,7 @@ public sealed class PipeClientTests : IDisposable
         var outcome = await new PipeClient(_name).ConnectAsync(Token);
 
         var opened = Assert.IsType<HandshakeOpened>(outcome.Value);
-        await using var stream = opened.Stream;
+        await using var end = opened.End;
         await connected.Task.WaitAsync(TimeSpan.FromSeconds(10), Token);
     }
 

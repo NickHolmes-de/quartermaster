@@ -10,16 +10,8 @@ public sealed class BackgroundLinkTests : IDisposable
     private readonly Queue<Func<PipeHandshake>> _outcomes = new();
     private readonly List<LinkState> _states = [];
     private readonly List<AppMessage.SettingsState> _settings = [];
-    private readonly List<BackgroundLink> _links = [];
 
-    public void Dispose()
-    {
-        _stop.Dispose();
-        foreach (var link in _links)
-        {
-            link.Dispose();
-        }
-    }
+    public void Dispose() => _stop.Dispose();
 
     [Fact]
     public void State_BeforeRunning_IsReaching()
@@ -47,7 +39,7 @@ public sealed class BackgroundLinkTests : IDisposable
     [Fact]
     public async Task RunAsync_AppAnswersThenGoes_SaysConnectedThenNotRunning()
     {
-        _outcomes.Enqueue(() => new HandshakeOpened(new MemoryStream()));
+        _outcomes.Enqueue(() => new HandshakeOpened(new UiEnd(new MemoryStream())));
 
         await Link().RunAsync(_stop.Token);
 
@@ -61,7 +53,7 @@ public sealed class BackgroundLinkTests : IDisposable
     public async Task RunAsync_AppStartsAfterTheWindow_ConnectsOnceItAnswers()
     {
         _outcomes.Enqueue(() => new HandshakeUnreached());
-        _outcomes.Enqueue(() => new HandshakeOpened(new MemoryStream()));
+        _outcomes.Enqueue(() => new HandshakeOpened(new UiEnd(new MemoryStream())));
 
         await Link().RunAsync(_stop.Token);
 
@@ -75,9 +67,9 @@ public sealed class BackgroundLinkTests : IDisposable
     [Fact]
     public async Task RunAsync_FailureNotForeseen_SaysNotRunningAndKeepsTrying()
     {
-        _outcomes.Enqueue(() => new HandshakeOpened(new MemoryStream()));
+        _outcomes.Enqueue(() => new HandshakeOpened(new UiEnd(new MemoryStream())));
         _outcomes.Enqueue(() => throw new InvalidOperationException("a failure the pipe's handling did not foresee"));
-        _outcomes.Enqueue(() => new HandshakeOpened(new MemoryStream()));
+        _outcomes.Enqueue(() => new HandshakeOpened(new UiEnd(new MemoryStream())));
 
         await Link().RunAsync(_stop.Token);
 
@@ -109,7 +101,7 @@ public sealed class BackgroundLinkTests : IDisposable
         var stream = new MemoryStream();
         await PipeFraming.WriteAsync(stream, new AppMessage.Refused(RefusalReason.NotAMessage, ProtocolVersion.Current), TestContext.Current.CancellationToken);
         stream.Position = 0;
-        _outcomes.Enqueue(() => new HandshakeOpened(stream));
+        _outcomes.Enqueue(() => new HandshakeOpened(new UiEnd(stream)));
         _outcomes.Enqueue(() => throw new InvalidOperationException("tried again after a refusal"));
 
         await Link().RunAsync(_stop.Token);
@@ -127,7 +119,7 @@ public sealed class BackgroundLinkTests : IDisposable
         var stream = new MemoryStream();
         await PipeFraming.WriteAsync(stream, new UiMessage.SetCallouts(On: true), TestContext.Current.CancellationToken);
         stream.Position = 0;
-        _outcomes.Enqueue(() => new HandshakeOpened(stream));
+        _outcomes.Enqueue(() => new HandshakeOpened(new UiEnd(stream)));
         _outcomes.Enqueue(() => throw new InvalidOperationException("tried again after a refusal"));
 
         await Link().RunAsync(_stop.Token);
@@ -160,7 +152,7 @@ public sealed class BackgroundLinkTests : IDisposable
         await PipeFraming.WriteAsync(stream, new AppMessage.SettingsState(Callouts: true), TestContext.Current.CancellationToken);
         await PipeFraming.WriteAsync(stream, new AppMessage.SettingsState(Callouts: false), TestContext.Current.CancellationToken);
         stream.Position = 0;
-        _outcomes.Enqueue(() => new HandshakeOpened(stream));
+        _outcomes.Enqueue(() => new HandshakeOpened(new UiEnd(stream)));
 
         await Link().RunAsync(_stop.Token);
 
@@ -173,7 +165,7 @@ public sealed class BackgroundLinkTests : IDisposable
         var stream = new MemoryStream();
         await PipeFraming.WriteAsync(stream, new AppMessage.CloseUi(), TestContext.Current.CancellationToken);
         stream.Position = 0;
-        _outcomes.Enqueue(() => new HandshakeOpened(stream));
+        _outcomes.Enqueue(() => new HandshakeOpened(new UiEnd(stream)));
         var link = Link();
         var asked = 0;
         link.CloseAsked += () => asked++;
@@ -188,7 +180,7 @@ public sealed class BackgroundLinkTests : IDisposable
     {
         // A connection the app holds open until the test has sent, then closes.
         var app = new HeldStream();
-        _outcomes.Enqueue(() => new HandshakeOpened(app));
+        _outcomes.Enqueue(() => new HandshakeOpened(new UiEnd(app)));
         var link = Link();
         link.Changed += state =>
         {
@@ -239,7 +231,6 @@ public sealed class BackgroundLinkTests : IDisposable
             TimeSpan.Zero);
         link.Changed += _states.Add;
         link.SettingsChanged += _settings.Add;
-        _links.Add(link);
         return link;
     }
 

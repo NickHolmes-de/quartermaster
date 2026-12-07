@@ -30,8 +30,8 @@ public sealed class PipeServer(string name, Action<Action> post, AppLog log, Tim
     /// </summary>
     public const int OutboxLength = 16;
 
-    /// <summary>How long a client refused is given to read the reason and close, before the server closes its end.</summary>
-    private static readonly TimeSpan RefusedWait = TimeSpan.FromSeconds(1);
+    /// <summary>How long a client that goes is given to read what its outbox holds, before a refusal or the close.</summary>
+    private static readonly TimeSpan OutboxWait = TimeSpan.FromSeconds(1);
 
     private readonly TimeSpan _helloWait = helloWait ?? HelloWait;
     private readonly CancellationTokenSource _stop = new();
@@ -169,27 +169,33 @@ public sealed class PipeServer(string name, Action<Action> post, AppLog log, Tim
 
     private async Task ConnectionAsync(NamedPipeServerStream stream, CancellationToken token)
     {
+        // Disposed once its writer has ended: every path below waits for it.
+        using var end = new AppEnd(stream);
+        ClientHandshake handshake;
         try
         {
-            if (!await HelloAsync(stream, token))
-            {
-                return;
-            }
+            handshake = await end.AnswerHelloAsync(_helloWait, token);
         }
-        catch (PipeProtocolException e)
+        catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException)
         {
-            await RefuseAsync(stream, e, token);
+            // The pipe was closed by Stop.
             return;
         }
-        catch (Exception e) when (e is OperationCanceledException or IOException or ObjectDisposedException)
+
+        var opened = handshake switch
         {
-            // The client is gone, or the pipe was closed by Stop.
+            ClientOpened => true,
+            ClientRefused refused => Refused(refused),
+            ClientGone => false,
+        };
+        if (!opened)
+        {
             return;
         }
 
         // The outbox's own writer is the only one writing to the stream from here, until it has ended.
         using var outbox = new Outbox(token);
-        var writing = WriteAsync(stream, outbox);
+        var writing = WriteAsync(end, outbox);
         _outbox = outbox;
         log.Info("The UI connected");
         post(() => Connected?.Invoke());
@@ -199,7 +205,7 @@ public sealed class PipeServer(string name, Action<Action> post, AppLog log, Tim
             // The next message is read only once the dispatcher has handled this one, so that a client that sends faster
             // than the app handles waits on its own write, and can't make the dispatcher's queue grow without limit.
             // An item the shutdown drops never completes; Stop's cancellation, or the client's drop, ends the wait.
-            while (await PipeFraming.ReadUiMessageAsync(stream, outbox.End) is { } message)
+            while (await end.ReadAsync(outbox.End) is { } message)
             {
                 var handled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 post(() =>
@@ -238,7 +244,7 @@ public sealed class PipeServer(string name, Action<Action> post, AppLog log, Tim
         var written = true;
         try
         {
-            await writing.WaitAsync(RefusedWait, token);
+            await writing.WaitAsync(OutboxWait, token);
         }
         catch (Exception e) when (e is TimeoutException or OperationCanceledException)
         {
@@ -251,7 +257,8 @@ public sealed class PipeServer(string name, Action<Action> post, AppLog log, Tim
 
         if (written && broken is not null)
         {
-            await RefuseAsync(stream, broken, token);
+            log.Warning($"The pipe refused a message: {broken.Reason.Sentence}");
+            await end.RefuseAsync(broken.Reason, token);
         }
     }
 
@@ -259,7 +266,7 @@ public sealed class PipeServer(string name, Action<Action> post, AppLog log, Tim
     /// Writes what the dispatcher sends, in order, until the outbox is closed or the connection ends. A message over the
     /// bound is logged and skipped, since nothing of it was written.
     /// </summary>
-    private async Task WriteAsync(NamedPipeServerStream stream, Outbox outbox)
+    private async Task WriteAsync(AppEnd end, Outbox outbox)
     {
         try
         {
@@ -267,11 +274,11 @@ public sealed class PipeServer(string name, Action<Action> post, AppLog log, Tim
             {
                 try
                 {
-                    await PipeFraming.WriteAsync(stream, message, outbox.End);
+                    await end.WriteAsync(message, outbox.End);
                 }
                 catch (PipeProtocolException e)
                 {
-                    log.Warning($"The pipe did not send a message: {e.Message}");
+                    log.Warning($"The pipe did not send a message: {e.Reason.Sentence}");
                 }
             }
         }
@@ -281,72 +288,17 @@ public sealed class PipeServer(string name, Action<Action> post, AppLog log, Tim
         }
     }
 
-    /// <summary>Takes the client's hello and answers it; false when the connection is to close.</summary>
-    private async Task<bool> HelloAsync(NamedPipeServerStream stream, CancellationToken token)
+    /// <summary>Logs a client the handshake refused, with no value from its messages but its version; false.</summary>
+    private bool Refused(ClientRefused refused)
     {
-        using var wait = CancellationTokenSource.CreateLinkedTokenSource(token);
-        wait.CancelAfter(_helloWait);
-        UiMessage? first;
-        try
+        log.Warning(refused switch
         {
-            first = await PipeFraming.ReadUiMessageAsync(stream, wait.Token);
-        }
-        catch (OperationCanceledException) when (!token.IsCancellationRequested)
-        {
-            log.Warning("The pipe refused a client that sent no hello in time");
-            await RefuseAsync(stream, RefusalReason.NoHelloInTime, token);
-            return false;
-        }
-
-        if (first is null)
-        {
-            return false;
-        }
-
-        var version = first switch
-        {
-            UiMessage.Hello { Version: var spoken } => spoken,
-            UiMessage.SetCallouts => throw new PipeProtocolException(RefusalReason.FirstMessageNotHello, "The first message must be a hello"),
-        };
-        if (version != ProtocolVersion.Current)
-        {
-            log.Warning($"The pipe refused a client of protocol {version}, since the app speaks {ProtocolVersion.Current}");
-            await RefuseAsync(stream, RefusalReason.VersionDiffers, token);
-            return false;
-        }
-
-        await PipeFraming.WriteAsync(stream, new AppMessage.Hello(ProtocolVersion.Current), token);
-        return true;
-    }
-
-    /// <summary>Refuses a message that broke the protocol, with its reason.</summary>
-    private async Task RefuseAsync(NamedPipeServerStream stream, PipeProtocolException broken, CancellationToken token)
-    {
-        // The exception's message is the protocol's own sentence, never a value from the message.
-        log.Warning($"The pipe refused a message: {broken.Message}");
-        await RefuseAsync(stream, broken.Reason, token);
-    }
-
-    /// <summary>
-    /// Sends the reason, with the app's version, then waits briefly for the client to close, so that closing this end
-    /// does not discard the reason before the client has read it.
-    /// </summary>
-    private static async Task RefuseAsync(NamedPipeServerStream stream, RefusalReason reason, CancellationToken token)
-    {
-        using var wait = CancellationTokenSource.CreateLinkedTokenSource(token);
-        wait.CancelAfter(RefusedWait);
-        try
-        {
-            await PipeFraming.WriteAsync(stream, new AppMessage.Refused(reason, ProtocolVersion.Current), wait.Token);
-            var buffer = new byte[256];
-            while (await stream.ReadAsync(buffer, wait.Token) > 0)
-            {
-            }
-        }
-        catch (Exception e) when (e is OperationCanceledException or IOException or ObjectDisposedException)
-        {
-            // The client did not close in time, or is gone already.
-        }
+            { Reason: RefusalReason.NoHelloInTime } => "The pipe refused a client that sent no hello in time",
+            { Reason: RefusalReason.VersionDiffers, ClientVersion: var version } =>
+                $"The pipe refused a client of protocol {version}, since the app speaks {ProtocolVersion.Current}",
+            { Reason: var reason } => $"The pipe refused a message: {reason.Sentence}",
+        });
+        return false;
     }
 
     /// <summary>

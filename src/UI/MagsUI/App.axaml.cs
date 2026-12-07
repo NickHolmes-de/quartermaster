@@ -58,7 +58,6 @@ internal sealed partial class App : Application
             {
                 stop.Cancel();
                 stop.Dispose();
-                link.Dispose();
                 Exiting?.Invoke();
             };
 

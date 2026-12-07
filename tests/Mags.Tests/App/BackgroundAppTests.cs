@@ -810,7 +810,7 @@ public sealed class BackgroundAppTests : IDisposable
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         await using var ui = await OpenUiAsync();
 
-        await PipeFraming.WriteAsync(ui, new UiMessage.SetCallouts(On: false), TestContext.Current.CancellationToken);
+        await ui.WriteAsync(new UiMessage.SetCallouts(On: false), TestContext.Current.CancellationToken);
 
         Assert.Equal(new AppMessage.SettingsState(Callouts: false), await ReadAsync(ui));
         Assert.False(Commands.CalloutsOn);
@@ -828,7 +828,7 @@ public sealed class BackgroundAppTests : IDisposable
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         await using var ui = await OpenUiAsync();
 
-        await PipeFraming.WriteAsync(ui, new UiMessage.SetCallouts(On: true), TestContext.Current.CancellationToken);
+        await ui.WriteAsync(new UiMessage.SetCallouts(On: true), TestContext.Current.CancellationToken);
 
         Assert.Equal(new AppMessage.SettingsState(Callouts: true), await ReadAsync(ui));
         Assert.DoesNotContain("The callouts were switched", _logText.ToString(), StringComparison.Ordinal);
@@ -861,7 +861,7 @@ public sealed class BackgroundAppTests : IDisposable
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         await using var ui = await OpenUiAsync();
 
-        await PipeFraming.WriteAsync(ui, new UiMessage.SetCallouts(On: false), TestContext.Current.CancellationToken);
+        await ui.WriteAsync(new UiMessage.SetCallouts(On: false), TestContext.Current.CancellationToken);
 
         Assert.Equal(new AppMessage.SettingsState(Callouts: true), await ReadAsync(ui));
         Assert.True(Commands.CalloutsOn);
@@ -872,7 +872,7 @@ public sealed class BackgroundAppTests : IDisposable
     }
 
     /// <summary>Connects as the UI does, and reads the three messages the app sends a UI that connects.</summary>
-    private async Task<Stream> OpenUiAsync()
+    private async Task<UiEnd> OpenUiAsync()
     {
         var ui = await ConnectUiAsync();
         for (var i = 0; i < 3; i++)
@@ -884,15 +884,15 @@ public sealed class BackgroundAppTests : IDisposable
     }
 
     /// <summary>Connects to the app's pipe as the UI does, trying until the app serves it.</summary>
-    private async Task<Stream> ConnectUiAsync()
+    private async Task<UiEnd> ConnectUiAsync()
     {
         var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
         while (true)
         {
             switch (await new PipeClient(_pipeName).ConnectAsync(TestContext.Current.CancellationToken))
             {
-                case HandshakeOpened { Stream: var stream }:
-                    return stream;
+                case HandshakeOpened { End: var end }:
+                    return end;
                 case HandshakeRefused { Reason: var reason }:
                     Assert.Fail($"The app refused the UI: {reason}");
                     break;
@@ -904,8 +904,8 @@ public sealed class BackgroundAppTests : IDisposable
         }
     }
 
-    private static async Task<AppMessage?> ReadAsync(Stream ui) =>
-        await PipeFraming.ReadAppMessageAsync(ui, TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    private static async Task<AppMessage?> ReadAsync(UiEnd ui) =>
+        await ui.ReadAsync(TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
     /// <summary>The app's commands, as the tray was given them when it started.</summary>
     private IAppCommands Commands => _tray.Commands ?? throw new InvalidOperationException("The tray has not started.");

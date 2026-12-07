@@ -2,8 +2,8 @@ using System.IO.Pipes;
 
 namespace Mags.Protocol;
 
-/// <summary>The handshake was made: <paramref name="Stream"/> is the open connection, which the caller disposes.</summary>
-public sealed record HandshakeOpened(Stream Stream);
+/// <summary>The handshake was made: <paramref name="End"/> is the open connection, which the caller disposes.</summary>
+public sealed record HandshakeOpened(UiEnd End);
 
 /// <summary>
 /// No background app answered: none is running, another client holds its one connection, it closed the pipe without a
@@ -22,8 +22,8 @@ public sealed record HandshakeRefused(RefusalReason Reason, int? AppVersion);
 public union PipeHandshake(HandshakeOpened, HandshakeUnreached, HandshakeRefused);
 
 /// <summary>
-/// The UI process's end of the pipe (ADR 0043, docs/app-pipe.md): it opens the background app's pipe, refusing one
-/// another account made, and makes the version handshake, speaking first.
+/// The client's half of the handshake (ADR 0043, docs/app-pipe.md "The Handshake"): it opens the background app's pipe,
+/// refusing one another account made, and makes the version handshake through a <see cref="UiEnd"/>, speaking first.
 /// </summary>
 /// <param name="name">The pipe's name; <see cref="Contract.PipeName"/> unless a test gives another.</param>
 /// <param name="connectWait">How long to wait for the pipe to accept the client; <see cref="ConnectWait"/> unless a test gives another.</param>
@@ -40,7 +40,7 @@ public sealed class PipeClient(string name, TimeSpan? connectWait = null, TimeSp
     private readonly TimeSpan _answerWait = answerWait ?? AnswerWait;
 
     /// <summary>
-    /// Opens the pipe and makes the handshake. The stream of a <see cref="HandshakeOpened"/> is the caller's; every
+    /// Opens the pipe and makes the handshake. The end of a <see cref="HandshakeOpened"/> is the caller's; every
     /// other outcome leaves nothing open.
     /// </summary>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
@@ -49,16 +49,17 @@ public sealed class PipeClient(string name, TimeSpan? connectWait = null, TimeSp
         // CurrentUserOnly refuses a pipe whose owner is not this process's account, so that another account's process
         // can't stand in for the app.
         var stream = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        var end = new UiEnd(stream);
         PipeHandshake outcome = new HandshakeUnreached();
         try
         {
             await stream.ConnectAsync(_connectWait, cancellationToken);
-            await PipeFraming.WriteAsync(stream, new UiMessage.Hello(ProtocolVersion.Current), cancellationToken);
+            await end.WriteAsync(new UiMessage.Hello(ProtocolVersion.Current), cancellationToken);
             using var wait = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             wait.CancelAfter(_answerWait);
-            outcome = await PipeFraming.ReadAppMessageAsync(stream, wait.Token) switch
+            outcome = await end.ReadAsync(wait.Token) switch
             {
-                AppMessage.Hello { Version: ProtocolVersion.Current } => new HandshakeOpened(stream),
+                AppMessage.Hello { Version: ProtocolVersion.Current } => new HandshakeOpened(end),
                 AppMessage.Hello { Version: var other } => new HandshakeRefused(RefusalReason.VersionDiffers, other),
                 AppMessage.Refused { Reason: var reason, Version: var version } => new HandshakeRefused(reason, version),
                 AppMessage.SettingsState or AppMessage.AppState or AppMessage.OverlayState or AppMessage.CloseUi =>
@@ -84,7 +85,7 @@ public sealed class PipeClient(string name, TimeSpan? connectWait = null, TimeSp
         {
             if (outcome is not HandshakeOpened)
             {
-                await stream.DisposeAsync();
+                await end.DisposeAsync();
             }
         }
 

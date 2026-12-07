@@ -1,13 +1,14 @@
 # Mags.Protocol
 
-The pipe's protocol, which the background app and the UI executable share (ADR 0043): a message's frame and its bound, the messages of each direction and their source-generated JSON, the reasons for a refusal, the client's handshake, and the names both executables share. What it is is `docs/app-pipe.md`. It holds what both sides need and nothing else, so that the UI reaches none of the backend's code.
+The pipe's protocol, which the background app and the UI executable share (ADR 0043): a message's frame and its bound, the messages of each direction and their source-generated JSON, the reasons for a refusal, each end of a connection, both halves of the handshake, and the names both executables share. What it is is `docs/app-pipe.md`. It holds what both sides need and nothing else, so that the UI reaches none of the backend's code.
 
 ## Entry Points
 
-- `PipeFraming`: reading and writing one message of either direction, each through its own context, with the bound; `PipeProtocolException`, with its `RefusalReason`, for a message that breaks it.
+- `UiEnd` and `AppEnd`: the UI's end and the app's end of a connection, the only way a message is read or written. Each reads one direction and writes the other, one write at a time. `UiEnd` owns its stream; `AppEnd` does not, and makes the server's half of the handshake (`AnswerHelloAsync`, ending in a `ClientHandshake`) and refuses a client (`RefuseAsync`), logging nothing.
+- `PipeFraming`, internal: reading and writing one message of either direction, each through its own context, with the bound; `PipeProtocolException`, with its `RefusalReason`, for a message that breaks it.
 - `AppMessage` and `UiMessage`: the messages, one closed record hierarchy per direction with its cases nested, each with its own source-generated context (ADR 0049); `AppActivity`, the app's state's nested hierarchy.
-- `RefusalReason`: why a connection was refused, a fixed set the UI puts into words; `ProtocolVersion.Current`, now 5.
-- `PipeClient`: the UI's side of the handshake, an instance holding the pipe's name and its waits, whose `ConnectAsync` ends in a `PipeHandshake`.
+- `RefusalReason`: why a connection was refused, a fixed set the UI puts into words, with each one's sentence for the log (`Sentence`); `ProtocolVersion.Current`, now 5.
+- `PipeClient`: the client's half of the handshake, an instance holding the pipe's name and its waits, whose `ConnectAsync` works through a `UiEnd` and ends in a `PipeHandshake`.
 - `Contract`: the names both executables share, as constants: the pipe's, `Mags.BackgroundApp` (ADR 0048), which the server serves and the client opens; the UI's single instance, which the background app waits on before an update; and the UI's overlay argument.
 
 ## Dependencies
@@ -18,4 +19,4 @@ The pipe's protocol, which the background app and the UI executable share (ADR 0
 
 ## Tests
 
-`tests/Mags.Tests/Protocol/`: the framing and each case's round trip and `type`, and the client's handshake against the server.
+`tests/Mags.Tests/Protocol/`: the framing and each case's round trip and `type`, the client's handshake against the server, and the server's half and refusing (`AppEndTests`) against the client's half or a UI's end.

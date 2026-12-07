@@ -7,7 +7,7 @@ The UI executable, `MagsUI.exe`: a NativeAOT program of its own, on Avalonia 12 
 - `Program`: the single instance (`UiInstance`, its mutex named by `Contract.UiMutexName`), `--overlay` (`Contract.OverlayArgument`), then Avalonia's Windows platform, Skia and HarfBuzz.
 - `App`: opens the window unless started for the overlay alone, runs the link to the background app, shows or hides the overlay as the app says (`OverlayFollower`), and ends the process once neither is shown.
 - `OverlayWindow`, with `OverlayModel`: the overlay, with GAME-14's window styles set on its handle.
-- `Link/BackgroundLink`: the handshake through a `PipeClient` of `Mags.Protocol`'s, on the pipe `Contract.PipeName` (`ForTheBackgroundApp`), holding the connection, and trying again while no app answers, with its states in `Link/LinkState`.
+- `Link/BackgroundLink`: the handshake through a `PipeClient` of `Mags.Protocol`'s, on the pipe `Contract.PipeName` (`ForTheBackgroundApp`), reading and sending through the `UiEnd` it opens, holding the connection, and trying again while no app answers, with its states in `Link/LinkState`.
 
 ## Folders
 

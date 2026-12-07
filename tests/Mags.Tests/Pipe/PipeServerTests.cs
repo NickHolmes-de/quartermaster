@@ -61,8 +61,8 @@ public sealed class PipeServerTests : IDisposable
         var answer = await PipeFraming.ReadAppMessageAsync(client, Token).WaitAsync(Wait, Token);
 
         Assert.Equal(new AppMessage.Refused(RefusalReason.VersionDiffers, ProtocolVersion.Current), answer);
-        Assert.Contains($"The pipe refused a client of protocol {ProtocolVersion.Current + 1}, since the app speaks {ProtocolVersion.Current}", _logText.ToString(), StringComparison.Ordinal);
         client.Dispose();
+        await Eventually(() => _logText.ToString().Contains($"The pipe refused a client of protocol {ProtocolVersion.Current + 1}, since the app speaks {ProtocolVersion.Current}", StringComparison.Ordinal));
         Assert.DoesNotContain("connected", _events);
     }
 

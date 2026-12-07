@@ -11,18 +11,16 @@ namespace MagsUI.Link;
 /// </summary>
 /// <param name="connect">Opens the pipe and makes the handshake, as <see cref="PipeClient.ConnectAsync"/> does.</param>
 /// <param name="retry">How long to wait before trying again; <see cref="RetryWait"/> unless a test gives another.</param>
-internal sealed class BackgroundLink(Func<CancellationToken, Task<PipeHandshake>> connect, TimeSpan? retry = null) : IDisposable
+internal sealed class BackgroundLink(Func<CancellationToken, Task<PipeHandshake>> connect, TimeSpan? retry = null)
 {
     /// <summary>How long the link waits before it tries to reach the app again.</summary>
     public static readonly TimeSpan RetryWait = TimeSpan.FromSeconds(2);
 
     private readonly TimeSpan _retry = retry ?? RetryWait;
 
-    // One write at a time, so that two frames never interleave.
-    private readonly SemaphoreSlim _writing = new(1, 1);
-
-    // The open connection, set on the loop's thread and read by Send on the UI thread.
-    private volatile Stream? _stream;
+    // The open connection, set on the loop's thread and read by Send on the UI thread. The end keeps two writes from
+    // interleaving.
+    private volatile UiEnd? _end;
 
     /// <summary>Raised on the loop's thread at each change of state.</summary>
     public event Action<LinkState>? Changed;
@@ -59,21 +57,21 @@ internal sealed class BackgroundLink(Func<CancellationToken, Task<PipeHandshake>
                 {
                     switch (await connect(cancellationToken))
                     {
-                        case HandshakeOpened { Stream: var stream }:
-                            await using (stream)
+                        case HandshakeOpened { End: var end }:
+                            await using (end)
                             {
-                                // The stream is set first, so that a send the window makes once it shows the
-                                // connection reaches the app.
-                                _stream = stream;
+                                // The end is set first, so that a send the window makes once it shows the connection
+                                // reaches the app.
+                                _end = end;
                                 TurnedAway? turnedAway;
                                 try
                                 {
                                     Set(new Connected());
-                                    turnedAway = await HoldAsync(stream, cancellationToken);
+                                    turnedAway = await HoldAsync(end, cancellationToken);
                                 }
                                 finally
                                 {
-                                    _stream = null;
+                                    _end = null;
                                 }
 
                                 if (turnedAway is not null)
@@ -116,22 +114,14 @@ internal sealed class BackgroundLink(Func<CancellationToken, Task<PipeHandshake>
     /// </summary>
     public async Task<bool> SendAsync(UiMessage message, CancellationToken cancellationToken)
     {
-        if (_stream is not { } stream)
+        if (_end is not { } end)
         {
             return false;
         }
 
         try
         {
-            await _writing.WaitAsync(cancellationToken);
-            try
-            {
-                await PipeFraming.WriteAsync(stream, message, cancellationToken);
-            }
-            finally
-            {
-                _writing.Release();
-            }
+            await end.WriteAsync(message, cancellationToken);
         }
         catch (Exception e) when (e is IOException or ObjectDisposedException or OperationCanceledException or PipeProtocolException)
         {
@@ -141,18 +131,15 @@ internal sealed class BackgroundLink(Func<CancellationToken, Task<PipeHandshake>
         return true;
     }
 
-    /// <summary>Called once the run has been cancelled, as the window closes; a send after it does nothing.</summary>
-    public void Dispose() => _writing.Dispose();
-
     /// <summary>
     /// Reads what the app sends until it goes; the window turned away when the app refused it or broke the protocol,
     /// and null when it closed the pipe.
     /// </summary>
-    private async Task<TurnedAway?> HoldAsync(Stream stream, CancellationToken cancellationToken)
+    private async Task<TurnedAway?> HoldAsync(UiEnd end, CancellationToken cancellationToken)
     {
         try
         {
-            while (await PipeFraming.ReadAppMessageAsync(stream, cancellationToken) is { } message)
+            while (await end.ReadAsync(cancellationToken) is { } message)
             {
                 // A switch expression, so that a message added to AppMessage and not handled here fails the build.
                 var turnedAway = message switch

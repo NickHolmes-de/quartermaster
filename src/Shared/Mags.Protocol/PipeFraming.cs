@@ -7,9 +7,10 @@ namespace Mags.Protocol;
 /// <summary>
 /// A message's frame on the pipe (docs/app-pipe.md "The Messages"): its length as 4 bytes, little-endian, then that many
 /// bytes of UTF-8 JSON, through the direction's own context. A length over <see cref="MaxLength"/> is refused before
-/// anything is allocated for it, so that a client can't make the app allocate without limit.
+/// anything is allocated for it, so that a client can't make the app allocate without limit. Internal, so that a
+/// message is read and written only through an end, <see cref="UiEnd"/> or <see cref="AppEnd"/>.
 /// </summary>
-public static class PipeFraming
+internal static class PipeFraming
 {
     /// <summary>The longest message either side takes, in bytes of JSON.</summary>
     public const int MaxLength = 64 * 1024;
@@ -58,7 +59,7 @@ public static class PipeFraming
         var length = BinaryPrimitives.ReadInt32LittleEndian(prefix);
         if (length is <= 0 or > MaxLength)
         {
-            throw new PipeProtocolException(RefusalReason.LengthOutsideBound, "The message's length is outside the bound");
+            throw new PipeProtocolException(RefusalReason.LengthOutsideBound);
         }
 
         var body = new byte[length];
@@ -66,11 +67,11 @@ public static class PipeFraming
         try
         {
             return JsonSerializer.Deserialize(body, type)
-                ?? throw new PipeProtocolException(RefusalReason.NotAMessage, "The message is empty");
+                ?? throw new PipeProtocolException(RefusalReason.NotAMessage);
         }
         catch (Exception e) when (e is JsonException or NotSupportedException)
         {
-            throw new PipeProtocolException(RefusalReason.NotAMessage, "The message was not understood");
+            throw new PipeProtocolException(RefusalReason.NotAMessage);
         }
     }
 
@@ -79,7 +80,7 @@ public static class PipeFraming
         var json = JsonSerializer.SerializeToUtf8Bytes(message, type);
         if (json.Length > MaxLength)
         {
-            throw new PipeProtocolException(RefusalReason.LengthOutsideBound, "The message's length is outside the bound");
+            throw new PipeProtocolException(RefusalReason.LengthOutsideBound);
         }
 
         var frame = new byte[PrefixLength + json.Length];
@@ -92,9 +93,9 @@ public static class PipeFraming
 
 /// <summary>
 /// A message that breaks the protocol: the connection is closed with a refusal of <see cref="Reason"/>.
-/// <see cref="Exception.Message"/> is for the log alone, and holds no value from the message.
+/// <see cref="Exception.Message"/> is the reason's sentence for the log, and holds no value from the message.
 /// </summary>
-public sealed class PipeProtocolException(RefusalReason reason, string message) : Exception(message)
+public sealed class PipeProtocolException(RefusalReason reason) : Exception(reason.Sentence)
 {
     /// <summary>Why the message breaks the protocol, which the refusal carries.</summary>
     public RefusalReason Reason { get; } = reason;

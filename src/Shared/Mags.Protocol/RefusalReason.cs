@@ -29,5 +29,24 @@ public enum RefusalReason
     AnotherAccountsPipe,
 }
 
+/// <summary>The log's sentence for each <see cref="RefusalReason"/>, written once.</summary>
+public static class RefusalReasonSentences
+{
+    extension(RefusalReason reason)
+    {
+        /// <summary>The reason as the app's log says it, with no value from a message.</summary>
+        public string Sentence => reason switch
+        {
+            RefusalReason.VersionDiffers => "The protocol's versions differ",
+            RefusalReason.NoHelloInTime => "No hello came in time",
+            RefusalReason.FirstMessageNotHello => "The first message must be a hello",
+            RefusalReason.LengthOutsideBound => "The message's length is outside the bound",
+            RefusalReason.NotAMessage => "The message was not understood",
+            RefusalReason.AnotherAccountsPipe => "The pipe belongs to another account",
+            _ => $"A reason this build does not know ({reason})",
+        };
+    }
+}
+
 /// <summary>Writes a <see cref="RefusalReason"/> as its camelCase name, and reads no number, so that only a named reason is taken.</summary>
 internal sealed class RefusalReasonConverter() : JsonStringEnumConverter<RefusalReason>(JsonNamingPolicy.CamelCase, allowIntegerValues: false);
