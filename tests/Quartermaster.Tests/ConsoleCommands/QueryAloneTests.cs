@@ -54,12 +54,27 @@ public sealed class QueryAloneTests : IDisposable
     }
 
     [Fact]
-    public void NetOutcome_LeavesAsAWord_BesideAPlaceNamed_AndAnyOtherUseIsRefused()
+    public void NetOutcome_LeavesAsTheGroupsWord_BesideAPlaceNamed_AndAnyOtherUseIsRefused()
     {
-        Assert.Equal("profit", Rows("SELECT net_outcome(profit_auec, outcome) AS outcome FROM runs"));
-        Assert.Equal("Miller's Rest | profit", Rows("SELECT place_named('Miler''s Rest') AS place, net_outcome(profit_auec, outcome) AS outcome FROM runs"));
+        Assert.Equal("profit overall", Rows("SELECT net_outcome(profit_auec, outcome) AS outcome FROM runs"));
+        Assert.Equal("Miller's Rest | profit overall", Rows("SELECT place_named('Miler''s Rest') AS place, net_outcome(profit_auec, outcome) AS outcome FROM runs"));
         Assert.NotNull(_store.Tool.Run("SELECT upper(net_outcome(profit_auec, outcome)) AS outcome FROM runs").Refused);
         Assert.NotNull(_store.Tool.Run("SELECT * FROM (SELECT net_outcome(profit_auec, outcome) AS outcome FROM runs)").Refused);
+    }
+
+    [Fact]
+    public void NetOutcome_OverAGroupWithALoss_SaysTheNetOverall_WhileEachRowKeepsItsWord()
+    {
+        // The Guild's two runs: one lost money, and the group came out in profit (#551).
+        Assert.Equal("profit overall", Rows("SELECT net_outcome(profit_auec, outcome) AS outcome FROM runs WHERE faction = 'Bounty Hunters Guild'"));
+        Assert.Equal("loss | profit", Rows("SELECT outcome FROM runs WHERE faction = 'Bounty Hunters Guild' ORDER BY outcome"));
+    }
+
+    [Fact]
+    public void NetOutcome_ItsWordAsAResultReadsIt_IsRefusedInAQuery()
+    {
+        var refused = _store.Tool.Run("SELECT faction FROM runs GROUP BY faction ORDER BY CASE net_outcome(profit_auec, outcome) WHEN 'loss overall' THEN 0 ELSE 1 END").Refused;
+        Assert.Contains("write 'loss'", refused, StringComparison.Ordinal);
     }
 
     [Fact]

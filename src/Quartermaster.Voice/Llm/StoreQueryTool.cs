@@ -62,6 +62,9 @@ public sealed partial class StoreQueryTool(QueryConnection connection, Action<St
     /// <summary>The kind of a computed column that is one call of a function giving a fixed word (ADR 0042).</summary>
     private static readonly StoreColumn WordKind = new(StoreKind.Word);
 
+    /// <summary>What follows <c>net_outcome</c>'s word in a result, as in "profit overall" (#551).</summary>
+    internal const string NetWordEnding = "overall";
+
     /// <summary>The endings a computed column's name may take, as the error that asks for one lists them.</summary>
     private static readonly string UnitEndings = string.Join(", ", QueryViews.Endings.Select(e => "_" + e.Ending));
 
@@ -115,12 +118,25 @@ public sealed partial class StoreQueryTool(QueryConnection connection, Action<St
     [GeneratedRegex(@"\bavg\s*\([^)]*(rate|per_hour|/)",RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex AverageOfRate();
 
+    // A string literal that is net_outcome's word as a result gives it, as 'loss overall'.
+    [GeneratedRegex(@"'(?<word>profit|loss|even)\s+overall'", RegexOptions.CultureInvariant)]
+    private static partial Regex ResultWord();
+
     /// <summary>Runs the SQL, and gives the result or the error the LLM is answered with.</summary>
     public StoreQueryRun Run(string sql)
     {
         ArgumentNullException.ThrowIfNull(sql);
         var started = Stopwatch.GetTimestamp();
         StoreQueryRun result;
+        // A word copied from a result as it reads there would match nothing in the SQL, and a rank's CASE would then
+        // take a loss as a profit with no error, so it is refused (#551).
+        if (ResultWord().Match(sql) is { Success: true } copied)
+        {
+            result = Error(sql, $"'{copied.Groups["word"].Value} {NetWordEnding}' is how a result reads net_outcome's word: in a query write '{copied.Groups["word"].Value}'", TimeSpan.Zero);
+            ran?.Invoke(result);
+            return result;
+        }
+
         try
         {
             var rows = connection.Run(sql, MostRows);
@@ -293,7 +309,10 @@ public sealed partial class StoreQueryTool(QueryConnection connection, Action<St
                     continue;
                 }
 
-                values[i] = value;
+                // A word function's word, net_outcome's the only one (QueryViews.WordFunctions), is the group's net,
+                // never each row's, and leaves saying so, so that a group with a run that lost money is never spoken
+                // as all profit (#551). Its SQL value stays the bare word for a CASE.
+                values[i] = computed && kinds[i].Kind == StoreKind.Word ? $"{value} {NetWordEnding}" : value;
 
                 // A name a function gave is the store's, never a number of the query's, and the number check reads it as a name.
                 ownNumbers[i] = computed && kinds[i].Kind == StoreKind.Figure && IsWritten(row[i], value, written);
