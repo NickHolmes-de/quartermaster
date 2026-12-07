@@ -8,7 +8,7 @@ namespace Quartermaster.Reports;
 
 /// <summary>
 /// Prints the money report as text (docs/app-commands.md "The Console Commands"): aUEC per hour by activity, ship and contract
-/// faction with the runs behind each figure, over all time and each month, the running costs, and the fuel between
+/// faction with the runs behind each figure, over all time and each month, the running costs, what losses cost, and the fuel between
 /// stops. The figures are the ones <see cref="LedgerMeasures"/> and <see cref="LedgerLegs"/> worked out; nothing is
 /// added up here. Every text that comes from the game goes
 /// through <see cref="ConsoleText.Clean"/> (GAME-13).
@@ -65,6 +65,11 @@ internal static class ReportWriter
         foreach (var period in report.CostPeriods)
         {
             WriteCosts(output, period);
+        }
+
+        foreach (var period in report.LossPeriods)
+        {
+            WriteLosses(output, period);
         }
 
         WriteRuns(output, report, local);
@@ -203,6 +208,36 @@ internal static class ReportWriter
                     ship.PerHourFlown is { } rate ? $"{Whole(rate)} aUEC/h flown" : "no hours flown",
                     ship.AgainstRuns > 0 ? $"{Whole(ship.AgainstRuns)} against runs" : string.Empty,
                     ship.OutsideRuns > 0 ? $"{Whole(ship.OutsideRuns)} outside runs" : string.Empty,
+                }),
+            ]);
+    }
+
+    /// <summary>
+    /// The ships' losses in one period, each ship's with its claims' fees, the contracts failed with them and the cost,
+    /// a cost with a part not known marked as at least that, so that it is never read as the whole.
+    /// </summary>
+    private static void WriteLosses(TextWriter output, LossPeriod period)
+    {
+        if (period.Ships.Count == 0)
+        {
+            return;
+        }
+
+        output.WriteLine();
+        output.WriteLine(period.Period == LedgerMeasures.AllTime ? "What losses cost, all time" : $"What losses cost, {period.Period}");
+        Table(
+            output,
+            "  ",
+            [
+                .. period.Ships.Select(ship => new[]
+                {
+                    ConsoleText.Clean(ship.Ship),
+                    Plural(ship.Losses, "loss", "losses"),
+                    ship.Claims > 0 ? $"claims {Whole(ship.ClaimFees)} aUEC" : "no claim seen",
+                    Plural(ship.ContractsFailed, "contract failed", "contracts failed"),
+                    ship.IsWhole ? $"cost {Whole(ship.Cost)} aUEC"
+                        : ship.Cost == 0 ? "cost not known"
+                        : $"cost at least {Whole(ship.Cost)} aUEC, a part not known",
                 }),
             ]);
     }

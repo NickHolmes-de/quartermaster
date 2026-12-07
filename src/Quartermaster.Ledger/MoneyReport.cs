@@ -14,6 +14,8 @@ namespace Quartermaster.Ledger;
 /// <param name="LabelsNotFound">How many labels for one entry match no entry.</param>
 /// <param name="Set">The runs and each entry's place the report was worked out from, the same instances as <paramref name="Runs"/>' and <paramref name="OpenRuns"/>', so that a caller needs no second derivation.</param>
 /// <param name="Sessions">The sessions it was worked out from.</param>
+/// <param name="Losses">Each loss of a ship, in time order, with what it cost (docs/ledger-measures.md "What a Loss Cost").</param>
+/// <param name="LossPeriods">The losses by ship, all time first, then each month with a loss, oldest first.</param>
 public sealed record MoneyReport(
     IReadOnlyList<RunFigure> Runs,
     IReadOnlyList<PeriodFigures> Periods,
@@ -27,4 +29,6 @@ public sealed record MoneyReport(
     IReadOnlyList<LedgerEntry> Unwatched,
     int LabelsNotFound,
     LedgerRunSet Set,
-    IReadOnlyList<LedgerSession> Sessions);
+    IReadOnlyList<LedgerSession> Sessions,
+    IReadOnlyList<LossFigure> Losses,
+    IReadOnlyList<LossPeriod> LossPeriods);

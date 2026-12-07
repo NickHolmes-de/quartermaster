@@ -22,6 +22,13 @@ public static class LedgerRuns
             sessions.TryAdd(session.Start, session);
         }
 
+        var claims = LedgerLosses.Fees(records, entries);
+        var claimDebits = new Dictionary<LedgerEntry, string?>(ReferenceEqualityComparer.Instance);
+        foreach (var claim in claims.Where(claim => claim.Debit is not null))
+        {
+            claimDebits[claim.Debit!] = claim.Loss?.ShipClass;
+        }
+
         var (marks, endedUnwatched) = ContractMarks(records, entries, sessions);
         var completions = marks.Where(mark => mark.IsCompletion).OrderBy(mark => mark.Time).ToList();
         var rewarded = new HashSet<Mark>(ReferenceEqualityComparer.Instance);
@@ -62,7 +69,7 @@ public static class LedgerRuns
             }
 
             var placed = FromLabel(entryLabel, entry)
-                ?? FromRules(entry, completions, rewarded)
+                ?? FromRules(entry, completions, rewarded, claimDebits)
                 ?? FromLabel(kindLabels.GetValueOrDefault(EntryKind.Of(entry)), entry)
                 ?? new NotPlaced(entry);
             switch (placed)
@@ -82,7 +89,7 @@ public static class LedgerRuns
             }
         }
 
-        return new LedgerRunSet(Group(inRuns, marks, rewarded, sessions, factions ?? ContractFactions.None), running, apart, unplaced, unwatched, entryLabels.Count - found, endedUnwatched);
+        return new LedgerRunSet(Group(inRuns, marks, rewarded, sessions, factions ?? ContractFactions.None), running, apart, unplaced, unwatched, entryLabels.Count - found, endedUnwatched, claims);
     }
 
     /// <summary>The place a label gives, or null for no label or one that places nothing.</summary>
@@ -111,15 +118,21 @@ public static class LedgerRuns
 
     /// <summary>
     /// The rules, which place only what the context shows (docs/ledger-runs.md "The Rules"): a credit just after a
-    /// contract's completion, a credit in flight, and a debit while landed in an armistice zone. A credit after
+    /// contract's completion, a credit in flight, a claim's debit, and a debit while landed in an armistice zone. A credit after
     /// completions goes to the one it follows most closely that has no reward yet, so that two contracts ending together
     /// take one credit each (ADR 0022 "How a reward pairs with its contract"). Once every completion it follows has its
     /// reward, it goes to the closest, so that a reward paid in two credits stays with its contract.
     /// </summary>
     /// <param name="completions">The marks that complete a contract, in time order.</param>
     /// <param name="rewarded">The completions that have their reward, which this adds to.</param>
-    private static Placement? FromRules(LedgerEntry entry, IReadOnlyList<Mark> completions, HashSet<Mark> rewarded)
+    /// <param name="claimDebits">The debits claims took, each with the class of the ship its claim is for, or null for no ship.</param>
+    private static Placement? FromRules(LedgerEntry entry, IReadOnlyList<Mark> completions, HashSet<Mark> rewarded, Dictionary<LedgerEntry, string?> claimDebits)
     {
+        if (claimDebits.TryGetValue(entry, out var claimed))
+        {
+            return new RunningCostOf(entry, RunningCostKind.Claim, claimed);
+        }
+
         if (entry.IsCredit)
         {
             var last = LastAtOrBefore(completions, entry.Time);

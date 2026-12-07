@@ -6,5 +6,6 @@ public static class RunningCosts
     public const string Fuel = "fuel";
     public const string Ammunition = "ammunition";
     public const string Repair = "repair";
+    public const string Claim = "claim";
     public const string Unknown = "unknown";
 }

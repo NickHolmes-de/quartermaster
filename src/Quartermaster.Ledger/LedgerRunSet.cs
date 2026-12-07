@@ -8,6 +8,7 @@ namespace Quartermaster.Ledger;
 /// <param name="Unwatched">The changes made while the app was not watching.</param>
 /// <param name="LabelsNotFound">How many labels for one entry match no entry, by its time and amount.</param>
 /// <param name="EndedUnwatched">How many contracts ended within an unwatched entry, and so are in no run (ADR 0022).</param>
+/// <param name="Claims">Each <c>claim</c> record, in time order, with its loss and its fee (docs/ledger-runs.md "The Claim's Debit").</param>
 public sealed record LedgerRunSet(
     IReadOnlyList<LedgerRun> Runs,
     IReadOnlyList<RunningCostOf> RunningCosts,
@@ -15,4 +16,5 @@ public sealed record LedgerRunSet(
     IReadOnlyList<NotPlaced> Unplaced,
     IReadOnlyList<LedgerEntry> Unwatched,
     int LabelsNotFound,
-    int EndedUnwatched = 0);
+    int EndedUnwatched,
+    IReadOnlyList<ClaimFee> Claims);

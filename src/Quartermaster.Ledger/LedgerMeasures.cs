@@ -58,6 +58,7 @@ public static class LedgerMeasures
         }
 
         var (costFigures, costPeriods) = LedgerRunningCosts.Work(set.RunningCosts, closed, runsAt, piloted, local);
+        var (losses, lossPeriods) = LedgerLosses.Work(records, set, local, factions ?? ContractFactions.None);
 
         return new MoneyReport(
             figures,
@@ -72,7 +73,9 @@ public static class LedgerMeasures
             set.Unwatched,
             set.LabelsNotFound,
             set,
-            sessions);
+            sessions,
+            losses,
+            lossPeriods);
     }
 
     /// <summary>

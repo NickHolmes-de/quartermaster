@@ -12,18 +12,24 @@ public sealed class RunningCostKind
 
     public static RunningCostKind Repair { get; } = new(RunningCosts.Repair);
 
+    /// <summary>A claim's fee, which only the rules give (docs/ledger-runs.md "The Claim's Debit").</summary>
+    public static RunningCostKind Claim { get; } = new(RunningCosts.Claim);
+
     public static RunningCostKind Unknown { get; } = new(RunningCosts.Unknown);
 
     /// <summary>Every kind, in the order the reports give them.</summary>
-    public static IReadOnlyList<RunningCostKind> All { get; } = [Fuel, Ammunition, Repair, Unknown];
+    public static IReadOnlyList<RunningCostKind> All { get; } = [Fuel, Ammunition, Repair, Claim, Unknown];
 
     private RunningCostKind(string name) => Name = name;
 
     /// <summary>The kind as the ledger's JSON and the reports write it.</summary>
     public string Name { get; }
 
-    /// <summary>The kind a label names, with a name that is none taken as <see cref="Unknown"/>.</summary>
-    public static RunningCostKind FromName(string? name) => All.FirstOrDefault(kind => kind.Name == name) ?? Unknown;
+    /// <summary>
+    /// The kind a label names, with a name that is none taken as <see cref="Unknown"/>. A label never names
+    /// <see cref="Claim"/>, which only the rules give, so that name is taken as <see cref="Unknown"/> too.
+    /// </summary>
+    public static RunningCostKind FromName(string? name) => All.FirstOrDefault(kind => kind != Claim && kind.Name == name) ?? Unknown;
 
     public override string ToString() => Name;
 }

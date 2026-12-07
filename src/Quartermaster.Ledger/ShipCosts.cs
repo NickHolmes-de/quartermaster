@@ -1,7 +1,7 @@
 namespace Quartermaster.Ledger;
 
 /// <summary>One ship's running costs in one period.</summary>
-/// <param name="ByKind">Each kind with a cost, in the order fuel, ammunition, repair, unknown.</param>
+/// <param name="ByKind">Each kind with a cost, in the order fuel, ammunition, repair, claim, unknown.</param>
 /// <param name="Total">All its running costs, in aUEC.</param>
 /// <param name="AgainstRuns">The part of the total that counts against a run.</param>
 /// <param name="OutsideRuns">The part of the total that counts against none.</param>

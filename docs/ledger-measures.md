@@ -38,16 +38,16 @@ The time the player pilots a ship and it is not landed: seated, with `role` `PIL
 
 ### What a Loss Cost
 
-What losing a ship cost the player: the claim's fee, and the contracts that failed with it. Designed, and not yet built (#540).
+What losing a ship cost the player: the claim's fee, and the contracts that failed with it.
 
-- **A loss** is a `ship.lost` record in a session (`docs/ledger.md` "The Log's Other Records"), with its time, the ship's class, the reason, the stop at its time ("The Stop at a Time"), and the runs at work then.
-- **The claim's fee**: the debit of the claim for this loss ("The Claim's Debit" in `docs/ledger-runs.md`), as a positive figure; none while no claim for it is seen.
-- **The contracts failed with it**: those whose `failed` record came within 60 s after the loss, so that a contract the player abandons later is not counted, each with its faction and difficulty.
-- **What a failed contract would have paid**: the median earning of the closed contract runs of its `definition` that were paid, from three runs, so that one odd reward is never said to be usual; with fewer, none. It is what that contract usually pays, never its offered reward, which no source gives (`docs/crew-member-facts.md` "What Is Happening Now").
+- **A loss** is a `ship.lost` record in a session (`docs/ledger.md` "The Log's Other Records"), with its time, the ship's class ("no ship" when the line named none), the reason, the stop at its time ("The Stop at a Time"), and the runs at work then: the closed runs whose work spans it, and the open runs of its session that started before it, so that a run left open sessions ago is not said to be at work.
+- **The claim's fee**: the debit of the claim for this loss ("The Claim's Debit" in `docs/ledger-runs.md`), as a positive figure, where the rules placed it as a claim; none while no claim for it with a debit is seen, or when a label for that entry placed it elsewhere, so that the fee here and the ship's running costs agree.
+- **The contracts failed with it**: those whose first `failed` record came within 60 s after the loss, at its time included, so that a contract the player abandons later is not counted, each with its faction (as a contract run's, "A Contract's Faction" in `docs/ledger-runs.md`) and difficulty, from the first definition, ID, game and issuer any of the contract's records holds. A failure within 60 s of two losses goes to the later, the closer, so that it counts once.
+- **What a failed contract would have paid**: the median earning of the closed contract runs of its `definition` that were paid, rounded half away from zero to whole aUEC, from three runs, so that one odd reward is never said to be usual; with fewer, none. It is what that contract usually pays, never its offered reward, which no source gives (`docs/crew-member-facts.md` "What Is Happening Now").
 - **The cost** is the claim's fee and what the failed contracts would have paid, the parts known added up, with whether every part is known, so that a cost with a part missing is never said as the whole. The claim's fee is also a running cost of the ship ("Running Costs" in `docs/ledger-runs.md`), so a loss's cost is never added to the running costs: `losses`' description says so.
 - **A contract failed with it** is any whose `failed` record comes in the window, whichever ship or run it was: the log ties no failure to a loss. How soon a contract fails after a loss is not yet seen in a log, so the 60 s are the developer's play's to confirm.
-- **In the report**: for all time and each month, by ship, the losses, the claims' fees, the contracts failed with them and the cost. A loss falls in the month of its time.
-- **The code** is `LedgerLosses`, called by `LedgerMeasures.Report`, which gives each loss with its parts and the figures by ship and period, from the same derivation as the runs.
+- **In the report**: for all time and each month, by ship, the losses, the claims' fees, the contracts failed with them and the cost. A loss falls in the month of its time in the PC's local time. A ship's cost with a part not known is printed as "at least" that, or "not known" when no part is, and a ship with no claim's fee known shows "no claim seen", never a fee of 0.
+- **The code** is `LedgerLosses`, called by `LedgerMeasures.Report`, which gives each loss with its parts (`LossFigure`, `FailedContract`) and the figures by ship and period (`LossPeriod`, `ShipLosses`) in the report's `Losses` and `LossPeriods`, from the same derivation as the runs: the claims with their losses and fees are the run set's `Claims`, worked out once by `LedgerRuns.Derive`.
 
 ### Fuel Between Stops
 
@@ -86,7 +86,7 @@ Kept in code with no caller in the app: the view `running_costs` answers where t
 
 - **Each running cost** ("Running Costs" in `docs/ledger-runs.md`) is placed at the stop at its time ("The Stop at a Time"); one paid before the session's first arrival is at "no stop".
 - **By the stop's key**, as the routes are ("Routes" in `docs/ledger-legs.md`): two entity names the store of places maps to one place are one stop, shown by the raw name of its first payment.
-- **By stop and kind**, over a period (all time, a calendar month or a day in the PC's local time, a cost in the month or on the day it was paid): the payments, their total, the median payment, and the time of the last. A kind may be one of fuel, repair and ammunition, or all of them with unknown.
+- **By stop and kind**, over a period (all time, a calendar month or a day in the PC's local time, a cost in the month or on the day it was paid): the payments, their total, the median payment, and the time of the last. A kind may be one of fuel, repair, ammunition and claim, or all of them with unknown.
 - **The unknown** are counted at each stop beside the kind asked for, since on 4.10 the rules can't tell the kinds apart until the player labels them.
 - **What it is**: the amounts the player paid, each a whole refill, repair or rearm as the game charged it. The ledger holds no amount of fuel bought, so it gives no price per unit, and it is never the market's price.
 - **The code** is `LedgerRunningCosts.ByStop`, which takes the records, the costs `LedgerMeasures.Report` places, the period, the kind (or none for every kind together) and the mapping to the stops' keys, and gives each stop's payments, total, median and last time, the most paid first.
