@@ -96,7 +96,7 @@ public sealed class KeyCommandTests : IDisposable
     [Fact]
     public void Target_IsTheAppsNameForTheService()
     {
-        Assert.Equal("Quartermaster/anthropic", ApiKeys.Target(ApiKeys.Anthropic));
+        Assert.Equal("Mags/anthropic", ApiKeys.Target(ApiKeys.Anthropic));
     }
 
     /// <summary>A reader that types <paramref name="text"/> into the buffer it is given.</summary>

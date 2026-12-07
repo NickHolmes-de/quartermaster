@@ -4,13 +4,13 @@ The part of the background app (`docs/app.md`) on the files it writes: where the
 
 ## Where Its Files Live
 
-Every file the app writes is in its folder under the player's local application data, `%LOCALAPPDATA%\Quartermaster`, from `Environment.SpecialFolder.LocalApplicationData` (DATA-1). That folder is neither synced nor backed up by default, and belongs to the player's account alone (T15, T19).
+Every file the app writes is in its folder under the player's local application data, `%LOCALAPPDATA%\Mags`, from `Environment.SpecialFolder.LocalApplicationData` (DATA-1). That folder is neither synced nor backed up by default, and belongs to the player's account alone (T15, T19). It is apart from the folder the app is installed in, `%LOCALAPPDATA%\MagsApp` (ADR 0045).
 
 | File | What it is | Written by |
 |---|---|---|
 | `ledger.jsonl` | The ledger: its records, one JSON object a line (`docs/ledger.md`) | The background app and `label` |
-| `quartermaster.log` | The app's log, started afresh at each start | The background app |
-| `quartermaster.1.log` | The previous run's log | The background app, at its start |
+| `mags.log` | The app's log, started afresh at each start | The background app |
+| `mags.1.log` | The previous run's log | The background app, at its start |
 | `settings.json` | The settings | The background app, from the tray menu, and `voice pick`, `voice clear` and `voice output` |
 | `cache\` | The telemetry definitions per channel (`docs/telemetry-signals.md` "The Definitions") | Any part that loads them |
 | `clips\` | The prerecorded clips, with `clips.txt` naming each one's words and voice (`docs/voice-speaking.md` "The Clips") | `mags voice clips` |
@@ -22,7 +22,12 @@ Every file the app writes is in its folder under the player's local application 
 - **A download not yet checked** is a temporary file here, `<name>.<random>.download`, and Kokoro's archive is unpacked into a temporary folder here, `kokoro-setup.<random>`. Both are deleted once setup is done with them, and one a crash left behind is deleted at the next setup.
 - **The cache is here.** `AppFolder.Cache` is `cache\` in the app's folder, so that the app writes nothing beside its executable. The executable hands it to `TelemetryDefinitions`, so that the telemetry code knows no folder of the app's.
 - **No file of the app's is in the game's folders** (GAME-4), and the app opens the game's files read-only, sharing read, write and delete (GAME-3).
-- **The project's Claude settings deny reading the folder** (DEV-8): `.claude/settings.json` holds `Read(~/AppData/Local/Quartermaster/**)` among its denied permissions.
+- **The folder under the app's old name moves** (`OldName.Folder`), so that a player who ran a build from before the rename loses nothing. At the background app's start, after its guard and before it opens its log, and at a console command's start, whichever comes first, a folder `%LOCALAPPDATA%\Quartermaster` is moved to `%LOCALAPPDATA%\Mags` in one rename when the new one isn't there, and the logs in it are renamed to `mags.log` and `mags.1.log`.
+  - With both folders there, nothing moves, and the log says so at each start, without a path, so that the player merges them by hand.
+  - A move that fails, as while a build from before the rename still runs and holds its log, leaves the old folder whole, and the app starts on the new, empty one, with the log saying so by the exception's type.
+  - A console command says the same on its error stream.
+  - While a build from before the rename runs, which holds its mutex `Local\Quartermaster.BackgroundApp` and its log in the old folder, nothing moves: the background app exits with code 0, as a second start does, and a console command says to quit that build and exits 1, so that neither starts on a new folder beside the old one.
+- **The project's Claude settings deny reading the folder** (DEV-8): `.claude/settings.json` holds `Read(~/AppData/Local/Mags/**)` among its denied permissions, and `Read(~/AppData/Local/Quartermaster/**)`, since a folder that could not be moved stays under the old name.
 
 ## The Ledger's File
 
@@ -51,7 +56,7 @@ The background app writes the ledger while the game runs, and the console comman
 
 ## The App's Log
 
-The background app logs to `quartermaster.log` through `AppLog` (`src/Backend/Mags.Core/Logging/AppLog.cs`), which keeps the previous run's and writes the profile folder as `%USERPROFILE%`. It stays on `AppLog` rather than `Microsoft.Extensions.Logging` (#35), since the app is not on the Generic Host ("The Wiring" in `docs/app-wiring.md`), no package is needed, and it already meets the ground rules.
+The background app logs to `mags.log` through `AppLog` (`src/Backend/Mags.Core/Logging/AppLog.cs`), which keeps the previous run's and writes the profile folder as `%USERPROFILE%`. It stays on `AppLog` rather than `Microsoft.Extensions.Logging` (#35), since the app is not on the Generic Host ("The Wiring" in `docs/app-wiring.md`), no package is needed, and it already meets the ground rules.
 
 - **What happened, and no values** (DATA-5): kinds, counts and durations, never an amount, a name, an ID, a location, or a frame or line. An exception that may carry input is logged by its type and the method that raised it (DATA-6). `AppLog.Describe` gives that text, with the method taken from the stack trace's first line up to its parameters, and the same for the exception within it. `AppLog.Error` writes an exception only through it, and no call logs an exception's message.
 - **The first line names the version**, `0.4.0+<sha>`, with `.dirty` for a build from uncommitted changes, as `Directory.Build.props` stamps it. The app reads it from `BuildVersion.Informational`, a constant the project's `WriteBuildVersion` target generates after the SDK has stamped the informational version, so that nothing reads an attribute at run time. A test checks the constant against the assembly's informational version.
@@ -59,4 +64,4 @@ The background app logs to `quartermaster.log` through `AppLog` (`src/Backend/Ma
 - **A line is put together once**: the time, formatted into it, the level and the message are copied into one buffer on the stack, or a rented one for a long line, and written in one call, since the writer flushes at each, so that a line makes no string of its own.
 - **A line after the log is closed** is dropped: `Dispose` sets a flag under the writer's lock, and a later line does nothing, so that a thread that logs late, such as the telemetry connection's while the app shuts down, never throws.
 - **A line that can't be written** (`IOException`, `ObjectDisposedException`), as on a full disk, is dropped too, and the next is tried, so that a part that logs inside its own catch, as the dispatcher, the scheduler, the input queue, the ledger's writer and the shutdown do, never throws a second time and ends its loop.
-- **The console commands log to the console**, as `telemetry-watch` does, and never to `quartermaster.log`, so that a command never rotates the background app's log.
+- **The console commands log to the console**, as `telemetry-watch` does, and never to `mags.log`, so that a command never rotates the background app's log.

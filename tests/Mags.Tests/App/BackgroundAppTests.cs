@@ -820,23 +820,41 @@ public sealed class BackgroundAppTests : IDisposable
 
 internal sealed class FakeRunKey : IRunKey
 {
-    public string? Value { get; set; }
+    /// <summary>The key's values by name.</summary>
+    public Dictionary<string, string> Values { get; } = [];
+
+    /// <summary>The app's own value, <see cref="StartWithWindows.ValueName"/>.</summary>
+    public string? Value
+    {
+        get => Get(StartWithWindows.ValueName);
+        set
+        {
+            if (value is null)
+            {
+                Values.Remove(StartWithWindows.ValueName);
+            }
+            else
+            {
+                Values[StartWithWindows.ValueName] = value;
+            }
+        }
+    }
 
     /// <summary>Whether a write to the key is refused, as Windows refuses one it does not allow.</summary>
     public bool RefuseWrites { get; set; }
 
-    public string? Get(string name) => Value;
+    public string? Get(string name) => Values.GetValueOrDefault(name);
 
     public void Set(string name, string value)
     {
         Refuse();
-        Value = value;
+        Values[name] = value;
     }
 
     public void Remove(string name)
     {
         Refuse();
-        Value = null;
+        Values.Remove(name);
     }
 
     private void Refuse()

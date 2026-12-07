@@ -12,7 +12,8 @@ namespace Mags.Voice.Native;
 /// <c>LibraryImport</c>, which is AOT-clean. A key is read from the credential's own memory and written from the stack,
 /// zeroed once used, so that no managed buffer ever holds its bytes.
 /// </summary>
-public sealed partial class CredentialKeyStore : IKeyStore
+/// <param name="name">The name the credentials' names start with: the app's, or the old one when its keys are moved.</param>
+public sealed partial class CredentialKeyStore(string name = ApiKeys.Name) : IKeyStore
 {
     private const uint CredTypeGeneric = 1;
     private const uint CredPersistLocalMachine = 2;
@@ -27,7 +28,7 @@ public sealed partial class CredentialKeyStore : IKeyStore
 
     public bool Has(string service)
     {
-        if (!CredRead(ApiKeys.Target(service), CredTypeGeneric, 0, out var credential))
+        if (!CredRead(ApiKeys.Target(service, name), CredTypeGeneric, 0, out var credential))
         {
             return NotFound("CredReadW");
         }
@@ -38,7 +39,7 @@ public sealed partial class CredentialKeyStore : IKeyStore
 
     public string? Read(string service)
     {
-        if (!CredRead(ApiKeys.Target(service), CredTypeGeneric, 0, out var credential))
+        if (!CredRead(ApiKeys.Target(service, name), CredTypeGeneric, 0, out var credential))
         {
             // Throws for any failure but the credential not being there.
             _ = NotFound("CredReadW");
@@ -65,7 +66,7 @@ public sealed partial class CredentialKeyStore : IKeyStore
         // On the stack, fixed for the call, and zeroed after, so that the key's bytes are never on the heap.
         var length = Encoding.UTF8.GetByteCount(key);
         Span<byte> bytes = length <= LongestStackKey ? stackalloc byte[length] : new byte[length];
-        var target = Marshal.StringToHGlobalUni(ApiKeys.Target(service));
+        var target = Marshal.StringToHGlobalUni(ApiKeys.Target(service, name));
         try
         {
             Encoding.UTF8.GetBytes(key, bytes);
@@ -93,7 +94,7 @@ public sealed partial class CredentialKeyStore : IKeyStore
     }
 
     public bool Remove(string service) =>
-        CredDelete(ApiKeys.Target(service), CredTypeGeneric, 0) || NotFound("CredDeleteW");
+        CredDelete(ApiKeys.Target(service, name), CredTypeGeneric, 0) || NotFound("CredDeleteW");
 
     /// <summary>False for a credential that is not there; throws for any other failure.</summary>
     private static bool NotFound(string call)

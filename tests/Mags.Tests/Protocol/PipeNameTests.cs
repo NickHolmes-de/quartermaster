@@ -10,6 +10,6 @@ public sealed class PipeNameTests
     {
         using var process = Process.GetCurrentProcess();
 
-        Assert.Equal($"Quartermaster.{process.SessionId}.BackgroundApp", PipeName.ForThisSession());
+        Assert.Equal($"Mags.{process.SessionId}.BackgroundApp", PipeName.ForThisSession());
     }
 }

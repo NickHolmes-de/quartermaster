@@ -37,8 +37,8 @@ Exits 0 when nothing is found, 1 on a finding or a hook it would not overwrite, 
 # Named parameters only, so that a second file given after -Path is never taken for the patterns file.
 [CmdletBinding(PositionalBinding = $false)]
 param(
-    # The patterns file, instead of quartermaster/privacy-patterns.txt in the user's roaming application data.
-    [string] $PatternFile = (Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'quartermaster' 'privacy-patterns.txt'),
+    # The patterns file, instead of mags/privacy-patterns.txt in the user's roaming application data.
+    [string] $PatternFile = (Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'mags' 'privacy-patterns.txt'),
     # Installs the scan as git's pre-commit hook in this clone, then exits.
     [switch] $InstallHook,
     # Scans only these files, their names and contents, instead of the index and the commits.
@@ -64,6 +64,12 @@ if ($InstallHook) {
     exit 0
 }
 
+# The folder the patterns were kept in before the app was renamed, read until the developer moves the file.
+$oldPatternFile = Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'quartermaster' 'privacy-patterns.txt'
+if (-not $PSBoundParameters.ContainsKey('PatternFile') -and -not (Test-Path -LiteralPath $PatternFile) -and (Test-Path -LiteralPath $oldPatternFile)) {
+    Write-Host "The patterns file is still in the folder under the app's old name; move it to $PatternFile" -ForegroundColor Yellow
+    $PatternFile = $oldPatternFile
+}
 if (-not (Test-Path -LiteralPath $PatternFile)) { Write-Host "No patterns file at $PatternFile" -ForegroundColor Red; exit 2 }
 $patterns = @(Get-Content -LiteralPath $PatternFile | ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $_.StartsWith('#') })
 if ($patterns.Count -eq 0) { Write-Host "The patterns file at $PatternFile holds no pattern." -ForegroundColor Red; exit 2 }

@@ -16,11 +16,12 @@ The background executable (ADR 0001), `Mags.exe`, is both the background app and
 
 ## The Process
 
-- **One instance.** At its start, the background app creates the named mutex `Local\Quartermaster.BackgroundApp`, before it opens its log, so that a second start never rotates the first one's log. If the mutex is already held, the second start exits with code 0 and does nothing else. `Local\` is the player's own session, and the ledger's file has its own guard (DATA-11, "The Ledger's File" in `docs/app-files.md`).
-- **Started with Windows**, through the per-user Run key: the value `Quartermaster` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, holding the executable's full path in quotes.
+- **One instance.** At its start, the background app creates the named mutex `Local\Mags.BackgroundApp`, before it opens its log, so that a second start never rotates the first one's log. If the mutex is already held, the second start exits with code 0 and does nothing else, and so does a start while a build from before the app was renamed runs, holding `Local\Quartermaster.BackgroundApp` ("Where Its Files Live" in `docs/app-files.md`). `Local\` is the player's own session, and the ledger's file has its own guard (DATA-11, "The Ledger's File" in `docs/app-files.md`).
+- **Started with Windows**, through the per-user Run key: the value `Mags` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, holding the executable's full path in quotes.
   - The first start of the background app writes it, since the brief asks for the app to start with Windows, and the tray menu shows that it did.
   - The tray menu's "Start with Windows" turns it off and on. The choice is kept in the settings, so that a value the player turned off is never written again.
   - At each start with the choice on, a value that names another path, after the executable has moved, is written again with the current path.
+  - At each start, a value under the app's old name, `Quartermaster`, is deleted, with the choice on or off, so that Windows never starts the app twice or starts a path that is gone. With the choice on, the new value is written as above. A value the key refuses to delete is logged by the exception's type and doesn't stop the new one being written.
   - Turning the app off in Windows' own Startup apps page is the player's choice too: the app never overrides it.
 - **It keeps out of the game's way**: it sets its process to below-normal priority and asks Windows for EcoQoS (`SetProcessInformation` with `ProcessPowerThrottling`), so that it never competes with the game for a core. The working set and CPU are measured against the targets in #23.
 - **Win32 is called through `LibraryImport`**, since WinForms and WPF are not AOT-compatible (ADR 0001): the mutex, the window and its message loop, the tray icon and its menu, the Run key and the process settings.

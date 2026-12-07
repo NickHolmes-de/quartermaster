@@ -160,7 +160,7 @@ public sealed class AppLogTests : IDisposable
                 second.Info("second run");
             }
 
-            Assert.Contains("first run", File.ReadAllText(Path.Combine(folder, "quartermaster.1.log")), StringComparison.Ordinal);
+            Assert.Contains("first run", File.ReadAllText(Path.Combine(folder, "mags.1.log")), StringComparison.Ordinal);
             Assert.DoesNotContain("first run", File.ReadAllText(Path.Combine(folder, AppLog.FileName)), StringComparison.Ordinal);
         }
         finally

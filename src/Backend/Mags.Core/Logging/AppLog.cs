@@ -10,10 +10,11 @@ namespace Mags.Logging;
 /// </summary>
 public sealed class AppLog : IDisposable
 {
-    /// <summary>The log's file name; the previous run's is <c>quartermaster.1.log</c>.</summary>
-    public const string FileName = "quartermaster.log";
+    /// <summary>The log's file name.</summary>
+    public const string FileName = "mags.log";
 
-    private const string PreviousFileName = "quartermaster.1.log";
+    /// <summary>The previous run's log's file name.</summary>
+    public const string PreviousFileName = "mags.1.log";
     private const string ProfileMarker = "%USERPROFILE%";
     private const string TimeFormat = "yyyy-MM-dd'T'HH:mm:ss.fff'Z'";
 
@@ -50,7 +51,7 @@ public sealed class AppLog : IDisposable
     }
 
     /// <summary>
-    /// Starts the log afresh in <paramref name="folder"/>, keeping the previous run's as <c>quartermaster.1.log</c>.
+    /// Starts the log afresh in <paramref name="folder"/>, keeping the previous run's as <c>mags.1.log</c>.
     /// </summary>
     public static AppLog Open(string folder)
     {

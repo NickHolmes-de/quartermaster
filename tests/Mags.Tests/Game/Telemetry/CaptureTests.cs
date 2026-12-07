@@ -93,6 +93,14 @@ public sealed class CaptureTests : IDisposable
     }
 
     [Fact]
+    public void Read_TheOldHeader_ReadsTheCapture()
+    {
+        var content = CaptureContent.Read([Capture.OldHeader, "# started 2026-01-01T12:00:00.000Z", "1.0\tvehicle"]);
+
+        Assert.Single(content.Records);
+    }
+
+    [Fact]
     public void Read_NoHeaderOrNoStart_Throws()
     {
         Assert.Throws<InvalidDataException>(() => CaptureContent.Read(["# started 2026-01-01T12:00:00.000Z", "1.0\tvehicle"]));

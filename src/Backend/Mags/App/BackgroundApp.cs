@@ -469,7 +469,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     public bool VoiceFailed => !_voiceLoading && !_pushToTalk.Status.IsReady;
 
     /// <summary>
-    /// The executable's background app: takes the one-instance guard, opens the log, reads the settings, and
+    /// The executable's background app: takes the one-instance guard, moves what was kept under the app's old name,
+    /// opens the log, reads the settings, and
     /// runs the app with its tray icon. Returns 0 at once when the app already runs, and 1 when it failed.
     /// </summary>
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
@@ -481,8 +482,28 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             return 0;
         }
 
+        // A build from before the rename holds the old folder, so this one would start on a new, empty folder beside it.
+        if (OldName.BuildRunning())
+        {
+            return 0;
+        }
+
+        // Before the log opens, so that the old folder's log moves with it and the new one starts in the moved folder.
+        var moves = OldName.MoveAll();
         using var log = AppLog.Open(AppFolder.Path);
         log.Info($"Mags {Version()} started");
+        foreach (var move in moves)
+        {
+            if (move.IsWarning)
+            {
+                log.Warning(move.Text);
+            }
+            else
+            {
+                log.Info(move.Text);
+            }
+        }
+
         try
         {
             var store = new SettingsStore(Path.Combine(AppFolder.Path, SettingsStore.FileName), log);

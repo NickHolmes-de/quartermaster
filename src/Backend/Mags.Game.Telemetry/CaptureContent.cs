@@ -24,7 +24,7 @@ public sealed record CaptureContent(DateTimeOffset Started, IReadOnlyList<Captur
 
             if (line.StartsWith('#'))
             {
-                if (line == Capture.Header)
+                if (line is Capture.Header or Capture.OldHeader)
                 {
                     headed = true;
                 }

@@ -92,7 +92,7 @@ $growthMinimumSamples = 8
 $uiWorkingSetTargetMb = 150
 
 # The app's log, whose lines of garbage collections are read (docs/app-files.md "The App's Log").
-$logPath = Join-Path $env:LOCALAPPDATA 'Quartermaster/quartermaster.log'
+$logPath = Join-Path $env:LOCALAPPDATA 'Mags/mags.log'
 $collectionsPattern = '^(?<time>\S+) INFO Garbage collections: gen 0 (?<g0>\d+), gen 1 (?<g1>\d+), gen 2 (?<g2>\d+)$'
 
 function Find-App {

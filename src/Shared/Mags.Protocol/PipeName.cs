@@ -12,6 +12,6 @@ public static class PipeName
     public static string ForThisSession()
     {
         using var process = Process.GetCurrentProcess();
-        return $"Quartermaster.{process.SessionId}.BackgroundApp";
+        return $"Mags.{process.SessionId}.BackgroundApp";
     }
 }

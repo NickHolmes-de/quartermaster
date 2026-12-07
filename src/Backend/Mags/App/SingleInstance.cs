@@ -7,7 +7,7 @@ namespace Mags.App;
 internal sealed class SingleInstance : IDisposable
 {
     /// <summary>The mutex's name; <c>Local\</c> is the player's own session.</summary>
-    public const string MutexName = @"Local\Quartermaster.BackgroundApp";
+    public const string MutexName = @"Local\Mags.BackgroundApp";
 
     private readonly Mutex _mutex;
 

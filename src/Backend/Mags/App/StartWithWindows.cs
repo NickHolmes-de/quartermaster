@@ -51,15 +51,20 @@ internal sealed class RegistryRunKey : IRunKey
 internal sealed class StartWithWindows(IRunKey key, string executablePath, AppLog log)
 {
     /// <summary>The Run key's value name.</summary>
-    public const string ValueName = "Quartermaster";
+    public const string ValueName = "Mags";
+
+    /// <summary>The value's name before the app was renamed, which a build before it wrote.</summary>
+    public const string OldValueName = "Quartermaster";
 
     /// <summary>
     /// Makes the value what the setting says: with <paramref name="wanted"/>, the executable's full path in
     /// quotes, written when it is missing or names another path, as after the executable moved; without it,
-    /// no value. False, logged by the exception's type, when the key can't be read or written.
+    /// no value. A value under the old name is deleted either way, so that Windows never starts the app twice or
+    /// starts a path that is gone. False, logged by the exception's type, when the key can't be read or written.
     /// </summary>
     public bool Apply(bool wanted)
     {
+        RemoveOldValue();
         try
         {
             var current = key.Get(ValueName);
@@ -84,6 +89,26 @@ internal sealed class StartWithWindows(IRunKey key, string executablePath, AppLo
         {
             log.Warning($"The Run key can't be changed: {e.GetType().Name}");
             return false;
+        }
+    }
+
+    /// <summary>
+    /// Deletes the value under the old name, apart from the app's own, so that one the key refuses to delete never stops
+    /// the setting taking effect.
+    /// </summary>
+    private void RemoveOldValue()
+    {
+        try
+        {
+            if (key.Get(OldValueName) is not null)
+            {
+                key.Remove(OldValueName);
+                log.Info("The Run key's value under the app's old name was deleted");
+            }
+        }
+        catch (Exception e) when (e is SecurityException or UnauthorizedAccessException or IOException)
+        {
+            log.Warning($"The Run key's value under the app's old name can't be deleted: {e.GetType().Name}");
         }
     }
 }

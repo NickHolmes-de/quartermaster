@@ -78,6 +78,45 @@ public sealed class AppPartsTests : IDisposable
     }
 
     [Fact]
+    public void Apply_WantedWithTheOldValue_DeletesTheOldValueAndWritesTheNewOne()
+    {
+        var key = new FakeRunKey();
+        key.Values[StartWithWindows.OldValueName] = "\"C:\\Old\\Quartermaster.exe\"";
+        var startup = new StartWithWindows(key, @"C:\One\Mags.exe", _log);
+
+        Assert.True(startup.Apply(wanted: true));
+
+        Assert.Equal([StartWithWindows.ValueName], key.Values.Keys);
+        Assert.Equal("\"C:\\One\\Mags.exe\"", key.Value);
+        Assert.Contains("old name was deleted", _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Apply_NotWantedWithTheOldValue_DeletesTheOldValueOnly()
+    {
+        var key = new FakeRunKey();
+        key.Values[StartWithWindows.OldValueName] = "\"C:\\Old\\Quartermaster.exe\"";
+        var startup = new StartWithWindows(key, @"C:\One\Mags.exe", _log);
+
+        Assert.True(startup.Apply(wanted: false));
+
+        Assert.Empty(key.Values);
+    }
+
+    [Fact]
+    public void Apply_TheOldValueCantBeDeleted_StillWritesTheNewOne()
+    {
+        var key = new FakeRunKey();
+        key.Values[StartWithWindows.OldValueName] = "\"C:\\Old\\Quartermaster.exe\"";
+        var refusing = new OldValueRefusingRunKey(key);
+
+        Assert.True(new StartWithWindows(refusing, @"C:\One\Mags.exe", _log).Apply(wanted: true));
+
+        Assert.Equal("\"C:\\One\\Mags.exe\"", key.Value);
+        Assert.Contains("old name can't be deleted: UnauthorizedAccessException", _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Apply_TheKeyRefuses_IsLoggedByTypeAndGivesFalse()
     {
         var startup = new StartWithWindows(new RefusingRunKey(), @"C:\One\Mags.exe", _log);
@@ -201,5 +240,23 @@ public sealed class AppPartsTests : IDisposable
         public void Set(string name, string value) => throw new UnauthorizedAccessException("Refused.");
 
         public void Remove(string name) => throw new UnauthorizedAccessException("Refused.");
+    }
+
+    /// <summary>A Run key that refuses to delete the value under the app's old name, and is otherwise <paramref name="key"/>.</summary>
+    private sealed class OldValueRefusingRunKey(FakeRunKey key) : IRunKey
+    {
+        public string? Get(string name) => key.Get(name);
+
+        public void Set(string name, string value) => key.Set(name, value);
+
+        public void Remove(string name)
+        {
+            if (name == StartWithWindows.OldValueName)
+            {
+                throw new UnauthorizedAccessException("Refused.");
+            }
+
+            key.Remove(name);
+        }
     }
 }

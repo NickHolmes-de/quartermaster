@@ -4,7 +4,7 @@ Reports which of docs/acceptance.md's checks the app's log evidences, by the ste
 
 .DESCRIPTION
 Serves docs/acceptance.md, the frozen list of Phase 2's in-game checks. Reads the app's log,
-%LOCALAPPDATA%\Quartermaster\quartermaster.1.log and then quartermaster.log, or -Path, as one log in that order, and
+%LOCALAPPDATA%\Mags\mags.1.log and then mags.log, or -Path, as one log in that order, and
 for each check the log can confirm prints its step's number, whether it is evidenced, and when not, the first line of
 the app's that was looked for and not found. A check is evidenced when each of its sequences is found: the lines of a
 sequence in that order, with others between them. A check that names a Last pattern is read only in the last line
@@ -31,8 +31,8 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 if (-not $Path) {
-    $folder = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Quartermaster'
-    $Path = @('quartermaster.1.log', 'quartermaster.log') | ForEach-Object { Join-Path $folder $_ }
+    $folder = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Mags'
+    $Path = @('mags.1.log', 'mags.log') | ForEach-Object { Join-Path $folder $_ }
 }
 
 $found = @($Path | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf })

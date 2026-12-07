@@ -9,8 +9,14 @@ public static class ApiKeys
     /// <summary>Every service, in the order the console lists them.</summary>
     public static IReadOnlyList<string> Services { get; } = [Anthropic];
 
-    /// <summary>The credential's name in Windows' Credential Manager: <c>Quartermaster/anthropic</c>.</summary>
-    public static string Target(string service) => $"Quartermaster/{service}";
+    /// <summary>The name each credential's name starts with: the app's.</summary>
+    public const string Name = "Mags";
+
+    /// <summary>The name a build before the app was renamed kept its credentials under.</summary>
+    public const string OldName = "Quartermaster";
+
+    /// <summary>The credential's name in Windows' Credential Manager: <c>Mags/anthropic</c>.</summary>
+    public static string Target(string service, string name = Name) => $"{name}/{service}";
 
     /// <summary>
     /// Whether <paramref name="key"/> has the service's shape: Anthropic's starts <c>sk-ant-</c>, with no space in

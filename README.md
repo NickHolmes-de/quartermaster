@@ -44,7 +44,7 @@ The built-in phrases cover the everyday commands. If you'd like to talk naturall
 
 Mags runs alongside your game, hears your voice and sees your earnings. That calls for trust, so here is how it keeps it:
 
-- **Your data stays on your PC.** Your ledger lives in `%LOCALAPPDATA%\Quartermaster` and nowhere else. No account, no cloud, no analytics.
+- **Your data stays on your PC.** Your ledger lives in `%LOCALAPPDATA%\Mags` and nowhere else. No account, no cloud, no analytics.
 - **Your voice stays on your PC.** Speech recognition (whisper.cpp) and the speaking voice (Kokoro) both run locally, on the CPU, leaving your GPU to the game.
 - **Claude sees only what it needs**, and only if you switch it on: your words, today's date, and rounded figures such as the activity, the ship and the route. Never your balance, your handle, your account or character IDs, or your server.
 - **Your API key is locked away** in Windows Credential Manager, never in a plain file, a log or the command line.

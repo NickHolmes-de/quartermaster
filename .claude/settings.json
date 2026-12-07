@@ -6,6 +6,7 @@
   },
   "permissions": {
     "deny": [
+      "Read(~/AppData/Local/Mags/**)",
       "Read(~/AppData/Local/Quartermaster/**)"
     ]
   }

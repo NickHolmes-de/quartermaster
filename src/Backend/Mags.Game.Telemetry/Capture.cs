@@ -11,7 +11,10 @@ namespace Mags.Game.Telemetry;
 /// </summary>
 public static class Capture
 {
-    public const string Header = "# quartermaster telemetry capture 1";
+    public const string Header = "# mags telemetry capture 1";
+
+    /// <summary>The header a build before the app was renamed wrote, which is read as <see cref="Header"/>.</summary>
+    public const string OldHeader = "# quartermaster telemetry capture 1";
 
     public const string StartedPrefix = "# started ";
 

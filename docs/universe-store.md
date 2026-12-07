@@ -8,7 +8,7 @@ The extraction writes the file, with the places, the ships, the items, the bluep
 
 ### The File
 
-- **One file per channel**: `%LOCALAPPDATA%\Quartermaster\universe\<CHANNEL>.db`, since LIVE and PTU differ. The channel is upper case (`docs/app-files.md` "Where Its Files Live").
+- **One file per channel**: `%LOCALAPPDATA%\Mags\universe\<CHANNEL>.db`, since LIVE and PTU differ. The channel is upper case (`docs/app-files.md` "Where Its Files Live").
 - **A SQLite database** of the format SQLite writes by default, rollback journal and 4,096-byte pages, so that the copy in memory reads it as it is (`SqliteConnection.Deserialize`, given the schema to deserialize into).
 - **Never committed, never shipped**, and with no personal data: it holds only the game's data (ADR 0018). The tests build made-up files (DEV-7).
 - **No JSON store is left**: the update deletes the channel's `places\<CHANNEL>.json`, the store the app read before the file, once it has written the file, and the `places\` folder once it is empty, so that no stale store is left in the player's folder.

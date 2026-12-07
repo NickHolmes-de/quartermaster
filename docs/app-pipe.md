@@ -4,7 +4,7 @@ The part of the background app (`docs/app.md`) that the UI process talks to: one
 
 ## The Pipe
 
-- **Its name is in the player's Windows session**: `Quartermaster.<session>.BackgroundApp` (`PipeName.ForThisSession`), so that the players of two sessions on one PC each reach their own app. Pipe names are global to the PC, so the session's number is in the name.
+- **Its name is in the player's Windows session**: `Mags.<session>.BackgroundApp` (`PipeName.ForThisSession`), so that the players of two sessions on one PC each reach their own app. Pipe names are global to the PC, so the session's number is in the name.
 - **Only the player's account can open it**: it is created with `PipeOptions.CurrentUserOnly`, whose access list admits only the account the app runs as. A client opens it with the same option, so that it refuses a pipe another account made.
 - **It is the first instance of its name** (`PipeOptions.FirstPipeInstance`), with one instance, so that a second server of the name can't be created and another process can't stand in for the app. If a pipe of the name exists when the app starts, the app logs it and runs without the pipe, so that the recording never depends on the UI.
 - **One client at a time.** The one instance serves a client until it goes, then waits for the next. A client that has made the handshake may hold the connection for as long as it likes, since the UI holds it while a window is open. So another process running as the player could keep the UI out: T33 accepts that, since such a process can already write the settings file.
