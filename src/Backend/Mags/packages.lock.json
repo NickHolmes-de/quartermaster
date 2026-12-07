@@ -20,8 +20,11 @@
         "resolved": "3.0.0",
         "contentHash": "swNpSTl0iYJeBuvYYfaY+VxzZ5YC8wklwkqDCNOq2aTQqJzjauJfh/O3Zw93nwxspWrxvZTjT45f8VPR0ParEA=="
       },
-      "mags.protocol": {
-        "type": "Project"
+      "Velopack": {
+        "type": "Direct",
+        "requested": "[1.2.161, )",
+        "resolved": "1.2.161",
+        "contentHash": "OpHNacIumnkhaaX3ZlQ/TCR4YPOJvud2/PAOoWb6o+mIrLwIVA275I5wAgt4q/1O2VrJeDwR1qFQyqzG4lUArg=="
       },
       "mags.core": {
         "type": "Project",
@@ -58,6 +61,9 @@
         "dependencies": {
           "Mags.Core": "[0.4.0, )"
         }
+      },
+      "mags.protocol": {
+        "type": "Project"
       },
       "mags.store": {
         "type": "Project",

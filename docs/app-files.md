@@ -4,7 +4,7 @@ The part of the background app (`docs/app.md`) on the files it writes: where the
 
 ## Where Its Files Live
 
-Every file the app writes is in its folder under the player's local application data, `%LOCALAPPDATA%\Mags`, from `Environment.SpecialFolder.LocalApplicationData` (DATA-1). That folder is neither synced nor backed up by default, and belongs to the player's account alone (T15, T19). It is apart from the folder the app is installed in, `%LOCALAPPDATA%\MagsApp` (ADR 0045).
+Every file the app writes is in its folder under the player's local application data, `%LOCALAPPDATA%\Mags`, from `Environment.SpecialFolder.LocalApplicationData` (DATA-1). That folder is neither synced nor backed up by default, and belongs to the player's account alone (T15, T19). It is apart from the folder the app is installed in, `%LOCALAPPDATA%\MagsApp` (ADR 0045), which holds the app's files in `current\` and Velopack's `Update.exe`, and which an update replaces in part and an uninstall deletes whole. Nothing of the player's is ever written there, and the background app refuses to start when the two folders overlap (`docs/app.md` "The Install").
 
 | File | What it is | Written by |
 |---|---|---|

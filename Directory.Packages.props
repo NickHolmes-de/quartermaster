@@ -14,6 +14,8 @@
     <PackageVersion Include="Avalonia.Skia" Version="12.2.1" />
     <PackageVersion Include="Avalonia.HarfBuzz" Version="12.2.1" />
     <PackageVersion Include="Avalonia.Themes.Fluent" Version="12.2.1" />
+    <!-- The install, its updates and the uninstall (ADR 0045), at the version of the vpk tool that packs it. -->
+    <PackageVersion Include="Velopack" Version="1.2.161" />
     <!-- The test framework, on Microsoft.Testing.Platform (languages/csharp.md "Tests"). -->
     <PackageVersion Include="xunit.v3" Version="4.0.3" />
   </ItemGroup>

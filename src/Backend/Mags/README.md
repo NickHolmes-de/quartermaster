@@ -7,10 +7,12 @@ The background executable: one NativeAOT program that is both the background app
 - `Program` and `AppCommands`: the command line, defined with `System.CommandLine`; with no command, the background app.
 - `App/BackgroundApp`: the background app and its wiring (`docs/app-wiring.md` "The Wiring").
 - `App/LedgerInput`: the adapters from the sources into the ledger's input.
+- `Install/Installer`: Velopack's start, the first line of `Main`, which runs an install's hooks (`docs/app.md` "The Install").
 
 ## Folders
 
 - `App/`: the background app, the adapters, the settings, the tray and its Windows calls in `Native/`.
+- `Install/`: Velopack's start, its locator, the folders' guard and the uninstall hook.
 - `ConsoleCommands/`: every console command, the telemetry ones in `Telemetry/`.
 - `Reports/`: the console report.
 - `Labelling/`: the `label` command's questions.
@@ -18,9 +20,9 @@ The background executable: one NativeAOT program that is both the background app
 
 ## Dependencies
 
-- **References**: `Mags.Core`, `Mags.Game.Telemetry`, `Mags.Game.GameLog`, `Mags.Ledger`, `Mags.Voice`, `Mags.Places` and `Mags.GameData`, and `Mags.Store` through `Mags.Voice`.
+- **References**: `Mags.Core`, `Mags.Game.Telemetry`, `Mags.Game.GameLog`, `Mags.Ledger`, `Mags.Voice`, `Mags.Places` and `Mags.GameData`, and `Mags.Store` through `Mags.Voice`; the package `Velopack` (ADR 0045).
 - **Must not be referenced** by any project but the tests: it is the top layer (ADR 0011). `Mags.GameData` runs only in a command's process, never in the background app (ADR 0018).
 
 ## Tests
 
-`tests/Mags.Tests/`: `App/`, `ConsoleCommands/`, `Labelling/`, `Recordings/` and `Reports/`, with `AppCommandsTests.cs` and `BuildVersionTests.cs` at its root.
+`tests/Mags.Tests/`: `App/`, `Install/`, `ConsoleCommands/`, `Labelling/`, `Recordings/` and `Reports/`, with `AppCommandsTests.cs` and `BuildVersionTests.cs` at its root.

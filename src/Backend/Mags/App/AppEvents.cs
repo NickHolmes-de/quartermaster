@@ -48,10 +48,18 @@ internal sealed class AppEvents : IDisposable
     }
 
     /// <summary>
-    /// A start that found the app running and was given no arguments, the only start that reaches here (AppCommands):
+    /// A start that found the app running and was given no arguments, the only start that asks it to show (AppCommands):
     /// sets Show, so that the shortcut always does something the player can see. False when there is no Show it can set.
     /// </summary>
-    public static bool AskToShow(string showName = ShowName)
+    public static bool AskToShow(string showName = ShowName) => Ask(showName, giveForeground: true);
+
+    /// <summary>
+    /// The uninstall hook asking the running app to quit, as the tray's "Quit" does: sets Quit. False when there is no Quit
+    /// it can set.
+    /// </summary>
+    public static bool AskToQuit(string quitName = QuitName) => Ask(quitName, giveForeground: false);
+
+    private static bool Ask(string name, bool giveForeground)
     {
         if (!OperatingSystem.IsWindows())
         {
@@ -60,16 +68,21 @@ internal sealed class AppEvents : IDisposable
 
         try
         {
-            if (!EventWaitHandle.TryOpenExisting(showName, out var show))
+            if (!EventWaitHandle.TryOpenExisting(name, out var handle))
             {
                 return false;
             }
 
-            using (show)
+            using (handle)
             {
-                // The running app may take the foreground for the window it opens: this start was given it by the click.
-                Native.NativeMethods.AllowSetForegroundWindow(Native.NativeMethods.ASFW_ANY);
-                return show.Set();
+                // For Show, the running app may take the foreground for the window it opens: the start that asks was given
+                // it by the click. The uninstall hook's Quit opens nothing, so it gives nothing.
+                if (giveForeground)
+                {
+                    Native.NativeMethods.AllowSetForegroundWindow(Native.NativeMethods.ASFW_ANY);
+                }
+
+                return handle.Set();
             }
         }
         catch (Exception e) when (e is UnauthorizedAccessException or IOException or WaitHandleCannotBeOpenedException)

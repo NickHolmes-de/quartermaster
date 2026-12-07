@@ -8,14 +8,14 @@
         "resolved": "11.0.0",
         "contentHash": "gK2aq4XvChj5kvozpPHrkfKkr7zc5Z4xoTrJb4GPZzDEPMlCk0TX632bwY3LsWcX2UVcVRQBBGzsBGC2lq6YhA=="
       },
-      "mags.protocol": {
-        "type": "Project"
-      },
       "mags.core": {
         "type": "Project",
         "dependencies": {
           "Mags.Protocol": "[0.4.0, )"
         }
+      },
+      "mags.protocol": {
+        "type": "Project"
       }
     },
     "net11.0/win-x64": {}

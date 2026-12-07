@@ -494,6 +494,12 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         // Made at once, so that a second start or the uninstall hook in the moments the app takes to start finds them.
         using var events = AppEvents.Create();
 
+        // Before anything is written, so that the refusal is never written into the folder it refuses (INSTALL-2).
+        if (!Install.InstallFolders.Check(AppFolder.Path, AppContext.BaseDirectory, text => NativeMethods.MessageBox(0, text, "Mags", NativeMethods.MB_OK_ICONERROR)))
+        {
+            return 1;
+        }
+
         // A build from before the rename holds the old folder, so this one would start on a new, empty folder beside it.
         if (OldName.BuildRunning())
         {

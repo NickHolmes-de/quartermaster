@@ -207,20 +207,6 @@
           "xunit.v3.runner.common": "[4.0.3]"
         }
       },
-      "mags.protocol": {
-        "type": "Project"
-      },
-      "magsui": {
-        "type": "Project",
-        "dependencies": {
-          "Avalonia": "[12.2.1, )",
-          "Avalonia.HarfBuzz": "[12.2.1, )",
-          "Avalonia.Skia": "[12.2.1, )",
-          "Avalonia.Themes.Fluent": "[12.2.1, )",
-          "Avalonia.Win32": "[12.2.1, )",
-          "Mags.Protocol": "[0.4.0, )"
-        }
-      },
       "mags": {
         "type": "Project",
         "dependencies": {
@@ -231,7 +217,8 @@
           "Mags.Ledger": "[0.4.0, )",
           "Mags.Places": "[0.4.0, )",
           "Mags.Voice": "[0.4.0, )",
-          "System.CommandLine": "[3.0.0, )"
+          "System.CommandLine": "[3.0.0, )",
+          "Velopack": "[1.2.161, )"
         }
       },
       "mags.core": {
@@ -276,6 +263,9 @@
           "Mags.Core": "[0.4.0, )"
         }
       },
+      "mags.protocol": {
+        "type": "Project"
+      },
       "mags.store": {
         "type": "Project",
         "dependencies": {
@@ -287,6 +277,17 @@
         "dependencies": {
           "Mags.Core": "[0.4.0, )",
           "Mags.Store": "[0.4.0, )"
+        }
+      },
+      "magsui": {
+        "type": "Project",
+        "dependencies": {
+          "Avalonia": "[12.2.1, )",
+          "Avalonia.HarfBuzz": "[12.2.1, )",
+          "Avalonia.Skia": "[12.2.1, )",
+          "Avalonia.Themes.Fluent": "[12.2.1, )",
+          "Avalonia.Win32": "[12.2.1, )",
+          "Mags.Protocol": "[0.4.0, )"
         }
       },
       "Avalonia": {
@@ -348,6 +349,12 @@
         "requested": "[3.0.0, )",
         "resolved": "3.0.0",
         "contentHash": "swNpSTl0iYJeBuvYYfaY+VxzZ5YC8wklwkqDCNOq2aTQqJzjauJfh/O3Zw93nwxspWrxvZTjT45f8VPR0ParEA=="
+      },
+      "Velopack": {
+        "type": "CentralTransitive",
+        "requested": "[1.2.161, )",
+        "resolved": "1.2.161",
+        "contentHash": "OpHNacIumnkhaaX3ZlQ/TCR4YPOJvud2/PAOoWb6o+mIrLwIVA275I5wAgt4q/1O2VrJeDwR1qFQyqzG4lUArg=="
       }
     }
   }
