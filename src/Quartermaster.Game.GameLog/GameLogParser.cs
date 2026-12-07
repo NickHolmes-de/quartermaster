@@ -7,10 +7,28 @@ namespace Quartermaster.Game.GameLog;
 /// Reads one line of <c>Game.log</c> (docs/game-log-lines.md "Lines Worth Parsing", docs/game-log-travel.md). A line is matched by its tag and
 /// the fixed text of its message, never by its position, so that a reordered or extended line still matches.
 /// It gives nothing for the other lines, which are nearly all of them, and never keeps or logs a line, since a
-/// line holds personal data.
+/// line holds personal data. A purchase and a claim are each a request and its answer, two lines, so the parser holds
+/// a request until its answer, one parser for each run of the game (<see cref="Reset"/>).
 /// </summary>
-public static class GameLogParser
+public sealed class GameLogParser
 {
+    /// <summary>
+    /// How long after its request an answer still confirms it. The shop's answer came within 5 s of each of the
+    /// developer's 526 purchases on build 13220821, and a timed-out one after 10 s.
+    /// </summary>
+    public static readonly TimeSpan AnswerWindow = TimeSpan.FromSeconds(30);
+
+    private const string ShopAnswer = "::RmShopFlowResponse>";
+
+    private const string ClaimSent = "<Claim request sent>";
+
+    private const string ClaimAnswer = "<RmTokenResponseClaim>";
+
+    private const string BlueprintReceived = "Added notification \"Received Blueprint: ";
+
+    /// <summary>The tag's start of the provider of a standard item's purchase, whose answer has no <c>type[…]</c>.</summary>
+    private const string ShoppingProvider = "<CEntityComponentShoppingProvider::";
+
     private const string Menu = "Frontend_Main";
 
     private const string LoadingScreenFor = "Loading screen for ";
@@ -47,14 +65,43 @@ public static class GameLogParser
             "[CSessionManager::OnClientSpawned] Spawned!",
             EndMission,
             CreateMarker,
+            "::SendShopBuyRequest>",
+            "::SendStandardItemBuyRequest>",
+            ShopAnswer,
+            ClaimSent,
+            ClaimAnswer,
         ],
         StringComparison.Ordinal);
 
     /// <summary>The time's formats: UTC, with milliseconds as the game writes it, or without.</summary>
     private static readonly string[] TimeFormats = ["yyyy-MM-dd'T'HH:mm:ss.FFFFFFFK", "yyyy-MM-dd'T'HH:mm:ssK"];
 
+    /// <summary>
+    /// The purchase whose answer is awaited, with its request's time; null when none is. One is held, never a queue:
+    /// in the developer's logs a request went unanswered a few times, and never was a second request sent before the
+    /// first one's answer, so that a queue would pair an unanswered request with the next one's answer.
+    /// </summary>
+    private Purchase? _purchase;
+
+    /// <summary>When the claim whose answer is awaited was sent; null when none is.</summary>
+    private DateTimeOffset? _claim;
+
+    /// <summary>When the run of the game began; a request older than it is of an earlier run, and is never held.</summary>
+    private DateTimeOffset? _since;
+
+    /// <summary>
+    /// Forgets a request awaiting its answer, as at a new run of the game, and from <paramref name="since"/>, the run's
+    /// start, holds no request older than it, so that an answer in this run never confirms the old log's request.
+    /// </summary>
+    public void Reset(DateTimeOffset? since = null)
+    {
+        _purchase = null;
+        _claim = null;
+        _since = since;
+    }
+
     /// <summary>The event a line says, or null for a line that is of no use or has no time.</summary>
-    public static GameLogEvent? Parse(ReadOnlySpan<char> line) =>
+    public GameLogEvent? Parse(ReadOnlySpan<char> line) =>
         Parse(line, out var found) == ParsedLine.Event ? found : (GameLogEvent?)null;
 
     /// <summary>
@@ -63,7 +110,7 @@ public static class GameLogParser
     /// costs one pass over it and no parse. So a line whose time is not a time, and that matches nothing, is
     /// <see cref="ParsedLine.Unrecognised"/>; one that matches is <see cref="ParsedLine.NoTime"/>.
     /// </summary>
-    public static ParsedLine Parse(ReadOnlySpan<char> line, out GameLogEvent found)
+    public ParsedLine Parse(ReadOnlySpan<char> line, out GameLogEvent found)
     {
         found = default;
         if (!TrySplit(line, out var stamp, out var message))
@@ -71,7 +118,14 @@ public static class GameLogParser
             return ParsedLine.NoTime;
         }
 
-        if (message.IndexOfAny(Markers) < 0 || Kind(message) is not { } kind)
+        if (message.IndexOfAny(Markers) < 0)
+        {
+            return ParsedLine.Unrecognised;
+        }
+
+        var kind = Kind(message);
+        var part = kind is null ? PartOf(message) : null;
+        if (kind is null && part is null)
         {
             return ParsedLine.Unrecognised;
         }
@@ -81,9 +135,160 @@ public static class GameLogParser
             return ParsedLine.NoTime;
         }
 
-        found = Event(kind, time, message);
+        if (part is { } step)
+        {
+            return Take(step, time, message, out found);
+        }
+
+        found = Event(kind!.Value, time, message);
         return ParsedLine.Event;
     }
+
+    /// <summary>The lines that are a request or its answer, which make an event only as a pair.</summary>
+    private enum Part
+    {
+        PurchaseRequest,
+        ShopAnswer,
+        ClaimRequest,
+        ClaimAnswer,
+    }
+
+    /// <summary>A purchase's request: its time and the values read from it, each null when it is not what it should be.</summary>
+    /// <param name="Standard">Whether the shopping provider sent it, a standard item's purchase, whose answer is its provider's too.</param>
+    private sealed record Purchase(DateTimeOffset Time, bool Standard, string? Shop, string? Item, int? Quantity, decimal? ClientPrice);
+
+    private static Part? PartOf(ReadOnlySpan<char> message)
+    {
+        if ((message.Contains("::SendShopBuyRequest>", StringComparison.Ordinal) || message.Contains("::SendStandardItemBuyRequest>", StringComparison.Ordinal))
+            && message.Contains("Sending SShopBuyRequest", StringComparison.Ordinal))
+        {
+            return Part.PurchaseRequest;
+        }
+
+        if (message.Contains(ShopAnswer, StringComparison.Ordinal))
+        {
+            return Part.ShopAnswer;
+        }
+
+        if (message.Contains(ClaimSent, StringComparison.Ordinal))
+        {
+            return Part.ClaimRequest;
+        }
+
+        return message.Contains(ClaimAnswer, StringComparison.Ordinal) ? Part.ClaimAnswer : null;
+    }
+
+    /// <summary>
+    /// Holds a request until its answer, and makes the event when the answer confirms it within
+    /// <see cref="AnswerWindow"/>. A request held replaces the one before it, which no answer confirmed.
+    /// </summary>
+    private ParsedLine Take(Part part, DateTimeOffset time, ReadOnlySpan<char> message, out GameLogEvent found)
+    {
+        found = default;
+        if (part is Part.PurchaseRequest or Part.ClaimRequest && time < _since)
+        {
+            return ParsedLine.Part;
+        }
+
+        switch (part)
+        {
+            case Part.PurchaseRequest:
+                _purchase = new Purchase(
+                    time,
+                    message.Contains(ShoppingProvider, StringComparison.Ordinal),
+                    ShopName(Between(message, "shopName[", "]")),
+                    Identifier(Between(message, "itemName[", "]")),
+                    Quantity(Between(message, "quantity[", "]")),
+                    Price(Between(message, "client_price[", "]")));
+                return ParsedLine.Part;
+            case Part.ShopAnswer:
+                return ShopAnswered(time, message, out found);
+            case Part.ClaimRequest:
+                _claim = time;
+                return ParsedLine.Part;
+            default:
+                var sent = _claim;
+                _claim = null;
+                if (sent is { } at && Answered(at, time) && Word(After(message, "result: ")).Equals("Success", StringComparison.Ordinal))
+                {
+                    found = new MarkerLine(GameLogKind.Claimed, time);
+                    return ParsedLine.Event;
+                }
+
+                return ParsedLine.Part;
+        }
+    }
+
+    /// <summary>
+    /// A shop's answer. One from the other provider than the request's, or of a sale (<c>type[Selling]</c>), is no
+    /// answer to the purchase, and one that waits (<c>WaitingForPendingResult</c>) is followed by the answer, so each
+    /// leaves the request held. Any other answer ends it, and only <c>Success</c> confirms it.
+    /// </summary>
+    private ParsedLine ShopAnswered(DateTimeOffset time, ReadOnlySpan<char> message, out GameLogEvent found)
+    {
+        found = default;
+        var type = Between(message, "type[", "]");
+        var result = Between(message, "result[", "]");
+        if (_purchase is { } held && held.Standard != message.Contains(ShoppingProvider, StringComparison.Ordinal))
+        {
+            return ParsedLine.Part;
+        }
+
+        if ((!type.IsEmpty && !type.Equals("Buying", StringComparison.Ordinal)) || result.Equals("WaitingForPendingResult", StringComparison.Ordinal))
+        {
+            return ParsedLine.Part;
+        }
+
+        var purchase = _purchase;
+        _purchase = null;
+        if (purchase is null || !Answered(purchase.Time, time) || !result.Equals("Success", StringComparison.Ordinal))
+        {
+            return ParsedLine.Part;
+        }
+
+        found = new PurchasedLine(time, purchase.Shop, purchase.Item, purchase.Quantity, purchase.ClientPrice);
+        return ParsedLine.Event;
+    }
+
+    /// <summary>Whether an answer at <paramref name="time"/> is in time for a request at <paramref name="requested"/>.</summary>
+    private static bool Answered(DateTimeOffset requested, DateTimeOffset time) =>
+        time >= requested && time - requested <= AnswerWindow;
+
+    /// <summary>The text after a marker, or nothing when it is missing.</summary>
+    private static ReadOnlySpan<char> After(ReadOnlySpan<char> message, string start)
+    {
+        var from = message.IndexOf(start, StringComparison.Ordinal);
+        return from < 0 ? default : message[(from + start.Length)..];
+    }
+
+    /// <summary>The ASCII letters at the text's start.</summary>
+    private static ReadOnlySpan<char> Word(ReadOnlySpan<char> text)
+    {
+        var end = 0;
+        while (end < text.Length && char.IsAsciiLetter(text[end]))
+        {
+            end++;
+        }
+
+        return text[..end];
+    }
+
+    /// <summary>
+    /// A shop's internal name: letters, digits, <c>_</c> and <c>-</c>, at most 80 characters. The <c>-</c> is in more than
+    /// a quarter of the names on build 13220821.
+    /// </summary>
+    private static string? ShopName(ReadOnlySpan<char> text) => Identifier(text, hyphen: true);
+
+    /// <summary>A quantity: a whole number above 0, of at most 9 digits.</summary>
+    private static int? Quantity(ReadOnlySpan<char> text) =>
+        IsDigits(text) && text.Length <= 9 && int.Parse(text, CultureInfo.InvariantCulture) is var quantity and > 0 ? quantity : null;
+
+    /// <summary>A price: digits with at most one decimal point, no sign or exponent, at most 80 characters.</summary>
+    private static decimal? Price(ReadOnlySpan<char> text) =>
+        !text.IsEmpty && text.Length <= LongestName && char.IsAsciiDigit(text[0])
+            && decimal.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var price)
+            ? price
+            : null;
 
     /// <summary>The longest name kept from a line; a longer one is no place or jurisdiction.</summary>
     private const int LongestName = 80;
@@ -104,10 +309,22 @@ public static class GameLogParser
         GameLogKind.ObjectiveMarked => new ObjectiveMarkedLine(
             time,
             Id(Between(message, "missionId [", "]")),
-            Definition(Between(message, " contract [", "]")),
+            Identifier(Between(message, " contract [", "]")),
             Id(Between(message, "contractDefinitionId[", "]"))),
+        GameLogKind.BlueprintReceived => new BlueprintReceivedLine(time, NotificationText(message, BlueprintReceived)),
         _ => new MarkerLine(kind, time),
     };
+
+    /// <summary>
+    /// A notification's text after its fixed start, up to the <c>: " [</c> that ends it, as a name; null when the end is
+    /// missing or the text is no name.
+    /// </summary>
+    private static string? NotificationText(ReadOnlySpan<char> message, string start)
+    {
+        var text = After(message, start);
+        var end = text.IndexOf(NotificationEnd, StringComparison.Ordinal);
+        return end < 0 ? null : Name(text[..end]);
+    }
 
     /// <summary>
     /// A contract's accept: its title, the text up to the <c>: " [</c> that ends the notification, never up to the next
@@ -135,8 +352,11 @@ public static class GameLogParser
     private static Guid? Id(ReadOnlySpan<char> text) =>
         Guid.TryParseExact(text, "D", out var id) && id != Guid.Empty ? id : null;
 
-    /// <summary>A contract's definition, when it is only letters, digits and <c>_</c>, at most 80 characters (ADR 0022).</summary>
-    private static string? Definition(ReadOnlySpan<char> text)
+    /// <summary>
+    /// A name the game defines, as a contract's definition or an item's class name: only letters, digits and <c>_</c>, and
+    /// <c>-</c> where <paramref name="hyphen"/> allows it, at most 80 characters (ADR 0022).
+    /// </summary>
+    private static string? Identifier(ReadOnlySpan<char> text, bool hyphen = false)
     {
         if (text.IsEmpty || text.Length > LongestName)
         {
@@ -145,7 +365,7 @@ public static class GameLogParser
 
         foreach (var character in text)
         {
-            if (!char.IsAsciiLetterOrDigit(character) && character != '_')
+            if (!char.IsAsciiLetterOrDigit(character) && character != '_' && !(hyphen && character == '-'))
             {
                 return null;
             }
@@ -362,7 +582,7 @@ public static class GameLogParser
     }
 
     /// <summary>
-    /// The zone notifications, the death's and a contract's accept. Only <c>Added notification</c> counts, never
+    /// The zone notifications, the death's, a contract's accept and a blueprint received. Only <c>Added notification</c> counts, never
     /// <c>UpdateNotificationItem</c>, which repeats each one as it fades. The other contract notifications
     /// (<c>Contract Complete</c>, <c>Contract Failed</c>, <c>Contract Shared</c>, <c>Contract Available</c>) are not
     /// parsed: <c>&lt;EndMission&gt;</c> says the end, and the rest are offers (ADR 0022).
@@ -372,6 +592,11 @@ public static class GameLogParser
         if (message.Contains(ContractAccepted, StringComparison.Ordinal))
         {
             return GameLogKind.ContractAccepted;
+        }
+
+        if (message.Contains(BlueprintReceived, StringComparison.Ordinal))
+        {
+            return GameLogKind.BlueprintReceived;
         }
 
         if (message.Contains("Added notification \"Standby, Local Emergency Services Are En Route", StringComparison.Ordinal))

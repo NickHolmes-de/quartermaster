@@ -3,8 +3,9 @@ using System.Globalization;
 namespace Quartermaster.Game.GameLog;
 
 /// <summary>
-/// One line worth parsing, with the time the game wrote on it, in UTC. The eight kinds that carry a value the app
-/// keeps (docs/game-log-lines.md "Lines Worth Parsing", docs/game-log-travel.md) are a case each, naming their values; every other kind is a
+/// One line worth parsing, with the time the game wrote on it, in UTC. The kinds that carry a value the app keeps
+/// (docs/game-log-lines.md "Lines Worth Parsing", docs/game-log-travel.md, docs/game-log.md "The Crew Member's Lines")
+/// are a case each, naming their values; every other kind is a
 /// <see cref="MarkerLine"/>, which carries none. A value is never a player's ID or name (DATA-4); the only IDs are a
 /// contract's and its definition's, which name what the game defines and not the player (ADR 0022, ADR 0029).
 /// </summary>
@@ -17,7 +18,9 @@ public union GameLogEvent(
     RouteCalculatedLine,
     ContractAcceptedLine,
     ContractEndedLine,
-    ObjectiveMarkedLine)
+    ObjectiveMarkedLine,
+    PurchasedLine,
+    BlueprintReceivedLine)
 {
     /// <summary>What the line says.</summary>
     public GameLogKind Kind => this switch
@@ -31,6 +34,8 @@ public union GameLogEvent(
         ContractAcceptedLine => GameLogKind.ContractAccepted,
         ContractEndedLine => GameLogKind.ContractEnded,
         ObjectiveMarkedLine => GameLogKind.ObjectiveMarked,
+        PurchasedLine => GameLogKind.Purchased,
+        BlueprintReceivedLine => GameLogKind.BlueprintReceived,
     };
 
     /// <summary>The time the game wrote on the line, in UTC.</summary>
@@ -45,6 +50,8 @@ public union GameLogEvent(
         ContractAcceptedLine accepted => accepted.Time,
         ContractEndedLine ended => ended.Time,
         ObjectiveMarkedLine marked => marked.Time,
+        PurchasedLine purchased => purchased.Time,
+        BlueprintReceivedLine blueprint => blueprint.Time,
     };
 }
 
@@ -54,7 +61,7 @@ public sealed record MarkerLine
     public MarkerLine(GameLogKind kind, DateTimeOffset time)
     {
         if (kind is GameLogKind.BuildNamed or GameLogKind.InGame or GameLogKind.JurisdictionEntered or GameLogKind.QuantumTargeted or GameLogKind.RouteCalculated
-            or GameLogKind.ContractAccepted or GameLogKind.ContractEnded or GameLogKind.ObjectiveMarked)
+            or GameLogKind.ContractAccepted or GameLogKind.ContractEnded or GameLogKind.ObjectiveMarked or GameLogKind.Purchased or GameLogKind.BlueprintReceived)
         {
             throw new ArgumentOutOfRangeException(nameof(kind), kind, "A kind that carries a value has a case of its own.");
         }
@@ -117,3 +124,19 @@ public sealed record ContractEndedLine(DateTimeOffset Time, Guid? Contract, Cont
 /// should be. No other value in the line is read.
 /// </summary>
 public sealed record ObjectiveMarkedLine(DateTimeOffset Time, Guid? Contract, string? Definition, Guid? DefinitionId);
+
+/// <summary>
+/// A purchase, made by a shop's buy request and kept only once the shop's answer confirms it (docs/game-log.md "The
+/// Crew Member's Lines"); its time is the answer's. <paramref name="Shop"/> is the shop's internal name (letters, digits,
+/// <c>_</c> and <c>-</c>), <paramref name="Item"/> the item's class name (letters, digits and <c>_</c>), each at most 80
+/// characters; <paramref name="Quantity"/> is a whole number above 0 and <paramref name="ClientPrice"/> the decimal the
+/// client sent, the unit's or the whole purchase's. Each is null when it is not what it should be. The player's, the
+/// shop's and the kiosk's IDs and the item's GUID are never read (DATA-4).
+/// </summary>
+public sealed record PurchasedLine(DateTimeOffset Time, string? Shop, string? Item, int? Quantity, decimal? ClientPrice);
+
+/// <summary>
+/// The notification <c>Received Blueprint</c>. <paramref name="Item"/> is the item's display name, null when it is no
+/// name.
+/// </summary>
+public sealed record BlueprintReceivedLine(DateTimeOffset Time, string? Item);

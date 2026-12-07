@@ -86,7 +86,7 @@ The kinds, with when the recorder writes each and what it holds besides the fiel
 
 ## The Log's Other Records
 
-The lines #370 took from `Game.log` (`docs/game-log.md` "Lines Found, Not Parsed"), each a record of its own with the fields below besides those every record has. Each value is read only from its named place in its line and checked there, so that a record holds nothing the parser did not check. The records are designed and not yet written (#537, #538, #539).
+The lines #370 took from `Game.log` (`docs/game-log.md` "The Crew Member's Lines" and "Lines Found, Not Parsed"), each a record of its own with the fields below besides those every record has. Each value is read only from its named place in its line and checked there, so that a record holds nothing the parser did not check. The records are designed and not yet written (#537, #538, #539).
 
 | Kind | Field | What it holds | What it is for (DATA-3) |
 |---|---|---|---|

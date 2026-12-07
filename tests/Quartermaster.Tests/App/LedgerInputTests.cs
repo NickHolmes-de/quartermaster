@@ -287,7 +287,7 @@ public sealed class LedgerInputTests : IDisposable
     private static void Feed(Recorder recorder, int seconds, string message)
     {
         var stamp = T0.AddSeconds(seconds).UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", System.Globalization.CultureInfo.InvariantCulture);
-        var line = GameLogParser.Parse($"<{stamp}> {message}") ?? throw new InvalidOperationException("A made-up line was not parsed.");
+        var line = new GameLogParser().Parse($"<{stamp}> {message}") ?? throw new InvalidOperationException("A made-up line was not parsed.");
         if (LedgerInput.Log(line) is { } input)
         {
             recorder.Take(input);

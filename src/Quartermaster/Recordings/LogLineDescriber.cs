@@ -33,6 +33,22 @@ internal static class LogLineDescriber
         GameLogKind.PlayerDied => "player died",
         GameLogKind.RouteCalculated => $"route calculated{Ship(line, placeholders)}{Start(line, placeholders)}",
         GameLogKind.ContractAccepted or GameLogKind.ContractEnded or GameLogKind.ObjectiveMarked => Contract(parsed, placeholders),
+        GameLogKind.Purchased or GameLogKind.BlueprintReceived => Bought(parsed, placeholders),
+        GameLogKind.Claimed => "claim confirmed",
+        _ => parsed.Kind.ToString(),
+    };
+
+    /// <summary>
+    /// A purchase or a blueprint, from the values the parser read, each name as a placeholder. A purchase's quantity and
+    /// price are numbers with nothing of the player in them, shown so that a price can be set beside the balance's change.
+    /// </summary>
+    private static string Bought(GameLogEvent parsed, Placeholders placeholders) => parsed switch
+    {
+        PurchasedLine purchased =>
+            $"purchase confirmed{Value("shop", purchased.Shop, placeholders)}{Value("item", purchased.Item, placeholders)}"
+            + (purchased.Quantity is { } quantity ? string.Create(CultureInfo.InvariantCulture, $", quantity {quantity}") : "")
+            + (purchased.ClientPrice is { } price ? string.Create(CultureInfo.InvariantCulture, $", client price {price:0.######}") : ""),
+        BlueprintReceivedLine blueprint => $"blueprint received{Value("item", blueprint.Item, placeholders)}",
         _ => parsed.Kind.ToString(),
     };
 

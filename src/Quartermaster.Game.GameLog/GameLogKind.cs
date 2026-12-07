@@ -66,4 +66,13 @@ public enum GameLogKind
 
     /// <summary>A contract's objective gets its marker, which names the contract's definition, as <see cref="ObjectiveMarkedLine"/>.</summary>
     ObjectiveMarked,
+
+    /// <summary>A shop confirms the player's purchase, as <see cref="PurchasedLine"/>.</summary>
+    Purchased,
+
+    /// <summary>The player receives a blueprint, as <see cref="BlueprintReceivedLine"/>.</summary>
+    BlueprintReceived,
+
+    /// <summary>The game confirms the player's claim of a ship.</summary>
+    Claimed,
 }

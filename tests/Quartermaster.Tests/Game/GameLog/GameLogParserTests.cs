@@ -76,7 +76,7 @@ public class GameLogParserTests
     public void Parse_AContractAccepted_GivesItsIdAndTitle_AQuoteMarkIncluded() =>
         Assert.Equal(
             new ContractAcceptedLine(Time, Contract, "The \"Example\" Bounty"),
-            GameLogParser.Parse(Accept("The \"Example\" Bounty", ContractText))?.Value);
+            new GameLogParser().Parse(Accept("The \"Example\" Bounty", ContractText))?.Value);
 
     [Fact]
     public void ContractAcceptedLine_ItsText_LeavesTheTitleOut()
@@ -91,7 +91,7 @@ public class GameLogParserTests
     public void Parse_AContractAccepted_ReadsItsIdOnlyAfterTheTitle() =>
         Assert.Equal(
             new ContractAcceptedLine(Time, Contract, $"A MissionId: [{DefinitionIdText}] B"),
-            GameLogParser.Parse(Accept($"A MissionId: [{DefinitionIdText}] B", ContractText))?.Value);
+            new GameLogParser().Parse(Accept($"A MissionId: [{DefinitionIdText}] B", ContractText))?.Value);
 
     [Theory]
     [InlineData("Example Bounty", "not-a-guid", null, "Example Bounty")]
@@ -100,13 +100,13 @@ public class GameLogParserTests
     public void Parse_AContractAcceptedWithAMalformedValue_DropsThatValue(string title, string id, string? expectedId, string? expectedTitle) =>
         Assert.Equal(
             new ContractAcceptedLine(Time, expectedId is null ? null : Guid.Parse(expectedId), expectedTitle),
-            GameLogParser.Parse(Accept(title, id))?.Value);
+            new GameLogParser().Parse(Accept(title, id))?.Value);
 
     [Fact]
     public void Parse_AContractAcceptedWithoutItsNotificationsEnd_KeepsNoValue() =>
         Assert.Equal(
             new ContractAcceptedLine(Time, null, null),
-            GameLogParser.Parse($"{Stamp} {Notification}\"Contract Accepted: Example Bounty\" MissionId: [{ContractText}]")?.Value);
+            new GameLogParser().Parse($"{Stamp} {Notification}\"Contract Accepted: Example Bounty\" MissionId: [{ContractText}]")?.Value);
 
     [Theory]
     [InlineData("Complete", ContractEnd.Completed)]
@@ -115,7 +115,7 @@ public class GameLogParserTests
     [InlineData("Deactivate", ContractEnd.Ended)]
     [InlineData("SomethingNew", ContractEnd.Ended)]
     public void Parse_AnEndMission_GivesItsIdAndEnd(string completion, ContractEnd end) =>
-        Assert.Equal(new ContractEndedLine(Time, Contract, end), GameLogParser.Parse(EndLine(ContractText, completion))?.Value);
+        Assert.Equal(new ContractEndedLine(Time, Contract, end), new GameLogParser().Parse(EndLine(ContractText, completion))?.Value);
 
     [Theory]
     [InlineData("not-a-guid", "Complete", null, ContractEnd.Completed)]
@@ -125,13 +125,13 @@ public class GameLogParserTests
     public void Parse_AnEndMissionWithAMalformedValue_DropsThatValue(string id, string completion, string? expectedId, ContractEnd? expectedEnd) =>
         Assert.Equal(
             new ContractEndedLine(Time, expectedId is null ? null : Guid.Parse(expectedId), expectedEnd),
-            GameLogParser.Parse(EndLine(id, completion))?.Value);
+            new GameLogParser().Parse(EndLine(id, completion))?.Value);
 
     [Fact]
     public void Parse_AnObjectiveMarker_GivesTheContractItsDefinitionAndTheDefinitionsId() =>
         Assert.Equal(
             new ObjectiveMarkedLine(Time, Contract, "Example_Bounty_Nyx_Hard", DefinitionId),
-            GameLogParser.Parse(Marker(ContractText, "Example_Bounty_Nyx_Hard", DefinitionIdText))?.Value);
+            new GameLogParser().Parse(Marker(ContractText, "Example_Bounty_Nyx_Hard", DefinitionIdText))?.Value);
 
     [Theory]
     [InlineData("not-a-guid", "Example_Bounty", DefinitionIdText, null, "Example_Bounty", DefinitionIdText)]
@@ -147,20 +147,20 @@ public class GameLogParserTests
                 expectedId is null ? null : Guid.Parse(expectedId),
                 expectedDefinition,
                 expectedDefinitionId is null ? null : Guid.Parse(expectedDefinitionId)),
-            GameLogParser.Parse(Marker(id, definition, definitionId))?.Value);
+            new GameLogParser().Parse(Marker(id, definition, definitionId))?.Value);
 
     [Fact]
     public void Parse_AnObjectiveMarkersDefinition_IsAtMost80Characters()
     {
-        Assert.Equal(new string('x', 80), (GameLogParser.Parse(Marker(ContractText, new string('x', 80), DefinitionIdText))?.Value as ObjectiveMarkedLine)?.Definition);
-        Assert.Null((GameLogParser.Parse(Marker(ContractText, new string('x', 81), DefinitionIdText))?.Value as ObjectiveMarkedLine)?.Definition);
+        Assert.Equal(new string('x', 80), (new GameLogParser().Parse(Marker(ContractText, new string('x', 80), DefinitionIdText))?.Value as ObjectiveMarkedLine)?.Definition);
+        Assert.Null((new GameLogParser().Parse(Marker(ContractText, new string('x', 81), DefinitionIdText))?.Value as ObjectiveMarkedLine)?.Definition);
     }
 
     [Theory]
     [MemberData(nameof(Lines))]
     public void Parse_ALineWorthParsing_GivesItsEventTimeAndText(string message, int kind, string? text)
     {
-        var parsed = GameLogParser.Parse($"{Stamp} {message}");
+        var parsed = new GameLogParser().Parse($"{Stamp} {message}");
 
         Assert.NotNull(parsed);
         Assert.Equal(((GameLogKind)kind, Time, text), (parsed.Value.Kind, parsed.Value.Time, GameLogLines.Value(parsed.Value)));
@@ -169,8 +169,8 @@ public class GameLogParserTests
     [Fact]
     public void Parse_AKindThatCarriesAValue_IsItsOwnCase()
     {
-        Assert.IsType<JurisdictionEnteredLine>(GameLogParser.Parse($"{Stamp} {Notification}\"Entered UEE Jurisdiction: \" [5] to queue.")?.Value);
-        Assert.IsType<MarkerLine>(GameLogParser.Parse($"{Stamp} [CSessionManager::OnClientSpawned] Spawned!")?.Value);
+        Assert.IsType<JurisdictionEnteredLine>(new GameLogParser().Parse($"{Stamp} {Notification}\"Entered UEE Jurisdiction: \" [5] to queue.")?.Value);
+        Assert.IsType<MarkerLine>(new GameLogParser().Parse($"{Stamp} [CSessionManager::OnClientSpawned] Spawned!")?.Value);
     }
 
     [Theory]
@@ -188,7 +188,7 @@ public class GameLogParserTests
         var tooLong = new string('x', 200);
 
         // Each is a jurisdiction line, so that the name is what is rejected and not the line.
-        Assert.Equal(GameLogKind.JurisdictionEntered, GameLogParser.Parse($"{Stamp} {Notification}\"Entered a\u001b[2Jb Jurisdiction: \"")?.Kind);
+        Assert.Equal(GameLogKind.JurisdictionEntered, new GameLogParser().Parse($"{Stamp} {Notification}\"Entered a\u001b[2Jb Jurisdiction: \"")?.Kind);
         Assert.Null(ValueOf($"{Stamp} {Notification}\"Entered a\u001b[2Jb Jurisdiction: \""));
         Assert.Null(ValueOf($"{Stamp} {Notification}\"Entered {tooLong} Jurisdiction: \""));
     }
@@ -196,10 +196,10 @@ public class GameLogParserTests
     [Fact]
     public void Parse_ARouteLine_IsItsOwnCase_AndKeepsNoStartWithAControlCharacterOrTooLong()
     {
-        Assert.IsType<RouteCalculatedLine>(GameLogParser.Parse($"{Stamp} {Route}Somewhere Station for route to destination somewhere_station-001")?.Value);
+        Assert.IsType<RouteCalculatedLine>(new GameLogParser().Parse($"{Stamp} {Route}Somewhere Station for route to destination somewhere_station-001")?.Value);
 
         // Each is still a route line, so that the start is what is rejected and not the line.
-        Assert.Equal(GameLogKind.RouteCalculated, GameLogParser.Parse($"{Stamp} {Route}a\u001b[2Jb for route to destination x")?.Kind);
+        Assert.Equal(GameLogKind.RouteCalculated, new GameLogParser().Parse($"{Stamp} {Route}a\u001b[2Jb for route to destination x")?.Kind);
         Assert.Null(ValueOf($"{Stamp} {Route}a\u001b[2Jb for route to destination x"));
         Assert.Null(ValueOf($"{Stamp} {Route}{new string('x', 81)} for route to destination x"));
         Assert.Equal(new string('x', 80), ValueOf($"{Stamp} {Route}{new string('x', 80)} for route to destination x"));
@@ -209,12 +209,12 @@ public class GameLogParserTests
 
     private const string Route = "[Notice] <Calculate Route> [ItemNavigation] | NOT AUTH | SHIP_1[1]|CSCItemNavigation::CalculateRoute|Projected Start Location is ";
 
-    private static string? ValueOf(string line) => GameLogParser.Parse(line) is { } parsed ? GameLogLines.Value(parsed) : null;
+    private static string? ValueOf(string line) => new GameLogParser().Parse(line) is { } parsed ? GameLogLines.Value(parsed) : null;
 
     [Theory]
     [MemberData(nameof(Ignored))]
     public void Parse_ALineOfNoUse_GivesNothing(string message) =>
-        Assert.Null(GameLogParser.Parse($"{Stamp} {message}"));
+        Assert.Null(new GameLogParser().Parse($"{Stamp} {message}"));
 
     [Theory]
     [InlineData("[CSessionManager::OnClientSpawned] Spawned!")]
@@ -223,29 +223,214 @@ public class GameLogParserTests
     [InlineData("")]
     public void Parse_ALineWithNoTime_GivesNothing(string line)
     {
-        Assert.Null(GameLogParser.Parse(line));
-        Assert.Equal(ParsedLine.NoTime, GameLogParser.Parse(line, out _));
+        Assert.Null(new GameLogParser().Parse(line));
+        Assert.Equal(ParsedLine.NoTime, new GameLogParser().Parse(line, out _));
     }
 
     [Fact]
     public void Parse_ALineOfNoKnownKind_IsUnrecognisedWithoutParsingItsTime()
     {
         // Its time is not a time, so that a parse would have made it a line without one.
-        Assert.Equal(ParsedLine.Unrecognised, GameLogParser.Parse("<not a time> [Notice] <Something Else> of no known kind", out _));
-        Assert.Equal(ParsedLine.Unrecognised, GameLogParser.Parse($"{Stamp} [Notice] <Something Else> of no known kind", out _));
+        Assert.Equal(ParsedLine.Unrecognised, new GameLogParser().Parse("<not a time> [Notice] <Something Else> of no known kind", out _));
+        Assert.Equal(ParsedLine.Unrecognised, new GameLogParser().Parse($"{Stamp} [Notice] <Something Else> of no known kind", out _));
     }
 
     [Fact]
     public void Parse_ALineWorthParsing_IsAnEvent()
     {
-        Assert.Equal(ParsedLine.Event, GameLogParser.Parse($"{Stamp} [CSessionManager::OnClientSpawned] Spawned!", out var found));
+        Assert.Equal(ParsedLine.Event, new GameLogParser().Parse($"{Stamp} [CSessionManager::OnClientSpawned] Spawned!", out var found));
         Assert.Equal((GameLogKind.ClientSpawned, Time), (found.Kind, found.Time));
     }
+
+    private const string ShopRequest =
+        "[Notice] <CEntityComponentShopUIProvider::SendShopBuyRequest> Sending SShopBuyRequest - playerId[1234] shopId[5678] shopName[Example_Shop-Station_01] kioskId[9012] client_price[1234.500000] itemClassGUID[0b9e6f3a-1c2d-4e5f-8a9b-0c1d2e3f4a5b] itemName[example_item_class_01] quantity[2]  [Team_CoreGameplayFeatures][Shops][UI]";
+
+    private const string StandardRequest =
+        "[Notice] <CEntityComponentShoppingProvider::SendStandardItemBuyRequest> Sending SShopBuyRequest - playerId[1234] shopId[5678] shopName[Example_Shop] kioskId[9012] client_price[50.000000] itemClassGUID[0b9e6f3a-1c2d-4e5f-8a9b-0c1d2e3f4a5b] itemName[example_drink] quantity[1] currencyType[UEC] [Team_CoreGameplayFeatures][Shops][UI]";
+
+    private static string ShopAnswer(string result, string type = "Buying") =>
+        $"[Notice] <CEntityComponentShopUIProvider::RmShopFlowResponse> Received ShopFlowResponse - playerId[1234] shopId[5678] shopName[Example_Shop] kioskId[9012] kioskState[Open] result[{result}] type[{type}] [Team_CoreGameplayFeatures][Shops][UI]";
+
+    private const string StandardAnswer =
+        "[Notice] <CEntityComponentShoppingProvider::RmShopFlowResponse> Shop Flow Response - playerId[1234] result[Success] [Team_CoreGameplayFeatures][Shops][UI]";
+
+    private const string ClaimRequest = "[Notice] <Claim request sent> Sending claim request [1] to server for something [Team_X][Insurance]";
+
+    private static string ClaimResponse(string result) => $"[Notice] <RmTokenResponseClaim> Received claim response [1] from server, result: {result} [Team_X][Insurance]";
+
+    /// <summary>A made-up line stamped the given seconds after <see cref="Time"/>.</summary>
+    private static string At(double seconds, string message) =>
+        $"<{Time.AddSeconds(seconds).UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", System.Globalization.CultureInfo.InvariantCulture)}> {message}";
+
+    /// <summary>Feeds the lines to one parser, and gives what the last was and its event.</summary>
+    private static (ParsedLine Parsed, GameLogEvent? Event) Last(params string[] lines)
+    {
+        var parser = new GameLogParser();
+        var parsed = ParsedLine.Unrecognised;
+        GameLogEvent found = default;
+        foreach (var line in lines)
+        {
+            parsed = parser.Parse(line, out found);
+        }
+
+        return (parsed, parsed == ParsedLine.Event ? found : (GameLogEvent?)null);
+    }
+
+    [Fact]
+    public void Parse_APurchaseConfirmed_GivesItsValuesAtTheAnswersTime()
+    {
+        var (parsed, found) = Last(At(0, ShopRequest), At(1, ShopAnswer("Success")));
+
+        Assert.Equal(ParsedLine.Event, parsed);
+        Assert.Equal(new PurchasedLine(Time.AddSeconds(1), "Example_Shop-Station_01", "example_item_class_01", 2, 1234.5m), found?.Value);
+    }
+
+    [Fact]
+    public void Parse_AStandardItemPurchaseConfirmed_GivesItsValues() =>
+        Assert.Equal(
+            new PurchasedLine(Time.AddSeconds(2), "Example_Shop", "example_drink", 1, 50m),
+            Last(At(0, StandardRequest), At(2, StandardAnswer)).Event?.Value);
+
+    [Fact]
+    public void Parse_ARequest_IsAPartWithNoEvent() =>
+        Assert.Equal((ParsedLine.Part, null), Last(At(0, ShopRequest)));
+
+    [Fact]
+    public void Parse_AWaitingAnswerThenSuccess_ConfirmsThePurchase() =>
+        Assert.IsType<PurchasedLine>(Last(At(0, ShopRequest), At(0, ShopAnswer("WaitingForPendingResult")), At(4, ShopAnswer("Success"))).Event?.Value);
+
+    [Fact]
+    public void Parse_ASalesAnswerBetween_LeavesThePurchaseHeld() =>
+        Assert.IsType<PurchasedLine>(Last(At(0, ShopRequest), At(1, ShopAnswer("Success", "Selling")), At(2, ShopAnswer("Success"))).Event?.Value);
+
+    [Theory]
+    [InlineData("TransactionServiceError")]
+    [InlineData("TimedOut")]
+    [InlineData("")]
+    public void Parse_AnAnswerThatFailed_GivesNoPurchase_AndEndsTheRequest(string result) =>
+        Assert.Equal((ParsedLine.Part, null), Last(At(0, ShopRequest), At(1, ShopAnswer(result)), At(2, ShopAnswer("Success"))));
+
+    [Fact]
+    public void Parse_AnAnswerWithNoRequest_GivesNoPurchase() =>
+        Assert.Equal((ParsedLine.Part, null), Last(At(1, ShopAnswer("Success"))));
+
+    [Fact]
+    public void Parse_AnAnswerTooLate_GivesNoPurchase() =>
+        Assert.Null(Last(At(0, ShopRequest), At(GameLogParser.AnswerWindow.TotalSeconds + 1, ShopAnswer("Success"))).Event);
+
+    [Fact]
+    public void Parse_ARequestUnconfirmedThenAnother_GivesOnlyTheSecond() =>
+        Assert.Equal(
+            new PurchasedLine(Time.AddSeconds(6), "Example_Shop", "example_drink", 1, 50m),
+            Last(At(0, ShopRequest), At(5, StandardRequest), At(6, StandardAnswer)).Event?.Value);
+
+    [Fact]
+    public void Parse_AfterReset_AnAnswerConfirmsNoEarlierRequest()
+    {
+        var parser = new GameLogParser();
+        parser.Parse(At(0, ShopRequest), out _);
+        parser.Parse(At(0, ClaimRequest), out _);
+        parser.Reset();
+
+        Assert.Equal(ParsedLine.Part, parser.Parse(At(1, ShopAnswer("Success")), out _));
+        Assert.Equal(ParsedLine.Part, parser.Parse(At(1, ClaimResponse("Success")), out _));
+    }
+
+    [Fact]
+    public void Parse_ARequestOlderThanTheRunsStart_IsNotHeld()
+    {
+        var parser = new GameLogParser();
+        parser.Reset(Time.AddSeconds(1));
+        parser.Parse(At(0, ShopRequest), out _);
+        parser.Parse(At(0, ClaimRequest), out _);
+
+        Assert.Equal(ParsedLine.Part, parser.Parse(At(2, ShopAnswer("Success")), out _));
+        Assert.Equal(ParsedLine.Part, parser.Parse(At(2, ClaimResponse("Success")), out _));
+    }
+
+    [Fact]
+    public void Parse_AnAnswerFromTheOtherProvider_LeavesThePurchaseHeld() =>
+        Assert.Equal(
+            new PurchasedLine(Time.AddSeconds(2), "Example_Shop", "example_drink", 1, 50m),
+            Last(At(0, StandardRequest), At(1, ShopAnswer("TransactionServiceError")), At(2, StandardAnswer)).Event?.Value);
+
+    [Theory]
+    [InlineData("shopName[Example_Shop-Station_01]", "shopName[Example Shop]", "Shop")]
+    [InlineData("shopName[Example_Shop-Station_01]", "shopName[]", "Shop")]
+    [InlineData("itemName[example_item_class_01]", "itemName[example-item]", "Item")]
+    [InlineData("quantity[2]", "quantity[0]", "Quantity")]
+    [InlineData("quantity[2]", "quantity[-2]", "Quantity")]
+    [InlineData("quantity[2]", "quantity[1234567890]", "Quantity")]
+    [InlineData("client_price[1234.500000]", "client_price[-1.0]", "ClientPrice")]
+    [InlineData("client_price[1234.500000]", "client_price[1e5]", "ClientPrice")]
+    [InlineData("client_price[1234.500000]", "client_price[1,234.5]", "ClientPrice")]
+    [InlineData("client_price[1234.500000]", "client_price[]", "ClientPrice")]
+    public void Parse_APurchaseWithAMalformedValue_DropsThatValue(string valid, string malformed, string field)
+    {
+        var purchased = Assert.IsType<PurchasedLine>(Last(At(0, ShopRequest.Replace(valid, malformed, StringComparison.Ordinal)), At(1, ShopAnswer("Success"))).Event?.Value);
+        var expected = new PurchasedLine(Time.AddSeconds(1), "Example_Shop-Station_01", "example_item_class_01", 2, 1234.5m);
+
+        Assert.Equal(
+            field switch
+            {
+                "Shop" => expected with { Shop = null },
+                "Item" => expected with { Item = null },
+                "Quantity" => expected with { Quantity = null },
+                _ => expected with { ClientPrice = null },
+            },
+            purchased);
+    }
+
+    [Fact]
+    public void Parse_APurchasesNamesLongerThan80Characters_AreDropped()
+    {
+        var line = ShopRequest
+            .Replace("Example_Shop-Station_01", new string('s', 81), StringComparison.Ordinal)
+            .Replace("example_item_class_01", new string('i', 81), StringComparison.Ordinal);
+        var purchased = Assert.IsType<PurchasedLine>(Last(At(0, line), At(1, ShopAnswer("Success"))).Event?.Value);
+
+        Assert.Equal((null, null), (purchased.Shop, purchased.Item));
+    }
+
+    [Fact]
+    public void Parse_AClaimConfirmed_IsAClaimAtTheAnswersTime()
+    {
+        var (parsed, found) = Last(At(0, ClaimRequest), At(3, ClaimResponse("Success")));
+
+        Assert.Equal(ParsedLine.Event, parsed);
+        Assert.Equal((GameLogKind.Claimed, Time.AddSeconds(3)), (found?.Kind, found?.Time));
+    }
+
+    [Theory]
+    [InlineData("Failure")]
+    [InlineData("SuccessNot")]
+    public void Parse_AClaimNotConfirmed_GivesNothing(string result) =>
+        Assert.Equal((ParsedLine.Part, null), Last(At(0, ClaimRequest), At(1, ClaimResponse(result))));
+
+    [Fact]
+    public void Parse_AClaimAnswerWithNoRequestOrTooLate_GivesNothing()
+    {
+        Assert.Null(Last(At(1, ClaimResponse("Success"))).Event);
+        Assert.Null(Last(At(0, ClaimRequest), At(GameLogParser.AnswerWindow.TotalSeconds + 1, ClaimResponse("Success"))).Event);
+    }
+
+    [Fact]
+    public void Parse_ABlueprintReceived_GivesTheItemsDisplayName() =>
+        Assert.Equal(
+            new BlueprintReceivedLine(Time, "Example Item Name"),
+            new GameLogParser().Parse($"{Stamp} {Notification}\"Received Blueprint: Example Item Name: \" [5] to queue. New queue size: 1, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]")?.Value);
+
+    [Theory]
+    [InlineData("Received Blueprint: a\u001b[2Jb: \" [5] to queue.")]
+    [InlineData("Received Blueprint: : \" [5] to queue.")]
+    [InlineData("Received Blueprint: Example Item Name\" [5] to queue.")]
+    public void Parse_ABlueprintWithAMalformedName_KeepsNoName(string text) =>
+        Assert.Equal(new BlueprintReceivedLine(Time, null), new GameLogParser().Parse($"{Stamp} {Notification}\"{text}")?.Value);
 
     [Fact]
     public void Parse_AMessageThatCamePastItsTeamSuffix_StillMatches()
     {
-        var parsed = GameLogParser.Parse($"{Stamp} [Notice] <Join PU> a new field first [Team_A][Team_B] and more");
+        var parsed = new GameLogParser().Parse($"{Stamp} [Notice] <Join PU> a new field first [Team_A][Team_B] and more");
 
         Assert.Equal(GameLogKind.JoinedServer, parsed?.Kind);
     }

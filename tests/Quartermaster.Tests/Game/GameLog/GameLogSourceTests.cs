@@ -401,6 +401,41 @@ public sealed class GameLogSourceTests : IDisposable
         Assert.Equal(new GameLogCounts(0, 0, 0, 0, 0), _source.Counts);
     }
 
+    private const string ShopRequest =
+        "[Notice] <CEntityComponentShopUIProvider::SendShopBuyRequest> Sending SShopBuyRequest - playerId[1] shopId[2] shopName[Example_Shop] kioskId[3] client_price[10.000000] itemClassGUID[0b9e6f3a-1c2d-4e5f-8a9b-0c1d2e3f4a5b] itemName[example_item] quantity[1]";
+
+    private const string ShopSuccess =
+        "[Notice] <CEntityComponentShopUIProvider::RmShopFlowResponse> Received ShopFlowResponse - playerId[1] shopId[2] shopName[Example_Shop] kioskId[3] kioskState[Open] result[Success] type[Buying]";
+
+    [Fact]
+    public void Read_APurchasesRequestAndAnswer_CountAsEventsAndRaiseOnePurchase()
+    {
+        var raised = new List<GameLogEvent>();
+        _source.EventRead += raised.Add;
+        Write(At(1, ShopRequest), At(2, ShopSuccess));
+
+        _source.Read();
+
+        Assert.Equal(GameLogKind.Purchased, Assert.Single(raised).Kind);
+        Assert.Equal(new GameLogCounts(2, 2, 0, 0, 0), _source.Counts);
+    }
+
+    [Fact]
+    public void Update_ANewRunOfTheGame_ForgetsARequestHeld_AndHoldsNoneOfTheOldLog()
+    {
+        var raised = new List<GameLogEvent>();
+        _source.EventRead += raised.Add;
+        Write(At(1, ShopRequest));
+        _source.Read();
+
+        _startedAt = Start + TimeSpan.FromSeconds(2);
+        _source.Update();
+        Write(At(3, ShopSuccess));
+        _source.Read();
+
+        Assert.Empty(raised);
+    }
+
     [Fact]
     public void Update_ANewRunOfTheGame_LogsTheLastRunsCountsAndStartsAfresh()
     {

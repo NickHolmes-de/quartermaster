@@ -155,7 +155,7 @@ internal static class GameDataCommand
         {
             using var file = new FileStream(Path.Combine(channelFolder, "Game.log"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var reader = new StreamReader(file);
-            return reader.ReadLine() is { } line && GameLogParser.Parse(line) is BuildNamedLine { Build: { } build } ? build : null;
+            return reader.ReadLine() is { } line && new GameLogParser().Parse(line) is BuildNamedLine { Build: { } build } ? build : null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

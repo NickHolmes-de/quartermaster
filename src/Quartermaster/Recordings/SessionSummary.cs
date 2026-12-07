@@ -23,6 +23,7 @@ internal sealed class SessionSummary
     private const int FuelSteps = 10;
 
     private readonly Placeholders _placeholders = new();
+    private readonly GameLogParser _parser = new();
     private readonly Vitals _vitals = new();
     private readonly List<(DateTimeOffset Time, string Text)> _timeline = [];
     private readonly List<(DateTimeOffset Time, string Phase)> _phases = [];
@@ -127,8 +128,11 @@ internal sealed class SessionSummary
             return;
         }
 
-        switch (GameLogParser.Parse(line, out var parsed))
+        switch (_parser.Parse(line, out var parsed))
         {
+            case ParsedLine.Part:
+                _logEvents++;
+                break;
             case ParsedLine.Event:
                 _logEvents++;
                 events.Add(new LoggedLine(parsed, LogLineDescriber.Describe(parsed, line, _placeholders)));

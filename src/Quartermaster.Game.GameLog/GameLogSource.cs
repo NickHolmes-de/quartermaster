@@ -6,7 +6,7 @@ namespace Quartermaster.Game.GameLog;
 
 /// <summary>The lines of one run of the game's log, by what was made of them (GAME-10).</summary>
 /// <param name="Lines">The lines read whole, each counted once more as an event, of no known kind, or without a time.</param>
-/// <param name="Events">Lines of a known kind.</param>
+/// <param name="Events">Lines of a known kind, a request or its answer included, though only an answer that confirms makes an event.</param>
 /// <param name="Unrecognised">Lines with a time and of no known kind, which were skipped.</param>
 /// <param name="NoTime">Lines without a time, which were skipped.</param>
 /// <param name="Dropped">Lines dropped by the reader as too long or not valid UTF-8, which are not in <paramref name="Lines"/>.</param>
@@ -59,6 +59,7 @@ public sealed class GameLogSource
     private readonly Func<DateTimeOffset?> _startedAt;
     private readonly AppLog _log;
     private readonly GameLogReader _reader = new();
+    private readonly GameLogParser _parser = new();
     private readonly List<GameLogEvent> _events = [];
     private readonly GameLogReader.LineHandler _take;
     private readonly ScheduledJob _job;
@@ -116,6 +117,7 @@ public sealed class GameLogSource
             LogCounts();
             _since = started;
             _reader.Reset();
+            _parser.Reset(started);
             _unboundAt = null;
             _died = false;
             _warned = false;
@@ -203,8 +205,12 @@ public sealed class GameLogSource
     /// <summary>Counts a line by what it is, and keeps its event.</summary>
     private void Take(ReadOnlySpan<char> line)
     {
-        switch (GameLogParser.Parse(line, out var found))
+        switch (_parser.Parse(line, out var found))
         {
+            case ParsedLine.Part:
+                // A line of a known kind, counted as an event, whose event is its answer's.
+                _counts = _counts with { Lines = _counts.Lines + 1, Events = _counts.Events + 1 };
+                break;
             case ParsedLine.Event:
                 _counts = _counts with
                 {

@@ -201,6 +201,30 @@ public class SessionSummaryTests
     }
 
     [Fact]
+    public void Build_APurchaseABlueprintAndAClaim_ShowEachNameAsAPlaceholder()
+    {
+        var log = new[]
+        {
+            Stamp(0) + "[Notice] <CEntityComponentShopUIProvider::SendShopBuyRequest> Sending SShopBuyRequest - playerId[555] shopId[666] shopName[Madeup_Shop] kioskId[777] client_price[12.500000] itemClassGUID[0b9e6f3a-1c2d-4e5f-8a9b-0c1d2e3f4a5b] itemName[madeup_item] quantity[3]  [Team_X][Shops][UI]",
+            Stamp(1) + "[Notice] <CEntityComponentShopUIProvider::RmShopFlowResponse> Received ShopFlowResponse - playerId[555] shopId[666] shopName[Madeup_Shop] kioskId[777] kioskState[Open] result[Success] type[Buying] [Team_X][Shops][UI]",
+            Stamp(2) + "[Notice] <SHUDEvent_OnNotification> Added notification \"Received Blueprint: Madeup Blueprint: \" [5] to queue. New queue size: 1, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: []",
+            Stamp(3) + "[Notice] <Claim request sent> Sending claim request [888] to server for Madeupship",
+            Stamp(4) + "[Notice] <RmTokenResponseClaim> Received claim response [888] from server, result: Success",
+        };
+
+        var text = SessionSummary.Build(null, log);
+
+        Assert.Contains("purchase confirmed, shop <shop-1>, item <item-1>, quantity 3, client price 12.5", text, StringComparison.Ordinal);
+        Assert.Contains("blueprint received, item <item-2>", text, StringComparison.Ordinal);
+        Assert.Contains("claim confirmed", text, StringComparison.Ordinal);
+        Assert.Contains("Game.log: 5 events", text, StringComparison.Ordinal);
+        foreach (var secret in new[] { "Madeup", "555", "666", "777", "888", "0b9e6f3a" })
+        {
+            Assert.DoesNotContain(secret, text, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public void Build_AContractLinesValueTheParserDropped_HasNoPlaceholder()
     {
         var log = new[]

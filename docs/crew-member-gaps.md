@@ -47,7 +47,7 @@ Each stays in the list. What the crew member does without it:
 
 ## Sources Worth Adding
 
-- **`Game.log`'s purchase, blueprint, ship destroyed, claim, crime stat and wound lines**: taken by #370, with what of each is kept (`docs/game-log.md` "Lines Found, Not Parsed"). The values are to be kept as the ledger's raw events, and read through the store's `has` and `history` tables (`docs/crew-member-store.md` "The Store and Its Queries").
+- **`Game.log`'s purchase, blueprint, ship destroyed, claim, crime stat and wound lines**: taken by #370, with what of each is kept (`docs/game-log.md` "The Crew Member's Lines" and "Lines Found, Not Parsed"). The values are to be kept as the ledger's raw events, and read through the store's `has` and `history` tables (`docs/crew-member-store.md` "The Store and Its Queries").
 - **Community data for prices and shops**: UEX, with the player's token, once UEX says what it keeps of a request (ADR 0023, #398).
 - **Probes of `Data.p4k`**, as #167 probed it for the places. They showed what the archive lacks, and so what ADR 0023 takes from UEX, and come before #367's design of the store and #369's milestones:
   - ships with their cargo, fuel and stock loadouts, components with their stats, and items with their grade and class, probed by #372 (`docs/game-data.md`);

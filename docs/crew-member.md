@@ -12,7 +12,7 @@ Its parts are documents of their own, so that a task reads only what it needs: e
 
 **Why it is designed afresh.** The pieces are well engineered, but they don't add up to a better whole:
 
-- **The ledger is shaped by the telemetry API.** The context's fields are the stream's, and the ledger takes little from the log, though the log holds more. A survey of the developer's 4.10 logs (#363, #366) found contracts, shop purchases with the item and a price, ships destroyed with their killers, blueprints received and crew voice channels (`docs/game-log.md` "Lines Found, Not Parsed"). The ledger has no place for most of them.
+- **The ledger is shaped by the telemetry API.** The context's fields are the stream's, and the ledger takes little from the log, though the log holds more. A survey of the developer's 4.10 logs (#363, #366) found contracts, shop purchases with the item and a price, ships destroyed with their killers, blueprints received and crew voice channels (`docs/game-log.md` "The Crew Member's Lines" and "Lines Found, Not Parsed"). The ledger has no place for most of them.
 - **What the app knows now is spread out.** It is held across the game-state layer, `CurrentTrip`, `LogContext`, ADR 0022's `ContractsNow` and the frames' times, and no document lists it whole.
 - **The LLM's tools can't be combined.** Each one answers one fixed question on one dimension, and the LLM may not work out a number. So "what do bounties in the Cutlass earn per hour" (faction by ship) can't be answered. The crew member can only answer the questions someone wrote a query for ahead of time.
 

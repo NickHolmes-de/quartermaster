@@ -7,7 +7,7 @@ internal static class GameLogLines
 {
     /// <summary>
     /// The event of a kind, with its value for a kind that carries one; for a contract line the value is its contract's
-    /// ID, as <see cref="Value"/> gives it, and its other values are none.
+    /// ID, as <see cref="Value"/> gives it, and for a purchase its item, and its other values are none.
     /// </summary>
     public static GameLogEvent Line(GameLogKind kind, DateTimeOffset time, string? value = null) => kind switch
     {
@@ -19,6 +19,8 @@ internal static class GameLogLines
         GameLogKind.ContractAccepted => new ContractAcceptedLine(time, Id(value), null),
         GameLogKind.ContractEnded => new ContractEndedLine(time, Id(value), null),
         GameLogKind.ObjectiveMarked => new ObjectiveMarkedLine(time, Id(value), null, null),
+        GameLogKind.Purchased => new PurchasedLine(time, null, value, null, null),
+        GameLogKind.BlueprintReceived => new BlueprintReceivedLine(time, value),
         _ => new MarkerLine(kind, time),
     };
 
@@ -38,6 +40,8 @@ internal static class GameLogLines
         ContractAcceptedLine accepted => accepted.Contract?.ToString(),
         ContractEndedLine ended => ended.Contract?.ToString(),
         ObjectiveMarkedLine marked => marked.Contract?.ToString(),
+        PurchasedLine purchased => purchased.Item,
+        BlueprintReceivedLine blueprint => blueprint.Item,
         MarkerLine => null,
     };
 }

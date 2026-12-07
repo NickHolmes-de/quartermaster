@@ -33,6 +33,7 @@ internal static class LedgerInput
         ContractAcceptedLine accepted => new ContractAccepted(accepted.Time, accepted.Contract),
         ContractEndedLine ended => new ContractEnded(ended.Time, ended.Contract, Ending(ended.End)),
         ObjectiveMarkedLine marked => new ObjectiveMarked(marked.Time, marked.Contract, marked.Definition, marked.DefinitionId),
+        PurchasedLine or BlueprintReceivedLine => null,
         MarkerLine marker => Marker(marker),
     };
 
