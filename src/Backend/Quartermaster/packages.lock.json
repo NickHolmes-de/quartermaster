@@ -20,10 +20,13 @@
         "resolved": "3.0.0",
         "contentHash": "swNpSTl0iYJeBuvYYfaY+VxzZ5YC8wklwkqDCNOq2aTQqJzjauJfh/O3Zw93nwxspWrxvZTjT45f8VPR0ParEA=="
       },
+      "mags.protocol": {
+        "type": "Project"
+      },
       "quartermaster.core": {
         "type": "Project",
         "dependencies": {
-          "Quartermaster.Protocol": "[0.4.0, )"
+          "Mags.Protocol": "[0.4.0, )"
         }
       },
       "quartermaster.game.gamelog": {
@@ -55,9 +58,6 @@
         "dependencies": {
           "Quartermaster.Core": "[0.4.0, )"
         }
-      },
-      "quartermaster.protocol": {
-        "type": "Project"
       },
       "quartermaster.store": {
         "type": "Project",

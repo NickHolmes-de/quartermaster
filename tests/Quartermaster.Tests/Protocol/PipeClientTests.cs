@@ -1,7 +1,7 @@
 using System.IO.Pipes;
+using Mags.Protocol;
 using Quartermaster.Logging;
 using Quartermaster.Pipe;
-using Quartermaster.Protocol;
 
 namespace Quartermaster.Tests.Protocol;
 

@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Mags.Protocol;
 using Quartermaster.App.Native;
 using Quartermaster.Game;
 using Quartermaster.Game.Bindings;
@@ -12,7 +13,6 @@ using Quartermaster.GameState;
 using Quartermaster.Ledger;
 using Quartermaster.Logging;
 using Quartermaster.Pipe;
-using Quartermaster.Protocol;
 using Quartermaster.Scheduling;
 using Quartermaster.Voice;
 using Quartermaster.Voice.Buttons;

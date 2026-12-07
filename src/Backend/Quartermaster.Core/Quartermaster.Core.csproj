@@ -19,7 +19,7 @@
 
   <!-- The pipe's protocol, which PipeServer speaks (docs/app-pipe.md). -->
   <ItemGroup>
-    <ProjectReference Include="..\..\Shared\Quartermaster.Protocol\Quartermaster.Protocol.csproj" />
+    <ProjectReference Include="..\..\Shared\Mags.Protocol\Mags.Protocol.csproj" />
   </ItemGroup>
 
 </Project>

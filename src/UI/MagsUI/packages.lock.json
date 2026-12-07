@@ -146,13 +146,7 @@
         "resolved": "3.119.4",
         "contentHash": "XOpbx/4CReO2wYsq2s6rbvdauc6dntG4Zv499sHGTJ87bwZaFXszFkwql3+FIZMc8kUPeaj3Mx2ezIJmo8a1Kg=="
       },
-      "quartermaster.core": {
-        "type": "Project",
-        "dependencies": {
-          "Quartermaster.Protocol": "[0.4.0, )"
-        }
-      },
-      "quartermaster.protocol": {
+      "mags.protocol": {
         "type": "Project"
       }
     },

@@ -1,6 +1,6 @@
 using System.IO.Pipes;
+using Mags.Protocol;
 using Quartermaster.Logging;
-using Quartermaster.Protocol;
 
 namespace Quartermaster.Pipe;
 

@@ -1,6 +1,6 @@
 # The Pipe to the UI
 
-The part of the background app (`docs/app.md`) that the UI process talks to: one named pipe, its messages and its handshake (ADR 0043). The UI process holds the settings window, the report window and the overlay. It sends the app each change and action, and the app sends back what a window shows. Its requirements are LOCAL-11 in `docs/security/local-endpoints.md`. The protocol is `Quartermaster.Protocol`, in `src/Shared/`, which both executables reference, so that the UI shares it without reaching the backend's code (`docs/app-wiring.md` "The Projects"). The server is `Quartermaster.Core`'s `Pipe/PipeServer`, since it writes the app's log.
+The part of the background app (`docs/app.md`) that the UI process talks to: one named pipe, its messages and its handshake (ADR 0043). The UI process holds the settings window, the report window and the overlay. It sends the app each change and action, and the app sends back what a window shows. Its requirements are LOCAL-11 in `docs/security/local-endpoints.md`. The protocol is `Mags.Protocol`, in `src/Shared/`, which both executables reference, so that the UI shares it without reaching the backend's code (`docs/app-wiring.md` "The Projects"). The server is `Quartermaster.Core`'s `Pipe/PipeServer`, since it writes the app's log.
 
 ## The Pipe
 

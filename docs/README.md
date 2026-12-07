@@ -63,7 +63,7 @@ Each project in `src/`, under `Backend/`, `Shared/` or `UI/`, has a `README.md` 
 - [Quartermaster.Store](../src/Backend/Quartermaster.Store/README.md)
 - [Quartermaster.Places](../src/Backend/Quartermaster.Places/README.md)
 - [Quartermaster.GameData](../src/Backend/Quartermaster.GameData/README.md)
-- [Quartermaster.Protocol](../src/Shared/Quartermaster.Protocol/README.md), the pipe's protocol the two share
+- [Mags.Protocol](../src/Shared/Mags.Protocol/README.md), the pipe's protocol the two share
 - [MagsUI](../src/UI/MagsUI/README.md), the UI executable
 - [Quartermaster.DefaultBindings](../src/Backend/Quartermaster.DefaultBindings/README.md), the developer's tool
 

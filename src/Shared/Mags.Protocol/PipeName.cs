@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace Quartermaster.Protocol;
+namespace Mags.Protocol;
 
 /// <summary>The pipe's name, which the background app serves and the UI opens (docs/app-pipe.md "The Pipe").</summary>
 public static class PipeName

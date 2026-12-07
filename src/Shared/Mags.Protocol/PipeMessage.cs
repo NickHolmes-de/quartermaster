@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace Quartermaster.Protocol;
+namespace Mags.Protocol;
 
 /// <summary>
 /// A message on the pipe between the background app and the UI process (ADR 0043, docs/app-pipe.md "The Messages").

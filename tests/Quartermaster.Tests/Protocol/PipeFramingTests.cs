@@ -1,6 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
-using Quartermaster.Protocol;
+using Mags.Protocol;
 
 namespace Quartermaster.Tests.Protocol;
 

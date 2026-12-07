@@ -1,4 +1,4 @@
-using Quartermaster.Protocol;
+using Mags.Protocol;
 
 namespace MagsUI.Link;
 

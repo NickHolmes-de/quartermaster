@@ -1,4 +1,4 @@
-# Quartermaster.Protocol
+# Mags.Protocol
 
 The pipe's protocol, which the background app and the UI executable share (ADR 0043): a message's frame and its bound, the messages and their source-generated JSON, the client's handshake, and the pipe's name in the player's session. What it is is `docs/app-pipe.md`. It holds what both sides need and nothing else, so that the UI reaches none of the backend's code.
 

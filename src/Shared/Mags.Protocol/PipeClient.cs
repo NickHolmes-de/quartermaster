@@ -1,6 +1,6 @@
 using System.IO.Pipes;
 
-namespace Quartermaster.Protocol;
+namespace Mags.Protocol;
 
 /// <summary>The handshake was made: <paramref name="Stream"/> is the open connection, which the caller disposes.</summary>
 public sealed record HandshakeOpened(Stream Stream);

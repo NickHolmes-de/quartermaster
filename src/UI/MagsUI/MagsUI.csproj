@@ -35,7 +35,7 @@
   <!-- The pipe's protocol alone, never a project of the backend's (docs/app-wiring.md "The Projects"), which
        scripts/check.ps1 enforces. -->
   <ItemGroup>
-    <ProjectReference Include="..\..\Shared\Quartermaster.Protocol\Quartermaster.Protocol.csproj" />
+    <ProjectReference Include="..\..\Shared\Mags.Protocol\Mags.Protocol.csproj" />
   </ItemGroup>
 
 </Project>

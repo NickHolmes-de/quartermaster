@@ -207,6 +207,9 @@
           "xunit.v3.runner.common": "[4.0.3]"
         }
       },
+      "mags.protocol": {
+        "type": "Project"
+      },
       "magsui": {
         "type": "Project",
         "dependencies": {
@@ -215,7 +218,7 @@
           "Avalonia.Skia": "[12.2.1, )",
           "Avalonia.Themes.Fluent": "[12.2.1, )",
           "Avalonia.Win32": "[12.2.1, )",
-          "Quartermaster.Protocol": "[0.4.0, )"
+          "Mags.Protocol": "[0.4.0, )"
         }
       },
       "quartermaster": {
@@ -234,7 +237,7 @@
       "quartermaster.core": {
         "type": "Project",
         "dependencies": {
-          "Quartermaster.Protocol": "[0.4.0, )"
+          "Mags.Protocol": "[0.4.0, )"
         }
       },
       "quartermaster.defaultbindings": {
@@ -272,9 +275,6 @@
         "dependencies": {
           "Quartermaster.Core": "[0.4.0, )"
         }
-      },
-      "quartermaster.protocol": {
-        "type": "Project"
       },
       "quartermaster.store": {
         "type": "Project",

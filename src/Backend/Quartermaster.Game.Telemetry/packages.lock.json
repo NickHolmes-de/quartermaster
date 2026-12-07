@@ -8,14 +8,14 @@
         "resolved": "11.0.0",
         "contentHash": "gK2aq4XvChj5kvozpPHrkfKkr7zc5Z4xoTrJb4GPZzDEPMlCk0TX632bwY3LsWcX2UVcVRQBBGzsBGC2lq6YhA=="
       },
+      "mags.protocol": {
+        "type": "Project"
+      },
       "quartermaster.core": {
         "type": "Project",
         "dependencies": {
-          "Quartermaster.Protocol": "[0.4.0, )"
+          "Mags.Protocol": "[0.4.0, )"
         }
-      },
-      "quartermaster.protocol": {
-        "type": "Project"
       }
     },
     "net11.0/win-x64": {}

@@ -6,7 +6,7 @@ The UI executable, `MagsUI.exe`: a NativeAOT program of its own, on Avalonia 12 
 
 - `Program`: the single instance (`UiInstance`), then Avalonia's Windows platform, Skia and HarfBuzz.
 - `App`: opens the window and runs the link to the background app while it is open.
-- `Link/BackgroundLink`: the handshake through `Quartermaster.Protocol`'s `PipeClient`, holding the connection, and trying again while no app answers, with its states in `Link/LinkState`.
+- `Link/BackgroundLink`: the handshake through `Mags.Protocol`'s `PipeClient`, holding the connection, and trying again while no app answers, with its states in `Link/LinkState`.
 
 ## Folders
 
@@ -15,7 +15,7 @@ The UI executable, `MagsUI.exe`: a NativeAOT program of its own, on Avalonia 12 
 
 ## Dependencies
 
-- **References**: `Quartermaster.Protocol` alone of the app's projects, for the pipe's protocol, and Avalonia's packages (`Avalonia`, `Avalonia.Win32`, `Avalonia.Skia`, `Avalonia.HarfBuzz`, `Avalonia.Themes.Fluent`).
+- **References**: `Mags.Protocol` alone of the app's projects, for the pipe's protocol, and Avalonia's packages (`Avalonia`, `Avalonia.Win32`, `Avalonia.Skia`, `Avalonia.HarfBuzz`, `Avalonia.Themes.Fluent`).
 - **Must not reference** a project under `src/Backend/`: what it shows comes over the pipe. `scripts/check.ps1` fails on a reference from `src/UI/` to anything but `src/Shared/` (`docs/app-wiring.md` "The Projects").
 - **Must not be referenced** by any project but the tests: it is an executable.
 
