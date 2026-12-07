@@ -26,13 +26,14 @@ internal sealed class MadeUpStore : IDisposable
     public MadeUpStore(TimeProvider? time = null, Action<StoreQueryRun>? ran = null)
     {
         var clock = time ?? TimeProvider.System;
-        var today = LocalCalendar.LocalDate(clock.GetUtcNow(), clock.LocalTimeZone);
+        var now = clock.GetUtcNow();
+        var today = LocalCalendar.LocalDate(now, clock.LocalTimeZone);
         _store = CrewStore.Open();
         try
         {
             var history = History(today);
             _store.Write(history);
-            _store.Write(Now(history));
+            _store.Write(Now(history, now));
             var places = new PlaceIndex(MadeUpWorld.MadeUpPlaces());
             var universe = PlacesAdapter.Rows(places);
             ShipsAdapter.Add(universe, Ships);
@@ -79,6 +80,12 @@ internal sealed class MadeUpStore : IDisposable
     private const string Millers = "Miller's Rest";
     private const string GreenGlade = "Green Glade Station";
     private const string Version = "4.10.0";
+
+    /// <summary>The minutes since the made-up crime stat last rose.</summary>
+    internal const int CrimeStatRaisedMinutes = 25;
+
+    /// <summary>The minutes since the made-up player was seen downed.</summary>
+    internal const int WoundMinutes = 12;
 
     /// <summary>The body each made-up stop is on or around, as the made-up places have it; none for a station in open space.</summary>
     private static string? BodyOf(string stop) => stop switch
@@ -235,9 +242,10 @@ internal sealed class MadeUpStore : IDisposable
 
     /// <summary>
     /// The player at Everus Harbor, seated as the pilot of the Cutlass with 40% hydrogen, its target Lorville, and the
-    /// fuel for that trip from the made-up legs between the two: their median and most, from three legs; and on two contracts, Crusader Security's and the Bounty Hunters Guild's.
+    /// fuel for that trip from the made-up legs between the two: their median and most, from three legs; on two contracts, Crusader Security's and the Bounty Hunters Guild's;
+    /// and the log's moments: the crime stat raised 25 minutes ago and the player seen downed 12 minutes ago.
     /// </summary>
-    private static StoreRows Now(StoreRows history)
+    private static StoreRows Now(StoreRows history, DateTimeOffset now)
     {
         const double inTank = 0.40;
         var rows = new StoreRows(StoreTables.Now);
@@ -263,9 +271,10 @@ internal sealed class MadeUpStore : IDisposable
             (long)used.Count, usual, most, inTank, inTank - usual, inTank - most, null, null);
 
         // The invented player and ship, as the app writes them: the food is given the low band here, since no threshold
-        // is set before #356.
-        var readings = new NowReadings(MadeUpWorld.Player, MadeUpWorld.Ship, new HydrogenNow(CutlassClass, Pilot: true, Landed: false, InTank: inTank, MinutesLeft: 23.4));
-        var written = NowAdapter.Rows(new TripNow(null, false, null, null, null, null), places: null, records: null, readings);
+        // is set before #356. The log's moments are given as LogMomentsNow holds them, by their lines' times.
+        var moments = new HeldMoments(now.AddMinutes(-CrimeStatRaisedMinutes), LogMomentsNow.Downed, now.AddMinutes(-WoundMinutes));
+        var readings = new NowReadings(MadeUpWorld.Player, MadeUpWorld.Ship, new HydrogenNow(CutlassClass, Pilot: true, Landed: false, InTank: inTank, MinutesLeft: 23.4), moments);
+        var written = NowAdapter.Rows(new TripNow(null, false, null, null, null, null), places: null, records: null, readings, time: now);
         foreach (var table in new[] { StoreTables.Player, StoreTables.Ship, StoreTables.Warnings })
         {
             foreach (var row in written.Of(table))

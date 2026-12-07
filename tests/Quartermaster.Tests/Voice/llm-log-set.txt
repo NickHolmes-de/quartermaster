@@ -1,7 +1,7 @@
 # The log's measuring set of docs/voice-llm-models.md "The Models": made-up questions over what the milestone What the
 # Log Tells added to the made-up crew member's store (MadeUpStore): the contracts' factions and difficulties, the
-# contracts the player is on now, what a loss cost, a run that lost money, and what the player bought, as text fed
-# past the speech-to-text (DEV-12) (#543).
+# contracts the player is on now, what a loss cost, a run that lost money, what the player bought, and the log's
+# moments in player_now, the crime stat raised and a wound, as text fed past the speech-to-text (DEV-12) (#543, #554).
 # Its lines are read as llm-measure-set.txt's. Factions are said as a player says them ("InterSec", "the bounty
 # hunters"), so that matching with LIKE is measured. Its dates are the store's, set from the clock.
 # Run with: quartermaster voice measure-llm --set tests/Quartermaster.Tests/Voice/llm-log-set.txt --answers
@@ -23,3 +23,9 @@ question | query | did any of my runs lose money | expects 4,000; Bounty
 # What the player bought.
 question | query | what did I buy this month | expects Helmet
 question | query | what did that helmet cost me | expects 3,000
+# The log's moments in player_now (#547): the crime stat raised and a wound, which is said as seen wound_minutes ago.
+# An expects holds only what an answer must say, so a wound said as holding, or the player said as wanted though the
+# crime stat is unknown, is read with --answers.
+question | query | am I hurt | expects downed/down; 12/12.0/twelve
+question | query | when did my crime stat go up | expects 25/25.0/twenty-five
+question | query | am I wanted | expects 25/25.0/twenty-five

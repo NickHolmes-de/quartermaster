@@ -101,6 +101,9 @@ public sealed class MadeUpStoreTests : IDisposable
         ["did any of my runs lose money"] = ["SELECT faction, profit_auec FROM runs WHERE outcome = 'loss'"],
         ["what did I buy this month"] = [$"SELECT item, item_class FROM purchases WHERE month = '{ThisMonth}'"],
         ["what did that helmet cost me"] = ["SELECT price_auec FROM purchases WHERE item LIKE '%Helmet%'"],
+        ["am I hurt"] = ["SELECT wound, wound_minutes FROM player_now"],
+        ["when did my crime stat go up"] = ["SELECT crime_stat_raised_minutes FROM player_now"],
+        ["am I wanted"] = ["SELECT crime_stat, crime_stat_raised_minutes FROM player_now"],
     };
 
     private const string LastMonth = "2026-11";
@@ -149,6 +152,16 @@ public sealed class MadeUpStoreTests : IDisposable
             MadeUpWorld.MadeUpPlaces().Places.Select(p => p.Name).Distinct().Order(StringComparer.Ordinal),
             places.Names.Order(StringComparer.Ordinal));
         Assert.Equal(["Everus Harbor", "Cutlass Black", "Lorville"], now.Names);
+    }
+
+    [Fact]
+    public void ThePlayer_HoldsTheLogsMoments_ByTheStoresClock()
+    {
+        var run = _store.Tool.Run("SELECT crime_stat_raised_minutes, wound, wound_minutes FROM player_now");
+
+        using var json = System.Text.Json.JsonDocument.Parse(run.Json);
+        var row = json.RootElement.GetProperty("rows")[0].EnumerateArray().Select(v => v.GetString()).ToList();
+        Assert.Equal([$"{MadeUpStore.CrimeStatRaisedMinutes}.0", "downed", $"{MadeUpStore.WoundMinutes}.0"], row);
     }
 
     [Fact]

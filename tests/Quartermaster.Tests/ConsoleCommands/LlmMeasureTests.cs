@@ -393,7 +393,7 @@ public sealed class LlmMeasureTests : IDisposable
     {
         var set = LlmMeasure.ReadSet(File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "Voice", "llm-log-set.txt")));
 
-        Assert.Equal(13, set.Count);
+        Assert.Equal(16, set.Count);
         Assert.All(set, u => Assert.Equal([LlmTools.Query], u.Expected));
         Assert.All(set, u => Assert.NotEmpty(u.ExpectedWords));
     }
