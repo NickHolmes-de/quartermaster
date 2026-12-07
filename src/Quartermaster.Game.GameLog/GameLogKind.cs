@@ -75,4 +75,19 @@ public enum GameLogKind
 
     /// <summary>The game confirms the player's claim of a ship.</summary>
     Claimed,
+
+    /// <summary>The player's own ship is destroyed, as <see cref="ShipLostLine"/>.</summary>
+    ShipLost,
+
+    /// <summary>The player destroys a ship that is not their own, as <see cref="ShipKilledLine"/>.</summary>
+    ShipKilled,
+
+    /// <summary>The player's crime stat is raised, without its level.</summary>
+    CrimeStatRaised,
+
+    /// <summary>The game tells the player they are bleeding: health (DATA-23), held in memory only.</summary>
+    Bleeding,
+
+    /// <summary>The game tells the player they are incapacitated: health (DATA-23), held in memory only.</summary>
+    Incapacitated,
 }

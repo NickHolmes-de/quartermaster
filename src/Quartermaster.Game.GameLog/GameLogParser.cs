@@ -8,7 +8,8 @@ namespace Quartermaster.Game.GameLog;
 /// the fixed text of its message, never by its position, so that a reordered or extended line still matches.
 /// It gives nothing for the other lines, which are nearly all of them, and never keeps or logs a line, since a
 /// line holds personal data. A purchase and a claim are each a request and its answer, two lines, so the parser holds
-/// a request until its answer, one parser for each run of the game (<see cref="Reset"/>).
+/// a request until its answer; and it holds the player's own ID, from the login line, to tell the player's ship and
+/// kills from others'. So there is one parser for each run of the game (<see cref="Reset"/>).
 /// </summary>
 public sealed class GameLogParser
 {
@@ -25,6 +26,10 @@ public sealed class GameLogParser
     private const string ClaimAnswer = "<RmTokenResponseClaim>";
 
     private const string BlueprintReceived = "Added notification \"Received Blueprint: ";
+
+    private const string Login = "<AccountLoginCharacterStatus_Character>";
+
+    private const string VehicleDestroyed = "<Vehicle Destroyed>";
 
     /// <summary>The tag's start of the provider of a standard item's purchase, whose answer has no <c>type[…]</c>.</summary>
     private const string ShoppingProvider = "<CEntityComponentShoppingProvider::";
@@ -70,6 +75,8 @@ public sealed class GameLogParser
             ShopAnswer,
             ClaimSent,
             ClaimAnswer,
+            Login,
+            VehicleDestroyed,
         ],
         StringComparison.Ordinal);
 
@@ -86,17 +93,26 @@ public sealed class GameLogParser
     /// <summary>When the claim whose answer is awaited was sent; null when none is.</summary>
     private DateTimeOffset? _claim;
 
+    /// <summary>
+    /// The player's own ID, the login line's <c>geid</c>, held in memory for this run of the game only, to tell the
+    /// player's ship and kills from others'; never put into an event, kept or logged (DATA-4, DATA-5). Null until the
+    /// login line is read.
+    /// </summary>
+    private string? _player;
+
     /// <summary>When the run of the game began; a request older than it is of an earlier run, and is never held.</summary>
     private DateTimeOffset? _since;
 
     /// <summary>
-    /// Forgets a request awaiting its answer, as at a new run of the game, and from <paramref name="since"/>, the run's
-    /// start, holds no request older than it, so that an answer in this run never confirms the old log's request.
+    /// Forgets a request awaiting its answer and the player's ID, as at a new run of the game, and from
+    /// <paramref name="since"/>, the run's start, holds no request older than it, so that the old log, read again,
+    /// confirms nothing in this run.
     /// </summary>
     public void Reset(DateTimeOffset? since = null)
     {
         _purchase = null;
         _claim = null;
+        _player = null;
         _since = since;
     }
 
@@ -124,8 +140,8 @@ public sealed class GameLogParser
         }
 
         var kind = Kind(message);
-        var part = kind is null ? PartOf(message) : null;
-        if (kind is null && part is null)
+        var stateful = kind is null ? StatefulOf(message) : null;
+        if (kind is null && stateful is null)
         {
             return ParsedLine.Unrecognised;
         }
@@ -135,64 +151,90 @@ public sealed class GameLogParser
             return ParsedLine.NoTime;
         }
 
-        if (part is { } step)
+        if (stateful is { } held)
         {
-            return Take(step, time, message, out found);
+            return Take(held, time, message, out found);
         }
 
         found = Event(kind!.Value, time, message);
         return ParsedLine.Event;
     }
 
-    /// <summary>The lines that are a request or its answer, which make an event only as a pair.</summary>
-    private enum Part
+    /// <summary>
+    /// The lines read against what the parser holds: a request and its answer, which make an event only as a pair, the
+    /// login line, which gives the player's ID, and a ship destroyed, which is an event only when it was the player's
+    /// own or the player's kill.
+    /// </summary>
+    private enum Stateful
     {
         PurchaseRequest,
         ShopAnswer,
         ClaimRequest,
         ClaimAnswer,
+        Login,
+        ShipDestroyed,
     }
 
     /// <summary>A purchase's request: its time and the values read from it, each null when it is not what it should be.</summary>
     /// <param name="Standard">Whether the shopping provider sent it, a standard item's purchase, whose answer is its provider's too.</param>
     private sealed record Purchase(DateTimeOffset Time, bool Standard, string? Shop, string? Item, int? Quantity, decimal? ClientPrice);
 
-    private static Part? PartOf(ReadOnlySpan<char> message)
+    private static Stateful? StatefulOf(ReadOnlySpan<char> message)
     {
         if ((message.Contains("::SendShopBuyRequest>", StringComparison.Ordinal) || message.Contains("::SendStandardItemBuyRequest>", StringComparison.Ordinal))
             && message.Contains("Sending SShopBuyRequest", StringComparison.Ordinal))
         {
-            return Part.PurchaseRequest;
+            return Stateful.PurchaseRequest;
         }
 
         if (message.Contains(ShopAnswer, StringComparison.Ordinal))
         {
-            return Part.ShopAnswer;
+            return Stateful.ShopAnswer;
         }
 
         if (message.Contains(ClaimSent, StringComparison.Ordinal))
         {
-            return Part.ClaimRequest;
+            return Stateful.ClaimRequest;
         }
 
-        return message.Contains(ClaimAnswer, StringComparison.Ordinal) ? Part.ClaimAnswer : null;
+        if (message.Contains(ClaimAnswer, StringComparison.Ordinal))
+        {
+            return Stateful.ClaimAnswer;
+        }
+
+        if (message.Contains(Login, StringComparison.Ordinal))
+        {
+            return Stateful.Login;
+        }
+
+        return message.Contains(VehicleDestroyed, StringComparison.Ordinal) ? Stateful.ShipDestroyed : null;
     }
 
     /// <summary>
-    /// Holds a request until its answer, and makes the event when the answer confirms it within
-    /// <see cref="AnswerWindow"/>. A request held replaces the one before it, which no answer confirmed.
+    /// Reads a line against what the parser holds. A request is held until its answer, and makes the event when the
+    /// answer confirms it within <see cref="AnswerWindow"/>; a request held replaces the one before it, which no answer
+    /// confirmed. The login line gives the player's ID, and a ship destroyed is an event only when it was the player's
+    /// own or the player's kill. A request older than the run's start is of an earlier run, and is never held.
     /// </summary>
-    private ParsedLine Take(Part part, DateTimeOffset time, ReadOnlySpan<char> message, out GameLogEvent found)
+    private ParsedLine Take(Stateful line, DateTimeOffset time, ReadOnlySpan<char> message, out GameLogEvent found)
     {
         found = default;
-        if (part is Part.PurchaseRequest or Part.ClaimRequest && time < _since)
+        if (line is Stateful.PurchaseRequest or Stateful.ClaimRequest && time < _since)
         {
-            return ParsedLine.Part;
+            return ParsedLine.NoEvent;
         }
 
-        switch (part)
+        switch (line)
         {
-            case Part.PurchaseRequest:
+            // Taken whatever its time, since the run's start may be later than the log's first lines (when the
+            // process's start can't be read), and a new log's own login line replaces an old one's. Only a valid
+            // ID replaces the one held.
+            case Stateful.Login:
+                _player = PlayerId(After(message, " geid ")) ?? _player;
+                return ParsedLine.NoEvent;
+            case Stateful.ShipDestroyed:
+                return ShipDestroyed(time, message, out found);
+            case Stateful.PurchaseRequest:
                 _purchase = new Purchase(
                     time,
                     message.Contains(ShoppingProvider, StringComparison.Ordinal),
@@ -200,12 +242,12 @@ public sealed class GameLogParser
                     Identifier(Between(message, "itemName[", "]")),
                     Quantity(Between(message, "quantity[", "]")),
                     Price(Between(message, "client_price[", "]")));
-                return ParsedLine.Part;
-            case Part.ShopAnswer:
+                return ParsedLine.NoEvent;
+            case Stateful.ShopAnswer:
                 return ShopAnswered(time, message, out found);
-            case Part.ClaimRequest:
+            case Stateful.ClaimRequest:
                 _claim = time;
-                return ParsedLine.Part;
+                return ParsedLine.NoEvent;
             default:
                 var sent = _claim;
                 _claim = null;
@@ -215,9 +257,81 @@ public sealed class GameLogParser
                     return ParsedLine.Event;
                 }
 
-                return ParsedLine.Part;
+                return ParsedLine.NoEvent;
         }
     }
+
+    /// <summary>
+    /// A ship destroyed (docs/game-log.md "The Crew Member's Lines"): one whose owner is the player is the player's ship
+    /// lost, whatever its killer, so that a self-destruct or a collision is never a kill; else one whose killer is the
+    /// player is the player's kill. Any other, any before the login line gave the player's ID, and any whose level
+    /// stops short of 2, the ship destroyed, gives no event, so that a soft death and the destruction after it are
+    /// never two. Only the IDs are compared, never kept; the instance name, the driver and the killer's name are never
+    /// read.
+    /// </summary>
+    private ParsedLine ShipDestroyed(DateTimeOffset time, ReadOnlySpan<char> message, out GameLogEvent found)
+    {
+        found = default;
+        if (_player is not { } player
+            || (int.TryParse(Between(message, "] -> [", "]"), NumberStyles.None, CultureInfo.InvariantCulture, out var level) && level < 2))
+        {
+            return ParsedLine.NoEvent;
+        }
+
+        var shipClass = Identifier(Between(message, " class '", "'"));
+        var reason = Reason(Between(message, "destroyed: reason [", "]"));
+        if (Between(message, "(owner player [", "]").Equals(player, StringComparison.Ordinal))
+        {
+            found = new ShipLostLine(time, shipClass, reason);
+            return ParsedLine.Event;
+        }
+
+        if (KillerId(message).Equals(player, StringComparison.Ordinal))
+        {
+            found = new ShipKilledLine(time, shipClass, reason);
+            return ParsedLine.Event;
+        }
+
+        return ParsedLine.NoEvent;
+    }
+
+    /// <summary>
+    /// The killer's ID: the <c>[…]</c> just before the line's last <c> authority [</c>, read back from it, so that the
+    /// killer's name, which comes before it and which another player chooses, can't stand in for it, and is never
+    /// read.
+    /// </summary>
+    private static ReadOnlySpan<char> KillerId(ReadOnlySpan<char> message)
+    {
+        var authority = message.LastIndexOf(" authority [", StringComparison.Ordinal);
+        if (authority < 0 || !message[..authority].EndsWith(']'))
+        {
+            return default;
+        }
+
+        var before = message[..(authority - 1)];
+        var open = before.LastIndexOf('[');
+        return open < 0 || message[..open].LastIndexOf(" killer '", StringComparison.Ordinal) < 0 ? default : before[(open + 1)..];
+    }
+
+    /// <summary>
+    /// The player's ID from the login line's <c>geid</c>: digits only, not 0, which the game writes for no owner, at
+    /// most 20; else none, so that no ship can match it.
+    /// </summary>
+    private static string? PlayerId(ReadOnlySpan<char> text)
+    {
+        var end = 0;
+        while (end < text.Length && char.IsAsciiDigit(text[end]))
+        {
+            end++;
+        }
+
+        var id = text[..end];
+        return id.IsEmpty || id.Length > 20 || id.TrimStart('0').IsEmpty ? null : id.ToString();
+    }
+
+    /// <summary>Why a ship was destroyed, as the game names it: only letters, at most 80 characters.</summary>
+    private static string? Reason(ReadOnlySpan<char> text) =>
+        !text.IsEmpty && text.Length <= LongestName && Word(text).Length == text.Length ? text.ToString() : null;
 
     /// <summary>
     /// A shop's answer. One from the other provider than the request's, or of a sale (<c>type[Selling]</c>), is no
@@ -231,19 +345,19 @@ public sealed class GameLogParser
         var result = Between(message, "result[", "]");
         if (_purchase is { } held && held.Standard != message.Contains(ShoppingProvider, StringComparison.Ordinal))
         {
-            return ParsedLine.Part;
+            return ParsedLine.NoEvent;
         }
 
         if ((!type.IsEmpty && !type.Equals("Buying", StringComparison.Ordinal)) || result.Equals("WaitingForPendingResult", StringComparison.Ordinal))
         {
-            return ParsedLine.Part;
+            return ParsedLine.NoEvent;
         }
 
         var purchase = _purchase;
         _purchase = null;
         if (purchase is null || !Answered(purchase.Time, time) || !result.Equals("Success", StringComparison.Ordinal))
         {
-            return ParsedLine.Part;
+            return ParsedLine.NoEvent;
         }
 
         found = new PurchasedLine(time, purchase.Shop, purchase.Item, purchase.Quantity, purchase.ClientPrice);
@@ -582,7 +696,8 @@ public sealed class GameLogParser
     }
 
     /// <summary>
-    /// The zone notifications, the death's, a contract's accept and a blueprint received. Only <c>Added notification</c> counts, never
+    /// The zone notifications, the death's, a contract's accept, a blueprint received, the crime stat raised and the
+    /// wounds, the last three as moments with nothing of their text. Only <c>Added notification</c> counts, never
     /// <c>UpdateNotificationItem</c>, which repeats each one as it fades. The other contract notifications
     /// (<c>Contract Complete</c>, <c>Contract Failed</c>, <c>Contract Shared</c>, <c>Contract Available</c>) are not
     /// parsed: <c>&lt;EndMission&gt;</c> says the end, and the rest are offers (ADR 0022).
@@ -597,6 +712,21 @@ public sealed class GameLogParser
         if (message.Contains(BlueprintReceived, StringComparison.Ordinal))
         {
             return GameLogKind.BlueprintReceived;
+        }
+
+        if (message.Contains("Added notification \"CrimeStat Rating Increased", StringComparison.Ordinal))
+        {
+            return GameLogKind.CrimeStatRaised;
+        }
+
+        if (message.Contains("Added notification \"Bleeding: ", StringComparison.Ordinal))
+        {
+            return GameLogKind.Bleeding;
+        }
+
+        if (message.Contains("Added notification \"Incapacitated: ", StringComparison.Ordinal))
+        {
+            return GameLogKind.Incapacitated;
         }
 
         if (message.Contains("Added notification \"Standby, Local Emergency Services Are En Route", StringComparison.Ordinal))

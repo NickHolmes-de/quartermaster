@@ -225,6 +225,37 @@ public class SessionSummaryTests
     }
 
     [Fact]
+    public void Build_AShipLostAKillTheCrimeStatAndTheWounds_ShowNoOwnerDriverOrKiller()
+    {
+        const string Player = "200000000123";
+        const string Other = "200000000456";
+        var log = new[]
+        {
+            Stamp(0) + $"[Notice] <AccountLoginCharacterStatus_Character> Character: createdAt 1 - updatedAt 2 - geid {Player} - accountId 777 - name {Handle} - state STATE_CURRENT",
+            Stamp(1) + $"[Notice] <Vehicle Destroyed> Vehicle 'MADEUP_Ship_99' [99] class 'EXMP_Ship' (owner player [{Player}], driver [{Player}]) destroyed: reason [Collision] level [0] -> [2] flags [0] killer 'Madeupkiller' [{Other}] authority [1]",
+            Stamp(2) + $"[Notice] <Vehicle Destroyed> Vehicle 'MADEUP_Other_98' [98] class 'EXMP_Other' (owner player [{Other}], driver [{Other}]) destroyed: reason [Combat] level [0] -> [2] flags [0] killer '{Handle}' [{Player}] authority [1]",
+            Stamp(3) + $"[Notice] <Vehicle Destroyed> Vehicle 'MADEUP_Third_97' [97] class 'EXMP_Third' (owner player [{Other}], driver [0]) destroyed: reason [Combat] level [0] -> [2] flags [0] killer 'Madeupkiller' [{Other}] authority [1]",
+            Stamp(4) + "[Notice] <SHUDEvent_OnNotification> Added notification \"CrimeStat Rating Increased: \" [5] to queue.",
+            Stamp(5) + "[Notice] <SHUDEvent_OnNotification> Added notification \"Bleeding: Madeuptext\" [5] to queue.",
+            Stamp(6) + "[Notice] <SHUDEvent_OnNotification> Added notification \"Incapacitated: Madeuptext\" [5] to queue.",
+        };
+
+        var text = SessionSummary.Build(null, log);
+
+        Assert.Contains("own ship lost, class EXMP_Ship, reason Collision", text, StringComparison.Ordinal);
+        Assert.Contains("ship destroyed by the player, class EXMP_Other, reason Combat", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("EXMP_Third", text, StringComparison.Ordinal);
+        Assert.Contains("crime stat raised", text, StringComparison.Ordinal);
+        Assert.Contains("log: bleeding", text, StringComparison.Ordinal);
+        Assert.Contains("log: incapacitated", text, StringComparison.Ordinal);
+        Assert.Contains("Game.log: 7 events", text, StringComparison.Ordinal);
+        foreach (var secret in new[] { Player, Other, Handle, "Madeup", "MADEUP", "777" })
+        {
+            Assert.DoesNotContain(secret, text, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public void Build_AContractLinesValueTheParserDropped_HasNoPlaceholder()
     {
         var log = new[]

@@ -19,7 +19,7 @@ Read only what a task names or needs.
 - [The Stream](telemetry-stream.md): how the feed decodes the stream, what the stream holds, and what it does not show.
 - [What the App Takes From the Stream](telemetry-signals.md): the signals and readings the app takes from the stream, the actions it takes, and how its definitions are found.
 - [Recording the Stream](telemetry-recording.md): the developer's commands that watch the stream, and how to record a session and summarise it without personal data.
-- [The Game Log](game-log.md): `Game.log`, its sources, the file, how the app tails it, the crew member's lines (purchases, blueprints and claims), the lines found but not parsed yet, the lines not to parse, what the log does not show, the personal data it holds, and where its parts are.
+- [The Game Log](game-log.md): `Game.log`, its sources, the file, how the app tails it, the crew member's lines (purchases, blueprints, claims, ships destroyed, the crime stat and wounds), the lines found but not parsed yet, the lines not to parse, what the log does not show, the personal data it holds, and where its parts are.
 - [Lines Worth Parsing](game-log-lines.md): the lines of the game's state the app reads and what each means: the game's phase, zones, the ship, and a death and the respawn.
 - [Quantum Travel and Contracts in the Log](game-log-travel.md): the lines of quantum travel and its route line, and of contracts, which the ledger reads.
 - [Voice](voice.md): what voice is and where its parts are, loading voice with the app, its failures and trying it again, setting voice up with `setup`, what voice adds to the tray and the log, and where its code lives.

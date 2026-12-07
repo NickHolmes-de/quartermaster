@@ -7,10 +7,11 @@ public enum ParsedLine
     Event,
 
     /// <summary>
-    /// A line of a known kind that gives no event of its own: a request held until its answer, or an answer that
-    /// confirms no request (docs/game-log.md "The Crew Member's Lines").
+    /// A line of a known kind that gives no event of its own: a request held until its answer, an answer that confirms
+    /// no request, the login line, which gives the player's ID, or a ship destroyed that was neither the player's nor
+    /// the player's kill (docs/game-log.md "The Crew Member's Lines").
     /// </summary>
-    Part,
+    NoEvent,
 
     /// <summary>A line with a time, or the shape of one, that matches nothing.</summary>
     Unrecognised,

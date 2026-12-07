@@ -86,7 +86,7 @@ The kinds, with when the recorder writes each and what it holds besides the fiel
 
 ## The Log's Other Records
 
-The lines #370 took from `Game.log` (`docs/game-log.md` "The Crew Member's Lines" and "Lines Found, Not Parsed"), each a record of its own with the fields below besides those every record has. Each value is read only from its named place in its line and checked there, so that a record holds nothing the parser did not check. The records are designed and not yet written (#537, #538, #539).
+The lines #370 took from `Game.log` (`docs/game-log.md` "The Crew Member's Lines"), each a record of its own with the fields below besides those every record has. Each value is read only from its named place in its line and checked there, so that a record holds nothing the parser did not check. The records are designed and not yet written (#537, #538, #539).
 
 | Kind | Field | What it holds | What it is for (DATA-3) |
 |---|---|---|---|
@@ -102,7 +102,7 @@ The lines #370 took from `Game.log` (`docs/game-log.md` "The Crew Member's Lines
 - **A record from the log** carries the context of its moment, as every record does, so that a purchase knows the stop and a loss the ship the player sat in.
 - **The claim** has no field: the log names no ship and no price. Its record marks the debit beside it as the claim's ("The Claim's Debit" in `docs/ledger-runs.md`).
 - **The ship's class** is a field of its own and not the context's `ship`, since a ship can be destroyed while the player is not in it.
-- **A ship lost or a kill** is told by the parser, from the player's own ID held in memory (`docs/game-log.md` "Lines Found, Not Parsed"): a line whose owner is the player is a `ship.lost`, whatever its killer, so that a self-destruct or a collision is a loss and never a kill; else a line whose killer is the player is a `kill`; any other line writes nothing. The record holds neither ID.
+- **A ship lost or a kill** is told by the parser, from the player's own ID held in memory (`docs/game-log.md` "The Crew Member's Lines"): a line whose owner is the player is a `ship.lost`, whatever its killer, so that a self-destruct or a collision is a loss and never a kill; else a line whose killer is the player is a `kill`; any other line writes nothing. The record holds neither ID.
 - **The crime stat raised, bleeding and incapacitated** are not records ("What Is Never Kept").
 
 ### A Purchase's Price

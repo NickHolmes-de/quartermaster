@@ -130,7 +130,7 @@ internal sealed class SessionSummary
 
         switch (_parser.Parse(line, out var parsed))
         {
-            case ParsedLine.Part:
+            case ParsedLine.NoEvent:
                 _logEvents++;
                 break;
             case ParsedLine.Event:

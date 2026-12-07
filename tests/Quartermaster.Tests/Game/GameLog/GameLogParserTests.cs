@@ -34,6 +34,9 @@ public class GameLogParserTests
         { "[Notice] <Recv Unbind Batch Add Player> Unbind Batch Add sent for player in batch 3 [Team_Network]", (int)GameLogKind.PlayerUnbound, null },
         { "[CSessionManager::OnClientSpawned] Spawned!", (int)GameLogKind.ClientSpawned, null },
         { "[Notice] <SHUDEvent_OnNotification> Added notification \"Standby, Local Emergency Services Are En Route: \" [5] to queue.", (int)GameLogKind.PlayerDied, null },
+        { "[Notice] <SHUDEvent_OnNotification> Added notification \"CrimeStat Rating Increased: \" [5] to queue. New queue size: 1, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: []", (int)GameLogKind.CrimeStatRaised, null },
+        { "[Notice] <SHUDEvent_OnNotification> Added notification \"Bleeding: You are bleeding and will lose health. Use something.\" [5] to queue.", (int)GameLogKind.Bleeding, null },
+        { "[Notice] <SHUDEvent_OnNotification> Added notification \"Incapacitated: While incapacitated, ask others to revive you.\" [5] to queue.", (int)GameLogKind.Incapacitated, null },
     };
 
     /// <summary>Lines that look useful and are not (docs/game-log.md "Lines Not to Parse"), or that must not match.</summary>
@@ -292,8 +295,8 @@ public class GameLogParserTests
             Last(At(0, StandardRequest), At(2, StandardAnswer)).Event?.Value);
 
     [Fact]
-    public void Parse_ARequest_IsAPartWithNoEvent() =>
-        Assert.Equal((ParsedLine.Part, null), Last(At(0, ShopRequest)));
+    public void Parse_ARequest_GivesNoEventOfItsOwn() =>
+        Assert.Equal((ParsedLine.NoEvent, null), Last(At(0, ShopRequest)));
 
     [Fact]
     public void Parse_AWaitingAnswerThenSuccess_ConfirmsThePurchase() =>
@@ -308,11 +311,11 @@ public class GameLogParserTests
     [InlineData("TimedOut")]
     [InlineData("")]
     public void Parse_AnAnswerThatFailed_GivesNoPurchase_AndEndsTheRequest(string result) =>
-        Assert.Equal((ParsedLine.Part, null), Last(At(0, ShopRequest), At(1, ShopAnswer(result)), At(2, ShopAnswer("Success"))));
+        Assert.Equal((ParsedLine.NoEvent, null), Last(At(0, ShopRequest), At(1, ShopAnswer(result)), At(2, ShopAnswer("Success"))));
 
     [Fact]
     public void Parse_AnAnswerWithNoRequest_GivesNoPurchase() =>
-        Assert.Equal((ParsedLine.Part, null), Last(At(1, ShopAnswer("Success"))));
+        Assert.Equal((ParsedLine.NoEvent, null), Last(At(1, ShopAnswer("Success"))));
 
     [Fact]
     public void Parse_AnAnswerTooLate_GivesNoPurchase() =>
@@ -332,8 +335,8 @@ public class GameLogParserTests
         parser.Parse(At(0, ClaimRequest), out _);
         parser.Reset();
 
-        Assert.Equal(ParsedLine.Part, parser.Parse(At(1, ShopAnswer("Success")), out _));
-        Assert.Equal(ParsedLine.Part, parser.Parse(At(1, ClaimResponse("Success")), out _));
+        Assert.Equal(ParsedLine.NoEvent, parser.Parse(At(1, ShopAnswer("Success")), out _));
+        Assert.Equal(ParsedLine.NoEvent, parser.Parse(At(1, ClaimResponse("Success")), out _));
     }
 
     [Fact]
@@ -344,8 +347,8 @@ public class GameLogParserTests
         parser.Parse(At(0, ShopRequest), out _);
         parser.Parse(At(0, ClaimRequest), out _);
 
-        Assert.Equal(ParsedLine.Part, parser.Parse(At(2, ShopAnswer("Success")), out _));
-        Assert.Equal(ParsedLine.Part, parser.Parse(At(2, ClaimResponse("Success")), out _));
+        Assert.Equal(ParsedLine.NoEvent, parser.Parse(At(2, ShopAnswer("Success")), out _));
+        Assert.Equal(ParsedLine.NoEvent, parser.Parse(At(2, ClaimResponse("Success")), out _));
     }
 
     [Fact]
@@ -405,7 +408,7 @@ public class GameLogParserTests
     [InlineData("Failure")]
     [InlineData("SuccessNot")]
     public void Parse_AClaimNotConfirmed_GivesNothing(string result) =>
-        Assert.Equal((ParsedLine.Part, null), Last(At(0, ClaimRequest), At(1, ClaimResponse(result))));
+        Assert.Equal((ParsedLine.NoEvent, null), Last(At(0, ClaimRequest), At(1, ClaimResponse(result))));
 
     [Fact]
     public void Parse_AClaimAnswerWithNoRequestOrTooLate_GivesNothing()
@@ -426,6 +429,130 @@ public class GameLogParserTests
     [InlineData("Received Blueprint: Example Item Name\" [5] to queue.")]
     public void Parse_ABlueprintWithAMalformedName_KeepsNoName(string text) =>
         Assert.Equal(new BlueprintReceivedLine(Time, null), new GameLogParser().Parse($"{Stamp} {Notification}\"{text}")?.Value);
+
+    private const string PlayerId = "200000000123";
+
+    private const string OtherId = "200000000456";
+
+    private const string LoginLine =
+        "[Notice] <AccountLoginCharacterStatus_Character> Character: createdAt 1 - updatedAt 2 - geid " + PlayerId + " - accountId 3 - name Madeuphandle - state STATE_CURRENT [Team_GameServices][Login]";
+
+    private static string Destroyed(string owner, string killer, string shipClass = "EXMP_Example_Ship", string reason = "Combat") =>
+        $"[Notice] <Vehicle Destroyed> Vehicle 'EXMP_Example_Ship_123' [123] class '{shipClass}' (owner player [{owner}], driver [{owner}]) destroyed: reason [{reason}] level [0] -> [2] flags [0] killer 'Madeupkiller' [{killer}] authority [1] [Team_VehicleFeatures][Vehicle]";
+
+    [Fact]
+    public void Parse_ThePlayersOwnShipDestroyed_IsAShipLost()
+    {
+        var (parsed, found) = Last(At(0, LoginLine), At(5, Destroyed(PlayerId, OtherId)));
+
+        Assert.Equal(ParsedLine.Event, parsed);
+        Assert.Equal(new ShipLostLine(Time.AddSeconds(5), "EXMP_Example_Ship", "Combat"), found?.Value);
+    }
+
+    [Fact]
+    public void Parse_ThePlayersOwnShipDestroyedByThePlayer_IsAShipLostAndNeverAKill() =>
+        Assert.Equal(
+            new ShipLostLine(Time.AddSeconds(5), "EXMP_Example_Ship", "SelfDestruct"),
+            Last(At(0, LoginLine), At(5, Destroyed(PlayerId, PlayerId, reason: "SelfDestruct"))).Event?.Value);
+
+    [Fact]
+    public void Parse_AShipThePlayerDestroyed_IsAKill() =>
+        Assert.Equal(
+            new ShipKilledLine(Time.AddSeconds(5), "EXMP_Example_Ship", "Combat"),
+            Last(At(0, LoginLine), At(5, Destroyed(OtherId, PlayerId))).Event?.Value);
+
+    [Theory]
+    [InlineData(OtherId, OtherId)]
+    [InlineData("0", "0")]
+    [InlineData("0", OtherId)]
+    public void Parse_AnotherShipDestroyedByAnother_GivesNoEvent(string owner, string killer) =>
+        Assert.Equal((ParsedLine.NoEvent, null), Last(At(0, LoginLine), At(5, Destroyed(owner, killer))));
+
+    [Fact]
+    public void Parse_AShipDestroyedBeforeTheLoginLine_GivesNoEvent() =>
+        Assert.Equal((ParsedLine.NoEvent, null), Last(At(5, Destroyed(PlayerId, OtherId))));
+
+    [Fact]
+    public void Parse_TheLoginLine_GivesNoEventOfItsOwn() =>
+        Assert.Equal((ParsedLine.NoEvent, null), Last(At(0, LoginLine)));
+
+    [Theory]
+    [InlineData("geid  - accountId")]
+    [InlineData("geid 0 - accountId")]
+    [InlineData("geid abc - accountId")]
+    public void Parse_ALoginLineWithNoPlayerId_MatchesNoShip(string geid)
+    {
+        var login = LoginLine.Replace($"geid {PlayerId} - accountId", geid, StringComparison.Ordinal);
+
+        Assert.Null(Last(At(0, login), At(5, Destroyed("0", "0"))).Event);
+        Assert.Null(Last(At(0, login), At(5, Destroyed(PlayerId, PlayerId))).Event);
+    }
+
+    [Fact]
+    public void Parse_AfterReset_ThePlayersIdIsForgotten()
+    {
+        var parser = new GameLogParser();
+        parser.Parse(At(0, LoginLine), out _);
+        parser.Reset(Time.AddSeconds(1));
+
+        Assert.Equal(ParsedLine.NoEvent, parser.Parse(At(5, Destroyed(PlayerId, OtherId)), out _));
+    }
+
+    [Fact]
+    public void Parse_ALoginLineOlderThanTheRunsStart_IsStillTaken()
+    {
+        var parser = new GameLogParser();
+        parser.Reset(Time.AddSeconds(1));
+        parser.Parse(At(0, LoginLine), out _);
+
+        Assert.Equal(ParsedLine.Event, parser.Parse(At(5, Destroyed(PlayerId, OtherId)), out _));
+    }
+
+    [Fact]
+    public void Parse_ALaterLoginLineWithNoId_KeepsThePlayersId()
+    {
+        var malformed = LoginLine.Replace($"geid {PlayerId} -", "geid x -", StringComparison.Ordinal);
+
+        Assert.IsType<ShipLostLine>(Last(At(0, LoginLine), At(1, malformed), At(5, Destroyed(PlayerId, OtherId))).Event?.Value);
+    }
+
+    [Fact]
+    public void Parse_AShipDestroyedShortOfLevel2_GivesNoEvent() =>
+        Assert.Equal(
+            (ParsedLine.NoEvent, null),
+            Last(At(0, LoginLine), At(5, Destroyed(PlayerId, OtherId).Replace("level [0] -> [2]", "level [0] -> [1]", StringComparison.Ordinal))));
+
+    [Fact]
+    public void Parse_AKillersNameHoldingThePlayersId_IsNoKill()
+    {
+        var line = Destroyed(OtherId, OtherId).Replace("killer 'Madeupkiller'", $"killer 'Mad' [{PlayerId}] eup'", StringComparison.Ordinal);
+
+        Assert.Equal((ParsedLine.NoEvent, null), Last(At(0, LoginLine), At(5, line)));
+    }
+
+    [Theory]
+    [InlineData("EXMP Example", "Combat", null, "Combat")]
+    [InlineData("EXMP-Example", "Combat", null, "Combat")]
+    [InlineData("EXMP_Example_Ship", "Combat_1", "EXMP_Example_Ship", null)]
+    [InlineData("EXMP_Example_Ship", "", "EXMP_Example_Ship", null)]
+    public void Parse_AShipDestroyedWithAMalformedValue_DropsThatValue(string shipClass, string reason, string? expectedClass, string? expectedReason) =>
+        Assert.Equal(
+            new ShipLostLine(Time.AddSeconds(5), expectedClass, expectedReason),
+            Last(At(0, LoginLine), At(5, Destroyed(PlayerId, OtherId, shipClass, reason))).Event?.Value);
+
+    [Fact]
+    public void Parse_AShipDestroyedsEvents_HoldNoIdOrName()
+    {
+        foreach (var line in new[] { Destroyed(PlayerId, OtherId), Destroyed(OtherId, PlayerId) })
+        {
+            var text = Last(At(0, LoginLine), At(5, line)).Event?.Value?.ToString() ?? throw new InvalidOperationException("No event.");
+
+            foreach (var secret in new[] { PlayerId, OtherId, "Madeup", "EXMP_Example_Ship_123", "[123]" })
+            {
+                Assert.DoesNotContain(secret, text, StringComparison.Ordinal);
+            }
+        }
+    }
 
     [Fact]
     public void Parse_AMessageThatCamePastItsTeamSuffix_StillMatches()

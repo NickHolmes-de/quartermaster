@@ -207,8 +207,8 @@ public sealed class GameLogSource
     {
         switch (_parser.Parse(line, out var found))
         {
-            case ParsedLine.Part:
-                // A line of a known kind, counted as an event, whose event is its answer's.
+            case ParsedLine.NoEvent:
+                // A line of a known kind, counted as an event, that gives none of its own.
                 _counts = _counts with { Lines = _counts.Lines + 1, Events = _counts.Events + 1 };
                 break;
             case ParsedLine.Event:

@@ -21,6 +21,8 @@ internal static class GameLogLines
         GameLogKind.ObjectiveMarked => new ObjectiveMarkedLine(time, Id(value), null, null),
         GameLogKind.Purchased => new PurchasedLine(time, null, value, null, null),
         GameLogKind.BlueprintReceived => new BlueprintReceivedLine(time, value),
+        GameLogKind.ShipLost => new ShipLostLine(time, value, null),
+        GameLogKind.ShipKilled => new ShipKilledLine(time, value, null),
         _ => new MarkerLine(kind, time),
     };
 
@@ -42,6 +44,8 @@ internal static class GameLogLines
         ObjectiveMarkedLine marked => marked.Contract?.ToString(),
         PurchasedLine purchased => purchased.Item,
         BlueprintReceivedLine blueprint => blueprint.Item,
+        ShipLostLine lost => lost.Class,
+        ShipKilledLine killed => killed.Class,
         MarkerLine => null,
     };
 }

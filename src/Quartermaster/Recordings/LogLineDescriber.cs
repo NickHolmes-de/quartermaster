@@ -35,8 +35,26 @@ internal static class LogLineDescriber
         GameLogKind.ContractAccepted or GameLogKind.ContractEnded or GameLogKind.ObjectiveMarked => Contract(parsed, placeholders),
         GameLogKind.Purchased or GameLogKind.BlueprintReceived => Bought(parsed, placeholders),
         GameLogKind.Claimed => "claim confirmed",
+        GameLogKind.ShipLost or GameLogKind.ShipKilled => Destroyed(parsed),
+        GameLogKind.CrimeStatRaised => "crime stat raised",
+        GameLogKind.Bleeding => "bleeding",
+        GameLogKind.Incapacitated => "incapacitated",
         _ => parsed.Kind.ToString(),
     };
+
+    /// <summary>
+    /// A ship destroyed that was the player's or the player's kill, from the values the parser read: the class as the
+    /// game names it, since a class is a model, as the telemetry's ship class is shown, and the reason, a fixed word of
+    /// the game's. Never its owner, driver or killer, which the parser does not give.
+    /// </summary>
+    private static string Destroyed(GameLogEvent parsed) => parsed switch
+    {
+        ShipLostLine lost => $"own ship lost{Plain("class", lost.Class)}{Plain("reason", lost.Reason)}",
+        ShipKilledLine killed => $"ship destroyed by the player{Plain("class", killed.Class)}{Plain("reason", killed.Reason)}",
+        _ => parsed.Kind.ToString(),
+    };
+
+    private static string Plain(string label, string? value) => value is null ? "" : $", {label} {value}";
 
     /// <summary>
     /// A purchase or a blueprint, from the values the parser read, each name as a placeholder. A purchase's quantity and

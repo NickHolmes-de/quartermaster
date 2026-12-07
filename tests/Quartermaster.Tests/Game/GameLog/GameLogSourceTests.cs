@@ -421,6 +421,25 @@ public sealed class GameLogSourceTests : IDisposable
     }
 
     [Fact]
+    public void Read_ThePlayersIdAndAShipDestroyed_NeverReachTheAppsLog()
+    {
+        var raised = new List<GameLogEvent>();
+        _source.EventRead += raised.Add;
+        Write(
+            At(1, "[Notice] <AccountLoginCharacterStatus_Character> Character: createdAt 1 - updatedAt 2 - geid 200000000123 - accountId 3 - name MarkerHandle - state STATE_CURRENT"),
+            At(2, "[Notice] <Vehicle Destroyed> Vehicle 'MarkerShip_1' [1] class 'MarkerClass' (owner player [200000000123], driver [200000000123]) destroyed: reason [Combat] level [0] -> [2] flags [0] killer 'MarkerKiller' [200000000456] authority [1]"),
+            At(3, "[Notice] <SHUDEvent_OnNotification> Added notification \"Bleeding: MarkerText\" [5] to queue."));
+
+        _source.Read();
+        _source.Stop();
+
+        Assert.Equal([GameLogKind.ShipLost, GameLogKind.Bleeding], raised.Select(found => found.Kind));
+        var logged = _logText.ToString();
+        Assert.DoesNotContain("Marker", logged, StringComparison.Ordinal);
+        Assert.DoesNotContain("200000000", logged, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Update_ANewRunOfTheGame_ForgetsARequestHeld_AndHoldsNoneOfTheOldLog()
     {
         var raised = new List<GameLogEvent>();
