@@ -52,11 +52,11 @@ No fuel figure is to reach the LLM below 0. Where a sign would carry the meaning
 - **A leg's fuel used** is never below 0% in `legs` and `routes`, nor the usual and the most in `trip_fuel` (`usual_share`, `most_share`): a fuel that rose by less than 0.02 over a leg leaves the leg in the figures (`docs/ledger-legs.md` "What Spoils a Leg"), and is given as 0% used, since the rise is the reading's noise and not fuel gained. What would be left is worked out from the usual and the most as given, so that it is never more than is in the tank. A spoiled leg whose fuel rose, as on a refill on the way, has no figure, since 0% would say it took none.
 - **The other fuel figures can't be below 0**: a share in the tank (`now`, `ship_now`) is the game's reading from 0 to 1, and `hydrogen_lasts` is words or a time.
 - **The ledger keeps its signs**: `UsualFuel` and the callouts' `TripKind` stay signed, since only the code reads them. The change is in what `NowAdapter` writes to `now.trip_fuel` and in the views.
-- **Money** is not a reading: a run's loss still reaches the LLM as a negative profit or rate. The same rule for it is proposed in ADR 0042 ("A Money Figure's Sign").
+- **Money** is not a reading: a run's loss still reaches the LLM as a negative profit or rate. ADR 0042 gives it the same rule, not yet built ("A Money Figure's Sign").
 
 ### A Money Figure's Sign
 
-Designed for #522, waiting on the proposed ADR 0042, and not yet built (#542): until then a run's loss reaches the LLM as a negative profit or rate.
+Decided for #522 by ADR 0042, and not yet built (#542): until then a run's loss reaches the LLM as a negative profit or rate.
 
 - **A figure and a word**: each money figure a view gives that can be below 0 is given as a positive one, with a word beside it that says which way it went, worked out by the code from the unrounded figure: `profit`, `loss` or `even` at exactly 0. The adapter writes the word into the table as a plain column, since a word a view worked out would be a computed text column, which `query` refuses.
   - **`runs`**: `profit_auec` and `rate_per_hour`, with `outcome`, one word for both, since a rate has its profit's sign.
