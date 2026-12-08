@@ -9,6 +9,7 @@ using MagsUI.Link;
 using MagsUI.Native;
 using MagsUI.Overlay;
 using MagsUI.Pages;
+using MagsUI.Report;
 
 namespace MagsUI;
 
@@ -29,12 +30,14 @@ internal sealed partial class App : Application
     private readonly HydrogenPanelModel _hydrogen = new();
     private readonly TripFuelPanelModel _tripFuel = new();
     private readonly EarningsPanelModel _earnings = new();
+    private readonly ReportModel _report = new();
 
     // The panels' entries as the app holds them, by panel; a panel with none is at its default place and shown.
     private Dictionary<PanelName, PanelEntry> _entries = [];
     private OverlayFollower _follower = new(startedForOverlay: false);
     private IClassicDesktopStyleApplicationLifetime? _desktop;
     private MainWindow? _window;
+    private ReportWindow? _reportWindow;
     // The panels' windows, made as each is first shown (docs/overlay.md "The Panels").
     private readonly List<PanelWindow> _panels = [];
 
@@ -147,6 +150,9 @@ internal sealed partial class App : Application
             _hydrogen.ShowingChanged += ShowOverlay;
             _tripFuel.ShowingChanged += ShowOverlay;
             link.EarningsReadingChanged += reading => Dispatcher.UIThread.Post(() => _earnings.Show(reading));
+            link.ReportAsked += () => Dispatcher.UIThread.Post(OpenReport);
+            link.ReportReceived += message => Dispatcher.UIThread.Post(() => _report.Show(message));
+            _report.PeriodAsked += period => _ = RequestAsync(new UiMessage.AskReport(period), _report.Forget);
             _earnings.ShowingChanged += ShowOverlay;
             link.OverlayHotkeyPressed += () => Dispatcher.UIThread.Post(HotkeyPressed);
             link.CloseAsked += () => Dispatcher.UIThread.Post(Close);
@@ -188,7 +194,11 @@ internal sealed partial class App : Application
             _model.OverlayRequested += on => _ = RequestAsync(new UiMessage.SetOverlay(on), () => _model.PutOverlayBack(!on));
             _settings.About.LinkRequested += aboutLink => _settings.About.ShowLinkOutcome(aboutLink, AboutLinks.Open(aboutLink));
             _settings.General.GameFolderRequested += folder => _ = RequestAsync(new UiMessage.SetGameFolder(folder), _model.ShowGameFolderNotSent);
-            if (!Start.OverlayOnly)
+            if (Start.Report)
+            {
+                OpenReport();
+            }
+            else if (!Start.OverlayOnly)
             {
                 OpenWindow(Start.Page is { } page ? new AppMessage.ShowPage(page, Start.Section) : null, Start.Activate);
             }
@@ -238,6 +248,37 @@ internal sealed partial class App : Application
     }
 
     /// <summary>
+    /// On the UI thread: opens the report window, or brings it forward, as the tray's "Report" asks (docs/overlay.md "The
+    /// Report Window"). It opens at the period last picked, asked for again so that its figures are of now.
+    /// </summary>
+    private void OpenReport()
+    {
+        // A UI the app asked to close opens nothing, so that it ends.
+        if (_follower.Closing)
+        {
+            return;
+        }
+
+        if (_reportWindow is not null)
+        {
+            _reportWindow.BringForward();
+            return;
+        }
+
+        _reportWindow = new ReportWindow { DataContext = _report };
+        _reportWindow.Closed += (_, _) =>
+        {
+            _reportWindow = null;
+            EndIfNothingLeft();
+        };
+        _reportWindow.Show();
+        if (_linkState.Value is Connected)
+        {
+            _report.Opened();
+        }
+    }
+
+    /// <summary>
     /// On the UI thread: the window closed. One opened while the setup was not seen sends <c>setupSeen</c> first, so
     /// that the app has it before the process may end; then the process ends if nothing is left.
     /// </summary>
@@ -269,6 +310,7 @@ internal sealed partial class App : Application
     {
         _follower.CloseAsked();
         _window?.Close();
+        _reportWindow?.Close();
         ShowOverlay();
     }
 
@@ -294,9 +336,16 @@ internal sealed partial class App : Application
                 _keyChangeOwed = null;
                 _ = TellKeyChangedAsync(service);
             }
+
+            // An open report window asks again, since it asked of no app, or of the one that went.
+            if (_reportWindow is not null)
+            {
+                _report.Opened();
+            }
         }
         else
         {
+            _report.Forget();
             _model.Forget();
             _settings.Actions.Forget();
             _settings.VoiceFiles.Show(null);
@@ -598,7 +647,7 @@ internal sealed partial class App : Application
     /// </summary>
     private void EndIfNothingLeft()
     {
-        if (!_ending && !_sendingSetupSeen && _follower.NothingLeft(_window is not null, _linkState))
+        if (!_ending && !_sendingSetupSeen && _follower.NothingLeft(_window is not null || _reportWindow is not null, _linkState))
         {
             _ending = true;
             _desktop?.Shutdown();

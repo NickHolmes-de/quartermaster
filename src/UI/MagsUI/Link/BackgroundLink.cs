@@ -106,6 +106,12 @@ internal sealed class BackgroundLink(Func<CancellationToken, Task<PipeHandshake>
     /// <summary>Raised on the loop's thread with the earnings panel's reading, as the app sends it.</summary>
     public event Action<AppMessage.EarningsReading>? EarningsReadingChanged;
 
+    /// <summary>Raised on the loop's thread as the app asks for the report window, as the tray's "Report" does.</summary>
+    public event Action? ReportAsked;
+
+    /// <summary>Raised on the loop's thread with the months the report offers, or a page of it, as the app sends them.</summary>
+    public event Action<AppMessage>? ReportReceived;
+
     /// <summary>Raised on the loop's thread with voice's state, as the app sends it.</summary>
     public event Action<AppMessage.VoiceState>? VoiceChanged;
 
@@ -244,6 +250,8 @@ internal sealed class BackgroundLink(Func<CancellationToken, Task<PipeHandshake>
                     AppMessage.HydrogenReading hydrogen => Raised(HydrogenReadingChanged, hydrogen),
                     AppMessage.TripFuelReading trip => Raised(TripFuelReadingChanged, trip),
                     AppMessage.EarningsReading earnings => Raised(EarningsReadingChanged, earnings),
+                    AppMessage.ShowReport => Raised(ReportAsked),
+                    AppMessage.ReportPeriods or AppMessage.ReportPage => Raised(ReportReceived, message),
 
                     // A hello after the handshake says nothing new.
                     AppMessage.Hello => null,

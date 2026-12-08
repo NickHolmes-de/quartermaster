@@ -90,7 +90,7 @@ internal interface IAppCommands
     /// <summary>Opens the app's data folder for the player.</summary>
     void OpenDataFolder();
 
-    /// <summary>Opens the report in a terminal.</summary>
+    /// <summary>Opens the report window, starting the UI when none is connected.</summary>
     void OpenReport();
 
     /// <summary>Opens the labelling of entries in a terminal.</summary>

@@ -12,6 +12,7 @@ public sealed class PipeFramingTests
     public static TheoryData<AppMessage, string> AppMessages() => new()
     {
         { new AppMessage.Hello(5), """{"type":"hello","version":5}""" },
+        { new AppMessage.ShowReport(), """{"type":"showReport"}""" },
         { new AppMessage.Refused(RefusalReason.VersionDiffers, 5), """{"type":"refused","reason":"versionDiffers","version":5}""" },
         { new AppMessage.Refused(RefusalReason.NoHelloInTime, 5), """{"type":"refused","reason":"noHelloInTime","version":5}""" },
         { new AppMessage.Refused(RefusalReason.FirstMessageNotHello, 5), """{"type":"refused","reason":"firstMessageNotHello","version":5}""" },
@@ -86,6 +87,7 @@ public sealed class PipeFramingTests
         { new UiMessage.Hello(5), """{"type":"hello","version":5}""" },
         { new UiMessage.SetCallouts(On: true), """{"type":"setCallouts","on":true}""" },
         { new UiMessage.SetupSeen(), """{"type":"setupSeen"}""" },
+        { new UiMessage.AskReport("2026-11"), """{"type":"askReport","period":"2026-11"}""" },
         { new UiMessage.SetStartWithWindows(On: true), """{"type":"setStartWithWindows","on":true}""" },
         { new UiMessage.SetGameFolder(@"D:\Games\StarCitizen\LIVE"), """{"type":"setGameFolder","folder":"D:\\Games\\StarCitizen\\LIVE"}""" },
         { new UiMessage.SetGameFolder(null), """{"type":"setGameFolder","folder":null}""" },
@@ -171,6 +173,30 @@ public sealed class PipeFramingTests
             """{"type":"earningsReading","ratePerHour":-3400,"open":{"activity":"trade","spent":12400,"minutes":25},"last":{"activity":"mining","profit":48200}}""",
             Encoding.UTF8.GetString(bytes, 4, bytes.Length - 4));
         Assert.Equal(reading, await PipeFraming.ReadAppMessageAsync(stream, Token));
+    }
+
+    [Fact]
+    public async Task WriteAsync_TheReportsMonthsAndAPage_WriteTheirJsonAndReadBack()
+    {
+        var months = new AppMessage.ReportPeriods(["2026-12", "2026-11"]);
+        var page = new AppMessage.ReportPage("all", ReportPageName.RunningCosts, ["A note."], [new ReportTable("By ship", [["AEGS_Gladius", "1,200 aUEC"]])], 3);
+        using var stream = new MemoryStream();
+
+        await PipeFraming.WriteAsync(stream, months, Token);
+        var monthsLength = stream.Length;
+        await PipeFraming.WriteAsync(stream, page, Token);
+        var bytes = stream.ToArray();
+        stream.Position = 0;
+
+        Assert.Equal("""{"type":"reportPeriods","months":["2026-12","2026-11"]}""", Encoding.UTF8.GetString(bytes, 4, (int)monthsLength - 4));
+        Assert.Equal(
+            """{"type":"reportPage","period":"all","page":"runningCosts","notes":["A note."],"tables":[{"title":"By ship","rows":[["AEGS_Gladius","1,200 aUEC"]]}],"rowsLeftOut":3}""",
+            Encoding.UTF8.GetString(bytes, (int)monthsLength + 4, bytes.Length - (int)monthsLength - 4));
+        Assert.Equal(months.Months, Assert.IsType<AppMessage.ReportPeriods>(await PipeFraming.ReadAppMessageAsync(stream, Token)).Months);
+        var read = Assert.IsType<AppMessage.ReportPage>(await PipeFraming.ReadAppMessageAsync(stream, Token));
+        Assert.Equal((page.Period, page.Page, page.RowsLeftOut), (read.Period, read.Page, read.RowsLeftOut));
+        Assert.Equal(page.Notes, read.Notes);
+        Assert.Equal(["AEGS_Gladius", "1,200 aUEC"], Assert.Single(Assert.Single(read.Tables).Rows));
     }
 
     [Fact]

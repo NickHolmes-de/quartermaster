@@ -40,8 +40,33 @@ namespace Mags.Protocol;
 [JsonDerivedType(typeof(HydrogenReading), "hydrogenReading")]
 [JsonDerivedType(typeof(TripFuelReading), "tripFuelReading")]
 [JsonDerivedType(typeof(EarningsReading), "earningsReading")]
+[JsonDerivedType(typeof(ShowReport), "showReport")]
+[JsonDerivedType(typeof(ReportPeriods), "reportPeriods")]
+[JsonDerivedType(typeof(ReportPage), "reportPage")]
 public closed record AppMessage
 {
+    /// <summary>
+    /// The UI is to open the report window, or bring it forward, as the tray's "Report" asks (docs/overlay.md "The Report
+    /// Window").
+    /// </summary>
+    public sealed record ShowReport : AppMessage;
+
+    /// <summary>
+    /// The months the report window offers besides all time, as <c>yyyy-MM</c>, newest first: each month with a run, a
+    /// running cost or a loss. Sent before the pages, in answer to <see cref="UiMessage.AskReport"/>.
+    /// </summary>
+    public sealed record ReportPeriods(IReadOnlyList<string> Months) : AppMessage;
+
+    /// <summary>
+    /// One page of the report for one period (docs/overlay.md "The Report Window"), in answer to
+    /// <see cref="UiMessage.AskReport"/>: its notes and its tables, each figure worked out and worded by the app, as
+    /// <c>mags report</c> prints them. A page that would pass the pipe's bound is cut at its last rows, and says how many
+    /// it left out.
+    /// </summary>
+    /// <param name="Period">The period, <see cref="ReportPeriod.AllTime"/> or a month as <c>yyyy-MM</c>.</param>
+    /// <param name="RowsLeftOut">How many rows were cut to keep the message under the bound; 0 for a whole page.</param>
+    public sealed record ReportPage(string Period, ReportPageName Page, IReadOnlyList<string> Notes, IReadOnlyList<ReportTable> Tables, int RowsLeftOut) : AppMessage;
+
     /// <summary>
     /// The earnings panel's reading (docs/overlay.md "Earnings"): this session's aUEC per hour, rounded to 100 and below 0
     /// when the session is down, the open run started last, and the last run closed in this session, each null when it

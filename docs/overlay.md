@@ -188,13 +188,16 @@ One panel of up to three lines, each shown only when it has a figure. Built: `Ea
 
 ## The Report Window
 
-A normal window of the UI process, read away from play, in place of `mags report` in a terminal (`docs/brief.md` "The Overlay"). It works with the overlay switched off, so that the overlay can be turned off at once without losing the report (#32).
+A normal window of the UI process, read away from play, in place of `mags report` in a terminal (`docs/brief.md` "The Overlay"). It works with the overlay switched off, so that the overlay can be turned off at once without losing the report (#32). Built, but for the unplaced entries' page: `ReportWindow` over `ReportModel` in the UI, and `ReportAsks` and `ReportPages` in the background app.
 
-- **Opened** by the tray's "Report", which starts the UI as "Settings…" does when none runs. It is a window like the settings window, with a frame, in the taskbar, and takes the focus as any window does, since the player clicked the tray to open it. It is activated only by that click, never as the game has the focus (GAME-20). `mags report` stays, for the developer.
-- **Its pages**: earnings (aUEC per hour by activity, ship, faction and difficulty, with the spread), running costs by ship and kind, losses, and fuel between stops by ship and route, each as `mags report` prints it (`docs/ledger-measures.md`), and the unplaced entries.
-- **One period at a time**: all time or one month, picked from the months that have records, so that a message stays under the pipe's bound. The window asks for a period (`askReport`), and the app answers with one message for each page (`reportPage`), worked out off the dispatcher from `LedgerMeasures.Report` and `LedgerLegs.Report`, as the console's report is, one at a time (LOCAL-16). A page that would pass the bound is cut, and says how many rows it left out.
+- **Opened** by the tray's "Report": a connected UI is sent `showReport`, and otherwise the UI is started with `--report`, which opens the report window in place of the settings window (`docs/app.md` "The UI Executable"), and sent `showReport` as it connects, since a UI already running but not connected opens its settings window for that second start. It is a window like the settings window, with a frame, in the taskbar, and takes the focus as any window does, since the player clicked the tray to open it. It is activated only by that click, never as the game has the focus (GAME-20). `mags report` stays, for the developer.
+- **Its pages**, listed beside the page shown: Earnings (aUEC per hour by activity, ship, faction and difficulty, with the spread, and the runs behind the figures), Running costs (by ship and kind, with the hours flown), Losses (by ship), and Fuel between stops (by ship and route, the unnamed legs and the spoiled ones), each with the rows `mags report` prints (`ReportWriter`'s, `docs/ledger-measures.md`), and the unplaced entries. A table's columns are each as wide as their widest cell, and a column empty in every row is left out, as the console leaves it out. A wide table scrolls sideways.
+- **One period at a time**: all time or one month, picked in a list above the pages, so that a message stays under the pipe's bound. The months are those with a run, a running cost or a loss, newest first. The window asks for the period picked (`askReport`) as it opens, as the player picks another, and as the link comes back while it is open; the app checks the period is all time or a month as `yyyy-MM` (LOCAL-16), and answers with the months (`reportPeriods`) and one message for each page (`reportPage`), worked out off the dispatcher from `LedgerMeasures.Report` and `LedgerLegs.Report` over the ledger's records, as the debriefs read them, one at a time, the latest asked for meanwhile following it. A period picked while the link is down is kept, and asked for as it comes back. Each page waits, saying so, until its own period's answer comes, so that a page never shows one period's figures under another's name; a late answer for a period left behind is dropped. A month no longer offered gives way to all time.
+- **What belongs to no month** is on the all-time Earnings page alone: the open runs, the running costs outside runs, the totals kept apart, the changes made while the app was not recording, the labels that match no entry, and how many entries wait for a label. The fuel between stops is over all time on every period's page, and says so on a month's, since its figures are not kept by month.
+- **A page that would pass the bound is cut** at its last rows, across its tables in order, to the most that fit, found by halving, so that a long page is written out a few times and not once for each row (`ReportPages.Fit`); the window says how many rows were left out, and that a month shows fewer.
 - **Labelling the unplaced entries**: the page lists each kind of entry the rules can't place, with the question `mags label` asks and its answers as buttons (`docs/ledger-runs.md` "The Question"). An answer is sent (`setLabel`), and the background app checks it against the kinds and answers it listed (LOCAL-16), writes the label as a later record (DATA-10, `docs/ledger-runs.md` "A Label"), then sends the list again. The tray's "Label entries" opens the window at this page. `mags label` stays, for the developer.
-- **The names in it are cleaned** (GAME-22), as the overlay's are: factions, stops and ships come from the game.
+- **The names in it are cleaned** (GAME-22), as the overlay's are: factions, stops and ships come from the game. The app cleans each cell as the console does (`ConsoleText.Clean`), and the window cleans every cell, title and note again (`UnsafeCharacters.Replace`), so that it trusts nothing from the pipe.
+
 ## The Pipe's Messages
 
 What the design adds to the pipe (`docs/app-pipe.md` "The Messages"), by direction. Each is added by the task that builds its part, which raises the protocol's version and moves its line into `docs/app-pipe.md`. No message carries an action to the game (LOCAL-11).
@@ -210,7 +213,10 @@ What the design adds to the pipe (`docs/app-pipe.md` "The Messages"), by directi
 - **`hydrogenReading`**: the `minutes`, or null. Built.
 - **`tripFuelReading`**: each kind's `kind`, `legs`, `usualShare`, `leftAfterUsual`, `mostShare`, `leftAfterMost` and `verdict` (`enough`, `tight` or `notEnough`), or null. Built.
 - **`earningsReading`**: the session's `ratePerHour`, the open run's `activity`, `spent` and `minutes`, and the last run's `activity` and `profit`, each or null. Built.
-- **`reportPeriods`**, **`reportPage`** and **`unplacedEntries`**, for the report window.
+- **`showReport`**, with nothing more: the tray's "Report", for a connected UI. Built.
+- **`reportPeriods`**: the `months` offered, as `yyyy-MM`, newest first. Built.
+- **`reportPage`**: the `period`, the `page` (`earnings`, `runningCosts`, `losses` or `fuel`), its `notes`, its `tables`, each with its `title` and its `rows` of cells, and the `rowsLeftOut`. Built.
+- **`unplacedEntries`**, for the report window.
 
 **From the UI:**
 
@@ -219,7 +225,8 @@ What the design adds to the pipe (`docs/app-pipe.md` "The Messages"), by directi
 - **`listConversation`**, with nothing more. Built.
 - **`askTyped`**, with the `text`, at most 500 characters. Built.
 - **`setSilentMode`**, with `on` (`docs/voice.md` "The Silent Mode"). Built.
-- **`askReport`**, with the `period`; **`listUnplaced`**, with nothing more; **`setLabel`**, with the entry's kind and the label chosen.
+- **`askReport`**, with the `period`: `all` or a month as `yyyy-MM`. Built.
+- **`listUnplaced`**, with nothing more; **`setLabel`**, with the entry's kind and the label chosen.
 
 - **The bound holds for each**: the history is bounded by its `conversation` message's size, and a report page is cut to fit.
 - **The outbox holds 32** (`PipeServer.OutboxLength`, "The Messages" in `docs/app-pipe.md`), raised before the burst grew, so that no task that adds to it has to count. Built. The burst as a UI connects is 12 messages today, `panels` among them, and 14 with an action running; the three readings bring it to 17. A typed answer's sentences come as fast as they are checked, at most three, and the report window's pages come together as it asks for a period. 32 still bounds what a client that reads nothing can hold.

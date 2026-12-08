@@ -1,0 +1,64 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:report="using:MagsUI.Report"
+        x:Class="MagsUI.Report.ReportWindow"
+        x:DataType="report:ReportModel"
+        Title="Mags Report"
+        Width="1100" Height="680"
+        MinWidth="620" MinHeight="420"
+        WindowStartupLocation="CenterScreen">
+  <Grid ColumnDefinitions="218,*">
+    <Border Grid.Column="0" Classes="sidebar" Padding="10,24,10,10">
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Top" Classes="section" Margin="10,0,0,8" Text="MAGS REPORT" />
+        <ComboBox DockPanel.Dock="Top"
+                  Margin="10,0,10,16"
+                  HorizontalAlignment="Stretch"
+                  ItemsSource="{Binding Periods}"
+                  SelectedItem="{Binding Selected, Mode=TwoWay}">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="report:PeriodChoice">
+              <TextBlock Text="{Binding Text}" />
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+        <ListBox Classes="nav"
+                 ItemsSource="{Binding Pages}"
+                 SelectedItem="{Binding Current, Mode=TwoWay}">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="report:ReportPageModel">
+              <TextBlock Text="{Binding Title}" />
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+    </Border>
+    <!-- A wide table scrolls sideways as well, since a run's row is wider than most windows. -->
+    <ScrollViewer x:Name="PageScroll"
+                  Grid.Column="1"
+                  Margin="40,24,8,8"
+                  HorizontalScrollBarVisibility="Auto"
+                  VerticalScrollBarVisibility="Auto">
+      <StackPanel Spacing="20" Margin="0,0,16,16" DataContext="{Binding Current}" x:DataType="report:ReportPageModel">
+        <TextBlock Classes="h1" Text="{Binding Title}" />
+        <ItemsControl ItemsSource="{Binding Notes}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="x:String">
+              <TextBlock Classes="muted" TextWrapping="Wrap" MaxWidth="720" HorizontalAlignment="Left" Margin="0,0,0,6" Text="{Binding}" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <ItemsControl ItemsSource="{Binding Tables}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="report:ReportTableModel">
+              <StackPanel Spacing="8" Margin="0,0,0,20">
+                <TextBlock Classes="section" Text="{Binding Title}" />
+                <report:ReportTableView Table="{Binding}" />
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</Window>

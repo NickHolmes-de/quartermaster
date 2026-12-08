@@ -38,8 +38,17 @@ namespace Mags.Protocol;
 [JsonDerivedType(typeof(ListConversation), "listConversation")]
 [JsonDerivedType(typeof(AskTyped), "askTyped")]
 [JsonDerivedType(typeof(SetPanel), "setPanel")]
+[JsonDerivedType(typeof(AskReport), "askReport")]
 public closed record UiMessage
 {
+    /// <summary>
+    /// The report window asks for the report over one period (docs/overlay.md "The Report Window"):
+    /// <see cref="ReportPeriod.AllTime"/>, or a month as <c>yyyy-MM</c>. The app answers with an
+    /// <see cref="AppMessage.ReportPeriods"/> and an <see cref="AppMessage.ReportPage"/> for each page; a period not
+    /// well formed is refused (LOCAL-16), and a month with no figure gives pages with nothing in them.
+    /// </summary>
+    public sealed record AskReport(string Period) : UiMessage;
+
     /// <summary>
     /// The player dragged a panel to a new place, or flipped its switch, in the interactive mode (docs/overlay.md
     /// "Placing a Panel"). The app keeps only a valid entry (<see cref="PanelEntry.IsValid"/>, LOCAL-16), and answers with

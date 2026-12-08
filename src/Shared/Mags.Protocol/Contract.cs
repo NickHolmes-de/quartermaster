@@ -12,7 +12,7 @@ public static class Contract
     /// It is raised by each change to what crosses the pipe. It is here and not in the messages' hierarchies, since
     /// each hello's own <c>Version</c> would hide it there.
     /// </summary>
-    public const int ProtocolVersion = 31;
+    public const int ProtocolVersion = 32;
 
     /// <summary>
     /// The pipe's name, which the background app serves and the UI opens: the same in every Windows session (ADR 0048),
@@ -50,4 +50,10 @@ public static class Contract
     /// reaches the window (GAME-20).
     /// </summary>
     public const string NoActivateArgument = "--no-activate";
+
+    /// <summary>
+    /// The UI executable's argument that opens the report window in place of the settings window, as the tray's "Report"
+    /// starts the UI when none is connected (docs/overlay.md "The Report Window").
+    /// </summary>
+    public const string ReportArgument = "--report";
 }

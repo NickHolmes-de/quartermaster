@@ -12,6 +12,12 @@ public sealed class UiStartTests
     }
 
     [Fact]
+    public void Parse_Report_IsTheReportWindow()
+    {
+        Assert.Equal(new UiStart(OverlayOnly: false, Page: null, Section: null, Activate: true, Report: true), UiStart.Parse(["--report"]));
+    }
+
+    [Fact]
     public void Parse_APageNotActivated_ReadsBoth()
     {
         Assert.Equal(

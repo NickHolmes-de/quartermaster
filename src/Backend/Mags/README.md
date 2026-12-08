@@ -15,7 +15,7 @@ The background executable: one NativeAOT program that is both the background app
 - `Install/`: Velopack's start, its locator, the folders' guard, the uninstall hook, and the look for an update: the feed's setting, its source and downloader, the checks Velopack lacks, and the updater the background app runs, which also applies an update.
 - `ConsoleCommands/`: every console command, the telemetry ones in `Telemetry/`.
 - `VoiceFiles/`: voice's downloads, which `mags setup` and the settings window's Voice Files page both run: what is missing, the pinned download, Kokoro's unpacking, and the page's offers (`docs/voice.md` "Setting Voice Up").
-- `Reports/`: the console report.
+- `Reports/`: the console report, and the report window's pages from the same rows (`ReportPages`).
 - `Labelling/`: the `label` command's questions.
 - `Recordings/`: summarising a recorded session.
 

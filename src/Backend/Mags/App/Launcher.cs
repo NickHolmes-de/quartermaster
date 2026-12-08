@@ -19,10 +19,11 @@ internal interface ILauncher
     /// <summary>
     /// Starts the UI executable from beside this one, with <see cref="Contract.OverlayArgument"/> when
     /// <paramref name="overlay"/>, so that it shows the overlay alone, else with its window at <paramref name="page"/>'s
-    /// page and section, when given, and not activated unless <paramref name="activate"/>; null when it started, else
-    /// why not, as the log may hold it: no path and no message.
+    /// page and section, when given, or with the report window in place of it when <paramref name="report"/>, and not
+    /// activated unless <paramref name="activate"/>; null when it started, else why not, as the log may hold it: no path
+    /// and no message.
     /// </summary>
-    string? OpenUi(bool overlay, AppMessage.ShowPage? page = null, bool activate = true);
+    string? OpenUi(bool overlay, AppMessage.ShowPage? page = null, bool activate = true, bool report = false);
 
     /// <summary>
     /// Passes the right to take the foreground to <paramref name="processId"/>, the pipe's client, only when this
@@ -143,7 +144,7 @@ internal sealed class Launcher(
     /// Starts the UI executable directly, never through the shell, so that only the file beside this executable is
     /// started. A UI already running brings its window forward and exits (docs/app.md "The UI Executable").
     /// </summary>
-    public string? OpenUi(bool overlay, AppMessage.ShowPage? page = null, bool activate = true)
+    public string? OpenUi(bool overlay, AppMessage.ShowPage? page = null, bool activate = true, bool report = false)
     {
         if (Path.GetDirectoryName(executable) is not { Length: > 0 } folder)
         {
@@ -159,6 +160,11 @@ internal sealed class Launcher(
             }
             else
             {
+                if (report)
+                {
+                    info.ArgumentList.Add(Contract.ReportArgument);
+                }
+
                 if (page is { } shown)
                 {
                     info.ArgumentList.Add(Contract.PageArgument);

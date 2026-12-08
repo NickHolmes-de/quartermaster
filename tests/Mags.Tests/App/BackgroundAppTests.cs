@@ -590,7 +590,7 @@ public sealed class BackgroundAppTests : IDisposable
     }
 
     [Fact]
-    public async Task Command_Report_OpensTheReportInATerminal()
+    public async Task Command_Report_WithNoUi_StartsTheUiWithTheReport_AndAsksTheUiThatConnects()
     {
         var run = _app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
@@ -598,10 +598,47 @@ public sealed class BackgroundAppTests : IDisposable
         Commands.OpenReport();
         await Eventually(() => _commands.Count == 1);
 
-        Assert.Equal("report", _commands[0]);
+        Assert.Equal(UiStarted + " with the report", _commands[0]);
+
+        // A UI that connects then is asked for the report, in case it was one already running that opened its settings.
+        await using var ui = await ConnectUiAsync();
+        await ReadUntilAsync<AppMessage.ShowReport>(ui);
 
         await _app.ShutdownAsync();
         await run;
+    }
+
+    [Fact]
+    public async Task Command_Report_WithAUiConnected_SendsShowReport_AndAnAskIsAnsweredWithTheOverlayOff()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await using var ui = await ConnectUiAsync();
+        Assert.False((await ReadUntilAsync<AppMessage.OverlayState>(ui)).On);
+
+        Commands.OpenReport();
+        await ReadUntilAsync<AppMessage.ShowReport>(ui);
+
+        // A period not well formed is refused; the next answer is the one for all time.
+        await ui.WriteAsync(new UiMessage.AskReport("MARKER-PERIOD"), TestContext.Current.CancellationToken);
+        await ui.WriteAsync(new UiMessage.AskReport(ReportPeriod.AllTime), TestContext.Current.CancellationToken);
+        Assert.Empty((await ReadUntilAsync<AppMessage.ReportPeriods>(ui)).Months);
+        var pages = new List<ReportPageName>();
+        for (var i = 0; i < 4; i++)
+        {
+            var page = await ReadUntilAsync<AppMessage.ReportPage>(ui);
+            Assert.Equal(ReportPeriod.AllTime, page.Period);
+            pages.Add(page.Page);
+        }
+
+        Assert.Equal([ReportPageName.Earnings, ReportPageName.RunningCosts, ReportPageName.Losses, ReportPageName.Fuel], pages);
+        Assert.Empty(_commands);
+
+        await _app.ShutdownAsync();
+        await run;
+        var log = _logText.ToString();
+        Assert.Contains("A report was asked for a period that is not one", log, StringComparison.Ordinal);
+        Assert.DoesNotContain("MARKER", log, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -2525,7 +2562,7 @@ public sealed class BackgroundAppTests : IDisposable
         /// Kept among the commands as <see cref="UiStarted"/>, or <see cref="UiStartedForOverlay"/>, with the page
         /// and " behind" when it is not activated.
         /// </summary>
-        public string? OpenUi(bool overlay, AppMessage.ShowPage? page = null, bool activate = true)
+        public string? OpenUi(bool overlay, AppMessage.ShowPage? page = null, bool activate = true, bool report = false)
         {
             var at = page switch
             {
@@ -2533,7 +2570,7 @@ public sealed class BackgroundAppTests : IDisposable
                 { } shown => $" at {shown.Page.Name}",
                 null => "",
             };
-            commands.Add((overlay ? UiStartedForOverlay : UiStarted) + at + (activate ? "" : " behind"));
+            commands.Add((overlay ? UiStartedForOverlay : UiStarted) + at + (report ? " with the report" : "") + (activate ? "" : " behind"));
             return null;
         }
     }
