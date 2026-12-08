@@ -759,7 +759,7 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
                 PlaySamples(Tone.AtClipRate.Span, ClipFiles.SampleRate, token);
                 log.Info("The tone played");
             },
-            TextSaying text when silent => () => Show(text, token),
+            TextSaying text when silent => () => Show(text, "the silent mode is on", token),
             TextSaying text => () => Speak(text, token),
         };
         Saying? outer;
@@ -902,9 +902,10 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
             return;
         }
 
+        // Without the voice, the text is shown as the silent mode shows it, so that an answer is never lost unseen.
         if (Voice() is not { } voice)
         {
-            log.Info("Text was not spoken, since the speaking voice is not there");
+            Show(text, "the speaking voice is not there", token);
             return;
         }
 
@@ -988,11 +989,12 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
     }
 
     /// <summary>
-    /// Shows text sentence by sentence in the silent mode, as written, each for its reading time, as
-    /// <see cref="Speak(TextSaying, CancellationToken)"/> speaks it: an answer whose exchange has ended is dropped, a
+    /// Shows text sentence by sentence in the silent mode, or without the voice, as written, each for its reading time,
+    /// as <see cref="Speak(TextSaying, CancellationToken)"/> speaks it: an answer whose exchange has ended is dropped, a
     /// press stops it, and a debrief lets what is more urgent be shown between two of its sentences.
     /// </summary>
-    private void Show(TextSaying text, CancellationToken token)
+    /// <param name="why">Why it is shown and not spoken, for the log's line.</param>
+    private void Show(TextSaying text, string why, CancellationToken token)
     {
         if (text.Exchange.IsCancellationRequested)
         {
@@ -1020,7 +1022,7 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
             }
         }
 
-        log.Info(string.Create(CultureInfo.InvariantCulture, $"Showed {shown} sentences of {text.Priority} text, since the silent mode is on"));
+        log.Info(string.Create(CultureInfo.InvariantCulture, $"Showed {shown} sentences of {text.Priority} text, since {why}"));
     }
 
     /// <summary>

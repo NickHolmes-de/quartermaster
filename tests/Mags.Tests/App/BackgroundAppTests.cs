@@ -49,7 +49,11 @@ public sealed class BackgroundAppTests : IDisposable
     private volatile bool _inFront = true;
     private readonly FakeGameKeyboard _keyboard = new();
     private readonly FakeKeyStore _keys = new() { Keys = { ["anthropic"] = "sk-ant-api03-MARKERkey000000000000" } };
-    private readonly FakeSynthesisLoader _voiceLoader = new(new Mags.Voice.Speaking.Lexicon([]), []);
+    // The voice knows an answer's words, so that one is spoken and not spelled out to nothing.
+    private readonly FakeSynthesisLoader _voiceLoader = new(new Mags.Voice.Speaking.Lexicon(["mining", "made", "twelve"]), []);
+
+    // Fails every request unless a test queues a response.
+    private readonly FakeLlmClient _llm = new();
     private readonly AppLog _log;
     private readonly FakeLauncher _launcher;
     private readonly BackgroundApp _app;
@@ -76,7 +80,7 @@ public sealed class BackgroundAppTests : IDisposable
         _tray,
         _launcher,
         _folder,
-        new VoiceParts(_reader, _picker, _microphone, _keyboard, _speech, _ => { }, _keys, _output, _voiceLoader, new FakeLlmClient(), downloads, _ => _inFront, Devices: () => _devices, Microphones: () => _microphones),
+        new VoiceParts(_reader, _picker, _microphone, _keyboard, _speech, _ => { }, _keys, _output, _voiceLoader, _llm, downloads, _ => _inFront, Devices: () => _devices, Microphones: () => _microphones),
         pipeName,
         events,
         updater,
@@ -1395,7 +1399,7 @@ public sealed class BackgroundAppTests : IDisposable
         var typed = await ReadUntilAsync<AppMessage.ConversationLine>(ui);
         Assert.Equal((ConversationKind.Typed, "what did MARKER-TYPED make"), (typed.Kind, typed.Text));
 
-        // The request fails here, so the panel shows the clip's words, as a line, and nothing is spoken.
+        // The request fails here, so the speaker says the clip, and its words are a line, as for a spoken question.
         var ended = await ReadUntilAsync<AppMessage.ConversationLine>(ui);
         Assert.Equal((ConversationKind.Clip, typed.Id + 1), (ended.Kind, ended.Id));
 
@@ -1409,6 +1413,32 @@ public sealed class BackgroundAppTests : IDisposable
         Assert.Contains("A typed question was refused, since it is longer than 500 characters", log, StringComparison.Ordinal);
         Assert.Contains("A typed question was refused, since it is empty", log, StringComparison.Ordinal);
         Assert.DoesNotContain("MARKER", log, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AskTyped_Answered_SpokenOrInTheSilentMode_ItsSentenceIsALineOfTheHistory(bool silent)
+    {
+        var settings = new Settings { StartWithWindows = false, SetupSeen = true, Overlay = true, SilentMode = silent, SharedButton = PushToTalkButton.Key(0x1D, extended: true) };
+        new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Save(settings);
+        _llm.Answer("Mining made twelve.");
+        using var app = Build(settings, _pipeName, events: null);
+        var run = app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await Eventually(() => app.VoiceReady);
+        await using var ui = await ConnectUiAsync();
+        await ReadUntilAsync<AppMessage.OverlayState>(ui);
+
+        await ui.WriteAsync(new UiMessage.AskTyped("what did mining make"), TestContext.Current.CancellationToken);
+
+        var typed = await ReadUntilAsync<AppMessage.ConversationLine>(ui);
+        Assert.Equal(ConversationKind.Typed, typed.Kind);
+        var answer = await ReadUntilAsync<AppMessage.ConversationLine>(ui);
+        Assert.Equal((ConversationKind.Answer, "Mining made twelve."), (answer.Kind, answer.Text));
+
+        await app.ShutdownAsync();
+        await run;
     }
 
     [Fact]

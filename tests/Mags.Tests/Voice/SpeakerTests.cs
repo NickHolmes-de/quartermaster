@@ -162,18 +162,21 @@ public sealed class SpeakerTests : IDisposable
     }
 
     [Fact]
-    public void Say_TextWithNoVoice_IsNotSpoken_AndTheNoteShows()
+    public void Say_TextWithNoVoice_IsShownAsInTheSilentMode_AndTheNoteShows()
     {
         _voice.Present = false;
         _speaker.Start();
         _speaker.NotesChanged += () => _events.Add("notes");
 
         _speaker.Say(new TextSaying("Mining made twelve."));
+        ReadThrough(1);
         Quiet();
 
         Assert.True(_speaker.VoiceMissing);
-        Assert.Contains("Text was not spoken", Log(), StringComparison.Ordinal);
+        Assert.Equal([new SpokenLine(SpokenKind.Answer, "Mining made twelve.")], _lines);
+        Assert.Contains("Showed 1 sentences of Answer text, since the speaking voice is not there", Log(), StringComparison.Ordinal);
         Assert.DoesNotContain(_events, e => e.StartsWith("say", StringComparison.Ordinal));
+        Assert.Empty(_output.Samples);
     }
 
     [Fact]
@@ -627,12 +630,13 @@ public sealed class SpeakerTests : IDisposable
         _speaker.Start();
 
         _speaker.Say(new TextSaying("First one."));
+        ReadThrough(1);
         Quiet();
         _speaker.Dispose();
 
         Assert.True(_speaker.VoiceMissing);
         Assert.Contains("The speaking voice failed to load: FormatException", Log(), StringComparison.Ordinal);
-        Assert.Contains("Text was not spoken", Log(), StringComparison.Ordinal);
+        Assert.Contains("since the speaking voice is not there", Log(), StringComparison.Ordinal);
         Assert.DoesNotContain("MARKER", Log(), StringComparison.Ordinal);
     }
 

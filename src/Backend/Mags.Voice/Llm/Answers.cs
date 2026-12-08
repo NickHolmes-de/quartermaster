@@ -63,13 +63,13 @@ public sealed class Answers(
         Rules;
 
     /// <summary>
-    /// The fixed system prompt of a typed question (docs/overlay.md "Typed Questions"): the question's, but read rather
-    /// than heard, and with no ship's systems to work, since a typed question is offered no <c>game_action</c>
+    /// The fixed system prompt of a typed question (docs/overlay.md "Typed Questions"): the question's, but typed and
+    /// read as well as heard, and with no ship's systems to work, since a typed question is offered no <c>game_action</c>
     /// (ADR 0053, LOCAL-17).
     /// </summary>
     public const string TypedSystemPrompt =
         Persona +
-        "The player is flying, and has typed a question about their earnings, costs and fuel, where a place is, or how they and their ship are doing; they read your answer. " +
+        "The player is flying, and has typed a question about their earnings, costs and fuel, where a place is, or how they and their ship are doing; they read your answer, and may hear it spoken. " +
         ToolsSentence +
         "A typed question carries no command: if the player asks for something to be done in their ship, say in one short line that they'll have to do it from their seat. " +
         Rules;
@@ -183,19 +183,19 @@ public sealed class Answers(
     /// and the queue before the exchange count towards it. Returns how it ended, which it has logged.
     /// </summary>
     public Task<ExchangeEnding> AskAsync(string words, long releasedAt, CancellationToken cancellation = default) =>
-        ExchangeAsync(words, releasedAt, say, typed: false, cancellation);
+        ExchangeAsync(words, releasedAt, typed: false, cancellation);
 
     /// <summary>
     /// Runs one exchange for a question the player typed (docs/overlay.md "Typed Questions", ADR 0053, LOCAL-17): offered
     /// <c>query</c> and <c>ship_build</c> but no <c>game_action</c>, so that it carries out no action even when the model
-    /// asks for one, and bounded, counted and ended as a spoken one is. What it says, its answer's sentences and the
-    /// clips that say why there is none, goes to <paramref name="show"/>, not the speaker, so that it is shown and not
-    /// spoken. Returns how it ended, which it has logged as it logs a spoken one.
+    /// asks for one, and bounded, counted and ended as a spoken one is. What it says goes to the speaker as a spoken
+    /// one's does, so that it is spoken and shown, or only shown in the silent mode. Returns how it ended, which
+    /// it has logged as it logs a spoken one.
     /// </summary>
-    public Task<ExchangeEnding> AskTypedAsync(string text, Action<Saying> show, CancellationToken cancellation = default) =>
-        ExchangeAsync(text, time.GetTimestamp(), show ?? throw new ArgumentNullException(nameof(show)), typed: true, cancellation);
+    public Task<ExchangeEnding> AskTypedAsync(string text, CancellationToken cancellation = default) =>
+        ExchangeAsync(text, time.GetTimestamp(), typed: true, cancellation);
 
-    private async Task<ExchangeEnding> ExchangeAsync(string words, long releasedAt, Action<Saying> sayTo, bool typed, CancellationToken cancellation)
+    private async Task<ExchangeEnding> ExchangeAsync(string words, long releasedAt, bool typed, CancellationToken cancellation)
     {
         ArgumentNullException.ThrowIfNull(words);
         if (cancellation.IsCancellationRequested)
@@ -205,20 +205,20 @@ public sealed class Answers(
 
         if (!sender.HasKey())
         {
-            sayTo(new ClipSaying(ClipTable.NoKey));
+            say(new ClipSaying(ClipTable.NoKey));
             return Ended(new(ExchangeOutcome.NotStartedNoKey));
         }
 
         var left = ExchangeTimeout - time.GetElapsedTime(releasedAt);
         if (left <= TimeSpan.Zero)
         {
-            sayTo(new ClipSaying(ClipTable.NoAnswer));
+            say(new ClipSaying(ClipTable.NoAnswer));
             return Ended(new(ExchangeOutcome.NotStartedTimedOut));
         }
 
         if (!budget.TryStart())
         {
-            sayTo(new ClipSaying(ClipTable.AnswersPaused));
+            say(new ClipSaying(ClipTable.AnswersPaused));
             return Ended(new(ExchangeOutcome.NotStartedPaused));
         }
 
@@ -228,7 +228,7 @@ public sealed class Answers(
         var sent = new Sent();
         try
         {
-            return Ended(await RunAsync(words, typed, sayTo, sent, linked.Token, cancellation).ConfigureAwait(false));
+            return Ended(await RunAsync(words, typed, sent, linked.Token, cancellation).ConfigureAwait(false));
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
@@ -238,12 +238,12 @@ public sealed class Answers(
         }
         catch (OperationCanceledException)
         {
-            sayTo(new ClipSaying(ClipTable.NoAnswer));
+            say(new ClipSaying(ClipTable.NoAnswer));
             return Ended(new(ExchangeOutcome.TimedOut, sent.Requests));
         }
         catch (LlmException e)
         {
-            sayTo(new ClipSaying(ClipTable.NoAnswer));
+            say(new ClipSaying(ClipTable.NoAnswer));
             return Ended(new(ExchangeOutcome.RequestFailed, sent.Requests, Failure: e.Message));
         }
         catch (Exception e)
@@ -251,7 +251,7 @@ public sealed class Answers(
             // Any other failure, such as a query's computation that throws, ends the exchange as a failed request does,
             // so that the player always hears why there is no answer. The log names its type only (DATA-6).
             log.Error("The exchange ended: it failed", e);
-            sayTo(new ClipSaying(ClipTable.NoAnswer));
+            say(new ClipSaying(ClipTable.NoAnswer));
             return new(ExchangeOutcome.Failed, sent.Requests, Failure: e.GetType().Name);
         }
     }
@@ -264,11 +264,10 @@ public sealed class Answers(
     }
 
     /// <param name="typed">Whether the question was typed: offered no <c>game_action</c>, and carrying out none.</param>
-    /// <param name="sayTo">Takes what the exchange says: the speaker for a spoken question, the panel for a typed one.</param>
     /// <param name="sent">Counts the requests sent, so that an exchange that throws still says how many.</param>
     /// <param name="cancellation">Ends the exchange: the player's token linked with the 30 seconds.</param>
     /// <param name="exchange">The player's token alone, handed on with the actions chosen.</param>
-    private async Task<ExchangeEnding> RunAsync(string words, bool typed, Action<Saying> sayTo, Sent sent, CancellationToken cancellation, CancellationToken exchange)
+    private async Task<ExchangeEnding> RunAsync(string words, bool typed, Sent sent, CancellationToken cancellation, CancellationToken exchange)
     {
         var today = LocalCalendar.LocalDate(time.GetUtcNow(), time.LocalTimeZone);
         var (note, situation) = await StateAsync(cancellation).ConfigureAwait(false);
@@ -290,7 +289,7 @@ public sealed class Answers(
                 [.. messages],
                 ToolChoiceNone: last,
                 thinking);
-            var answer = new SpokenAnswer(sayTo, speakAsItComes: last, exchange);
+            var answer = new SpokenAnswer(say, speakAsItComes: last, exchange);
             sent.Requests = round;
             var response = await sender.SendAsync(request, answer.Take, cancellation).ConfigureAwait(false);
             var uses = response.Content.Select(b => b.Value).OfType<ToolUseBlock>().ToList();
@@ -301,7 +300,7 @@ public sealed class Answers(
                 // An answer with no sentence would leave the player in silence: they hear that none came, as for a timeout.
                 if (answer.Sentences == 0)
                 {
-                    sayTo(new ClipSaying(ClipTable.NoAnswer));
+                    say(new ClipSaying(ClipTable.NoAnswer));
                     return new(ExchangeOutcome.NoText, round);
                 }
 
@@ -345,13 +344,13 @@ public sealed class Answers(
             if (actions.Count > 0 && !onItsOwn && !typed)
             {
                 onItsOwn = true;
-                sayTo(new ClipSaying(ClipTable.CommandOnItsOwn));
+                say(new ClipSaying(ClipTable.CommandOnItsOwn));
             }
 
             messages.Add(new LlmMessage("user", results));
         }
 
-        sayTo(new ClipSaying(ClipTable.NoAnswer));
+        say(new ClipSaying(ClipTable.NoAnswer));
         return new(ExchangeOutcome.NoAnswerAfterLastRequest, MostRequests);
     }
 

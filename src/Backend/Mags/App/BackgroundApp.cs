@@ -2134,8 +2134,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
     /// <summary>
     /// Hands a typed question to the LLM, off the dispatcher, as an exchange without actions, with the token the command
-    /// runner ends its exchange by. What it says is shown and added to the history, never spoken (docs/overlay.md
-    /// "Typed Questions"), and its end is posted back as a spoken exchange's is.
+    /// runner ends its exchange by. What it says goes to the speaker, and so to the history, as a spoken exchange's does
+    /// (docs/overlay.md "Typed Questions"), and its end is posted back as a spoken exchange's is.
     /// </summary>
     private void AskTypedExchange(string text, CancellationToken exchange)
     {
@@ -2148,7 +2148,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     {
         try
         {
-            await _answers.AskTypedAsync(text, saying => PostUnlessStopped(() => ShowTyped(saying, exchange)), exchange);
+            await _answers.AskTypedAsync(text, exchange);
         }
         catch (Exception e)
         {
@@ -2161,32 +2161,6 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                 StopWaiting(exchange);
                 _commands.ExchangeDone(exchange);
             });
-        }
-    }
-
-    /// <summary>
-    /// On the dispatcher: what a typed exchange said, as a line of the history, unless the exchange ended first, so that
-    /// an answer the player moved on from is not shown, as one is not spoken: an answer's sentence, or a clip's words.
-    /// </summary>
-    private void ShowTyped(Saying saying, CancellationToken exchange)
-    {
-        if (exchange.IsCancellationRequested)
-        {
-            return;
-        }
-
-        switch (saying)
-        {
-            case TextSaying text:
-                StopWaiting(exchange);
-                AddLine(ConversationKind.Answer, text.Text);
-                break;
-            case ClipSaying clip when ClipTable.Find(clip.Clip) is { } found:
-                StopWaiting(exchange);
-                AddLine(ConversationKind.Clip, found.Words);
-                break;
-            default:
-                break;
         }
     }
 
