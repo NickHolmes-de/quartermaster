@@ -9,7 +9,8 @@ namespace Mags.App;
 /// <summary>
 /// The Audio page's actions (docs/voice-speaking.md "The Clips"): the clips made and the test
 /// speech spoken on the speaker's thread, with the speaking voice it holds, so that no second copy of the voice is
-/// loaded, and on the device the app speaks on. Each is refused while the voice is not loaded. Called on the dispatcher.
+/// loaded, and on the device the app speaks on. Each is refused while the voice is not loaded, as the silent mode is
+/// named when it is why, and the test speech whenever the silent mode is on. Called on the dispatcher.
 /// </summary>
 /// <param name="send">Sends a message to the connected window, if one is.</param>
 internal sealed class SpeakingActions(Speaker speaker, ActionRunner runner, Action<AppMessage> send, AppLog log)
@@ -33,11 +34,12 @@ internal sealed class SpeakingActions(Speaker speaker, ActionRunner runner, Acti
 
     /// <summary>
     /// Plays a clip and speaks the made-up answer, as <c>voice test-speech</c> does: an action cancelled when the window
-    /// goes, which stops it at once.
+    /// goes, which stops it at once. Refused in the silent mode whatever is loaded, so that the mode makes no sound
+    /// (docs/voice.md "The Silent Mode").
     /// </summary>
     public void TestSpeech()
     {
-        if (Refused(ActionKind.TestSpeech))
+        if (Refused(ActionKind.TestSpeech, whileSilent: true))
         {
             return;
         }
@@ -56,10 +58,22 @@ internal sealed class SpeakingActions(Speaker speaker, ActionRunner runner, Acti
         _ => ActionOutcome.Failed,
     };
 
-    /// <summary>Whether <paramref name="kind"/> is refused, since the speaking voice is not loaded; the window is told why.</summary>
-    private bool Refused(ActionKind kind)
+    /// <summary>
+    /// Whether <paramref name="kind"/> is refused, and the window told why: in the silent mode, when it refuses
+    /// <paramref name="whileSilent"/> or no voice is loaded, since the mode loads none; else while the speaking voice is
+    /// not loaded.
+    /// </summary>
+    private bool Refused(ActionKind kind, bool whileSilent = false)
     {
-        if (speaker.VoiceLoaded)
+        var loaded = speaker.VoiceLoaded;
+        if (speaker.Silent && (whileSilent || !loaded))
+        {
+            log.Info($"The action {kind} was refused, since the silent mode is on");
+            send(new AppMessage.ActionRefused(kind, ActionRefusal.SilentMode));
+            return true;
+        }
+
+        if (loaded)
         {
             return false;
         }

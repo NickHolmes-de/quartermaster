@@ -19,11 +19,11 @@ public sealed class PipeFramingTests
         { new AppMessage.Refused(RefusalReason.NotAMessage, 5), """{"type":"refused","reason":"notAMessage","version":5}""" },
         {
             new AppMessage.SettingsState(Callouts: true, Debriefs: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null, Overlay: false),
-            """{"type":"settingsState","callouts":true,"debriefs":true,"startWithWindows":false,"gameFolder":null,"gameFolderProblem":null,"privateButton":null,"sharedButton":null,"overlay":false}"""
+            """{"type":"settingsState","callouts":true,"debriefs":true,"startWithWindows":false,"gameFolder":null,"gameFolderProblem":null,"privateButton":null,"sharedButton":null,"overlay":false,"silentMode":false,"voiceHeld":false}"""
         },
         {
-            new AppMessage.SettingsState(Callouts: false, Debriefs: false, StartWithWindows: true, GameFolder: @"D:\Games\StarCitizen\LIVE", GameFolderProblem: GameFolderProblem.NotOnThisPc, PrivateButton: "Right Ctrl", SharedButton: "button 5 on a controller 1234:ABCD", Overlay: true),
-            """{"type":"settingsState","callouts":false,"debriefs":false,"startWithWindows":true,"gameFolder":"D:\\Games\\StarCitizen\\LIVE","gameFolderProblem":"notOnThisPc","privateButton":"Right Ctrl","sharedButton":"button 5 on a controller 1234:ABCD","overlay":true}"""
+            new AppMessage.SettingsState(Callouts: false, Debriefs: false, StartWithWindows: true, GameFolder: @"D:\Games\StarCitizen\LIVE", GameFolderProblem: GameFolderProblem.NotOnThisPc, PrivateButton: "Right Ctrl", SharedButton: "button 5 on a controller 1234:ABCD", Overlay: true, SilentMode: true, VoiceHeld: true),
+            """{"type":"settingsState","callouts":false,"debriefs":false,"startWithWindows":true,"gameFolder":"D:\\Games\\StarCitizen\\LIVE","gameFolderProblem":"notOnThisPc","privateButton":"Right Ctrl","sharedButton":"button 5 on a controller 1234:ABCD","overlay":true,"silentMode":true,"voiceHeld":true}"""
         },
         { new AppMessage.GameFolderRefused(GameFolderProblem.NoChannelFolder), """{"type":"gameFolderRefused","problem":"noChannelFolder"}""" },
         { new AppMessage.AppState(new AppActivity.Waiting()), """{"type":"appState","activity":{"type":"waiting"}}""" },
@@ -34,7 +34,7 @@ public sealed class PipeFramingTests
         { new AppMessage.TelemetryState(TelemetryService.Off, new BuildOffer.CommandsOff(), Missing: true, Unreadable: false, SaysRestart: false), """{"type":"telemetryState","service":"off","offer":{"type":"commandsOff"},"missing":true,"unreadable":false,"saysRestart":false}""" },
         { new AppMessage.TelemetryState(TelemetryService.Off, new BuildOffer.NotKnown(), Missing: false, Unreadable: true, SaysRestart: false), """{"type":"telemetryState","service":"off","offer":{"type":"notKnown"},"missing":false,"unreadable":true,"saysRestart":false}""" },
         { new AppMessage.TelemetryAdded(Lines: 4, Variable: true), """{"type":"telemetryAdded","lines":4,"variable":true}""" },
-        { new AppMessage.VoiceState(new VoiceCondition.Ready(AnswersOff.NoKey, ClipsMissing: true, VoiceMissing: false, MicrophoneMissing: true), OffersTryAgain: true), """{"type":"voiceState","condition":{"type":"ready","answersOff":"noKey","clipsMissing":true,"voiceMissing":false,"microphoneMissing":true},"offersTryAgain":true}""" },
+        { new AppMessage.VoiceState(new VoiceCondition.Ready(AnswersOff.NoKey, ClipsMissing: true, VoiceMissing: false, MicrophoneMissing: true, Silent: true), OffersTryAgain: true), """{"type":"voiceState","condition":{"type":"ready","answersOff":"noKey","clipsMissing":true,"voiceMissing":false,"microphoneMissing":true,"silent":true},"offersTryAgain":true}""" },
         { new AppMessage.VoiceState(new VoiceCondition.MicrophoneDenied(), OffersTryAgain: false), """{"type":"voiceState","condition":{"type":"microphoneDenied"},"offersTryAgain":false}""" },
         { new AppMessage.AppState(new AppActivity.LedgerProblem()), """{"type":"appState","activity":{"type":"ledgerProblem"}}""" },
         { new AppMessage.OverlayState(On: true, ProcessId: 4242), """{"type":"overlayState","on":true,"processId":4242}""" },
@@ -68,6 +68,7 @@ public sealed class PipeFramingTests
         { new AppMessage.ActionEnded(6, ActionKind.TestMuteKey, ActionOutcome.SendRefused), """{"type":"actionEnded","id":6,"kind":"testMuteKey","outcome":"sendRefused"}""" },
         { new AppMessage.ActionRefused(ActionKind.SendMuteKey, ActionRefusal.MuteKeyUnusable), """{"type":"actionRefused","kind":"sendMuteKey","reason":"muteKeyUnusable"}""" },
         { new AppMessage.ActionRefused(ActionKind.MakeClips, ActionRefusal.VoiceNotLoaded), """{"type":"actionRefused","kind":"makeClips","reason":"voiceNotLoaded"}""" },
+        { new AppMessage.ActionRefused(ActionKind.TestSpeech, ActionRefusal.SilentMode), """{"type":"actionRefused","kind":"testSpeech","reason":"silentMode"}""" },
         { new AppMessage.ActionEnded(7, ActionKind.TestSpeech, ActionOutcome.Done), """{"type":"actionEnded","id":7,"kind":"testSpeech","outcome":"done"}""" },
         { new AppMessage.ActionEnded(8, ActionKind.UpdateGameData, ActionOutcome.NoGameArchive), """{"type":"actionEnded","id":8,"kind":"updateGameData","outcome":"noGameArchive"}""" },
         { new AppMessage.ActionRefused(ActionKind.UpdateGameData, ActionRefusal.NoGameFolder), """{"type":"actionRefused","kind":"updateGameData","reason":"noGameFolder"}""" },
@@ -99,6 +100,7 @@ public sealed class PipeFramingTests
         { new UiMessage.SendMuteKey(), """{"type":"sendMuteKey"}""" },
         { new UiMessage.TestMuteKey(), """{"type":"testMuteKey"}""" },
         { new UiMessage.SetDebriefs(On: false), """{"type":"setDebriefs","on":false}""" },
+        { new UiMessage.SetSilentMode(On: true), """{"type":"setSilentMode","on":true}""" },
         { new UiMessage.SetPlaybackDevice("{0.0.0.00000000}.{device}"), """{"type":"setPlaybackDevice","id":"{0.0.0.00000000}.{device}"}""" },
         { new UiMessage.SetPlaybackDevice(null), """{"type":"setPlaybackDevice","id":null}""" },
         { new UiMessage.SetMicrophone("{0.0.1.00000000}.{device}"), """{"type":"setMicrophone","id":"{0.0.1.00000000}.{device}"}""" },

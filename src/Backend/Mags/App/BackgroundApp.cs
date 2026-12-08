@@ -468,6 +468,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _speaker.NotesChanged += PostTooltip;
         _speaker.Started += line => PostUnlessStopped(() => Spoken(line));
         _speaker.Finished += () => PostUnlessStopped(SpeakerQuiet);
+        _speaker.Loaded += () => PostUnlessStopped(SpeakingVoiceLoaded);
 
         var bindings = new BindingStore(Install, DefaultActions.All, log);
         _mute = new SettingsChatMute(voice.Keyboard, () => bindings.Current);
@@ -1104,7 +1105,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             return;
         }
 
-        var state = StatusShown.Voice(_pushToTalk.Status, _answerKeySet, _llm.KeyRefused, _speaker.ClipsMissing, _speaker.VoiceMissing, _microphone.PickedMissing, OffersVoiceAgain);
+        var state = StatusShown.Voice(_pushToTalk.Status, _settings.SilentMode, _answerKeySet, _llm.KeyRefused, _speaker.ClipsMissing, _speaker.VoiceMissing, _microphone.PickedMissing, OffersVoiceAgain);
         if (state == _voiceSent)
         {
             return;
@@ -1241,7 +1242,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private AppMessage.SettingsState SettingsShown()
     {
         var (privateButton, sharedButton) = _buttonPicks.Names(_settings.Buttons);
-        return new(_settings.Callouts, _settings.Debriefs, _startsWithWindows, _settings.GameFolder, _gameFolderProblem, privateButton, sharedButton, _overlayOn);
+        return new(_settings.Callouts, _settings.Debriefs, _startsWithWindows, _settings.GameFolder, _gameFolderProblem, privateButton, sharedButton, _overlayOn, _settings.SilentMode, _settings.SilentMode && _speaker.VoiceLoaded);
     }
 
     /// <summary>
@@ -1369,6 +1370,38 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         }
 
         SendSettings();
+    }
+
+    /// <summary>
+    /// On the dispatcher: switches the silent mode as the Audio page asks (docs/voice.md "The Silent Mode"), writes it,
+    /// and sends the window what was written, even when nothing was. The speaker takes it from the next saying.
+    /// </summary>
+    private void SetSilentMode(bool on)
+    {
+        if (_store.Update(settings => settings with { SilentMode = on }) is { } changed)
+        {
+            _settings = changed;
+            _speaker.SetSilent(on);
+            ShowTooltip();
+        }
+        else
+        {
+            _log.Warning("The silent mode's setting was not kept, since the settings can't be written");
+        }
+
+        SendSettings();
+    }
+
+    /// <summary>
+    /// On the dispatcher: the speaking voice loaded, so that a window is told it is held when the silent mode was
+    /// switched on while it loaded.
+    /// </summary>
+    private void SpeakingVoiceLoaded()
+    {
+        if (_settings.SilentMode)
+        {
+            _pipe?.Send(SettingsShown());
+        }
     }
 
     /// <inheritdoc/>
@@ -1610,6 +1643,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             UiMessage.SetCallouts { On: var on } => () => SetCallouts(_ => on),
             UiMessage.SetDebriefs { On: var on } when on == _settings.Debriefs => SendSettings,
             UiMessage.SetDebriefs { On: var on } => () => SetDebriefs(_ => on),
+            UiMessage.SetSilentMode { On: var on } when on == _settings.SilentMode => SendSettings,
+            UiMessage.SetSilentMode { On: var on } => () => SetSilentMode(on),
             UiMessage.SetPlaybackDevice { Id: var id } => () => SetPlaybackDevice(id),
             UiMessage.SetMicrophone { Id: var id } => () => SetMicrophone(id),
             UiMessage.MakeClips => _speakingActions.MakeClips,
@@ -2061,7 +2096,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     /// </summary>
     private string Tooltip()
     {
-        var line = _pushToTalk.Status.Line(_answerKeySet, _llm.KeyRefused, _speaker.ClipsMissing, _speaker.VoiceMissing, _microphone.PickedMissing);
+        var line = _pushToTalk.Status.Line(_settings.SilentMode, _answerKeySet, _llm.KeyRefused, _speaker.ClipsMissing, _speaker.VoiceMissing, _microphone.PickedMissing);
         var text = $"{Status().Tooltip}\n{line}";
 
         // A problem the player can act on, before the notes, so that Windows' cut of a long tooltip takes it last.
@@ -2313,6 +2348,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _output.Use(_settings.PlaybackDevice);
         _microphone.Use(_settings.Microphone);
         _callouts.Enabled = _settings.Callouts;
+        _speaker.SetSilent(_settings.SilentMode);
         _answerKeySet = AnswerKeySet();
         var buttons = _settings.Buttons;
         if ((_pushToTalk.Status.IsReady || settingsChanged) && buttons == _voiceButtons)

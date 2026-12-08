@@ -1956,6 +1956,59 @@ public sealed class BackgroundAppTests : IDisposable
     }
 
     [Fact]
+    public async Task Pipe_SetSilentMode_WritesIt_AndSaysTheVoiceStaysLoaded()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await Eventually(() => _logText.ToString().Contains("The speaking voice loaded", StringComparison.Ordinal));
+        await using var ui = await OpenUiAsync();
+
+        await ui.WriteAsync(new UiMessage.SetSilentMode(On: true), TestContext.Current.CancellationToken);
+
+        var state = await ReadUntilAsync<AppMessage.SettingsState>(ui);
+        Assert.True(state.SilentMode);
+        Assert.True(state.VoiceHeld);
+        Assert.True(new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Load().SilentMode);
+        Assert.Contains("The silent mode is on", _logText.ToString(), StringComparison.Ordinal);
+
+        // Refused whatever is loaded, so that it makes no sound.
+        await ui.WriteAsync(new UiMessage.TestSpeech(), TestContext.Current.CancellationToken);
+        Assert.Equal(new AppMessage.ActionRefused(ActionKind.TestSpeech, ActionRefusal.SilentMode), await ReadUntilAsync<AppMessage.ActionRefused>(ui));
+
+        await ui.WriteAsync(new UiMessage.SetSilentMode(On: false), TestContext.Current.CancellationToken);
+
+        state = await ReadUntilAsync<AppMessage.SettingsState>(ui);
+        Assert.False(state.SilentMode);
+        Assert.False(state.VoiceHeld);
+        Assert.Equal(1, _voiceLoader.Loads);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task RunAsync_SilentModeOn_LoadsNoSpeakingVoice_AndTheTraySaysSo()
+    {
+        var store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
+        store.Save(new Settings { StartWithWindows = false, SetupSeen = true, SharedButton = PushToTalkButton.Key(0x1D, extended: true), SilentMode = true });
+
+        var run = _app.RunAsync();
+        await Eventually(() => _tray.Tooltips.Any(t => t.Contains("\nVoice ready, silent", StringComparison.Ordinal)));
+
+        Assert.Equal(0, _voiceLoader.Loads);
+        Assert.Contains("The silent mode is on", _logText.ToString(), StringComparison.Ordinal);
+
+        // No voice to make them with, and none will load while the mode is on.
+        await using var ui = await OpenUiAsync();
+        await ui.WriteAsync(new UiMessage.MakeClips(), TestContext.Current.CancellationToken);
+        Assert.Equal(new AppMessage.ActionRefused(ActionKind.MakeClips, ActionRefusal.SilentMode), await ReadUntilAsync<AppMessage.ActionRefused>(ui));
+        Assert.DoesNotContain(_tray.Tooltips, t => t.Contains("no speaking voice", StringComparison.Ordinal));
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
     public async Task Pipe_TheTrayTogglesDebriefs_SendsTheNewState()
     {
         var run = _app.RunAsync();

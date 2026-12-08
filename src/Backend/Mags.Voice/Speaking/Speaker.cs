@@ -12,8 +12,9 @@ namespace Mags.Voice.Speaking;
 /// dropped. Dynamic text is made ready (<see cref="SpokenText"/>), checked word by word against the voice's lexicons,
 /// and spoken sentence by sentence as the voice makes it. The voice is loaded on a worker thread as the queue starts,
 /// and freed only at the exit, since freeing it gives back none of its memory (ADR 0017). A clip that is missing has a
-/// Windows system sound stand in for it, and text the voice can't speak is not spoken. The log names clips and counts,
-/// never a word of the text (DATA-19).
+/// Windows system sound stand in for it, and text the voice can't speak is not spoken. In the silent mode nothing plays:
+/// each saying raises its lines and is held for their reading time, and the voice is not loaded (docs/voice.md "The
+/// Silent Mode"). The log names clips and counts, never a word of the text (DATA-19).
 /// </summary>
 /// <param name="standIn">Plays the system sound that stands in for a missing clip, given the clip's name.</param>
 /// <param name="spelledWords">
@@ -23,6 +24,12 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
 {
     /// <summary>The longest a callout waits to play.</summary>
     public static readonly TimeSpan CalloutWait = TimeSpan.FromSeconds(30);
+
+    /// <summary>A line's reading time in the silent mode, before its words' (docs/voice.md "The Silent Mode").</summary>
+    public static readonly TimeSpan ReadingTime = TimeSpan.FromSeconds(1.5);
+
+    /// <summary>What each word adds to a line's reading time in the silent mode.</summary>
+    public static readonly TimeSpan ReadingTimePerWord = TimeSpan.FromSeconds(0.3);
 
     private readonly Lock _gate = new();
     private readonly AutoResetEvent _wake = new(false);
@@ -45,6 +52,7 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
 
     private bool _clipsMissing;
     private bool _voiceMissing;
+    private bool _silent;
 
     // Set by CheckAgain, so that the speaker's thread, which alone reads the clips' cache, forgets the clips it holds
     // before it next plays one, so that a clip made or made again meanwhile is read anew.
@@ -69,6 +77,12 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
     /// </summary>
     public event Action? Finished;
 
+    /// <summary>
+    /// Raised on the load's thread once the speaking voice has loaded, so that a window is told the voice is held when
+    /// the silent mode was switched on while it loaded.
+    /// </summary>
+    public event Action? Loaded;
+
     /// <summary>Whether a clip was missing or stale at the start, so that a system sound stands in for it.</summary>
     public bool ClipsMissing
     {
@@ -81,14 +95,29 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
         }
     }
 
-    /// <summary>Whether the voice's files were missing at the start, or the voice failed to load, so that no text is spoken.</summary>
+    /// <summary>
+    /// Whether the voice's files were missing at the start, or the voice failed to load, so that no text is spoken; false
+    /// in the silent mode, which speaks no text.
+    /// </summary>
     public bool VoiceMissing
     {
         get
         {
             lock (_gate)
             {
-                return _voiceMissing;
+                return _voiceMissing && !_silent;
+            }
+        }
+    }
+
+    /// <summary>Whether the silent mode is on (<see cref="SetSilent"/>).</summary>
+    public bool Silent
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _silent;
             }
         }
     }
@@ -201,7 +230,8 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
 
     /// <summary>
     /// Starts the queue's thread, as voice loads with the app, checks the clips and that the voice's files are there, and
-    /// starts loading the voice when they are, so that the first text finds it ready. The queue then runs until the app
+    /// starts loading the voice when they are, so that the first text finds it ready, unless the silent mode is on
+    /// (<see cref="SetSilent"/>), when it neither looks for the voice nor loads it. The queue then runs until the app
     /// exits (<see cref="Dispose"/>); a second start, or one after it, does nothing.
     /// </summary>
     public void Start()
@@ -223,19 +253,10 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
             log.Info($"Clips missing, so a system sound stands in for them: {string.Join(", ", stale.Select(c => c.Name))}");
         }
 
-        var voiceMissing = !voiceLoader.FilesPresent();
-        if (voiceMissing)
+        SetNotes(stale.Count > 0, voiceMissing: null);
+        if (!Silent)
         {
-            log.Info("The speaking voice's files are missing, so no answer or debrief can be spoken");
-        }
-
-        SetNotes(stale.Count > 0, voiceMissing);
-        if (!voiceMissing)
-        {
-            lock (_gate)
-            {
-                _loading ??= Task.Run(LoadVoice);
-            }
+            LookForVoice();
         }
 
         _thread = new Thread(Run) { IsBackground = true, Name = "Speaker" };
@@ -243,14 +264,81 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
     }
 
     /// <summary>
+    /// Switches the silent mode (docs/voice.md "The Silent Mode"): nothing plays from the next saying, and each is shown
+    /// for its reading time instead. Set before <see cref="Start"/>, so that the voice is not loaded while it is on.
+    /// Switched on while the queue runs, a voice loaded stays loaded until the exit (ADR 0054); switched off, the voice
+    /// is looked for and loaded then, unless it is loaded or loading. Nothing after the exit.
+    /// </summary>
+    public void SetSilent(bool silent)
+    {
+        bool running;
+        lock (_gate)
+        {
+            if (_disposed || _silent == silent)
+            {
+                return;
+            }
+
+            _silent = silent;
+            running = _running;
+        }
+
+        log.Info(silent ? "The silent mode is on" : "The silent mode is off");
+        if (running && !silent)
+        {
+            LookForVoice();
+        }
+
+        // The "no speaking voice" note shows only while the mode is off.
+        NotesChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// Checks that the voice's files are there and starts loading it when they are and it is neither loaded nor
+    /// loading, so that the first text finds it ready; nothing in the silent mode, which loads no voice.
+    /// </summary>
+    private void LookForVoice()
+    {
+        var voiceMissing = !voiceLoader.FilesPresent();
+        bool changed;
+        lock (_gate)
+        {
+            // In the same lock as the load's start, so that a load the exit overtakes is one it waits for.
+            if (!_running || _disposed || _silent || _voice is not null || _loading is not null)
+            {
+                return;
+            }
+
+            changed = _voiceMissing != voiceMissing;
+            _voiceMissing = voiceMissing;
+            if (!voiceMissing)
+            {
+                _loading = Task.Run(LoadVoice);
+            }
+        }
+
+        if (voiceMissing)
+        {
+            log.Info("The speaking voice's files are missing, so no answer or debrief can be spoken");
+        }
+
+        if (changed)
+        {
+            NotesChanged?.Invoke();
+        }
+    }
+
+    /// <summary>
     /// Checks the clips and the voice's files again, as "Try voice again" and the end of the Voice Files page's
     /// downloads ask, so that what was placed while the app runs is taken up with no restart (docs/voice.md "Loading
     /// Voice"): it reads <c>clips.txt</c> again, forgets the clips it holds so that one made meanwhile plays, and
     /// starts loading the voice when its files have appeared and none is loaded or loading. A voice already loaded is
-    /// never freed or loaded again (ADR 0030). Nothing before the start or after the exit.
+    /// never freed or loaded again (ADR 0054). In the silent mode it checks only the clips, so that nothing loads the
+    /// memory the mode saves. Nothing before the start or after the exit.
     /// </summary>
     public void CheckAgain()
     {
+        bool silent;
         lock (_gate)
         {
             if (!_running || _disposed)
@@ -259,17 +347,24 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
             }
 
             _forgetClips = true;
+            silent = _silent;
         }
 
         var stale = clips.Stale();
-        var filesPresent = voiceLoader.FilesPresent();
         log.Info(stale.Count > 0 ? $"Checked the clips again: still missing {string.Join(", ", stale.Select(c => c.Name))}" : "Checked the clips again: none is missing");
+        if (silent)
+        {
+            SetNotes(stale.Count > 0, voiceMissing: null);
+            return;
+        }
+
+        var filesPresent = voiceLoader.FilesPresent();
         bool changed;
         lock (_gate)
         {
             // In the same lock as the check, so that a load the exit overtakes is one it waits for, and the notes are
             // written with what the voice is at this moment: a load under way or started here says itself whether it
-            // failed, so its note is left as it is.
+            // failed, so its note is left as it is. The silent mode switched on meanwhile starts no load.
             if (_disposed)
             {
                 return;
@@ -279,7 +374,7 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
             changed = _clipsMissing != stale.Count > 0 || _voiceMissing != voiceMissing;
             _clipsMissing = stale.Count > 0;
             _voiceMissing = voiceMissing;
-            if (_voice is null && _loading is null && filesPresent)
+            if (_voice is null && _loading is null && filesPresent && !_silent)
             {
                 _loading = Task.Run(LoadVoice);
                 log.Info("The speaking voice's files are there, so it is loading");
@@ -653,14 +748,18 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
 
     private void Play(Saying saying, long queuedAt, CancellationToken token)
     {
+        // Read as each saying starts, so that the mode switched takes effect from the next.
+        var silent = Silent;
         Action play = saying switch
         {
-            ClipSaying clip => () => PlayClip(clip, queuedAt, token),
+            ClipSaying clip => () => PlayClip(clip, queuedAt, token, silent: silent),
+            ToneSaying when silent => () => log.Info("The tone was not played, since the silent mode is on"),
             ToneSaying => () =>
             {
                 PlaySamples(Tone.AtClipRate.Span, ClipFiles.SampleRate, token);
                 log.Info("The tone played");
             },
+            TextSaying text when silent => () => Show(text, token),
             TextSaying text => () => Speak(text, token),
         };
         Saying? outer;
@@ -688,7 +787,11 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
     /// <see cref="ClipSaying.Ended"/> whether its own samples began to play, whether it ended, was cut off or failed.
     /// </summary>
     /// <param name="shown">Whether <see cref="Started"/> is raised for it: false for the test speech.</param>
-    private void PlayClip(ClipSaying clip, long queuedAt, CancellationToken token, bool shown = true)
+    /// <param name="silent">
+    /// Whether the silent mode is on, when the clip's words are shown for their reading time in place of its samples, and
+    /// it counts as begun.
+    /// </param>
+    private void PlayClip(ClipSaying clip, long queuedAt, CancellationToken token, bool shown = true, bool silent = false)
     {
         var began = false;
         try
@@ -702,6 +805,20 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
             if (clip.StillDue is { } due && !due())
             {
                 log.Info($"The clip {clip.Clip} was dropped, since its condition is gone");
+                return;
+            }
+
+            if (silent)
+            {
+                // Begun, so that a question's confirmation is timed from the end of its reading time, as from a clip's.
+                if (ClipTable.Find(clip.Clip) is { } found)
+                {
+                    began = true;
+                    ClipStarted(clip, shown && !token.IsCancellationRequested);
+                    Hold(found.Words, token);
+                }
+
+                log.Info($"The clip {clip.Clip} was shown, since the silent mode is on");
                 return;
             }
 
@@ -870,6 +987,52 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
         log.Info(string.Create(CultureInfo.InvariantCulture, $"Spoke {sentences.Count} sentences of {text.Priority} text in {(long)time.GetElapsedTime(start).TotalMilliseconds} ms, {spelled} words spelled out"));
     }
 
+    /// <summary>
+    /// Shows text sentence by sentence in the silent mode, as written, each for its reading time, as
+    /// <see cref="Speak(TextSaying, CancellationToken)"/> speaks it: an answer whose exchange has ended is dropped, a
+    /// press stops it, and a debrief lets what is more urgent be shown between two of its sentences.
+    /// </summary>
+    private void Show(TextSaying text, CancellationToken token)
+    {
+        if (text.Exchange.IsCancellationRequested)
+        {
+            log.Info("An answer's text was dropped, since its exchange had ended");
+            return;
+        }
+
+        var kind = text.Priority == SpeechPriority.Debrief ? SpokenKind.Debrief : SpokenKind.Answer;
+        var shown = 0;
+        foreach (var sentence in SpokenText.Sentences(text.Text))
+        {
+            var written = sentence.Trim();
+            if (!written.Any(char.IsLetterOrDigit))
+            {
+                continue;
+            }
+
+            token.ThrowIfCancellationRequested();
+            LineStarted(new SpokenLine(kind, written));
+            Hold(written, token);
+            shown++;
+            if (text.Priority == SpeechPriority.Debrief && Waiting(SpeechPriority.Callout))
+            {
+                PlayWaiting(token);
+            }
+        }
+
+        log.Info(string.Create(CultureInfo.InvariantCulture, $"Showed {shown} sentences of {text.Priority} text, since the silent mode is on"));
+    }
+
+    /// <summary>
+    /// Holds the speaker's thread for a line's reading time in the silent mode, 1.5 seconds and 0.3 seconds a word, so
+    /// that the queue paces what is shown as it paces what is heard. A press stops it.
+    /// </summary>
+    private void Hold(string line, CancellationToken token)
+    {
+        var words = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+        Task.Delay(ReadingTime + (ReadingTimePerWord * words), time, token).GetAwaiter().GetResult();
+    }
+
     /// <summary>Plays what waits that is more urgent than a debrief, between two of its sentences.</summary>
     private void PlayWaiting(CancellationToken token)
     {
@@ -967,12 +1130,13 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
             return null;
         }
 
+        SetNotes(clipsMissing: null, voiceMissing: voice is null);
         if (voice is not null)
         {
             log.Info(string.Create(CultureInfo.InvariantCulture, $"The speaking voice loaded in {(long)time.GetElapsedTime(start).TotalMilliseconds} ms"));
+            Loaded?.Invoke();
         }
 
-        SetNotes(clipsMissing: null, voiceMissing: voice is null);
         return voice;
     }
 

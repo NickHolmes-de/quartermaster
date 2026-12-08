@@ -108,6 +108,13 @@ internal sealed record Settings
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Overlay { get; init; }
 
+    /// <summary>
+    /// Whether the silent mode is on (docs/voice.md "The Silent Mode"): nothing plays, and what voice would say is shown
+    /// in the overlay. False, the default, is not written, so that a file from before the setting writes back unchanged.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool SilentMode { get; init; }
+
     /// <summary>The push-to-talk buttons picked.</summary>
     internal PushToTalkButtons Buttons => new(PrivateButton, SharedButton);
 

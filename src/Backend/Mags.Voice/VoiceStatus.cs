@@ -86,12 +86,18 @@ public union VoiceStatus(
     /// </summary>
     /// <param name="keySet">Whether the LLM's key was set when the settings were last read.</param>
     /// <param name="keyRefused">Whether the LLM refused the key at its last request.</param>
-    public string Line(bool keySet, bool keyRefused, bool clipsMissing, bool voiceMissing, bool microphoneMissing)
+    /// <param name="silent">Whether the silent mode is on (docs/voice.md "The Silent Mode").</param>
+    public string Line(bool silent, bool keySet, bool keyRefused, bool clipsMissing, bool voiceMissing, bool microphoneMissing)
     {
         var line = Text;
         if (this is not VoiceReady)
         {
             return line;
+        }
+
+        if (silent)
+        {
+            line += ", silent";
         }
 
         if (!keySet)

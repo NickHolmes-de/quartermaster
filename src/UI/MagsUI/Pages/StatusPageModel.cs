@@ -176,6 +176,11 @@ internal sealed class StatusPageModel : PageModel, INotifyPropertyChanged
     private static string Ready(VoiceCondition.Ready ready)
     {
         var notes = new List<string>();
+        if (ready.Silent)
+        {
+            notes.Add("silent");
+        }
+
         switch (ready.AnswersOff)
         {
             case AnswersOff.NoKey:

@@ -163,6 +163,11 @@ public closed record AppMessage
     /// <param name="PrivateButton">The private push-to-talk button's name, such as "Right Ctrl"; null when none is picked.</param>
     /// <param name="SharedButton">The shared push-to-talk button's name; null when none is picked.</param>
     /// <param name="Overlay">Whether the overlay's switch is on, as the tray's check mark shows it.</param>
+    /// <param name="SilentMode">Whether the silent mode is on, so that nothing plays and what voice says is shown in the overlay.</param>
+    /// <param name="VoiceHeld">
+    /// Whether the speaking voice stays loaded though the silent mode is on, as after it was switched on while the app
+    /// ran, so that the switch says its memory is freed at the next start.
+    /// </param>
     public sealed record SettingsState(
         bool Callouts,
         bool Debriefs,
@@ -171,7 +176,9 @@ public closed record AppMessage
         GameFolderProblem? GameFolderProblem,
         string? PrivateButton,
         string? SharedButton,
-        bool Overlay) : AppMessage;
+        bool Overlay,
+        bool SilentMode = false,
+        bool VoiceHeld = false) : AppMessage;
 
     /// <summary>
     /// The press a pick took, sent to the window that asked before the pick's <see cref="ActionEnded"/>, so that the

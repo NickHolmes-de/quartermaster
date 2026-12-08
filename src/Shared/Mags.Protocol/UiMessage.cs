@@ -24,6 +24,7 @@ namespace Mags.Protocol;
 [JsonDerivedType(typeof(SendMuteKey), "sendMuteKey")]
 [JsonDerivedType(typeof(TestMuteKey), "testMuteKey")]
 [JsonDerivedType(typeof(SetDebriefs), "setDebriefs")]
+[JsonDerivedType(typeof(SetSilentMode), "setSilentMode")]
 [JsonDerivedType(typeof(SetPlaybackDevice), "setPlaybackDevice")]
 [JsonDerivedType(typeof(SetMicrophone), "setMicrophone")]
 [JsonDerivedType(typeof(MakeClips), "makeClips")]
@@ -91,6 +92,12 @@ public closed record UiMessage
     /// The player switched the debriefs <paramref name="On"/> or off, as <see cref="SetCallouts"/> does the callouts.
     /// </summary>
     public sealed record SetDebriefs(bool On) : UiMessage;
+
+    /// <summary>
+    /// The player switched the silent mode <paramref name="On"/> or off on the Audio page (docs/voice.md "The Silent
+    /// Mode"). The app answers with a <see cref="AppMessage.SettingsState"/> of what was written.
+    /// </summary>
+    public sealed record SetSilentMode(bool On) : UiMessage;
 
     /// <summary>
     /// The player picked the playback device <paramref name="Id"/> to speak on, or Windows' default with null, as

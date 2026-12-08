@@ -777,6 +777,137 @@ public sealed class SpeakerTests : IDisposable
         Assert.Equal(SpeakerWorkEnd.Stopped, await making.WaitAsync(Wait, TestContext.Current.CancellationToken));
     }
 
+    [Fact]
+    public void Silent_AtTheStart_LoadsNoVoice_AndShowsNoNoteOfIt()
+    {
+        _speaker.SetSilent(true);
+
+        _speaker.Start();
+        _speaker.CheckAgain();
+        Quiet();
+
+        Assert.Equal(0, _voice.Loads);
+        Assert.False(_speaker.VoiceLoaded);
+        Assert.False(_speaker.VoiceMissing);
+    }
+
+    [Fact]
+    public void Silent_EachSayingShowsItsLinesForTheirReadingTime_AndPlaysNothing()
+    {
+        MakeClips();
+        _speaker.SetSilent(true);
+        _speaker.Start();
+        _speaker.Hold(true);
+        _speaker.Say(new ClipSaying("no_focus", Ended: began => _events.Add($"ended {began}")));
+        _speaker.Say(new ToneSaying());
+        _speaker.Say(new TextSaying("First one. Second two."));
+
+        _speaker.Hold(false);
+        ReadThrough(1, checkBefore: () =>
+        {
+            // The clip's line shows, and its end waits for its reading time.
+            Assert.Single(_lines);
+            Assert.Empty(_events);
+        });
+        ReadThrough(2);
+        ReadThrough(3);
+        Quiet();
+
+        Assert.Equal(
+            [
+                new SpokenLine(SpokenKind.Clip, "The game needs the focus."),
+                new SpokenLine(SpokenKind.Answer, "First one."),
+                new SpokenLine(SpokenKind.Answer, "Second two."),
+            ],
+            _lines);
+        Assert.Equal([TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(2.1), TimeSpan.FromSeconds(2.1)], _time.Dues);
+        Assert.Equal(["ended True"], _events);
+        Assert.Empty(_output.Samples);
+        Assert.Contains("The tone was not played, since the silent mode is on", Log(), StringComparison.Ordinal);
+        Assert.Contains("Showed 2 sentences of Answer text", Log(), StringComparison.Ordinal);
+        Assert.DoesNotContain("First", Log(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Silent_APressDuringALinesReadingTime_DropsTheRest()
+    {
+        _speaker.SetSilent(true);
+        _speaker.Start();
+
+        _speaker.Say(new TextSaying("First one. Second two."));
+        Assert.True(SpinWait.SpinUntil(() => _time.Dues.Count == 1, Wait));
+        _speaker.Hold(true);
+        _speaker.Hold(false);
+        Quiet();
+
+        Assert.Single(_lines);
+        Assert.Contains("stopped by a press, and dropped", Log(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Silent_SwitchedOffWhileRunning_LoadsTheVoiceOnce()
+    {
+        var loaded = 0;
+        _speaker.Loaded += () => Interlocked.Increment(ref loaded);
+        _speaker.SetSilent(true);
+        _speaker.Start();
+        Quiet();
+
+        _speaker.SetSilent(false);
+        Assert.True(SpinWait.SpinUntil(() => _speaker.VoiceLoaded, Wait));
+        _speaker.SetSilent(true);
+        _speaker.SetSilent(false);
+        _speaker.Say(new TextSaying("First one."));
+        Quiet();
+
+        Assert.Equal(1, _voice.Loads);
+        Assert.Equal(1, loaded);
+        Assert.Equal(["say First one."], _events);
+    }
+
+    [Fact]
+    public void Silent_SwitchedOnWhileRunning_ShowsTheNextSaying_AndKeepsTheVoice()
+    {
+        StartWithVoice();
+
+        _speaker.SetSilent(true);
+        _speaker.Say(new TextSaying("First one."));
+        ReadThrough(1);
+        Quiet();
+
+        Assert.Equal([new SpokenLine(SpokenKind.Answer, "First one.")], _lines);
+        Assert.Empty(_events);
+        Assert.True(_speaker.VoiceLoaded);
+        Assert.False(_voice.Voice!.Disposed);
+    }
+
+    [Fact]
+    public void Silent_HidesTheNoteOfNoVoice_UntilSwitchedOff()
+    {
+        _voice.Present = false;
+        _speaker.Start();
+        var notes = 0;
+        _speaker.NotesChanged += () => notes++;
+
+        _speaker.SetSilent(true);
+        Assert.False(_speaker.VoiceMissing);
+        _speaker.SetSilent(false);
+
+        Assert.True(_speaker.VoiceMissing);
+        Assert.Equal(2, notes);
+        Assert.Equal(0, _voice.Loads);
+    }
+
+    /// <summary>
+    /// Waits until the <paramref name="count"/>th line's reading time has begun, checks what it is given, and ends it.
+    /// </summary>
+    private void ReadThrough(int count, Action? checkBefore = null)
+    {
+        Assert.True(SpinWait.SpinUntil(() => _time.Dues.Count >= count, Wait));
+        checkBefore?.Invoke();
+        _time.FireAll();
+    }
+
     /// <summary>Starts the speaker and waits for its voice to load.</summary>
     private void StartWithVoice()
     {

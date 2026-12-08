@@ -90,7 +90,7 @@ A panel is a block of the overlay with one job, drawn in a window of its own. Ea
 
 ## The Voice Panel
 
-What the player said and what the app answered, as it happens, so that the player sees what was heard and never wonders whether the app works. In the silent mode it is where everything voice would say is shown (`docs/voice.md` "The Silent Mode"). Built: `VoicePanel` over `VoicePanelModel` (`docs/app.md` "The UI Executable"), from what the background app sends (`docs/app-pipe.md` "The Overlay"), in the always-on mode; the interactive mode is #623 and the silent mode #622.
+What the player said and what the app answered, as it happens, so that the player sees what was heard and never wonders whether the app works. In the silent mode it is where everything voice would say is shown (`docs/voice.md` "The Silent Mode"). Built: `VoicePanel` over `VoicePanelModel` (`docs/app.md` "The UI Executable"), from what the background app sends (`docs/app-pipe.md` "The Overlay"), in the always-on mode, and in the silent mode; the interactive mode is #623.
 
 - **The stages it shows**, each from the background app as it happens ("The Pipe's Messages"):
   - **Listening**, while a push-to-talk button is held: "Listening", with "chat muted" in private mode once the mute key went down, or "chat open" in shared mode, so that the player sees whether their chat hears them (`docs/voice-listening.md` "The Two Modes"). A private press whose mute key was refused shows "chat not muted".
@@ -208,7 +208,7 @@ What the design adds to the pipe (`docs/app-pipe.md` "The Messages"), by directi
 - **`setPanel`**, with a panel's `panel`, `shown`, `corner`, `x` and `y`.
 - **`listConversation`**, with nothing more.
 - **`askTyped`**, with the `text`, at most 500 characters.
-- **`setSilentMode`**, with `on` (`docs/voice.md` "The Silent Mode").
+- **`setSilentMode`**, with `on` (`docs/voice.md` "The Silent Mode"). Built.
 - **`askReport`**, with the `period`; **`listUnplaced`**, with nothing more; **`setLabel`**, with the entry's kind and the label chosen.
 
 - **The bound holds for each**: the history is bounded by its `conversation` message's size, and a report page is cut to fit.

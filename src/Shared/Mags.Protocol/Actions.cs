@@ -110,6 +110,12 @@ public enum ActionRefusal
     VoiceNotLoaded,
 
     /// <summary>
+    /// The silent mode is on: the test speech would make a sound, and the clips can't be made while it loads no speaking
+    /// voice (docs/voice.md "The Silent Mode").
+    /// </summary>
+    SilentMode,
+
+    /// <summary>
     /// No game folder is found for the store of places' update: the game is not running, no folder is set in General or
     /// the one set was refused, and the default install folder is not there; or the running game's folder is not there.
     /// </summary>

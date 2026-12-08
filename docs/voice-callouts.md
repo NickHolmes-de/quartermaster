@@ -45,7 +45,7 @@ What the app says without being asked: the callouts and the debriefs. Rules in t
 
 ### Silencing
 
-- **There is no switch for voice yet** (`docs/voice.md` "Loading Voice"; the silent mode is designed in "The Silent Mode" there): what follows is what silences the speaking nobody asked for, and a player who wants all of voice gone quits the app from the tray.
+- **The silent mode silences every sound**, and shows what would be said in the overlay instead (`docs/voice.md` "The Silent Mode"): what follows is what silences the speaking nobody asked for, heard or shown, and a player who wants all of voice gone quits the app from the tray.
 - **The tray menu's "Callouts" and "Debriefs" items**, each with a check mark, switch each on and off. They are on until the player first switches them off, and kept in the settings, so that the choice lasts. The settings window's Audio page has a Callouts and a Debriefs switch too, which the background app keeps in step with the tray's, each way (`docs/app-pipe.md` "The Settings").
 - **"Mute callouts"**, spoken, silences both until "callouts on" or until the game stops. It is held in memory only (`Callouts.Muted`), so that a mute forgotten in one session does not silence the next. A callout that falls due while muted counts as played, so that nothing stale plays once the mute ends. The tray's items are the lasting setting, kept as `callouts` and `debriefs` in the settings. `CommandRunner` hands the app's own phrases to `OwnPhrases`, in the executable's `App`, which plays "Callouts muted." or "Callouts on.", and asks `DebriefTriggers` for a debrief.
 - **A press** stops what is playing ("The Rules").

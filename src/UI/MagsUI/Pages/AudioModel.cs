@@ -9,8 +9,9 @@ namespace MagsUI.Pages;
 /// Speaks"): the microphone push-to-talk opens and the playback device the app speaks on, each picked from the connected
 /// devices the app sent, or Windows' default; "Make clips", with the share made and "Cancel" while they are made, and
 /// "Test speech", with "Cancel" while it plays, each run by the app with the speaking voice it holds; whether every clip
-/// is made, from the app's setup state; and the Callouts and Debriefs switches, kept in step with the tray's through the
-/// app. The page shows what the app answers, never what was asked.
+/// is made, from the app's setup state; the Callouts and Debriefs switches, kept in step with the tray's through the
+/// app; and the Silent Mode switch with its note (docs/voice.md "The Silent Mode"). The page shows what the app answers,
+/// never what was asked.
 /// </summary>
 internal sealed class AudioModel : PageModel, INotifyPropertyChanged
 {
@@ -99,6 +100,10 @@ internal sealed class AudioModel : PageModel, INotifyPropertyChanged
     {
         (_, { Kind: ActionKind.MakeClips or ActionKind.TestSpeech, Reason: ActionRefusal.VoiceNotLoaded }) =>
             "The speaking voice is not loaded. Download it on Voice Files, or wait while it loads, then try again.",
+        (_, { Kind: ActionKind.TestSpeech, Reason: ActionRefusal.SilentMode }) =>
+            "The silent mode is on, so Mags says nothing aloud. Switch it off below to hear the test speech.",
+        (_, { Kind: ActionKind.MakeClips, Reason: ActionRefusal.SilentMode }) =>
+            "The silent mode loads no speaking voice to make the clips with. Switch it off below, then make them.",
         (_, { Kind: ActionKind.MakeClips or ActionKind.TestSpeech }) => "Something else is running. Try once it ends.",
         ({ Kind: ActionKind.MakeClips, Outcome: var outcome }, _) => outcome switch
         {

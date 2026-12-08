@@ -100,6 +100,23 @@
         </StackPanel>
       </DockPanel>
       <Border Classes="divider" />
+      <DockPanel>
+        <ToggleSwitch DockPanel.Dock="Right"
+                      OnContent=""
+                      OffContent=""
+                      MinWidth="0"
+                      AutomationProperties.LabeledBy="{Binding #SilentModeLabel}"
+                      IsEnabled="{Binding Settings.Known}"
+                      IsChecked="{Binding Settings.SilentMode, Mode=TwoWay}" />
+        <StackPanel Spacing="4" VerticalAlignment="Center">
+          <TextBlock x:Name="SilentModeLabel" Classes="label" Text="Silent mode" />
+          <TextBlock Classes="muted" TextWrapping="Wrap" Text="Show what Mags would say in the overlay, and say nothing aloud." />
+          <TextBlock TextWrapping="Wrap"
+                     IsVisible="{Binding Settings.SilentModeNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                     Text="{Binding Settings.SilentModeNote}" />
+        </StackPanel>
+      </DockPanel>
+      <Border Classes="divider" />
     </StackPanel>
   </StackPanel>
 </UserControl>

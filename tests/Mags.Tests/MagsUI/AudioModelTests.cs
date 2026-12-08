@@ -211,4 +211,31 @@ public sealed class AudioModelTests
         Assert.True(_settings.DebriefsOn);
         Assert.Equal([false], asked);
     }
+
+    [Fact]
+    public void SilentMode_Flipped_AsksTheApp_AndItsNoteFollowsTheOverlayAndTheVoiceHeld()
+    {
+        var asked = new List<bool>();
+        _settings.SilentModeRequested += asked.Add;
+        _settings.Show(new AppMessage.SettingsState(Callouts: true, Debriefs: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null, Overlay: true));
+        Assert.Equal("", _settings.SilentModeNote);
+
+        _settings.SilentMode = true;
+
+        Assert.Equal([true], asked);
+        Assert.Equal("", _settings.SilentModeNote);
+
+        _settings.Show(new AppMessage.SettingsState(Callouts: true, Debriefs: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null, Overlay: false, SilentMode: true, VoiceHeld: true));
+
+        Assert.Equal($"{StatusModel.OverlayOffNote} {StatusModel.VoiceHeldNote}", _settings.SilentModeNote);
+        Assert.Equal([true], asked);
+    }
+
+    [Fact]
+    public void TestSpeech_RefusedInTheSilentMode_SaysWhy()
+    {
+        _actions.Show(new AppMessage.ActionRefused(ActionKind.TestSpeech, ActionRefusal.SilentMode));
+
+        Assert.StartsWith("The silent mode is on", _model.EndText, StringComparison.Ordinal);
+    }
 }

@@ -6,7 +6,7 @@ namespace MagsUI;
 
 /// <summary>
 /// What the window shows, which it binds to with compiled bindings: the link's sentence, and the settings as the
-/// background app last sent them: the Callouts, Debriefs, Start with Windows and Overlay switches, and the game's folder with a note on
+/// background app last sent them: the Callouts, Debriefs, Silent Mode, Start with Windows and Overlay switches, and the game's folder with a note on
 /// why it is not used. The settings can be changed only while the app's state is known.
 /// </summary>
 internal sealed class StatusModel : INotifyPropertyChanged
@@ -20,6 +20,12 @@ internal sealed class StatusModel : INotifyPropertyChanged
     /// <summary>What the note says when the folder dialog failed.</summary>
     public const string PickFailed = "The folder dialog could not be opened, so the folder was not changed.";
 
+    /// <summary>What the Silent Mode switch says while the overlay's switch is off.</summary>
+    public const string OverlayOffNote = "The overlay is off, so nothing Mags says is seen or heard. Switch it on in General.";
+
+    /// <summary>What the Silent Mode switch says while the speaking voice stays loaded.</summary>
+    public const string VoiceHeldNote = "The voice's memory is freed at the next start.";
+
     private string _status = new LinkState(new Reaching()).Text;
     private bool _linkDown;
     private bool _known;
@@ -27,6 +33,8 @@ internal sealed class StatusModel : INotifyPropertyChanged
     private bool _debriefsOn;
     private bool _startWithWindows;
     private bool _overlay;
+    private bool _silentMode;
+    private bool _voiceHeld;
     private string? _gameFolder;
     private string _gameFolderNote = "";
     private string? _privateButton;
@@ -42,6 +50,9 @@ internal sealed class StatusModel : INotifyPropertyChanged
 
     /// <summary>Raised when the player flips the Debriefs switch, with the state they asked for.</summary>
     public event Action<bool>? DebriefsRequested;
+
+    /// <summary>Raised when the player flips the Silent Mode switch, with the state they asked for.</summary>
+    public event Action<bool>? SilentModeRequested;
 
     /// <summary>Raised when the player flips the Start with Windows switch, with the state they asked for.</summary>
     public event Action<bool>? StartWithWindowsRequested;
@@ -106,6 +117,49 @@ internal sealed class StatusModel : INotifyPropertyChanged
         }
     }
 
+    /// <summary>The Silent Mode switch, as <see cref="CalloutsOn"/> is (docs/voice.md "The Silent Mode").</summary>
+    public bool SilentMode
+    {
+        get => _silentMode;
+        set
+        {
+            if (Set(ref _silentMode, value, nameof(SilentMode)))
+            {
+                Raise(nameof(SilentModeNote));
+                SilentModeRequested?.Invoke(value);
+            }
+        }
+    }
+
+    /// <summary>
+    /// What the Silent Mode switch says while it is on: that nothing is seen either while the overlay is off, and that
+    /// the speaking voice's memory is freed only at the next start while it stays loaded; empty when there is nothing
+    /// to say.
+    /// </summary>
+    public string SilentModeNote
+    {
+        get
+        {
+            if (!_silentMode)
+            {
+                return "";
+            }
+
+            var notes = new List<string>();
+            if (!_overlay)
+            {
+                notes.Add(OverlayOffNote);
+            }
+
+            if (_voiceHeld)
+            {
+                notes.Add(VoiceHeldNote);
+            }
+
+            return string.Join(" ", notes);
+        }
+    }
+
     /// <summary>The Start with Windows switch, as <see cref="CalloutsOn"/> is.</summary>
     public bool StartWithWindows
     {
@@ -127,6 +181,7 @@ internal sealed class StatusModel : INotifyPropertyChanged
         {
             if (Set(ref _overlay, value, nameof(Overlay)))
             {
+                Raise(nameof(SilentModeNote));
                 OverlayRequested?.Invoke(value);
             }
         }
@@ -184,6 +239,13 @@ internal sealed class StatusModel : INotifyPropertyChanged
         PutDebriefsBack(state.Debriefs);
         PutStartWithWindowsBack(state.StartWithWindows);
         PutOverlayBack(state.Overlay);
+        PutSilentModeBack(state.SilentMode);
+        if (_voiceHeld != state.VoiceHeld)
+        {
+            _voiceHeld = state.VoiceHeld;
+            Raise(nameof(SilentModeNote));
+        }
+
         if (state.GameFolder != _gameFolder)
         {
             _pickNote = "";
@@ -217,7 +279,22 @@ internal sealed class StatusModel : INotifyPropertyChanged
     public void PutStartWithWindowsBack(bool on) => Set(ref _startWithWindows, on, nameof(StartWithWindows));
 
     /// <summary>Puts the Overlay switch back, as <see cref="PutCalloutsBack"/> does.</summary>
-    public void PutOverlayBack(bool on) => Set(ref _overlay, on, nameof(Overlay));
+    public void PutOverlayBack(bool on)
+    {
+        if (Set(ref _overlay, on, nameof(Overlay)))
+        {
+            Raise(nameof(SilentModeNote));
+        }
+    }
+
+    /// <summary>Puts the Silent Mode switch back, as <see cref="PutCalloutsBack"/> does.</summary>
+    public void PutSilentModeBack(bool on)
+    {
+        if (Set(ref _silentMode, on, nameof(SilentMode)))
+        {
+            Raise(nameof(SilentModeNote));
+        }
+    }
 
     /// <summary>The connection went: the settings wait for the app's state again.</summary>
     public void Forget() => Known = false;
