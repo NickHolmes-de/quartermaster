@@ -201,6 +201,11 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     // On the dispatcher: whether a UI is connected, and the app's state last sent to it, so that a state is sent once
     // at each change (docs/app-pipe.md "The Overlay").
     private bool _uiConnected;
+
+    // On the dispatcher: the presses of the overlay's hotkey sent to the connected UI and not yet answered with an
+    // outcome, at most a few, so that an outcome is logged only in answer to a press (docs/app-pipe.md "The Overlay").
+    private const int MaxPressesUnanswered = 4;
+    private int _pressesUnanswered;
     private AppMessage.AppState? _appStateSent;
 
     // On the dispatcher: the last conversation line's id, and the exchange the voice panel waits on, if any, so that its
@@ -1514,17 +1519,52 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     {
         // Only the overlay takes a press, and it runs only while the switch is on and the game runs. The press gave this
         // process the right to take the foreground; it is passed to the pipe's client, only when this app started it as
-        // the UI, so that the UI can open its interactive mode (GAME-24).
-        if (_uiConnected && _overlayOn && _detection.IsRunning)
+        // the UI, so that the UI can open its interactive mode (GAME-24). Each step is logged, with no detail of the game
+        // or the PC, so that the log says where a press that opened nothing stopped (DATA-5).
+        var dropped = !_overlayOn ? "the overlay is switched off"
+            : !_uiConnected || _pipe is null ? "the UI is not connected"
+            : !_detection.IsRunning ? "the game is not seen running"
+            : null;
+        if (dropped is not null || _pipe is not { } pipe)
         {
-            if (_pipe?.ClientProcess is { } client)
-            {
-                _ = _launcher.PassTheFront(client);
-            }
-
-            _pipe?.Send(new AppMessage.OverlayHotkeyPressed());
+            _log.Info($"The overlay's hotkey was pressed, and the press was dropped, since {dropped ?? "the UI is not connected"}");
+            return;
         }
+
+        var notPassed = pipe.ClientProcess is { } client ? _launcher.PassTheFront(client) : "the UI's process is not known";
+        _log.Info(notPassed is null
+            ? "The overlay's hotkey was pressed, and the UI was passed the foreground"
+            : $"The overlay's hotkey was pressed, and the UI was not passed the foreground, since {notPassed}");
+        _pressesUnanswered = Math.Min(_pressesUnanswered + 1, MaxPressesUnanswered);
+        pipe.Send(new AppMessage.OverlayHotkeyPressed());
     });
+
+    /// <summary>
+    /// On the dispatcher: logs what a press of the overlay's hotkey did in the UI, which keeps no log of its own, in the
+    /// app's words, only in answer to a press sent and not yet answered, so that a client can't fill the log; one
+    /// unasked for is dropped without a line. A value outside the fixed set never gets here, since the converter
+    /// refuses it, and the switch's last arm is there only for the compiler.
+    /// </summary>
+    private void LogHotkeyOutcome(ModeOutcome outcome)
+    {
+        if (_pressesUnanswered == 0)
+        {
+            return;
+        }
+
+        _pressesUnanswered--;
+        _log.Info(HotkeyOutcomeWords(outcome));
+    }
+
+    private static string HotkeyOutcomeWords(ModeOutcome outcome) => outcome switch
+    {
+        ModeOutcome.Opened => "The overlay's interactive mode opened",
+        ModeOutcome.Closed => "The overlay's interactive mode closed",
+        ModeOutcome.OverlayNotShown => "The overlay's hotkey was ignored by the UI, since the overlay is not shown",
+        ModeOutcome.BackdropNotShown => "The overlay's interactive mode closed again at once, since its backdrop did not show",
+        ModeOutcome.FrontNotTaken => "The overlay's interactive mode closed again at once, since Windows did not give the overlay the front",
+        _ => "The UI sent an outcome of the overlay's hotkey that is not known",
+    };
 
     /// <summary>
     /// On the dispatcher: turns the overlay's switch to <paramref name="wanted"/> (docs/overlay.md "The Switch"): written
@@ -1664,6 +1704,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private void UiDisconnected()
     {
         _uiConnected = false;
+        _pressesUnanswered = 0;
         WatchEarnings();
         _windowActions.WindowGone();
         _downloadOffers.WindowGone();
@@ -1776,6 +1817,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             UiMessage.AskReport { Period: var period } => () => _reportAsks.Ask(period),
             UiMessage.ListUnplaced => _unplacedAsks.List,
             UiMessage.SetLabel { Listing: var listing, Id: var id, Choice: var choice } => () => _unplacedAsks.Label(listing, id, choice),
+            UiMessage.HotkeyOutcome { Outcome: var outcome } => () => LogHotkeyOutcome(outcome),
 
             // A hello after the handshake asks for nothing.
             UiMessage.Hello => () => { },

@@ -389,7 +389,13 @@ internal sealed partial class App : Application
     /// monitor while the game or the overlay is in front, or hides it (docs/overlay.md "Being in Front"); then ends the
     /// process if nothing is left.
     /// </summary>
-    private void ShowOverlay()
+    private void ShowOverlay() => _ = DrawOverlay();
+
+    /// <summary>
+    /// On the UI thread: <see cref="ShowOverlay"/>'s work; null, unless the interactive mode closed again at once, and
+    /// then why, for a press that opened it to report.
+    /// </summary>
+    private ModeOutcome? DrawOverlay()
     {
         WatchTheFront();
         var interactive = _follower.Interactive;
@@ -422,13 +428,13 @@ internal sealed partial class App : Application
 
             // The backdrop follows the game's monitor while the mode is open, as the panels do. A mode that can't show
             // its backdrop or take the front closes again at once (OverlayFollower.ModeRefused).
-            if (interactive && !(ShowBackdrop() && (_modeShown || OpenMode())))
+            if (interactive && ModeRefusal() is { } refusal)
             {
                 // Drawn closed in full, the panels made interactive above included.
                 _modeShown = true;
                 _follower.ModeRefused();
                 ShowOverlay();
-                return;
+                return refusal;
             }
         }
         else
@@ -440,6 +446,7 @@ internal sealed partial class App : Application
         }
 
         EndIfNothingLeft();
+        return null;
     }
 
     /// <summary>
@@ -450,7 +457,8 @@ internal sealed partial class App : Application
     /// </summary>
     private void HotkeyPressed()
     {
-        switch (_follower.HotkeyPressed())
+        var change = _follower.HotkeyPressed();
+        switch (change)
         {
             case ModeChange.Opened:
                 _keptFront = ForegroundWatch.Foreground();
@@ -462,8 +470,29 @@ internal sealed partial class App : Application
                 break;
         }
 
-        ShowOverlay();
+        var refusal = DrawOverlay();
+
+        // The UI keeps no log, so what the press did is sent for the app's (docs/app-pipe.md "The Overlay").
+        var outcome = change switch
+        {
+            ModeChange.Opened => refusal ?? ModeOutcome.Opened,
+            ModeChange.Closed => ModeOutcome.Closed,
+            _ => ModeOutcome.OverlayNotShown,
+        };
+        if (_link is { } link)
+        {
+            _ = link.SendAsync(new UiMessage.HotkeyOutcome(outcome), _token);
+        }
     }
+
+    /// <summary>
+    /// On the UI thread: shows the interactive mode's backdrop, and draws the mode open unless it is already; null when
+    /// both did, else why the mode can't stay open.
+    /// </summary>
+    private ModeOutcome? ModeRefusal() =>
+        !ShowBackdrop() ? ModeOutcome.BackdropNotShown
+        : !_modeShown && !OpenMode() ? ModeOutcome.FrontNotTaken
+        : null;
 
     /// <summary>
     /// On the UI thread: shows the interactive mode's backdrop over the game's monitor, made the first time; whether it

@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Mags.Protocol;
 
 namespace Mags.App;
@@ -24,9 +25,10 @@ internal interface ILauncher
 
     /// <summary>
     /// Passes the right to take the foreground to <paramref name="processId"/>, the pipe's client, only when this
-    /// launcher started it as the UI (GAME-24); whether it did.
+    /// launcher started it as the UI (GAME-24); null when it did, else why not, as the log may hold it: no path and no
+    /// message.
     /// </summary>
-    bool PassTheFront(int processId);
+    string? PassTheFront(int processId);
 
     /// <summary>
     /// Runs this executable as a child process with <paramref name="arguments"/>, each given on its own, directly and
@@ -46,12 +48,15 @@ internal interface ILauncher
 /// <param name="executable">The executable whose commands are opened; null when it is not known, and then none is.</param>
 /// <param name="start">Starts a process, as <see cref="Process.Start(ProcessStartInfo)"/> does.</param>
 /// <param name="run">Runs a child process to its end and gives its exit code; null for <see cref="RunToEndAsync"/>.</param>
-/// <param name="allowFront">Passes a process the right to take the foreground; null for <c>AllowSetForegroundWindow</c>.</param>
+/// <param name="allowFront">
+/// Passes a process the right to take the foreground, and gives 0 when Windows passed it, else Windows' error code, or
+/// <see cref="NoErrorCode"/> when it set none; null for <c>AllowSetForegroundWindow</c>.
+/// </param>
 internal sealed class Launcher(
     string? executable,
     Func<ProcessStartInfo, IDisposable?> start,
     Func<ProcessStartInfo, CancellationToken, Task<int>>? run = null,
-    Func<int, bool>? allowFront = null) : ILauncher
+    Func<int, int>? allowFront = null) : ILauncher
 {
     /// <summary>The UI executable's file name, which the publish puts beside the background app's (ADR 0043).</summary>
     public const string UiExecutableName = "MagsUI.exe";
@@ -185,19 +190,28 @@ internal sealed class Launcher(
         }
     }
 
-    public bool PassTheFront(int processId)
+    public string? PassTheFront(int processId)
     {
         lock (_gate)
         {
             LetEndedGo();
             if (!_uiProcesses.Exists(process => process.Id == processId))
             {
-                return false;
+                // A UI left from an earlier run of the background app, or one started by hand, is never passed it.
+                return "the UI was not started by this run of the app";
             }
         }
 
-        return (allowFront ?? AllowFront)(processId);
+        return (allowFront ?? AllowFront)(processId) switch
+        {
+            0 => null,
+            NoErrorCode => "Windows refused it without an error code",
+            var error => $"Windows refused it with error {error}",
+        };
     }
+
+    /// <summary>What <c>allowFront</c> gives for a refusal that set no error code, so that it never reads as passed.</summary>
+    public const int NoErrorCode = -1;
 
     /// <summary>Remembers <paramref name="process"/> as a UI process this launcher started, held until it ends.</summary>
     private void Remember(Process process)
@@ -232,5 +246,15 @@ internal sealed class Launcher(
         }
     }
 
-    private static bool AllowFront(int processId) => Native.NativeMethods.AllowSetForegroundWindow((uint)processId);
+    // 0 when Windows passed it, else its error code, read at once so that no other call can change it, or NoErrorCode.
+    private static int AllowFront(int processId)
+    {
+        if (Native.NativeMethods.AllowSetForegroundWindow((uint)processId))
+        {
+            return 0;
+        }
+
+        var error = Marshal.GetLastPInvokeError();
+        return error == 0 ? NoErrorCode : error;
+    }
 }

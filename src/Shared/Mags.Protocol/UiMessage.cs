@@ -41,8 +41,15 @@ namespace Mags.Protocol;
 [JsonDerivedType(typeof(AskReport), "askReport")]
 [JsonDerivedType(typeof(ListUnplaced), "listUnplaced")]
 [JsonDerivedType(typeof(SetLabel), "setLabel")]
+[JsonDerivedType(typeof(HotkeyOutcome), "hotkeyOutcome")]
 public closed record UiMessage
 {
+    /// <summary>
+    /// What a press of the overlay's hotkey did in the UI, sent after each <see cref="AppMessage.OverlayHotkeyPressed"/>
+    /// so that the app logs it, since the UI keeps no log (docs/app-pipe.md "The Overlay").
+    /// </summary>
+    public sealed record HotkeyOutcome(ModeOutcome Outcome) : UiMessage;
+
     /// <summary>
     /// The report window asks for the report over one period (docs/overlay.md "The Report Window"):
     /// <see cref="ReportPeriod.AllTime"/>, or a month as <c>yyyy-MM</c>. The app answers with an

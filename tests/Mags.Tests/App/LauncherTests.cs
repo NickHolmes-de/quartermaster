@@ -124,12 +124,45 @@ public class LauncherTests
     }
 
     [Fact]
-    public void PassTheFront_AProcessItDidNotStart_PassesNothing()
+    public void PassTheFront_AProcessItDidNotStart_PassesNothingAndSaysSo()
     {
         var launcher = new Launcher(@"C:\App\Mags.exe", Start);
         launcher.OpenUi(overlay: true);
 
-        Assert.False(launcher.PassTheFront(4242));
+        Assert.Equal("the UI was not started by this run of the app", launcher.PassTheFront(4242));
+    }
+
+    [Theory]
+    [InlineData(5, "Windows refused it with error 5")]
+    [InlineData(Launcher.NoErrorCode, "Windows refused it without an error code")]
+    public void PassTheFront_WindowsRefuses_SaysWhy(int error, string why)
+    {
+        Process? ui = null;
+        var launcher = new Launcher(
+            @"C:\App\Mags.exe",
+            _ =>
+            {
+                ui = Process.Start(new ProcessStartInfo("cmd.exe")
+                {
+                    ArgumentList = { "/c", "ping", "-n", "30", "127.0.0.1" },
+                    CreateNoWindow = true,
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                });
+                return ui;
+            },
+            allowFront: _ => error);
+        Assert.Null(launcher.OpenUi(overlay: true));
+
+        try
+        {
+            Assert.Equal(why, launcher.PassTheFront(Assert.IsType<Process>(ui).Id));
+        }
+        finally
+        {
+            ui!.Kill(entireProcessTree: true);
+            ui.WaitForExit();
+        }
     }
 
     [Fact]
@@ -154,14 +187,14 @@ public class LauncherTests
             allowFront: id =>
             {
                 passed.Add(id);
-                return true;
+                return 0;
             });
         Assert.Null(launcher.OpenUi(overlay: true));
         var id = Assert.IsType<Process>(ui).Id;
 
         try
         {
-            Assert.True(launcher.PassTheFront(id));
+            Assert.Null(launcher.PassTheFront(id));
             Assert.Equal([id], passed);
         }
         finally
@@ -170,7 +203,7 @@ public class LauncherTests
             ui.WaitForExit();
         }
 
-        Assert.False(launcher.PassTheFront(id));
+        Assert.NotNull(launcher.PassTheFront(id));
         Assert.Equal([id], passed);
     }
 

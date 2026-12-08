@@ -1323,6 +1323,12 @@ public sealed class BackgroundAppTests : IDisposable
             Assert.Empty(_launcher.FrontPassed);
         }
 
+        // An outcome no press asked for is dropped without a line, so that a client can't fill the log; the conversation
+        // asked for after it shows it was taken.
+        await ui.WriteAsync(new UiMessage.HotkeyOutcome(ModeOutcome.Opened), TestContext.Current.CancellationToken);
+        await ui.WriteAsync(new UiMessage.ListConversation(), TestContext.Current.CancellationToken);
+        await ReadUntilAsync<AppMessage.Conversation>(ui);
+
         // The foreground is asked for the pipe's client, this test's process, which the launcher checks it started.
         Commands.OverlayHotkeyPressed();
         await ReadUntilAsync<AppMessage.OverlayHotkeyPressed>(ui);
@@ -1331,8 +1337,17 @@ public sealed class BackgroundAppTests : IDisposable
             Assert.Equal([Environment.ProcessId], _launcher.FrontPassed);
         }
 
+        // Each step is logged: the press dropped, the foreground not passed and why, and what the UI says it did.
+        await ui.WriteAsync(new UiMessage.HotkeyOutcome(ModeOutcome.FrontNotTaken), TestContext.Current.CancellationToken);
+        await Eventually(() => _logText.ToString().Contains("did not give the overlay the front", StringComparison.Ordinal));
         await app.ShutdownAsync();
         await run;
+
+        var log = _logText.ToString();
+        Assert.Contains("The overlay's hotkey was pressed, and the press was dropped, since the game is not seen running", log, StringComparison.Ordinal);
+        Assert.Contains("The overlay's hotkey was pressed, and the UI was not passed the foreground, since Windows refused it with error 5", log, StringComparison.Ordinal);
+        Assert.Contains("The overlay's interactive mode closed again at once, since Windows did not give the overlay the front", log, StringComparison.Ordinal);
+        Assert.DoesNotContain("The overlay's interactive mode opened", log, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -2596,14 +2611,14 @@ public sealed class BackgroundAppTests : IDisposable
             return Task.FromResult(Child());
         }
 
-        public bool PassTheFront(int processId)
+        public string? PassTheFront(int processId)
         {
             lock (FrontPassed)
             {
                 FrontPassed.Add(processId);
             }
 
-            return false;
+            return "Windows refused it with error 5";
         }
 
         public void OpenFolder(string folder) => folders.Add(folder);
