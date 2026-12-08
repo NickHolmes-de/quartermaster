@@ -265,6 +265,22 @@ public sealed class ActionRunnerTests : IDisposable
     }
 
     [Fact]
+    public async Task Cancel_WorkThatThenFindsItsPartsDisposed_EndsCancelledNotFailed()
+    {
+        var id = _runner.Start(new AppAction(ActionKind.Downloads, WhenWindowGoes.RunOn, async (_, token) =>
+        {
+            await Task.Delay(Timeout.Infinite, token).ContinueWith(_ => { }, TaskScheduler.Default);
+            throw new ObjectDisposedException("HttpClient");
+        }))!.Value;
+
+        _runner.Cancel(id);
+        await RunNextPostedAsync();
+
+        Assert.Equal(ActionOutcome.Cancelled, Assert.IsType<AppMessage.ActionEnded>(_sent[^1]).Outcome);
+        Assert.DoesNotContain("failed", _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Stop_CancelsTheActionRunning()
     {
         var made = new MadeUpAction(WhenWindowGoes.RunOn);

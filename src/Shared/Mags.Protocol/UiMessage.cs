@@ -15,6 +15,8 @@ namespace Mags.Protocol;
 [JsonDerivedType(typeof(SetGameFolder), "setGameFolder")]
 [JsonDerivedType(typeof(CancelAction), "cancelAction")]
 [JsonDerivedType(typeof(WindowClosed), "windowClosed")]
+[JsonDerivedType(typeof(OfferDownloads), "offerDownloads")]
+[JsonDerivedType(typeof(StartDownloads), "startDownloads")]
 public closed record UiMessage
 {
     /// <summary>
@@ -28,6 +30,17 @@ public closed record UiMessage
     /// that needs the player at the window, as the connection's going does.
     /// </summary>
     public sealed record WindowClosed : UiMessage;
+
+    /// <summary>
+    /// The Voice Files page asks what voice's files need; the app answers with an <see cref="AppMessage.DownloadOffer"/>.
+    /// </summary>
+    public sealed record OfferDownloads : UiMessage;
+
+    /// <summary>
+    /// The player consented to the offer <paramref name="OfferId"/>: the app downloads exactly what it offered, or
+    /// refuses an offer it did not give this window or that no longer matches what is missing.
+    /// </summary>
+    public sealed record StartDownloads(int OfferId) : UiMessage;
 
     /// <summary>The UI's first message: the protocol's version it speaks.</summary>
     public sealed record Hello(int Version) : UiMessage;

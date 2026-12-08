@@ -83,6 +83,9 @@ internal sealed partial class App : Application
             link.PageAsked += page => Dispatcher.UIThread.Post(() => OpenWindow(page));
             link.ActionChanged += message => Dispatcher.UIThread.Post(() => _settings.Actions.Show(message));
             _settings.Actions.CancelRequested += id => _ = link.SendAsync(new UiMessage.CancelAction(id), _token);
+            link.DownloadOffered += offer => Dispatcher.UIThread.Post(() => _settings.VoiceFiles.Show(offer));
+            _settings.VoiceFiles.OfferWanted += () => _ = link.SendAsync(new UiMessage.OfferDownloads(), _token);
+            _settings.VoiceFiles.DownloadRequested += id => _ = link.SendAsync(new UiMessage.StartDownloads(id), _token);
             _model.CalloutsRequested += on => _ = RequestAsync(new UiMessage.SetCallouts(on), () => _model.PutCalloutsBack(!on));
             _model.StartWithWindowsRequested += on => _ = RequestAsync(new UiMessage.SetStartWithWindows(on), () => _model.PutStartWithWindowsBack(!on));
             _settings.General.GameFolderRequested += folder => _ = RequestAsync(new UiMessage.SetGameFolder(folder), _model.ShowGameFolderNotSent);
@@ -172,10 +175,16 @@ internal sealed partial class App : Application
     {
         _linkState = state;
         _model.Status = state.Text;
-        if (state.Value is not Connected)
+        if (state.Value is Connected)
+        {
+            // The Voice Files page shows what is in place as soon as the app answers.
+            _ = _link?.SendAsync(new UiMessage.OfferDownloads(), _token);
+        }
+        else
         {
             _model.Forget();
             _settings.Actions.Forget();
+            _settings.VoiceFiles.Show(null);
             _settings.ShowSetup(null);
             _overlayModel.Show(null);
         }

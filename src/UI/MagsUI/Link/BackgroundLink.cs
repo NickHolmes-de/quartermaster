@@ -52,6 +52,9 @@ internal sealed class BackgroundLink(Func<CancellationToken, Task<PipeHandshake>
     /// </summary>
     public event Action<AppMessage>? ActionChanged;
 
+    /// <summary>Raised on the loop's thread with each offer of voice's downloads the app sends.</summary>
+    public event Action<AppMessage.DownloadOffer>? DownloadOffered;
+
     /// <summary>The state last raised.</summary>
     public LinkState State { get; private set; } = new Reaching();
 
@@ -168,6 +171,7 @@ internal sealed class BackgroundLink(Func<CancellationToken, Task<PipeHandshake>
                     AppMessage.ShowPage { Page: var page } => Raised(PageAsked, page),
                     AppMessage.GameFolderRefused { Problem: var problem } => Raised(GameFolderRefused, problem),
                     AppMessage.ActionStarted or AppMessage.ActionProgress or AppMessage.ActionEnded or AppMessage.ActionRefused => Raised(ActionChanged, message),
+                    AppMessage.DownloadOffer offer => Raised(DownloadOffered, offer),
 
                     // A hello after the handshake says nothing new.
                     AppMessage.Hello => null,

@@ -64,7 +64,7 @@ public sealed class PipeClient(string name, TimeSpan? connectWait = null, TimeSp
                 AppMessage.Refused { Reason: var reason, Version: var version } => new HandshakeRefused(reason, version),
                 AppMessage.SettingsState or AppMessage.AppState or AppMessage.OverlayState or AppMessage.CloseUi
                     or AppMessage.SetupState or AppMessage.ShowPage or AppMessage.GameFolderRefused or AppMessage.ActionStarted
-                    or AppMessage.ActionProgress or AppMessage.ActionEnded or AppMessage.ActionRefused =>
+                    or AppMessage.ActionProgress or AppMessage.ActionEnded or AppMessage.ActionRefused or AppMessage.DownloadOffer =>
                     new HandshakeRefused(RefusalReason.FirstMessageNotHello, null),
                 null => new HandshakeUnreached(),
             };

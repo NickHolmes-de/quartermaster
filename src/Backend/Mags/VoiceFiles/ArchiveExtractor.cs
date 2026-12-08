@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace Mags.ConsoleCommands;
+namespace Mags.VoiceFiles;
 
 /// <summary>Unpacks named members of an archive into a folder, so that the tests need no <c>tar.exe</c>.</summary>
 internal interface IArchiveExtractor

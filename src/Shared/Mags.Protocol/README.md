@@ -9,10 +9,10 @@ The pipe's protocol, which the background app and the UI executable share (ADR 0
 - `AppMessage` and `UiMessage`: the messages, one closed record hierarchy per direction with its cases nested, each with its own source-generated context (ADR 0049); `AppActivity`, the app's state's nested hierarchy.
 - `RefusalReason`: why a connection was refused, a fixed set the UI puts into words, with each one's sentence for the log (`Sentence`).
 - `SettingsPage`: the settings window's pages in ADR 0047's order, each written as its camelCase name (`Name`, `Find`), in `showPage` and after the page argument.
-- `ActionKind`, `ActionOutcome`, `ActionRefusal` and `ActionStep`: an action's kind, how it ended, why one was not started, and its progress, each a fixed set, so that no text crosses the pipe about an action.
+- `ActionKind`, `ActionOutcome`, `ActionRefusal`, `ActionStep` and `OfferedDownload`: an action's kind, how it ended and why one was not started, each a fixed set, so that no text crosses the pipe about an action; its progress; and one download of the Voice Files page's offer.
 - `GameFolderProblem`: why a game's folder set is not used, or one picked was not kept, a fixed set the window puts into words, so that no path crosses back in a reason.
 - `PipeClient`: the client's half of the handshake, an instance holding the pipe's name and its waits, whose `ConnectAsync` works through a `UiEnd` and ends in a `PipeHandshake`.
-- `Contract`: what both executables share, as constants: the protocol's version, `ProtocolVersion`, now 8; the pipe's, `Mags.BackgroundApp` (ADR 0048), which the server serves and the client opens; the UI's single instance, which the background app waits on before an update; and the UI's arguments: the overlay's, the page's and the one that opens the window without activating it.
+- `Contract`: what both executables share, as constants: the protocol's version, `ProtocolVersion`, now 9; the pipe's, `Mags.BackgroundApp` (ADR 0048), which the server serves and the client opens; the UI's single instance, which the background app waits on before an update; and the UI's arguments: the overlay's, the page's and the one that opens the window without activating it.
 
 ## Dependencies
 

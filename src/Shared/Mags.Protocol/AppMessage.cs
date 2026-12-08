@@ -21,6 +21,7 @@ namespace Mags.Protocol;
 [JsonDerivedType(typeof(ActionProgress), "actionProgress")]
 [JsonDerivedType(typeof(ActionEnded), "actionEnded")]
 [JsonDerivedType(typeof(ActionRefused), "actionRefused")]
+[JsonDerivedType(typeof(DownloadOffer), "downloadOffer")]
 public closed record AppMessage
 {
     /// <summary>
@@ -37,6 +38,14 @@ public closed record AppMessage
 
     /// <summary>An action of <paramref name="Kind"/> the window asked for was not started, for <paramref name="Reason"/>.</summary>
     public sealed record ActionRefused(ActionKind Kind, ActionRefusal Reason) : AppMessage;
+
+    /// <summary>
+    /// The downloads voice's files need, answering <see cref="UiMessage.OfferDownloads"/> (ADR 0016, CLOUD-12): each
+    /// missing file's name, size and host, and the <paramref name="TotalBytes"/>, with the <paramref name="OfferId"/>
+    /// the player's consent names. With none, every file is in place, unless <paramref name="KokoroByHand"/> says that
+    /// Kokoro's files are missing on a PC that can't unpack them, so that they must be placed by hand.
+    /// </summary>
+    public sealed record DownloadOffer(int OfferId, IReadOnlyList<OfferedDownload> Downloads, long TotalBytes, bool KokoroByHand) : AppMessage;
 
     /// <summary>The app's answer to the UI's hello: the protocol's version it speaks.</summary>
     public sealed record Hello(int Version) : AppMessage;

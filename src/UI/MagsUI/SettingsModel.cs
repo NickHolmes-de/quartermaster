@@ -24,10 +24,11 @@ internal sealed class SettingsModel : INotifyPropertyChanged
         Status = status;
         _settingUp = new SettingUpModel(Show);
         General = new GeneralModel(status);
+        VoiceFiles = new VoiceFilesModel(Actions);
         Pages =
         [
             _settingUp,
-            new PlainPageModel(SettingsPage.VoiceFiles),
+            VoiceFiles,
             new PlainPageModel(SettingsPage.PushToTalk),
             new PlainPageModel(SettingsPage.VoiceChat),
             new SpeakingModel(status),
@@ -56,6 +57,9 @@ internal sealed class SettingsModel : INotifyPropertyChanged
     /// <summary>The overview.</summary>
     public SettingUpModel SettingUp => _settingUp;
 
+    /// <summary>Voice Files, whose downloads the player consents to.</summary>
+    public VoiceFilesModel VoiceFiles { get; }
+
     /// <summary>General, whose folder the player picks.</summary>
     public GeneralModel General { get; }
 
@@ -73,6 +77,11 @@ internal sealed class SettingsModel : INotifyPropertyChanged
 
             _current = value;
             Raise(nameof(Current));
+            if (value is VoiceFilesModel files)
+            {
+                files.Opened();
+            }
+
             Raise(nameof(ShowsWalk));
         }
     }

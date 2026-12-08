@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Mags.ConsoleCommands;
 using Mags.Voice.Recognition;
+using Mags.VoiceFiles;
 
 namespace Mags.Tests.ConsoleCommands;
 

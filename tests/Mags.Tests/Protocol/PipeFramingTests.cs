@@ -41,6 +41,8 @@ public sealed class PipeFramingTests
         { new AppMessage.ActionProgress(3, new ActionStep.Share(0.5)), """{"type":"actionProgress","id":3,"step":{"type":"share","value":0.5}}""" },
         { new AppMessage.ActionEnded(3, ActionKind.Downloads, ActionOutcome.Cancelled), """{"type":"actionEnded","id":3,"kind":"downloads","outcome":"cancelled"}""" },
         { new AppMessage.ActionRefused(ActionKind.PickButton, ActionRefusal.AnotherRuns), """{"type":"actionRefused","kind":"pickButton","reason":"anotherRuns"}""" },
+        { new AppMessage.ActionRefused(ActionKind.Downloads, ActionRefusal.OfferNotCurrent), """{"type":"actionRefused","kind":"downloads","reason":"offerNotCurrent"}""" },
+        { new AppMessage.ActionEnded(4, ActionKind.Downloads, ActionOutcome.CheckFailed), """{"type":"actionEnded","id":4,"kind":"downloads","outcome":"checkFailed"}""" },
     };
 
     /// <summary>Each case of the UI's messages, with its JSON.</summary>
@@ -54,7 +56,27 @@ public sealed class PipeFramingTests
         { new UiMessage.SetGameFolder(null), """{"type":"setGameFolder","folder":null}""" },
         { new UiMessage.CancelAction(3), """{"type":"cancelAction","id":3}""" },
         { new UiMessage.WindowClosed(), """{"type":"windowClosed"}""" },
+        { new UiMessage.OfferDownloads(), """{"type":"offerDownloads"}""" },
+        { new UiMessage.StartDownloads(2), """{"type":"startDownloads","offerId":2}""" },
     };
+
+    [Fact]
+    public async Task WriteAsync_DownloadOffer_WritesItsJsonAndReadsBack()
+    {
+        var offer = new AppMessage.DownloadOffer(2, [new OfferedDownload("ggml-base.en.bin", 147951465, "huggingface.co")], 147951465, KokoroByHand: true);
+        using var stream = new MemoryStream();
+
+        await PipeFraming.WriteAsync(stream, offer, Token);
+        var bytes = stream.ToArray();
+        stream.Position = 0;
+
+        Assert.Equal(
+            """{"type":"downloadOffer","offerId":2,"downloads":[{"name":"ggml-base.en.bin","bytes":147951465,"host":"huggingface.co"}],"totalBytes":147951465,"kokoroByHand":true}""",
+            Encoding.UTF8.GetString(bytes, 4, bytes.Length - 4));
+        var read = Assert.IsType<AppMessage.DownloadOffer>(await PipeFraming.ReadAppMessageAsync(stream, Token));
+        Assert.Equal(offer.Downloads, read.Downloads);
+        Assert.Equal(offer with { Downloads = read.Downloads }, read);
+    }
 
     [Theory]
     [MemberData(nameof(AppMessages))]

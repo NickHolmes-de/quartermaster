@@ -99,7 +99,7 @@ public sealed class AppEnd : IDisposable
         {
             UiMessage.Hello { Version: var spoken } => spoken,
             UiMessage.SetCallouts or UiMessage.SetupSeen or UiMessage.SetStartWithWindows or UiMessage.SetGameFolder
-                or UiMessage.CancelAction or UiMessage.WindowClosed => null,
+                or UiMessage.CancelAction or UiMessage.WindowClosed or UiMessage.OfferDownloads or UiMessage.StartDownloads => null,
         };
         if (version is not { } clientVersion)
         {

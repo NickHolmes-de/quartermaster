@@ -1,0 +1,41 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:pages="using:MagsUI.Pages"
+             x:Class="MagsUI.Pages.VoiceFilesPage"
+             x:DataType="pages:VoiceFilesModel">
+  <StackPanel Spacing="20">
+    <TextBlock Classes="h1" Text="{Binding Title}" />
+    <StackPanel Spacing="8">
+      <TextBlock TextWrapping="Wrap"
+                 IsVisible="{Binding Summary, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                 Text="{Binding Summary}" />
+      <Border Classes="inset" IsVisible="{Binding HasDownloads}">
+        <ItemsControl ItemsSource="{Binding Downloads}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="x:String">
+              <TextBlock TextWrapping="Wrap" Text="{Binding}" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </Border>
+      <TextBlock TextWrapping="Wrap"
+                 Classes="error"
+                 IsVisible="{Binding ByHandNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                 Text="{Binding ByHandNote}" />
+      <!-- Neither button is a default button, so that a key meant for the game presses neither (GAME-20). -->
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button Classes="primary"
+                Content="Download"
+                Command="{Binding Download}"
+                IsEnabled="{Binding CanDownload}"
+                IsVisible="{Binding !Downloading}" />
+        <Button Content="Cancel" Command="{Binding Actions.Cancel}" IsVisible="{Binding Downloading}" />
+      </StackPanel>
+      <ProgressBar Minimum="0" Maximum="100" Value="{Binding Percent}" IsVisible="{Binding Downloading}" />
+      <TextBlock TextWrapping="Wrap"
+                 Classes="muted"
+                 IsVisible="{Binding EndText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                 Text="{Binding EndText}" />
+    </StackPanel>
+  </StackPanel>
+</UserControl>

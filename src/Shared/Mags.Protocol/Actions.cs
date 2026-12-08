@@ -47,6 +47,9 @@ public enum ActionOutcome
 
     /// <summary>It failed, which the app's log says more of, by the failure's type.</summary>
     Failed,
+
+    /// <summary>A download was not the file pinned, or larger than it, so it was deleted.</summary>
+    CheckFailed,
 }
 
 /// <summary>Why an action asked for was not started: a fixed set, as <see cref="ActionOutcome"/> is.</summary>
@@ -55,7 +58,16 @@ public enum ActionRefusal
 {
     /// <summary>Another action runs, since one runs at a time.</summary>
     AnotherRuns,
+
+    /// <summary>
+    /// The downloads' offer named is not the one the app gave this window, or no longer matches what is missing, so
+    /// that the player's consent is always to what was shown.
+    /// </summary>
+    OfferNotCurrent,
 }
+
+/// <summary>One download of an offer: the file's <paramref name="Name"/>, its size in <paramref name="Bytes"/>, and the <paramref name="Host"/> it comes from.</summary>
+public sealed record OfferedDownload(string Name, long Bytes, string Host);
 
 /// <summary>
 /// An action's progress: the latest state alone, which the app keeps and sends at most 4 times a second. A closed

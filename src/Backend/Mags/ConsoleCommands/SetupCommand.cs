@@ -3,22 +3,17 @@ using System.Globalization;
 using Mags.App;
 using Mags.Voice.Recognition;
 using Mags.Voice.Speaking;
+using Mags.VoiceFiles;
 
 namespace Mags.ConsoleCommands;
-
-/// <summary>What setup fetches: the speech model, and the archive Kokoro's files are kept from.</summary>
-internal sealed record SetupFiles(PinnedDownload Model, PinnedDownload Archive, string ArchiveFolder, IReadOnlyList<PinnedFile> KokoroFiles)
-{
-    /// <summary>The files the code pins (<see cref="SpeechFiles"/>, <see cref="SynthesisFiles"/>).</summary>
-    public static SetupFiles Pinned { get; } = new(SpeechFiles.ModelDownload, SynthesisFiles.ArchiveDownload, SynthesisFiles.ArchiveFolder, SynthesisFiles.ModelFiles);
-}
 
 /// <summary>
 /// <c>Mags.exe setup [--keep-open]</c>: fetches voice's model files that are missing or fail their check, on
 /// the player's consent (ADR 0016, docs/voice-listening.md "The Speech Model" and docs/voice-speaking.md "The Speaking
 /// Voice"). It shows each download with its size and host and asks once; a file is kept only once it matches its pin.
 /// Then it checks what is in place, and offers to make the clips and play the test speech. Nothing is fetched without
-/// the player's yes, and nothing of it reaches the app's log.
+/// the player's yes, and nothing of it reaches the app's log. The downloads are <see cref="VoiceDownloads"/>, which
+/// the settings window's Voice Files page runs too.
 /// </summary>
 internal sealed class SetupCommand(
     SetupFiles files,
@@ -31,8 +26,7 @@ internal sealed class SetupCommand(
 {
     public const string Name = "setup";
 
-    /// <summary>The prefix of the temporary folder the archive is unpacked into.</summary>
-    private const string UnpackPrefix = "kokoro-setup.";
+    private readonly VoiceDownloads _downloads = new(files, folder, downloader, extractor);
 
     public static Command Create()
     {
@@ -50,10 +44,6 @@ internal sealed class SetupCommand(
         return command;
     }
 
-    private string ModelPath => Path.Combine(folder, files.Model.File.Name);
-
-    private string KokoroFolder => Path.Combine(folder, SynthesisFiles.FolderName);
-
     /// <summary>
     /// Runs setup. Exits 0 when every model file is in place and passes its check at the end, and 1 when one is not,
     /// as when the player said no or a download failed.
@@ -64,28 +54,21 @@ internal sealed class SetupCommand(
     {
         ArgumentNullException.ThrowIfNull(makeClips);
         ArgumentNullException.ThrowIfNull(testSpeech);
-        Directory.CreateDirectory(folder);
-        ClearUnfinished();
+        using var hold = _downloads.Hold();
+        if (hold is null)
+        {
+            output.WriteLine("Voice's files are being fetched from the settings window. Run setup again once that ends.");
+            return 1;
+        }
+
+        _downloads.ClearUnfinished();
 
         output.WriteLine("Checking voice's model files in the app's folder...");
-        var needModel = !Passes(files.Model.File, ModelPath);
-        var needKokoro = files.KokoroFiles.Any(f => !Passes(f, Path.Combine(KokoroFolder, f.Name)));
-        if (needKokoro && !extractor.Available)
+        var (downloads, kokoroByHand) = _downloads.Missing();
+        if (kokoroByHand)
         {
             output.WriteLine($"Windows' tar.exe is not on this PC, so Kokoro's files can't be unpacked. Place {Names(files.KokoroFiles)}");
             output.WriteLine($"by hand in \"{SynthesisFiles.FolderName}\" in the app's folder, from sherpa-onnx's {files.ArchiveFolder} package.");
-            needKokoro = false;
-        }
-
-        var downloads = new List<PinnedDownload>();
-        if (needModel)
-        {
-            downloads.Add(files.Model);
-        }
-
-        if (needKokoro)
-        {
-            downloads.Add(files.Archive);
         }
 
         if (downloads.Count == 0)
@@ -101,7 +84,7 @@ internal sealed class SetupCommand(
     }
 
     /// <summary>Shows the downloads, asks once, and fetches them on a yes. False when the player did not agree.</summary>
-    private async Task<bool> FetchAllAsync(List<PinnedDownload> downloads, CancellationToken cancellation)
+    private async Task<bool> FetchAllAsync(IReadOnlyList<PinnedDownload> downloads, CancellationToken cancellation)
     {
         output.WriteLine("Voice needs these downloads, since its files are missing or fail their check:");
         foreach (var download in downloads)
@@ -130,9 +113,9 @@ internal sealed class SetupCommand(
             {
                 await FetchKokoroAsync(cancellation);
             }
-            else if (await FetchOneAsync(download, cancellation) is { } part)
+            else if (await FetchOneAsync(download, cancellation) is { } part && _downloads.KeepModel(part) is { } why)
             {
-                Keep(download.File, part, ModelPath);
+                output.WriteLine($"{download.File.Name} can't be put in place: {why}.");
             }
         }
 
@@ -147,38 +130,27 @@ internal sealed class SetupCommand(
             return;
         }
 
-        var unpacked = Path.Combine(folder, UnpackPrefix + Path.GetRandomFileName());
-        try
+        output.WriteLine($"Unpacking {Names(files.KokoroFiles)}...");
+        var unpacked = _downloads.UnpackKokoro(archive);
+        foreach (var (file, outcome) in unpacked.Files)
         {
-            Directory.CreateDirectory(unpacked);
-            output.WriteLine($"Unpacking {Names(files.KokoroFiles)}...");
-            extractor.Extract(archive, unpacked, [.. files.KokoroFiles.Select(f => files.ArchiveFolder + "/" + f.Name)]);
-            Directory.CreateDirectory(KokoroFolder);
-            foreach (var file in files.KokoroFiles)
+            switch (outcome)
             {
-                var path = Path.Combine(unpacked, files.ArchiveFolder, file.Name);
-                if (!File.Exists(path))
-                {
+                case UnpackedFile.NotInArchive:
                     output.WriteLine($"{file.Name}: not in the archive.");
-                }
-                else if (!Passes(file, path))
-                {
+                    break;
+                case UnpackedFile.NotPinned:
                     output.WriteLine($"{file.Name}: not the file pinned, so it was not kept.");
-                }
-                else
-                {
-                    Keep(file, path, Path.Combine(KokoroFolder, file.Name));
-                }
+                    break;
+                case UnpackedFile.NotPlaced:
+                    output.WriteLine($"{file.Name} can't be put in place.");
+                    break;
             }
         }
-        catch (IOException e)
+
+        if (unpacked.Failure is { } failure)
         {
-            output.WriteLine($"Kokoro's files could not be unpacked: {e.Message}.");
-        }
-        finally
-        {
-            ModelDownloader.Delete(archive);
-            DeleteFolder(unpacked);
+            output.WriteLine($"Kokoro's files could not be unpacked: {failure}.");
         }
     }
 
@@ -186,7 +158,7 @@ internal sealed class SetupCommand(
     private async Task<string?> FetchOneAsync(PinnedDownload download, CancellationToken cancellation)
     {
         var shown = -1L;
-        var result = await downloader.FetchAsync(download, folder, written =>
+        var result = await _downloads.FetchAsync(download, written =>
         {
             var percent = written * 100 / download.Size;
             if (percent != shown)
@@ -206,30 +178,13 @@ internal sealed class SetupCommand(
         return result.Outcome == DownloadOutcome.Checked ? result.Path : null;
     }
 
-    /// <summary>Moves a checked file into place, replacing one that failed its check.</summary>
-    private void Keep(PinnedFile file, string from, string to)
-    {
-        try
-        {
-            File.Move(from, to, overwrite: true);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            output.WriteLine($"{file.Name} can't be put in place: {e.GetType().Name}.");
-            ModelDownloader.Delete(from);
-        }
-    }
-
     /// <summary>Says what is in place, and when it all is, offers the clips and the test speech, and names the next steps.</summary>
     private int End(bool offer, Func<int> makeClips, Func<int> testSpeech)
     {
         output.WriteLine();
-        var all = new List<(PinnedFile File, string Path)> { (files.Model.File, ModelPath) };
-        all.AddRange(files.KokoroFiles.Select(f => (f, Path.Combine(KokoroFolder, f.Name))));
         var missing = 0;
-        foreach (var (file, path) in all)
+        foreach (var (file, passes) in _downloads.InPlace())
         {
-            var passes = Passes(file, path);
             missing += passes ? 0 : 1;
             output.WriteLine($"  {file.Name}: {(passes ? "in place" : "missing or not the file pinned")}");
         }
@@ -265,48 +220,6 @@ internal sealed class SetupCommand(
     {
         output.Write(question);
         return input.ReadLine()?.Trim() is "y" or "Y" or "yes";
-    }
-
-    /// <summary>Clears downloads and unpacked folders a crash or a kill left behind.</summary>
-    private void ClearUnfinished()
-    {
-        foreach (var part in Directory.EnumerateFiles(folder, "*" + ModelDownloader.PartExtension))
-        {
-            ModelDownloader.Delete(part);
-        }
-
-        foreach (var unpacked in Directory.EnumerateDirectories(folder, UnpackPrefix + "*"))
-        {
-            DeleteFolder(unpacked);
-        }
-    }
-
-    private static void DeleteFolder(string path)
-    {
-        try
-        {
-            if (Directory.Exists(path))
-            {
-                Directory.Delete(path, recursive: true);
-            }
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            // Left for the next run of setup.
-        }
-    }
-
-    /// <summary>Whether the file is there and matches its pin; one that can't be read does not.</summary>
-    private static bool Passes(PinnedFile file, string path)
-    {
-        try
-        {
-            return File.Exists(path) && SpeechFiles.Matches(file, path);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            return false;
-        }
     }
 
     private static string Names(IReadOnlyList<PinnedFile> files) =>

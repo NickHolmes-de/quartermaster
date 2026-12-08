@@ -105,7 +105,7 @@ internal sealed class ActionRunner(Action<Action> post, Action<AppMessage> send,
         {
             outcome = await Task.Run(() => running.Action.Run(running, token), CancellationToken.None);
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException && token.IsCancellationRequested)
         {
             outcome = ActionOutcome.Cancelled;
         }

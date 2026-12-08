@@ -24,6 +24,7 @@ using Mags.Voice.Native;
 using Mags.Voice.Phrases;
 using Mags.Voice.Recognition;
 using Mags.Voice.Speaking;
+using Mags.VoiceFiles;
 using Velopack;
 
 namespace Mags.App;
@@ -126,8 +127,11 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     // The pipe the UI process talks to (docs/app-pipe.md); null when the app was built without one, as in a test.
     private readonly PipeServer? _pipe;
 
-    // The settings window's actions, one at a time (docs/app-pipe.md "The Actions").
+    // The settings window's actions, one at a time (docs/app-pipe.md "The Actions"), and the Voice Files page's
+    // downloads, with the downloader they hold for the app's life.
     private readonly ActionRunner _windowActions;
+    private readonly ModelDownloader _modelDownloader;
+    private readonly DownloadOffers _downloadOffers;
 
     // The event Show (docs/app.md "The Process"), listened to once the app runs; null when the app was built without it,
     // as in a test.
@@ -493,6 +497,22 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
         // The settings window's actions, sent to the UI over the pipe (docs/app-pipe.md "The Actions").
         _windowActions = new ActionRunner(PostUnlessStopped, message => _pipe?.Send(message), TimeProvider.System, log);
+        _modelDownloader = new ModelDownloader(ModelDownloader.Handler());
+        _downloadOffers = new DownloadOffers(
+            new VoiceDownloads(SetupFiles.Pinned, folder, _modelDownloader, new TarExtractor()),
+            _windowActions,
+            PostUnlessStopped,
+            message => _pipe?.Send(message),
+            log);
+
+        // The overview's step follows what the downloads left in place.
+        _windowActions.Ended += (kind, _) =>
+        {
+            if (kind == ActionKind.Downloads)
+            {
+                SendSetupState();
+            }
+        };
 
         _shutdown = new AppShutdown(
             _dispatcher,
@@ -1027,6 +1047,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     {
         _uiConnected = false;
         _windowActions.WindowGone();
+        _downloadOffers.WindowGone();
         if (_overlayShown && _showSentToUi)
         {
             _showSentToUi = false;
@@ -1081,6 +1102,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             UiMessage.SetGameFolder { Folder: var folder } => () => SetGameFolder(folder),
             UiMessage.CancelAction { Id: var id } => () => _windowActions.Cancel(id),
             UiMessage.WindowClosed => _windowActions.WindowGone,
+            UiMessage.OfferDownloads => _downloadOffers.Offer,
+            UiMessage.StartDownloads { OfferId: var offer } => () => _downloadOffers.Start(offer),
 
             // A hello after the handshake asks for nothing.
             UiMessage.Hello => () => { },
@@ -1117,6 +1140,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _events?.Dispose();
         _pipe?.Dispose();
         _windowActions.Dispose();
+        _modelDownloader.Dispose();
         _placesWatcher?.Dispose();
         _settingsWatcher?.Dispose();
         _pushToTalk.Dispose();

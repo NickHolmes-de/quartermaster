@@ -2,7 +2,7 @@ using System.Buffers;
 using System.Security.Cryptography;
 using Mags.Voice.Recognition;
 
-namespace Mags.ConsoleCommands;
+namespace Mags.VoiceFiles;
 
 /// <summary>How a download ended.</summary>
 internal enum DownloadOutcome
