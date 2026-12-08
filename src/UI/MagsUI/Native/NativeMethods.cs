@@ -42,4 +42,61 @@ internal static partial class NativeMethods
     [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool SetLayeredWindowAttributes(nint window, uint key, byte alpha, uint flags);
+
+    /// <summary>The window handle that puts a window at the top of the topmost windows.</summary>
+    public const nint HWND_TOPMOST = -1;
+
+    /// <summary><c>SetWindowPos</c> keeps the window's size.</summary>
+    public const uint SWP_NOSIZE = 0x0001;
+
+    /// <summary><c>SetWindowPos</c> keeps the window's place.</summary>
+    public const uint SWP_NOMOVE = 0x0002;
+
+    /// <summary><c>SetWindowPos</c> doesn't activate the window.</summary>
+    public const uint SWP_NOACTIVATE = 0x0010;
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool SetWindowPos(nint window, nint insertAfter, int x, int y, int width, int height, uint flags);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool SetForegroundWindow(nint window);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool IsWindow(nint window);
+
+    /// <summary>
+    /// Sets <paramref name="window"/>'s extended styles to <paramref name="wanted"/> applied to its own, and its layered
+    /// alpha to opaque, so that its own per-pixel transparency is what shows. A read that fails changes nothing, since it
+    /// gives 0, which would wipe the styles Avalonia set, the topmost one among them.
+    /// </summary>
+    public static void SetExtendedStyles(nint window, Func<long, long> wanted)
+    {
+        ArgumentNullException.ThrowIfNull(wanted);
+        if (window == 0)
+        {
+            return;
+        }
+
+        Marshal.SetLastPInvokeError(0);
+        var styles = (long)GetWindowLongPtr(window, GWL_EXSTYLE);
+        if (styles == 0 && Marshal.GetLastPInvokeError() != 0)
+        {
+            return;
+        }
+
+        var changed = wanted(styles);
+        if (changed != styles)
+        {
+            SetWindowLongPtr(window, GWL_EXSTYLE, (nint)changed);
+        }
+
+        // A layered window draws nothing until its attributes are set.
+        if ((changed & WS_EX_LAYERED) != 0)
+        {
+            SetLayeredWindowAttributes(window, 0, 255, LWA_ALPHA);
+        }
+    }
 }

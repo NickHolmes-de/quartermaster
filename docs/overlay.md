@@ -24,7 +24,7 @@ One setting switches the whole overlay, so that a player who doesn't want it pay
 - **The hotkey is registered only while the switch is on**, and stays registered between games, so that an overlay switched off takes no key from the game or any other program, and another program can't take the key while the game is closed and leave the overlay without it at the next start. Switching on registers the combination the settings hold, checked as at the start (`docs/app.md` "The Overlay's Hotkey"); switching off lets it go, and the settings keep it.
 - **Picking a hotkey while the switch is off**: the Key Bindings section's "Pick" stays offered, since a pick is checked by registering it. A combination picked then is registered, kept, and let go again at once, so that it is checked as any pick is and held for when the switch is on.
 - **Setting Up's step** for the Overlay Hotkey is done once the settings hold a combination, registered now or not, since one is kept only after Windows took it; its line says what the app is without it: "no interactive mode".
-- **Until the interactive mode is built** (#623), a press of the hotkey hides the overlay shown and the next shows it again, through `overlayHotkeyPressed`, which the app sends only while the switch is on and the game runs. It shows again as the game it follows changes.
+- **A press of the hotkey** opens and closes the interactive mode ("The Modes"), through `overlayHotkeyPressed`, which the app sends only while the switch is on and the game runs.
 
 ## Being in Front
 
@@ -37,7 +37,7 @@ The overlay shows only while the game, or the overlay itself, is in front, so th
 
 ## The Modes
 
-Two modes, as ADR 0053 bounds them.
+Two modes, as ADR 0053 bounds them. Built: `OverlayFollower` owns the mode, `PanelWindow` and `BackdropWindow` draw it (`docs/app.md` "The UI Executable"), with the frames' switches and dragging still to come ("Placing a Panel").
 
 ### Always On
 
@@ -48,11 +48,12 @@ Two modes, as ADR 0053 bounds them.
 
 - **Opened and closed by the overlay's hotkey**, a toggle (#615). The background app owns the hotkey (`docs/app.md` "The Overlay's Hotkey"), and on a press sends the UI an `overlayHotkeyPressed`. The UI owns the mode, since only it knows whether the game is in front.
 - **A press opens it only while the overlay is shown**, so while the game is in front. A press with the game not in front, or not running, does nothing (GAME-24).
-- **Taking the focus**: a process may bring its window to the front only when Windows allows it. The press gives the background app that right, since it received the input, so before it sends the message it passes it with `AllowSetForegroundWindow` to the UI process it started itself, once it has checked that process is the pipe's client (`GetNamedPipeClientProcessId`), and only while the switch is on and the game runs, never to another client (GAME-24). The UI then opens the mode only if the overlay is shown. The UI keeps the foreground window, the game's, takes the click-through and no-activate styles off its windows, and activates the conversation panel's field.
-- **The backdrop**: a window over the whole of the game's monitor, dimmed a little, under the panels. It takes every click not on a panel, so that a click beside a panel never reaches the game, which would take the focus back with the mode still open. It shows, at its top, the hotkey that closes the mode, by its name ("Ctrl+Shift+O closes"), so that the player always sees the way back.
-- **What it shows**: every always-on panel the player chose, framed, each with its title and a switch for whether it shows in the always-on mode; the panels the player hid, dimmed, so that they can be shown again; and the interactive panels, the conversation and the status ("The Panels"). Each can be dragged by its frame ("Placing a Panel").
+- **Taking the focus**: a process may bring its window to the front only when Windows allows it. The press gives the background app that right, since it received the input, so before it sends the message it passes it with `AllowSetForegroundWindow` to the pipe's client (`GetNamedPipeClientProcessId`), only when it is a UI process the app started itself and still runs, held open by its launcher until it ends so that Windows can't give its ID to another process (`Launcher.PassTheFront`), and only while the switch is on and the game runs, never to another client (GAME-24). The UI then opens the mode only if the overlay is shown. The UI keeps the foreground window, the game's, takes the click-through and no-activate styles off its panels' windows, and activates the status panel's window, and the conversation panel's field once it exists (#625).
+- **A mode that can't take the front closes at once**, as when the UI outlived an earlier run of the background app with its window open and so was passed no right, or no screen is known for the backdrop, so that a backdrop never takes the clicks while the game keeps the keyboard. The press then does nothing the player sees.
+- **The backdrop**: a window over the whole of the game's monitor, dimmed a little, under the panels, which are raised above it as it shows. It takes every click not on a panel, so that a click beside a panel never reaches the game, which would take the focus back with the mode still open. It never takes the focus itself (`WS_EX_NOACTIVATE`), so that a click on it leaves the focus with the panel that has it and doesn't raise it over the panels. It shows, at its top, the hotkey that closes the mode, by its name ("Ctrl+Shift+O closes"), so that the player always sees the way back.
+- **What it shows**: every always-on panel the player chose, framed, each with its title and a switch for whether it shows in the always-on mode; the panels the player hid, dimmed, so that they can be shown again; and the interactive panels, the conversation and the status ("The Panels"). Each can be dragged by its frame ("Placing a Panel"). Built: every panel framed with its title, whether or not it has something to show; the switch, the dimming and the dragging are #627.
 - **Closing by the hotkey**: the UI hides the backdrop and the interactive panels, puts the always-on styles back, and makes the window it kept the foreground window again (`SetForegroundWindow`), if it still exists (GAME-24). It may, since its own window is in front at that moment.
-- **Closing because another window took the front**, as on Alt+Tab or the Windows key: the mode closes, its styles go back, and the focus is left where the player put it, so that the overlay never pulls the game forward over a window the player chose. The overlay then hides, since the game is not in front ("Being in Front").
+- **Closing because another window took the front**, as on Alt+Tab or the Windows key: the mode closes, its styles go back, and the focus is left where the player put it, so that the overlay never pulls the game forward over a window the player chose. The overlay then hides, since the game is not in front ("Being in Front"). The game's own window counts as another once one of the overlay's windows has had the front, so that Alt+Tab back to the game closes the mode too, but the game still in front in the moment before the overlay's window is activated does not.
 - **Closing as the game stops**, with the overlay, and **as the link to the background app ends**, since the overlay shows only while it is connected (GAME-24).
 - **While it is open** the game takes no input, as on Alt+Tab, and the ship goes on as it was left (ADR 0053).
 - **No other key closes it.** Escape is the game's menu key, and a player who presses it out of habit would close a mode they meant to keep; the backdrop names the hotkey instead.
@@ -90,7 +91,7 @@ A panel is a block of the overlay with one job, drawn in a window of its own. Ea
 
 ## The Voice Panel
 
-What the player said and what the app answered, as it happens, so that the player sees what was heard and never wonders whether the app works. In the silent mode it is where everything voice would say is shown (`docs/voice.md` "The Silent Mode"). Built: `VoicePanel` over `VoicePanelModel` (`docs/app.md` "The UI Executable"), from what the background app sends (`docs/app-pipe.md` "The Overlay"), in the always-on mode, and in the silent mode; the interactive mode is #623.
+What the player said and what the app answered, as it happens, so that the player sees what was heard and never wonders whether the app works. In the silent mode it is where everything voice would say is shown (`docs/voice.md` "The Silent Mode"). Built: `VoicePanel` over `VoicePanelModel` (`docs/app.md` "The UI Executable"), from what the background app sends (`docs/app-pipe.md` "The Overlay"), in both modes and in the silent mode.
 
 - **The stages it shows**, each from the background app as it happens ("The Pipe's Messages"):
   - **Listening**, while a push-to-talk button is held: "Listening", with "chat muted" in private mode once the mute key went down, or "chat open" in shared mode, so that the player sees whether their chat hears them (`docs/voice-listening.md` "The Two Modes"). A private press whose mute key was refused shows "chat not muted".
@@ -135,8 +136,8 @@ What the settings window's Status page shows, in the interactive mode, so that t
 
 - **Its lines**, from the messages the Status page reads already (`appState`, `telemetryState`, `voiceState`), in the UI's same words (`docs/app.md` "The UI Executable"): the game and its build, telemetry, what the build offers, voice with its notes, and the ledger. The link to the background app is not a line: the overlay shows only while it is connected. Nor are the steps left: the settings window is where they are done.
 - **No actions**: "Switch on", "Try voice again" and the steps stay on the settings window and the tray, so that the overlay's mode is for reading and asking, and an action never starts from a window over the game (ADR 0052).
-- **The app's state becomes its first line**: the placeholder's one reading ("Recording · LIVE") moves here, since in the always-on mode it would repeat what is true whenever the overlay shows at all. Until the interactive mode is built (#623), the panel shows in the always-on mode, as the placeholder did. Built: the first line alone.
-- **In the always-on mode only while the ledger can't be written**, so that the one problem that costs the player their record is seen over the game, with no other line.
+- **The app's state becomes its first line**: the placeholder's one reading ("Recording · LIVE") moves here, since in the always-on mode it would repeat what is true whenever the overlay shows at all. Built: the first line alone.
+- **In the always-on mode only while the ledger can't be written**, so that the one problem that costs the player their record is seen over the game, with no other line. Built (`StatusPanelModel.LedgerProblem`).
 
 ## The Readings
 
@@ -192,7 +193,7 @@ What the design adds to the pipe (`docs/app-pipe.md` "The Messages"), by directi
 **From the app:**
 
 - **`overlayState`**, changed: whether the switch is `on`, and the game's `processId` while it runs and the switch is on, or null. It replaces `shown`, since the UI works out from the two and the foreground window whether the overlay shows. Built.
-- **`overlayHotkeyPressed`**, with nothing more: a press of the hotkey, for the interactive mode. Built, with the press hiding and showing the overlay until #623.
+- **`overlayHotkeyPressed`**, with nothing more: a press of the hotkey, for the interactive mode. Built.
 - **`panels`**: each panel's entry as the settings hold it (`panel`, `shown`, `corner`, `x`, `y`), sent as a UI connects and after each `setPanel`.
 - **`voiceStage`**: the voice panel's passing stage: `listening` with the `mode` and `chatMuted` (`muted`, `open` or `notMuted`), `waiting`, `speaking`, or `idle`. Built.
 - **`conversationLine`**: a line added to the history, with its `id`, `kind` (`heard`, `typed`, `sent`, `answer`, `clip`, `callout`, `debrief`), its `time` of day and its `text`, sent as it is spoken or shown. The voice panel and the conversation panel both read it. Built, but for `typed`, which typed questions add (#624).

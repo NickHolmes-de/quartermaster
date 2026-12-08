@@ -1,5 +1,6 @@
 using Mags.Protocol;
 using MagsUI.Link;
+using MagsUI.Native;
 using MagsUI.Overlay;
 
 namespace Mags.Tests.MagsUI.Overlay;
@@ -17,6 +18,10 @@ public sealed class OverlayFollowerTests
 
     private static readonly AppMessage.OverlayState Game = new(On: true, ProcessId: 4242);
 
+    private static readonly FrontWindow GameFront = new(Game: true, Overlay: false, GameMonitor: null);
+    private static readonly FrontWindow OverlayFront = new(Game: false, Overlay: true, GameMonitor: null);
+    private static readonly FrontWindow OtherFront = new(Game: false, Overlay: false, GameMonitor: null);
+
     [Fact]
     public void AppSaid_AGameWithTheGameInFront_ShowsTheOverlay()
     {
@@ -24,7 +29,7 @@ public sealed class OverlayFollowerTests
         follower.LinkChanged(new Connected());
 
         follower.AppSaid(Game);
-        follower.FrontChanged(gameOrOverlayInFront: true);
+        follower.FrontChanged(GameFront);
 
         Assert.Equal(4242, follower.GameProcess);
         Assert.True(follower.Shown);
@@ -37,9 +42,9 @@ public sealed class OverlayFollowerTests
         var follower = new OverlayFollower(startedForOverlay: true);
         follower.LinkChanged(new Connected());
         follower.AppSaid(Game);
-        follower.FrontChanged(gameOrOverlayInFront: true);
+        follower.FrontChanged(GameFront);
 
-        follower.FrontChanged(gameOrOverlayInFront: false);
+        follower.FrontChanged(OtherFront);
 
         Assert.False(follower.Shown);
         Assert.True(follower.Following);
@@ -63,7 +68,7 @@ public sealed class OverlayFollowerTests
     {
         var follower = new OverlayFollower(startedForOverlay: false);
         follower.AppSaid(Game);
-        follower.FrontChanged(gameOrOverlayInFront: true);
+        follower.FrontChanged(GameFront);
 
         follower.AppSaid(new AppMessage.OverlayState(On: false, ProcessId: 4242));
 
@@ -72,44 +77,128 @@ public sealed class OverlayFollowerTests
     }
 
     [Fact]
-    public void HotkeyPressed_WhileShown_HidesThenShowsTheOverlay()
+    public void HotkeyPressed_WhileShown_OpensThenClosesTheMode()
     {
         var follower = new OverlayFollower(startedForOverlay: false);
         follower.AppSaid(Game);
-        follower.FrontChanged(gameOrOverlayInFront: true);
+        follower.FrontChanged(GameFront);
 
-        follower.HotkeyPressed();
-        Assert.False(follower.Shown);
+        Assert.Equal(ModeChange.Opened, follower.HotkeyPressed());
+        Assert.True(follower.Interactive);
+        Assert.True(follower.Shown);
 
-        follower.HotkeyPressed();
+        Assert.Equal(ModeChange.Closed, follower.HotkeyPressed());
+        Assert.False(follower.Interactive);
         Assert.True(follower.Shown);
     }
 
     [Fact]
-    public void HotkeyPressed_AnotherWindowInFront_HidesNothingForLater()
+    public void HotkeyPressed_AnotherWindowInFront_OpensNothingForLater()
     {
         var follower = new OverlayFollower(startedForOverlay: false);
         follower.AppSaid(Game);
 
-        follower.HotkeyPressed();
-        follower.FrontChanged(gameOrOverlayInFront: true);
+        Assert.Equal(ModeChange.None, follower.HotkeyPressed());
+        follower.FrontChanged(GameFront);
 
+        Assert.False(follower.Interactive);
         Assert.True(follower.Shown);
     }
 
     [Fact]
-    public void AppSaid_AnotherGameAfterAPress_ShowsTheOverlayAgainOnceInFront()
+    public void HotkeyPressed_NoGame_DoesNothing()
+    {
+        var follower = new OverlayFollower(startedForOverlay: false);
+
+        Assert.Equal(ModeChange.None, follower.HotkeyPressed());
+        Assert.False(follower.Interactive);
+    }
+
+    [Fact]
+    public void FrontChanged_TheGameStillInFrontAsTheModeOpens_KeepsTheMode()
     {
         var follower = new OverlayFollower(startedForOverlay: false);
         follower.AppSaid(Game);
-        follower.FrontChanged(gameOrOverlayInFront: true);
+        follower.FrontChanged(GameFront);
         follower.HotkeyPressed();
 
-        follower.AppSaid(new AppMessage.OverlayState(On: true, ProcessId: 5151));
-        Assert.False(follower.Shown);
-        follower.FrontChanged(gameOrOverlayInFront: true);
+        follower.FrontChanged(GameFront);
+        follower.FrontChanged(OverlayFront);
 
+        Assert.True(follower.Interactive);
+    }
+
+    [Fact]
+    public void FrontChanged_AnotherWindowInTheMode_ClosesItAndHidesTheOverlay()
+    {
+        var follower = new OverlayFollower(startedForOverlay: false);
+        follower.AppSaid(Game);
+        follower.FrontChanged(GameFront);
+        follower.HotkeyPressed();
+        follower.FrontChanged(OverlayFront);
+
+        follower.FrontChanged(OtherFront);
+
+        Assert.False(follower.Interactive);
+        Assert.False(follower.Shown);
+    }
+
+    [Fact]
+    public void FrontChanged_TheGameAfterTheOverlayInTheMode_ClosesItAndKeepsTheOverlayShown()
+    {
+        var follower = new OverlayFollower(startedForOverlay: false);
+        follower.AppSaid(Game);
+        follower.FrontChanged(GameFront);
+        follower.HotkeyPressed();
+        follower.FrontChanged(OverlayFront);
+
+        follower.FrontChanged(GameFront);
+
+        Assert.False(follower.Interactive);
         Assert.True(follower.Shown);
+    }
+
+    [Fact]
+    public void ModeRefused_TheOverlayCouldNotTakeTheFront_ClosesTheModeAndKeepsTheOverlayShown()
+    {
+        var follower = new OverlayFollower(startedForOverlay: false);
+        follower.AppSaid(Game);
+        follower.FrontChanged(GameFront);
+        follower.HotkeyPressed();
+
+        follower.ModeRefused();
+
+        Assert.False(follower.Interactive);
+        Assert.True(follower.Shown);
+        Assert.Equal(ModeChange.Opened, follower.HotkeyPressed());
+    }
+
+    [Fact]
+    public void AppSaid_TheGameStopsInTheMode_ClosesIt()
+    {
+        var follower = new OverlayFollower(startedForOverlay: false);
+        follower.AppSaid(Game);
+        follower.FrontChanged(GameFront);
+        follower.HotkeyPressed();
+
+        follower.AppSaid(new AppMessage.OverlayState(On: true, ProcessId: null));
+
+        Assert.False(follower.Interactive);
+        Assert.Equal(ModeChange.None, follower.HotkeyPressed());
+    }
+
+    [Fact]
+    public void LinkChanged_TheAppGoesInTheMode_ClosesIt()
+    {
+        var follower = new OverlayFollower(startedForOverlay: false);
+        follower.LinkChanged(new Connected());
+        follower.AppSaid(Game);
+        follower.FrontChanged(GameFront);
+        follower.HotkeyPressed();
+
+        follower.LinkChanged(new NotRunning());
+
+        Assert.False(follower.Interactive);
     }
 
     [Fact]
@@ -118,7 +207,7 @@ public sealed class OverlayFollowerTests
         var follower = new OverlayFollower(startedForOverlay: false);
         follower.LinkChanged(new Connected());
         follower.AppSaid(Game);
-        follower.FrontChanged(gameOrOverlayInFront: true);
+        follower.FrontChanged(GameFront);
 
         follower.LinkChanged(new NotRunning());
 

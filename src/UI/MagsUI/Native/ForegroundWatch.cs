@@ -8,9 +8,14 @@ namespace MagsUI.Native;
 /// What the watch keeps of the foreground window (GAME-23): whether it is the game's or one of the overlay's own, and
 /// the game's monitor while the game's is in front.
 /// </summary>
-/// <param name="GameOrOverlay">Whether the foreground window is the game's or one of the overlay's own.</param>
+/// <param name="Game">Whether the foreground window is the game's.</param>
+/// <param name="Overlay">Whether the foreground window is one of the overlay's own.</param>
 /// <param name="GameMonitor">The game's window's monitor, while it is the foreground window; else null.</param>
-internal readonly record struct FrontWindow(bool GameOrOverlay, nint? GameMonitor);
+internal readonly record struct FrontWindow(bool Game, bool Overlay, nint? GameMonitor)
+{
+    /// <summary>Whether the foreground window is the game's or one of the overlay's own.</summary>
+    public bool GameOrOverlay => Game || Overlay;
+}
 
 /// <summary>
 /// Watches which window is in front (docs/overlay.md "Being in Front"), only through <c>SetWinEventHook</c> for
@@ -81,18 +86,44 @@ internal sealed partial class ForegroundWatch : IDisposable
     {
         if (window == 0)
         {
-            return new FrontWindow(false, null);
+            return new FrontWindow(Game: false, Overlay: false, null);
         }
 
         if (_isOverlayWindow(window))
         {
-            return new FrontWindow(true, null);
+            return new FrontWindow(Game: false, Overlay: true, null);
         }
 
         _ = GetWindowThreadProcessId(window, out var process);
         return process == (uint)_gameProcess
-            ? new FrontWindow(true, MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST))
-            : new FrontWindow(false, null);
+            ? new FrontWindow(Game: true, Overlay: false, MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST))
+            : new FrontWindow(Game: false, Overlay: false, null);
+    }
+
+    /// <summary>The foreground window's handle, kept as the interactive mode opens to be made the foreground again as it closes.</summary>
+    public static nint Foreground() => GetForegroundWindow();
+
+    /// <summary>
+    /// Makes <paramref name="window"/>, kept as the interactive mode opened, the foreground window again, if it still
+    /// exists (GAME-24); whether Windows did.
+    /// </summary>
+    public static bool BringBack(nint window) =>
+        window != 0 && NativeMethods.IsWindow(window) && NativeMethods.SetForegroundWindow(window);
+
+    /// <summary>
+    /// The whole of <paramref name="monitor"/>, in physical pixels, which the interactive mode's backdrop covers; null
+    /// when Windows can't say.
+    /// </summary>
+    public static PixelArea? MonitorArea(nint monitor)
+    {
+        var info = new MonitorInfo { Size = (uint)Marshal.SizeOf<MonitorInfo>() };
+        if (!GetMonitorInfo(monitor, ref info))
+        {
+            return null;
+        }
+
+        var area = info.Monitor;
+        return new PixelArea(area.Left, area.Top, area.Right - area.Left, area.Bottom - area.Top);
     }
 
     /// <summary>

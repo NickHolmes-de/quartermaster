@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Controls;
@@ -7,8 +6,9 @@ using MagsUI.Native;
 namespace MagsUI.Overlay;
 
 /// <summary>
-/// One panel's window (docs/overlay.md "The Panels"): a window of the UI's own process, transparent, kept on top, that
-/// lets every click through, never takes the focus and is in neither Alt+Tab nor the taskbar (GAME-14). It holds the
+/// One panel's window (docs/overlay.md "The Panels"): a window of the UI's own process, transparent, kept on top, and in
+/// neither Alt+Tab nor the taskbar. In the always-on mode it lets every click through and never takes the focus
+/// (GAME-14); in the interactive mode it takes the mouse and the keyboard, framed with its title (GAME-24). It holds the
 /// panel's view on the overlay's dark, translucent background, placed at the panel's place on the game's monitor and
 /// moved in until it lies wholly on it. It touches nothing of the game's, and draws only when what it shows changes.
 /// </summary>
@@ -18,8 +18,13 @@ internal sealed partial class PanelWindow : Window
     public const long OverlayStyles =
         NativeMethods.WS_EX_LAYERED | NativeMethods.WS_EX_TRANSPARENT | NativeMethods.WS_EX_NOACTIVATE | NativeMethods.WS_EX_TOOLWINDOW;
 
+    /// <summary>The styles the interactive mode takes away, so that the window takes clicks and the focus.</summary>
+    public const long ClickThroughStyles = NativeMethods.WS_EX_TRANSPARENT | NativeMethods.WS_EX_NOACTIVATE;
+
     // The working area the panel is placed on, in physical pixels; null for the primary screen's.
     private PixelArea? _work;
+    private bool _interactive;
+    private readonly VoicePanelModel? _voice;
 
     /// <summary>A window for Avalonia's loader alone; the overlay makes each with its panel.</summary>
     public PanelWindow()
@@ -34,22 +39,24 @@ internal sealed partial class PanelWindow : Window
     {
         Panel = panel;
         InitializeComponent();
-        Frame.Child = panel switch
+        PanelTitle.Text = panel.Title;
+        Body.Content = panel switch
         {
             OverlayPanel.Status => new StatusPanel { DataContext = status },
             OverlayPanel.Voice => new VoicePanel { DataContext = voice },
         };
         if (panel is OverlayPanel.Voice)
         {
+            _voice = voice;
             FadeWith(voice);
         }
 
         // The styles are set before the window is first shown, so that it never takes the focus or a click, and again
         // once it is open, in case Avalonia changed them as it showed the window.
-        ApplyOverlayStyles();
+        ApplyStyles();
         Opened += (_, _) =>
         {
-            ApplyOverlayStyles();
+            ApplyStyles();
 
             // Placed again once the window has its size, so that a panel held from a right or bottom corner never
             // shows first at a place worked out from no size.
@@ -78,15 +85,56 @@ internal sealed partial class PanelWindow : Window
     }
 
     /// <summary>
+    /// Puts the window in the interactive mode or takes it out: framed with its title, taking clicks and the focus, and
+    /// shown whole, without fading; or back to a note that lets every click through and never takes the focus (GAME-24).
+    /// </summary>
+    public void SetInteractive(bool interactive)
+    {
+        if (_interactive == interactive)
+        {
+            return;
+        }
+
+        _interactive = interactive;
+        IsHitTestVisible = interactive;
+        Focusable = interactive;
+        PanelTitle.IsVisible = interactive;
+        Frame.BorderThickness = new Thickness(interactive ? 1 : 0);
+        if (_voice is { } voice)
+        {
+            Frame.Transitions = null;
+            Frame.Opacity = interactive || !voice.Fading ? 1 : 0;
+        }
+
+        ApplyStyles();
+    }
+
+    /// <summary>Puts the window at the top of the topmost windows without activating it, above the mode's backdrop.</summary>
+    public void Raise()
+    {
+        if (TryGetPlatformHandle()?.Handle is { } window and not 0)
+        {
+            NativeMethods.SetWindowPos(
+                window,
+                NativeMethods.HWND_TOPMOST,
+                0,
+                0,
+                0,
+                0,
+                NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
+        }
+    }
+
+    /// <summary>
     /// Fades the whole frame, background and text, as the voice panel fades, over the model's fade time, so that the
-    /// transition runs only while it fades (docs/overlay.md "The Voice Panel").
+    /// transition runs only while it fades (docs/overlay.md "The Voice Panel"); never in the interactive mode.
     /// </summary>
     private void FadeWith(VoicePanelModel voice)
     {
         Transitions fade = [new DoubleTransition { Property = OpacityProperty, Duration = VoicePanelModel.FadeTime }];
         voice.PropertyChanged += (_, changed) =>
         {
-            if (changed.PropertyName != nameof(VoicePanelModel.Fading))
+            if (changed.PropertyName != nameof(VoicePanelModel.Fading) || _interactive)
             {
                 return;
             }
@@ -99,6 +147,12 @@ internal sealed partial class PanelWindow : Window
 
     /// <summary>The window's extended styles with the overlay's added and the taskbar's taken away.</summary>
     public static long WithOverlayStyles(long styles) => (styles | OverlayStyles) & ~NativeMethods.WS_EX_APPWINDOW;
+
+    /// <summary>
+    /// The window's extended styles in the interactive mode: still layered, a tool window and out of the taskbar, but
+    /// taking clicks and the focus.
+    /// </summary>
+    public static long WithInteractiveStyles(long styles) => WithOverlayStyles(styles) & ~ClickThroughStyles;
 
     private void Place()
     {
@@ -130,29 +184,11 @@ internal sealed partial class PanelWindow : Window
         }
     }
 
-    private void ApplyOverlayStyles()
+    private void ApplyStyles()
     {
-        if (TryGetPlatformHandle()?.Handle is not { } window || window == 0)
+        if (TryGetPlatformHandle()?.Handle is { } window)
         {
-            return;
+            NativeMethods.SetExtendedStyles(window, _interactive ? WithInteractiveStyles : WithOverlayStyles);
         }
-
-        // A read that failed gives 0, which would wipe the styles Avalonia set, the topmost one among them.
-        Marshal.SetLastPInvokeError(0);
-        var styles = (long)NativeMethods.GetWindowLongPtr(window, NativeMethods.GWL_EXSTYLE);
-        if (styles == 0 && Marshal.GetLastPInvokeError() != 0)
-        {
-            return;
-        }
-
-        var wanted = WithOverlayStyles(styles);
-        if (wanted != styles)
-        {
-            NativeMethods.SetWindowLongPtr(window, NativeMethods.GWL_EXSTYLE, (nint)wanted);
-        }
-
-        // A layered window draws nothing until its attributes are set: fully opaque, so that the window's own
-        // transparency is what shows.
-        NativeMethods.SetLayeredWindowAttributes(window, 0, 255, NativeMethods.LWA_ALPHA);
     }
 }

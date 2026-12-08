@@ -37,6 +37,13 @@ internal sealed partial class App : Application
     private int? _watched;
     private nint? _gameMonitor;
     private BackgroundLink? _link;
+
+    // The interactive mode's backdrop, made as the mode first opens; whether the mode is drawn open; the foreground
+    // window as it opened, made the foreground again as a press closes it (GAME-24); and the hotkey the backdrop names.
+    private BackdropWindow? _backdrop;
+    private bool _modeShown;
+    private nint _keptFront;
+    private Hotkey? _hotkey;
     private CancellationToken _token;
 
     // Set once the process has been told to end, so that it is told once.
@@ -91,6 +98,7 @@ internal sealed partial class App : Application
             {
                 _status.Show(state);
                 _settings.StatusPage.ShowActivity(state.Activity);
+                ShowOverlay();
             });
             link.TelemetryChanged += state => Dispatcher.UIThread.Post(() =>
             {
@@ -109,11 +117,7 @@ internal sealed partial class App : Application
             link.VoiceStageChanged += stage => Dispatcher.UIThread.Post(() => _voice.Show(stage));
             link.ConversationLineAdded += line => Dispatcher.UIThread.Post(() => _voice.Add(line));
             _voice.ShowingChanged += ShowOverlay;
-            link.OverlayHotkeyPressed += () => Dispatcher.UIThread.Post(() =>
-            {
-                _follower.HotkeyPressed();
-                ShowOverlay();
-            });
+            link.OverlayHotkeyPressed += () => Dispatcher.UIThread.Post(HotkeyPressed);
             link.CloseAsked += () => Dispatcher.UIThread.Post(Close);
             link.SetupChanged += state => Dispatcher.UIThread.Post(() => _settings.ShowSetup(state));
             link.PageAsked += page => Dispatcher.UIThread.Post(() => OpenWindow(page));
@@ -138,7 +142,11 @@ internal sealed partial class App : Application
             _settings.GameData.UpdateRequested += () => _ = link.SendAsync(new UiMessage.UpdateGameData(), _token);
             link.PhrasesChanged += phrases => Dispatcher.UIThread.Post(() => _settings.Phrases.Show(phrases));
             _settings.Phrases.ListWanted += () => _ = link.SendAsync(new UiMessage.ListPhrases(), _token);
-            link.OverlayHotkeyChanged += state => Dispatcher.UIThread.Post(() => _settings.Overlay.Show(state));
+            link.OverlayHotkeyChanged += state => Dispatcher.UIThread.Post(() =>
+            {
+                _hotkey = state.Current;
+                _settings.Overlay.Show(state);
+            });
             _settings.Overlay.HotkeyRequested += hotkey => _ = RequestAsync(new UiMessage.SetOverlayHotkey(hotkey), _settings.Overlay.NotSent);
             _settings.Audio.Playback.Requested += id => _ = RequestAsync(new UiMessage.SetPlaybackDevice(id), _settings.Audio.Playback.PutBack);
             _settings.Audio.Microphone.Requested += id => _ = RequestAsync(new UiMessage.SetMicrophone(id), _settings.Audio.Microphone.PutBack);
@@ -289,19 +297,41 @@ internal sealed partial class App : Application
     private void ShowOverlay()
     {
         WatchTheFront();
+        var interactive = _follower.Interactive;
+        if (_modeShown && !interactive)
+        {
+            CloseMode();
+        }
+
         if (_follower.Shown)
         {
             var work = _gameMonitor is { } monitor ? ForegroundWatch.WorkArea(monitor) : null;
-            foreach (var panel in OverlayPanel.All.Where(panel => panel.Modes.HasFlag(PanelModes.AlwaysOn)))
+            foreach (var panel in OverlayPanel.All)
             {
-                if (HasSomething(panel))
+                var shows = interactive
+                    ? panel.Modes.HasFlag(PanelModes.Interactive)
+                    : panel.Modes.HasFlag(PanelModes.AlwaysOn) && HasSomething(panel);
+                if (shows)
                 {
-                    PanelOf(panel).ShowOn(work);
+                    var window = PanelOf(panel);
+                    window.SetInteractive(interactive);
+                    window.ShowOn(work);
                 }
                 else
                 {
                     _panels.Find(window => window.Panel == panel)?.Hide();
                 }
+            }
+
+            // The backdrop follows the game's monitor while the mode is open, as the panels do. A mode that can't show
+            // its backdrop or take the front closes again at once (OverlayFollower.ModeRefused).
+            if (interactive && !(ShowBackdrop() && (_modeShown || OpenMode())))
+            {
+                // Drawn closed in full, the panels made interactive above included.
+                _modeShown = true;
+                _follower.ModeRefused();
+                ShowOverlay();
+                return;
             }
         }
         else
@@ -313,6 +343,78 @@ internal sealed partial class App : Application
         }
 
         EndIfNothingLeft();
+    }
+
+    /// <summary>
+    /// On the UI thread: a press of the overlay's hotkey, which opens the interactive mode while the overlay is shown,
+    /// keeping the window in front, or closes it and makes that window the foreground again (GAME-24). Windows lets
+    /// the UI take the foreground since the background app passed it the right with the press, and lets it give it
+    /// back since its own window is in front.
+    /// </summary>
+    private void HotkeyPressed()
+    {
+        switch (_follower.HotkeyPressed())
+        {
+            case ModeChange.Opened:
+                _keptFront = ForegroundWatch.Foreground();
+                break;
+            case ModeChange.Closed:
+                _ = ForegroundWatch.BringBack(_keptFront);
+                break;
+            case ModeChange.None:
+                break;
+        }
+
+        ShowOverlay();
+    }
+
+    /// <summary>
+    /// On the UI thread: shows the interactive mode's backdrop over the game's monitor, made the first time; whether it
+    /// shows.
+    /// </summary>
+    private bool ShowBackdrop()
+    {
+        if (_backdrop is null)
+        {
+            _backdrop = new BackdropWindow();
+            _backdrop.Closed += (_, _) => _backdrop = null;
+        }
+
+        return _backdrop.ShowOver(_gameMonitor is { } monitor ? ForegroundWatch.MonitorArea(monitor) : null, _hotkey);
+    }
+
+    /// <summary>
+    /// On the UI thread: draws the interactive mode open over the backdrop just shown, with the panels already shown
+    /// framed and taking input: the panels raised above the backdrop, and the status panel activated, so that the
+    /// keyboard comes to the overlay and leaves the game (docs/overlay.md "The Modes"); whether one of the overlay's
+    /// windows took the front.
+    /// </summary>
+    private bool OpenMode()
+    {
+        _modeShown = true;
+        foreach (var window in _panels.Where(window => window.IsVisible))
+        {
+            window.Raise();
+        }
+
+        _panels.Find(window => window.Panel is OverlayPanel.Status && window.IsVisible)?.Activate();
+        return IsOverlayWindow(ForegroundWatch.Foreground());
+    }
+
+    /// <summary>
+    /// On the UI thread: draws the interactive mode closed: every panel lets clicks through and stops taking the focus
+    /// again, and the backdrop hides (GAME-24). The focus is left where it is: a press gave it back before this.
+    /// </summary>
+    private void CloseMode()
+    {
+        _modeShown = false;
+        _keptFront = 0;
+        foreach (var window in _panels)
+        {
+            window.SetInteractive(false);
+        }
+
+        _backdrop?.Hide();
     }
 
     /// <summary>
@@ -344,7 +446,7 @@ internal sealed partial class App : Application
     /// <summary>On the UI thread: keeps whether the game or the overlay is in front, and the game's monitor while it is.</summary>
     private void TakeFront(FrontWindow front)
     {
-        _follower.FrontChanged(front.GameOrOverlay);
+        _follower.FrontChanged(front);
         if (front.GameMonitor is { } monitor)
         {
             _gameMonitor = monitor;
@@ -376,12 +478,14 @@ internal sealed partial class App : Application
     /// </summary>
     private bool HasSomething(OverlayPanel panel) => panel switch
     {
-        OverlayPanel.Status => true,
+        OverlayPanel.Status => _status.LedgerProblem,
         OverlayPanel.Voice => _voice.Showing,
     };
 
-    /// <summary>Whether <paramref name="window"/> is one of the overlay's own.</summary>
-    private bool IsOverlayWindow(nint window) => _panels.Exists(panel => panel.TryGetPlatformHandle()?.Handle == window);
+    /// <summary>Whether <paramref name="window"/> is one of the overlay's own: a panel's or the backdrop's.</summary>
+    private bool IsOverlayWindow(nint window) =>
+        _panels.Exists(panel => panel.TryGetPlatformHandle()?.Handle == window)
+        || (_backdrop is { } backdrop && backdrop.TryGetPlatformHandle()?.Handle == window);
 
     /// <summary>
     /// On the UI thread: ends the process when neither the window nor the overlay is shown, nor asked for, and no

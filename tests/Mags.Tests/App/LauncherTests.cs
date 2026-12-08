@@ -142,6 +142,57 @@ public class LauncherTests
         Assert.Equal("error 2", launcher.OpenUi(overlay: false));
     }
 
+    [Fact]
+    public void PassTheFront_AProcessItDidNotStart_PassesNothing()
+    {
+        var launcher = new Launcher(@"C:\App\Mags.exe", Start);
+        launcher.OpenUi(overlay: true);
+
+        Assert.False(launcher.PassTheFront(4242));
+    }
+
+    [Fact]
+    public void PassTheFront_AUiItStartedWhileItRuns_PassesItThenNothingOnceItEnds()
+    {
+        // A process that waits, standing in for the UI the launcher starts.
+        Process? ui = null;
+        var passed = new List<int>();
+        var launcher = new Launcher(
+            @"C:\App\Mags.exe",
+            _ =>
+            {
+                ui = Process.Start(new ProcessStartInfo("cmd.exe")
+                {
+                    ArgumentList = { "/c", "ping", "-n", "30", "127.0.0.1" },
+                    CreateNoWindow = true,
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                });
+                return ui;
+            },
+            allowFront: id =>
+            {
+                passed.Add(id);
+                return true;
+            });
+        Assert.Null(launcher.OpenUi(overlay: true));
+        var id = Assert.IsType<Process>(ui).Id;
+
+        try
+        {
+            Assert.True(launcher.PassTheFront(id));
+            Assert.Equal([id], passed);
+        }
+        finally
+        {
+            ui!.Kill(entireProcessTree: true);
+            ui.WaitForExit();
+        }
+
+        Assert.False(launcher.PassTheFront(id));
+        Assert.Equal([id], passed);
+    }
+
     private IDisposable? Start(ProcessStartInfo info)
     {
         _started.Add(info);

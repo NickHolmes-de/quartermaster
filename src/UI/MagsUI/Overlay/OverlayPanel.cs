@@ -24,13 +24,21 @@ internal closed record OverlayPanel
     /// <summary>Every panel, in the order their windows are made.</summary>
     public static IReadOnlyList<OverlayPanel> All { get; } = [new Status(), new Voice()];
 
-    /// <summary>The modes the panel shows in.</summary>
+    /// <summary>
+    /// The modes the panel shows in; in the always-on mode, each only while it has something to show, the status panel
+    /// only while the ledger can't be written (docs/overlay.md "The Panels").
+    /// </summary>
     public PanelModes Modes => this switch
     {
-        // Until the interactive mode is built (#623), the status panel shows in the always-on mode, as the placeholder
-        // did (docs/overlay.md "The Status Panel").
         Status => PanelModes.AlwaysOn | PanelModes.Interactive,
         Voice => PanelModes.AlwaysOn | PanelModes.Interactive,
+    };
+
+    /// <summary>The title its frame shows in the interactive mode.</summary>
+    public string Title => this switch
+    {
+        Status => "Status",
+        Voice => "Voice",
     };
 
     /// <summary>Where the panel is until the player moves it (docs/overlay.md "Placing a Panel").</summary>

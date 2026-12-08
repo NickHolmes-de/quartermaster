@@ -1,0 +1,22 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="MagsUI.Overlay.BackdropWindow"
+        Title="Mags overlay"
+        WindowDecorations="None"
+        Background="#59000000"
+        TransparencyLevelHint="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        CanResize="False"
+        WindowStartupLocation="Manual">
+  <!-- The way back, always in sight at the top of the game's monitor (docs/overlay.md "The Modes"). -->
+  <Border HorizontalAlignment="Center"
+          VerticalAlignment="Top"
+          Margin="0,16,0,0"
+          Background="#B0101418"
+          CornerRadius="6"
+          Padding="12,6">
+    <TextBlock x:Name="Closes" Foreground="#E6EDF3" FontSize="15" />
+  </Border>
+</Window>

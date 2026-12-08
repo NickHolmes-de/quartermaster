@@ -32,8 +32,18 @@ internal sealed class StatusPanelModel : INotifyPropertyChanged
         }
     }
 
+    /// <summary>
+    /// Whether the ledger can't be written, the one state the panel shows in the always-on mode for, so that the
+    /// problem that costs the player their record is seen over the game.
+    /// </summary>
+    public bool LedgerProblem { get; private set; }
+
     /// <summary>Shows the app's state it sent; null when none has come since the link last connected.</summary>
-    public void Show(AppMessage.AppState? state) => Reading = Text(state?.Activity);
+    public void Show(AppMessage.AppState? state)
+    {
+        LedgerProblem = state?.Activity is AppActivity.LedgerProblem;
+        Reading = Text(state?.Activity);
+    }
 
     /// <summary>The first line's text for <paramref name="activity"/>, with the game's channel, cleaned, while recording.</summary>
     public static string Text(AppActivity? activity) => activity switch

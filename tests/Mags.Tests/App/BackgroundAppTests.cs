@@ -1241,7 +1241,7 @@ public sealed class BackgroundAppTests : IDisposable
     }
 
     [Fact]
-    public async Task OverlayHotkeyPressed_SwitchOnAndTheGameRuns_SendsThePressOnly()
+    public async Task OverlayHotkeyPressed_SwitchOnAndTheGameRuns_PassesTheFrontAndSendsThePress()
     {
         var settings = new Settings { StartWithWindows = false, SetupSeen = true, Overlay = true };
         new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Save(settings);
@@ -1251,13 +1251,22 @@ public sealed class BackgroundAppTests : IDisposable
         await using var ui = await ConnectUiAsync();
         Assert.Equal(new AppMessage.OverlayState(On: true, ProcessId: null), await ReadUntilAsync<AppMessage.OverlayState>(ui));
 
-        // No game runs: a press is not passed on, so the next message the UI reads is the game's start.
+        // No game runs: a press is not passed on, nor the foreground, so the next message the UI reads is the game's start.
         Commands.OverlayHotkeyPressed();
         _process.Game = new RunningGame(@"C:\Games\StarCitizen\LIVE\Bin64\StarCitizen.exe", null, 4242);
         Assert.Equal(new AppMessage.OverlayState(On: true, ProcessId: 4242), await ReadUntilAsync<AppMessage.OverlayState>(ui));
+        lock (_launcher.FrontPassed)
+        {
+            Assert.Empty(_launcher.FrontPassed);
+        }
 
+        // The foreground is asked for the pipe's client, this test's process, which the launcher checks it started.
         Commands.OverlayHotkeyPressed();
         await ReadUntilAsync<AppMessage.OverlayHotkeyPressed>(ui);
+        lock (_launcher.FrontPassed)
+        {
+            Assert.Equal([Environment.ProcessId], _launcher.FrontPassed);
+        }
 
         await app.ShutdownAsync();
         await run;
@@ -2403,10 +2412,23 @@ public sealed class BackgroundAppTests : IDisposable
         /// <summary>What a child run gives: its exit code, or throws as a start Windows refused.</summary>
         public Func<int> Child { get; set; } = () => 0;
 
+        /// <summary>The processes the right to take the foreground was asked for, each by its ID.</summary>
+        public List<int> FrontPassed { get; } = [];
+
         public Task<int> RunAsync(IReadOnlyList<string> arguments, CancellationToken cancellation)
         {
             Runs.Add(arguments);
             return Task.FromResult(Child());
+        }
+
+        public bool PassTheFront(int processId)
+        {
+            lock (FrontPassed)
+            {
+                FrontPassed.Add(processId);
+            }
+
+            return false;
         }
 
         public void OpenFolder(string folder) => folders.Add(folder);

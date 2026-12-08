@@ -25,6 +25,12 @@ internal interface ILauncher
     string? OpenUi(bool overlay, AppMessage.ShowPage? page = null, bool activate = true);
 
     /// <summary>
+    /// Passes the right to take the foreground to <paramref name="processId"/>, the pipe's client, only when this
+    /// launcher started it as the UI (GAME-24); whether it did.
+    /// </summary>
+    bool PassTheFront(int processId);
+
+    /// <summary>
     /// Runs this executable as a child process with <paramref name="arguments"/>, each given on its own, directly and
     /// never through the shell, with no window and its output read and dropped (LOCAL-14); its exit code once it ends.
     /// The child is not ended when <paramref name="cancellation"/> is cancelled, only no longer waited for.
@@ -42,13 +48,21 @@ internal interface ILauncher
 /// <param name="executable">The executable whose commands are opened; null when it is not known, and then none is.</param>
 /// <param name="start">Starts a process, as <see cref="Process.Start(ProcessStartInfo)"/> does.</param>
 /// <param name="run">Runs a child process to its end and gives its exit code; null for <see cref="RunToEndAsync"/>.</param>
+/// <param name="allowFront">Passes a process the right to take the foreground; null for <c>AllowSetForegroundWindow</c>.</param>
 internal sealed class Launcher(
     string? executable,
     Func<ProcessStartInfo, IDisposable?> start,
-    Func<ProcessStartInfo, CancellationToken, Task<int>>? run = null) : ILauncher
+    Func<ProcessStartInfo, CancellationToken, Task<int>>? run = null,
+    Func<int, bool>? allowFront = null) : ILauncher
 {
     /// <summary>The UI executable's file name, which the publish puts beside the background app's (ADR 0043).</summary>
     public const string UiExecutableName = "MagsUI.exe";
+
+    // The UI processes this launcher started that still run, each held open, so that Windows can't give its ID to
+    // another process while it is held; one that ended, as a start that hands over to a running UI does at once, is
+    // let go at the next start or check, so that the list holds only what runs.
+    private readonly Lock _gate = new();
+    private readonly List<Process> _uiProcesses = [];
 
     /// <summary>The launcher of the running executable, which starts real processes.</summary>
     public static Launcher ForThisProcess() => new(Environment.ProcessPath, info => Process.Start(info));
@@ -162,7 +176,16 @@ internal sealed class Launcher(
                 }
             }
 
-            start(info)?.Dispose();
+            var started = start(info);
+            if (started is Process process)
+            {
+                Remember(process);
+            }
+            else
+            {
+                started?.Dispose();
+            }
+
             return null;
         }
         catch (Win32Exception e)
@@ -175,4 +198,53 @@ internal sealed class Launcher(
             return Logging.AppLog.Describe(e);
         }
     }
+
+    public bool PassTheFront(int processId)
+    {
+        lock (_gate)
+        {
+            LetEndedGo();
+            if (!_uiProcesses.Exists(process => process.Id == processId))
+            {
+                return false;
+            }
+        }
+
+        return (allowFront ?? AllowFront)(processId);
+    }
+
+    /// <summary>Remembers <paramref name="process"/> as a UI process this launcher started, held until it ends.</summary>
+    private void Remember(Process process)
+    {
+        lock (_gate)
+        {
+            LetEndedGo();
+            _uiProcesses.Add(process);
+        }
+    }
+
+    // Under the gate: lets go each UI process that ended.
+    private void LetEndedGo()
+    {
+        foreach (var ended in _uiProcesses.Where(HasEnded).ToList())
+        {
+            _uiProcesses.Remove(ended);
+            ended.Dispose();
+        }
+    }
+
+    private static bool HasEnded(Process process)
+    {
+        try
+        {
+            return process.HasExited;
+        }
+        catch (Exception e) when (e is InvalidOperationException or Win32Exception)
+        {
+            // A process whose state can't be read is treated as ended, so that it is never passed the foreground.
+            return true;
+        }
+    }
+
+    private static bool AllowFront(int processId) => Native.NativeMethods.AllowSetForegroundWindow((uint)processId);
 }

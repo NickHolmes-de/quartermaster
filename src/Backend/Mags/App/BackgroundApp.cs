@@ -1461,9 +1461,16 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     /// <inheritdoc/>
     public void OverlayHotkeyPressed() => PostUnlessStopped(() =>
     {
-        // Only the overlay takes a press, and it runs only while the switch is on and the game runs.
+        // Only the overlay takes a press, and it runs only while the switch is on and the game runs. The press gave this
+        // process the right to take the foreground; it is passed to the pipe's client, only when this app started it as
+        // the UI, so that the UI can open its interactive mode (GAME-24).
         if (_uiConnected && _overlayOn && _detection.IsRunning)
         {
+            if (_pipe?.ClientProcess is { } client)
+            {
+                _ = _launcher.PassTheFront(client);
+            }
+
             _pipe?.Send(new AppMessage.OverlayHotkeyPressed());
         }
     });

@@ -46,4 +46,16 @@ public sealed class StatusPanelModelTests
         Assert.Equal([nameof(StatusPanelModel.Reading)], raised);
         Assert.Equal("Waiting for the game", model.Reading);
     }
+
+    [Fact]
+    public void Show_TheLedgerCantBeWritten_IsTheProblemTheAlwaysOnModeShows()
+    {
+        var model = new StatusPanelModel();
+
+        model.Show(new AppMessage.AppState(new AppActivity.LedgerProblem()));
+        Assert.True(model.LedgerProblem);
+
+        model.Show(new AppMessage.AppState(new AppActivity.Recording("LIVE", null)));
+        Assert.False(model.LedgerProblem);
+    }
 }
