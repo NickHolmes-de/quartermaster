@@ -87,7 +87,7 @@ A panel is a block of the overlay with one job, drawn in a window of its own. Ea
 - **A panel is never off the monitor**: as it is placed, it is moved in until it lies wholly on the game's monitor, so that a smaller monitor can't hide one. One larger than the monitor is at its top-left corner. Built (`PanelPlace`); moving, below, is not.
 - **Moved by dragging** its frame in the interactive mode. As the drag ends, the UI works out the corner and the shares and sends a `setPanel`; the background app checks it (LOCAL-16), writes it and sends back the panels as it holds them, as for any setting (`docs/app-pipe.md` "The Settings"). A panel shows where the app says, never where it was dropped, so that a write that failed puts it back.
 - **The settings** hold `overlayPanels`, one entry for each panel the player moved or switched off: its `panel`, `shown`, `corner`, `x` and `y`. A panel with no entry is at its default place and chosen, and none is written until the player changes one, so that a later build can move a default.
-- **The default places**, to be tried in play: the voice panel on the left, a third of the way down; the readings in a column at the top right, hydrogen, then trip fuel, then earnings; the status panel at the top left, 24 pixels in on a 1920 by 1080 working area, where the placeholder was; the conversation panel in the middle.
+- **The default places**, to be tried in play: the voice panel on the left, halfway down, below the status panel with room for its every line in the interactive mode at up to 150 % scaling; the readings in a column at the top right, hydrogen, then trip fuel, then earnings; the status panel at the top left, 24 pixels in on a 1920 by 1080 working area, where the placeholder was; the conversation panel in the middle.
 
 ## The Voice Panel
 
@@ -141,10 +141,12 @@ A lasting record of what was said, to scroll back through, and a field to type a
 
 What the settings window's Status page shows, in the interactive mode, so that the player sees the app's state without leaving the game.
 
-- **Its lines**, from the messages the Status page reads already (`appState`, `telemetryState`, `voiceState`), in the UI's same words (`docs/app.md` "The UI Executable"): the game and its build, telemetry, what the build offers, voice with its notes, and the ledger. The link to the background app is not a line: the overlay shows only while it is connected. Nor are the steps left: the settings window is where they are done.
+Built: `StatusPanel` over `StatusPanelModel` (`docs/app.md` "The UI Executable").
+
+- **Its lines**, in the interactive mode, from the messages the Status page reads already (`appState`, `telemetryState`, `voiceState`), in the page's same words, which both take from one place (`StatusWords`), so that the two never say it apart: the game and its build, telemetry, what the build offers, voice with its notes, and the ledger, each under its name. The game's channel and build are cleaned (GAME-22). The link to the background app is not a line: the overlay shows only while it is connected. Nor are the steps left: the settings window is where they are done.
 - **No actions**: "Switch on", "Try voice again" and the steps stay on the settings window and the tray, so that the overlay's mode is for reading and asking, and an action never starts from a window over the game (ADR 0052).
-- **The app's state becomes its first line**: the placeholder's one reading ("Recording · LIVE") moves here, since in the always-on mode it would repeat what is true whenever the overlay shows at all. Built: the first line alone.
-- **In the always-on mode only while the ledger can't be written**, so that the one problem that costs the player their record is seen over the game, with no other line. Built (`StatusPanelModel.LedgerProblem`).
+- **The app's state is its first line**: the placeholder's one reading ("Recording · LIVE") moved here, since in the always-on mode it would repeat what is true whenever the overlay shows at all.
+- **In the always-on mode only while the ledger can't be written**, so that the one problem that costs the player their record is seen over the game, with its first line alone (`StatusPanelModel.LedgerProblem`, `StatusPanelModel.Whole`).
 
 ## The Readings
 

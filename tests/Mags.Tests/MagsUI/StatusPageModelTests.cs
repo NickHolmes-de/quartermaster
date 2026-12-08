@@ -36,6 +36,8 @@ public sealed class StatusPageModelTests
         { new AppActivity.Recording("LIVE", null), "Running on LIVE. Its build is known once Game.log names it.", "Recording." },
         { new AppActivity.Recording(null, "4.10.1.98765"), "Running, build 4.10.1.98765.", "Recording." },
         { new AppActivity.Recording(null, null), "Running.", "Recording." },
+        { new AppActivity.Recording("", ""), "Running.", "Recording." },
+        { new AppActivity.Recording($"P{(char)0x1B}TU", null), "Running on P?TU. Its build is known once Game.log names it.", "Recording." },
         { new AppActivity.LedgerProblem(), "Not shown while the ledger can't be written.", "It can't be written. The app's log says why." },
     };
 

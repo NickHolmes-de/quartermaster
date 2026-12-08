@@ -49,15 +49,16 @@ internal closed record OverlayPanel
         // The top left, 24 pixels in from a 1920 by 1080 working area, as the placeholder was.
         Status => new PanelPlace(PanelCorner.TopLeft, X: 0.0125, Y: 0.0222),
 
-        // Below the status panel, 108 pixels down a 1920 by 1080 working area, so that the two read as one column with
-        // room for the status panel to grow or to scale to twice its size.
-        Voice => new PanelPlace(PanelCorner.TopLeft, X: 0.0125, Y: 0.1),
+        // Below the status panel, halfway down, so that the two read as one column with room for the status panel's every
+        // line in the interactive mode, about 300 pixels at 100 % and 450 at 150 % scaling, which ends at 475 pixels on a
+        // 1920 by 1080 working area, above the 540 the voice panel begins at.
+        Voice => new PanelPlace(PanelCorner.TopLeft, X: 0.0125, Y: 0.5),
 
         // In the middle: a panel 480 wide begins 720 pixels in on a 1920 by 1080 working area, a quarter of the way down.
         Conversation => new PanelPlace(PanelCorner.TopLeft, X: 0.375, Y: 0.25),
     };
 
-    /// <summary>The app's state, and later what the Status page shows (docs/overlay.md "The Status Panel").</summary>
+    /// <summary>The app's state, and in the interactive mode what the Status page shows (docs/overlay.md "The Status Panel").</summary>
     public sealed record Status : OverlayPanel;
 
     /// <summary>What voice heard and said, as it happens (docs/overlay.md "The Voice Panel").</summary>

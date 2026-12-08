@@ -3,7 +3,33 @@
              xmlns:overlay="using:MagsUI.Overlay"
              x:Class="MagsUI.Overlay.StatusPanel"
              x:DataType="overlay:StatusPanelModel">
-  <TextBlock Foreground="#E6EDF3"
-             FontSize="15"
-             Text="{Binding Reading}" />
+  <UserControl.Styles>
+    <Style Selector="TextBlock">
+      <Setter Property="Foreground" Value="#E6EDF3" />
+      <Setter Property="FontSize" Value="15" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.label">
+      <Setter Property="Foreground" Value="#949BA4" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Margin" Value="0,6,0,0" />
+    </Style>
+  </UserControl.Styles>
+  <!-- The first line alone in the always-on mode; the Status page's lines below it in the interactive mode, with no
+       action (docs/overlay.md "The Status Panel"). -->
+  <StackPanel MaxWidth="360">
+    <TextBlock Text="{Binding Reading}" />
+    <StackPanel IsVisible="{Binding Whole}">
+      <TextBlock Classes="label" Text="Game" />
+      <TextBlock Text="{Binding GameText}" />
+      <TextBlock Classes="label" Text="Telemetry" />
+      <TextBlock Text="{Binding TelemetryText}" />
+      <TextBlock Classes="label" Text="What the build offers" />
+      <TextBlock Text="{Binding OfferText}" />
+      <TextBlock Classes="label" Text="Voice" />
+      <TextBlock Text="{Binding VoiceText}" />
+      <TextBlock Classes="label" Text="Ledger" />
+      <TextBlock Text="{Binding LedgerText}" />
+    </StackPanel>
+  </StackPanel>
 </UserControl>

@@ -105,10 +105,15 @@ internal sealed partial class App : Application
             {
                 _settings.StatusPage.ShowTelemetry(state);
                 _settings.GameTelemetry.Show(state);
+                _status.ShowTelemetry(state);
             });
             link.TelemetryAdded += added => Dispatcher.UIThread.Post(() => _settings.GameTelemetry.ShowAdded(added));
             _settings.GameTelemetry.SwitchOnRequested += () => _ = link.SendAsync(new UiMessage.SwitchOnTelemetry(), _token);
-            link.VoiceChanged += state => Dispatcher.UIThread.Post(() => _settings.StatusPage.ShowVoice(state));
+            link.VoiceChanged += state => Dispatcher.UIThread.Post(() =>
+            {
+                _settings.StatusPage.ShowVoice(state);
+                _status.ShowVoice(state);
+            });
             _settings.StatusPage.TryVoiceAgainRequested += () => _ = link.SendAsync(new UiMessage.TryVoiceAgain(), _token);
             link.OverlayChanged += state => Dispatcher.UIThread.Post(() =>
             {
@@ -289,6 +294,8 @@ internal sealed partial class App : Application
             _settings.GameTelemetry.Show(null);
             _settings.StatusPage.ShowVoice(null);
             _status.Show(null);
+            _status.ShowTelemetry(null);
+            _status.ShowVoice(null);
             _voice.Clear();
             _conversation.Clear();
         }
@@ -311,6 +318,8 @@ internal sealed partial class App : Application
             CloseMode();
         }
 
+        // The status panel shows its every line in the interactive mode, and its first alone in the always-on mode.
+        _status.Whole = interactive;
         if (_follower.Shown)
         {
             var work = _gameMonitor is { } monitor ? ForegroundWatch.WorkArea(monitor) : null;
