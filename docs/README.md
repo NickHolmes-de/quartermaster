@@ -65,6 +65,7 @@ Each project in `src/`, under `Backend/`, `Shared/` or `UI/`, has a `README.md` 
 - [Mags.Places](../src/Backend/Mags.Places/README.md)
 - [Mags.GameData](../src/Backend/Mags.GameData/README.md)
 - [Mags.Protocol](../src/Shared/Mags.Protocol/README.md), the pipe's protocol the two share
+- [Mags.Keys](../src/Shared/Mags.Keys/README.md), the API keys' store in Credential Manager the two share
 - [MagsUI](../src/UI/MagsUI/README.md), the UI executable
 - [Mags.DefaultBindings](../src/Backend/Mags.DefaultBindings/README.md), the developer's tool
 

@@ -26,8 +26,16 @@ namespace Mags.Protocol;
 [JsonDerivedType(typeof(SetPlaybackDevice), "setPlaybackDevice")]
 [JsonDerivedType(typeof(MakeClips), "makeClips")]
 [JsonDerivedType(typeof(TestSpeech), "testSpeech")]
+[JsonDerivedType(typeof(KeyChanged), "keyChanged")]
 public closed record UiMessage
 {
+    /// <summary>
+    /// The window kept or deleted the key of <paramref name="Service"/> in Credential Manager itself (DATA-25), such
+    /// as <c>anthropic</c>: its name and nothing else, so that the key crosses the pipe in neither direction and whether
+    /// one is set stays the app's to say.
+    /// </summary>
+    public sealed record KeyChanged(string Service) : UiMessage;
+
     /// <summary>
     /// The player asked the app to make the clips with the speaking voice it holds: an action that runs to its end when
     /// the window goes, refused while the voice is not loaded.

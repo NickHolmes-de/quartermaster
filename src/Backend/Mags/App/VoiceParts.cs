@@ -1,8 +1,8 @@
 using Mags.Game.Bindings;
 using Mags.Game.Input;
+using Mags.Keys;
 using Mags.Voice.Audio;
 using Mags.Voice.Buttons;
-using Mags.Voice.Keys;
 using Mags.Voice.Llm;
 using Mags.Voice.Recognition;
 using Mags.Voice.Speaking;

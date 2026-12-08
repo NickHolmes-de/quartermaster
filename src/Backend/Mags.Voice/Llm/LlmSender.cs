@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
+using Mags.Keys;
 using Mags.Logging;
-using Mags.Voice.Keys;
 
 namespace Mags.Voice.Llm;
 
@@ -39,6 +39,20 @@ public sealed class LlmSender(ILlmClient client, IKeyStore keys, TimeProvider ti
         }
     }
 
+    // Raised by each change of the key, so that a refusal of a request sent with the key before is not taken for one of
+    // the new key's.
+    private int _keyGeneration;
+
+    /// <summary>
+    /// The player kept another key or removed it, so that a refusal of the one before no longer says anything: the
+    /// answer of the next request sent with the new key says whether it is refused.
+    /// </summary>
+    public void KeyChanged()
+    {
+        Interlocked.Increment(ref _keyGeneration);
+        KeyRefused = false;
+    }
+
     /// <summary>Whether the key is set, checked without reading it. A store Windows refuses counts as no key, and is logged by its error code alone.</summary>
     public bool HasKey()
     {
@@ -64,6 +78,7 @@ public sealed class LlmSender(ILlmClient client, IKeyStore keys, TimeProvider ti
         using var timeout = new CancellationTokenSource(RequestTimeout, time);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token, cancellation);
         var started = Stopwatch.GetTimestamp();
+        var generation = Volatile.Read(ref _keyGeneration);
         var key = ReadKey() ?? throw new LlmException(LlmFailure.KeyRefused);
         try
         {
@@ -75,7 +90,7 @@ public sealed class LlmSender(ILlmClient client, IKeyStore keys, TimeProvider ti
         catch (LlmException e)
         {
             log.Info(string.Create(CultureInfo.InvariantCulture, $"A request to {request.Model} failed after {(long)Stopwatch.GetElapsedTime(started).TotalMilliseconds} ms: {e.Message}"));
-            if (e.Failure == LlmFailure.KeyRefused)
+            if (e.Failure == LlmFailure.KeyRefused && generation == Volatile.Read(ref _keyGeneration))
             {
                 KeyRefused = true;
             }

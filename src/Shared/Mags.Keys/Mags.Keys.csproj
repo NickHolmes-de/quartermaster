@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The API keys in Windows' Credential Manager (DATA-15, DATA-25), which the background app and the UI executable
+       share, so that one code keeps a key: the background app reads it for a request, and the settings window writes or
+       deletes it. It references nothing, so that the UI reaches none of the backend's code (docs/app-wiring.md
+       "The Projects"). -->
+  <PropertyGroup>
+    <!-- The AOT and trim analysers run on it, as PublishAot runs them on the executables. -->
+    <IsAotCompatible>true</IsAotCompatible>
+    <!-- The Credential Manager's calls are source-generated with LibraryImport, whose generated code is unsafe, and the
+         key is read from the credential's own memory and written from the stack, so that no managed buffer holds its
+         bytes. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <!-- Only the tests see its internals, never another project of the app's, so that the boundary holds. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="Mags.Tests" />
+  </ItemGroup>
+
+</Project>

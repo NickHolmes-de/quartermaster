@@ -1,6 +1,5 @@
 using System.CommandLine;
-using Mags.Voice.Keys;
-using Mags.Voice.Native;
+using Mags.Keys;
 
 namespace Mags.ConsoleCommands;
 

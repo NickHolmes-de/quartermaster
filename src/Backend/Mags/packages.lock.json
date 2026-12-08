@@ -29,37 +29,40 @@
       "mags.core": {
         "type": "Project",
         "dependencies": {
-          "Mags.Protocol": "[0.4.0, )"
+          "Mags.Protocol": "[0.4.1, )"
         }
       },
       "mags.game.gamelog": {
         "type": "Project",
         "dependencies": {
-          "Mags.Core": "[0.4.0, )"
+          "Mags.Core": "[0.4.1, )"
         }
       },
       "mags.game.telemetry": {
         "type": "Project",
         "dependencies": {
-          "Mags.Core": "[0.4.0, )"
+          "Mags.Core": "[0.4.1, )"
         }
       },
       "mags.gamedata": {
         "type": "Project",
         "dependencies": {
-          "Mags.Places": "[0.4.0, )"
+          "Mags.Places": "[0.4.1, )"
         }
+      },
+      "mags.keys": {
+        "type": "Project"
       },
       "mags.ledger": {
         "type": "Project",
         "dependencies": {
-          "Mags.Core": "[0.4.0, )"
+          "Mags.Core": "[0.4.1, )"
         }
       },
       "mags.places": {
         "type": "Project",
         "dependencies": {
-          "Mags.Core": "[0.4.0, )"
+          "Mags.Core": "[0.4.1, )"
         }
       },
       "mags.protocol": {
@@ -68,14 +71,15 @@
       "mags.store": {
         "type": "Project",
         "dependencies": {
-          "Mags.Core": "[0.4.0, )"
+          "Mags.Core": "[0.4.1, )"
         }
       },
       "mags.voice": {
         "type": "Project",
         "dependencies": {
-          "Mags.Core": "[0.4.0, )",
-          "Mags.Store": "[0.4.0, )"
+          "Mags.Core": "[0.4.1, )",
+          "Mags.Keys": "[0.4.1, )",
+          "Mags.Store": "[0.4.1, )"
         }
       }
     },

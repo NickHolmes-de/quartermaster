@@ -91,6 +91,33 @@ public sealed class LlmSenderTests : IDisposable
     }
 
     [Fact]
+    public async Task KeyChanged_AfterARefusal_ForgetsIt()
+    {
+        _llm.Fail(LlmFailure.KeyRefused, 401);
+        await Assert.ThrowsAsync<LlmException>(() => _sender.SendAsync(Request(), null, TestContext.Current.CancellationToken));
+
+        _sender.KeyChanged();
+
+        Assert.False(_sender.KeyRefused);
+        Assert.Equal(2, _refusedChanged);
+    }
+
+    [Fact]
+    public async Task Send_RefusedAfterTheKeyChangedMeanwhile_IsNotTakenForTheNewKeys()
+    {
+        // The request was sent with the key before; the player keeps another while it is under way.
+        _llm.Responses.Enqueue((_, _, _) =>
+        {
+            _sender.KeyChanged();
+            throw new LlmException(LlmFailure.KeyRefused, 401);
+        });
+
+        await Assert.ThrowsAsync<LlmException>(() => _sender.SendAsync(Request(), null, TestContext.Current.CancellationToken));
+
+        Assert.False(_sender.KeyRefused);
+    }
+
+    [Fact]
     public async Task Send_AnotherFailure_LeavesTheKeyAsItWas()
     {
         _llm.Fail(LlmFailure.Failed, 529);

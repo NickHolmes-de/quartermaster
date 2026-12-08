@@ -1,6 +1,6 @@
 using Mags.ConsoleCommands;
+using Mags.Keys;
 using Mags.Tests.Voice;
-using Mags.Voice.Keys;
 
 namespace Mags.Tests.ConsoleCommands;
 

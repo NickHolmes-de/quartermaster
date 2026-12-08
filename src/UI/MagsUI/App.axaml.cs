@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
+using Mags.Keys;
 using Mags.Protocol;
 using MagsUI.Link;
 
@@ -33,6 +34,9 @@ internal sealed partial class App : Application
     // Set while setupSeen is being sent, so that the process does not end, cancelling the write, before the app has it.
     private bool _sendingSetupSeen;
 
+    // The service whose key was kept or removed while no app was connected, told at the next connection; UI thread.
+    private string? _keyChangeOwed;
+
     // The link's state as last posted to the UI thread.
     private LinkState _linkState = new Reaching();
 
@@ -42,7 +46,7 @@ internal sealed partial class App : Application
     /// <summary>How the background app started the UI: for the overlay alone, or its window at a page.</summary>
     public UiStart Start { get; init; } = new(OverlayOnly: false, Page: null, Activate: true);
 
-    public App() => _settings = new SettingsModel(_model);
+    public App() => _settings = new SettingsModel(_model, new CredentialKeyStore());
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
@@ -96,6 +100,7 @@ internal sealed partial class App : Application
             link.PlaybackDevicesChanged += devices => Dispatcher.UIThread.Post(() => _settings.Speaking.ShowDevices(devices));
             _settings.Speaking.MakeClipsRequested += () => _ = link.SendAsync(new UiMessage.MakeClips(), _token);
             _settings.Speaking.TestSpeechRequested += () => _ = link.SendAsync(new UiMessage.TestSpeech(), _token);
+            _settings.AnthropicKey.KeyChanged += service => _ = TellKeyChangedAsync(service);
             _settings.Speaking.DeviceRequested += id => _ = RequestAsync(new UiMessage.SetPlaybackDevice(id), _settings.Speaking.PutDeviceBack);
             _model.CalloutsRequested += on => _ = RequestAsync(new UiMessage.SetCallouts(on), () => _model.PutCalloutsBack(!on));
             _model.DebriefsRequested += on => _ = RequestAsync(new UiMessage.SetDebriefs(on), () => _model.PutDebriefsBack(!on));
@@ -191,6 +196,11 @@ internal sealed partial class App : Application
         {
             // The Voice Files page shows what is in place as soon as the app answers.
             _ = _link?.SendAsync(new UiMessage.OfferDownloads(), _token);
+            if (_keyChangeOwed is { } service)
+            {
+                _keyChangeOwed = null;
+                _ = TellKeyChangedAsync(service);
+            }
         }
         else
         {
@@ -237,6 +247,16 @@ internal sealed partial class App : Application
         {
             _ending = true;
             _desktop?.Shutdown();
+        }
+    }
+
+    // A key kept or removed while no app was connected is told once one is, so that a refusal of the key before is
+    // forgotten there too.
+    private async Task TellKeyChangedAsync(string service)
+    {
+        if (_link is not { } link || !await link.SendAsync(new UiMessage.KeyChanged(service), _token))
+        {
+            Dispatcher.UIThread.Post(() => _keyChangeOwed = service);
         }
     }
 

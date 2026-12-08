@@ -1,5 +1,5 @@
+using Mags.Keys;
 using Mags.Protocol;
-using Mags.Voice.Keys;
 using Mags.Voice.Recognition;
 using Mags.Voice.Speaking;
 

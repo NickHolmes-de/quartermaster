@@ -10,6 +10,7 @@
     <ProjectReference Include="..\..\src\Backend\Mags.Places\Mags.Places.csproj" />
     <ProjectReference Include="..\..\src\Backend\Mags.GameData\Mags.GameData.csproj" />
     <ProjectReference Include="..\..\src\Backend\Mags.Store\Mags.Store.csproj" />
+    <ProjectReference Include="..\..\src\Shared\Mags.Keys\Mags.Keys.csproj" />
     <ProjectReference Include="..\..\src\Shared\Mags.Protocol\Mags.Protocol.csproj" />
     <ProjectReference Include="..\..\src\UI\MagsUI\MagsUI.csproj" />
     <!-- The extraction tool of ADR 0006, which no project of the app's references. -->

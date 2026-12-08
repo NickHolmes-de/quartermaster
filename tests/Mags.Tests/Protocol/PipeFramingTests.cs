@@ -79,6 +79,7 @@ public sealed class PipeFramingTests
         { new UiMessage.SetPlaybackDevice(null), """{"type":"setPlaybackDevice","id":null}""" },
         { new UiMessage.MakeClips(), """{"type":"makeClips"}""" },
         { new UiMessage.TestSpeech(), """{"type":"testSpeech"}""" },
+        { new UiMessage.KeyChanged("anthropic"), """{"type":"keyChanged","service":"anthropic"}""" },
     };
 
     [Fact]

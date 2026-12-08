@@ -1,4 +1,4 @@
-namespace Mags.Voice.Keys;
+namespace Mags.Keys;
 
 /// <summary>The cloud services whose keys the app keeps, and the shape of each one's key.</summary>
 public static class ApiKeys

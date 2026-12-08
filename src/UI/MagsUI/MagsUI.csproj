@@ -32,10 +32,11 @@
     <PackageReference Include="Avalonia.Themes.Fluent" />
   </ItemGroup>
 
-  <!-- The pipe's protocol alone, never a project of the backend's (docs/app-wiring.md "The Projects"), which
-       scripts/check.ps1 enforces. -->
+  <!-- The pipe's protocol and the API keys' store alone, never a project of the backend's (docs/app-wiring.md
+       "The Projects"), which scripts/check.ps1 enforces. -->
   <ItemGroup>
     <ProjectReference Include="..\..\Shared\Mags.Protocol\Mags.Protocol.csproj" />
+    <ProjectReference Include="..\..\Shared\Mags.Keys\Mags.Keys.csproj" />
   </ItemGroup>
 
 </Project>

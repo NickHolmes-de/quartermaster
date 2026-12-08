@@ -11,8 +11,11 @@
       "mags.core": {
         "type": "Project",
         "dependencies": {
-          "Mags.Protocol": "[0.4.0, )"
+          "Mags.Protocol": "[0.4.1, )"
         }
+      },
+      "mags.keys": {
+        "type": "Project"
       },
       "mags.protocol": {
         "type": "Project"
@@ -20,7 +23,7 @@
       "mags.store": {
         "type": "Project",
         "dependencies": {
-          "Mags.Core": "[0.4.0, )"
+          "Mags.Core": "[0.4.1, )"
         }
       }
     },

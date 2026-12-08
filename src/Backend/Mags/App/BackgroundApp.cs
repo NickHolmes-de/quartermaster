@@ -11,6 +11,7 @@ using Mags.Game.Telemetry.Grpc;
 using Mags.Game.Telemetry.Layer;
 using Mags.GameState;
 using Mags.Install;
+using Mags.Keys;
 using Mags.Ledger;
 using Mags.Logging;
 using Mags.Pipe;
@@ -1299,6 +1300,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             UiMessage.SetPlaybackDevice { Id: var id } => () => SetPlaybackDevice(id),
             UiMessage.MakeClips => _speakingActions.MakeClips,
             UiMessage.TestSpeech => _speakingActions.TestSpeech,
+            UiMessage.KeyChanged { Service: var service } => () => KeyChanged(service),
 
             UiMessage.SetupSeen => MarkSetupSeen,
 
@@ -1706,6 +1708,28 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
         _log.Info("Answers are off, since no Anthropic key is set or the keys can't be read");
         return false;
+    }
+
+    /// <summary>
+    /// The window kept or deleted <paramref name="service"/>'s key in Credential Manager itself (DATA-25): a refusal of
+    /// the key before is forgotten, whether answers are on is checked again, without reading the key, and the tray and
+    /// the window's overview follow. A service the app does not know changes nothing.
+    /// </summary>
+    private void KeyChanged(string service)
+    {
+        if (!ApiKeys.Services.Contains(service, StringComparer.Ordinal))
+        {
+            _log.Info("The window said a key changed for a service the app does not know, so nothing changed");
+            return;
+        }
+
+        // A fixed sentence, so that nothing a message carries is logged (docs/app-pipe.md "What Is Logged").
+        _log.Info("The window kept or removed an API key");
+        _llm.KeyChanged();
+        _answerKeySet = AnswerKeySet();
+
+        // The tooltip and, with a window connected, the setup's state.
+        ShowState();
     }
 
     /// <summary>

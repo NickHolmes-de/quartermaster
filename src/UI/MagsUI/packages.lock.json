@@ -146,6 +146,9 @@
         "resolved": "3.119.4",
         "contentHash": "XOpbx/4CReO2wYsq2s6rbvdauc6dntG4Zv499sHGTJ87bwZaFXszFkwql3+FIZMc8kUPeaj3Mx2ezIJmo8a1Kg=="
       },
+      "mags.keys": {
+        "type": "Project"
+      },
       "mags.protocol": {
         "type": "Project"
       }

@@ -13,6 +13,7 @@
     <Project Path="src/Backend/Mags.DefaultBindings/Mags.DefaultBindings.csproj" />
   </Folder>
   <Folder Name="/src/Shared/">
+    <Project Path="src/Shared/Mags.Keys/Mags.Keys.csproj" />
     <Project Path="src/Shared/Mags.Protocol/Mags.Protocol.csproj" />
   </Folder>
   <Folder Name="/src/UI/">

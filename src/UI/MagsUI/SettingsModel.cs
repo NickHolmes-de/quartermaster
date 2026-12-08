@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Windows.Input;
+using Mags.Keys;
 using Mags.Protocol;
 using MagsUI.Pages;
 
@@ -19,7 +20,9 @@ internal sealed class SettingsModel : INotifyPropertyChanged
     private bool _walked;
     private bool _setupSeenOwed;
 
-    public SettingsModel(StatusModel status)
+    /// <param name="status">The link's sentence and the settings' state.</param>
+    /// <param name="keys">Where the API keys are kept, which the Anthropic Key page writes to and deletes from.</param>
+    public SettingsModel(StatusModel status, IKeyStore keys)
     {
         Status = status;
         _settingUp = new SettingUpModel(Show);
@@ -28,6 +31,7 @@ internal sealed class SettingsModel : INotifyPropertyChanged
         PushToTalk = new PushToTalkModel(status, Actions);
         VoiceChat = new VoiceChatModel(Actions);
         Speaking = new SpeakingModel(status, Actions);
+        AnthropicKey = new AnthropicKeyModel(keys);
         Pages =
         [
             _settingUp,
@@ -35,7 +39,7 @@ internal sealed class SettingsModel : INotifyPropertyChanged
             PushToTalk,
             VoiceChat,
             Speaking,
-            new PlainPageModel(SettingsPage.AnthropicKey),
+            AnthropicKey,
             new PlainPageModel(SettingsPage.GameData),
             new PlainPageModel(SettingsPage.Overlay),
             new PlainPageModel(SettingsPage.Phrases),
@@ -72,6 +76,9 @@ internal sealed class SettingsModel : INotifyPropertyChanged
     /// <summary>Speaking, whose playback device and switches the player sets.</summary>
     public SpeakingModel Speaking { get; }
 
+    /// <summary>Anthropic Key, whose key the player keeps or removes in Credential Manager.</summary>
+    public AnthropicKeyModel AnthropicKey { get; }
+
     /// <summary>General, whose folder the player picks.</summary>
     public GeneralModel General { get; }
 
@@ -85,6 +92,12 @@ internal sealed class SettingsModel : INotifyPropertyChanged
             if (value is null || ReferenceEquals(_current, value))
             {
                 return;
+            }
+
+            // A key typed and not kept is cleared as its page is left (DATA-25).
+            if (_current is AnthropicKeyModel key)
+            {
+                key.Left();
             }
 
             _current = value;
@@ -135,6 +148,7 @@ internal sealed class SettingsModel : INotifyPropertyChanged
     {
         _settingUp.Show(state);
         Speaking.ShowSetup(state);
+        AnthropicKey.ShowSetup(state);
         if (state is { Seen: false })
         {
             _setupSeenOwed = true;
@@ -153,6 +167,7 @@ internal sealed class SettingsModel : INotifyPropertyChanged
     public bool WindowClosed()
     {
         Walking = false;
+        AnthropicKey.Left();
         var owed = _setupSeenOwed;
         _setupSeenOwed = false;
         return owed;

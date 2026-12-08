@@ -1,7 +1,7 @@
 using Mags.App;
+using Mags.Keys;
 using Mags.Logging;
 using Mags.Tests.Voice;
-using Mags.Voice.Keys;
 
 namespace Mags.Tests.App;
 

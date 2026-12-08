@@ -1,6 +1,6 @@
 # Mags.Voice
 
-Voice, both ways: push-to-talk, reading the buttons, capturing the microphone, speech-to-text with `whisper.cpp`, the fixed phrases and carrying out a command, the keys, the LLM with its `query` tool over the store, and what the app says with Kokoro through sherpa-onnx. It holds voice's native interop, so that it stays out of the ledger and the game's sources. Where each part lives is `docs/voice.md` "Where the Code Lives".
+Voice, both ways: push-to-talk, reading the buttons, capturing the microphone, speech-to-text with `whisper.cpp`, the fixed phrases and carrying out a command, the LLM with its `query` tool over the store, and what the app says with Kokoro through sherpa-onnx. It holds voice's native interop, so that it stays out of the ledger and the game's sources. Where each part lives is `docs/voice.md` "Where the Code Lives".
 
 ## Entry Points
 
@@ -12,13 +12,13 @@ Voice, both ways: push-to-talk, reading the buttons, capturing the microphone, s
 ## Folders
 
 - `Audio/`, `Buttons/`, `Phrases/`, `Recognition/`: from a press to text.
-- `Commands/`, `Keys/`, `Llm/`: what is done with it.
+- `Commands/`, `Llm/`: what is done with it.
 - `Speaking/`: what the app says, with `game-lexicon.txt`, which ships beside the executable (ADR 0015).
-- `Native/`: Raw Input, WASAPI, `whisper.cpp`, sherpa-onnx and Credential Manager.
+- `Native/`: Raw Input, WASAPI, `whisper.cpp` and sherpa-onnx.
 
 ## Dependencies
 
-- **References**: `Mags.Core`, and `Mags.Store` for the LLM's queries (ADR 0025, ADR 0031).
+- **References**: `Mags.Core`, `Mags.Store` for the LLM's queries (ADR 0025, ADR 0031), and `Mags.Keys` for the API keys, which the UI shares (DATA-25).
 - **Must not reference**: `Mags.Ledger`, `Mags.Places` or the game's sources (ADR 0011). The executable hands it the ledger's figures and the readings through interfaces such as `Llm/IStoreQueries` and `Llm/IGameReadings`.
 
 ## Tests

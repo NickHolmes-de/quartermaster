@@ -1,9 +1,8 @@
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
-using Mags.Voice.Keys;
 
-namespace Mags.Voice.Native;
+namespace Mags.Keys;
 
 /// <summary>
 /// The API keys in Windows' Credential Manager (DATA-15): each a generic credential named

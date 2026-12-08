@@ -19,6 +19,8 @@
     <ProjectReference Include="..\Mags.Core\Mags.Core.csproj" />
     <!-- The store the LLM's query tool reads (ADR 0025 to 0027, proposed; the spike of #391). -->
     <ProjectReference Include="..\Mags.Store\Mags.Store.csproj" />
+    <!-- The API keys' store, which the settings window shares (DATA-25). -->
+    <ProjectReference Include="..\..\Shared\Mags.Keys\Mags.Keys.csproj" />
   </ItemGroup>
 
   <!-- The game's own lexicon, in Kokoro's symbols, ships beside the executable (ADR 0015). -->

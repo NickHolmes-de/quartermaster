@@ -1,5 +1,6 @@
 using Mags.Protocol;
 using MagsUI;
+using Mags.Tests.Voice;
 using MagsUI.Pages;
 
 namespace Mags.Tests.MagsUI;
@@ -9,7 +10,37 @@ public sealed class SettingsModelTests
     private static readonly AppMessage.SetupState NotSeen = new(
         Seen: false, VoiceFiles: true, PushToTalk: false, Speaking: false, AnthropicKey: true, GameData: false, Overlay: false);
 
-    private readonly SettingsModel _model = new(new StatusModel());
+    private readonly SettingsModel _model = new(new StatusModel(), new FakeKeyStore());
+
+    [Fact]
+    public void Current_LeavingTheAnthropicKeyPage_ClearsItsField()
+    {
+        _model.Show(SettingsPage.AnthropicKey);
+        _model.AnthropicKey.Key = "sk-ant-typed-but-not-kept";
+
+        _model.Show(SettingsPage.General);
+
+        Assert.Equal("", _model.AnthropicKey.Key);
+    }
+
+    [Fact]
+    public void WindowClosed_ClearsTheAnthropicKeyField()
+    {
+        _model.Show(SettingsPage.AnthropicKey);
+        _model.AnthropicKey.Key = "sk-ant-typed-but-not-kept";
+
+        _ = _model.WindowClosed();
+
+        Assert.Equal("", _model.AnthropicKey.Key);
+    }
+
+    [Fact]
+    public void ShowSetup_ShowsWhetherTheAnthropicKeyIsSet()
+    {
+        _model.ShowSetup(NotSeen);
+
+        Assert.StartsWith("A key is set", _model.AnthropicKey.StateText, StringComparison.Ordinal);
+    }
 
     [Fact]
     public void Pages_InTheOrderOfAdr0047()

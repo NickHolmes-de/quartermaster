@@ -1,8 +1,8 @@
 using Mags.Game.Input;
+using Mags.Keys;
 using Mags.Voice;
 using Mags.Voice.Audio;
 using Mags.Voice.Buttons;
-using Mags.Voice.Keys;
 using Mags.Voice.Recognition;
 
 namespace Mags.Tests.Voice;
@@ -296,7 +296,14 @@ internal sealed class FakeKeyStore : IKeyStore
 
     public bool Has(string service) => Fail("CredReadW") || Keys.ContainsKey(service);
 
-    public string? Read(string service) => Fail("CredReadW") ? null : Keys.GetValueOrDefault(service);
+    /// <summary>How many times a key was read, so that a test sees the settings window never reads one.</summary>
+    public int Reads { get; private set; }
+
+    public string? Read(string service)
+    {
+        Reads++;
+        return Fail("CredReadW") ? null : Keys.GetValueOrDefault(service);
+    }
 
     public void Write(string service, ReadOnlySpan<char> key)
     {

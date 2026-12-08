@@ -25,6 +25,9 @@
     <DataTemplate DataType="pages:VoiceChatModel">
       <pages:VoiceChatPage />
     </DataTemplate>
+    <DataTemplate DataType="pages:AnthropicKeyModel">
+      <pages:AnthropicKeyPage />
+    </DataTemplate>
     <DataTemplate DataType="pages:GeneralModel">
       <pages:GeneralPage />
     </DataTemplate>

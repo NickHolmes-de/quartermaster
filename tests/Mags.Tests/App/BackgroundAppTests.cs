@@ -1477,6 +1477,43 @@ public sealed class BackgroundAppTests : IDisposable
     }
 
     [Fact]
+    public async Task Pipe_KeyChanged_KeyRemoved_AnswersOffAndTheOverviewFollows()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await using var ui = await OpenUiAsync();
+
+        // The window removed the key in Credential Manager itself; the app is told its name alone.
+        _keys.Keys.Clear();
+        await ui.WriteAsync(new UiMessage.KeyChanged("anthropic"), TestContext.Current.CancellationToken);
+
+        await Eventually(() => _logText.ToString().Contains("The window kept or removed an API key", StringComparison.Ordinal));
+        Assert.False((await ReadUntilAsync<AppMessage.SetupState>(ui)).AnthropicKey);
+        var log = _logText.ToString();
+        Assert.Contains("Answers are off, since no Anthropic key is set", log, StringComparison.Ordinal);
+        Assert.Equal(0, _keys.Reads);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Pipe_KeyChanged_ServiceNotKnown_ChangesNothing()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await using var ui = await OpenUiAsync();
+
+        await ui.WriteAsync(new UiMessage.KeyChanged("elsewhere"), TestContext.Current.CancellationToken);
+
+        await Eventually(() => _logText.ToString().Contains("a service the app does not know, so nothing changed", StringComparison.Ordinal));
+        Assert.DoesNotContain("elsewhere", _logText.ToString(), StringComparison.Ordinal);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
     public async Task Pipe_MakeClipsAndTestSpeech_NoVoiceLoaded_AreRefused()
     {
         _voiceLoader.Present = false;
