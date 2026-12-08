@@ -12,9 +12,10 @@ The pipe's protocol, which the background app and the UI executable share (ADR 0
 - `ActionKind`, `ActionOutcome`, `ActionRefusal`, `ActionStep` and `OfferedDownload`: an action's kind, how it ended and why one was not started, each a fixed set, so that no text crosses the pipe about an action; its progress; and one download of the Voice Files page's offer.
 - `ButtonMode`, `ButtonRefusal`, `MuteKeyRefusal` and `MuteKeyOption`: a push-to-talk mode, why a picked button or a mute key can't be used, each a fixed set, and one of the keys the mute key may be.
 - `PlaybackOption`: a connected playback device in `playbackDevices`, with its ID, name and whether it is Windows' default.
+- `UnboundPhrase`: a fixed phrase whose action has no keyboard binding in `phrases`, with its variants, where the game's key-bindings screen shows its action, and the action's map and name.
 - `GameFolderProblem`: why a game's folder set is not used, or one picked was not kept, a fixed set the window puts into words, so that no path crosses back in a reason.
 - `PipeClient`: the client's half of the handshake, an instance holding the pipe's name and its waits, whose `ConnectAsync` works through a `UiEnd` and ends in a `PipeHandshake`.
-- `Contract`: what both executables share, as constants: the protocol's version, `ProtocolVersion`, now 15; the pipe's, `Mags.BackgroundApp` (ADR 0048), which the server serves and the client opens; the UI's single instance, which the background app waits on before an update; and the UI's arguments: the overlay's, the page's and the one that opens the window without activating it.
+- `Contract`: what both executables share, as constants: the protocol's version, `ProtocolVersion`, now 16; the pipe's, `Mags.BackgroundApp` (ADR 0048), which the server serves and the client opens; the UI's single instance, which the background app waits on before an update; and the UI's arguments: the overlay's, the page's and the one that opens the window without activating it.
 
 ## Dependencies
 

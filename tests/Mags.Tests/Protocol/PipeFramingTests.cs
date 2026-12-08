@@ -84,6 +84,7 @@ public sealed class PipeFramingTests
         { new UiMessage.TestSpeech(), """{"type":"testSpeech"}""" },
         { new UiMessage.KeyChanged("anthropic"), """{"type":"keyChanged","service":"anthropic"}""" },
         { new UiMessage.UpdateGameData(), """{"type":"updateGameData"}""" },
+        { new UiMessage.ListPhrases(), """{"type":"listPhrases"}""" },
     };
 
     [Fact]
@@ -149,6 +150,28 @@ public sealed class PipeFramingTests
         var read = Assert.IsType<AppMessage.MuteKeys>(await PipeFraming.ReadAppMessageAsync(stream, Token));
         Assert.Equal(keys.Keys, read.Keys);
         Assert.Equal(keys with { Keys = read.Keys }, read);
+    }
+
+    [Fact]
+    public async Task WriteAsync_Phrases_WritesItsJsonAndReadsBack()
+    {
+        var phrases = new AppMessage.Phrases(
+            PlayersBindings: true,
+            19,
+            [new UnboundPhrase("lights on", ["headlights on"], "Lights", "Headlights (Enable)", "lights_controller", "v_lights_on"), new UnboundPhrase("eject", [], null, null, "seat_general", "v_eject")]);
+        using var stream = new MemoryStream();
+
+        await PipeFraming.WriteAsync(stream, phrases, Token);
+        var bytes = stream.ToArray();
+        stream.Position = 0;
+
+        Assert.Equal(
+            """{"type":"phrases","playersBindings":true,"total":19,"unbound":[{"phrase":"lights on","variants":["headlights on"],"category":"Lights","actionName":"Headlights (Enable)","actionMap":"lights_controller","action":"v_lights_on"},{"phrase":"eject","variants":[],"category":null,"actionName":null,"actionMap":"seat_general","action":"v_eject"}]}""",
+            Encoding.UTF8.GetString(bytes, 4, bytes.Length - 4));
+        var read = Assert.IsType<AppMessage.Phrases>(await PipeFraming.ReadAppMessageAsync(stream, Token));
+        Assert.Equal((true, 19), (read.PlayersBindings, read.Total));
+        Assert.Equal(["headlights on"], read.Unbound[0].Variants);
+        Assert.Equal(phrases.Unbound[1] with { Variants = read.Unbound[1].Variants }, read.Unbound[1]);
     }
 
     [Theory]

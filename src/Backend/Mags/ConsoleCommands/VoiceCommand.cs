@@ -500,30 +500,23 @@ internal static class VoiceCommand
     /// <summary>
     /// Lists each fixed phrase whose action has no keyboard binding in <paramref name="bindings"/>, a phrase and its
     /// variants on one line, with where the game's key-bindings screen shows the action and its action map and name
-    /// (docs/voice-commands.md "The Fixed Phrases"). Says whether the bindings are the player's or the defaults. Exits
-    /// 0 either way, since it is advice, not a failure.
+    /// (docs/voice-commands.md "The Fixed Phrases"), as <see cref="PhraseList.Unbound"/> works them out for the Phrases
+    /// page too. Says whether the bindings are the player's or the defaults. Exits 0 either way, since it is advice, not
+    /// a failure.
     /// </summary>
     internal static int Check(IReadOnlyList<FixedPhrase> phrases, ActionBindings bindings, bool players, TextWriter output)
     {
         output.WriteLine(players
             ? "With your bindings, read while the game runs:"
             : "With the game's default bindings, since the game is not running; start it to check your own:");
-        var unbound = new List<string>();
-        foreach (var phrase in phrases)
+        var unbound = PhraseList.Unbound(phrases, bindings).Select(phrase =>
         {
-            var bound = bindings.Find(phrase.ActionMap, phrase.Action);
-            if (bound is { Binding: not null })
-            {
-                continue;
-            }
-
             var variants = phrase.Variants.Count == 0 ? string.Empty : $" ({string.Join(", ", phrase.Variants)})";
-            // Some of the game's names hold a written line break ("Headlights\n(Enable)"), which the screen shows as one.
-            var where = bound is null
+            var where = phrase.Category is null
                 ? "not in the game's actions table"
-                : $"{bound.Action.Category} > {bound.Action.DisplayName.Replace("\\n", " ", StringComparison.Ordinal)}";
-            unbound.Add($"  {phrase.Phrase}{variants}: {where} [{phrase.ActionMap} / {phrase.Action}]");
-        }
+                : $"{phrase.Category} > {phrase.ActionName}";
+            return $"  {phrase.Phrase}{variants}: {where} [{phrase.ActionMap} / {phrase.Action}]";
+        }).ToList();
 
         if (unbound.Count == 0)
         {

@@ -1,0 +1,32 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:pages="using:MagsUI.Pages"
+             x:Class="MagsUI.Pages.PhrasesPage"
+             x:DataType="pages:PhrasesModel">
+  <DockPanel>
+    <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="0,0,0,12">
+      <TextBlock Classes="h1" Text="{Binding Title}" Margin="0,0,0,12" />
+      <TextBlock TextWrapping="Wrap"
+                 Classes="muted"
+                 Text="A fixed phrase works only when its action has a keyboard binding in the game. Some actions have none by default." />
+      <TextBlock TextWrapping="Wrap"
+                 IsVisible="{Binding BindingsText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                 Text="{Binding BindingsText}" />
+      <TextBlock TextWrapping="Wrap"
+                 IsVisible="{Binding SummaryText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                 Text="{Binding SummaryText}" />
+    </StackPanel>
+    <ScrollViewer>
+      <ItemsControl ItemsSource="{Binding Rows}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="pages:PhraseRow">
+            <StackPanel Margin="0,0,0,10">
+              <TextBlock TextWrapping="Wrap" Text="{Binding Said}" />
+              <TextBlock TextWrapping="Wrap" Classes="muted" Text="{Binding Where}" />
+            </StackPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

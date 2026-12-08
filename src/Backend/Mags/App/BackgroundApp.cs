@@ -136,6 +136,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private readonly PlaybackChoice _playbackChoice;
     private readonly SpeakingActions _speakingActions;
     private readonly GameDataUpdate _gameDataUpdate;
+    private readonly PhraseList _phraseList;
     private readonly ModelDownloader _modelDownloader;
     private readonly DownloadOffers _downloadOffers;
 
@@ -549,6 +550,20 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _speakingActions = new SpeakingActions(_speaker, _windowActions, message => _pipe?.Send(message), log);
         _gameDataUpdate = new GameDataUpdate(launcher, _windowActions, GameFolder, message => _pipe?.Send(message), log);
 
+        // The Phrases page's list, with the player's bindings while the game runs and the defaults while it does not,
+        // as voice check gives it. Its own store reads the one folder found for each list, so that the game's start or
+        // end between two reads never labels the defaults as the player's; it is used on the dispatcher alone.
+        GameInstall? phrasesInstall = null;
+        var phraseBindings = new BindingStore(() => phrasesInstall, DefaultActions.All, log);
+        _phraseList = new PhraseList(
+            PhraseTable.Commands,
+            () =>
+            {
+                phrasesInstall = Install();
+                return (phraseBindings.Current, phrasesInstall is not null);
+            },
+            message => _pipe?.Send(message));
+
         // The overview's step follows what the downloads and the clips left in place. After the downloads voice is tried
         // again, so that what they placed is taken up with no restart; after the clips the speaker checks them again, so
         // that its note on the tray follows.
@@ -926,18 +941,20 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     {
         CheckGameFolder();
         _pipe?.Send(SettingsShown());
-        SendMuteKeys();
+        SendBindingLists();
     }
 
     /// <summary>
     /// On the dispatcher: sends a connected window the mute key and the keys it may be, when they changed, since the
-    /// settings and the game's bindings decide what makes each unusable.
+    /// settings and the game's bindings decide what makes each unusable, and the phrases' list, to a window that asked
+    /// for it, when the bindings changed, as the game's start or end or its folder set may change them.
     /// </summary>
-    private void SendMuteKeys()
+    private void SendBindingLists()
     {
         if (_uiConnected)
         {
             _muteKeySetup.SendKeys(_settings);
+            _phraseList.BindingsMayHaveChanged();
         }
     }
 
@@ -1239,6 +1256,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _gameDataSent = null;
         _muteKeySetup.Connected();
         _playbackChoice.Connected();
+        _phraseList.Connected();
         SendSettings();
         SendPlaybackDevices();
         SendAppState();
@@ -1325,6 +1343,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             UiMessage.TestSpeech => _speakingActions.TestSpeech,
             UiMessage.KeyChanged { Service: var service } => () => KeyChanged(service),
             UiMessage.UpdateGameData => _gameDataUpdate.Start,
+            UiMessage.ListPhrases => _phraseList.Asked,
 
             UiMessage.SetupSeen => MarkSetupSeen,
 
@@ -1575,6 +1594,10 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             return;
         }
 
+        // The game's start or end changes the bindings the mute keys and the phrases are checked against. Each is sent
+        // only when it holds something new, and before the state's own check, since a state of a ledger problem stays
+        // the same as the game starts or ends.
+        SendBindingLists();
         var state = new AppMessage.AppState(Status() switch
         {
             Recording { Channel: var channel } => new AppActivity.Recording(channel),
@@ -1588,9 +1611,6 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
         _appStateSent = state;
         _pipe?.Send(state);
-
-        // The game's start or end changes the bindings the mute keys are checked against.
-        SendMuteKeys();
     }
 
     /// <summary>
@@ -1794,7 +1814,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                 _pipe?.Send(shownNow);
             }
 
-            SendMuteKeys();
+            SendBindingLists();
             if (read.PlaybackDevice != device)
             {
                 SendPlaybackDevices();

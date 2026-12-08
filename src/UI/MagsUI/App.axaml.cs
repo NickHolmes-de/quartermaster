@@ -103,6 +103,8 @@ internal sealed partial class App : Application
             _settings.AnthropicKey.KeyChanged += service => _ = TellKeyChangedAsync(service);
             link.GameDataChanged += state => Dispatcher.UIThread.Post(() => _settings.GameData.Show(state));
             _settings.GameData.UpdateRequested += () => _ = link.SendAsync(new UiMessage.UpdateGameData(), _token);
+            link.PhrasesChanged += phrases => Dispatcher.UIThread.Post(() => _settings.Phrases.Show(phrases));
+            _settings.Phrases.ListWanted += () => _ = link.SendAsync(new UiMessage.ListPhrases(), _token);
             _settings.Speaking.DeviceRequested += id => _ = RequestAsync(new UiMessage.SetPlaybackDevice(id), _settings.Speaking.PutDeviceBack);
             _model.CalloutsRequested += on => _ = RequestAsync(new UiMessage.SetCallouts(on), () => _model.PutCalloutsBack(!on));
             _model.DebriefsRequested += on => _ = RequestAsync(new UiMessage.SetDebriefs(on), () => _model.PutDebriefsBack(!on));
@@ -198,6 +200,13 @@ internal sealed partial class App : Application
         {
             // The Voice Files page shows what is in place as soon as the app answers.
             _ = _link?.SendAsync(new UiMessage.OfferDownloads(), _token);
+
+            // The Phrases page, shown as the window connects, asks for its list then, since it asked of no app as it opened.
+            if (ReferenceEquals(_settings.Current, _settings.Phrases))
+            {
+                _ = _link?.SendAsync(new UiMessage.ListPhrases(), _token);
+            }
+
             if (_keyChangeOwed is { } service)
             {
                 _keyChangeOwed = null;
@@ -213,6 +222,7 @@ internal sealed partial class App : Application
             _settings.VoiceChat.Show(null);
             _settings.Speaking.ShowDevices(null);
             _settings.GameData.Show(null);
+            _settings.Phrases.Show(null);
             _settings.ShowSetup(null);
             _overlayModel.Show(null);
         }

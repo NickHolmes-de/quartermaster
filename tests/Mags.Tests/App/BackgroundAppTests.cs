@@ -6,6 +6,7 @@ using Mags.Protocol;
 using Mags.Tests.Game;
 using Mags.Tests.Voice;
 using Mags.Voice.Buttons;
+using Mags.Voice.Phrases;
 
 namespace Mags.Tests.App;
 
@@ -791,6 +792,24 @@ public sealed class BackgroundAppTests : IDisposable
         Assert.Equal("f16", keys.Current);
         Assert.Equal(MuteKeyRefusal.PushToTalkButton, keys.Keys.Single(k => k.Key == "f17").Refusal);
         Assert.Equal("f16", store.Load().MuteKey);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Pipe_ListPhrases_TheGameNotRunning_AnswersWithTheDefaultsList()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await using var ui = await OpenUiAsync();
+
+        await ui.WriteAsync(new UiMessage.ListPhrases(), TestContext.Current.CancellationToken);
+        var phrases = await ReadUntilAsync<AppMessage.Phrases>(ui);
+
+        Assert.False(phrases.PlayersBindings);
+        Assert.Equal(PhraseTable.Commands.Count, phrases.Total);
+        Assert.Contains(phrases.Unbound, phrase => phrase.Phrase == "deploy landing gear");
 
         await _app.ShutdownAsync();
         await run;

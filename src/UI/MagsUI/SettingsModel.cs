@@ -43,7 +43,7 @@ internal sealed class SettingsModel : INotifyPropertyChanged
             AnthropicKey,
             GameData,
             new PlainPageModel(SettingsPage.Overlay),
-            new PlainPageModel(SettingsPage.Phrases),
+            Phrases,
             General,
         ];
         _current = _settingUp;
@@ -83,6 +83,9 @@ internal sealed class SettingsModel : INotifyPropertyChanged
     /// <summary>Game Data, whose store of places the player updates.</summary>
     public GameDataModel GameData { get; }
 
+    /// <summary>Phrases, the fixed phrases whose action has no key.</summary>
+    public PhrasesModel Phrases { get; } = new();
+
     /// <summary>General, whose folder the player picks.</summary>
     public GeneralModel General { get; }
 
@@ -109,6 +112,11 @@ internal sealed class SettingsModel : INotifyPropertyChanged
             if (value is VoiceFilesModel files)
             {
                 files.Opened();
+            }
+
+            if (value is PhrasesModel phrases)
+            {
+                phrases.Opened();
             }
 
             Raise(nameof(ShowsWalk));

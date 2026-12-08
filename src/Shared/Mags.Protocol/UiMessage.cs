@@ -28,8 +28,15 @@ namespace Mags.Protocol;
 [JsonDerivedType(typeof(TestSpeech), "testSpeech")]
 [JsonDerivedType(typeof(KeyChanged), "keyChanged")]
 [JsonDerivedType(typeof(UpdateGameData), "updateGameData")]
+[JsonDerivedType(typeof(ListPhrases), "listPhrases")]
 public closed record UiMessage
 {
+    /// <summary>
+    /// The Phrases page asks for the fixed phrases whose action has no keyboard binding; the app answers with an
+    /// <see cref="AppMessage.Phrases"/>.
+    /// </summary>
+    public sealed record ListPhrases : UiMessage;
+
     /// <summary>
     /// The player asked the app to update the store of places, in a child process with the game's folder the app finds:
     /// an action that runs to its end when the window goes, with no progress and no cancelling, refused while no game

@@ -26,8 +26,19 @@ namespace Mags.Protocol;
 [JsonDerivedType(typeof(MuteKeys), "muteKeys")]
 [JsonDerivedType(typeof(PlaybackDevices), "playbackDevices")]
 [JsonDerivedType(typeof(GameDataState), "gameDataState")]
+[JsonDerivedType(typeof(Phrases), "phrases")]
 public closed record AppMessage
 {
+    /// <summary>
+    /// The fixed phrases whose action has no keyboard binding, for the Phrases page, as <c>voice check</c> works them
+    /// out: sent when the page asks (<see cref="UiMessage.ListPhrases"/>), and again when the bindings it was worked out
+    /// from change, as the game starts or ends.
+    /// </summary>
+    /// <param name="PlayersBindings">Whether they are the player's bindings, read while the game runs; false for the game's defaults.</param>
+    /// <param name="Total">How many fixed phrases there are.</param>
+    /// <param name="Unbound">Each phrase whose action has no keyboard binding, in the table's order.</param>
+    public sealed record Phrases(bool PlayersBindings, int Total, IReadOnlyList<UnboundPhrase> Unbound) : AppMessage;
+
     /// <summary>
     /// The store of places' state, for the Game Data page, as the tray's note gives it: sent once a client connects,
     /// and again when it changes.
