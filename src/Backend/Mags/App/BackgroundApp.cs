@@ -131,6 +131,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     // downloads, with the downloader they hold for the app's life.
     private readonly ActionRunner _windowActions;
     private readonly ButtonPicks _buttonPicks;
+    private readonly MuteKeySetup _muteKeySetup;
     private readonly ModelDownloader _modelDownloader;
     private readonly DownloadOffers _downloadOffers;
 
@@ -527,6 +528,17 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             message => _pipe?.Send(message),
             log);
 
+        // The Voice Chat page's mute key, sent and held through push-to-talk's own, whose holds are counted, so that a
+        // test that ends during a private press never lets the key up under it.
+        _muteKeySetup = new MuteKeySetup(
+            store,
+            () => bindings.Current,
+            _mute,
+            _windowActions,
+            voice.Wait ?? ((time, token) => Task.Delay(time, token)),
+            message => _pipe?.Send(message),
+            log);
+
         // The overview's step follows what the downloads left in place, and voice is tried again, so that what they
         // placed is taken up with no restart.
         _windowActions.Ended += (kind, _) =>
@@ -884,6 +896,32 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     {
         CheckGameFolder();
         _pipe?.Send(SettingsShown());
+        SendMuteKeys();
+    }
+
+    /// <summary>
+    /// On the dispatcher: sends a connected window the mute key and the keys it may be, when they changed, since the
+    /// settings and the game's bindings decide what makes each unusable.
+    /// </summary>
+    private void SendMuteKeys()
+    {
+        if (_uiConnected)
+        {
+            _muteKeySetup.SendKeys(_settings);
+        }
+    }
+
+    /// <summary>
+    /// On the dispatcher: keeps the mute key the Voice Chat page picked, when nothing makes it unusable (LOCAL-13), and
+    /// uses it from the next press.
+    /// </summary>
+    private void SetMuteKey(string key)
+    {
+        if (_muteKeySetup.Set(key, _settings) is { } changed)
+        {
+            _settings = changed;
+            _mute.Use(changed.MuteKey);
+        }
     }
 
     /// <summary>
@@ -1127,6 +1165,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _uiConnected = true;
         _appStateSent = null;
         _setupStateSent = null;
+        _muteKeySetup.Connected();
         SendSettings();
         SendAppState();
         SendSetupState();
@@ -1215,6 +1254,9 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             UiMessage.StartDownloads { OfferId: var offer } => () => _downloadOffers.Start(offer),
             UiMessage.PickButton { Mode: var mode } => () => _buttonPicks.Pick(mode, _pipe?.ClientProcess),
             UiMessage.ClearButton { Mode: var mode } => () => ClearButton(mode),
+            UiMessage.SetMuteKey { Key: var key } => () => SetMuteKey(key),
+            UiMessage.SendMuteKey => () => _muteKeySetup.Start(ActionKind.SendMuteKey, _settings),
+            UiMessage.TestMuteKey => () => _muteKeySetup.Start(ActionKind.TestMuteKey, _settings),
 
             // A hello after the handshake asks for nothing.
             UiMessage.Hello => () => { },
@@ -1464,6 +1506,9 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
         _appStateSent = state;
         _pipe?.Send(state);
+
+        // The game's start or end changes the bindings the mute keys are checked against.
+        SendMuteKeys();
     }
 
     /// <summary>
@@ -1643,6 +1688,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             {
                 _pipe?.Send(shownNow);
             }
+
+            SendMuteKeys();
 
             SendSetupState();
         }

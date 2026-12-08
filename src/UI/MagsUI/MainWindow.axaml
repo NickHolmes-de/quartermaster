@@ -22,6 +22,9 @@
     <DataTemplate DataType="pages:PushToTalkModel">
       <pages:PushToTalkPage />
     </DataTemplate>
+    <DataTemplate DataType="pages:VoiceChatModel">
+      <pages:VoiceChatPage />
+    </DataTemplate>
     <DataTemplate DataType="pages:GeneralModel">
       <pages:GeneralPage />
     </DataTemplate>

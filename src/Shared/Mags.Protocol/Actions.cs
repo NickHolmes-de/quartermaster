@@ -56,6 +56,12 @@ public enum ActionOutcome
 
     /// <summary>The button pressed in a pick was refused, for the reason its <c>buttonHeard</c> gives.</summary>
     Refused,
+
+    /// <summary>
+    /// Windows refused to send the mute key, as it does when the chat runs as administrator and the app does not, or
+    /// the key came to be bound in the game.
+    /// </summary>
+    SendRefused,
 }
 
 /// <summary>Why an action asked for was not started: a fixed set, as <see cref="ActionOutcome"/> is.</summary>
@@ -76,6 +82,12 @@ public enum ActionRefusal
     /// never reads a key typed in another window (DATA-26).
     /// </summary>
     WindowNotInFront,
+
+    /// <summary>
+    /// The mute key can't be sent or held: it is bound in the game, a push-to-talk button, or not a key the app can
+    /// send, as the window's list of keys says.
+    /// </summary>
+    MuteKeyUnusable,
 }
 
 /// <summary>One download of an offer: the file's <paramref name="Name"/>, its size in <paramref name="Bytes"/>, and the <paramref name="Host"/> it comes from.</summary>

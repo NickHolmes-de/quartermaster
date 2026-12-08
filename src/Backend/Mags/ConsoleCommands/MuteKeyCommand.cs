@@ -2,6 +2,7 @@ using System.Globalization;
 using Mags.App;
 using Mags.Game.Bindings;
 using Mags.Game.Input;
+using Mags.Protocol;
 using Mags.Reports;
 using Mags.Voice.Buttons;
 
@@ -51,57 +52,40 @@ internal static class MuteKeyCommand
             return 1;
         }
 
-        var mute = new ChatMute(keyboard, bindings, key);
+        // The send and the hold are the Voice Chat page's, through the same code.
+        var mute = new SettingsChatMute(keyboard, bindings);
+        mute.Use(key);
         if (send)
         {
             output.WriteLine($"{Name(key)} is sent in 5 seconds. In Discord's settings, \"Keybinds\", add the action \"Push to Mute\" and click \"Record Keybind\" now.");
-            try
+            switch (await MuteKeySetup.SendAsync(mute, wait, cancellation))
             {
-                await wait(Wait, cancellation);
-            }
-            catch (OperationCanceledException)
-            {
-                output.WriteLine($"Stopped: {Name(key)} was not sent.");
-                return 1;
-            }
-
-            if (mute.Down() != ChatMuteOutcome.Sent)
-            {
-                return Refused(key, output);
+                case ActionOutcome.Cancelled:
+                    output.WriteLine($"Stopped: {Name(key)} was not sent.");
+                    return 1;
+                case ActionOutcome.SendRefused:
+                    return Refused(key, output);
             }
 
-            mute.Up();
             output.WriteLine($"{Name(key)} was sent. Save the keybind in Discord, then try it with \"mags voice mute-key --test\".");
         }
 
         if (test)
         {
-            if (mute.Down() != ChatMuteOutcome.Sent)
-            {
-                return Refused(key, output);
-            }
-
-            output.WriteLine($"{Name(key)} is held for 5 seconds: Discord's mute icon should come on, and go off after.");
-            // Ctrl+C ends the wait, and the key goes up all the same, so that the chat is never left muted by a key no
+            // Ctrl+C ends the hold, and the key goes up all the same, so that the chat is never left muted by a key no
             // keyboard has.
-            var stopped = false;
-            try
+            var held = await MuteKeySetup.HoldAsync(
+                mute,
+                wait,
+                () => output.WriteLine($"{Name(key)} is held for 5 seconds: Discord's mute icon should come on, and go off after."),
+                cancellation);
+            switch (held)
             {
-                await wait(Wait, cancellation);
-            }
-            catch (OperationCanceledException)
-            {
-                stopped = true;
-            }
-            finally
-            {
-                mute.Up();
-            }
-
-            if (stopped)
-            {
-                output.WriteLine($"Stopped: {Name(key)} is up again.");
-                return 1;
+                case ActionOutcome.Cancelled:
+                    output.WriteLine($"Stopped: {Name(key)} is up again.");
+                    return 1;
+                case ActionOutcome.SendRefused:
+                    return Refused(key, output);
             }
 
             output.WriteLine($"{Name(key)} is up again. If the icon did not come on, set the keybind up again with --send.");
@@ -174,24 +158,17 @@ internal static class MuteKeyCommand
     }
 
     /// <summary>
-    /// Why the key can't be the mute key, or null when it can: the rule of <see cref="ChatMute.Problem"/>, then
-    /// <see cref="PushToTalkButtons.Holding"/>, the pick's rule the other way round.
+    /// Why the key can't be the mute key, or null when it can, by <see cref="MuteKeySetup.Option"/>, the Voice Chat
+    /// page's rule too.
     /// </summary>
-    private static string? Problem(ActionBindings bindings, PushToTalkButtons buttons, string key)
-    {
-        if (ChatMute.Problem(bindings, key) is { } problem)
+    private static string? Problem(ActionBindings bindings, PushToTalkButtons buttons, string key) =>
+        MuteKeySetup.Option(bindings, buttons, key) switch
         {
-            return problem switch
-            {
-                KeyNotSendable => $"{Name(key)} is not a key the app can send.",
-                KeyBoundInGame bound => $"{Name(key)} is bound in the game to {ActionName(bound.Action)}.",
-            };
-        }
-
-        return buttons.Holding(key) is { } mode
-            ? $"{Name(key)} is the {(mode == PushToTalkMode.Private ? "private" : "shared")} push-to-talk button."
-            : null;
-    }
+            { Refusal: MuteKeyRefusal.NotSendable } => $"{Name(key)} is not a key the app can send.",
+            { Refusal: MuteKeyRefusal.BoundInGame, BoundTo: var action } => $"{Name(key)} is bound in the game to {action}.",
+            { Refusal: MuteKeyRefusal.PushToTalkButton, Button: var mode } => $"{Name(key)} is the {(mode == ButtonMode.Private ? "private" : "shared")} push-to-talk button.",
+            _ => null,
+        };
 
     private static int Refused(string key, TextWriter output)
     {

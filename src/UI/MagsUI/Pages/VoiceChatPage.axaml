@@ -1,0 +1,54 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:pages="using:MagsUI.Pages"
+             x:Class="MagsUI.Pages.VoiceChatPage"
+             x:DataType="pages:VoiceChatModel">
+  <StackPanel Spacing="20">
+    <TextBlock Classes="h1" Text="{Binding Title}" />
+    <TextBlock TextWrapping="Wrap"
+               Classes="muted"
+               Text="While you hold the private push-to-talk button, Mags holds down your voice chat's push-to-mute key, so that the chat doesn't hear the command. The key is one of F13 to F24, which no keyboard has, and must be one nothing in the game is bound to." />
+    <StackPanel Spacing="8">
+      <TextBlock Classes="section" Text="THE MUTE KEY" />
+      <ComboBox MinWidth="320"
+                ItemsSource="{Binding Keys}"
+                SelectedItem="{Binding Selected, Mode=TwoWay}"
+                IsEnabled="{Binding Known}">
+        <ComboBox.ItemTemplate>
+          <DataTemplate x:DataType="pages:MuteKeyChoice">
+            <TextBlock Text="{Binding Text}" />
+          </DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
+      <TextBlock TextWrapping="Wrap"
+                 Classes="error"
+                 IsVisible="{Binding Note, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                 Text="{Binding Note}" />
+    </StackPanel>
+    <StackPanel Spacing="8">
+      <TextBlock Classes="section" Text="IN DISCORD" />
+      <TextBlock TextWrapping="Wrap" Text="1. In Discord's settings, open &quot;Keybinds&quot;, click &quot;Add a Keybind&quot; and pick the action &quot;Push to Mute&quot;." />
+      <TextBlock TextWrapping="Wrap" Text="2. Click &quot;Send key&quot; here, then &quot;Record Keybind&quot; in Discord: Mags sends the key 5 seconds on, since it can't be pressed by hand." />
+      <TextBlock TextWrapping="Wrap" Text="3. Save the keybind, then click &quot;Test&quot;: Mags holds the key for 5 seconds, and Discord's mute icon should come on." />
+      <TextBlock TextWrapping="Wrap" Classes="muted" Text="Other chats with a push-to-mute key are set up the same way." />
+      <!-- Neither button is a default button, so that a key meant for the game presses neither (GAME-20). -->
+      <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding !Running}">
+        <Button Content="Send key" Command="{Binding Send}" IsEnabled="{Binding CanAct}" />
+        <Button Content="Test" Command="{Binding Test}" IsEnabled="{Binding CanAct}" />
+      </StackPanel>
+      <StackPanel Spacing="8" IsVisible="{Binding Running}">
+        <TextBlock TextWrapping="Wrap" Text="{Binding RunningText}" />
+        <StackPanel Orientation="Horizontal">
+          <Button Content="Cancel" Command="{Binding Actions.Cancel}" />
+        </StackPanel>
+      </StackPanel>
+      <TextBlock TextWrapping="Wrap"
+                 Classes="muted"
+                 IsVisible="{Binding EndText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                 Text="{Binding EndText}" />
+    </StackPanel>
+    <TextBlock TextWrapping="Wrap"
+               Classes="muted"
+               Text="Mags can't see whether the chat mutes. Until the key is bound in the chat, the chat hears your private commands." />
+  </StackPanel>
+</UserControl>

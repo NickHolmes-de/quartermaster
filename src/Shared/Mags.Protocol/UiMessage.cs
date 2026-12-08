@@ -19,8 +19,29 @@ namespace Mags.Protocol;
 [JsonDerivedType(typeof(StartDownloads), "startDownloads")]
 [JsonDerivedType(typeof(PickButton), "pickButton")]
 [JsonDerivedType(typeof(ClearButton), "clearButton")]
+[JsonDerivedType(typeof(SetMuteKey), "setMuteKey")]
+[JsonDerivedType(typeof(SendMuteKey), "sendMuteKey")]
+[JsonDerivedType(typeof(TestMuteKey), "testMuteKey")]
 public closed record UiMessage
 {
+    /// <summary>
+    /// The player picked <paramref name="Key"/>, one of F13 to F24, as the voice chat's mute key. The app keeps it only
+    /// when nothing makes it unusable (LOCAL-13), and answers with a <see cref="AppMessage.MuteKeys"/> either way.
+    /// </summary>
+    public sealed record SetMuteKey(string Key) : UiMessage;
+
+    /// <summary>
+    /// The player asked the app to send the mute key once, five seconds on, for the chat to record it: an action,
+    /// cancelled when the window goes, which then sends nothing.
+    /// </summary>
+    public sealed record SendMuteKey : UiMessage;
+
+    /// <summary>
+    /// The player asked the app to hold the mute key for five seconds, to see the chat mute: an action, cancelled when
+    /// the window goes, which lets the key up at once.
+    /// </summary>
+    public sealed record TestMuteKey : UiMessage;
+
     /// <summary>
     /// The player asked to pick the <paramref name="Mode"/>'s push-to-talk button, by a press within 10 seconds: an
     /// action, refused while no window of the UI's process is in front (DATA-26), cancelled when the window goes.

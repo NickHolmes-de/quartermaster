@@ -28,6 +28,32 @@ public enum ButtonRefusal
     MuteKey,
 }
 
+/// <summary>What makes a key unusable as the voice chat's mute key: <c>voice mute-key</c>'s reasons, a fixed set.</summary>
+[JsonConverter(typeof(MuteKeyRefusalConverter))]
+public enum MuteKeyRefusal
+{
+    /// <summary>It is not a key the app can send.</summary>
+    NotSendable,
+
+    /// <summary>An action in the game is bound to it, so holding it would act in the game.</summary>
+    BoundInGame,
+
+    /// <summary>It is a picked push-to-talk button.</summary>
+    PushToTalkButton,
+}
+
+/// <summary>
+/// One of F13 to F24 offered as the mute key (docs/voice-listening.md "Muting the Chat"): its <paramref name="Key"/>,
+/// as the game names it (<c>f13</c>), and what makes it unusable, if anything.
+/// </summary>
+/// <param name="Refusal">Why it can't be the mute key; null when it can.</param>
+/// <param name="BoundTo">The game's action bound to it, cleaned, for <see cref="MuteKeyRefusal.BoundInGame"/>; else null.</param>
+/// <param name="Button">The mode whose button it is, for <see cref="MuteKeyRefusal.PushToTalkButton"/>; else null.</param>
+public sealed record MuteKeyOption(string Key, MuteKeyRefusal? Refusal, string? BoundTo, ButtonMode? Button);
+
+/// <summary>Writes a <see cref="MuteKeyRefusal"/> as its camelCase name, and reads no number.</summary>
+internal sealed class MuteKeyRefusalConverter() : JsonStringEnumConverter<MuteKeyRefusal>(JsonNamingPolicy.CamelCase, allowIntegerValues: false);
+
 /// <summary>Writes a <see cref="ButtonMode"/> as its camelCase name, and reads no number.</summary>
 internal sealed class ButtonModeConverter() : JsonStringEnumConverter<ButtonMode>(JsonNamingPolicy.CamelCase, allowIntegerValues: false);
 

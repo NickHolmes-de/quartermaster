@@ -58,6 +58,9 @@ internal sealed class BackgroundLink(Func<CancellationToken, Task<PipeHandshake>
     /// <summary>Raised on the loop's thread with the press a pick of a push-to-talk button took, whose name the page shows.</summary>
     public event Action<AppMessage.ButtonHeard>? ButtonHeard;
 
+    /// <summary>Raised on the loop's thread with the mute key and the keys it may be, as the app sends them.</summary>
+    public event Action<AppMessage.MuteKeys>? MuteKeysChanged;
+
     /// <summary>The state last raised.</summary>
     public LinkState State { get; private set; } = new Reaching();
 
@@ -176,6 +179,7 @@ internal sealed class BackgroundLink(Func<CancellationToken, Task<PipeHandshake>
                     AppMessage.ActionStarted or AppMessage.ActionProgress or AppMessage.ActionEnded or AppMessage.ActionRefused => Raised(ActionChanged, message),
                     AppMessage.DownloadOffer offer => Raised(DownloadOffered, offer),
                     AppMessage.ButtonHeard heard => Raised(ButtonHeard, heard),
+                    AppMessage.MuteKeys keys => Raised(MuteKeysChanged, keys),
 
                     // A hello after the handshake says nothing new.
                     AppMessage.Hello => null,

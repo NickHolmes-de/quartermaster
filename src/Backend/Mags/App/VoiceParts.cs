@@ -28,6 +28,7 @@ namespace Mags.App;
 /// Whether a window of the process given is the foreground window, which a pick of a button needs (DATA-26); null for
 /// Windows' own.
 /// </param>
+/// <param name="Wait">Waits a time, as the mute key's send and test do; null for the clock's own.</param>
 internal sealed record VoiceParts(
     IButtonReader Reader,
     IButtonPicker Picker,
@@ -40,7 +41,8 @@ internal sealed record VoiceParts(
     ISynthesisLoader Voice,
     ILlmClient Llm,
     HttpMessageHandler? Downloads = null,
-    Func<int, bool>? InFront = null);
+    Func<int, bool>? InFront = null,
+    Func<TimeSpan, CancellationToken, Task>? Wait = null);
 
 /// <summary>The Windows system sounds that stand in for a missing clip: <c>MessageBeep</c>'s.</summary>
 internal enum SystemSound : uint
@@ -59,8 +61,10 @@ internal static class SystemSounds
 }
 
 /// <summary>
-/// The chat's mute key for <see cref="Voice.PushToTalk"/>: a <see cref="ChatMute"/> on the key the settings name,
-/// replaced each time voice loads, since the settings are read again then.
+/// The chat's mute key for <see cref="Voice.PushToTalk"/> and the Voice Chat page's send and test: a
+/// <see cref="ChatMute"/> on the key the settings name, replaced each time voice loads, since the settings are read
+/// again then. Each hold is counted, so that the key goes up only once every hold is let go, and a test that ends
+/// during a private press never unmutes the chat while the player speaks.
 /// </summary>
 internal sealed class SettingsChatMute(IGameKeyboard keyboard, Func<ActionBindings> bindings) : IChatMute
 {
@@ -68,8 +72,10 @@ internal sealed class SettingsChatMute(IGameKeyboard keyboard, Func<ActionBindin
     private ChatMute? _mute;
     private string? _key;
 
-    // The mute whose key is down, so that the key a press put down is the one let up, whatever key is used meanwhile.
+    // The mute whose key is down, so that the key a press put down is the one let up, whatever key is used meanwhile,
+    // and how many holds keep it down.
     private ChatMute? _down;
+    private int _holds;
 
     /// <summary>
     /// Uses <paramref name="key"/>, the game's name of the mute key, from the next press on; the same key again changes
@@ -87,11 +93,19 @@ internal sealed class SettingsChatMute(IGameKeyboard keyboard, Func<ActionBindin
         }
     }
 
-    /// <summary>Puts the mute key down; refused when no key is in use yet.</summary>
+    /// <summary>
+    /// Puts the mute key down, or counts one more hold of the key already down; refused when no key is in use yet.
+    /// </summary>
     public ChatMuteOutcome Down()
     {
         lock (_gate)
         {
+            if (_down is not null)
+            {
+                _holds++;
+                return ChatMuteOutcome.Sent;
+            }
+
             if (_mute is not { } mute)
             {
                 return ChatMuteOutcome.Refused;
@@ -101,17 +115,28 @@ internal sealed class SettingsChatMute(IGameKeyboard keyboard, Func<ActionBindin
             if (outcome == ChatMuteOutcome.Sent)
             {
                 _down = mute;
+                _holds = 1;
             }
 
             return outcome;
         }
     }
 
-    /// <summary>Lets the key that went down up, even when another key has been taken into use since.</summary>
+    /// <summary>
+    /// Lets one hold go: the key that went down goes up once no hold is left, even when another key has been taken into
+    /// use since.
+    /// </summary>
     public void Up()
     {
         lock (_gate)
         {
+            if (_holds > 1)
+            {
+                _holds--;
+                return;
+            }
+
+            _holds = 0;
             var mute = _down ?? _mute;
             _down = null;
             mute?.Up();

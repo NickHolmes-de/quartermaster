@@ -23,6 +23,7 @@ namespace Mags.Protocol;
 [JsonDerivedType(typeof(ActionRefused), "actionRefused")]
 [JsonDerivedType(typeof(DownloadOffer), "downloadOffer")]
 [JsonDerivedType(typeof(ButtonHeard), "buttonHeard")]
+[JsonDerivedType(typeof(MuteKeys), "muteKeys")]
 public closed record AppMessage
 {
     /// <summary>
@@ -84,6 +85,13 @@ public closed record AppMessage
     /// <param name="Refusal">Why it was not kept; null when it was.</param>
     /// <param name="BoundTo">The game's action the key is bound to, cleaned, when the game sees the press too; else null.</param>
     public sealed record ButtonHeard(ButtonMode Mode, string Name, ButtonRefusal? Refusal, string? BoundTo) : AppMessage;
+
+    /// <summary>
+    /// The voice chat's mute key, <paramref name="Current"/>, and the keys it may be, F13 to F24, each with what makes
+    /// it unusable, as <c>voice mute-key</c> works it out. Sent once a client connects, and again when the key, the
+    /// buttons or the game's bindings change what it holds.
+    /// </summary>
+    public sealed record MuteKeys(string Current, IReadOnlyList<MuteKeyOption> Keys) : AppMessage;
 
     /// <summary>
     /// The game's folder the player picked was not kept, for <paramref name="Problem"/>; sent after the

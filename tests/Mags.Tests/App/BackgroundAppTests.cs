@@ -1,5 +1,6 @@
 using Mags.App;
 using Mags.Game;
+using Mags.Game.Input;
 using Mags.Logging;
 using Mags.Protocol;
 using Mags.Tests.Game;
@@ -493,10 +494,7 @@ public sealed class BackgroundAppTests : IDisposable
         var run = _app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         await using var ui = await ConnectUiAsync();
-        await ReadAsync(ui);
-        await ReadAsync(ui);
-
-        var state = Assert.IsType<AppMessage.SetupState>(await ReadAsync(ui));
+        var state = await ReadUntilAsync<AppMessage.SetupState>(ui);
 
         Assert.True(state.Seen);
         Assert.False(state.VoiceFiles);
@@ -758,6 +756,32 @@ public sealed class BackgroundAppTests : IDisposable
         await Eventually(() => _reader.Reading && _reader.Buttons?.Private is not null);
         Assert.DoesNotContain("F4 by name", _logText.ToString(), StringComparison.Ordinal);
         Assert.Contains("The private push-to-talk button was picked, a key bound in the game", _logText.ToString(), StringComparison.Ordinal);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Pipe_SetMuteKey_KeepsAFreeKeyAndRefusesABoundOne()
+    {
+        var store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await using var ui = await OpenUiAsync();
+
+        await ui.WriteAsync(new UiMessage.SetMuteKey("f16"), TestContext.Current.CancellationToken);
+        Assert.Equal("f16", (await ReadUntilAsync<AppMessage.MuteKeys>(ui)).Current);
+        Assert.Equal("f16", store.Load().MuteKey);
+
+        // A key no keyboard has can't be bound by the defaults, so a push-to-talk button stands in for an unusable one.
+        var f17 = GameKeys.Of("f17")!.Value;
+        store.Update(settings => settings with { SharedButton = PushToTalkButton.Key(f17.Code, f17.IsExtended) });
+        await Eventually(() => _reader.Reading);
+        await ui.WriteAsync(new UiMessage.SetMuteKey("f17"), TestContext.Current.CancellationToken);
+        var keys = await ReadUntilAsync<AppMessage.MuteKeys>(ui);
+        Assert.Equal("f16", keys.Current);
+        Assert.Equal(MuteKeyRefusal.PushToTalkButton, keys.Keys.Single(k => k.Key == "f17").Refusal);
+        Assert.Equal("f16", store.Load().MuteKey);
 
         await _app.ShutdownAsync();
         await run;
@@ -1053,6 +1077,7 @@ public sealed class BackgroundAppTests : IDisposable
         await using var ui = await ConnectUiAsync();
 
         Assert.Equal(new AppMessage.SettingsState(Callouts: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null), await ReadAsync(ui));
+        Assert.Equal("f13", Assert.IsType<AppMessage.MuteKeys>(await ReadAsync(ui)).Current);
         Assert.Equal(new AppMessage.AppState(new AppActivity.Waiting()), await ReadAsync(ui));
         Assert.IsType<AppMessage.SetupState>(await ReadAsync(ui));
         Assert.Equal(new AppMessage.OverlayState(Shown: false), await ReadAsync(ui));
@@ -1107,9 +1132,10 @@ public sealed class BackgroundAppTests : IDisposable
         await Eventually(() => _commands.Contains(UiStartedForOverlay));
 
         await using var ui = await ConnectUiAsync();
-        await ReadAsync(ui);
-        await ReadAsync(ui);
-        await ReadAsync(ui);
+        for (var i = 0; i < 4; i++)
+        {
+            await ReadAsync(ui);
+        }
 
         Assert.Equal(new AppMessage.OverlayState(Shown: true), await ReadAsync(ui));
 
@@ -1373,11 +1399,11 @@ public sealed class BackgroundAppTests : IDisposable
         await run;
     }
 
-    /// <summary>Connects as the UI does, and reads the four messages the app sends a UI that connects.</summary>
+    /// <summary>Connects as the UI does, and reads the five messages the app sends a UI that connects.</summary>
     private async Task<UiEnd> OpenUiAsync()
     {
         var ui = await ConnectUiAsync();
-        for (var i = 0; i < 4; i++)
+        for (var i = 0; i < 5; i++)
         {
             await ReadAsync(ui);
         }

@@ -49,6 +49,9 @@ public sealed class PipeFramingTests
         { new AppMessage.ButtonHeard(ButtonMode.Private, "Right Ctrl", null, "Toggle Mining Mode"), """{"type":"buttonHeard","mode":"private","name":"Right Ctrl","refusal":null,"boundTo":"Toggle Mining Mode"}""" },
         { new AppMessage.ButtonHeard(ButtonMode.Shared, "Right Ctrl", ButtonRefusal.OtherModesButton, null), """{"type":"buttonHeard","mode":"shared","name":"Right Ctrl","refusal":"otherModesButton","boundTo":null}""" },
         { new AppMessage.ButtonHeard(ButtonMode.Shared, "F13", ButtonRefusal.MuteKey, null), """{"type":"buttonHeard","mode":"shared","name":"F13","refusal":"muteKey","boundTo":null}""" },
+
+        { new AppMessage.ActionEnded(6, ActionKind.TestMuteKey, ActionOutcome.SendRefused), """{"type":"actionEnded","id":6,"kind":"testMuteKey","outcome":"sendRefused"}""" },
+        { new AppMessage.ActionRefused(ActionKind.SendMuteKey, ActionRefusal.MuteKeyUnusable), """{"type":"actionRefused","kind":"sendMuteKey","reason":"muteKeyUnusable"}""" },
     };
 
     /// <summary>Each case of the UI's messages, with its JSON.</summary>
@@ -66,6 +69,9 @@ public sealed class PipeFramingTests
         { new UiMessage.StartDownloads(2), """{"type":"startDownloads","offerId":2}""" },
         { new UiMessage.PickButton(ButtonMode.Private), """{"type":"pickButton","mode":"private"}""" },
         { new UiMessage.ClearButton(ButtonMode.Shared), """{"type":"clearButton","mode":"shared"}""" },
+        { new UiMessage.SetMuteKey("f14"), """{"type":"setMuteKey","key":"f14"}""" },
+        { new UiMessage.SendMuteKey(), """{"type":"sendMuteKey"}""" },
+        { new UiMessage.TestMuteKey(), """{"type":"testMuteKey"}""" },
     };
 
     [Fact]
@@ -84,6 +90,24 @@ public sealed class PipeFramingTests
         var read = Assert.IsType<AppMessage.DownloadOffer>(await PipeFraming.ReadAppMessageAsync(stream, Token));
         Assert.Equal(offer.Downloads, read.Downloads);
         Assert.Equal(offer with { Downloads = read.Downloads }, read);
+    }
+
+    [Fact]
+    public async Task WriteAsync_MuteKeys_WritesItsJsonAndReadsBack()
+    {
+        var keys = new AppMessage.MuteKeys("f13", [new MuteKeyOption("f13", null, null, null), new MuteKeyOption("f14", MuteKeyRefusal.BoundInGame, "Flight Ready", null), new MuteKeyOption("f15", MuteKeyRefusal.PushToTalkButton, null, ButtonMode.Private)]);
+        using var stream = new MemoryStream();
+
+        await PipeFraming.WriteAsync(stream, keys, Token);
+        var bytes = stream.ToArray();
+        stream.Position = 0;
+
+        Assert.Equal(
+            """{"type":"muteKeys","current":"f13","keys":[{"key":"f13","refusal":null,"boundTo":null,"button":null},{"key":"f14","refusal":"boundInGame","boundTo":"Flight Ready","button":null},{"key":"f15","refusal":"pushToTalkButton","boundTo":null,"button":"private"}]}""",
+            Encoding.UTF8.GetString(bytes, 4, bytes.Length - 4));
+        var read = Assert.IsType<AppMessage.MuteKeys>(await PipeFraming.ReadAppMessageAsync(stream, Token));
+        Assert.Equal(keys.Keys, read.Keys);
+        Assert.Equal(keys with { Keys = read.Keys }, read);
     }
 
     [Theory]
