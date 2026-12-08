@@ -190,6 +190,11 @@ internal sealed class StatusPageModel : PageModel, INotifyPropertyChanged
             notes.Add("no speaking voice");
         }
 
+        if (ready.MicrophoneMissing)
+        {
+            notes.Add("the microphone picked is missing, so push-to-talk listens on Windows' default");
+        }
+
         return notes.Count == 0 ? "Ready." : $"Ready, {string.Join(", ", notes)}.";
     }
 

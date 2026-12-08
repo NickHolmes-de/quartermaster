@@ -81,11 +81,12 @@ public union VoiceStatus(
 
     /// <summary>
     /// The tooltip's voice line: <see cref="Text"/>, with its notes while voice is ready: answers off without the LLM's
-    /// key, since voice works without it, or with the key refused; clips missing; and no speaking voice.
+    /// key, since voice works without it, or with the key refused; clips missing; no speaking voice; and the microphone
+    /// picked missing, so that push-to-talk listens on Windows' default.
     /// </summary>
     /// <param name="keySet">Whether the LLM's key was set when the settings were last read.</param>
     /// <param name="keyRefused">Whether the LLM refused the key at its last request.</param>
-    public string Line(bool keySet, bool keyRefused, bool clipsMissing, bool voiceMissing)
+    public string Line(bool keySet, bool keyRefused, bool clipsMissing, bool voiceMissing, bool microphoneMissing)
     {
         var line = Text;
         if (this is not VoiceReady)
@@ -110,6 +111,11 @@ public union VoiceStatus(
         if (voiceMissing)
         {
             line += ", no speaking voice";
+        }
+
+        if (microphoneMissing)
+        {
+            line += ", the microphone picked is missing";
         }
 
         return line;

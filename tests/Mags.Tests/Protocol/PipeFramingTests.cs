@@ -33,7 +33,7 @@ public sealed class PipeFramingTests
         { new AppMessage.TelemetryState(TelemetryService.Answering, new BuildOffer.ReadingsAndCommands(112), Missing: false, SaysRestart: false), """{"type":"telemetryState","service":"answering","offer":{"type":"readingsAndCommands","actions":112},"missing":false,"saysRestart":false}""" },
         { new AppMessage.TelemetryState(TelemetryService.Off, new BuildOffer.CommandsOff(), Missing: true, SaysRestart: false), """{"type":"telemetryState","service":"off","offer":{"type":"commandsOff"},"missing":true,"saysRestart":false}""" },
         { new AppMessage.TelemetryAdded(Lines: 4, Variable: true), """{"type":"telemetryAdded","lines":4,"variable":true}""" },
-        { new AppMessage.VoiceState(new VoiceCondition.Ready(AnswersOff.NoKey, ClipsMissing: true, VoiceMissing: false), OffersTryAgain: true), """{"type":"voiceState","condition":{"type":"ready","answersOff":"noKey","clipsMissing":true,"voiceMissing":false},"offersTryAgain":true}""" },
+        { new AppMessage.VoiceState(new VoiceCondition.Ready(AnswersOff.NoKey, ClipsMissing: true, VoiceMissing: false, MicrophoneMissing: true), OffersTryAgain: true), """{"type":"voiceState","condition":{"type":"ready","answersOff":"noKey","clipsMissing":true,"voiceMissing":false,"microphoneMissing":true},"offersTryAgain":true}""" },
         { new AppMessage.VoiceState(new VoiceCondition.MicrophoneDenied(), OffersTryAgain: false), """{"type":"voiceState","condition":{"type":"microphoneDenied"},"offersTryAgain":false}""" },
         { new AppMessage.AppState(new AppActivity.LedgerProblem()), """{"type":"appState","activity":{"type":"ledgerProblem"}}""" },
         { new AppMessage.OverlayState(Shown: true), """{"type":"overlayState","shown":true}""" },
@@ -93,6 +93,8 @@ public sealed class PipeFramingTests
         { new UiMessage.SetDebriefs(On: false), """{"type":"setDebriefs","on":false}""" },
         { new UiMessage.SetPlaybackDevice("{0.0.0.00000000}.{device}"), """{"type":"setPlaybackDevice","id":"{0.0.0.00000000}.{device}"}""" },
         { new UiMessage.SetPlaybackDevice(null), """{"type":"setPlaybackDevice","id":null}""" },
+        { new UiMessage.SetMicrophone("{0.0.1.00000000}.{device}"), """{"type":"setMicrophone","id":"{0.0.1.00000000}.{device}"}""" },
+        { new UiMessage.SetMicrophone(null), """{"type":"setMicrophone","id":null}""" },
         { new UiMessage.MakeClips(), """{"type":"makeClips"}""" },
         { new UiMessage.TestSpeech(), """{"type":"testSpeech"}""" },
         { new UiMessage.KeyChanged("anthropic"), """{"type":"keyChanged","service":"anthropic"}""" },
@@ -107,7 +109,7 @@ public sealed class PipeFramingTests
     [Fact]
     public async Task WriteAsync_PlaybackDevices_WritesItsJsonAndReadsBack()
     {
-        var devices = new AppMessage.PlaybackDevices([new PlaybackOption("{a}", "Speakers", IsDefault: true), new PlaybackOption("{b}", "Mixer input", IsDefault: false)], "{b}");
+        var devices = new AppMessage.PlaybackDevices([new DeviceOption("{a}", "Speakers", IsDefault: true), new DeviceOption("{b}", "Mixer input", IsDefault: false)], "{b}");
         using var stream = new MemoryStream();
 
         await PipeFraming.WriteAsync(stream, devices, Token);
@@ -120,6 +122,24 @@ public sealed class PipeFramingTests
         var read = Assert.IsType<AppMessage.PlaybackDevices>(await PipeFraming.ReadAppMessageAsync(stream, Token));
         Assert.Equal(devices.Devices, read.Devices);
         Assert.Equal("{b}", read.Picked);
+    }
+
+    [Fact]
+    public async Task WriteAsync_Microphones_WritesItsJsonAndReadsBack()
+    {
+        var microphones = new AppMessage.Microphones([new DeviceOption("{a}", "Headset", IsDefault: true), new DeviceOption("{b}", "Desk microphone", IsDefault: false)], null);
+        using var stream = new MemoryStream();
+
+        await PipeFraming.WriteAsync(stream, microphones, Token);
+        var bytes = stream.ToArray();
+        stream.Position = 0;
+
+        Assert.Equal(
+            """{"type":"microphones","devices":[{"id":"{a}","name":"Headset","isDefault":true},{"id":"{b}","name":"Desk microphone","isDefault":false}],"picked":null}""",
+            Encoding.UTF8.GetString(bytes, 4, bytes.Length - 4));
+        var read = Assert.IsType<AppMessage.Microphones>(await PipeFraming.ReadAppMessageAsync(stream, Token));
+        Assert.Equal(microphones.Devices, read.Devices);
+        Assert.Null(read.Picked);
     }
 
     [Fact]

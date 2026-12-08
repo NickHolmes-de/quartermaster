@@ -119,3 +119,11 @@ No accepted risk's "Revisit" condition has come true:
 | INSTALL-12 | `UpdaterTests.Look_ThePathsOfTheFeedAndTheInstall_ReachNoLog` runs looks at a feed folder and a feed address, with refusals, failures and downloads, then an apply, through an install and a feed whose paths hold a marker, and finds none in the log. Velopack's library logs nowhere (`InstalledLocatorTests.New_AnInstall_LogsNowhereAndKeepsNoStagedId`), and an exception of Velopack's is logged by `AppLog.Describe` (DATA-6). Velopack's executables' own logs are outside the requirement, accepted as R21 |
 | INSTALL-13 | A request for the feed's file carries only Velopack's five fields, and one for a package only its address, with no header of the app's own (`UpdaterTests.Look_AnAddressWithANewerRelease_DownloadsItWithNoExtraField`, `FeedDownloaderTests.DownloadAsync_APackageOfItsSize_WrittenWithNoHeaderSent`). The locator keeps no staged ID (`InstalledLocatorTests.New_AnInstall_LogsNowhereAndKeepsNoStagedId`) |
 | LOCAL-12 | `AppEvents` makes `Local\Mags.Show` once the mutex is held, with no access list of its own. It leaves unused, and logs, an event another process made first or a name another kind of object took (`AppEventsTests.Listen_ShowMadeFirstByAnotherProcess_LeavesItUnusedAndLogsIt`, `Listen_ANameTakenByAnotherKindOfObject_RunsWithoutItAndLogsIt`). It does only "Settings…"'s work (`BackgroundAppTests.Event_Show_StartsTheUiExecutable`) |
+
+## `[Overlay]` Phase 3: The Overlay
+
+The phase's close writes this table. Until then it holds what an earlier milestone met, marked with that milestone, for the phase's close to confirm.
+
+| Requirement | Met by |
+| --- | --- |
+| LOCAL-13, its input checks for the devices (The Settings) | A playback device and a microphone are each kept only by an ID the devices listed then hold, or Windows' default for null, and one refused is not written or logged by its ID (`BackgroundAppTests.Pipe_SetPlaybackDevice_NotConnected_KeepsNothingAndSendsTheListAgain`, `Pipe_SetMicrophone_NotConnected_KeepsNothingAndSendsTheListAgain`, `Pipe_SetPlaybackDevice_AConnectedOne_WritesItUsesItAndNeverLogsIt`, `Pipe_SetMicrophone_AConnectedOne_WritesItUsesItAndNeverLogsIt`). Both go through `DeviceSetting.Set` |

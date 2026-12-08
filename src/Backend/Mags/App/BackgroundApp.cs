@@ -19,6 +19,7 @@ using Mags.Pipe;
 using Mags.Protocol;
 using Mags.Scheduling;
 using Mags.Voice;
+using Mags.Voice.Audio;
 using Mags.Voice.Buttons;
 using Mags.Voice.Commands;
 using Mags.Voice.Llm;
@@ -85,6 +86,9 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
     // The playback device, told the settings' each time voice loads, as the mute key is.
     private readonly IAudioOutput _output;
+
+    // The microphone push-to-talk opens, told the settings' pick as the playback device is.
+    private readonly IMicrophone _microphone;
     private readonly TelemetryActions _actions;
 
     // Whether telemetry is switched on, checked on the dispatcher while a window shows it (docs/telemetry.md "The Setup
@@ -148,7 +152,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private readonly ActionRunner _windowActions;
     private readonly ButtonPicks _buttonPicks;
     private readonly MuteKeySetup _muteKeySetup;
-    private readonly PlaybackChoice _playbackChoice;
+    private readonly DeviceSetting _playbackChoice;
+    private readonly DeviceSetting _microphoneChoice;
     private readonly SpeakingActions _speakingActions;
     private readonly GameDataUpdate _gameDataUpdate;
     private readonly PhraseList _phraseList;
@@ -519,6 +524,10 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             utterance => PostUnlessStopped(() => _commands.Heard(utterance)),
             TimeProvider.System,
             log);
+        // The microphone the settings pick is opened at each press, Windows' default in its place while it is missing,
+        // which the tooltip's note says once the Audio page's list is built below (docs/voice-listening.md "The Audio").
+        _microphone = voice.Microphone;
+        _microphone.Use(settings.Microphone);
         _pushToTalk = new PushToTalk(voice.Reader, voice.Microphone, _mute, recogniser, TimeProvider.System, log);
         _pushToTalk.StatusChanged += PostTooltip;
         _pushToTalk.Held += held =>
@@ -584,7 +593,14 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             voice.Wait ?? ((time, token) => Task.Delay(time, token)),
             message => _pipe?.Send(message),
             log);
-        _playbackChoice = new PlaybackChoice(store, voice.Devices ?? PlaybackDevices.List, message => _pipe?.Send(message), log);
+        _playbackChoice = new DeviceSetting(DeviceKind.Playback, store, voice.Devices ?? AudioDevices.Playback, message => _pipe?.Send(message), log);
+        _microphoneChoice = new DeviceSetting(DeviceKind.Microphone, store, voice.Microphones ?? AudioDevices.Microphones, message => _pipe?.Send(message), log);
+        _microphone.PickedMissingChanged += () => PostUnlessStopped(() =>
+        {
+            // The Audio page's list too, which Windows' devices now differ in, so that its note and Status's agree.
+            ShowState();
+            SendDevices(_microphoneChoice);
+        });
         _speakingActions = new SpeakingActions(_speaker, _windowActions, message => _pipe?.Send(message), log);
         _gameDataUpdate = new GameDataUpdate(launcher, _windowActions, GameFolder, message => _pipe?.Send(message), log);
         _telemetrySwitch = new TelemetrySwitch(_telemetrySetup, _windowActions, PostUnlessStopped, message => _pipe?.Send(message), log);
@@ -789,7 +805,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                 new VoiceParts(
                     buttons,
                     buttons,
-                    new WasapiMicrophone(),
+                    new WasapiMicrophone(log),
                     new WindowsGameKeyboard(),
                     new WhisperLoader(AppContext.BaseDirectory, Path.Combine(AppFolder.Path, SpeechFiles.Model.Name)),
                     NativeMethods.Play,
@@ -1058,7 +1074,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             return;
         }
 
-        var state = StatusShown.Voice(_pushToTalk.Status, _answerKeySet, _llm.KeyRefused, _speaker.ClipsMissing, _speaker.VoiceMissing, OffersVoiceAgain);
+        var state = StatusShown.Voice(_pushToTalk.Status, _answerKeySet, _llm.KeyRefused, _speaker.ClipsMissing, _speaker.VoiceMissing, _microphone.PickedMissing, OffersVoiceAgain);
         if (state == _voiceSent)
         {
             return;
@@ -1137,20 +1153,20 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     });
 
     /// <summary>
-    /// On the dispatcher: sends a connected window the playback devices with the one picked, when they changed. Listing
-    /// them asks Windows' audio service, so it is done only as a window connects and as the device picked changes,
-    /// never at each send of the settings.
+    /// On the dispatcher: sends a connected window the playback devices or the microphones, each with the one picked,
+    /// when they changed. Listing them asks Windows' audio service, so it is done only as a window connects and as the
+    /// device picked changes, never at each send of the settings.
     /// </summary>
-    private void SendPlaybackDevices()
+    private void SendDevices(DeviceSetting choice)
     {
         if (_uiConnected)
         {
-            _playbackChoice.SendDevices(_settings);
+            choice.SendDevices(_settings);
         }
     }
 
     /// <summary>
-    /// On the dispatcher: keeps the playback device the Speaking page picked, when it is connected, or Windows' default
+    /// On the dispatcher: keeps the playback device the Audio page picked, when it is connected, or Windows' default
     /// for null, and speaks on it from the next thing said.
     /// </summary>
     private void SetPlaybackDevice(string? id)
@@ -1159,6 +1175,19 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         {
             _settings = changed;
             _output.Use(changed.PlaybackDevice);
+        }
+    }
+
+    /// <summary>
+    /// On the dispatcher: keeps the microphone the Audio page picked, when it is connected, or Windows' communications
+    /// default for null, and opens it from the next press.
+    /// </summary>
+    private void SetMicrophone(string? id)
+    {
+        if (_microphoneChoice.Set(id, _settings) is { } changed)
+        {
+            _settings = changed;
+            _microphone.Use(changed.Microphone);
         }
     }
 
@@ -1414,10 +1443,12 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _voiceSent = null;
         _muteKeySetup.Connected();
         _playbackChoice.Connected();
+        _microphoneChoice.Connected();
         _phraseList.Connected();
         _overlayHotkey.Connected();
         SendSettings();
-        SendPlaybackDevices();
+        SendDevices(_playbackChoice);
+        SendDevices(_microphoneChoice);
         SendAppState();
         SendSetupState();
         SendGameData();
@@ -1499,6 +1530,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             UiMessage.SetDebriefs { On: var on } when on == _settings.Debriefs => SendSettings,
             UiMessage.SetDebriefs { On: var on } => () => SetDebriefs(_ => on),
             UiMessage.SetPlaybackDevice { Id: var id } => () => SetPlaybackDevice(id),
+            UiMessage.SetMicrophone { Id: var id } => () => SetMicrophone(id),
             UiMessage.MakeClips => _speakingActions.MakeClips,
             UiMessage.TestSpeech => _speakingActions.TestSpeech,
             UiMessage.KeyChanged { Service: var service } => () => KeyChanged(service),
@@ -1800,7 +1832,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     /// </summary>
     private string Tooltip()
     {
-        var line = _pushToTalk.Status.Line(_answerKeySet, _llm.KeyRefused, _speaker.ClipsMissing, _speaker.VoiceMissing);
+        var line = _pushToTalk.Status.Line(_answerKeySet, _llm.KeyRefused, _speaker.ClipsMissing, _speaker.VoiceMissing, _microphone.PickedMissing);
         var text = $"{Status().Tooltip}\n{line}";
 
         // A problem the player can act on, before the notes, so that Windows' cut of a long tooltip takes it last.
@@ -1998,6 +2030,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             // A change made outside the app, as in an editor, reaches an open window too.
             var shown = SettingsShown();
             var device = _settings.PlaybackDevice;
+            var microphone = _settings.Microphone;
             _settings = read;
             _settingsRetries = 0;
             CheckGameFolder();
@@ -2018,7 +2051,12 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             SendBindingLists();
             if (read.PlaybackDevice != device)
             {
-                SendPlaybackDevices();
+                SendDevices(_playbackChoice);
+            }
+
+            if (read.Microphone != microphone)
+            {
+                SendDevices(_microphoneChoice);
             }
 
             SendSetupState();
@@ -2033,6 +2071,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
         _mute.Use(_settings.MuteKey);
         _output.Use(_settings.PlaybackDevice);
+        _microphone.Use(_settings.Microphone);
         _callouts.Enabled = _settings.Callouts;
         _answerKeySet = AnswerKeySet();
         var buttons = _settings.Buttons;

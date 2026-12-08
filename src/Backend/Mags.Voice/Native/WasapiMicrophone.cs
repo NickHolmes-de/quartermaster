@@ -1,23 +1,43 @@
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
+using Mags.Logging;
 using Mags.Voice.Audio;
 
 namespace Mags.Voice.Native;
 
 /// <summary>
-/// The microphone through WASAPI in shared mode, on Windows' default communications capture device, with Windows
-/// converting to 16 kHz mono 16-bit (docs/voice-listening.md "The Audio"). The COM calls are source-generated, which is
-/// AOT-clean. Each <see cref="Open"/> creates and starts a client on a thread of its own, and disposing it stops and
-/// releases the client, so that the microphone is not held open between presses. Nothing is written to a file.
+/// The microphone through WASAPI in shared mode, on the capture device the player picked, opened by its ID, or on
+/// Windows' default communications capture device without one or while it is missing, with Windows converting to
+/// 16 kHz mono 16-bit (docs/voice-listening.md "The Audio"). The COM calls are source-generated, which is AOT-clean.
+/// Each <see cref="Open"/> creates and starts a client on a thread of its own, and disposing it stops and releases the
+/// client, so that the microphone is not held open between presses. Nothing is written to a file.
 /// </summary>
 public sealed partial class WasapiMicrophone : IMicrophone
 {
+    private readonly PickedMicrophone _picked;
+
+    /// <param name="log">Says when the picked microphone goes missing and comes back, never which device it is (DATA-21).</param>
+    public WasapiMicrophone(AppLog log)
+    {
+        _picked = new PickedMicrophone(log);
+        _picked.MissingChanged += () => PickedMissingChanged?.Invoke();
+    }
+
+    /// <inheritdoc/>
+    public bool PickedMissing => _picked.Missing;
+
+    /// <inheritdoc/>
+    public event Action? PickedMissingChanged;
+
+    /// <inheritdoc/>
+    public void Use(string? device) => _picked.Use(device);
+
     private const int EAccessDenied = unchecked((int)0x80070005);
     internal const uint AutoConvertPcm = 0x80000000;
     internal const uint SrcDefaultQuality = 0x08000000;
     private const uint BufferSilent = 0x2;
-    private const int Capture = 1;
-    private const int Communications = 2;
+    private const int Capture = AudioDevices.Capture;
+    private const int Communications = AudioDevices.Communications;
     internal const uint ClsctxAll = 0x17;
 
     /// <summary>The client's buffer: 200 ms, in units of 100 ns.</summary>
@@ -39,9 +59,45 @@ public sealed partial class WasapiMicrophone : IMicrophone
     /// <inheritdoc/>
     public IDisposable Open(SamplesHandler samples)
     {
-        var capture = new CaptureThread(samples);
+        // The pick as it is now, so that the capture's thread and the note below speak of one device.
+        var picked = _picked.Id;
+        var capture = new CaptureThread(picked, samples);
         capture.Start();
+
+        // Told on the caller's thread once the capture runs, so that an open that failed says nothing of the device.
+        _picked.Opened(picked, connected: !capture.PickedMissing);
         return capture;
+    }
+
+    /// <summary>
+    /// The device <paramref name="picked"/> names while it is connected, else Windows' default communications device,
+    /// with whether the picked one was missing.
+    /// </summary>
+    private static (IMMDevice Device, bool PickedMissing) Endpoint(IMMDeviceEnumerator enumerator, string? picked)
+    {
+        if (picked is null)
+        {
+            return (Default(enumerator), false);
+        }
+
+        if (enumerator.GetDevice(picked, out var pointer) >= 0)
+        {
+            var device = Wrap<IMMDevice>(pointer);
+            if (device.GetState(out var state) >= 0 && state == AudioDevices.Active)
+            {
+                return (device, false);
+            }
+
+            Release(device);
+        }
+
+        return (Default(enumerator), true);
+    }
+
+    private static IMMDevice Default(IMMDeviceEnumerator enumerator)
+    {
+        Check(enumerator.GetDefaultAudioEndpoint(Capture, Communications, out var pointer));
+        return Wrap<IMMDevice>(pointer);
     }
 
     internal static T Wrap<T>(nint pointer)
@@ -82,12 +138,15 @@ public sealed partial class WasapiMicrophone : IMicrophone
     internal static partial int CoCreateInstance(in Guid classId, nint outer, uint context, in Guid interfaceId, out nint instance);
 
     /// <summary>The capture of one press, on a thread of its own from the client's creation to its release.</summary>
-    private sealed class CaptureThread(SamplesHandler samples) : IDisposable
+    private sealed class CaptureThread(string? picked, SamplesHandler samples) : IDisposable
     {
         private readonly ManualResetEventSlim _started = new();
         private readonly ManualResetEventSlim _stop = new();
         private Thread? _thread;
         private MicrophoneException? _failure;
+
+        /// <summary>Whether the picked device was missing, so that the default was opened; set before the start is told.</summary>
+        public bool PickedMissing { get; private set; }
 
         public void Start()
         {
@@ -127,8 +186,8 @@ public sealed partial class WasapiMicrophone : IMicrophone
             {
                 Check(CoCreateInstance(EnumeratorClass, 0, ClsctxAll, EnumeratorInterface, out var enumeratorPointer));
                 enumerator = Wrap<IMMDeviceEnumerator>(enumeratorPointer);
-                Check(enumerator.GetDefaultAudioEndpoint(Capture, Communications, out var devicePointer));
-                device = Wrap<IMMDevice>(devicePointer);
+                (device, var missing) = Endpoint(enumerator, picked);
+                PickedMissing = missing;
                 Check(device.Activate(AudioClientInterface, ClsctxAll, 0, out var clientPointer));
                 client = Wrap<IAudioClient>(clientPointer);
 

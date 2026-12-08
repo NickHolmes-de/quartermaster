@@ -110,9 +110,10 @@ internal sealed partial class App : Application
             _settings.VoiceChat.KeyRequested += key => _ = link.SendAsync(new UiMessage.SetMuteKey(key), _token);
             _settings.VoiceChat.SendRequested += () => _ = link.SendAsync(new UiMessage.SendMuteKey(), _token);
             _settings.VoiceChat.TestRequested += () => _ = link.SendAsync(new UiMessage.TestMuteKey(), _token);
-            link.PlaybackDevicesChanged += devices => Dispatcher.UIThread.Post(() => _settings.Speaking.ShowDevices(devices));
-            _settings.Speaking.MakeClipsRequested += () => _ = link.SendAsync(new UiMessage.MakeClips(), _token);
-            _settings.Speaking.TestSpeechRequested += () => _ = link.SendAsync(new UiMessage.TestSpeech(), _token);
+            link.PlaybackDevicesChanged += devices => Dispatcher.UIThread.Post(() => _settings.Audio.Playback.Show(devices.Devices, devices.Picked));
+            link.MicrophonesChanged += devices => Dispatcher.UIThread.Post(() => _settings.Audio.Microphone.Show(devices.Devices, devices.Picked));
+            _settings.Audio.MakeClipsRequested += () => _ = link.SendAsync(new UiMessage.MakeClips(), _token);
+            _settings.Audio.TestSpeechRequested += () => _ = link.SendAsync(new UiMessage.TestSpeech(), _token);
             _settings.AnthropicKey.KeyChanged += service => _ = TellKeyChangedAsync(service);
             link.GameDataChanged += state => Dispatcher.UIThread.Post(() => _settings.GameData.Show(state));
             _settings.GameData.UpdateRequested += () => _ = link.SendAsync(new UiMessage.UpdateGameData(), _token);
@@ -120,7 +121,8 @@ internal sealed partial class App : Application
             _settings.Phrases.ListWanted += () => _ = link.SendAsync(new UiMessage.ListPhrases(), _token);
             link.OverlayHotkeyChanged += state => Dispatcher.UIThread.Post(() => _settings.Overlay.Show(state));
             _settings.Overlay.HotkeyRequested += hotkey => _ = RequestAsync(new UiMessage.SetOverlayHotkey(hotkey), _settings.Overlay.NotSent);
-            _settings.Speaking.DeviceRequested += id => _ = RequestAsync(new UiMessage.SetPlaybackDevice(id), _settings.Speaking.PutDeviceBack);
+            _settings.Audio.Playback.Requested += id => _ = RequestAsync(new UiMessage.SetPlaybackDevice(id), _settings.Audio.Playback.PutBack);
+            _settings.Audio.Microphone.Requested += id => _ = RequestAsync(new UiMessage.SetMicrophone(id), _settings.Audio.Microphone.PutBack);
             _model.CalloutsRequested += on => _ = RequestAsync(new UiMessage.SetCallouts(on), () => _model.PutCalloutsBack(!on));
             _model.DebriefsRequested += on => _ = RequestAsync(new UiMessage.SetDebriefs(on), () => _model.PutDebriefsBack(!on));
             _model.StartWithWindowsRequested += on => _ = RequestAsync(new UiMessage.SetStartWithWindows(on), () => _model.PutStartWithWindowsBack(!on));
@@ -238,7 +240,8 @@ internal sealed partial class App : Application
             _settings.VoiceFiles.Show(null);
             _settings.PushToTalk.ShowHeard(null);
             _settings.VoiceChat.Show(null);
-            _settings.Speaking.ShowDevices(null);
+            _settings.Audio.Playback.Clear();
+            _settings.Audio.Microphone.Clear();
             _settings.GameData.Show(null);
             _settings.Phrases.Show(null);
             _settings.Overlay.Show(null);

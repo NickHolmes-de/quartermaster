@@ -22,7 +22,7 @@ public sealed class ClipFiles(string folder)
     public const string ListName = "clips.txt";
 
     // Every read and write of clips.txt in the process, whichever instance makes it: the speaker's thread writes it after
-    // each clip the Speaking page makes, while the speaker's check and the overview's read it.
+    // each clip the Audio page makes, while the speaker's check and the overview's read it.
     private static readonly Lock ListGate = new();
 
     /// <summary>The clips' rate, Kokoro's.</summary>
@@ -68,7 +68,7 @@ public sealed class ClipFiles(string folder)
     }
 
     /// <summary>
-    /// Begins making the stale clips one at a time, as <c>voice clips</c> and the Speaking page do through the same
+    /// Begins making the stale clips one at a time, as <c>voice clips</c> and the Audio page do through the same
     /// code, so that the page can stop after the clip being made.
     /// </summary>
     public Making Begin() => new(this, Stale());

@@ -64,6 +64,9 @@ internal sealed class BackgroundLink(Func<CancellationToken, Task<PipeHandshake>
     /// <summary>Raised on the loop's thread with the playback devices and the one picked, as the app sends them.</summary>
     public event Action<AppMessage.PlaybackDevices>? PlaybackDevicesChanged;
 
+    /// <summary>Raised on the loop's thread with the microphones and the one picked, as the app sends them.</summary>
+    public event Action<AppMessage.Microphones>? MicrophonesChanged;
+
     /// <summary>Raised on the loop's thread with the store of places' state, as the app sends it.</summary>
     public event Action<AppMessage.GameDataState>? GameDataChanged;
 
@@ -202,6 +205,7 @@ internal sealed class BackgroundLink(Func<CancellationToken, Task<PipeHandshake>
                     AppMessage.ButtonHeard heard => Raised(ButtonHeard, heard),
                     AppMessage.MuteKeys keys => Raised(MuteKeysChanged, keys),
                     AppMessage.PlaybackDevices devices => Raised(PlaybackDevicesChanged, devices),
+                    AppMessage.Microphones microphones => Raised(MicrophonesChanged, microphones),
                     AppMessage.GameDataState data => Raised(GameDataChanged, data),
                     AppMessage.Phrases phrases => Raised(PhrasesChanged, phrases),
                     AppMessage.OverlayHotkeyState hotkey => Raised(OverlayHotkeyChanged, hotkey),

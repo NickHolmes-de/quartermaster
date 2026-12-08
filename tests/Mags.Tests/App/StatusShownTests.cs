@@ -109,7 +109,7 @@ public sealed class StatusShownTests
     [MemberData(nameof(Conditions))]
     public void Voice_EachProblem_IsItsOwnCaseWithNoNotes(VoiceStatus status, VoiceCondition condition)
     {
-        var state = StatusShown.Voice(status, keySet: false, keyRefused: true, clipsMissing: true, voiceMissing: true, offersTryAgain: true);
+        var state = StatusShown.Voice(status, keySet: false, keyRefused: true, clipsMissing: true, voiceMissing: true, microphoneMissing: true, offersTryAgain: true);
 
         Assert.Equal(new AppMessage.VoiceState(condition, OffersTryAgain: true), state);
     }
@@ -121,9 +121,9 @@ public sealed class StatusShownTests
     [InlineData(true, false, null)]
     public void Voice_Ready_CarriesWhyTheAnswersAreOff(bool keySet, bool keyRefused, AnswersOff? answersOff)
     {
-        var state = StatusShown.Voice(new VoiceStatus(new VoiceReady()), keySet, keyRefused, clipsMissing: true, voiceMissing: false, offersTryAgain: false);
+        var state = StatusShown.Voice(new VoiceStatus(new VoiceReady()), keySet, keyRefused, clipsMissing: true, voiceMissing: false, microphoneMissing: true, offersTryAgain: false);
 
-        Assert.Equal(new VoiceCondition.Ready(answersOff, ClipsMissing: true, VoiceMissing: false), state.Condition);
+        Assert.Equal(new VoiceCondition.Ready(answersOff, ClipsMissing: true, VoiceMissing: false, MicrophoneMissing: true), state.Condition);
         Assert.False(state.OffersTryAgain);
     }
 }

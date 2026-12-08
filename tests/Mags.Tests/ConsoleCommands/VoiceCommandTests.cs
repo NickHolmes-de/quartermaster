@@ -3,9 +3,9 @@ using Mags.ConsoleCommands;
 using Mags.Game.Bindings;
 using Mags.Logging;
 using Mags.Tests.Game.Bindings;
+using Mags.Voice.Audio;
 using Mags.Voice.Buttons;
 using Mags.Voice.Phrases;
-using Mags.Voice.Speaking;
 
 namespace Mags.Tests.ConsoleCommands;
 
@@ -190,7 +190,7 @@ public sealed class VoiceCommandTests : IDisposable
     }
 
     // Made-up devices and IDs.
-    private static readonly PlaybackDevice[] Devices =
+    private static readonly AudioDevice[] Devices =
     [
         new("{0.0.0.00000000}.{a}", "Headphones", IsDefault: true),
         new("{0.0.0.00000000}.{b}", "Mixer AUX Input", IsDefault: false),

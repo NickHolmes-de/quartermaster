@@ -25,6 +25,7 @@ namespace Mags.Protocol;
 [JsonDerivedType(typeof(ButtonHeard), "buttonHeard")]
 [JsonDerivedType(typeof(MuteKeys), "muteKeys")]
 [JsonDerivedType(typeof(PlaybackDevices), "playbackDevices")]
+[JsonDerivedType(typeof(Microphones), "microphones")]
 [JsonDerivedType(typeof(GameDataState), "gameDataState")]
 [JsonDerivedType(typeof(Phrases), "phrases")]
 [JsonDerivedType(typeof(OverlayHotkeyState), "overlayHotkeyState")]
@@ -98,7 +99,18 @@ public closed record AppMessage
     /// The ID of the device the settings name; null for Windows' default. One not in <paramref name="Devices"/> is
     /// missing, and Windows' default plays in its place until it is back.
     /// </param>
-    public sealed record PlaybackDevices(IReadOnlyList<PlaybackOption>? Devices, string? Picked) : AppMessage;
+    public sealed record PlaybackDevices(IReadOnlyList<DeviceOption>? Devices, string? Picked) : AppMessage;
+
+    /// <summary>
+    /// The connected microphones, in Windows' order, and the one <paramref name="Picked"/> for push-to-talk. Sent once
+    /// a client connects, and again when the list or the pick changes.
+    /// </summary>
+    /// <param name="Devices">The connected microphones; null when Windows' devices can't be listed.</param>
+    /// <param name="Picked">
+    /// The ID of the microphone the settings name; null for Windows' communications default. One not in
+    /// <paramref name="Devices"/> is missing, and push-to-talk listens on the default until it is back.
+    /// </param>
+    public sealed record Microphones(IReadOnlyList<DeviceOption>? Devices, string? Picked) : AppMessage;
 
     /// <summary>
     /// An action of <paramref name="Kind"/> runs, with the <paramref name="Id"/> the app gave it, which a cancel names.

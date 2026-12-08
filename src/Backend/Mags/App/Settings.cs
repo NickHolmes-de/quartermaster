@@ -61,6 +61,13 @@ internal sealed record Settings
     public string? PlaybackDevice { get; init; }
 
     /// <summary>
+    /// The ID of the microphone push-to-talk opens, as Windows gives it, picked on the Audio page
+    /// (docs/voice-listening.md "The Audio"); null for Windows' communications default, and then not written.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Microphone { get; init; }
+
+    /// <summary>
     /// Whether the callouts play (docs/voice-callouts.md "Silencing"); on until the player switches them off.
     /// </summary>
     public bool Callouts { get; init; } = true;

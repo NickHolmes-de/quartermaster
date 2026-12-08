@@ -19,8 +19,8 @@
     <DataTemplate DataType="pages:GameTelemetryModel">
       <pages:GameTelemetryPage />
     </DataTemplate>
-    <DataTemplate DataType="pages:SpeakingModel">
-      <pages:SpeakingPage />
+    <DataTemplate DataType="pages:AudioModel">
+      <pages:AudioPage />
     </DataTemplate>
     <DataTemplate DataType="pages:VoiceFilesModel">
       <pages:VoiceFilesPage />

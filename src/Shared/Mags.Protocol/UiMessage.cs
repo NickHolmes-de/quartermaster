@@ -24,6 +24,7 @@ namespace Mags.Protocol;
 [JsonDerivedType(typeof(TestMuteKey), "testMuteKey")]
 [JsonDerivedType(typeof(SetDebriefs), "setDebriefs")]
 [JsonDerivedType(typeof(SetPlaybackDevice), "setPlaybackDevice")]
+[JsonDerivedType(typeof(SetMicrophone), "setMicrophone")]
 [JsonDerivedType(typeof(MakeClips), "makeClips")]
 [JsonDerivedType(typeof(TestSpeech), "testSpeech")]
 [JsonDerivedType(typeof(KeyChanged), "keyChanged")]
@@ -96,6 +97,13 @@ public closed record UiMessage
     /// <see cref="AppMessage.PlaybackDevices"/> either way.
     /// </summary>
     public sealed record SetPlaybackDevice(string? Id) : UiMessage;
+
+    /// <summary>
+    /// The player picked the microphone <paramref name="Id"/> for push-to-talk, or Windows' communications default
+    /// with null. The app keeps only a device it lists as connected (LOCAL-13), and answers with an
+    /// <see cref="AppMessage.Microphones"/> either way.
+    /// </summary>
+    public sealed record SetMicrophone(string? Id) : UiMessage;
 
     /// <summary>
     /// The player picked <paramref name="Key"/>, one of F13 to F24, as the voice chat's mute key. The app keeps it only

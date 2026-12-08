@@ -6,6 +6,7 @@ using Mags.Game.Bindings;
 using Mags.Game.Input;
 using Mags.Keys;
 using Mags.Logging;
+using Mags.Voice.Audio;
 using Mags.Voice.Buttons;
 using Mags.Voice.Llm;
 using Mags.Voice.Native;
@@ -164,7 +165,7 @@ internal static class VoiceCommand
         playback.SetAction((parse, _) => session.RunAsync(parse, () =>
         {
             using var log = ConsoleSession.Log(Console.Error);
-            if (PlaybackDevices.List() is not { } devices)
+            if (AudioDevices.Playback() is not { } devices)
             {
                 Console.Out.WriteLine("Windows' playback devices can't be listed.");
                 return Task.FromResult(1);
@@ -190,7 +191,7 @@ internal static class VoiceCommand
     /// (docs/voice-speaking.md "Where the App Speaks"). The names are shown only here, never logged. Exits 0, or 1 for
     /// a choice that is not in the list or settings that can't be written.
     /// </summary>
-    internal static int Output(IReadOnlyList<PlaybackDevice> devices, string? choice, SettingsStore store, TextWriter output)
+    internal static int Output(IReadOnlyList<AudioDevice> devices, string? choice, SettingsStore store, TextWriter output)
     {
         if (choice is null)
         {

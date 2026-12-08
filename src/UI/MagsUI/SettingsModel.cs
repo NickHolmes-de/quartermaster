@@ -36,7 +36,7 @@ internal sealed class SettingsModel : INotifyPropertyChanged
         PushToTalk = new PushToTalkModel(status, Actions);
         VoiceChat = new VoiceChatModel(Actions);
         KeyBindings = new KeyBindingsModel(PushToTalk, VoiceChat, Overlay);
-        Speaking = new SpeakingModel(status, Actions);
+        Audio = new AudioModel(status, Actions);
         AnthropicKey = new AnthropicKeyModel(keys);
         GameData = new GameDataModel(Actions);
         Pages =
@@ -46,7 +46,7 @@ internal sealed class SettingsModel : INotifyPropertyChanged
             GameTelemetry,
             VoiceFiles,
             KeyBindings,
-            Speaking,
+            Audio,
             AnthropicKey,
             GameData,
             Phrases,
@@ -96,8 +96,8 @@ internal sealed class SettingsModel : INotifyPropertyChanged
     /// <summary>Key Bindings' Chat Mute Key, whose mute key the player picks, sends and tests.</summary>
     public VoiceChatModel VoiceChat { get; }
 
-    /// <summary>Speaking, whose playback device and switches the player sets.</summary>
-    public SpeakingModel Speaking { get; }
+    /// <summary>Audio, whose microphone, playback device and switches the player sets.</summary>
+    public AudioModel Audio { get; }
 
     /// <summary>Anthropic Key, whose key the player keeps or removes in Credential Manager.</summary>
     public AnthropicKeyModel AnthropicKey { get; }
@@ -261,7 +261,7 @@ internal sealed class SettingsModel : INotifyPropertyChanged
 
         _settingUp.Show(state);
         StatusPage.ShowSetup(state);
-        Speaking.ShowSetup(state);
+        Audio.ShowSetup(state);
         AnthropicKey.ShowSetup(state);
         if (state is { Seen: false })
         {

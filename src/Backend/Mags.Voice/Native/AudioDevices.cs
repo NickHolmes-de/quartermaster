@@ -1,19 +1,23 @@
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
+using Mags.Voice.Audio;
 using Mags.Voice.Speaking;
 using static Mags.Voice.Native.WasapiMicrophone;
 
 namespace Mags.Voice.Native;
 
 /// <summary>
-/// The playback devices Windows has connected, for the player to pick the one the app speaks on (docs/voice-speaking.md
-/// "Where the App Speaks"). Their names and IDs are shown only in the console and kept only in the settings, never
-/// logged.
+/// The audio devices Windows has connected: the playback devices, for the player to pick the one the app speaks on
+/// (docs/voice-speaking.md "Where the App Speaks"), and the capture devices, for the microphone push-to-talk listens on
+/// (docs/voice-listening.md "The Audio"). Their names and IDs are shown only in the settings window and the console
+/// and kept only in the settings, never logged.
 /// </summary>
-public static partial class PlaybackDevices
+public static partial class AudioDevices
 {
     internal const int Render = 0;
     internal const int Console = 0;
+    internal const int Capture = 1;
+    internal const int Communications = 2;
     internal const uint Active = 0x1;
     private const uint StgmRead = 0;
     private const ushort VtLpwstr = 31;
@@ -25,7 +29,16 @@ public static partial class PlaybackDevices
     /// The connected playback devices, in Windows' order, with Windows' default marked; null when Windows' devices
     /// can't be listed.
     /// </summary>
-    public static IReadOnlyList<PlaybackDevice>? List()
+    public static IReadOnlyList<AudioDevice>? Playback() => Endpoints(Render, Console);
+
+    /// <summary>
+    /// The connected capture devices, in Windows' order, with Windows' default communications device marked; null when
+    /// Windows' devices can't be listed.
+    /// </summary>
+    public static IReadOnlyList<AudioDevice>? Microphones() => Endpoints(Capture, Communications);
+
+    /// <summary>The active endpoints of <paramref name="flow"/>, with the default for <paramref name="role"/> marked.</summary>
+    private static List<AudioDevice>? Endpoints(int flow, int role)
     {
         var initialised = CoInitializeEx(0, 0) >= 0;
         IMMDeviceEnumerator? enumerator = null;
@@ -35,17 +48,17 @@ public static partial class PlaybackDevices
             Check(CoCreateInstance(EnumeratorClass, 0, ClsctxAll, EnumeratorInterface, out var enumeratorPointer));
             enumerator = Wrap<IMMDeviceEnumerator>(enumeratorPointer);
             string? defaultId = null;
-            if (enumerator.GetDefaultAudioEndpoint(Render, Console, out var defaultPointer) >= 0)
+            if (enumerator.GetDefaultAudioEndpoint(flow, role, out var defaultPointer) >= 0)
             {
                 var defaultDevice = Wrap<IMMDevice>(defaultPointer);
                 defaultId = Id(defaultDevice);
                 Release(defaultDevice);
             }
 
-            Check(enumerator.EnumAudioEndpoints(Render, Active, out var collectionPointer));
+            Check(enumerator.EnumAudioEndpoints(flow, Active, out var collectionPointer));
             collection = Wrap<IMMDeviceCollection>(collectionPointer);
             Check(collection.GetCount(out var count));
-            var devices = new List<PlaybackDevice>((int)count);
+            var devices = new List<AudioDevice>((int)count);
             for (var i = 0u; i < count; i++)
             {
                 Check(collection.Item(i, out var devicePointer));
@@ -54,7 +67,7 @@ public static partial class PlaybackDevices
                 {
                     if (Id(device) is { } id)
                     {
-                        devices.Add(new PlaybackDevice(id, Name(device) ?? id, id == defaultId));
+                        devices.Add(new AudioDevice(id, Name(device) ?? id, id == defaultId));
                     }
                 }
                 finally

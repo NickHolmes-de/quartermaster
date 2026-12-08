@@ -15,8 +15,8 @@ public sealed class UiStartTests
     public void Parse_APageNotActivated_ReadsBoth()
     {
         Assert.Equal(
-            new UiStart(OverlayOnly: false, Page: SettingsPage.Speaking, Section: null, Activate: false),
-            UiStart.Parse(["--page", "speaking", "--no-activate"]));
+            new UiStart(OverlayOnly: false, Page: SettingsPage.Audio, Section: null, Activate: false),
+            UiStart.Parse(["--page", "audio", "--no-activate"]));
     }
 
     [Fact]
@@ -49,7 +49,8 @@ public sealed class UiStartTests
 
     [Theory]
     [InlineData("nowhere")]
-    [InlineData("Speaking")]
+    [InlineData("Audio")]
+    [InlineData("speaking")]
     [InlineData("voiceChat")]
     public void Parse_APageNoneHas_IsTheOverview(string name)
     {

@@ -27,7 +27,7 @@ internal abstract class PageModel(SettingsPage page)
         SettingsPage.GameTelemetry => "Game Telemetry",
         SettingsPage.VoiceFiles => "Voice Files",
         SettingsPage.KeyBindings => "Key Bindings",
-        SettingsPage.Speaking => "Speaking",
+        SettingsPage.Audio => "Audio",
         SettingsPage.AnthropicKey => "Anthropic Key",
         SettingsPage.GameData => "Game Data",
         SettingsPage.Phrases => "Phrases",

@@ -7,6 +7,7 @@ using Mags.Logging;
 using Mags.Protocol;
 using Mags.Tests.Game;
 using Mags.Tests.Voice;
+using Mags.Voice.Audio;
 using Mags.Voice.Buttons;
 using Mags.Voice.Phrases;
 
@@ -29,11 +30,20 @@ public sealed class BackgroundAppTests : IDisposable
     private readonly FakeButtonPicker _picker = new();
 
     // The playback devices the app lists, made up, so that the test never asks Windows.
-    private volatile IReadOnlyList<Mags.Voice.Speaking.PlaybackDevice>? _devices =
+    private volatile IReadOnlyList<AudioDevice>? _devices =
     [
         new("{speakers}", "Speakers", IsDefault: true),
         new("{mixer}", "Mixer input", IsDefault: false),
     ];
+
+    // The microphones the app lists, made up as well.
+    private volatile IReadOnlyList<AudioDevice>? _microphones =
+    [
+        new("{headset}", "Headset", IsDefault: true),
+        new("{desk}", "Desk microphone", IsDefault: false),
+    ];
+
+    private readonly FakeMicrophone _microphone = new();
 
     // Whether the UI's window is in front, for a pick of a button (DATA-26).
     private volatile bool _inFront = true;
@@ -66,7 +76,7 @@ public sealed class BackgroundAppTests : IDisposable
         _tray,
         _launcher,
         _folder,
-        new VoiceParts(_reader, _picker, new FakeMicrophone(), _keyboard, _speech, _ => { }, _keys, _output, _voiceLoader, new FakeLlmClient(), downloads, _ => _inFront, Devices: () => _devices),
+        new VoiceParts(_reader, _picker, _microphone, _keyboard, _speech, _ => { }, _keys, _output, _voiceLoader, new FakeLlmClient(), downloads, _ => _inFront, Devices: () => _devices, Microphones: () => _microphones),
         pipeName,
         events,
         updater,
@@ -1107,8 +1117,11 @@ public sealed class BackgroundAppTests : IDisposable
         // Telemetry's check, as the settings are sent, sends the setup's state, so that it is not sent again after.
         Assert.IsType<AppMessage.SetupState>(await ReadAsync(ui));
         var devices = Assert.IsType<AppMessage.PlaybackDevices>(await ReadAsync(ui));
-        Assert.Equal([new PlaybackOption("{speakers}", "Speakers", IsDefault: true), new PlaybackOption("{mixer}", "Mixer input", IsDefault: false)], devices.Devices);
+        Assert.Equal([new DeviceOption("{speakers}", "Speakers", IsDefault: true), new DeviceOption("{mixer}", "Mixer input", IsDefault: false)], devices.Devices);
         Assert.Null(devices.Picked);
+        var microphones = Assert.IsType<AppMessage.Microphones>(await ReadAsync(ui));
+        Assert.Equal([new DeviceOption("{headset}", "Headset", IsDefault: true), new DeviceOption("{desk}", "Desk microphone", IsDefault: false)], microphones.Devices);
+        Assert.Null(microphones.Picked);
         Assert.Equal(new AppMessage.AppState(new AppActivity.Waiting()), await ReadAsync(ui));
         Assert.IsType<AppMessage.GameDataState>(await ReadAsync(ui));
         Assert.Equal(new AppMessage.OverlayState(Shown: false), await ReadAsync(ui));
@@ -1817,7 +1830,7 @@ public sealed class BackgroundAppTests : IDisposable
         Assert.Equal("{mixer}", (await ReadUntilAsync<AppMessage.PlaybackDevices>(ui)).Picked);
         Assert.Equal("{mixer}", new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Load().PlaybackDevice);
         await Eventually(() => _output.Device == "{mixer}");
-        Assert.Contains("The app speaks on the playback device picked", _logText.ToString(), StringComparison.Ordinal);
+        Assert.Contains("The app uses the playback device picked", _logText.ToString(), StringComparison.Ordinal);
 
         // Windows' default again.
         await ui.WriteAsync(new UiMessage.SetPlaybackDevice(null), TestContext.Current.CancellationToken);
@@ -1825,7 +1838,7 @@ public sealed class BackgroundAppTests : IDisposable
         Assert.Null((await ReadUntilAsync<AppMessage.PlaybackDevices>(ui)).Picked);
         Assert.Null(new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Load().PlaybackDevice);
         await Eventually(() => _output.Device is null);
-        Assert.Contains("The app speaks on Windows' default playback device", _logText.ToString(), StringComparison.Ordinal);
+        Assert.Contains("The app uses Windows' default playback device", _logText.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("mixer", _logText.ToString(), StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("Speakers", _logText.ToString(), StringComparison.Ordinal);
 
@@ -1849,6 +1862,115 @@ public sealed class BackgroundAppTests : IDisposable
 
         await _app.ShutdownAsync();
         await run;
+    }
+
+    [Fact]
+    public async Task Pipe_SetMicrophone_AConnectedOne_WritesItUsesItAndNeverLogsIt()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await using var ui = await OpenUiAsync();
+
+        await ui.WriteAsync(new UiMessage.SetMicrophone("{desk}"), TestContext.Current.CancellationToken);
+
+        Assert.Equal("{desk}", (await ReadUntilAsync<AppMessage.Microphones>(ui)).Picked);
+        Assert.Equal("{desk}", new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Load().Microphone);
+        await Eventually(() => _microphone.Used == "{desk}");
+        Assert.Contains("The app uses the microphone picked", _logText.ToString(), StringComparison.Ordinal);
+
+        // Windows' communications default again.
+        await ui.WriteAsync(new UiMessage.SetMicrophone(null), TestContext.Current.CancellationToken);
+
+        Assert.Null((await ReadUntilAsync<AppMessage.Microphones>(ui)).Picked);
+        Assert.Null(new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Load().Microphone);
+        await Eventually(() => _microphone.Used is null);
+        Assert.Contains("The app uses Windows' default microphone", _logText.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("desk", _logText.ToString(), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Headset", _logText.ToString(), StringComparison.Ordinal);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Pipe_SetMicrophone_NotConnected_KeepsNothingAndSendsTheListAgain()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await using var ui = await OpenUiAsync();
+
+        await ui.WriteAsync(new UiMessage.SetMicrophone("{unplugged}"), TestContext.Current.CancellationToken);
+
+        Assert.Null(Assert.IsType<AppMessage.Microphones>(await ReadAsync(ui)).Picked);
+        Assert.Null(new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Load().Microphone);
+        Assert.Null(_microphone.Used);
+        Assert.Contains("The microphone picked was not kept, since it is not connected", _logText.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("unplugged", _logText.ToString(), StringComparison.Ordinal);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Pipe_ThePickedMicrophoneGoesMissing_SendsTheMicrophonesAgain()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await using var ui = await OpenUiAsync();
+        await ui.WriteAsync(new UiMessage.SetMicrophone("{desk}"), TestContext.Current.CancellationToken);
+        Assert.Equal("{desk}", (await ReadUntilAsync<AppMessage.Microphones>(ui)).Picked);
+
+        // Unplugged, then found missing by a press.
+        _microphones = [new("{headset}", "Headset", IsDefault: true)];
+        _microphone.PickedMissing = true;
+
+        var sent = await ReadUntilAsync<AppMessage.Microphones>(ui);
+        Assert.Equal("{desk}", sent.Picked);
+        Assert.Equal([new DeviceOption("{headset}", "Headset", IsDefault: true)], sent.Devices);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task LoadVoice_UsesTheMicrophonePickedBeforeTheStartAndMeanwhile()
+    {
+        var store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
+        store.Save(new Settings { StartWithWindows = false, SetupSeen = true, SharedButton = PushToTalkButton.Key(0x1D, extended: true), Microphone = "{desk}" });
+        var run = _app.RunAsync();
+        await Eventually(() => _microphone.Used == "{desk}");
+
+        // A pick written to the file while the app runs takes effect at the next press.
+        store.Update(settings => settings with { Microphone = "{headset}" });
+        await Eventually(() => _microphone.Used == "{headset}");
+
+        await _app.ShutdownAsync();
+        await run.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task Tooltip_ThePickedMicrophoneMissing_SaysSoUntilItIsBack()
+    {
+        var store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
+        store.Save(new Settings { StartWithWindows = false, SetupSeen = true, SharedButton = PushToTalkButton.Key(0x1D, extended: true), Microphone = "{desk}" });
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice ready, clips missing\nGame data: not built yet", StringComparison.Ordinal));
+
+        // An open found it missing, so push-to-talk listened on Windows' default.
+        _microphone.PickedMissing = true;
+        await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice ready, clips missing, the microphone picked is missing\nGame data: not built yet", StringComparison.Ordinal));
+
+        // The settings read again keep the note, since the pick is the same.
+        Commands.ToggleCallouts();
+        await Eventually(() => !Commands.CalloutsOn);
+        Assert.True(_microphone.PickedMissing);
+
+        _microphone.PickedMissing = false;
+        await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice ready, clips missing\nGame data: not built yet", StringComparison.Ordinal));
+
+        await _app.ShutdownAsync();
+        await run.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
     }
 
     [Fact]
@@ -1887,11 +2009,11 @@ public sealed class BackgroundAppTests : IDisposable
         await run;
     }
 
-    /// <summary>Connects as the UI does, and reads the eight messages the app sends a UI that connects.</summary>
+    /// <summary>Connects as the UI does, and reads the nine messages the app sends a UI that connects.</summary>
     private async Task<UiEnd> OpenUiAsync()
     {
         var ui = await ConnectUiAsync();
-        for (var i = 0; i < 8; i++)
+        for (var i = 0; i < 9; i++)
         {
             await ReadAsync(ui);
         }

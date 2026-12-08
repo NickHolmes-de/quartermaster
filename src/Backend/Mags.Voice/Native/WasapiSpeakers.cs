@@ -17,8 +17,8 @@ namespace Mags.Voice.Native;
 /// <param name="log">Says when the picked device goes missing and comes back, never which device it is (DATA-21).</param>
 public sealed partial class WasapiSpeakers(AppLog log) : IAudioOutput
 {
-    private const int Render = PlaybackDevices.Render;
-    private const int Console = PlaybackDevices.Console;
+    private const int Render = AudioDevices.Render;
+    private const int Console = AudioDevices.Console;
 
     private volatile string? _device;
     private volatile bool _missing;
@@ -41,7 +41,7 @@ public sealed partial class WasapiSpeakers(AppLog log) : IAudioOutput
             if (enumerator.GetDevice(id, out var pointer) >= 0)
             {
                 var picked = Wrap<IMMDevice>(pointer);
-                if (picked.GetState(out var state) >= 0 && state == PlaybackDevices.Active)
+                if (picked.GetState(out var state) >= 0 && state == AudioDevices.Active)
                 {
                     if (_missing)
                     {

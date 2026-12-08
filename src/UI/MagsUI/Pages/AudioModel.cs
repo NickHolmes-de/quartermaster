@@ -5,24 +5,21 @@ using Mags.Protocol;
 namespace MagsUI.Pages;
 
 /// <summary>
-/// Speaking (ADR 0047, docs/voice-speaking.md "The Clips" and "Where the App Speaks"): "Make clips", with the share made
-/// and "Cancel" while they are made, and "Test speech", with "Cancel" while it plays, each run by the app with the
-/// speaking voice it holds; whether every clip is made, from the app's setup state; the playback device the app speaks
-/// on, picked from the connected devices the app sent, or Windows' default; and the Callouts and Debriefs switches,
-/// kept in step with the tray's through the app. The page shows what the app answers, never what was asked.
+/// Audio (ADR 0050, docs/voice-listening.md "The Audio", docs/voice-speaking.md "The Clips" and "Where the App
+/// Speaks"): the microphone push-to-talk opens and the playback device the app speaks on, each picked from the connected
+/// devices the app sent, or Windows' default; "Make clips", with the share made and "Cancel" while they are made, and
+/// "Test speech", with "Cancel" while it plays, each run by the app with the speaking voice it holds; whether every clip
+/// is made, from the app's setup state; and the Callouts and Debriefs switches, kept in step with the tray's through the
+/// app. The page shows what the app answers, never what was asked.
 /// </summary>
-internal sealed class SpeakingModel : PageModel, INotifyPropertyChanged
+internal sealed class AudioModel : PageModel, INotifyPropertyChanged
 {
-    /// <summary>What the list's first line says, the device Windows plays on unless another is picked.</summary>
-    public const string WindowsDefault = "Windows' default";
-
-    private AppMessage.PlaybackDevices? _devices;
     private bool? _clipsMade;
 
     /// <param name="settings">The settings' state the switches show and change.</param>
     /// <param name="actions">The action running, which disables the page's actions and carries their progress and end.</param>
-    public SpeakingModel(StatusModel settings, ActionModel actions)
-        : base(SettingsPage.Speaking)
+    public AudioModel(StatusModel settings, ActionModel actions)
+        : base(SettingsPage.Audio)
     {
         Settings = settings;
         Actions = actions;
@@ -51,8 +48,15 @@ internal sealed class SpeakingModel : PageModel, INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    /// <summary>Raised with the ID of the device the player picked, or null for Windows' default.</summary>
-    public event Action<string?>? DeviceRequested;
+    /// <summary>The microphone push-to-talk opens.</summary>
+    public DevicePicker Microphone { get; } = new(
+        "Windows' microphones can't be listed, so the microphone can't be changed here.",
+        "The microphone picked is not connected, so push-to-talk listens on Windows' default until it is back.");
+
+    /// <summary>The playback device the clips and the speaking voice play on.</summary>
+    public DevicePicker Playback { get; } = new(
+        "Windows' playback devices can't be listed, so the device can't be changed here.",
+        "The device picked is not connected, so Mags speaks on Windows' default until it is back.");
 
     /// <summary>Raised when the player asks the app to make the clips.</summary>
     public event Action? MakeClipsRequested;
@@ -111,54 +115,6 @@ internal sealed class SpeakingModel : PageModel, INotifyPropertyChanged
         _ => "",
     };
 
-    /// <summary>Whether the app has sent the devices it could list since the window last connected.</summary>
-    public bool DevicesKnown => _devices is { Devices: not null };
-
-    /// <summary>Windows' default first, then each connected device, as the app sent them.</summary>
-    public IReadOnlyList<DeviceChoice> Devices => _devices is { Devices: { } devices }
-        ? [new DeviceChoice(null, WindowsDefault), .. devices.Select(device => new DeviceChoice(device.Id, device.IsDefault ? $"{device.Name} (Windows' default)" : device.Name))]
-        : [];
-
-    /// <summary>
-    /// The device shown as picked: the app's, as it last sent it, or none while the one picked is not connected. Set by
-    /// the list as the player picks one, which asks the app to keep it.
-    /// </summary>
-    public DeviceChoice? Selected
-    {
-        get => Devices.FirstOrDefault(choice => choice.Id == _devices?.Picked);
-        set
-        {
-            if (value is null || _devices is not { Devices: not null } devices || value.Id == devices.Picked)
-            {
-                return;
-            }
-
-            DeviceRequested?.Invoke(value.Id);
-        }
-    }
-
-    /// <summary>Why the list can't be used as it is; empty when there is nothing to say.</summary>
-    public string DeviceNote => _devices switch
-    {
-        { Devices: null } => "Windows' playback devices can't be listed, so the device can't be changed here.",
-        { Picked: { } picked, Devices: { } devices } when devices.All(device => device.Id != picked) =>
-            "The device picked is not connected, so Mags speaks on Windows' default until it is back.",
-        _ => "",
-    };
-
-    /// <summary>Shows the devices the app sent; null while the window waits for them, as after it connected again.</summary>
-    public void ShowDevices(AppMessage.PlaybackDevices? devices)
-    {
-        _devices = devices;
-        Raise(nameof(DevicesKnown));
-        Raise(nameof(Devices));
-        Raise(nameof(Selected));
-        Raise(nameof(DeviceNote));
-    }
-
-    /// <summary>A pick that did not reach the app: the list goes back to the device the app holds.</summary>
-    public void PutDeviceBack() => Raise(nameof(Selected));
-
     /// <summary>Shows whether every clip is made, from the setup state the app sent; null while it is not known.</summary>
     public void ShowSetup(AppMessage.SetupState? state)
     {
@@ -176,6 +132,3 @@ internal sealed class SpeakingModel : PageModel, INotifyPropertyChanged
 
     private void Raise(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }
-
-/// <summary>A line of the Speaking page's list: the device's <paramref name="Id"/>, null for Windows' default, and the text shown.</summary>
-internal sealed record DeviceChoice(string? Id, string Text);

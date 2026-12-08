@@ -133,6 +133,36 @@ internal sealed class FakeButtonPicker : IButtonPicker
 internal sealed class FakeMicrophone : IMicrophone
 {
     private SamplesHandler? _samples;
+    // Written on the app's dispatcher and read by the test's polls.
+    private volatile bool _pickedMissing;
+    private volatile string? _used;
+
+    /// <summary>The device the app picked last; null for Windows' default.</summary>
+    public string? Used => _used;
+
+    public bool PickedMissing
+    {
+        get => _pickedMissing;
+        set
+        {
+            if (_pickedMissing != value)
+            {
+                _pickedMissing = value;
+                PickedMissingChanged?.Invoke();
+            }
+        }
+    }
+
+    public event Action? PickedMissingChanged;
+
+    public void Use(string? device)
+    {
+        if (device != _used)
+        {
+            _used = device;
+            PickedMissing = false;
+        }
+    }
 
     public int Opens { get; private set; }
 

@@ -8,27 +8,27 @@ public sealed class VoiceStatusTests
 
     [Fact]
     public void Line_VoiceReadyWithNoProblem_IsItsText() =>
-        Assert.Equal("Voice ready", Of(new VoiceReady()).Line(keySet: true, keyRefused: false, clipsMissing: false, voiceMissing: false));
+        Assert.Equal("Voice ready", Of(new VoiceReady()).Line(keySet: true, keyRefused: false, clipsMissing: false, voiceMissing: false, microphoneMissing: false));
 
     [Fact]
     public void Line_VoiceReady_AddsEachNoteInOrder() =>
         Assert.Equal(
-            "Voice ready, answers off: no Anthropic key, clips missing, no speaking voice",
-            Of(new VoiceReady()).Line(keySet: false, keyRefused: true, clipsMissing: true, voiceMissing: true));
+            "Voice ready, answers off: no Anthropic key, clips missing, no speaking voice, the microphone picked is missing",
+            Of(new VoiceReady()).Line(keySet: false, keyRefused: true, clipsMissing: true, voiceMissing: true, microphoneMissing: true));
 
     [Fact]
     public void Line_AKeyRefused_SaysSo() =>
         Assert.Equal(
             "Voice ready, answers off: the Anthropic key was refused",
-            Of(new VoiceReady()).Line(keySet: true, keyRefused: true, clipsMissing: false, voiceMissing: false));
+            Of(new VoiceReady()).Line(keySet: true, keyRefused: true, clipsMissing: false, voiceMissing: false, microphoneMissing: false));
 
     [Fact]
     public void Line_VoiceNotReady_HasNoNotes()
     {
-        Assert.Equal("Voice loading", Of(new VoiceLoading()).Line(keySet: false, keyRefused: true, clipsMissing: true, voiceMissing: true));
+        Assert.Equal("Voice loading", Of(new VoiceLoading()).Line(keySet: false, keyRefused: true, clipsMissing: true, voiceMissing: true, microphoneMissing: true));
         Assert.Equal(
             "Voice: the microphone is unavailable",
-            Of(new MicrophoneUnavailable()).Line(keySet: false, keyRefused: false, clipsMissing: true, voiceMissing: false));
+            Of(new MicrophoneUnavailable()).Line(keySet: false, keyRefused: false, clipsMissing: true, voiceMissing: false, microphoneMissing: false));
     }
 
     [Fact]

@@ -1,10 +1,50 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:pages="using:MagsUI.Pages"
-             x:Class="MagsUI.Pages.SpeakingPage"
-             x:DataType="pages:SpeakingModel">
+             x:Class="MagsUI.Pages.AudioPage"
+             x:DataType="pages:AudioModel">
   <StackPanel Spacing="20">
     <TextBlock Classes="h1" Text="{Binding Title}" />
+    <StackPanel Spacing="8">
+      <TextBlock Classes="section" Text="WHERE MAGS LISTENS" />
+      <TextBlock TextWrapping="Wrap"
+                 Classes="muted"
+                 Text="Push-to-talk opens this microphone at each press. Windows' default is the one Windows uses for calls." />
+      <ComboBox MinWidth="320"
+                ItemsSource="{Binding Microphone.Devices}"
+                SelectedItem="{Binding Microphone.Selected, Mode=TwoWay}"
+                IsEnabled="{Binding Microphone.Known}">
+        <ComboBox.ItemTemplate>
+          <DataTemplate x:DataType="pages:DeviceChoice">
+            <TextBlock Text="{Binding Text}" />
+          </DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
+      <TextBlock TextWrapping="Wrap"
+                 Classes="error"
+                 IsVisible="{Binding Microphone.Note, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                 Text="{Binding Microphone.Note}" />
+    </StackPanel>
+    <StackPanel Spacing="8">
+      <TextBlock Classes="section" Text="WHERE MAGS SPEAKS" />
+      <TextBlock TextWrapping="Wrap"
+                 Classes="muted"
+                 Text="The clips and the speaking voice play on this device. Pick a virtual mixer's input, such as VoiceMeeter's, to let your voice chat hear Mags too." />
+      <ComboBox MinWidth="320"
+                ItemsSource="{Binding Playback.Devices}"
+                SelectedItem="{Binding Playback.Selected, Mode=TwoWay}"
+                IsEnabled="{Binding Playback.Known}">
+        <ComboBox.ItemTemplate>
+          <DataTemplate x:DataType="pages:DeviceChoice">
+            <TextBlock Text="{Binding Text}" />
+          </DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
+      <TextBlock TextWrapping="Wrap"
+                 Classes="error"
+                 IsVisible="{Binding Playback.Note, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                 Text="{Binding Playback.Note}" />
+    </StackPanel>
     <StackPanel Spacing="8">
       <TextBlock Classes="section" Text="THE CLIPS" />
       <TextBlock TextWrapping="Wrap"
@@ -29,26 +69,6 @@
                  Classes="muted"
                  IsVisible="{Binding EndText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                  Text="{Binding EndText}" />
-    </StackPanel>
-    <StackPanel Spacing="8">
-      <TextBlock Classes="section" Text="WHERE MAGS SPEAKS" />
-      <TextBlock TextWrapping="Wrap"
-                 Classes="muted"
-                 Text="The clips and the speaking voice play on this device. Pick a virtual mixer's input, such as VoiceMeeter's, to let your voice chat hear Mags too." />
-      <ComboBox MinWidth="320"
-                ItemsSource="{Binding Devices}"
-                SelectedItem="{Binding Selected, Mode=TwoWay}"
-                IsEnabled="{Binding DevicesKnown}">
-        <ComboBox.ItemTemplate>
-          <DataTemplate x:DataType="pages:DeviceChoice">
-            <TextBlock Text="{Binding Text}" />
-          </DataTemplate>
-        </ComboBox.ItemTemplate>
-      </ComboBox>
-      <TextBlock TextWrapping="Wrap"
-                 Classes="error"
-                 IsVisible="{Binding DeviceNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                 Text="{Binding DeviceNote}" />
     </StackPanel>
     <!-- A setting's row: label on the left, switch on the right, a divider below. -->
     <StackPanel Spacing="16">

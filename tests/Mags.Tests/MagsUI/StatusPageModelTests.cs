@@ -85,9 +85,10 @@ public sealed class StatusPageModelTests
     public static TheoryData<VoiceCondition, string> Conditions() => new()
     {
         { new VoiceCondition.Loading(), "Loading." },
-        { new VoiceCondition.Ready(null, ClipsMissing: false, VoiceMissing: false), "Ready." },
-        { new VoiceCondition.Ready(AnswersOff.NoKey, ClipsMissing: true, VoiceMissing: true), "Ready, answers off: no Anthropic key, clips missing, no speaking voice." },
-        { new VoiceCondition.Ready(AnswersOff.KeyRefused, ClipsMissing: false, VoiceMissing: false), "Ready, answers off: the Anthropic key was refused." },
+        { new VoiceCondition.Ready(null, ClipsMissing: false, VoiceMissing: false, MicrophoneMissing: false), "Ready." },
+        { new VoiceCondition.Ready(AnswersOff.NoKey, ClipsMissing: true, VoiceMissing: true, MicrophoneMissing: false), "Ready, answers off: no Anthropic key, clips missing, no speaking voice." },
+        { new VoiceCondition.Ready(AnswersOff.KeyRefused, ClipsMissing: false, VoiceMissing: false, MicrophoneMissing: false), "Ready, answers off: the Anthropic key was refused." },
+        { new VoiceCondition.Ready(null, ClipsMissing: false, VoiceMissing: false, MicrophoneMissing: true), "Ready, the microphone picked is missing, so push-to-talk listens on Windows' default." },
         { new VoiceCondition.NoButtonPicked(), "No push-to-talk button is picked." },
         { new VoiceCondition.ButtonsUnreadable(), "The push-to-talk buttons can't be read." },
         { new VoiceCondition.ButtonDeviceMissing(), "A push-to-talk button's device is missing." },

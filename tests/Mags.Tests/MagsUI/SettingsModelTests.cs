@@ -191,7 +191,7 @@ public sealed class SettingsModelTests
         while (_model.Current.Page != SettingsPage.SettingUp);
 
         Assert.Equal(
-            [SettingsPage.GameTelemetry, SettingsPage.VoiceFiles, SettingsPage.KeyBindings, SettingsPage.Speaking, SettingsPage.AnthropicKey, SettingsPage.GameData, SettingsPage.SettingUp],
+            [SettingsPage.GameTelemetry, SettingsPage.VoiceFiles, SettingsPage.KeyBindings, SettingsPage.Audio, SettingsPage.AnthropicKey, SettingsPage.GameData, SettingsPage.SettingUp],
             shown);
         Assert.False(_model.Walking);
     }
@@ -200,7 +200,7 @@ public sealed class SettingsModelTests
     public void Skip_OnAStep_OpensTheNextStep()
     {
         _model.ShowSetup(NotSeen);
-        _model.Show(SettingsPage.Speaking);
+        _model.Show(SettingsPage.Audio);
 
         _model.Skip.Execute(null);
 
@@ -327,7 +327,7 @@ public sealed class SettingsModelTests
 
         var steps = _model.SettingUp.Steps.ToDictionary(step => step.Title);
         Assert.Equal(
-            ["Game Telemetry", "Voice Files", "Push-to-Talk", "Chat Mute Key", "Overlay Hotkey", "Speaking", "Anthropic Key", "Game Data"],
+            ["Game Telemetry", "Voice Files", "Push-to-Talk", "Chat Mute Key", "Overlay Hotkey", "Audio", "Anthropic Key", "Game Data"],
             _model.SettingUp.Steps.Select(step => step.Title));
         Assert.Equal(("Not done", true), (steps["Game Telemetry"].State, steps["Game Telemetry"].ShowsWithout));
         Assert.Equal(("Done", false), (steps["Voice Files"].State, steps["Voice Files"].ShowsWithout));

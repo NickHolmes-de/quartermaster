@@ -7,6 +7,21 @@ namespace Mags.Voice.Audio;
 public interface IMicrophone
 {
     /// <summary>
+    /// Whether the microphone picked was missing at the last open, so that push-to-talk listened on Windows' default
+    /// communications device; false with none picked, until an open finds it missing.
+    /// </summary>
+    bool PickedMissing { get; }
+
+    /// <summary>Raised on the thread that opened or picked when <see cref="PickedMissing"/> changes.</summary>
+    event Action? PickedMissingChanged;
+
+    /// <summary>
+    /// Opens the capture device <paramref name="device"/> names, by its ID, from the next open; Windows' default
+    /// communications device for null, or while the one named is missing. The same device again changes nothing.
+    /// </summary>
+    void Use(string? device);
+
+    /// <summary>
     /// Opens the microphone and starts the capture, which hands its samples to <paramref name="samples"/> on a thread of
     /// its own until the capture is disposed. Disposing it stops the capture and releases the microphone, and no
     /// sample is handed on once it returns.
