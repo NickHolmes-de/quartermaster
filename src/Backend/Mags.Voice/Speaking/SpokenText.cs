@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Mags.Protocol.Text;
 using Mags.Text;
 
 namespace Mags.Voice.Speaking;

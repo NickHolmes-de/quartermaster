@@ -1,0 +1,44 @@
+namespace MagsUI.Overlay;
+
+/// <summary>The overlay's modes a panel shows in (docs/overlay.md "The Modes").</summary>
+[Flags]
+internal enum PanelModes
+{
+    /// <summary>Shows in neither mode.</summary>
+    None = 0,
+
+    /// <summary>Shows over the game, letting every click through.</summary>
+    AlwaysOn = 1,
+
+    /// <summary>Shows in the mode the overlay's hotkey opens.</summary>
+    Interactive = 2,
+}
+
+/// <summary>
+/// A block of the overlay with one job, drawn in a window of its own (docs/overlay.md "The Panels"). A closed hierarchy,
+/// so that a panel added fails the build until it has its view (<see cref="PanelWindow"/>), the modes it shows in and
+/// its default place.
+/// </summary>
+internal closed record OverlayPanel
+{
+    /// <summary>Every panel, in the order their windows are made.</summary>
+    public static IReadOnlyList<OverlayPanel> All { get; } = [new Status()];
+
+    /// <summary>The modes the panel shows in.</summary>
+    public PanelModes Modes => this switch
+    {
+        // Until the interactive mode is built (#623), the status panel shows in the always-on mode, as the placeholder
+        // did (docs/overlay.md "The Status Panel").
+        Status => PanelModes.AlwaysOn | PanelModes.Interactive,
+    };
+
+    /// <summary>Where the panel is until the player moves it (docs/overlay.md "Placing a Panel").</summary>
+    public PanelPlace DefaultPlace => this switch
+    {
+        // The top left, 24 pixels in from a 1920 by 1080 working area, as the placeholder was.
+        Status => new PanelPlace(PanelCorner.TopLeft, X: 0.0125, Y: 0.0222),
+    };
+
+    /// <summary>The app's state, and later what the Status page shows (docs/overlay.md "The Status Panel").</summary>
+    public sealed record Status : OverlayPanel;
+}

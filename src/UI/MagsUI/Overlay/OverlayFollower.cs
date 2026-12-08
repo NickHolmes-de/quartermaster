@@ -1,7 +1,7 @@
 using Mags.Protocol;
 using MagsUI.Link;
 
-namespace MagsUI;
+namespace MagsUI.Overlay;
 
 /// <summary>
 /// Whether the overlay follows a game and whether it is shown (docs/overlay.md "The Switch" and "Being in Front"), and

@@ -80,11 +80,11 @@ public class ConsoleTextTests
     /// sees every character it cleans.
     /// </summary>
     [Theory]
-    [InlineData("Mags", "Reports", "ConsoleText.cs")]
-    [InlineData("Mags.Core", "Text", "UnsafeCharacters.cs")]
-    public void Source_HoldsNoLiteralInvisibleCharacter(string project, string folder, string file)
+    [InlineData("Backend", "Mags", "Reports", "ConsoleText.cs")]
+    [InlineData("Shared", "Mags.Protocol", "Text", "UnsafeCharacters.cs")]
+    public void Source_HoldsNoLiteralInvisibleCharacter(string layer, string project, string folder, string file)
     {
-        var source = File.ReadAllText(Path.Combine(RepoFiles.Root(), "src", "Backend", project, folder, file));
+        var source = File.ReadAllText(Path.Combine(RepoFiles.Root(), "src", layer, project, folder, file));
 
         Assert.DoesNotContain(source, character => character > '~' || (character < ' ' && character is not ('\r' or '\n')));
     }

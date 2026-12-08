@@ -1,6 +1,6 @@
-using Mags.Text;
+using Mags.Protocol.Text;
 
-namespace Mags.Tests.Text;
+namespace Mags.Tests.Protocol.Text;
 
 public class UnsafeCharactersTests
 {
@@ -25,6 +25,27 @@ public class UnsafeCharactersTests
     {
         Assert.Equal(kept, UnsafeCharacters.Remove(text));
         Assert.Equal(kept, UnsafeCharacters.Remove(text.AsSpan()));
+    }
+
+    [Theory]
+    [MemberData(nameof(Replaced))]
+    public void Replace_TextWithTheCharacters_PutsAMarkInPlaceOfEach(string text, string shown)
+    {
+        Assert.Equal(shown, UnsafeCharacters.Replace(text));
+    }
+
+    public static TheoryData<string, string> Replaced => new()
+    {
+        { "Everus Harbor", "Everus Harbor" },
+        { $"{Escape}[2JEverus{RightToLeftOverride} Harbor{Bell}", "?[2JEverus? Harbor?" },
+        { $"a{LineSeparator}b{ZeroWidthSpace}c", "a?b?c" },
+        { string.Empty, string.Empty },
+    };
+
+    [Fact]
+    public void Replace_Null_IsEmpty()
+    {
+        Assert.Equal(string.Empty, UnsafeCharacters.Replace(null));
     }
 
     [Fact]

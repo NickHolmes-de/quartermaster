@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using MagsUI.Overlay;
 
 namespace MagsUI.Native;
 
@@ -98,7 +99,7 @@ internal sealed partial class ForegroundWatch : IDisposable
     /// The work area of <paramref name="monitor"/>, in physical pixels: its left, top, width and height; null when
     /// Windows can't say, as for a monitor just unplugged.
     /// </summary>
-    public static (int X, int Y, int Width, int Height)? WorkArea(nint monitor)
+    public static PixelArea? WorkArea(nint monitor)
     {
         var info = new MonitorInfo { Size = (uint)Marshal.SizeOf<MonitorInfo>() };
         if (!GetMonitorInfo(monitor, ref info))
@@ -107,7 +108,7 @@ internal sealed partial class ForegroundWatch : IDisposable
         }
 
         var work = info.Work;
-        return (work.Left, work.Top, work.Right - work.Left, work.Bottom - work.Top);
+        return new PixelArea(work.Left, work.Top, work.Right - work.Left, work.Bottom - work.Top);
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]

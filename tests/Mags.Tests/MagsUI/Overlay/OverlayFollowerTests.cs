@@ -1,8 +1,8 @@
 using Mags.Protocol;
-using MagsUI;
 using MagsUI.Link;
+using MagsUI.Overlay;
 
-namespace Mags.Tests.MagsUI;
+namespace Mags.Tests.MagsUI.Overlay;
 
 public sealed class OverlayFollowerTests
 {

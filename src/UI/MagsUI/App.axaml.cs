@@ -7,6 +7,7 @@ using Mags.Keys;
 using Mags.Protocol;
 using MagsUI.Link;
 using MagsUI.Native;
+using MagsUI.Overlay;
 using MagsUI.Pages;
 
 namespace MagsUI;
@@ -22,11 +23,12 @@ internal sealed partial class App : Application
 {
     private readonly StatusModel _model = new();
     private readonly SettingsModel _settings;
-    private readonly OverlayModel _overlayModel = new();
+    private readonly StatusPanelModel _status = new();
     private OverlayFollower _follower = new(startedForOverlay: false);
     private IClassicDesktopStyleApplicationLifetime? _desktop;
     private MainWindow? _window;
-    private OverlayWindow? _overlay;
+    // The panels' windows, made as each is first shown (docs/overlay.md "The Panels").
+    private readonly List<PanelWindow> _panels = [];
 
     // The watch of the front window while the overlay follows a game, the game it watches for, and the game's monitor
     // as last seen in front.
@@ -86,7 +88,7 @@ internal sealed partial class App : Application
             link.GameFolderRefused += problem => Dispatcher.UIThread.Post(() => _model.ShowGameFolderRefused(problem));
             link.AppStateChanged += state => Dispatcher.UIThread.Post(() =>
             {
-                _overlayModel.Show(state);
+                _status.Show(state);
                 _settings.StatusPage.ShowActivity(state.Activity);
             });
             link.TelemetryChanged += state => Dispatcher.UIThread.Post(() =>
@@ -266,7 +268,7 @@ internal sealed partial class App : Application
             _settings.StatusPage.ShowTelemetry(null);
             _settings.GameTelemetry.Show(null);
             _settings.StatusPage.ShowVoice(null);
-            _overlayModel.Show(null);
+            _status.Show(null);
         }
 
         _follower.LinkChanged(state);
@@ -283,19 +285,18 @@ internal sealed partial class App : Application
         WatchTheFront();
         if (_follower.Shown)
         {
-            if (_overlay is null)
+            var work = _gameMonitor is { } monitor ? ForegroundWatch.WorkArea(monitor) : null;
+            foreach (var panel in OverlayPanel.All.Where(panel => panel.Modes.HasFlag(PanelModes.AlwaysOn)))
             {
-                _overlay = new OverlayWindow { DataContext = _overlayModel };
-
-                // The game's monitor is read again as the displays change.
-                _overlay.Screens.Changed += (_, _) => ShowOverlay();
+                PanelOf(panel).ShowOn(work);
             }
-
-            _overlay.ShowInCorner(_gameMonitor is { } monitor ? ForegroundWatch.WorkArea(monitor) : null);
         }
         else
         {
-            _overlay?.Hide();
+            foreach (var window in _panels)
+            {
+                window.Hide();
+            }
         }
 
         EndIfNothingLeft();
@@ -337,8 +338,27 @@ internal sealed partial class App : Application
         }
     }
 
+    /// <summary>On the UI thread: the window of <paramref name="panel"/>, made the first time it is shown.</summary>
+    private PanelWindow PanelOf(OverlayPanel panel)
+    {
+        if (_panels.Find(window => window.Panel == panel) is { } made)
+        {
+            return made;
+        }
+
+        var window = new PanelWindow(panel, _status);
+        if (_panels.Count == 0)
+        {
+            // The game's monitor is read again as the displays change.
+            window.Screens.Changed += (_, _) => ShowOverlay();
+        }
+
+        _panels.Add(window);
+        return window;
+    }
+
     /// <summary>Whether <paramref name="window"/> is one of the overlay's own.</summary>
-    private bool IsOverlayWindow(nint window) => _overlay?.TryGetPlatformHandle()?.Handle == window;
+    private bool IsOverlayWindow(nint window) => _panels.Exists(panel => panel.TryGetPlatformHandle()?.Handle == window);
 
     /// <summary>
     /// On the UI thread: ends the process when neither the window nor the overlay is shown, nor asked for, and no

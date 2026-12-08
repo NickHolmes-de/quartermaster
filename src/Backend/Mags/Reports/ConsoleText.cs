@@ -1,4 +1,4 @@
-using Mags.Text;
+using Mags.Protocol.Text;
 
 namespace Mags.Reports;
 
@@ -10,35 +10,11 @@ namespace Mags.Reports;
 internal static class ConsoleText
 {
     /// <summary>What an unsafe character is replaced with.</summary>
-    public const char Replacement = '?';
+    public const char Replacement = UnsafeCharacters.Replacement;
 
     /// <summary>
-    /// The text with every character of <see cref="UnsafeCharacters.All"/> replaced by <see cref="Replacement"/>. Text
-    /// with none is returned as it is, so that the common case builds no new string.
+    /// The text with every character of <see cref="UnsafeCharacters.All"/> replaced by <see cref="Replacement"/>, through
+    /// the one function the overlay cleans with too (<see cref="UnsafeCharacters.Replace"/>).
     /// </summary>
-    public static string Clean(string? text)
-    {
-        if (string.IsNullOrEmpty(text))
-        {
-            return string.Empty;
-        }
-
-        var first = text.AsSpan().IndexOfAny(UnsafeCharacters.All);
-        if (first < 0)
-        {
-            return text;
-        }
-
-        return string.Create(text.Length, (text, first), static (clean, state) =>
-        {
-            state.text.AsSpan().CopyTo(clean);
-            var rest = clean[state.first..];
-            int next;
-            while ((next = rest.IndexOfAny(UnsafeCharacters.All)) >= 0)
-            {
-                rest[next] = Replacement;
-                rest = rest[(next + 1)..];
-            }
-        });
-    }
+    public static string Clean(string? text) => UnsafeCharacters.Replace(text);
 }

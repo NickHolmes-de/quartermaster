@@ -1,3 +1,5 @@
+using Mags.Protocol.Text;
+
 namespace Mags.Text;
 
 /// <summary>

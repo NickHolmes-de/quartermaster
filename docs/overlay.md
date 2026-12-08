@@ -61,7 +61,7 @@ Two modes, as ADR 0053 bounds them.
 
 A panel is a block of the overlay with one job, drawn in a window of its own. Each panel kind is a case of a closed hierarchy in the UI (`OverlayPanel`), so that a new one fails the build until it has its view, its modes and its default place.
 
-- **A window per panel**, not one window over the monitor holding them all, so that a change redraws only that panel's small surface, and a panel's place is its window's place. The cost of a window each is measured as #619 builds it, against ADR 0044's working set; if a window each costs more than the target allows, the panels share one window, and this section says so.
+- **A window per panel**, not one window over the monitor holding them all, so that a change redraws only that panel's small surface, and a panel's place is its window's place. Built (`OverlayPanel`, `PanelWindow`, `docs/app.md` "The UI Executable"). What a window each costs, measured as it was built, on the published UI shown over another window with the status panel: one panel window, a working set of 78.5 MB; six, 80.9 MB, about 0.5 MB each, with private bytes 28 MB higher, which the working set target does not judge. So a window each stays far inside ADR 0044's 150 MB, and the panels keep a window each.
 - **What a panel holds**: its kind, the modes it shows in, whether the player chose it for the always-on mode, and its place.
 - **Which mode shows each**:
 
@@ -76,17 +76,17 @@ A panel is a block of the overlay with one job, drawn in a window of its own. Ea
 
 - **Chosen by the player**: each always-on panel can be switched off for the always-on mode from its frame in the interactive mode. All are chosen by default, since each shows only while it has something to say. The conversation and status panels always show in the interactive mode, since that is what the mode is for.
 - **The notebook's and goals' panels** come in their own milestone, as panels of this system.
-- **The text a panel shows from the game or the LLM is cleaned** (GAME-22): GAME-13's characters are replaced, through one function both executables reach in `src/Shared/`, since the UI references nothing of the backend's (`docs/app-wiring.md` "The Projects").
+- **The text a panel shows from the game or the LLM is cleaned** (GAME-22): GAME-13's characters are replaced, through one function both executables reach in `src/Shared/` (`UnsafeCharacters.Replace` in `Mags.Protocol`), since the UI references nothing of the backend's (`docs/app-wiring.md` "The Projects"). Built.
 - **The look**: the placeholder's dark, translucent background and Mags Dark's text colours, with no frame in the always-on mode, so that a panel reads as a note over the game and not as a window (`docs/app.md` "The UI Executable").
 - **At rest a panel draws nothing**: no timer or animation runs while what it shows doesn't change, so that the UI's CPU target holds (ADR 0044). The voice panel's sign and a fade run only while they are needed.
 
 ### Placing a Panel
 
 - **A place is held relative to the game's monitor**, so that it survives a change of resolution or of monitor: the corner of the monitor nearest the panel (`topLeft`, `topRight`, `bottomLeft`, `bottomRight`), and the panel's distance from that corner as a share of the monitor's width and of its height. A panel placed against the right edge at 1920 pixels stays against it at 2560.
-- **A panel is never off the monitor**: as it is placed, it is moved in until it lies wholly on the game's monitor, so that a smaller monitor can't hide one.
+- **A panel is never off the monitor**: as it is placed, it is moved in until it lies wholly on the game's monitor, so that a smaller monitor can't hide one. One larger than the monitor is at its top-left corner. Built (`PanelPlace`); moving, below, is not.
 - **Moved by dragging** its frame in the interactive mode. As the drag ends, the UI works out the corner and the shares and sends a `setPanel`; the background app checks it (LOCAL-16), writes it and sends back the panels as it holds them, as for any setting (`docs/app-pipe.md` "The Settings"). A panel shows where the app says, never where it was dropped, so that a write that failed puts it back.
 - **The settings** hold `overlayPanels`, one entry for each panel the player moved or switched off: its `panel`, `shown`, `corner`, `x` and `y`. A panel with no entry is at its default place and chosen, and none is written until the player changes one, so that a later build can move a default.
-- **The default places**, to be tried in play: the voice panel on the left, a third of the way down; the readings in a column at the top right, hydrogen, then trip fuel, then earnings; the status panel at the top left; the conversation panel in the middle.
+- **The default places**, to be tried in play: the voice panel on the left, a third of the way down; the readings in a column at the top right, hydrogen, then trip fuel, then earnings; the status panel at the top left, 24 pixels in on a 1920 by 1080 working area, where the placeholder was; the conversation panel in the middle.
 
 ## The Voice Panel
 
@@ -135,7 +135,7 @@ What the settings window's Status page shows, in the interactive mode, so that t
 
 - **Its lines**, from the messages the Status page reads already (`appState`, `telemetryState`, `voiceState`), in the UI's same words (`docs/app.md` "The UI Executable"): the game and its build, telemetry, what the build offers, voice with its notes, and the ledger. The link to the background app is not a line: the overlay shows only while it is connected. Nor are the steps left: the settings window is where they are done.
 - **No actions**: "Switch on", "Try voice again" and the steps stay on the settings window and the tray, so that the overlay's mode is for reading and asking, and an action never starts from a window over the game (ADR 0052).
-- **The app's state becomes its first line**: the placeholder's one reading ("Recording · LIVE") moves here, since in the always-on mode it would repeat what is true whenever the overlay shows at all. Until the interactive mode is built (#623), the panel shows in the always-on mode, as the placeholder does.
+- **The app's state becomes its first line**: the placeholder's one reading ("Recording · LIVE") moves here, since in the always-on mode it would repeat what is true whenever the overlay shows at all. Until the interactive mode is built (#623), the panel shows in the always-on mode, as the placeholder did. Built: the first line alone.
 - **In the always-on mode only while the ledger can't be written**, so that the one problem that costs the player their record is seen over the game, with no other line.
 
 ## The Readings

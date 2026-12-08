@@ -1,9 +1,9 @@
 using Mags.Protocol;
-using MagsUI;
+using MagsUI.Overlay;
 
-namespace Mags.Tests.MagsUI;
+namespace Mags.Tests.MagsUI.Overlay;
 
-public sealed class OverlayModelTests
+public sealed class StatusPanelModelTests
 {
     /// <summary>Each activity, with the reading it gives.</summary>
     public static TheoryData<AppActivity, string> Activities() => new()
@@ -18,26 +18,32 @@ public sealed class OverlayModelTests
     [MemberData(nameof(Activities))]
     public void Text_AppActivity_SaysWhatTheAppIsDoing(AppActivity activity, string text)
     {
-        Assert.Equal(text, OverlayModel.Text(activity));
+        Assert.Equal(text, StatusPanelModel.Text(activity));
+    }
+
+    [Fact]
+    public void Text_AChannelWithAControlCharacter_IsCleaned()
+    {
+        Assert.Equal("Recording · L?IVE", StatusPanelModel.Text(new AppActivity.Recording($"L{(char)0x1B}IVE", null)));
     }
 
     [Fact]
     public void Text_NoState_SaysNotConnected()
     {
-        Assert.Equal("Not connected", OverlayModel.Text(null));
+        Assert.Equal("Not connected", StatusPanelModel.Text(null));
     }
 
     [Fact]
     public void Show_ChangedState_RaisesTheReading()
     {
-        var model = new OverlayModel();
+        var model = new StatusPanelModel();
         var raised = new List<string?>();
         model.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
 
         model.Show(new AppMessage.AppState(new AppActivity.Waiting()));
         model.Show(new AppMessage.AppState(new AppActivity.Waiting()));
 
-        Assert.Equal([nameof(OverlayModel.Reading)], raised);
+        Assert.Equal([nameof(StatusPanelModel.Reading)], raised);
         Assert.Equal("Waiting for the game", model.Reading);
     }
 }

@@ -1,0 +1,9 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:overlay="using:MagsUI.Overlay"
+             x:Class="MagsUI.Overlay.StatusPanel"
+             x:DataType="overlay:StatusPanelModel">
+  <TextBlock Foreground="#E6EDF3"
+             FontSize="15"
+             Text="{Binding Reading}" />
+</UserControl>

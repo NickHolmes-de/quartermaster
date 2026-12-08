@@ -1,12 +1,13 @@
 using System.Buffers;
 
-namespace Mags.Text;
+namespace Mags.Protocol.Text;
 
 /// <summary>
 /// The characters GAME-13 names, which text from the game must not carry into what the app shows or says: a location,
 /// a contract's title or a faction can be chosen by other players, so it must not be able to move the cursor, rewrite
-/// the screen, set the clipboard, or hide or reorder what is shown. The console report replaces them, and the voice
-/// takes them out (docs/voice-debriefs.md "Text From the Game Spoken").
+/// the screen, set the clipboard, or hide or reorder what is shown. The console report and the overlay replace them
+/// (GAME-13, GAME-22), and the voice takes them out (docs/voice-debriefs.md "Text From the Game Spoken"). It is in the
+/// shared protocol's project, so that both executables clean through one function (docs/overlay.md "The Panels").
 /// </summary>
 public static class UnsafeCharacters
 {
@@ -25,6 +26,39 @@ public static class UnsafeCharacters
         (0x2060, 0x2064), // word joiner and the invisible operators
         (0x2066, 0x2069), // bidirectional isolates
         (0xFFF9, 0xFFFB))); // interlinear annotation controls
+
+    /// <summary>What <see cref="Replace"/> puts in place of each character of <see cref="All"/>.</summary>
+    public const char Replacement = '?';
+
+    /// <summary>
+    /// The text with every character of <see cref="All"/> replaced by <see cref="Replacement"/>, so that what was taken
+    /// out still shows; text with none is returned as it is, so that the common case builds no new string.
+    /// </summary>
+    public static string Replace(string? text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return string.Empty;
+        }
+
+        var first = text.AsSpan().IndexOfAny(All);
+        if (first < 0)
+        {
+            return text;
+        }
+
+        return string.Create(text.Length, (text, first), static (clean, state) =>
+        {
+            state.text.AsSpan().CopyTo(clean);
+            var rest = clean[state.first..];
+            int next;
+            while ((next = rest.IndexOfAny(All)) >= 0)
+            {
+                rest[next] = Replacement;
+                rest = rest[(next + 1)..];
+            }
+        });
+    }
 
     /// <summary>The text with every character of <see cref="All"/> taken out; text with none is returned as it is.</summary>
     public static string Remove(string? text)
