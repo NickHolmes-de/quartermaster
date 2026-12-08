@@ -90,20 +90,20 @@ A panel is a block of the overlay with one job, drawn in a window of its own. Ea
 
 ## The Voice Panel
 
-What the player said and what the app answered, as it happens, so that the player sees what was heard and never wonders whether the app works. In the silent mode it is where everything voice would say is shown (`docs/voice.md` "The Silent Mode"). What the background app sends it is built (`docs/app-pipe.md` "The Overlay"); the panel is #621.
+What the player said and what the app answered, as it happens, so that the player sees what was heard and never wonders whether the app works. In the silent mode it is where everything voice would say is shown (`docs/voice.md` "The Silent Mode"). Built: `VoicePanel` over `VoicePanelModel` (`docs/app.md` "The UI Executable"), from what the background app sends (`docs/app-pipe.md` "The Overlay"), in the always-on mode; the interactive mode is #623 and the silent mode #622.
 
 - **The stages it shows**, each from the background app as it happens ("The Pipe's Messages"):
   - **Listening**, while a push-to-talk button is held: "Listening", with "chat muted" in private mode once the mute key went down, or "chat open" in shared mode, so that the player sees whether their chat hears them (`docs/voice-listening.md` "The Two Modes"). A private press whose mute key was refused shows "chat not muted".
-  - **Heard**: the text recognised, with the model's noise markers taken out, before it is matched (`docs/voice-commands.md` "Matching").
-  - **A command carried out**: each command of the utterance sent, by its phrase as the table names it ("Deploy landing gear"), with the tone's mark. One not sent shows its clip's words ("The game needs the focus.").
-  - **Waiting for the answer**: a sign, from the utterance's hand-over to the LLM until the first sentence comes or the exchange ends, so that a wait of seconds is never silent. It is the one moving thing the panel draws, and runs only while the exchange runs.
+  - **Heard**: the text recognised, with the model's noise markers taken out, before it is matched (`docs/voice-commands.md` "Matching"), in quotation marks and a muted italic, so that what the player said reads apart from what answered it.
+  - **A command carried out**: each command of the utterance sent, by its phrase as the table names it, with the tone's mark ("✓ Deploy landing gear"). One not sent shows its clip's words ("The game needs the focus.").
+  - **Waiting for the answer**: a sign, from the utterance's hand-over to the LLM until the first sentence comes or the exchange ends, so that a wait of seconds is never silent. It is the one moving thing the panel draws, and runs only while the exchange runs: three dots that step every 0.4 seconds (`VoicePanelModel.SignStep`) rather than an animation, which would redraw every frame. Measured on the published UI with a fake background app, the sign costs about 1 % of one core while it steps.
   - **Each sentence as it is spoken**, as the speaker starts it, so that the text keeps in step with the speech. A sentence dropped because its exchange ended is never shown (`docs/voice-callouts.md` "The Rules").
   - **A clip's words**: every clip of `docs/voice-callouts.md` "What the Player Hears", as its words, as it plays.
   - **A callout**, as its words, as it plays ("Hydrogen for ten minutes at this burn.").
   - **A debrief**, sentence by sentence, as it is spoken.
   - **An exchange ended without an answer** shows its clip's words, "No answer came.", as it plays.
-- **What it holds**: the last utterance and what answered it, and below it the callout or debrief that followed, at most the last few lines that fit its height. A new press clears it, since the player has moved on, and starts with "Listening".
-- **It appears** when a stage comes, and **fades** 6 seconds after the last line finished speaking, or, in the silent mode, 6 seconds after the line's reading time ended ("The Silent Mode" in `docs/voice.md`), so that a line stays as long either way. It doesn't fade while a button is held, the sign shows, or a sentence is being spoken. The fade takes half a second. The timings are tried in play and changed here as they are.
+- **What it holds**: the last utterance and what answered it, and below it the callout or debrief that followed, at most the last 6 lines (`VoicePanelModel.MostLines`), the oldest dropped first, so that it stays small over the game. A new press clears it, since the player has moved on, and starts with "Listening".
+- **It appears** when a stage comes, unless it has nothing to show, as after a press that brought nothing, when it hides at once; and it **fades** 6 seconds after the last line finished speaking, which the app says by the stage `speaking` and its end, or, in the silent mode, 6 seconds after the line's reading time ended ("The Silent Mode" in `docs/voice.md`), so that a line stays as long either way. It doesn't fade while a button is held, the sign shows, or a sentence is being spoken. The fade takes half a second, and the panel comes back at once. Once faded its window is hidden, so that it draws nothing at rest: measured as above, the UI took 0.2 % of one core with the status panel shown and the voice panel faded, under ADR 0044's 0.5 %. The timings are tried in play and changed here as they are.
 - **In the interactive mode** it shows whole, without fading, so that it can be placed.
 - **Nothing is written** (ADR 0053, DATA-19): the stages cross the pipe and are held in memory only, and neither process logs them (DATA-5, DATA-20).
 
@@ -194,7 +194,7 @@ What the design adds to the pipe (`docs/app-pipe.md` "The Messages"), by directi
 - **`overlayState`**, changed: whether the switch is `on`, and the game's `processId` while it runs and the switch is on, or null. It replaces `shown`, since the UI works out from the two and the foreground window whether the overlay shows. Built.
 - **`overlayHotkeyPressed`**, with nothing more: a press of the hotkey, for the interactive mode. Built, with the press hiding and showing the overlay until #623.
 - **`panels`**: each panel's entry as the settings hold it (`panel`, `shown`, `corner`, `x`, `y`), sent as a UI connects and after each `setPanel`.
-- **`voiceStage`**: the voice panel's passing stage: `listening` with the `mode` and `chatMuted` (`muted`, `open` or `notMuted`), `waiting`, or `idle`. Built.
+- **`voiceStage`**: the voice panel's passing stage: `listening` with the `mode` and `chatMuted` (`muted`, `open` or `notMuted`), `waiting`, `speaking`, or `idle`. Built.
 - **`conversationLine`**: a line added to the history, with its `id`, `kind` (`heard`, `typed`, `sent`, `answer`, `clip`, `callout`, `debrief`), its `time` of day and its `text`, sent as it is spoken or shown. The voice panel and the conversation panel both read it. Built, but for `typed`, which typed questions add (#624).
 - **`conversation`**: the whole history, the lines as above, in answer to `listConversation`.
 - **`hydrogenReading`**: the `minutes`, or null.

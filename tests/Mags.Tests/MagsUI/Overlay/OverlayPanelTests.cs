@@ -27,4 +27,14 @@ public sealed class OverlayPanelTests
     {
         Assert.Equal(PanelCorner.TopLeft, new OverlayPanel.Status().DefaultPlace.Corner);
     }
+
+    [Fact]
+    public void DefaultPlace_Voice_IsBelowTheStatusPanel()
+    {
+        var status = new OverlayPanel.Status().DefaultPlace;
+        var voice = new OverlayPanel.Voice().DefaultPlace;
+
+        Assert.Equal((status.Corner, status.X), (voice.Corner, voice.X));
+        Assert.True(voice.Y > status.Y);
+    }
 }

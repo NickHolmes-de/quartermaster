@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Avalonia;
+using Avalonia.Animation;
 using Avalonia.Controls;
 using MagsUI.Native;
 
@@ -22,20 +23,26 @@ internal sealed partial class PanelWindow : Window
 
     /// <summary>A window for Avalonia's loader alone; the overlay makes each with its panel.</summary>
     public PanelWindow()
-        : this(new OverlayPanel.Status(), new StatusPanelModel())
+        : this(new OverlayPanel.Status(), new StatusPanelModel(), new VoicePanelModel())
     {
     }
 
     /// <param name="panel">The panel the window holds.</param>
     /// <param name="status">The status panel's model.</param>
-    public PanelWindow(OverlayPanel panel, StatusPanelModel status)
+    /// <param name="voice">The voice panel's model, whose fade the window's frame follows.</param>
+    public PanelWindow(OverlayPanel panel, StatusPanelModel status, VoicePanelModel voice)
     {
         Panel = panel;
         InitializeComponent();
         Frame.Child = panel switch
         {
             OverlayPanel.Status => new StatusPanel { DataContext = status },
+            OverlayPanel.Voice => new VoicePanel { DataContext = voice },
         };
+        if (panel is OverlayPanel.Voice)
+        {
+            FadeWith(voice);
+        }
 
         // The styles are set before the window is first shown, so that it never takes the focus or a click, and again
         // once it is open, in case Avalonia changed them as it showed the window.
@@ -68,6 +75,26 @@ internal sealed partial class PanelWindow : Window
         {
             Show();
         }
+    }
+
+    /// <summary>
+    /// Fades the whole frame, background and text, as the voice panel fades, over the model's fade time, so that the
+    /// transition runs only while it fades (docs/overlay.md "The Voice Panel").
+    /// </summary>
+    private void FadeWith(VoicePanelModel voice)
+    {
+        Transitions fade = [new DoubleTransition { Property = OpacityProperty, Duration = VoicePanelModel.FadeTime }];
+        voice.PropertyChanged += (_, changed) =>
+        {
+            if (changed.PropertyName != nameof(VoicePanelModel.Fading))
+            {
+                return;
+            }
+
+            // The fade runs out; the panel comes back at once, so that a stage shows as it comes.
+            Frame.Transitions = voice.Fading ? fade : null;
+            Frame.Opacity = voice.Fading ? 0 : 1;
+        };
     }
 
     /// <summary>The window's extended styles with the overlay's added and the taskbar's taken away.</summary>

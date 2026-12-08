@@ -42,6 +42,7 @@ public sealed class PipeFramingTests
         { new AppMessage.OverlayHotkeyPressed(), """{"type":"overlayHotkeyPressed"}""" },
         { new AppMessage.VoiceStage(new VoicePanelStage.Listening(ButtonMode.Private, ChatMuted.NotMuted)), """{"type":"voiceStage","stage":{"type":"listening","mode":"private","chatMuted":"notMuted"}}""" },
         { new AppMessage.VoiceStage(new VoicePanelStage.WaitingForAnswer()), """{"type":"voiceStage","stage":{"type":"waiting"}}""" },
+        { new AppMessage.VoiceStage(new VoicePanelStage.Speaking()), """{"type":"voiceStage","stage":{"type":"speaking"}}""" },
         { new AppMessage.VoiceStage(new VoicePanelStage.Idle()), """{"type":"voiceStage","stage":{"type":"idle"}}""" },
         { new AppMessage.ConversationLine(7, ConversationKind.Callout, new TimeOnly(21, 5, 9), "Hydrogen for ten minutes at this burn."), """{"type":"conversationLine","id":7,"kind":"callout","time":"21:05:09","text":"Hydrogen for ten minutes at this burn."}""" },
         { new AppMessage.CloseUi(), """{"type":"closeUi"}""" },

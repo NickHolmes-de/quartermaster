@@ -203,6 +203,9 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     // it is not idle, so that a wait or a press already under way shows.
     private VoicePanelStage _stage = new VoicePanelStage.Idle();
 
+    // On the dispatcher: whether the speaker plays what it started, from a line it started until it says it finished.
+    private bool _speaking;
+
     // The setup's state as last sent to the UI, on the dispatcher, so that it is sent once at each change, and what it
     // is worked out from (docs/app-pipe.md "The Settings").
     private AppMessage.SetupState? _setupStateSent;
@@ -464,6 +467,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             new SpelledWords(Path.Combine(folder, SpelledWords.FileName), log));
         _speaker.NotesChanged += PostTooltip;
         _speaker.Started += line => PostUnlessStopped(() => Spoken(line));
+        _speaker.Finished += () => PostUnlessStopped(SpeakerQuiet);
 
         var bindings = new BindingStore(Install, DefaultActions.All, log);
         _mute = new SettingsChatMute(voice.Keyboard, () => bindings.Current);
@@ -1856,9 +1860,15 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     {
         if (_waitingOn is null)
         {
-            SendStage(new VoicePanelStage.Idle());
+            SendStage(RestStage());
         }
     }
+
+    /// <summary>
+    /// The stage once nothing more pressing is shown: speaking while the speaker still plays what it started, so that
+    /// the panel fades only once the speech has ended, and idle otherwise.
+    /// </summary>
+    private VoicePanelStage RestStage() => _speaking ? new VoicePanelStage.Speaking() : new VoicePanelStage.Idle();
 
     /// <summary>On the dispatcher: the voice panel stops waiting, if it waits on <paramref name="exchange"/>.</summary>
     private void StopWaiting(CancellationToken exchange)
@@ -1866,7 +1876,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         if (_waitingOn == exchange)
         {
             _waitingOn = null;
-            SendStage(new VoicePanelStage.Idle());
+            SendStage(RestStage());
         }
     }
 
@@ -1890,6 +1900,24 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                 _ => ConversationKind.Clip,
             },
             line.Text);
+
+        // Speaking is shown only where nothing more pressing is: a press listens over it, and a wait goes on through a
+        // clip spoken meanwhile, after which the speaking shows if it goes on.
+        _speaking = true;
+        if (_stage is VoicePanelStage.Idle)
+        {
+            SendStage(new VoicePanelStage.Speaking());
+        }
+    }
+
+    /// <summary>On the dispatcher: the speaker went quiet, so that the panel stops showing it speaking.</summary>
+    private void SpeakerQuiet()
+    {
+        _speaking = false;
+        if (_stage is VoicePanelStage.Speaking)
+        {
+            SendStage(new VoicePanelStage.Idle());
+        }
     }
 
     /// <summary>

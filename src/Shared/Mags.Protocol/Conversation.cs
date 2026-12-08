@@ -10,6 +10,7 @@ namespace Mags.Protocol;
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(Listening), "listening")]
 [JsonDerivedType(typeof(WaitingForAnswer), "waiting")]
+[JsonDerivedType(typeof(Speaking), "speaking")]
 [JsonDerivedType(typeof(Idle), "idle")]
 public closed record VoicePanelStage
 {
@@ -22,7 +23,10 @@ public closed record VoicePanelStage
     /// </summary>
     public sealed record WaitingForAnswer : VoicePanelStage;
 
-    /// <summary>Neither: the button was let go, or the answer came or the exchange ended.</summary>
+    /// <summary>The speaker plays what it started, with no button held and no answer waited on.</summary>
+    public sealed record Speaking : VoicePanelStage;
+
+    /// <summary>None of these: nothing is held, waited on or spoken.</summary>
     public sealed record Idle : VoicePanelStage;
 }
 

@@ -50,6 +50,9 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
     // before it next plays one, so that a clip made or made again meanwhile is read anew.
     private bool _forgetClips;
 
+    // Read and written on the speaker's thread only: whether a line started since the speaker last went quiet.
+    private bool _spoke;
+
     /// <summary>Raised on any thread when <see cref="ClipsMissing"/> or <see cref="VoiceMissing"/> changes.</summary>
     public event Action? NotesChanged;
 
@@ -59,6 +62,12 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
     /// speech (docs/overlay.md "The Voice Panel"). A saying dropped, and the test speech, raise nothing.
     /// </summary>
     public event Action<SpokenLine>? Started;
+
+    /// <summary>
+    /// Raised on the speaker's thread once nothing is left to say after a line <see cref="Started"/>: no saying is
+    /// queued, whatever work is, or a button is held, so that the overlay's voice panel knows the speech has ended.
+    /// </summary>
+    public event Action? Finished;
 
     /// <summary>Whether a clip was missing or stale at the start, so that a system sound stands in for it.</summary>
     public bool ClipsMissing
@@ -505,6 +514,13 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
                 ended.End(SpeakerWorkEnd.Cancelled);
             }
 
+            // Nothing is left to say, whatever work waits, such as the clips' making, which says nothing the overlay shows.
+            if (next is null && _spoke)
+            {
+                _spoke = false;
+                Finished?.Invoke();
+            }
+
             if (work is not null)
             {
                 RunPart(work, token);
@@ -710,12 +726,19 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
         }
     }
 
+    /// <summary>Raises <see cref="Started"/>, and owes <see cref="Finished"/> once the speaker goes quiet.</summary>
+    private void LineStarted(SpokenLine line)
+    {
+        _spoke = true;
+        Started?.Invoke(line);
+    }
+
     /// <summary>Raises <see cref="Started"/> with a clip's words, a callout's as a callout's.</summary>
     private void ClipStarted(ClipSaying clip, bool shown)
     {
         if (shown && ClipTable.Find(clip.Clip) is { } found)
         {
-            Started?.Invoke(new SpokenLine(clip.Priority == SpeechPriority.Callout ? SpokenKind.Callout : SpokenKind.Clip, found.Words));
+            LineStarted(new SpokenLine(clip.Priority == SpeechPriority.Callout ? SpokenKind.Callout : SpokenKind.Clip, found.Words));
         }
     }
 
@@ -827,7 +850,7 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
                     if (!begun)
                     {
                         begun = true;
-                        Started?.Invoke(new SpokenLine(kind, written));
+                        LineStarted(new SpokenLine(kind, written));
                     }
 
                     stream.Write(chunk, token);

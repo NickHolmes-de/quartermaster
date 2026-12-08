@@ -22,7 +22,7 @@ internal enum PanelModes
 internal closed record OverlayPanel
 {
     /// <summary>Every panel, in the order their windows are made.</summary>
-    public static IReadOnlyList<OverlayPanel> All { get; } = [new Status()];
+    public static IReadOnlyList<OverlayPanel> All { get; } = [new Status(), new Voice()];
 
     /// <summary>The modes the panel shows in.</summary>
     public PanelModes Modes => this switch
@@ -30,6 +30,7 @@ internal closed record OverlayPanel
         // Until the interactive mode is built (#623), the status panel shows in the always-on mode, as the placeholder
         // did (docs/overlay.md "The Status Panel").
         Status => PanelModes.AlwaysOn | PanelModes.Interactive,
+        Voice => PanelModes.AlwaysOn | PanelModes.Interactive,
     };
 
     /// <summary>Where the panel is until the player moves it (docs/overlay.md "Placing a Panel").</summary>
@@ -37,8 +38,15 @@ internal closed record OverlayPanel
     {
         // The top left, 24 pixels in from a 1920 by 1080 working area, as the placeholder was.
         Status => new PanelPlace(PanelCorner.TopLeft, X: 0.0125, Y: 0.0222),
+
+        // Below the status panel, 108 pixels down a 1920 by 1080 working area, so that the two read as one column with
+        // room for the status panel to grow or to scale to twice its size.
+        Voice => new PanelPlace(PanelCorner.TopLeft, X: 0.0125, Y: 0.1),
     };
 
     /// <summary>The app's state, and later what the Status page shows (docs/overlay.md "The Status Panel").</summary>
     public sealed record Status : OverlayPanel;
+
+    /// <summary>What voice heard and said, as it happens (docs/overlay.md "The Voice Panel").</summary>
+    public sealed record Voice : OverlayPanel;
 }

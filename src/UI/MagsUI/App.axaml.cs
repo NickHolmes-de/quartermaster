@@ -24,6 +24,7 @@ internal sealed partial class App : Application
     private readonly StatusModel _model = new();
     private readonly SettingsModel _settings;
     private readonly StatusPanelModel _status = new();
+    private readonly VoicePanelModel _voice = new(TimeProvider.System, work => Dispatcher.UIThread.Post(work));
     private OverlayFollower _follower = new(startedForOverlay: false);
     private IClassicDesktopStyleApplicationLifetime? _desktop;
     private MainWindow? _window;
@@ -105,6 +106,9 @@ internal sealed partial class App : Application
                 _follower.AppSaid(state);
                 ShowOverlay();
             });
+            link.VoiceStageChanged += stage => Dispatcher.UIThread.Post(() => _voice.Show(stage));
+            link.ConversationLineAdded += line => Dispatcher.UIThread.Post(() => _voice.Add(line));
+            _voice.ShowingChanged += ShowOverlay;
             link.OverlayHotkeyPressed += () => Dispatcher.UIThread.Post(() =>
             {
                 _follower.HotkeyPressed();
@@ -269,6 +273,7 @@ internal sealed partial class App : Application
             _settings.GameTelemetry.Show(null);
             _settings.StatusPage.ShowVoice(null);
             _status.Show(null);
+            _voice.Clear();
         }
 
         _follower.LinkChanged(state);
@@ -288,7 +293,14 @@ internal sealed partial class App : Application
             var work = _gameMonitor is { } monitor ? ForegroundWatch.WorkArea(monitor) : null;
             foreach (var panel in OverlayPanel.All.Where(panel => panel.Modes.HasFlag(PanelModes.AlwaysOn)))
             {
-                PanelOf(panel).ShowOn(work);
+                if (HasSomething(panel))
+                {
+                    PanelOf(panel).ShowOn(work);
+                }
+                else
+                {
+                    _panels.Find(window => window.Panel == panel)?.Hide();
+                }
             }
         }
         else
@@ -346,7 +358,7 @@ internal sealed partial class App : Application
             return made;
         }
 
-        var window = new PanelWindow(panel, _status);
+        var window = new PanelWindow(panel, _status, _voice);
         if (_panels.Count == 0)
         {
             // The game's monitor is read again as the displays change.
@@ -356,6 +368,16 @@ internal sealed partial class App : Application
         _panels.Add(window);
         return window;
     }
+
+    /// <summary>
+    /// Whether <paramref name="panel"/> has something to show, so that the voice panel's window is shown only from a
+    /// stage or a line until it fades, and hidden at rest, when it draws nothing (ADR 0044).
+    /// </summary>
+    private bool HasSomething(OverlayPanel panel) => panel switch
+    {
+        OverlayPanel.Status => true,
+        OverlayPanel.Voice => _voice.Showing,
+    };
 
     /// <summary>Whether <paramref name="window"/> is one of the overlay's own.</summary>
     private bool IsOverlayWindow(nint window) => _panels.Exists(panel => panel.TryGetPlatformHandle()?.Handle == window);

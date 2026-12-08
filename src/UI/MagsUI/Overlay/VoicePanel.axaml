@@ -1,0 +1,33 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:overlay="using:MagsUI.Overlay"
+             x:Class="MagsUI.Overlay.VoicePanel"
+             x:DataType="overlay:VoicePanelModel">
+  <UserControl.Styles>
+    <Style Selector="TextBlock">
+      <Setter Property="Foreground" Value="#E6EDF3" />
+      <Setter Property="FontSize" Value="15" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.heard">
+      <Setter Property="Foreground" Value="#A9B7C6" />
+      <Setter Property="FontStyle" Value="Italic" />
+    </Style>
+    <Style Selector="TextBlock.stage">
+      <Setter Property="Foreground" Value="#7FD1FF" />
+    </Style>
+  </UserControl.Styles>
+  <StackPanel MaxWidth="420" Spacing="2">
+    <TextBlock Classes="stage" Text="{Binding StageText}" IsVisible="{Binding HasStage}" />
+    <ItemsControl ItemsSource="{Binding Lines}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="overlay:VoicePanelLine">
+          <TextBlock Text="{Binding Text}" Classes.heard="{Binding Heard}" />
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <!-- The sign steps a few times a second while an answer is on its way, at a width of its own, so that the window
+         keeps its size as it steps. -->
+    <TextBlock Classes="stage" Width="40" HorizontalAlignment="Left" IsVisible="{Binding Waiting}" Text="{Binding Sign}" />
+  </StackPanel>
+</UserControl>

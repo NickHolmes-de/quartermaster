@@ -216,6 +216,43 @@ public sealed class SpeakerTests : IDisposable
     }
 
     [Fact]
+    public void Queue_GoneQuietAfterItsLines_SaysItFinishedOnce()
+    {
+        var finished = 0;
+        using var quiet = new ManualResetEventSlim();
+        _speaker.Finished += () =>
+        {
+            Interlocked.Increment(ref finished);
+            quiet.Set();
+        };
+        _speaker.Start();
+        _speaker.Hold(true);
+
+        _speaker.Say(new ClipSaying("no_focus"));
+        _speaker.Say(new TextSaying("First one."));
+        _speaker.Hold(false);
+
+        Assert.True(quiet.Wait(Wait, TestContext.Current.CancellationToken));
+        Assert.Equal(2, _lines.Count);
+        Assert.Equal(1, finished);
+    }
+
+    [Fact]
+    public async Task Queue_WorkWaitingAfterItsLines_SaysItFinishedBeforeTheWork()
+    {
+        _speaker.Finished += () => _events.Add("finished");
+        StartWithVoice();
+        _speaker.Hold(true);
+
+        _speaker.Say(new ClipSaying("no_focus"));
+        var test = _speaker.TestSpeechAsync("First one.", TestContext.Current.CancellationToken);
+        _speaker.Hold(false);
+        await test.WaitAsync(Wait, TestContext.Current.CancellationToken);
+
+        Assert.Equal(["clip no_focus", "finished", "clip say_again"], _events.Take(3));
+    }
+
+    [Fact]
     public void Callout_Dropped_RaisesNoLine()
     {
         _speaker.Start();
