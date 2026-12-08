@@ -39,14 +39,6 @@ internal abstract class PageModel(SettingsPage page)
 /// <summary>A page whose task is not done yet: it shows its name and nothing else.</summary>
 internal sealed class PlainPageModel(SettingsPage page) : PageModel(page);
 
-/// <summary>Speaking: so far the Callouts switch, as the app last sent it.</summary>
-/// <param name="settings">The settings' state the switch shows and changes.</param>
-internal sealed class SpeakingModel(StatusModel settings) : PageModel(SettingsPage.Speaking)
-{
-    /// <summary>The settings' state the switch shows and changes.</summary>
-    public StatusModel Settings { get; } = settings;
-}
-
 /// <summary>
 /// General: Start with Windows, and the game's folder for when Windows refuses the process's path, picked with the
 /// folder dialog, which the view opens, or cleared. Debug logging and the update feed stay in the settings file alone.

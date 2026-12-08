@@ -18,12 +18,12 @@ public sealed class PipeFramingTests
         { new AppMessage.Refused(RefusalReason.LengthOutsideBound, 5), """{"type":"refused","reason":"lengthOutsideBound","version":5}""" },
         { new AppMessage.Refused(RefusalReason.NotAMessage, 5), """{"type":"refused","reason":"notAMessage","version":5}""" },
         {
-            new AppMessage.SettingsState(Callouts: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null),
-            """{"type":"settingsState","callouts":true,"startWithWindows":false,"gameFolder":null,"gameFolderProblem":null,"privateButton":null,"sharedButton":null}"""
+            new AppMessage.SettingsState(Callouts: true, Debriefs: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null),
+            """{"type":"settingsState","callouts":true,"debriefs":true,"startWithWindows":false,"gameFolder":null,"gameFolderProblem":null,"privateButton":null,"sharedButton":null}"""
         },
         {
-            new AppMessage.SettingsState(Callouts: false, StartWithWindows: true, GameFolder: @"D:\Games\StarCitizen\LIVE", GameFolderProblem: GameFolderProblem.NotOnThisPc, PrivateButton: "Right Ctrl", SharedButton: "button 5 on a controller 1234:ABCD"),
-            """{"type":"settingsState","callouts":false,"startWithWindows":true,"gameFolder":"D:\\Games\\StarCitizen\\LIVE","gameFolderProblem":"notOnThisPc","privateButton":"Right Ctrl","sharedButton":"button 5 on a controller 1234:ABCD"}"""
+            new AppMessage.SettingsState(Callouts: false, Debriefs: false, StartWithWindows: true, GameFolder: @"D:\Games\StarCitizen\LIVE", GameFolderProblem: GameFolderProblem.NotOnThisPc, PrivateButton: "Right Ctrl", SharedButton: "button 5 on a controller 1234:ABCD"),
+            """{"type":"settingsState","callouts":false,"debriefs":false,"startWithWindows":true,"gameFolder":"D:\\Games\\StarCitizen\\LIVE","gameFolderProblem":"notOnThisPc","privateButton":"Right Ctrl","sharedButton":"button 5 on a controller 1234:ABCD"}"""
         },
         { new AppMessage.GameFolderRefused(GameFolderProblem.NoChannelFolder), """{"type":"gameFolderRefused","problem":"noChannelFolder"}""" },
         { new AppMessage.AppState(new AppActivity.Waiting()), """{"type":"appState","activity":{"type":"waiting"}}""" },
@@ -72,7 +72,39 @@ public sealed class PipeFramingTests
         { new UiMessage.SetMuteKey("f14"), """{"type":"setMuteKey","key":"f14"}""" },
         { new UiMessage.SendMuteKey(), """{"type":"sendMuteKey"}""" },
         { new UiMessage.TestMuteKey(), """{"type":"testMuteKey"}""" },
+        { new UiMessage.SetDebriefs(On: false), """{"type":"setDebriefs","on":false}""" },
+        { new UiMessage.SetPlaybackDevice("{0.0.0.00000000}.{device}"), """{"type":"setPlaybackDevice","id":"{0.0.0.00000000}.{device}"}""" },
+        { new UiMessage.SetPlaybackDevice(null), """{"type":"setPlaybackDevice","id":null}""" },
     };
+
+    [Fact]
+    public async Task WriteAsync_PlaybackDevices_WritesItsJsonAndReadsBack()
+    {
+        var devices = new AppMessage.PlaybackDevices([new PlaybackOption("{a}", "Speakers", IsDefault: true), new PlaybackOption("{b}", "Mixer input", IsDefault: false)], "{b}");
+        using var stream = new MemoryStream();
+
+        await PipeFraming.WriteAsync(stream, devices, Token);
+        var bytes = stream.ToArray();
+        stream.Position = 0;
+
+        Assert.Equal(
+            """{"type":"playbackDevices","devices":[{"id":"{a}","name":"Speakers","isDefault":true},{"id":"{b}","name":"Mixer input","isDefault":false}],"picked":"{b}"}""",
+            Encoding.UTF8.GetString(bytes, 4, bytes.Length - 4));
+        var read = Assert.IsType<AppMessage.PlaybackDevices>(await PipeFraming.ReadAppMessageAsync(stream, Token));
+        Assert.Equal(devices.Devices, read.Devices);
+        Assert.Equal("{b}", read.Picked);
+    }
+
+    [Fact]
+    public async Task WriteAsync_PlaybackDevicesNotListed_WritesNull()
+    {
+        using var stream = new MemoryStream();
+
+        await PipeFraming.WriteAsync(stream, new AppMessage.PlaybackDevices(null, null), Token);
+        var bytes = stream.ToArray();
+
+        Assert.Equal("""{"type":"playbackDevices","devices":null,"picked":null}""", Encoding.UTF8.GetString(bytes, 4, bytes.Length - 4));
+    }
 
     [Fact]
     public async Task WriteAsync_DownloadOffer_WritesItsJsonAndReadsBack()

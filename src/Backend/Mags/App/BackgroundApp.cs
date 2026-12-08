@@ -132,6 +132,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private readonly ActionRunner _windowActions;
     private readonly ButtonPicks _buttonPicks;
     private readonly MuteKeySetup _muteKeySetup;
+    private readonly PlaybackChoice _playbackChoice;
     private readonly ModelDownloader _modelDownloader;
     private readonly DownloadOffers _downloadOffers;
 
@@ -538,6 +539,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             voice.Wait ?? ((time, token) => Task.Delay(time, token)),
             message => _pipe?.Send(message),
             log);
+        _playbackChoice = new PlaybackChoice(store, voice.Devices ?? PlaybackDevices.List, message => _pipe?.Send(message), log);
 
         // The overview's step follows what the downloads left in place, and voice is tried again, so that what they
         // placed is taken up with no restart.
@@ -912,6 +914,32 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     }
 
     /// <summary>
+    /// On the dispatcher: sends a connected window the playback devices with the one picked, when they changed. Listing
+    /// them asks Windows' audio service, so it is done only as a window connects and as the device picked changes,
+    /// never at each send of the settings.
+    /// </summary>
+    private void SendPlaybackDevices()
+    {
+        if (_uiConnected)
+        {
+            _playbackChoice.SendDevices(_settings);
+        }
+    }
+
+    /// <summary>
+    /// On the dispatcher: keeps the playback device the Speaking page picked, when it is connected, or Windows' default
+    /// for null, and speaks on it from the next thing said.
+    /// </summary>
+    private void SetPlaybackDevice(string? id)
+    {
+        if (_playbackChoice.Set(id, _settings) is { } changed)
+        {
+            _settings = changed;
+            _output.Use(changed.PlaybackDevice);
+        }
+    }
+
+    /// <summary>
     /// On the dispatcher: keeps the mute key the Voice Chat page picked, when nothing makes it unusable (LOCAL-13), and
     /// uses it from the next press.
     /// </summary>
@@ -931,7 +959,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private AppMessage.SettingsState SettingsShown()
     {
         var (privateButton, sharedButton) = _buttonPicks.Names(_settings.Buttons);
-        return new(_settings.Callouts, _startsWithWindows, _settings.GameFolder, _gameFolderProblem, privateButton, sharedButton);
+        return new(_settings.Callouts, _settings.Debriefs, _startsWithWindows, _settings.GameFolder, _gameFolderProblem, privateButton, sharedButton);
     }
 
     /// <summary>
@@ -1040,9 +1068,15 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     public bool DebriefsOn => _settings.Debriefs;
 
     /// <inheritdoc/>
-    public void ToggleDebriefs() => PostUnlessStopped(() =>
+    public void ToggleDebriefs() => PostUnlessStopped(() => SetDebriefs(settings => !settings.Debriefs));
+
+    /// <summary>
+    /// On the dispatcher: switches the debriefs as the tray or the window asks, as <see cref="SetCallouts"/> does the
+    /// callouts. The triggers read the setting as each debrief falls due, so it takes effect at once.
+    /// </summary>
+    private void SetDebriefs(Func<Settings, bool> wanted)
     {
-        if (_store.Update(settings => settings with { Debriefs = !settings.Debriefs }) is { } changed)
+        if (_store.Update(settings => settings with { Debriefs = wanted(settings) }) is { } changed)
         {
             _settings = changed;
             _log.Info(changed.Debriefs ? "The debriefs were switched on" : "The debriefs were switched off");
@@ -1051,7 +1085,9 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         {
             _log.Warning("The debriefs' setting was not kept, since the settings can't be written");
         }
-    });
+
+        SendSettings();
+    }
 
     /// <inheritdoc/>
     public void OpenButtonPicking() => PostUnlessStopped(() => _launcher.OpenCommand(ConsoleCommands.VoiceCommand.PickPrivate));
@@ -1166,7 +1202,9 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _appStateSent = null;
         _setupStateSent = null;
         _muteKeySetup.Connected();
+        _playbackChoice.Connected();
         SendSettings();
+        SendPlaybackDevices();
         SendAppState();
         SendSetupState();
         _pipe?.Send(new AppMessage.OverlayState(_overlayShown));
@@ -1243,6 +1281,9 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             // A window that asks for what is already held, as one that raced the tray's change, is only answered.
             UiMessage.SetCallouts { On: var on } when on == _settings.Callouts => SendSettings,
             UiMessage.SetCallouts { On: var on } => () => SetCallouts(_ => on),
+            UiMessage.SetDebriefs { On: var on } when on == _settings.Debriefs => SendSettings,
+            UiMessage.SetDebriefs { On: var on } => () => SetDebriefs(_ => on),
+            UiMessage.SetPlaybackDevice { Id: var id } => () => SetPlaybackDevice(id),
 
             UiMessage.SetupSeen => MarkSetupSeen,
 
@@ -1680,6 +1721,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         {
             // A change made outside the app, as in an editor, reaches an open window too.
             var shown = SettingsShown();
+            var device = _settings.PlaybackDevice;
             _settings = read;
             _settingsRetries = 0;
             CheckGameFolder();
@@ -1690,6 +1732,10 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             }
 
             SendMuteKeys();
+            if (read.PlaybackDevice != device)
+            {
+                SendPlaybackDevices();
+            }
 
             SendSetupState();
         }

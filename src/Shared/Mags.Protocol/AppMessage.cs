@@ -24,8 +24,20 @@ namespace Mags.Protocol;
 [JsonDerivedType(typeof(DownloadOffer), "downloadOffer")]
 [JsonDerivedType(typeof(ButtonHeard), "buttonHeard")]
 [JsonDerivedType(typeof(MuteKeys), "muteKeys")]
+[JsonDerivedType(typeof(PlaybackDevices), "playbackDevices")]
 public closed record AppMessage
 {
+    /// <summary>
+    /// The connected playback devices, in Windows' order, and the one <paramref name="Picked"/> to speak on, as
+    /// <c>voice output</c> lists them. Sent once a client connects, and again when the list or the pick changes.
+    /// </summary>
+    /// <param name="Devices">The connected devices; null when Windows' devices can't be listed.</param>
+    /// <param name="Picked">
+    /// The ID of the device the settings name; null for Windows' default. One not in <paramref name="Devices"/> is
+    /// missing, and Windows' default plays in its place until it is back.
+    /// </param>
+    public sealed record PlaybackDevices(IReadOnlyList<PlaybackOption>? Devices, string? Picked) : AppMessage;
+
     /// <summary>
     /// An action of <paramref name="Kind"/> runs, with the <paramref name="Id"/> the app gave it, which a cancel names.
     /// Sent as it starts, and again to a window that connects while it runs.
@@ -63,6 +75,7 @@ public closed record AppMessage
     /// made it, so that the window and the tray never disagree.
     /// </summary>
     /// <param name="Callouts">Whether the callouts play.</param>
+    /// <param name="Debriefs">Whether the debriefs play.</param>
     /// <param name="StartWithWindows">Whether the app starts with Windows, as the tray's check mark shows it.</param>
     /// <param name="GameFolder">The game's folder set as the override, as written; null when none is.</param>
     /// <param name="GameFolderProblem">Why the folder set is not used (GAME-21); null when none is set or it is used.</param>
@@ -70,6 +83,7 @@ public closed record AppMessage
     /// <param name="SharedButton">The shared push-to-talk button's name; null when none is picked.</param>
     public sealed record SettingsState(
         bool Callouts,
+        bool Debriefs,
         bool StartWithWindows,
         string? GameFolder,
         GameFolderProblem? GameFolderProblem,

@@ -93,7 +93,10 @@ internal sealed partial class App : Application
             _settings.VoiceChat.KeyRequested += key => _ = link.SendAsync(new UiMessage.SetMuteKey(key), _token);
             _settings.VoiceChat.SendRequested += () => _ = link.SendAsync(new UiMessage.SendMuteKey(), _token);
             _settings.VoiceChat.TestRequested += () => _ = link.SendAsync(new UiMessage.TestMuteKey(), _token);
+            link.PlaybackDevicesChanged += devices => Dispatcher.UIThread.Post(() => _settings.Speaking.ShowDevices(devices));
+            _settings.Speaking.DeviceRequested += id => _ = RequestAsync(new UiMessage.SetPlaybackDevice(id), _settings.Speaking.PutDeviceBack);
             _model.CalloutsRequested += on => _ = RequestAsync(new UiMessage.SetCallouts(on), () => _model.PutCalloutsBack(!on));
+            _model.DebriefsRequested += on => _ = RequestAsync(new UiMessage.SetDebriefs(on), () => _model.PutDebriefsBack(!on));
             _model.StartWithWindowsRequested += on => _ = RequestAsync(new UiMessage.SetStartWithWindows(on), () => _model.PutStartWithWindowsBack(!on));
             _settings.General.GameFolderRequested += folder => _ = RequestAsync(new UiMessage.SetGameFolder(folder), _model.ShowGameFolderNotSent);
             if (!Start.OverlayOnly)
@@ -194,6 +197,7 @@ internal sealed partial class App : Application
             _settings.VoiceFiles.Show(null);
             _settings.PushToTalk.ShowHeard(null);
             _settings.VoiceChat.Show(null);
+            _settings.Speaking.ShowDevices(null);
             _settings.ShowSetup(null);
             _overlayModel.Show(null);
         }

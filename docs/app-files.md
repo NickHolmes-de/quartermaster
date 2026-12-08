@@ -11,7 +11,7 @@ Every file the app writes is in its folder under the player's local application 
 | `ledger.jsonl` | The ledger: its records, one JSON object a line (`docs/ledger.md`) | The background app and `label` |
 | `mags.log` | The app's log, started afresh at each start | The background app |
 | `mags.1.log` | The previous run's log | The background app, at its start |
-| `settings.json` | The settings | The background app, from the tray menu, and `voice pick`, `voice clear` and `voice output` |
+| `settings.json` | The settings | The background app, from the tray menu and the settings window, and `voice pick`, `voice clear` and `voice output` |
 | `cache\` | The telemetry definitions per channel (`docs/telemetry-signals.md` "The Definitions") | Any part that loads them |
 | `clips\` | The prerecorded clips, with `clips.txt` naming each one's words and voice (`docs/voice-speaking.md` "The Clips") | `mags voice clips` |
 | `spelled-words.txt` | Each word the speaking voice has spelled out, with its count, and its temporary file while it is written (`docs/voice-speaking.md` "The Speaking Voice") | The background app, once voice has loaded |

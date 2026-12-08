@@ -5,6 +5,26 @@
              x:DataType="pages:SpeakingModel">
   <StackPanel Spacing="20">
     <TextBlock Classes="h1" Text="{Binding Title}" />
+    <StackPanel Spacing="8">
+      <TextBlock Classes="section" Text="WHERE MAGS SPEAKS" />
+      <TextBlock TextWrapping="Wrap"
+                 Classes="muted"
+                 Text="The clips and the speaking voice play on this device. Pick a virtual mixer's input, such as VoiceMeeter's, to let your voice chat hear Mags too." />
+      <ComboBox MinWidth="320"
+                ItemsSource="{Binding Devices}"
+                SelectedItem="{Binding Selected, Mode=TwoWay}"
+                IsEnabled="{Binding DevicesKnown}">
+        <ComboBox.ItemTemplate>
+          <DataTemplate x:DataType="pages:DeviceChoice">
+            <TextBlock Text="{Binding Text}" />
+          </DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
+      <TextBlock TextWrapping="Wrap"
+                 Classes="error"
+                 IsVisible="{Binding DeviceNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                 Text="{Binding DeviceNote}" />
+    </StackPanel>
     <!-- A setting's row: label on the left, switch on the right, a divider below. -->
     <StackPanel Spacing="16">
       <DockPanel>
@@ -18,6 +38,20 @@
         <StackPanel Spacing="4" VerticalAlignment="Center">
           <TextBlock x:Name="CalloutsLabel" Classes="label" Text="Callouts" />
           <TextBlock Classes="muted" TextWrapping="Wrap" Text="Speaks up without being asked when something in the game needs saying." />
+        </StackPanel>
+      </DockPanel>
+      <Border Classes="divider" />
+      <DockPanel>
+        <ToggleSwitch DockPanel.Dock="Right"
+                      OnContent=""
+                      OffContent=""
+                      MinWidth="0"
+                      AutomationProperties.LabeledBy="{Binding #DebriefsLabel}"
+                      IsEnabled="{Binding Settings.Known}"
+                      IsChecked="{Binding Settings.DebriefsOn, Mode=TwoWay}" />
+        <StackPanel Spacing="4" VerticalAlignment="Center">
+          <TextBlock x:Name="DebriefsLabel" Classes="label" Text="Debriefs" />
+          <TextBlock Classes="muted" TextWrapping="Wrap" Text="Sums up a run once it ends, and the session as you leave or quit." />
         </StackPanel>
       </DockPanel>
       <Border Classes="divider" />

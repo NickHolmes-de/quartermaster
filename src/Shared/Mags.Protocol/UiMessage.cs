@@ -22,8 +22,22 @@ namespace Mags.Protocol;
 [JsonDerivedType(typeof(SetMuteKey), "setMuteKey")]
 [JsonDerivedType(typeof(SendMuteKey), "sendMuteKey")]
 [JsonDerivedType(typeof(TestMuteKey), "testMuteKey")]
+[JsonDerivedType(typeof(SetDebriefs), "setDebriefs")]
+[JsonDerivedType(typeof(SetPlaybackDevice), "setPlaybackDevice")]
 public closed record UiMessage
 {
+    /// <summary>
+    /// The player switched the debriefs <paramref name="On"/> or off, as <see cref="SetCallouts"/> does the callouts.
+    /// </summary>
+    public sealed record SetDebriefs(bool On) : UiMessage;
+
+    /// <summary>
+    /// The player picked the playback device <paramref name="Id"/> to speak on, or Windows' default with null, as
+    /// <c>voice output</c> does. The app keeps only a device it lists as connected, and answers with an
+    /// <see cref="AppMessage.PlaybackDevices"/> either way.
+    /// </summary>
+    public sealed record SetPlaybackDevice(string? Id) : UiMessage;
+
     /// <summary>
     /// The player picked <paramref name="Key"/>, one of F13 to F24, as the voice chat's mute key. The app keeps it only
     /// when nothing makes it unusable (LOCAL-13), and answers with a <see cref="AppMessage.MuteKeys"/> either way.

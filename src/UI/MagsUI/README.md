@@ -1,6 +1,6 @@
 # MagsUI
 
-The UI executable, `MagsUI.exe`: a NativeAOT program of its own, on Avalonia 12 with compiled bindings only, that holds the app's windows and is a facade over the background app, which it reaches over the pipe (ADR 0043). Only the background app starts it, from the tray's "Settings…" and "Overlay", and by itself at the first start. So far it shows the settings window, which says whether it reached the background app, has its pages in ADR 0047's order with the overview and the first start's walk, and switches the callouts and Start with Windows and sets the game's folder through it, and the overlay's placeholder, which shows one reading over the game. How it runs is `docs/app.md` "The UI Executable".
+The UI executable, `MagsUI.exe`: a NativeAOT program of its own, on Avalonia 12 with compiled bindings only, that holds the app's windows and is a facade over the background app, which it reaches over the pipe (ADR 0043). Only the background app starts it, from the tray's "Settings…" and "Overlay", and by itself at the first start. So far it shows the settings window, which says whether it reached the background app, has its pages in ADR 0047's order with the overview and the first start's walk, and switches the callouts, the debriefs and Start with Windows and sets the playback device and the game's folder through it, and the overlay's placeholder, which shows one reading over the game. How it runs is `docs/app.md` "The UI Executable".
 
 ## Entry Points
 
@@ -13,7 +13,7 @@ The UI executable, `MagsUI.exe`: a NativeAOT program of its own, on Avalonia 12 
 ## Folders
 
 - `Link/`: the link to the background app and its states.
-- `Pages/`: the settings window's pages, each a model and its view: `SettingUpModel` (the overview and its steps), `SpeakingModel`, `GeneralModel`, whose view opens the folder dialog, and `PlainPageModel`.
+- `Pages/`: the settings window's pages, each a model and its view: `SettingUpModel` (the overview and its steps), `SpeakingModel` (the playback device and the Callouts and Debriefs switches), `GeneralModel`, whose view opens the folder dialog, and `PlainPageModel`.
 - `Native/`: the Windows calls beside Avalonia's, through `LibraryImport`.
 - `Themes/`: `MagsDark.axaml`, the UI's look, Mags Dark: its named colours and brushes, Fluent's dark palette and the style classes a view uses in place of a colour of its own, which `App.axaml` includes (`docs/app.md` "The UI Executable").
 
@@ -25,4 +25,4 @@ The UI executable, `MagsUI.exe`: a NativeAOT program of its own, on Avalonia 12 
 
 ## Tests
 
-`tests/Mags.Tests/MagsUI/`: `Link/` for the link's states, `SettingsModelTests` for the pages, the walk and the overview's steps, `UiStartTests` for the command line, `StatusModelTests` for the settings as the app sent them and the General page's requests, `OverlayFollowerTests` for when the overlay shows and the process ends, and `OverlayModelTests` for the reading and the overlay's window styles. The handshake itself is tested in `Protocol/PipeClientTests.cs`. The overlay drawn over a window, letting a click through and leaving the focus, was checked by hand on the published executable (`docs/app-measuring.md` "The UI Executable").
+`tests/Mags.Tests/MagsUI/`: `Link/` for the link's states, `SettingsModelTests` for the pages, the walk and the overview's steps, `UiStartTests` for the command line, `StatusModelTests` for the settings as the app sent them and the General page's requests, `SpeakingModelTests` for the devices' list and the Debriefs switch, `OverlayFollowerTests` for when the overlay shows and the process ends, and `OverlayModelTests` for the reading and the overlay's window styles. The handshake itself is tested in `Protocol/PipeClientTests.cs`. The overlay drawn over a window, letting a click through and leaving the focus, was checked by hand on the published executable (`docs/app-measuring.md` "The UI Executable").

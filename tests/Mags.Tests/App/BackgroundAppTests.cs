@@ -25,6 +25,13 @@ public sealed class BackgroundAppTests : IDisposable
     private readonly FakeButtonReader _reader = new();
     private readonly FakeButtonPicker _picker = new();
 
+    // The playback devices the app lists, made up, so that the test never asks Windows.
+    private volatile IReadOnlyList<Mags.Voice.Speaking.PlaybackDevice>? _devices =
+    [
+        new("{speakers}", "Speakers", IsDefault: true),
+        new("{mixer}", "Mixer input", IsDefault: false),
+    ];
+
     // Whether the UI's window is in front, for a pick of a button (DATA-26).
     private volatile bool _inFront = true;
     private readonly FakeGameKeyboard _keyboard = new();
@@ -54,7 +61,7 @@ public sealed class BackgroundAppTests : IDisposable
         _tray,
         new FakeLauncher(_opened, _commands),
         _folder,
-        new VoiceParts(_reader, _picker, new FakeMicrophone(), _keyboard, _speech, _ => { }, _keys, _output, _voiceLoader, new FakeLlmClient(), downloads, _ => _inFront),
+        new VoiceParts(_reader, _picker, new FakeMicrophone(), _keyboard, _speech, _ => { }, _keys, _output, _voiceLoader, new FakeLlmClient(), downloads, _ => _inFront, Devices: () => _devices),
         pipeName,
         events,
         updater,
@@ -1076,8 +1083,11 @@ public sealed class BackgroundAppTests : IDisposable
 
         await using var ui = await ConnectUiAsync();
 
-        Assert.Equal(new AppMessage.SettingsState(Callouts: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null), await ReadAsync(ui));
+        Assert.Equal(new AppMessage.SettingsState(Callouts: true, Debriefs: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null), await ReadAsync(ui));
         Assert.Equal("f13", Assert.IsType<AppMessage.MuteKeys>(await ReadAsync(ui)).Current);
+        var devices = Assert.IsType<AppMessage.PlaybackDevices>(await ReadAsync(ui));
+        Assert.Equal([new PlaybackOption("{speakers}", "Speakers", IsDefault: true), new PlaybackOption("{mixer}", "Mixer input", IsDefault: false)], devices.Devices);
+        Assert.Null(devices.Picked);
         Assert.Equal(new AppMessage.AppState(new AppActivity.Waiting()), await ReadAsync(ui));
         Assert.IsType<AppMessage.SetupState>(await ReadAsync(ui));
         Assert.Equal(new AppMessage.OverlayState(Shown: false), await ReadAsync(ui));
@@ -1132,7 +1142,7 @@ public sealed class BackgroundAppTests : IDisposable
         await Eventually(() => _commands.Contains(UiStartedForOverlay));
 
         await using var ui = await ConnectUiAsync();
-        for (var i = 0; i < 4; i++)
+        for (var i = 0; i < 5; i++)
         {
             await ReadAsync(ui);
         }
@@ -1207,7 +1217,7 @@ public sealed class BackgroundAppTests : IDisposable
 
         await ui.WriteAsync(new UiMessage.SetCallouts(On: false), TestContext.Current.CancellationToken);
 
-        Assert.Equal(new AppMessage.SettingsState(Callouts: false, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null), await ReadAsync(ui));
+        Assert.Equal(new AppMessage.SettingsState(Callouts: false, Debriefs: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null), await ReadAsync(ui));
         Assert.False(Commands.CalloutsOn);
         Assert.False(new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Load().Callouts);
         Assert.Contains("The callouts were switched off", _logText.ToString(), StringComparison.Ordinal);
@@ -1225,7 +1235,7 @@ public sealed class BackgroundAppTests : IDisposable
 
         await ui.WriteAsync(new UiMessage.SetCallouts(On: true), TestContext.Current.CancellationToken);
 
-        Assert.Equal(new AppMessage.SettingsState(Callouts: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null), await ReadAsync(ui));
+        Assert.Equal(new AppMessage.SettingsState(Callouts: true, Debriefs: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null), await ReadAsync(ui));
         Assert.DoesNotContain("The callouts were switched", _logText.ToString(), StringComparison.Ordinal);
 
         await _app.ShutdownAsync();
@@ -1373,7 +1383,7 @@ public sealed class BackgroundAppTests : IDisposable
 
         Commands.ToggleCallouts();
 
-        Assert.Equal(new AppMessage.SettingsState(Callouts: false, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null), await ReadAsync(ui));
+        Assert.Equal(new AppMessage.SettingsState(Callouts: false, Debriefs: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null), await ReadAsync(ui));
 
         await _app.ShutdownAsync();
         await run;
@@ -1391,7 +1401,7 @@ public sealed class BackgroundAppTests : IDisposable
 
         await ui.WriteAsync(new UiMessage.SetCallouts(On: false), TestContext.Current.CancellationToken);
 
-        Assert.Equal(new AppMessage.SettingsState(Callouts: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null), await ReadAsync(ui));
+        Assert.Equal(new AppMessage.SettingsState(Callouts: true, Debriefs: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null), await ReadAsync(ui));
         Assert.True(Commands.CalloutsOn);
         Assert.Contains("The callouts' setting was not kept, since the settings can't be written", _logText.ToString(), StringComparison.Ordinal);
 
@@ -1399,11 +1409,133 @@ public sealed class BackgroundAppTests : IDisposable
         await run;
     }
 
-    /// <summary>Connects as the UI does, and reads the five messages the app sends a UI that connects.</summary>
+    [Fact]
+    public async Task Pipe_SetDebriefs_WritesItAndSendsWhatWasWritten()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await using var ui = await OpenUiAsync();
+
+        await ui.WriteAsync(new UiMessage.SetDebriefs(On: false), TestContext.Current.CancellationToken);
+
+        Assert.False(Assert.IsType<AppMessage.SettingsState>(await ReadAsync(ui)).Debriefs);
+        Assert.False(Commands.DebriefsOn);
+        Assert.False(new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Load().Debriefs);
+        Assert.Contains("The debriefs were switched off", _logText.ToString(), StringComparison.Ordinal);
+
+        // Asked for what is held: answered without a write.
+        await ui.WriteAsync(new UiMessage.SetDebriefs(On: false), TestContext.Current.CancellationToken);
+
+        Assert.False(Assert.IsType<AppMessage.SettingsState>(await ReadAsync(ui)).Debriefs);
+        Assert.Equal(1, Count("The debriefs were switched"));
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Pipe_TheTrayTogglesDebriefs_SendsTheNewState()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await using var ui = await OpenUiAsync();
+
+        Commands.ToggleDebriefs();
+
+        Assert.Equal(new AppMessage.SettingsState(Callouts: true, Debriefs: false, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null), await ReadAsync(ui));
+        Assert.False(Commands.DebriefsOn);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Pipe_SetPlaybackDevice_AConnectedOne_WritesItUsesItAndNeverLogsIt()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await using var ui = await OpenUiAsync();
+
+        await ui.WriteAsync(new UiMessage.SetPlaybackDevice("{mixer}"), TestContext.Current.CancellationToken);
+
+        Assert.Equal("{mixer}", (await ReadUntilAsync<AppMessage.PlaybackDevices>(ui)).Picked);
+        Assert.Equal("{mixer}", new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Load().PlaybackDevice);
+        await Eventually(() => _output.Device == "{mixer}");
+        Assert.Contains("The app speaks on the playback device picked", _logText.ToString(), StringComparison.Ordinal);
+
+        // Windows' default again.
+        await ui.WriteAsync(new UiMessage.SetPlaybackDevice(null), TestContext.Current.CancellationToken);
+
+        Assert.Null((await ReadUntilAsync<AppMessage.PlaybackDevices>(ui)).Picked);
+        Assert.Null(new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Load().PlaybackDevice);
+        await Eventually(() => _output.Device is null);
+        Assert.Contains("The app speaks on Windows' default playback device", _logText.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("mixer", _logText.ToString(), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Speakers", _logText.ToString(), StringComparison.Ordinal);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Pipe_SetPlaybackDevice_NotConnected_KeepsNothingAndSendsTheListAgain()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await using var ui = await OpenUiAsync();
+
+        await ui.WriteAsync(new UiMessage.SetPlaybackDevice("{unplugged}"), TestContext.Current.CancellationToken);
+
+        Assert.Null(Assert.IsType<AppMessage.PlaybackDevices>(await ReadAsync(ui)).Picked);
+        Assert.Null(new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Load().PlaybackDevice);
+        Assert.Contains("The playback device picked was not kept, since it is not connected", _logText.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("unplugged", _logText.ToString(), StringComparison.Ordinal);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Pipe_ThePickChangedInTheFile_SendsTheDevicesAgain()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await using var ui = await OpenUiAsync();
+
+        // As voice output writes it.
+        new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Update(settings => settings with { PlaybackDevice = "{mixer}" });
+
+        Assert.Equal("{mixer}", (await ReadUntilAsync<AppMessage.PlaybackDevices>(ui)).Picked);
+        await Eventually(() => _output.Device == "{mixer}");
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Pipe_ASettingChanged_ListsNoDevices()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await using var ui = await OpenUiAsync();
+        _devices = null;
+
+        Commands.ToggleCallouts();
+        Commands.ToggleDebriefs();
+
+        // Only the two settings, with no list between them, though the devices would now differ.
+        Assert.False(Assert.IsType<AppMessage.SettingsState>(await ReadAsync(ui)).Callouts);
+        Assert.False(Assert.IsType<AppMessage.SettingsState>(await ReadAsync(ui)).Debriefs);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    /// <summary>Connects as the UI does, and reads the six messages the app sends a UI that connects.</summary>
     private async Task<UiEnd> OpenUiAsync()
     {
         var ui = await ConnectUiAsync();
-        for (var i = 0; i < 5; i++)
+        for (var i = 0; i < 6; i++)
         {
             await ReadAsync(ui);
         }

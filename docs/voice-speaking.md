@@ -22,10 +22,11 @@ Every fixed thing the app says is a prerecorded clip, so that it plays at once (
 The clips, the tone and the speaking voice all play on one device: Windows' default playback device (`eConsole`), or the one the player picked. A picked device lets the voice chat hear the app: the player points it at a virtual mixer's input, such as VoiceMeeter's AUX input, and routes that input to both the headphones and the chat's microphone, while Windows' default and every other app stay as they are (#151).
 
 - **Opened by its ID** (`WasapiSpeakers`, `IMMDeviceEnumerator.GetDevice`), not left to Windows' per-app device setting, since that setting does not hold for an app whose streams come and go between two things said ("The Clips").
-- **`mags voice output`** lists the connected playback devices (`PlaybackDevices`), numbered, marking Windows' default and the one the app speaks on. `voice output <number>` keeps that device's ID as `playbackDevice` in the settings, and `voice output default` forgets it (`docs/app-files.md` "The Settings"). It exits 0, and 1 for a choice not in the list or settings that can't be written.
-- **It takes effect at once**, as a picked button does, since the background app reads the settings again when they change (`docs/voice.md` "Loading Voice"); `voice test-speech` uses it at once too.
+- **The Speaking page** lists the connected playback devices (`PlaybackDevices`), Windows' default first, marking the device Windows plays on and the one the app speaks on, and keeps the one the player picks, or Windows' default, as `playbackDevice` in the settings (`docs/app-files.md` "The Settings"). The background app lists them and keeps only a device it listed (`PlaybackChoice`, `docs/app-pipe.md` "The Settings"). A picked device that is not connected is said on the page, with none selected.
+- **`mags voice output`**, the developer's, lists them in the console, numbered, with the same marks. `voice output <number>` keeps that device's ID, and `voice output default` forgets it. It exits 0, and 1 for a choice not in the list or settings that can't be written.
+- **It takes effect at once**: a pick from the page is used from the next thing said, and one from the console as the background app reads the settings again (`docs/voice.md` "Loading Voice"); `voice test-speech` uses it at once too.
 - **A picked device that is missing**, unplugged or disabled, or a mixer not running, has Windows' default play in its place, from the next thing said, and the picked one is used again once it is back. The log says when it goes missing and when it is back, never which device.
-- **Its name and ID are shown only in the console** and kept only in the settings, never logged (DATA-21).
+- **Its name and ID are shown only on the Speaking page and in the console**, and kept only in the settings, never logged (DATA-21).
 
 ## The Speaking Voice
 

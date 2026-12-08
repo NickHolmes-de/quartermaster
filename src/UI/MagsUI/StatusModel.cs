@@ -6,7 +6,7 @@ namespace MagsUI;
 
 /// <summary>
 /// What the window shows, which it binds to with compiled bindings: the link's sentence, and the settings as the
-/// background app last sent them: the Callouts and Start with Windows switches, and the game's folder with a note on
+/// background app last sent them: the Callouts, Debriefs and Start with Windows switches, and the game's folder with a note on
 /// why it is not used. The settings can be changed only while the app's state is known.
 /// </summary>
 internal sealed class StatusModel : INotifyPropertyChanged
@@ -23,6 +23,7 @@ internal sealed class StatusModel : INotifyPropertyChanged
     private string _status = new LinkState(new Reaching()).Text;
     private bool _known;
     private bool _calloutsOn;
+    private bool _debriefsOn;
     private bool _startWithWindows;
     private string? _gameFolder;
     private string _gameFolderNote = "";
@@ -36,6 +37,9 @@ internal sealed class StatusModel : INotifyPropertyChanged
 
     /// <summary>Raised when the player flips the Callouts switch, with the state they asked for.</summary>
     public event Action<bool>? CalloutsRequested;
+
+    /// <summary>Raised when the player flips the Debriefs switch, with the state they asked for.</summary>
+    public event Action<bool>? DebriefsRequested;
 
     /// <summary>Raised when the player flips the Start with Windows switch, with the state they asked for.</summary>
     public event Action<bool>? StartWithWindowsRequested;
@@ -66,6 +70,19 @@ internal sealed class StatusModel : INotifyPropertyChanged
             if (Set(ref _calloutsOn, value, nameof(CalloutsOn)))
             {
                 CalloutsRequested?.Invoke(value);
+            }
+        }
+    }
+
+    /// <summary>The Debriefs switch, as <see cref="CalloutsOn"/> is.</summary>
+    public bool DebriefsOn
+    {
+        get => _debriefsOn;
+        set
+        {
+            if (Set(ref _debriefsOn, value, nameof(DebriefsOn)))
+            {
+                DebriefsRequested?.Invoke(value);
             }
         }
     }
@@ -132,6 +149,7 @@ internal sealed class StatusModel : INotifyPropertyChanged
     {
         Known = true;
         PutCalloutsBack(state.Callouts);
+        PutDebriefsBack(state.Debriefs);
         PutStartWithWindowsBack(state.StartWithWindows);
         if (state.GameFolder != _gameFolder)
         {
@@ -158,6 +176,9 @@ internal sealed class StatusModel : INotifyPropertyChanged
     /// asking for a change.
     /// </summary>
     public void PutCalloutsBack(bool on) => Set(ref _calloutsOn, on, nameof(CalloutsOn));
+
+    /// <summary>Puts the Debriefs switch back, as <see cref="PutCalloutsBack"/> does.</summary>
+    public void PutDebriefsBack(bool on) => Set(ref _debriefsOn, on, nameof(DebriefsOn));
 
     /// <summary>Puts the Start with Windows switch back, as <see cref="PutCalloutsBack"/> does.</summary>
     public void PutStartWithWindowsBack(bool on) => Set(ref _startWithWindows, on, nameof(StartWithWindows));

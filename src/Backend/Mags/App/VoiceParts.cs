@@ -29,6 +29,7 @@ namespace Mags.App;
 /// Windows' own.
 /// </param>
 /// <param name="Wait">Waits a time, as the mute key's send and test do; null for the clock's own.</param>
+/// <param name="Devices">Lists the connected playback devices, for the Speaking page; null for Windows' own.</param>
 internal sealed record VoiceParts(
     IButtonReader Reader,
     IButtonPicker Picker,
@@ -42,7 +43,8 @@ internal sealed record VoiceParts(
     ILlmClient Llm,
     HttpMessageHandler? Downloads = null,
     Func<int, bool>? InFront = null,
-    Func<TimeSpan, CancellationToken, Task>? Wait = null);
+    Func<TimeSpan, CancellationToken, Task>? Wait = null,
+    Func<IReadOnlyList<PlaybackDevice>?>? Devices = null);
 
 /// <summary>The Windows system sounds that stand in for a missing clip: <c>MessageBeep</c>'s.</summary>
 internal enum SystemSound : uint

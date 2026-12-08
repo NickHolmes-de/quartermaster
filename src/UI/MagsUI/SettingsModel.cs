@@ -27,13 +27,14 @@ internal sealed class SettingsModel : INotifyPropertyChanged
         VoiceFiles = new VoiceFilesModel(Actions);
         PushToTalk = new PushToTalkModel(status, Actions);
         VoiceChat = new VoiceChatModel(Actions);
+        Speaking = new SpeakingModel(status);
         Pages =
         [
             _settingUp,
             VoiceFiles,
             PushToTalk,
             VoiceChat,
-            new SpeakingModel(status),
+            Speaking,
             new PlainPageModel(SettingsPage.AnthropicKey),
             new PlainPageModel(SettingsPage.GameData),
             new PlainPageModel(SettingsPage.Overlay),
@@ -67,6 +68,9 @@ internal sealed class SettingsModel : INotifyPropertyChanged
 
     /// <summary>Voice Chat, whose mute key the player picks, sends and tests.</summary>
     public VoiceChatModel VoiceChat { get; }
+
+    /// <summary>Speaking, whose playback device and switches the player sets.</summary>
+    public SpeakingModel Speaking { get; }
 
     /// <summary>General, whose folder the player picks.</summary>
     public GeneralModel General { get; }
