@@ -22,6 +22,10 @@ public sealed class BackgroundAppTests : IDisposable
     private readonly List<string> _opened = [];
     private readonly List<string> _commands = [];
     private readonly FakeButtonReader _reader = new();
+    private readonly FakeButtonPicker _picker = new();
+
+    // Whether the UI's window is in front, for a pick of a button (DATA-26).
+    private volatile bool _inFront = true;
     private readonly FakeGameKeyboard _keyboard = new();
     private readonly FakeKeyStore _keys = new() { Keys = { ["anthropic"] = "sk-ant-api03-MARKERkey000000000000" } };
     private readonly FakeSynthesisLoader _voiceLoader = new(new Mags.Voice.Speaking.Lexicon([]), []);
@@ -49,7 +53,7 @@ public sealed class BackgroundAppTests : IDisposable
         _tray,
         new FakeLauncher(_opened, _commands),
         _folder,
-        new VoiceParts(_reader, new FakeMicrophone(), _keyboard, _speech, _ => { }, _keys, _output, _voiceLoader, new FakeLlmClient(), downloads),
+        new VoiceParts(_reader, _picker, new FakeMicrophone(), _keyboard, _speech, _ => { }, _keys, _output, _voiceLoader, new FakeLlmClient(), downloads, _ => _inFront),
         pipeName,
         events,
         updater,
@@ -719,6 +723,186 @@ public sealed class BackgroundAppTests : IDisposable
     }
 
     [Fact]
+    public async Task Pipe_PickButton_APressIsKeptNamedAndReadOnceThePickEnds()
+    {
+        var store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
+        store.Save(new Settings { StartWithWindows = false, SetupSeen = true, SharedButton = PushToTalkButton.Key(0x1D, extended: true) });
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await Eventually(() => _reader.Reading);
+        await using var ui = await OpenUiAsync();
+
+        await ui.WriteAsync(new UiMessage.PickButton(ButtonMode.Private), TestContext.Current.CancellationToken);
+        Assert.Equal(ActionKind.PickButton, (await ReadUntilAsync<AppMessage.ActionStarted>(ui)).Kind);
+        await Eventually(() => _picker.Waiting);
+
+        // Raw Input is registered once per process, so push-to-talk reads nothing while the pick does.
+        Assert.False(_reader.Reading);
+        Assert.Equal(TimeSpan.FromSeconds(10), _picker.Waited);
+        Assert.False(Commands.OffersVoiceAgain);
+
+        // A second pick is refused, and leaves the first holding the buttons.
+        await ui.WriteAsync(new UiMessage.PickButton(ButtonMode.Shared), TestContext.Current.CancellationToken);
+        Assert.Equal(ActionRefusal.AnotherRuns, (await ReadUntilAsync<AppMessage.ActionRefused>(ui)).Reason);
+        Assert.False(Commands.OffersVoiceAgain);
+        Assert.True(_picker.Press(PushToTalkButton.Key(0x3E, extended: false), "F4 by name"));
+
+        var heard = await ReadUntilAsync<AppMessage.ButtonHeard>(ui);
+        Assert.Equal((ButtonMode.Private, "F4 by name", (ButtonRefusal?)null), (heard.Mode, heard.Name, heard.Refusal));
+        Assert.NotNull(heard.BoundTo);
+        var settings = await ReadUntilAsync<AppMessage.SettingsState>(ui);
+        Assert.Equal(("key 3E", "key 1D"), (settings.PrivateButton, settings.SharedButton));
+        Assert.Equal(ActionOutcome.Done, (await ReadUntilAsync<AppMessage.ActionEnded>(ui)).Outcome);
+
+        Assert.Equal(PushToTalkButton.Key(0x3E, extended: false), store.Load().PrivateButton);
+        await Eventually(() => _reader.Reading && _reader.Buttons?.Private is not null);
+        Assert.DoesNotContain("F4 by name", _logText.ToString(), StringComparison.Ordinal);
+        Assert.Contains("The private push-to-talk button was picked, a key bound in the game", _logText.ToString(), StringComparison.Ordinal);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Pipe_PickButton_TheFirstButton_StartsPushToTalk()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await Eventually(() => _logText.ToString().Contains("no push-to-talk button is picked", StringComparison.Ordinal));
+        await using var ui = await OpenUiAsync();
+
+        await ui.WriteAsync(new UiMessage.PickButton(ButtonMode.Shared), TestContext.Current.CancellationToken);
+        await Eventually(() => _picker.Waiting);
+        Assert.True(_picker.Press(PushToTalkButton.Key(0x65, extended: false), "F14"));
+
+        var heard = await ReadUntilAsync<AppMessage.ButtonHeard>(ui);
+        Assert.Null(heard.BoundTo);
+        Assert.Equal(ActionOutcome.Done, (await ReadUntilAsync<AppMessage.ActionEnded>(ui)).Outcome);
+        await Eventually(() => _reader.Reading && _reader.Buttons?.Shared is not null);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Pipe_PickButton_NothingPressedInTime_KeepsNothingAndReadsAgain()
+    {
+        var store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
+        store.Save(new Settings { StartWithWindows = false, SetupSeen = true, SharedButton = PushToTalkButton.Key(0x1D, extended: true) });
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await Eventually(() => _reader.Reading);
+        await using var ui = await OpenUiAsync();
+
+        await ui.WriteAsync(new UiMessage.PickButton(ButtonMode.Private), TestContext.Current.CancellationToken);
+        await Eventually(() => _picker.Waiting);
+        _picker.TimeOut();
+
+        Assert.Equal(ActionOutcome.NothingPressed, (await ReadUntilAsync<AppMessage.ActionEnded>(ui)).Outcome);
+        Assert.Null(store.Load().PrivateButton);
+        await Eventually(() => _reader.Reading);
+        Assert.Equal(2, _reader.Starts);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Pipe_PickButton_TheOtherModesButton_IsRefusedWithItsName()
+    {
+        var store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
+        store.Save(new Settings { StartWithWindows = false, SetupSeen = true, SharedButton = PushToTalkButton.Key(0x1D, extended: true) });
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await Eventually(() => _reader.Reading);
+        await using var ui = await OpenUiAsync();
+
+        await ui.WriteAsync(new UiMessage.PickButton(ButtonMode.Private), TestContext.Current.CancellationToken);
+        await Eventually(() => _picker.Waiting);
+        Assert.True(_picker.Press(PushToTalkButton.Key(0x1D, extended: true), "Right Ctrl"));
+
+        Assert.Equal(new AppMessage.ButtonHeard(ButtonMode.Private, "Right Ctrl", ButtonRefusal.OtherModesButton, null), await ReadUntilAsync<AppMessage.ButtonHeard>(ui));
+        Assert.Equal(ActionOutcome.Refused, (await ReadUntilAsync<AppMessage.ActionEnded>(ui)).Outcome);
+        Assert.Null(store.Load().PrivateButton);
+        await Eventually(() => _reader.Reading);
+        Assert.DoesNotContain("Right Ctrl", _logText.ToString(), StringComparison.Ordinal);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Pipe_PickButton_Cancelled_KeepsNothingAndReadsAgain()
+    {
+        var store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
+        store.Save(new Settings { StartWithWindows = false, SetupSeen = true, SharedButton = PushToTalkButton.Key(0x1D, extended: true) });
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await Eventually(() => _reader.Reading);
+        await using var ui = await OpenUiAsync();
+
+        await ui.WriteAsync(new UiMessage.PickButton(ButtonMode.Private), TestContext.Current.CancellationToken);
+        var started = await ReadUntilAsync<AppMessage.ActionStarted>(ui);
+        await Eventually(() => _picker.Waiting);
+        await ui.WriteAsync(new UiMessage.CancelAction(started.Id), TestContext.Current.CancellationToken);
+
+        Assert.Equal(ActionOutcome.Cancelled, (await ReadUntilAsync<AppMessage.ActionEnded>(ui)).Outcome);
+        Assert.False(_picker.Press(PushToTalkButton.Key(0x65, extended: false), "F14"));
+        Assert.Null(store.Load().PrivateButton);
+        await Eventually(() => _reader.Reading);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Pipe_PickButton_TheWindowNotInFront_IsRefusedOrTakesNoPress()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await using var ui = await OpenUiAsync();
+
+        _inFront = false;
+        await ui.WriteAsync(new UiMessage.PickButton(ButtonMode.Private), TestContext.Current.CancellationToken);
+        Assert.Equal(new AppMessage.ActionRefused(ActionKind.PickButton, ActionRefusal.WindowNotInFront), await ReadUntilAsync<AppMessage.ActionRefused>(ui));
+        Assert.False(_picker.Waiting);
+
+        // A pick started in front takes no press once another window is.
+        _inFront = true;
+        await ui.WriteAsync(new UiMessage.PickButton(ButtonMode.Private), TestContext.Current.CancellationToken);
+        await Eventually(() => _picker.Waiting);
+        _inFront = false;
+        Assert.False(_picker.Press(PushToTalkButton.Key(0x65, extended: false), "F14"));
+        _picker.TimeOut();
+        Assert.Equal(ActionOutcome.NothingPressed, (await ReadUntilAsync<AppMessage.ActionEnded>(ui)).Outcome);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Pipe_ClearButton_ForgetsItAndSendsTheSettings()
+    {
+        var store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
+        store.Save(new Settings { StartWithWindows = false, SetupSeen = true, SharedButton = PushToTalkButton.Key(0x1D, extended: true) });
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await Eventually(() => _reader.Reading);
+        await using var ui = await ConnectUiAsync();
+        Assert.Equal("key 1D", (await ReadUntilAsync<AppMessage.SettingsState>(ui)).SharedButton);
+
+        await ui.WriteAsync(new UiMessage.ClearButton(ButtonMode.Shared), TestContext.Current.CancellationToken);
+
+        Assert.Null((await ReadUntilAsync<AppMessage.SettingsState>(ui)).SharedButton);
+        Assert.Null(store.Load().SharedButton);
+        await Eventually(() => !_reader.Reading);
+        Assert.Contains("The shared push-to-talk button was cleared", _logText.ToString(), StringComparison.Ordinal);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
     public async Task Start_NoStoreOfPlaces_NotesItOnItsOwnLineAndOffersTheUpdate_WhateverVoicesState()
     {
         // No button picked, so that push-to-talk is not ready: the store is wanted all the same.
@@ -868,7 +1052,7 @@ public sealed class BackgroundAppTests : IDisposable
 
         await using var ui = await ConnectUiAsync();
 
-        Assert.Equal(new AppMessage.SettingsState(Callouts: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null), await ReadAsync(ui));
+        Assert.Equal(new AppMessage.SettingsState(Callouts: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null), await ReadAsync(ui));
         Assert.Equal(new AppMessage.AppState(new AppActivity.Waiting()), await ReadAsync(ui));
         Assert.IsType<AppMessage.SetupState>(await ReadAsync(ui));
         Assert.Equal(new AppMessage.OverlayState(Shown: false), await ReadAsync(ui));
@@ -997,7 +1181,7 @@ public sealed class BackgroundAppTests : IDisposable
 
         await ui.WriteAsync(new UiMessage.SetCallouts(On: false), TestContext.Current.CancellationToken);
 
-        Assert.Equal(new AppMessage.SettingsState(Callouts: false, StartWithWindows: false, GameFolder: null, GameFolderProblem: null), await ReadAsync(ui));
+        Assert.Equal(new AppMessage.SettingsState(Callouts: false, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null), await ReadAsync(ui));
         Assert.False(Commands.CalloutsOn);
         Assert.False(new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Load().Callouts);
         Assert.Contains("The callouts were switched off", _logText.ToString(), StringComparison.Ordinal);
@@ -1015,7 +1199,7 @@ public sealed class BackgroundAppTests : IDisposable
 
         await ui.WriteAsync(new UiMessage.SetCallouts(On: true), TestContext.Current.CancellationToken);
 
-        Assert.Equal(new AppMessage.SettingsState(Callouts: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null), await ReadAsync(ui));
+        Assert.Equal(new AppMessage.SettingsState(Callouts: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null), await ReadAsync(ui));
         Assert.DoesNotContain("The callouts were switched", _logText.ToString(), StringComparison.Ordinal);
 
         await _app.ShutdownAsync();
@@ -1163,7 +1347,7 @@ public sealed class BackgroundAppTests : IDisposable
 
         Commands.ToggleCallouts();
 
-        Assert.Equal(new AppMessage.SettingsState(Callouts: false, StartWithWindows: false, GameFolder: null, GameFolderProblem: null), await ReadAsync(ui));
+        Assert.Equal(new AppMessage.SettingsState(Callouts: false, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null), await ReadAsync(ui));
 
         await _app.ShutdownAsync();
         await run;
@@ -1181,7 +1365,7 @@ public sealed class BackgroundAppTests : IDisposable
 
         await ui.WriteAsync(new UiMessage.SetCallouts(On: false), TestContext.Current.CancellationToken);
 
-        Assert.Equal(new AppMessage.SettingsState(Callouts: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null), await ReadAsync(ui));
+        Assert.Equal(new AppMessage.SettingsState(Callouts: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null), await ReadAsync(ui));
         Assert.True(Commands.CalloutsOn);
         Assert.Contains("The callouts' setting was not kept, since the settings can't be written", _logText.ToString(), StringComparison.Ordinal);
 

@@ -22,6 +22,7 @@ namespace Mags.Protocol;
 [JsonDerivedType(typeof(ActionEnded), "actionEnded")]
 [JsonDerivedType(typeof(ActionRefused), "actionRefused")]
 [JsonDerivedType(typeof(DownloadOffer), "downloadOffer")]
+[JsonDerivedType(typeof(ButtonHeard), "buttonHeard")]
 public closed record AppMessage
 {
     /// <summary>
@@ -64,7 +65,25 @@ public closed record AppMessage
     /// <param name="StartWithWindows">Whether the app starts with Windows, as the tray's check mark shows it.</param>
     /// <param name="GameFolder">The game's folder set as the override, as written; null when none is.</param>
     /// <param name="GameFolderProblem">Why the folder set is not used (GAME-21); null when none is set or it is used.</param>
-    public sealed record SettingsState(bool Callouts, bool StartWithWindows, string? GameFolder, GameFolderProblem? GameFolderProblem) : AppMessage;
+    /// <param name="PrivateButton">The private push-to-talk button's name, such as "Right Ctrl"; null when none is picked.</param>
+    /// <param name="SharedButton">The shared push-to-talk button's name; null when none is picked.</param>
+    public sealed record SettingsState(
+        bool Callouts,
+        bool StartWithWindows,
+        string? GameFolder,
+        GameFolderProblem? GameFolderProblem,
+        string? PrivateButton,
+        string? SharedButton) : AppMessage;
+
+    /// <summary>
+    /// The press a pick took, sent to the window that asked before the pick's <see cref="ActionEnded"/>, so that the
+    /// window names what it heard. The name is never logged (DATA-26).
+    /// </summary>
+    /// <param name="Mode">The mode whose button was picked.</param>
+    /// <param name="Name">The button's name, such as "Right Ctrl", or a controller's button with its product name.</param>
+    /// <param name="Refusal">Why it was not kept; null when it was.</param>
+    /// <param name="BoundTo">The game's action the key is bound to, cleaned, when the game sees the press too; else null.</param>
+    public sealed record ButtonHeard(ButtonMode Mode, string Name, ButtonRefusal? Refusal, string? BoundTo) : AppMessage;
 
     /// <summary>
     /// The game's folder the player picked was not kept, for <paramref name="Problem"/>; sent after the

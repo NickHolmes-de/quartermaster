@@ -6,7 +6,7 @@ namespace Mags.Tests.MagsUI;
 
 public sealed class StatusModelTests
 {
-    private static readonly AppMessage.SettingsState Held = new(Callouts: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null);
+    private static readonly AppMessage.SettingsState Held = new(Callouts: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null);
 
     private readonly StatusModel _model = new();
     private readonly List<string> _asked = [];

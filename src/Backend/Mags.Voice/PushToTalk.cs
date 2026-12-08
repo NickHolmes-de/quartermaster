@@ -49,6 +49,10 @@ public sealed class PushToTalk : IDisposable
     private bool _reading;
     private bool _disposed;
 
+    // Whether a pick holds the buttons (Pause to Resume), and whether a start was asked for meanwhile.
+    private bool _paused;
+    private bool _startAsked;
+
     // The mode whose button is held, the only one listened to until it is released; null while none is.
     private PushToTalkMode? _held;
 
@@ -125,6 +129,18 @@ public sealed class PushToTalk : IDisposable
                     return false;
                 }
 
+                // Raw Input is registered once per process, so nothing is read while a pick reads the buttons; the
+                // start is owed until the pick ends.
+                lock (_gate)
+                {
+                    if (_paused)
+                    {
+                        _startAsked = true;
+                        _log.Info("Push-to-talk did not start, since a push-to-talk button is being picked");
+                        return false;
+                    }
+                }
+
                 StopReading();
                 if (!buttons.Picked().Any())
                 {
@@ -147,6 +163,51 @@ public sealed class PushToTalk : IDisposable
             {
                 return StartReading(buttons);
             }
+        }
+    }
+
+    /// <summary>
+    /// Stops reading the buttons for a pick (docs/voice-listening.md "Picking a Button"), since Raw Input is registered
+    /// once per process: ends a press, letting the mute key up, and holds every start until <see cref="Resume"/>.
+    /// Waits for a start under way. Whether the buttons were read, so that the app starts push-to-talk again after the
+    /// pick; false after <see cref="Dispose"/>, when nothing changes.
+    /// </summary>
+    public bool Pause()
+    {
+        lock (_starting)
+        {
+            lock (_lifecycle)
+            {
+                bool reading;
+                lock (_gate)
+                {
+                    if (_disposed)
+                    {
+                        return false;
+                    }
+
+                    _paused = true;
+                    reading = _reading;
+                }
+
+                StopReading();
+                return reading;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The pick ended: starts are taken again. Whether one was asked for while the pick held the buttons, so that the
+    /// app makes it now. The reading is not started here, since the buttons may have changed.
+    /// </summary>
+    public bool Resume()
+    {
+        lock (_gate)
+        {
+            var asked = _startAsked;
+            _paused = false;
+            _startAsked = false;
+            return asked;
         }
     }
 

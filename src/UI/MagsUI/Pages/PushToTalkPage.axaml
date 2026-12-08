@@ -1,0 +1,47 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:pages="using:MagsUI.Pages"
+             x:Class="MagsUI.Pages.PushToTalkPage"
+             x:DataType="pages:PushToTalkModel">
+  <StackPanel Spacing="20">
+    <TextBlock Classes="h1" Text="{Binding Title}" />
+    <TextBlock TextWrapping="Wrap"
+               Classes="muted"
+               Text="Mags listens only while you hold a push-to-talk button. The private button mutes your voice chat while it is held; the shared one leaves it open. Either may be left unpicked." />
+    <!-- No button here is a default button, so that a key meant for the game presses none (GAME-20). -->
+    <StackPanel Spacing="16">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button Content="Pick" Command="{Binding PickPrivate}" IsEnabled="{Binding CanPick}" />
+          <Button Content="Clear" Command="{Binding ClearPrivate}" IsEnabled="{Binding Settings.Known}" IsVisible="{Binding HasPrivate}" />
+        </StackPanel>
+        <StackPanel Spacing="4" VerticalAlignment="Center">
+          <TextBlock Classes="label" Text="Private" />
+          <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding PrivateText}" />
+        </StackPanel>
+      </DockPanel>
+      <Border Classes="divider" />
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button Content="Pick" Command="{Binding PickShared}" IsEnabled="{Binding CanPick}" />
+          <Button Content="Clear" Command="{Binding ClearShared}" IsEnabled="{Binding Settings.Known}" IsVisible="{Binding HasShared}" />
+        </StackPanel>
+        <StackPanel Spacing="4" VerticalAlignment="Center">
+          <TextBlock Classes="label" Text="Shared" />
+          <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding SharedText}" />
+        </StackPanel>
+      </DockPanel>
+      <Border Classes="divider" />
+    </StackPanel>
+    <StackPanel Spacing="8" IsVisible="{Binding Picking}">
+      <TextBlock TextWrapping="Wrap" Text="{Binding PressText}" />
+      <StackPanel Orientation="Horizontal">
+        <Button Content="Cancel" Command="{Binding Actions.Cancel}" />
+      </StackPanel>
+    </StackPanel>
+    <TextBlock TextWrapping="Wrap"
+               Classes="muted"
+               IsVisible="{Binding EndText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+               Text="{Binding EndText}" />
+  </StackPanel>
+</UserControl>

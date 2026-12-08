@@ -18,12 +18,12 @@ public sealed class PipeFramingTests
         { new AppMessage.Refused(RefusalReason.LengthOutsideBound, 5), """{"type":"refused","reason":"lengthOutsideBound","version":5}""" },
         { new AppMessage.Refused(RefusalReason.NotAMessage, 5), """{"type":"refused","reason":"notAMessage","version":5}""" },
         {
-            new AppMessage.SettingsState(Callouts: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null),
-            """{"type":"settingsState","callouts":true,"startWithWindows":false,"gameFolder":null,"gameFolderProblem":null}"""
+            new AppMessage.SettingsState(Callouts: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null),
+            """{"type":"settingsState","callouts":true,"startWithWindows":false,"gameFolder":null,"gameFolderProblem":null,"privateButton":null,"sharedButton":null}"""
         },
         {
-            new AppMessage.SettingsState(Callouts: false, StartWithWindows: true, GameFolder: @"D:\Games\StarCitizen\LIVE", GameFolderProblem: GameFolderProblem.NotOnThisPc),
-            """{"type":"settingsState","callouts":false,"startWithWindows":true,"gameFolder":"D:\\Games\\StarCitizen\\LIVE","gameFolderProblem":"notOnThisPc"}"""
+            new AppMessage.SettingsState(Callouts: false, StartWithWindows: true, GameFolder: @"D:\Games\StarCitizen\LIVE", GameFolderProblem: GameFolderProblem.NotOnThisPc, PrivateButton: "Right Ctrl", SharedButton: "button 5 on a controller 1234:ABCD"),
+            """{"type":"settingsState","callouts":false,"startWithWindows":true,"gameFolder":"D:\\Games\\StarCitizen\\LIVE","gameFolderProblem":"notOnThisPc","privateButton":"Right Ctrl","sharedButton":"button 5 on a controller 1234:ABCD"}"""
         },
         { new AppMessage.GameFolderRefused(GameFolderProblem.NoChannelFolder), """{"type":"gameFolderRefused","problem":"noChannelFolder"}""" },
         { new AppMessage.AppState(new AppActivity.Waiting()), """{"type":"appState","activity":{"type":"waiting"}}""" },
@@ -43,6 +43,12 @@ public sealed class PipeFramingTests
         { new AppMessage.ActionRefused(ActionKind.PickButton, ActionRefusal.AnotherRuns), """{"type":"actionRefused","kind":"pickButton","reason":"anotherRuns"}""" },
         { new AppMessage.ActionRefused(ActionKind.Downloads, ActionRefusal.OfferNotCurrent), """{"type":"actionRefused","kind":"downloads","reason":"offerNotCurrent"}""" },
         { new AppMessage.ActionEnded(4, ActionKind.Downloads, ActionOutcome.CheckFailed), """{"type":"actionEnded","id":4,"kind":"downloads","outcome":"checkFailed"}""" },
+        { new AppMessage.ActionEnded(5, ActionKind.PickButton, ActionOutcome.NothingPressed), """{"type":"actionEnded","id":5,"kind":"pickButton","outcome":"nothingPressed"}""" },
+        { new AppMessage.ActionEnded(5, ActionKind.PickButton, ActionOutcome.Refused), """{"type":"actionEnded","id":5,"kind":"pickButton","outcome":"refused"}""" },
+        { new AppMessage.ActionRefused(ActionKind.PickButton, ActionRefusal.WindowNotInFront), """{"type":"actionRefused","kind":"pickButton","reason":"windowNotInFront"}""" },
+        { new AppMessage.ButtonHeard(ButtonMode.Private, "Right Ctrl", null, "Toggle Mining Mode"), """{"type":"buttonHeard","mode":"private","name":"Right Ctrl","refusal":null,"boundTo":"Toggle Mining Mode"}""" },
+        { new AppMessage.ButtonHeard(ButtonMode.Shared, "Right Ctrl", ButtonRefusal.OtherModesButton, null), """{"type":"buttonHeard","mode":"shared","name":"Right Ctrl","refusal":"otherModesButton","boundTo":null}""" },
+        { new AppMessage.ButtonHeard(ButtonMode.Shared, "F13", ButtonRefusal.MuteKey, null), """{"type":"buttonHeard","mode":"shared","name":"F13","refusal":"muteKey","boundTo":null}""" },
     };
 
     /// <summary>Each case of the UI's messages, with its JSON.</summary>
@@ -58,6 +64,8 @@ public sealed class PipeFramingTests
         { new UiMessage.WindowClosed(), """{"type":"windowClosed"}""" },
         { new UiMessage.OfferDownloads(), """{"type":"offerDownloads"}""" },
         { new UiMessage.StartDownloads(2), """{"type":"startDownloads","offerId":2}""" },
+        { new UiMessage.PickButton(ButtonMode.Private), """{"type":"pickButton","mode":"private"}""" },
+        { new UiMessage.ClearButton(ButtonMode.Shared), """{"type":"clearButton","mode":"shared"}""" },
     };
 
     [Fact]

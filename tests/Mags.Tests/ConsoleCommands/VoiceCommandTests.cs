@@ -267,7 +267,9 @@ public sealed class VoiceCommandTests : IDisposable
     {
         public Queue<PickedButton> Picks { get; } = [];
 
-        public Task<PickedButton?> PickAsync(TimeSpan wait, CancellationToken cancellation) =>
+        public Task<PickedButton?> PickAsync(TimeSpan wait, Func<bool> taking, CancellationToken cancellation) =>
             Task.FromResult(Picks.TryDequeue(out var picked) ? picked : null);
+
+        public string Name(PushToTalkButton button) => button.ToString() ?? "";
     }
 }

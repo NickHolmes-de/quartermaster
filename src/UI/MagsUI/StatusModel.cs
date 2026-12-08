@@ -26,6 +26,8 @@ internal sealed class StatusModel : INotifyPropertyChanged
     private bool _startWithWindows;
     private string? _gameFolder;
     private string _gameFolderNote = "";
+    private string? _privateButton;
+    private string? _sharedButton;
 
     // Why the last pick was not kept, until the folder changes.
     private string _pickNote = "";
@@ -101,6 +103,20 @@ internal sealed class StatusModel : INotifyPropertyChanged
     /// <summary>Whether a folder is set, so that it can be cleared.</summary>
     public bool HasGameFolder => _gameFolder is not null;
 
+    /// <summary>The private push-to-talk button's name, as the app sent it; null when none is picked.</summary>
+    public string? PrivateButton
+    {
+        get => _privateButton;
+        private set => Set(ref _privateButton, value, nameof(PrivateButton));
+    }
+
+    /// <summary>The shared push-to-talk button's name, as the app sent it; null when none is picked.</summary>
+    public string? SharedButton
+    {
+        get => _sharedButton;
+        private set => Set(ref _sharedButton, value, nameof(SharedButton));
+    }
+
     /// <summary>Why the folder set is not used, or why the one picked was not kept; empty when there is nothing to say.</summary>
     public string GameFolderNote
     {
@@ -124,6 +140,8 @@ internal sealed class StatusModel : INotifyPropertyChanged
 
         GameFolder = state.GameFolder;
         GameFolderNote = state.GameFolderProblem is { } problem ? NotUsed(problem) : _pickNote;
+        PrivateButton = state.PrivateButton;
+        SharedButton = state.SharedButton;
     }
 
     /// <summary>Says why the folder the player picked was not kept, as the app answered.</summary>

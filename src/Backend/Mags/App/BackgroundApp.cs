@@ -130,6 +130,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     // The settings window's actions, one at a time (docs/app-pipe.md "The Actions"), and the Voice Files page's
     // downloads, with the downloader they hold for the app's life.
     private readonly ActionRunner _windowActions;
+    private readonly ButtonPicks _buttonPicks;
     private readonly ModelDownloader _modelDownloader;
     private readonly DownloadOffers _downloadOffers;
 
@@ -505,6 +506,27 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             message => _pipe?.Send(message),
             log);
 
+        // The Push-to-Talk page's picks: push-to-talk stops reading the buttons for each, under the gate the shutdown's
+        // release takes, so that a pick the release overtakes pauses nothing (docs/voice-listening.md "Picking a Button").
+        _buttonPicks = new ButtonPicks(
+            voice.Picker,
+            store,
+            () => bindings.Current,
+            _windowActions,
+            pause: () =>
+            {
+                lock (_voiceGate)
+                {
+                    return _voiceReleased ? null : _pushToTalk.Pause();
+                }
+            },
+            resume: _pushToTalk.Resume,
+            ended: PickEnded,
+            inFront: voice.InFront ?? NativeMethods.InFront,
+            PostUnlessStopped,
+            message => _pipe?.Send(message),
+            log);
+
         // The overview's step follows what the downloads left in place, and voice is tried again, so that what they
         // placed is taken up with no restart.
         _windowActions.Ended += (kind, _) =>
@@ -582,7 +604,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     public bool VoiceReady => _pushToTalk.Status.IsReady;
 
     /// <inheritdoc/>
-    public bool OffersVoiceAgain => !_voiceLoading && (!_pushToTalk.Status.IsReady || _speaker.ClipsMissing || _speaker.VoiceMissing);
+    public bool OffersVoiceAgain => !_voiceLoading && !_buttonPicks.Picking && (!_pushToTalk.Status.IsReady || _speaker.ClipsMissing || _speaker.VoiceMissing);
 
     /// <summary>
     /// The executable's background app: takes the one-instance guard, moves what was kept under the app's old name,
@@ -645,6 +667,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
             // The tray is built first and gets the app's commands when it runs, so that neither needs the other to
             // exist when it is built.
+            var buttons = new RawInputButtons(log);
             var app = new BackgroundApp(
                 log,
                 settings,
@@ -655,7 +678,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                 Launcher.ForThisProcess(),
                 AppFolder.Path,
                 new VoiceParts(
-                    new RawInputButtons(log),
+                    buttons,
+                    buttons,
                     new WasapiMicrophone(),
                     new WindowsGameKeyboard(),
                     new WhisperLoader(AppContext.BaseDirectory, Path.Combine(AppFolder.Path, SpeechFiles.Model.Name)),
@@ -866,7 +890,60 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     /// The settings a window shows, as they were last written or read: Start with Windows as the tray's check mark
     /// shows it, and the game's folder with why it is not used, as last checked (GAME-21).
     /// </summary>
-    private AppMessage.SettingsState SettingsShown() => new(_settings.Callouts, _startsWithWindows, _settings.GameFolder, _gameFolderProblem);
+    private AppMessage.SettingsState SettingsShown()
+    {
+        var (privateButton, sharedButton) = _buttonPicks.Names(_settings.Buttons);
+        return new(_settings.Callouts, _startsWithWindows, _settings.GameFolder, _gameFolderProblem, privateButton, sharedButton);
+    }
+
+    /// <summary>
+    /// On the dispatcher: forgets the mode's button, as the Push-to-Talk page's "Clear" asks, and sends the window what
+    /// was written. Push-to-talk starts again with the buttons left as the watcher sees the settings change.
+    /// </summary>
+    private void ClearButton(ButtonMode mode)
+    {
+        if (_buttonPicks.Clear(mode) is { } changed)
+        {
+            _settings = changed;
+            SendSetupState();
+        }
+
+        SendSettings();
+    }
+
+    /// <summary>
+    /// On the dispatcher: a pick ended. The settings it wrote reach the window and the overview; push-to-talk starts
+    /// again when it was reading, was asked to start meanwhile or has its first button, and is left as it was otherwise;
+    /// a load the watcher asked for meanwhile is taken.
+    /// </summary>
+    private void PickEnded(bool restart, Settings? kept)
+    {
+        if (_shutdown.Stopped)
+        {
+            return;
+        }
+
+        if (kept is not null)
+        {
+            // Only the buttons, so that a change the dispatcher made since the pick's write is not undone.
+            _settings = _settings with { PrivateButton = kept.PrivateButton, SharedButton = kept.SharedButton };
+            SendSettings();
+            SendSetupState();
+        }
+
+        if (restart)
+        {
+            // Forgotten, so that the load starts push-to-talk though the buttons are those it last started with.
+            _voiceButtons = null;
+            LoadVoice(settingsChanged: false);
+        }
+        else if (_voiceAgain)
+        {
+            LoadVoice(settingsChanged: true);
+        }
+
+        _tray.SetTooltip(Tooltip());
+    }
 
     /// <summary>
     /// Checks the game's folder in the settings (GAME-21) and holds the outcome: the install the game's parts take, or
@@ -1061,6 +1138,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         }
 
         _windowActions.WindowConnected();
+        _buttonPicks.ConnectionChanged();
 
         // A UI that connects while an update waits for the UI to end is asked to close too.
         if (_applyingUpdate)
@@ -1078,6 +1156,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _uiConnected = false;
         _windowActions.WindowGone();
         _downloadOffers.WindowGone();
+        _buttonPicks.ConnectionChanged();
         if (_overlayShown && _showSentToUi)
         {
             _showSentToUi = false;
@@ -1134,6 +1213,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             UiMessage.WindowClosed => _windowActions.WindowGone,
             UiMessage.OfferDownloads => _downloadOffers.Offer,
             UiMessage.StartDownloads { OfferId: var offer } => () => _downloadOffers.Start(offer),
+            UiMessage.PickButton { Mode: var mode } => () => _buttonPicks.Pick(mode, _pipe?.ClientProcess),
+            UiMessage.ClearButton { Mode: var mode } => () => ClearButton(mode),
 
             // A hello after the handshake asks for nothing.
             UiMessage.Hello => () => { },
@@ -1542,7 +1623,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     /// </param>
     private void LoadVoice(bool settingsChanged)
     {
-        if (_voiceLoading)
+        // A pick holds the buttons, so the load waits for its end, which takes it.
+        if (_voiceLoading || _buttonPicks.Picking)
         {
             _voiceAgain = true;
             return;

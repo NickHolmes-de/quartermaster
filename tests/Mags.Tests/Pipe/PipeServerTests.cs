@@ -211,25 +211,25 @@ public sealed class PipeServerTests : IDisposable
         await using var client = await HandshakeAsync();
         await Eventually(() => _events.Contains("connected"));
 
-        _server.Send(new AppMessage.SettingsState(Callouts: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null));
-        _server.Send(new AppMessage.SettingsState(Callouts: false, StartWithWindows: false, GameFolder: null, GameFolderProblem: null));
+        _server.Send(new AppMessage.SettingsState(Callouts: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null));
+        _server.Send(new AppMessage.SettingsState(Callouts: false, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null));
 
-        Assert.Equal(new AppMessage.SettingsState(Callouts: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null), await PipeFraming.ReadAppMessageAsync(client, Token).WaitAsync(Wait, Token));
-        Assert.Equal(new AppMessage.SettingsState(Callouts: false, StartWithWindows: false, GameFolder: null, GameFolderProblem: null), await PipeFraming.ReadAppMessageAsync(client, Token).WaitAsync(Wait, Token));
+        Assert.Equal(new AppMessage.SettingsState(Callouts: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null), await PipeFraming.ReadAppMessageAsync(client, Token).WaitAsync(Wait, Token));
+        Assert.Equal(new AppMessage.SettingsState(Callouts: false, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null), await PipeFraming.ReadAppMessageAsync(client, Token).WaitAsync(Wait, Token));
     }
 
     [Fact]
     public async Task Send_NoClient_DoesNothing()
     {
         _server.Start();
-        _server.Send(new AppMessage.SettingsState(Callouts: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null));
+        _server.Send(new AppMessage.SettingsState(Callouts: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null));
 
         // A client that connects after it gets nothing of what was sent before.
         await using var client = await HandshakeAsync();
         await Eventually(() => _events.Contains("connected"));
-        _server.Send(new AppMessage.SettingsState(Callouts: false, StartWithWindows: false, GameFolder: null, GameFolderProblem: null));
+        _server.Send(new AppMessage.SettingsState(Callouts: false, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null));
 
-        Assert.Equal(new AppMessage.SettingsState(Callouts: false, StartWithWindows: false, GameFolder: null, GameFolderProblem: null), await PipeFraming.ReadAppMessageAsync(client, Token).WaitAsync(Wait, Token));
+        Assert.Equal(new AppMessage.SettingsState(Callouts: false, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null), await PipeFraming.ReadAppMessageAsync(client, Token).WaitAsync(Wait, Token));
     }
 
     [Fact]
@@ -242,7 +242,7 @@ public sealed class PipeServerTests : IDisposable
         // The pipe's buffer takes some before the outbox fills.
         await Eventually(() =>
         {
-            _server.Send(new AppMessage.SettingsState(Callouts: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null));
+            _server.Send(new AppMessage.SettingsState(Callouts: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null));
             return _logText.ToString().Contains("The pipe dropped its client, since it read nothing of what was sent", StringComparison.Ordinal);
         });
 

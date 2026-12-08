@@ -14,6 +14,8 @@ namespace Mags.App;
 /// a test stands in for Raw Input, the microphone, <c>SendInput</c>, <c>whisper.cpp</c>, the playback, sherpa-onnx
 /// and the hosts (docs/voice.md "Where the Code Lives").
 /// </summary>
+/// <param name="Reader">Reads the picked push-to-talk buttons while push-to-talk runs.</param>
+/// <param name="Picker">Picks a push-to-talk button for the settings window, and names a button picked.</param>
 /// <param name="Keyboard">Sends the chat's mute key and the commands' presses, and says whether the game has the focus.</param>
 /// <param name="Speech">Checks and loads the speech-to-text as push-to-talk starts.</param>
 /// <param name="Sound">Plays a Windows system sound, standing in for a clip that is missing.</param>
@@ -22,8 +24,13 @@ namespace Mags.App;
 /// <param name="Voice">Checks and loads the voice that speaks dynamic text.</param>
 /// <param name="Llm">Anthropic's Messages API.</param>
 /// <param name="Downloads">The network the Voice Files page's downloads go through; null for the real one.</param>
+/// <param name="InFront">
+/// Whether a window of the process given is the foreground window, which a pick of a button needs (DATA-26); null for
+/// Windows' own.
+/// </param>
 internal sealed record VoiceParts(
     IButtonReader Reader,
+    IButtonPicker Picker,
     IMicrophone Microphone,
     IGameKeyboard Keyboard,
     ISpeechLoader Speech,
@@ -32,7 +39,8 @@ internal sealed record VoiceParts(
     IAudioOutput Output,
     ISynthesisLoader Voice,
     ILlmClient Llm,
-    HttpMessageHandler? Downloads = null);
+    HttpMessageHandler? Downloads = null,
+    Func<int, bool>? InFront = null);
 
 /// <summary>The Windows system sounds that stand in for a missing clip: <c>MessageBeep</c>'s.</summary>
 internal enum SystemSound : uint

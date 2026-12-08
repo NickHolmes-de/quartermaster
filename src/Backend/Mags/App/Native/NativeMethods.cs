@@ -16,6 +16,22 @@ internal static partial class NativeMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool MessageBeep(uint type);
 
+    /// <summary>
+    /// Whether the foreground window is one of the process <paramref name="processId"/>'s, by the window's process ID,
+    /// which opens no handle to any process (DATA-26).
+    /// </summary>
+    public static bool InFront(int processId)
+    {
+        var window = GetForegroundWindow();
+        return window != 0 && GetWindowThreadProcessId(window, out var owner) != 0 && owner == (uint)processId;
+    }
+
+    [LibraryImport("user32.dll")]
+    private static partial nint GetForegroundWindow();
+
+    [LibraryImport("user32.dll")]
+    private static partial uint GetWindowThreadProcessId(nint window, out uint processId);
+
     /// <summary>Lets any process take the foreground, until the next input.</summary>
     public const uint ASFW_ANY = unchecked((uint)-1);
 

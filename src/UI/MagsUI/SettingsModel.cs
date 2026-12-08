@@ -25,11 +25,12 @@ internal sealed class SettingsModel : INotifyPropertyChanged
         _settingUp = new SettingUpModel(Show);
         General = new GeneralModel(status);
         VoiceFiles = new VoiceFilesModel(Actions);
+        PushToTalk = new PushToTalkModel(status, Actions);
         Pages =
         [
             _settingUp,
             VoiceFiles,
-            new PlainPageModel(SettingsPage.PushToTalk),
+            PushToTalk,
             new PlainPageModel(SettingsPage.VoiceChat),
             new SpeakingModel(status),
             new PlainPageModel(SettingsPage.AnthropicKey),
@@ -59,6 +60,9 @@ internal sealed class SettingsModel : INotifyPropertyChanged
 
     /// <summary>Voice Files, whose downloads the player consents to.</summary>
     public VoiceFilesModel VoiceFiles { get; }
+
+    /// <summary>Push-to-Talk, whose buttons the player picks.</summary>
+    public PushToTalkModel PushToTalk { get; }
 
     /// <summary>General, whose folder the player picks.</summary>
     public GeneralModel General { get; }

@@ -454,7 +454,7 @@ internal static class VoiceCommand
         CancellationToken cancellation)
     {
         output.WriteLine($"Press the {Text(mode)} push-to-talk button, a key or a game controller's button, within 10 seconds.");
-        if (await picker.PickAsync(Wait, cancellation) is not { } picked)
+        if (await picker.PickAsync(Wait, static () => true, cancellation) is not { } picked)
         {
             output.WriteLine("Nothing was pressed, so no button was picked.");
             return 1;

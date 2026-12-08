@@ -17,8 +17,22 @@ namespace Mags.Protocol;
 [JsonDerivedType(typeof(WindowClosed), "windowClosed")]
 [JsonDerivedType(typeof(OfferDownloads), "offerDownloads")]
 [JsonDerivedType(typeof(StartDownloads), "startDownloads")]
+[JsonDerivedType(typeof(PickButton), "pickButton")]
+[JsonDerivedType(typeof(ClearButton), "clearButton")]
 public closed record UiMessage
 {
+    /// <summary>
+    /// The player asked to pick the <paramref name="Mode"/>'s push-to-talk button, by a press within 10 seconds: an
+    /// action, refused while no window of the UI's process is in front (DATA-26), cancelled when the window goes.
+    /// </summary>
+    public sealed record PickButton(ButtonMode Mode) : UiMessage;
+
+    /// <summary>
+    /// The player asked to forget the <paramref name="Mode"/>'s push-to-talk button, as <c>voice clear</c> does. The app
+    /// answers with a <see cref="AppMessage.SettingsState"/> of what was written.
+    /// </summary>
+    public sealed record ClearButton(ButtonMode Mode) : UiMessage;
+
     /// <summary>
     /// The player cancelled the action <paramref name="Id"/>. One that has ended, or another's ID, is ignored, so that
     /// a cancel that crossed the action's end cancels nothing else.

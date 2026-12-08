@@ -19,6 +19,9 @@
     <DataTemplate DataType="pages:VoiceFilesModel">
       <pages:VoiceFilesPage />
     </DataTemplate>
+    <DataTemplate DataType="pages:PushToTalkModel">
+      <pages:PushToTalkPage />
+    </DataTemplate>
     <DataTemplate DataType="pages:GeneralModel">
       <pages:GeneralPage />
     </DataTemplate>

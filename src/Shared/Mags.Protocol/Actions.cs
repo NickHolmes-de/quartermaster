@@ -50,6 +50,12 @@ public enum ActionOutcome
 
     /// <summary>A download was not the file pinned, or larger than it, so it was deleted.</summary>
     CheckFailed,
+
+    /// <summary>Nothing was pressed in a pick's 10 seconds, so no button was picked.</summary>
+    NothingPressed,
+
+    /// <summary>The button pressed in a pick was refused, for the reason its <c>buttonHeard</c> gives.</summary>
+    Refused,
 }
 
 /// <summary>Why an action asked for was not started: a fixed set, as <see cref="ActionOutcome"/> is.</summary>
@@ -64,6 +70,12 @@ public enum ActionRefusal
     /// that the player's consent is always to what was shown.
     /// </summary>
     OfferNotCurrent,
+
+    /// <summary>
+    /// A pick of a button was asked for while no window of the connected client's process was in front, so that a pick
+    /// never reads a key typed in another window (DATA-26).
+    /// </summary>
+    WindowNotInFront,
 }
 
 /// <summary>One download of an offer: the file's <paramref name="Name"/>, its size in <paramref name="Bytes"/>, and the <paramref name="Host"/> it comes from.</summary>

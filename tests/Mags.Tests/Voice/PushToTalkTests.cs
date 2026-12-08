@@ -55,6 +55,44 @@ public sealed class PushToTalkTests : IDisposable
     }
 
     [Fact]
+    public void Pause_WhileReading_EndsThePressAndStopsReading()
+    {
+        _pushToTalk.Start(Both);
+        _reader.Raise(PushToTalkMode.Private, ButtonEventKind.Pressed);
+        Assert.True(_microphone.IsOpen);
+
+        Assert.True(_pushToTalk.Pause());
+
+        Assert.False(_reader.Reading);
+        Assert.False(_microphone.IsOpen);
+        Assert.Equal("Voice loading", _pushToTalk.Status.Text);
+    }
+
+    [Fact]
+    public void Start_WhilePaused_ReadsNothingUntilResumed_WhichSaysItWasAsked()
+    {
+        Assert.False(_pushToTalk.Pause());
+
+        Assert.False(_pushToTalk.Start(Both));
+        Assert.False(_reader.Reading);
+        Assert.Equal(0, _reader.Starts);
+
+        Assert.True(_pushToTalk.Resume());
+        Assert.False(_pushToTalk.Resume());
+        Assert.True(_pushToTalk.Start(Both));
+        Assert.True(_reader.Reading);
+    }
+
+    [Fact]
+    public void Pause_AfterTheExit_ChangesNothing()
+    {
+        _pushToTalk.Dispose();
+
+        Assert.False(_pushToTalk.Pause());
+        Assert.False(_pushToTalk.Resume());
+    }
+
+    [Fact]
     public void Press_BeforeTheStartOrAfterTheExit_OpensNothing()
     {
         Assert.Equal("Voice loading", _pushToTalk.Status.Text);

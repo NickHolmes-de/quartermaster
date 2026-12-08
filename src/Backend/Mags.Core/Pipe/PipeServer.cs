@@ -1,5 +1,7 @@
 using System.IO.Pipes;
+using System.Runtime.InteropServices;
 using System.Threading.Channels;
+using Microsoft.Win32.SafeHandles;
 using Mags.Logging;
 using Mags.Protocol;
 
@@ -19,7 +21,7 @@ namespace Mags.Pipe;
 /// <param name="post">Posts an item to the dispatcher; every event is raised in such an item.</param>
 /// <param name="helloWait">How long a client may take to send its hello, so that one that sends nothing can't hold the
 /// one connection; <see cref="HelloWait"/> unless a test gives another.</param>
-public sealed class PipeServer(string name, Action<Action> post, AppLog log, TimeSpan? helloWait = null) : IDisposable
+public sealed partial class PipeServer(string name, Action<Action> post, AppLog log, TimeSpan? helloWait = null) : IDisposable
 {
     /// <summary>How long a client may take to send its hello.</summary>
     public static readonly TimeSpan HelloWait = TimeSpan.FromSeconds(5);
@@ -45,6 +47,9 @@ public sealed class PipeServer(string name, Action<Action> post, AppLog log, Tim
     // goes, read by Send on the dispatcher.
     private volatile Outbox? _outbox;
 
+    // The connected client's process ID, set and cleared with the outbox; 0 while none is connected or Windows gave none.
+    private volatile int _clientProcess;
+
     /// <summary>Raised on the dispatcher once a client's hello was answered.</summary>
     public event Action? Connected;
 
@@ -53,6 +58,13 @@ public sealed class PipeServer(string name, Action<Action> post, AppLog log, Tim
 
     /// <summary>Raised on the dispatcher with each message a connected client sends after its hello.</summary>
     public event Action<UiMessage>? Received;
+
+    /// <summary>
+    /// The connected client's process ID, as Windows gives it for the pipe, so that the app can tell whether the
+    /// client's window is in front (DATA-26); null while no client is connected, or when Windows gave none. Read on the
+    /// dispatcher, where it holds from <see cref="Connected"/> to <see cref="Disconnected"/>.
+    /// </summary>
+    public int? ClientProcess => _clientProcess is var id and not 0 ? id : null;
 
     /// <summary>Completes once the server's loop has ended, after <see cref="Stop"/>.</summary>
     public Task Running { get; private set; } = Task.CompletedTask;
@@ -123,6 +135,10 @@ public sealed class PipeServer(string name, Action<Action> post, AppLog log, Tim
         Stop();
         _stop.Dispose();
     }
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetNamedPipeClientProcessId(SafePipeHandle pipe, out uint processId);
 
     private async Task ServeAsync(NamedPipeServerStream stream, CancellationToken token)
     {
@@ -197,6 +213,7 @@ public sealed class PipeServer(string name, Action<Action> post, AppLog log, Tim
         using var outbox = new Outbox(token);
         var writing = WriteAsync(end, outbox);
         _outbox = outbox;
+        _clientProcess = GetNamedPipeClientProcessId(stream.SafePipeHandle, out var process) ? (int)process : 0;
         log.Info("The UI connected");
         post(() => Connected?.Invoke());
         PipeProtocolException? broken = null;
@@ -236,6 +253,7 @@ public sealed class PipeServer(string name, Action<Action> post, AppLog log, Tim
             // writer ends however the loop did.
             outbox.Close();
             _outbox = null;
+            _clientProcess = 0;
             log.Info("The UI left");
             post(() => Disconnected?.Invoke());
         }

@@ -55,6 +55,80 @@ internal sealed class FakeButtonReader : IButtonReader
     public void Raise(PushToTalkMode mode, ButtonEventKind kind) => _changed?.Invoke(new ButtonEvent(mode, kind));
 }
 
+/// <summary>
+/// Stands in for Raw Input's pick: a test presses a button while one waits, which is taken only while the pick's
+/// predicate says presses are; a button's name is its key's or controller's own text.
+/// </summary>
+internal sealed class FakeButtonPicker : IButtonPicker
+{
+    private readonly Lock _gate = new();
+    private TaskCompletionSource<PickedButton?>? _pick;
+    private Func<bool>? _taking;
+
+    /// <summary>The wait the last pick was given.</summary>
+    public TimeSpan Waited { get; private set; }
+
+    /// <summary>Whether a pick waits for a press.</summary>
+    public bool Waiting
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _pick is not null;
+            }
+        }
+    }
+
+    public async Task<PickedButton?> PickAsync(TimeSpan wait, Func<bool> taking, CancellationToken cancellation)
+    {
+        var pick = new TaskCompletionSource<PickedButton?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        lock (_gate)
+        {
+            Waited = wait;
+            _pick = pick;
+            _taking = taking;
+        }
+
+        try
+        {
+            return await pick.Task.WaitAsync(cancellation);
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                _pick = null;
+                _taking = null;
+            }
+        }
+    }
+
+    /// <summary>Presses <paramref name="button"/>: whether the pick waiting took it, as one does only while presses are taken.</summary>
+    public bool Press(PushToTalkButton button, string name)
+    {
+        lock (_gate)
+        {
+            return _pick is { } pick && _taking!() && pick.TrySetResult(new PickedButton(button, name));
+        }
+    }
+
+    /// <summary>Ends the pick waiting with nothing pressed, as its 10 seconds running out does.</summary>
+    public void TimeOut()
+    {
+        lock (_gate)
+        {
+            _pick?.TrySetResult(null);
+        }
+    }
+
+    public string Name(PushToTalkButton button) => button switch
+    {
+        KeyButton key => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"key {key.ScanCode:X2}"),
+        ControllerButton controller => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"button {controller.Usage}"),
+    };
+}
+
 /// <summary>Stands in for WASAPI: a test hands the open capture its samples.</summary>
 internal sealed class FakeMicrophone : IMicrophone
 {
