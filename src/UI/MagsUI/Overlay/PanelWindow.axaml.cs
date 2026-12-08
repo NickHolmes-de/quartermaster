@@ -28,27 +28,28 @@ internal sealed partial class PanelWindow : Window
 
     /// <summary>A window for Avalonia's loader alone; the overlay makes each with its panel.</summary>
     public PanelWindow()
-        : this(new OverlayPanel.Status(), new StatusPanelModel(), new VoicePanelModel())
+        : this(new OverlayPanel.Status(), new PanelModels(new StatusPanelModel(), new VoicePanelModel(), new ConversationPanelModel()))
     {
     }
 
     /// <param name="panel">The panel the window holds.</param>
-    /// <param name="status">The status panel's model.</param>
-    /// <param name="voice">The voice panel's model, whose fade the window's frame follows.</param>
-    public PanelWindow(OverlayPanel panel, StatusPanelModel status, VoicePanelModel voice)
+    /// <param name="models">The panels' models, of which the window's view takes its panel's; the voice panel's fade the window's frame follows.</param>
+    public PanelWindow(OverlayPanel panel, PanelModels models)
     {
+        ArgumentNullException.ThrowIfNull(models);
         Panel = panel;
         InitializeComponent();
         PanelTitle.Text = panel.Title;
         Body.Content = panel switch
         {
-            OverlayPanel.Status => new StatusPanel { DataContext = status },
-            OverlayPanel.Voice => new VoicePanel { DataContext = voice },
+            OverlayPanel.Status => new StatusPanel { DataContext = models.Status },
+            OverlayPanel.Voice => new VoicePanel { DataContext = models.Voice },
+            OverlayPanel.Conversation => new ConversationPanel { DataContext = models.Conversation },
         };
         if (panel is OverlayPanel.Voice)
         {
-            _voice = voice;
-            FadeWith(voice);
+            _voice = models.Voice;
+            FadeWith(models.Voice);
         }
 
         // The styles are set before the window is first shown, so that it never takes the focus or a click, and again
@@ -107,6 +108,19 @@ internal sealed partial class PanelWindow : Window
         }
 
         ApplyStyles();
+    }
+
+    /// <summary>
+    /// Activates the window and gives its panel's field the focus, where it has one, as the interactive mode opens
+    /// (docs/overlay.md "The Modes").
+    /// </summary>
+    public void TakeTheFocus()
+    {
+        Activate();
+        if (Body.Content is ConversationPanel conversation)
+        {
+            conversation.FocusField();
+        }
     }
 
     /// <summary>Puts the window at the top of the topmost windows without activating it, above the mode's backdrop.</summary>

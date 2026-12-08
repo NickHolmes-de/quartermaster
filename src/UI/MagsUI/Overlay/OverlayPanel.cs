@@ -22,7 +22,7 @@ internal enum PanelModes
 internal closed record OverlayPanel
 {
     /// <summary>Every panel, in the order their windows are made.</summary>
-    public static IReadOnlyList<OverlayPanel> All { get; } = [new Status(), new Voice()];
+    public static IReadOnlyList<OverlayPanel> All { get; } = [new Status(), new Voice(), new Conversation()];
 
     /// <summary>
     /// The modes the panel shows in; in the always-on mode, each only while it has something to show, the status panel
@@ -32,6 +32,7 @@ internal closed record OverlayPanel
     {
         Status => PanelModes.AlwaysOn | PanelModes.Interactive,
         Voice => PanelModes.AlwaysOn | PanelModes.Interactive,
+        Conversation => PanelModes.Interactive,
     };
 
     /// <summary>The title its frame shows in the interactive mode.</summary>
@@ -39,6 +40,7 @@ internal closed record OverlayPanel
     {
         Status => "Status",
         Voice => "Voice",
+        Conversation => "Conversation",
     };
 
     /// <summary>Where the panel is until the player moves it (docs/overlay.md "Placing a Panel").</summary>
@@ -50,6 +52,9 @@ internal closed record OverlayPanel
         // Below the status panel, 108 pixels down a 1920 by 1080 working area, so that the two read as one column with
         // room for the status panel to grow or to scale to twice its size.
         Voice => new PanelPlace(PanelCorner.TopLeft, X: 0.0125, Y: 0.1),
+
+        // In the middle: a panel 480 wide begins 720 pixels in on a 1920 by 1080 working area, a quarter of the way down.
+        Conversation => new PanelPlace(PanelCorner.TopLeft, X: 0.375, Y: 0.25),
     };
 
     /// <summary>The app's state, and later what the Status page shows (docs/overlay.md "The Status Panel").</summary>
@@ -57,4 +62,10 @@ internal closed record OverlayPanel
 
     /// <summary>What voice heard and said, as it happens (docs/overlay.md "The Voice Panel").</summary>
     public sealed record Voice : OverlayPanel;
+
+    /// <summary>
+    /// The history to scroll back through and a field for a typed question, in the interactive mode only
+    /// (docs/overlay.md "The Conversation Panel and Typed Questions").
+    /// </summary>
+    public sealed record Conversation : OverlayPanel;
 }

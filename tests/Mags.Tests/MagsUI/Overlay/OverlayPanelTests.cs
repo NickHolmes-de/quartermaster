@@ -17,9 +17,15 @@ public sealed class OverlayPanelTests
     }
 
     [Fact]
-    public void Status_UntilTheInteractiveMode_ShowsInTheAlwaysOnMode()
+    public void Modes_Status_ShowsInTheAlwaysOnMode()
     {
         Assert.True(new OverlayPanel.Status().Modes.HasFlag(PanelModes.AlwaysOn));
+    }
+
+    [Fact]
+    public void Modes_Conversation_IsTheInteractiveModeAlone()
+    {
+        Assert.Equal(PanelModes.Interactive, new OverlayPanel.Conversation().Modes);
     }
 
     [Fact]

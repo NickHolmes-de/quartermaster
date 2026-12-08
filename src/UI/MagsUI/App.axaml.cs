@@ -25,6 +25,7 @@ internal sealed partial class App : Application
     private readonly SettingsModel _settings;
     private readonly StatusPanelModel _status = new();
     private readonly VoicePanelModel _voice = new(TimeProvider.System, work => Dispatcher.UIThread.Post(work));
+    private readonly ConversationPanelModel _conversation = new();
     private OverlayFollower _follower = new(startedForOverlay: false);
     private IClassicDesktopStyleApplicationLifetime? _desktop;
     private MainWindow? _window;
@@ -115,7 +116,13 @@ internal sealed partial class App : Application
                 ShowOverlay();
             });
             link.VoiceStageChanged += stage => Dispatcher.UIThread.Post(() => _voice.Show(stage));
-            link.ConversationLineAdded += line => Dispatcher.UIThread.Post(() => _voice.Add(line));
+            link.ConversationLineAdded += line => Dispatcher.UIThread.Post(() =>
+            {
+                _voice.Add(line);
+                _conversation.Add(line);
+            });
+            link.ConversationListed += listed => Dispatcher.UIThread.Post(() => _conversation.Show(listed));
+            _conversation.AskRequested += question => _ = AskTypedAsync(link, question);
             _voice.ShowingChanged += ShowOverlay;
             link.OverlayHotkeyPressed += () => Dispatcher.UIThread.Post(HotkeyPressed);
             link.CloseAsked += () => Dispatcher.UIThread.Post(Close);
@@ -283,6 +290,7 @@ internal sealed partial class App : Application
             _settings.StatusPage.ShowVoice(null);
             _status.Show(null);
             _voice.Clear();
+            _conversation.Clear();
         }
 
         _follower.LinkChanged(state);
@@ -385,9 +393,9 @@ internal sealed partial class App : Application
 
     /// <summary>
     /// On the UI thread: draws the interactive mode open over the backdrop just shown, with the panels already shown
-    /// framed and taking input: the panels raised above the backdrop, and the status panel activated, so that the
-    /// keyboard comes to the overlay and leaves the game (docs/overlay.md "The Modes"); whether one of the overlay's
-    /// windows took the front.
+    /// framed and taking input: the panels raised above the backdrop, and the conversation panel activated with its
+    /// field focused, so that the keyboard comes to the overlay and leaves the game (docs/overlay.md "The Modes"), and
+    /// the conversation's history asked for; whether one of the overlay's windows took the front.
     /// </summary>
     private bool OpenMode()
     {
@@ -397,8 +405,30 @@ internal sealed partial class App : Application
             window.Raise();
         }
 
-        _panels.Find(window => window.Panel is OverlayPanel.Status && window.IsVisible)?.Activate();
-        return IsOverlayWindow(ForegroundWatch.Foreground());
+        _panels.Find(window => window.Panel is OverlayPanel.Conversation && window.IsVisible)?.TakeTheFocus();
+        if (!IsOverlayWindow(ForegroundWatch.Foreground()))
+        {
+            return false;
+        }
+
+        if (_link is { } link)
+        {
+            _ = link.SendAsync(new UiMessage.ListConversation(), _token);
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Sends a typed question to the app, and puts it back in the conversation panel's field if it could not be sent, as
+    /// when the link went just then.
+    /// </summary>
+    private async Task AskTypedAsync(BackgroundLink link, string question)
+    {
+        if (!await link.SendAsync(new UiMessage.AskTyped(question), _token).ConfigureAwait(false))
+        {
+            Dispatcher.UIThread.Post(() => _conversation.GiveBack(question));
+        }
     }
 
     /// <summary>
@@ -461,7 +491,7 @@ internal sealed partial class App : Application
             return made;
         }
 
-        var window = new PanelWindow(panel, _status, _voice);
+        var window = new PanelWindow(panel, new PanelModels(_status, _voice, _conversation));
         if (_panels.Count == 0)
         {
             // The game's monitor is read again as the displays change.
@@ -474,12 +504,14 @@ internal sealed partial class App : Application
 
     /// <summary>
     /// Whether <paramref name="panel"/> has something to show, so that the voice panel's window is shown only from a
-    /// stage or a line until it fades, and hidden at rest, when it draws nothing (ADR 0044).
+    /// stage or a line until it fades, and hidden at rest, when it draws nothing (ADR 0044). The conversation panel shows
+    /// in the interactive mode alone, so it has nothing to show outside it.
     /// </summary>
     private bool HasSomething(OverlayPanel panel) => panel switch
     {
         OverlayPanel.Status => _status.LedgerProblem,
         OverlayPanel.Voice => _voice.Showing,
+        OverlayPanel.Conversation => false,
     };
 
     /// <summary>Whether <paramref name="window"/> is one of the overlay's own: a panel's or the backdrop's.</summary>

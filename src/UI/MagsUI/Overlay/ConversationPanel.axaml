@@ -1,0 +1,48 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:overlay="using:MagsUI.Overlay"
+             xmlns:protocol="using:Mags.Protocol"
+             x:Class="MagsUI.Overlay.ConversationPanel"
+             x:DataType="overlay:ConversationPanelModel">
+  <UserControl.Styles>
+    <Style Selector="TextBlock">
+      <Setter Property="Foreground" Value="#E6EDF3" />
+      <Setter Property="FontSize" Value="15" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.player">
+      <Setter Property="Foreground" Value="#A9B7C6" />
+      <Setter Property="FontStyle" Value="Italic" />
+    </Style>
+    <Style Selector="TextBlock.time">
+      <Setter Property="Foreground" Value="#949BA4" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="TextWrapping" Value="NoWrap" />
+    </Style>
+    <Style Selector="TextBlock.note">
+      <Setter Property="Foreground" Value="#949BA4" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+  </UserControl.Styles>
+  <StackPanel Width="480" Spacing="6">
+    <!-- The history to scroll back through, kept at its end as lines come (docs/overlay.md "The History"). -->
+    <ScrollViewer x:Name="History" MaxHeight="360" HorizontalScrollBarVisibility="Disabled">
+      <ItemsControl ItemsSource="{Binding Lines}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="overlay:ConversationPanelLine">
+            <Grid ColumnDefinitions="44,*" Margin="0,1">
+              <TextBlock Classes="time" Text="{Binding Time}" VerticalAlignment="Top" Margin="0,2,0,0" />
+              <TextBlock Grid.Column="1" Text="{Binding Text}" Classes.player="{Binding Player}" />
+            </Grid>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+    <TextBox x:Name="Question"
+             Text="{Binding Field}"
+             MaxLength="{x:Static protocol:UiMessage.LongestTypedQuestion}"
+             AcceptsReturn="False"
+             Watermark="Ask Mags…" />
+    <TextBlock Classes="note" Text="{x:Static overlay:ConversationPanelModel.StandsAlone}" />
+  </StackPanel>
+</UserControl>
