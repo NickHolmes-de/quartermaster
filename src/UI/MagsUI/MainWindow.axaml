@@ -16,6 +16,9 @@
     <DataTemplate DataType="pages:StatusPageModel">
       <pages:StatusPage />
     </DataTemplate>
+    <DataTemplate DataType="pages:GameTelemetryModel">
+      <pages:GameTelemetryPage />
+    </DataTemplate>
     <DataTemplate DataType="pages:SpeakingModel">
       <pages:SpeakingPage />
     </DataTemplate>

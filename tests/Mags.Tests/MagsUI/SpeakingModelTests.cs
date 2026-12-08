@@ -76,11 +76,11 @@ public sealed class SpeakingModelTests
     {
         Assert.Equal("", _model.ClipsText);
 
-        _model.ShowSetup(new AppMessage.SetupState(Seen: true, VoiceFiles: true, PushToTalk: true, Speaking: false, AnthropicKey: true, GameData: true, Overlay: false));
+        _model.ShowSetup(new AppMessage.SetupState(Seen: true, GameTelemetry: true, VoiceFiles: true, PushToTalk: true, Speaking: false, AnthropicKey: true, GameData: true, Overlay: false));
 
         Assert.StartsWith("Some clips are missing", _model.ClipsText, StringComparison.Ordinal);
 
-        _model.ShowSetup(new AppMessage.SetupState(Seen: true, VoiceFiles: true, PushToTalk: true, Speaking: true, AnthropicKey: true, GameData: true, Overlay: false));
+        _model.ShowSetup(new AppMessage.SetupState(Seen: true, GameTelemetry: true, VoiceFiles: true, PushToTalk: true, Speaking: true, AnthropicKey: true, GameData: true, Overlay: false));
 
         Assert.Equal("Every clip is made.", _model.ClipsText);
     }

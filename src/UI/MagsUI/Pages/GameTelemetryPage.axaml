@@ -1,0 +1,28 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:pages="using:MagsUI.Pages"
+             x:Class="MagsUI.Pages.GameTelemetryPage"
+             x:DataType="pages:GameTelemetryModel">
+  <StackPanel Spacing="20">
+    <TextBlock Classes="h1" Text="{Binding Title}" />
+    <StackPanel Spacing="8">
+      <TextBlock TextWrapping="Wrap"
+                 Classes="muted"
+                 Text="The game's telemetry service gives the app your balance, your fuel and what is happening, and takes its commands. It is off until a few lines in the channel's user.cfg and a variable of yours are set; the app adds them only when you click &quot;Switch on&quot;." />
+      <TextBlock TextWrapping="Wrap" Text="{Binding StateText}" />
+      <!-- Neither is a default button, so that a key meant for the game presses neither (GAME-20). -->
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button Content="Switch on" Command="{Binding SwitchOn}" IsEnabled="{Binding CanSwitchOn}" IsVisible="{Binding Missing}" />
+        <Button Content="Open General" Command="{Binding OpenGeneral}" IsVisible="{Binding NoFolder}" />
+        <TextBlock VerticalAlignment="Center" Classes="muted" Text="Adding…" IsVisible="{Binding Adding}" />
+      </StackPanel>
+      <TextBlock TextWrapping="Wrap"
+                 Classes="muted"
+                 IsVisible="{Binding EndText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                 Text="{Binding EndText}" />
+      <Border Classes="inset" IsVisible="{Binding SaysRestart}">
+        <TextBlock TextWrapping="Wrap" Text="{x:Static pages:GameTelemetryModel.RestartWords}" />
+      </Border>
+    </StackPanel>
+  </StackPanel>
+</UserControl>

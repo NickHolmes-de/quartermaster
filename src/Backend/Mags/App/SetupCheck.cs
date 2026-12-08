@@ -19,8 +19,10 @@ internal sealed class SetupCheck(string folder, IKeyStore keys)
     /// <summary>The setup's state now.</summary>
     /// <param name="settings">The settings as the app holds them.</param>
     /// <param name="placesDone">Whether the store of places is there and matches the game's build, as far as it is known.</param>
-    public AppMessage.SetupState State(Settings settings, bool placesDone) => new(
+    /// <param name="telemetryDone">Whether telemetry's setup check finds nothing missing, the actions' line included.</param>
+    public AppMessage.SetupState State(Settings settings, bool placesDone, bool telemetryDone) => new(
         Seen: settings.SetupSeen,
+        GameTelemetry: telemetryDone,
         VoiceFiles: VoiceFilesInPlace(),
         PushToTalk: settings.PrivateButton is not null || settings.SharedButton is not null,
         Speaking: ClipsMade(),

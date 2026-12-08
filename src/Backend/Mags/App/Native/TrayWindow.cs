@@ -82,6 +82,7 @@ internal sealed class TrayWindow(AppLog log) : ITray
         Settings = 12,
         Overlay = 13,
         Update = 14,
+        SwitchOnTelemetry = 15,
     }
 
     /// <summary>
@@ -93,6 +94,7 @@ internal sealed class TrayWindow(AppLog log) : ITray
         MenuItem.SetUpVoice => SettingsPage.VoiceFiles,
         MenuItem.PickButtons => SettingsPage.PushToTalk,
         MenuItem.UpdatePlaces => SettingsPage.GameData,
+        MenuItem.SwitchOnTelemetry => SettingsPage.GameTelemetry,
         _ => null,
     };
 
@@ -414,6 +416,11 @@ internal sealed class TrayWindow(AppLog log) : ITray
             NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, (nuint)MenuItem.Report, "Report");
             NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, (nuint)MenuItem.LabelEntries, "Label entries");
             NativeMethods.AppendMenu(menu, NativeMethods.MF_SEPARATOR, 0, null);
+            if (commands.OffersTelemetry)
+            {
+                NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, (nuint)MenuItem.SwitchOnTelemetry, "Switch on telemetry");
+            }
+
             if (commands.OffersVoiceAgain)
             {
                 NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, (nuint)MenuItem.TryVoiceAgain, "Try voice again");
@@ -470,7 +477,7 @@ internal sealed class TrayWindow(AppLog log) : ITray
     {
         switch (item)
         {
-            case MenuItem.SetUpVoice or MenuItem.PickButtons or MenuItem.UpdatePlaces:
+            case MenuItem.SetUpVoice or MenuItem.PickButtons or MenuItem.UpdatePlaces or MenuItem.SwitchOnTelemetry:
                 commands.OpenSettingsAt(PageOf(item)!.Value);
                 break;
             case MenuItem.StartWithWindows:

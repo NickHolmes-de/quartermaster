@@ -30,6 +30,7 @@ namespace Mags.Protocol;
 [JsonDerivedType(typeof(OverlayHotkeyState), "overlayHotkeyState")]
 [JsonDerivedType(typeof(TelemetryState), "telemetryState")]
 [JsonDerivedType(typeof(VoiceState), "voiceState")]
+[JsonDerivedType(typeof(TelemetryAdded), "telemetryAdded")]
 public closed record AppMessage
 {
     /// <summary>
@@ -38,7 +39,16 @@ public closed record AppMessage
     /// </summary>
     /// <param name="Service">Whether the service is switched on or answers, as the setup check and the stream find it.</param>
     /// <param name="Offer">What the build offers, from the actions it listed in this game run and the check.</param>
-    public sealed record TelemetryState(TelemetryService Service, BuildOffer Offer) : AppMessage;
+    /// <param name="Missing">Whether a line of <c>user.cfg</c> or the variable is missing, so that "Switch on" is offered.</param>
+    /// <param name="SaysRestart">Whether the restart's words are said: quit the RSI Launcher fully, then start the game again.</param>
+    public sealed record TelemetryState(TelemetryService Service, BuildOffer Offer, bool Missing, bool SaysRestart) : AppMessage;
+
+    /// <summary>
+    /// What "Switch on" added, sent to the window before its action's <see cref="ActionEnded"/>, so that the step says
+    /// it: how many <paramref name="Lines"/> were appended to <c>user.cfg</c>, and whether the <paramref name="Variable"/>
+    /// was set. No path or value crosses.
+    /// </summary>
+    public sealed record TelemetryAdded(int Lines, bool Variable) : AppMessage;
 
     /// <summary>
     /// Voice's state, for the Status page, as the tray's second line gives it: sent once a client connects, and again
@@ -189,13 +199,14 @@ public closed record AppMessage
     /// is in place, never from a flag. Voice Chat has no state, since the app can't see whether the chat mutes. Sent
     /// once a client connects and again when one of its parts changes.
     /// </summary>
+    /// <param name="GameTelemetry">Whether the setup check finds nothing missing, the actions' line included, even while the service answers.</param>
     /// <param name="VoiceFiles">Whether the speech model's and the speaking voice's files are in place.</param>
     /// <param name="PushToTalk">Whether a push-to-talk button is picked.</param>
     /// <param name="Speaking">Whether every clip is made for the table and the voice.</param>
     /// <param name="AnthropicKey">Whether a key is set, as <c>key status</c> says it, without reading it.</param>
     /// <param name="GameData">Whether the store of places is there and matches the game's build, as far as it is known.</param>
     /// <param name="Overlay">Whether the overlay's hotkey is set.</param>
-    public sealed record SetupState(bool Seen, bool VoiceFiles, bool PushToTalk, bool Speaking, bool AnthropicKey, bool GameData, bool Overlay) : AppMessage;
+    public sealed record SetupState(bool Seen, bool GameTelemetry, bool VoiceFiles, bool PushToTalk, bool Speaking, bool AnthropicKey, bool GameData, bool Overlay) : AppMessage;
 
     /// <summary>
     /// The settings window is to show <paramref name="Page"/>, opened if it is not, as a tray item asks while a UI is

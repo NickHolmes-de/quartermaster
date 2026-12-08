@@ -29,7 +29,8 @@ internal sealed class SettingsModel : INotifyPropertyChanged
     {
         Status = status;
         _settingUp = new SettingUpModel(Show);
-        StatusPage = new StatusPageModel(Show);
+        GameTelemetry = new GameTelemetryModel(Actions, Show);
+        StatusPage = new StatusPageModel(GameTelemetry, Show);
         General = new GeneralModel(status);
         VoiceFiles = new VoiceFilesModel(Actions);
         PushToTalk = new PushToTalkModel(status, Actions);
@@ -41,6 +42,7 @@ internal sealed class SettingsModel : INotifyPropertyChanged
         [
             _settingUp,
             StatusPage,
+            GameTelemetry,
             VoiceFiles,
             PushToTalk,
             VoiceChat,
@@ -72,6 +74,9 @@ internal sealed class SettingsModel : INotifyPropertyChanged
 
     /// <summary>Status, which informs and is not a step.</summary>
     public StatusPageModel StatusPage { get; }
+
+    /// <summary>Game Telemetry, the first step, whose "Switch on" asks the app to add what telemetry needs.</summary>
+    public GameTelemetryModel GameTelemetry { get; }
 
     /// <summary>
     /// Whether the opening page is still to be chosen from the first setup state that comes: set as the window opens
@@ -256,8 +261,8 @@ internal sealed class SettingsModel : INotifyPropertyChanged
     {
         var next = _current.Page switch
         {
-            SettingsPage.SettingUp => SettingsPage.VoiceFiles,
-            >= SettingsPage.VoiceFiles and < SettingsPage.Overlay => _current.Page + 1,
+            SettingsPage.SettingUp => SettingsPage.GameTelemetry,
+            >= SettingsPage.GameTelemetry and < SettingsPage.Overlay => _current.Page + 1,
             _ => SettingsPage.SettingUp,
         };
         if (next == SettingsPage.SettingUp)

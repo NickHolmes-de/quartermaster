@@ -17,6 +17,9 @@ public enum SettingsPage
     /// <summary>Status: the link, the game, telemetry, what the build offers, voice, the ledger and the setup left.</summary>
     Status,
 
+    /// <summary>The game's telemetry service, switched on at the player's click.</summary>
+    GameTelemetry,
+
     /// <summary>The voice's files and their downloads.</summary>
     VoiceFiles,
 

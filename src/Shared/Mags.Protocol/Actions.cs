@@ -30,6 +30,9 @@ public enum ActionKind
 
     /// <summary>The store of places updated, in a child process.</summary>
     UpdateGameData,
+
+    /// <summary>What the game's telemetry service needs added to <c>user.cfg</c> and the user's variable.</summary>
+    SwitchOnTelemetry,
 }
 
 /// <summary>
@@ -68,6 +71,11 @@ public enum ActionOutcome
     /// so nothing was written.
     /// </summary>
     NoGameArchive,
+
+    /// <summary>
+    /// Switching telemetry on could not write <c>user.cfg</c> or the user's variable, as when the folder is read-only.
+    /// </summary>
+    NotWritten,
 }
 
 /// <summary>Why an action asked for was not started: a fixed set, as <see cref="ActionOutcome"/> is.</summary>

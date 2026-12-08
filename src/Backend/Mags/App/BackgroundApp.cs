@@ -91,6 +91,12 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     // Check"); the telemetry's and voice's states last sent to the connected UI, so that each is sent once at each change;
     // and the game's build as this run's Game.log named it, for the Status page.
     private readonly TelemetrySetup _telemetrySetup;
+    private readonly TelemetrySwitch _telemetrySwitch;
+
+    // Whether the check finds a line or the variable missing, read by the tray's menu; and whether the tooltip says the
+    // service is not switched on, set on the dispatcher.
+    private volatile bool _telemetryMissing;
+    private bool _telemetryOffShown;
     private AppMessage.TelemetryState? _telemetrySent;
     private AppMessage.VoiceState? _voiceSent;
     private string? _gameBuild;
@@ -171,6 +177,9 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     // The UI's single instance, which an update waits on (docs/app-install.md "Updates").
     private readonly string _uiMutexName;
 
+    // The game's folder while it is not running and none is set (GameFolders.Default, or another in a test).
+    private readonly string _defaultGameFolder;
+
     /// <summary>How long an update waits for the UI it asked to close to end, before it gives up.</summary>
     public static readonly TimeSpan UiCloseWait = TimeSpan.FromSeconds(10);
 
@@ -236,6 +245,10 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     /// <param name="events">The event Show, made once the mutex was held, which the app disposes; null for none.</param>
     /// <param name="updater">Looks for an update, which the app disposes; null for none.</param>
     /// <param name="uiMutexName">The UI's single instance, which an update waits on; another in a test.</param>
+    /// <param name="defaultGameFolder">
+    /// The game's folder used while it is not running and none is set: LIVE in the default install folder, or one that
+    /// is not there in a test, so that a test never reads the PC's own install.
+    /// </param>
     public BackgroundApp(
         AppLog log,
         Settings settings,
@@ -249,9 +262,11 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         string? pipeName = null,
         AppEvents? events = null,
         Updater? updater = null,
-        string uiMutexName = Contract.UiMutexName)
+        string uiMutexName = Contract.UiMutexName,
+        string? defaultGameFolder = null)
     {
         _log = log;
+        _defaultGameFolder = defaultGameFolder ?? GameFolders.Default;
         _events = events;
         _updater = updater;
         _uiMutexName = uiMutexName;
@@ -309,10 +324,10 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
         _readingSubscriptions.AddRange(LedgerInput.SubscribeReadings(layer, Record));
 
-        // The setup check, for the Status page: it checks again at the game's start and stop while a window is connected,
-        // and counts the service's first answer in each game run.
-        _telemetrySetup = TelemetrySetup.ForTheUser(SetupFolder, () => _uiConnected, PostUnlessStopped, log);
-        _telemetrySetup.Changed += SendTelemetryState;
+        // The setup check, for the tray, the Status page and the Game Telemetry step: it checks at the app's start, at the
+        // game's start and stop and as the folder may change, and counts the service's first answer in each game run.
+        _telemetrySetup = TelemetrySetup.ForTheUser(SetupFolder, () => true, PostUnlessStopped, log);
+        _telemetrySetup.Changed += TelemetryChanged;
         _connection = new TelemetryConnection(
             async (install, token) => (await definitions.LoadAsync(install, token)).Schema,
             TelemetryPorts.For,
@@ -572,6 +587,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _playbackChoice = new PlaybackChoice(store, voice.Devices ?? PlaybackDevices.List, message => _pipe?.Send(message), log);
         _speakingActions = new SpeakingActions(_speaker, _windowActions, message => _pipe?.Send(message), log);
         _gameDataUpdate = new GameDataUpdate(launcher, _windowActions, GameFolder, message => _pipe?.Send(message), log);
+        _telemetrySwitch = new TelemetrySwitch(_telemetrySetup, _windowActions, PostUnlessStopped, message => _pipe?.Send(message), log);
 
         // The Phrases page's list, with the player's bindings while the game runs and the defaults while it does not,
         // as voice check gives it. Its own store reads the one folder found for each list, so that the game's start or
@@ -898,6 +914,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                 // loads. The store's history is built once the places are loaded.
                 AppShutdown.Guarded(_log, "Opening the crew member's store", OpenStore);
                 AppShutdown.Guarded(_log, "Loading the store of places", () => PlacesChanged(_places.Load(PlacesChannel())));
+                AppShutdown.Guarded(_log, "Checking telemetry's setup", CheckTelemetry);
                 if (_storeFill is { } fill)
                 {
                     _ = BuildHistoryAsync(fill);
@@ -986,15 +1003,27 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     }
 
     /// <summary>
-    /// On the dispatcher: checks telemetry's setup again for a connected window, as its folder may have changed; the
-    /// check sends the telemetry's state when it differs.
+    /// On the dispatcher: checks telemetry's setup again, as its folder may have changed. It reads one small file and
+    /// one registry value.
     /// </summary>
-    private void CheckTelemetry()
+    private void CheckTelemetry() => _telemetrySetup.Check();
+
+    /// <summary>
+    /// On the dispatcher, after each check, answer, and start and end of an adding: the tray's "Switch on telemetry"
+    /// while a line or the variable is missing, the tooltip's line while the service is off, and the window's states.
+    /// </summary>
+    private void TelemetryChanged()
     {
-        if (_uiConnected)
+        _telemetryMissing = _telemetrySetup.Last is { IsOn: false };
+        var off = _telemetrySetup.State == TelemetryStatus.Off;
+        if (off != _telemetryOffShown)
         {
-            _telemetrySetup.Check();
+            _telemetryOffShown = off;
+            ShowTooltip();
         }
+
+        SendTelemetryState();
+        SendSetupState();
     }
 
     /// <summary>
@@ -1011,7 +1040,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             return;
         }
 
-        var state = StatusShown.Telemetry(_telemetrySetup.State, _telemetrySetup.Last, _actions.Count);
+        var state = StatusShown.Telemetry(_telemetrySetup.State, _telemetrySetup.Last, _actions.Count, _telemetrySetup.SaysRestart);
         if (state == _telemetrySent)
         {
             return;
@@ -1500,6 +1529,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             // Taken only while the tray offers it too, so that a window's stale button loads nothing.
             UiMessage.TryVoiceAgain when OffersVoiceAgain => TryVoiceNow,
             UiMessage.TryVoiceAgain => SendVoiceStateAgain,
+            UiMessage.SwitchOnTelemetry => _telemetrySwitch.Start,
 
             // A hello after the handshake asks for nothing.
             UiMessage.Hello => () => { },
@@ -1699,7 +1729,10 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             return;
         }
 
-        var state = _setupCheck.State(_settings, placesDone: _places.Index is not null && !_places.NeedsUpdate);
+        var state = _setupCheck.State(
+            _settings,
+            placesDone: _places.Index is not null && !_places.NeedsUpdate,
+            telemetryDone: _telemetrySetup.Last is { IsOn: true });
         if (state == _setupStateSent)
         {
             return;
@@ -1768,11 +1801,21 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private string Tooltip()
     {
         var line = _pushToTalk.Status.Line(_answerKeySet, _llm.KeyRefused, _speaker.ClipsMissing, _speaker.VoiceMissing);
-        var text = _places.Note is { } places ? $"{Status().Tooltip}\n{line}\n{places}" : $"{Status().Tooltip}\n{line}";
+        var text = $"{Status().Tooltip}\n{line}";
+
+        // A problem the player can act on, before the notes, so that Windows' cut of a long tooltip takes it last.
+        text = _telemetryOffShown ? $"{text}\n{TelemetryOffLine}" : text;
+        text = _places.Note is { } places ? $"{text}\n{places}" : text;
         // The hotkey's note last, so that Windows' cut of a long tooltip takes it before the update's.
         text = _updateNote is { } update ? $"{text}\n{update}" : text;
         return _overlayHotkey.Note is { } hotkey ? $"{text}\n{hotkey}" : text;
     }
+
+    /// <summary>The tooltip's line while the check finds telemetry off and the service has not answered.</summary>
+    public const string TelemetryOffLine = "Telemetry: off (Settings, Game Telemetry)";
+
+    /// <inheritdoc/>
+    public bool OffersTelemetry => _telemetryMissing;
 
     /// <summary>On the dispatcher: shows the update feed's note once a look has ended, when it changed.</summary>
     private void ShowUpdateNote()
@@ -2081,7 +2124,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     }
 
     /// <summary>The game's folder in <see cref="GameFolders.Find"/>'s order: the running game's, the setting's, then the default.</summary>
-    private GameInstall? GameFolder() => GameFolders.Find(null, () => _detection.Install, () => _settingFolder, GameFolders.Default);
+    private GameInstall? GameFolder() => GameFolders.Find(null, () => _detection.Install, () => _settingFolder, _defaultGameFolder);
 
     /// <summary>The channel whose store of places the app loads: the game's folder's (<see cref="GameFolder"/>).</summary>
     private string PlacesChannel() => GameFolder()?.Channel ?? GameInstall.Live;

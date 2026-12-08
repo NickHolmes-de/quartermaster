@@ -19,7 +19,8 @@ internal static class StatusShown
     /// <param name="status">The service's state, as the setup check and the stream find it.</param>
     /// <param name="check">The setup check's last result; null while no folder is known.</param>
     /// <param name="actions">How many actions the service listed in this game run; null until it has.</param>
-    public static AppMessage.TelemetryState Telemetry(TelemetryStatus status, TelemetryCheck? check, int? actions)
+    /// <param name="saysRestart">Whether the restart's words are said (<see cref="TelemetrySetup.SaysRestart"/>).</param>
+    public static AppMessage.TelemetryState Telemetry(TelemetryStatus status, TelemetryCheck? check, int? actions, bool saysRestart)
     {
         var service = status switch
         {
@@ -35,7 +36,7 @@ internal static class StatusShown
             (_, 0) => new BuildOffer.ReadingsOnly(),
             (_, { } count) => new BuildOffer.ReadingsAndCommands(count),
         };
-        return new AppMessage.TelemetryState(service, offer);
+        return new AppMessage.TelemetryState(service, offer, Missing: check is { IsOn: false }, saysRestart);
     }
 
     /// <summary>

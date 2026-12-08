@@ -27,6 +27,12 @@ internal interface IAppCommands
     /// </summary>
     void TryVoiceAgain();
 
+    /// <summary>
+    /// Whether telemetry's setup check finds a line of <c>user.cfg</c> or the variable missing, so that the menu offers
+    /// "Switch on telemetry", which opens the settings window at Game Telemetry (ADR 0050).
+    /// </summary>
+    bool OffersTelemetry { get; }
+
     /// <summary>Whether the callouts are switched on, so that the menu's "Callouts" shows its check mark.</summary>
     bool CalloutsOn { get; }
 

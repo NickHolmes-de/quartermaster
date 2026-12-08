@@ -31,6 +31,7 @@ namespace Mags.Protocol;
 [JsonDerivedType(typeof(ListPhrases), "listPhrases")]
 [JsonDerivedType(typeof(SetOverlayHotkey), "setOverlayHotkey")]
 [JsonDerivedType(typeof(TryVoiceAgain), "tryVoiceAgain")]
+[JsonDerivedType(typeof(SwitchOnTelemetry), "switchOnTelemetry")]
 public closed record UiMessage
 {
     /// <summary>
@@ -38,6 +39,12 @@ public closed record UiMessage
     /// only while it offers it (<see cref="AppMessage.VoiceState"/>).
     /// </summary>
     public sealed record TryVoiceAgain : UiMessage;
+
+    /// <summary>
+    /// The player clicked "Switch on" on Game Telemetry or Status: the app adds what telemetry needs, as an action, on
+    /// this click alone (ADR 0003, GAME-4).
+    /// </summary>
+    public sealed record SwitchOnTelemetry : UiMessage;
 
     /// <summary>
     /// The player picked <paramref name="Hotkey"/> as the overlay's hotkey, pressed in the page's own field, or cleared

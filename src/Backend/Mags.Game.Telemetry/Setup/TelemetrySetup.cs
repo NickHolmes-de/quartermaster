@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security;
 using System.Text;
 using Mags.Logging;
@@ -67,30 +68,53 @@ public sealed class TelemetrySetup
 
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
 
+    /// <summary>
+    /// How long the game runs after the start that follows an adding before the restart's words are said again, if the
+    /// service has not answered, since the launcher may not have been quit (ADR 0050 "Game Telemetry, the first step").
+    /// </summary>
+    public static readonly TimeSpan AnswerWait = TimeSpan.FromMinutes(2);
+
     private readonly Func<GameInstall?> _install;
     private readonly IUserEnvironment _environment;
     private readonly Func<bool> _shown;
     private readonly Action<Action> _post;
+    private readonly Func<TimeSpan, CancellationToken, Task> _delay;
     private readonly AppLog _log;
 
     private bool _running;
 
+    // Whether something was added and the service has not answered since, so that each start is watched for its answer;
+    // and the watch of the start running now, cancelled at the game's stop.
+    private bool _answerOwed;
+    private CancellationTokenSource? _watch;
+
+    // The adding running, so that a second ask waits on it rather than starting another.
+    private Task<AddResult>? _adding;
+
     /// <param name="install">The game's folder now, as <see cref="GameDetection.Install"/> gives it.</param>
     /// <param name="shown">Whether something shows the setup, so that the check at the game's start runs only for one.</param>
     /// <param name="post">Runs work on the dispatcher, as <c>Dispatcher.Post</c> does.</param>
-    internal TelemetrySetup(Func<GameInstall?> install, IUserEnvironment environment, Func<bool> shown, Action<Action> post, AppLog log)
+    /// <param name="delay">Waits, as <see cref="Task.Delay(TimeSpan, CancellationToken)"/> does.</param>
+    internal TelemetrySetup(
+        Func<GameInstall?> install,
+        IUserEnvironment environment,
+        Func<bool> shown,
+        Action<Action> post,
+        Func<TimeSpan, CancellationToken, Task> delay,
+        AppLog log)
     {
         _install = install;
         _environment = environment;
         _shown = shown;
         _post = post;
+        _delay = delay;
         _log = log;
     }
 
-    /// <summary>The setup for the Windows user's own environment variables.</summary>
-    /// <inheritdoc cref="TelemetrySetup(Func{GameInstall?}, IUserEnvironment, Func{bool}, Action{Action}, AppLog)"/>
+    /// <summary>The setup for the Windows user's own environment variables, waiting on the system's clock.</summary>
+    /// <inheritdoc cref="TelemetrySetup(Func{GameInstall?}, IUserEnvironment, Func{bool}, Action{Action}, Func{TimeSpan, CancellationToken, Task}, AppLog)"/>
     public static TelemetrySetup ForTheUser(Func<GameInstall?> install, Func<bool> shown, Action<Action> post, AppLog log) =>
-        new(install, new WindowsUserEnvironment(), shown, post, log);
+        new(install, new WindowsUserEnvironment(), shown, post, Task.Delay, log);
 
     /// <summary>Raised on the dispatcher after each check, answer, and start and end of an adding.</summary>
     public event Action? Changed;
@@ -104,10 +128,19 @@ public sealed class TelemetrySetup
     /// <summary>Whether something was added since the game last started, which the game reads only at its start.</summary>
     public bool RestartNeeded { get; private set; }
 
-    public bool IsAdding { get; private set; }
+    /// <summary>
+    /// Whether the game has run for <see cref="AnswerWait"/> since a start that followed an adding, and the service has
+    /// not answered, so that the restart's words are said again; until it answers or the game starts again.
+    /// </summary>
+    public bool RestartAgain { get; private set; }
 
-    /// <summary>Why the last adding failed; null when it did not.</summary>
-    public string? AddError { get; private set; }
+    /// <summary>Whether the restart's words are said: until the game's next start after an adding, and again after it as <see cref="RestartAgain"/> says.</summary>
+    public bool SaysRestart => RestartNeeded || RestartAgain;
+
+    public bool IsAdding => _adding is not null;
+
+    /// <summary>Why the last adding failed; null when it did not, or none ran.</summary>
+    public AddFailure? AddError { get; private set; }
 
     public TelemetryStatus State =>
         HasAnswered ? TelemetryStatus.Answering
@@ -131,11 +164,17 @@ public sealed class TelemetrySetup
         if (running && !_running)
         {
             RestartNeeded = false;
+            RestartAgain = false;
+            if (_answerOwed)
+            {
+                Watch();
+            }
         }
 
         if (!running)
         {
             HasAnswered = false;
+            StopWatching();
         }
 
         _running = running;
@@ -154,21 +193,37 @@ public sealed class TelemetrySetup
         }
 
         HasAnswered = true;
+        _answerOwed = false;
+        RestartAgain = false;
+        StopWatching();
         Changed?.Invoke();
     }
 
-    /// <summary>Adds what is missing, off the dispatcher, then checks again; nothing while it adds already.</summary>
-    public void Add()
+    /// <summary>
+    /// Adds what is missing, off the dispatcher, then checks again; its result once the dispatcher has taken it. While
+    /// it adds already, the adding running. With no folder known it adds nothing and fails.
+    /// </summary>
+    public Task<AddResult> Add()
     {
-        if (IsAdding || _install() is not { } install)
+        if (_adding is { } adding)
         {
-            return;
+            return adding;
         }
 
-        IsAdding = true;
+        if (_install() is not { } install)
+        {
+            _log.Warning("Telemetry's setup added nothing, since no game folder is found");
+            return Task.FromResult(new AddResult(0, Variable: false, AddFailure.Failed));
+        }
+
         AddError = null;
+        var ended = new TaskCompletionSource<AddResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _adding = ended.Task;
+
+        // Started before the change is told, so that a handler that throws can't leave the setup adding with nothing to end it.
+        _ = AddAsync(install, ended);
         Changed?.Invoke();
-        _ = AddAsync(install);
+        return ended.Task;
     }
 
     /// <summary>The lines of <see cref="Lines"/> that <c>user.cfg</c>'s lines do not put in effect.</summary>
@@ -224,9 +279,10 @@ public sealed class TelemetrySetup
 
     /// <summary>
     /// Appends the missing lines to <c>user.cfg</c>, creating it when it is missing, in the file's own encoding,
-    /// then sets the variable when it is not set. True when it added anything.
+    /// then sets the variable when it is not set. What it added is kept in <paramref name="added"/> as it goes, so that
+    /// a failure of the variable's write still tells of the lines written before it.
     /// </summary>
-    internal static bool AddTo(GameInstall install, IUserEnvironment environment, AppLog log)
+    internal static void AddTo(GameInstall install, IUserEnvironment environment, AppLog log, Added added)
     {
         var path = UserConfig.PathOf(install);
         var (text, encoding) = ReadText(path) ?? (string.Empty, Utf8);
@@ -235,17 +291,29 @@ public sealed class TelemetrySetup
         {
             using var file = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read);
             file.Write(encoding.GetBytes(Addition(text, missing)));
+            added.Lines = missing.Count;
             log.Info($"Telemetry's setup added {missing.Count} lines to the {install.Channel} user.cfg");
         }
 
-        var variableMissing = !IsVariableSet(environment.Get(VariableName));
-        if (variableMissing)
+        if (!IsVariableSet(environment.Get(VariableName)))
         {
             environment.Set(VariableName, VariableValue);
+            added.Variable = true;
             log.Info($"Telemetry's setup set {VariableName} for the user");
         }
+    }
 
-        return missing.Count > 0 || variableMissing;
+    /// <summary>What an adding has written so far.</summary>
+    internal sealed class Added
+    {
+        /// <summary>How many lines it appended to <c>user.cfg</c>.</summary>
+        public int Lines { get; set; }
+
+        /// <summary>Whether it set the variable.</summary>
+        public bool Variable { get; set; }
+
+        /// <summary>Whether it wrote anything, which the game reads only at its next start.</summary>
+        public bool Any => Lines > 0 || Variable;
     }
 
     /// <summary>The lines missing from the file's <paramref name="text"/>, read as spans, its lines split at <c>\n</c>.</summary>
@@ -273,35 +341,98 @@ public sealed class TelemetrySetup
 
     /// <summary>
     /// Adds off the dispatcher, and always comes back to it, whatever is thrown, so that the setup never stays
-    /// adding. An exception is logged by its type (DATA-6) and shown as the error; nothing awaits this task.
+    /// adding. An exception is logged by its type (DATA-6), never its message, which may name a path, and kept as a
+    /// failure from a fixed set; the result is given once the dispatcher has taken it.
     /// </summary>
-    private async Task AddAsync(GameInstall install)
+    private async Task AddAsync(GameInstall install, TaskCompletionSource<AddResult> ended)
     {
-        var added = false;
-        string? error = null;
+        var added = new Added();
+        AddFailure? failure = null;
         try
         {
-            added = await Task.Run(() => AddTo(install, _environment, _log));
+            await Task.Run(() => AddTo(install, _environment, _log, added));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or SecurityException)
         {
-            error = e.Message;
+            failure = AddFailure.NotWritten;
             _log.Warning($"Telemetry's setup could not add what is missing: {AppLog.Describe(e)}");
         }
         catch (Exception e)
         {
-            error = e.Message;
+            failure = AddFailure.Failed;
             _log.Error("Telemetry's setup failed to add what is missing", e);
         }
         finally
         {
             _post(() =>
             {
-                IsAdding = false;
-                AddError = error;
-                RestartNeeded |= added;
+                _adding = null;
+                AddError = failure;
+                if (added.Any)
+                {
+                    RestartNeeded = true;
+                    _answerOwed = true;
+                }
+
                 Check();
+                ended.TrySetResult(new AddResult(added.Lines, added.Variable, failure));
             });
         }
     }
+
+    /// <summary>
+    /// On the dispatcher, at a start that follows an adding: waits <see cref="AnswerWait"/>, then says the restart's
+    /// words again if the service has not answered in this run.
+    /// </summary>
+    private void Watch()
+    {
+        StopWatching();
+        var watch = new CancellationTokenSource();
+        _watch = watch;
+        _ = WatchAsync(watch);
+    }
+
+    private async Task WatchAsync(CancellationTokenSource watch)
+    {
+        try
+        {
+            await _delay(AnswerWait, watch.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        _post(() =>
+        {
+            if (!ReferenceEquals(_watch, watch) || watch.IsCancellationRequested || HasAnswered || !_running)
+            {
+                return;
+            }
+
+            RestartAgain = true;
+            _log.Info($"The telemetry service has not answered {AnswerWait.TotalMinutes.ToString(CultureInfo.InvariantCulture)} minutes after the game's start, so the restart is asked for again");
+            Changed?.Invoke();
+        });
+    }
+
+    private void StopWatching()
+    {
+        _watch?.Cancel();
+        _watch?.Dispose();
+        _watch = null;
+    }
 }
+
+/// <summary>Why adding what telemetry needs failed: a fixed set, so that no path or message is shown or sent.</summary>
+public enum AddFailure
+{
+    /// <summary><c>user.cfg</c> or the variable could not be written, as when the folder is read-only or gone.</summary>
+    NotWritten,
+
+    /// <summary>It failed for another reason, which the log names by the exception's type, or no folder is known.</summary>
+    Failed,
+}
+
+/// <summary>What an adding wrote: the lines appended to <c>user.cfg</c> and whether it set the variable, and why it failed, or null.</summary>
+public sealed record AddResult(int Lines, bool Variable, AddFailure? Failure);

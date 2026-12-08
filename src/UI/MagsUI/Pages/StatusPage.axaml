@@ -19,6 +19,22 @@
     <StackPanel Spacing="4">
       <TextBlock Classes="label" Text="Telemetry" />
       <TextBlock TextWrapping="Wrap" Classes="muted" Text="{Binding TelemetryText}" />
+      <Button Content="Switch on"
+              Command="{Binding Telemetry.SwitchOn}"
+              IsEnabled="{Binding Telemetry.CanSwitchOn}"
+              IsVisible="{Binding Telemetry.Missing}"
+              Margin="0,4,0,0" />
+      <TextBlock TextWrapping="Wrap"
+                 Classes="muted"
+                 IsVisible="{Binding Telemetry.Adding}"
+                 Text="Adding…" />
+      <TextBlock TextWrapping="Wrap"
+                 Classes="muted"
+                 IsVisible="{Binding Telemetry.EndText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                 Text="{Binding Telemetry.EndText}" />
+      <Border Classes="inset" IsVisible="{Binding Telemetry.SaysRestart}" Margin="0,4,0,0">
+        <TextBlock TextWrapping="Wrap" Text="{x:Static pages:GameTelemetryModel.RestartWords}" />
+      </Border>
     </StackPanel>
     <Border Classes="divider" />
     <StackPanel Spacing="4">

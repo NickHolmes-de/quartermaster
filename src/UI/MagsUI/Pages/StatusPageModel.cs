@@ -21,10 +21,12 @@ internal sealed class StatusPageModel : PageModel, INotifyPropertyChanged
     private AppMessage.VoiceState? _voice;
     private AppMessage.SetupState? _setup;
 
+    /// <param name="telemetry">Game Telemetry, whose "Switch on" and restart's words Status offers too.</param>
     /// <param name="open">Opens a page, as the setup's line opens Setting Up.</param>
-    public StatusPageModel(Action<SettingsPage> open)
+    public StatusPageModel(GameTelemetryModel telemetry, Action<SettingsPage> open)
         : base(SettingsPage.Status)
     {
+        Telemetry = telemetry;
         OpenSetup = new RelayCommand(() => open(SettingsPage.SettingUp));
         TryVoiceAgain = new RelayCommand(() =>
         {
@@ -42,6 +44,9 @@ internal sealed class StatusPageModel : PageModel, INotifyPropertyChanged
 
     /// <summary>Opens Setting Up.</summary>
     public ICommand OpenSetup { get; }
+
+    /// <summary>Game Telemetry, whose "Switch on" and restart's words Status shows beside the service's state.</summary>
+    public GameTelemetryModel Telemetry { get; }
 
     /// <summary>Asks the app to try voice again.</summary>
     public ICommand TryVoiceAgain { get; }

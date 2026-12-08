@@ -1,4 +1,5 @@
 using Mags.Protocol;
+using MagsUI;
 using MagsUI.Link;
 using MagsUI.Pages;
 
@@ -9,7 +10,7 @@ public sealed class StatusPageModelTests
     private readonly List<SettingsPage> _opened = [];
     private readonly StatusPageModel _model;
 
-    public StatusPageModelTests() => _model = new StatusPageModel(_opened.Add);
+    public StatusPageModelTests() => _model = new StatusPageModel(new GameTelemetryModel(new ActionModel(), _opened.Add), _opened.Add);
 
     [Fact]
     public void Parts_NothingSent_AreNotKnownYet()
@@ -59,7 +60,7 @@ public sealed class StatusPageModelTests
     [MemberData(nameof(Services))]
     public void ShowTelemetry_SaysTheService(TelemetryService service, string text)
     {
-        _model.ShowTelemetry(new AppMessage.TelemetryState(service, new BuildOffer.NotKnown()));
+        _model.ShowTelemetry(new AppMessage.TelemetryState(service, new BuildOffer.NotKnown(), Missing: false, SaysRestart: false));
 
         Assert.Equal(text, _model.TelemetryText);
     }
@@ -76,7 +77,7 @@ public sealed class StatusPageModelTests
     [MemberData(nameof(Offers))]
     public void ShowTelemetry_SaysWhatTheBuildOffers(BuildOffer offer, string text)
     {
-        _model.ShowTelemetry(new AppMessage.TelemetryState(TelemetryService.Answering, offer));
+        _model.ShowTelemetry(new AppMessage.TelemetryState(TelemetryService.Answering, offer, Missing: false, SaysRestart: false));
 
         Assert.Equal(text, _model.OfferText);
     }
@@ -140,7 +141,7 @@ public sealed class StatusPageModelTests
     [InlineData(false, false, "2 steps are not done.")]
     public void ShowSetup_SaysHowManyStepsAreLeft(bool voiceFiles, bool gameData, string text)
     {
-        _model.ShowSetup(new AppMessage.SetupState(Seen: true, voiceFiles, PushToTalk: true, Speaking: true, AnthropicKey: true, gameData, Overlay: false));
+        _model.ShowSetup(new AppMessage.SetupState(Seen: true, GameTelemetry: true, voiceFiles, PushToTalk: true, Speaking: true, AnthropicKey: true, gameData, Overlay: false));
 
         Assert.Equal(text, _model.SetupText);
     }

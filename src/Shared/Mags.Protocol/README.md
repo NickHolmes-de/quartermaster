@@ -9,7 +9,7 @@ The pipe's protocol, which the background app and the UI executable share (ADR 0
 - `AppMessage` and `UiMessage`: the messages, one closed record hierarchy per direction with its cases nested, each with its own source-generated context (ADR 0049); `AppActivity`, the app's state's nested hierarchy.
 - `RefusalReason`: why a connection was refused, a fixed set the UI puts into words, with each one's sentence for the log (`Sentence`).
 - `SettingsPage`: the settings window's pages in ADR 0050's order, each written as its camelCase name (`Name`, `Find`), in `showPage` and after the page argument.
-- `TelemetryService`, `BuildOffer`, `VoiceCondition` and `AnswersOff` (`Status.cs`): the Status page's telemetry service, what the build offers, and voice's state with its notes, each typed, so that no text of the tooltip crosses the pipe.
+- `TelemetryService`, `BuildOffer`, `VoiceCondition` and `AnswersOff` (`Status.cs`): the telemetry service Status and Game Telemetry show, what the build offers, and voice's state with its notes, each typed, so that no text of the tooltip crosses the pipe.
 - `ActionKind`, `ActionOutcome`, `ActionRefusal`, `ActionStep` and `OfferedDownload`: an action's kind, how it ended and why one was not started, each a fixed set, so that no text crosses the pipe about an action; its progress; and one download of the Voice Files page's offer.
 - `ButtonMode`, `ButtonRefusal`, `MuteKeyRefusal` and `MuteKeyOption`: a push-to-talk mode, why a picked button or a mute key can't be used, each a fixed set, and one of the keys the mute key may be.
 - `PlaybackOption`: a connected playback device in `playbackDevices`, with its ID, name and whether it is Windows' default.

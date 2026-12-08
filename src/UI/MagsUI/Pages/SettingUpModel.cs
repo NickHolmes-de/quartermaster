@@ -16,6 +16,7 @@ internal sealed class SettingUpModel : PageModel
         : base(SettingsPage.SettingUp) =>
         Steps =
         [
+            new(SettingsPage.GameTelemetry, "Without it: the app records from Game.log alone, with no balance and no fuel.", open),
             new(SettingsPage.VoiceFiles, "Without them: no listening and no speaking voice. The app records and reports as without voice.", open),
             new(SettingsPage.PushToTalk, "Without one: no spoken command or question.", open),
             new(SettingsPage.VoiceChat, "The app can't see whether the chat mutes: until the key is bound in the chat, a private command is heard by the chat.", open),
@@ -43,11 +44,12 @@ internal sealed class SettingUpModel : PageModel
     /// gives, so neither counts.
     /// </summary>
     public static int StepsLeft(AppMessage.SetupState state) =>
-        new[] { state.VoiceFiles, state.PushToTalk, state.Speaking, state.AnthropicKey, state.GameData }.Count(done => !done);
+        new[] { state.GameTelemetry, state.VoiceFiles, state.PushToTalk, state.Speaking, state.AnthropicKey, state.GameData }.Count(done => !done);
 
     /// <summary>Whether <paramref name="page"/>'s step is done; null for Voice Chat, which the app can't see.</summary>
     private static bool? Done(SettingsPage page, AppMessage.SetupState state) => page switch
     {
+        SettingsPage.GameTelemetry => state.GameTelemetry,
         SettingsPage.VoiceFiles => state.VoiceFiles,
         SettingsPage.PushToTalk => state.PushToTalk,
         SettingsPage.Speaking => state.Speaking,

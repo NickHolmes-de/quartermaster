@@ -25,7 +25,7 @@ public sealed class StatusShownTests
     [MemberData(nameof(Services))]
     public void Telemetry_EachStatus_IsTheProtocolsService(TelemetryStatus status, TelemetryService service)
     {
-        Assert.Equal(service, StatusShown.Telemetry(status, AllOn, actions: null).Service);
+        Assert.Equal(service, StatusShown.Telemetry(status, AllOn, actions: null, saysRestart: false).Service);
     }
 
     [Fact]
@@ -33,31 +33,31 @@ public sealed class StatusShownTests
     {
         var check = AllOn with { Missing = [TelemetrySetup.ActionsLine] };
 
-        Assert.Equal(new BuildOffer.CommandsOff(), StatusShown.Telemetry(TelemetryStatus.Answering, check, actions: 112).Offer);
+        Assert.Equal(new BuildOffer.CommandsOff(), StatusShown.Telemetry(TelemetryStatus.Answering, check, actions: 112, saysRestart: false).Offer);
     }
 
     [Fact]
     public void Telemetry_ActionsNotListedYet_OfferNotKnown()
     {
-        Assert.Equal(new BuildOffer.NotKnown(), StatusShown.Telemetry(TelemetryStatus.On, AllOn, actions: null).Offer);
+        Assert.Equal(new BuildOffer.NotKnown(), StatusShown.Telemetry(TelemetryStatus.On, AllOn, actions: null, saysRestart: false).Offer);
     }
 
     [Fact]
     public void Telemetry_NoActionsListed_ReadingsOnly()
     {
-        Assert.Equal(new BuildOffer.ReadingsOnly(), StatusShown.Telemetry(TelemetryStatus.Answering, AllOn, actions: 0).Offer);
+        Assert.Equal(new BuildOffer.ReadingsOnly(), StatusShown.Telemetry(TelemetryStatus.Answering, AllOn, actions: 0, saysRestart: false).Offer);
     }
 
     [Fact]
     public void Telemetry_ActionsListed_ReadingsAndCommandsWithTheirNumber()
     {
-        Assert.Equal(new BuildOffer.ReadingsAndCommands(112), StatusShown.Telemetry(TelemetryStatus.Answering, AllOn, actions: 112).Offer);
+        Assert.Equal(new BuildOffer.ReadingsAndCommands(112), StatusShown.Telemetry(TelemetryStatus.Answering, AllOn, actions: 112, saysRestart: false).Offer);
     }
 
     [Fact]
     public void Telemetry_NoFolderKnown_OfferFromTheActionsAlone()
     {
-        Assert.Equal(new BuildOffer.NotKnown(), StatusShown.Telemetry(TelemetryStatus.Unknown, check: null, actions: null).Offer);
+        Assert.Equal(new BuildOffer.NotKnown(), StatusShown.Telemetry(TelemetryStatus.Unknown, check: null, actions: null, saysRestart: false).Offer);
     }
 
     [Fact]
@@ -65,7 +65,28 @@ public sealed class StatusShownTests
     {
         var check = AllOn with { Missing = [], Error = "user.cfg can't be read" };
 
-        Assert.Equal(new BuildOffer.ReadingsOnly(), StatusShown.Telemetry(TelemetryStatus.Answering, check, actions: 0).Offer);
+        Assert.Equal(new BuildOffer.ReadingsOnly(), StatusShown.Telemetry(TelemetryStatus.Answering, check, actions: 0, saysRestart: false).Offer);
+    }
+
+    [Fact]
+    public void Telemetry_ALineMissing_IsMissing()
+    {
+        var check = AllOn with { Missing = [TelemetrySetup.ActionsLine] };
+
+        Assert.True(StatusShown.Telemetry(TelemetryStatus.Off, check, actions: null, saysRestart: false).Missing);
+    }
+
+    [Fact]
+    public void Telemetry_AllInPlaceOrNoFolder_NotMissing()
+    {
+        Assert.False(StatusShown.Telemetry(TelemetryStatus.On, AllOn, actions: null, saysRestart: false).Missing);
+        Assert.False(StatusShown.Telemetry(TelemetryStatus.Unknown, check: null, actions: null, saysRestart: false).Missing);
+    }
+
+    [Fact]
+    public void Telemetry_SaysRestart_PassedOn()
+    {
+        Assert.True(StatusShown.Telemetry(TelemetryStatus.On, AllOn, actions: null, saysRestart: true).SaysRestart);
     }
 
     public static TheoryData<VoiceStatus, VoiceCondition> Conditions() => new()

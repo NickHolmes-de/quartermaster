@@ -76,6 +76,9 @@ internal sealed class BackgroundLink(Func<CancellationToken, Task<PipeHandshake>
     /// <summary>Raised on the loop's thread with the telemetry service's state and what the build offers, as the app sends them.</summary>
     public event Action<AppMessage.TelemetryState>? TelemetryChanged;
 
+    /// <summary>Raised on the loop's thread with what "Switch on" added, before its action's end.</summary>
+    public event Action<AppMessage.TelemetryAdded>? TelemetryAdded;
+
     /// <summary>Raised on the loop's thread with voice's state, as the app sends it.</summary>
     public event Action<AppMessage.VoiceState>? VoiceChanged;
 
@@ -204,6 +207,7 @@ internal sealed class BackgroundLink(Func<CancellationToken, Task<PipeHandshake>
                     AppMessage.OverlayHotkeyState hotkey => Raised(OverlayHotkeyChanged, hotkey),
                     AppMessage.TelemetryState telemetry => Raised(TelemetryChanged, telemetry),
                     AppMessage.VoiceState voice => Raised(VoiceChanged, voice),
+                    AppMessage.TelemetryAdded added => Raised(TelemetryAdded, added),
 
                     // A hello after the handshake says nothing new.
                     AppMessage.Hello => null,

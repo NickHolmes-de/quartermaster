@@ -17,13 +17,14 @@ internal abstract class PageModel(SettingsPage page)
     public string Title => TitleOf(Page);
 
     /// <summary>Whether it is one of the setup's steps, which the first start walks in order.</summary>
-    public bool IsStep => Page is >= SettingsPage.VoiceFiles and <= SettingsPage.Overlay;
+    public bool IsStep => Page is >= SettingsPage.GameTelemetry and <= SettingsPage.Overlay;
 
     /// <summary>The title of <paramref name="page"/>.</summary>
     public static string TitleOf(SettingsPage page) => page switch
     {
         SettingsPage.SettingUp => "Setting Up",
         SettingsPage.Status => "Status",
+        SettingsPage.GameTelemetry => "Game Telemetry",
         SettingsPage.VoiceFiles => "Voice Files",
         SettingsPage.PushToTalk => "Push-to-Talk",
         SettingsPage.VoiceChat => "Voice Chat",

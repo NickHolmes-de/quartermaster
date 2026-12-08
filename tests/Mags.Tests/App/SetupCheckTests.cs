@@ -16,9 +16,10 @@ public sealed class SetupCheckTests : IDisposable
     [Fact]
     public void State_NothingInPlace_IsNothingDone()
     {
-        var state = new SetupCheck(_folder, _keys).State(new Settings(), placesDone: false);
+        var state = new SetupCheck(_folder, _keys).State(new Settings(), placesDone: false, telemetryDone: false);
 
         Assert.False(state.Seen);
+        Assert.False(state.GameTelemetry);
         Assert.False(state.VoiceFiles);
         Assert.False(state.PushToTalk);
         Assert.False(state.AnthropicKey);
@@ -39,9 +40,10 @@ public sealed class SetupCheckTests : IDisposable
         _keys.Keys["anthropic"] = "sk-ant-api03-MARKERkey000000000000";
         var settings = new Settings { SetupSeen = true, SharedButton = PushToTalkButton.Key(0x1D, extended: true) };
 
-        var state = new SetupCheck(_folder, _keys).State(settings, placesDone: true);
+        var state = new SetupCheck(_folder, _keys).State(settings, placesDone: true, telemetryDone: true);
 
         Assert.True(state.Seen);
+        Assert.True(state.GameTelemetry);
         Assert.True(state.VoiceFiles);
         Assert.True(state.PushToTalk);
         Assert.True(state.AnthropicKey);
@@ -55,6 +57,6 @@ public sealed class SetupCheckTests : IDisposable
         File.WriteAllText(Path.Combine(_folder, SpeechFiles.Model.Name), "");
         Directory.CreateDirectory(Path.Combine(_folder, SynthesisFiles.FolderName));
 
-        Assert.False(new SetupCheck(_folder, _keys).State(new Settings(), placesDone: false).VoiceFiles);
+        Assert.False(new SetupCheck(_folder, _keys).State(new Settings(), placesDone: false, telemetryDone: false).VoiceFiles);
     }
 }

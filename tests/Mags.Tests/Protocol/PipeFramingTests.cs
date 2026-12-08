@@ -29,17 +29,18 @@ public sealed class PipeFramingTests
         { new AppMessage.AppState(new AppActivity.Waiting()), """{"type":"appState","activity":{"type":"waiting"}}""" },
         { new AppMessage.AppState(new AppActivity.Recording("LIVE", "4.10.0.12345")), """{"type":"appState","activity":{"type":"recording","channel":"LIVE","build":"4.10.0.12345"}}""" },
         { new AppMessage.AppState(new AppActivity.Recording(null, null)), """{"type":"appState","activity":{"type":"recording","channel":null,"build":null}}""" },
-        { new AppMessage.TelemetryState(TelemetryService.On, new BuildOffer.NotKnown()), """{"type":"telemetryState","service":"on","offer":{"type":"notKnown"}}""" },
-        { new AppMessage.TelemetryState(TelemetryService.Answering, new BuildOffer.ReadingsAndCommands(112)), """{"type":"telemetryState","service":"answering","offer":{"type":"readingsAndCommands","actions":112}}""" },
-        { new AppMessage.TelemetryState(TelemetryService.Off, new BuildOffer.CommandsOff()), """{"type":"telemetryState","service":"off","offer":{"type":"commandsOff"}}""" },
+        { new AppMessage.TelemetryState(TelemetryService.On, new BuildOffer.NotKnown(), Missing: false, SaysRestart: true), """{"type":"telemetryState","service":"on","offer":{"type":"notKnown"},"missing":false,"saysRestart":true}""" },
+        { new AppMessage.TelemetryState(TelemetryService.Answering, new BuildOffer.ReadingsAndCommands(112), Missing: false, SaysRestart: false), """{"type":"telemetryState","service":"answering","offer":{"type":"readingsAndCommands","actions":112},"missing":false,"saysRestart":false}""" },
+        { new AppMessage.TelemetryState(TelemetryService.Off, new BuildOffer.CommandsOff(), Missing: true, SaysRestart: false), """{"type":"telemetryState","service":"off","offer":{"type":"commandsOff"},"missing":true,"saysRestart":false}""" },
+        { new AppMessage.TelemetryAdded(Lines: 4, Variable: true), """{"type":"telemetryAdded","lines":4,"variable":true}""" },
         { new AppMessage.VoiceState(new VoiceCondition.Ready(AnswersOff.NoKey, ClipsMissing: true, VoiceMissing: false), OffersTryAgain: true), """{"type":"voiceState","condition":{"type":"ready","answersOff":"noKey","clipsMissing":true,"voiceMissing":false},"offersTryAgain":true}""" },
         { new AppMessage.VoiceState(new VoiceCondition.MicrophoneDenied(), OffersTryAgain: false), """{"type":"voiceState","condition":{"type":"microphoneDenied"},"offersTryAgain":false}""" },
         { new AppMessage.AppState(new AppActivity.LedgerProblem()), """{"type":"appState","activity":{"type":"ledgerProblem"}}""" },
         { new AppMessage.OverlayState(Shown: true), """{"type":"overlayState","shown":true}""" },
         { new AppMessage.CloseUi(), """{"type":"closeUi"}""" },
         {
-            new AppMessage.SetupState(Seen: false, VoiceFiles: true, PushToTalk: false, Speaking: true, AnthropicKey: false, GameData: true, Overlay: false),
-            """{"type":"setupState","seen":false,"voiceFiles":true,"pushToTalk":false,"speaking":true,"anthropicKey":false,"gameData":true,"overlay":false}"""
+            new AppMessage.SetupState(Seen: false, GameTelemetry: true, VoiceFiles: true, PushToTalk: false, Speaking: true, AnthropicKey: false, GameData: true, Overlay: false),
+            """{"type":"setupState","seen":false,"gameTelemetry":true,"voiceFiles":true,"pushToTalk":false,"speaking":true,"anthropicKey":false,"gameData":true,"overlay":false}"""
         },
         { new AppMessage.ShowPage(SettingsPage.AnthropicKey), """{"type":"showPage","page":"anthropicKey"}""" },
         { new AppMessage.ActionStarted(3, ActionKind.UpdateGameData), """{"type":"actionStarted","id":3,"kind":"updateGameData"}""" },
@@ -61,6 +62,7 @@ public sealed class PipeFramingTests
         { new AppMessage.ActionEnded(7, ActionKind.TestSpeech, ActionOutcome.Done), """{"type":"actionEnded","id":7,"kind":"testSpeech","outcome":"done"}""" },
         { new AppMessage.ActionEnded(8, ActionKind.UpdateGameData, ActionOutcome.NoGameArchive), """{"type":"actionEnded","id":8,"kind":"updateGameData","outcome":"noGameArchive"}""" },
         { new AppMessage.ActionRefused(ActionKind.UpdateGameData, ActionRefusal.NoGameFolder), """{"type":"actionRefused","kind":"updateGameData","reason":"noGameFolder"}""" },
+        { new AppMessage.ActionEnded(9, ActionKind.SwitchOnTelemetry, ActionOutcome.NotWritten), """{"type":"actionEnded","id":9,"kind":"switchOnTelemetry","outcome":"notWritten"}""" },
         { new AppMessage.GameDataState("LIVE", "13220821", null, NeedsUpdate: true), """{"type":"gameDataState","channel":"LIVE","storeBuild":"13220821","gameBuild":null,"needsUpdate":true}""" },
         {
             new AppMessage.OverlayHotkeyState(new Hotkey("o", Ctrl: true, Alt: true, Shift: false, Win: false), new Hotkey("f9", Ctrl: false, Alt: false, Shift: false, Win: false), HotkeyRefusal.BoundInGame, "Flight Ready"),
@@ -98,6 +100,7 @@ public sealed class PipeFramingTests
         { new UiMessage.SetOverlayHotkey(new Hotkey("1", Ctrl: false, Alt: false, Shift: false, Win: true)), """{"type":"setOverlayHotkey","hotkey":{"key":"1","ctrl":false,"alt":false,"shift":false,"win":true}}""" },
         { new UiMessage.SetOverlayHotkey(null), """{"type":"setOverlayHotkey","hotkey":null}""" },
         { new UiMessage.TryVoiceAgain(), """{"type":"tryVoiceAgain"}""" },
+        { new UiMessage.SwitchOnTelemetry(), """{"type":"switchOnTelemetry"}""" },
     };
 
     [Fact]

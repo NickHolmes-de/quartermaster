@@ -8,10 +8,10 @@ namespace Mags.Tests.MagsUI;
 public sealed class SettingsModelTests
 {
     private static readonly AppMessage.SetupState NotSeen = new(
-        Seen: false, VoiceFiles: true, PushToTalk: false, Speaking: false, AnthropicKey: true, GameData: false, Overlay: false);
+        Seen: false, GameTelemetry: false, VoiceFiles: true, PushToTalk: false, Speaking: false, AnthropicKey: true, GameData: false, Overlay: false);
 
     private static readonly AppMessage.SetupState AllDone = new(
-        Seen: true, VoiceFiles: true, PushToTalk: true, Speaking: true, AnthropicKey: true, GameData: true, Overlay: true);
+        Seen: true, GameTelemetry: true, VoiceFiles: true, PushToTalk: true, Speaking: true, AnthropicKey: true, GameData: true, Overlay: true);
 
     private readonly SettingsModel _model = new(new StatusModel(), new FakeKeyStore());
 
@@ -156,12 +156,13 @@ public sealed class SettingsModelTests
     }
 
     [Theory]
-    [InlineData(true, true, true, true, true, 0)]
-    [InlineData(false, true, true, true, true, 1)]
-    [InlineData(false, false, false, false, false, 5)]
-    public void StepsLeft_CountsOnlyTheStepsThatCount(bool voiceFiles, bool pushToTalk, bool speaking, bool key, bool gameData, int left)
+    [InlineData(true, true, true, true, true, true, 0)]
+    [InlineData(false, true, true, true, true, true, 1)]
+    [InlineData(true, false, true, true, true, true, 1)]
+    [InlineData(false, false, false, false, false, false, 6)]
+    public void StepsLeft_CountsOnlyTheStepsThatCount(bool telemetry, bool voiceFiles, bool pushToTalk, bool speaking, bool key, bool gameData, int left)
     {
-        var state = new AppMessage.SetupState(Seen: true, voiceFiles, pushToTalk, speaking, key, gameData, Overlay: false);
+        var state = new AppMessage.SetupState(Seen: true, telemetry, voiceFiles, pushToTalk, speaking, key, gameData, Overlay: false);
 
         Assert.Equal(left, SettingUpModel.StepsLeft(state));
     }
@@ -190,7 +191,7 @@ public sealed class SettingsModelTests
         while (_model.Current.Page != SettingsPage.SettingUp);
 
         Assert.Equal(
-            [SettingsPage.VoiceFiles, SettingsPage.PushToTalk, SettingsPage.VoiceChat, SettingsPage.Speaking, SettingsPage.AnthropicKey, SettingsPage.GameData, SettingsPage.Overlay, SettingsPage.SettingUp],
+            [SettingsPage.GameTelemetry, SettingsPage.VoiceFiles, SettingsPage.PushToTalk, SettingsPage.VoiceChat, SettingsPage.Speaking, SettingsPage.AnthropicKey, SettingsPage.GameData, SettingsPage.Overlay, SettingsPage.SettingUp],
             shown);
         Assert.False(_model.Walking);
     }
@@ -261,6 +262,8 @@ public sealed class SettingsModelTests
         _model.ShowSetup(NotSeen);
 
         var steps = _model.SettingUp.Steps.ToDictionary(step => step.Page);
+        Assert.Equal(SettingsPage.GameTelemetry, _model.SettingUp.Steps[0].Page);
+        Assert.Equal(("Not done", true), (steps[SettingsPage.GameTelemetry].State, steps[SettingsPage.GameTelemetry].ShowsWithout));
         Assert.Equal(("Done", false), (steps[SettingsPage.VoiceFiles].State, steps[SettingsPage.VoiceFiles].ShowsWithout));
         Assert.Equal(("Not done", true), (steps[SettingsPage.PushToTalk].State, steps[SettingsPage.PushToTalk].ShowsWithout));
         Assert.Equal(("Check it in your chat", true), (steps[SettingsPage.VoiceChat].State, steps[SettingsPage.VoiceChat].ShowsWithout));

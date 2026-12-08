@@ -20,6 +20,7 @@ public sealed class TelemetrySetupTests : IDisposable
     private readonly FakeUserEnvironment _environment = new();
     private readonly AppLog _log = new(new StringWriter(), TimeProvider.System, profile: null);
     private readonly Queue<Action> _posted = new();
+    private readonly List<Wait> _delays = [];
     private GameInstall? _current;
     private bool _shown = true;
 
@@ -123,8 +124,12 @@ public sealed class TelemetrySetupTests : IDisposable
     [Fact]
     public void AddTo_NoUserConfig_CreatesItWithEveryLineAndSetsTheVariable()
     {
-        Assert.True(TelemetrySetup.AddTo(_install, _environment, _log));
+        var added = new TelemetrySetup.Added();
 
+        TelemetrySetup.AddTo(_install, _environment, _log, added);
+
+        Assert.Equal(4, added.Lines);
+        Assert.True(added.Variable);
         Assert.Equal(AllLines.ReplaceLineEndings("\r\n") + "\r\n", File.ReadAllText(UserCfg));
         Assert.Equal("true", _environment.Get(TelemetrySetup.VariableName));
         Assert.True(TelemetrySetup.Read(_install, _environment).IsOn);
@@ -137,7 +142,7 @@ public sealed class TelemetrySetupTests : IDisposable
         var bytes = Encoding.ASCII.GetBytes(before);
         File.WriteAllBytes(UserCfg, bytes);
 
-        TelemetrySetup.AddTo(_install, _environment, _log);
+        TelemetrySetup.AddTo(_install, _environment, _log, new TelemetrySetup.Added());
 
         var after = File.ReadAllBytes(UserCfg);
         Assert.Equal(bytes, after[..bytes.Length]);
@@ -153,7 +158,7 @@ public sealed class TelemetrySetupTests : IDisposable
         File.WriteAllText(UserCfg, "r_displayInfo = 0\r\n", new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
         var bytes = File.ReadAllBytes(UserCfg);
 
-        TelemetrySetup.AddTo(_install, _environment, _log);
+        TelemetrySetup.AddTo(_install, _environment, _log, new TelemetrySetup.Added());
 
         var after = File.ReadAllBytes(UserCfg);
         Assert.Equal(bytes, after[..bytes.Length]);
@@ -166,7 +171,7 @@ public sealed class TelemetrySetupTests : IDisposable
     {
         File.WriteAllText(UserCfg, "r_displayInfo = 0\r\n", Encoding.Unicode);
 
-        TelemetrySetup.AddTo(_install, _environment, _log);
+        TelemetrySetup.AddTo(_install, _environment, _log, new TelemetrySetup.Added());
 
         Assert.Equal("r_displayInfo = 0\r\n" + AllLines.ReplaceLineEndings("\r\n") + "\r\n", File.ReadAllText(UserCfg, Encoding.Unicode));
     }
@@ -178,8 +183,11 @@ public sealed class TelemetrySetupTests : IDisposable
         _environment.Set(TelemetrySetup.VariableName, "true");
         _environment.Sets = 0;
 
-        Assert.False(TelemetrySetup.AddTo(_install, _environment, _log));
+        var added = new TelemetrySetup.Added();
 
+        TelemetrySetup.AddTo(_install, _environment, _log, added);
+
+        Assert.False(added.Any);
         Assert.Equal(AllLines, File.ReadAllText(UserCfg));
         Assert.Equal(0, _environment.Sets);
     }
@@ -251,18 +259,49 @@ public sealed class TelemetrySetupTests : IDisposable
         var changes = 0;
         setup.Changed += () => changes++;
 
-        setup.Add();
+        var adding = setup.Add();
         Assert.True(setup.IsAdding);
+        Assert.Same(adding, setup.Add());
+        Assert.False(adding.IsCompleted);
         await RunPostedAsync();
 
+        Assert.Equal(new AddResult(4, Variable: true, Failure: null), await adding);
         Assert.False(setup.IsAdding);
         Assert.Null(setup.AddError);
         Assert.True(setup.RestartNeeded);
+        Assert.True(setup.SaysRestart);
         Assert.Equal(TelemetryStatus.On, setup.State);
         Assert.Equal(2, changes);
 
         setup.GameChanged(running: true);
         Assert.False(setup.RestartNeeded);
+        Assert.False(setup.SaysRestart);
+    }
+
+    [Fact]
+    public async Task Add_NothingMissing_AsksForNoRestart()
+    {
+        File.WriteAllText(UserCfg, AllLines);
+        _environment.Set(TelemetrySetup.VariableName, "true");
+        var setup = Setup();
+
+        var adding = setup.Add();
+        await RunPostedAsync();
+
+        Assert.Equal(new AddResult(0, Variable: false, Failure: null), await adding);
+        Assert.False(setup.SaysRestart);
+    }
+
+    [Fact]
+    public async Task Add_NoFolder_FailsWithoutAdding()
+    {
+        _current = null;
+        var setup = Setup();
+
+        var result = await setup.Add();
+
+        Assert.Equal(AddFailure.Failed, result.Failure);
+        Assert.False(setup.IsAdding);
     }
 
     [Fact]
@@ -271,10 +310,11 @@ public sealed class TelemetrySetupTests : IDisposable
         Directory.Delete(_install.Folder);
         var setup = Setup();
 
-        setup.Add();
+        var adding = setup.Add();
         await RunPostedAsync();
 
-        Assert.NotNull(setup.AddError);
+        Assert.Equal(AddFailure.NotWritten, (await adding).Failure);
+        Assert.Equal(AddFailure.NotWritten, setup.AddError);
         Assert.False(setup.RestartNeeded);
         Assert.Equal(TelemetryStatus.Off, setup.State);
     }
@@ -285,20 +325,103 @@ public sealed class TelemetrySetupTests : IDisposable
         _environment.SetThrows = new ArgumentException("Unexpected.");
         var setup = Setup();
 
-        setup.Add();
+        var adding = setup.Add();
         await RunPostedAsync();
 
         Assert.False(setup.IsAdding);
-        Assert.NotNull(setup.AddError);
+        Assert.Equal(AddFailure.Failed, setup.AddError);
+        Assert.Equal(new AddResult(4, Variable: false, AddFailure.Failed), await adding);
 
         _environment.SetThrows = null;
-        setup.Add();
+        adding = setup.Add();
         Assert.True(setup.IsAdding);
         await RunPostedAsync();
+        await adding;
         Assert.False(setup.IsAdding);
     }
 
-    private TelemetrySetup Setup() => new(() => _current, _environment, () => _shown, Post, _log);
+    [Fact]
+    public async Task GameChanged_StartAfterAnAddingAndNoAnswerInTheWait_SaysRestartAgain()
+    {
+        var setup = await AddedAsync();
+
+        setup.GameChanged(running: true);
+        Assert.False(setup.SaysRestart);
+        var wait = Assert.Single(_delays);
+        Assert.Equal(TelemetrySetup.AnswerWait, wait.Delay);
+
+        wait.Ended.SetResult();
+        await RunPostedAsync();
+
+        Assert.True(setup.RestartAgain);
+        Assert.True(setup.SaysRestart);
+
+        setup.Answered();
+        Assert.False(setup.SaysRestart);
+    }
+
+    [Fact]
+    public async Task GameChanged_AnswerWithinTheWait_NeverSaysRestartAgain()
+    {
+        var setup = await AddedAsync();
+        setup.GameChanged(running: true);
+
+        setup.Answered();
+        var wait = Assert.Single(_delays);
+        Assert.True(wait.Token.IsCancellationRequested);
+
+        setup.GameChanged(running: false);
+        setup.GameChanged(running: true);
+        Assert.Single(_delays);
+        Assert.False(setup.SaysRestart);
+    }
+
+    [Fact]
+    public async Task GameChanged_StopWithinTheWait_WatchesTheNextStartAgain()
+    {
+        var setup = await AddedAsync();
+        setup.GameChanged(running: true);
+
+        setup.GameChanged(running: false);
+        Assert.True(_delays[0].Token.IsCancellationRequested);
+
+        setup.GameChanged(running: true);
+        Assert.Equal(2, _delays.Count);
+        Assert.False(setup.SaysRestart);
+    }
+
+    [Fact]
+    public void GameChanged_StartWithNothingAdded_IsNotWatched()
+    {
+        var setup = Setup();
+
+        setup.GameChanged(running: true);
+
+        Assert.Empty(_delays);
+    }
+
+    private TelemetrySetup Setup() => new(() => _current, _environment, () => _shown, Post, DelayAsync, _log);
+
+    /// <summary>A setup that has added every line and the variable, its result taken.</summary>
+    private async Task<TelemetrySetup> AddedAsync()
+    {
+        var setup = Setup();
+        var adding = setup.Add();
+        await RunPostedAsync();
+        await adding;
+        return setup;
+    }
+
+    /// <summary>A wait that ends only when the test ends it, or is cancelled.</summary>
+    private Task DelayAsync(TimeSpan delay, CancellationToken token)
+    {
+        var wait = new Wait(delay, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously), token);
+        token.Register(() => wait.Ended.TrySetCanceled(token));
+        _delays.Add(wait);
+        return wait.Ended.Task;
+    }
+
+    private sealed record Wait(TimeSpan Delay, TaskCompletionSource Ended, CancellationToken Token);
 
     private void Post(Action action)
     {

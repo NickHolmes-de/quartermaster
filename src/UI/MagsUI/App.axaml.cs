@@ -81,7 +81,13 @@ internal sealed partial class App : Application
                 _overlayModel.Show(state);
                 _settings.StatusPage.ShowActivity(state.Activity);
             });
-            link.TelemetryChanged += state => Dispatcher.UIThread.Post(() => _settings.StatusPage.ShowTelemetry(state));
+            link.TelemetryChanged += state => Dispatcher.UIThread.Post(() =>
+            {
+                _settings.StatusPage.ShowTelemetry(state);
+                _settings.GameTelemetry.Show(state);
+            });
+            link.TelemetryAdded += added => Dispatcher.UIThread.Post(() => _settings.GameTelemetry.ShowAdded(added));
+            _settings.GameTelemetry.SwitchOnRequested += () => _ = link.SendAsync(new UiMessage.SwitchOnTelemetry(), _token);
             link.VoiceChanged += state => Dispatcher.UIThread.Post(() => _settings.StatusPage.ShowVoice(state));
             _settings.StatusPage.TryVoiceAgainRequested += () => _ = link.SendAsync(new UiMessage.TryVoiceAgain(), _token);
             link.OverlayChanged += state => Dispatcher.UIThread.Post(() =>
@@ -239,6 +245,7 @@ internal sealed partial class App : Application
             _settings.ShowSetup(null);
             _settings.StatusPage.ShowActivity(null);
             _settings.StatusPage.ShowTelemetry(null);
+            _settings.GameTelemetry.Show(null);
             _settings.StatusPage.ShowVoice(null);
             _overlayModel.Show(null);
         }

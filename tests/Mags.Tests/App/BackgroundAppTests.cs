@@ -2,6 +2,7 @@ using Mags.App;
 using Mags.App.Native;
 using Mags.Game;
 using Mags.Game.Input;
+using Mags.Game.Telemetry.Setup;
 using Mags.Logging;
 using Mags.Protocol;
 using Mags.Tests.Game;
@@ -69,7 +70,8 @@ public sealed class BackgroundAppTests : IDisposable
         pipeName,
         events,
         updater,
-        _uiMutex);
+        _uiMutex,
+        defaultGameFolder: Path.Combine(_folder, "no-game", "LIVE"));
 
     // The UI's single instance as this test's app knows it, so that a UI the developer runs plays no part.
     private readonly string _uiMutex = $@"Local\Mags.Tests.UI.{Guid.NewGuid():N}";
@@ -1052,6 +1054,7 @@ public sealed class BackgroundAppTests : IDisposable
     }
 
     [Theory]
+    [InlineData("SwitchOnTelemetry", "gameTelemetry")]
     [InlineData("SetUpVoice", "voiceFiles")]
     [InlineData("PickButtons", "pushToTalk")]
     [InlineData("UpdatePlaces", "gameData")]
@@ -1100,11 +1103,13 @@ public sealed class BackgroundAppTests : IDisposable
         Assert.Equal(new AppMessage.SettingsState(Callouts: true, Debriefs: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null), await ReadAsync(ui));
         Assert.Equal("f13", Assert.IsType<AppMessage.MuteKeys>(await ReadAsync(ui)).Current);
         Assert.Null(Assert.IsType<AppMessage.OverlayHotkeyState>(await ReadAsync(ui)).Current);
+
+        // Telemetry's check, as the settings are sent, sends the setup's state, so that it is not sent again after.
+        Assert.IsType<AppMessage.SetupState>(await ReadAsync(ui));
         var devices = Assert.IsType<AppMessage.PlaybackDevices>(await ReadAsync(ui));
         Assert.Equal([new PlaybackOption("{speakers}", "Speakers", IsDefault: true), new PlaybackOption("{mixer}", "Mixer input", IsDefault: false)], devices.Devices);
         Assert.Null(devices.Picked);
         Assert.Equal(new AppMessage.AppState(new AppActivity.Waiting()), await ReadAsync(ui));
-        Assert.IsType<AppMessage.SetupState>(await ReadAsync(ui));
         Assert.IsType<AppMessage.GameDataState>(await ReadAsync(ui));
         Assert.Equal(new AppMessage.OverlayState(Shown: false), await ReadAsync(ui));
 
@@ -1639,6 +1644,33 @@ public sealed class BackgroundAppTests : IDisposable
 
         await _app.ShutdownAsync();
         await run;
+    }
+
+    [Fact]
+    public async Task Pipe_SwitchOnTelemetry_NoGameFolder_IsRefusedAndAddsNothing()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await using var ui = await OpenUiAsync();
+
+        await ui.WriteAsync(new UiMessage.SwitchOnTelemetry(), TestContext.Current.CancellationToken);
+
+        Assert.Equal(new AppMessage.ActionRefused(ActionKind.SwitchOnTelemetry, ActionRefusal.NoGameFolder), await ReadUntilAsync<AppMessage.ActionRefused>(ui));
+        Assert.DoesNotContain("Telemetry's setup added", _logText.ToString(), StringComparison.Ordinal);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Theory]
+    [InlineData(null, "Done")]
+    [InlineData("NotWritten", "NotWritten")]
+    [InlineData("Failed", "Failed")]
+    public void TelemetrySwitch_Outcome_FollowsTheFailure(string? failure, string outcome)
+    {
+        var result = new AddResult(0, Variable: false, failure is null ? null : Enum.Parse<AddFailure>(failure));
+
+        Assert.Equal(Enum.Parse<ActionOutcome>(outcome), TelemetrySwitch.Outcome(result));
     }
 
     [Fact]
