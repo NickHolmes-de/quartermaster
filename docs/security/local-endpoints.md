@@ -1,6 +1,6 @@
 # Local Endpoints
 
-What every channel the app opens on the PC must do: the overlay's, from `[Overlay]`, and the Stream Deck plugin's, from `[FrontEnds]`. The background app opens the pipe to the UI process (`docs/app-pipe.md`), and from `[Install]` a named event. A port on `127.0.0.1` is reachable by every process of every user on the PC and, through DNS rebinding and cross-site requests, by every web page in a browser. So a channel is reachable only by the player's own processes, and answers only to what it expects (`docs/security/README.md` "Principles"). Requirements are written as `docs/security/README.md` "How a Requirement Is Written" says; this document's prefix is `LOCAL`. The numbers LOCAL-1 to LOCAL-9 are retired. The threats these answer are T30, T33, T57, T62 and T63, in `docs/security/threats-by-boundary.md`.
+What every channel the app opens on the PC must do: the overlay's, from `[Overlay]`, and the Stream Deck plugin's, from `[FrontEnds]`. The background app opens the pipe to the UI process (`docs/app-pipe.md`), and from `[Install]` a named event. A port on `127.0.0.1` is reachable by every process of every user on the PC and, through DNS rebinding and cross-site requests, by every web page in a browser. So a channel is reachable only by the player's own processes, and answers only to what it expects (`docs/security/README.md` "Principles"). Requirements are written as `docs/security/README.md` "How a Requirement Is Written" says; this document's prefix is `LOCAL`. The numbers LOCAL-1 to LOCAL-9 are retired. The threats these answer are T30, T33, T57, T62, T63 and T68, in `docs/security/threats-by-boundary.md`.
 
 ## The Overlay's Channel
 
@@ -11,8 +11,20 @@ The channel is a named pipe between the background app and the UI process, which
 - Each side's first message carries the protocol's version. A version that differs, a first message that is no hello, no hello within 5 seconds, or a message that breaks the protocol closes the connection with a reason.
 - The next message is read only once the dispatcher has handled the last, so that a client can't make its queue grow without limit.
 - No case of the protocol sends an action to the game, and nothing from a message is logged but a refused client's protocol version.
+- The UI connects only while the game runs with the overlay on or one of its windows is open (`docs/overlay.md` "The Switch"), so between games another process of the player's can be the one client. It can ask for what the overlay and the report window are sent, the history and the report's pages among them, which a process running as the player can already read in the ledger's file and the app's memory (R1).
 
 > **LOCAL-11** `[Overlay]` The channel between the background app and the UI process MUST be a named pipe whose access list admits only the player's account, created by the background app as the first instance of its name so that another process can't stand in for it, and MUST NOT be a port a web page can reach. It MUST bound a message's length, MUST close a connection whose protocol version differs, and MUST NOT take a command that sends an action to the game, which is LOCAL-10's (T33).
+
+## The Overlay's and the Report Window's Messages
+
+From Phase 3, the overlay and the report window send the app messages of their own (`docs/overlay.md` "The Pipe's Messages"): the overlay's switch and the silent mode, a panel's place, a typed question, a period of the report, and a label for an unplaced entry, which the ledger keeps as a later record. Any client of the pipe could send each, as it could the settings window's (T62, T68). None names a file, a program or an address, and LOCAL-13's rule on that holds for them.
+
+- **A typed question** is the one that reaches beyond the PC, to the LLM's service. It is an exchange without actions (ADR 0053), so that LOCAL-11 holds: the pipe takes no command that acts in the game, and none that answers a confirmation a spoken command is waiting for.
+- **A report** is worked out off the dispatcher, so that a client asking again and again would start work faster than it ends; one at a time keeps it bounded.
+
+> **LOCAL-16** `[Overlay]` The background app MUST check each message the overlay and the report window send before it acts on it: a panel's place only for a panel the protocol names, one of the four corners and shares of the monitor from 0 to 1; a label only for a kind of entry the unplaced entries hold now and one of the answers its question offers, written as a later record (DATA-10); a period only all time or a month; and a switch only on or off. It MUST work out at most one report at a time, a later ask waiting for the one being worked out or replacing it (T62).
+
+> **LOCAL-17** `[Overlay]` A typed question taken over the pipe MUST be at most 500 characters, a longer one refused. It MUST be an exchange offered no `game_action`, and its text MUST be matched against no fixed phrase, the app's own phrases and the confirmations included, so that it can neither send an action nor confirm one waiting. It MUST go to the service with the allow-list's fields alone (DATA-13), and MUST count against CLOUD-7's bound as a spoken exchange does (T68).
 
 ## The Settings Window's Actions
 
@@ -24,7 +36,7 @@ From the milestone The Settings, the window starts actions that reach beyond the
 
 > **LOCAL-13** `[Overlay]` The pipe's access list MUST NOT admit an app container, and its mandatory label MUST keep a process below the background app's integrity level from writing to it, so that a sandboxed process can send it nothing. The background app MUST take an action only as a typed message of the protocol, one at a time, and MUST check its input before it acts: a download only of the offer the app made, by the offer's ID, while what it offered is still what is missing (CLOUD-12); a mute key only one of F13 to F24 that `ChatMute.Problem` passes, bound to no action in the game and no picked push-to-talk button; a playback device and a microphone each only by an ID the devices the app listed then hold, or Windows' default; and a game folder only as GAME-21 says. A message MUST NOT name a file, a program or an address that the app runs, writes, deletes or fetches, the game's folder aside (T62).
 
-> **LOCAL-14** `[Overlay]` The background app MUST start the store of places' update as its own executable, by the full path it runs from, never by a name Windows searches for, directly and never through a shell, with no window and each argument given on its own, never joined into a command line by the app's code. The child's output MUST NOT reach the app's log, and its outcome MUST be taken from its exit code alone (T63).
+> **LOCAL-14** `[Overlay]` The background app MUST start the store of places' update as its own executable, and the UI process as `MagsUI.exe` beside it, each by its full path in the folder the app runs from, never by a name Windows searches for, directly and never through a shell, with each argument given on its own, never joined into a command line by the app's code. The update MUST run with no window, its output MUST NOT reach the app's log, and its outcome MUST be taken from its exit code alone (T63). The UI is started so at each start of the game while the overlay is on, without the player's click.
 
 ## The Links the UI Opens
 

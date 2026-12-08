@@ -1,6 +1,6 @@
 # The Player's Data
 
-Where the player's data is kept, what of it is kept, what the app's log may hold, how the ledger survives a crash, and what may leave the PC. Requirements are written as `docs/security/README.md` "How a Requirement Is Written" says; this document's prefix is `DATA`. What is personal data is `docs/brief.md` "Personal Data". The threats these answer are T3, T15 to T19, from `[Voice]` T24, T26 to T28, T36, T37 and T39, from `[Overlay]` T64 to T66, and from `[Public]` T32, in `docs/security/threats-by-boundary.md`.
+Where the player's data is kept, what of it is kept, what the app's log may hold, how the ledger survives a crash, the overlay's history, and what may leave the PC. Requirements are written as `docs/security/README.md` "How a Requirement Is Written" says; this document's prefix is `DATA`. What is personal data is `docs/brief.md` "Personal Data". The threats these answer are T3, T15 to T19, from `[Voice]` T24, T26 to T28, T36, T37 and T39, from `[Overlay]` T64 to T66 and T70, and from `[Public]` T32, in `docs/security/threats-by-boundary.md`.
 
 ## Where It Is Kept
 
@@ -59,6 +59,14 @@ The crew member keeps what the player tells it, and what they want, so that it c
 > **DATA-20** `[Voice]` A test MUST feed made-up utterances and answers carrying marker values through the speech, LLM and action paths, and fail if any marker appears in the log (T37).
 
 > **DATA-21** `[Voice]` The push-to-talk reader MUST keep only whether the chosen button is held, MUST NOT keep, log or pass on any other key or button, except the one pressed while the player picks the button, and MUST NOT install a low-level keyboard or mouse hook (T39). Raw Input and the HID API read a device without one, and a low-level hook is what keyloggers use and what security tools flag.
+
+## The Overlay's History
+
+From `[Overlay]`, the overlay shows what the player said and typed and what they were answered, as it happens and as a history to scroll back through (`docs/overlay.md` "The Conversation Panel and Typed Questions"). The background app holds the history for the whole run, so that it lasts while the UI comes and goes with the game, and sends it over the pipe. So the player's words are held for hours rather than an exchange, in two processes, and cross the pipe both ways, which DATA-19 allows in memory alone (T70).
+
+> **DATA-28** `[Overlay]` The overlay's history MUST hold at most 200 lines, and no more than fits a `conversation` message of 56 KiB as written, the oldest dropped first, each line cut at 2,000 characters, and MUST be gone when the background app exits, so that however long the run it holds only the last of what was said (T70).
+
+> **DATA-29** `[Overlay]` A test MUST feed made-up utterances, typed questions and answers carrying marker values through the history, the pipe's messages that carry them in both directions and the panels that show them, and fail if any marker appears in the app's log or a file either process writes (T70).
 
 ## Reading the Keyboard for the Settings Window
 
