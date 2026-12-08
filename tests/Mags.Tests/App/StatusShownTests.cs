@@ -77,10 +77,32 @@ public sealed class StatusShownTests
     }
 
     [Fact]
-    public void Telemetry_AllInPlaceOrNoFolder_NotMissing()
+    public void Telemetry_ALineMissing_NotUnreadable()
     {
-        Assert.False(StatusShown.Telemetry(TelemetryStatus.On, AllOn, actions: null, saysRestart: false).Missing);
-        Assert.False(StatusShown.Telemetry(TelemetryStatus.Unknown, check: null, actions: null, saysRestart: false).Missing);
+        var check = AllOn with { Missing = [TelemetrySetup.ActionsLine] };
+
+        Assert.False(StatusShown.Telemetry(TelemetryStatus.Off, check, actions: null, saysRestart: false).Unreadable);
+    }
+
+    [Fact]
+    public void Telemetry_UserCfgUnreadable_UnreadableAndNotMissing()
+    {
+        var check = AllOn with { Error = "user.cfg can't be read" };
+
+        var state = StatusShown.Telemetry(TelemetryStatus.Off, check, actions: null, saysRestart: false);
+
+        Assert.True(state.Unreadable);
+        Assert.False(state.Missing);
+    }
+
+    [Fact]
+    public void Telemetry_AllInPlaceOrNoFolder_NeitherMissingNorUnreadable()
+    {
+        var on = StatusShown.Telemetry(TelemetryStatus.On, AllOn, actions: null, saysRestart: false);
+        var noFolder = StatusShown.Telemetry(TelemetryStatus.Unknown, check: null, actions: null, saysRestart: false);
+
+        Assert.False(on.Missing || on.Unreadable);
+        Assert.False(noFolder.Missing || noFolder.Unreadable);
     }
 
     [Fact]

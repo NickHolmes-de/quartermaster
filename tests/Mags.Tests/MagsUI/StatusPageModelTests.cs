@@ -60,9 +60,25 @@ public sealed class StatusPageModelTests
     [MemberData(nameof(Services))]
     public void ShowTelemetry_SaysTheService(TelemetryService service, string text)
     {
-        _model.ShowTelemetry(new AppMessage.TelemetryState(service, new BuildOffer.NotKnown(), Missing: false, SaysRestart: false));
+        _model.ShowTelemetry(new AppMessage.TelemetryState(service, new BuildOffer.NotKnown(), Missing: false, Unreadable: false, SaysRestart: false));
 
         Assert.Equal(text, _model.TelemetryText);
+    }
+
+    [Fact]
+    public void ShowTelemetry_OffAndUnreadable_SaysUserCfgCantBeRead()
+    {
+        _model.ShowTelemetry(new AppMessage.TelemetryState(TelemetryService.Off, new BuildOffer.NotKnown(), Missing: false, Unreadable: true, SaysRestart: false));
+
+        Assert.Equal(GameTelemetryModel.UnreadableWords, _model.TelemetryText);
+    }
+
+    [Fact]
+    public void ShowTelemetry_AnsweringAndUnreadable_SaysBoth()
+    {
+        _model.ShowTelemetry(new AppMessage.TelemetryState(TelemetryService.Answering, new BuildOffer.NotKnown(), Missing: false, Unreadable: true, SaysRestart: false));
+
+        Assert.Equal("Answering, but user.cfg can't be read.", _model.TelemetryText);
     }
 
     public static TheoryData<BuildOffer, string> Offers() => new()
@@ -77,7 +93,7 @@ public sealed class StatusPageModelTests
     [MemberData(nameof(Offers))]
     public void ShowTelemetry_SaysWhatTheBuildOffers(BuildOffer offer, string text)
     {
-        _model.ShowTelemetry(new AppMessage.TelemetryState(TelemetryService.Answering, offer, Missing: false, SaysRestart: false));
+        _model.ShowTelemetry(new AppMessage.TelemetryState(TelemetryService.Answering, offer, Missing: false, Unreadable: false, SaysRestart: false));
 
         Assert.Equal(text, _model.OfferText);
     }

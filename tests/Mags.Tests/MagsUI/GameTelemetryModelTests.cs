@@ -12,8 +12,8 @@ public sealed class GameTelemetryModelTests
 
     public GameTelemetryModelTests() => _model = new GameTelemetryModel(_actions, _opened.Add);
 
-    private static AppMessage.TelemetryState State(TelemetryService service, bool missing, bool saysRestart = false) =>
-        new(service, new BuildOffer.NotKnown(), missing, saysRestart);
+    private static AppMessage.TelemetryState State(TelemetryService service, bool missing, bool saysRestart = false, bool unreadable = false) =>
+        new(service, new BuildOffer.NotKnown(), missing, unreadable, saysRestart);
 
     [Fact]
     public void StateText_NothingSent_IsNotKnownAndOffersNothing()
@@ -53,6 +53,25 @@ public sealed class GameTelemetryModelTests
 
         Assert.True(_model.CanSwitchOn);
         Assert.Contains("no commands", _model.StateText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Show_UserCfgUnreadable_SaysSoAndOffersNoSwitchOn()
+    {
+        _model.Show(State(TelemetryService.Off, missing: false, unreadable: true));
+
+        Assert.False(_model.Missing);
+        Assert.False(_model.CanSwitchOn);
+        Assert.Equal(GameTelemetryModel.UnreadableWords, _model.StateText);
+    }
+
+    [Fact]
+    public void Show_AnsweringWithUserCfgUnreadable_SaysItCantBeRead()
+    {
+        _model.Show(State(TelemetryService.Answering, missing: false, unreadable: true));
+
+        Assert.False(_model.CanSwitchOn);
+        Assert.Contains("user.cfg can't be read", _model.StateText, StringComparison.Ordinal);
     }
 
     [Fact]

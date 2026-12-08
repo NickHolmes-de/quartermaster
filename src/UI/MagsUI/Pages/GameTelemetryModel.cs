@@ -16,6 +16,10 @@ internal sealed class GameTelemetryModel : PageModel, INotifyPropertyChanged
     public const string RestartWords =
         "Quit the RSI Launcher fully, from its tray icon, then start the game again: the game reads these only as it starts, and a launcher left running starts it without the new variable.";
 
+    /// <summary>What the step and Status say while user.cfg can't be read and the service does not answer.</summary>
+    public const string UnreadableWords =
+        "user.cfg can't be read, so the app can't check it or switch telemetry on. Check that it can be read: the app checks again as this window opens, and as the game starts or stops.";
+
     private AppMessage.TelemetryState? _state;
     private AppMessage.TelemetryAdded? _added;
 
@@ -76,6 +80,8 @@ internal sealed class GameTelemetryModel : PageModel, INotifyPropertyChanged
     {
         null => StatusPageModel.NotKnown,
         { Service: TelemetryService.NotKnown } => "No game folder is found, so the app can't check. Start the game, or set its folder in General.",
+        { Unreadable: true, Service: TelemetryService.Answering } => "The service answers, but user.cfg can't be read, so the app can't check whether the game takes commands from it.",
+        { Unreadable: true } => UnreadableWords,
         { Missing: true, Service: TelemetryService.Answering } => "The service answers, but a line is missing, so the game takes no commands from the app. Switch it on to add the rest.",
         { Missing: true } => "Not switched on. Without it the app records from Game.log alone, with no balance and no fuel.",
         { Service: TelemetryService.Answering } => "Switched on, and the service answers.",

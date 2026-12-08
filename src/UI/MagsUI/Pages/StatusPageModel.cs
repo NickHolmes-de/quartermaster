@@ -66,15 +66,20 @@ internal sealed class StatusPageModel : PageModel, INotifyPropertyChanged
         AppActivity.LedgerProblem => "Not shown while the ledger can't be written.",
     };
 
-    /// <summary>The telemetry service's state.</summary>
-    public string TelemetryText => _telemetry?.Service switch
+    /// <summary>The telemetry service's state, and that user.cfg can't be read when it can't.</summary>
+    public string TelemetryText => _telemetry switch
     {
         null => NotKnown,
-        TelemetryService.NotKnown => "Not known: no game folder is found. Start the game, or set its folder in General.",
-        TelemetryService.Off => "Not switched on.",
-        TelemetryService.On => "Switched on, and waiting for the game to load in.",
-        TelemetryService.Answering => "Answering.",
-        _ => NotKnown,
+        { Service: TelemetryService.Off, Unreadable: true } => GameTelemetryModel.UnreadableWords,
+        { Service: TelemetryService.Answering, Unreadable: true } => "Answering, but user.cfg can't be read.",
+        _ => _telemetry.Service switch
+        {
+            TelemetryService.NotKnown => "Not known: no game folder is found. Start the game, or set its folder in General.",
+            TelemetryService.Off => "Not switched on.",
+            TelemetryService.On => "Switched on, and waiting for the game to load in.",
+            TelemetryService.Answering => "Answering.",
+            _ => NotKnown,
+        },
     };
 
     /// <summary>What the build offers through the service.</summary>

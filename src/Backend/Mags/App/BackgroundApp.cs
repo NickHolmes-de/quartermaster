@@ -1026,11 +1026,12 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
     /// <summary>
     /// On the dispatcher, after each check, answer, and start and end of an adding: the tray's "Switch on telemetry"
-    /// while a line or the variable is missing, the tooltip's line while the service is off, and the window's states.
+    /// while a line or the variable is missing, but not while <c>user.cfg</c> can't be read, since the adding reads it too;
+    /// the tooltip's line while the service is off, and the window's states.
     /// </summary>
     private void TelemetryChanged()
     {
-        _telemetryMissing = _telemetrySetup.Last is { IsOn: false };
+        _telemetryMissing = _telemetrySetup.Last is { Error: null, IsOn: false };
         var off = _telemetrySetup.State == TelemetryStatus.Off;
         if (off != _telemetryOffShown)
         {

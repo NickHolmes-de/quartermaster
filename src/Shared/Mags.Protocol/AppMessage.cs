@@ -41,8 +41,12 @@ public closed record AppMessage
     /// <param name="Service">Whether the service is switched on or answers, as the setup check and the stream find it.</param>
     /// <param name="Offer">What the build offers, from the actions it listed in this game run and the check.</param>
     /// <param name="Missing">Whether a line of <c>user.cfg</c> or the variable is missing, so that "Switch on" is offered.</param>
+    /// <param name="Unreadable">
+    /// Whether <c>user.cfg</c> can't be read, so that the window says so and offers no "Switch on", which would fail
+    /// reading the same file; never with <paramref name="Missing"/>.
+    /// </param>
     /// <param name="SaysRestart">Whether the restart's words are said: quit the RSI Launcher fully, then start the game again.</param>
-    public sealed record TelemetryState(TelemetryService Service, BuildOffer Offer, bool Missing, bool SaysRestart) : AppMessage;
+    public sealed record TelemetryState(TelemetryService Service, BuildOffer Offer, bool Missing, bool Unreadable, bool SaysRestart) : AppMessage;
 
     /// <summary>
     /// What "Switch on" added, sent to the window before its action's <see cref="ActionEnded"/>, so that the step says

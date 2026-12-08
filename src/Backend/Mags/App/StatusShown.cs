@@ -14,7 +14,8 @@ internal static class StatusShown
     /// <summary>
     /// The telemetry service's state, and what the build offers: commands off while the check finds the actions' line
     /// missing, whatever the build; else not known until the service has listed its actions in this game run; else
-    /// readings only for none, or readings and commands with their number.
+    /// readings only for none, or readings and commands with their number. A <c>user.cfg</c> that can't be read is
+    /// unreadable, never missing, so that no "Switch on" is offered that would fail reading the same file.
     /// </summary>
     /// <param name="status">The service's state, as the setup check and the stream find it.</param>
     /// <param name="check">The setup check's last result; null while no folder is known.</param>
@@ -36,7 +37,12 @@ internal static class StatusShown
             (_, 0) => new BuildOffer.ReadingsOnly(),
             (_, { } count) => new BuildOffer.ReadingsAndCommands(count),
         };
-        return new AppMessage.TelemetryState(service, offer, Missing: check is { IsOn: false }, saysRestart);
+        return new AppMessage.TelemetryState(
+            service,
+            offer,
+            Missing: check is { Error: null, IsOn: false },
+            Unreadable: check is { Error: not null },
+            saysRestart);
     }
 
     /// <summary>
