@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Mags.App.Actions;
 using Mags.App.Native;
 using Mags.Game;
 using Mags.Game.Bindings;
@@ -124,6 +125,9 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
     // The pipe the UI process talks to (docs/app-pipe.md); null when the app was built without one, as in a test.
     private readonly PipeServer? _pipe;
+
+    // The settings window's actions, one at a time (docs/app-pipe.md "The Actions").
+    private readonly ActionRunner _windowActions;
 
     // The event Show (docs/app.md "The Process"), listened to once the app runs; null when the app was built without it,
     // as in a test.
@@ -487,6 +491,9 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             _readingSubscriptions.Add(layer.Subscribe(GameSignals.Warning(key), value => _situation.Warning(key, value)));
         }
 
+        // The settings window's actions, sent to the UI over the pipe (docs/app-pipe.md "The Actions").
+        _windowActions = new ActionRunner(PostUnlessStopped, message => _pipe?.Send(message), TimeProvider.System, log);
+
         _shutdown = new AppShutdown(
             _dispatcher,
             scheduler,
@@ -496,6 +503,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             [
                 // The pipe first, so that the UI asks for nothing once the app has begun to stop.
                 new("the pipe", () => _pipe?.Stop()),
+                new("the window's actions", () => _windowActions.Stop()),
                 // The ledger's sources first, then what voice must do at once: the command runner ends the LLM's
                 // exchanges and drops a command waiting before push-to-talk, so that a clip recognised meanwhile is not
                 // carried out, and push-to-talk lets the mute key up, closes the capture, stops reading the buttons and
@@ -1002,6 +1010,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             _pipe?.Send(new AppMessage.ShowPage(page));
         }
 
+        _windowActions.WindowConnected();
+
         // A UI that connects while an update waits for the UI to end is asked to close too.
         if (_applyingUpdate)
         {
@@ -1016,6 +1026,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private void UiDisconnected()
     {
         _uiConnected = false;
+        _windowActions.WindowGone();
         if (_overlayShown && _showSentToUi)
         {
             _showSentToUi = false;
@@ -1068,6 +1079,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
             UiMessage.SetStartWithWindows { On: var on } => () => ChangeStartWithWindows(on),
             UiMessage.SetGameFolder { Folder: var folder } => () => SetGameFolder(folder),
+            UiMessage.CancelAction { Id: var id } => () => _windowActions.Cancel(id),
+            UiMessage.WindowClosed => _windowActions.WindowGone,
 
             // A hello after the handshake asks for nothing.
             UiMessage.Hello => () => { },
@@ -1103,6 +1116,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     {
         _events?.Dispose();
         _pipe?.Dispose();
+        _windowActions.Dispose();
         _placesWatcher?.Dispose();
         _settingsWatcher?.Dispose();
         _pushToTalk.Dispose();

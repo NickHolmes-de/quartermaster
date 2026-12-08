@@ -81,6 +81,8 @@ internal sealed partial class App : Application
             link.CloseAsked += () => Dispatcher.UIThread.Post(Close);
             link.SetupChanged += state => Dispatcher.UIThread.Post(() => _settings.ShowSetup(state));
             link.PageAsked += page => Dispatcher.UIThread.Post(() => OpenWindow(page));
+            link.ActionChanged += message => Dispatcher.UIThread.Post(() => _settings.Actions.Show(message));
+            _settings.Actions.CancelRequested += id => _ = link.SendAsync(new UiMessage.CancelAction(id), _token);
             _model.CalloutsRequested += on => _ = RequestAsync(new UiMessage.SetCallouts(on), () => _model.PutCalloutsBack(!on));
             _model.StartWithWindowsRequested += on => _ = RequestAsync(new UiMessage.SetStartWithWindows(on), () => _model.PutStartWithWindowsBack(!on));
             _settings.General.GameFolderRequested += folder => _ = RequestAsync(new UiMessage.SetGameFolder(folder), _model.ShowGameFolderNotSent);
@@ -136,6 +138,8 @@ internal sealed partial class App : Application
     /// </summary>
     private async Task WindowClosedAsync()
     {
+        // The UI may stay connected for the overlay, so the app is told, to cancel an action that needs the window.
+        _ = _link?.SendAsync(new UiMessage.WindowClosed(), _token);
         if (_settings.WindowClosed() && _link is { } link)
         {
             _sendingSetupSeen = true;
@@ -171,6 +175,7 @@ internal sealed partial class App : Application
         if (state.Value is not Connected)
         {
             _model.Forget();
+            _settings.Actions.Forget();
             _settings.ShowSetup(null);
             _overlayModel.Show(null);
         }

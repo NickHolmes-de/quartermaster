@@ -17,8 +17,27 @@ namespace Mags.Protocol;
 [JsonDerivedType(typeof(SetupState), "setupState")]
 [JsonDerivedType(typeof(ShowPage), "showPage")]
 [JsonDerivedType(typeof(GameFolderRefused), "gameFolderRefused")]
+[JsonDerivedType(typeof(ActionStarted), "actionStarted")]
+[JsonDerivedType(typeof(ActionProgress), "actionProgress")]
+[JsonDerivedType(typeof(ActionEnded), "actionEnded")]
+[JsonDerivedType(typeof(ActionRefused), "actionRefused")]
 public closed record AppMessage
 {
+    /// <summary>
+    /// An action of <paramref name="Kind"/> runs, with the <paramref name="Id"/> the app gave it, which a cancel names.
+    /// Sent as it starts, and again to a window that connects while it runs.
+    /// </summary>
+    public sealed record ActionStarted(int Id, ActionKind Kind) : AppMessage;
+
+    /// <summary>The action <paramref name="Id"/>'s latest progress, sent at most 4 times a second.</summary>
+    public sealed record ActionProgress(int Id, ActionStep Step) : AppMessage;
+
+    /// <summary>The action <paramref name="Id"/>, of <paramref name="Kind"/>, ended with <paramref name="Outcome"/>.</summary>
+    public sealed record ActionEnded(int Id, ActionKind Kind, ActionOutcome Outcome) : AppMessage;
+
+    /// <summary>An action of <paramref name="Kind"/> the window asked for was not started, for <paramref name="Reason"/>.</summary>
+    public sealed record ActionRefused(ActionKind Kind, ActionRefusal Reason) : AppMessage;
+
     /// <summary>The app's answer to the UI's hello: the protocol's version it speaks.</summary>
     public sealed record Hello(int Version) : AppMessage;
 

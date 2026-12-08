@@ -37,6 +37,10 @@ public sealed class PipeFramingTests
             """{"type":"setupState","seen":false,"voiceFiles":true,"pushToTalk":false,"speaking":true,"anthropicKey":false,"gameData":true,"overlay":false}"""
         },
         { new AppMessage.ShowPage(SettingsPage.AnthropicKey), """{"type":"showPage","page":"anthropicKey"}""" },
+        { new AppMessage.ActionStarted(3, ActionKind.UpdateGameData), """{"type":"actionStarted","id":3,"kind":"updateGameData"}""" },
+        { new AppMessage.ActionProgress(3, new ActionStep.Share(0.5)), """{"type":"actionProgress","id":3,"step":{"type":"share","value":0.5}}""" },
+        { new AppMessage.ActionEnded(3, ActionKind.Downloads, ActionOutcome.Cancelled), """{"type":"actionEnded","id":3,"kind":"downloads","outcome":"cancelled"}""" },
+        { new AppMessage.ActionRefused(ActionKind.PickButton, ActionRefusal.AnotherRuns), """{"type":"actionRefused","kind":"pickButton","reason":"anotherRuns"}""" },
     };
 
     /// <summary>Each case of the UI's messages, with its JSON.</summary>
@@ -48,6 +52,8 @@ public sealed class PipeFramingTests
         { new UiMessage.SetStartWithWindows(On: true), """{"type":"setStartWithWindows","on":true}""" },
         { new UiMessage.SetGameFolder(@"D:\Games\StarCitizen\LIVE"), """{"type":"setGameFolder","folder":"D:\\Games\\StarCitizen\\LIVE"}""" },
         { new UiMessage.SetGameFolder(null), """{"type":"setGameFolder","folder":null}""" },
+        { new UiMessage.CancelAction(3), """{"type":"cancelAction","id":3}""" },
+        { new UiMessage.WindowClosed(), """{"type":"windowClosed"}""" },
     };
 
     [Theory]

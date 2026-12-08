@@ -1,0 +1,79 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Mags.Protocol;
+
+/// <summary>
+/// An action the settings window asks the background app for (ADR 0047 "Each action"), one per action the ADR names,
+/// written as its camelCase name. A kind whose action is not built yet is never started.
+/// </summary>
+[JsonConverter(typeof(ActionKindConverter))]
+public enum ActionKind
+{
+    /// <summary>Voice's files downloaded, on the player's consent to the offer shown.</summary>
+    Downloads,
+
+    /// <summary>A push-to-talk button picked.</summary>
+    PickButton,
+
+    /// <summary>The mute key sent to the voice chat, for the chat to bind.</summary>
+    SendMuteKey,
+
+    /// <summary>The mute key held, so that the player hears whether the chat mutes.</summary>
+    TestMuteKey,
+
+    /// <summary>The clips made with the speaking voice.</summary>
+    MakeClips,
+
+    /// <summary>The test speech spoken.</summary>
+    TestSpeech,
+
+    /// <summary>The store of places updated, in a child process.</summary>
+    UpdateGameData,
+}
+
+/// <summary>
+/// How an action ended (ADR 0047 "Each action"): a fixed set, of which each kind ends in only some, so that no text
+/// crosses the pipe in an outcome.
+/// </summary>
+[JsonConverter(typeof(ActionOutcomeConverter))]
+public enum ActionOutcome
+{
+    /// <summary>It did what it was asked.</summary>
+    Done,
+
+    /// <summary>The player cancelled it, or the window that needed it went, or the app began to stop.</summary>
+    Cancelled,
+
+    /// <summary>It failed, which the app's log says more of, by the failure's type.</summary>
+    Failed,
+}
+
+/// <summary>Why an action asked for was not started: a fixed set, as <see cref="ActionOutcome"/> is.</summary>
+[JsonConverter(typeof(ActionRefusalConverter))]
+public enum ActionRefusal
+{
+    /// <summary>Another action runs, since one runs at a time.</summary>
+    AnotherRuns,
+}
+
+/// <summary>
+/// An action's progress: the latest state alone, which the app keeps and sends at most 4 times a second. A closed
+/// hierarchy, so that a kind with no share can say a phase instead, once one needs it.
+/// </summary>
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
+[JsonDerivedType(typeof(Share), "share")]
+public closed record ActionStep
+{
+    /// <summary>The share done, from 0 to 1.</summary>
+    public sealed record Share(double Value) : ActionStep;
+}
+
+/// <summary>Writes an <see cref="ActionKind"/> as its camelCase name, and reads no number.</summary>
+internal sealed class ActionKindConverter() : JsonStringEnumConverter<ActionKind>(JsonNamingPolicy.CamelCase, allowIntegerValues: false);
+
+/// <summary>Writes an <see cref="ActionOutcome"/> as its camelCase name, and reads no number.</summary>
+internal sealed class ActionOutcomeConverter() : JsonStringEnumConverter<ActionOutcome>(JsonNamingPolicy.CamelCase, allowIntegerValues: false);
+
+/// <summary>Writes an <see cref="ActionRefusal"/> as its camelCase name, and reads no number.</summary>
+internal sealed class ActionRefusalConverter() : JsonStringEnumConverter<ActionRefusal>(JsonNamingPolicy.CamelCase, allowIntegerValues: false);

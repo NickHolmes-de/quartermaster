@@ -47,6 +47,9 @@ internal sealed class SettingsModel : INotifyPropertyChanged
     /// <summary>The link's sentence and the settings' state.</summary>
     public StatusModel Status { get; }
 
+    /// <summary>The action the app runs for the window, which disables the pages' others while it runs.</summary>
+    public ActionModel Actions { get; } = new();
+
     /// <summary>The pages, in ADR 0047's order.</summary>
     public IReadOnlyList<PageModel> Pages { get; }
 

@@ -46,6 +46,12 @@ internal sealed class BackgroundLink(Func<CancellationToken, Task<PipeHandshake>
     /// <summary>Raised on the loop's thread when the app did not keep the game's folder picked, with why.</summary>
     public event Action<GameFolderProblem>? GameFolderRefused;
 
+    /// <summary>
+    /// Raised on the loop's thread with each message about the window's actions: <c>actionStarted</c>,
+    /// <c>actionProgress</c>, <c>actionEnded</c> and <c>actionRefused</c>.
+    /// </summary>
+    public event Action<AppMessage>? ActionChanged;
+
     /// <summary>The state last raised.</summary>
     public LinkState State { get; private set; } = new Reaching();
 
@@ -161,6 +167,7 @@ internal sealed class BackgroundLink(Func<CancellationToken, Task<PipeHandshake>
                     AppMessage.SetupState state => Raised(SetupChanged, state),
                     AppMessage.ShowPage { Page: var page } => Raised(PageAsked, page),
                     AppMessage.GameFolderRefused { Problem: var problem } => Raised(GameFolderRefused, problem),
+                    AppMessage.ActionStarted or AppMessage.ActionProgress or AppMessage.ActionEnded or AppMessage.ActionRefused => Raised(ActionChanged, message),
 
                     // A hello after the handshake says nothing new.
                     AppMessage.Hello => null,

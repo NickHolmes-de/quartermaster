@@ -201,6 +201,33 @@ public sealed class BackgroundLinkTests : IDisposable
     }
 
     [Fact]
+    public async Task RunAsync_AppSendsTheActions_RaisesEach()
+    {
+        AppMessage[] sent =
+        [
+            new AppMessage.ActionStarted(1, ActionKind.Downloads),
+            new AppMessage.ActionProgress(1, new ActionStep.Share(0.5)),
+            new AppMessage.ActionEnded(1, ActionKind.Downloads, ActionOutcome.Done),
+            new AppMessage.ActionRefused(ActionKind.PickButton, ActionRefusal.AnotherRuns),
+        ];
+        var stream = new MemoryStream();
+        foreach (var message in sent)
+        {
+            await PipeFraming.WriteAsync(stream, message, TestContext.Current.CancellationToken);
+        }
+
+        stream.Position = 0;
+        _outcomes.Enqueue(() => new HandshakeOpened(new UiEnd(stream)));
+        var link = Link();
+        var raised = new List<AppMessage>();
+        link.ActionChanged += raised.Add;
+
+        await link.RunAsync(_stop.Token);
+
+        Assert.Equal(sent, raised);
+    }
+
+    [Fact]
     public async Task SendAsync_Connected_WritesTheMessage()
     {
         // A connection the app holds open until the test has sent, then closes.

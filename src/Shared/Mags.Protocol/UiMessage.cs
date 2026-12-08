@@ -13,8 +13,22 @@ namespace Mags.Protocol;
 [JsonDerivedType(typeof(SetupSeen), "setupSeen")]
 [JsonDerivedType(typeof(SetStartWithWindows), "setStartWithWindows")]
 [JsonDerivedType(typeof(SetGameFolder), "setGameFolder")]
+[JsonDerivedType(typeof(CancelAction), "cancelAction")]
+[JsonDerivedType(typeof(WindowClosed), "windowClosed")]
 public closed record UiMessage
 {
+    /// <summary>
+    /// The player cancelled the action <paramref name="Id"/>. One that has ended, or another's ID, is ignored, so that
+    /// a cancel that crossed the action's end cancels nothing else.
+    /// </summary>
+    public sealed record CancelAction(int Id) : UiMessage;
+
+    /// <summary>
+    /// The settings window closed, while the UI may stay connected for the overlay, so that the app cancels an action
+    /// that needs the player at the window, as the connection's going does.
+    /// </summary>
+    public sealed record WindowClosed : UiMessage;
+
     /// <summary>The UI's first message: the protocol's version it speaks.</summary>
     public sealed record Hello(int Version) : UiMessage;
 
