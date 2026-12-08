@@ -36,8 +36,16 @@ namespace Mags.Protocol;
 [JsonDerivedType(typeof(VoiceStage), "voiceStage")]
 [JsonDerivedType(typeof(ConversationLine), "conversationLine")]
 [JsonDerivedType(typeof(Conversation), "conversation")]
+[JsonDerivedType(typeof(PanelsState), "panels")]
 public closed record AppMessage
 {
+    /// <summary>
+    /// The overlay panels' entries as the settings hold them (docs/overlay.md "Placing a Panel"), at most one for each
+    /// panel and each valid: sent as a UI connects, after each <see cref="UiMessage.SetPanel"/>, and as the settings read
+    /// again hold others. A panel with no entry is at its default place and shown.
+    /// </summary>
+    public sealed record PanelsState(IReadOnlyList<PanelEntry> Entries) : AppMessage;
+
     /// <summary>
     /// The game's telemetry service and what the build offers, for the Status page (docs/app.md "The UI Executable"):
     /// sent once a client connects, and again when either changes.

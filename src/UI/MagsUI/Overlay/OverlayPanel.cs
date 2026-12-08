@@ -1,3 +1,5 @@
+using Mags.Protocol;
+
 namespace MagsUI.Overlay;
 
 /// <summary>The overlay's modes a panel shows in (docs/overlay.md "The Modes").</summary>
@@ -34,6 +36,17 @@ internal closed record OverlayPanel
         Voice => PanelModes.AlwaysOn | PanelModes.Interactive,
         Conversation => PanelModes.Interactive,
     };
+
+    /// <summary>The protocol's name for the panel, which its entry in the settings is held by.</summary>
+    public PanelName Name => this switch
+    {
+        Status => PanelName.Status,
+        Voice => PanelName.Voice,
+        Conversation => PanelName.Conversation,
+    };
+
+    /// <summary>Whether the player can switch the panel off for the always-on mode: each that shows in it can.</summary>
+    public bool Switchable => Modes.HasFlag(PanelModes.AlwaysOn);
 
     /// <summary>The title its frame shows in the interactive mode.</summary>
     public string Title => this switch

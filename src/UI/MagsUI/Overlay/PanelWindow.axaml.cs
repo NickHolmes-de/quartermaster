@@ -1,6 +1,8 @@
 using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.VisualTree;
 using MagsUI.Native;
 
 namespace MagsUI.Overlay;
@@ -21,10 +23,22 @@ internal sealed partial class PanelWindow : Window
     /// <summary>The styles the interactive mode takes away, so that the window takes clicks and the focus.</summary>
     public const long ClickThroughStyles = NativeMethods.WS_EX_TRANSPARENT | NativeMethods.WS_EX_NOACTIVATE;
 
+    /// <summary>How dimmed a panel switched off for the always-on mode shows in the interactive mode.</summary>
+    public const double DimmedOpacity = 0.4;
+
+    /// <summary>
+    /// How far, in physical pixels, a panel must move before a press is a drag, so that a click on a panel moves nothing
+    /// and writes nothing, and the panel keeps following its default place.
+    /// </summary>
+    public const int DragThreshold = 4;
+
     // The working area the panel is placed on, in physical pixels; null for the primary screen's.
     private PixelArea? _work;
     private bool _interactive;
     private readonly VoicePanelModel? _voice;
+
+    // A drag under way: where the pointer and the window were as it began, in physical pixels.
+    private (PixelPoint Pointer, PixelPoint Window)? _drag;
 
     /// <summary>A window for Avalonia's loader alone; the overlay makes each with its panel.</summary>
     public PanelWindow()
@@ -38,8 +52,17 @@ internal sealed partial class PanelWindow : Window
     {
         ArgumentNullException.ThrowIfNull(models);
         Panel = panel;
+        Place = panel.DefaultPlace;
+        WantedPlace = panel.DefaultPlace;
         InitializeComponent();
         PanelTitle.Text = panel.Title;
+        ShownSwitch.IsVisible = panel.Switchable;
+        ShownSwitch.IsChecked = true;
+        ShownSwitch.Click += (_, _) => ShownChosen?.Invoke(this, ShownSwitch.IsChecked == true);
+        Frame.PointerPressed += BeginDrag;
+        Frame.PointerMoved += Drag;
+        Frame.PointerReleased += EndDrag;
+        Frame.PointerCaptureLost += (_, _) => DropNothing();
         Body.Content = panel switch
         {
             OverlayPanel.Status => new StatusPanel { DataContext = models.Status },
@@ -61,15 +84,54 @@ internal sealed partial class PanelWindow : Window
 
             // Placed again once the window has its size, so that a panel held from a right or bottom corner never
             // shows first at a place worked out from no size.
-            Place();
+            PlaceWindow();
         };
 
         // A panel whose size changes, as when its text does, is placed again, so that it keeps its corner.
-        SizeChanged += (_, _) => Place();
+        SizeChanged += (_, _) => PlaceWindow();
     }
+
+    /// <summary>Raised as a drag ends with where the panel was dropped, for the app to keep; the window stays there until then.</summary>
+    public event Action<PanelWindow, PanelPlace>? Dropped;
+
+    /// <summary>Raised as the player flips the panel's switch, with whether it is to show in the always-on mode.</summary>
+    public event Action<PanelWindow, bool>? ShownChosen;
 
     /// <summary>The panel the window holds.</summary>
     public OverlayPanel Panel { get; }
+
+    /// <summary>The panel's place as the app holds it, or its default.</summary>
+    public PanelPlace Place { get; private set; }
+
+    /// <summary>Whether the panel shows in the always-on mode, as the app holds it.</summary>
+    public bool Shown { get; private set; } = true;
+
+    /// <summary>
+    /// The place the player last dropped the panel at, until the app answers; else its place as the app holds it, so
+    /// that a flip of the switch made before the answer doesn't send the old place.
+    /// </summary>
+    public PanelPlace WantedPlace { get; private set; }
+
+    /// <summary>
+    /// Whether the player last chose the panel to show in the always-on mode, as its switch shows until the app answers,
+    /// so that a drop made before the answer doesn't send the switch back.
+    /// </summary>
+    public bool WantedShown => ShownSwitch.IsChecked == true;
+
+    /// <summary>
+    /// Shows the panel's entry as the app holds it: its place, where it is put at once, the drop it answers included,
+    /// and whether it shows in the always-on mode, which its switch shows and, in the interactive mode, its dimming.
+    /// </summary>
+    public void ShowEntry(PanelPlace place, bool shown)
+    {
+        ArgumentNullException.ThrowIfNull(place);
+        Place = place;
+        WantedPlace = place;
+        Shown = shown;
+        ShownSwitch.IsChecked = shown;
+        Dim();
+        PlaceWindow();
+    }
 
     /// <summary>
     /// Shows the panel at its place on the game's monitor, the <paramref name="work"/> area in physical pixels, or on the
@@ -78,7 +140,7 @@ internal sealed partial class PanelWindow : Window
     public void ShowOn(PixelArea? work)
     {
         _work = work;
-        Place();
+        PlaceWindow();
         if (!IsVisible)
         {
             Show();
@@ -97,10 +159,12 @@ internal sealed partial class PanelWindow : Window
         }
 
         _interactive = interactive;
+        DropNothing();
         IsHitTestVisible = interactive;
         Focusable = interactive;
-        PanelTitle.IsVisible = interactive;
+        Header.IsVisible = interactive;
         Frame.BorderThickness = new Thickness(interactive ? 1 : 0);
+        Dim();
         if (_voice is { } voice)
         {
             Frame.Transitions = null;
@@ -168,34 +232,118 @@ internal sealed partial class PanelWindow : Window
     /// </summary>
     public static long WithInteractiveStyles(long styles) => WithOverlayStyles(styles) & ~ClickThroughStyles;
 
-    private void Place()
+    /// <summary>
+    /// The panel's body dimmed in the interactive mode while it is switched off for the always-on mode; only a panel that
+    /// has the switch, so that an entry edited by hand can't dim one with no way back.
+    /// </summary>
+    private void Dim() => Body.Opacity = _interactive && Panel.Switchable && !Shown ? DimmedOpacity : 1;
+
+    /// <summary>
+    /// Ends a drag under way with no drop, as the capture is lost or the mode closes: the window goes back to its place,
+    /// so that it never stays where nothing was kept.
+    /// </summary>
+    private void DropNothing()
     {
-        PixelArea work;
-        double scaling;
-        if (_work is { } game)
-        {
-            work = game;
-            scaling = Screens.ScreenFromPoint(new PixelPoint(game.X, game.Y))?.Scaling ?? 1;
-        }
-        else if (Screens.Primary is { } screen)
-        {
-            work = new PixelArea(screen.WorkingArea.X, screen.WorkingArea.Y, screen.WorkingArea.Width, screen.WorkingArea.Height);
-            scaling = screen.Scaling;
-        }
-        else
+        if (_drag is null)
         {
             return;
         }
 
-        var (left, top) = Panel.DefaultPlace.Position(
-            work,
-            (int)Math.Ceiling(Bounds.Width * scaling),
-            (int)Math.Ceiling(Bounds.Height * scaling));
+        _drag = null;
+        PlaceWindow();
+    }
+
+    /// <summary>
+    /// A left press anywhere on the panel in the interactive mode begins a drag, but on the switch, and on the conversation
+    /// panel's own view, so that its history can still be scrolled and its field clicked.
+    /// </summary>
+    private void BeginDrag(object? sender, PointerPressedEventArgs e)
+    {
+        if (!_interactive
+            || !e.GetCurrentPoint(Frame).Properties.IsLeftButtonPressed
+            || (e.Source is Visual source && (Within(source, ShownSwitch) || (Panel is OverlayPanel.Conversation && Within(source, Body)))))
+        {
+            return;
+        }
+
+        _drag = (this.PointToScreen(e.GetPosition(this)), Position);
+        e.Pointer.Capture(Frame);
+        e.Handled = true;
+    }
+
+    private static bool Within(Visual source, Visual control) => source == control || control.IsVisualAncestorOf(source);
+
+    /// <summary>Moves the window with the pointer while a drag is under way.</summary>
+    private void Drag(object? sender, PointerEventArgs e)
+    {
+        if (_drag is not { } drag)
+        {
+            return;
+        }
+
+        var pointer = this.PointToScreen(e.GetPosition(this));
+        Position = drag.Window + (pointer - drag.Pointer);
+    }
+
+    /// <summary>
+    /// Ends a drag: the place is worked out from where the window was dropped and raised for the app to keep, and the
+    /// window stays there until the app answers with the place it holds.
+    /// </summary>
+    private void EndDrag(object? sender, PointerReleasedEventArgs e)
+    {
+        if (_drag is not { } drag)
+        {
+            return;
+        }
+
+        _drag = null;
+        e.Pointer.Capture(null);
+        e.Handled = true;
+        var moved = Position - drag.Window;
+        if ((Math.Abs(moved.X) < DragThreshold && Math.Abs(moved.Y) < DragThreshold) || WorkArea() is not { } area)
+        {
+            PlaceWindow();
+            return;
+        }
+
+        var window = new PixelArea(Position.X, Position.Y, (int)Math.Ceiling(Bounds.Width * area.Scaling), (int)Math.Ceiling(Bounds.Height * area.Scaling));
+        WantedPlace = PanelPlace.Of(area.Work, window);
+        Dropped?.Invoke(this, WantedPlace);
+    }
+
+    /// <summary>Puts the window at the panel's place, unless a drag is under way, which the pointer places.</summary>
+    private void PlaceWindow()
+    {
+        if (_drag is not null || WorkArea() is not { } area)
+        {
+            return;
+        }
+
+        var (left, top) = Place.Position(
+            area.Work,
+            (int)Math.Ceiling(Bounds.Width * area.Scaling),
+            (int)Math.Ceiling(Bounds.Height * area.Scaling));
         var position = new PixelPoint(left, top);
         if (Position != position)
         {
             Position = position;
         }
+    }
+
+    /// <summary>The working area the panel is placed on, the game's monitor's or the primary screen's, and its scaling.</summary>
+    private (PixelArea Work, double Scaling)? WorkArea()
+    {
+        if (_work is { } game)
+        {
+            return (game, Screens.ScreenFromPoint(new PixelPoint(game.X, game.Y))?.Scaling ?? 1);
+        }
+
+        if (Screens.Primary is { } screen)
+        {
+            return (new PixelArea(screen.WorkingArea.X, screen.WorkingArea.Y, screen.WorkingArea.Width, screen.WorkingArea.Height), screen.Scaling);
+        }
+
+        return null;
     }
 
     private void ApplyStyles()

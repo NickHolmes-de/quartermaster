@@ -67,7 +67,7 @@ public sealed class PipeClient(string name, TimeSpan? connectWait = null, TimeSp
                     or AppMessage.ActionProgress or AppMessage.ActionEnded or AppMessage.ActionRefused or AppMessage.DownloadOffer or AppMessage.ButtonHeard
                     or AppMessage.MuteKeys or AppMessage.PlaybackDevices or AppMessage.Microphones or AppMessage.GameDataState or AppMessage.Phrases
                     or AppMessage.OverlayHotkeyState or AppMessage.TelemetryState or AppMessage.VoiceState or AppMessage.TelemetryAdded
-                    or AppMessage.VoiceStage or AppMessage.ConversationLine or AppMessage.Conversation =>
+                    or AppMessage.VoiceStage or AppMessage.ConversationLine or AppMessage.Conversation or AppMessage.PanelsState =>
                     new HandshakeRefused(RefusalReason.FirstMessageNotHello, null),
                 null => new HandshakeUnreached(),
             };

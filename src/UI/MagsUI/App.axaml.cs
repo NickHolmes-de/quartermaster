@@ -26,6 +26,9 @@ internal sealed partial class App : Application
     private readonly StatusPanelModel _status = new();
     private readonly VoicePanelModel _voice = new(TimeProvider.System, work => Dispatcher.UIThread.Post(work));
     private readonly ConversationPanelModel _conversation = new();
+
+    // The panels' entries as the app holds them, by panel; a panel with none is at its default place and shown.
+    private Dictionary<PanelName, PanelEntry> _entries = [];
     private OverlayFollower _follower = new(startedForOverlay: false);
     private IClassicDesktopStyleApplicationLifetime? _desktop;
     private MainWindow? _window;
@@ -127,6 +130,13 @@ internal sealed partial class App : Application
                 _conversation.Add(line);
             });
             link.ConversationListed += listed => Dispatcher.UIThread.Post(() => _conversation.Show(listed));
+            link.PanelsChanged += panels => Dispatcher.UIThread.Post(() =>
+            {
+                ShowEntries(panels.Entries);
+
+                // A panel switched may show or hide.
+                ShowOverlay();
+            });
             _conversation.AskRequested += question => _ = AskTypedAsync(link, question);
             _voice.ShowingChanged += ShowOverlay;
             link.OverlayHotkeyPressed += () => Dispatcher.UIThread.Post(HotkeyPressed);
@@ -298,6 +308,7 @@ internal sealed partial class App : Application
             _status.ShowVoice(null);
             _voice.Clear();
             _conversation.Clear();
+            ShowEntries([]);
         }
 
         _follower.LinkChanged(state);
@@ -327,7 +338,7 @@ internal sealed partial class App : Application
             {
                 var shows = interactive
                     ? panel.Modes.HasFlag(PanelModes.Interactive)
-                    : panel.Modes.HasFlag(PanelModes.AlwaysOn) && HasSomething(panel);
+                    : panel.Modes.HasFlag(PanelModes.AlwaysOn) && ShownOf(panel) && HasSomething(panel);
                 if (shows)
                 {
                     var window = PanelOf(panel);
@@ -501,6 +512,10 @@ internal sealed partial class App : Application
         }
 
         var window = new PanelWindow(panel, new PanelModels(_status, _voice, _conversation));
+        window.ShowEntry(PlaceOf(panel), ShownOf(panel));
+        // Each sends the other's latest choice too, so that a drop and a flip made before the app answers keep both.
+        window.Dropped += (dropped, place) => _ = SetPanelAsync(dropped, place, dropped.WantedShown);
+        window.ShownChosen += (flipped, shown) => _ = SetPanelAsync(flipped, flipped.WantedPlace, shown);
         if (_panels.Count == 0)
         {
             // The game's monitor is read again as the displays change.
@@ -522,6 +537,40 @@ internal sealed partial class App : Application
         OverlayPanel.Voice => _voice.Showing,
         OverlayPanel.Conversation => false,
     };
+
+    /// <summary>
+    /// On the UI thread: the panels' entries the app sent, or none as the link goes: each panel's window shows its entry,
+    /// or its default where it has none.
+    /// </summary>
+    private void ShowEntries(IReadOnlyList<PanelEntry> entries)
+    {
+        _entries = entries.DistinctBy(entry => entry.Panel).ToDictionary(entry => entry.Panel);
+        foreach (var window in _panels)
+        {
+            window.ShowEntry(PlaceOf(window.Panel), ShownOf(window.Panel));
+        }
+    }
+
+    /// <summary>The place of <paramref name="panel"/> as the app holds it, or its default.</summary>
+    private PanelPlace PlaceOf(OverlayPanel panel) =>
+        _entries.TryGetValue(panel.Name, out var entry) ? PanelPlace.Of(entry) : panel.DefaultPlace;
+
+    /// <summary>Whether <paramref name="panel"/> shows in the always-on mode, as the app holds it; shown by default.</summary>
+    private bool ShownOf(OverlayPanel panel) => !_entries.TryGetValue(panel.Name, out var entry) || entry.Shown;
+
+    /// <summary>
+    /// Asks the app to keep a panel's place and switch (docs/overlay.md "Placing a Panel"). The panel shows where the app
+    /// answers it holds; one that could not be sent goes back at once to what the app holds.
+    /// </summary>
+    private async Task SetPanelAsync(PanelWindow window, PanelPlace place, bool shown)
+    {
+        var sent = _link is { } link
+            && await link.SendAsync(new UiMessage.SetPanel(window.Panel.Name, shown, place.Corner, place.X, place.Y), _token).ConfigureAwait(false);
+        if (!sent)
+        {
+            Dispatcher.UIThread.Post(() => window.ShowEntry(PlaceOf(window.Panel), ShownOf(window.Panel)));
+        }
+    }
 
     /// <summary>Whether <paramref name="window"/> is one of the overlay's own: a panel's or the backdrop's.</summary>
     private bool IsOverlayWindow(nint window) =>

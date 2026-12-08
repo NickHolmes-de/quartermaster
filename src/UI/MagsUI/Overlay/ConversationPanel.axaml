@@ -42,7 +42,7 @@
              Text="{Binding Field}"
              MaxLength="{x:Static protocol:UiMessage.LongestTypedQuestion}"
              AcceptsReturn="False"
-             Watermark="Ask Mags…" />
+             PlaceholderText="Ask Mags…" />
     <TextBlock Classes="note" Text="{x:Static overlay:ConversationPanelModel.StandsAlone}" />
   </StackPanel>
 </UserControl>

@@ -1398,6 +1398,34 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     }
 
     /// <summary>
+    /// On the dispatcher: keeps a panel's place or switch as the overlay asks (docs/overlay.md "Placing a Panel"), only
+    /// a valid entry (LOCAL-16), written with the settings, and sends the panels as the app holds them either way, so
+    /// that a panel whose entry was refused or not written goes back where it was. One that asks for what is held is
+    /// answered without a write.
+    /// </summary>
+    private void SetPanel(PanelEntry entry)
+    {
+        if (!entry.IsValid())
+        {
+            _log.Warning("A panel's place was not kept, since it names no panel or corner, or a share outside 0 to 1");
+        }
+        else if (!OverlayPanels.Kept(_settings).Contains(entry))
+        {
+            if (_store.Update(settings => OverlayPanels.With(settings, entry)) is { } changed)
+            {
+                _settings = changed;
+                _log.Info(string.Create(CultureInfo.InvariantCulture, $"The {entry.Panel} panel's place or switch was kept"));
+            }
+            else
+            {
+                _log.Warning("A panel's place was not kept, since the settings can't be written");
+            }
+        }
+
+        _pipe?.Send(OverlayPanels.Message(_settings));
+    }
+
+    /// <summary>
     /// On the dispatcher: the speaking voice loaded, so that a window is told it is held when the silent mode was
     /// switched on while it loaded.
     /// </summary>
@@ -1582,6 +1610,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         SendGameData();
         SendVoiceState();
         _pipe?.Send(OverlayStateNow());
+        _pipe?.Send(OverlayPanels.Message(_settings));
         SendStageNow();
         if (_pageAsked is { } page)
         {
@@ -1667,6 +1696,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             UiMessage.SetOverlayHotkey { Hotkey: var hotkey } => () => SetOverlayHotkey(hotkey),
 
             UiMessage.SetupSeen => MarkSetupSeen,
+            UiMessage.SetPanel panel => () => SetPanel(panel.ToEntry()),
 
             UiMessage.SetStartWithWindows { On: var on } => () => ChangeStartWithWindows(on),
             UiMessage.SetOverlay { On: var on } => () =>
@@ -2406,6 +2436,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         {
             // A change made outside the app, as in an editor, reaches an open window too.
             var shown = SettingsShown();
+            var panels = OverlayPanels.Kept(_settings);
             var device = _settings.PlaybackDevice;
             var microphone = _settings.Microphone;
             _settings = read;
@@ -2434,6 +2465,11 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             if (shownNow != shown)
             {
                 _pipe?.Send(shownNow);
+            }
+
+            if (!OverlayPanels.Same(panels, OverlayPanels.Kept(_settings)))
+            {
+                _pipe?.Send(OverlayPanels.Message(_settings));
             }
 
             SendBindingLists();

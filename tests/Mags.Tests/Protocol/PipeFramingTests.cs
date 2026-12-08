@@ -115,7 +115,24 @@ public sealed class PipeFramingTests
         { new UiMessage.SetOverlayHotkey(null), """{"type":"setOverlayHotkey","hotkey":null}""" },
         { new UiMessage.TryVoiceAgain(), """{"type":"tryVoiceAgain"}""" },
         { new UiMessage.SwitchOnTelemetry(), """{"type":"switchOnTelemetry"}""" },
+        { new UiMessage.SetPanel(PanelName.Voice, Shown: false, PanelCorner.BottomRight, 0.25, 0.5), """{"type":"setPanel","panel":"voice","shown":false,"corner":"bottomRight","x":0.25,"y":0.5}""" },
     };
+
+    [Fact]
+    public async Task WriteAsync_PanelsState_WritesItsEntriesAndReadsThemBack()
+    {
+        using var stream = new MemoryStream();
+        var entry = new PanelEntry(PanelName.Status, Shown: true, PanelCorner.TopRight, 0.1, 0);
+
+        await PipeFraming.WriteAsync(stream, new AppMessage.PanelsState([entry]), Token);
+
+        var bytes = stream.ToArray();
+        Assert.Equal(
+            """{"type":"panels","entries":[{"panel":"status","shown":true,"corner":"topRight","x":0.1,"y":0}]}""",
+            Encoding.UTF8.GetString(bytes, 4, bytes.Length - 4));
+        stream.Position = 0;
+        Assert.Equal([entry], Assert.IsType<AppMessage.PanelsState>(await PipeFraming.ReadAppMessageAsync(stream, Token)).Entries);
+    }
 
     [Fact]
     public async Task WriteAsync_PlaybackDevices_WritesItsJsonAndReadsBack()

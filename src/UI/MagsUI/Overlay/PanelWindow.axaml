@@ -22,11 +22,22 @@
           CornerRadius="6"
           Padding="12,6">
     <StackPanel Spacing="4">
-      <TextBlock x:Name="PanelTitle"
-                 IsVisible="False"
-                 Foreground="#949BA4"
-                 FontSize="12"
-                 FontWeight="SemiBold" />
+      <!-- The header, in the interactive mode alone: the title, by which the panel is dragged with the rest of the frame,
+           and the switch for whether it shows in the always-on mode, on each panel that shows there. -->
+      <Grid x:Name="Header" ColumnDefinitions="*,Auto" IsVisible="False">
+        <TextBlock x:Name="PanelTitle"
+                   VerticalAlignment="Center"
+                   Foreground="#949BA4"
+                   FontSize="12"
+                   FontWeight="SemiBold" />
+        <CheckBox x:Name="ShownSwitch"
+                  Grid.Column="1"
+                  Margin="16,0,0,0"
+                  MinHeight="0"
+                  FontSize="12"
+                  Foreground="#949BA4"
+                  Content="Always on" />
+      </Grid>
       <ContentControl x:Name="Body" />
     </StackPanel>
   </Border>

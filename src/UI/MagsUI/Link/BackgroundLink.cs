@@ -37,6 +37,9 @@ internal sealed class BackgroundLink(Func<CancellationToken, Task<PipeHandshake>
     /// <summary>Raised on the loop's thread with the whole history of the conversation, as the app answers its asking.</summary>
     public event Action<AppMessage.Conversation>? ConversationListed;
 
+    /// <summary>Raised on the loop's thread with the overlay panels' entries as the app holds them.</summary>
+    public event Action<AppMessage.PanelsState>? PanelsChanged;
+
     /// <summary>Raised on the loop's thread at each press of the overlay's hotkey the app passes on.</summary>
     public event Action? OverlayHotkeyPressed;
 
@@ -228,6 +231,7 @@ internal sealed class BackgroundLink(Func<CancellationToken, Task<PipeHandshake>
                     AppMessage.VoiceStage { Stage: var stage } => Raised(VoiceStageChanged, stage),
                     AppMessage.ConversationLine line => Raised(ConversationLineAdded, line),
                     AppMessage.Conversation conversation => Raised(ConversationListed, conversation),
+                    AppMessage.PanelsState panels => Raised(PanelsChanged, panels),
 
                     // A hello after the handshake says nothing new.
                     AppMessage.Hello => null,

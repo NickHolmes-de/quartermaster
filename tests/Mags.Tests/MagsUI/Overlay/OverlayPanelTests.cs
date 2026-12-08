@@ -1,3 +1,4 @@
+using Mags.Protocol;
 using MagsUI.Overlay;
 
 namespace Mags.Tests.MagsUI.Overlay;
@@ -20,6 +21,18 @@ public sealed class OverlayPanelTests
     public void Modes_Status_ShowsInTheAlwaysOnMode()
     {
         Assert.True(new OverlayPanel.Status().Modes.HasFlag(PanelModes.AlwaysOn));
+    }
+
+    [Fact]
+    public void Name_EachPanel_IsItsOwn()
+    {
+        Assert.Equal(Enum.GetValues<PanelName>(), OverlayPanel.All.Select(panel => panel.Name).Order());
+    }
+
+    [Fact]
+    public void Switchable_EachPanelThatShowsInTheAlwaysOnMode_AndNoOther()
+    {
+        Assert.Equal([true, true, false], OverlayPanel.All.Select(panel => panel.Switchable));
     }
 
     [Fact]

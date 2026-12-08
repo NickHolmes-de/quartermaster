@@ -37,8 +37,20 @@ namespace Mags.Protocol;
 [JsonDerivedType(typeof(SwitchOnTelemetry), "switchOnTelemetry")]
 [JsonDerivedType(typeof(ListConversation), "listConversation")]
 [JsonDerivedType(typeof(AskTyped), "askTyped")]
+[JsonDerivedType(typeof(SetPanel), "setPanel")]
 public closed record UiMessage
 {
+    /// <summary>
+    /// The player dragged a panel to a new place, or flipped its switch, in the interactive mode (docs/overlay.md
+    /// "Placing a Panel"). The app keeps only a valid entry (<see cref="PanelEntry.IsValid"/>, LOCAL-16), and answers with
+    /// an <see cref="AppMessage.PanelsState"/> of what it holds either way.
+    /// </summary>
+    public sealed record SetPanel(PanelName Panel, bool Shown, PanelCorner Corner, double X, double Y) : UiMessage
+    {
+        /// <summary>The entry the message asks for.</summary>
+        public PanelEntry ToEntry() => new(Panel, Shown, Corner, X, Y);
+    }
+
     /// <summary>The longest typed question the app takes, in characters (LOCAL-17); a longer one is refused.</summary>
     public const int LongestTypedQuestion = 500;
 

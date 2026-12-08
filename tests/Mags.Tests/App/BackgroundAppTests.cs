@@ -1353,6 +1353,33 @@ public sealed class BackgroundAppTests : IDisposable
     }
 
     [Fact]
+    public async Task SetPanel_AValidEntry_IsWrittenAndSentBack_AndOneOffTheMonitorIsNot()
+    {
+        var settings = new Settings { StartWithWindows = false, SetupSeen = true, Overlay = true };
+        var store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
+        store.Save(settings);
+        using var app = Build(settings, _pipeName, events: null);
+        var run = app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await using var ui = await ConnectUiAsync();
+
+        // A UI that connects is sent the entries held, none until the player changes a panel.
+        Assert.Empty((await ReadUntilAsync<AppMessage.PanelsState>(ui)).Entries);
+
+        await ui.WriteAsync(new UiMessage.SetPanel(PanelName.Voice, Shown: false, PanelCorner.BottomLeft, 0.1, 0.2), TestContext.Current.CancellationToken);
+        var voice = new PanelEntry(PanelName.Voice, Shown: false, PanelCorner.BottomLeft, 0.1, 0.2);
+        Assert.Equal([voice], (await ReadUntilAsync<AppMessage.PanelsState>(ui)).Entries);
+
+        await ui.WriteAsync(new UiMessage.SetPanel(PanelName.Status, Shown: true, PanelCorner.TopLeft, 1.5, 0), TestContext.Current.CancellationToken);
+        Assert.Equal([voice], (await ReadUntilAsync<AppMessage.PanelsState>(ui)).Entries);
+
+        await app.ShutdownAsync();
+        await run;
+        Assert.Equal([voice], store.Read()!.OverlayPanels);
+        Assert.Contains("A panel's place was not kept, since it names no panel or corner, or a share outside 0 to 1", _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task ListConversation_OverlayOff_IsAnsweredWithNone()
     {
         var settings = new Settings { StartWithWindows = false, SetupSeen = true };
@@ -2340,9 +2367,9 @@ public sealed class BackgroundAppTests : IDisposable
         while (true)
         {
             // The Status page's states follow voice's load and the telemetry's check, which come when they come, so they
-            // are read only by a test that asks for them.
+            // are read only by a test that asks for them, as the overlay panels' entries are.
             var message = await ReadAnyAsync(ui);
-            if (message is not (AppMessage.VoiceState or AppMessage.TelemetryState))
+            if (message is not (AppMessage.VoiceState or AppMessage.TelemetryState or AppMessage.PanelsState))
             {
                 return message;
             }

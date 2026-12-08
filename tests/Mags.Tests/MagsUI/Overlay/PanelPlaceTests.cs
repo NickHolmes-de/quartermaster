@@ -1,3 +1,4 @@
+using Mags.Protocol;
 using MagsUI.Overlay;
 
 namespace Mags.Tests.MagsUI.Overlay;
@@ -46,6 +47,43 @@ public sealed class PanelPlaceTests
         var place = new PanelPlace(PanelCorner.TopLeft, X: 0.95, Y: 0.99);
 
         Assert.Equal((1920 - 400, 1040 - 100), place.Position(FullHdWorkArea, width: 400, height: 100));
+    }
+
+    [Fact]
+    public void Of_ADropNearTheTopLeft_IsHeldFromThatCorner()
+    {
+        var place = PanelPlace.Of(FullHdWorkArea, new PixelArea(192, 260, 200, 40));
+
+        Assert.Equal(new PanelPlace(PanelCorner.TopLeft, 0.1, 0.25), place);
+    }
+
+    [Fact]
+    public void Of_ADropNearTheBottomRight_HoldsItsFarEdges_AndComesBackToTheSamePosition()
+    {
+        var dropped = new PixelArea(1920 - 192 - 200, 1040 - 260 - 40, 200, 40);
+
+        var place = PanelPlace.Of(FullHdWorkArea, dropped);
+
+        Assert.Equal(new PanelPlace(PanelCorner.BottomRight, 0.1, 0.25), place);
+        Assert.Equal((dropped.X, dropped.Y), place.Position(FullHdWorkArea, dropped.Width, dropped.Height));
+    }
+
+    [Fact]
+    public void Of_ADropOnASecondMonitor_IsHeldFromItsCorner()
+    {
+        var work = new PixelArea(1920, -200, 2560, 1400);
+
+        var place = PanelPlace.Of(work, new PixelArea(1920 + 2560 - 100 - 256, -200 + 140, 100, 40));
+
+        Assert.Equal(new PanelPlace(PanelCorner.TopRight, 0.1, 0.1), place);
+    }
+
+    [Fact]
+    public void Of_ADropPartlyOffTheMonitor_HasSharesFromZeroToOne()
+    {
+        var place = PanelPlace.Of(FullHdWorkArea, new PixelArea(-50, -30, 200, 40));
+
+        Assert.Equal(new PanelPlace(PanelCorner.TopLeft, 0, 0), place);
     }
 
     [Fact]

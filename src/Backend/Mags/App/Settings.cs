@@ -115,6 +115,26 @@ internal sealed record Settings
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool SilentMode { get; init; }
 
+    /// <summary>
+    /// The overlay panels the player moved or switched off (docs/overlay.md "Placing a Panel"), one entry for each. Null,
+    /// the default, for none, so that nothing is written until the player changes a panel and a later build can move a
+    /// default. Internal, so that the JSON leaves the entries to <see cref="OverlayPanelsInFile"/>; read as the file
+    /// stands, so that <see cref="App.OverlayPanels.Kept"/> keeps the valid entries alone.
+    /// </summary>
+    internal IReadOnlyList<PanelEntry>? OverlayPanels { get; init; }
+
+    /// <summary>
+    /// The entries as the file keeps them, mapped once as the file is read or written; one naming a panel or a corner
+    /// this build doesn't know is dropped as it is read (<see cref="PanelSetting"/>). Not written while there are none.
+    /// </summary>
+    [JsonPropertyName("overlayPanels")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<PanelSetting>? OverlayPanelsInFile
+    {
+        get => OverlayPanels is { } entries ? [.. entries.Select(PanelSetting.Of)] : null;
+        init => OverlayPanels = value is null ? null : [.. value.Select(setting => setting?.Entry).OfType<PanelEntry>()];
+    }
+
     /// <summary>The push-to-talk buttons picked.</summary>
     internal PushToTalkButtons Buttons => new(PrivateButton, SharedButton);
 
