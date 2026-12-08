@@ -6,7 +6,7 @@ namespace MagsUI;
 
 /// <summary>
 /// What the window shows, which it binds to with compiled bindings: the link's sentence, and the settings as the
-/// background app last sent them: the Callouts, Debriefs and Start with Windows switches, and the game's folder with a note on
+/// background app last sent them: the Callouts, Debriefs, Start with Windows and Overlay switches, and the game's folder with a note on
 /// why it is not used. The settings can be changed only while the app's state is known.
 /// </summary>
 internal sealed class StatusModel : INotifyPropertyChanged
@@ -26,6 +26,7 @@ internal sealed class StatusModel : INotifyPropertyChanged
     private bool _calloutsOn;
     private bool _debriefsOn;
     private bool _startWithWindows;
+    private bool _overlay;
     private string? _gameFolder;
     private string _gameFolderNote = "";
     private string? _privateButton;
@@ -44,6 +45,9 @@ internal sealed class StatusModel : INotifyPropertyChanged
 
     /// <summary>Raised when the player flips the Start with Windows switch, with the state they asked for.</summary>
     public event Action<bool>? StartWithWindowsRequested;
+
+    /// <summary>Raised when the player flips the Overlay switch, with the state they asked for.</summary>
+    public event Action<bool>? OverlayRequested;
 
     /// <summary>The sentence that says whether the window reached the background app.</summary>
     public string Status
@@ -115,6 +119,19 @@ internal sealed class StatusModel : INotifyPropertyChanged
         }
     }
 
+    /// <summary>The Overlay switch, as <see cref="CalloutsOn"/> is, kept in step with the tray's "Overlay".</summary>
+    public bool Overlay
+    {
+        get => _overlay;
+        set
+        {
+            if (Set(ref _overlay, value, nameof(Overlay)))
+            {
+                OverlayRequested?.Invoke(value);
+            }
+        }
+    }
+
     /// <summary>The game's folder set as the override, as the app wrote it; null when none is.</summary>
     public string? GameFolder
     {
@@ -166,6 +183,7 @@ internal sealed class StatusModel : INotifyPropertyChanged
         PutCalloutsBack(state.Callouts);
         PutDebriefsBack(state.Debriefs);
         PutStartWithWindowsBack(state.StartWithWindows);
+        PutOverlayBack(state.Overlay);
         if (state.GameFolder != _gameFolder)
         {
             _pickNote = "";
@@ -197,6 +215,9 @@ internal sealed class StatusModel : INotifyPropertyChanged
 
     /// <summary>Puts the Start with Windows switch back, as <see cref="PutCalloutsBack"/> does.</summary>
     public void PutStartWithWindowsBack(bool on) => Set(ref _startWithWindows, on, nameof(StartWithWindows));
+
+    /// <summary>Puts the Overlay switch back, as <see cref="PutCalloutsBack"/> does.</summary>
+    public void PutOverlayBack(bool on) => Set(ref _overlay, on, nameof(Overlay));
 
     /// <summary>The connection went: the settings wait for the app's state again.</summary>
     public void Forget() => Known = false;

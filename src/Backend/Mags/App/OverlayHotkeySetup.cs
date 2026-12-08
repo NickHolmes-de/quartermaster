@@ -7,10 +7,12 @@ using Mags.Protocol;
 namespace Mags.App;
 
 /// <summary>
-/// The overlay's hotkey (ADR 0052, GAME-19, DATA-27): registered on the tray's window, picked on
-/// Key Bindings, refused when an action in the game is bound to it or another program holds it, and kept in the
-/// settings only once registered. Each time the bindings are read, the one held is checked again, and one now bound in
-/// the game is let go, and the player told. Every member is called on the dispatcher.
+/// The overlay's hotkey (ADR 0052, GAME-19, DATA-27): registered on the tray's window only while the overlay's switch
+/// is on (docs/overlay.md "The Switch"), picked on Key Bindings, refused when an action in the game is bound to it or
+/// another program holds it, and kept in the settings only once registered. A pick while the switch is off is
+/// registered, kept and let go at once, so that it is checked as any pick is. Each time the bindings are read, the one
+/// held is checked again, and one now bound in the game is let go, and the player told. Every member is called on the
+/// dispatcher.
 /// </summary>
 /// <param name="bindings">The player's bindings while the game runs, and the defaults while it does not.</param>
 /// <param name="send">Sends a message to the connected window, if one is.</param>
@@ -30,15 +32,20 @@ internal sealed class OverlayHotkeySetup(
         new("f12", Ctrl: true, Alt: false, Shift: true, Win: false),
     ];
 
-    private Hotkey? _registered;
+    // The combination kept, which Windows holds for the app while the switch is on.
+    private Hotkey? _held;
+    private bool _on;
     private HotkeyRefusal? _refusal;
     private string? _boundTo;
 
     // The state last sent, so that one that says nothing new is not sent again.
     private AppMessage.OverlayHotkeyState? _sent;
 
-    /// <summary>The hotkey Windows holds for the app; null when none is.</summary>
-    public Hotkey? Registered => _registered;
+    /// <summary>The hotkey kept, as the settings hold it; null when none is.</summary>
+    public Hotkey? Held => _held;
+
+    /// <summary>The hotkey Windows holds for the app: the one kept while the switch is on; null otherwise.</summary>
+    public Hotkey? Registered => _on ? _held : null;
 
     /// <summary>
     /// The tray's note while a hotkey kept was let go, since the game now uses it or it could not be registered at the
@@ -66,30 +73,79 @@ internal sealed class OverlayHotkeySetup(
     }
 
     /// <summary>
-    /// The tray's window exists: registers the hotkey <paramref name="settings"/> hold, if any. One that is unusable or
-    /// refused is let go from the settings, and the player told; the settings written then, or
+    /// The tray's window exists: takes the overlay's switch and the hotkey <paramref name="settings"/> hold, if any,
+    /// registered while the switch is on, and only checked against the bindings while it is off. One that is unusable
+    /// or refused is let go from the settings, and the player told; the settings written then, or
     /// <paramref name="settings"/>.
     /// </summary>
     public Settings Start(Settings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        if (settings.OverlayHotkey is not { } hotkey || hotkey == _registered)
+        if (settings.Overlay && !_on && settings.OverlayHotkey != _held)
+        {
+            // Switched on with another hotkey, as in one edit of the file: only the new one is registered, below, so
+            // that the old one, refused, can't clear the new one from the settings.
+            _on = true;
+        }
+        else if (settings.Overlay != _on)
+        {
+            // The switch changed with the hotkey kept: it is registered or let go as the switch says.
+            settings = Switch(settings.Overlay, settings) ?? settings;
+        }
+
+        if (settings.OverlayHotkey is not { } hotkey || hotkey == _held)
         {
             SendState();
             return settings;
         }
 
-        if (Refused(hotkey) is { } refused)
+        if (Refused(hotkey, register: _on) is { } refused)
         {
             return LetGo(settings, refused.Refusal, refused.BoundTo, "it could not be registered");
         }
 
-        _registered = hotkey;
+        _held = hotkey;
         Note = null;
         (_refusal, _boundTo) = (null, null);
-        log.Info("The overlay's hotkey was registered");
+        log.Info(_on ? "The overlay's hotkey was registered" : "The overlay's hotkey was kept, not registered while the overlay is off");
         SendState();
         return settings;
+    }
+
+    /// <summary>
+    /// The overlay's switch was turned <paramref name="on"/>: the hotkey kept is registered, or let go from the settings
+    /// when Windows refuses it, and the player told; or let go from Windows, and kept, as the switch turns off. The
+    /// settings written then, or null when none were.
+    /// </summary>
+    public Settings? Switch(bool on, Settings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        if (on == _on)
+        {
+            return null;
+        }
+
+        _on = on;
+        if (_held is not { } hotkey)
+        {
+            return null;
+        }
+
+        if (!on)
+        {
+            registrar.Unregister();
+            log.Info("The overlay's hotkey was let go by Windows, since the overlay is off; it is kept");
+            return null;
+        }
+
+        if (Refused(hotkey, register: true) is { } refused)
+        {
+            return LetGo(settings, refused.Refusal, refused.BoundTo, "it could not be registered");
+        }
+
+        log.Info("The overlay's hotkey was registered, since the overlay is on");
+        SendState();
+        return null;
     }
 
     /// <summary>
@@ -107,17 +163,17 @@ internal sealed class OverlayHotkeySetup(
         if (hotkey is null)
         {
             registrar.Unregister();
-            _registered = null;
+            _held = null;
             changed = Write(settings, null);
             log.Info(changed is null
-                ? "The overlay's hotkey was let go, but the settings can't be written, so it is registered again at the next start"
+                ? "The overlay's hotkey was let go, but the settings can't be written, so it is taken again at the next start"
                 : "The overlay's hotkey was cleared");
         }
-        else if (hotkey == _registered)
+        else if (hotkey == _held)
         {
             // Asking for what is held writes nothing.
         }
-        else if (Refused(hotkey) is { } refused)
+        else if (Refused(hotkey, register: true) is { } refused)
         {
             (_refusal, _boundTo) = refused;
             log.Info($"The overlay's hotkey picked was not kept, since it is {Said(refused.Refusal)}");
@@ -126,9 +182,9 @@ internal sealed class OverlayHotkeySetup(
         {
             // The one held before is registered again, so that what Windows holds stays what the file says.
             registrar.Unregister();
-            if (_registered is { } before && registrar.Register(before) != HotkeyRegistration.Registered)
+            if (_on && _held is { } before && registrar.Register(before) != HotkeyRegistration.Registered)
             {
-                _registered = null;
+                _held = null;
             }
 
             _refusal = HotkeyRefusal.NotRegistered;
@@ -136,8 +192,14 @@ internal sealed class OverlayHotkeySetup(
         }
         else
         {
-            _registered = hotkey;
-            log.Info("The overlay's hotkey was changed");
+            _held = hotkey;
+            if (!_on)
+            {
+                // Checked by registering it, as any pick is, and let go again while the overlay is off.
+                registrar.Unregister();
+            }
+
+            log.Info(_on ? "The overlay's hotkey was changed" : "The overlay's hotkey was changed, and is not registered while the overlay is off");
         }
 
         SendState();
@@ -151,7 +213,7 @@ internal sealed class OverlayHotkeySetup(
     /// </summary>
     public Settings? BindingsRead(Settings settings)
     {
-        if (_registered is not { } hotkey || Problem(bindings(), hotkey) is not { } problem)
+        if (_held is not { } hotkey || Problem(bindings(), hotkey) is not { } problem)
         {
             return null;
         }
@@ -160,21 +222,23 @@ internal sealed class OverlayHotkeySetup(
     }
 
     /// <summary>
-    /// The settings were read again, as after an edit of the file: a hotkey that differs from the one held is taken up,
-    /// as at the start, or the one held let go for none; the settings written then, or <paramref name="read"/>.
+    /// The settings were read again, as after an edit of the file: the switch is taken up, and a hotkey that differs
+    /// from the one held is taken up, as at the start, or the one held let go for none; the settings written then, or
+    /// <paramref name="read"/>.
     /// </summary>
     public Settings SettingsRead(Settings read)
     {
         ArgumentNullException.ThrowIfNull(read);
-        if (read.OverlayHotkey == _registered)
+        if (read.OverlayHotkey == _held)
         {
-            return read;
+            return Switch(read.Overlay, read) ?? read;
         }
 
         if (read.OverlayHotkey is null)
         {
             registrar.Unregister();
-            _registered = null;
+            _held = null;
+            _on = read.Overlay;
             Note = null;
             (_refusal, _boundTo) = (null, null);
             SendState();
@@ -191,8 +255,8 @@ internal sealed class OverlayHotkeySetup(
     public void SendState()
     {
         var now = bindings();
-        var free = Offered.FirstOrDefault(hotkey => hotkey != _registered && Problem(now, hotkey) is null);
-        var state = new AppMessage.OverlayHotkeyState(_registered, free, _refusal, _boundTo);
+        var free = Offered.FirstOrDefault(hotkey => hotkey != _held && Problem(now, hotkey) is null);
+        var state = new AppMessage.OverlayHotkeyState(_held, free, _refusal, _boundTo);
         if (state == _sent)
         {
             return;
@@ -202,12 +266,20 @@ internal sealed class OverlayHotkeySetup(
         send(state);
     }
 
-    /// <summary>Why <paramref name="hotkey"/> was not registered, after checking it and trying; null once it is registered.</summary>
-    private (HotkeyRefusal Refusal, string? BoundTo)? Refused(Hotkey hotkey)
+    /// <summary>
+    /// Why <paramref name="hotkey"/> was not taken, after checking it against the bindings and, when
+    /// <paramref name="register"/>, trying to register it; null once it is registered, or checked alone.
+    /// </summary>
+    private (HotkeyRefusal Refusal, string? BoundTo)? Refused(Hotkey hotkey, bool register)
     {
         if (Problem(bindings(), hotkey) is { } problem)
         {
             return problem;
+        }
+
+        if (!register)
+        {
+            return null;
         }
 
         return registrar.Register(hotkey) switch
@@ -225,7 +297,7 @@ internal sealed class OverlayHotkeySetup(
     private Settings LetGo(Settings settings, HotkeyRefusal refusal, string? boundTo, string why)
     {
         registrar.Unregister();
-        _registered = null;
+        _held = null;
         (_refusal, _boundTo) = (refusal, boundTo);
         Note = refusal == HotkeyRefusal.BoundInGame
             ? "Overlay hotkey: cleared, since the game uses it"

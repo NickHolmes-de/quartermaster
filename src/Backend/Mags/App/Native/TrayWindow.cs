@@ -323,10 +323,10 @@ internal sealed class TrayWindow(AppLog log) : ITray
 
                     return 0;
                 case NativeMethods.WM_HOTKEY:
-                    // A press of the one combination registered: the hotkey toggles the overlay as the menu's item does.
+                    // A press of the one combination registered, which only the overlay takes.
                     if (_hotkeyWanted && _hotkeyId != 0 && (int)wParam == _hotkeyId)
                     {
-                        _commands?.ToggleOverlay();
+                        _commands?.OverlayHotkeyPressed();
                     }
 
                     return 0;
@@ -438,7 +438,7 @@ internal sealed class TrayWindow(AppLog log) : ITray
             }
 
             NativeMethods.AppendMenu(menu, NativeMethods.MF_SEPARATOR, 0, null);
-            var overlay = commands.OverlayShown ? NativeMethods.MF_CHECKED : 0;
+            var overlay = commands.OverlayOn ? NativeMethods.MF_CHECKED : 0;
             NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING | overlay, (nuint)MenuItem.Overlay, "Overlay");
             NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, (nuint)MenuItem.Settings, "Settings…");
             var check = commands.StartsWithWindows ? NativeMethods.MF_CHECKED : 0;

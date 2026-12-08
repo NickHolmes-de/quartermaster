@@ -6,6 +6,7 @@ using Avalonia.Threading;
 using Mags.Keys;
 using Mags.Protocol;
 using MagsUI.Link;
+using MagsUI.Native;
 using MagsUI.Pages;
 
 namespace MagsUI;
@@ -26,6 +27,12 @@ internal sealed partial class App : Application
     private IClassicDesktopStyleApplicationLifetime? _desktop;
     private MainWindow? _window;
     private OverlayWindow? _overlay;
+
+    // The watch of the front window while the overlay follows a game, the game it watches for, and the game's monitor
+    // as last seen in front.
+    private ForegroundWatch? _watch;
+    private int? _watched;
+    private nint? _gameMonitor;
     private BackgroundLink? _link;
     private CancellationToken _token;
 
@@ -93,7 +100,12 @@ internal sealed partial class App : Application
             _settings.StatusPage.TryVoiceAgainRequested += () => _ = link.SendAsync(new UiMessage.TryVoiceAgain(), _token);
             link.OverlayChanged += state => Dispatcher.UIThread.Post(() =>
             {
-                _follower.AppSaid(state.Shown);
+                _follower.AppSaid(state);
+                ShowOverlay();
+            });
+            link.OverlayHotkeyPressed += () => Dispatcher.UIThread.Post(() =>
+            {
+                _follower.HotkeyPressed();
                 ShowOverlay();
             });
             link.CloseAsked += () => Dispatcher.UIThread.Post(Close);
@@ -127,6 +139,7 @@ internal sealed partial class App : Application
             _model.CalloutsRequested += on => _ = RequestAsync(new UiMessage.SetCallouts(on), () => _model.PutCalloutsBack(!on));
             _model.DebriefsRequested += on => _ = RequestAsync(new UiMessage.SetDebriefs(on), () => _model.PutDebriefsBack(!on));
             _model.StartWithWindowsRequested += on => _ = RequestAsync(new UiMessage.SetStartWithWindows(on), () => _model.PutStartWithWindowsBack(!on));
+            _model.OverlayRequested += on => _ = RequestAsync(new UiMessage.SetOverlay(on), () => _model.PutOverlayBack(!on));
             _settings.About.LinkRequested += aboutLink => _settings.About.ShowLinkOutcome(aboutLink, AboutLinks.Open(aboutLink));
             _settings.General.GameFolderRequested += folder => _ = RequestAsync(new UiMessage.SetGameFolder(folder), _model.ShowGameFolderNotSent);
             if (!Start.OverlayOnly)
@@ -260,16 +273,25 @@ internal sealed partial class App : Application
         ShowOverlay();
     }
 
-    /// <summary>On the UI thread: shows or hides the overlay as the app last said, then ends the process if nothing is left.</summary>
+    /// <summary>
+    /// On the UI thread: watches the front window while the overlay follows a game, and shows the overlay on the game's
+    /// monitor while the game or the overlay is in front, or hides it (docs/overlay.md "Being in Front"); then ends the
+    /// process if nothing is left.
+    /// </summary>
     private void ShowOverlay()
     {
+        WatchTheFront();
         if (_follower.Shown)
         {
-            _overlay ??= new OverlayWindow { DataContext = _overlayModel };
-            if (!_overlay.IsVisible)
+            if (_overlay is null)
             {
-                _overlay.ShowInCorner();
+                _overlay = new OverlayWindow { DataContext = _overlayModel };
+
+                // The game's monitor is read again as the displays change.
+                _overlay.Screens.Changed += (_, _) => ShowOverlay();
             }
+
+            _overlay.ShowInCorner(_gameMonitor is { } monitor ? ForegroundWatch.WorkArea(monitor) : null);
         }
         else
         {
@@ -278,6 +300,45 @@ internal sealed partial class App : Application
 
         EndIfNothingLeft();
     }
+
+    /// <summary>
+    /// On the UI thread: starts watching the front window for the game the overlay follows, or stops watching as it
+    /// follows none, so that no hook runs between games.
+    /// </summary>
+    private void WatchTheFront()
+    {
+        if (_follower.GameProcess == _watched)
+        {
+            return;
+        }
+
+        _watch?.Dispose();
+        _watch = null;
+        _gameMonitor = null;
+        _watched = _follower.GameProcess;
+        if (_watched is { } game)
+        {
+            (_watch, var now) = ForegroundWatch.Start(game, IsOverlayWindow, front =>
+            {
+                TakeFront(front);
+                ShowOverlay();
+            });
+            TakeFront(now);
+        }
+    }
+
+    /// <summary>On the UI thread: keeps whether the game or the overlay is in front, and the game's monitor while it is.</summary>
+    private void TakeFront(FrontWindow front)
+    {
+        _follower.FrontChanged(front.GameOrOverlay);
+        if (front.GameMonitor is { } monitor)
+        {
+            _gameMonitor = monitor;
+        }
+    }
+
+    /// <summary>Whether <paramref name="window"/> is one of the overlay's own.</summary>
+    private bool IsOverlayWindow(nint window) => _overlay?.TryGetPlatformHandle()?.Handle == window;
 
     /// <summary>
     /// On the UI thread: ends the process when neither the window nor the overlay is shown, nor asked for, and no

@@ -100,6 +100,14 @@ internal sealed record Settings
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Hotkey? OverlayHotkey { get; init; }
 
+    /// <summary>
+    /// Whether the overlay's switch is on (docs/overlay.md "The Switch"): the UI follows the game and the hotkey is
+    /// registered only then. False, the default, is not written, so that nothing is drawn over the game until the
+    /// player asks for it, and a file from before the setting writes back unchanged.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Overlay { get; init; }
+
     /// <summary>The push-to-talk buttons picked.</summary>
     internal PushToTalkButtons Buttons => new(PrivateButton, SharedButton);
 

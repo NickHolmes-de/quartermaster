@@ -149,14 +149,14 @@ public sealed class BackgroundLinkTests : IDisposable
     public async Task RunAsync_AppSendsTheSettings_RaisesEachInOrder()
     {
         var stream = new MemoryStream();
-        await PipeFraming.WriteAsync(stream, new AppMessage.SettingsState(Callouts: true, Debriefs: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null), TestContext.Current.CancellationToken);
-        await PipeFraming.WriteAsync(stream, new AppMessage.SettingsState(Callouts: false, Debriefs: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null), TestContext.Current.CancellationToken);
+        await PipeFraming.WriteAsync(stream, new AppMessage.SettingsState(Callouts: true, Debriefs: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null, Overlay: false), TestContext.Current.CancellationToken);
+        await PipeFraming.WriteAsync(stream, new AppMessage.SettingsState(Callouts: false, Debriefs: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null, Overlay: false), TestContext.Current.CancellationToken);
         stream.Position = 0;
         _outcomes.Enqueue(() => new HandshakeOpened(new UiEnd(stream)));
 
         await Link().RunAsync(_stop.Token);
 
-        Assert.Equal([new AppMessage.SettingsState(Callouts: true, Debriefs: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null), new AppMessage.SettingsState(Callouts: false, Debriefs: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null)], _settings);
+        Assert.Equal([new AppMessage.SettingsState(Callouts: true, Debriefs: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null, Overlay: false), new AppMessage.SettingsState(Callouts: false, Debriefs: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null, Overlay: false)], _settings);
     }
 
     [Fact]

@@ -186,6 +186,22 @@ public sealed class GameDetectionTests : IDisposable
     }
 
     [Fact]
+    public void Check_ARelaunchWhoseStartTimeIsRefused_IsAStopThenAStartWithTheNewProcess()
+    {
+        _process.Game = new RunningGame(null, null, 4242);
+        _detection.Start();
+        _scheduler.RunDue(Start);
+        Assert.Equal(4242, _detection.ProcessId);
+        var seen = new List<(bool Running, int? Process)>();
+        _detection.Changed += () => seen.Add((_detection.IsRunning, _detection.ProcessId));
+
+        _process.Game = new RunningGame(null, null, 5151);
+        _scheduler.RunDue(Start.AddSeconds(5));
+
+        Assert.Equal([(false, null), (true, 5151)], seen);
+    }
+
+    [Fact]
     public void Check_TheSameProcessAgain_ChangesNothing()
     {
         var started = DateTimeOffset.UtcNow.AddMinutes(-30);

@@ -11,7 +11,8 @@
     <PublishAot>true</PublishAot>
     <InvariantGlobalization>true</InvariantGlobalization>
     <!-- The calls into Windows are source-generated with LibraryImport, whose generated code is unsafe.
-         The project's own code has no unsafe block. -->
+         The project's own unsafe code is the foreground watch's callback, passed to Windows as a function pointer, so
+         that no delegate is marshalled under NativeAOT. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- Compiled bindings only, so that no binding is resolved by reflection under NativeAOT (ADR 0043). -->

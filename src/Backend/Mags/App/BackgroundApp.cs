@@ -214,10 +214,11 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     // Says whether the game has the focus, so that the first start's window does not take it (GAME-20).
     private readonly IGameKeyboard _keyboard;
 
-    // Whether the overlay is shown: changed on the dispatcher, read by the tray's menu (OverlayShown). Whether the last
-    // click showed it to a connected UI, so that a UI that went as the click came is started again, once.
-    private volatile bool _overlayShown;
-    private bool _showSentToUi;
+    // Whether the overlay's switch is on, as the settings hold it: changed on the dispatcher, read by the tray's menu
+    // (OverlayOn). Whether a UI that went while the game runs has been started again in this run, so that a UI that went
+    // as the game started again, or as the switch came back on, follows the game, and one that fails is started once.
+    private volatile bool _overlayOn;
+    private bool _uiStartedAgain;
 
     // Changed on the dispatcher; read by the tray's menu on its own thread (CalloutsOn, DebriefsOn).
     private volatile Settings _settings;
@@ -277,6 +278,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _uiMutexName = uiMutexName;
         _settings = settings;
         _startsWithWindows = settings.StartWithWindows;
+        _overlayOn = settings.Overlay;
         CheckGameFolder();
         _store = store;
         _startup = startup;
@@ -397,6 +399,11 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             AppShutdown.Guarded(log, "Following Game.log", _gameLog.Update);
             AppShutdown.Guarded(log, "Following the telemetry", _run.Update);
             AppShutdown.Guarded(log, "Showing the state", ShowState);
+            AppShutdown.Guarded(log, "Following the game with the overlay", () =>
+            {
+                _uiStartedAgain = false;
+                FollowGame();
+            });
 
             // The detection's first check says whether the game runs at the app's start, so that an update is looked
             // for then and at each stop, never during play, and a look still running is stopped as the game starts.
@@ -1212,7 +1219,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private AppMessage.SettingsState SettingsShown()
     {
         var (privateButton, sharedButton) = _buttonPicks.Names(_settings.Buttons);
-        return new(_settings.Callouts, _settings.Debriefs, _startsWithWindows, _settings.GameFolder, _gameFolderProblem, privateButton, sharedButton);
+        return new(_settings.Callouts, _settings.Debriefs, _startsWithWindows, _settings.GameFolder, _gameFolderProblem, privateButton, sharedButton, _overlayOn);
     }
 
     /// <summary>
@@ -1387,28 +1394,80 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     }
 
     /// <inheritdoc/>
-    public bool OverlayShown => _overlayShown;
+    public bool OverlayOn => _overlayOn;
 
     /// <inheritdoc/>
     public void ToggleOverlay() => PostUnlessStopped(() =>
     {
-        if (_uiConnected)
+        SetOverlay(!_overlayOn);
+        SendSettings();
+    });
+
+    /// <inheritdoc/>
+    public void OverlayHotkeyPressed() => PostUnlessStopped(() =>
+    {
+        // Only the overlay takes a press, and it runs only while the switch is on and the game runs.
+        if (_uiConnected && _overlayOn && _detection.IsRunning)
         {
-            // A show sent to a UI that is ending as it comes starts the UI again once it has gone (UiDisconnected).
-            _overlayShown = !_overlayShown;
-            _showSentToUi = _overlayShown;
-            _pipe?.Send(new AppMessage.OverlayState(_overlayShown));
+            _pipe?.Send(new AppMessage.OverlayHotkeyPressed());
+        }
+    });
+
+    /// <summary>
+    /// On the dispatcher: turns the overlay's switch to <paramref name="wanted"/> (docs/overlay.md "The Switch"): written
+    /// first, then the hotkey registered or let go, and the UI started for the game or told. A switch that can't be
+    /// written is left as it was, and logged.
+    /// </summary>
+    private void SetOverlay(bool wanted)
+    {
+        if (wanted == _overlayOn)
+        {
             return;
         }
 
-        // With no UI connected, a click shows the overlay, even over a check mark left by a UI that never connected,
-        // so that the check mark heals itself: the UI is started for it, and shows it once the app says so as it
-        // connects (docs/app-pipe.md "The Overlay").
-        StartUiForOverlay();
-    });
+        if (_store.Update(settings => settings with { Overlay = wanted }) is not { } changed)
+        {
+            _log.Warning("The overlay's switch was left as it was, since the settings can't be written");
+            return;
+        }
 
-    /// <summary>On the dispatcher: starts the UI for the overlay alone; the overlay is held as hidden if it can't be.</summary>
-    private void StartUiForOverlay() => _overlayShown = OpenUi(overlay: true);
+        _settings = changed;
+        _overlayOn = wanted;
+        _uiStartedAgain = false;
+        _log.Info(wanted ? "The overlay was switched on" : "The overlay was switched off");
+        if (_trayReady && _overlayHotkey.Switch(wanted, _settings) is { } letGo)
+        {
+            _settings = letGo;
+        }
+
+        FollowGame();
+        ShowTooltip();
+        SendSetupState();
+    }
+
+    /// <summary>
+    /// The overlay's state now: the switch, and the game's process ID while it runs and the switch is on, which the UI
+    /// only compares with the foreground window's (GAME-14).
+    /// </summary>
+    private AppMessage.OverlayState OverlayStateNow() =>
+        new(_overlayOn, _overlayOn && _detection.IsRunning ? _detection.ProcessId : null);
+
+    /// <summary>
+    /// On the dispatcher: a connected UI is sent the overlay's state; with none, the UI is started for the overlay
+    /// while the switch is on and the game runs, so that the overlay's process lives with the game's.
+    /// </summary>
+    private void FollowGame()
+    {
+        var state = OverlayStateNow();
+        if (_uiConnected)
+        {
+            _pipe?.Send(state);
+        }
+        else if (state.ProcessId is not null)
+        {
+            OpenUi(overlay: true);
+        }
+    }
 
     /// <summary>
     /// Starts the UI executable, for its overlay alone or its window; false, logged, when it could not be. None is started
@@ -1454,7 +1513,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         SendSetupState();
         SendGameData();
         SendVoiceState();
-        _pipe?.Send(new AppMessage.OverlayState(_overlayShown));
+        _pipe?.Send(OverlayStateNow());
         if (_pageAsked is { } page)
         {
             _pageAsked = null;
@@ -1472,8 +1531,9 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     }
 
     /// <summary>
-    /// On the dispatcher: the UI went, and its overlay with it, unless the player asked for the overlay as it went, when
-    /// the UI is started again for it, once for that click.
+    /// On the dispatcher: the UI went, and its overlay with it. While the switch is on and the game runs, the UI is
+    /// started again, once until the game or the switch changes, since a UI that went as the game started again was told
+    /// of the game as it ended, and one that keeps failing is not started without end.
     /// </summary>
     private void UiDisconnected()
     {
@@ -1481,15 +1541,11 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _windowActions.WindowGone();
         _downloadOffers.WindowGone();
         _buttonPicks.ConnectionChanged();
-        if (_overlayShown && _showSentToUi)
+        if (!_uiStartedAgain && OverlayStateNow().ProcessId is not null)
         {
-            _showSentToUi = false;
-            StartUiForOverlay();
-            return;
+            _uiStartedAgain = true;
+            OpenUi(overlay: true);
         }
-
-        _showSentToUi = false;
-        _overlayShown = false;
     }
 
     /// <inheritdoc/>
@@ -1542,6 +1598,11 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             UiMessage.SetupSeen => MarkSetupSeen,
 
             UiMessage.SetStartWithWindows { On: var on } => () => ChangeStartWithWindows(on),
+            UiMessage.SetOverlay { On: var on } => () =>
+            {
+                SetOverlay(on);
+                SendSettings();
+            },
             UiMessage.SetGameFolder { Folder: var folder } => () => SetGameFolder(folder),
             UiMessage.CancelAction { Id: var id } => () => _windowActions.Cancel(id),
             UiMessage.WindowClosed => _windowActions.WindowGone,
@@ -2049,6 +2110,17 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                 _settings = _overlayHotkey.SettingsRead(_settings);
                 CheckOverlayHotkey();
             }
+
+            // The overlay's switch changed in the file is followed as the tray's item is.
+            if (_settings.Overlay != _overlayOn)
+            {
+                _overlayOn = _settings.Overlay;
+                _uiStartedAgain = false;
+                FollowGame();
+                ShowTooltip();
+                SendSetupState();
+            }
+
             var shownNow = SettingsShown();
             if (shownNow != shown)
             {

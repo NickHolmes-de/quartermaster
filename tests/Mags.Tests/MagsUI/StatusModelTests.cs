@@ -7,7 +7,7 @@ namespace Mags.Tests.MagsUI;
 
 public sealed class StatusModelTests
 {
-    private static readonly AppMessage.SettingsState Held = new(Callouts: true, Debriefs: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null);
+    private static readonly AppMessage.SettingsState Held = new(Callouts: true, Debriefs: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null, Overlay: false);
 
     private readonly StatusModel _model = new();
     private readonly List<string> _asked = [];
@@ -16,6 +16,7 @@ public sealed class StatusModelTests
     {
         _model.CalloutsRequested += on => _asked.Add($"callouts {on}");
         _model.StartWithWindowsRequested += on => _asked.Add($"start with Windows {on}");
+        _model.OverlayRequested += on => _asked.Add($"overlay {on}");
     }
 
     [Theory]
@@ -41,11 +42,12 @@ public sealed class StatusModelTests
     [Fact]
     public void Show_TheAppsSettings_ShowsEachWithoutAskingForAChange()
     {
-        _model.Show(Held with { StartWithWindows = true, GameFolder = @"D:\Games\StarCitizen\LIVE" });
+        _model.Show(Held with { StartWithWindows = true, GameFolder = @"D:\Games\StarCitizen\LIVE", Overlay = true });
 
         Assert.True(_model.Known);
         Assert.True(_model.CalloutsOn);
         Assert.True(_model.StartWithWindows);
+        Assert.True(_model.Overlay);
         Assert.Equal(@"D:\Games\StarCitizen\LIVE", _model.GameFolderText);
         Assert.True(_model.HasGameFolder);
         Assert.Empty(_model.GameFolderNote);
@@ -60,6 +62,16 @@ public sealed class StatusModelTests
         _model.StartWithWindows = true;
 
         Assert.Equal(["start with Windows True"], _asked);
+    }
+
+    [Fact]
+    public void Overlay_Flipped_AsksTheApp()
+    {
+        _model.Show(Held);
+
+        _model.Overlay = true;
+
+        Assert.Equal(["overlay True"], _asked);
     }
 
     [Fact]

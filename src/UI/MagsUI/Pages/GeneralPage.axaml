@@ -21,6 +21,20 @@
         </StackPanel>
       </DockPanel>
       <Border Classes="divider" />
+      <DockPanel>
+        <ToggleSwitch DockPanel.Dock="Right"
+                      OnContent=""
+                      OffContent=""
+                      MinWidth="0"
+                      AutomationProperties.LabeledBy="{Binding #OverlayLabel}"
+                      IsEnabled="{Binding Settings.Known}"
+                      IsChecked="{Binding Settings.Overlay, Mode=TwoWay}" />
+        <StackPanel Spacing="4" VerticalAlignment="Center">
+          <TextBlock x:Name="OverlayLabel" Classes="label" Text="Overlay" />
+          <TextBlock Classes="muted" TextWrapping="Wrap" Text="Shows Mags over the game while it is in front. Off, nothing is drawn over the game and the overlay's hotkey is free." />
+        </StackPanel>
+      </DockPanel>
+      <Border Classes="divider" />
     </StackPanel>
     <StackPanel Spacing="8">
       <TextBlock Classes="section" Text="THE GAME'S FOLDER" />

@@ -28,6 +28,10 @@ public sealed class OverlayHotkeySetupTests : IDisposable
         _store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
         _bindings = Bind();
         _setup = new OverlayHotkeySetup(_store, () => _bindings, _registrar, _sent.Add, _log);
+
+        // The overlay is on in most cases here, in the file too, as the hotkey is registered only then.
+        _store.Save(new Settings { Overlay = true });
+        _setup.Switch(on: true, new Settings { Overlay = true });
     }
 
     public void Dispose()
@@ -45,7 +49,7 @@ public sealed class OverlayHotkeySetupTests : IDisposable
     [Fact]
     public void Set_AFreeCombination_RegistersAndKeepsIt()
     {
-        var changed = _setup.Set(CtrlShiftO, new Settings());
+        var changed = _setup.Set(CtrlShiftO, new Settings { Overlay = true });
 
         Assert.Equal(CtrlShiftO, changed?.OverlayHotkey);
         Assert.Equal(CtrlShiftO, _store.Load().OverlayHotkey);
@@ -59,7 +63,7 @@ public sealed class OverlayHotkeySetupTests : IDisposable
     {
         _bindings = Bind(("v_flightready", "kb1_rctrl+lshift+o"));
 
-        Assert.Null(_setup.Set(CtrlShiftO, new Settings()));
+        Assert.Null(_setup.Set(CtrlShiftO, new Settings { Overlay = true }));
 
         Assert.Null(_registrar.Held);
         Assert.Equal(0, _registrar.Registrations);
@@ -73,7 +77,7 @@ public sealed class OverlayHotkeySetupTests : IDisposable
         // The game binds O with Ctrl alone, and plain O, neither of which Ctrl+Shift+O takes from it.
         _bindings = Bind(("v_flightready", "kb1_lctrl+o"), ("v_view_cycle_fwd", "kb1_o"));
 
-        Assert.NotNull(_setup.Set(CtrlShiftO, new Settings()));
+        Assert.NotNull(_setup.Set(CtrlShiftO, new Settings { Overlay = true }));
 
         Assert.Equal(CtrlShiftO, _registrar.Held);
     }
@@ -84,7 +88,7 @@ public sealed class OverlayHotkeySetupTests : IDisposable
         var winO = new Hotkey("o", Ctrl: false, Alt: false, Shift: false, Win: true);
         _bindings = Bind(("v_view_cycle_fwd", "kb1_o"));
 
-        Assert.NotNull(_setup.Set(winO, new Settings()));
+        Assert.NotNull(_setup.Set(winO, new Settings { Overlay = true }));
 
         Assert.Equal(winO, _registrar.Held);
     }
@@ -92,7 +96,7 @@ public sealed class OverlayHotkeySetupTests : IDisposable
     [Fact]
     public void Set_HeldByAnotherProgram_RefusesAndKeepsTheOneHeld()
     {
-        var settings = _setup.Set(CtrlShiftO, new Settings())!;
+        var settings = _setup.Set(CtrlShiftO, new Settings { Overlay = true })!;
         _registrar.Answer = HotkeyRegistration.Taken;
 
         Assert.Null(_setup.Set(AltShiftO, settings));
@@ -106,7 +110,7 @@ public sealed class OverlayHotkeySetupTests : IDisposable
     [Fact]
     public void Set_NotAllowed_RefusesBeforeTrying()
     {
-        Assert.Null(_setup.Set(new Hotkey("o", Ctrl: false, Alt: false, Shift: true, Win: false), new Settings()));
+        Assert.Null(_setup.Set(new Hotkey("o", Ctrl: false, Alt: false, Shift: true, Win: false), new Settings { Overlay = true }));
 
         Assert.Equal(0, _registrar.Registrations);
         Assert.Equal(HotkeyRefusal.NotAllowed, LastState.Refusal);
@@ -115,7 +119,7 @@ public sealed class OverlayHotkeySetupTests : IDisposable
     [Fact]
     public void Set_TheOneHeld_WritesNothingAndRegistersNothingMore()
     {
-        var settings = _setup.Set(CtrlShiftO, new Settings())!;
+        var settings = _setup.Set(CtrlShiftO, new Settings { Overlay = true })!;
 
         _setup.Set(CtrlShiftO, settings);
 
@@ -126,7 +130,7 @@ public sealed class OverlayHotkeySetupTests : IDisposable
     [Fact]
     public void Set_Null_LetsGoAndClearsIt()
     {
-        var settings = _setup.Set(CtrlShiftO, new Settings())!;
+        var settings = _setup.Set(CtrlShiftO, new Settings { Overlay = true })!;
 
         var cleared = _setup.Set(null, settings);
 
@@ -139,7 +143,7 @@ public sealed class OverlayHotkeySetupTests : IDisposable
     [Fact]
     public void Set_AFunctionKeyAlone_IsAllowed()
     {
-        Assert.NotNull(_setup.Set(F9, new Settings()));
+        Assert.NotNull(_setup.Set(F9, new Settings { Overlay = true }));
 
         Assert.Equal(F9, _registrar.Held);
     }
@@ -147,7 +151,7 @@ public sealed class OverlayHotkeySetupTests : IDisposable
     [Fact]
     public void Start_TheSettingsHotkey_RegistersIt()
     {
-        var settings = _setup.Start(new Settings { OverlayHotkey = CtrlShiftO });
+        var settings = _setup.Start(new Settings { Overlay = true, OverlayHotkey = CtrlShiftO });
 
         Assert.Equal(CtrlShiftO, settings.OverlayHotkey);
         Assert.Equal(CtrlShiftO, _registrar.Held);
@@ -157,7 +161,7 @@ public sealed class OverlayHotkeySetupTests : IDisposable
     [Fact]
     public void Start_HeldByAnotherProgram_LetsItGoAndSaysSo()
     {
-        _store.Save(new Settings { OverlayHotkey = CtrlShiftO });
+        _store.Save(new Settings { Overlay = true, OverlayHotkey = CtrlShiftO });
         _registrar.Answer = HotkeyRegistration.Taken;
 
         var settings = _setup.Start(_store.Load());
@@ -171,7 +175,7 @@ public sealed class OverlayHotkeySetupTests : IDisposable
     [Fact]
     public void BindingsRead_TheGameNowUsesIt_LetsGoNamingTheAction()
     {
-        var settings = _setup.Set(CtrlShiftO, new Settings())!;
+        var settings = _setup.Set(CtrlShiftO, new Settings { Overlay = true })!;
 
         // The game starts, and the player's own file binds the combination.
         _bindings = Bind(("v_flightready", "kb1_lctrl+rshift+o"));
@@ -187,7 +191,7 @@ public sealed class OverlayHotkeySetupTests : IDisposable
     [Fact]
     public void BindingsRead_StillFree_ChangesNothing()
     {
-        var settings = _setup.Set(CtrlShiftO, new Settings())!;
+        var settings = _setup.Set(CtrlShiftO, new Settings { Overlay = true })!;
 
         Assert.Null(_setup.BindingsRead(settings));
 
@@ -197,7 +201,7 @@ public sealed class OverlayHotkeySetupTests : IDisposable
     [Fact]
     public void Set_AfterALetGo_ClearsTheNote()
     {
-        var settings = _setup.Set(CtrlShiftO, new Settings())!;
+        var settings = _setup.Set(CtrlShiftO, new Settings { Overlay = true })!;
         _bindings = Bind(("v_flightready", "kb1_lctrl+lshift+o"));
         settings = _setup.BindingsRead(settings)!;
 
@@ -210,7 +214,7 @@ public sealed class OverlayHotkeySetupTests : IDisposable
     [Fact]
     public void SettingsRead_ANewHotkeyInTheFile_RegistersIt()
     {
-        _setup.SettingsRead(new Settings { OverlayHotkey = CtrlShiftM });
+        _setup.SettingsRead(new Settings { Overlay = true, OverlayHotkey = CtrlShiftM });
 
         Assert.Equal(CtrlShiftM, _registrar.Held);
     }
@@ -218,7 +222,7 @@ public sealed class OverlayHotkeySetupTests : IDisposable
     [Fact]
     public void SettingsRead_ANewHotkeyAnotherProgramHolds_LetsGoOfTheOneHeld()
     {
-        var settings = _setup.Set(CtrlShiftO, new Settings())!;
+        var settings = _setup.Set(CtrlShiftO, new Settings { Overlay = true })!;
         _registrar.Answer = HotkeyRegistration.Taken;
 
         var read = _setup.SettingsRead(settings with { OverlayHotkey = CtrlShiftM });
@@ -233,7 +237,7 @@ public sealed class OverlayHotkeySetupTests : IDisposable
     [Fact]
     public void SettingsRead_NoneAfterARefusedPick_LetsGoAndClearsTheRefusal()
     {
-        var settings = _setup.Set(CtrlShiftO, new Settings())!;
+        var settings = _setup.Set(CtrlShiftO, new Settings { Overlay = true })!;
         _registrar.Answer = HotkeyRegistration.Taken;
         _setup.Set(AltShiftO, settings);
 
@@ -241,6 +245,97 @@ public sealed class OverlayHotkeySetupTests : IDisposable
 
         Assert.Null(_registrar.Held);
         Assert.Equal(new AppMessage.OverlayHotkeyState(null, CtrlShiftO, null, null), LastState);
+    }
+
+    [Fact]
+    public void Set_SwitchOff_RegistersKeepsAndLetsGoAtOnce()
+    {
+        _setup.Switch(on: false, new Settings());
+
+        var changed = _setup.Set(CtrlShiftO, new Settings());
+
+        Assert.Equal(CtrlShiftO, changed?.OverlayHotkey);
+        Assert.Equal(CtrlShiftO, _store.Load().OverlayHotkey);
+        Assert.Equal(1, _registrar.Registrations);
+        Assert.Null(_registrar.Held);
+        Assert.Null(_setup.Registered);
+        Assert.Equal(CtrlShiftO, LastState.Current);
+    }
+
+    [Fact]
+    public void Set_SwitchOffAndHeldByAnotherProgram_Refuses()
+    {
+        _setup.Switch(on: false, new Settings());
+        _registrar.Answer = HotkeyRegistration.Taken;
+
+        Assert.Null(_setup.Set(CtrlShiftO, new Settings()));
+
+        Assert.Null(_store.Load().OverlayHotkey);
+        Assert.Equal(HotkeyRefusal.TakenByAnotherProgram, LastState.Refusal);
+    }
+
+    [Fact]
+    public void Switch_OffThenOn_LetsGoAndRegistersTheOneKept()
+    {
+        var settings = _setup.Set(CtrlShiftO, new Settings { Overlay = true })!;
+
+        Assert.Null(_setup.Switch(on: false, settings));
+        Assert.Null(_registrar.Held);
+        Assert.Equal(CtrlShiftO, _setup.Held);
+
+        Assert.Null(_setup.Switch(on: true, settings));
+        Assert.Equal(CtrlShiftO, _registrar.Held);
+    }
+
+    [Fact]
+    public void Switch_OnAndHeldByAnotherProgram_LetsItGoAndSaysSo()
+    {
+        var settings = _setup.Set(CtrlShiftO, new Settings { Overlay = true })!;
+        _setup.Switch(on: false, settings);
+        _registrar.Answer = HotkeyRegistration.Taken;
+
+        var changed = _setup.Switch(on: true, settings);
+
+        Assert.Null(changed?.OverlayHotkey);
+        Assert.Null(_store.Load().OverlayHotkey);
+        Assert.Equal("Overlay hotkey: cleared, since Windows refused it", _setup.Note);
+    }
+
+    [Fact]
+    public void Start_SwitchOff_KeepsTheHotkeyWithoutRegisteringIt()
+    {
+        var setup = new OverlayHotkeySetup(_store, () => _bindings, _registrar, _sent.Add, _log);
+
+        var settings = setup.Start(new Settings { OverlayHotkey = CtrlShiftO });
+
+        Assert.Equal(CtrlShiftO, settings.OverlayHotkey);
+        Assert.Equal(CtrlShiftO, setup.Held);
+        Assert.Equal(0, _registrar.Registrations);
+    }
+
+    [Fact]
+    public void SettingsRead_SwitchedOnWithANewHotkeyAndTheOldOneBound_KeepsTheNewOne()
+    {
+        var settings = _setup.Set(CtrlShiftO, new Settings { Overlay = true })!;
+        _setup.Switch(on: false, settings);
+        _bindings = Bind(("v_flightready", "kb1_lctrl+lshift+o"));
+
+        var read = _setup.SettingsRead(settings with { Overlay = true, OverlayHotkey = CtrlShiftM });
+
+        Assert.Equal(CtrlShiftM, read.OverlayHotkey);
+        Assert.Equal(CtrlShiftM, _registrar.Held);
+        Assert.Null(_setup.Note);
+    }
+
+    [Fact]
+    public void SettingsRead_TheSwitchTurnedOffInTheFile_LetsGoOfTheHotkey()
+    {
+        var settings = _setup.Set(CtrlShiftO, new Settings { Overlay = true })!;
+
+        _setup.SettingsRead(settings with { Overlay = false });
+
+        Assert.Null(_registrar.Held);
+        Assert.Equal(CtrlShiftO, _setup.Held);
     }
 
     [Fact]

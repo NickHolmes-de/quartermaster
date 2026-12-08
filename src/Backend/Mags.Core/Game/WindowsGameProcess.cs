@@ -104,7 +104,7 @@ public sealed partial class WindowsGameProcess : IGameProcess
                 }
             }
 
-            return new RunningGame(null, null);
+            return new RunningGame(null, null, processes[0].Id);
         }
         finally
         {
@@ -140,7 +140,7 @@ public sealed partial class WindowsGameProcess : IGameProcess
         }
 
         _lastError = 0;
-        var game = new RunningGame(path, created is { } time ? DateTimeOffset.FromFileTime(time) : null);
+        var game = new RunningGame(path, created is { } time ? DateTimeOffset.FromFileTime(time) : null, processId);
         _last = created is { } run ? (processId, run, game) : null;
         return game;
     }

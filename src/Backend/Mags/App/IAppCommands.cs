@@ -60,14 +60,17 @@ internal interface IAppCommands
     /// </summary>
     void OpenSettingsAt(AppMessage.ShowPage page);
 
-    /// <summary>Whether the overlay is shown, so that the menu's "Overlay" shows its check mark.</summary>
-    bool OverlayShown { get; }
+    /// <summary>Whether the overlay's switch is on, so that the menu's "Overlay" shows its check mark.</summary>
+    bool OverlayOn { get; }
 
     /// <summary>
-    /// Shows the overlay, starting the UI executable for it when none is connected, or hides it, as the menu's item and
-    /// the overlay's hotkey ask.
+    /// Turns the overlay's switch over, and keeps the choice (docs/overlay.md "The Switch"): on, the UI follows the game
+    /// and the hotkey is registered; off, neither.
     /// </summary>
     void ToggleOverlay();
+
+    /// <summary>A press of the overlay's hotkey, which the UI's overlay takes while the game runs.</summary>
+    void OverlayHotkeyPressed();
 
     /// <summary>The tray's window exists, so that the overlay's hotkey the settings hold is registered on it.</summary>
     void TrayReady();

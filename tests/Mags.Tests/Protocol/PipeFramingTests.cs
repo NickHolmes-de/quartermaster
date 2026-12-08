@@ -18,12 +18,12 @@ public sealed class PipeFramingTests
         { new AppMessage.Refused(RefusalReason.LengthOutsideBound, 5), """{"type":"refused","reason":"lengthOutsideBound","version":5}""" },
         { new AppMessage.Refused(RefusalReason.NotAMessage, 5), """{"type":"refused","reason":"notAMessage","version":5}""" },
         {
-            new AppMessage.SettingsState(Callouts: true, Debriefs: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null),
-            """{"type":"settingsState","callouts":true,"debriefs":true,"startWithWindows":false,"gameFolder":null,"gameFolderProblem":null,"privateButton":null,"sharedButton":null}"""
+            new AppMessage.SettingsState(Callouts: true, Debriefs: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null, Overlay: false),
+            """{"type":"settingsState","callouts":true,"debriefs":true,"startWithWindows":false,"gameFolder":null,"gameFolderProblem":null,"privateButton":null,"sharedButton":null,"overlay":false}"""
         },
         {
-            new AppMessage.SettingsState(Callouts: false, Debriefs: false, StartWithWindows: true, GameFolder: @"D:\Games\StarCitizen\LIVE", GameFolderProblem: GameFolderProblem.NotOnThisPc, PrivateButton: "Right Ctrl", SharedButton: "button 5 on a controller 1234:ABCD"),
-            """{"type":"settingsState","callouts":false,"debriefs":false,"startWithWindows":true,"gameFolder":"D:\\Games\\StarCitizen\\LIVE","gameFolderProblem":"notOnThisPc","privateButton":"Right Ctrl","sharedButton":"button 5 on a controller 1234:ABCD"}"""
+            new AppMessage.SettingsState(Callouts: false, Debriefs: false, StartWithWindows: true, GameFolder: @"D:\Games\StarCitizen\LIVE", GameFolderProblem: GameFolderProblem.NotOnThisPc, PrivateButton: "Right Ctrl", SharedButton: "button 5 on a controller 1234:ABCD", Overlay: true),
+            """{"type":"settingsState","callouts":false,"debriefs":false,"startWithWindows":true,"gameFolder":"D:\\Games\\StarCitizen\\LIVE","gameFolderProblem":"notOnThisPc","privateButton":"Right Ctrl","sharedButton":"button 5 on a controller 1234:ABCD","overlay":true}"""
         },
         { new AppMessage.GameFolderRefused(GameFolderProblem.NoChannelFolder), """{"type":"gameFolderRefused","problem":"noChannelFolder"}""" },
         { new AppMessage.AppState(new AppActivity.Waiting()), """{"type":"appState","activity":{"type":"waiting"}}""" },
@@ -37,7 +37,9 @@ public sealed class PipeFramingTests
         { new AppMessage.VoiceState(new VoiceCondition.Ready(AnswersOff.NoKey, ClipsMissing: true, VoiceMissing: false, MicrophoneMissing: true), OffersTryAgain: true), """{"type":"voiceState","condition":{"type":"ready","answersOff":"noKey","clipsMissing":true,"voiceMissing":false,"microphoneMissing":true},"offersTryAgain":true}""" },
         { new AppMessage.VoiceState(new VoiceCondition.MicrophoneDenied(), OffersTryAgain: false), """{"type":"voiceState","condition":{"type":"microphoneDenied"},"offersTryAgain":false}""" },
         { new AppMessage.AppState(new AppActivity.LedgerProblem()), """{"type":"appState","activity":{"type":"ledgerProblem"}}""" },
-        { new AppMessage.OverlayState(Shown: true), """{"type":"overlayState","shown":true}""" },
+        { new AppMessage.OverlayState(On: true, ProcessId: 4242), """{"type":"overlayState","on":true,"processId":4242}""" },
+            { new AppMessage.OverlayState(On: false, ProcessId: null), """{"type":"overlayState","on":false,"processId":null}""" },
+            { new AppMessage.OverlayHotkeyPressed(), """{"type":"overlayHotkeyPressed"}""" },
         { new AppMessage.CloseUi(), """{"type":"closeUi"}""" },
         {
             new AppMessage.SetupState(Seen: false, GameTelemetry: true, VoiceFiles: true, PushToTalk: false, Speaking: true, AnthropicKey: false, GameData: true, Overlay: false),

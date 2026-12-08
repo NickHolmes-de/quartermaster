@@ -583,7 +583,7 @@ public sealed class BackgroundAppTests : IDisposable
 
         await using var again = await OpenUiAsync();
         Commands.ToggleOverlay();
-        Assert.Equal(new AppMessage.OverlayState(Shown: true), await ReadAsync(again));
+        Assert.Equal(new AppMessage.OverlayState(On: true, ProcessId: null), await ReadUntilAsync<AppMessage.OverlayState>(again));
 
         await _app.ShutdownAsync();
         await run;
@@ -1110,7 +1110,7 @@ public sealed class BackgroundAppTests : IDisposable
 
         await using var ui = await ConnectUiAsync();
 
-        Assert.Equal(new AppMessage.SettingsState(Callouts: true, Debriefs: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null), await ReadAsync(ui));
+        Assert.Equal(new AppMessage.SettingsState(Callouts: true, Debriefs: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null, Overlay: false), await ReadAsync(ui));
         Assert.Equal("f13", Assert.IsType<AppMessage.MuteKeys>(await ReadAsync(ui)).Current);
         Assert.Null(Assert.IsType<AppMessage.OverlayHotkeyState>(await ReadAsync(ui)).Current);
 
@@ -1124,7 +1124,7 @@ public sealed class BackgroundAppTests : IDisposable
         Assert.Null(microphones.Picked);
         Assert.Equal(new AppMessage.AppState(new AppActivity.Waiting()), await ReadAsync(ui));
         Assert.IsType<AppMessage.GameDataState>(await ReadAsync(ui));
-        Assert.Equal(new AppMessage.OverlayState(Shown: false), await ReadAsync(ui));
+        Assert.Equal(new AppMessage.OverlayState(On: false, ProcessId: null), await ReadAsync(ui));
 
         await _app.ShutdownAsync();
         await run;
@@ -1169,29 +1169,51 @@ public sealed class BackgroundAppTests : IDisposable
     }
 
     [Fact]
-    public async Task Pipe_TheTrayShowsTheOverlayWithTheUiConnected_SendsItWithoutStartingTheUi()
+    public async Task ToggleOverlay_WithTheUiConnected_WritesTheSwitchAndSendsIt()
     {
+        var store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
         var run = _app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         await using var ui = await OpenUiAsync();
 
         Commands.ToggleOverlay();
 
-        Assert.Equal(new AppMessage.OverlayState(Shown: true), await ReadAsync(ui));
-        Assert.True(Commands.OverlayShown);
+        Assert.Equal(new AppMessage.OverlayState(On: true, ProcessId: null), await ReadUntilAsync<AppMessage.OverlayState>(ui));
+        Assert.True((await ReadUntilAsync<AppMessage.SettingsState>(ui)).Overlay);
+        Assert.True(Commands.OverlayOn);
+        Assert.True(store.Load().Overlay);
+
+        // No game runs, so no UI is started for the overlay.
         Assert.DoesNotContain(UiStartedForOverlay, _commands);
 
         Commands.ToggleOverlay();
 
-        Assert.Equal(new AppMessage.OverlayState(Shown: false), await ReadAsync(ui));
-        Assert.False(Commands.OverlayShown);
+        Assert.Equal(new AppMessage.OverlayState(On: false, ProcessId: null), await ReadUntilAsync<AppMessage.OverlayState>(ui));
+        Assert.False((await ReadUntilAsync<AppMessage.SettingsState>(ui)).Overlay);
+        Assert.False(store.Load().Overlay);
 
         await _app.ShutdownAsync();
         await run;
     }
 
     [Fact]
-    public async Task Pipe_SetOverlayHotkey_RegistersItAndAPressTogglesTheOverlay()
+    public async Task Pipe_SetOverlay_WritesItAndSendsWhatWasWritten()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await using var ui = await OpenUiAsync();
+
+        await ui.WriteAsync(new UiMessage.SetOverlay(On: true), TestContext.Current.CancellationToken);
+
+        Assert.True((await ReadUntilAsync<AppMessage.SettingsState>(ui)).Overlay);
+        Assert.True(Commands.OverlayOn);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Pipe_SetOverlayHotkey_SwitchOff_KeepsItUnregisteredUntilTheSwitchIsOn()
     {
         var store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
         var hotkey = new Hotkey("o", Ctrl: true, Alt: false, Shift: true, Win: false);
@@ -1201,30 +1223,52 @@ public sealed class BackgroundAppTests : IDisposable
 
         await ui.WriteAsync(new UiMessage.SetOverlayHotkey(hotkey), TestContext.Current.CancellationToken);
 
+        // Checked by registering it, kept, and let go at once while the overlay is off.
         Assert.Equal(hotkey, (await ReadUntilAsync<AppMessage.OverlayHotkeyState>(ui)).Current);
-        Assert.Equal(hotkey, _tray.Held);
         Assert.Equal(hotkey, store.Load().OverlayHotkey);
+        Assert.Null(_tray.Held);
         Assert.True((await ReadUntilAsync<AppMessage.SetupState>(ui)).Overlay);
 
-        // The tray's window hands a press of the hotkey to the same command as the menu's "Overlay".
         Commands.ToggleOverlay();
-        Assert.Equal(new AppMessage.OverlayState(Shown: true), await ReadUntilAsync<AppMessage.OverlayState>(ui));
+        await Eventually(() => _tray.Held == hotkey);
 
-        await ui.WriteAsync(new UiMessage.SetOverlayHotkey(null), TestContext.Current.CancellationToken);
-        Assert.Null((await ReadUntilAsync<AppMessage.OverlayHotkeyState>(ui)).Current);
-        Assert.Null(_tray.Held);
-        Assert.Null(store.Load().OverlayHotkey);
+        Commands.ToggleOverlay();
+        await Eventually(() => _tray.Held is null);
+        Assert.Equal(hotkey, store.Load().OverlayHotkey);
 
         await _app.ShutdownAsync();
         await run;
     }
 
     [Fact]
-    public async Task RunAsync_AHotkeyInTheSettings_RegistersItOnTheTraysWindow()
+    public async Task OverlayHotkeyPressed_SwitchOnAndTheGameRuns_SendsThePressOnly()
+    {
+        var settings = new Settings { StartWithWindows = false, SetupSeen = true, Overlay = true };
+        new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Save(settings);
+        using var app = Build(settings, _pipeName, events: null);
+        var run = app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await using var ui = await ConnectUiAsync();
+        Assert.Equal(new AppMessage.OverlayState(On: true, ProcessId: null), await ReadUntilAsync<AppMessage.OverlayState>(ui));
+
+        // No game runs: a press is not passed on, so the next message the UI reads is the game's start.
+        Commands.OverlayHotkeyPressed();
+        _process.Game = new RunningGame(@"C:\Games\StarCitizen\LIVE\Bin64\StarCitizen.exe", null, 4242);
+        Assert.Equal(new AppMessage.OverlayState(On: true, ProcessId: 4242), await ReadUntilAsync<AppMessage.OverlayState>(ui));
+
+        Commands.OverlayHotkeyPressed();
+        await ReadUntilAsync<AppMessage.OverlayHotkeyPressed>(ui);
+
+        await app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task RunAsync_AHotkeyInTheSettingsWithTheSwitchOn_RegistersItOnTheTraysWindow()
     {
         // Win is never held in a binding of the game's, so the defaults leave it free.
         var hotkey = new Hotkey("o", Ctrl: false, Alt: false, Shift: false, Win: true);
-        var settings = new Settings { StartWithWindows = false, SetupSeen = true, OverlayHotkey = hotkey };
+        var settings = new Settings { StartWithWindows = false, SetupSeen = true, OverlayHotkey = hotkey, Overlay = true };
         new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Save(settings);
         using var app = Build(settings, $"Mags.Tests.{Guid.NewGuid():N}", events: null);
 
@@ -1237,10 +1281,29 @@ public sealed class BackgroundAppTests : IDisposable
     }
 
     [Fact]
-    public async Task RunAsync_AHotkeyAnotherProgramHolds_LetsItGoWithANote()
+    public async Task RunAsync_AHotkeyInTheSettingsWithTheSwitchOff_KeepsItUnregistered()
     {
         var hotkey = new Hotkey("o", Ctrl: false, Alt: false, Shift: false, Win: true);
         var settings = new Settings { StartWithWindows = false, SetupSeen = true, OverlayHotkey = hotkey };
+        var store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
+        store.Save(settings);
+        using var app = Build(settings, $"Mags.Tests.{Guid.NewGuid():N}", events: null);
+
+        var run = app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await Eventually(() => _logText.ToString().Contains("The overlay's hotkey was kept, not registered while the overlay is off", StringComparison.Ordinal));
+
+        Assert.Null(_tray.Held);
+        Assert.Equal(hotkey, store.Load().OverlayHotkey);
+        await app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task RunAsync_AHotkeyAnotherProgramHolds_LetsItGoWithANote()
+    {
+        var hotkey = new Hotkey("o", Ctrl: false, Alt: false, Shift: false, Win: true);
+        var settings = new Settings { StartWithWindows = false, SetupSeen = true, OverlayHotkey = hotkey, Overlay = true };
         var store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
         store.Save(settings);
         _tray.Registration = _ => HotkeyRegistration.Taken;
@@ -1256,88 +1319,83 @@ public sealed class BackgroundAppTests : IDisposable
     }
 
     [Fact]
-    public async Task ToggleOverlay_NoUiConnected_StartsTheUiForTheOverlay()
+    public async Task RunAsync_TheGameStartsWithTheSwitchOn_StartsTheUiForTheOverlayAndSendsTheGame()
     {
-        var run = _app.RunAsync();
+        var settings = new Settings { StartWithWindows = false, SetupSeen = true, Overlay = true };
+        new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Save(settings);
+        using var app = Build(settings, _pipeName, events: null);
+        var run = app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
-        Commands.ToggleOverlay();
+        _process.Game = new RunningGame(@"C:\Games\StarCitizen\LIVE\Bin64\StarCitizen.exe", null, 4242);
 
         await Eventually(() => _commands.Contains(UiStartedForOverlay));
-        Assert.True(Commands.OverlayShown);
-
-        await _app.ShutdownAsync();
-        await run;
-    }
-
-    [Fact]
-    public async Task Pipe_TheUiStartedForTheOverlayConnects_IsToldToShowIt()
-    {
-        var run = _app.RunAsync();
-        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
-        Commands.ToggleOverlay();
-        await Eventually(() => _commands.Contains(UiStartedForOverlay));
-
         await using var ui = await ConnectUiAsync();
+        Assert.Equal(new AppMessage.OverlayState(On: true, ProcessId: 4242), await ReadUntilAsync<AppMessage.OverlayState>(ui));
 
-        Assert.Equal(new AppMessage.OverlayState(Shown: true), await ReadUntilAsync<AppMessage.OverlayState>(ui));
+        // As the game stops, the UI is told it follows none, and it ends.
+        _process.Game = null;
+        Assert.Equal(new AppMessage.OverlayState(On: true, ProcessId: null), await ReadUntilAsync<AppMessage.OverlayState>(ui));
+
+        await app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task RunAsync_TheGameStartsWithTheSwitchOff_StartsNoUi()
+    {
+        var run = _app.RunAsync();
+        _process.Game = new RunningGame(@"C:\Games\StarCitizen\LIVE\Bin64\StarCitizen.exe", null, 4242);
+
+        await Eventually(() => _tray.Tooltips.Any(t => t.StartsWith("Mags: recording (LIVE)\n", StringComparison.Ordinal)));
+        Assert.DoesNotContain(UiStartedForOverlay, _commands);
 
         await _app.ShutdownAsync();
         await run;
     }
 
     [Fact]
-    public async Task ToggleOverlay_ShownButNoUiConnected_StartsTheUiAgain()
+    public async Task ToggleOverlay_OnWhileTheGameRuns_StartsTheUiForTheOverlay()
     {
+        _process.Game = new RunningGame(@"C:\Games\StarCitizen\LIVE\Bin64\StarCitizen.exe", null, 4242);
         var run = _app.RunAsync();
-        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await Eventually(() => _tray.Tooltips.Any(t => t.StartsWith("Mags: recording (LIVE)\n", StringComparison.Ordinal)));
+
         Commands.ToggleOverlay();
+
+        await Eventually(() => _commands.Contains(UiStartedForOverlay));
+        Assert.True(Commands.OverlayOn);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Pipe_TheUiGoesWhileTheGameRuns_StartsItAgainOnce()
+    {
+        var settings = new Settings { StartWithWindows = false, SetupSeen = true, Overlay = true };
+        new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Save(settings);
+        using var app = Build(settings, _pipeName, events: null);
+        _process.Game = new RunningGame(@"C:\Games\StarCitizen\LIVE\Bin64\StarCitizen.exe", null, 4242);
+        var run = app.RunAsync();
         await Eventually(() => _commands.Contains(UiStartedForOverlay));
 
-        // The UI started never connected: the check mark is left, and the next click shows the overlay again.
-        Commands.ToggleOverlay();
-
+        var ui = await ConnectUiAsync();
+        await ReadUntilAsync<AppMessage.OverlayState>(ui);
+        await ui.DisposeAsync();
         await Eventually(() => _commands.Count(command => command == UiStartedForOverlay) == 2);
-        Assert.True(Commands.OverlayShown);
 
-        await _app.ShutdownAsync();
-        await run;
-    }
-
-    [Fact]
-    public async Task Pipe_TheUiGoes_TheOverlayIsHidden()
-    {
-        var run = _app.RunAsync();
-        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
-        Commands.ToggleOverlay();
-        await Eventually(() => _commands.Contains(UiStartedForOverlay));
-        var ui = await OpenUiAsync();
-
+        // One that goes again is not started without end.
+        ui = await ConnectUiAsync();
+        await ReadUntilAsync<AppMessage.OverlayState>(ui);
         await ui.DisposeAsync();
 
-        await Eventually(() => !Commands.OverlayShown);
-        Assert.Single(_commands, command => command == UiStartedForOverlay);
+        // The dispatcher handles the connections in order, so the last's state comes after the going before it.
+        await using var last = await ConnectUiAsync();
+        await ReadUntilAsync<AppMessage.OverlayState>(last);
+        Assert.Equal(2, _commands.Count(command => command == UiStartedForOverlay));
 
-        await _app.ShutdownAsync();
-        await run;
-    }
-
-    [Fact]
-    public async Task Pipe_TheUiGoesAsTheOverlayIsShown_StartsTheUiAgain()
-    {
-        var run = _app.RunAsync();
-        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
-        var ui = await OpenUiAsync();
-        Commands.ToggleOverlay();
-        await ReadAsync(ui);
-
-        // The UI was ending as the click came.
-        await ui.DisposeAsync();
-
-        await Eventually(() => _commands.Contains(UiStartedForOverlay));
-        Assert.True(Commands.OverlayShown);
-
-        await _app.ShutdownAsync();
+        await app.ShutdownAsync();
         await run;
     }
 
@@ -1350,7 +1408,7 @@ public sealed class BackgroundAppTests : IDisposable
 
         await ui.WriteAsync(new UiMessage.SetCallouts(On: false), TestContext.Current.CancellationToken);
 
-        Assert.Equal(new AppMessage.SettingsState(Callouts: false, Debriefs: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null), await ReadAsync(ui));
+        Assert.Equal(new AppMessage.SettingsState(Callouts: false, Debriefs: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null, Overlay: false), await ReadAsync(ui));
         Assert.False(Commands.CalloutsOn);
         Assert.False(new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Load().Callouts);
         Assert.Contains("The callouts were switched off", _logText.ToString(), StringComparison.Ordinal);
@@ -1368,7 +1426,7 @@ public sealed class BackgroundAppTests : IDisposable
 
         await ui.WriteAsync(new UiMessage.SetCallouts(On: true), TestContext.Current.CancellationToken);
 
-        Assert.Equal(new AppMessage.SettingsState(Callouts: true, Debriefs: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null), await ReadAsync(ui));
+        Assert.Equal(new AppMessage.SettingsState(Callouts: true, Debriefs: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null, Overlay: false), await ReadAsync(ui));
         Assert.DoesNotContain("The callouts were switched", _logText.ToString(), StringComparison.Ordinal);
 
         await _app.ShutdownAsync();
@@ -1516,7 +1574,7 @@ public sealed class BackgroundAppTests : IDisposable
 
         Commands.ToggleCallouts();
 
-        Assert.Equal(new AppMessage.SettingsState(Callouts: false, Debriefs: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null), await ReadAsync(ui));
+        Assert.Equal(new AppMessage.SettingsState(Callouts: false, Debriefs: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null, Overlay: false), await ReadAsync(ui));
 
         await _app.ShutdownAsync();
         await run;
@@ -1534,7 +1592,7 @@ public sealed class BackgroundAppTests : IDisposable
 
         await ui.WriteAsync(new UiMessage.SetCallouts(On: false), TestContext.Current.CancellationToken);
 
-        Assert.Equal(new AppMessage.SettingsState(Callouts: true, Debriefs: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null), await ReadAsync(ui));
+        Assert.Equal(new AppMessage.SettingsState(Callouts: true, Debriefs: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null, Overlay: false), await ReadAsync(ui));
         Assert.True(Commands.CalloutsOn);
         Assert.Contains("The callouts' setting was not kept, since the settings can't be written", _logText.ToString(), StringComparison.Ordinal);
 
@@ -1811,7 +1869,7 @@ public sealed class BackgroundAppTests : IDisposable
 
         Commands.ToggleDebriefs();
 
-        Assert.Equal(new AppMessage.SettingsState(Callouts: true, Debriefs: false, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null), await ReadAsync(ui));
+        Assert.Equal(new AppMessage.SettingsState(Callouts: true, Debriefs: false, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null, Overlay: false), await ReadAsync(ui));
         Assert.False(Commands.DebriefsOn);
 
         await _app.ShutdownAsync();

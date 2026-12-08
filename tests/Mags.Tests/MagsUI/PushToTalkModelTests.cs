@@ -17,7 +17,7 @@ public sealed class PushToTalkModelTests
         _model = new PushToTalkModel(_settings, _actions);
         _model.PickRequested += _picks.Add;
         _model.ClearRequested += _clears.Add;
-        _settings.Show(new AppMessage.SettingsState(Callouts: true, Debriefs: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: "Right Ctrl", SharedButton: null));
+        _settings.Show(new AppMessage.SettingsState(Callouts: true, Debriefs: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: "Right Ctrl", SharedButton: null, Overlay: false));
     }
 
     [Fact]

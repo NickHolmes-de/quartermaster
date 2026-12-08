@@ -199,14 +199,14 @@ public sealed class AudioModelTests
     {
         var asked = new List<bool>();
         _settings.DebriefsRequested += asked.Add;
-        _settings.Show(new AppMessage.SettingsState(Callouts: true, Debriefs: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null));
+        _settings.Show(new AppMessage.SettingsState(Callouts: true, Debriefs: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null, Overlay: false));
 
         _settings.DebriefsOn = false;
 
         Assert.Equal([false], asked);
 
         // The tray switched them back on: the switch follows, and asks nothing.
-        _settings.Show(new AppMessage.SettingsState(Callouts: true, Debriefs: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null));
+        _settings.Show(new AppMessage.SettingsState(Callouts: true, Debriefs: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null, Overlay: false));
 
         Assert.True(_settings.DebriefsOn);
         Assert.Equal([false], asked);

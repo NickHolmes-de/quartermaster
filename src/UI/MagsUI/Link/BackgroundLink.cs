@@ -31,8 +31,11 @@ internal sealed class BackgroundLink(Func<CancellationToken, Task<PipeHandshake>
     /// <summary>Raised on the loop's thread with each state of the app it sends, for the overlay's reading.</summary>
     public event Action<AppMessage.AppState>? AppStateChanged;
 
-    /// <summary>Raised on the loop's thread each time the app says whether the overlay is shown.</summary>
+    /// <summary>Raised on the loop's thread each time the app sends the overlay's switch and the game it follows.</summary>
     public event Action<AppMessage.OverlayState>? OverlayChanged;
+
+    /// <summary>Raised on the loop's thread at each press of the overlay's hotkey the app passes on.</summary>
+    public event Action? OverlayHotkeyPressed;
 
     /// <summary>Raised on the loop's thread when the app asks the UI to close, as before it applies an update.</summary>
     public event Action? CloseAsked;
@@ -196,6 +199,7 @@ internal sealed class BackgroundLink(Func<CancellationToken, Task<PipeHandshake>
                     AppMessage.SettingsState state => Raised(SettingsChanged, state),
                     AppMessage.AppState state => Raised(AppStateChanged, state),
                     AppMessage.OverlayState state => Raised(OverlayChanged, state),
+                    AppMessage.OverlayHotkeyPressed => Raised(OverlayHotkeyPressed),
                     AppMessage.CloseUi => Raised(CloseAsked),
                     AppMessage.SetupState state => Raised(SetupChanged, state),
                     AppMessage.ShowPage page => Raised(PageAsked, page),

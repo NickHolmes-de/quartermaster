@@ -12,6 +12,7 @@ namespace Mags.Protocol;
 [JsonDerivedType(typeof(SetCallouts), "setCallouts")]
 [JsonDerivedType(typeof(SetupSeen), "setupSeen")]
 [JsonDerivedType(typeof(SetStartWithWindows), "setStartWithWindows")]
+[JsonDerivedType(typeof(SetOverlay), "setOverlay")]
 [JsonDerivedType(typeof(SetGameFolder), "setGameFolder")]
 [JsonDerivedType(typeof(CancelAction), "cancelAction")]
 [JsonDerivedType(typeof(WindowClosed), "windowClosed")]
@@ -172,6 +173,12 @@ public closed record UiMessage
     /// and answers with a <see cref="AppMessage.SettingsState"/> of what was written.
     /// </summary>
     public sealed record SetStartWithWindows(bool On) : UiMessage;
+
+    /// <summary>
+    /// The player flipped the General page's Overlay switch: the app switches the overlay as the tray's "Overlay" does,
+    /// and answers with a <see cref="AppMessage.SettingsState"/> of what was written.
+    /// </summary>
+    public sealed record SetOverlay(bool On) : UiMessage;
 
     /// <summary>
     /// The player picked the game's <paramref name="Folder"/> with the folder dialog, or cleared it with null. The app

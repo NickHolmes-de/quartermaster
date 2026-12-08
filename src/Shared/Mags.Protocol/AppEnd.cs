@@ -98,7 +98,7 @@ public sealed class AppEnd : IDisposable
         int? version = first switch
         {
             UiMessage.Hello { Version: var spoken } => spoken,
-            UiMessage.SetCallouts or UiMessage.SetupSeen or UiMessage.SetStartWithWindows or UiMessage.SetGameFolder
+            UiMessage.SetCallouts or UiMessage.SetupSeen or UiMessage.SetStartWithWindows or UiMessage.SetOverlay or UiMessage.SetGameFolder
                 or UiMessage.CancelAction or UiMessage.WindowClosed or UiMessage.OfferDownloads or UiMessage.StartDownloads or UiMessage.PickButton or UiMessage.ClearButton
                 or UiMessage.SetMuteKey or UiMessage.SendMuteKey or UiMessage.TestMuteKey or UiMessage.SetDebriefs
                 or UiMessage.SetPlaybackDevice or UiMessage.SetMicrophone or UiMessage.MakeClips or UiMessage.TestSpeech or UiMessage.KeyChanged

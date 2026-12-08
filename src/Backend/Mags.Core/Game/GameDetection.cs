@@ -54,6 +54,12 @@ public sealed class GameDetection
     public GameInstall? Install { get; private set; }
 
     /// <summary>
+    /// The running game's process ID, which the overlay compares with the foreground window's (docs/overlay.md "Being in
+    /// Front"); null while the game is absent or where it is not known.
+    /// </summary>
+    public int? ProcessId { get; private set; }
+
+    /// <summary>
     /// Starts the checks. The first one runs at once, so that a game that runs already is found.
     /// </summary>
     public void Start() => _job.IsActive = true;
@@ -77,6 +83,13 @@ public sealed class GameDetection
             Stopped();
             Started(game);
         }
+        else if (game is { ProcessId: { } id } && IsRunning && id != ProcessId)
+        {
+            // Another process, where its start time can't be read: the game was relaunched too, so that the overlay
+            // follows the process that runs.
+            Stopped();
+            Started(game);
+        }
         else if (game is null && IsRunning)
         {
             Stopped();
@@ -94,6 +107,7 @@ public sealed class GameDetection
         var install = game.ExecutablePath is { } path ? GameInstall.FromExecutable(path) : null;
         IsRunning = true;
         StartedAt = game.StartTime ?? now;
+        ProcessId = game.ProcessId;
         Install = install ?? Install;
         _layer.GameStarted(now);
         _layer.Publish(GameSignals.GameStatus, GameSignals.Running, SignalSource.Game, now);
@@ -105,6 +119,7 @@ public sealed class GameDetection
     {
         IsRunning = false;
         StartedAt = null;
+        ProcessId = null;
         _layer.GameStopped();
         _layer.Publish(GameSignals.GameStatus, GameSignals.NotRunning, SignalSource.Game, _time.GetUtcNow());
         _log.Info("The game stopped");

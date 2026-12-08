@@ -15,22 +15,23 @@ The examples here are made up.
 
 ## The Switch
 
-One setting switches the whole overlay, so that a player who doesn't want it pays nothing for it.
+One setting switches the whole overlay, so that a player who doesn't want it pays nothing for it. Built: `docs/app.md` "The UI Executable" and "The Overlay's Hotkey" and `docs/app-pipe.md` "The Overlay" describe it as it is.
 
 - **The setting** is `overlay` in `settings.json`, off by default and not written then (`docs/app-files.md` "The Settings"). It is off by default, so that nothing is drawn over the game until the player asks for it, as the hotkey is none by default (GAME-19).
 - **Where the player sets it**: the tray's "Overlay" item, with a check mark, and a switch on the settings window's General page, kept in step through the background app as "Start with Windows" is (`docs/app-pipe.md` "The Settings"). The tray's item switches the setting, in place of today's show and hide, which is held only while the app runs (`docs/app-pipe.md` "The Overlay"). One switch needs no page of its own; the panels are placed in the overlay itself ("Placing a Panel").
 - **Off, it costs nothing**: the UI process doesn't run for the overlay, and the overlay's hotkey is not registered. The UI still runs while the settings window or the report window is open, since those are its own windows (ADR 0043).
-- **On, the UI follows the game.** The background app starts the UI with `--overlay` as `GameDetection` finds the game, and sends it the game's process ID in an `overlayState` ("The Pipe's Messages"). As the game stops, it sends an `overlayState` with none, and the UI hides the overlay and ends, unless one of its windows is open (`OverlayFollower`). Switched on while the game runs, the overlay starts at once; switched off, it hides at once. So the overlay's process lives with the game's, and nothing of it runs between games.
+- **On, the UI follows the game.** The background app starts the UI with `--overlay` as `GameDetection` finds the game, and sends it the game's process ID in an `overlayState` ("The Pipe's Messages"). As the game stops, it sends an `overlayState` with none, and the UI hides the overlay and ends, unless one of its windows is open (`OverlayFollower`). Switched on while the game runs, the overlay starts at once; switched off, it hides at once. So the overlay's process lives with the game's, and nothing of it runs between games. A UI that goes while the game runs with the switch on is started again, once until the game or the switch changes, so that one ending as the game started again follows the new run.
 - **The hotkey is registered only while the switch is on**, and stays registered between games, so that an overlay switched off takes no key from the game or any other program, and another program can't take the key while the game is closed and leave the overlay without it at the next start. Switching on registers the combination the settings hold, checked as at the start (`docs/app.md` "The Overlay's Hotkey"); switching off lets it go, and the settings keep it.
 - **Picking a hotkey while the switch is off**: the Key Bindings section's "Pick" stays offered, since a pick is checked by registering it. A combination picked then is registered, kept, and let go again at once, so that it is checked as any pick is and held for when the switch is on.
 - **Setting Up's step** for the Overlay Hotkey is done once the settings hold a combination, registered now or not, since one is kept only after Windows took it; its line says what the app is without it: "no interactive mode".
+- **Until the interactive mode is built** (#623), a press of the hotkey hides the overlay shown and the next shows it again, through `overlayHotkeyPressed`, which the app sends only while the switch is on and the game runs. It shows again as the game it follows changes.
 
 ## Being in Front
 
-The overlay shows only while the game, or the overlay itself, is in front, so that it never draws over another window the player switched to, such as a browser on the same monitor.
+The overlay shows only while the game, or the overlay itself, is in front, so that it never draws over another window the player switched to, such as a browser on the same monitor. Built: `ForegroundWatch`, `docs/app.md` "The UI Executable".
 
-- **How the UI learns it**: through `SetWinEventHook` for `EVENT_SYSTEM_FOREGROUND` with `WINEVENT_OUTOFCONTEXT` (GAME-23), which loads nothing into any process. The hook is for every process, since one for the game's alone would say when it comes to the front but not when it leaves. At each event, and once as the overlay starts with `GetForegroundWindow`, the UI asks `GetWindowThreadProcessId` for the foreground window's process, and compares it with the game's process ID the background app sent. It reads nothing else of the foreground window, its title and program included, and logs nothing of it (GAME-23). No handle to the game's process is opened by the UI (GAME-14).
-- **The game's window** is the foreground window whose process is the game's. Its monitor (`MonitorFromWindow`) is the monitor the panels are placed on ("Placing a Panel"), read again each time the game comes to the front and as the displays change (`WM_DISPLAYCHANGE`).
+- **How the UI learns it**: through `SetWinEventHook` for `EVENT_SYSTEM_FOREGROUND` with `WINEVENT_OUTOFCONTEXT` (GAME-23), which loads nothing into any process. The hook is for every process, since one for the game's alone would say when it comes to the front but not when it leaves. The hook runs only while the overlay follows a game. At each event, and once as the hook is set with `GetForegroundWindow`, the UI compares the foreground window with the overlay's own windows by their handles, and asks `GetWindowThreadProcessId` for its process, which it compares with the game's process ID the background app sent. It reads nothing else of the foreground window, its title and program included, and logs nothing of it (GAME-23). No handle to the game's process is opened by the UI (GAME-14).
+- **The game's window** is the foreground window whose process is the game's. Its monitor (`MonitorFromWindow`) is the monitor the panels are placed on ("Placing a Panel"), read again each time the game comes to the front, and its working area (`GetMonitorInfo`) read again as the displays change (Avalonia's `Screens.Changed`), since the UI has no window of its own that takes `WM_DISPLAYCHANGE`.
 - **Shown** while the foreground window is the game's or one of the overlay's own; **hidden** at once otherwise. A panel that was fading when the game left goes on fading while hidden, so that it is not shown again stale.
 - **Borderless windowed only**, as now (ADR 0043): over an exclusive-fullscreen game nothing shows, which the UI can't detect and doesn't try to.
 
@@ -190,8 +191,8 @@ What the design adds to the pipe (`docs/app-pipe.md` "The Messages"), by directi
 
 **From the app:**
 
-- **`overlayState`**, changed: whether the switch is `on`, and the game's `processId` while it runs and the switch is on, or null. It replaces `shown`, since the UI works out from the two and the foreground window whether the overlay shows.
-- **`overlayHotkeyPressed`**, with nothing more: a press of the hotkey, for the interactive mode.
+- **`overlayState`**, changed: whether the switch is `on`, and the game's `processId` while it runs and the switch is on, or null. It replaces `shown`, since the UI works out from the two and the foreground window whether the overlay shows. Built.
+- **`overlayHotkeyPressed`**, with nothing more: a press of the hotkey, for the interactive mode. Built, with the press hiding and showing the overlay until #623.
 - **`panels`**: each panel's entry as the settings hold it (`panel`, `shown`, `corner`, `x`, `y`), sent as a UI connects and after each `setPanel`.
 - **`voiceStage`**: the voice panel's passing stage: `listening` with the `mode` and `chatMuted` (`muted`, `open` or `notMuted`), `waiting`, or `idle`.
 - **`conversationLine`**: a line added to the history, with its `id`, `kind` (`heard`, `typed`, `sent`, `answer`, `clip`, `callout`, `debrief`), its `time` of day and its `text`, sent as it is spoken or shown. The voice panel and the conversation panel both read it.
@@ -203,7 +204,7 @@ What the design adds to the pipe (`docs/app-pipe.md` "The Messages"), by directi
 
 **From the UI:**
 
-- **`setOverlay`**, with `on`, from the General page's switch.
+- **`setOverlay`**, with `on`, from the General page's switch. Built.
 - **`setPanel`**, with a panel's `panel`, `shown`, `corner`, `x` and `y`.
 - **`listConversation`**, with nothing more.
 - **`askTyped`**, with the `text`, at most 500 characters.
@@ -211,7 +212,7 @@ What the design adds to the pipe (`docs/app-pipe.md` "The Messages"), by directi
 - **`askReport`**, with the `period`; **`listUnplaced`**, with nothing more; **`setLabel`**, with the entry's kind and the label chosen.
 
 - **The bound holds for each**: the history is bounded by its `conversation` message's size, and a report page is cut to fit.
-- **The outbox grows to 32** (`PipeServer.OutboxLength`, "The Messages" in `docs/app-pipe.md`), raised by #620, the first task that adds a message, so that no later one has to count. The burst as a UI connects is 11 messages today, and 13 with an action running; `panels` and the three readings bring it to 17. A typed answer's sentences come as fast as they are checked, at most three, and the report window's pages come together as it asks for a period. 32 still bounds what a client that reads nothing can hold.
+- **The outbox grows to 32** (`PipeServer.OutboxLength`, "The Messages" in `docs/app-pipe.md`), raised by #620, the first task that adds a message to the burst, so that no later one has to count. The burst as a UI connects is 11 messages today, and 13 with an action running; `panels` and the three readings bring it to 17. A typed answer's sentences come as fast as they are checked, at most three, and the report window's pages come together as it asks for a period. 32 still bounds what a client that reads nothing can hold.
 
 ## Its Memory and CPU
 

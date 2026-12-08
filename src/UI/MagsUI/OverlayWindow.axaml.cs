@@ -29,11 +29,17 @@ internal sealed partial class OverlayWindow : Window
         Opened += (_, _) => ApplyOverlayStyles();
     }
 
-    /// <summary>Shows the overlay in the corner of the primary screen, without taking the focus.</summary>
-    public void ShowInCorner()
+    /// <summary>
+    /// Shows the overlay in the corner of the game's monitor, the <paramref name="workArea"/> in physical pixels, or of
+    /// the primary screen while the game's monitor is not known, without taking the focus.
+    /// </summary>
+    public void ShowInCorner((int X, int Y, int Width, int Height)? workArea)
     {
-        PlaceInCorner();
-        Show();
+        PlaceInCorner(workArea);
+        if (!IsVisible)
+        {
+            Show();
+        }
     }
 
     /// <summary>The window's extended styles with the overlay's added and the taskbar's taken away.</summary>
@@ -65,8 +71,17 @@ internal sealed partial class OverlayWindow : Window
         NativeMethods.SetLayeredWindowAttributes(window, 0, 255, NativeMethods.LWA_ALPHA);
     }
 
-    private void PlaceInCorner()
+    private void PlaceInCorner((int X, int Y, int Width, int Height)? workArea)
     {
+        if (workArea is var (x, y, _, _))
+        {
+            var corner = new PixelPoint(x, y);
+            var scaling = Screens.ScreenFromPoint(corner)?.Scaling ?? 1;
+            var gapOnGame = (int)Math.Round(CornerGap * scaling);
+            Position = new PixelPoint(x + gapOnGame, y + gapOnGame);
+            return;
+        }
+
         if (Screens.Primary is not { } screen)
         {
             return;

@@ -13,6 +13,7 @@ namespace Mags.Protocol;
 [JsonDerivedType(typeof(SettingsState), "settingsState")]
 [JsonDerivedType(typeof(AppState), "appState")]
 [JsonDerivedType(typeof(OverlayState), "overlayState")]
+[JsonDerivedType(typeof(OverlayHotkeyPressed), "overlayHotkeyPressed")]
 [JsonDerivedType(typeof(CloseUi), "closeUi")]
 [JsonDerivedType(typeof(SetupState), "setupState")]
 [JsonDerivedType(typeof(ShowPage), "showPage")]
@@ -159,6 +160,7 @@ public closed record AppMessage
     /// <param name="GameFolderProblem">Why the folder set is not used (GAME-21); null when none is set or it is used.</param>
     /// <param name="PrivateButton">The private push-to-talk button's name, such as "Right Ctrl"; null when none is picked.</param>
     /// <param name="SharedButton">The shared push-to-talk button's name; null when none is picked.</param>
+    /// <param name="Overlay">Whether the overlay's switch is on, as the tray's check mark shows it.</param>
     public sealed record SettingsState(
         bool Callouts,
         bool Debriefs,
@@ -166,7 +168,8 @@ public closed record AppMessage
         string? GameFolder,
         GameFolderProblem? GameFolderProblem,
         string? PrivateButton,
-        string? SharedButton) : AppMessage;
+        string? SharedButton,
+        bool Overlay) : AppMessage;
 
     /// <summary>
     /// The press a pick took, sent to the window that asked before the pick's <see cref="ActionEnded"/>, so that the
@@ -198,10 +201,15 @@ public closed record AppMessage
     public sealed record AppState(AppActivity Activity) : AppMessage;
 
     /// <summary>
-    /// Whether the overlay is <paramref name="Shown"/>, which the app holds and the tray's "Overlay" switches. Sent once
-    /// a client connects and after each change.
+    /// The overlay's switch and the game it follows (docs/overlay.md "The Switch"): whether the switch is
+    /// <paramref name="On"/>, and the game's <paramref name="ProcessId"/> while it runs and the switch is on, which the
+    /// UI only compares with the foreground window's (GAME-14). Sent once a client connects, as the switch changes,
+    /// and as the game starts and stops.
     /// </summary>
-    public sealed record OverlayState(bool Shown) : AppMessage;
+    public sealed record OverlayState(bool On, int? ProcessId) : AppMessage;
+
+    /// <summary>A press of the overlay's hotkey, sent only while the switch is on and the game runs.</summary>
+    public sealed record OverlayHotkeyPressed : AppMessage;
 
     /// <summary>
     /// The UI is to close its windows and end, as before an update is applied, so that no UI outlives the app it
