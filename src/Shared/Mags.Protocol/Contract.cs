@@ -12,7 +12,7 @@ public static class Contract
     /// It is raised by each change to what crosses the pipe. It is here and not in the messages' hierarchies, since
     /// each hello's own <c>Version</c> would hide it there.
     /// </summary>
-    public const int ProtocolVersion = 32;
+    public const int ProtocolVersion = 33;
 
     /// <summary>
     /// The pipe's name, which the background app serves and the UI opens: the same in every Windows session (ADR 0048),
@@ -56,4 +56,10 @@ public static class Contract
     /// starts the UI when none is connected (docs/overlay.md "The Report Window").
     /// </summary>
     public const string ReportArgument = "--report";
+
+    /// <summary>
+    /// The UI executable's argument that opens the report window at its unplaced entries' page, as the tray's "Label
+    /// entries" starts the UI when none is connected (docs/overlay.md "The Report Window").
+    /// </summary>
+    public const string UnplacedArgument = "--unplaced";
 }

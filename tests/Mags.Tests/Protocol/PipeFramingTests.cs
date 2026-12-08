@@ -12,7 +12,7 @@ public sealed class PipeFramingTests
     public static TheoryData<AppMessage, string> AppMessages() => new()
     {
         { new AppMessage.Hello(5), """{"type":"hello","version":5}""" },
-        { new AppMessage.ShowReport(), """{"type":"showReport"}""" },
+        { new AppMessage.ShowReport(Unplaced: true), """{"type":"showReport","unplaced":true}""" },
         { new AppMessage.Refused(RefusalReason.VersionDiffers, 5), """{"type":"refused","reason":"versionDiffers","version":5}""" },
         { new AppMessage.Refused(RefusalReason.NoHelloInTime, 5), """{"type":"refused","reason":"noHelloInTime","version":5}""" },
         { new AppMessage.Refused(RefusalReason.FirstMessageNotHello, 5), """{"type":"refused","reason":"firstMessageNotHello","version":5}""" },
@@ -88,6 +88,8 @@ public sealed class PipeFramingTests
         { new UiMessage.SetCallouts(On: true), """{"type":"setCallouts","on":true}""" },
         { new UiMessage.SetupSeen(), """{"type":"setupSeen"}""" },
         { new UiMessage.AskReport("2026-11"), """{"type":"askReport","period":"2026-11"}""" },
+        { new UiMessage.ListUnplaced(), """{"type":"listUnplaced"}""" },
+        { new UiMessage.SetLabel(4, 2, LabelChoice.RefineryFee), """{"type":"setLabel","listing":4,"id":2,"choice":"refineryFee"}""" },
         { new UiMessage.SetStartWithWindows(On: true), """{"type":"setStartWithWindows","on":true}""" },
         { new UiMessage.SetGameFolder(@"D:\Games\StarCitizen\LIVE"), """{"type":"setGameFolder","folder":"D:\\Games\\StarCitizen\\LIVE"}""" },
         { new UiMessage.SetGameFolder(null), """{"type":"setGameFolder","folder":null}""" },
@@ -197,6 +199,28 @@ public sealed class PipeFramingTests
         Assert.Equal((page.Period, page.Page, page.RowsLeftOut), (read.Period, read.Page, read.RowsLeftOut));
         Assert.Equal(page.Notes, read.Notes);
         Assert.Equal(["AEGS_Gladius", "1,200 aUEC"], Assert.Single(Assert.Single(read.Tables).Rows));
+    }
+
+    [Fact]
+    public async Task WriteAsync_UnplacedEntries_WritesItsJsonAndReadsBack()
+    {
+        var list = new AppMessage.UnplacedEntries(
+            3,
+            [new UnplacedKind(0, Credit: false, "a debit, on foot", Count: 1, [new UnplacedEntry(1, "2026-01-01 12:01  -1,000 aUEC")])],
+            [new UnknownCharges("Lorville, 2026-01-01 12:00, AEGS_Example", [new UnplacedEntry(2, "2026-01-01 12:01  -600 aUEC")])],
+            0);
+        using var stream = new MemoryStream();
+
+        await PipeFraming.WriteAsync(stream, list, Token);
+        var bytes = stream.ToArray();
+        stream.Position = 0;
+
+        Assert.Equal(
+            """{"type":"unplacedEntries","listing":3,"kinds":[{"id":0,"credit":false,"words":"a debit, on foot","count":1,"entries":[{"id":1,"text":"2026-01-01 12:01  -1,000 aUEC"}]}],"stops":[{"words":"Lorville, 2026-01-01 12:00, AEGS_Example","charges":[{"id":2,"text":"2026-01-01 12:01  -600 aUEC"}]}],"leftOut":0}""",
+            Encoding.UTF8.GetString(bytes, 4, bytes.Length - 4));
+        var read = Assert.IsType<AppMessage.UnplacedEntries>(await PipeFraming.ReadAppMessageAsync(stream, Token));
+        Assert.Equal(list.Kinds[0].Entries, Assert.Single(read.Kinds).Entries);
+        Assert.Equal(list.Stops[0].Charges, Assert.Single(read.Stops).Charges);
     }
 
     [Fact]

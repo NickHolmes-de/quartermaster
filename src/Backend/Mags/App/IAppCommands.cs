@@ -93,7 +93,7 @@ internal interface IAppCommands
     /// <summary>Opens the report window, starting the UI when none is connected.</summary>
     void OpenReport();
 
-    /// <summary>Opens the labelling of entries in a terminal.</summary>
+    /// <summary>Opens the report window at its unplaced entries' page, starting the UI when none is connected.</summary>
     void OpenLabelling();
 
     /// <summary>Stops the app, without waiting for it.</summary>

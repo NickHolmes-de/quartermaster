@@ -39,6 +39,8 @@ namespace Mags.Protocol;
 [JsonDerivedType(typeof(AskTyped), "askTyped")]
 [JsonDerivedType(typeof(SetPanel), "setPanel")]
 [JsonDerivedType(typeof(AskReport), "askReport")]
+[JsonDerivedType(typeof(ListUnplaced), "listUnplaced")]
+[JsonDerivedType(typeof(SetLabel), "setLabel")]
 public closed record UiMessage
 {
     /// <summary>
@@ -48,6 +50,19 @@ public closed record UiMessage
     /// well formed is refused (LOCAL-16), and a month with no figure gives pages with nothing in them.
     /// </summary>
     public sealed record AskReport(string Period) : UiMessage;
+
+    /// <summary>
+    /// The report window asks for the entries the rules can't place; the app answers with an
+    /// <see cref="AppMessage.UnplacedEntries"/> (docs/overlay.md "The Report Window").
+    /// </summary>
+    public sealed record ListUnplaced : UiMessage;
+
+    /// <summary>
+    /// The player answered what a kind, an entry or a charge of the listing <paramref name="Listing"/> is. The app takes
+    /// it only when the listing is the last it sent, the ID one of it and the choice one offered for it (LOCAL-16), writes
+    /// the label as a later record (DATA-10), and sends the list again either way.
+    /// </summary>
+    public sealed record SetLabel(int Listing, int Id, LabelChoice Choice) : UiMessage;
 
     /// <summary>
     /// The player dragged a panel to a new place, or flipped its switch, in the interactive mode (docs/overlay.md

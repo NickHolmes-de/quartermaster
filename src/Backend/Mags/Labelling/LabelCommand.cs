@@ -3,6 +3,7 @@ using System.Globalization;
 using Mags.App;
 using Mags.ConsoleCommands;
 using Mags.Ledger;
+using Mags.Protocol;
 using Mags.Reports;
 
 namespace Mags.Labelling;
@@ -31,40 +32,40 @@ internal static class LabelCommand
     }
 
     /// <summary>What a player can answer, in the order the questions list them.</summary>
-    private sealed record Answer(string Text, string Place, string? Activity = null, string? Part = null, string? Cost = null)
+    private sealed record Answer(string Text, LabelChoice Choice)
     {
         /// <summary>Where the answer places the entries.</summary>
-        public LabelAnswer Fields => new(Place, Activity, Part, Cost);
+        public LabelAnswer Fields => LabelChoiceAnswers.Of(Choice);
     }
 
     private static readonly Answer[] Credits =
     [
-        new("the earning of a contract, its reward", LabelPlaces.Run, Activities.Contract, RunParts.Earning),
-        new("the earning of trade, a sale", LabelPlaces.Run, Activities.Trade, RunParts.Earning),
-        new("the earning of mining, a sale of ore", LabelPlaces.Run, Activities.Mining, RunParts.Earning),
-        new("the earning of salvage, a sale", LabelPlaces.Run, Activities.Salvage, RunParts.Earning),
-        new("income kept apart, no activity's earning", LabelPlaces.Apart),
+        new("the earning of a contract, its reward", LabelChoice.ContractEarning),
+        new("the earning of trade, a sale", LabelChoice.TradeEarning),
+        new("the earning of mining, a sale of ore", LabelChoice.MiningEarning),
+        new("the earning of salvage, a sale", LabelChoice.SalvageEarning),
+        new("income kept apart, no activity's earning", LabelChoice.IncomeApart),
     ];
 
     private static readonly Answer[] Debits =
     [
-        new("a cost of a contract", LabelPlaces.Run, Activities.Contract, RunParts.Cost),
-        new("a cost of trade, a purchase of cargo", LabelPlaces.Run, Activities.Trade, RunParts.Cost),
-        new("a cost of mining, a purchase for mining", LabelPlaces.Run, Activities.Mining, RunParts.Cost),
-        new("the refinery's fee, for mining", LabelPlaces.Run, Activities.Mining, RunParts.Refining),
-        new("a cost of salvage, a purchase for salvage", LabelPlaces.Run, Activities.Salvage, RunParts.Cost),
-        new("a running cost of the ship: fuel", LabelPlaces.Running, Cost: RunningCosts.Fuel),
-        new("a running cost of the ship: ammunition", LabelPlaces.Running, Cost: RunningCosts.Ammunition),
-        new("a running cost of the ship: repair", LabelPlaces.Running, Cost: RunningCosts.Repair),
-        new("a running cost of the ship, of a kind not yet known", LabelPlaces.Running, Cost: RunningCosts.Unknown),
-        new("spending kept apart, no activity's cost", LabelPlaces.Apart),
+        new("a cost of a contract", LabelChoice.ContractCost),
+        new("a cost of trade, a purchase of cargo", LabelChoice.TradeCost),
+        new("a cost of mining, a purchase for mining", LabelChoice.MiningCost),
+        new("the refinery's fee, for mining", LabelChoice.RefineryFee),
+        new("a cost of salvage, a purchase for salvage", LabelChoice.SalvageCost),
+        new("a running cost of the ship: fuel", LabelChoice.RunningFuel),
+        new("a running cost of the ship: ammunition", LabelChoice.RunningAmmunition),
+        new("a running cost of the ship: repair", LabelChoice.RunningRepair),
+        new("a running cost of the ship, of a kind not yet known", LabelChoice.RunningUnknown),
+        new("spending kept apart, no activity's cost", LabelChoice.SpendingApart),
     ];
 
     private static readonly Answer[] RunningKinds =
     [
-        new("fuel", LabelPlaces.Running, Cost: RunningCosts.Fuel),
-        new("ammunition", LabelPlaces.Running, Cost: RunningCosts.Ammunition),
-        new("repair", LabelPlaces.Running, Cost: RunningCosts.Repair),
+        new("fuel", LabelChoice.RunningFuel),
+        new("ammunition", LabelChoice.RunningAmmunition),
+        new("repair", LabelChoice.RunningRepair),
     ];
 
     /// <summary>The player chose the choice at <paramref name="Index"/>, from 0.</summary>
@@ -246,9 +247,8 @@ internal static class LabelCommand
                     return;
                 }
 
-                var first = stop[0].Entry;
                 output.WriteLine();
-                output.WriteLine($"At {Where(first)}, {Local(first.Time)}, {ConsoleText.Clean(stop[0].Ship ?? LedgerMeasures.NoShip)}:");
+                output.WriteLine($"At {StopWords(stop, local)}:");
                 foreach (var charge in stop)
                 {
                     output.WriteLine($"  {Describe(charge.Entry)}");
@@ -309,25 +309,34 @@ internal static class LabelCommand
             }
         }
 
-        private string Local(DateTimeOffset time) =>
-            TimeZoneInfo.ConvertTime(time, local).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
-
-        /// <summary>The entry's local time, its amount, its ship and the stop's name, each text from the game cleaned (GAME-13).</summary>
-        private string Describe(LedgerEntry entry)
-        {
-            var ship = entry.Context?.Ship ?? entry.PilotedShip;
-            var place = Where(entry);
-            return $"{Local(entry.Time)}  {entry.Amount.ToString("+#,##0;-#,##0;0", CultureInfo.InvariantCulture)} aUEC"
-                + (ship is null ? string.Empty : $"  {ConsoleText.Clean(ship)}")
-                + (place == "an unknown place" ? string.Empty : $"  at {place}");
-        }
-
-        /// <summary>The stop's name on 4.10 is what the context has: the destination of the jump, then the jurisdiction.</summary>
-        private static string Where(LedgerEntry entry) =>
-            entry.Context?.Destination is { } destination ? ConsoleText.Clean(destination)
-            : entry.Context?.Jurisdiction is { } jurisdiction ? ConsoleText.Clean(jurisdiction)
-            : "an unknown place";
+        private string Describe(LedgerEntry entry) => LabelCommand.Describe(entry, local);
     }
+
+    private static string Local(DateTimeOffset time, TimeZoneInfo local) =>
+        TimeZoneInfo.ConvertTime(time, local).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+
+    /// <summary>The entry's local time, its amount, its ship and the stop's name, each text from the game cleaned (GAME-13).</summary>
+    internal static string Describe(LedgerEntry entry, TimeZoneInfo local)
+    {
+        var ship = entry.Context?.Ship ?? entry.PilotedShip;
+        var place = Where(entry);
+        return $"{Local(entry.Time, local)}  {entry.Amount.ToString("+#,##0;-#,##0;0", CultureInfo.InvariantCulture)} aUEC"
+            + (ship is null ? string.Empty : $"  {ConsoleText.Clean(ship)}")
+            + (place == "an unknown place" ? string.Empty : $"  at {place}");
+    }
+
+    /// <summary>A stop of running costs: its name, the time of its first charge and the ship, each text from the game cleaned.</summary>
+    internal static string StopWords(IReadOnlyList<RunningCostOf> stop, TimeZoneInfo local)
+    {
+        var first = stop[0].Entry;
+        return $"{Where(first)}, {Local(first.Time, local)}, {ConsoleText.Clean(stop[0].Ship ?? LedgerMeasures.NoShip)}";
+    }
+
+    /// <summary>The stop's name on 4.10 is what the context has: the destination of the jump, then the jurisdiction.</summary>
+    private static string Where(LedgerEntry entry) =>
+        entry.Context?.Destination is { } destination ? ConsoleText.Clean(destination)
+        : entry.Context?.Jurisdiction is { } jurisdiction ? ConsoleText.Clean(jurisdiction)
+        : "an unknown place";
 
     /// <summary>A kind of entry in words: "a debit, seated as the pilot, landed, inside an armistice zone".</summary>
     internal static string Describe(EntryKind kind)

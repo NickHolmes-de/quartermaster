@@ -137,11 +137,11 @@ What it costs to refuel, rearm, repair and claim a ship: fuel, ammunition, repai
 
 ## The Question
 
-An entry the rules can't place is asked about by `mags label` (`docs/app-commands.md` "The Console Commands"), once for each kind of entry. The answer is a `label` record, which the loader applies as a rule.
+An entry the rules can't place is asked about on the report window's unplaced entries' page (`docs/overlay.md` "The Report Window"), and by `mags label` for the developer (`docs/app-commands.md` "The Console Commands"), once for each kind of entry. Both write through one table of answers (`LabelChoiceAnswers`). The answer is a `label` record, which the loader applies as a rule.
 
 - **A kind of entry** is the entries alike in these fields of their context: credit or debit, `seat`, `role`, `landed`, `armistice`, `monitored`, and on 5.0 `mode`. A field left out is part of the kind as unknown. The ship, the amount, the time and the place's names are not, so that one answer covers a kind wherever and in whichever ship it comes.
 - **What is asked**: the kinds with unplaced entries, the one with the most first. For each, the kind in words ("a debit, on foot, inside an armistice zone"), and its entries, each with its local time, its amount, the ship and the stop's name ("The Ship's Fuel" in `docs/ledger-legs.md`). Text from the game is cleaned of control characters before it is printed (GAME-13).
-- **First: are these all one thing?** Yes gives one answer for the kind. No asks about each entry in turn, and each answer is for that entry only, so that a kind that mixes things, such as a cargo purchase and a suit of armour bought at one terminal on 4.10, is not given one answer. A kind answered entry by entry is asked about again when a new entry of it comes.
+- **First: are these all one thing?** Yes gives one answer for the kind. No asks about each entry in turn (on the page, the box "These are not all one thing" gives each entry its own answers), and each answer is for that entry only, so that a kind that mixes things, such as a cargo purchase and a suit of armour bought at one terminal on 4.10, is not given one answer. A kind answered entry by entry is asked about again when a new entry of it comes.
 - **The answers**, for a credit: the earning of an activity, or income kept apart. For a debit: a cost of an activity, the refinery's fee for mining, a running cost with its kind (fuel, ammunition, repair or unknown), or spending kept apart. Skipping leaves the entries unplaced.
 - **Then the running costs of unknown kind**, after the unplaced entries: by stop, each charge in turn, answered for that entry only, since the charges at a stop are one kind to the context (#43). These may be skipped, and stay unknown.
 - **The newest answer wins**: a later label for the same kind or the same entry, further down the file, replaces the earlier one. So the player changes an answer by answering again, and nothing is rewritten (DATA-10).
@@ -168,7 +168,7 @@ A made-up label for a kind:
 {"kind":"label","format":1,"time":"2026-01-02T18:00:00.000Z","for":"kind","match":{"credit":true,"seat":"WALKING","armistice":"inside","monitored":"inside"},"place":"run","activity":"trade","part":"earning"}
 ```
 
-- **Made in the ledger's code**, not the command's: `LedgerRecord.Label` builds the record from the player's answer and the entry or kind, with its time to the millisecond in UTC (`LedgerRecord.ToLedgerTime`, the same the recorder uses). `LedgerStops` groups the running costs of unknown kind into the stops they were charged at, for the command to ask about stop by stop: a charge is of the stop before it when both are of one session and one ship, at most ten minutes apart.
+- **Made in the ledger's code**, not the command's or the window's: `LedgerRecord.Label` builds the record from the player's answer and the entry or kind, with its time to the millisecond in UTC (`LedgerRecord.ToLedgerTime`, the same the recorder uses). `LedgerStops` groups the running costs of unknown kind into the stops they were charged at, for the command to ask about stop by stop: a charge is of the stop before it when both are of one session and one ship, at most ten minutes apart.
 - **The kind's fields are fixed by the label's format**: a label of format 1 matches on the fields above. A field added to the kind gives `label` its next format, so that an older label still matches the entries it was given for.
 - **A label for an entry no load finds**, by its time and amount, is not applied, and the report counts it.
 

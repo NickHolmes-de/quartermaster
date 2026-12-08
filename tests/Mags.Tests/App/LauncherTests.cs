@@ -21,17 +21,6 @@ public class LauncherTests
     }
 
     [Fact]
-    public void OpenCommand_StartsTheExecutableWithTheCommandAndKeepOpen()
-    {
-        new Launcher(@"C:\App\Mags.exe", Start).OpenCommand("report");
-
-        var info = Assert.Single(_started);
-        Assert.Equal(@"C:\App\Mags.exe", info.FileName);
-        Assert.Equal("report --keep-open", info.Arguments);
-        Assert.True(info.UseShellExecute);
-    }
-
-    [Fact]
     public async Task RunAsync_StartsThisExecutableDirectlyWithNoWindowAndEachArgumentOnItsOwn()
     {
         var launcher = new Launcher(@"C:\App\Mags.exe", Start, (info, _) =>
@@ -64,19 +53,11 @@ public class LauncherTests
     }
 
     [Fact]
-    public void OpenCommand_WithNoExecutable_StartsNothing()
+    public void OpenUi_TheReportAtTheUnplacedEntries_AddsBothArguments()
     {
-        new Launcher(null, Start).OpenCommand("report");
+        new Launcher(@"C:\App\Mags.exe", Start).OpenUi(overlay: false, report: new Mags.Protocol.AppMessage.ShowReport(Unplaced: true));
 
-        Assert.Empty(_started);
-    }
-
-    [Fact]
-    public void OpenCommand_AWindowThatFailsToOpen_IsLeftForTheMenuToOfferAgain()
-    {
-        var launcher = new Launcher(@"C:\App\Mags.exe", _ => throw new Win32Exception(2));
-
-        launcher.OpenCommand("label");
+        Assert.Equal(["--report", "--unplaced"], Assert.Single(_started).ArgumentList);
     }
 
     [Fact]

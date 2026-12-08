@@ -7,39 +7,10 @@
         Width="1100" Height="680"
         MinWidth="620" MinHeight="420"
         WindowStartupLocation="CenterScreen">
-  <Grid ColumnDefinitions="218,*">
-    <Border Grid.Column="0" Classes="sidebar" Padding="10,24,10,10">
-      <DockPanel>
-        <TextBlock DockPanel.Dock="Top" Classes="section" Margin="10,0,0,8" Text="MAGS REPORT" />
-        <ComboBox DockPanel.Dock="Top"
-                  Margin="10,0,10,16"
-                  HorizontalAlignment="Stretch"
-                  ItemsSource="{Binding Periods}"
-                  SelectedItem="{Binding Selected, Mode=TwoWay}">
-          <ComboBox.ItemTemplate>
-            <DataTemplate x:DataType="report:PeriodChoice">
-              <TextBlock Text="{Binding Text}" />
-            </DataTemplate>
-          </ComboBox.ItemTemplate>
-        </ComboBox>
-        <ListBox Classes="nav"
-                 ItemsSource="{Binding Pages}"
-                 SelectedItem="{Binding Current, Mode=TwoWay}">
-          <ListBox.ItemTemplate>
-            <DataTemplate x:DataType="report:ReportPageModel">
-              <TextBlock Text="{Binding Title}" />
-            </DataTemplate>
-          </ListBox.ItemTemplate>
-        </ListBox>
-      </DockPanel>
-    </Border>
-    <!-- A wide table scrolls sideways as well, since a run's row is wider than most windows. -->
-    <ScrollViewer x:Name="PageScroll"
-                  Grid.Column="1"
-                  Margin="40,24,8,8"
-                  HorizontalScrollBarVisibility="Auto"
-                  VerticalScrollBarVisibility="Auto">
-      <StackPanel Spacing="20" Margin="0,0,16,16" DataContext="{Binding Current}" x:DataType="report:ReportPageModel">
+  <!-- Each page is shown through the template of its model's type. -->
+  <Window.DataTemplates>
+    <DataTemplate DataType="report:ReportPageModel">
+      <StackPanel Spacing="20" Margin="0,0,16,16">
         <TextBlock Classes="h1" Text="{Binding Title}" />
         <ItemsControl ItemsSource="{Binding Notes}">
           <ItemsControl.ItemTemplate>
@@ -59,6 +30,141 @@
           </ItemsControl.ItemTemplate>
         </ItemsControl>
       </StackPanel>
+    </DataTemplate>
+    <DataTemplate DataType="report:UnplacedPageModel">
+      <!-- The answers are off while one is on its way, so that no second answer names a list since replaced. -->
+      <StackPanel Spacing="20" Margin="0,0,16,16" MaxWidth="900" HorizontalAlignment="Left" IsEnabled="{Binding CanAnswer}">
+        <TextBlock Classes="h1" Text="{Binding Title}" />
+        <TextBlock Classes="muted" TextWrapping="Wrap" Text="Each kind of entry the app can't place is asked about once, and the report places every entry of it from then on, before and after. Answer again to change an answer." />
+        <TextBlock Classes="muted" TextWrapping="Wrap"
+                   IsVisible="{Binding Note, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                   Text="{Binding Note}" />
+        <ItemsControl ItemsSource="{Binding Kinds}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="report:UnplacedKindModel">
+              <Border Classes="inset" Margin="0,0,0,16" Padding="16">
+                <StackPanel Spacing="8">
+                  <TextBlock FontWeight="SemiBold" TextWrapping="Wrap" Text="{Binding Words}" />
+                  <TextBlock Classes="muted" TextWrapping="Wrap"
+                             IsVisible="{Binding More, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                             Text="{Binding More}" />
+                  <ItemsControl ItemsSource="{Binding Entries}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="report:UnplacedEntryModel">
+                        <StackPanel Spacing="6" Margin="0,0,0,6">
+                          <TextBlock Text="{Binding Text}" />
+                          <ItemsControl ItemsSource="{Binding Choices}" IsVisible="{Binding ShowsChoices}">
+                            <ItemsControl.ItemsPanel>
+                              <ItemsPanelTemplate>
+                                <WrapPanel />
+                              </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate x:DataType="report:LabelChoiceModel">
+                                <Button Margin="0,0,8,8" Content="{Binding Text}" Command="{Binding Command}" />
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                        </StackPanel>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <CheckBox IsVisible="{Binding Splits}"
+                            IsChecked="{Binding EachOnItsOwn, Mode=TwoWay}"
+                            Content="These are not all one thing: answer each on its own" />
+                  <StackPanel Spacing="6" IsVisible="{Binding AnsweredWhole}">
+                    <TextBlock Classes="label" Text="{Binding Question}" />
+                    <ItemsControl ItemsSource="{Binding Choices}">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                          <WrapPanel />
+                        </ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="report:LabelChoiceModel">
+                          <Button Margin="0,0,8,8" Content="{Binding Text}" Command="{Binding Command}" />
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <StackPanel Spacing="8" IsVisible="{Binding HasStops}">
+          <TextBlock Classes="section" Text="RUNNING COSTS OF A KIND THE APP CAN'T TELL" />
+          <TextBlock Classes="muted" TextWrapping="Wrap" Text="The charges at a stop look alike to the app, so each is answered for itself. One left unanswered stays unknown." />
+          <ItemsControl ItemsSource="{Binding Stops}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="report:UnplacedStopModel">
+                <Border Classes="inset" Margin="0,0,0,16" Padding="16">
+                  <StackPanel Spacing="8">
+                    <TextBlock FontWeight="SemiBold" TextWrapping="Wrap" Text="{Binding Words, StringFormat='At {0}'}" />
+                    <TextBlock Classes="label" Text="What was each for?" />
+                    <ItemsControl ItemsSource="{Binding Charges}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="report:UnplacedEntryModel">
+                          <StackPanel Spacing="6" Margin="0,0,0,6">
+                            <TextBlock Text="{Binding Text}" />
+                            <ItemsControl ItemsSource="{Binding Choices}">
+                              <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                  <WrapPanel />
+                                </ItemsPanelTemplate>
+                              </ItemsControl.ItemsPanel>
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="report:LabelChoiceModel">
+                                  <Button Margin="0,0,8,8" Content="{Binding Text}" Command="{Binding Command}" />
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                          </StackPanel>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </StackPanel>
+    </DataTemplate>
+  </Window.DataTemplates>
+  <Grid ColumnDefinitions="218,*">
+    <Border Grid.Column="0" Classes="sidebar" Padding="10,24,10,10">
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Top" Classes="section" Margin="10,0,0,8" Text="MAGS REPORT" />
+        <ComboBox DockPanel.Dock="Top"
+                  Margin="10,0,10,16"
+                  HorizontalAlignment="Stretch"
+                  ItemsSource="{Binding Periods}"
+                  SelectedItem="{Binding Selected, Mode=TwoWay}">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="report:PeriodChoice">
+              <TextBlock Text="{Binding Text}" />
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+        <ListBox Classes="nav"
+                 ItemsSource="{Binding Pages}"
+                 SelectedItem="{Binding Current, Mode=TwoWay}">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="report:ReportWindowPage">
+              <TextBlock Text="{Binding Title}" />
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+    </Border>
+    <!-- A wide table scrolls sideways as well, since a run's row is wider than most windows. -->
+    <ScrollViewer x:Name="PageScroll"
+                  Grid.Column="1"
+                  Margin="40,24,8,8"
+                  HorizontalScrollBarVisibility="Auto"
+                  VerticalScrollBarVisibility="Auto">
+      <ContentControl Content="{Binding Current}" />
     </ScrollViewer>
   </Grid>
 </Window>

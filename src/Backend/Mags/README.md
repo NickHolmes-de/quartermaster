@@ -16,7 +16,7 @@ The background executable: one NativeAOT program that is both the background app
 - `ConsoleCommands/`: every console command, the telemetry ones in `Telemetry/`.
 - `VoiceFiles/`: voice's downloads, which `mags setup` and the settings window's Voice Files page both run: what is missing, the pinned download, Kokoro's unpacking, and the page's offers (`docs/voice.md` "Setting Voice Up").
 - `Reports/`: the console report, and the report window's pages from the same rows (`ReportPages`).
-- `Labelling/`: the `label` command's questions.
+- `Labelling/`: the `label` command's questions, the answers' fields both it and the report window write (`LabelChoiceAnswers`), and the window's list of unplaced entries (`UnplacedListing`).
 - `Recordings/`: summarising a recorded session.
 
 ## Dependencies

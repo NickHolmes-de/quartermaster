@@ -9,7 +9,9 @@ namespace MagsUI.Report;
 /// What the report window shows (docs/overlay.md "The Report Window"): the period picked, all time or one month, and a
 /// page for each of the report's pages, as the background app sent them for that period. Picking a period asks for it
 /// (<see cref="PeriodAsked"/>), and each page waits until its own answer comes, so that a page never shows one period's
-/// figures under another's name. Every text in it is cleaned (GAME-22), since factions, stops and ships come from the game.
+/// figures under another's name. The unplaced entries' page follows the report's pages, over no period
+/// (<see cref="UnplacedPageModel"/>). Every text in it is cleaned (GAME-22), since factions, stops and ships come from the
+/// game.
 /// </summary>
 internal sealed class ReportModel : INotifyPropertyChanged
 {
@@ -25,18 +27,19 @@ internal sealed class ReportModel : INotifyPropertyChanged
     private IReadOnlyList<PeriodChoice> _periods = [s_allTime];
     private PeriodChoice? _selected = s_allTime;
     private string _period = ReportPeriod.AllTime;
-    private ReportPageModel _current;
+    private ReportWindowPage _current;
     private bool _connected;
 
     public ReportModel()
     {
-        Pages =
+        ReportPages =
         [
             new ReportPageModel(ReportPageName.Earnings, "Earnings"),
             new ReportPageModel(ReportPageName.RunningCosts, "Running costs"),
             new ReportPageModel(ReportPageName.Losses, "Losses"),
             new ReportPageModel(ReportPageName.Fuel, "Fuel between stops"),
         ];
+        Pages = [.. ReportPages, Unplaced];
         _current = Pages[0];
         Forget();
     }
@@ -46,11 +49,20 @@ internal sealed class ReportModel : INotifyPropertyChanged
     /// <summary>Raised with the period to ask the app for, as the window opens or the player picks another.</summary>
     public event Action<string>? PeriodAsked;
 
-    /// <summary>The report's pages, in the order the window lists them.</summary>
-    public IReadOnlyList<ReportPageModel> Pages { get; }
+    /// <summary>Raised to ask the app for the unplaced entries, as the window opens.</summary>
+    public event Action? UnplacedAsked;
+
+    /// <summary>The window's pages, in the order it lists them: the report's, then the unplaced entries'.</summary>
+    public IReadOnlyList<ReportWindowPage> Pages { get; }
+
+    /// <summary>The report's pages, each over the period picked.</summary>
+    public IReadOnlyList<ReportPageModel> ReportPages { get; }
+
+    /// <summary>The unplaced entries' page.</summary>
+    public UnplacedPageModel Unplaced { get; } = new();
 
     /// <summary>The page shown.</summary>
-    public ReportPageModel Current
+    public ReportWindowPage Current
     {
         get => _current;
         set
@@ -106,19 +118,37 @@ internal sealed class ReportModel : INotifyPropertyChanged
     {
         _connected = true;
         Ask(_period);
+        Unplaced.Wait(Waiting);
+        UnplacedAsked?.Invoke();
     }
 
     /// <summary>
-    /// The link went, or an ask could not be sent: each page says so, and a period picked meanwhile is only kept, until
+    /// Shows the unplaced entries' page, as the tray's "Label entries" asks, and asks for the list again when
+    /// <paramref name="again"/>, as for a window already open, whose list may be stale.
+    /// </summary>
+    public void ShowUnplaced(bool again)
+    {
+        Current = Unplaced;
+        if (again && _connected)
+        {
+            Unplaced.Wait(Waiting);
+            UnplacedAsked?.Invoke();
+        }
+    }
+
+    /// <summary>
+    /// The link went, or a message could not be sent: each page says so, and a period picked meanwhile is only kept, until
     /// <see cref="Opened"/> asks for it.
     /// </summary>
     public void Forget()
     {
         _connected = false;
-        foreach (var page in Pages)
+        foreach (var page in ReportPages)
         {
             page.Wait(NotConnected);
         }
+
+        Unplaced.Wait(NotConnected);
     }
 
     /// <summary>
@@ -133,7 +163,13 @@ internal sealed class ReportModel : INotifyPropertyChanged
                 ShowMonths(months);
                 break;
             case AppMessage.ReportPage page when page.Period == _period:
-                Pages.FirstOrDefault(shown => shown.Name == page.Page)?.Show(page);
+                ReportPages.FirstOrDefault(shown => shown.Name == page.Page)?.Show(page);
+                break;
+            // A label may place entries the report's pages show, so their period is asked for again.
+            case AppMessage.UnplacedEntries list when Unplaced.Show(list) && _connected:
+                Ask(_period);
+                break;
+            case AppMessage.UnplacedEntries:
                 break;
             default:
                 break;
@@ -178,7 +214,7 @@ internal sealed class ReportModel : INotifyPropertyChanged
             return;
         }
 
-        foreach (var page in Pages)
+        foreach (var page in ReportPages)
         {
             page.Wait(Waiting);
         }

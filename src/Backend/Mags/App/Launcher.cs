@@ -13,17 +13,14 @@ internal interface ILauncher
     /// <summary>Opens a folder for the player, as Explorer does.</summary>
     void OpenFolder(string folder);
 
-    /// <summary>Opens one of the executable's console commands in a terminal for the player.</summary>
-    void OpenCommand(string command);
-
     /// <summary>
     /// Starts the UI executable from beside this one, with <see cref="Contract.OverlayArgument"/> when
     /// <paramref name="overlay"/>, so that it shows the overlay alone, else with its window at <paramref name="page"/>'s
-    /// page and section, when given, or with the report window in place of it when <paramref name="report"/>, and not
-    /// activated unless <paramref name="activate"/>; null when it started, else why not, as the log may hold it: no path
-    /// and no message.
+    /// page and section, when given, or with the report window in place of it, at the page <paramref name="report"/>
+    /// asks for, when given, and not activated unless <paramref name="activate"/>; null when it started, else why not, as
+    /// the log may hold it: no path and no message.
     /// </summary>
-    string? OpenUi(bool overlay, AppMessage.ShowPage? page = null, bool activate = true, bool report = false);
+    string? OpenUi(bool overlay, AppMessage.ShowPage? page = null, bool activate = true, AppMessage.ShowReport? report = null);
 
     /// <summary>
     /// Passes the right to take the foreground to <paramref name="processId"/>, the pipe's client, only when this
@@ -120,31 +117,10 @@ internal sealed class Launcher(
         start(new ProcessStartInfo("explorer.exe", $"\"{folder}\"") { UseShellExecute = false })?.Dispose();
 
     /// <summary>
-    /// Runs the command, with <c>--keep-open</c>, in a window of its own, which Windows opens in the player's default
-    /// terminal.
-    /// </summary>
-    public void OpenCommand(string command)
-    {
-        if (executable is null)
-        {
-            return;
-        }
-
-        try
-        {
-            start(new ProcessStartInfo(executable, $"{command} {ConsoleCommands.ConsoleSession.KeepOpenName}") { UseShellExecute = true })?.Dispose();
-        }
-        catch (Exception e) when (e is Win32Exception or InvalidOperationException)
-        {
-            // The player asked for a window and none opened; the menu offers it again.
-        }
-    }
-
-    /// <summary>
     /// Starts the UI executable directly, never through the shell, so that only the file beside this executable is
     /// started. A UI already running brings its window forward and exits (docs/app.md "The UI Executable").
     /// </summary>
-    public string? OpenUi(bool overlay, AppMessage.ShowPage? page = null, bool activate = true, bool report = false)
+    public string? OpenUi(bool overlay, AppMessage.ShowPage? page = null, bool activate = true, AppMessage.ShowReport? report = null)
     {
         if (Path.GetDirectoryName(executable) is not { Length: > 0 } folder)
         {
@@ -160,9 +136,13 @@ internal sealed class Launcher(
             }
             else
             {
-                if (report)
+                if (report is not null)
                 {
                     info.ArgumentList.Add(Contract.ReportArgument);
+                    if (report.Unplaced)
+                    {
+                        info.ArgumentList.Add(Contract.UnplacedArgument);
+                    }
                 }
 
                 if (page is { } shown)

@@ -9,7 +9,7 @@ namespace MagsUI.Report;
 /// One page of the report window: its notes and its tables as the background app sent them for the period asked for,
 /// every cell cleaned (GAME-22), or a note alone while its figures are on their way.
 /// </summary>
-internal sealed class ReportPageModel(ReportPageName name, string title) : INotifyPropertyChanged
+internal sealed class ReportPageModel(ReportPageName name, string title) : ReportWindowPage(title), INotifyPropertyChanged
 {
     private IReadOnlyList<string> _notes = [];
     private IReadOnlyList<ReportTableModel> _tables = [];
@@ -18,9 +18,6 @@ internal sealed class ReportPageModel(ReportPageName name, string title) : INoti
 
     /// <summary>Which of the report's pages it is.</summary>
     public ReportPageName Name { get; } = name;
-
-    /// <summary>Its title, in the window's list and above it.</summary>
-    public string Title { get; } = title;
 
     /// <summary>The page's notes, above its tables.</summary>
     public IReadOnlyList<string> Notes

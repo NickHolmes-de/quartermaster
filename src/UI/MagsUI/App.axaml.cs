@@ -150,9 +150,11 @@ internal sealed partial class App : Application
             _hydrogen.ShowingChanged += ShowOverlay;
             _tripFuel.ShowingChanged += ShowOverlay;
             link.EarningsReadingChanged += reading => Dispatcher.UIThread.Post(() => _earnings.Show(reading));
-            link.ReportAsked += () => Dispatcher.UIThread.Post(OpenReport);
+            link.ReportAsked += show => Dispatcher.UIThread.Post(() => OpenReport(show.Unplaced));
             link.ReportReceived += message => Dispatcher.UIThread.Post(() => _report.Show(message));
             _report.PeriodAsked += period => _ = RequestAsync(new UiMessage.AskReport(period), _report.Forget);
+            _report.UnplacedAsked += () => _ = RequestAsync(new UiMessage.ListUnplaced(), _report.Forget);
+            _report.Unplaced.Answered += answer => _ = RequestAsync(answer, _report.Forget);
             _earnings.ShowingChanged += ShowOverlay;
             link.OverlayHotkeyPressed += () => Dispatcher.UIThread.Post(HotkeyPressed);
             link.CloseAsked += () => Dispatcher.UIThread.Post(Close);
@@ -196,7 +198,7 @@ internal sealed partial class App : Application
             _settings.General.GameFolderRequested += folder => _ = RequestAsync(new UiMessage.SetGameFolder(folder), _model.ShowGameFolderNotSent);
             if (Start.Report)
             {
-                OpenReport();
+                OpenReport(Start.Unplaced);
             }
             else if (!Start.OverlayOnly)
             {
@@ -248,15 +250,21 @@ internal sealed partial class App : Application
     }
 
     /// <summary>
-    /// On the UI thread: opens the report window, or brings it forward, as the tray's "Report" asks (docs/overlay.md "The
-    /// Report Window"). It opens at the period last picked, asked for again so that its figures are of now.
+    /// On the UI thread: opens the report window, or brings it forward, as the tray's "Report" asks, at its unplaced
+    /// entries' page when <paramref name="unplaced"/>, as "Label entries" asks (docs/overlay.md "The Report Window"). It
+    /// opens at the period last picked, asked for again so that its figures are of now.
     /// </summary>
-    private void OpenReport()
+    private void OpenReport(bool unplaced)
     {
         // A UI the app asked to close opens nothing, so that it ends.
         if (_follower.Closing)
         {
             return;
+        }
+
+        if (unplaced)
+        {
+            _report.ShowUnplaced(again: _reportWindow is not null);
         }
 
         if (_reportWindow is not null)

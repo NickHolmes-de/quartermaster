@@ -43,13 +43,27 @@ namespace Mags.Protocol;
 [JsonDerivedType(typeof(ShowReport), "showReport")]
 [JsonDerivedType(typeof(ReportPeriods), "reportPeriods")]
 [JsonDerivedType(typeof(ReportPage), "reportPage")]
+[JsonDerivedType(typeof(UnplacedEntries), "unplacedEntries")]
 public closed record AppMessage
 {
     /// <summary>
-    /// The UI is to open the report window, or bring it forward, as the tray's "Report" asks (docs/overlay.md "The Report
-    /// Window").
+    /// The UI is to open the report window, or bring it forward, as the tray's "Report" asks, and at its unplaced entries'
+    /// page when <paramref name="Unplaced"/>, as "Label entries" asks (docs/overlay.md "The Report Window").
     /// </summary>
-    public sealed record ShowReport : AppMessage;
+    public sealed record ShowReport(bool Unplaced) : AppMessage;
+
+    /// <summary>
+    /// The entries the rules can't place (docs/ledger-runs.md "The Question"), in answer to
+    /// <see cref="UiMessage.ListUnplaced"/> and after each label written: each kind with its entries, the one with the
+    /// most first, then the running costs of unknown kind by stop. A list that would pass the pipe's bound is cut at its
+    /// last entries, and says how many it left out.
+    /// </summary>
+    /// <param name="Listing">
+    /// The listing's number, counted up with each list sent, which a <see cref="UiMessage.SetLabel"/> names, so that an
+    /// answer to a list since replaced is refused rather than given to what now has its ID (LOCAL-16).
+    /// </param>
+    /// <param name="LeftOut">How many entries and charges were cut to keep the message under the bound.</param>
+    public sealed record UnplacedEntries(int Listing, IReadOnlyList<UnplacedKind> Kinds, IReadOnlyList<UnknownCharges> Stops, int LeftOut) : AppMessage;
 
     /// <summary>
     /// The months the report window offers besides all time, as <c>yyyy-MM</c>, newest first: each month with a run, a

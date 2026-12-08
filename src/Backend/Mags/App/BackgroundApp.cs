@@ -128,6 +128,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     // The earnings panel's reading, from the ledger's derivation, worked out only while an overlay shows it.
     private readonly EarningsWatch _earnings;
     private readonly ReportAsks _reportAsks;
+    private readonly UnplacedAsks _unplacedAsks;
     private readonly CollectionCounts _collections;
 
     // The store of places and whether it needs updating, on the dispatcher; the flag the tray's menu reads, from any thread.
@@ -228,7 +229,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     // The page asked for while no UI was connected, sent to the next UI that connects, since a UI already running but
     // not connected takes the page's start as a second start, which brings its window forward without the page.
     private AppMessage.ShowPage? _pageAsked;
-    private bool _reportAsked;
+    private AppMessage.ShowReport? _reportAsked;
 
     // The game's folder in the settings as last checked (GAME-21), on the dispatcher: the install the game's parts take,
     // read from their own threads, and why none is; and why, as last logged, so that each problem is logged once in turn.
@@ -508,6 +509,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             _factions.Current);
         _earnings = new EarningsWatch(ledgerRecords, () => _recorder.Session, TimeZoneInfo.Local, TimeProvider.System, scheduler, PostUnlessStopped, SendVoice, log, _factions.Current);
         _reportAsks = new ReportAsks(ledgerRecords, () => _places.Index, TimeZoneInfo.Local, TimeProvider.System, PostUnlessStopped, message => _pipe?.Send(message), log, _factions.Current);
+        _unplacedAsks = new UnplacedAsks(ledgerRecords, Path.Combine(folder, LedgerFile.FileName), TimeZoneInfo.Local, TimeProvider.System, PostUnlessStopped, message => _pipe?.Send(message), log);
         var ownPhrases = new OwnPhrases(_callouts, _speaker.Say, _debriefs.Requested, log);
         _commands = new CommandRunner(
             new GameCommands(_queue, () => bindings.Current, () => _detection.IsRunning),
@@ -736,6 +738,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                 new("the callouts", () => _calloutClock.Stream(up: false)),
                 new("the debriefs", _debriefs.Cancel),
                 new("the report", _reportAsks.Stop),
+                new("the labels", _unplacedAsks.Stop),
                 new("the input queue", _queue.Complete),
                 new("the crew member's store", _storeStop.Cancel),
                 new("the collection counts", _collections.Stop),
@@ -1586,7 +1589,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     /// Starts the UI executable, for its overlay alone or its window; false, logged, when it could not be. None is started
     /// while an update is applied, which waits for the UI to end.
     /// </summary>
-    private bool OpenUi(bool overlay, AppMessage.ShowPage? page = null, bool activate = true, bool report = false)
+    private bool OpenUi(bool overlay, AppMessage.ShowPage? page = null, bool activate = true, AppMessage.ShowReport? report = null)
     {
         if (_applyingUpdate)
         {
@@ -1637,10 +1640,10 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             _pipe?.Send(page);
         }
 
-        if (_reportAsked)
+        if (_reportAsked is { } report)
         {
-            _reportAsked = false;
-            _pipe?.Send(new AppMessage.ShowReport());
+            _reportAsked = null;
+            _pipe?.Send(report);
         }
 
         _windowActions.WindowConnected();
@@ -1676,25 +1679,27 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     public void OpenDataFolder() => PostUnlessStopped(() => _launcher.OpenFolder(_folder));
 
     /// <inheritdoc/>
-    /// <remarks>
-    /// A connected UI is sent the <c>showReport</c>; none is started with the report window, and sent the
-    /// <c>showReport</c> as it connects (docs/overlay.md "The Report Window"), with the overlay on or off.
-    /// </remarks>
-    public void OpenReport() => PostUnlessStopped(() =>
+    public void OpenReport() => PostUnlessStopped(() => ShowReport(new AppMessage.ShowReport(Unplaced: false)));
+
+    /// <inheritdoc/>
+    public void OpenLabelling() => PostUnlessStopped(() => ShowReport(new AppMessage.ShowReport(Unplaced: true)));
+
+    /// <summary>
+    /// On the dispatcher: opens the report window at the page <paramref name="show"/> asks for, with the overlay on or off
+    /// (docs/overlay.md "The Report Window"). A connected UI is sent the <c>showReport</c>; none is started with the
+    /// report window, and sent the <c>showReport</c> as it connects, since a UI already running but not connected opens
+    /// its settings window for the second start.
+    /// </summary>
+    private void ShowReport(AppMessage.ShowReport show)
     {
         if (_uiConnected)
         {
-            _pipe?.Send(new AppMessage.ShowReport());
+            _pipe?.Send(show);
             return;
         }
 
-        // A UI already running but not connected opens its settings window for the second start, so the report is
-        // asked for again as it connects.
-        _reportAsked = OpenUi(overlay: false, report: true);
-    });
-
-    /// <inheritdoc/>
-    public void OpenLabelling() => PostUnlessStopped(() => _launcher.OpenCommand(Labelling.LabelCommand.Name));
+        _reportAsked = OpenUi(overlay: false, report: show) ? show : null;
+    }
 
     /// <summary>
     /// Starts serving the pipe the UI process talks to. A pipe of its name made first by another process is logged, and
@@ -1769,6 +1774,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             UiMessage.ListConversation => SendConversation,
             UiMessage.AskTyped { Text: var text } => () => AskTyped(text),
             UiMessage.AskReport { Period: var period } => () => _reportAsks.Ask(period),
+            UiMessage.ListUnplaced => _unplacedAsks.List,
+            UiMessage.SetLabel { Listing: var listing, Id: var id, Choice: var choice } => () => _unplacedAsks.Label(listing, id, choice),
 
             // A hello after the handshake asks for nothing.
             UiMessage.Hello => () => { },
@@ -1812,6 +1819,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _collections.Dispose();
         _debriefs.Dispose();
         _reportAsks.Dispose();
+        _unplacedAsks.Dispose();
         _speaker.Dispose();
         _commands.Dispose();
         _actions.Dispose();

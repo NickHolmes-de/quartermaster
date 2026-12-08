@@ -18,6 +18,13 @@ public sealed class UiStartTests
     }
 
     [Fact]
+    public void Parse_ReportAndUnplaced_IsTheReportWindowAtTheUnplacedEntries()
+    {
+        Assert.True(UiStart.Parse(["--report", "--unplaced"]).Unplaced);
+        Assert.False(UiStart.Parse(["--unplaced"]).Unplaced);
+    }
+
+    [Fact]
     public void Parse_APageNotActivated_ReadsBoth()
     {
         Assert.Equal(

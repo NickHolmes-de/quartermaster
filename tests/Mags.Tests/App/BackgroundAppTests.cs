@@ -617,7 +617,7 @@ public sealed class BackgroundAppTests : IDisposable
         Assert.False((await ReadUntilAsync<AppMessage.OverlayState>(ui)).On);
 
         Commands.OpenReport();
-        await ReadUntilAsync<AppMessage.ShowReport>(ui);
+        Assert.False((await ReadUntilAsync<AppMessage.ShowReport>(ui)).Unplaced);
 
         // A period not well formed is refused; the next answer is the one for all time.
         await ui.WriteAsync(new UiMessage.AskReport("MARKER-PERIOD"), TestContext.Current.CancellationToken);
@@ -642,7 +642,7 @@ public sealed class BackgroundAppTests : IDisposable
     }
 
     [Fact]
-    public async Task Command_LabelEntries_OpensTheLabelCommandInATerminal()
+    public async Task Command_LabelEntries_WithNoUi_StartsTheUiAtTheUnplacedEntries_AndAsksTheUiThatConnects()
     {
         var run = _app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
@@ -650,7 +650,29 @@ public sealed class BackgroundAppTests : IDisposable
         Commands.OpenLabelling();
         await Eventually(() => _commands.Count == 1);
 
-        Assert.Equal("label", _commands[0]);
+        Assert.Equal(UiStarted + " with the unplaced entries", _commands[0]);
+        await using var ui = await ConnectUiAsync();
+        Assert.True((await ReadUntilAsync<AppMessage.ShowReport>(ui)).Unplaced);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Command_LabelEntries_WithAUiConnected_SendsShowReport_AndListUnplacedIsAnswered()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await using var ui = await ConnectUiAsync();
+        await ReadUntilAsync<AppMessage.OverlayState>(ui);
+
+        Commands.OpenLabelling();
+        Assert.True((await ReadUntilAsync<AppMessage.ShowReport>(ui)).Unplaced);
+        await ui.WriteAsync(new UiMessage.ListUnplaced(), TestContext.Current.CancellationToken);
+        var list = await ReadUntilAsync<AppMessage.UnplacedEntries>(ui);
+
+        Assert.Equal(1, list.Listing);
+        Assert.Empty(_commands);
 
         await _app.ShutdownAsync();
         await run;
@@ -2556,13 +2578,11 @@ public sealed class BackgroundAppTests : IDisposable
 
         public void OpenFolder(string folder) => folders.Add(folder);
 
-        public void OpenCommand(string command) => commands.Add(command);
-
         /// <summary>
         /// Kept among the commands as <see cref="UiStarted"/>, or <see cref="UiStartedForOverlay"/>, with the page
         /// and " behind" when it is not activated.
         /// </summary>
-        public string? OpenUi(bool overlay, AppMessage.ShowPage? page = null, bool activate = true, bool report = false)
+        public string? OpenUi(bool overlay, AppMessage.ShowPage? page = null, bool activate = true, AppMessage.ShowReport? report = null)
         {
             var at = page switch
             {
@@ -2570,7 +2590,7 @@ public sealed class BackgroundAppTests : IDisposable
                 { } shown => $" at {shown.Page.Name}",
                 null => "",
             };
-            commands.Add((overlay ? UiStartedForOverlay : UiStarted) + at + (report ? " with the report" : "") + (activate ? "" : " behind"));
+            commands.Add((overlay ? UiStartedForOverlay : UiStarted) + at + (report is null ? "" : report.Unplaced ? " with the unplaced entries" : " with the report") + (activate ? "" : " behind"));
             return null;
         }
     }
