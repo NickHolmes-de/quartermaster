@@ -88,6 +88,12 @@ public enum ActionRefusal
     /// send, as the window's list of keys says.
     /// </summary>
     MuteKeyUnusable,
+
+    /// <summary>
+    /// The speaking voice is not loaded, so that the clips can't be made nor the test speech spoken with it: its files
+    /// are missing, it failed to load, or it is loading.
+    /// </summary>
+    VoiceNotLoaded,
 }
 
 /// <summary>One download of an offer: the file's <paramref name="Name"/>, its size in <paramref name="Bytes"/>, and the <paramref name="Host"/> it comes from.</summary>

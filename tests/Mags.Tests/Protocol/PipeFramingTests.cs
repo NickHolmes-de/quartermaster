@@ -52,6 +52,8 @@ public sealed class PipeFramingTests
 
         { new AppMessage.ActionEnded(6, ActionKind.TestMuteKey, ActionOutcome.SendRefused), """{"type":"actionEnded","id":6,"kind":"testMuteKey","outcome":"sendRefused"}""" },
         { new AppMessage.ActionRefused(ActionKind.SendMuteKey, ActionRefusal.MuteKeyUnusable), """{"type":"actionRefused","kind":"sendMuteKey","reason":"muteKeyUnusable"}""" },
+        { new AppMessage.ActionRefused(ActionKind.MakeClips, ActionRefusal.VoiceNotLoaded), """{"type":"actionRefused","kind":"makeClips","reason":"voiceNotLoaded"}""" },
+        { new AppMessage.ActionEnded(7, ActionKind.TestSpeech, ActionOutcome.Done), """{"type":"actionEnded","id":7,"kind":"testSpeech","outcome":"done"}""" },
     };
 
     /// <summary>Each case of the UI's messages, with its JSON.</summary>
@@ -75,6 +77,8 @@ public sealed class PipeFramingTests
         { new UiMessage.SetDebriefs(On: false), """{"type":"setDebriefs","on":false}""" },
         { new UiMessage.SetPlaybackDevice("{0.0.0.00000000}.{device}"), """{"type":"setPlaybackDevice","id":"{0.0.0.00000000}.{device}"}""" },
         { new UiMessage.SetPlaybackDevice(null), """{"type":"setPlaybackDevice","id":null}""" },
+        { new UiMessage.MakeClips(), """{"type":"makeClips"}""" },
+        { new UiMessage.TestSpeech(), """{"type":"testSpeech"}""" },
     };
 
     [Fact]

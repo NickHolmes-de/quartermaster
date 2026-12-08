@@ -11,13 +11,78 @@ public sealed class SpeakingModelTests
         Picked: null);
 
     private readonly StatusModel _settings = new();
+    private readonly ActionModel _actions = new();
     private readonly SpeakingModel _model;
     private readonly List<string?> _requested = [];
+    private readonly List<string> _asked = [];
 
     public SpeakingModelTests()
     {
-        _model = new SpeakingModel(_settings);
+        _model = new SpeakingModel(_settings, _actions);
         _model.DeviceRequested += _requested.Add;
+        _model.MakeClipsRequested += () => _asked.Add("makeClips");
+        _model.TestSpeechRequested += () => _asked.Add("testSpeech");
+    }
+
+    [Fact]
+    public void MakeClips_NothingRuns_AsksTheAppAndShowsTheShareWhileTheyAreMade()
+    {
+        _model.MakeClips.Execute(null);
+
+        Assert.Equal(["makeClips"], _asked);
+
+        _actions.Show(new AppMessage.ActionStarted(4, ActionKind.MakeClips));
+        _actions.Show(new AppMessage.ActionProgress(4, new ActionStep.Share(0.25)));
+
+        Assert.True(_model.MakingClips);
+        Assert.False(_model.CanAct);
+        Assert.Equal(25, _model.Percent);
+
+        // Nothing else starts while one runs.
+        _model.TestSpeech.Execute(null);
+
+        Assert.Equal(["makeClips"], _asked);
+
+        _actions.Show(new AppMessage.ActionEnded(4, ActionKind.MakeClips, ActionOutcome.Cancelled));
+
+        Assert.False(_model.MakingClips);
+        Assert.StartsWith("Stopped", _model.EndText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TestSpeech_Ended_SaysHow()
+    {
+        _model.TestSpeech.Execute(null);
+        _actions.Show(new AppMessage.ActionStarted(5, ActionKind.TestSpeech));
+
+        Assert.True(_model.TestingSpeech);
+
+        _actions.Show(new AppMessage.ActionEnded(5, ActionKind.TestSpeech, ActionOutcome.Done));
+
+        Assert.Equal(["testSpeech"], _asked);
+        Assert.StartsWith("That was the test speech", _model.EndText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EndText_RefusedWithNoVoice_SaysWhereToGetIt()
+    {
+        _actions.Show(new AppMessage.ActionRefused(ActionKind.TestSpeech, ActionRefusal.VoiceNotLoaded));
+
+        Assert.Contains("Voice Files", _model.EndText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ClipsText_FollowsTheSetupState()
+    {
+        Assert.Equal("", _model.ClipsText);
+
+        _model.ShowSetup(new AppMessage.SetupState(Seen: true, VoiceFiles: true, PushToTalk: true, Speaking: false, AnthropicKey: true, GameData: true, Overlay: false));
+
+        Assert.StartsWith("Some clips are missing", _model.ClipsText, StringComparison.Ordinal);
+
+        _model.ShowSetup(new AppMessage.SetupState(Seen: true, VoiceFiles: true, PushToTalk: true, Speaking: true, AnthropicKey: true, GameData: true, Overlay: false));
+
+        Assert.Equal("Every clip is made.", _model.ClipsText);
     }
 
     [Fact]

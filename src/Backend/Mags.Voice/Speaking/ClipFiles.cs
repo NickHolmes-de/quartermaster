@@ -21,6 +21,10 @@ public sealed class ClipFiles(string folder)
     /// <summary>The list of the clips made, beside them.</summary>
     public const string ListName = "clips.txt";
 
+    // Every read and write of clips.txt in the process, whichever instance makes it: the speaker's thread writes it after
+    // each clip the Speaking page makes, while the speaker's check and the overview's read it.
+    private static readonly Lock ListGate = new();
+
     /// <summary>The clips' rate, Kokoro's.</summary>
     public const int SampleRate = 24_000;
 
@@ -54,16 +58,64 @@ public sealed class ClipFiles(string folder)
     /// </summary>
     public int Make(ISpeechSynthesis voice, Action<string>? made = null)
     {
-        ArgumentNullException.ThrowIfNull(voice);
-        if (voice.SampleRate != SampleRate)
+        var making = Begin();
+        while (making.MakeNext(voice) is { } name)
         {
-            throw new InvalidOperationException("The voice's rate is not the clips' rate");
+            made?.Invoke(name);
         }
 
-        Directory.CreateDirectory(folder);
-        var stale = Stale();
-        foreach (var clip in stale)
+        return making.Made;
+    }
+
+    /// <summary>
+    /// Begins making the stale clips one at a time, as <c>voice clips</c> and the Speaking page do through the same
+    /// code, so that the page can stop after the clip being made.
+    /// </summary>
+    public Making Begin() => new(this, Stale());
+
+    /// <summary>
+    /// The clips made one at a time (<see cref="MakeNext"/>). <c>clips.txt</c> is written after each, with a line for every
+    /// clip that is good now, so that a stop between two leaves the clips made so far in place and the rest stale.
+    /// </summary>
+    public sealed class Making
+    {
+        private readonly ClipFiles _files;
+        private readonly IReadOnlyList<Clip> _stale;
+        private readonly HashSet<string> _good;
+
+        internal Making(ClipFiles files, IReadOnlyList<Clip> stale)
         {
+            _files = files;
+            _stale = stale;
+            _good = [.. ClipTable.All.Select(c => c.Name).Except(stale.Select(c => c.Name))];
+        }
+
+        /// <summary>How many clips are to be made in all.</summary>
+        public int Count => _stale.Count;
+
+        /// <summary>How many have been made so far.</summary>
+        public int Made { get; private set; }
+
+        /// <summary>
+        /// Makes the next stale clip with <paramref name="voice"/>, writes its file and <c>clips.txt</c>, and returns
+        /// its name; null when none is left, once <c>clips.txt</c> has been written for the table.
+        /// </summary>
+        public string? MakeNext(ISpeechSynthesis voice)
+        {
+            ArgumentNullException.ThrowIfNull(voice);
+            if (voice.SampleRate != SampleRate)
+            {
+                throw new InvalidOperationException("The voice's rate is not the clips' rate");
+            }
+
+            Directory.CreateDirectory(_files.Folder);
+            if (Made == _stale.Count)
+            {
+                _files.WriteList(_good);
+                return null;
+            }
+
+            var clip = _stale[Made];
             var samples = new List<float>();
             var text = voice.Words.Prepare(SpokenText.ForVoice(clip.Words), out _);
             foreach (var sentence in SpokenText.Sentences(text))
@@ -75,12 +127,25 @@ public sealed class ClipFiles(string folder)
                 });
             }
 
-            WriteWave(PathOf(clip.Name), [.. samples]);
-            made?.Invoke(clip.Name);
+            WriteWave(_files.PathOf(clip.Name), [.. samples]);
+            Made++;
+            _good.Add(clip.Name);
+            _files.WriteList(_good);
+            return clip.Name;
         }
+    }
 
-        File.WriteAllLines(Path.Combine(folder, ListName), ClipTable.All.Select(Line), Encoding.UTF8);
-        return stale.Count;
+    /// <summary>
+    /// Writes <c>clips.txt</c> with the line of each clip of the table named in <paramref name="good"/>, under the lock
+    /// its reads take, so that a check of the clips while they are made never reads it torn or finds it held.
+    /// </summary>
+    private void WriteList(HashSet<string> good)
+    {
+        var lines = ClipTable.All.Where(c => good.Contains(c.Name)).Select(Line).ToList();
+        lock (ListGate)
+        {
+            File.WriteAllLines(Path.Combine(folder, ListName), lines, Encoding.UTF8);
+        }
     }
 
     /// <summary>A clip's samples, or null when its file is missing or is not a 24 kHz mono 16-bit WAV file.</summary>
@@ -194,13 +259,18 @@ public sealed class ClipFiles(string folder)
         return null;
     }
 
+    private string Folder => folder;
+
     private string PathOf(string name) => Path.Combine(folder, name + ".wav");
 
     private HashSet<string> ReadList()
     {
         try
         {
-            return new HashSet<string>(File.ReadAllLines(Path.Combine(folder, ListName), Encoding.UTF8), StringComparer.Ordinal);
+            lock (ListGate)
+            {
+                return new HashSet<string>(File.ReadAllLines(Path.Combine(folder, ListName), Encoding.UTF8), StringComparer.Ordinal);
+            }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

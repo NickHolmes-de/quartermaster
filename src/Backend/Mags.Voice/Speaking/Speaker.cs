@@ -28,6 +28,7 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
     private readonly AutoResetEvent _wake = new(false);
     private readonly ManualResetEventSlim _quiet = new(true);
     private readonly List<(Saying Saying, long QueuedAt)> _queue = [];
+    private readonly List<Work> _work = [];
     private readonly Dictionary<string, float[]?> _clips = new(StringComparer.Ordinal);
 
     private Thread? _thread;
@@ -74,6 +75,112 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
                 return _voiceMissing;
             }
         }
+    }
+
+    /// <summary>
+    /// Whether the speaking voice is loaded, so that the clips can be made and the test speech spoken with it; false
+    /// while it loads, or when it is missing or failed to load.
+    /// </summary>
+    public bool VoiceLoaded
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _voice is not null;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Makes the stale clips with the voice the speaker holds, on its thread, one clip at a time with what is to be
+    /// said let in between, so that no second copy of the voice is loaded (ADR 0047 "Each action").
+    /// <paramref name="progress"/> hears the share made after each clip. A cancel stops after the clip being made, and a
+    /// press does not stop it, since nothing plays. The clips made are forgotten from the speaker's cache, so that each
+    /// plays anew.
+    /// </summary>
+    public Task<SpeakerWorkEnd> MakeClipsAsync(Action<double>? progress, CancellationToken cancellation)
+    {
+        ClipFiles.Making? making = null;
+        return Queue(
+            (voice, _) =>
+            {
+                making ??= clips.Begin();
+                var made = making.MakeNext(voice);
+                lock (_gate)
+                {
+                    _forgetClips = true;
+                }
+
+                if (made is null)
+                {
+                    return false;
+                }
+
+                progress?.Invoke(making.Made / (double)making.Count);
+                return true;
+            },
+            stopsOnPress: false,
+            cancellation);
+    }
+
+    /// <summary>
+    /// Plays the clip "Say again." and then speaks <paramref name="text"/> with the voice the speaker holds, on its
+    /// thread and the device it speaks on, as <c>voice test-speech</c> does. A cancel or a press stops it at once.
+    /// </summary>
+    public Task<SpeakerWorkEnd> TestSpeechAsync(string text, CancellationToken cancellation)
+    {
+        var part = 0;
+        return Queue(
+            (voice, token) =>
+            {
+                if (part++ == 0)
+                {
+                    PlayClip(new ClipSaying(ClipTable.SayAgain), time.GetTimestamp(), token);
+                    return true;
+                }
+
+                Speak(new TextSaying(text), voice, token);
+                return false;
+            },
+            stopsOnPress: true,
+            cancellation);
+    }
+
+    /// <summary>
+    /// Queues work done with the voice, a part at a time on the speaker's thread; its end, <see cref="SpeakerWorkEnd.Stopped"/>
+    /// at once when the speaker is not running. Work that <paramref name="stopsOnPress"/> ends at a press, between two
+    /// parts as within one, so that nothing of it plays once the player has pressed.
+    /// </summary>
+    private Task<SpeakerWorkEnd> Queue(Func<ISpeechSynthesis, CancellationToken, bool> part, bool stopsOnPress, CancellationToken cancellation)
+    {
+        // A cancel while it waits wakes the thread, which ends it before its next step.
+        var registration = cancellation.Register(() =>
+        {
+            try
+            {
+                _wake.Set();
+            }
+            catch (ObjectDisposedException)
+            {
+                // The speaker has exited, which ended the work.
+            }
+        });
+        var work = new Work(part, stopsOnPress, registration, cancellation);
+        lock (_gate)
+        {
+            if (!_running)
+            {
+                work.End(SpeakerWorkEnd.Stopped);
+                return work.Ended.Task;
+            }
+
+            _work.Add(work);
+            _quiet.Reset();
+        }
+
+        _wake.Set();
+        return work.Ended.Task;
     }
 
     /// <summary>
@@ -209,6 +316,7 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
     {
         Task<ISpeechSynthesis?>? loading;
         List<(Saying Saying, long QueuedAt)> dropped;
+        List<Work> work;
         bool wasRunning;
         lock (_gate)
         {
@@ -222,6 +330,8 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
             _running = false;
             dropped = [.. _queue];
             _queue.Clear();
+            work = [.. _work];
+            _work.Clear();
             _current?.Cancel();
             loading = _loading;
         }
@@ -232,6 +342,11 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
             _wake.Set();
             _thread?.Join();
             _thread = null;
+            foreach (var stopped in work)
+            {
+                stopped.End(SpeakerWorkEnd.Stopped);
+            }
+
             try
             {
                 loading?.Wait();
@@ -287,6 +402,7 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
     public bool Hold(bool held)
     {
         var cut = false;
+        var stopped = false;
         lock (_gate)
         {
             // A release the button's reader delivers after the exit finds nothing to wake.
@@ -300,10 +416,16 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
             {
                 cut = (_playing is { } playing && IsLiveAnswer(playing)) || _queue.Exists(q => IsLiveAnswer(q.Saying));
                 _current?.Cancel();
+                foreach (var work in _work.Where(w => w.StopsOnPress))
+                {
+                    work.Pressed = true;
+                    stopped = true;
+                }
             }
         }
 
-        if (!held)
+        // A release lets the queue go on; a press lets work it stopped end now rather than at the release.
+        if (!held || stopped)
         {
             _wake.Set();
         }
@@ -334,6 +456,8 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
         while (true)
         {
             (Saying Saying, long QueuedAt)? next;
+            Work? work = null;
+            List<Work> cancelled;
             CancellationToken token;
             lock (_gate)
             {
@@ -342,10 +466,20 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
                     return;
                 }
 
+                // Work cancelled, or pressed over, while it waited ends before its next part.
+                cancelled = _work.FindAll(w => w.Cancellation.IsCancellationRequested || w.Pressed);
+                _work.RemoveAll(cancelled.Contains);
+
+                // What is to be said goes before work, so that the clips' making never holds up an answer.
                 next = _held ? null : Take(SpeechPriority.Debrief);
-                if (next is null)
+                if (next is null && !_held && _work.Count > 0)
                 {
-                    if (_queue.Count == 0)
+                    work = _work[0];
+                }
+
+                if (next is null && work is null)
+                {
+                    if (_queue.Count == 0 && _work.Count == 0)
                     {
                         _quiet.Set();
                     }
@@ -359,9 +493,24 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
                 }
             }
 
+            foreach (var ended in cancelled)
+            {
+                ended.End(SpeakerWorkEnd.Cancelled);
+            }
+
+            if (work is not null)
+            {
+                RunPart(work, token);
+                continue;
+            }
+
             if (next is not { } item)
             {
-                _wake.WaitOne();
+                if (cancelled.Count == 0)
+                {
+                    _wake.WaitOne();
+                }
+
                 continue;
             }
 
@@ -390,6 +539,70 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
                     _current = null;
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// Runs one step of <paramref name="work"/> with the voice, stopped by a cancel of its own or by
+    /// <paramref name="press"/>, and ends it when that was its last, it was stopped, or it failed. A failure is logged by
+    /// its type, and the queue goes on.
+    /// </summary>
+    private void RunPart(Work work, CancellationToken press)
+    {
+        SpeakerWorkEnd? end = null;
+        try
+        {
+            ISpeechSynthesis? voice;
+            lock (_gate)
+            {
+                voice = _voice;
+            }
+
+            if (voice is null)
+            {
+                end = SpeakerWorkEnd.NoVoice;
+            }
+            else
+            {
+                using var stop = CancellationTokenSource.CreateLinkedTokenSource(press, work.Cancellation);
+                if (!work.Part(voice, stop.Token))
+                {
+                    end = SpeakerWorkEnd.Done;
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            log.Info("Work with the speaking voice was stopped");
+            end = SpeakerWorkEnd.Cancelled;
+        }
+        catch (AudioOutputException e)
+        {
+            log.Warning($"Playback failed: {e.Message}");
+            end = SpeakerWorkEnd.Failed;
+        }
+        catch (Exception e)
+        {
+            log.Error("Work with the speaking voice failed", e);
+            end = SpeakerWorkEnd.Failed;
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                _current?.Dispose();
+                _current = null;
+            }
+        }
+
+        if (end is { } ended)
+        {
+            lock (_gate)
+            {
+                _work.Remove(work);
+            }
+
+            work.End(ended);
         }
     }
 
@@ -534,6 +747,12 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
             return;
         }
 
+        Speak(text, voice, token);
+    }
+
+    /// <summary>Speaks text with <paramref name="voice"/>, as <see cref="Speak(TextSaying, CancellationToken)"/> does once it has the voice.</summary>
+    private void Speak(TextSaying text, ISpeechSynthesis voice, CancellationToken token)
+    {
         // Split as written, before the figures are words and unknown words spelled out, so that "No. 41,000" and
         // "Sr." end no sentence here, as they end none in the number check.
         var ready = SpokenText.Sentences(text.Text).Select(SpokenText.ForVoice).ToList();
@@ -734,6 +953,30 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
         }
 
         NotesChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// Work done with the voice on the speaker's thread, a step at a time: a step returns whether another is to come.
+    /// Its end is set once.
+    /// </summary>
+    private sealed class Work(Func<ISpeechSynthesis, CancellationToken, bool> part, bool stopsOnPress, CancellationTokenRegistration registration, CancellationToken cancellation)
+    {
+        public Func<ISpeechSynthesis, CancellationToken, bool> Part => part;
+
+        public bool StopsOnPress => stopsOnPress;
+
+        /// <summary>Set under the speaker's lock when a press came while it waited for its next part.</summary>
+        public bool Pressed { get; set; }
+
+        public CancellationToken Cancellation => cancellation;
+
+        public TaskCompletionSource<SpeakerWorkEnd> Ended { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public void End(SpeakerWorkEnd end)
+        {
+            registration.Dispose();
+            Ended.TrySetResult(end);
+        }
     }
 
     /// <summary>What the log may say of a saying: a clip's name, or the kind of text, never its words.</summary>

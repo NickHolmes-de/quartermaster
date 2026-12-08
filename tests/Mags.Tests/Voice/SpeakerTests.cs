@@ -565,6 +565,145 @@ public sealed class SpeakerTests : IDisposable
         {
             _events.Add($"clip {clip}");
         }
+
+        if (_pressDuringStandIn)
+        {
+            _speaker.Hold(true);
+        }
+    }
+
+    // Whether a stand-in's sound is pressed over, as a push-to-talk press during it.
+    private volatile bool _pressDuringStandIn;
+
+    [Fact]
+    public async Task MakeClipsAsync_WithTheVoiceItHolds_MakesEveryClipWithItsShare()
+    {
+        StartWithVoice();
+        var shares = new List<double>();
+
+        var end = await _speaker.MakeClipsAsync(shares.Add, TestContext.Current.CancellationToken).WaitAsync(Wait, TestContext.Current.CancellationToken);
+
+        Assert.Equal(SpeakerWorkEnd.Done, end);
+        Assert.Empty(new ClipFiles(_folder).Stale());
+        Assert.Equal(ClipTable.All.Count, shares.Count);
+        Assert.Equal(1, shares[^1]);
+        Assert.Equal(1, _voice.Loads);
+    }
+
+    [Fact]
+    public async Task MakeClipsAsync_Cancelled_StopsAfterTheClipBeingMade()
+    {
+        using var cancel = new CancellationTokenSource();
+        _voice.Loaded = voice => voice.Speaking = _ => cancel.Cancel();
+        StartWithVoice();
+
+        var end = await _speaker.MakeClipsAsync(null, cancel.Token).WaitAsync(Wait, TestContext.Current.CancellationToken);
+
+        Assert.Equal(SpeakerWorkEnd.Cancelled, end);
+        Assert.Equal(ClipTable.All.Count - 1, new ClipFiles(_folder).Stale().Count);
+    }
+
+    [Fact]
+    public async Task MakeClipsAsync_ASayingQueued_PlaysBetweenTwoClips()
+    {
+        var spoken = 0;
+        _voice.Loaded = voice => voice.Speaking = _ =>
+        {
+            if (Interlocked.Increment(ref spoken) == 1)
+            {
+                _speaker.Say(new ToneSaying());
+            }
+        };
+        StartWithVoice();
+
+        var end = await _speaker.MakeClipsAsync(null, TestContext.Current.CancellationToken).WaitAsync(Wait, TestContext.Current.CancellationToken);
+
+        Assert.Equal(SpeakerWorkEnd.Done, end);
+        Assert.Contains("The tone played", Log(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TestSpeechAsync_PlaysAClipThenSpeaksTheText()
+    {
+        StartWithVoice();
+
+        var end = await _speaker.TestSpeechAsync("Mining made 12,400 aUEC.", TestContext.Current.CancellationToken).WaitAsync(Wait, TestContext.Current.CancellationToken);
+
+        Assert.Equal(SpeakerWorkEnd.Done, end);
+        Assert.Equal("clip say_again", _events[0]);
+        Assert.StartsWith("say ", _events[1], StringComparison.Ordinal);
+        Assert.NotEmpty(_output.Samples);
+    }
+
+    [Fact]
+    public async Task TestSpeechAsync_Cancelled_StopsAtOnce()
+    {
+        MakeClips();
+        StartWithVoice();
+        _output.Playing.Reset();
+        using var cancel = new CancellationTokenSource();
+
+        var test = _speaker.TestSpeechAsync("Mining made 12,400 aUEC.", cancel.Token);
+        Assert.True(_output.Draining.Wait(Wait, TestContext.Current.CancellationToken));
+        await cancel.CancelAsync();
+
+        Assert.Equal(SpeakerWorkEnd.Cancelled, await test.WaitAsync(Wait, TestContext.Current.CancellationToken));
+        Assert.DoesNotContain(_events, e => e.StartsWith("say", StringComparison.Ordinal));
+        _output.Playing.Set();
+    }
+
+    [Fact]
+    public async Task TestSpeechAsync_APressBetweenTheClipAndTheText_SpeaksNothingMore()
+    {
+        StartWithVoice();
+
+        // No clip is made, so a system sound stands in, which no press can cut: the press comes during it.
+        _pressDuringStandIn = true;
+        var end = await _speaker.TestSpeechAsync("Mining made 12,400 aUEC.", TestContext.Current.CancellationToken).WaitAsync(Wait, TestContext.Current.CancellationToken);
+        _speaker.Hold(false);
+        Quiet();
+
+        Assert.Equal(SpeakerWorkEnd.Cancelled, end);
+        Assert.DoesNotContain(_events, e => e.StartsWith("say", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task TestSpeechAsync_NoVoice_EndsSo()
+    {
+        _voice.Present = false;
+        _speaker.Start();
+
+        var end = await _speaker.TestSpeechAsync("Mining.", TestContext.Current.CancellationToken).WaitAsync(Wait, TestContext.Current.CancellationToken);
+
+        Assert.False(_speaker.VoiceLoaded);
+        Assert.Equal(SpeakerWorkEnd.NoVoice, end);
+    }
+
+    [Fact]
+    public async Task MakeClipsAsync_BeforeTheStart_EndsStopped()
+    {
+        var end = await _speaker.MakeClipsAsync(null, TestContext.Current.CancellationToken);
+
+        Assert.Equal(SpeakerWorkEnd.Stopped, end);
+    }
+
+    [Fact]
+    public async Task MakeClipsAsync_TheSpeakerExitsWhileItWaits_EndsStopped()
+    {
+        StartWithVoice();
+        _speaker.Hold(true);
+        var making = _speaker.MakeClipsAsync(null, TestContext.Current.CancellationToken);
+
+        _speaker.Dispose();
+
+        Assert.Equal(SpeakerWorkEnd.Stopped, await making.WaitAsync(Wait, TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>Starts the speaker and waits for its voice to load.</summary>
+    private void StartWithVoice()
+    {
+        _speaker.Start();
+        Assert.True(SpinWait.SpinUntil(() => _speaker.VoiceLoaded, Wait));
     }
 
     private void Quiet() => Assert.True(_speaker.WaitUntilQuiet(Wait));

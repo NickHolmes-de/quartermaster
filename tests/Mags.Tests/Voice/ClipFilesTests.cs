@@ -29,6 +29,41 @@ public sealed class ClipFilesTests : IDisposable
     }
 
     [Fact]
+    public void Begin_StoppedAfterOneClip_KeepsItAndLeavesTheRestStale()
+    {
+        var files = new ClipFiles(_folder);
+        using var voice = Voice();
+        files.Make(voice);
+        var list = Path.Combine(_folder, ClipFiles.ListName);
+        File.WriteAllLines(list, File.ReadAllLines(list).Where(l => !l.StartsWith("too_long\t", StringComparison.Ordinal) && !l.StartsWith("say_again\t", StringComparison.Ordinal)));
+        var stale = files.Stale().Select(c => c.Name).ToList();
+
+        var making = files.Begin();
+        var made = making.MakeNext(voice);
+
+        Assert.Equal(2, making.Count);
+        Assert.Equal(1, making.Made);
+        Assert.Equal(stale[0], made);
+        Assert.Equal([stale[1]], files.Stale().Select(c => c.Name));
+    }
+
+    [Fact]
+    public void Begin_NothingStale_MakesNoneAndKeepsTheList()
+    {
+        var files = new ClipFiles(_folder);
+        using var voice = Voice();
+        files.Make(voice);
+        _events.Clear();
+
+        var making = files.Begin();
+
+        Assert.Equal(0, making.Count);
+        Assert.Null(making.MakeNext(voice));
+        Assert.Empty(_events);
+        Assert.Empty(files.Stale());
+    }
+
+    [Fact]
     public void Make_SpeaksTheWordsWithFiguresAndSignsReady()
     {
         using var voice = Voice();

@@ -133,6 +133,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private readonly ButtonPicks _buttonPicks;
     private readonly MuteKeySetup _muteKeySetup;
     private readonly PlaybackChoice _playbackChoice;
+    private readonly SpeakingActions _speakingActions;
     private readonly ModelDownloader _modelDownloader;
     private readonly DownloadOffers _downloadOffers;
 
@@ -540,15 +541,23 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             message => _pipe?.Send(message),
             log);
         _playbackChoice = new PlaybackChoice(store, voice.Devices ?? PlaybackDevices.List, message => _pipe?.Send(message), log);
+        _speakingActions = new SpeakingActions(_speaker, _windowActions, message => _pipe?.Send(message), log);
 
-        // The overview's step follows what the downloads left in place, and voice is tried again, so that what they
-        // placed is taken up with no restart.
+        // The overview's step follows what the downloads and the clips left in place. After the downloads voice is tried
+        // again, so that what they placed is taken up with no restart; after the clips the speaker checks them again, so
+        // that its note on the tray follows.
         _windowActions.Ended += (kind, _) =>
         {
-            if (kind == ActionKind.Downloads)
+            switch (kind)
             {
-                SendSetupState();
-                TryVoiceNow();
+                case ActionKind.Downloads:
+                    SendSetupState();
+                    TryVoiceNow();
+                    break;
+                case ActionKind.MakeClips:
+                    SendSetupState();
+                    CheckSpeakerAgain();
+                    break;
             }
         };
 
@@ -842,6 +851,12 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     /// </summary>
     private void TryVoiceNow()
     {
+        CheckSpeakerAgain();
+        LoadVoice();
+    }
+
+    /// <summary>The speaker checks its clips and its voice's files again, off the dispatcher.</summary>
+    private void CheckSpeakerAgain() =>
         _ = Task.Run(() =>
         {
             try
@@ -860,8 +875,6 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                 _log.Error("Checking the speaker's files again failed", e);
             }
         }, CancellationToken.None);
-        LoadVoice();
-    }
 
     /// <inheritdoc/>
     public bool CalloutsOn => _settings.Callouts;
@@ -1284,6 +1297,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             UiMessage.SetDebriefs { On: var on } when on == _settings.Debriefs => SendSettings,
             UiMessage.SetDebriefs { On: var on } => () => SetDebriefs(_ => on),
             UiMessage.SetPlaybackDevice { Id: var id } => () => SetPlaybackDevice(id),
+            UiMessage.MakeClips => _speakingActions.MakeClips,
+            UiMessage.TestSpeech => _speakingActions.TestSpeech,
 
             UiMessage.SetupSeen => MarkSetupSeen,
 

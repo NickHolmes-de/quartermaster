@@ -83,6 +83,8 @@ internal sealed class ActionModel : INotifyPropertyChanged
                 Share = share.Value;
                 break;
             case AppMessage.ActionEnded ended:
+                // A refusal since another ran says nothing once one has ended.
+                LastRefused = null;
                 LastEnded = ended;
                 if (ended.Id == _id)
                 {

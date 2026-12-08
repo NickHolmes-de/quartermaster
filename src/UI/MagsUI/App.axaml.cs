@@ -94,6 +94,8 @@ internal sealed partial class App : Application
             _settings.VoiceChat.SendRequested += () => _ = link.SendAsync(new UiMessage.SendMuteKey(), _token);
             _settings.VoiceChat.TestRequested += () => _ = link.SendAsync(new UiMessage.TestMuteKey(), _token);
             link.PlaybackDevicesChanged += devices => Dispatcher.UIThread.Post(() => _settings.Speaking.ShowDevices(devices));
+            _settings.Speaking.MakeClipsRequested += () => _ = link.SendAsync(new UiMessage.MakeClips(), _token);
+            _settings.Speaking.TestSpeechRequested += () => _ = link.SendAsync(new UiMessage.TestSpeech(), _token);
             _settings.Speaking.DeviceRequested += id => _ = RequestAsync(new UiMessage.SetPlaybackDevice(id), _settings.Speaking.PutDeviceBack);
             _model.CalloutsRequested += on => _ = RequestAsync(new UiMessage.SetCallouts(on), () => _model.PutCalloutsBack(!on));
             _model.DebriefsRequested += on => _ = RequestAsync(new UiMessage.SetDebriefs(on), () => _model.PutDebriefsBack(!on));

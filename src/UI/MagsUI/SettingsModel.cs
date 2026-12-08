@@ -27,7 +27,7 @@ internal sealed class SettingsModel : INotifyPropertyChanged
         VoiceFiles = new VoiceFilesModel(Actions);
         PushToTalk = new PushToTalkModel(status, Actions);
         VoiceChat = new VoiceChatModel(Actions);
-        Speaking = new SpeakingModel(status);
+        Speaking = new SpeakingModel(status, Actions);
         Pages =
         [
             _settingUp,
@@ -134,6 +134,7 @@ internal sealed class SettingsModel : INotifyPropertyChanged
     public void ShowSetup(AppMessage.SetupState? state)
     {
         _settingUp.Show(state);
+        Speaking.ShowSetup(state);
         if (state is { Seen: false })
         {
             _setupSeenOwed = true;

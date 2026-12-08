@@ -7,7 +7,7 @@ Voice, both ways: push-to-talk, reading the buttons, capturing the microphone, s
 - `PushToTalk`: each press, from the button to the recogniser.
 - `Commands/CommandRunner`: a matched phrase carried out.
 - `Llm/Answers`: an exchange with the LLM, through `Llm/MessagesClient` (ADR 0012).
-- `Speaking/Speaker`: the queue of what is said.
+- `Speaking/Speaker`: the queue of what is said, and the work done with its voice on its thread: the clips made and the test speech.
 
 ## Folders
 

@@ -1410,6 +1410,93 @@ public sealed class BackgroundAppTests : IDisposable
     }
 
     [Fact]
+    public async Task Pipe_MakeClips_MakesThemWithTheVoiceHeldAndTheOverviewFollows()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await Eventually(() => _logText.ToString().Contains("The speaking voice loaded", StringComparison.Ordinal));
+        await using var ui = await OpenUiAsync();
+
+        await ui.WriteAsync(new UiMessage.MakeClips(), TestContext.Current.CancellationToken);
+
+        var started = await ReadUntilAsync<AppMessage.ActionStarted>(ui);
+        Assert.Equal(ActionKind.MakeClips, started.Kind);
+        Assert.Equal(new AppMessage.ActionEnded(started.Id, ActionKind.MakeClips, ActionOutcome.Done), await ReadUntilAsync<AppMessage.ActionEnded>(ui));
+        Assert.True((await ReadUntilAsync<AppMessage.SetupState>(ui)).Speaking);
+        Assert.Empty(new Mags.Voice.Speaking.ClipFiles(Path.Combine(_folder, Mags.Voice.Speaking.ClipFiles.FolderName)).Stale());
+        Assert.Equal(1, _voiceLoader.Loads);
+
+        // The speaker checks its clips again, so that the tray's note follows.
+        await Eventually(() => _logText.ToString().Contains("Checked the clips again: none is missing", StringComparison.Ordinal));
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Pipe_TestSpeech_PlaysOnTheAppsOutputAndEndsDone()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await Eventually(() => _logText.ToString().Contains("The speaking voice loaded", StringComparison.Ordinal));
+        await using var ui = await OpenUiAsync();
+
+        await ui.WriteAsync(new UiMessage.TestSpeech(), TestContext.Current.CancellationToken);
+
+        var started = await ReadUntilAsync<AppMessage.ActionStarted>(ui);
+        Assert.Equal(new AppMessage.ActionEnded(started.Id, ActionKind.TestSpeech, ActionOutcome.Done), await ReadUntilAsync<AppMessage.ActionEnded>(ui));
+
+        // The test's folder holds no clips, so a system sound stands in; the text goes through the voice the app holds.
+        Assert.Contains("A system sound stood in for the clip say_again", _logText.ToString(), StringComparison.Ordinal);
+        Assert.Contains("sentences of Answer text", _logText.ToString(), StringComparison.Ordinal);
+        Assert.Equal(1, _voiceLoader.Loads);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Pipe_TestSpeech_TheWindowCloses_CancelsIt()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await Eventually(() => _logText.ToString().Contains("The speaking voice loaded", StringComparison.Ordinal));
+        await using var ui = await OpenUiAsync();
+        _output.Playing.Reset();
+
+        await ui.WriteAsync(new UiMessage.TestSpeech(), TestContext.Current.CancellationToken);
+        var started = await ReadUntilAsync<AppMessage.ActionStarted>(ui);
+        Assert.True(_output.Draining.Wait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        await ui.WriteAsync(new UiMessage.WindowClosed(), TestContext.Current.CancellationToken);
+
+        Assert.Equal(new AppMessage.ActionEnded(started.Id, ActionKind.TestSpeech, ActionOutcome.Cancelled), await ReadUntilAsync<AppMessage.ActionEnded>(ui));
+        _output.Playing.Set();
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Pipe_MakeClipsAndTestSpeech_NoVoiceLoaded_AreRefused()
+    {
+        _voiceLoader.Present = false;
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await Eventually(() => _logText.ToString().Contains("The speaking voice's files are missing", StringComparison.Ordinal));
+        await using var ui = await OpenUiAsync();
+
+        await ui.WriteAsync(new UiMessage.MakeClips(), TestContext.Current.CancellationToken);
+        Assert.Equal(new AppMessage.ActionRefused(ActionKind.MakeClips, ActionRefusal.VoiceNotLoaded), await ReadUntilAsync<AppMessage.ActionRefused>(ui));
+
+        await ui.WriteAsync(new UiMessage.TestSpeech(), TestContext.Current.CancellationToken);
+        Assert.Equal(new AppMessage.ActionRefused(ActionKind.TestSpeech, ActionRefusal.VoiceNotLoaded), await ReadUntilAsync<AppMessage.ActionRefused>(ui));
+        Assert.Contains("The action MakeClips was refused, since the speaking voice is not loaded", _logText.ToString(), StringComparison.Ordinal);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
     public async Task Pipe_SetDebriefs_WritesItAndSendsWhatWasWritten()
     {
         var run = _app.RunAsync();
