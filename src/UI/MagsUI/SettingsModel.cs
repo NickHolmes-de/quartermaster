@@ -39,6 +39,7 @@ internal sealed class SettingsModel : INotifyPropertyChanged
         Audio = new AudioModel(status, Actions);
         AnthropicKey = new AnthropicKeyModel(keys);
         GameData = new GameDataModel(Actions);
+        About = new AboutModel(BuildVersion.Informational, NoticesFile.Read);
         Pages =
         [
             _settingUp,
@@ -51,6 +52,7 @@ internal sealed class SettingsModel : INotifyPropertyChanged
             GameData,
             Phrases,
             General,
+            About,
         ];
         _current = StatusPage;
         Next = new RelayCommand(Advance);
@@ -104,6 +106,9 @@ internal sealed class SettingsModel : INotifyPropertyChanged
 
     /// <summary>Game Data, whose store of places the player updates.</summary>
     public GameDataModel GameData { get; }
+
+    /// <summary>About, the version, the links and the notices, last.</summary>
+    public AboutModel About { get; }
 
     /// <summary>Key Bindings' Overlay Hotkey, whose hotkey the player picks.</summary>
     public OverlayHotkeyModel Overlay { get; } = new();

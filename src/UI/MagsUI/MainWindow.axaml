@@ -40,6 +40,9 @@
     <DataTemplate DataType="pages:GeneralModel">
       <pages:GeneralPage />
     </DataTemplate>
+    <DataTemplate DataType="pages:AboutModel">
+      <pages:AboutPage />
+    </DataTemplate>
   </Window.DataTemplates>
   <Grid ColumnDefinitions="218,*">
     <Border Grid.Column="0" Classes="sidebar" Padding="10,24,10,10">

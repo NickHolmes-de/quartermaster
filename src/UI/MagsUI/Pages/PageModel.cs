@@ -32,6 +32,7 @@ internal abstract class PageModel(SettingsPage page)
         SettingsPage.GameData => "Game Data",
         SettingsPage.Phrases => "Phrases",
         SettingsPage.General => "General",
+        SettingsPage.About => "About",
         _ => page.ToString(),
     };
 

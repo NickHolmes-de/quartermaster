@@ -5,7 +5,7 @@ namespace Mags.Protocol;
 
 /// <summary>
 /// A page of the settings window, in ADR 0050's order (docs/app.md "The UI Executable"): the overview, Status, the
-/// setup's steps in the first start's order, then Phrases and General. Written as its camelCase name, in a message and after
+/// setup's steps in the first start's order, then Phrases, General and About. Written as its camelCase name, in a message and after
 /// <see cref="Contract.PageArgument"/>.
 /// </summary>
 [JsonConverter(typeof(SettingsPageConverter))]
@@ -40,6 +40,9 @@ public enum SettingsPage
 
     /// <summary>Start with Windows, and the game's folder.</summary>
     General,
+
+    /// <summary>The version, the licence, where to report a problem, and the open-source work the app uses.</summary>
+    About,
 }
 
 /// <summary>

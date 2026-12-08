@@ -6,6 +6,7 @@ using Avalonia.Threading;
 using Mags.Keys;
 using Mags.Protocol;
 using MagsUI.Link;
+using MagsUI.Pages;
 
 namespace MagsUI;
 
@@ -126,6 +127,7 @@ internal sealed partial class App : Application
             _model.CalloutsRequested += on => _ = RequestAsync(new UiMessage.SetCallouts(on), () => _model.PutCalloutsBack(!on));
             _model.DebriefsRequested += on => _ = RequestAsync(new UiMessage.SetDebriefs(on), () => _model.PutDebriefsBack(!on));
             _model.StartWithWindowsRequested += on => _ = RequestAsync(new UiMessage.SetStartWithWindows(on), () => _model.PutStartWithWindowsBack(!on));
+            _settings.About.LinkRequested += aboutLink => _settings.About.ShowLinkOutcome(aboutLink, AboutLinks.Open(aboutLink));
             _settings.General.GameFolderRequested += folder => _ = RequestAsync(new UiMessage.SetGameFolder(folder), _model.ShowGameFolderNotSent);
             if (!Start.OverlayOnly)
             {

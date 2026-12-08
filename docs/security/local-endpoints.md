@@ -26,6 +26,12 @@ From the milestone The Settings, the window starts actions that reach beyond the
 
 > **LOCAL-14** `[Overlay]` The background app MUST start the store of places' update as its own executable, by the full path it runs from, never by a name Windows searches for, directly and never through a shell, with no window and each argument given on its own, never joined into a command line by the app's code. The child's output MUST NOT reach the app's log, and its outcome MUST be taken from its exit code alone (T63).
 
+## The Links the UI Opens
+
+From The Settings, the About page opens the repository and its issues in the browser (ADR 0050 "About"). Windows opens an address in whatever handles its scheme, so an address the UI took from a message, a file or the notices it shows could start a program. The page asks for a link by name (`AboutLink`), never by address, and the addresses are constants of the UI's code (`AboutLinks`).
+
+> **LOCAL-15** `[Overlay]` The UI process MUST open in the browser only the fixed HTTPS addresses it is built with, chosen by a link's name and never by an address, and MUST NOT open one from a message, a file, the notices it shows or anything the player types (T62).
+
 ## The Named Event
 
 From `[Install]`, the background app waits on a named event beside its mutex, `Local\Mags.Show` (ADR 0045). A second start with no arguments sets it, which opens the settings window. There is no event that quits the app (ADR 0046). An event carries no data, and Windows' `Local\` namespace holds it to the player's session.

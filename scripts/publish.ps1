@@ -9,7 +9,8 @@ executable, into artifacts/publish/ (or -Output), which it empties first so that
 The version is the one Directory.Build.props stamps on both: <Version> and the commit, with .dirty after it for
 uncommitted changes to tracked files. The documentation files stay out of the output (Directory.Build.props), and so
 do the symbols, so that the output is the two executables, Avalonia's native DLLs (Skia, HarfBuzz and ANGLE), the
-speech-to-text's, the voice's and SQLite's DLLs, and the game's lexicon. Fails on any warning, the AOT and trim ones
+speech-to-text's, the voice's and SQLite's DLLs, the game's lexicon, and THIRD-PARTY-NOTICES.txt, the one
+documentation file shipped, which MagsUI.csproj publishes and the script checks is there (ADR 0050 "About"). Fails on any warning, the AOT and trim ones
 included, since a warning there means an executable may not run. Copies whisper.cpp's DLLs beside the executable (ADR
 0013): whisper.dll, ggml.dll, ggml-base.dll and the ggml-cpu-*.dll variants of the release pinned below,
 downloaded into artifacts/tools/ if absent and verified by the zip's SHA-256 (DEV-10); the app checks each DLL
@@ -174,6 +175,13 @@ try {
         exit 1
     }
     Copy-Item $sqlite -Destination $folder
+
+    # The third-party notices, the one documentation file shipped (ADR 0050 "About"), which MagsUI.csproj publishes
+    # beside the executables and About shows.
+    if (-not (Test-Path (Join-Path $folder 'THIRD-PARTY-NOTICES.txt'))) {
+        Write-Host 'publish FAILED: THIRD-PARTY-NOTICES.txt was not published beside the executables' -ForegroundColor Red
+        exit 1
+    }
 
     $files = @(Get-ChildItem $folder -File)
     $sizes = @()

@@ -1,0 +1,72 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:pages="using:MagsUI.Pages"
+             x:Class="MagsUI.Pages.AboutPage"
+             x:DataType="pages:AboutModel">
+  <StackPanel Spacing="20">
+    <TextBlock Classes="h1" Text="{Binding Title}" />
+    <StackPanel Spacing="4">
+      <SelectableTextBlock Classes="label" Text="{Binding Version}" />
+      <TextBlock TextWrapping="Wrap" Classes="muted" Text="{x:Static pages:AboutModel.Copyright}" />
+    </StackPanel>
+    <StackPanel Spacing="8">
+      <TextBlock Classes="section" Text="FOUND A PROBLEM?" />
+      <TextBlock TextWrapping="Wrap"
+                 Classes="muted"
+                 Text="File it on the repository's issues, with the version above, so that it names your build." />
+      <!-- No button is a default button, so that a key meant for the game presses none (GAME-20). -->
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button Content="File an issue" Command="{Binding OpenIssues}" />
+        <Button Content="The repository" Command="{Binding OpenRepository}" />
+      </StackPanel>
+      <SelectableTextBlock TextWrapping="Wrap"
+                           Classes="error"
+                           IsVisible="{Binding LinkNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                           Text="{Binding LinkNote}" />
+    </StackPanel>
+    <StackPanel Spacing="8">
+      <TextBlock Classes="section" Text="WITH THANKS" />
+      <TextBlock TextWrapping="Wrap"
+                 Classes="muted"
+                 Text="Mags is built on this open-source work." />
+      <ItemsControl ItemsSource="{x:Static pages:AboutModel.Credits}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="pages:Credit">
+            <Grid ColumnDefinitions="2*,3*,2*" Margin="0,2">
+              <TextBlock Grid.Column="0" TextWrapping="Wrap" Classes="label" Text="{Binding Name}" />
+              <TextBlock Grid.Column="1" TextWrapping="Wrap" Classes="muted" Text="{Binding Use}" />
+              <TextBlock Grid.Column="2" TextWrapping="Wrap" Classes="muted" Text="{Binding Licence}" />
+            </Grid>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <TextBlock TextWrapping="Wrap" Classes="muted" Text="{x:Static pages:AboutModel.GameData}" />
+    </StackPanel>
+    <StackPanel Spacing="8">
+      <TextBlock Classes="section" Text="LICENCES" />
+      <TextBlock TextWrapping="Wrap"
+                 Classes="muted"
+                 Text="Each licence's full text, as shipped beside the app." />
+      <StackPanel Orientation="Horizontal" IsVisible="{Binding !NoticesShown}">
+        <Button Content="Licences" Command="{Binding ShowLicences}" />
+      </StackPanel>
+      <TextBlock TextWrapping="Wrap"
+                 Classes="error"
+                 IsVisible="{Binding NoticesNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                 Text="{Binding NoticesNote}" />
+      <!-- A list of a fixed height, so that it shows only the lines in view of a file of over 10,000. -->
+      <Border Classes="inset" IsVisible="{Binding NoticesShown}">
+        <ListBox Height="420"
+                 ItemsSource="{Binding Notices}"
+                 SelectionMode="Single"
+                 Background="Transparent">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="x:String">
+              <TextBlock FontFamily="Consolas, Cascadia Mono, monospace" FontSize="12" TextWrapping="Wrap" Text="{Binding}" />
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </Border>
+    </StackPanel>
+  </StackPanel>
+</UserControl>
