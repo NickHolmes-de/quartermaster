@@ -53,6 +53,13 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
     /// <summary>Raised on any thread when <see cref="ClipsMissing"/> or <see cref="VoiceMissing"/> changes.</summary>
     public event Action? NotesChanged;
 
+    /// <summary>
+    /// Raised on the speaker's thread as a line starts: a clip's words as its samples begin or a system sound stands in
+    /// for it, and each sentence of dynamic text as the voice starts it, so that the overlay keeps in step with the
+    /// speech (docs/overlay.md "The Voice Panel"). A saying dropped, and the test speech, raise nothing.
+    /// </summary>
+    public event Action<SpokenLine>? Started;
+
     /// <summary>Whether a clip was missing or stale at the start, so that a system sound stands in for it.</summary>
     public bool ClipsMissing
     {
@@ -136,11 +143,11 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
             {
                 if (part++ == 0)
                 {
-                    PlayClip(new ClipSaying(ClipTable.SayAgain), time.GetTimestamp(), token);
+                    PlayClip(new ClipSaying(ClipTable.SayAgain), time.GetTimestamp(), token, shown: false);
                     return true;
                 }
 
-                Speak(new TextSaying(text), voice, token);
+                Speak(new TextSaying(text), voice, token, shown: false);
                 return false;
             },
             stopsOnPress: true,
@@ -664,7 +671,8 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
     /// Plays a clip, unless it is a callout that waited too long or whose condition is gone, and then tells its
     /// <see cref="ClipSaying.Ended"/> whether its own samples began to play, whether it ended, was cut off or failed.
     /// </summary>
-    private void PlayClip(ClipSaying clip, long queuedAt, CancellationToken token)
+    /// <param name="shown">Whether <see cref="Started"/> is raised for it: false for the test speech.</param>
+    private void PlayClip(ClipSaying clip, long queuedAt, CancellationToken token, bool shown = true)
     {
         var began = false;
         try
@@ -684,17 +692,30 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
             if (Samples(clip.Clip) is not { } samples)
             {
                 log.Info($"A system sound stood in for the clip {clip.Clip}");
+                ClipStarted(clip, shown);
                 standIn(clip.Clip);
                 return;
             }
 
             began = true;
+
+            // Not for a clip a press cut before it began, so that no line shows what was never heard.
+            ClipStarted(clip, shown && !token.IsCancellationRequested);
             PlaySamples(samples, ClipFiles.SampleRate, token);
             log.Info($"The clip {clip.Clip} played");
         }
         finally
         {
             clip.Ended?.Invoke(began);
+        }
+    }
+
+    /// <summary>Raises <see cref="Started"/> with a clip's words, a callout's as a callout's.</summary>
+    private void ClipStarted(ClipSaying clip, bool shown)
+    {
+        if (shown && ClipTable.Find(clip.Clip) is { } found)
+        {
+            Started?.Invoke(new SpokenLine(clip.Priority == SpeechPriority.Callout ? SpokenKind.Callout : SpokenKind.Clip, found.Words));
         }
     }
 
@@ -751,26 +772,28 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
     }
 
     /// <summary>Speaks text with <paramref name="voice"/>, as <see cref="Speak(TextSaying, CancellationToken)"/> does once it has the voice.</summary>
-    private void Speak(TextSaying text, ISpeechSynthesis voice, CancellationToken token)
+    /// <param name="shown">Whether <see cref="Started"/> is raised for each sentence: false for the test speech.</param>
+    private void Speak(TextSaying text, ISpeechSynthesis voice, CancellationToken token, bool shown = true)
     {
         // Split as written, before the figures are words and unknown words spelled out, so that "No. 41,000" and
-        // "Sr." end no sentence here, as they end none in the number check.
-        var ready = SpokenText.Sentences(text.Text).Select(SpokenText.ForVoice).ToList();
+        // "Sr." end no sentence here, as they end none in the number check. The sentence as written is the one shown.
+        var written = SpokenText.Sentences(text.Text);
+        var ready = written.Select(SpokenText.ForVoice).ToList();
         var spelled = 0;
-        var sentences = new List<string>(ready.Count);
-        foreach (var sentence in ready)
+        var sentences = new List<(string Written, string Prepared)>(ready.Count);
+        for (var i = 0; i < ready.Count; i++)
         {
-            var prepared = voice.Words.Prepare(sentence, out var spelledIn);
+            var prepared = voice.Words.Prepare(ready[i], out var spelledIn);
             spelled += spelledIn;
             if (Lexicon.HasWord(prepared))
             {
-                sentences.Add(prepared);
+                sentences.Add((written[i].Trim(), prepared));
             }
         }
 
         try
         {
-            SpeakSentences(text, voice, sentences, spelled, token);
+            SpeakSentences(text, voice, sentences, spelled, shown, token);
         }
         finally
         {
@@ -783,18 +806,28 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
         }
     }
 
-    private void SpeakSentences(TextSaying text, ISpeechSynthesis voice, List<string> sentences, int spelled, CancellationToken token)
+    private void SpeakSentences(TextSaying text, ISpeechSynthesis voice, List<(string Written, string Prepared)> sentences, int spelled, bool shown, CancellationToken token)
     {
         var start = time.GetTimestamp();
+        var kind = text.Priority == SpeechPriority.Debrief ? SpokenKind.Debrief : SpokenKind.Answer;
         using (var stream = output.Open(voice.SampleRate))
         {
-            foreach (var sentence in sentences)
+            foreach (var (written, prepared) in sentences)
             {
-                voice.Speak(sentence, chunk =>
+                // Raised with the sentence's first samples, so that the line shows as it is heard, and never for one
+                // cut off before it began.
+                var begun = !shown;
+                voice.Speak(prepared, chunk =>
                 {
                     if (token.IsCancellationRequested)
                     {
                         return false;
+                    }
+
+                    if (!begun)
+                    {
+                        begun = true;
+                        Started?.Invoke(new SpokenLine(kind, written));
                     }
 
                     stream.Write(chunk, token);

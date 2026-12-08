@@ -33,6 +33,8 @@ namespace Mags.Protocol;
 [JsonDerivedType(typeof(TelemetryState), "telemetryState")]
 [JsonDerivedType(typeof(VoiceState), "voiceState")]
 [JsonDerivedType(typeof(TelemetryAdded), "telemetryAdded")]
+[JsonDerivedType(typeof(VoiceStage), "voiceStage")]
+[JsonDerivedType(typeof(ConversationLine), "conversationLine")]
 public closed record AppMessage
 {
     /// <summary>
@@ -210,6 +212,24 @@ public closed record AppMessage
 
     /// <summary>A press of the overlay's hotkey, sent only while the switch is on and the game runs.</summary>
     public sealed record OverlayHotkeyPressed : AppMessage;
+
+    /// <summary>
+    /// The voice panel's passing stage, as it changes (docs/overlay.md "The Voice Panel"), sent only while a UI is
+    /// connected with the overlay on. It is held in memory only and never logged (DATA-19).
+    /// </summary>
+    public sealed record VoiceStage(VoicePanelStage Stage) : AppMessage;
+
+    /// <summary>
+    /// A line of the conversation, sent as it is spoken or shown (docs/overlay.md "The Voice Panel"), only while a UI is
+    /// connected with the overlay on: its <paramref name="Id"/>, counted up from 1 in each run of the app, its
+    /// <paramref name="Kind"/>, the local <paramref name="Time"/> of day to the second, and its <paramref name="Text"/>,
+    /// which the UI cleans before it shows it (GAME-22). It is held in memory only and never logged (DATA-19).
+    /// </summary>
+    public sealed record ConversationLine(int Id, ConversationKind Kind, TimeOnly Time, string Text) : AppMessage
+    {
+        /// <summary>Never the text, so that a record printed by mistake can't put it in a log.</summary>
+        public override string ToString() => $"ConversationLine {{ Id = {Id}, Kind = {Kind} }}";
+    }
 
     /// <summary>
     /// The UI is to close its windows and end, as before an update is applied, so that no UI outlives the app it

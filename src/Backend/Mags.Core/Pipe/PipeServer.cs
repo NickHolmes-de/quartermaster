@@ -30,7 +30,7 @@ public sealed partial class PipeServer(string name, Action<Action> post, AppLog 
     /// The most messages waiting to be written to a client; one that reads none of them while more are sent is
     /// dropped, so that the outbox can't grow without limit.
     /// </summary>
-    public const int OutboxLength = 16;
+    public const int OutboxLength = 32;
 
     /// <summary>How long a client that goes is given to read what its outbox holds, before a refusal or the close.</summary>
     private static readonly TimeSpan OutboxWait = TimeSpan.FromSeconds(1);

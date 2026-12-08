@@ -18,6 +18,7 @@ using Mags.Logging;
 using Mags.Pipe;
 using Mags.Protocol;
 using Mags.Scheduling;
+using Mags.Text;
 using Mags.Voice;
 using Mags.Voice.Audio;
 using Mags.Voice.Buttons;
@@ -192,6 +193,15 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     // at each change (docs/app-pipe.md "The Overlay").
     private bool _uiConnected;
     private AppMessage.AppState? _appStateSent;
+
+    // On the dispatcher: the last conversation line's id, and the exchange the voice panel waits on, if any, so that its
+    // first sentence or its end, and no other's, ends the wait (docs/overlay.md "The Voice Panel").
+    private int _lineId;
+    private CancellationToken? _waitingOn;
+
+    // On the dispatcher: the voice panel's stage now, sent again as a UI connects or the overlay is switched on while
+    // it is not idle, so that a wait or a press already under way shows.
+    private VoicePanelStage _stage = new VoicePanelStage.Idle();
 
     // The setup's state as last sent to the UI, on the dispatcher, so that it is sent once at each change, and what it
     // is worked out from (docs/app-pipe.md "The Settings").
@@ -453,6 +463,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             log,
             new SpelledWords(Path.Combine(folder, SpelledWords.FileName), log));
         _speaker.NotesChanged += PostTooltip;
+        _speaker.Started += line => PostUnlessStopped(() => Spoken(line));
 
         var bindings = new BindingStore(Install, DefaultActions.All, log);
         _mute = new SettingsChatMute(voice.Keyboard, () => bindings.Current);
@@ -485,7 +496,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             TimeProvider.System,
             log,
             Ask,
-            ownPhrases.Said);
+            ownPhrases.Said,
+            command => AddLine(ConversationKind.Sent, Sentence.Capital(command.Phrase)));
 
         // An utterance no fixed phrase matched goes to the LLM, with a query of the crew member's store and the game's
         // actions as its tools, off the dispatcher; its answer goes through the speaker's queue, and the actions it chose,
@@ -530,7 +542,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             voice.Speech,
             utterance => PostUnlessStopped(() => _commands.Heard(utterance)),
             TimeProvider.System,
-            log);
+            log,
+            text => PostUnlessStopped(() => AddLine(ConversationKind.Heard, text)));
         // The microphone the settings pick is opened at each press, Windows' default in its place while it is missing,
         // which the tooltip's note says once the Audio page's list is built below (docs/voice-listening.md "The Audio").
         _microphone = voice.Microphone;
@@ -545,7 +558,12 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             {
                 PostUnlessStopped(() => _commands.Pressed(answerCut));
             }
+            else
+            {
+                PostUnlessStopped(ReleasedStage);
+            }
         };
+        _pushToTalk.Listening += (mode, chat) => PostUnlessStopped(() => Listening(mode, chat));
         _pushToTalk.Dropped += Dropped;
 
         // A credit starts the 2 minutes after which a run's debrief may be due.
@@ -1462,6 +1480,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         if (_uiConnected)
         {
             _pipe?.Send(state);
+            SendStageNow();
         }
         else if (state.ProcessId is not null)
         {
@@ -1514,6 +1533,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         SendGameData();
         SendVoiceState();
         _pipe?.Send(OverlayStateNow());
+        SendStageNow();
         if (_pageAsked is { } page)
         {
             _pageAsked = null;
@@ -1782,7 +1802,14 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     /// its exchange by; a failure is logged by its type. Its end is posted back, so that "cancel" knows none is in flight,
     /// and it runs even when the token is cancelled first, so that its end is posted all the same.
     /// </summary>
-    private void Ask(Unmatched utterance, CancellationToken exchange) => _ = Task.Run(async () =>
+    private void Ask(Unmatched utterance, CancellationToken exchange)
+    {
+        _waitingOn = exchange;
+        SendStage(new VoicePanelStage.WaitingForAnswer());
+        _ = Task.Run(() => AskAsync(utterance, exchange), CancellationToken.None);
+    }
+
+    private async Task AskAsync(Unmatched utterance, CancellationToken exchange)
     {
         try
         {
@@ -1796,9 +1823,115 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         }
         finally
         {
-            PostUnlessStopped(() => _commands.ExchangeDone(exchange));
+            PostUnlessStopped(() =>
+            {
+                StopWaiting(exchange);
+                _commands.ExchangeDone(exchange);
+            });
         }
-    }, CancellationToken.None);
+    }
+
+    /// <summary>
+    /// On the dispatcher: a press listens, so that the voice panel shows it with what the chat hears, and waits on no
+    /// exchange any longer, since the press ends it (docs/overlay.md "The Voice Panel").
+    /// </summary>
+    private void Listening(PushToTalkMode mode, ChatHearing chat)
+    {
+        _waitingOn = null;
+        SendStage(new VoicePanelStage.Listening(
+            mode == PushToTalkMode.Private ? ButtonMode.Private : ButtonMode.Shared,
+            chat switch
+            {
+                ChatHearing.Muted => ChatMuted.Muted,
+                ChatHearing.NotMuted => ChatMuted.NotMuted,
+                _ => ChatMuted.Open,
+            }));
+    }
+
+    /// <summary>
+    /// On the dispatcher: the button was let go, so the panel no longer listens, unless it already waits on an answer,
+    /// since a clip recognised quickly may hand its text on before the release's stage is posted.
+    /// </summary>
+    private void ReleasedStage()
+    {
+        if (_waitingOn is null)
+        {
+            SendStage(new VoicePanelStage.Idle());
+        }
+    }
+
+    /// <summary>On the dispatcher: the voice panel stops waiting, if it waits on <paramref name="exchange"/>.</summary>
+    private void StopWaiting(CancellationToken exchange)
+    {
+        if (_waitingOn == exchange)
+        {
+            _waitingOn = null;
+            SendStage(new VoicePanelStage.Idle());
+        }
+    }
+
+    /// <summary>
+    /// On the dispatcher: a line the speaker started, as a line of the conversation; an answer's sentence ends the wait
+    /// for it, since only the exchange waited on is answered.
+    /// </summary>
+    private void Spoken(SpokenLine line)
+    {
+        if (line.Kind == SpokenKind.Answer && _waitingOn is { } exchange)
+        {
+            StopWaiting(exchange);
+        }
+
+        AddLine(
+            line.Kind switch
+            {
+                SpokenKind.Callout => ConversationKind.Callout,
+                SpokenKind.Answer => ConversationKind.Answer,
+                SpokenKind.Debrief => ConversationKind.Debrief,
+                _ => ConversationKind.Clip,
+            },
+            line.Text);
+    }
+
+    /// <summary>
+    /// On the dispatcher: sends a line of the conversation to a UI connected with the overlay on, with the next id and
+    /// the local time of day; nothing of it is logged or written (DATA-19).
+    /// </summary>
+    private void AddLine(ConversationKind kind, string text)
+    {
+        var now = TimeOnly.FromDateTime(DateTime.Now);
+        SendVoice(new AppMessage.ConversationLine(++_lineId, kind, new TimeOnly(now.Hour, now.Minute, now.Second), text));
+    }
+
+    /// <summary>On the dispatcher: sends the voice panel's stage to a UI connected with the overlay on.</summary>
+    private void SendStage(VoicePanelStage stage)
+    {
+        _stage = stage;
+        SendVoice(new AppMessage.VoiceStage(stage));
+    }
+
+    /// <summary>
+    /// On the dispatcher: sends the stage now, unless it is idle, as a UI connects or the overlay's state is sent, so that
+    /// an overlay that comes during a press or a wait shows it.
+    /// </summary>
+    private void SendStageNow()
+    {
+        if (_stage is not VoicePanelStage.Idle)
+        {
+            SendVoice(new AppMessage.VoiceStage(_stage));
+        }
+    }
+
+    /// <summary>
+    /// Sends what the voice panel shows only to a UI connected with the overlay on, so that no other window is sent
+    /// what voice heard and said (docs/overlay.md "The Voice Panel").
+    /// </summary>
+    private void SendVoice(AppMessage message)
+    {
+        if (_uiConnected && _overlayOn)
+        {
+            _pipe?.Send(message);
+        }
+    }
 
     /// <summary>
     /// Works the tooltip out on the dispatcher, for a change raised on another thread, so that the state it reads stays

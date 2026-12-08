@@ -6,14 +6,15 @@ namespace Mags.Voice.Recognition;
 
 /// <summary>
 /// Turns a clip into text and matches it against the phrases (docs/voice-commands.md "Matching"), handing what was said
-/// to <c>heard</c>. The text is held in memory only, until it is handed on (DATA-19): the log names the times, the
+/// to <c>heard</c>, and first the text of any utterance but no speech to <c>shown</c>, for the overlay (docs/overlay.md
+/// "The Voice Panel"). The text is held in memory only, until it is handed on (DATA-19): the log names the times, the
 /// count of parts and each command matched by its name, never the words.
 /// </summary>
 /// <remarks>
 /// One lock guards the model and whether a clip is with it, held only briefly, so that <see cref="Unload"/> never waits
 /// for a clip: the model is then freed by the clip's worker once it is done (docs/app.md "Shutting Down").
 /// </remarks>
-public sealed class Recogniser(ISpeechLoader loader, Action<Utterance> heard, TimeProvider time, AppLog log) : IClipRecogniser
+public sealed class Recogniser(ISpeechLoader loader, Action<Utterance> heard, TimeProvider time, AppLog log, Action<string>? shown = null) : IClipRecogniser
 {
     private readonly Lock _gate = new();
     private ISpeechToText? _speech;
@@ -88,6 +89,11 @@ public sealed class Recogniser(ISpeechLoader loader, Action<Utterance> heard, Ti
             {
                 if (generation == _generation)
                 {
+                    if (shown is not null && utterance is not NoSpeech)
+                    {
+                        shown(PhraseMatcher.Shown(text));
+                    }
+
                     heard(utterance);
                 }
                 else

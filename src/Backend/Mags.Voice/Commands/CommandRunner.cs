@@ -26,7 +26,8 @@ namespace Mags.Voice.Commands;
 /// Carries out one of the app's own phrases (docs/voice-callouts.md "The App's Own Phrases"); with none, it does
 /// nothing.
 /// </param>
-public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Action<Action> post, TimeProvider time, AppLog log, Action<Unmatched, CancellationToken>? ask = null, Action<WholePhraseKind>? ownPhrase = null) : IDisposable
+/// <param name="commandSent">Told of each command the game took, on the dispatcher, so that the overlay shows it.</param>
+public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Action<Action> post, TimeProvider time, AppLog log, Action<Unmatched, CancellationToken>? ask = null, Action<WholePhraseKind>? ownPhrase = null, Action<FixedPhrase>? commandSent = null) : IDisposable
 {
     /// <summary>How long a destructive command waits for its confirmation, from the end of its question's clip.</summary>
     public static readonly TimeSpan ConfirmationTimeout = TimeSpan.FromSeconds(10);
@@ -264,6 +265,11 @@ public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Actio
                 log.Info(outcome == SendOutcome.Sent
                     ? $"The command {command.Name} was sent"
                     : $"The command {command.Name} was not sent: {Describe(outcome)}");
+                if (outcome == SendOutcome.Sent)
+                {
+                    commandSent?.Invoke(command);
+                }
+
                 if (++answered < commands.Count)
                 {
                     return;

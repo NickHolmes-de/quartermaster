@@ -104,6 +104,13 @@ public sealed class PushToTalk : IDisposable
     /// </summary>
     public event Action<PressDropped>? Dropped;
 
+    /// <summary>
+    /// Raised on the reader's thread as a press starts listening, or as a private one is refused its mute key, after
+    /// <see cref="Held"/>, with its mode and what the chat hears, so that the overlay shows it (docs/overlay.md "The
+    /// Voice Panel"). A press ignored, or whose microphone failed, raises nothing.
+    /// </summary>
+    public event Action<PushToTalkMode, ChatHearing>? Listening;
+
     /// <summary>Voice's state, on any thread, without taking the lock.</summary>
     public VoiceStatus Status => _published.Status;
 
@@ -388,8 +395,13 @@ public sealed class PushToTalk : IDisposable
         switch (change.Kind)
         {
             case ButtonEventKind.Pressed:
-                var dropped = Press(change.Mode);
+                var (dropped, hearing) = Press(change.Mode);
                 RaiseHeld();
+                if (hearing is { } chat)
+                {
+                    Listening?.Invoke(change.Mode, chat);
+                }
+
                 if (dropped is { } why)
                 {
                     Dropped?.Invoke(why);
@@ -421,21 +433,24 @@ public sealed class PushToTalk : IDisposable
         }
     }
 
-    /// <summary>Starts a press's capture; <see cref="PressDropped.CantMute"/> when the mute key kept it from starting.</summary>
-    private PressDropped? Press(PushToTalkMode mode)
+    /// <summary>
+    /// Starts a press's capture: <see cref="PressDropped.CantMute"/> when the mute key kept it from starting, and what
+    /// the chat hears when it listens or its mute key was refused.
+    /// </summary>
+    private (PressDropped? Dropped, ChatHearing? Hearing) Press(PushToTalkMode mode)
     {
         lock (_gate)
         {
             if (!_status.IsReady || _held is not null)
             {
-                return null;
+                return (null, null);
             }
 
             _held = mode;
             if (_recognising || _ending || _buffer is not { } buffer)
             {
                 _log.Info("A press was ignored, since the last clip is still being recognised");
-                return null;
+                return (null, null);
             }
 
             // The mute key goes down before the microphone opens, so that the chat never hears the command's start.
@@ -448,7 +463,7 @@ public sealed class PushToTalk : IDisposable
                         ? "A private press opened no microphone, since the mute key is bound in the game"
                         : "A private press opened no microphone, since the mute key was refused");
                     PressProblem(outcome == ChatMuteOutcome.BoundInGame ? new MuteKeyBound() : new MuteKeyRefused());
-                    return PressDropped.CantMute;
+                    return (PressDropped.CantMute, ChatHearing.NotMuted);
                 }
             }
 
@@ -469,13 +484,13 @@ public sealed class PushToTalk : IDisposable
                 }
 
                 PressProblem(e.Denied ? new MicrophoneDenied() : new MicrophoneUnavailable());
-                return null;
+                return (null, null);
             }
 
             _capturing = mode;
             _limit = _time.CreateTimer(_ => End(cut: true, dropped: false), null, ClipBuffer.Limit, Timeout.InfiniteTimeSpan);
             PressProblem(null);
-            return null;
+            return (null, mode == PushToTalkMode.Private ? ChatHearing.Muted : ChatHearing.Open);
         }
     }
 

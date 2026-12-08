@@ -1264,6 +1264,98 @@ public sealed class BackgroundAppTests : IDisposable
     }
 
     [Fact]
+    public async Task Press_OverlayOn_SendsTheStagesAndTheLines_AndLogsNoWordOfThem()
+    {
+        var settings = new Settings { StartWithWindows = false, SetupSeen = true, Overlay = true, SharedButton = PushToTalkButton.Key(0x1D, extended: true) };
+        new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Save(settings);
+        using var app = Build(settings, _pipeName, events: null);
+        var run = app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await Eventually(() => app.VoiceReady);
+        await using var ui = await ConnectUiAsync();
+        await ReadUntilAsync<AppMessage.OverlayState>(ui);
+
+        // Marker words no phrase matches go to the LLM, whose request fails, so the player hears "No answer came.".
+        // The clip is held with the model until the release's stage is read, as a real one takes a moment.
+        using var released = new ManualResetEventSlim();
+        _speech.Speech.Transcribing = () => released.Wait(TimeSpan.FromSeconds(10));
+        _speech.Speech.Texts.Enqueue(" [wind] MARKER-HEARD   about MARKER-PLACE.");
+        _reader.Raise(PushToTalkMode.Shared, ButtonEventKind.Pressed);
+        _microphone.Deliver(8000);
+        _reader.Raise(PushToTalkMode.Shared, ButtonEventKind.Released);
+
+        var sent = await ReadVoiceAsync(ui, 2);
+        released.Set();
+        sent.AddRange(await ReadVoiceAsync(ui, 4));
+        Assert.Equal(new VoicePanelStage.Listening(ButtonMode.Shared, ChatMuted.Open), Assert.IsType<AppMessage.VoiceStage>(sent[0]).Stage);
+        Assert.IsType<VoicePanelStage.Idle>(Assert.IsType<AppMessage.VoiceStage>(sent[1]).Stage);
+        var heard = Assert.IsType<AppMessage.ConversationLine>(sent[2]);
+        Assert.Equal((ConversationKind.Heard, "MARKER-HEARD about MARKER-PLACE."), (heard.Kind, heard.Text));
+        Assert.IsType<VoicePanelStage.WaitingForAnswer>(Assert.IsType<AppMessage.VoiceStage>(sent[3]).Stage);
+
+        // The exchange's end and its clip's start come from two threads, so either may come first.
+        var clip = Assert.IsType<AppMessage.ConversationLine>(Assert.Single(sent[4..], m => m is AppMessage.ConversationLine));
+        Assert.Equal((ConversationKind.Clip, "No answer came.", heard.Id + 1), (clip.Kind, clip.Text, clip.Id));
+        Assert.IsType<VoicePanelStage.Idle>(Assert.IsType<AppMessage.VoiceStage>(Assert.Single(sent[4..], m => m is AppMessage.VoiceStage)).Stage);
+
+        await app.ShutdownAsync();
+        await run;
+        Assert.DoesNotContain("MARKER", _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task UiConnects_DuringAPress_IsSentTheListeningStage()
+    {
+        var settings = new Settings { StartWithWindows = false, SetupSeen = true, Overlay = true, SharedButton = PushToTalkButton.Key(0x1D, extended: true) };
+        new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Save(settings);
+        using var app = Build(settings, _pipeName, events: null);
+        var run = app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await Eventually(() => app.VoiceReady);
+
+        _reader.Raise(PushToTalkMode.Shared, ButtonEventKind.Pressed);
+        await Eventually(() => _logText.ToString().Contains("A shared press", StringComparison.Ordinal));
+        await using var ui = await ConnectUiAsync();
+
+        Assert.Equal(new VoicePanelStage.Listening(ButtonMode.Shared, ChatMuted.Open), Assert.IsType<AppMessage.VoiceStage>(Assert.Single(await ReadVoiceAsync(ui, 1))).Stage);
+
+        await app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Press_OverlayOff_SendsNoStageAndNoLine()
+    {
+        var settings = new Settings { StartWithWindows = false, SetupSeen = true, SharedButton = PushToTalkButton.Key(0x1D, extended: true) };
+        new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Save(settings);
+        using var app = Build(settings, _pipeName, events: null);
+        var run = app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await Eventually(() => app.VoiceReady);
+        await using var ui = await ConnectUiAsync();
+        await ReadUntilAsync<AppMessage.OverlayState>(ui);
+
+        _speech.Speech.Texts.Enqueue("what is the weather");
+        _reader.Raise(PushToTalkMode.Shared, ButtonEventKind.Pressed);
+        _microphone.Deliver(8000);
+        _reader.Raise(PushToTalkMode.Shared, ButtonEventKind.Released);
+        await Eventually(() => _logText.ToString().Contains("the clip no_answer", StringComparison.Ordinal));
+
+        // The switch's state is the next message the overlay could take, so none came before it.
+        await ui.WriteAsync(new UiMessage.SetOverlay(true), TestContext.Current.CancellationToken);
+        AppMessage? next;
+        do
+        {
+            next = await ReadAsync(ui);
+            Assert.False(next is AppMessage.VoiceStage or AppMessage.ConversationLine, $"The overlay was sent {next}");
+        }
+        while (next is not AppMessage.OverlayState);
+
+        await app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
     public async Task RunAsync_AHotkeyInTheSettingsWithTheSwitchOn_RegistersItOnTheTraysWindow()
     {
         // Win is never held in a binding of the game's, so the defaults leave it free.
@@ -2132,6 +2224,21 @@ public sealed class BackgroundAppTests : IDisposable
                 return message;
             }
         }
+    }
+
+    /// <summary>The next <paramref name="count"/> stages and lines of the conversation the app sends, in order.</summary>
+    private static async Task<List<AppMessage>> ReadVoiceAsync(UiEnd ui, int count)
+    {
+        var found = new List<AppMessage>();
+        while (found.Count < count)
+        {
+            if (await ReadAnyAsync(ui) is { } message && message is AppMessage.VoiceStage or AppMessage.ConversationLine)
+            {
+                found.Add(message);
+            }
+        }
+
+        return found;
     }
 
     /// <summary>The app's next message, whatever it is.</summary>

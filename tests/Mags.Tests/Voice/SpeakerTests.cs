@@ -9,6 +9,7 @@ public sealed class SpeakerTests : IDisposable
 
     private readonly string _folder = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
     private readonly List<string> _events = [];
+    private readonly List<SpokenLine> _lines = [];
     private readonly StringWriter _logText = new();
     private readonly TimerTime _time = new();
     private readonly FakeAudioOutput _output = new();
@@ -20,6 +21,7 @@ public sealed class SpeakerTests : IDisposable
         var words = new Lexicon(["first", "one", "second", "two", "mining", "made", "twelve", "thousand", "four", "hundred", "auec", "say", "again"]);
         _voice = new FakeSynthesisLoader(words, _events);
         _speaker = new Speaker(_output, _voice, new ClipFiles(_folder), StandIn, _time, new AppLog(_logText, TimeProvider.System, profile: null));
+        _speaker.Started += _lines.Add;
     }
 
     public void Dispose()
@@ -190,6 +192,41 @@ public sealed class SpeakerTests : IDisposable
     }
 
     [Fact]
+    public void Queue_RaisesEachLineAsItStarts_WithAClipsWordsAndASentenceAsWritten()
+    {
+        _speaker.Start();
+        _speaker.Hold(true);
+
+        _speaker.Say(new TextSaying("First one. Second two.", SpeechPriority.Debrief));
+        _speaker.Say(new ClipSaying("hydrogen_tight", SpeechPriority.Callout));
+        _speaker.Say(new ClipSaying("no_focus"));
+        _speaker.Say(new TextSaying("Mining made 12,400 aUEC."));
+        _speaker.Hold(false);
+        Quiet();
+
+        Assert.Equal(
+            [
+                new SpokenLine(SpokenKind.Clip, "The game needs the focus."),
+                new SpokenLine(SpokenKind.Answer, "Mining made 12,400 aUEC."),
+                new SpokenLine(SpokenKind.Callout, "Hydrogen is tight for this trip."),
+                new SpokenLine(SpokenKind.Debrief, "First one."),
+                new SpokenLine(SpokenKind.Debrief, "Second two."),
+            ],
+            _lines);
+    }
+
+    [Fact]
+    public void Callout_Dropped_RaisesNoLine()
+    {
+        _speaker.Start();
+
+        _speaker.Say(new ClipSaying("hydrogen_tight", SpeechPriority.Callout, () => false));
+        Quiet();
+
+        Assert.Empty(_lines);
+    }
+
+    [Fact]
     public void Debrief_LetsACalloutInBetweenItsSentences()
     {
         _voice.Loaded = voice => voice.Speaking = sentence =>
@@ -253,6 +290,9 @@ public sealed class SpeakerTests : IDisposable
         Quiet();
 
         Assert.Equal(["say First one."], _events);
+
+        // The press came before the sentence's first samples, so it was never shown.
+        Assert.Empty(_lines);
         Assert.Equal(2, Log().Split("An answer's text was dropped, since its exchange had ended").Length - 1);
     }
 
@@ -632,6 +672,7 @@ public sealed class SpeakerTests : IDisposable
         Assert.Equal(SpeakerWorkEnd.Done, end);
         Assert.Equal("clip say_again", _events[0]);
         Assert.StartsWith("say ", _events[1], StringComparison.Ordinal);
+        Assert.Empty(_lines);
         Assert.NotEmpty(_output.Samples);
     }
 

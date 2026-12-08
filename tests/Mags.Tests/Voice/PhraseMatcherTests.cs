@@ -19,6 +19,13 @@ public sealed class PhraseMatcherTests
     }
 
     [Theory]
+    [InlineData(" Deploy landing gear.", "Deploy landing gear.")]
+    [InlineData("[BLANK_AUDIO] What's  my\tbalance? (wind blowing)", "What's my balance?")]
+    [InlineData("*coughs*", "")]
+    public void Shown_TakesOutTheMarkersAndRunsOfSpace_KeepingCaseAndPunctuation(string text, string shown) =>
+        Assert.Equal(shown, PhraseMatcher.Shown(text));
+
+    [Theory]
     [MemberData(nameof(EverySaying))]
     public void Match_EachPhraseAndVariant_GivesItsCommand(string saying, string name)
     {

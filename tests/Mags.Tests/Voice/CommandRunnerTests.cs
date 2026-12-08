@@ -46,6 +46,19 @@ public sealed class CommandRunnerTests : IDisposable
     private static List<FixedPhrase> Choice(string text) => [.. Assert.IsType<HeardCommands>(PhraseMatcher.Match(text).Value).Phrases];
 
     [Fact]
+    public void Heard_TwoCommandsOneRefused_TellsOfTheOneSentOnly()
+    {
+        var (first, second) = (PhraseTable.Commands.First(c => !c.Destructive), PhraseTable.Commands.Last(c => !c.Destructive));
+        _game.Outcomes[second.Name] = SendOutcome.NoFocus;
+        var told = new List<FixedPhrase>();
+        using var runner = new CommandRunner(_game, _replies.Add, work => work(), _time, _log, commandSent: told.Add);
+
+        runner.Heard(new HeardCommands([first, second]));
+
+        Assert.Equal([first], told);
+    }
+
+    [Fact]
     public void Chosen_WhileTheExchangeIsInFlight_IsCarriedOut()
     {
         var runner = Asking();

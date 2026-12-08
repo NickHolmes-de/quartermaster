@@ -96,6 +96,16 @@ public static partial class PhraseMatcher
     }
 
     /// <summary>
+    /// The text as the overlay shows it (docs/overlay.md "The Voice Panel"): the model's noise markers taken out, and
+    /// runs of white space made one space, with its case and punctuation kept.
+    /// </summary>
+    public static string Shown(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return string.Join(' ', Markers().Replace(text, " ").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    /// <summary>
     /// The text as it is matched: the model's noise markers (<c>[BLANK_AUDIO]</c>, <c>(wind blowing)</c>) taken out,
     /// lower-cased, hyphens made spaces, punctuation other than commas taken out, and runs of spaces made one.
     /// </summary>

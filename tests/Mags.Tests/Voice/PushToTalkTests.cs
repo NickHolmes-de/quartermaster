@@ -226,7 +226,7 @@ public sealed class PushToTalkTests : IDisposable
         Assert.False(_microphone.IsOpen);
         Assert.False(_mute.IsDown);
         Assert.False(_recogniser.Clip.IsCompleted);
-        Assert.Equal(["held", "released"], events);
+        Assert.Equal(["held", "Private Muted", "released"], events);
         Assert.True(_reader.Reading);
     }
 
@@ -261,7 +261,7 @@ public sealed class PushToTalkTests : IDisposable
         Assert.Equal(status, _pushToTalk.Status.Text);
 
         // The button is said to be held before the press is dropped, so that the clip waits for the release.
-        Assert.Equal(["held", "CantMute"], events);
+        Assert.Equal(["held", "Private NotMuted", "CantMute"], events);
 
         // A shared press still works, and clears the problem.
         _reader.Raise(PushToTalkMode.Private, ButtonEventKind.Released);
@@ -273,6 +273,7 @@ public sealed class PushToTalkTests : IDisposable
     [Fact]
     public void Press_OtherButtonWhileOneIsHeld_IsIgnoredUntilTheFirstIsReleased()
     {
+        var events = Events();
         _pushToTalk.Start(Both);
 
         _reader.Raise(PushToTalkMode.Shared, ButtonEventKind.Pressed);
@@ -280,6 +281,19 @@ public sealed class PushToTalkTests : IDisposable
 
         Assert.Equal(1, _microphone.Opens);
         Assert.False(_mute.IsDown);
+        Assert.Equal(["held", "Shared Open"], events);
+    }
+
+    [Fact]
+    public void Press_TheMicrophoneFails_SaysNothingListens()
+    {
+        _microphone.Failure = new MicrophoneException(unchecked((int)0x80070005), denied: false);
+        var events = Events();
+        _pushToTalk.Start(Both);
+
+        _reader.Raise(PushToTalkMode.Shared, ButtonEventKind.Pressed);
+
+        Assert.Equal(["held"], events);
     }
 
     [Fact]
@@ -314,7 +328,7 @@ public sealed class PushToTalkTests : IDisposable
         // The release that follows ends nothing more.
         _reader.Raise(PushToTalkMode.Private, ButtonEventKind.Released);
         Assert.Equal(1, _microphone.Opens);
-        Assert.Equal(["held", "TooLong", "released"], events);
+        Assert.Equal(["held", "Private Muted", "TooLong", "released"], events);
     }
 
     [Fact]
@@ -397,6 +411,7 @@ public sealed class PushToTalkTests : IDisposable
         var events = new List<string>();
         _pushToTalk.Held += held => events.Add(held ? "held" : "released");
         _pushToTalk.Dropped += why => events.Add(why.ToString());
+        _pushToTalk.Listening += (mode, chat) => events.Add($"{mode} {chat}");
         return events;
     }
 }

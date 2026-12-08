@@ -90,11 +90,11 @@ A panel is a block of the overlay with one job, drawn in a window of its own. Ea
 
 ## The Voice Panel
 
-What the player said and what the app answered, as it happens, so that the player sees what was heard and never wonders whether the app works. In the silent mode it is where everything voice would say is shown (`docs/voice.md` "The Silent Mode").
+What the player said and what the app answered, as it happens, so that the player sees what was heard and never wonders whether the app works. In the silent mode it is where everything voice would say is shown (`docs/voice.md` "The Silent Mode"). What the background app sends it is built (`docs/app-pipe.md` "The Overlay"); the panel is #621.
 
 - **The stages it shows**, each from the background app as it happens ("The Pipe's Messages"):
   - **Listening**, while a push-to-talk button is held: "Listening", with "chat muted" in private mode once the mute key went down, or "chat open" in shared mode, so that the player sees whether their chat hears them (`docs/voice-listening.md` "The Two Modes"). A private press whose mute key was refused shows "chat not muted".
-  - **Heard**: the text recognised, as it was matched (`docs/voice-commands.md` "Matching").
+  - **Heard**: the text recognised, with the model's noise markers taken out, before it is matched (`docs/voice-commands.md` "Matching").
   - **A command carried out**: each command of the utterance sent, by its phrase as the table names it ("Deploy landing gear"), with the tone's mark. One not sent shows its clip's words ("The game needs the focus.").
   - **Waiting for the answer**: a sign, from the utterance's hand-over to the LLM until the first sentence comes or the exchange ends, so that a wait of seconds is never silent. It is the one moving thing the panel draws, and runs only while the exchange runs.
   - **Each sentence as it is spoken**, as the speaker starts it, so that the text keeps in step with the speech. A sentence dropped because its exchange ended is never shown (`docs/voice-callouts.md` "The Rules").
@@ -194,8 +194,8 @@ What the design adds to the pipe (`docs/app-pipe.md` "The Messages"), by directi
 - **`overlayState`**, changed: whether the switch is `on`, and the game's `processId` while it runs and the switch is on, or null. It replaces `shown`, since the UI works out from the two and the foreground window whether the overlay shows. Built.
 - **`overlayHotkeyPressed`**, with nothing more: a press of the hotkey, for the interactive mode. Built, with the press hiding and showing the overlay until #623.
 - **`panels`**: each panel's entry as the settings hold it (`panel`, `shown`, `corner`, `x`, `y`), sent as a UI connects and after each `setPanel`.
-- **`voiceStage`**: the voice panel's passing stage: `listening` with the `mode` and `chatMuted` (`muted`, `open` or `notMuted`), `waiting`, or `idle`.
-- **`conversationLine`**: a line added to the history, with its `id`, `kind` (`heard`, `typed`, `sent`, `answer`, `clip`, `callout`, `debrief`), its `time` of day and its `text`, sent as it is spoken or shown. The voice panel and the conversation panel both read it.
+- **`voiceStage`**: the voice panel's passing stage: `listening` with the `mode` and `chatMuted` (`muted`, `open` or `notMuted`), `waiting`, or `idle`. Built.
+- **`conversationLine`**: a line added to the history, with its `id`, `kind` (`heard`, `typed`, `sent`, `answer`, `clip`, `callout`, `debrief`), its `time` of day and its `text`, sent as it is spoken or shown. The voice panel and the conversation panel both read it. Built, but for `typed`, which typed questions add (#624).
 - **`conversation`**: the whole history, the lines as above, in answer to `listConversation`.
 - **`hydrogenReading`**: the `minutes`, or null.
 - **`tripFuelReading`**: each kind's `kind`, `legs`, `usualShare`, `leftAfterUsual`, `mostShare` and `leftAfterMost`, and the `verdict` (`enough`, `tight` or `notEnough`), or null.
@@ -212,7 +212,7 @@ What the design adds to the pipe (`docs/app-pipe.md` "The Messages"), by directi
 - **`askReport`**, with the `period`; **`listUnplaced`**, with nothing more; **`setLabel`**, with the entry's kind and the label chosen.
 
 - **The bound holds for each**: the history is bounded by its `conversation` message's size, and a report page is cut to fit.
-- **The outbox grows to 32** (`PipeServer.OutboxLength`, "The Messages" in `docs/app-pipe.md`), raised by #620, the first task that adds a message to the burst, so that no later one has to count. The burst as a UI connects is 11 messages today, and 13 with an action running; `panels` and the three readings bring it to 17. A typed answer's sentences come as fast as they are checked, at most three, and the report window's pages come together as it asks for a period. 32 still bounds what a client that reads nothing can hold.
+- **The outbox holds 32** (`PipeServer.OutboxLength`, "The Messages" in `docs/app-pipe.md`), raised before the burst grew, so that no task that adds to it has to count. Built. The burst as a UI connects is 11 messages today, and 13 with an action running; `panels` and the three readings bring it to 17. A typed answer's sentences come as fast as they are checked, at most three, and the report window's pages come together as it asks for a period. 32 still bounds what a client that reads nothing can hold.
 
 ## Its Memory and CPU
 

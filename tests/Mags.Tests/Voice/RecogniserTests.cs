@@ -12,12 +12,13 @@ public sealed class RecogniserTests : IDisposable
     private readonly FakeSpeechLoader _loader = new();
     private readonly TimerTime _time = new();
     private readonly List<Utterance> _heard = [];
+    private readonly List<string> _shown = [];
     private readonly Recogniser _recogniser;
 
     public RecogniserTests()
     {
         _log = new AppLog(_logText, TimeProvider.System, profile: null);
-        _recogniser = new Recogniser(_loader, _heard.Add, _time, _log);
+        _recogniser = new Recogniser(_loader, _heard.Add, _time, _log, _shown.Add);
     }
 
     public void Dispose()
@@ -38,6 +39,7 @@ public sealed class RecogniserTests : IDisposable
 
         var commands = Assert.IsType<HeardCommands>(Assert.Single(_heard).Value);
         Assert.Equal("deploy_landing_gear", Assert.Single(commands.Phrases).Name);
+        Assert.Equal("Deploy landing gear.", Assert.Single(_shown));
         Assert.Contains("Recognised 240 ms after the release, matched 240 ms after: parts 1, commands deploy_landing_gear", _logText.ToString(), StringComparison.Ordinal);
     }
 
@@ -73,6 +75,7 @@ public sealed class RecogniserTests : IDisposable
         _recogniser.Recognise(new float[16_000], _time.GetTimestamp());
 
         Assert.IsType<NoSpeech>(Assert.Single(_heard).Value);
+        Assert.Empty(_shown);
         Assert.Contains("no speech, dropped", _logText.ToString(), StringComparison.Ordinal);
     }
 
