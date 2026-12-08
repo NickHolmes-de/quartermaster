@@ -40,7 +40,7 @@ public sealed class BackgroundAppTests : IDisposable
     }
 
     /// <summary>An app over the test's fakes, with <paramref name="settings"/> and, when given, an updater.</summary>
-    private BackgroundApp Build(Settings settings, string pipeName, AppEvents? events, Mags.Install.Updater? updater = null) => new(
+    private BackgroundApp Build(Settings settings, string pipeName, AppEvents? events, Mags.Install.Updater? updater = null, HttpMessageHandler? downloads = null) => new(
         _log,
         settings,
         new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log),
@@ -49,7 +49,7 @@ public sealed class BackgroundAppTests : IDisposable
         _tray,
         new FakeLauncher(_opened, _commands),
         _folder,
-        new VoiceParts(_reader, new FakeMicrophone(), _keyboard, _speech, _ => { }, _keys, _output, _voiceLoader, new FakeLlmClient()),
+        new VoiceParts(_reader, new FakeMicrophone(), _keyboard, _speech, _ => { }, _keys, _output, _voiceLoader, new FakeLlmClient(), downloads),
         pipeName,
         events,
         updater,
@@ -602,7 +602,7 @@ public sealed class BackgroundAppTests : IDisposable
         await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice: no push-to-talk button is picked\nGame data: not built yet", StringComparison.Ordinal));
 
         Assert.False(_app.VoiceReady);
-        Assert.True(Commands.VoiceFailed);
+        Assert.True(Commands.OffersVoiceAgain);
         Assert.False(_reader.Reading);
 
         // A button the console command picked while the app runs, which the change of the settings reads.
@@ -610,7 +610,8 @@ public sealed class BackgroundAppTests : IDisposable
         store.Update(settings => settings with { SharedButton = PushToTalkButton.Key(0x1D, extended: true) });
         await Eventually(() => _app.VoiceReady);
 
-        Assert.False(Commands.VoiceFailed);
+        // The test's folder holds no clips, so the speaker's note still offers to try voice again.
+        Assert.True(Commands.OffersVoiceAgain);
         Assert.True(_reader.Reading);
         Assert.NotNull(_reader.Buttons?.Shared);
 
@@ -629,7 +630,7 @@ public sealed class BackgroundAppTests : IDisposable
         // The test's folder holds no clips, so a system sound stands in for them.
         await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice ready, clips missing\nGame data: not built yet", StringComparison.Ordinal));
         Assert.True(_app.VoiceReady);
-        Assert.False(Commands.VoiceFailed);
+        Assert.True(Commands.OffersVoiceAgain);
         Assert.True(_reader.Reading);
         Assert.Equal(1, _speech.Loads);
 
@@ -654,7 +655,7 @@ public sealed class BackgroundAppTests : IDisposable
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice: the speech model is not in the app's folder\nGame data: not built yet", StringComparison.Ordinal));
 
-        Assert.True(Commands.VoiceFailed);
+        Assert.True(Commands.OffersVoiceAgain);
         Assert.False(_reader.Reading);
 
         // The player places the model, as setup does, and picks "Try voice again".
@@ -662,10 +663,58 @@ public sealed class BackgroundAppTests : IDisposable
         Commands.TryVoiceAgain();
         await Eventually(() => _app.VoiceReady);
 
-        Assert.False(Commands.VoiceFailed);
+        // Push-to-talk is ready; the clips' note alone still offers it.
+        Assert.True(Commands.OffersVoiceAgain);
         Assert.True(_reader.Reading);
 
         await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task TryVoiceAgain_ASpeakersNoteShows_IsOfferedAndChecksTheSpeakerAgain()
+    {
+        _speech.Problem = null;
+        new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log)
+            .Save(new Settings { StartWithWindows = false, SetupSeen = true, SharedButton = PushToTalkButton.Key(0x1D, extended: true) });
+        _voiceLoader.Present = false;
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await Eventually(() => _app.VoiceReady);
+
+        // Push-to-talk is ready, but the speaker notes its voice missing.
+        Assert.True(Commands.OffersVoiceAgain);
+
+        _voiceLoader.Present = true;
+        Commands.TryVoiceAgain();
+        await Eventually(() => _voiceLoader.Loads == 1);
+
+        Assert.Contains("Checked the clips again", _logText.ToString(), StringComparison.Ordinal);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Pipe_TheDownloadsEnd_TriesVoiceAgain()
+    {
+        _voiceLoader.Present = false;
+        using var app = Build(new Settings { StartWithWindows = false, SetupSeen = true }, _pipeName, events: null, downloads: new NoHost());
+        var run = app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await Eventually(() => _logText.ToString().Contains("The speaking voice's files are missing", StringComparison.Ordinal));
+        await using var ui = await OpenUiAsync();
+
+        await ui.WriteAsync(new UiMessage.OfferDownloads(), TestContext.Current.CancellationToken);
+        var offer = await ReadUntilAsync<AppMessage.DownloadOffer>(ui);
+        _voiceLoader.Present = true;
+        await ui.WriteAsync(new UiMessage.StartDownloads(offer.OfferId), TestContext.Current.CancellationToken);
+
+        Assert.Equal(ActionOutcome.Failed, (await ReadUntilAsync<AppMessage.ActionEnded>(ui)).Outcome);
+        await Eventually(() => _logText.ToString().Contains("Checked the clips again", StringComparison.Ordinal));
+        await Eventually(() => _voiceLoader.Loads == 1);
+
+        await app.ShutdownAsync();
         await run;
     }
 
@@ -1171,6 +1220,26 @@ public sealed class BackgroundAppTests : IDisposable
                     break;
             }
         }
+    }
+
+    /// <summary>Reads what the app sends until a message of <typeparamref name="T"/>.</summary>
+    private static async Task<T> ReadUntilAsync<T>(UiEnd ui)
+        where T : AppMessage
+    {
+        while (true)
+        {
+            if (await ReadAsync(ui) is T found)
+            {
+                return found;
+            }
+        }
+    }
+
+    /// <summary>A network on which every host answers 404, so that a download fails without leaving the PC.</summary>
+    private sealed class NoHost : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.NotFound) { RequestMessage = request });
     }
 
     private static async Task<AppMessage?> ReadAsync(UiEnd ui) =>

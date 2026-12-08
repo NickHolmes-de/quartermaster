@@ -261,7 +261,7 @@ internal sealed class TrayWindow(AppLog log) : ITray
             NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, (nuint)MenuItem.Report, "Report");
             NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, (nuint)MenuItem.LabelEntries, "Label entries");
             NativeMethods.AppendMenu(menu, NativeMethods.MF_SEPARATOR, 0, null);
-            if (commands.VoiceFailed)
+            if (commands.OffersVoiceAgain)
             {
                 NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, (nuint)MenuItem.TryVoiceAgain, "Try voice again");
             }

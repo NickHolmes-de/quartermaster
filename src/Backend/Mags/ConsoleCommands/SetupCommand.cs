@@ -212,7 +212,7 @@ internal sealed class SetupCommand(
         output.WriteLine("Then, if not done yet: pick a push-to-talk button (\"mags voice pick private\"), check the voice");
         output.WriteLine("chat's mute key (\"mags voice mute-key\"), set the Anthropic key for questions (\"mags key");
         output.WriteLine("set anthropic\"), see which phrases need a key bound in the game (\"mags voice check\"), and");
-        output.WriteLine("quit the app from the tray and start it again, so that voice loads with the files.");
+        output.WriteLine("pick \"Try voice again\" in the tray, so that the running app takes up the files.");
         return 0;
     }
 

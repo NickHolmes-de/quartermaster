@@ -404,6 +404,85 @@ public sealed class SpeakerTests : IDisposable
     }
 
     [Fact]
+    public void CheckAgain_TheVoicesFilesAppearedAfterTheStart_LoadsItOnce()
+    {
+        _voice.Present = false;
+        _speaker.Start();
+        Assert.True(_speaker.VoiceMissing);
+
+        _voice.Present = true;
+        _speaker.CheckAgain();
+        Assert.True(SpinWait.SpinUntil(() => !_speaker.VoiceMissing, Wait));
+        _speaker.CheckAgain();
+        _speaker.Say(new TextSaying("First one."));
+        Quiet();
+
+        Assert.Equal(1, _voice.Loads);
+        Assert.Equal(["say First one."], _events);
+    }
+
+    [Fact]
+    public void CheckAgain_AVoiceLoaded_IsNeitherFreedNorLoadedAgain()
+    {
+        _speaker.Start();
+        _speaker.Say(new TextSaying("First one."));
+        Quiet();
+
+        _speaker.CheckAgain();
+        _speaker.CheckAgain();
+        _speaker.Say(new TextSaying("Second two."));
+        Quiet();
+
+        Assert.Equal(1, _voice.Loads);
+        Assert.False(_voice.Voice!.Disposed);
+        Assert.DoesNotContain("The speaking voice was freed", Log(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CheckAgain_ClipsMadeMeanwhile_ArePlayed()
+    {
+        _speaker.Start();
+        _speaker.Say(new ClipSaying("say_again"));
+        Quiet();
+        Assert.True(_speaker.ClipsMissing);
+
+        MakeClips();
+        _speaker.CheckAgain();
+        _speaker.Say(new ClipSaying("say_again"));
+        Quiet();
+
+        Assert.False(_speaker.ClipsMissing);
+        Assert.Equal(["clip say_again"], _events);
+        Assert.Contains("The clip say_again played", Log(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CheckAgain_TheVoicesFilesStillMissing_KeepsTheNoteAndLoadsNothing()
+    {
+        _voice.Present = false;
+        _speaker.Start();
+
+        _speaker.CheckAgain();
+
+        Assert.True(_speaker.VoiceMissing);
+        Assert.Equal(0, _voice.Loads);
+    }
+
+    [Fact]
+    public void CheckAgain_BeforeTheStartOrAfterTheExit_DoesNothing()
+    {
+        _speaker.CheckAgain();
+        Assert.False(_speaker.ClipsMissing);
+
+        _speaker.Start();
+        _speaker.Dispose();
+        _speaker.CheckAgain();
+
+        Assert.Equal(1, _voice.Loads);
+        Assert.DoesNotContain("Checked the clips again", Log(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Start_WithTheVoiceMissing_LoadsNothing()
     {
         _voice.Present = false;

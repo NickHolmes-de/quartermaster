@@ -497,7 +497,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
         // The settings window's actions, sent to the UI over the pipe (docs/app-pipe.md "The Actions").
         _windowActions = new ActionRunner(PostUnlessStopped, message => _pipe?.Send(message), TimeProvider.System, log);
-        _modelDownloader = new ModelDownloader(ModelDownloader.Handler());
+        _modelDownloader = new ModelDownloader(voice.Downloads ?? ModelDownloader.Handler());
         _downloadOffers = new DownloadOffers(
             new VoiceDownloads(SetupFiles.Pinned, folder, _modelDownloader, new TarExtractor()),
             _windowActions,
@@ -505,12 +505,14 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             message => _pipe?.Send(message),
             log);
 
-        // The overview's step follows what the downloads left in place.
+        // The overview's step follows what the downloads left in place, and voice is tried again, so that what they
+        // placed is taken up with no restart.
         _windowActions.Ended += (kind, _) =>
         {
             if (kind == ActionKind.Downloads)
             {
                 SendSetupState();
+                TryVoiceNow();
             }
         };
 
@@ -580,7 +582,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     public bool VoiceReady => _pushToTalk.Status.IsReady;
 
     /// <inheritdoc/>
-    public bool VoiceFailed => !_voiceLoading && !_pushToTalk.Status.IsReady;
+    public bool OffersVoiceAgain => !_voiceLoading && (!_pushToTalk.Status.IsReady || _speaker.ClipsMissing || _speaker.VoiceMissing);
 
     /// <summary>
     /// The executable's background app: takes the one-instance guard, moves what was kept under the app's old name,
@@ -793,7 +795,35 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     public void ToggleStartWithWindows() => PostUnlessStopped(() => ChangeStartWithWindows(!_startsWithWindows));
 
     /// <inheritdoc/>
-    public void TryVoiceAgain() => PostUnlessStopped(LoadVoice);
+    public void TryVoiceAgain() => PostUnlessStopped(TryVoiceNow);
+
+    /// <summary>
+    /// On the dispatcher: tries voice again, as "Try voice again" and the end of the Voice Files page's downloads ask:
+    /// the speaker checks its clips and its voice's files again, off the dispatcher, and push-to-talk is loaded again
+    /// with the settings read again (docs/voice.md "Loading Voice").
+    /// </summary>
+    private void TryVoiceNow()
+    {
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                // Under the gate, so that a check the shutdown's release overtakes starts no load.
+                lock (_voiceGate)
+                {
+                    if (!_voiceReleased)
+                    {
+                        _speaker.CheckAgain();
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                _log.Error("Checking the speaker's files again failed", e);
+            }
+        }, CancellationToken.None);
+        LoadVoice();
+    }
 
     /// <inheritdoc/>
     public bool CalloutsOn => _settings.Callouts;

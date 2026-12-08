@@ -14,12 +14,15 @@ internal interface IAppCommands
     void ToggleStartWithWindows();
 
     /// <summary>
-    /// Whether voice failed to load and is not being loaded now, so that the menu offers "Try voice again"
-    /// (docs/voice.md "Loading Voice").
+    /// Whether voice failed to load, or the speaker notes clips or its voice missing, and voice is not being loaded
+    /// now, so that the menu offers "Try voice again" (docs/voice.md "Loading Voice").
     /// </summary>
-    bool VoiceFailed { get; }
+    bool OffersVoiceAgain { get; }
 
-    /// <summary>Loads voice again, with the settings read again, after a failure the player has fixed.</summary>
+    /// <summary>
+    /// Loads voice again, with the settings read again, and has the speaker check its clips and voice's files again,
+    /// after a failure the player has fixed or files placed meanwhile.
+    /// </summary>
     void TryVoiceAgain();
 
     /// <summary>Whether the callouts are switched on, so that the menu's "Callouts" shows its check mark.</summary>

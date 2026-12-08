@@ -45,6 +45,10 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
     private bool _clipsMissing;
     private bool _voiceMissing;
 
+    // Set by CheckAgain, so that the speaker's thread, which alone reads the clips' cache, forgets the clips it holds
+    // before it next plays one, so that a clip made or made again meanwhile is read anew.
+    private bool _forgetClips;
+
     /// <summary>Raised on any thread when <see cref="ClipsMissing"/> or <see cref="VoiceMissing"/> changes.</summary>
     public event Action? NotesChanged;
 
@@ -113,6 +117,56 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
 
         _thread = new Thread(Run) { IsBackground = true, Name = "Speaker" };
         _thread.Start();
+    }
+
+    /// <summary>
+    /// Checks the clips and the voice's files again, as "Try voice again" and the end of the Voice Files page's
+    /// downloads ask, so that what was placed while the app runs is taken up with no restart (docs/voice.md "Loading
+    /// Voice"): it reads <c>clips.txt</c> again, forgets the clips it holds so that one made meanwhile plays, and
+    /// starts loading the voice when its files have appeared and none is loaded or loading. A voice already loaded is
+    /// never freed or loaded again (ADR 0030). Nothing before the start or after the exit.
+    /// </summary>
+    public void CheckAgain()
+    {
+        lock (_gate)
+        {
+            if (!_running || _disposed)
+            {
+                return;
+            }
+
+            _forgetClips = true;
+        }
+
+        var stale = clips.Stale();
+        var filesPresent = voiceLoader.FilesPresent();
+        log.Info(stale.Count > 0 ? $"Checked the clips again: still missing {string.Join(", ", stale.Select(c => c.Name))}" : "Checked the clips again: none is missing");
+        bool changed;
+        lock (_gate)
+        {
+            // In the same lock as the check, so that a load the exit overtakes is one it waits for, and the notes are
+            // written with what the voice is at this moment: a load under way or started here says itself whether it
+            // failed, so its note is left as it is.
+            if (_disposed)
+            {
+                return;
+            }
+
+            var voiceMissing = _voice is null && (!filesPresent || _voiceMissing);
+            changed = _clipsMissing != stale.Count > 0 || _voiceMissing != voiceMissing;
+            _clipsMissing = stale.Count > 0;
+            _voiceMissing = voiceMissing;
+            if (_voice is null && _loading is null && filesPresent)
+            {
+                _loading = Task.Run(LoadVoice);
+                log.Info("The speaking voice's files are there, so it is loading");
+            }
+        }
+
+        if (changed)
+        {
+            NotesChanged?.Invoke();
+        }
     }
 
     /// <summary>
@@ -434,6 +488,18 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
     /// <summary>A clip's samples, loaded once; null when it is missing or stale.</summary>
     private float[]? Samples(string name)
     {
+        bool forget;
+        lock (_gate)
+        {
+            forget = _forgetClips;
+            _forgetClips = false;
+        }
+
+        if (forget)
+        {
+            _clips.Clear();
+        }
+
         if (!_clips.TryGetValue(name, out var samples))
         {
             samples = ClipTable.Find(name) is null ? null : clips.Load(name);
@@ -631,7 +697,7 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
             log.Info(string.Create(CultureInfo.InvariantCulture, $"The speaking voice loaded in {(long)time.GetElapsedTime(start).TotalMilliseconds} ms"));
         }
 
-        SetNotes(ClipsMissing, voice is null);
+        SetNotes(clipsMissing: null, voiceMissing: voice is null);
         return voice;
     }
 
@@ -651,17 +717,20 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
         }
     }
 
-    private void SetNotes(bool clipsMissing, bool voiceMissing)
+    /// <summary>Sets the notes given, and leaves one given as null as it is, so that a load writes only the voice's.</summary>
+    private void SetNotes(bool? clipsMissing, bool? voiceMissing)
     {
         lock (_gate)
         {
-            if (_clipsMissing == clipsMissing && _voiceMissing == voiceMissing)
+            var clips = clipsMissing ?? _clipsMissing;
+            var voice = voiceMissing ?? _voiceMissing;
+            if (_clipsMissing == clips && _voiceMissing == voice)
             {
                 return;
             }
 
-            _clipsMissing = clipsMissing;
-            _voiceMissing = voiceMissing;
+            _clipsMissing = clips;
+            _voiceMissing = voice;
         }
 
         NotesChanged?.Invoke();

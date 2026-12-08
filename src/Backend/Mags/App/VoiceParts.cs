@@ -10,9 +10,9 @@ using Mags.Voice.Speaking;
 namespace Mags.App;
 
 /// <summary>
-/// The devices voice reads and sends to, the speech-to-text and the voice that speaks, so that a test stands in for
-/// Raw Input, the microphone, <c>SendInput</c>, <c>whisper.cpp</c>, the playback and sherpa-onnx (docs/voice.md
-/// "Where the Code Lives").
+/// The devices voice reads and sends to, the speech-to-text, the voice that speaks and the downloads' network, so that
+/// a test stands in for Raw Input, the microphone, <c>SendInput</c>, <c>whisper.cpp</c>, the playback, sherpa-onnx
+/// and the hosts (docs/voice.md "Where the Code Lives").
 /// </summary>
 /// <param name="Keyboard">Sends the chat's mute key and the commands' presses, and says whether the game has the focus.</param>
 /// <param name="Speech">Checks and loads the speech-to-text as push-to-talk starts.</param>
@@ -21,6 +21,7 @@ namespace Mags.App;
 /// <param name="Output">The default playback device.</param>
 /// <param name="Voice">Checks and loads the voice that speaks dynamic text.</param>
 /// <param name="Llm">Anthropic's Messages API.</param>
+/// <param name="Downloads">The network the Voice Files page's downloads go through; null for the real one.</param>
 internal sealed record VoiceParts(
     IButtonReader Reader,
     IMicrophone Microphone,
@@ -30,7 +31,8 @@ internal sealed record VoiceParts(
     IKeyStore Keys,
     IAudioOutput Output,
     ISynthesisLoader Voice,
-    ILlmClient Llm);
+    ILlmClient Llm,
+    HttpMessageHandler? Downloads = null);
 
 /// <summary>The Windows system sounds that stand in for a missing clip: <c>MessageBeep</c>'s.</summary>
 internal enum SystemSound : uint
