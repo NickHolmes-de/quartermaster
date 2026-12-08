@@ -1658,6 +1658,12 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             _situation.Died(line.Time);
         }
 
+        // The setup's wait for the service's answer runs from the join, since it answers only once the player is loaded in (ADR 0051).
+        if (line.Kind == GameLogKind.JoinedServer)
+        {
+            _telemetrySetup.JoinedServer();
+        }
+
         _moments.Take(line);
         if (line is BuildNamedLine named && named.Build != _gameBuild)
         {

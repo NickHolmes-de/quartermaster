@@ -341,11 +341,13 @@ public sealed class TelemetrySetupTests : IDisposable
     }
 
     [Fact]
-    public async Task GameChanged_StartAfterAnAddingAndNoAnswerInTheWait_SaysRestartAgain()
+    public async Task JoinedServer_AfterAnAddingAndNoAnswerInTheWait_SaysRestartAgain()
     {
         var setup = await AddedAsync();
 
         setup.GameChanged(running: true);
+        Assert.Empty(_delays);
+        setup.JoinedServer();
         Assert.False(setup.SaysRestart);
         var wait = Assert.Single(_delays);
         Assert.Equal(TelemetrySetup.AnswerWait, wait.Delay);
@@ -361,10 +363,11 @@ public sealed class TelemetrySetupTests : IDisposable
     }
 
     [Fact]
-    public async Task GameChanged_AnswerWithinTheWait_NeverSaysRestartAgain()
+    public async Task JoinedServer_AnswerWithinTheWait_NeverSaysRestartAgain()
     {
         var setup = await AddedAsync();
         setup.GameChanged(running: true);
+        setup.JoinedServer();
 
         setup.Answered();
         var wait = Assert.Single(_delays);
@@ -372,30 +375,70 @@ public sealed class TelemetrySetupTests : IDisposable
 
         setup.GameChanged(running: false);
         setup.GameChanged(running: true);
+        setup.JoinedServer();
         Assert.Single(_delays);
         Assert.False(setup.SaysRestart);
     }
 
     [Fact]
-    public async Task GameChanged_StopWithinTheWait_WatchesTheNextStartAgain()
+    public async Task JoinedServer_StopWithinTheWait_WatchesTheNextRunsJoinAgain()
     {
         var setup = await AddedAsync();
         setup.GameChanged(running: true);
+        setup.JoinedServer();
 
         setup.GameChanged(running: false);
         Assert.True(_delays[0].Token.IsCancellationRequested);
 
         setup.GameChanged(running: true);
+        Assert.Single(_delays);
+        setup.JoinedServer();
         Assert.Equal(2, _delays.Count);
         Assert.False(setup.SaysRestart);
     }
 
     [Fact]
-    public void GameChanged_StartWithNothingAdded_IsNotWatched()
+    public async Task JoinedServer_ALaterJoinOfTheRun_LeavesTheWaitRunning()
+    {
+        var setup = await AddedAsync();
+        setup.GameChanged(running: true);
+        setup.JoinedServer();
+
+        setup.JoinedServer();
+
+        var wait = Assert.Single(_delays);
+        Assert.False(wait.Token.IsCancellationRequested);
+    }
+
+    [Fact]
+    public async Task JoinedServer_WhileTheGameIsNotRunning_IsNotWatched()
+    {
+        var setup = await AddedAsync();
+
+        setup.JoinedServer();
+
+        Assert.Empty(_delays);
+    }
+
+    [Fact]
+    public async Task JoinedServer_AfterTheServiceAnswered_IsNotWatched()
+    {
+        var setup = await AddedAsync();
+        setup.GameChanged(running: true);
+        setup.Answered();
+
+        setup.JoinedServer();
+
+        Assert.Empty(_delays);
+    }
+
+    [Fact]
+    public void JoinedServer_WithNothingAdded_IsNotWatched()
     {
         var setup = Setup();
-
         setup.GameChanged(running: true);
+
+        setup.JoinedServer();
 
         Assert.Empty(_delays);
     }

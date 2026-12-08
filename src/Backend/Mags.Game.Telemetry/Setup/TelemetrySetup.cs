@@ -69,8 +69,9 @@ public sealed class TelemetrySetup
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
 
     /// <summary>
-    /// How long the game runs after the start that follows an adding before the restart's words are said again, if the
-    /// service has not answered, since the launcher may not have been quit (ADR 0050 "Game Telemetry, the first step").
+    /// How long after the first join of a server, in a run that follows an adding, the restart's words are said again if
+    /// the service has not answered, since the launcher may not have been quit (ADR 0051). It runs from the join, since
+    /// the service answers only once the player is loaded in, so that a slow load asks for no needless restart.
     /// </summary>
     public static readonly TimeSpan AnswerWait = TimeSpan.FromMinutes(2);
 
@@ -83,8 +84,8 @@ public sealed class TelemetrySetup
 
     private bool _running;
 
-    // Whether something was added and the service has not answered since, so that each start is watched for its answer;
-    // and the watch of the start running now, cancelled at the game's stop.
+    // Whether something was added and the service has not answered since, so that each run is watched for its answer;
+    // and the watch of the run now, started at its first join of a server and cancelled at the game's stop.
     private bool _answerOwed;
     private CancellationTokenSource? _watch;
 
@@ -129,8 +130,8 @@ public sealed class TelemetrySetup
     public bool RestartNeeded { get; private set; }
 
     /// <summary>
-    /// Whether the game has run for <see cref="AnswerWait"/> since a start that followed an adding, and the service has
-    /// not answered, so that the restart's words are said again; until it answers or the game starts again.
+    /// Whether <see cref="AnswerWait"/> has passed since the first join of a server in a run that followed an adding, and
+    /// the service has not answered, so that the restart's words are said again; until it answers or the game starts again.
     /// </summary>
     public bool RestartAgain { get; private set; }
 
@@ -165,10 +166,7 @@ public sealed class TelemetrySetup
         {
             RestartNeeded = false;
             RestartAgain = false;
-            if (_answerOwed)
-            {
-                Watch();
-            }
+            StopWatching();
         }
 
         if (!running)
@@ -181,6 +179,18 @@ public sealed class TelemetrySetup
         if (_shown())
         {
             Check();
+        }
+    }
+
+    /// <summary>
+    /// The player joined a server, as <c>Game.log</c> says. The first join of a run that follows an adding starts the
+    /// wait of <see cref="AnswerWait"/>; a later join of the run, as at a change of server, leaves it running.
+    /// </summary>
+    public void JoinedServer()
+    {
+        if (_running && _answerOwed && !HasAnswered && _watch is null)
+        {
+            Watch();
         }
     }
 
@@ -381,8 +391,8 @@ public sealed class TelemetrySetup
     }
 
     /// <summary>
-    /// On the dispatcher, at a start that follows an adding: waits <see cref="AnswerWait"/>, then says the restart's
-    /// words again if the service has not answered in this run.
+    /// On the dispatcher, at the first join of a server in a run that follows an adding: waits <see cref="AnswerWait"/>,
+    /// then says the restart's words again if the service has not answered in this run.
     /// </summary>
     private void Watch()
     {
@@ -411,7 +421,7 @@ public sealed class TelemetrySetup
             }
 
             RestartAgain = true;
-            _log.Info($"The telemetry service has not answered {AnswerWait.TotalMinutes.ToString(CultureInfo.InvariantCulture)} minutes after the game's start, so the restart is asked for again");
+            _log.Info($"The telemetry service has not answered {AnswerWait.TotalMinutes.ToString(CultureInfo.InvariantCulture)} minutes after the player joined a server, so the restart is asked for again");
             Changed?.Invoke();
         });
     }
