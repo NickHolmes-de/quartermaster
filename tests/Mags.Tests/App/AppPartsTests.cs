@@ -168,7 +168,7 @@ public sealed class AppPartsTests : IDisposable
     public void Update_AFileHeldByAnotherProgram_WritesNothingAndGivesNull()
     {
         var path = Path.Combine(_folder, SettingsStore.FileName);
-        var store = new SettingsStore(path, _log);
+        var store = new SettingsStore(path, _log, _ => { });
         store.Save(new Settings { StartWithWindows = false, GameFolder = @"D:\Games\LIVE" });
         var before = File.ReadAllText(path);
 
@@ -186,21 +186,27 @@ public sealed class AppPartsTests : IDisposable
     }
 
     [Fact]
-    public async Task Update_AFileHeldForAMoment_ReadsItAgainAndKeepsTheOtherSettings()
+    public void Update_AFileHeldForAMoment_ReadsItAgainAndKeepsTheOtherSettings()
     {
         var path = Path.Combine(_folder, SettingsStore.FileName);
-        var store = new SettingsStore(path, _log);
+        FileStream? held = null;
+        List<TimeSpan> waits = [];
+
+        // The file is released during the store's wait, so that the release never races the retry.
+        var store = new SettingsStore(path, _log, wait =>
+        {
+            waits.Add(wait);
+            held?.Dispose();
+        });
         store.Save(new Settings { StartWithWindows = false, GameFolder = @"D:\Games\LIVE" });
 
-        var held = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None);
-        var release = Task.Run(async () =>
+        Settings? changed;
+        using (held = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
         {
-            await Task.Delay(30, TestContext.Current.CancellationToken);
-            await held.DisposeAsync();
-        }, TestContext.Current.CancellationToken);
-        var changed = store.Update(settings => settings with { Debug = true });
-        await release;
+            changed = store.Update(settings => settings with { Debug = true });
+        }
 
+        Assert.Equal([TimeSpan.FromMilliseconds(100)], waits);
         Assert.NotNull(changed);
         Assert.True(store.Load().Debug);
         Assert.Equal(@"D:\Games\LIVE", store.Load().GameFolder);

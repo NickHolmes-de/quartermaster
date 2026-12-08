@@ -5,10 +5,14 @@ namespace Mags.App;
 
 /// <summary>
 /// Reads <c>settings.json</c> once at the start and writes it when a setting changes (docs/app-files.md "The
-/// Settings").
+/// Settings"). <paramref name="wait"/> is how <see cref="Update"/> waits before it reads the file once more,
+/// <see cref="Thread.Sleep(TimeSpan)"/> unless a test gives its own, so that a test can release the file during the wait
+/// rather than race it with a timer.
 /// </summary>
-internal sealed class SettingsStore(string path, AppLog log)
+internal sealed class SettingsStore(string path, AppLog log, Action<TimeSpan>? wait = null)
 {
+    private readonly Action<TimeSpan> _wait = wait ?? Thread.Sleep;
+
     /// <summary>The settings' file name in the app's folder.</summary>
     public const string FileName = "settings.json";
 
@@ -63,7 +67,7 @@ internal sealed class SettingsStore(string path, AppLog log)
         var current = Read();
         if (current is null)
         {
-            Thread.Sleep(RetryWait);
+            _wait(RetryWait);
             current = Read();
         }
 
