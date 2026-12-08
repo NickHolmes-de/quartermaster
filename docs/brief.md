@@ -86,8 +86,10 @@ Values the game does not show, for the front ends and for speech:
 
 From Phase 3, the app has a window of its own, with two faces:
 
-- **The report window**: a normal window, read away from play, which replaces the console's report. The entries the rules cannot place are labelled here, since all input is taken here: clicking an overlay would take the focus from the game.
-- **The overlay**: derived readings over the game, in a window that is transparent, always on top, lets every click through and never takes the focus. It shows over the game in borderless windowed mode only, since nothing draws over an exclusive-fullscreen game.
+- **The report window**: a normal window, read away from play, which replaces the console's report. The entries the rules cannot place are labelled here, away from play.
+- **The overlay**: derived readings and what the app hears and says, over the game, in a window that is transparent and always on top. It shows over the game in borderless windowed mode only, since nothing draws over an exclusive-fullscreen game. It has two modes (ADR 0053):
+  - **Always on**: it only shows, lets every click through and never takes the focus.
+  - **Interactive**: opened and closed by the player with the overlay's hotkey, it takes the mouse and the keyboard as any window does, so that the player can type a question and scroll back. A typed question carries out no action in the game. The focus goes back to the game as the mode closes.
 - **Never drawn inside the game**: nothing goes into the game's process, its window or its frames, since drawing into its frames means loading code into its process (`CLAUDE.md` "Ground Rules").
 - **Its own process**, the UI executable, which also holds the settings window, runs only while one of its windows is shown, and is started only by the background app, so that the background app keeps its targets and the player starts one thing (ADR 0043). It is a facade: it takes what it shows from the background app, and sends each change to it, over a named pipe that only the player's account can open. Its windows are Avalonia 12, with Direct2D and DirectWrite the overlay's fallback.
 - **It shows only what passes the test**, so that the overlay never repeats the HUD.

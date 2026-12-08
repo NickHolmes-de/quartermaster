@@ -35,6 +35,8 @@ What CIG and Easy Anti-Cheat have published about a third-party window over the 
 
 What it means for the overlay: nothing read objects to a window of its own process that draws nothing into the game, and nothing read approves one. The developer decided on #32 to build the overlay, for their own use, as long as it touches nothing of the game's process (GAME-1, GAME-2, GAME-14), and accepted what remains as a risk (R18 in `docs/security/threat-model.md`). The report window stays usable on its own, so that the overlay can be turned off at once if the stance changes.
 
+The overlay's interactive mode (ADR 0053) takes the focus only while the player has opened it, which is what switching to any other window does. It reads nothing of the game, and sends nothing to it. What was read above is no less true of it. CIG's support is asked about it with the overlay before publishing.
+
 ## Nothing Touches the Game
 
 > **GAME-1** `[Ledger]` The app MUST NOT open the game's process with any access right but `PROCESS_QUERY_LIMITED_INFORMATION` and `SYNCHRONIZE` (T6).
@@ -81,7 +83,11 @@ Locations, contract titles, factions and, on 5.0, other players' names come from
 
 Written in full when Phase 3 is planned.
 
-> **GAME-14** `[Overlay]` The overlay MUST be a window of its own process that draws nothing into the game's window, its frames or its process, MUST let every click through and MUST never take the focus, so that it changes nothing the game sees (T6, T34).
+The overlay has an interactive mode, which the player opens and closes with the overlay's hotkey, and in which it takes the mouse and the keyboard as any window the player switches to does (ADR 0053). Outside it, the overlay lets every click through and never takes the focus. The game loses its input while the mode is open, as on Alt+Tab, and nothing reaches the game's process either way. A question typed in the mode reaches the LLM over the pipe, so the overlay shows the LLM's words as well as the game's.
+
+> **GAME-14** `[Overlay]` The overlay MUST be a window of its own process that draws nothing into the game's window, its frames or its process, and sends nothing to the game. It MUST let every click through and MUST NOT take the focus, except in the interactive mode. It MUST enter that mode only on the player's press of the overlay's hotkey, never on its own, and MUST give the focus back to the window that had it as the mode closes. Of the game's window, it MAY learn whether it is the foreground window, only through a notification that loads nothing into the game's process (`SetWinEventHook` with `WINEVENT_OUTOFCONTEXT`), and MAY make it the foreground window again as the mode closes, so that it changes nothing the game sees but what a switch of windows changes (T6, T34).
+
+> **GAME-22** `[Overlay]` The overlay MUST replace GAME-13's characters in text from the game and in the LLM's text before it shows it, so that the text can't hide or reorder what the overlay shows (T69).
 
 ## The Settings Window
 
