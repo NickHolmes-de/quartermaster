@@ -23,7 +23,7 @@ internal static class GameDataCommand
     /// <summary>The subcommand that updates the file, which the Game Data page's child process runs.</summary>
     public const string UpdateName = "update";
 
-    /// <summary>The command the tray menu opens to update the file, before the folder's option.</summary>
+    /// <summary>The command that updates the file, as the console's messages name it.</summary>
     public const string UpdateCommand = "game-data update";
 
     /// <summary>The option that names the channel's folder.</summary>

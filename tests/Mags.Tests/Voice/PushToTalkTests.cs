@@ -247,8 +247,8 @@ public sealed class PushToTalkTests : IDisposable
     }
 
     [Theory]
-    [InlineData(ChatMuteOutcome.Refused, "Voice: the chat's mute key can't be sent (mags voice mute-key)")]
-    [InlineData(ChatMuteOutcome.BoundInGame, "Voice: the chat's mute key is bound in the game (mags voice mute-key)")]
+    [InlineData(ChatMuteOutcome.Refused, "Voice: the chat's mute key can't be sent (Settings, Voice Chat)")]
+    [InlineData(ChatMuteOutcome.BoundInGame, "Voice: the chat's mute key is bound in the game (Settings, Voice Chat)")]
     public void Press_PrivateWithTheMuteFailing_OpensNoMicrophone(ChatMuteOutcome outcome, string status)
     {
         _mute.Outcome = outcome;

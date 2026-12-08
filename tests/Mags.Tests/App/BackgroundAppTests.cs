@@ -1,4 +1,5 @@
 using Mags.App;
+using Mags.App.Native;
 using Mags.Game;
 using Mags.Game.Input;
 using Mags.Logging;
@@ -964,9 +965,6 @@ public sealed class BackgroundAppTests : IDisposable
         await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice: no push-to-talk button is picked\nGame data: not built yet", StringComparison.Ordinal));
 
         Assert.True(Commands.PlacesNeedUpdate);
-        Commands.OpenPlacesUpdate();
-        await Eventually(() => _commands.Count > 0);
-        Assert.Equal($"game-data update --game-folder \"{GameFolders.Default}\"", _commands[0]);
 
         // A file written while the app runs, as by the update, takes the note away.
         UniverseFile.Write(
@@ -974,22 +972,6 @@ public sealed class BackgroundAppTests : IDisposable
             Mags.Tests.Places.TestPlaces.Store());
         await Eventually(() => _tray.Tooltips[^1].EndsWith("\nVoice: no push-to-talk button is picked", StringComparison.Ordinal));
         Assert.False(Commands.PlacesNeedUpdate);
-
-        await _app.ShutdownAsync();
-        await run;
-    }
-
-    [Fact]
-    public async Task Command_UpdatePlaces_WhileTheGameRuns_PassesItsFolder()
-    {
-        _process.Game = new RunningGame(@"C:\Games\StarCitizen\PTU\Bin64\StarCitizen.exe", null);
-        var run = _app.RunAsync();
-        await Eventually(() => _tray.Tooltips.Contains("Mags: recording (PTU)\nVoice: no push-to-talk button is picked\nGame data: not built yet"));
-
-        Commands.OpenPlacesUpdate();
-        await Eventually(() => _commands.Count > 0);
-
-        Assert.Equal(@"game-data update --game-folder ""C:\Games\StarCitizen\PTU""", _commands[0]);
 
         await _app.ShutdownAsync();
         await run;
@@ -1069,20 +1051,31 @@ public sealed class BackgroundAppTests : IDisposable
         await run;
     }
 
-    [Fact]
-    public async Task Command_PickButtons_OpensThePickInATerminal()
+    [Theory]
+    [InlineData("SetUpVoice", "voiceFiles")]
+    [InlineData("PickButtons", "pushToTalk")]
+    [InlineData("UpdatePlaces", "gameData")]
+    public async Task MenuItem_ASetupItem_OpensItsPageAndNoTerminal(string item, string page)
     {
         var run = _app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
-        Commands.OpenButtonPicking();
+        TrayWindow.Choose(Enum.Parse<TrayWindow.MenuItem>(item), Commands);
         await Eventually(() => _commands.Count == 1);
 
-        Assert.Equal("voice pick private", _commands[0]);
+        Assert.Equal($"{UiStarted} at {page}", _commands[0]);
 
         await _app.ShutdownAsync();
         await run;
     }
+
+    [Theory]
+    [InlineData("Report")]
+    [InlineData("LabelEntries")]
+    [InlineData("Settings")]
+    [InlineData("Overlay")]
+    public void MenuItem_NotASetupItem_OpensNoPage(string item) =>
+        Assert.Null(TrayWindow.PageOf(Enum.Parse<TrayWindow.MenuItem>(item)));
 
     [Fact]
     public async Task RunAsync_TheTrayFails_ExitsWith1AndStops()

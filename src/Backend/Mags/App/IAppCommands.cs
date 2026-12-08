@@ -1,3 +1,5 @@
+using Mags.Protocol;
+
 namespace Mags.App;
 
 /// <summary>
@@ -37,23 +39,20 @@ internal interface IAppCommands
     /// <summary>Switches the debriefs on or off, and keeps the choice.</summary>
     void ToggleDebriefs();
 
-    /// <summary>Opens the picking of the push-to-talk buttons in a terminal.</summary>
-    void OpenButtonPicking();
-
-    /// <summary>Opens <c>mags setup</c> in a terminal, which fetches voice's missing model files on consent.</summary>
-    void OpenSetup();
-
     /// <summary>
     /// Whether the universe's file is missing, refused or from another build of the game, so that the menu offers "Update game data"
     /// (docs/locations.md "Knowing When to Update").
     /// </summary>
     bool PlacesNeedUpdate { get; }
 
-    /// <summary>Opens <c>mags game-data update</c> in a terminal, with the game's folder the app knows.</summary>
-    void OpenPlacesUpdate();
-
     /// <summary>Opens the UI executable's window, or brings it forward when it is open (ADR 0043).</summary>
     void OpenSettings();
+
+    /// <summary>
+    /// Opens the settings window at <paramref name="page"/>, as the menu's setup items do (ADR 0047 "The console
+    /// commands' home"), or shows the page in the window open.
+    /// </summary>
+    void OpenSettingsAt(SettingsPage page);
 
     /// <summary>Whether the overlay is shown, so that the menu's "Overlay" shows its check mark.</summary>
     bool OverlayShown { get; }

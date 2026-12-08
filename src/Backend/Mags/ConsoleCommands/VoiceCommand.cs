@@ -28,9 +28,6 @@ internal static class VoiceCommand
 {
     public const string Name = "voice";
 
-    /// <summary>The command the tray menu opens to pick the buttons.</summary>
-    public const string PickPrivate = "voice pick private";
-
     /// <summary>How long the pick waits for a press.</summary>
     public static readonly TimeSpan Wait = TimeSpan.FromSeconds(10);
 

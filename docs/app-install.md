@@ -28,7 +28,7 @@ The package's version is `<Version>`, three parts with no build metadata. The co
 - **The Visual C++ runtime**: the installer installs Microsoft's runtime when it is missing (`--framework vcredist143-x64`), which Windows asks an administrator to allow, so that voice's `whisper.cpp` DLLs load on a PC the game's installer hasn't prepared.
 - **What it makes**: the install folder, `%LOCALAPPDATA%\MagsApp`, with the app's files in `current\`, Velopack's `Update.exe` and the full package in `packages\`; one shortcut, "Mags", in the Start menu's root, and none on the desktop; and an entry "Mags" in Windows' installed apps. Then it starts the app, whose first start writes the Run key with `current\Mags.exe` (`docs/app.md` "The Process"). That path stays the same across updates.
 - **The Start menu's shortcut** starts the background app, or, when it runs, opens its settings window (`docs/app.md` "The Process").
-- **The console commands are not on the `PATH`**: run `%LOCALAPPDATA%\MagsApp\current\Mags.exe` with the command, as `Mags.exe report`. The tray's items that open a command run it from there themselves.
+- **The console commands are not on the `PATH`**: they are the developer's (`docs/app-commands.md`), run as `%LOCALAPPDATA%\MagsApp\current\Mags.exe` with the command, and the settings window is the player's way. The tray's "Report" and "Label entries" run theirs from there themselves.
 - **Unsigned for now**: a package built on the developer's PC carries no mark of the web, so SmartScreen doesn't stop it. Signing is decided with publishing (ADR 0045).
 
 **How the app takes part:**

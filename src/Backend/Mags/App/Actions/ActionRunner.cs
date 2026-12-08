@@ -27,9 +27,6 @@ internal sealed class ActionRunner(Action<Action> post, Action<AppMessage> send,
     /// <summary>Whether an action runs.</summary>
     public bool IsRunning => _running is not null;
 
-    /// <summary>The kind of the action running; null when none runs.</summary>
-    public ActionKind? RunningKind => _running?.Action.Kind;
-
     /// <summary>
     /// Starts <paramref name="action"/> and sends its <c>actionStarted</c>; its ID, or null when another runs, when it
     /// is refused with an <c>actionRefused</c>.

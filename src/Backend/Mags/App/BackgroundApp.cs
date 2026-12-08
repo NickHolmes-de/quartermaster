@@ -1193,29 +1193,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     }
 
     /// <inheritdoc/>
-    public void OpenButtonPicking() => PostUnlessStopped(() => _launcher.OpenCommand(ConsoleCommands.VoiceCommand.PickPrivate));
-
-    /// <inheritdoc/>
-    public void OpenSetup() => PostUnlessStopped(() => _launcher.OpenCommand(ConsoleCommands.SetupCommand.Name));
-
-    /// <inheritdoc/>
     public bool PlacesNeedUpdate => _placesNeedUpdate;
-
-    /// <inheritdoc/>
-    public void OpenPlacesUpdate() => PostUnlessStopped(() =>
-    {
-        // Not while the settings window's update runs, so that two processes never write the one file.
-        if (_windowActions.RunningKind == ActionKind.UpdateGameData)
-        {
-            _log.Info("The tray's update of the game data was not opened, since the settings window's runs");
-            return;
-        }
-
-        var install = GameFolder();
-        _launcher.OpenCommand(install is null
-            ? ConsoleCommands.GameDataCommand.UpdateCommand
-            : $"{ConsoleCommands.GameDataCommand.UpdateCommand} {ConsoleCommands.GameDataCommand.GameFolderName} \"{install.Folder}\"");
-    });
 
     /// <inheritdoc/>
     public void OpenSettings() => PostUnlessStopped(() => OpenUi(overlay: false));
@@ -1225,7 +1203,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     /// started with the page's argument and sent the <c>showPage</c> as it connects (docs/app-pipe.md "The Settings"),
     /// so that a tray item can open a page.
     /// </summary>
-    internal void OpenSettingsAt(SettingsPage page) => PostUnlessStopped(() =>
+    public void OpenSettingsAt(SettingsPage page) => PostUnlessStopped(() =>
     {
         if (_uiConnected)
         {

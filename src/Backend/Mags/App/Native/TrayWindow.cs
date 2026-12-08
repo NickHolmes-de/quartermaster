@@ -63,7 +63,7 @@ internal sealed class TrayWindow(AppLog log) : ITray
     private IAppCommands? _commands;
 
     /// <summary>The menu's items, by the id the menu returns.</summary>
-    private enum MenuItem
+    internal enum MenuItem
     {
         /// <summary>Not an item: the menu was closed without a choice.</summary>
         None = 0,
@@ -83,6 +83,18 @@ internal sealed class TrayWindow(AppLog log) : ITray
         Overlay = 13,
         Update = 14,
     }
+
+    /// <summary>
+    /// The settings window's page a setup item of the menu opens (ADR 0047 "The console commands' home"); null for an
+    /// item that opens none.
+    /// </summary>
+    internal static SettingsPage? PageOf(MenuItem item) => item switch
+    {
+        MenuItem.SetUpVoice => SettingsPage.VoiceFiles,
+        MenuItem.PickButtons => SettingsPage.PushToTalk,
+        MenuItem.UpdatePlaces => SettingsPage.GameData,
+        _ => null,
+    };
 
     /// <summary>
     /// Creates the window and the icon, and runs the message loop until the window is closed. The player's choices
@@ -445,55 +457,55 @@ internal sealed class TrayWindow(AppLog log) : ITray
                 window,
                 0);
             Post(window, NativeMethods.WM_NULL);
-            switch ((MenuItem)chosen)
-            {
-                case MenuItem.StartWithWindows:
-                    commands.ToggleStartWithWindows();
-                    break;
-                case MenuItem.OpenDataFolder:
-                    commands.OpenDataFolder();
-                    break;
-                case MenuItem.Report:
-                    commands.OpenReport();
-                    break;
-                case MenuItem.LabelEntries:
-                    commands.OpenLabelling();
-                    break;
-                case MenuItem.TryVoiceAgain:
-                    commands.TryVoiceAgain();
-                    break;
-                case MenuItem.Callouts:
-                    commands.ToggleCallouts();
-                    break;
-                case MenuItem.Debriefs:
-                    commands.ToggleDebriefs();
-                    break;
-                case MenuItem.PickButtons:
-                    commands.OpenButtonPicking();
-                    break;
-                case MenuItem.SetUpVoice:
-                    commands.OpenSetup();
-                    break;
-                case MenuItem.UpdatePlaces:
-                    commands.OpenPlacesUpdate();
-                    break;
-                case MenuItem.Settings:
-                    commands.OpenSettings();
-                    break;
-                case MenuItem.Overlay:
-                    commands.ToggleOverlay();
-                    break;
-                case MenuItem.Quit:
-                    commands.Quit();
-                    break;
-                case MenuItem.Update:
-                    commands.ApplyUpdate();
-                    break;
-            }
+            Choose((MenuItem)chosen, commands);
         }
         finally
         {
             NativeMethods.DestroyMenu(menu);
+        }
+    }
+
+    /// <summary>Hands the menu's <paramref name="item"/> to the command it stands for; none for <see cref="MenuItem.None"/>.</summary>
+    internal static void Choose(MenuItem item, IAppCommands commands)
+    {
+        switch (item)
+        {
+            case MenuItem.SetUpVoice or MenuItem.PickButtons or MenuItem.UpdatePlaces:
+                commands.OpenSettingsAt(PageOf(item)!.Value);
+                break;
+            case MenuItem.StartWithWindows:
+                commands.ToggleStartWithWindows();
+                break;
+            case MenuItem.OpenDataFolder:
+                commands.OpenDataFolder();
+                break;
+            case MenuItem.Report:
+                commands.OpenReport();
+                break;
+            case MenuItem.LabelEntries:
+                commands.OpenLabelling();
+                break;
+            case MenuItem.TryVoiceAgain:
+                commands.TryVoiceAgain();
+                break;
+            case MenuItem.Callouts:
+                commands.ToggleCallouts();
+                break;
+            case MenuItem.Debriefs:
+                commands.ToggleDebriefs();
+                break;
+            case MenuItem.Settings:
+                commands.OpenSettings();
+                break;
+            case MenuItem.Overlay:
+                commands.ToggleOverlay();
+                break;
+            case MenuItem.Quit:
+                commands.Quit();
+                break;
+            case MenuItem.Update:
+                commands.ApplyUpdate();
+                break;
         }
     }
 }
