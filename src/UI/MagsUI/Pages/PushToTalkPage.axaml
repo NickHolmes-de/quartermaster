@@ -4,7 +4,7 @@
              x:Class="MagsUI.Pages.PushToTalkPage"
              x:DataType="pages:PushToTalkModel">
   <StackPanel Spacing="20">
-    <TextBlock Classes="h1" Text="{Binding Title}" />
+    <TextBlock Classes="h2" Text="{Binding Title}" />
     <TextBlock TextWrapping="Wrap"
                Classes="muted"
                Text="Mags listens only while you hold a push-to-talk button. The private button mutes your voice chat while it is held; the shared one leaves it open. Either may be left unpicked." />

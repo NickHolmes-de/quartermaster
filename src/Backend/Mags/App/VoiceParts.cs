@@ -63,7 +63,7 @@ internal static class SystemSounds
 }
 
 /// <summary>
-/// The chat's mute key for <see cref="Voice.PushToTalk"/> and the Voice Chat page's send and test: a
+/// The chat's mute key for <see cref="Voice.PushToTalk"/> and Key Bindings' send and test: a
 /// <see cref="ChatMute"/> on the key the settings name, replaced each time voice loads, since the settings are read
 /// again then. Each hold is counted, so that the key goes up only once every hold is let go, and a test that ends
 /// during a private press never unmutes the chat while the player speaks.

@@ -18,11 +18,11 @@ internal interface ILauncher
 
     /// <summary>
     /// Starts the UI executable from beside this one, with <see cref="Contract.OverlayArgument"/> when
-    /// <paramref name="overlay"/>, so that it shows the overlay alone, else with its window at <paramref name="page"/>,
-    /// when given, and not activated unless <paramref name="activate"/>; null when it started, else why not, as the log
-    /// may hold it: no path and no message.
+    /// <paramref name="overlay"/>, so that it shows the overlay alone, else with its window at <paramref name="page"/>'s
+    /// page and section, when given, and not activated unless <paramref name="activate"/>; null when it started, else
+    /// why not, as the log may hold it: no path and no message.
     /// </summary>
-    string? OpenUi(bool overlay, SettingsPage? page = null, bool activate = true);
+    string? OpenUi(bool overlay, AppMessage.ShowPage? page = null, bool activate = true);
 
     /// <summary>
     /// Runs this executable as a child process with <paramref name="arguments"/>, each given on its own, directly and
@@ -129,7 +129,7 @@ internal sealed class Launcher(
     /// Starts the UI executable directly, never through the shell, so that only the file beside this executable is
     /// started. A UI already running brings its window forward and exits (docs/app.md "The UI Executable").
     /// </summary>
-    public string? OpenUi(bool overlay, SettingsPage? page = null, bool activate = true)
+    public string? OpenUi(bool overlay, AppMessage.ShowPage? page = null, bool activate = true)
     {
         if (Path.GetDirectoryName(executable) is not { Length: > 0 } folder)
         {
@@ -148,7 +148,12 @@ internal sealed class Launcher(
                 if (page is { } shown)
                 {
                     info.ArgumentList.Add(Contract.PageArgument);
-                    info.ArgumentList.Add(shown.Name);
+                    info.ArgumentList.Add(shown.Page.Name);
+                    if (shown.Section is { } section)
+                    {
+                        info.ArgumentList.Add(Contract.SectionArgument);
+                        info.ArgumentList.Add(section.Name);
+                    }
                 }
 
                 if (!activate)

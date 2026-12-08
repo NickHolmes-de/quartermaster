@@ -4,7 +4,7 @@
              x:Class="MagsUI.Pages.VoiceChatPage"
              x:DataType="pages:VoiceChatModel">
   <StackPanel Spacing="20">
-    <TextBlock Classes="h1" Text="{Binding Title}" />
+    <TextBlock Classes="h2" Text="{Binding Title}" />
     <TextBlock TextWrapping="Wrap"
                Classes="muted"
                Text="While you hold the private push-to-talk button, Mags holds down your voice chat's push-to-mute key, so that the chat doesn't hear the command. The key is one of F13 to F24, which no keyboard has, and must be one nothing in the game is bound to." />

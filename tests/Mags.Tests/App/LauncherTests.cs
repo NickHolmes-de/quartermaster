@@ -106,15 +106,23 @@ public class LauncherTests
     [Fact]
     public void OpenUi_APageNotActivated_StartsTheWindowWithBothArguments()
     {
-        Assert.Null(new Launcher(@"C:\App\Mags.exe", Start).OpenUi(overlay: false, SettingsPage.AnthropicKey, activate: false));
+        Assert.Null(new Launcher(@"C:\App\Mags.exe", Start).OpenUi(overlay: false, new AppMessage.ShowPage(SettingsPage.AnthropicKey), activate: false));
 
         Assert.Equal(["--page", "anthropicKey", "--no-activate"], Assert.Single(_started).ArgumentList);
     }
 
     [Fact]
+    public void OpenUi_APageAtASection_GivesTheSectionAfterThePage()
+    {
+        Assert.Null(new Launcher(@"C:\App\Mags.exe", Start).OpenUi(overlay: false, new AppMessage.ShowPage(SettingsPage.KeyBindings, KeySection.OverlayHotkey)));
+
+        Assert.Equal(["--page", "keyBindings", "--section", "overlayHotkey"], Assert.Single(_started).ArgumentList);
+    }
+
+    [Fact]
     public void OpenUi_OverlayWithAPage_GivesOnlyTheOverlayArgument()
     {
-        Assert.Null(new Launcher(@"C:\App\Mags.exe", Start).OpenUi(overlay: true, SettingsPage.General, activate: false));
+        Assert.Null(new Launcher(@"C:\App\Mags.exe", Start).OpenUi(overlay: true, new AppMessage.ShowPage(SettingsPage.General), activate: false));
 
         Assert.Equal(["--overlay"], Assert.Single(_started).ArgumentList);
     }

@@ -55,10 +55,10 @@ internal interface IAppCommands
     void OpenSettings();
 
     /// <summary>
-    /// Opens the settings window at <paramref name="page"/>, as the menu's setup items do (ADR 0047 "The console
-    /// commands' home"), or shows the page in the window open.
+    /// Opens the settings window at <paramref name="page"/>'s page and section, as the menu's setup items do (ADR 0047
+    /// "The console commands' home"), or shows it in the window open.
     /// </summary>
-    void OpenSettingsAt(SettingsPage page);
+    void OpenSettingsAt(AppMessage.ShowPage page);
 
     /// <summary>Whether the overlay is shown, so that the menu's "Overlay" shows its check mark.</summary>
     bool OverlayShown { get; }

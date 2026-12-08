@@ -1,0 +1,17 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:pages="using:MagsUI.Pages"
+             x:Class="MagsUI.Pages.KeyBindingsPage"
+             x:DataType="pages:KeyBindingsModel">
+  <StackPanel Spacing="20">
+    <TextBlock Classes="h1" Text="{Binding Title}" />
+    <TextBlock TextWrapping="Wrap"
+               Classes="muted"
+               Text="Every key Mags uses: the push-to-talk buttons, your voice chat's mute key, and the overlay's hotkey." />
+    <pages:PushToTalkPage x:Name="PushToTalkSection" DataContext="{Binding PushToTalk}" />
+    <Border Classes="divider" />
+    <pages:VoiceChatPage x:Name="ChatMuteKeySection" DataContext="{Binding ChatMuteKey}" />
+    <Border Classes="divider" />
+    <pages:OverlayHotkeyPage x:Name="OverlayHotkeySection" DataContext="{Binding OverlayHotkey}" />
+  </StackPanel>
+</UserControl>

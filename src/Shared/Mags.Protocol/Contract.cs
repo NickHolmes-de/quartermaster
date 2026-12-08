@@ -12,7 +12,7 @@ public static class Contract
     /// It is raised by each change to what crosses the pipe. It is here and not in the messages' hierarchies, since
     /// each hello's own <c>Version</c> would hide it there.
     /// </summary>
-    public const int ProtocolVersion = 19;
+    public const int ProtocolVersion = 20;
 
     /// <summary>
     /// The pipe's name, which the background app serves and the UI opens: the same in every Windows session (ADR 0048),
@@ -37,6 +37,12 @@ public static class Contract
     /// (<see cref="SettingsPageNames"/>), so that a tray item can open a page when no UI is connected.
     /// </summary>
     public const string PageArgument = "--page";
+
+    /// <summary>
+    /// The UI executable's argument that opens the page given with <see cref="PageArgument"/> at a section, followed by
+    /// the section's name (<see cref="KeySection"/>), so that a tray item opens Key Bindings at its keys.
+    /// </summary>
+    public const string SectionArgument = "--section";
 
     /// <summary>
     /// The UI executable's argument that opens the settings window without activating it, as the background app

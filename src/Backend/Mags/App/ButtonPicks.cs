@@ -9,7 +9,7 @@ using Mags.Voice.Buttons;
 namespace Mags.App;
 
 /// <summary>
-/// The Push-to-Talk page's picks in the background app (ADR 0047 "Picking a push-to-talk button", docs/voice-listening.md
+/// Key Bindings' picks of a push-to-talk button in the background app (ADR 0047 "Picking a push-to-talk button", docs/voice-listening.md
 /// "Picking a Button"): a pick is an action, cancelled when the window goes, that runs only while a window of the UI's
 /// process is in front and takes a press only while one still is (DATA-26). Push-to-talk stops reading the buttons for
 /// it, since Raw Input is registered once per process, and the app starts it again once the pick ends. The refusals

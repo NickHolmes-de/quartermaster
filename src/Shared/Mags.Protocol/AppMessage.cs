@@ -59,7 +59,7 @@ public closed record AppMessage
     public sealed record VoiceState(VoiceCondition Condition, bool OffersTryAgain) : AppMessage;
 
     /// <summary>
-    /// The overlay's hotkey, for the Overlay page (ADR 0047 "The overlay's hotkey"): sent once a client connects, after
+    /// The overlay's hotkey, for Key Bindings (ADR 0047 "The overlay's hotkey"): sent once a client connects, after
     /// each <see cref="UiMessage.SetOverlayHotkey"/>, and when the app lets one go since it is now bound in the game
     /// (GAME-19).
     /// </summary>
@@ -196,7 +196,7 @@ public closed record AppMessage
     /// <summary>
     /// The setup's state, which the overview shows (ADR 0047 "The first start"): whether the player has
     /// <paramref name="Seen"/> the first start's window, and whether each step is done, worked out by the app from what
-    /// is in place, never from a flag. Voice Chat has no state, since the app can't see whether the chat mutes. Sent
+    /// is in place, never from a flag. The chat's mute key has no state, since the app can't see whether the chat mutes. Sent
     /// once a client connects and again when one of its parts changes.
     /// </summary>
     /// <param name="GameTelemetry">Whether the setup check finds nothing missing, the actions' line included, even while the service answers.</param>
@@ -209,10 +209,11 @@ public closed record AppMessage
     public sealed record SetupState(bool Seen, bool GameTelemetry, bool VoiceFiles, bool PushToTalk, bool Speaking, bool AnthropicKey, bool GameData, bool Overlay) : AppMessage;
 
     /// <summary>
-    /// The settings window is to show <paramref name="Page"/>, opened if it is not, as a tray item asks while a UI is
-    /// connected; a UI not connected is started with <see cref="Contract.PageArgument"/> in its place.
+    /// The settings window is to show <paramref name="Page"/>, opened if it is not, at <paramref name="Section"/> when one
+    /// is named, as a tray item asks while a UI is connected; a UI not connected is started with
+    /// <see cref="Contract.PageArgument"/> and <see cref="Contract.SectionArgument"/> in its place.
     /// </summary>
-    public sealed record ShowPage(SettingsPage Page) : AppMessage;
+    public sealed record ShowPage(SettingsPage Page, KeySection? Section = null) : AppMessage;
 }
 
 /// <summary>

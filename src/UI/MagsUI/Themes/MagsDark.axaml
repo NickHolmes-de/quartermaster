@@ -65,12 +65,17 @@
     <Setter Property="FontSize" Value="14" />
   </Style>
 
-  <!-- Text: a page's title, a section's uppercase header, a setting's label, and secondary text. -->
+  <!-- Text: a page's title, a part's title on a page of parts, a section's uppercase header, a setting's label, and secondary text. -->
   <Style Selector="TextBlock.h1">
     <Setter Property="FontSize" Value="20" />
     <Setter Property="FontWeight" Value="Bold" />
     <Setter Property="Foreground" Value="{StaticResource HeaderPrimaryBrush}" />
     <Setter Property="Margin" Value="0,0,0,4" />
+  </Style>
+  <Style Selector="TextBlock.h2">
+    <Setter Property="FontSize" Value="16" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="Foreground" Value="{StaticResource HeaderPrimaryBrush}" />
   </Style>
   <Style Selector="TextBlock.section">
     <Setter Property="FontSize" Value="12" />

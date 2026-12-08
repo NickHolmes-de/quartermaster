@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace Mags.Protocol;
 
 /// <summary>
-/// A push-to-talk mode, whose button the Push-to-Talk page picks or clears (docs/voice-listening.md "The Two Modes"),
+/// A push-to-talk mode, whose button Key Bindings picks or clears (docs/voice-listening.md "The Two Modes"),
 /// written as its camelCase name.
 /// </summary>
 [JsonConverter(typeof(ButtonModeConverter))]

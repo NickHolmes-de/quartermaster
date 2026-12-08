@@ -5,12 +5,12 @@ using Mags.Protocol;
 namespace MagsUI.Pages;
 
 /// <summary>
-/// Push-to-Talk: the two modes' buttons (ADR 0047 "Picking a push-to-talk button"). The page shows each button's name
-/// as the app sent it, "Pick" asks the app to pick one, by a press within 10 seconds while this window is in front,
-/// and "Clear" forgets one. While a pick runs it says what to press and offers "Cancel"; its end says what was heard,
+/// Push-to-Talk, a section of Key Bindings: the two modes' buttons (ADR 0047 "Picking a push-to-talk button"). It
+/// shows each button's name as the app sent it, "Pick" asks the app to pick one, by a press within 10 seconds while
+/// this window is in front, and "Clear" forgets one. While a pick runs it says what to press and offers "Cancel"; its end says what was heard,
 /// a refusal or a key the game sees too.
 /// </summary>
-internal sealed class PushToTalkModel : PageModel, INotifyPropertyChanged
+internal sealed class PushToTalkModel : SectionModel, INotifyPropertyChanged
 {
     private ButtonMode _picking;
     private AppMessage.ButtonHeard? _heard;
@@ -18,7 +18,7 @@ internal sealed class PushToTalkModel : PageModel, INotifyPropertyChanged
     /// <param name="settings">The settings' state, whose buttons' names the page shows.</param>
     /// <param name="actions">The action running, which disables "Pick" and carries the pick's end.</param>
     public PushToTalkModel(StatusModel settings, ActionModel actions)
-        : base(SettingsPage.PushToTalk)
+        : base(KeySection.PushToTalk)
     {
         Settings = settings;
         Actions = actions;

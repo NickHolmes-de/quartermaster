@@ -5,7 +5,7 @@ using Avalonia.Input;
 namespace MagsUI.Pages;
 
 /// <summary>
-/// Overlay: the overlay's hotkey, picked by a press in the page's own field, which takes the focus while it waits and
+/// Key Bindings' Overlay Hotkey: the overlay's hotkey, picked by a press in the section's own field, which takes the focus while it waits and
 /// reads only its own key events (DATA-27).
 /// </summary>
 internal sealed partial class OverlayHotkeyPage : UserControl

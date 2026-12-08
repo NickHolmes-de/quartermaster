@@ -25,20 +25,14 @@
     <DataTemplate DataType="pages:VoiceFilesModel">
       <pages:VoiceFilesPage />
     </DataTemplate>
-    <DataTemplate DataType="pages:PushToTalkModel">
-      <pages:PushToTalkPage />
-    </DataTemplate>
-    <DataTemplate DataType="pages:VoiceChatModel">
-      <pages:VoiceChatPage />
+    <DataTemplate DataType="pages:KeyBindingsModel">
+      <pages:KeyBindingsPage />
     </DataTemplate>
     <DataTemplate DataType="pages:AnthropicKeyModel">
       <pages:AnthropicKeyPage />
     </DataTemplate>
     <DataTemplate DataType="pages:GameDataModel">
       <pages:GameDataPage />
-    </DataTemplate>
-    <DataTemplate DataType="pages:OverlayHotkeyModel">
-      <pages:OverlayHotkeyPage />
     </DataTemplate>
     <DataTemplate DataType="pages:PhrasesModel">
       <pages:PhrasesPage />

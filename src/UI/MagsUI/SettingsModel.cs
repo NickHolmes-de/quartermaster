@@ -28,13 +28,14 @@ internal sealed class SettingsModel : INotifyPropertyChanged
     public SettingsModel(StatusModel status, IKeyStore keys)
     {
         Status = status;
-        _settingUp = new SettingUpModel(Show);
+        _settingUp = new SettingUpModel((page, section) => Show(page, section));
         GameTelemetry = new GameTelemetryModel(Actions, Show);
         StatusPage = new StatusPageModel(GameTelemetry, Show);
         General = new GeneralModel(status);
         VoiceFiles = new VoiceFilesModel(Actions);
         PushToTalk = new PushToTalkModel(status, Actions);
         VoiceChat = new VoiceChatModel(Actions);
+        KeyBindings = new KeyBindingsModel(PushToTalk, VoiceChat, Overlay);
         Speaking = new SpeakingModel(status, Actions);
         AnthropicKey = new AnthropicKeyModel(keys);
         GameData = new GameDataModel(Actions);
@@ -44,12 +45,10 @@ internal sealed class SettingsModel : INotifyPropertyChanged
             StatusPage,
             GameTelemetry,
             VoiceFiles,
-            PushToTalk,
-            VoiceChat,
+            KeyBindings,
             Speaking,
             AnthropicKey,
             GameData,
-            Overlay,
             Phrases,
             General,
         ];
@@ -88,10 +87,13 @@ internal sealed class SettingsModel : INotifyPropertyChanged
     /// <summary>Voice Files, whose downloads the player consents to.</summary>
     public VoiceFilesModel VoiceFiles { get; }
 
-    /// <summary>Push-to-Talk, whose buttons the player picks.</summary>
+    /// <summary>Key Bindings, every key the app uses, in its three sections.</summary>
+    public KeyBindingsModel KeyBindings { get; }
+
+    /// <summary>Key Bindings' Push-to-Talk, whose buttons the player picks.</summary>
     public PushToTalkModel PushToTalk { get; }
 
-    /// <summary>Voice Chat, whose mute key the player picks, sends and tests.</summary>
+    /// <summary>Key Bindings' Chat Mute Key, whose mute key the player picks, sends and tests.</summary>
     public VoiceChatModel VoiceChat { get; }
 
     /// <summary>Speaking, whose playback device and switches the player sets.</summary>
@@ -103,7 +105,7 @@ internal sealed class SettingsModel : INotifyPropertyChanged
     /// <summary>Game Data, whose store of places the player updates.</summary>
     public GameDataModel GameData { get; }
 
-    /// <summary>Overlay, whose hotkey the player picks.</summary>
+    /// <summary>Key Bindings' Overlay Hotkey, whose hotkey the player picks.</summary>
     public OverlayHotkeyModel Overlay { get; } = new();
 
     /// <summary>Phrases, the fixed phrases whose action has no key.</summary>
@@ -131,6 +133,13 @@ internal sealed class SettingsModel : INotifyPropertyChanged
             if (_current is AnthropicKeyModel key)
             {
                 key.Left();
+            }
+
+            // A section asked for and not yet brought into view is forgotten as the page goes, so that a later plain
+            // visit opens at its top.
+            if (value is not KeyBindingsModel)
+            {
+                KeyBindings.TakeAsked();
             }
 
             _current = value;
@@ -175,19 +184,41 @@ internal sealed class SettingsModel : INotifyPropertyChanged
     /// <summary>Opens the next step, leaving this one as it is.</summary>
     public ICommand Skip { get; }
 
-    /// <summary>Shows <paramref name="page"/>, as the app's <c>showPage</c>, <c>--page</c> or a step on the overview asks.</summary>
-    public void Show(SettingsPage page) => Current = Pages.First(p => p.Page == page);
+    /// <summary>
+    /// Shows <paramref name="page"/>, at Key Bindings' <paramref name="section"/> when one is named, as the app's
+    /// <c>showPage</c>, <c>--page</c> and <c>--section</c>, or a line on the overview asks.
+    /// </summary>
+    public void Show(SettingsPage page, KeySection? section)
+    {
+        Current = Pages.First(p => p.Page == page);
+        if (page != SettingsPage.KeyBindings)
+        {
+            return;
+        }
+
+        if (section is { } asked)
+        {
+            KeyBindings.ShowSection(asked);
+        }
+        else
+        {
+            KeyBindings.TakeAsked();
+        }
+    }
+
+    /// <summary>Shows <paramref name="page"/> at its top.</summary>
+    public void Show(SettingsPage page) => Show(page, section: null);
 
     /// <summary>
-    /// The window opens (ADR 0050 "The opening page"): at <paramref name="page"/> when one is asked for, shown as it is;
-    /// otherwise at the page the setup's state chooses, at once when the app has sent one since the window last
-    /// connected, and else at Status until the first one comes.
+    /// The window opens (ADR 0050 "The opening page"): at <paramref name="page"/> and its <paramref name="section"/>
+    /// when one is asked for, shown as it is; otherwise at the page the setup's state chooses, at once when the app has
+    /// sent one since the window last connected, and else at Status until the first one comes.
     /// </summary>
-    public void Opening(SettingsPage? page)
+    public void Opening(SettingsPage? page, KeySection? section = null)
     {
         if (page is { } asked)
         {
-            Show(asked);
+            Show(asked, section);
             Choosing = false;
             return;
         }
@@ -251,6 +282,7 @@ internal sealed class SettingsModel : INotifyPropertyChanged
     {
         Walking = false;
         AnthropicKey.Left();
+        KeyBindings.TakeAsked();
         var owed = _setupSeenOwed;
         _setupSeenOwed = false;
         return owed;
@@ -262,7 +294,7 @@ internal sealed class SettingsModel : INotifyPropertyChanged
         var next = _current.Page switch
         {
             SettingsPage.SettingUp => SettingsPage.GameTelemetry,
-            >= SettingsPage.GameTelemetry and < SettingsPage.Overlay => _current.Page + 1,
+            >= SettingsPage.GameTelemetry and < SettingsPage.GameData => _current.Page + 1,
             _ => SettingsPage.SettingUp,
         };
         if (next == SettingsPage.SettingUp)

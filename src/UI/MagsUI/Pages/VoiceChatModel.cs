@@ -5,13 +5,13 @@ using Mags.Protocol;
 namespace MagsUI.Pages;
 
 /// <summary>
-/// Voice Chat: the chat's push-to-mute key (ADR 0047, docs/voice-listening.md "Muting the Chat"). The page lists F13 to
-/// F24 with what makes each unusable, as the app sent them, and a usable one picked is sent to the app to keep. "Send
-/// key" and "Test" ask the app to send the key once, for the chat to record it, and to hold it, to see the chat mute;
-/// while either runs the page says what is happening and offers "Cancel". It says Discord's steps, and that the app
+/// Chat Mute Key, a section of Key Bindings: the chat's push-to-mute key (ADR 0047, docs/voice-listening.md "Muting the
+/// Chat"). It lists F13 to F24 with what makes each unusable, as the app sent them, and a usable one picked is sent to
+/// the app to keep. "Send key" and "Test" ask the app to send the key once, for the chat to record it, and to hold it,
+/// to see the chat mute; while either runs the section says what is happening and offers "Cancel". It says Discord's steps, and that the app
 /// can't see whether the chat mutes.
 /// </summary>
-internal sealed class VoiceChatModel : PageModel, INotifyPropertyChanged
+internal sealed class VoiceChatModel : SectionModel, INotifyPropertyChanged
 {
     private AppMessage.MuteKeys? _keys;
     private string _note = "";
@@ -21,7 +21,7 @@ internal sealed class VoiceChatModel : PageModel, INotifyPropertyChanged
 
     /// <param name="actions">The action running, which disables the page's actions and carries their end.</param>
     public VoiceChatModel(ActionModel actions)
-        : base(SettingsPage.VoiceChat)
+        : base(KeySection.ChatMuteKey)
     {
         Actions = actions;
         Send = new RelayCommand(() => Start(SendRequested));
@@ -191,5 +191,5 @@ internal sealed class VoiceChatModel : PageModel, INotifyPropertyChanged
     private void Raise(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }
 
-/// <summary>A key in the Voice Chat page's list: the game's <paramref name="Key"/>, its <paramref name="Name"/>, the line shown, and whether it can be the mute key.</summary>
+/// <summary>A key in Chat Mute Key's list: the game's <paramref name="Key"/>, its <paramref name="Name"/>, the line shown, and whether it can be the mute key.</summary>
 internal sealed record MuteKeyChoice(string Key, string Name, string Text, bool Usable);

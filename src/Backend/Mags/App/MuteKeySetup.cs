@@ -9,7 +9,7 @@ using Mags.Voice.Buttons;
 namespace Mags.App;
 
 /// <summary>
-/// The voice chat's mute key set up from the Voice Chat page (ADR 0047, docs/voice-listening.md "Muting the Chat"): the
+/// The voice chat's mute key set up from Key Bindings (ADR 0047, docs/voice-listening.md "Muting the Chat"): the
 /// keys it may be with what makes each unusable, the key kept, and the key sent once or held for the chat, as actions
 /// cancelled when the window goes. The rules, the send and the hold are <c>voice mute-key</c>'s, through the same code
 /// (<see cref="Option"/>, <see cref="SendAsync"/>, <see cref="HoldAsync"/>). Every member but those is called on the

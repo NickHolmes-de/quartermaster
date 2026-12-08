@@ -6,19 +6,19 @@ using Mags.Protocol;
 namespace MagsUI.Pages;
 
 /// <summary>
-/// Overlay (ADR 0047 "The overlay's hotkey", DATA-27): the overlay's hotkey the app holds, a free combination it
-/// offers, and "Pick", after which the page's own field takes the next combination pressed in it while it has the
-/// focus, and keeps nothing of the keys but the combination. The app registers it, or refuses it, and the page shows
-/// what the app answered.
+/// Overlay Hotkey, a section of Key Bindings (ADR 0047 "The overlay's hotkey", DATA-27): the overlay's hotkey the app
+/// holds, a free combination it offers, and "Pick", after which the section's own field takes the next combination
+/// pressed in it while it has the focus, and keeps nothing of the keys but the combination. The app registers it, or
+/// refuses it, and the section shows what the app answered.
 /// </summary>
-internal sealed class OverlayHotkeyModel : PageModel, INotifyPropertyChanged
+internal sealed class OverlayHotkeyModel : SectionModel, INotifyPropertyChanged
 {
     private AppMessage.OverlayHotkeyState? _state;
     private bool _picking;
     private string _note = "";
 
     public OverlayHotkeyModel()
-        : base(SettingsPage.Overlay)
+        : base(KeySection.OverlayHotkey)
     {
         Pick = new RelayCommand(() =>
         {

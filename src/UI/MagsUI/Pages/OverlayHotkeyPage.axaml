@@ -4,7 +4,7 @@
              x:Class="MagsUI.Pages.OverlayHotkeyPage"
              x:DataType="pages:OverlayHotkeyModel">
   <StackPanel Spacing="20">
-    <TextBlock Classes="h1" Text="{Binding Title}" />
+    <TextBlock Classes="h2" Text="{Binding Title}" />
     <TextBlock TextWrapping="Wrap"
                Classes="muted"
                Text="The hotkey shows or hides the overlay over the game, as the tray's &quot;Overlay&quot; does. Mags takes no combination the game uses, and has none until you pick one." />

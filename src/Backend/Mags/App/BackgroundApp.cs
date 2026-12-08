@@ -198,7 +198,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
     // The page asked for while no UI was connected, sent to the next UI that connects, since a UI already running but
     // not connected takes the page's start as a second start, which brings its window forward without the page.
-    private SettingsPage? _pageAsked;
+    private AppMessage.ShowPage? _pageAsked;
 
     // The game's folder in the settings as last checked (GAME-21), on the dispatcher: the install the game's parts take,
     // read from their own threads, and why none is; and why, as last logged, so that each problem is logged once in turn.
@@ -553,7 +553,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             message => _pipe?.Send(message),
             log);
 
-        // The Push-to-Talk page's picks: push-to-talk stops reading the buttons for each, under the gate the shutdown's
+        // Key Bindings' picks of a push-to-talk button: push-to-talk stops reading the buttons for each, under the gate the shutdown's
         // release takes, so that a pick the release overtakes pauses nothing (docs/voice-listening.md "Picking a Button").
         _buttonPicks = new ButtonPicks(
             voice.Picker,
@@ -574,7 +574,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             message => _pipe?.Send(message),
             log);
 
-        // The Voice Chat page's mute key, sent and held through push-to-talk's own, whose holds are counted, so that a
+        // Key Bindings' chat mute key, sent and held through push-to-talk's own, whose holds are counted, so that a
         // test that ends during a private press never lets the key up under it.
         _muteKeySetup = new MuteKeySetup(
             store,
@@ -1097,7 +1097,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             _muteKeySetup.SendKeys(_settings);
             _phraseList.BindingsMayHaveChanged();
 
-            // The free combination the Overlay page offers is worked out from the bindings too.
+            // The free combination Key Bindings offers for the overlay is worked out from the bindings too.
             _overlayHotkey.SendState();
         }
     }
@@ -1115,7 +1115,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         }
     }
 
-    /// <summary>On the dispatcher: keeps the overlay's hotkey the Overlay page picked, or clears it for null.</summary>
+    /// <summary>On the dispatcher: keeps the overlay's hotkey Key Bindings picked, or clears it for null.</summary>
     private void SetOverlayHotkey(Hotkey? hotkey)
     {
         if (_overlayHotkey.Set(hotkey, _settings) is { } changed)
@@ -1163,7 +1163,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     }
 
     /// <summary>
-    /// On the dispatcher: keeps the mute key the Voice Chat page picked, when nothing makes it unusable (LOCAL-13), and
+    /// On the dispatcher: keeps the mute key Key Bindings picked, when nothing makes it unusable (LOCAL-13), and
     /// uses it from the next press.
     /// </summary>
     private void SetMuteKey(string key)
@@ -1186,7 +1186,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     }
 
     /// <summary>
-    /// On the dispatcher: forgets the mode's button, as the Push-to-Talk page's "Clear" asks, and sends the window what
+    /// On the dispatcher: forgets the mode's button, as Key Bindings' "Clear" asks, and sends the window what
     /// was written. Push-to-talk starts again with the buttons left as the watcher sees the settings change.
     /// </summary>
     private void ClearButton(ButtonMode mode)
@@ -1319,15 +1319,15 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     public void OpenSettings() => PostUnlessStopped(() => OpenUi(overlay: false));
 
     /// <summary>
-    /// Opens the settings window at <paramref name="page"/>: a connected UI is sent a <c>showPage</c>, and none is
-    /// started with the page's argument and sent the <c>showPage</c> as it connects (docs/app-pipe.md "The Settings"),
-    /// so that a tray item can open a page.
+    /// Opens the settings window at <paramref name="page"/>: a connected UI is sent the <c>showPage</c>, and none is
+    /// started with the page's and section's arguments and sent the <c>showPage</c> as it connects (docs/app-pipe.md
+    /// "The Settings"), so that a tray item can open a page at its section.
     /// </summary>
-    public void OpenSettingsAt(SettingsPage page) => PostUnlessStopped(() =>
+    public void OpenSettingsAt(AppMessage.ShowPage page) => PostUnlessStopped(() =>
     {
         if (_uiConnected)
         {
-            _pipe?.Send(new AppMessage.ShowPage(page));
+            _pipe?.Send(page);
             return;
         }
 
@@ -1384,7 +1384,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     /// Starts the UI executable, for its overlay alone or its window; false, logged, when it could not be. None is started
     /// while an update is applied, which waits for the UI to end.
     /// </summary>
-    private bool OpenUi(bool overlay, SettingsPage? page = null, bool activate = true)
+    private bool OpenUi(bool overlay, AppMessage.ShowPage? page = null, bool activate = true)
     {
         if (_applyingUpdate)
         {
@@ -1426,7 +1426,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         if (_pageAsked is { } page)
         {
             _pageAsked = null;
-            _pipe?.Send(new AppMessage.ShowPage(page));
+            _pipe?.Send(page);
         }
 
         _windowActions.WindowConnected();

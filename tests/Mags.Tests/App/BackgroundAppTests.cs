@@ -546,9 +546,9 @@ public sealed class BackgroundAppTests : IDisposable
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         await using var ui = await OpenUiAsync();
 
-        _app.OpenSettingsAt(SettingsPage.VoiceChat);
+        _app.OpenSettingsAt(new AppMessage.ShowPage(SettingsPage.KeyBindings, KeySection.ChatMuteKey));
 
-        Assert.Equal(new AppMessage.ShowPage(SettingsPage.VoiceChat), await ReadAsync(ui));
+        Assert.Equal(new AppMessage.ShowPage(SettingsPage.KeyBindings, KeySection.ChatMuteKey), await ReadAsync(ui));
         Assert.Empty(_commands);
 
         await _app.ShutdownAsync();
@@ -561,14 +561,14 @@ public sealed class BackgroundAppTests : IDisposable
         var run = _app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
-        _app.OpenSettingsAt(SettingsPage.VoiceChat);
+        _app.OpenSettingsAt(new AppMessage.ShowPage(SettingsPage.KeyBindings, KeySection.ChatMuteKey));
 
-        await Eventually(() => _commands.Contains(UiStarted + " at voiceChat"));
+        await Eventually(() => _commands.Contains(UiStarted + " at keyBindings#chatMuteKey"));
 
         // A UI already running took the start as a second start, so the page is sent as a UI connects, once.
         await using (var ui = await OpenUiAsync())
         {
-            Assert.Equal(new AppMessage.ShowPage(SettingsPage.VoiceChat), await ReadAsync(ui));
+            Assert.Equal(new AppMessage.ShowPage(SettingsPage.KeyBindings, KeySection.ChatMuteKey), await ReadAsync(ui));
         }
 
         await using var again = await OpenUiAsync();
@@ -1056,7 +1056,7 @@ public sealed class BackgroundAppTests : IDisposable
     [Theory]
     [InlineData("SwitchOnTelemetry", "gameTelemetry")]
     [InlineData("SetUpVoice", "voiceFiles")]
-    [InlineData("PickButtons", "pushToTalk")]
+    [InlineData("PickButtons", "keyBindings#pushToTalk")]
     [InlineData("UpdatePlaces", "gameData")]
     public async Task MenuItem_ASetupItem_OpensItsPageAndNoTerminal(string item, string page)
     {
@@ -2074,9 +2074,15 @@ public sealed class BackgroundAppTests : IDisposable
         /// Kept among the commands as <see cref="UiStarted"/>, or <see cref="UiStartedForOverlay"/>, with the page
         /// and " behind" when it is not activated.
         /// </summary>
-        public string? OpenUi(bool overlay, SettingsPage? page = null, bool activate = true)
+        public string? OpenUi(bool overlay, AppMessage.ShowPage? page = null, bool activate = true)
         {
-            commands.Add((overlay ? UiStartedForOverlay : UiStarted) + (page is { } shown ? $" at {shown.Name}" : "") + (activate ? "" : " behind"));
+            var at = page switch
+            {
+                { Section: { } section } => $" at {page.Page.Name}#{section.Name}",
+                { } shown => $" at {shown.Page.Name}",
+                null => "",
+            };
+            commands.Add((overlay ? UiStartedForOverlay : UiStarted) + at + (activate ? "" : " behind"));
             return null;
         }
     }

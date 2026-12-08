@@ -17,7 +17,7 @@ internal abstract class PageModel(SettingsPage page)
     public string Title => TitleOf(Page);
 
     /// <summary>Whether it is one of the setup's steps, which the first start walks in order.</summary>
-    public bool IsStep => Page is >= SettingsPage.GameTelemetry and <= SettingsPage.Overlay;
+    public bool IsStep => Page is >= SettingsPage.GameTelemetry and <= SettingsPage.GameData;
 
     /// <summary>The title of <paramref name="page"/>.</summary>
     public static string TitleOf(SettingsPage page) => page switch
@@ -26,16 +26,78 @@ internal abstract class PageModel(SettingsPage page)
         SettingsPage.Status => "Status",
         SettingsPage.GameTelemetry => "Game Telemetry",
         SettingsPage.VoiceFiles => "Voice Files",
-        SettingsPage.PushToTalk => "Push-to-Talk",
-        SettingsPage.VoiceChat => "Voice Chat",
+        SettingsPage.KeyBindings => "Key Bindings",
         SettingsPage.Speaking => "Speaking",
         SettingsPage.AnthropicKey => "Anthropic Key",
         SettingsPage.GameData => "Game Data",
-        SettingsPage.Overlay => "Overlay",
         SettingsPage.Phrases => "Phrases",
         SettingsPage.General => "General",
         _ => page.ToString(),
     };
+
+    /// <summary>The title of Key Bindings' <paramref name="section"/>, as the page and the overview name it.</summary>
+    public static string TitleOf(KeySection section) => section switch
+    {
+        KeySection.PushToTalk => "Push-to-Talk",
+        KeySection.ChatMuteKey => "Chat Mute Key",
+        KeySection.OverlayHotkey => "Overlay Hotkey",
+        _ => section.ToString(),
+    };
+}
+
+/// <summary>
+/// A section of Key Bindings (ADR 0050 "Key Bindings, one step in place of three"), which the page shows through the
+/// view of its type, under its title.
+/// </summary>
+/// <param name="section">Which section it is.</param>
+internal abstract class SectionModel(KeySection section)
+{
+    /// <summary>Which section it is.</summary>
+    public KeySection Section { get; } = section;
+
+    /// <summary>The section's title.</summary>
+    public string Title => PageModel.TitleOf(Section);
+}
+
+/// <summary>
+/// Key Bindings (ADR 0050 "Key Bindings, one step in place of three"): every key the app uses, in three sections, each
+/// working as its own page did: the push-to-talk buttons, the chat's mute key, and the overlay's hotkey. A section asked
+/// for is brought into view by the page's view.
+/// </summary>
+internal sealed class KeyBindingsModel(PushToTalkModel pushToTalk, VoiceChatModel chatMuteKey, OverlayHotkeyModel overlayHotkey)
+    : PageModel(SettingsPage.KeyBindings)
+{
+    /// <summary>The push-to-talk buttons, private and shared.</summary>
+    public PushToTalkModel PushToTalk { get; } = pushToTalk;
+
+    /// <summary>The chat's mute key, with Discord's steps, its send and its test.</summary>
+    public VoiceChatModel ChatMuteKey { get; } = chatMuteKey;
+
+    /// <summary>The overlay's hotkey.</summary>
+    public OverlayHotkeyModel OverlayHotkey { get; } = overlayHotkey;
+
+    private KeySection? _asked;
+
+    /// <summary>
+    /// Raised each time a section is asked for, even one asked for before, so that a view already shown brings it into
+    /// view; a view shown after the ask takes it as it loads.
+    /// </summary>
+    public event Action? SectionAsked;
+
+    /// <summary>Asks the view to bring <paramref name="section"/> into view, once.</summary>
+    public void ShowSection(KeySection section)
+    {
+        _asked = section;
+        SectionAsked?.Invoke();
+    }
+
+    /// <summary>The section asked for and not yet brought into view, which is then forgotten; null for none.</summary>
+    public KeySection? TakeAsked()
+    {
+        var asked = _asked;
+        _asked = null;
+        return asked;
+    }
 }
 
 /// <summary>

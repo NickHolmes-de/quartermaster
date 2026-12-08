@@ -86,15 +86,15 @@ internal sealed class TrayWindow(AppLog log) : ITray
     }
 
     /// <summary>
-    /// The settings window's page a setup item of the menu opens (ADR 0047 "The console commands' home"); null for an
-    /// item that opens none.
+    /// The settings window's page, and its section where it has them, a setup item of the menu opens (ADR 0047 "The
+    /// console commands' home", ADR 0050 "Key Bindings, one step in place of three"); null for an item that opens none.
     /// </summary>
-    internal static SettingsPage? PageOf(MenuItem item) => item switch
+    internal static AppMessage.ShowPage? PageOf(MenuItem item) => item switch
     {
-        MenuItem.SetUpVoice => SettingsPage.VoiceFiles,
-        MenuItem.PickButtons => SettingsPage.PushToTalk,
-        MenuItem.UpdatePlaces => SettingsPage.GameData,
-        MenuItem.SwitchOnTelemetry => SettingsPage.GameTelemetry,
+        MenuItem.SetUpVoice => new(SettingsPage.VoiceFiles),
+        MenuItem.PickButtons => new(SettingsPage.KeyBindings, KeySection.PushToTalk),
+        MenuItem.UpdatePlaces => new(SettingsPage.GameData),
+        MenuItem.SwitchOnTelemetry => new(SettingsPage.GameTelemetry),
         _ => null,
     };
 
@@ -478,7 +478,7 @@ internal sealed class TrayWindow(AppLog log) : ITray
         switch (item)
         {
             case MenuItem.SetUpVoice or MenuItem.PickButtons or MenuItem.UpdatePlaces or MenuItem.SwitchOnTelemetry:
-                commands.OpenSettingsAt(PageOf(item)!.Value);
+                commands.OpenSettingsAt(PageOf(item)!);
                 break;
             case MenuItem.StartWithWindows:
                 commands.ToggleStartWithWindows();

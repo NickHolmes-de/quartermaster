@@ -8,15 +8,37 @@ public sealed class UiStartTests
     [Fact]
     public void Parse_NoArguments_IsTheWindowActivatedOnTheOverview()
     {
-        Assert.Equal(new UiStart(OverlayOnly: false, Page: null, Activate: true), UiStart.Parse([]));
+        Assert.Equal(new UiStart(OverlayOnly: false, Page: null, Section: null, Activate: true), UiStart.Parse([]));
     }
 
     [Fact]
     public void Parse_APageNotActivated_ReadsBoth()
     {
         Assert.Equal(
-            new UiStart(OverlayOnly: false, Page: SettingsPage.VoiceChat, Activate: false),
-            UiStart.Parse(["--page", "voiceChat", "--no-activate"]));
+            new UiStart(OverlayOnly: false, Page: SettingsPage.Speaking, Section: null, Activate: false),
+            UiStart.Parse(["--page", "speaking", "--no-activate"]));
+    }
+
+    [Fact]
+    public void Parse_APageAndASection_ReadsBoth()
+    {
+        Assert.Equal(
+            new UiStart(OverlayOnly: false, Page: SettingsPage.KeyBindings, Section: KeySection.ChatMuteKey, Activate: true),
+            UiStart.Parse(["--page", "keyBindings", "--section", "chatMuteKey"]));
+    }
+
+    [Theory]
+    [InlineData("nowhere")]
+    [InlineData("ChatMuteKey")]
+    public void Parse_ASectionNoneHas_IsThePagesTop(string name)
+    {
+        Assert.Null(UiStart.Parse(["--page", "keyBindings", "--section", name]).Section);
+    }
+
+    [Fact]
+    public void Parse_ASectionWithNoPage_IsDropped()
+    {
+        Assert.Null(UiStart.Parse(["--section", "pushToTalk"]).Section);
     }
 
     [Fact]
@@ -27,7 +49,8 @@ public sealed class UiStartTests
 
     [Theory]
     [InlineData("nowhere")]
-    [InlineData("VoiceChat")]
+    [InlineData("Speaking")]
+    [InlineData("voiceChat")]
     public void Parse_APageNoneHas_IsTheOverview(string name)
     {
         Assert.Null(UiStart.Parse(["--page", name]).Page);

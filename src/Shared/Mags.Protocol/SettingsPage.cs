@@ -23,11 +23,8 @@ public enum SettingsPage
     /// <summary>The voice's files and their downloads.</summary>
     VoiceFiles,
 
-    /// <summary>The push-to-talk buttons.</summary>
-    PushToTalk,
-
-    /// <summary>The voice chat's mute key.</summary>
-    VoiceChat,
+    /// <summary>Every key the app uses, in its sections (<see cref="KeySection"/>).</summary>
+    KeyBindings,
 
     /// <summary>The clips, the test speech, the playback device, and the callouts and the debriefs.</summary>
     Speaking,
@@ -38,9 +35,6 @@ public enum SettingsPage
     /// <summary>The store of places.</summary>
     GameData,
 
-    /// <summary>The overlay's hotkey.</summary>
-    Overlay,
-
     /// <summary>The fixed phrases whose action has no keyboard binding.</summary>
     Phrases,
 
@@ -48,7 +42,25 @@ public enum SettingsPage
     General,
 }
 
-/// <summary>A page's name, as a message and the UI's command line write it.</summary>
+/// <summary>
+/// A section of Key Bindings (ADR 0050 "Key Bindings, one step in place of three"), in the page's order, which a page
+/// asked for may name, so that a tray item or the overview opens the page at it. Written as its camelCase name, in
+/// <c>showPage</c> and after <see cref="Contract.SectionArgument"/>.
+/// </summary>
+[JsonConverter(typeof(KeySectionConverter))]
+public enum KeySection
+{
+    /// <summary>The push-to-talk buttons, private and shared.</summary>
+    PushToTalk,
+
+    /// <summary>The voice chat's mute key, with Discord's steps, its send and its test.</summary>
+    ChatMuteKey,
+
+    /// <summary>The overlay's hotkey.</summary>
+    OverlayHotkey,
+}
+
+/// <summary>A page's and a section's name, as a message and the UI's command line write them.</summary>
 public static class SettingsPageNames
 {
     extension(SettingsPage page)
@@ -57,10 +69,23 @@ public static class SettingsPageNames
         public string Name => JsonNamingPolicy.CamelCase.ConvertName(page.ToString());
     }
 
+    extension(KeySection section)
+    {
+        /// <summary>The section's camelCase name, as <c>pushToTalk</c>.</summary>
+        public string Name => JsonNamingPolicy.CamelCase.ConvertName(section.ToString());
+    }
+
     /// <summary>The page named <paramref name="name"/>, matched exactly; null for none.</summary>
     public static SettingsPage? Find(string? name) =>
         Enum.GetValues<SettingsPage>().Select(page => (SettingsPage?)page).FirstOrDefault(page => page!.Value.Name == name);
+
+    /// <summary>The section named <paramref name="name"/>, matched exactly; null for none.</summary>
+    public static KeySection? FindSection(string? name) =>
+        Enum.GetValues<KeySection>().Select(section => (KeySection?)section).FirstOrDefault(section => section!.Value.Name == name);
 }
 
 /// <summary>Writes a <see cref="SettingsPage"/> as its camelCase name, and reads no number.</summary>
 internal sealed class SettingsPageConverter() : JsonStringEnumConverter<SettingsPage>(JsonNamingPolicy.CamelCase, allowIntegerValues: false);
+
+/// <summary>Writes a <see cref="KeySection"/> as its camelCase name, and reads no number.</summary>
+internal sealed class KeySectionConverter() : JsonStringEnumConverter<KeySection>(JsonNamingPolicy.CamelCase, allowIntegerValues: false);

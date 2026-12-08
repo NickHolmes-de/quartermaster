@@ -191,7 +191,7 @@ public sealed class SettingsModelTests
         while (_model.Current.Page != SettingsPage.SettingUp);
 
         Assert.Equal(
-            [SettingsPage.GameTelemetry, SettingsPage.VoiceFiles, SettingsPage.PushToTalk, SettingsPage.VoiceChat, SettingsPage.Speaking, SettingsPage.AnthropicKey, SettingsPage.GameData, SettingsPage.Overlay, SettingsPage.SettingUp],
+            [SettingsPage.GameTelemetry, SettingsPage.VoiceFiles, SettingsPage.KeyBindings, SettingsPage.Speaking, SettingsPage.AnthropicKey, SettingsPage.GameData, SettingsPage.SettingUp],
             shown);
         Assert.False(_model.Walking);
     }
@@ -249,11 +249,75 @@ public sealed class SettingsModelTests
         Assert.Equal(SettingsPage.GameData, _model.Current.Page);
     }
 
+    [Theory]
+    [InlineData("PushToTalk")]
+    [InlineData("ChatMuteKey")]
+    [InlineData("OverlayHotkey")]
+    public void Step_AKeySectionsOpen_ShowsKeyBindingsAndAsksForItsSection(string name)
+    {
+        var section = Enum.Parse<KeySection>(name);
+
+        _model.SettingUp.Steps.Single(step => step.Section == section).Open.Execute(null);
+
+        Assert.Same(_model.KeyBindings, _model.Current);
+        Assert.Equal(section, _model.KeyBindings.TakeAsked());
+        Assert.Null(_model.KeyBindings.TakeAsked());
+    }
+
+    [Fact]
+    public void Show_KeyBindingsWithNoSection_AsksForNone()
+    {
+        _model.Show(SettingsPage.KeyBindings, section: null);
+
+        Assert.Null(_model.KeyBindings.TakeAsked());
+    }
+
+    [Fact]
+    public void Opening_KeyBindingsAtASection_AsksForIt()
+    {
+        _model.Opening(SettingsPage.KeyBindings, KeySection.OverlayHotkey);
+
+        Assert.Same(_model.KeyBindings, _model.Current);
+        Assert.Equal(KeySection.OverlayHotkey, _model.KeyBindings.TakeAsked());
+    }
+
+    [Fact]
+    public void KeyBindings_HoldsTheThreeSectionsInOrder()
+    {
+        Assert.Equal(
+            [KeySection.PushToTalk, KeySection.ChatMuteKey, KeySection.OverlayHotkey],
+            new SectionModel[] { _model.KeyBindings.PushToTalk, _model.KeyBindings.ChatMuteKey, _model.KeyBindings.OverlayHotkey }.Select(section => section.Section));
+        Assert.Same(_model.PushToTalk, _model.KeyBindings.PushToTalk);
+    }
+
     [Fact]
     public void Steps_NoState_AreNotKnownYet()
     {
-        Assert.All(_model.SettingUp.Steps, step => Assert.Equal(StepModel.Unknown, step.State));
-        Assert.All(_model.SettingUp.Steps, step => Assert.False(step.ShowsWithout));
+        var seen = _model.SettingUp.Steps.Where(step => step.Section != KeySection.ChatMuteKey).ToList();
+        Assert.All(seen, step => Assert.Equal(StepModel.Unknown, step.State));
+        Assert.All(seen, step => Assert.False(step.ShowsWithout));
+    }
+
+    [Fact]
+    public void Steps_ChatMuteKey_IsToCheckWhateverTheState()
+    {
+        var chat = _model.SettingUp.Steps.Single(step => step.Section == KeySection.ChatMuteKey);
+        Assert.Equal(("Check it in your chat", true), (chat.State, chat.ShowsWithout));
+
+        _model.ShowSetup(NotSeen);
+        _model.ShowSetup(null);
+
+        Assert.Equal(("Check it in your chat", true), (chat.State, chat.ShowsWithout));
+    }
+
+    [Fact]
+    public void Show_AnotherPage_ForgetsASectionNotYetShown()
+    {
+        _model.Show(SettingsPage.KeyBindings, KeySection.OverlayHotkey);
+
+        _model.Show(SettingsPage.General);
+
+        Assert.Null(_model.KeyBindings.TakeAsked());
     }
 
     [Fact]
@@ -261,13 +325,16 @@ public sealed class SettingsModelTests
     {
         _model.ShowSetup(NotSeen);
 
-        var steps = _model.SettingUp.Steps.ToDictionary(step => step.Page);
-        Assert.Equal(SettingsPage.GameTelemetry, _model.SettingUp.Steps[0].Page);
-        Assert.Equal(("Not done", true), (steps[SettingsPage.GameTelemetry].State, steps[SettingsPage.GameTelemetry].ShowsWithout));
-        Assert.Equal(("Done", false), (steps[SettingsPage.VoiceFiles].State, steps[SettingsPage.VoiceFiles].ShowsWithout));
-        Assert.Equal(("Not done", true), (steps[SettingsPage.PushToTalk].State, steps[SettingsPage.PushToTalk].ShowsWithout));
-        Assert.Equal(("Check it in your chat", true), (steps[SettingsPage.VoiceChat].State, steps[SettingsPage.VoiceChat].ShowsWithout));
-        Assert.Equal("Without one: no spoken command or question.", steps[SettingsPage.PushToTalk].Without);
+        var steps = _model.SettingUp.Steps.ToDictionary(step => step.Title);
+        Assert.Equal(
+            ["Game Telemetry", "Voice Files", "Push-to-Talk", "Chat Mute Key", "Overlay Hotkey", "Speaking", "Anthropic Key", "Game Data"],
+            _model.SettingUp.Steps.Select(step => step.Title));
+        Assert.Equal(("Not done", true), (steps["Game Telemetry"].State, steps["Game Telemetry"].ShowsWithout));
+        Assert.Equal(("Done", false), (steps["Voice Files"].State, steps["Voice Files"].ShowsWithout));
+        Assert.Equal(("Not done", true), (steps["Push-to-Talk"].State, steps["Push-to-Talk"].ShowsWithout));
+        Assert.Equal(("Check it in your chat", true), (steps["Chat Mute Key"].State, steps["Chat Mute Key"].ShowsWithout));
+        Assert.Equal(("Not done", true), (steps["Overlay Hotkey"].State, steps["Overlay Hotkey"].ShowsWithout));
+        Assert.Equal("Without one: no spoken command or question.", steps["Push-to-Talk"].Without);
     }
 
     [Fact]
@@ -277,6 +344,6 @@ public sealed class SettingsModelTests
 
         _model.ShowSetup(null);
 
-        Assert.All(_model.SettingUp.Steps.Where(step => step.Page != SettingsPage.VoiceChat), step => Assert.Equal(StepModel.Unknown, step.State));
+        Assert.All(_model.SettingUp.Steps.Where(step => step.Section != KeySection.ChatMuteKey), step => Assert.Equal(StepModel.Unknown, step.State));
     }
 }

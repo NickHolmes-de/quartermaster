@@ -52,7 +52,7 @@ internal static class MuteKeyCommand
             return 1;
         }
 
-        // The send and the hold are the Voice Chat page's, through the same code.
+        // The send and the hold are Key Bindings', through the same code.
         var mute = new SettingsChatMute(keyboard, bindings);
         mute.Use(key);
         if (send)
@@ -158,8 +158,8 @@ internal static class MuteKeyCommand
     }
 
     /// <summary>
-    /// Why the key can't be the mute key, or null when it can, by <see cref="MuteKeySetup.Option"/>, the Voice Chat
-    /// page's rule too.
+    /// Why the key can't be the mute key, or null when it can, by <see cref="MuteKeySetup.Option"/>, Key Bindings'
+    /// rule too.
     /// </summary>
     private static string? Problem(ActionBindings bindings, PushToTalkButtons buttons, string key) =>
         MuteKeySetup.Option(bindings, buttons, key) switch

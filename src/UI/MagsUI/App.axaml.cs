@@ -44,7 +44,7 @@ internal sealed partial class App : Application
     public Action? Exiting { get; init; }
 
     /// <summary>How the background app started the UI: for the overlay alone, or its window at a page.</summary>
-    public UiStart Start { get; init; } = new(OverlayOnly: false, Page: null, Activate: true);
+    public UiStart Start { get; init; } = new(OverlayOnly: false, Page: null, Section: null, Activate: true);
 
     public App() => _settings = new SettingsModel(_model, new CredentialKeyStore());
 
@@ -127,7 +127,7 @@ internal sealed partial class App : Application
             _settings.General.GameFolderRequested += folder => _ = RequestAsync(new UiMessage.SetGameFolder(folder), _model.ShowGameFolderNotSent);
             if (!Start.OverlayOnly)
             {
-                OpenWindow(Start.Page, Start.Activate);
+                OpenWindow(Start.Page is { } page ? new AppMessage.ShowPage(page, Start.Section) : null, Start.Activate);
             }
 
             _ = Task.Run(() => link.RunAsync(_token));
@@ -140,10 +140,10 @@ internal sealed partial class App : Application
     public void BringForward() => Dispatcher.UIThread.Post(() => OpenWindow());
 
     /// <summary>
-    /// On the UI thread: opens the settings window at <paramref name="page"/>, when given, activated unless not
-    /// <paramref name="activate"/>, or brings it forward at that page when it is open.
+    /// On the UI thread: opens the settings window at <paramref name="page"/>'s page and section, when given, activated
+    /// unless not <paramref name="activate"/>, or brings it forward at that page when it is open.
     /// </summary>
-    private void OpenWindow(SettingsPage? page = null, bool activate = true)
+    private void OpenWindow(AppMessage.ShowPage? page = null, bool activate = true)
     {
         // A UI the app asked to close opens nothing, so that it ends.
         if (_follower.Closing)
@@ -155,7 +155,7 @@ internal sealed partial class App : Application
         {
             if (page is { } shown)
             {
-                _settings.Show(shown);
+                _settings.Show(shown.Page, shown.Section);
             }
 
             _window.BringForward();
@@ -163,7 +163,7 @@ internal sealed partial class App : Application
         }
 
         // A window that opens takes the page asked for, or the one the setup's state chooses (ADR 0050 "The opening page").
-        _settings.Opening(page);
+        _settings.Opening(page?.Page, page?.Section);
         _window = new MainWindow { DataContext = _settings, ShowActivated = activate };
         _window.Closed += (_, _) =>
         {

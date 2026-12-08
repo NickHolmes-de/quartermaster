@@ -181,13 +181,13 @@ public sealed class BackgroundLinkTests : IDisposable
         var state = new AppMessage.SetupState(Seen: false, GameTelemetry: false, VoiceFiles: true, PushToTalk: false, Speaking: false, AnthropicKey: false, GameData: false, Overlay: false);
         var stream = new MemoryStream();
         await PipeFraming.WriteAsync(stream, state, TestContext.Current.CancellationToken);
-        await PipeFraming.WriteAsync(stream, new AppMessage.ShowPage(SettingsPage.PushToTalk), TestContext.Current.CancellationToken);
+        await PipeFraming.WriteAsync(stream, new AppMessage.ShowPage(SettingsPage.KeyBindings, KeySection.PushToTalk), TestContext.Current.CancellationToken);
         await PipeFraming.WriteAsync(stream, new AppMessage.GameFolderRefused(GameFolderProblem.NotOnThisPc), TestContext.Current.CancellationToken);
         stream.Position = 0;
         _outcomes.Enqueue(() => new HandshakeOpened(new UiEnd(stream)));
         var link = Link();
         var states = new List<AppMessage.SetupState>();
-        var pages = new List<SettingsPage>();
+        var pages = new List<AppMessage.ShowPage>();
         var problems = new List<GameFolderProblem>();
         link.SetupChanged += states.Add;
         link.PageAsked += pages.Add;
@@ -196,7 +196,7 @@ public sealed class BackgroundLinkTests : IDisposable
         await link.RunAsync(_stop.Token);
 
         Assert.Equal([state], states);
-        Assert.Equal([SettingsPage.PushToTalk], pages);
+        Assert.Equal([new AppMessage.ShowPage(SettingsPage.KeyBindings, KeySection.PushToTalk)], pages);
         Assert.Equal([GameFolderProblem.NotOnThisPc], problems);
     }
 

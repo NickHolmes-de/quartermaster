@@ -42,7 +42,8 @@ public sealed class PipeFramingTests
             new AppMessage.SetupState(Seen: false, GameTelemetry: true, VoiceFiles: true, PushToTalk: false, Speaking: true, AnthropicKey: false, GameData: true, Overlay: false),
             """{"type":"setupState","seen":false,"gameTelemetry":true,"voiceFiles":true,"pushToTalk":false,"speaking":true,"anthropicKey":false,"gameData":true,"overlay":false}"""
         },
-        { new AppMessage.ShowPage(SettingsPage.AnthropicKey), """{"type":"showPage","page":"anthropicKey"}""" },
+        { new AppMessage.ShowPage(SettingsPage.AnthropicKey), """{"type":"showPage","page":"anthropicKey","section":null}""" },
+        { new AppMessage.ShowPage(SettingsPage.KeyBindings, KeySection.ChatMuteKey), """{"type":"showPage","page":"keyBindings","section":"chatMuteKey"}""" },
         { new AppMessage.ActionStarted(3, ActionKind.UpdateGameData), """{"type":"actionStarted","id":3,"kind":"updateGameData"}""" },
         { new AppMessage.ActionProgress(3, new ActionStep.Share(0.5)), """{"type":"actionProgress","id":3,"step":{"type":"share","value":0.5}}""" },
         { new AppMessage.ActionEnded(3, ActionKind.Downloads, ActionOutcome.Cancelled), """{"type":"actionEnded","id":3,"kind":"downloads","outcome":"cancelled"}""" },
