@@ -1010,6 +1010,102 @@ public sealed class AnswersTests : IDisposable
         Assert.Equal(PhraseTable.Commands.Select(c => c.Name), actions);
     }
 
+    [Fact]
+    public async Task AskTyped_AQuestion_OffersNoGameAction_AndShowsTheAnswerWithoutSpeakingIt()
+    {
+        var shown = new List<object>();
+        _llm.Call(Query());
+        _llm.Answer("Mining made 41,000 aUEC this month. That is 16,400 an hour.");
+
+        await _answers.AskTypedAsync("what did mining make this month", saying => shown.Add(saying.Value!), TestContext.Current.CancellationToken);
+
+        Assert.Empty(_said);
+        Assert.Equal(["Mining made 41,000 aUEC this month.", "That is 16,400 an hour."], shown.OfType<TextSaying>().Select(t => t.Text));
+        Assert.All(_llm.Requests, request =>
+        {
+            Assert.Equal([LlmTools.Query, LlmTools.ShipBuild], request.Tools.Select(t => t.Name));
+            Assert.Equal(Answers.TypedSystemPrompt, request.System);
+        });
+    }
+
+    [Fact]
+    public async Task AskTyped_AQuestionAskingForAnAction_CarriesNoneOut()
+    {
+        var shown = new List<object>();
+        _llm.Call(("game_action", """{"action": "deploy_landing_gear"}"""));
+        _llm.Answer("You'll have to do that from your seat.");
+
+        var ending = await _answers.AskTypedAsync("put the wheels down", saying => shown.Add(saying.Value!), TestContext.Current.CancellationToken);
+
+        Assert.Empty(_carried);
+        Assert.Empty(_said);
+        Assert.Equal(ExchangeOutcome.Answered, ending.Outcome);
+        Assert.DoesNotContain(shown, said => said is ClipSaying { Clip: ClipTable.CommandOnItsOwn });
+        var result = Assert.IsType<ToolResultBlock>(Assert.Single(_llm.Requests[1].Messages[^1].Content).Value);
+        Assert.True(result.IsError);
+        Assert.Contains(Answers.NotCarriedOutTyped, result.Text(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AskTyped_NoKey_ShowsTheClipAndSpeaksNothing()
+    {
+        _keys.Keys.Clear();
+        var shown = new List<object>();
+
+        await _answers.AskTypedAsync("what did I make", saying => shown.Add(saying.Value!), TestContext.Current.CancellationToken);
+
+        Assert.Empty(_said);
+        Assert.Equal(ClipTable.NoKey, Assert.IsType<ClipSaying>(Assert.Single(shown)).Clip);
+    }
+
+    [Fact]
+    public async Task AskTyped_PastSixtyExchangesInTheHour_StartsNone()
+    {
+        var budget = new ExchangeBudget(TimeProvider.System);
+        for (var i = 0; i < ExchangeBudget.Most; i++)
+        {
+            Assert.True(budget.TryStart());
+        }
+
+        var answers = new Answers(_sender, _readings, budget, Say, (phrases, _) => _carried.Add(phrases), _time, _log);
+        var shown = new List<object>();
+
+        await answers.AskTypedAsync("what did I make", saying => shown.Add(saying.Value!), TestContext.Current.CancellationToken);
+
+        Assert.Empty(_llm.Requests);
+        Assert.Equal(ClipTable.AnswersPaused, Assert.IsType<ClipSaying>(Assert.Single(shown)).Clip);
+    }
+
+    [Fact]
+    public async Task AskTyped_LogsNoWordOfTheQuestionOrTheAnswer()
+    {
+        (_store.Columns, _store.Rows, _store.Names) = (["faction", "profit_auec"], [["MARKERFACTION", "41,000"]], ["MARKERFACTION"]);
+        _llm.Call(Query("SELECT faction, sum(profit_auec) AS profit_auec FROM runs WHERE faction = 'MARKERSQL' GROUP BY faction"));
+        _llm.Answer("MARKERFACTION paid 41,000 aUEC, MARKERANSWER.");
+
+        await _answers.AskTypedAsync("what did MARKERQUESTION pay", _ => { }, TestContext.Current.CancellationToken);
+
+        var log = _logText.ToString();
+        Assert.Contains("A typed exchange started", log, StringComparison.Ordinal);
+        Assert.DoesNotContain("MARKER", log, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AskTyped_SendsNoFieldBeyondTheAllowList()
+    {
+        _llm.Call(Query(), Query("SELECT ship, profit_auec FROM runs ORDER BY run DESC LIMIT 1"));
+        _llm.Answer("Done.");
+
+        await _answers.AskTypedAsync("my last run", _ => { }, TestContext.Current.CancellationToken);
+
+        var request = System.Text.Encoding.UTF8.GetString(MessagesClient.Write(_llm.Requests[1]).Span);
+        foreach (var field in new[] { "balance", "title", "contract_id", "session", "zone", "seat", "channel", "build", "handle" })
+        {
+            Assert.DoesNotContain($"\\u0022{field}\\u0022", request, StringComparison.Ordinal);
+            Assert.DoesNotContain($"\"{field}\"", request, StringComparison.Ordinal);
+        }
+    }
+
     private void Say(Saying saying)
     {
         lock (_said)

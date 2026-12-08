@@ -113,6 +113,12 @@ public static class LlmTools
     /// </summary>
     public static IReadOnlyList<ToolDefinition> All { get; } = [QueryTool, ShipBuildTool, GameActionTool];
 
+    /// <summary>
+    /// The tools a typed question is offered: those that read, and never the game's actions, so that the pipe takes no
+    /// command that acts in the game (LOCAL-11, LOCAL-17).
+    /// </summary>
+    public static IReadOnlyList<ToolDefinition> Typed { get; } = [QueryTool, ShipBuildTool];
+
     /// <summary>A call of one of <see cref="All"/>'s tools, checked against its schema.</summary>
     public static ToolCall Parse(string id, string name, JsonElement input)
     {

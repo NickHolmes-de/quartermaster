@@ -45,6 +45,69 @@ public sealed class CommandRunnerTests : IDisposable
     // The LLM's choice, as Answers hands it on: the phrases of the actions it chose, found among the table's.
     private static List<FixedPhrase> Choice(string text) => [.. Assert.IsType<HeardCommands>(PhraseMatcher.Match(text).Value).Phrases];
 
+    // A runner that also hands a typed question to a stand-in for the LLM, and the typed exchanges it was handed.
+    private readonly List<(string Text, CancellationToken Exchange)> _typed = [];
+
+    private CommandRunner Typing()
+    {
+        _asking = new CommandRunner(_game, _replies.Add, work => work(), _time, _log, (_, exchange) => _exchanges.Add(exchange), askTyped: (text, exchange) => _typed.Add((text, exchange)));
+        return _asking;
+    }
+
+    [Fact]
+    public void Typed_AQuestion_EndsTheExchangeInFlightAndStartsItsOwn()
+    {
+        var runner = Typing();
+        Hear(runner, "Put the wheels down.");
+
+        runner.Typed("what did mining make");
+
+        Assert.True(Assert.Single(_exchanges).IsCancellationRequested);
+        var (text, exchange) = Assert.Single(_typed);
+        Assert.Equal("what did mining make", text);
+        Assert.False(exchange.IsCancellationRequested);
+    }
+
+    [Fact]
+    public void Typed_TheNextQuestionOrAPress_EndsTheTypedExchange()
+    {
+        var runner = Typing();
+        runner.Typed("first");
+
+        runner.Typed("second");
+        Assert.True(_typed[0].Exchange.IsCancellationRequested);
+
+        runner.Pressed();
+        Assert.True(_typed[1].Exchange.IsCancellationRequested);
+    }
+
+    [Fact]
+    public void Typed_ConfirmOrACommand_IsMatchedAgainstNoPhraseAndConfirmsNothing()
+    {
+        var runner = Typing();
+        var destructive = PhraseTable.Commands.First(c => c.Destructive);
+        runner.Heard(new HeardCommands([destructive]));
+        _replies.Clear();
+
+        runner.Typed("confirm");
+        runner.Typed("deploy landing gear");
+
+        Assert.Empty(_game.Sent);
+        Assert.Empty(_replies);
+        Assert.Equal(["confirm", "deploy landing gear"], _typed.Select(t => t.Text));
+    }
+
+    [Fact]
+    public void Typed_AfterTheShutdown_StartsNoExchange()
+    {
+        var runner = Typing();
+        runner.Dispose();
+
+        runner.Typed("what did I make");
+
+        Assert.Empty(_typed);
+    }
+
     [Fact]
     public void Heard_TwoCommandsOneRefused_TellsOfTheOneSentOnly()
     {

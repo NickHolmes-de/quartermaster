@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using Mags.App.Actions;
 using Mags.App.Native;
@@ -197,6 +198,9 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     // On the dispatcher: the last conversation line's id, and the exchange the voice panel waits on, if any, so that its
     // first sentence or its end, and no other's, ends the wait (docs/overlay.md "The Voice Panel").
     private int _lineId;
+
+    // The conversation's history, in memory alone (docs/overlay.md "The History"); on the dispatcher.
+    private readonly ConversationHistory _history = new();
     private CancellationToken? _waitingOn;
 
     // On the dispatcher: the voice panel's stage now, sent again as a UI connects or the overlay is switched on while
@@ -502,7 +506,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             log,
             Ask,
             ownPhrases.Said,
-            command => AddLine(ConversationKind.Sent, Sentence.Capital(command.Phrase)));
+            command => AddLine(ConversationKind.Sent, Sentence.Capital(command.Phrase)),
+            AskTypedExchange);
 
         // An utterance no fixed phrase matched goes to the LLM, with a query of the crew member's store and the game's
         // actions as its tools, off the dispatcher; its answer goes through the speaker's queue, and the actions it chose,
@@ -1690,6 +1695,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             UiMessage.TryVoiceAgain when OffersVoiceAgain => TryVoiceNow,
             UiMessage.TryVoiceAgain => SendVoiceStateAgain,
             UiMessage.SwitchOnTelemetry => _telemetrySwitch.Start,
+            UiMessage.ListConversation => SendConversation,
+            UiMessage.AskTyped { Text: var text } => () => AskTyped(text),
 
             // A hello after the handshake asks for nothing.
             UiMessage.Hello => () => { },
@@ -1969,7 +1976,106 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private void AddLine(ConversationKind kind, string text)
     {
         var now = TimeOnly.FromDateTime(DateTime.Now);
-        SendVoice(new AppMessage.ConversationLine(++_lineId, kind, new TimeOnly(now.Hour, now.Minute, now.Second), text));
+        var line = new AppMessage.ConversationLine(++_lineId, kind, new TimeOnly(now.Hour, now.Minute, now.Second), ConversationHistory.Cut(text));
+        _history.Add(line);
+        SendVoice(line);
+    }
+
+    /// <summary>
+    /// On the dispatcher: sends the whole history, as the conversation panel opens, only to a UI connected with the
+    /// overlay on; one asked for with the overlay off is answered with none, so that no other window is sent it.
+    /// </summary>
+    private void SendConversation() =>
+        _pipe?.Send(_overlayOn ? _history.Message : new AppMessage.Conversation([]));
+
+    /// <summary>
+    /// On the dispatcher: a question typed in the conversation panel (docs/overlay.md "Typed Questions"), taken only from
+    /// a UI connected with the overlay on, and at most 500 characters, a longer or empty one refused (LOCAL-17). It is
+    /// added to the history and handed to the command runner, which ends the exchange in flight and starts its own,
+    /// matched against no phrase. Its text is never logged (DATA-19).
+    /// </summary>
+    private void AskTyped(string? text)
+    {
+        if (!_overlayOn)
+        {
+            _log.Info("A typed question was refused, since the overlay is off");
+            return;
+        }
+
+        // The JSON may carry a null text, which is refused as an empty one; the bound is on the text kept, trimmed.
+        var question = text?.Trim() ?? "";
+        if (question.Length == 0)
+        {
+            _log.Info("A typed question was refused, since it is empty");
+            return;
+        }
+
+        if (question.Length > UiMessage.LongestTypedQuestion)
+        {
+            _log.Info(string.Create(CultureInfo.InvariantCulture, $"A typed question was refused, since it is longer than {UiMessage.LongestTypedQuestion} characters"));
+            return;
+        }
+
+        AddLine(ConversationKind.Typed, question);
+        _commands.Typed(question);
+    }
+
+    /// <summary>
+    /// Hands a typed question to the LLM, off the dispatcher, as an exchange without actions, with the token the command
+    /// runner ends its exchange by. What it says is shown and added to the history, never spoken (docs/overlay.md
+    /// "Typed Questions"), and its end is posted back as a spoken exchange's is.
+    /// </summary>
+    private void AskTypedExchange(string text, CancellationToken exchange)
+    {
+        _waitingOn = exchange;
+        SendStage(new VoicePanelStage.WaitingForAnswer());
+        _ = Task.Run(() => AskTypedAsync(text, exchange), CancellationToken.None);
+    }
+
+    private async Task AskTypedAsync(string text, CancellationToken exchange)
+    {
+        try
+        {
+            await _answers.AskTypedAsync(text, saying => PostUnlessStopped(() => ShowTyped(saying, exchange)), exchange);
+        }
+        catch (Exception e)
+        {
+            _log.Error("An exchange failed", e);
+        }
+        finally
+        {
+            PostUnlessStopped(() =>
+            {
+                StopWaiting(exchange);
+                _commands.ExchangeDone(exchange);
+            });
+        }
+    }
+
+    /// <summary>
+    /// On the dispatcher: what a typed exchange said, as a line of the history, unless the exchange ended first, so that
+    /// an answer the player moved on from is not shown, as one is not spoken: an answer's sentence, or a clip's words.
+    /// </summary>
+    private void ShowTyped(Saying saying, CancellationToken exchange)
+    {
+        if (exchange.IsCancellationRequested)
+        {
+            return;
+        }
+
+        switch (saying)
+        {
+            case TextSaying text:
+                StopWaiting(exchange);
+                AddLine(ConversationKind.Answer, text.Text);
+                break;
+            case ClipSaying clip when ClipTable.Find(clip.Clip) is { } found:
+                StopWaiting(exchange);
+                AddLine(ConversationKind.Clip, found.Words);
+                break;
+            default:
+                break;
+        }
     }
 
     /// <summary>On the dispatcher: sends the voice panel's stage to a UI connected with the overlay on.</summary>

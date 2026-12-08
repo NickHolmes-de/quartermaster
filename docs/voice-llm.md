@@ -7,6 +7,7 @@ The LLM handles what is a language problem and nothing else (`docs/brief.md` "Th
 ## When It Is Called
 
 - **An utterance that matches no fixed phrase** (`docs/voice-commands.md` "Matching"), whether it turns out to be a command ("wheels down") or a question ("what did mining make this month"). The code can't tell the two apart before the LLM has read it, so one exchange serves both.
+- **A typed question**, from the overlay's conversation panel (`docs/overlay.md` "Typed Questions", ADR 0053, LOCAL-17): an exchange as a spoken one is, bounded, counted against the hourly bound and ended in the same ways, and at the next typed question too (`CommandRunner.Typed`), but offered only `query` and `ship_build` (`LlmTools.Typed`), with its own system prompt (`Answers.TypedSystemPrompt`), which says the player typed and reads the answer, and that a typed question carries no command, so that one asking for an action is answered in a line that the player does it from their seat. Its first message says "The player typed:". An action its model asks for all the same is never carried out: it is answered with a `tool_result` that says so (`Answers.NotCarriedOutTyped`), and the exchange goes on, with no "command on its own" clip. Its text is matched against no fixed phrase, the app's own phrases and the confirmations included, and a command waiting for its confirmation is left as it is. What it says, its answer's sentences and the clips' words, goes to the conversation panel and the history, never to the speaker (`Answers.AskTypedAsync`), until #634 says otherwise. The log says "A typed exchange started" and its ending, as for a spoken one, and never its words.
 - **Never for a fixed phrase, a confirmation or a callout**, so that what is urgent never waits on a round trip of seconds. A confirmation is matched on the PC alone (`docs/voice-commands.md` "Destructive Actions"), and an utterance that is only "confirm" never reaches the LLM.
 - **A debrief**, in one request of its own with no tools (`docs/voice-debriefs.md` "The Debriefs"), built from the ledger's own measures, as its views are (`docs/voice-llm-views.md` "The Ledger's Views").
 - **Each exchange starts fresh**: nothing of an earlier one is sent, since nothing of it is kept (DATA-19). So "and last month?" on its own is not understood, and the player asks the whole question again.
@@ -31,6 +32,7 @@ An exchange is all the requests made for one utterance, as `docs/security/cloud-
 
 - **a press** of a push-to-talk button, whatever is said in it;
 - **any utterance**, matched or not, "cancel" and no speech included;
+- **a typed question**, which then starts its own;
 - **the shutdown** (`docs/app.md` "Shutting Down").
 
 The rule:

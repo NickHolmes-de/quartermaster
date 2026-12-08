@@ -91,6 +91,27 @@ internal static class PipeFraming
     }
 }
 
+/// <summary>The length of a message as the pipe writes it, so that a message built to fit can be checked against the bound.</summary>
+public static class MessageLength
+{
+    /// <summary>The longest message either side takes, in bytes of JSON.</summary>
+    public const int Max = PipeFraming.MaxLength;
+
+    /// <summary>
+    /// The bytes of JSON <paramref name="message"/> is written as, escapes included: the protocol's JSON writes an
+    /// apostrophe or a character outside ASCII as a six-byte escape.
+    /// </summary>
+    public static int Of(AppMessage message) =>
+        JsonSerializer.SerializeToUtf8Bytes(message, AppMessageJsonContext.Default.AppMessage).Length;
+
+    /// <summary>
+    /// The bytes of JSON <paramref name="line"/> takes as an element of a <see cref="AppMessage.Conversation"/>'s lines,
+    /// with no <c>type</c>, so that a history can sum its lines' lengths rather than write itself whole at each line.
+    /// </summary>
+    public static int OfLine(AppMessage.ConversationLine line) =>
+        JsonSerializer.SerializeToUtf8Bytes(line, AppMessageJsonContext.Default.ConversationLine).Length;
+}
+
 /// <summary>
 /// A message that breaks the protocol: the connection is closed with a refusal of <see cref="Reason"/>.
 /// <see cref="Exception.Message"/> is the reason's sentence for the log, and holds no value from the message.

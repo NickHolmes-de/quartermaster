@@ -58,8 +58,28 @@ public sealed class Answers(
     public const string SystemPrompt =
         Persona +
         "The player is flying, and asks you aloud about their earnings, costs and fuel, where a place is, or how they and their ship are doing; they hear your answer spoken. " +
-        "query's description says what each view holds and which question it answers. One response may run several queries at once, and a later query may use a name an earlier result returned. " +
+        ToolsSentence +
         "You also work the ship's systems: if the player asks for something to be done in their ship, call game_action and write no text; never call it for anything they did not ask for, and never together with query. " +
+        Rules;
+
+    /// <summary>
+    /// The fixed system prompt of a typed question (docs/overlay.md "Typed Questions"): the question's, but read rather
+    /// than heard, and with no ship's systems to work, since a typed question is offered no <c>game_action</c>
+    /// (ADR 0053, LOCAL-17).
+    /// </summary>
+    public const string TypedSystemPrompt =
+        Persona +
+        "The player is flying, and has typed a question about their earnings, costs and fuel, where a place is, or how they and their ship are doing; they read your answer. " +
+        ToolsSentence +
+        "A typed question carries no command: if the player asks for something to be done in their ship, say in one short line that they'll have to do it from their seat. " +
+        Rules;
+
+    /// <summary>The prompts' sentence on the tools that read.</summary>
+    private const string ToolsSentence =
+        "query's description says what each view holds and which question it answers. One response may run several queries at once, and a later query may use a name an earlier result returned. ";
+
+    /// <summary>The prompts' rules after who asks and what the tools do, the same for a spoken and a typed question.</summary>
+    private const string Rules =
         "Query for every figure, with no text before the calls. Never work out, estimate, round or convert a number yourself, and never state a number no query returned: copy each figure exactly as a result gives it, in digits. " +
         DateSentence +
         "Where a result gives a count or a total, say it rather than counting or adding rows. " +
@@ -162,7 +182,20 @@ public sealed class Answers(
     /// the button's release as the clock's timestamp (docs/voice-llm-checking.md "The Limits"), so that the recognition
     /// and the queue before the exchange count towards it. Returns how it ended, which it has logged.
     /// </summary>
-    public async Task<ExchangeEnding> AskAsync(string words, long releasedAt, CancellationToken cancellation = default)
+    public Task<ExchangeEnding> AskAsync(string words, long releasedAt, CancellationToken cancellation = default) =>
+        ExchangeAsync(words, releasedAt, say, typed: false, cancellation);
+
+    /// <summary>
+    /// Runs one exchange for a question the player typed (docs/overlay.md "Typed Questions", ADR 0053, LOCAL-17): offered
+    /// <c>query</c> and <c>ship_build</c> but no <c>game_action</c>, so that it carries out no action even when the model
+    /// asks for one, and bounded, counted and ended as a spoken one is. What it says, its answer's sentences and the
+    /// clips that say why there is none, goes to <paramref name="show"/>, not the speaker, so that it is shown and not
+    /// spoken. Returns how it ended, which it has logged as it logs a spoken one.
+    /// </summary>
+    public Task<ExchangeEnding> AskTypedAsync(string text, Action<Saying> show, CancellationToken cancellation = default) =>
+        ExchangeAsync(text, time.GetTimestamp(), show ?? throw new ArgumentNullException(nameof(show)), typed: true, cancellation);
+
+    private async Task<ExchangeEnding> ExchangeAsync(string words, long releasedAt, Action<Saying> sayTo, bool typed, CancellationToken cancellation)
     {
         ArgumentNullException.ThrowIfNull(words);
         if (cancellation.IsCancellationRequested)
@@ -172,30 +205,30 @@ public sealed class Answers(
 
         if (!sender.HasKey())
         {
-            say(new ClipSaying(ClipTable.NoKey));
+            sayTo(new ClipSaying(ClipTable.NoKey));
             return Ended(new(ExchangeOutcome.NotStartedNoKey));
         }
 
         var left = ExchangeTimeout - time.GetElapsedTime(releasedAt);
         if (left <= TimeSpan.Zero)
         {
-            say(new ClipSaying(ClipTable.NoAnswer));
+            sayTo(new ClipSaying(ClipTable.NoAnswer));
             return Ended(new(ExchangeOutcome.NotStartedTimedOut));
         }
 
         if (!budget.TryStart())
         {
-            say(new ClipSaying(ClipTable.AnswersPaused));
+            sayTo(new ClipSaying(ClipTable.AnswersPaused));
             return Ended(new(ExchangeOutcome.NotStartedPaused));
         }
 
-        log.Info("An exchange started");
+        log.Info(typed ? "A typed exchange started" : "An exchange started");
         using var exchange = new CancellationTokenSource(left, time);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(exchange.Token, cancellation);
         var sent = new Sent();
         try
         {
-            return Ended(await RunAsync(words, sent, linked.Token, cancellation).ConfigureAwait(false));
+            return Ended(await RunAsync(words, typed, sayTo, sent, linked.Token, cancellation).ConfigureAwait(false));
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
@@ -205,12 +238,12 @@ public sealed class Answers(
         }
         catch (OperationCanceledException)
         {
-            say(new ClipSaying(ClipTable.NoAnswer));
+            sayTo(new ClipSaying(ClipTable.NoAnswer));
             return Ended(new(ExchangeOutcome.TimedOut, sent.Requests));
         }
         catch (LlmException e)
         {
-            say(new ClipSaying(ClipTable.NoAnswer));
+            sayTo(new ClipSaying(ClipTable.NoAnswer));
             return Ended(new(ExchangeOutcome.RequestFailed, sent.Requests, Failure: e.Message));
         }
         catch (Exception e)
@@ -218,7 +251,7 @@ public sealed class Answers(
             // Any other failure, such as a query's computation that throws, ends the exchange as a failed request does,
             // so that the player always hears why there is no answer. The log names its type only (DATA-6).
             log.Error("The exchange ended: it failed", e);
-            say(new ClipSaying(ClipTable.NoAnswer));
+            sayTo(new ClipSaying(ClipTable.NoAnswer));
             return new(ExchangeOutcome.Failed, sent.Requests, Failure: e.GetType().Name);
         }
     }
@@ -230,14 +263,16 @@ public sealed class Answers(
         return ending;
     }
 
+    /// <param name="typed">Whether the question was typed: offered no <c>game_action</c>, and carrying out none.</param>
+    /// <param name="sayTo">Takes what the exchange says: the speaker for a spoken question, the panel for a typed one.</param>
     /// <param name="sent">Counts the requests sent, so that an exchange that throws still says how many.</param>
     /// <param name="cancellation">Ends the exchange: the player's token linked with the 30 seconds.</param>
     /// <param name="exchange">The player's token alone, handed on with the actions chosen.</param>
-    private async Task<ExchangeEnding> RunAsync(string words, Sent sent, CancellationToken cancellation, CancellationToken exchange)
+    private async Task<ExchangeEnding> RunAsync(string words, bool typed, Action<Saying> sayTo, Sent sent, CancellationToken cancellation, CancellationToken exchange)
     {
         var today = LocalCalendar.LocalDate(time.GetUtcNow(), time.LocalTimeZone);
         var (note, situation) = await StateAsync(cancellation).ConfigureAwait(false);
-        var opening = $"Today is {LocalCalendar.DayOf(today)}, in the month {LocalCalendar.MonthOf(today)}. {(note is null ? string.Empty : note + " ")}{(situation is null ? string.Empty : situation + " ")}The player said: {words}";
+        var opening = $"Today is {LocalCalendar.DayOf(today)}, in the month {LocalCalendar.MonthOf(today)}. {(note is null ? string.Empty : note + " ")}{(situation is null ? string.Empty : situation + " ")}The player {(typed ? "typed" : "said")}: {words}";
         var names = await NamesAsync(words, cancellation).ConfigureAwait(false);
         LlmBlock[] first = names is null ? [new TextBlock(opening)] : [new TextBlock(opening), new TextBlock(names)];
         var messages = new List<LlmMessage> { new("user", first) };
@@ -247,8 +282,15 @@ public sealed class Answers(
             // Only the last round, which can call no tool, speaks as it comes; every other round holds its text until the
             // response ends, so that a preamble before a call is never spoken.
             var last = round == MostRequests;
-            var request = new LlmRequest(LlmModels.Exchange, MaxTokens, SystemPrompt, LlmTools.All, [.. messages], ToolChoiceNone: last, thinking);
-            var answer = new SpokenAnswer(say, speakAsItComes: last, exchange);
+            var request = new LlmRequest(
+                LlmModels.Exchange,
+                MaxTokens,
+                typed ? TypedSystemPrompt : SystemPrompt,
+                typed ? LlmTools.Typed : LlmTools.All,
+                [.. messages],
+                ToolChoiceNone: last,
+                thinking);
+            var answer = new SpokenAnswer(sayTo, speakAsItComes: last, exchange);
             sent.Requests = round;
             var response = await sender.SendAsync(request, answer.Take, cancellation).ConfigureAwait(false);
             var uses = response.Content.Select(b => b.Value).OfType<ToolUseBlock>().ToList();
@@ -259,7 +301,7 @@ public sealed class Answers(
                 // An answer with no sentence would leave the player in silence: they hear that none came, as for a timeout.
                 if (answer.Sentences == 0)
                 {
-                    say(new ClipSaying(ClipTable.NoAnswer));
+                    sayTo(new ClipSaying(ClipTable.NoAnswer));
                     return new(ExchangeOutcome.NoText, round);
                 }
 
@@ -272,8 +314,9 @@ public sealed class Answers(
 
             // GAME-11 and GAME-16: actions are carried out only from the answer to the first request, and only when that
             // answer calls no query; the exchange then ends. The names' line is the app's reference data, not text from
-            // the game, so it stops no action (ADR 0041).
-            if (round == 1 && queries.Count == 0)
+            // the game, so it stops no action (ADR 0041). A typed question carries out none at all (LOCAL-17): an
+            // action its model asks for, though it was offered none, is refused below and the exchange goes on.
+            if (round == 1 && queries.Count == 0 && !typed)
             {
                 return CarryOut(actions, exchange) is var count and > 0
                     ? new(ExchangeOutcome.ActionsHandedOn, round, count)
@@ -286,6 +329,7 @@ public sealed class Answers(
             {
                 var (json, refused) = call switch
                 {
+                    GameActionCall or RefusedCall { Name: LlmTools.GameAction } when typed => NotCarriedOutFor("An action was not carried out, since a typed question carries out none", NotCarriedOutTyped),
                     GameActionCall chosen => NotCarriedOutFor($"The action {chosen.Phrase.Name} was not carried out, since {(round == 1 && queries.All(q => q.Value is ShipBuildCall) ? $"the exchange called {LlmTools.ShipBuild}" : "the exchange called a query")}"),
                     RefusedCall { Name: LlmTools.GameAction } => NotCarriedOutFor("An action was refused: not one of the game's actions"),
                     RefusedCall refusedCall => RefusedWith(refusedCall),
@@ -296,16 +340,18 @@ public sealed class Answers(
                 results.Add(new ToolResultBlock(call.Checked.Id, json, refused));
             }
 
-            if (actions.Count > 0 && !onItsOwn)
+            // The "command on its own" clip tells a speaker their command was not carried out with a question; a typed
+            // question asked for none it could carry out, so it is not said.
+            if (actions.Count > 0 && !onItsOwn && !typed)
             {
                 onItsOwn = true;
-                say(new ClipSaying(ClipTable.CommandOnItsOwn));
+                sayTo(new ClipSaying(ClipTable.CommandOnItsOwn));
             }
 
             messages.Add(new LlmMessage("user", results));
         }
 
-        say(new ClipSaying(ClipTable.NoAnswer));
+        sayTo(new ClipSaying(ClipTable.NoAnswer));
         return new(ExchangeOutcome.NoAnswerAfterLastRequest, MostRequests);
     }
 
@@ -415,11 +461,17 @@ public sealed class Answers(
         return chosen.Count;
     }
 
-    /// <summary>What an action in an exchange that called a query is answered with, logged as <paramref name="line"/>.</summary>
-    private (byte[] Json, bool Refused) NotCarriedOutFor(string line)
+    /// <summary>What an action asked for in a typed question is answered with (LOCAL-17).</summary>
+    public const string NotCarriedOutTyped = "not carried out: a typed question carries out no action";
+
+    /// <summary>
+    /// What an action not carried out is answered with, <paramref name="answer"/> or <see cref="NotCarriedOut"/>, logged
+    /// as <paramref name="line"/>.
+    /// </summary>
+    private (byte[] Json, bool Refused) NotCarriedOutFor(string line, string answer = NotCarriedOut)
     {
         log.Info(line);
-        return (JsonSerializer.SerializeToUtf8Bytes(new ToolError(NotCarriedOut), LlmJson.Default.ToolError), true);
+        return (JsonSerializer.SerializeToUtf8Bytes(new ToolError(answer), LlmJson.Default.ToolError), true);
     }
 
     /// <summary>A refused query's answer: its reason, from the code's fixed set.</summary>

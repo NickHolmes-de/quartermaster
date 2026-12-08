@@ -27,7 +27,11 @@ namespace Mags.Voice.Commands;
 /// nothing.
 /// </param>
 /// <param name="commandSent">Told of each command the game took, on the dispatcher, so that the overlay shows it.</param>
-public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Action<Action> post, TimeProvider time, AppLog log, Action<Unmatched, CancellationToken>? ask = null, Action<WholePhraseKind>? ownPhrase = null, Action<FixedPhrase>? commandSent = null) : IDisposable
+/// <param name="askTyped">
+/// Hands a typed question to the LLM as an exchange without actions (docs/overlay.md "Typed Questions"), with the token
+/// that ends its exchange; with none, a typed question is dropped.
+/// </param>
+public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Action<Action> post, TimeProvider time, AppLog log, Action<Unmatched, CancellationToken>? ask = null, Action<WholePhraseKind>? ownPhrase = null, Action<FixedPhrase>? commandSent = null, Action<string, CancellationToken>? askTyped = null) : IDisposable
 {
     /// <summary>How long a destructive command waits for its confirmation, from the end of its question's clip.</summary>
     public static readonly TimeSpan ConfirmationTimeout = TimeSpan.FromSeconds(10);
@@ -175,6 +179,27 @@ public sealed class CommandRunner(IGameCommands game, Action<Reply> reply, Actio
                 Carry(commands.Phrases);
                 return;
         }
+    }
+
+    /// <summary>
+    /// A question the player typed, on the dispatcher (docs/overlay.md "Typed Questions"): it ends the exchange in
+    /// flight, as an utterance does, and starts its own, which a press, an utterance, the next typed question and the
+    /// shutdown end in turn. Its text is matched against nothing, no fixed phrase, own phrase or confirmation, and a
+    /// command waiting is left as it is, so that it can neither send an action nor confirm or cancel one (LOCAL-17).
+    /// One typed once the app is exiting is dropped.
+    /// </summary>
+    public void Typed(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        if (_disposed || askTyped is null)
+        {
+            return;
+        }
+
+        EndExchange();
+        _pressEnded = false;
+        _exchange = new CancellationTokenSource();
+        askTyped(text, _exchange.Token);
     }
 
     /// <summary>At shutdown: the exchange in flight ends, and nothing waits any longer.</summary>

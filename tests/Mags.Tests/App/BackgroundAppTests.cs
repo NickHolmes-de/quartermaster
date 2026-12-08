@@ -1316,6 +1316,64 @@ public sealed class BackgroundAppTests : IDisposable
     }
 
     [Fact]
+    public async Task AskTyped_OverlayOn_ShowsTheQuestionAndItsEnd_HoldsThemInTheHistory_AndLogsNoWordOfThem()
+    {
+        var settings = new Settings { StartWithWindows = false, SetupSeen = true, Overlay = true, SharedButton = PushToTalkButton.Key(0x1D, extended: true) };
+        new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Save(settings);
+        using var app = Build(settings, _pipeName, events: null);
+        var run = app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await Eventually(() => app.VoiceReady);
+        await using var ui = await ConnectUiAsync();
+        await ReadUntilAsync<AppMessage.OverlayState>(ui);
+
+        // A question past 500 characters, and an empty one, are refused, and so add no line: the next line is the one
+        // that follows them. One within the bound once trimmed is taken, trimmed.
+        await ui.WriteAsync(new UiMessage.AskTyped(new string('a', UiMessage.LongestTypedQuestion + 1)), TestContext.Current.CancellationToken);
+        await ui.WriteAsync(new UiMessage.AskTyped("   "), TestContext.Current.CancellationToken);
+        await ui.WriteAsync(new UiMessage.AskTyped("  what did MARKER-TYPED make" + new string(' ', UiMessage.LongestTypedQuestion)), TestContext.Current.CancellationToken);
+
+        var typed = await ReadUntilAsync<AppMessage.ConversationLine>(ui);
+        Assert.Equal((ConversationKind.Typed, "what did MARKER-TYPED make"), (typed.Kind, typed.Text));
+
+        // The request fails here, so the panel shows the clip's words, as a line, and nothing is spoken.
+        var ended = await ReadUntilAsync<AppMessage.ConversationLine>(ui);
+        Assert.Equal((ConversationKind.Clip, typed.Id + 1), (ended.Kind, ended.Id));
+
+        await ui.WriteAsync(new UiMessage.ListConversation(), TestContext.Current.CancellationToken);
+        var history = await ReadUntilAsync<AppMessage.Conversation>(ui);
+        Assert.Equal([typed, ended], history.Lines);
+
+        await app.ShutdownAsync();
+        await run;
+        var log = _logText.ToString();
+        Assert.Contains("A typed question was refused, since it is longer than 500 characters", log, StringComparison.Ordinal);
+        Assert.Contains("A typed question was refused, since it is empty", log, StringComparison.Ordinal);
+        Assert.DoesNotContain("MARKER", log, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ListConversation_OverlayOff_IsAnsweredWithNone()
+    {
+        var settings = new Settings { StartWithWindows = false, SetupSeen = true };
+        new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Save(settings);
+        using var app = Build(settings, _pipeName, events: null);
+        var run = app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await using var ui = await ConnectUiAsync();
+        await ReadUntilAsync<AppMessage.OverlayState>(ui);
+
+        await ui.WriteAsync(new UiMessage.AskTyped("what did I make"), TestContext.Current.CancellationToken);
+        await ui.WriteAsync(new UiMessage.ListConversation(), TestContext.Current.CancellationToken);
+
+        Assert.Empty((await ReadUntilAsync<AppMessage.Conversation>(ui)).Lines);
+
+        await app.ShutdownAsync();
+        await run;
+        Assert.Contains("A typed question was refused, since the overlay is off", _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task UiConnects_DuringAPress_IsSentTheListeningStage()
     {
         var settings = new Settings { StartWithWindows = false, SetupSeen = true, Overlay = true, SharedButton = PushToTalkButton.Key(0x1D, extended: true) };

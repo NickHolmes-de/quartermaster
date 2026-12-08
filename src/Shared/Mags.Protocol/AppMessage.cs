@@ -35,6 +35,7 @@ namespace Mags.Protocol;
 [JsonDerivedType(typeof(TelemetryAdded), "telemetryAdded")]
 [JsonDerivedType(typeof(VoiceStage), "voiceStage")]
 [JsonDerivedType(typeof(ConversationLine), "conversationLine")]
+[JsonDerivedType(typeof(Conversation), "conversation")]
 public closed record AppMessage
 {
     /// <summary>
@@ -236,6 +237,17 @@ public closed record AppMessage
     {
         /// <summary>Never the text, so that a record printed by mistake can't put it in a log.</summary>
         public override string ToString() => $"ConversationLine {{ Id = {Id}, Kind = {Kind} }}";
+    }
+
+    /// <summary>
+    /// The whole history of the conversation, oldest first, as the background app holds it in memory (docs/overlay.md
+    /// "The History"), in answer to <see cref="UiMessage.ListConversation"/>, so that the conversation panel can scroll
+    /// back through it. It is bounded so that it fits one message, and is never logged (DATA-19).
+    /// </summary>
+    public sealed record Conversation(IReadOnlyList<ConversationLine> Lines) : AppMessage
+    {
+        /// <summary>Never the lines' text, so that a record printed by mistake can't put it in a log.</summary>
+        public override string ToString() => $"Conversation {{ Lines = {Lines.Count} }}";
     }
 
     /// <summary>

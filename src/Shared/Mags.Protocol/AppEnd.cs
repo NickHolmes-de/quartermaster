@@ -102,7 +102,8 @@ public sealed class AppEnd : IDisposable
                 or UiMessage.CancelAction or UiMessage.WindowClosed or UiMessage.OfferDownloads or UiMessage.StartDownloads or UiMessage.PickButton or UiMessage.ClearButton
                 or UiMessage.SetMuteKey or UiMessage.SendMuteKey or UiMessage.TestMuteKey or UiMessage.SetDebriefs or UiMessage.SetSilentMode
                 or UiMessage.SetPlaybackDevice or UiMessage.SetMicrophone or UiMessage.MakeClips or UiMessage.TestSpeech or UiMessage.KeyChanged
-                or UiMessage.UpdateGameData or UiMessage.ListPhrases or UiMessage.SetOverlayHotkey or UiMessage.TryVoiceAgain or UiMessage.SwitchOnTelemetry => null,
+                or UiMessage.UpdateGameData or UiMessage.ListPhrases or UiMessage.SetOverlayHotkey or UiMessage.TryVoiceAgain or UiMessage.SwitchOnTelemetry
+                or UiMessage.ListConversation or UiMessage.AskTyped => null,
         };
         if (version is not { } clientVersion)
         {

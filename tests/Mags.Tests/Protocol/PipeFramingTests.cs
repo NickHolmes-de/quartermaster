@@ -44,8 +44,7 @@ public sealed class PipeFramingTests
         { new AppMessage.VoiceStage(new VoicePanelStage.WaitingForAnswer()), """{"type":"voiceStage","stage":{"type":"waiting"}}""" },
         { new AppMessage.VoiceStage(new VoicePanelStage.Speaking()), """{"type":"voiceStage","stage":{"type":"speaking"}}""" },
         { new AppMessage.VoiceStage(new VoicePanelStage.Idle()), """{"type":"voiceStage","stage":{"type":"idle"}}""" },
-        { new AppMessage.ConversationLine(7, ConversationKind.Callout, new TimeOnly(21, 5, 9), "Hydrogen for ten minutes at this burn."), """{"type":"conversationLine","id":7,"kind":"callout","time":"21:05:09","text":"Hydrogen for ten minutes at this burn."}""" },
-        { new AppMessage.CloseUi(), """{"type":"closeUi"}""" },
+        { new AppMessage.ConversationLine(7, ConversationKind.Callout, new TimeOnly(21, 5, 9), "Hydrogen for ten minutes at this burn."), """{"type":"conversationLine","id":7,"kind":"callout","time":"21:05:09","text":"Hydrogen for ten minutes at this burn."}""" },        { new AppMessage.CloseUi(), """{"type":"closeUi"}""" },
         {
             new AppMessage.SetupState(Seen: false, GameTelemetry: true, VoiceFiles: true, PushToTalk: false, Speaking: true, AnthropicKey: false, GameData: true, Overlay: false),
             """{"type":"setupState","seen":false,"gameTelemetry":true,"voiceFiles":true,"pushToTalk":false,"speaking":true,"anthropicKey":false,"gameData":true,"overlay":false}"""
@@ -101,6 +100,8 @@ public sealed class PipeFramingTests
         { new UiMessage.TestMuteKey(), """{"type":"testMuteKey"}""" },
         { new UiMessage.SetDebriefs(On: false), """{"type":"setDebriefs","on":false}""" },
         { new UiMessage.SetSilentMode(On: true), """{"type":"setSilentMode","on":true}""" },
+        { new UiMessage.ListConversation(), """{"type":"listConversation"}""" },
+        { new UiMessage.AskTyped("what did mining make"), """{"type":"askTyped","text":"what did mining make"}""" },
         { new UiMessage.SetPlaybackDevice("{0.0.0.00000000}.{device}"), """{"type":"setPlaybackDevice","id":"{0.0.0.00000000}.{device}"}""" },
         { new UiMessage.SetPlaybackDevice(null), """{"type":"setPlaybackDevice","id":null}""" },
         { new UiMessage.SetMicrophone("{0.0.1.00000000}.{device}"), """{"type":"setMicrophone","id":"{0.0.1.00000000}.{device}"}""" },
@@ -219,6 +220,22 @@ public sealed class PipeFramingTests
         Assert.Equal((true, 19), (read.PlayersBindings, read.Total));
         Assert.Equal(["headlights on"], read.Unbound[0].Variants);
         Assert.Equal(phrases.Unbound[1] with { Variants = read.Unbound[1].Variants }, read.Unbound[1]);
+    }
+
+    [Fact]
+    public async Task WriteAsync_Conversation_WritesItsLinesAndReadsThemBack()
+    {
+        using var stream = new MemoryStream();
+        var line = new AppMessage.ConversationLine(3, ConversationKind.Typed, new TimeOnly(21, 5, 0), "what did mining make");
+
+        await PipeFraming.WriteAsync(stream, new AppMessage.Conversation([line]), Token);
+
+        var bytes = stream.ToArray();
+        Assert.Equal(
+            """{"type":"conversation","lines":[{"id":3,"kind":"typed","time":"21:05:00","text":"what did mining make"}]}""",
+            Encoding.UTF8.GetString(bytes, 4, bytes.Length - 4));
+        stream.Position = 0;
+        Assert.Equal([line], Assert.IsType<AppMessage.Conversation>(await PipeFraming.ReadAppMessageAsync(stream, Token)).Lines);
     }
 
     [Theory]

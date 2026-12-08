@@ -35,8 +35,30 @@ namespace Mags.Protocol;
 [JsonDerivedType(typeof(SetOverlayHotkey), "setOverlayHotkey")]
 [JsonDerivedType(typeof(TryVoiceAgain), "tryVoiceAgain")]
 [JsonDerivedType(typeof(SwitchOnTelemetry), "switchOnTelemetry")]
+[JsonDerivedType(typeof(ListConversation), "listConversation")]
+[JsonDerivedType(typeof(AskTyped), "askTyped")]
 public closed record UiMessage
 {
+    /// <summary>The longest typed question the app takes, in characters (LOCAL-17); a longer one is refused.</summary>
+    public const int LongestTypedQuestion = 500;
+
+    /// <summary>
+    /// The conversation panel asks for the history as it opens; the app answers with an
+    /// <see cref="AppMessage.Conversation"/> (docs/overlay.md "The History").
+    /// </summary>
+    public sealed record ListConversation : UiMessage;
+
+    /// <summary>
+    /// A question the player typed in the conversation panel (docs/overlay.md "Typed Questions"), at most
+    /// <see cref="LongestTypedQuestion"/> characters: an exchange with the LLM offered no action, whose text is matched
+    /// against no phrase (LOCAL-17). It is never logged (DATA-19).
+    /// </summary>
+    public sealed record AskTyped(string Text) : UiMessage
+    {
+        /// <summary>Never the text, so that a record printed by mistake can't put it in a log.</summary>
+        public override string ToString() => $"AskTyped {{ Length = {Text?.Length ?? 0} }}";
+    }
+
     /// <summary>
     /// The player asked on the Status page to try voice again, as the tray's "Try voice again" does; the app takes it
     /// only while it offers it (<see cref="AppMessage.VoiceState"/>).

@@ -110,22 +110,22 @@ What the player said and what the app answered, as it happens, so that the playe
 
 ## The Conversation Panel and Typed Questions
 
-A lasting record of what was said, to scroll back through, and a field to type a question, in the interactive mode only.
+A lasting record of what was said, to scroll back through, and a field to type a question, in the interactive mode only. Built in the background app: the history (`ConversationHistory`) and typed questions (`docs/app-pipe.md` "The Overlay", `docs/voice-llm.md` "When It Is Called"); the panel is #625.
 
 ### The History
 
-- **Held in the background app**, in memory only (ADR 0053), so that it lasts while the UI comes and goes with the game, and is gone when the app exits. Nothing of it is written to a file or a log (DATA-19).
+- **Held in the background app**, in memory only (ADR 0053), so that it lasts while the UI comes and goes with the game, and is gone when the app exits. Nothing of it is written to a file or a log (DATA-19). It is held whether or not the overlay is on, and sent only to a UI connected with it on.
 - **What it holds**: every line the voice panel shows but the passing stages (listening and waiting): what was heard or typed, the commands sent, the answers, the clips' words, the callouts and the debriefs, each with its kind and the local time of day it was said. So a line the player missed while looking away is there to read back.
 - **Its bound** (DATA-28): at most 200 lines, and the oldest dropped until the whole history, written as the `conversation` message it would be sent as, is at most 56 KiB, so that the memory it takes stays flat however long the app runs, and the whole history fits one pipe message under its 64 KiB bound however its text is escaped (`docs/app-pipe.md` "The Messages"). The bound is on the JSON as written, not on the text, since the protocol's JSON writes an apostrophe or a character outside ASCII as a six-byte escape. A line longer than 2,000 characters is cut there, as no answer or debrief comes near it.
-- **Sent to the UI** whole as the conversation panel opens (`listConversation`, answered by `conversation`), and line by line after that as each is added (`conversationLine`), so that an open panel follows the voice panel without asking again.
+- **Sent to the UI** whole as the conversation panel opens (`listConversation`, answered by `conversation`, with none while the overlay is off), and line by line after that as each is added (`conversationLine`), so that an open panel follows the voice panel without asking again.
 
 ### Typed Questions
 
-- **The field** sends its text on Enter (`askTyped`), at most 500 characters, which the field holds to and the app checks, refusing a longer one (LOCAL-17). The field clears as it sends.
+- **The field** sends its text on Enter (`askTyped`), at most 500 characters, which the field holds to and the app checks, refusing a longer one, an empty one and one sent while the overlay is off, with a line in the log that says why and holds no word of it (LOCAL-17). The field clears as it sends. The question is added to the history as a `typed` line, trimmed.
 - **A typed question is an exchange without actions** (ADR 0053, LOCAL-17): the LLM is offered `query` and `ship_build` but not `game_action`, and the text is matched against no fixed phrase, the app's own phrases and the confirmations included, so that the pipe takes no command that acts in the game (LOCAL-11). It goes to the service with the allow-list's fields alone, as a spoken question does (`docs/voice-llm-allow-list.md` "The Allow-List").
 - **It counts against the hourly bound** of 60 exchanges, as a spoken one does (CLOUD-7, `docs/voice-llm-checking.md` "The Limits"), so that typing can't spend more than speaking.
 - **It ends as a spoken exchange ends**: at a press of push-to-talk, at a spoken utterance, at the next typed question, and at the shutdown (`docs/voice-llm.md` "One Exchange"). Closing the interactive mode doesn't end it: its answer still lands in the history.
-- **The answer** shows in the panel sentence by sentence as each is checked, and is added to the history. Whether it is spoken too is #634; the recommendation is that it is shown only, since the player who types is reading the panel. Until #634 is answered, #624 builds it shown only.
+- **The answer** shows in the panel sentence by sentence as each is checked, and is added to the history, as `answer` lines; a sentence that comes after the exchange ended is dropped, as a spoken one is. Whether it is spoken too is #634; the recommendation is that it is shown only, since the player who types is reading the panel. Until #634 is answered, it is shown only. While it is on its way, the voice panel's stage is `waiting`, as for a spoken question.
 - **Without a key, or past the hourly bound**, the panel shows the clip's words ("No key for answers.", "Answers are paused for now."), as a line of the history.
 - **The LLM keeps nothing between exchanges** (DATA-19, `docs/voice-llm.md` "When It Is Called"), though the panel looks like a chat. So a muted line under the field says so in the UI's words: "Each question stands alone. Mags doesn't remember earlier ones." Without it, a player would type "and last month?" and get a wrong answer.
 - **Typed text is never logged**: the log names a typed exchange as it names a spoken one, by its ending and counts alone (`docs/voice.md` "The App's Log").
@@ -196,8 +196,8 @@ What the design adds to the pipe (`docs/app-pipe.md` "The Messages"), by directi
 - **`overlayHotkeyPressed`**, with nothing more: a press of the hotkey, for the interactive mode. Built.
 - **`panels`**: each panel's entry as the settings hold it (`panel`, `shown`, `corner`, `x`, `y`), sent as a UI connects and after each `setPanel`.
 - **`voiceStage`**: the voice panel's passing stage: `listening` with the `mode` and `chatMuted` (`muted`, `open` or `notMuted`), `waiting`, `speaking`, or `idle`. Built.
-- **`conversationLine`**: a line added to the history, with its `id`, `kind` (`heard`, `typed`, `sent`, `answer`, `clip`, `callout`, `debrief`), its `time` of day and its `text`, sent as it is spoken or shown. The voice panel and the conversation panel both read it. Built, but for `typed`, which typed questions add (#624).
-- **`conversation`**: the whole history, the lines as above, in answer to `listConversation`.
+- **`conversationLine`**: a line added to the history, with its `id`, `kind` (`heard`, `typed`, `sent`, `answer`, `clip`, `callout`, `debrief`), its `time` of day and its `text`, sent as it is spoken or shown. The voice panel and the conversation panel both read it. Built.
+- **`conversation`**: the whole history, the lines as above, in answer to `listConversation`. Built.
 - **`hydrogenReading`**: the `minutes`, or null.
 - **`tripFuelReading`**: each kind's `kind`, `legs`, `usualShare`, `leftAfterUsual`, `mostShare` and `leftAfterMost`, and the `verdict` (`enough`, `tight` or `notEnough`), or null.
 - **`earningsReading`**: the session's `ratePerHour`, the open run's `activity`, `spent` and `minutes`, and the last run's `activity` and `profit`, each or null.
@@ -207,8 +207,8 @@ What the design adds to the pipe (`docs/app-pipe.md` "The Messages"), by directi
 
 - **`setOverlay`**, with `on`, from the General page's switch. Built.
 - **`setPanel`**, with a panel's `panel`, `shown`, `corner`, `x` and `y`.
-- **`listConversation`**, with nothing more.
-- **`askTyped`**, with the `text`, at most 500 characters.
+- **`listConversation`**, with nothing more. Built.
+- **`askTyped`**, with the `text`, at most 500 characters. Built.
 - **`setSilentMode`**, with `on` (`docs/voice.md` "The Silent Mode"). Built.
 - **`askReport`**, with the `period`; **`listUnplaced`**, with nothing more; **`setLabel`**, with the entry's kind and the label chosen.
 
