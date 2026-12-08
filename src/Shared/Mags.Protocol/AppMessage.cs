@@ -28,8 +28,26 @@ namespace Mags.Protocol;
 [JsonDerivedType(typeof(GameDataState), "gameDataState")]
 [JsonDerivedType(typeof(Phrases), "phrases")]
 [JsonDerivedType(typeof(OverlayHotkeyState), "overlayHotkeyState")]
+[JsonDerivedType(typeof(TelemetryState), "telemetryState")]
+[JsonDerivedType(typeof(VoiceState), "voiceState")]
 public closed record AppMessage
 {
+    /// <summary>
+    /// The game's telemetry service and what the build offers, for the Status page (ADR 0050 "Status"): sent once a
+    /// client connects, and again when either changes.
+    /// </summary>
+    /// <param name="Service">Whether the service is switched on or answers, as the setup check and the stream find it.</param>
+    /// <param name="Offer">What the build offers, from the actions it listed in this game run and the check.</param>
+    public sealed record TelemetryState(TelemetryService Service, BuildOffer Offer) : AppMessage;
+
+    /// <summary>
+    /// Voice's state, for the Status page, as the tray's second line gives it: sent once a client connects, and again
+    /// when it changes.
+    /// </summary>
+    /// <param name="Condition">Voice's state, with its notes while it is ready.</param>
+    /// <param name="OffersTryAgain">Whether "Try voice again" is offered, as the tray's menu offers it.</param>
+    public sealed record VoiceState(VoiceCondition Condition, bool OffersTryAgain) : AppMessage;
+
     /// <summary>
     /// The overlay's hotkey, for the Overlay page (ADR 0047 "The overlay's hotkey"): sent once a client connects, after
     /// each <see cref="UiMessage.SetOverlayHotkey"/>, and when the app lets one go since it is now bound in the game
@@ -200,8 +218,8 @@ public closed record AppActivity
     public sealed record Waiting : AppActivity;
 
     /// <summary>The game is running, and the app records it, with the game's <paramref name="Channel"/> (<c>LIVE</c>,
-    /// <c>PTU</c>), null when not known.</summary>
-    public sealed record Recording(string? Channel) : AppActivity;
+    /// <c>PTU</c>), null when not known, and its <paramref name="Build"/> as <c>Game.log</c> named it, null until it has.</summary>
+    public sealed record Recording(string? Channel, string? Build) : AppActivity;
 
     /// <summary>The ledger can't be written.</summary>
     public sealed record LedgerProblem : AppActivity;

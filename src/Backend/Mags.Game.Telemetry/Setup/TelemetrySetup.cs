@@ -5,7 +5,7 @@ using Mags.Logging;
 namespace Mags.Game.Telemetry.Setup;
 
 /// <summary>What the app shows of telemetry (docs/telemetry.md "The Setup Check").</summary>
-internal enum TelemetryStatus
+public enum TelemetryStatus
 {
     /// <summary>No folder is known, so nothing was checked.</summary>
     Unknown,
@@ -21,7 +21,7 @@ internal enum TelemetryStatus
 }
 
 /// <summary>One line of <c>user.cfg</c> the service needs.</summary>
-internal sealed record SetupLine(string Setting, string Value)
+public sealed record SetupLine(string Setting, string Value)
 {
     public string Text => $"{Setting} = {Value}";
 }
@@ -30,9 +30,12 @@ internal sealed record SetupLine(string Setting, string Value)
 /// <param name="Missing">The lines of <see cref="TelemetrySetup.Lines"/> that are not in effect, in their order.</param>
 /// <param name="VariableMissing">Whether the user's <c>GRPC_CLIENT_SERVER_ENABLED</c> is not <c>true</c>.</param>
 /// <param name="Error">Why <c>user.cfg</c> can't be read; null when it was read or is missing.</param>
-internal sealed record SetupCheck(GameInstall Install, IReadOnlyList<SetupLine> Missing, bool VariableMissing, string? Error)
+public sealed record SetupCheck(GameInstall Install, IReadOnlyList<SetupLine> Missing, bool VariableMissing, string? Error)
 {
     public bool IsOn => Error is null && Missing.Count == 0 && !VariableMissing;
+
+    /// <summary>Whether the line that lets the service take actions is missing, so that commands are off whatever the build.</summary>
+    public bool ActionsLineMissing => Missing.Contains(TelemetrySetup.ActionsLine);
 }
 
 /// <summary>
@@ -41,11 +44,14 @@ internal sealed record SetupCheck(GameInstall Install, IReadOnlyList<SetupLine> 
 /// <c>user.cfg</c>, and the user's environment variable <c>GRPC_CLIENT_SERVER_ENABLED</c>. It runs on the
 /// dispatcher, but for the adding, which runs off it.
 /// </summary>
-internal sealed class TelemetrySetup
+public sealed class TelemetrySetup
 {
     public const string VariableName = "GRPC_CLIENT_SERVER_ENABLED";
 
     public const string VariableValue = "true";
+
+    /// <summary>The line that lets the service take actions, needed for commands alone.</summary>
+    public static readonly SetupLine ActionsLine = new("server.game.telemetry.trigger.actions.enabled", "1");
 
     /// <summary>
     /// The lines the service needs, in the order they are added. The port is in effect whatever port it names,
@@ -56,7 +62,7 @@ internal sealed class TelemetrySetup
         new("grpc.client.server.enabled", "1"),
         new(TelemetryPorts.PortSetting, "50051"),
         new("server.game.telemetry.enabled", "1"),
-        new("server.game.telemetry.trigger.actions.enabled", "1"),
+        ActionsLine,
     ];
 
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
@@ -72,7 +78,7 @@ internal sealed class TelemetrySetup
     /// <param name="install">The game's folder now, as <see cref="GameDetection.Install"/> gives it.</param>
     /// <param name="shown">Whether something shows the setup, so that the check at the game's start runs only for one.</param>
     /// <param name="post">Runs work on the dispatcher, as <c>Dispatcher.Post</c> does.</param>
-    public TelemetrySetup(Func<GameInstall?> install, IUserEnvironment environment, Func<bool> shown, Action<Action> post, AppLog log)
+    internal TelemetrySetup(Func<GameInstall?> install, IUserEnvironment environment, Func<bool> shown, Action<Action> post, AppLog log)
     {
         _install = install;
         _environment = environment;
@@ -80,6 +86,11 @@ internal sealed class TelemetrySetup
         _post = post;
         _log = log;
     }
+
+    /// <summary>The setup for the Windows user's own environment variables.</summary>
+    /// <inheritdoc cref="TelemetrySetup(Func{GameInstall?}, IUserEnvironment, Func{bool}, Action{Action}, AppLog)"/>
+    public static TelemetrySetup ForTheUser(Func<GameInstall?> install, Func<bool> shown, Action<Action> post, AppLog log) =>
+        new(install, new WindowsUserEnvironment(), shown, post, log);
 
     /// <summary>Raised on the dispatcher after each check, answer, and start and end of an adding.</summary>
     public event Action? Changed;
@@ -194,7 +205,7 @@ internal sealed class TelemetrySetup
     }
 
     /// <summary>What is missing for <paramref name="install"/> now.</summary>
-    public static SetupCheck Read(GameInstall install, IUserEnvironment environment)
+    internal static SetupCheck Read(GameInstall install, IUserEnvironment environment)
     {
         IReadOnlyList<SetupLine> missing;
         string? error = null;
@@ -215,7 +226,7 @@ internal sealed class TelemetrySetup
     /// Appends the missing lines to <c>user.cfg</c>, creating it when it is missing, in the file's own encoding,
     /// then sets the variable when it is not set. True when it added anything.
     /// </summary>
-    public static bool AddTo(GameInstall install, IUserEnvironment environment, AppLog log)
+    internal static bool AddTo(GameInstall install, IUserEnvironment environment, AppLog log)
     {
         var path = UserConfig.PathOf(install);
         var (text, encoding) = ReadText(path) ?? (string.Empty, Utf8);

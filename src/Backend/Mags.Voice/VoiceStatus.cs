@@ -1,43 +1,43 @@
 namespace Mags.Voice;
 
 /// <summary>Voice is loading, from the app's start until push-to-talk has started or failed.</summary>
-internal sealed record VoiceLoading;
+public sealed record VoiceLoading;
 
 /// <summary>Voice is loaded and listens for a press.</summary>
 public sealed record VoiceReady;
 
 /// <summary>Push-to-talk did not start: no push-to-talk button is picked.</summary>
-internal sealed record NoButtonPicked;
+public sealed record NoButtonPicked;
 
 /// <summary>Push-to-talk did not start: the push-to-talk buttons can't be read.</summary>
-internal sealed record ButtonsUnreadable;
+public sealed record ButtonsUnreadable;
 
 /// <summary>A picked controller button's device is not connected, so that the button can't be held.</summary>
-internal sealed record ButtonDeviceMissing;
+public sealed record ButtonDeviceMissing;
 
 /// <summary>Windows' privacy settings deny the app the microphone.</summary>
-internal sealed record MicrophoneDenied;
+public sealed record MicrophoneDenied;
 
 /// <summary>The microphone can't be opened for another reason.</summary>
-internal sealed record MicrophoneUnavailable;
+public sealed record MicrophoneUnavailable;
 
 /// <summary>The voice chat's mute key was refused by Windows or is not one the app can send, so a private press opens no microphone.</summary>
-internal sealed record MuteKeyRefused;
+public sealed record MuteKeyRefused;
 
 /// <summary>The voice chat's mute key is bound to an action in the game, so a private press opens no microphone.</summary>
-internal sealed record MuteKeyBound;
+public sealed record MuteKeyBound;
 
 /// <summary>Push-to-talk did not start: a DLL of the speech-to-text is not beside the executable.</summary>
-internal sealed record SpeechLibraryMissing;
+public sealed record SpeechLibraryMissing;
 
 /// <summary>Push-to-talk did not start: the speech model is not in the app's folder.</summary>
-internal sealed record SpeechModelMissing;
+public sealed record SpeechModelMissing;
 
 /// <summary>Push-to-talk did not start: a DLL or the model of the speech-to-text is not the file pinned (DEV-13).</summary>
-internal sealed record SpeechFileFailedCheck;
+public sealed record SpeechFileFailedCheck;
 
 /// <summary>Push-to-talk did not start: the speech-to-text's library or model failed to load.</summary>
-internal sealed record SpeechModelFailed;
+public sealed record SpeechModelFailed;
 
 /// <summary>
 /// Voice's state, which the tray shows beside the app's (docs/voice.md "The App's States"). Each problem is a case of

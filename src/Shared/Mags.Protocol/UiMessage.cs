@@ -30,8 +30,15 @@ namespace Mags.Protocol;
 [JsonDerivedType(typeof(UpdateGameData), "updateGameData")]
 [JsonDerivedType(typeof(ListPhrases), "listPhrases")]
 [JsonDerivedType(typeof(SetOverlayHotkey), "setOverlayHotkey")]
+[JsonDerivedType(typeof(TryVoiceAgain), "tryVoiceAgain")]
 public closed record UiMessage
 {
+    /// <summary>
+    /// The player asked on the Status page to try voice again, as the tray's "Try voice again" does; the app takes it
+    /// only while it offers it (<see cref="AppMessage.VoiceState"/>).
+    /// </summary>
+    public sealed record TryVoiceAgain : UiMessage;
+
     /// <summary>
     /// The player picked <paramref name="Hotkey"/> as the overlay's hotkey, pressed in the page's own field, or cleared
     /// it with null. The app keeps only a combination it registered, and answers with an

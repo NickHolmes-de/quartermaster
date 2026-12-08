@@ -13,6 +13,9 @@
     <DataTemplate DataType="pages:SettingUpModel">
       <pages:SettingUpPage />
     </DataTemplate>
+    <DataTemplate DataType="pages:StatusPageModel">
+      <pages:StatusPage />
+    </DataTemplate>
     <DataTemplate DataType="pages:SpeakingModel">
       <pages:SpeakingPage />
     </DataTemplate>
@@ -56,14 +59,11 @@
         </ListBox>
       </DockPanel>
     </Border>
-    <!-- The right margin is the page's 40 less the 16 kept for the scroll bar below, so that the page lines up with the pill and the buttons. -->
+    <!-- The right margin is the page's 40 less the 16 kept for the scroll bar below, so that the page lines up with the banner and the buttons. -->
     <DockPanel Grid.Column="1" Margin="40,24,24,20">
-      <Border DockPanel.Dock="Top" Classes="pill" Margin="0,0,16,20">
-        <!-- A DockPanel, not a horizontal StackPanel, so that a long sentence wraps. -->
-        <DockPanel>
-          <Ellipse DockPanel.Dock="Left" Classes="dot" Margin="0,0,8,0" VerticalAlignment="Center" />
-          <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Status.Status}" />
-        </DockPanel>
+      <!-- The link's banner, only while the window can't reach the background app, since every page is inert then (ADR 0050). -->
+      <Border DockPanel.Dock="Top" Classes="banner" Margin="0,0,16,20" IsVisible="{Binding Status.LinkDown}">
+        <TextBlock TextWrapping="Wrap" Text="{Binding Status.Status}" />
       </Border>
       <!-- The walk's buttons: neither is a default button, and neither starts an action (GAME-20). -->
       <StackPanel DockPanel.Dock="Bottom"

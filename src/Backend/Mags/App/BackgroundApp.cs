@@ -9,6 +9,7 @@ using Mags.Game.Telemetry;
 using Mags.Game.Telemetry.Decoding;
 using Mags.Game.Telemetry.Grpc;
 using Mags.Game.Telemetry.Layer;
+using Mags.Game.Telemetry.Setup;
 using Mags.GameState;
 using Mags.Install;
 using Mags.Keys;
@@ -85,6 +86,14 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     // The playback device, told the settings' each time voice loads, as the mute key is.
     private readonly IAudioOutput _output;
     private readonly TelemetryActions _actions;
+
+    // Whether telemetry is switched on, checked on the dispatcher while a window shows it (docs/telemetry.md "The Setup
+    // Check"); the telemetry's and voice's states last sent to the connected UI, so that each is sent once at each change;
+    // and the game's build as this run's Game.log named it, for the Status page.
+    private readonly TelemetrySetup _telemetrySetup;
+    private AppMessage.TelemetryState? _telemetrySent;
+    private AppMessage.VoiceState? _voiceSent;
+    private string? _gameBuild;
     private readonly InputQueue _queue;
     private readonly CommandRunner _commands;
     private readonly Speaker _speaker;
@@ -299,6 +308,11 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             log);
 
         _readingSubscriptions.AddRange(LedgerInput.SubscribeReadings(layer, Record));
+
+        // The setup check, for the Status page: it checks again at the game's start and stop while a window is connected,
+        // and counts the service's first answer in each game run.
+        _telemetrySetup = TelemetrySetup.ForTheUser(SetupFolder, () => _uiConnected, PostUnlessStopped, log);
+        _telemetrySetup.Changed += SendTelemetryState;
         _connection = new TelemetryConnection(
             async (install, token) => (await definitions.LoadAsync(install, token)).Schema,
             TelemetryPorts.For,
@@ -309,6 +323,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _connection.Answered += (_, _) => _dispatcher.Post(() =>
         {
             Record(new StreamChanged(Up: true));
+            _telemetrySetup.Answered();
 
             // The shutdown stops the clock in its first step, so that an answer queued behind it starts nothing.
             if (_shutdown is { HasBegun: false })
@@ -321,6 +336,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         // the input queue sends an action through it where it can (docs/bindings.md "Sending").
         _actions = new TelemetryActions(GrpcClient.Loopback, log);
         _connection.Answered += _actions.Answered;
+        _actions.Changed += () => PostUnlessStopped(SendTelemetryState);
         _connection.StreamEnded += () =>
         {
             feed.Ended();
@@ -347,7 +363,10 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
                 // "Mute callouts" lasts until the game stops, so that a mute forgotten does not silence the next session.
                 _callouts.Muted = false;
+                _gameBuild = null;
             }
+
+            AppShutdown.Guarded(log, "Checking telemetry's setup", () => _telemetrySetup.GameChanged(_detection.IsRunning));
 
             AppShutdown.Guarded(log, "Recording the game's start or stop", () => Record(LedgerInput.Detection(_detection, GameVersion.Read)));
             if (_detection.IsRunning)
@@ -963,6 +982,78 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         CheckGameFolder();
         _pipe?.Send(SettingsShown());
         SendBindingLists();
+        CheckTelemetry();
+    }
+
+    /// <summary>
+    /// On the dispatcher: checks telemetry's setup again for a connected window, as its folder may have changed; the
+    /// check sends the telemetry's state when it differs.
+    /// </summary>
+    private void CheckTelemetry()
+    {
+        if (_uiConnected)
+        {
+            _telemetrySetup.Check();
+        }
+    }
+
+    /// <summary>
+    /// The game's folder telemetry's setup checks: <see cref="GameFolder"/>'s, while its folder is there, so that LIVE in
+    /// the default folder on a PC without it counts as no folder known.
+    /// </summary>
+    private GameInstall? SetupFolder() => GameFolder() is { } install && Directory.Exists(install.Folder) ? install : null;
+
+    /// <summary>On the dispatcher: sends a connected UI the telemetry's state, unless it was the last one sent.</summary>
+    private void SendTelemetryState()
+    {
+        if (!_uiConnected)
+        {
+            return;
+        }
+
+        var state = StatusShown.Telemetry(_telemetrySetup.State, _telemetrySetup.Last, _actions.Count);
+        if (state == _telemetrySent)
+        {
+            return;
+        }
+
+        _telemetrySent = state;
+        _pipe?.Send(state);
+    }
+
+    /// <summary>On the dispatcher: sends a connected UI voice's state, unless it was the last one sent.</summary>
+    private void SendVoiceState()
+    {
+        if (!_uiConnected)
+        {
+            return;
+        }
+
+        var state = StatusShown.Voice(_pushToTalk.Status, _answerKeySet, _llm.KeyRefused, _speaker.ClipsMissing, _speaker.VoiceMissing, OffersVoiceAgain);
+        if (state == _voiceSent)
+        {
+            return;
+        }
+
+        _voiceSent = state;
+        _pipe?.Send(state);
+    }
+
+    /// <summary>
+    /// On the dispatcher: sends voice's state even when it was the last one sent, as to a window that asked to try
+    /// voice again when it was not offered, so that its button follows.
+    /// </summary>
+    private void SendVoiceStateAgain()
+    {
+        _voiceSent = null;
+        SendVoiceState();
+    }
+
+    /// <summary>On the dispatcher: shows the tooltip worked out now, and sends a connected UI voice's state with it.</summary>
+    private void ShowTooltip()
+    {
+        _tray.SetTooltip(Tooltip());
+        SendVoiceState();
     }
 
     /// <summary>
@@ -1003,7 +1094,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             _settings = changed;
         }
 
-        _tray.SetTooltip(Tooltip());
+        ShowTooltip();
         SendSetupState();
     }
 
@@ -1012,7 +1103,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     {
         _trayReady = true;
         _settings = _overlayHotkey.Start(_settings);
-        _tray.SetTooltip(Tooltip());
+        ShowTooltip();
         SendSetupState();
     });
 
@@ -1111,7 +1202,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             LoadVoice(settingsChanged: true);
         }
 
-        _tray.SetTooltip(Tooltip());
+        ShowTooltip();
     }
 
     /// <summary>
@@ -1290,6 +1381,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _appStateSent = null;
         _setupStateSent = null;
         _gameDataSent = null;
+        _telemetrySent = null;
+        _voiceSent = null;
         _muteKeySetup.Connected();
         _playbackChoice.Connected();
         _phraseList.Connected();
@@ -1299,6 +1392,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         SendAppState();
         SendSetupState();
         SendGameData();
+        SendVoiceState();
         _pipe?.Send(new AppMessage.OverlayState(_overlayShown));
         if (_pageAsked is { } page)
         {
@@ -1391,11 +1485,21 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             UiMessage.WindowClosed => _windowActions.WindowGone,
             UiMessage.OfferDownloads => _downloadOffers.Offer,
             UiMessage.StartDownloads { OfferId: var offer } => () => _downloadOffers.Start(offer),
-            UiMessage.PickButton { Mode: var mode } => () => _buttonPicks.Pick(mode, _pipe?.ClientProcess),
+            UiMessage.PickButton { Mode: var mode } => () =>
+            {
+                _buttonPicks.Pick(mode, _pipe?.ClientProcess);
+
+                // A pick holds the buttons, so "Try voice again" is not offered while it runs.
+                SendVoiceState();
+            },
             UiMessage.ClearButton { Mode: var mode } => () => ClearButton(mode),
             UiMessage.SetMuteKey { Key: var key } => () => SetMuteKey(key),
             UiMessage.SendMuteKey => () => _muteKeySetup.Start(ActionKind.SendMuteKey, _settings),
             UiMessage.TestMuteKey => () => _muteKeySetup.Start(ActionKind.TestMuteKey, _settings),
+
+            // Taken only while the tray offers it too, so that a window's stale button loads nothing.
+            UiMessage.TryVoiceAgain when OffersVoiceAgain => TryVoiceNow,
+            UiMessage.TryVoiceAgain => SendVoiceStateAgain,
 
             // A hello after the handshake asks for nothing.
             UiMessage.Hello => () => { },
@@ -1493,6 +1597,11 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         }
 
         _moments.Take(line);
+        if (line is BuildNamedLine named && named.Build != _gameBuild)
+        {
+            _gameBuild = named.Build;
+            SendAppState();
+        }
 
         switch (line)
         {
@@ -1574,7 +1683,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private void ShowState()
     {
         CheckOverlayHotkey();
-        _tray.SetTooltip(Tooltip());
+        ShowTooltip();
         SendAppState();
         SendSetupState();
     }
@@ -1639,7 +1748,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         SendBindingLists();
         var state = new AppMessage.AppState(Status() switch
         {
-            Recording { Channel: var channel } => new AppActivity.Recording(channel),
+            Recording { Channel: var channel } => new AppActivity.Recording(channel, _gameBuild),
             LedgerProblem => new AppActivity.LedgerProblem(),
             Idle => new AppActivity.Waiting(),
         });
@@ -1672,7 +1781,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         if (_updater?.Note != _updateNote)
         {
             _updateNote = _updater?.Note;
-            _tray.SetTooltip(Tooltip());
+            ShowTooltip();
         }
     }
 
@@ -1870,6 +1979,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             }
 
             SendSetupState();
+            CheckTelemetry();
         }
         else if (_settingsRetries++ < SettingsRetries)
         {
@@ -1885,7 +1995,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         var buttons = _settings.Buttons;
         if ((_pushToTalk.Status.IsReady || settingsChanged) && buttons == _voiceButtons)
         {
-            _tray.SetTooltip(Tooltip());
+            ShowTooltip();
             return;
         }
 
@@ -1896,6 +2006,9 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
         _voiceLoading = true;
         _voiceButtons = buttons;
+
+        // "Try voice again" is not offered while voice loads.
+        SendVoiceState();
         _ = Task.Run(() =>
         {
             try
@@ -1933,7 +2046,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             return;
         }
 
-        _tray.SetTooltip(Tooltip());
+        ShowTooltip();
         if (_voiceAgain)
         {
             LoadVoice(settingsChanged: true);
@@ -1979,7 +2092,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _placesNeedUpdate = _places.NeedsUpdate;
         if (noteChanged)
         {
-            _tray.SetTooltip(Tooltip());
+            ShowTooltip();
         }
 
         SendSetupState();

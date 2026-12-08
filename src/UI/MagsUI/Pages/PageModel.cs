@@ -4,7 +4,7 @@ using Mags.Protocol;
 namespace MagsUI.Pages;
 
 /// <summary>
-/// A page of the settings window (ADR 0047 "The pages and their order"), which the window shows through the data
+/// A page of the settings window (ADR 0050 "The pages, in order"), which the window shows through the data
 /// template of its type, with compiled bindings.
 /// </summary>
 /// <param name="page">Which page it is.</param>
@@ -23,6 +23,7 @@ internal abstract class PageModel(SettingsPage page)
     public static string TitleOf(SettingsPage page) => page switch
     {
         SettingsPage.SettingUp => "Setting Up",
+        SettingsPage.Status => "Status",
         SettingsPage.VoiceFiles => "Voice Files",
         SettingsPage.PushToTalk => "Push-to-Talk",
         SettingsPage.VoiceChat => "Voice Chat",

@@ -76,7 +76,14 @@ internal sealed partial class App : Application
             link.Changed += state => Dispatcher.UIThread.Post(() => LinkChanged(state));
             link.SettingsChanged += settings => Dispatcher.UIThread.Post(() => _model.Show(settings));
             link.GameFolderRefused += problem => Dispatcher.UIThread.Post(() => _model.ShowGameFolderRefused(problem));
-            link.AppStateChanged += state => Dispatcher.UIThread.Post(() => _overlayModel.Show(state));
+            link.AppStateChanged += state => Dispatcher.UIThread.Post(() =>
+            {
+                _overlayModel.Show(state);
+                _settings.StatusPage.ShowActivity(state.Activity);
+            });
+            link.TelemetryChanged += state => Dispatcher.UIThread.Post(() => _settings.StatusPage.ShowTelemetry(state));
+            link.VoiceChanged += state => Dispatcher.UIThread.Post(() => _settings.StatusPage.ShowVoice(state));
+            _settings.StatusPage.TryVoiceAgainRequested += () => _ = link.SendAsync(new UiMessage.TryVoiceAgain(), _token);
             link.OverlayChanged += state => Dispatcher.UIThread.Post(() =>
             {
                 _follower.AppSaid(state.Shown);
@@ -138,17 +145,19 @@ internal sealed partial class App : Application
             return;
         }
 
-        if (page is { } shown)
-        {
-            _settings.Show(shown);
-        }
-
         if (_window is not null)
         {
+            if (page is { } shown)
+            {
+                _settings.Show(shown);
+            }
+
             _window.BringForward();
             return;
         }
 
+        // A window that opens takes the page asked for, or the one the setup's state chooses (ADR 0050 "The opening page").
+        _settings.Opening(page);
         _window = new MainWindow { DataContext = _settings, ShowActivated = activate };
         _window.Closed += (_, _) =>
         {
@@ -197,7 +206,8 @@ internal sealed partial class App : Application
     private void LinkChanged(LinkState state)
     {
         _linkState = state;
-        _model.Status = state.Text;
+        _model.ShowLink(state);
+        _settings.StatusPage.ShowLink(state);
         if (state.Value is Connected)
         {
             // The Voice Files page shows what is in place as soon as the app answers.
@@ -227,6 +237,9 @@ internal sealed partial class App : Application
             _settings.Phrases.Show(null);
             _settings.Overlay.Show(null);
             _settings.ShowSetup(null);
+            _settings.StatusPage.ShowActivity(null);
+            _settings.StatusPage.ShowTelemetry(null);
+            _settings.StatusPage.ShowVoice(null);
             _overlayModel.Show(null);
         }
 

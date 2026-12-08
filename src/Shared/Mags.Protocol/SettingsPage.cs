@@ -4,8 +4,8 @@ using System.Text.Json.Serialization;
 namespace Mags.Protocol;
 
 /// <summary>
-/// A page of the settings window, in ADR 0047's order (docs/app.md "The UI Executable"): the overview, the setup's
-/// steps in the first start's order, then Phrases and General. Written as its camelCase name, in a message and after
+/// A page of the settings window, in ADR 0050's order (docs/app.md "The UI Executable"): the overview, Status, the
+/// setup's steps in the first start's order, then Phrases and General. Written as its camelCase name, in a message and after
 /// <see cref="Contract.PageArgument"/>.
 /// </summary>
 [JsonConverter(typeof(SettingsPageConverter))]
@@ -13,6 +13,9 @@ public enum SettingsPage
 {
     /// <summary>Setting Up, the overview: each step with its state.</summary>
     SettingUp,
+
+    /// <summary>Status: the link, the game, telemetry, what the build offers, voice, the ledger and the setup left.</summary>
+    Status,
 
     /// <summary>The voice's files and their downloads.</summary>
     VoiceFiles,

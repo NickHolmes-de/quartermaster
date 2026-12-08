@@ -21,6 +21,7 @@ internal sealed class StatusModel : INotifyPropertyChanged
     public const string PickFailed = "The folder dialog could not be opened, so the folder was not changed.";
 
     private string _status = new LinkState(new Reaching()).Text;
+    private bool _linkDown;
     private bool _known;
     private bool _calloutsOn;
     private bool _debriefsOn;
@@ -48,7 +49,21 @@ internal sealed class StatusModel : INotifyPropertyChanged
     public string Status
     {
         get => _status;
-        set => Set(ref _status, value, nameof(Status));
+        private set => Set(ref _status, value, nameof(Status));
+    }
+
+    /// <summary>Whether the window can't reach the background app, so that the link's banner shows on every page.</summary>
+    public bool LinkDown
+    {
+        get => _linkDown;
+        private set => Set(ref _linkDown, value, nameof(LinkDown));
+    }
+
+    /// <summary>Shows the link's state: its sentence, and the banner while it is down.</summary>
+    public void ShowLink(LinkState state)
+    {
+        Status = state.Text;
+        LinkDown = state.IsDown;
     }
 
     /// <summary>Whether the app has sent the settings' state since the window last connected.</summary>

@@ -1,5 +1,6 @@
 using Mags.Protocol;
 using MagsUI;
+using MagsUI.Link;
 using MagsUI.Pages;
 
 namespace Mags.Tests.MagsUI;
@@ -15,6 +16,26 @@ public sealed class StatusModelTests
     {
         _model.CalloutsRequested += on => _asked.Add($"callouts {on}");
         _model.StartWithWindowsRequested += on => _asked.Add($"start with Windows {on}");
+    }
+
+    [Theory]
+    [InlineData("reaching", false)]
+    [InlineData("connected", false)]
+    [InlineData("notRunning", true)]
+    [InlineData("turnedAway", true)]
+    public void ShowLink_ShowsTheBannerOnlyWhileTheLinkIsDown(string state, bool down)
+    {
+        LinkState link = state switch
+        {
+            "reaching" => new Reaching(),
+            "connected" => new Connected(),
+            "notRunning" => new NotRunning(),
+            _ => new TurnedAway(RefusalReason.VersionDiffers, 17),
+        };
+
+        _model.ShowLink(link);
+
+        Assert.Equal((link.Text, down), (_model.Status, _model.LinkDown));
     }
 
     [Fact]

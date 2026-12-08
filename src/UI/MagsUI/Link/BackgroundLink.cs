@@ -73,6 +73,12 @@ internal sealed class BackgroundLink(Func<CancellationToken, Task<PipeHandshake>
     /// <summary>Raised on the loop's thread with the overlay's hotkey's state, as the app sends it.</summary>
     public event Action<AppMessage.OverlayHotkeyState>? OverlayHotkeyChanged;
 
+    /// <summary>Raised on the loop's thread with the telemetry service's state and what the build offers, as the app sends them.</summary>
+    public event Action<AppMessage.TelemetryState>? TelemetryChanged;
+
+    /// <summary>Raised on the loop's thread with voice's state, as the app sends it.</summary>
+    public event Action<AppMessage.VoiceState>? VoiceChanged;
+
     /// <summary>The state last raised.</summary>
     public LinkState State { get; private set; } = new Reaching();
 
@@ -196,6 +202,8 @@ internal sealed class BackgroundLink(Func<CancellationToken, Task<PipeHandshake>
                     AppMessage.GameDataState data => Raised(GameDataChanged, data),
                     AppMessage.Phrases phrases => Raised(PhrasesChanged, phrases),
                     AppMessage.OverlayHotkeyState hotkey => Raised(OverlayHotkeyChanged, hotkey),
+                    AppMessage.TelemetryState telemetry => Raised(TelemetryChanged, telemetry),
+                    AppMessage.VoiceState voice => Raised(VoiceChanged, voice),
 
                     // A hello after the handshake says nothing new.
                     AppMessage.Hello => null,

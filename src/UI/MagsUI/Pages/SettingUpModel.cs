@@ -37,6 +37,14 @@ internal sealed class SettingUpModel : PageModel
         }
     }
 
+    /// <summary>
+    /// How many of the steps that count are not done (ADR 0050 "The opening page"): those without which part of the
+    /// app does not work. Voice Chat's mute key is never marked done, and the overlay's hotkey only adds a way the tray
+    /// gives, so neither counts.
+    /// </summary>
+    public static int StepsLeft(AppMessage.SetupState state) =>
+        new[] { state.VoiceFiles, state.PushToTalk, state.Speaking, state.AnthropicKey, state.GameData }.Count(done => !done);
+
     /// <summary>Whether <paramref name="page"/>'s step is done; null for Voice Chat, which the app can't see.</summary>
     private static bool? Done(SettingsPage page, AppMessage.SetupState state) => page switch
     {

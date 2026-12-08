@@ -8,7 +8,8 @@ The pipe's protocol, which the background app and the UI executable share (ADR 0
 - `PipeFraming`, internal: reading and writing one message of either direction, each through its own context, with the bound; `PipeProtocolException`, with its `RefusalReason`, for a message that breaks it.
 - `AppMessage` and `UiMessage`: the messages, one closed record hierarchy per direction with its cases nested, each with its own source-generated context (ADR 0049); `AppActivity`, the app's state's nested hierarchy.
 - `RefusalReason`: why a connection was refused, a fixed set the UI puts into words, with each one's sentence for the log (`Sentence`).
-- `SettingsPage`: the settings window's pages in ADR 0047's order, each written as its camelCase name (`Name`, `Find`), in `showPage` and after the page argument.
+- `SettingsPage`: the settings window's pages in ADR 0050's order, each written as its camelCase name (`Name`, `Find`), in `showPage` and after the page argument.
+- `TelemetryService`, `BuildOffer`, `VoiceCondition` and `AnswersOff` (`Status.cs`): the Status page's telemetry service, what the build offers, and voice's state with its notes, each typed, so that no text of the tooltip crosses the pipe.
 - `ActionKind`, `ActionOutcome`, `ActionRefusal`, `ActionStep` and `OfferedDownload`: an action's kind, how it ended and why one was not started, each a fixed set, so that no text crosses the pipe about an action; its progress; and one download of the Voice Files page's offer.
 - `ButtonMode`, `ButtonRefusal`, `MuteKeyRefusal` and `MuteKeyOption`: a push-to-talk mode, why a picked button or a mute key can't be used, each a fixed set, and one of the keys the mute key may be.
 - `PlaybackOption`: a connected playback device in `playbackDevices`, with its ID, name and whether it is Windows' default.
@@ -16,7 +17,7 @@ The pipe's protocol, which the background app and the UI executable share (ADR 0
 - `Hotkey` and `HotkeyRefusal`: a combination of a key, as the game names it, and Ctrl, Alt, Shift and Win, as the overlay's hotkey, with the rule for which may be one (`IsAllowed`) and its text for a player; and why one was not kept or was let go, a fixed set.
 - `GameFolderProblem`: why a game's folder set is not used, or one picked was not kept, a fixed set the window puts into words, so that no path crosses back in a reason.
 - `PipeClient`: the client's half of the handshake, an instance holding the pipe's name and its waits, whose `ConnectAsync` works through a `UiEnd` and ends in a `PipeHandshake`.
-- `Contract`: what both executables share, as constants: the protocol's version, `ProtocolVersion`, now 17; the pipe's, `Mags.BackgroundApp` (ADR 0048), which the server serves and the client opens; the UI's single instance, which the background app waits on before an update; and the UI's arguments: the overlay's, the page's and the one that opens the window without activating it.
+- `Contract`: what both executables share, as constants: the protocol's version, `ProtocolVersion`, now 18; the pipe's, `Mags.BackgroundApp` (ADR 0048), which the server serves and the client opens; the UI's single instance, which the background app waits on before an update; and the UI's arguments: the overlay's, the page's and the one that opens the window without activating it.
 
 ## Dependencies
 

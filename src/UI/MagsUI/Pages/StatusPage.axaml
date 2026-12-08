@@ -1,0 +1,47 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:pages="using:MagsUI.Pages"
+             x:Class="MagsUI.Pages.StatusPage"
+             x:DataType="pages:StatusPageModel">
+  <!-- Each part a row: its name and the app's state in the UI's words. The window scrolls the page (MainWindow.axaml). -->
+  <StackPanel Spacing="12">
+    <TextBlock Classes="h1" Text="{Binding Title}" />
+    <StackPanel Spacing="4">
+      <TextBlock Classes="label" Text="Background app" />
+      <TextBlock TextWrapping="Wrap" Classes="muted" Text="{Binding LinkText}" />
+    </StackPanel>
+    <Border Classes="divider" />
+    <StackPanel Spacing="4">
+      <TextBlock Classes="label" Text="Game" />
+      <TextBlock TextWrapping="Wrap" Classes="muted" Text="{Binding GameText}" />
+    </StackPanel>
+    <Border Classes="divider" />
+    <StackPanel Spacing="4">
+      <TextBlock Classes="label" Text="Telemetry" />
+      <TextBlock TextWrapping="Wrap" Classes="muted" Text="{Binding TelemetryText}" />
+    </StackPanel>
+    <Border Classes="divider" />
+    <StackPanel Spacing="4">
+      <TextBlock Classes="label" Text="What the build offers" />
+      <TextBlock TextWrapping="Wrap" Classes="muted" Text="{Binding OfferText}" />
+    </StackPanel>
+    <Border Classes="divider" />
+    <StackPanel Spacing="4">
+      <TextBlock Classes="label" Text="Voice" />
+      <TextBlock TextWrapping="Wrap" Classes="muted" Text="{Binding VoiceText}" />
+      <!-- Not a default button, so that a key meant for the game presses it not (GAME-20). -->
+      <Button Content="Try voice again" Command="{Binding TryVoiceAgain}" IsVisible="{Binding OffersTryAgain}" Margin="0,4,0,0" />
+    </StackPanel>
+    <Border Classes="divider" />
+    <StackPanel Spacing="4">
+      <TextBlock Classes="label" Text="Ledger" />
+      <TextBlock TextWrapping="Wrap" Classes="muted" Text="{Binding LedgerText}" />
+    </StackPanel>
+    <Border Classes="divider" />
+    <StackPanel Spacing="4">
+      <TextBlock Classes="label" Text="Setup" />
+      <TextBlock TextWrapping="Wrap" Classes="muted" Text="{Binding SetupText}" />
+      <Button Content="Open Setting Up" Command="{Binding OpenSetup}" Margin="0,4,0,0" />
+    </StackPanel>
+  </StackPanel>
+</UserControl>

@@ -47,6 +47,9 @@ public sealed class TelemetryActions : IActionService, IDisposable
     /// </summary>
     public bool IsKnown => _taken is not null;
 
+    /// <summary>How many actions the service takes in this game run; null until the list is known.</summary>
+    public int? Count => _taken?.Actions.Count;
+
     /// <summary>
     /// Reads the list, on the port that answered with the build's schema, unless it is known or being read.
     /// A call that fails (no answer, a broken reply) leaves it unknown, so that the next answer reads it.

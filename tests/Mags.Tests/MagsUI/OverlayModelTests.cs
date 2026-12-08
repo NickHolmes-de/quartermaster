@@ -8,8 +8,8 @@ public sealed class OverlayModelTests
     /// <summary>Each activity, with the reading it gives.</summary>
     public static TheoryData<AppActivity, string> Activities() => new()
     {
-        { new AppActivity.Recording("LIVE"), "Recording · LIVE" },
-        { new AppActivity.Recording(null), "Recording" },
+        { new AppActivity.Recording("LIVE", "4.10.0.12345"), "Recording · LIVE" },
+        { new AppActivity.Recording(null, null), "Recording" },
         { new AppActivity.Waiting(), "Waiting for the game" },
         { new AppActivity.LedgerProblem(), "The ledger can't be written" },
     };

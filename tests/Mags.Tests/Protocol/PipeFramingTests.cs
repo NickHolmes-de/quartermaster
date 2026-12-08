@@ -27,8 +27,13 @@ public sealed class PipeFramingTests
         },
         { new AppMessage.GameFolderRefused(GameFolderProblem.NoChannelFolder), """{"type":"gameFolderRefused","problem":"noChannelFolder"}""" },
         { new AppMessage.AppState(new AppActivity.Waiting()), """{"type":"appState","activity":{"type":"waiting"}}""" },
-        { new AppMessage.AppState(new AppActivity.Recording("LIVE")), """{"type":"appState","activity":{"type":"recording","channel":"LIVE"}}""" },
-        { new AppMessage.AppState(new AppActivity.Recording(null)), """{"type":"appState","activity":{"type":"recording","channel":null}}""" },
+        { new AppMessage.AppState(new AppActivity.Recording("LIVE", "4.10.0.12345")), """{"type":"appState","activity":{"type":"recording","channel":"LIVE","build":"4.10.0.12345"}}""" },
+        { new AppMessage.AppState(new AppActivity.Recording(null, null)), """{"type":"appState","activity":{"type":"recording","channel":null,"build":null}}""" },
+        { new AppMessage.TelemetryState(TelemetryService.On, new BuildOffer.NotKnown()), """{"type":"telemetryState","service":"on","offer":{"type":"notKnown"}}""" },
+        { new AppMessage.TelemetryState(TelemetryService.Answering, new BuildOffer.ReadingsAndCommands(112)), """{"type":"telemetryState","service":"answering","offer":{"type":"readingsAndCommands","actions":112}}""" },
+        { new AppMessage.TelemetryState(TelemetryService.Off, new BuildOffer.CommandsOff()), """{"type":"telemetryState","service":"off","offer":{"type":"commandsOff"}}""" },
+        { new AppMessage.VoiceState(new VoiceCondition.Ready(AnswersOff.NoKey, ClipsMissing: true, VoiceMissing: false), OffersTryAgain: true), """{"type":"voiceState","condition":{"type":"ready","answersOff":"noKey","clipsMissing":true,"voiceMissing":false},"offersTryAgain":true}""" },
+        { new AppMessage.VoiceState(new VoiceCondition.MicrophoneDenied(), OffersTryAgain: false), """{"type":"voiceState","condition":{"type":"microphoneDenied"},"offersTryAgain":false}""" },
         { new AppMessage.AppState(new AppActivity.LedgerProblem()), """{"type":"appState","activity":{"type":"ledgerProblem"}}""" },
         { new AppMessage.OverlayState(Shown: true), """{"type":"overlayState","shown":true}""" },
         { new AppMessage.CloseUi(), """{"type":"closeUi"}""" },
@@ -92,6 +97,7 @@ public sealed class PipeFramingTests
         { new UiMessage.ListPhrases(), """{"type":"listPhrases"}""" },
         { new UiMessage.SetOverlayHotkey(new Hotkey("1", Ctrl: false, Alt: false, Shift: false, Win: true)), """{"type":"setOverlayHotkey","hotkey":{"key":"1","ctrl":false,"alt":false,"shift":false,"win":true}}""" },
         { new UiMessage.SetOverlayHotkey(null), """{"type":"setOverlayHotkey","hotkey":null}""" },
+        { new UiMessage.TryVoiceAgain(), """{"type":"tryVoiceAgain"}""" },
     };
 
     [Fact]
@@ -294,7 +300,7 @@ public sealed class PipeFramingTests
     public async Task WriteAsync_MessageOverTheBound_ThrowsAndWritesNothing()
     {
         using var stream = new MemoryStream();
-        var message = new AppMessage.AppState(new AppActivity.Recording(new string('x', PipeFraming.MaxLength)));
+        var message = new AppMessage.AppState(new AppActivity.Recording(new string('x', PipeFraming.MaxLength), null));
 
         var thrown = await Assert.ThrowsAsync<PipeProtocolException>(() => PipeFraming.WriteAsync(stream, message, Token));
 

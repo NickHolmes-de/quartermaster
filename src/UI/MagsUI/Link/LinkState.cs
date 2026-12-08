@@ -24,6 +24,12 @@ internal sealed record TurnedAway(RefusalReason Reason, int? AppVersion);
 /// </summary>
 internal union LinkState(Reaching, Connected, NotRunning, TurnedAway)
 {
+    /// <summary>
+    /// Whether the window can't reach the background app, so that the link's banner shows: no app answered, or it
+    /// turned the window away. Not while the first try runs, nor once connected.
+    /// </summary>
+    public bool IsDown => this is NotRunning or TurnedAway;
+
     /// <summary>The sentence the window shows.</summary>
     public string Text => this switch
     {

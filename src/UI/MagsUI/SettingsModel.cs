@@ -20,12 +20,16 @@ internal sealed class SettingsModel : INotifyPropertyChanged
     private bool _walked;
     private bool _setupSeenOwed;
 
+    // The setup's state the app last sent since the window connected; null while it waits for one.
+    private AppMessage.SetupState? _setup;
+
     /// <param name="status">The link's sentence and the settings' state.</param>
     /// <param name="keys">Where the API keys are kept, which the Anthropic Key page writes to and deletes from.</param>
     public SettingsModel(StatusModel status, IKeyStore keys)
     {
         Status = status;
         _settingUp = new SettingUpModel(Show);
+        StatusPage = new StatusPageModel(Show);
         General = new GeneralModel(status);
         VoiceFiles = new VoiceFilesModel(Actions);
         PushToTalk = new PushToTalkModel(status, Actions);
@@ -36,6 +40,7 @@ internal sealed class SettingsModel : INotifyPropertyChanged
         Pages =
         [
             _settingUp,
+            StatusPage,
             VoiceFiles,
             PushToTalk,
             VoiceChat,
@@ -46,7 +51,7 @@ internal sealed class SettingsModel : INotifyPropertyChanged
             Phrases,
             General,
         ];
-        _current = _settingUp;
+        _current = StatusPage;
         Next = new RelayCommand(Advance);
         Skip = new RelayCommand(Advance);
     }
@@ -59,11 +64,21 @@ internal sealed class SettingsModel : INotifyPropertyChanged
     /// <summary>The action the app runs for the window, which disables the pages' others while it runs.</summary>
     public ActionModel Actions { get; } = new();
 
-    /// <summary>The pages, in ADR 0047's order.</summary>
+    /// <summary>The pages, in ADR 0050's order.</summary>
     public IReadOnlyList<PageModel> Pages { get; }
 
     /// <summary>The overview.</summary>
     public SettingUpModel SettingUp => _settingUp;
+
+    /// <summary>Status, which informs and is not a step.</summary>
+    public StatusPageModel StatusPage { get; }
+
+    /// <summary>
+    /// Whether the opening page is still to be chosen from the first setup state that comes: set as the window opens
+    /// with no page asked for, and cleared by the choice or by any page shown before it, so that a page asked for or
+    /// picked is never replaced.
+    /// </summary>
+    public bool Choosing { get; private set; }
 
     /// <summary>Voice Files, whose downloads the player consents to.</summary>
     public VoiceFilesModel VoiceFiles { get; }
@@ -103,6 +118,9 @@ internal sealed class SettingsModel : INotifyPropertyChanged
             {
                 return;
             }
+
+            // A page shown before the opening page is chosen, as one the player picked, is never replaced by the choice.
+            Choosing = false;
 
             // A key typed and not kept is cleared as its page is left (DATA-25).
             if (_current is AnthropicKeyModel key)
@@ -156,12 +174,57 @@ internal sealed class SettingsModel : INotifyPropertyChanged
     public void Show(SettingsPage page) => Current = Pages.First(p => p.Page == page);
 
     /// <summary>
+    /// The window opens (ADR 0050 "The opening page"): at <paramref name="page"/> when one is asked for, shown as it is;
+    /// otherwise at the page the setup's state chooses, at once when the app has sent one since the window last
+    /// connected, and else at Status until the first one comes.
+    /// </summary>
+    public void Opening(SettingsPage? page)
+    {
+        if (page is { } asked)
+        {
+            Show(asked);
+            Choosing = false;
+            return;
+        }
+
+        if (_setup is { } setup)
+        {
+            Choose(setup);
+            return;
+        }
+
+        Show(SettingsPage.Status);
+        Choosing = true;
+    }
+
+    /// <summary>
+    /// The opening page for <paramref name="setup"/>: Setting Up while the setup is not seen or a step that counts is
+    /// not done, else Status.
+    /// </summary>
+    public static SettingsPage OpeningPage(AppMessage.SetupState setup) =>
+        !setup.Seen || SettingUpModel.StepsLeft(setup) > 0 ? SettingsPage.SettingUp : SettingsPage.Status;
+
+    /// <summary>Shows the opening page <paramref name="setup"/> chooses, which ends the choosing.</summary>
+    private void Choose(AppMessage.SetupState setup)
+    {
+        Show(OpeningPage(setup));
+        Choosing = false;
+    }
+
+    /// <summary>
     /// Shows the setup's state the app sent; null when none has come since the window last connected. A state not seen
     /// offers the walk, once per process, and owes the app a <c>setupSeen</c> once the window closes.
     /// </summary>
     public void ShowSetup(AppMessage.SetupState? state)
     {
+        _setup = state;
+        if (Choosing && state is not null)
+        {
+            Choose(state);
+        }
+
         _settingUp.Show(state);
+        StatusPage.ShowSetup(state);
         Speaking.ShowSetup(state);
         AnthropicKey.ShowSetup(state);
         if (state is { Seen: false })

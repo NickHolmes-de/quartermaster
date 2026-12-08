@@ -1113,6 +1113,44 @@ public sealed class BackgroundAppTests : IDisposable
     }
 
     [Fact]
+    public async Task Pipe_TheUiConnects_SendsTheTelemetrysStateAndVoicesForTheStatusPage()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        await using var ui = await ConnectUiAsync();
+        var telemetry = await ReadUntilAsync<AppMessage.TelemetryState>(ui);
+        var voice = await ReadUntilAsync<AppMessage.VoiceState>(ui);
+
+        // No game runs, so the service has not answered and the build's offer is not known, whatever the PC's user.cfg says.
+        Assert.NotEqual(TelemetryService.Answering, telemetry.Service);
+        Assert.True(telemetry.Offer is BuildOffer.NotKnown or BuildOffer.CommandsOff);
+        Assert.NotNull(voice.Condition);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Pipe_TryVoiceAgain_Offered_LoadsVoiceAgain()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await using var ui = await ConnectUiAsync();
+
+        // No button is picked, so push-to-talk fails and the tray offers to try again.
+        await Eventually(() => Commands.OffersVoiceAgain);
+        const string NotStarted = "Push-to-talk did not start, since no push-to-talk button is picked";
+        var loaded = Count(NotStarted);
+        await ui.WriteAsync(new UiMessage.TryVoiceAgain(), TestContext.Current.CancellationToken);
+
+        await Eventually(() => Count(NotStarted) > loaded);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
     public async Task Pipe_TheTrayShowsTheOverlayWithTheUiConnected_SendsItWithoutStartingTheUi()
     {
         var run = _app.RunAsync();
@@ -1856,7 +1894,7 @@ public sealed class BackgroundAppTests : IDisposable
     {
         while (true)
         {
-            if (await ReadAsync(ui) is T found)
+            if (await ReadAnyAsync(ui) is T found)
             {
                 return found;
             }
@@ -1870,7 +1908,22 @@ public sealed class BackgroundAppTests : IDisposable
             Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.NotFound) { RequestMessage = request });
     }
 
-    private static async Task<AppMessage?> ReadAsync(UiEnd ui) =>
+    private static async Task<AppMessage?> ReadAsync(UiEnd ui)
+    {
+        while (true)
+        {
+            // The Status page's states follow voice's load and the telemetry's check, which come when they come, so they
+            // are read only by a test that asks for them.
+            var message = await ReadAnyAsync(ui);
+            if (message is not (AppMessage.VoiceState or AppMessage.TelemetryState))
+            {
+                return message;
+            }
+        }
+    }
+
+    /// <summary>The app's next message, whatever it is.</summary>
+    private static async Task<AppMessage?> ReadAnyAsync(UiEnd ui) =>
         await ui.ReadAsync(TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
     /// <summary>The app's commands, as the tray was given them when it started.</summary>

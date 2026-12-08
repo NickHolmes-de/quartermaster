@@ -10,6 +10,9 @@ public sealed class SettingsModelTests
     private static readonly AppMessage.SetupState NotSeen = new(
         Seen: false, VoiceFiles: true, PushToTalk: false, Speaking: false, AnthropicKey: true, GameData: false, Overlay: false);
 
+    private static readonly AppMessage.SetupState AllDone = new(
+        Seen: true, VoiceFiles: true, PushToTalk: true, Speaking: true, AnthropicKey: true, GameData: true, Overlay: true);
+
     private readonly SettingsModel _model = new(new StatusModel(), new FakeKeyStore());
 
     [Fact]
@@ -43,19 +46,124 @@ public sealed class SettingsModelTests
     }
 
     [Fact]
-    public void Pages_InTheOrderOfAdr0047()
+    public void Pages_InTheOrderOfAdr0050()
     {
         Assert.Equal(Enum.GetValues<SettingsPage>(), _model.Pages.Select(page => page.Page));
-        Assert.Same(_model.SettingUp, _model.Current);
+        Assert.Same(_model.StatusPage, _model.Current);
     }
 
     [Fact]
     public void ShowSetup_NotSeen_StartsTheWalkOnTheOverview()
     {
+        _model.Opening(null);
+
         _model.ShowSetup(NotSeen);
 
+        Assert.Same(_model.SettingUp, _model.Current);
         Assert.True(_model.Walking);
         Assert.True(_model.ShowsWalk);
+    }
+
+    [Fact]
+    public void Opening_NoPageAndNoState_ShowsStatusAndChooses()
+    {
+        _model.Show(SettingsPage.General);
+
+        _model.Opening(null);
+
+        Assert.Same(_model.StatusPage, _model.Current);
+        Assert.True(_model.Choosing);
+    }
+
+    [Fact]
+    public void Opening_SeenWithAStepThatCountsLeft_ChoosesSettingUp()
+    {
+        _model.Opening(null);
+
+        _model.ShowSetup(AllDone with { AnthropicKey = false });
+
+        Assert.Same(_model.SettingUp, _model.Current);
+        Assert.False(_model.Choosing);
+        Assert.False(_model.Walking);
+    }
+
+    [Fact]
+    public void Opening_SeenWithEveryStepThatCountsDone_ChoosesStatus()
+    {
+        _model.Show(SettingsPage.General);
+        _model.Opening(null);
+
+        // The overlay's hotkey does not count, and Voice Chat has no state.
+        _model.ShowSetup(AllDone with { Overlay = false });
+
+        Assert.Same(_model.StatusPage, _model.Current);
+        Assert.False(_model.Choosing);
+    }
+
+    [Fact]
+    public void Opening_AStateAlreadyKnown_ChoosesAtOnce()
+    {
+        _model.ShowSetup(AllDone with { GameData = false });
+
+        _model.Opening(null);
+
+        Assert.Same(_model.SettingUp, _model.Current);
+        Assert.False(_model.Choosing);
+    }
+
+    [Fact]
+    public void Opening_APageAsked_IsShownAndNeverReplacedByTheChoice()
+    {
+        _model.Opening(SettingsPage.Phrases);
+
+        _model.ShowSetup(AllDone with { VoiceFiles = false });
+
+        Assert.Equal(SettingsPage.Phrases, _model.Current.Page);
+        Assert.False(_model.Choosing);
+    }
+
+    [Fact]
+    public void Opening_APagePickedBeforeTheState_IsNotReplaced()
+    {
+        _model.Opening(null);
+        _model.Show(SettingsPage.General);
+
+        _model.ShowSetup(AllDone with { VoiceFiles = false });
+
+        Assert.Equal(SettingsPage.General, _model.Current.Page);
+    }
+
+    [Fact]
+    public void Opening_ALaterState_ChoosesNothing()
+    {
+        _model.Opening(null);
+        _model.ShowSetup(AllDone);
+
+        _model.ShowSetup(AllDone with { PushToTalk = false });
+
+        Assert.Same(_model.StatusPage, _model.Current);
+    }
+
+    [Fact]
+    public void Opening_TheLinkDroppedBeforeAnyState_ChoosesFromTheNextOne()
+    {
+        _model.Opening(null);
+        _model.ShowSetup(null);
+
+        _model.ShowSetup(AllDone with { Speaking = false });
+
+        Assert.Same(_model.SettingUp, _model.Current);
+    }
+
+    [Theory]
+    [InlineData(true, true, true, true, true, 0)]
+    [InlineData(false, true, true, true, true, 1)]
+    [InlineData(false, false, false, false, false, 5)]
+    public void StepsLeft_CountsOnlyTheStepsThatCount(bool voiceFiles, bool pushToTalk, bool speaking, bool key, bool gameData, int left)
+    {
+        var state = new AppMessage.SetupState(Seen: true, voiceFiles, pushToTalk, speaking, key, gameData, Overlay: false);
+
+        Assert.Equal(left, SettingUpModel.StepsLeft(state));
     }
 
     [Fact]
@@ -70,6 +178,7 @@ public sealed class SettingsModelTests
     [Fact]
     public void Next_EachStepInTurn_EndsOnTheOverviewAndEndsTheWalk()
     {
+        _model.Opening(null);
         _model.ShowSetup(NotSeen);
         var shown = new List<SettingsPage>();
 
