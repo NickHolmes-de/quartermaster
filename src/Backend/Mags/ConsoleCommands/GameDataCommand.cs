@@ -20,6 +20,9 @@ internal static class GameDataCommand
 {
     public const string Name = "game-data";
 
+    /// <summary>The subcommand that updates the file, which the Game Data page's child process runs.</summary>
+    public const string UpdateName = "update";
+
     /// <summary>The command the tray menu opens to update the file, before the folder's option.</summary>
     public const string UpdateCommand = "game-data update";
 
@@ -33,7 +36,7 @@ internal static class GameDataCommand
     {
         var session = new ConsoleSession();
         var updateFolder = FolderOption();
-        var update = new Command("update", "Build the game's data from its own archive, once after each patch.")
+        var update = new Command(UpdateName, "Build the game's data from its own archive, once after each patch.")
         {
             updateFolder,
             session.KeepOpen,

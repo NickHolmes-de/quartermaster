@@ -27,8 +27,16 @@ namespace Mags.Protocol;
 [JsonDerivedType(typeof(MakeClips), "makeClips")]
 [JsonDerivedType(typeof(TestSpeech), "testSpeech")]
 [JsonDerivedType(typeof(KeyChanged), "keyChanged")]
+[JsonDerivedType(typeof(UpdateGameData), "updateGameData")]
 public closed record UiMessage
 {
+    /// <summary>
+    /// The player asked the app to update the store of places, in a child process with the game's folder the app finds:
+    /// an action that runs to its end when the window goes, with no progress and no cancelling, refused while no game
+    /// folder is found.
+    /// </summary>
+    public sealed record UpdateGameData : UiMessage;
+
     /// <summary>
     /// The window kept or deleted the key of <paramref name="Service"/> in Credential Manager itself (DATA-25), such
     /// as <c>anthropic</c>: its name and nothing else, so that the key crosses the pipe in neither direction and whether

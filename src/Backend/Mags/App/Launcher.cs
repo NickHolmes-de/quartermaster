@@ -23,6 +23,16 @@ internal interface ILauncher
     /// may hold it: no path and no message.
     /// </summary>
     string? OpenUi(bool overlay, SettingsPage? page = null, bool activate = true);
+
+    /// <summary>
+    /// Runs this executable as a child process with <paramref name="arguments"/>, each given on its own, directly and
+    /// never through the shell, with no window and its output read and dropped (LOCAL-14); its exit code once it ends.
+    /// The child is not ended when <paramref name="cancellation"/> is cancelled, only no longer waited for.
+    /// </summary>
+    /// <exception cref="Win32Exception">Windows refused to start it.</exception>
+    /// <exception cref="InvalidOperationException">The executable's path is not known.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellation"/> was cancelled before it ended.</exception>
+    Task<int> RunAsync(IReadOnlyList<string> arguments, CancellationToken cancellation);
 }
 
 /// <summary>
@@ -31,13 +41,65 @@ internal interface ILauncher
 /// </summary>
 /// <param name="executable">The executable whose commands are opened; null when it is not known, and then none is.</param>
 /// <param name="start">Starts a process, as <see cref="Process.Start(ProcessStartInfo)"/> does.</param>
-internal sealed class Launcher(string? executable, Func<ProcessStartInfo, IDisposable?> start) : ILauncher
+/// <param name="run">Runs a child process to its end and gives its exit code; null for <see cref="RunToEndAsync"/>.</param>
+internal sealed class Launcher(
+    string? executable,
+    Func<ProcessStartInfo, IDisposable?> start,
+    Func<ProcessStartInfo, CancellationToken, Task<int>>? run = null) : ILauncher
 {
     /// <summary>The UI executable's file name, which the publish puts beside the background app's (ADR 0043).</summary>
     public const string UiExecutableName = "MagsUI.exe";
 
     /// <summary>The launcher of the running executable, which starts real processes.</summary>
     public static Launcher ForThisProcess() => new(Environment.ProcessPath, info => Process.Start(info));
+
+    public Task<int> RunAsync(IReadOnlyList<string> arguments, CancellationToken cancellation)
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+        if (executable is null || Path.GetDirectoryName(executable) is not { Length: > 0 } folder)
+        {
+            throw new InvalidOperationException("The executable's path is not known");
+        }
+
+        // By the full path this process runs from, never a name Windows searches for, and with each argument on its own,
+        // never joined into a command line here (LOCAL-14).
+        var info = new ProcessStartInfo(executable)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            WorkingDirectory = folder,
+        };
+        foreach (var argument in arguments)
+        {
+            info.ArgumentList.Add(argument);
+        }
+
+        return (run ?? RunToEndAsync)(info, cancellation);
+    }
+
+    /// <summary>
+    /// Starts the process and waits for its end; its exit code. Its output and errors are read to their end and dropped,
+    /// so that a full pipe never blocks it and none of it reaches the log, and its input is closed, so that it never waits
+    /// on the console.
+    /// </summary>
+    private static async Task<int> RunToEndAsync(ProcessStartInfo info, CancellationToken cancellation)
+    {
+        using var process = Process.Start(info) ?? throw new InvalidOperationException("No process was started");
+        process.StandardInput.Close();
+        var drained = Task.WhenAll(
+            process.StandardOutput.ReadToEndAsync(CancellationToken.None),
+            process.StandardError.ReadToEndAsync(CancellationToken.None));
+
+        // Observed, so that reads a cancelled wait leaves behind fault quietly once the process is disposed; the child
+        // runs on to its end, since Windows ignores its writes to a pipe no one reads.
+        _ = drained.ContinueWith(static task => _ = task.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+        await process.WaitForExitAsync(cancellation).ConfigureAwait(false);
+        await drained.ConfigureAwait(false);
+        return process.ExitCode;
+    }
 
     public void OpenFolder(string folder) =>
         start(new ProcessStartInfo("explorer.exe", $"\"{folder}\"") { UseShellExecute = false })?.Dispose();

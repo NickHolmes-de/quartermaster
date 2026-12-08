@@ -54,6 +54,9 @@ public sealed class PipeFramingTests
         { new AppMessage.ActionRefused(ActionKind.SendMuteKey, ActionRefusal.MuteKeyUnusable), """{"type":"actionRefused","kind":"sendMuteKey","reason":"muteKeyUnusable"}""" },
         { new AppMessage.ActionRefused(ActionKind.MakeClips, ActionRefusal.VoiceNotLoaded), """{"type":"actionRefused","kind":"makeClips","reason":"voiceNotLoaded"}""" },
         { new AppMessage.ActionEnded(7, ActionKind.TestSpeech, ActionOutcome.Done), """{"type":"actionEnded","id":7,"kind":"testSpeech","outcome":"done"}""" },
+        { new AppMessage.ActionEnded(8, ActionKind.UpdateGameData, ActionOutcome.NoGameArchive), """{"type":"actionEnded","id":8,"kind":"updateGameData","outcome":"noGameArchive"}""" },
+        { new AppMessage.ActionRefused(ActionKind.UpdateGameData, ActionRefusal.NoGameFolder), """{"type":"actionRefused","kind":"updateGameData","reason":"noGameFolder"}""" },
+        { new AppMessage.GameDataState("LIVE", "13220821", null, NeedsUpdate: true), """{"type":"gameDataState","channel":"LIVE","storeBuild":"13220821","gameBuild":null,"needsUpdate":true}""" },
     };
 
     /// <summary>Each case of the UI's messages, with its JSON.</summary>
@@ -80,6 +83,7 @@ public sealed class PipeFramingTests
         { new UiMessage.MakeClips(), """{"type":"makeClips"}""" },
         { new UiMessage.TestSpeech(), """{"type":"testSpeech"}""" },
         { new UiMessage.KeyChanged("anthropic"), """{"type":"keyChanged","service":"anthropic"}""" },
+        { new UiMessage.UpdateGameData(), """{"type":"updateGameData"}""" },
     };
 
     [Fact]

@@ -97,11 +97,13 @@ internal sealed partial class ConsoleSession
 
     /// <summary>
     /// Opens a console window when the process has none, as when the manifest's detached policy gave it none or the
-    /// tray started it, and points the standard streams at it. Nothing has been written to the console before.
+    /// tray started it, and points the standard streams at it. Nothing has been written to the console before. Output
+    /// redirected, as the Game Data page's child process has it, opens none, so that no window shows over the game and
+    /// the output goes where it was sent.
     /// </summary>
     private static void Ensure()
     {
-        if (!OperatingSystem.IsWindows() || GetConsoleWindow() != 0 || !AllocConsole())
+        if (!OperatingSystem.IsWindows() || Console.IsOutputRedirected || GetConsoleWindow() != 0 || !AllocConsole())
         {
             return;
         }

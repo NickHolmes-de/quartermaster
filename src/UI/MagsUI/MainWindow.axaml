@@ -28,6 +28,9 @@
     <DataTemplate DataType="pages:AnthropicKeyModel">
       <pages:AnthropicKeyPage />
     </DataTemplate>
+    <DataTemplate DataType="pages:GameDataModel">
+      <pages:GameDataPage />
+    </DataTemplate>
     <DataTemplate DataType="pages:GeneralModel">
       <pages:GeneralPage />
     </DataTemplate>

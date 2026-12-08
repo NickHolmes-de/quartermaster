@@ -25,8 +25,19 @@ namespace Mags.Protocol;
 [JsonDerivedType(typeof(ButtonHeard), "buttonHeard")]
 [JsonDerivedType(typeof(MuteKeys), "muteKeys")]
 [JsonDerivedType(typeof(PlaybackDevices), "playbackDevices")]
+[JsonDerivedType(typeof(GameDataState), "gameDataState")]
 public closed record AppMessage
 {
+    /// <summary>
+    /// The store of places' state, for the Game Data page, as the tray's note gives it: sent once a client connects,
+    /// and again when it changes.
+    /// </summary>
+    /// <param name="Channel">The game's channel whose store is loaded, as <c>LIVE</c>; null before the app has loaded one.</param>
+    /// <param name="StoreBuild">The build the store was made from, from its file's header; null with no store.</param>
+    /// <param name="GameBuild">The build the game's <c>Game.log</c> named for the channel; null before the game has started.</param>
+    /// <param name="NeedsUpdate">Whether the store is missing, refused or from another build, as the tray's note says.</param>
+    public sealed record GameDataState(string? Channel, string? StoreBuild, string? GameBuild, bool NeedsUpdate) : AppMessage;
+
     /// <summary>
     /// The connected playback devices, in Windows' order, and the one <paramref name="Picked"/> to speak on, as
     /// <c>voice output</c> lists them. Sent once a client connects, and again when the list or the pick changes.

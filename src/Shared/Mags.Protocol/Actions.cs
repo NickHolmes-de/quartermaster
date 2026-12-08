@@ -62,6 +62,12 @@ public enum ActionOutcome
     /// the key came to be bound in the game.
     /// </summary>
     SendRefused,
+
+    /// <summary>
+    /// The store of places' update found no <c>Data.p4k</c> in the game's folder, or took the folder for no channel's,
+    /// so nothing was written.
+    /// </summary>
+    NoGameArchive,
 }
 
 /// <summary>Why an action asked for was not started: a fixed set, as <see cref="ActionOutcome"/> is.</summary>
@@ -94,6 +100,12 @@ public enum ActionRefusal
     /// are missing, it failed to load, or it is loading.
     /// </summary>
     VoiceNotLoaded,
+
+    /// <summary>
+    /// No game folder is found for the store of places' update: the game is not running, no folder is set in General or
+    /// the one set was refused, and the default install folder is not there; or the running game's folder is not there.
+    /// </summary>
+    NoGameFolder,
 }
 
 /// <summary>One download of an offer: the file's <paramref name="Name"/>, its size in <paramref name="Bytes"/>, and the <paramref name="Host"/> it comes from.</summary>

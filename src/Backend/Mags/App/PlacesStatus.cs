@@ -72,7 +72,7 @@ internal sealed class PlacesStatus(string appFolder, AppLog log, Func<CrewStore?
     private string? _logged;
 
     // What the readers see, replaced whole after each change.
-    private volatile Snapshot _snapshot = new(null, null, new NotWanted());
+    private volatile Snapshot _snapshot = new(null, null, new NotWanted(), null);
 
     /// <summary>The channel whose store is loaded, or null before the app's start has loaded one; any thread.</summary>
     public string? Channel => _snapshot.Channel;
@@ -94,6 +94,9 @@ internal sealed class PlacesStatus(string appFolder, AppLog log, Func<CrewStore?
     /// tray's note says. False with no store, or no build known yet, as the tray shows no such note then; any thread.
     /// </summary>
     public bool ChartsDated => _snapshot.State is Stale;
+
+    /// <summary>The build <c>Game.log</c> named for the loaded channel, or null before the game has started on it; any thread.</summary>
+    public string? GameBuildNamed => _snapshot.GameBuild;
 
     /// <summary>Loads <paramref name="channel"/>'s store, as the app starts, and says whether the note changed.</summary>
     public bool Load(string channel)
@@ -190,7 +193,7 @@ internal sealed class PlacesStatus(string appFolder, AppLog log, Func<CrewStore?
     private bool Publish(string? before, bool report = true)
     {
         var state = CurrentState;
-        _snapshot = new Snapshot(_channel, _index, state);
+        _snapshot = new Snapshot(_channel, _index, state, _gameBuildChannel == _channel ? _gameBuild : null);
         if (report)
         {
             Report(state);
@@ -308,5 +311,5 @@ internal sealed class PlacesStatus(string appFolder, AppLog log, Func<CrewStore?
         _logged = reason;
     }
 
-    private sealed record Snapshot(string? Channel, PlaceIndex? Index, PlacesState State);
+    private sealed record Snapshot(string? Channel, PlaceIndex? Index, PlacesState State, string? GameBuild);
 }

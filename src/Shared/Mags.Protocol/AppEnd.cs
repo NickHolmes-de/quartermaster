@@ -101,7 +101,8 @@ public sealed class AppEnd : IDisposable
             UiMessage.SetCallouts or UiMessage.SetupSeen or UiMessage.SetStartWithWindows or UiMessage.SetGameFolder
                 or UiMessage.CancelAction or UiMessage.WindowClosed or UiMessage.OfferDownloads or UiMessage.StartDownloads or UiMessage.PickButton or UiMessage.ClearButton
                 or UiMessage.SetMuteKey or UiMessage.SendMuteKey or UiMessage.TestMuteKey or UiMessage.SetDebriefs
-                or UiMessage.SetPlaybackDevice or UiMessage.MakeClips or UiMessage.TestSpeech or UiMessage.KeyChanged => null,
+                or UiMessage.SetPlaybackDevice or UiMessage.MakeClips or UiMessage.TestSpeech or UiMessage.KeyChanged
+                or UiMessage.UpdateGameData => null,
         };
         if (version is not { } clientVersion)
         {

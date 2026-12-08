@@ -101,6 +101,8 @@ internal sealed partial class App : Application
             _settings.Speaking.MakeClipsRequested += () => _ = link.SendAsync(new UiMessage.MakeClips(), _token);
             _settings.Speaking.TestSpeechRequested += () => _ = link.SendAsync(new UiMessage.TestSpeech(), _token);
             _settings.AnthropicKey.KeyChanged += service => _ = TellKeyChangedAsync(service);
+            link.GameDataChanged += state => Dispatcher.UIThread.Post(() => _settings.GameData.Show(state));
+            _settings.GameData.UpdateRequested += () => _ = link.SendAsync(new UiMessage.UpdateGameData(), _token);
             _settings.Speaking.DeviceRequested += id => _ = RequestAsync(new UiMessage.SetPlaybackDevice(id), _settings.Speaking.PutDeviceBack);
             _model.CalloutsRequested += on => _ = RequestAsync(new UiMessage.SetCallouts(on), () => _model.PutCalloutsBack(!on));
             _model.DebriefsRequested += on => _ = RequestAsync(new UiMessage.SetDebriefs(on), () => _model.PutDebriefsBack(!on));
@@ -210,6 +212,7 @@ internal sealed partial class App : Application
             _settings.PushToTalk.ShowHeard(null);
             _settings.VoiceChat.Show(null);
             _settings.Speaking.ShowDevices(null);
+            _settings.GameData.Show(null);
             _settings.ShowSetup(null);
             _overlayModel.Show(null);
         }

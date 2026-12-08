@@ -38,11 +38,13 @@ public sealed class BackgroundAppTests : IDisposable
     private readonly FakeKeyStore _keys = new() { Keys = { ["anthropic"] = "sk-ant-api03-MARKERkey000000000000" } };
     private readonly FakeSynthesisLoader _voiceLoader = new(new Mags.Voice.Speaking.Lexicon([]), []);
     private readonly AppLog _log;
+    private readonly FakeLauncher _launcher;
     private readonly BackgroundApp _app;
 
     public BackgroundAppTests()
     {
         _log = new AppLog(_logText, TimeProvider.System, profile: null);
+        _launcher = new FakeLauncher(_opened, _commands);
 
         // The file too, since the app reads the settings again as it starts, so that the first start's window is seen.
         Directory.CreateDirectory(_folder);
@@ -59,7 +61,7 @@ public sealed class BackgroundAppTests : IDisposable
         _process,
         new StartWithWindows(_key, @"C:\App\Mags.exe", _log),
         _tray,
-        new FakeLauncher(_opened, _commands),
+        _launcher,
         _folder,
         new VoiceParts(_reader, _picker, new FakeMicrophone(), _keyboard, _speech, _ => { }, _keys, _output, _voiceLoader, new FakeLlmClient(), downloads, _ => _inFront, Devices: () => _devices),
         pipeName,
@@ -1090,6 +1092,7 @@ public sealed class BackgroundAppTests : IDisposable
         Assert.Null(devices.Picked);
         Assert.Equal(new AppMessage.AppState(new AppActivity.Waiting()), await ReadAsync(ui));
         Assert.IsType<AppMessage.SetupState>(await ReadAsync(ui));
+        Assert.IsType<AppMessage.GameDataState>(await ReadAsync(ui));
         Assert.Equal(new AppMessage.OverlayState(Shown: false), await ReadAsync(ui));
 
         await _app.ShutdownAsync();
@@ -1142,12 +1145,8 @@ public sealed class BackgroundAppTests : IDisposable
         await Eventually(() => _commands.Contains(UiStartedForOverlay));
 
         await using var ui = await ConnectUiAsync();
-        for (var i = 0; i < 5; i++)
-        {
-            await ReadAsync(ui);
-        }
 
-        Assert.Equal(new AppMessage.OverlayState(Shown: true), await ReadAsync(ui));
+        Assert.Equal(new AppMessage.OverlayState(Shown: true), await ReadUntilAsync<AppMessage.OverlayState>(ui));
 
         await _app.ShutdownAsync();
         await run;
@@ -1476,6 +1475,91 @@ public sealed class BackgroundAppTests : IDisposable
         await run;
     }
 
+    [Theory]
+    [InlineData(0, ActionOutcome.Done)]
+    [InlineData(1, ActionOutcome.Failed)]
+    [InlineData(2, ActionOutcome.NoGameArchive)]
+    public async Task Pipe_UpdateGameData_RunsTheChildWithTheGamesFolder_EndsByItsExitCode(int exitCode, ActionOutcome outcome)
+    {
+        var live = Directory.CreateDirectory(Path.Combine(_folder, "Game", "StarCitizen", "LIVE")).FullName;
+        _process.Game = new RunningGame(Path.Combine(live, "Bin64", "StarCitizen.exe"), null);
+        _launcher.Child = () => exitCode;
+        var run = _app.RunAsync();
+        await Eventually(() => _tray.Tooltips.Any(tip => tip.StartsWith("Mags: recording (LIVE)", StringComparison.Ordinal)));
+        await using var ui = await OpenUiAsync();
+
+        await ui.WriteAsync(new UiMessage.UpdateGameData(), TestContext.Current.CancellationToken);
+
+        var started = await ReadUntilAsync<AppMessage.ActionStarted>(ui);
+        Assert.Equal(ActionKind.UpdateGameData, started.Kind);
+        Assert.Equal(new AppMessage.ActionEnded(started.Id, ActionKind.UpdateGameData, outcome), await ReadUntilAsync<AppMessage.ActionEnded>(ui));
+
+        // Each argument on its own, the folder as the app found it; neither the folder nor any output is logged.
+        Assert.Equal(["game-data", "update", "--game-folder", live], Assert.Single(_launcher.Runs));
+        var lines = _logText.ToString().Split('\n').Where(line => line.Contains("game data", StringComparison.OrdinalIgnoreCase)).ToList();
+        Assert.Contains(lines, line => line.Contains($"The game data's update exited with {exitCode}", StringComparison.Ordinal));
+        Assert.DoesNotContain(lines, line => line.Contains(live, StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain("--game-folder", _logText.ToString(), StringComparison.Ordinal);
+        Assert.Empty(_commands);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Pipe_UpdateGameData_TheStartRefused_EndsFailedByWindowsErrorAlone()
+    {
+        var live = Directory.CreateDirectory(Path.Combine(_folder, "Game", "StarCitizen", "LIVE")).FullName;
+        _process.Game = new RunningGame(Path.Combine(live, "Bin64", "StarCitizen.exe"), null);
+        _launcher.Child = () => throw new System.ComponentModel.Win32Exception(5);
+        var run = _app.RunAsync();
+        await Eventually(() => _tray.Tooltips.Any(tip => tip.StartsWith("Mags: recording (LIVE)", StringComparison.Ordinal)));
+        await using var ui = await OpenUiAsync();
+
+        await ui.WriteAsync(new UiMessage.UpdateGameData(), TestContext.Current.CancellationToken);
+
+        Assert.Equal(ActionOutcome.Failed, (await ReadUntilAsync<AppMessage.ActionEnded>(ui)).Outcome);
+        Assert.Contains("The game data's update could not be started: error 5", _logText.ToString(), StringComparison.Ordinal);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Pipe_UpdateGameData_TheGamesFolderMissing_IsRefusedAndRunsNothing()
+    {
+        // The running game's folder is not there.
+        _process.Game = new RunningGame(Path.Combine(_folder, "Gone", "StarCitizen", "LIVE", "Bin64", "StarCitizen.exe"), null);
+        var run = _app.RunAsync();
+        await Eventually(() => _tray.Tooltips.Any(tip => tip.StartsWith("Mags: recording (LIVE)", StringComparison.Ordinal)));
+        await using var ui = await OpenUiAsync();
+
+        await ui.WriteAsync(new UiMessage.UpdateGameData(), TestContext.Current.CancellationToken);
+
+        Assert.Equal(new AppMessage.ActionRefused(ActionKind.UpdateGameData, ActionRefusal.NoGameFolder), await ReadUntilAsync<AppMessage.ActionRefused>(ui));
+        Assert.Empty(_launcher.Runs);
+        Assert.Contains("was refused, since no game folder is found", _logText.ToString(), StringComparison.Ordinal);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Connect_SendsTheGameDataState()
+    {
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await Eventually(() => _tray.Tooltips.Any(tip => tip.Contains("Game data: not built yet", StringComparison.Ordinal)));
+        await using var ui = await ConnectUiAsync();
+
+        var state = await ReadUntilAsync<AppMessage.GameDataState>(ui);
+
+        Assert.Equal(new AppMessage.GameDataState("LIVE", null, null, NeedsUpdate: true), state);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
     [Fact]
     public async Task Pipe_KeyChanged_KeyRemoved_AnswersOffAndTheOverviewFollows()
     {
@@ -1655,11 +1739,11 @@ public sealed class BackgroundAppTests : IDisposable
         await run;
     }
 
-    /// <summary>Connects as the UI does, and reads the six messages the app sends a UI that connects.</summary>
+    /// <summary>Connects as the UI does, and reads the seven messages the app sends a UI that connects.</summary>
     private async Task<UiEnd> OpenUiAsync()
     {
         var ui = await ConnectUiAsync();
-        for (var i = 0; i < 6; i++)
+        for (var i = 0; i < 7; i++)
         {
             await ReadAsync(ui);
         }
@@ -1787,6 +1871,18 @@ public sealed class BackgroundAppTests : IDisposable
 
     private sealed class FakeLauncher(List<string> folders, List<string> commands) : ILauncher
     {
+        /// <summary>The child processes run, each by its arguments.</summary>
+        public List<IReadOnlyList<string>> Runs { get; } = [];
+
+        /// <summary>What a child run gives: its exit code, or throws as a start Windows refused.</summary>
+        public Func<int> Child { get; set; } = () => 0;
+
+        public Task<int> RunAsync(IReadOnlyList<string> arguments, CancellationToken cancellation)
+        {
+            Runs.Add(arguments);
+            return Task.FromResult(Child());
+        }
+
         public void OpenFolder(string folder) => folders.Add(folder);
 
         public void OpenCommand(string command) => commands.Add(command);

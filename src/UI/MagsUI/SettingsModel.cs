@@ -32,6 +32,7 @@ internal sealed class SettingsModel : INotifyPropertyChanged
         VoiceChat = new VoiceChatModel(Actions);
         Speaking = new SpeakingModel(status, Actions);
         AnthropicKey = new AnthropicKeyModel(keys);
+        GameData = new GameDataModel(Actions);
         Pages =
         [
             _settingUp,
@@ -40,7 +41,7 @@ internal sealed class SettingsModel : INotifyPropertyChanged
             VoiceChat,
             Speaking,
             AnthropicKey,
-            new PlainPageModel(SettingsPage.GameData),
+            GameData,
             new PlainPageModel(SettingsPage.Overlay),
             new PlainPageModel(SettingsPage.Phrases),
             General,
@@ -78,6 +79,9 @@ internal sealed class SettingsModel : INotifyPropertyChanged
 
     /// <summary>Anthropic Key, whose key the player keeps or removes in Credential Manager.</summary>
     public AnthropicKeyModel AnthropicKey { get; }
+
+    /// <summary>Game Data, whose store of places the player updates.</summary>
+    public GameDataModel GameData { get; }
 
     /// <summary>General, whose folder the player picks.</summary>
     public GeneralModel General { get; }

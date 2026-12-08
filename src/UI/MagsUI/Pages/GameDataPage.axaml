@@ -1,0 +1,32 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:pages="using:MagsUI.Pages"
+             x:Class="MagsUI.Pages.GameDataPage"
+             x:DataType="pages:GameDataModel">
+  <StackPanel Spacing="20">
+    <TextBlock Classes="h1" Text="{Binding Title}" />
+    <StackPanel Spacing="8">
+      <TextBlock TextWrapping="Wrap"
+                 Classes="muted"
+                 Text="Answers about places, ships and items come from data built from the game's own files. Build it again after each patch; it takes a few seconds." />
+      <TextBlock TextWrapping="Wrap"
+                 IsVisible="{Binding StoreText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                 Text="{Binding StoreText}" />
+      <TextBlock TextWrapping="Wrap"
+                 IsVisible="{Binding GameText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                 Text="{Binding GameText}" />
+      <TextBlock TextWrapping="Wrap"
+                 IsVisible="{Binding NeedText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                 Text="{Binding NeedText}" />
+      <!-- Not a default button, so that a key meant for the game presses it not (GAME-20). -->
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button Content="Update game data" Command="{Binding Update}" IsEnabled="{Binding CanAct}" IsVisible="{Binding !Updating}" />
+        <TextBlock VerticalAlignment="Center" Classes="muted" Text="Updating…" IsVisible="{Binding Updating}" />
+      </StackPanel>
+      <TextBlock TextWrapping="Wrap"
+                 Classes="muted"
+                 IsVisible="{Binding EndText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                 Text="{Binding EndText}" />
+    </StackPanel>
+  </StackPanel>
+</UserControl>

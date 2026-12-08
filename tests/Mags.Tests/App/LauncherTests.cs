@@ -32,6 +32,38 @@ public class LauncherTests
     }
 
     [Fact]
+    public async Task RunAsync_StartsThisExecutableDirectlyWithNoWindowAndEachArgumentOnItsOwn()
+    {
+        var launcher = new Launcher(@"C:\App\Mags.exe", Start, (info, _) =>
+        {
+            _started.Add(info);
+            return Task.FromResult(2);
+        });
+
+        var exitCode = await launcher.RunAsync(["game-data", "update", "--game-folder", @"C:\Games\Star Citizen\LIVE"], TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, exitCode);
+        var info = Assert.Single(_started);
+        Assert.Equal(@"C:\App\Mags.exe", info.FileName);
+        Assert.Equal(@"C:\App", info.WorkingDirectory);
+        Assert.Equal(["game-data", "update", "--game-folder", @"C:\Games\Star Citizen\LIVE"], info.ArgumentList);
+        Assert.Equal("", info.Arguments);
+        Assert.False(info.UseShellExecute);
+        Assert.True(info.CreateNoWindow);
+        Assert.True(info.RedirectStandardOutput);
+        Assert.True(info.RedirectStandardError);
+        Assert.True(info.RedirectStandardInput);
+    }
+
+    [Fact]
+    public async Task RunAsync_WithNoExecutable_Throws()
+    {
+        var launcher = new Launcher(null, Start, (_, _) => Task.FromResult(0));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => launcher.RunAsync(["game-data"], TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public void OpenCommand_WithNoExecutable_StartsNothing()
     {
         new Launcher(null, Start).OpenCommand("report");

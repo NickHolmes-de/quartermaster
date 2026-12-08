@@ -135,6 +135,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private readonly MuteKeySetup _muteKeySetup;
     private readonly PlaybackChoice _playbackChoice;
     private readonly SpeakingActions _speakingActions;
+    private readonly GameDataUpdate _gameDataUpdate;
     private readonly ModelDownloader _modelDownloader;
     private readonly DownloadOffers _downloadOffers;
 
@@ -167,6 +168,9 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     // The setup's state as last sent to the UI, on the dispatcher, so that it is sent once at each change, and what it
     // is worked out from (ADR 0047 "The pages and their order").
     private AppMessage.SetupState? _setupStateSent;
+
+    // The store of places' state last sent to the connected UI, so that an unchanged one is not sent again; dispatcher.
+    private AppMessage.GameDataState? _gameDataSent;
     private readonly SetupCheck _setupCheck;
 
     // The page asked for while no UI was connected, sent to the next UI that connects, since a UI already running but
@@ -543,6 +547,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             log);
         _playbackChoice = new PlaybackChoice(store, voice.Devices ?? PlaybackDevices.List, message => _pipe?.Send(message), log);
         _speakingActions = new SpeakingActions(_speaker, _windowActions, message => _pipe?.Send(message), log);
+        _gameDataUpdate = new GameDataUpdate(launcher, _windowActions, GameFolder, message => _pipe?.Send(message), log);
 
         // The overview's step follows what the downloads and the clips left in place. After the downloads voice is tried
         // again, so that what they placed is taken up with no restart; after the clips the speaker checks them again, so
@@ -558,6 +563,15 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                 case ActionKind.MakeClips:
                     SendSetupState();
                     CheckSpeakerAgain();
+                    break;
+
+                // The file is read again as the watcher would, so that a watcher that missed the write, or none, misses
+                // nothing. An update of another channel than the one loaded, as LIVE's with no game running after PTU
+                // was played, loads that channel, as a start would, so that the page shows the file just written.
+                case ActionKind.UpdateGameData:
+                    PlacesChanged(_gameDataUpdate.Channel is { } channel && _places.Channel is { } loaded && channel != loaded
+                        ? _places.Load(channel)
+                        : _places.Refresh());
                     break;
             }
         };
@@ -1115,6 +1129,13 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     /// <inheritdoc/>
     public void OpenPlacesUpdate() => PostUnlessStopped(() =>
     {
+        // Not while the settings window's update runs, so that two processes never write the one file.
+        if (_windowActions.RunningKind == ActionKind.UpdateGameData)
+        {
+            _log.Info("The tray's update of the game data was not opened, since the settings window's runs");
+            return;
+        }
+
         var install = GameFolder();
         _launcher.OpenCommand(install is null
             ? ConsoleCommands.GameDataCommand.UpdateCommand
@@ -1215,12 +1236,14 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _uiConnected = true;
         _appStateSent = null;
         _setupStateSent = null;
+        _gameDataSent = null;
         _muteKeySetup.Connected();
         _playbackChoice.Connected();
         SendSettings();
         SendPlaybackDevices();
         SendAppState();
         SendSetupState();
+        SendGameData();
         _pipe?.Send(new AppMessage.OverlayState(_overlayShown));
         if (_pageAsked is { } page)
         {
@@ -1301,6 +1324,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             UiMessage.MakeClips => _speakingActions.MakeClips,
             UiMessage.TestSpeech => _speakingActions.TestSpeech,
             UiMessage.KeyChanged { Service: var service } => () => KeyChanged(service),
+            UiMessage.UpdateGameData => _gameDataUpdate.Start,
 
             UiMessage.SetupSeen => MarkSetupSeen,
 
@@ -1890,6 +1914,28 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         }
 
         SendSetupState();
+        SendGameData();
+    }
+
+    /// <summary>
+    /// On the dispatcher: sends a connected UI the store of places' state for the Game Data page, the store's build
+    /// against the game's, unless it was the last one sent.
+    /// </summary>
+    private void SendGameData()
+    {
+        if (!_uiConnected)
+        {
+            return;
+        }
+
+        var data = new AppMessage.GameDataState(_places.Channel, _places.Index?.Store.Build, _places.GameBuildNamed, _places.NeedsUpdate);
+        if (data == _gameDataSent)
+        {
+            return;
+        }
+
+        _gameDataSent = data;
+        _pipe?.Send(data);
     }
 
     private AppStatus Status() =>
