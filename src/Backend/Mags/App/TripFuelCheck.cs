@@ -44,8 +44,8 @@ internal sealed class TripFuelCheck(
         Func<string, string>? stopKey = null,
         Func<string, string?, bool>? startNamesStop = null) =>
         [.. (LedgerLegs.Usual(records, ship, stop, target, now.Hydrogen, now.Quantum, stopKey, startNamesStop) ?? [])
-            .Where(u => u.LeftAfterMedian is not null && u.LeftAfterMost is not null)
-            .Select(u => new TripKind(u.Kind, u.LeftAfterMedian!.Value, u.LeftAfterMost!.Value))];
+            .Where(u => u.Median is not null && u.LeftAfterMedian is not null && u.LeftAfterMost is not null)
+            .Select(u => new TripKind(u.Kind, u.Used.Count, u.Median!.Value, u.Most, u.LeftAfterMedian!.Value, u.LeftAfterMost!.Value))];
 
     /// <summary>
     /// A quantum target set at <paramref name="at"/>, the line's time, on the dispatcher, after the trip has followed it.

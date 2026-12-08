@@ -18,6 +18,12 @@ public enum PanelName
 
     /// <summary>The history and the field for a typed question, in the interactive mode only.</summary>
     Conversation,
+
+    /// <summary>The minutes of hydrogen left at this burn.</summary>
+    Hydrogen,
+
+    /// <summary>The fuel the next leg usually takes, against the tank.</summary>
+    TripFuel,
 }
 
 /// <summary>The corner of the game's monitor a panel's place is held from, written as its camelCase name.</summary>

@@ -32,7 +32,7 @@ public sealed class OverlayPanelTests
     [Fact]
     public void Switchable_EachPanelThatShowsInTheAlwaysOnMode_AndNoOther()
     {
-        Assert.Equal([true, true, false], OverlayPanel.All.Select(panel => panel.Switchable));
+        Assert.Equal([true, true, false, true, true], OverlayPanel.All.Select(panel => panel.Switchable));
     }
 
     [Fact]

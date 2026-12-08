@@ -97,6 +97,12 @@ internal sealed class BackgroundLink(Func<CancellationToken, Task<PipeHandshake>
     /// <summary>Raised on the loop's thread with a line of the conversation, as the app sends it.</summary>
     public event Action<AppMessage.ConversationLine>? ConversationLineAdded;
 
+    /// <summary>Raised on the loop's thread with the hydrogen panel's reading, as the app sends it.</summary>
+    public event Action<AppMessage.HydrogenReading>? HydrogenReadingChanged;
+
+    /// <summary>Raised on the loop's thread with the trip fuel panel's reading, as the app sends it.</summary>
+    public event Action<AppMessage.TripFuelReading>? TripFuelReadingChanged;
+
     /// <summary>Raised on the loop's thread with voice's state, as the app sends it.</summary>
     public event Action<AppMessage.VoiceState>? VoiceChanged;
 
@@ -232,6 +238,8 @@ internal sealed class BackgroundLink(Func<CancellationToken, Task<PipeHandshake>
                     AppMessage.ConversationLine line => Raised(ConversationLineAdded, line),
                     AppMessage.Conversation conversation => Raised(ConversationListed, conversation),
                     AppMessage.PanelsState panels => Raised(PanelsChanged, panels),
+                    AppMessage.HydrogenReading hydrogen => Raised(HydrogenReadingChanged, hydrogen),
+                    AppMessage.TripFuelReading trip => Raised(TripFuelReadingChanged, trip),
 
                     // A hello after the handshake says nothing new.
                     AppMessage.Hello => null,

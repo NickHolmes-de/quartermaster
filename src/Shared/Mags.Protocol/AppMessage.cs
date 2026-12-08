@@ -37,8 +37,22 @@ namespace Mags.Protocol;
 [JsonDerivedType(typeof(ConversationLine), "conversationLine")]
 [JsonDerivedType(typeof(Conversation), "conversation")]
 [JsonDerivedType(typeof(PanelsState), "panels")]
+[JsonDerivedType(typeof(HydrogenReading), "hydrogenReading")]
+[JsonDerivedType(typeof(TripFuelReading), "tripFuelReading")]
 public closed record AppMessage
 {
+    /// <summary>
+    /// The hydrogen panel's reading (docs/overlay.md "Hydrogen"): the whole <paramref name="Minutes"/> of hydrogen left at
+    /// this burn, or null while there is no reading. Sent only while a UI is connected with the overlay on.
+    /// </summary>
+    public sealed record HydrogenReading(int? Minutes) : AppMessage;
+
+    /// <summary>
+    /// The trip fuel panel's reading (docs/overlay.md "Trip Fuel"): each kind of fuel the next leg usually takes, or null
+    /// while the trip's check does not hold. Sent only while a UI is connected with the overlay on.
+    /// </summary>
+    public sealed record TripFuelReading(IReadOnlyList<TripFuelKind>? Kinds) : AppMessage;
+
     /// <summary>
     /// The overlay panels' entries as the settings hold them (docs/overlay.md "Placing a Panel"), at most one for each
     /// panel and each valid: sent as a UI connects, after each <see cref="UiMessage.SetPanel"/>, and as the settings read

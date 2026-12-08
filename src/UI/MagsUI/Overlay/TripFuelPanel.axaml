@@ -1,0 +1,32 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:overlay="using:MagsUI.Overlay"
+             x:Class="MagsUI.Overlay.TripFuelPanel"
+             x:DataType="overlay:TripFuelPanelModel">
+  <UserControl.Styles>
+    <Style Selector="TextBlock">
+      <Setter Property="Foreground" Value="#E6EDF3" />
+      <Setter Property="FontSize" Value="15" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <!-- Mags Dark's Danger, so that a warning reads at a glance (docs/overlay.md "Trip Fuel"). -->
+    <Style Selector="TextBlock.warning">
+      <Setter Property="Foreground" Value="#FA777C" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+  </UserControl.Styles>
+  <!-- One line for each kind of fuel the next leg usually takes (docs/overlay.md "Trip Fuel"). -->
+  <StackPanel MaxWidth="420" Spacing="2">
+    <TextBlock Text="Trip: no target with a usual leg" IsVisible="{Binding Empty}" />
+    <ItemsControl ItemsSource="{Binding Lines}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="overlay:TripFuelLine">
+          <StackPanel>
+            <TextBlock Classes="warning" Text="{Binding Warning}" IsVisible="{Binding Warning, Converter={x:Static ObjectConverters.IsNotNull}}" />
+            <TextBlock Text="{Binding Text}" />
+          </StackPanel>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </StackPanel>
+</UserControl>

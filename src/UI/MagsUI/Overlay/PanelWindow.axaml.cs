@@ -42,7 +42,7 @@ internal sealed partial class PanelWindow : Window
 
     /// <summary>A window for Avalonia's loader alone; the overlay makes each with its panel.</summary>
     public PanelWindow()
-        : this(new OverlayPanel.Status(), new PanelModels(new StatusPanelModel(), new VoicePanelModel(), new ConversationPanelModel()))
+        : this(new OverlayPanel.Status(), new PanelModels(new StatusPanelModel(), new VoicePanelModel(), new ConversationPanelModel(), new HydrogenPanelModel(), new TripFuelPanelModel()))
     {
     }
 
@@ -68,6 +68,8 @@ internal sealed partial class PanelWindow : Window
             OverlayPanel.Status => new StatusPanel { DataContext = models.Status },
             OverlayPanel.Voice => new VoicePanel { DataContext = models.Voice },
             OverlayPanel.Conversation => new ConversationPanel { DataContext = models.Conversation },
+            OverlayPanel.Hydrogen => new HydrogenPanel { DataContext = models.Hydrogen },
+            OverlayPanel.TripFuel => new TripFuelPanel { DataContext = models.TripFuel },
         };
         if (panel is OverlayPanel.Voice)
         {

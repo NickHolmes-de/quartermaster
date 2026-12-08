@@ -11,6 +11,7 @@ The pipe's protocol, which the background app and the UI executable share (ADR 0
 - `SettingsPage`: the settings window's pages in order (`docs/app.md` "The UI Executable"), each written as its camelCase name (`Name`, `Find`), in `showPage` and after the page argument; and `KeySection`, Key Bindings' sections, written the same way (`Name`, `FindSection`), in `showPage` and after the section argument.
 - `TelemetryService`, `BuildOffer`, `VoiceCondition` and `AnswersOff` (`Status.cs`): the telemetry service Status and Game Telemetry show, what the build offers, and voice's state with its notes, each typed, so that no text of the tooltip crosses the pipe.
 - `VoicePanelStage`, `ChatMuted` and `ConversationKind` (`Conversation.cs`): the voice panel's stage and a line's kind, for the overlay's `voiceStage` and `conversationLine` (`docs/overlay.md` "The Voice Panel").
+- `FuelName`, `TripVerdict` and `TripFuelKind` (`Readings.cs`): a fuel's kind, what the trip's callout would say of it, with the callout's rule (`VerdictOf`), and one kind of the trip fuel panel's reading, for the overlay's `tripFuelReading` (`docs/overlay.md` "Trip Fuel").
 - `ActionKind`, `ActionOutcome`, `ActionRefusal`, `ActionStep` and `OfferedDownload`: an action's kind, how it ended and why one was not started, each a fixed set, so that no text crosses the pipe about an action; its progress; and one download of the Voice Files page's offer.
 - `ButtonMode`, `ButtonRefusal`, `MuteKeyRefusal` and `MuteKeyOption`: a push-to-talk mode, why a picked button or a mute key can't be used, each a fixed set, and one of the keys the mute key may be.
 - `DeviceOption`: a connected playback device in `playbackDevices`, or a microphone in `microphones`, with its ID, name and whether it is Windows' default.
@@ -19,7 +20,7 @@ The pipe's protocol, which the background app and the UI executable share (ADR 0
 - `GameFolderProblem`: why a game's folder set is not used, or one picked was not kept, a fixed set the window puts into words, so that no path crosses back in a reason.
 - `Text/UnsafeCharacters`: the characters GAME-13 names, with `Replace`, which puts `?` in place of each, and `Remove`, which takes them out, so that both executables clean text through one function (GAME-22, `docs/overlay.md` "The Panels").
 - `PipeClient`: the client's half of the handshake, an instance holding the pipe's name and its waits, whose `ConnectAsync` works through a `UiEnd` and ends in a `PipeHandshake`.
-- `Contract`: what both executables share, as constants: the protocol's version, `ProtocolVersion`, now 27; the pipe's, `Mags.BackgroundApp` (ADR 0048), which the server serves and the client opens; the UI's single instance, which the background app waits on before an update; and the UI's arguments: the overlay's, the page's, the section's and the one that opens the window without activating it.
+- `Contract`: what both executables share, as constants: the protocol's version, `ProtocolVersion`, now 30; the pipe's, `Mags.BackgroundApp` (ADR 0048), which the server serves and the client opens; the UI's single instance, which the background app waits on before an update; and the UI's arguments: the overlay's, the page's, the section's and the one that opens the window without activating it.
 
 ## Dependencies
 

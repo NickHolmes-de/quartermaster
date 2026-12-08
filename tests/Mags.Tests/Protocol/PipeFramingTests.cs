@@ -135,6 +135,29 @@ public sealed class PipeFramingTests
     }
 
     [Fact]
+    public async Task WriteAsync_Readings_WriteTheirJsonAndReadBack()
+    {
+        var kind = new TripFuelKind(FuelName.Hydrogen, 3, 0.25, 0.5, 0.5, 0.25, TripVerdict.Enough);
+        using var stream = new MemoryStream();
+
+        await PipeFraming.WriteAsync(stream, new AppMessage.HydrogenReading(12), Token);
+        var hydrogenLength = stream.Length;
+        await PipeFraming.WriteAsync(stream, new AppMessage.TripFuelReading([kind]), Token);
+        await PipeFraming.WriteAsync(stream, new AppMessage.TripFuelReading(null), Token);
+        var bytes = stream.ToArray();
+        stream.Position = 0;
+
+        Assert.Equal("""{"type":"hydrogenReading","minutes":12}""", Encoding.UTF8.GetString(bytes, 4, (int)hydrogenLength - 4));
+        Assert.Contains(
+            """{"type":"tripFuelReading","kinds":[{"kind":"hydrogen","legs":3,"usualShare":0.25,"leftAfterUsual":0.5,"mostShare":0.5,"leftAfterMost":0.25,"verdict":"enough"}]}""",
+            Encoding.UTF8.GetString(bytes),
+            StringComparison.Ordinal);
+        Assert.Equal(new AppMessage.HydrogenReading(12), await PipeFraming.ReadAppMessageAsync(stream, Token));
+        Assert.Equal([kind], Assert.IsType<AppMessage.TripFuelReading>(await PipeFraming.ReadAppMessageAsync(stream, Token)).Kinds);
+        Assert.Null(Assert.IsType<AppMessage.TripFuelReading>(await PipeFraming.ReadAppMessageAsync(stream, Token)).Kinds);
+    }
+
+    [Fact]
     public async Task WriteAsync_PlaybackDevices_WritesItsJsonAndReadsBack()
     {
         var devices = new AppMessage.PlaybackDevices([new DeviceOption("{a}", "Speakers", IsDefault: true), new DeviceOption("{b}", "Mixer input", IsDefault: false)], "{b}");

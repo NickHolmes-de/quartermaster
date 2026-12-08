@@ -2367,9 +2367,10 @@ public sealed class BackgroundAppTests : IDisposable
         while (true)
         {
             // The Status page's states follow voice's load and the telemetry's check, which come when they come, so they
-            // are read only by a test that asks for them, as the overlay panels' entries are.
+            // are read only by a test that asks for them, as the overlay panels' entries and readings are.
             var message = await ReadAnyAsync(ui);
-            if (message is not (AppMessage.VoiceState or AppMessage.TelemetryState or AppMessage.PanelsState))
+            if (message is not (AppMessage.VoiceState or AppMessage.TelemetryState or AppMessage.PanelsState
+                or AppMessage.HydrogenReading or AppMessage.TripFuelReading))
             {
                 return message;
             }

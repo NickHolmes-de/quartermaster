@@ -1,0 +1,8 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:overlay="using:MagsUI.Overlay"
+             x:Class="MagsUI.Overlay.HydrogenPanel"
+             x:DataType="overlay:HydrogenPanelModel">
+  <!-- The minutes of hydrogen left at this burn (docs/overlay.md "Hydrogen"). -->
+  <TextBlock Text="{Binding Reading}" Foreground="#E6EDF3" FontSize="15" MaxWidth="360" TextWrapping="Wrap" />
+</UserControl>

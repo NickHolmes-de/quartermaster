@@ -121,6 +121,9 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private readonly SituationWatch _situation = new(TimeProvider.System);
     private readonly DebriefTriggers _debriefs;
     private readonly TripFuelCheck _tripFuel;
+
+    // The hydrogen and trip fuel panels' readings, from the callouts' input, on the dispatcher.
+    private readonly OverlayReadings _readings;
     private readonly CollectionCounts _collections;
 
     // The store of places and whether it needs updating, on the dispatcher; the flag the tray's menu reads, from any thread.
@@ -310,6 +313,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _factions = new ContractFactionFiles(folder);
         _collections = new CollectionCounts(log, TimeProvider.System);
         var scheduler = new Scheduler(_dispatcher, TimeProvider.System, log);
+        _readings = new OverlayReadings(() => _trip.Now, TimeProvider.System);
         _calloutClock = new CalloutClock(scheduler, TimeProvider.System, Callout);
         _feed = new CalloutFeed(_trip, TimeProvider.System, Callout);
         var layer = new GameStateLayer(GameSignals.All, log, GameReadings.All);
@@ -1558,6 +1562,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         {
             _pipe?.Send(state);
             SendStageNow();
+            SendReadingsNow();
         }
         else if (state.ProcessId is not null)
         {
@@ -1612,6 +1617,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _pipe?.Send(OverlayStateNow());
         _pipe?.Send(OverlayPanels.Message(_settings));
         SendStageNow();
+        SendReadingsNow();
         if (_pageAsked is { } page)
         {
             _pageAsked = null;
@@ -1839,6 +1845,12 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         switch (line)
         {
             case QuantumTargetedLine { Destination: not null } target:
+                // The trip fuel panel's reading of the last target ends; this one's check, if any, comes after.
+                foreach (var reading in _readings.Targeted())
+                {
+                    SendVoice(reading);
+                }
+
                 _ = _tripFuel.Targeted(target.Time);
                 break;
             case RouteCalculatedLine route:
@@ -1876,6 +1888,24 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         {
             _log.Info($"The callout {clip} is due");
             _speaker.Say(new ClipSaying(clip, SpeechPriority.Callout, () => _callouts.StillDue(clip)));
+        }
+
+        // The overlay's readings follow the same input (docs/overlay.md "The Readings").
+        foreach (var reading in _readings.Take(input))
+        {
+            SendVoice(reading);
+        }
+    }
+
+    /// <summary>
+    /// On the dispatcher: sends the overlay's readings now, none included, as a UI connects or the overlay's state is
+    /// sent, since the UI starts afresh with each game (docs/overlay.md "The Readings").
+    /// </summary>
+    private void SendReadingsNow()
+    {
+        foreach (var reading in _readings.Now())
+        {
+            SendVoice(reading);
         }
     }
 
@@ -2128,8 +2158,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     }
 
     /// <summary>
-    /// Sends what the voice panel shows only to a UI connected with the overlay on, so that no other window is sent
-    /// what voice heard and said (docs/overlay.md "The Voice Panel").
+    /// Sends what the overlay's panels show only to a UI connected with the overlay on, so that no other window is sent
+    /// what voice heard and said or the readings (docs/overlay.md "The Voice Panel" and "The Readings").
     /// </summary>
     private void SendVoice(AppMessage message)
     {

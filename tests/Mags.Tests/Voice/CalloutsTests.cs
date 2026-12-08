@@ -129,7 +129,7 @@ public sealed class CalloutsTests
     [Fact]
     public void Trip_TheQuantumFuel_CallsTheSameWay_AfterTheGap()
     {
-        var trip = new TripFuel(T0, "Lorville", [new(FuelKind.Hydrogen, -0.1, -0.2), new(FuelKind.Quantum, 0.1, -0.1)]);
+        var trip = new TripFuel(T0, "Lorville", [new(FuelKind.Hydrogen, 3, 0.4, 0.5, -0.1, -0.2), new(FuelKind.Quantum, 3, 0.2, 0.4, 0.1, -0.1)]);
 
         Assert.Equal(["hydrogen_not_enough"], _callouts.Take(trip));
         Assert.Empty(_callouts.Take(new CalloutTick(T0.AddSeconds(10))));
@@ -186,5 +186,5 @@ public sealed class CalloutsTests
         Assert.Equal((ClipTable.QuantumNotEnough, ClipTable.QuantumTight), Callouts.TripClips(FuelKind.Quantum));
 
     private static TripFuel Trip(DateTimeOffset time, string destination, double afterMedian, double afterMost) =>
-        new(time, destination, [new(FuelKind.Hydrogen, afterMedian, afterMost)]);
+        new(time, destination, [new(FuelKind.Hydrogen, 3, 0.3, 0.4, afterMedian, afterMost)]);
 }

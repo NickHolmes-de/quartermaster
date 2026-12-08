@@ -208,6 +208,9 @@ public sealed class TripFuelTests
 
         // 0.55 in the tank less the median 0.50, and less the most 0.60.
         Assert.Equal(FuelKind.Hydrogen, kind.Kind);
+        Assert.Equal(3, kind.Legs);
+        Assert.Equal(0.50, kind.Median, 9);
+        Assert.Equal(0.60, kind.Most, 9);
         Assert.Equal(0.05, kind.LeftAfterMedian, 9);
         Assert.Equal(-0.05, kind.LeftAfterMost, 9);
     }

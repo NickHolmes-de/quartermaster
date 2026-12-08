@@ -52,7 +52,7 @@ public sealed class CalloutFeedTests : IDisposable
         Moment(5);
         recorder.Confirm();
 
-        var notEnough = new TripKind(FuelKind.Hydrogen, -0.1, -0.2);
+        var notEnough = new TripKind(FuelKind.Hydrogen, 3, 0.4, 0.5, -0.1, -0.2);
         Assert.Equal(["hydrogen_not_enough"], callouts.Take(new TripFuel(At(10), "Lorville", [notEnough])));
         Assert.Empty(callouts.Take(new TripFuel(At(60), "Lorville", [notEnough])));
 
