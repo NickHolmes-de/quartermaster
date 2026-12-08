@@ -3,8 +3,9 @@
              xmlns:pages="using:MagsUI.Pages"
              x:Class="MagsUI.Pages.PhrasesPage"
              x:DataType="pages:PhrasesModel">
-  <DockPanel>
-    <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="0,0,0,12">
+  <!-- The window scrolls the page (MainWindow.axaml). -->
+  <StackPanel>
+    <StackPanel Spacing="8" Margin="0,0,0,12">
       <TextBlock Classes="h1" Text="{Binding Title}" Margin="0,0,0,12" />
       <TextBlock TextWrapping="Wrap"
                  Classes="muted"
@@ -16,17 +17,15 @@
                  IsVisible="{Binding SummaryText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                  Text="{Binding SummaryText}" />
     </StackPanel>
-    <ScrollViewer>
-      <ItemsControl ItemsSource="{Binding Rows}">
-        <ItemsControl.ItemTemplate>
-          <DataTemplate x:DataType="pages:PhraseRow">
-            <StackPanel Margin="0,0,0,10">
-              <TextBlock TextWrapping="Wrap" Text="{Binding Said}" />
-              <TextBlock TextWrapping="Wrap" Classes="muted" Text="{Binding Where}" />
-            </StackPanel>
-          </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
-    </ScrollViewer>
-  </DockPanel>
+    <ItemsControl ItemsSource="{Binding Rows}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="pages:PhraseRow">
+          <StackPanel Margin="0,0,0,10">
+            <TextBlock TextWrapping="Wrap" Text="{Binding Said}" />
+            <TextBlock TextWrapping="Wrap" Classes="muted" Text="{Binding Where}" />
+          </StackPanel>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </StackPanel>
 </UserControl>

@@ -3,33 +3,31 @@
              xmlns:pages="using:MagsUI.Pages"
              x:Class="MagsUI.Pages.SettingUpPage"
              x:DataType="pages:SettingUpModel">
-  <ScrollViewer>
-    <!-- The right margin keeps the cards clear of the scroll bar, which Fluent draws over the content. -->
-    <StackPanel Spacing="12" Margin="0,0,16,0">
-      <TextBlock Classes="h1" Text="{Binding Title}" />
-      <ItemsControl ItemsSource="{Binding Steps}">
-        <ItemsControl.ItemTemplate>
-          <DataTemplate x:DataType="pages:StepModel">
-            <!-- A step opens its page in one click; it starts no action. -->
-            <Button Classes="card"
-                    Command="{Binding Open}"
-                    HorizontalAlignment="Stretch"
-                    HorizontalContentAlignment="Stretch"
-                    Margin="0,0,0,8">
-              <StackPanel Spacing="4">
-                <DockPanel>
-                  <TextBlock DockPanel.Dock="Right" Classes="muted" Text="{Binding State}" />
-                  <TextBlock Classes="label" Text="{Binding Title}" />
-                </DockPanel>
-                <TextBlock TextWrapping="Wrap"
-                           Classes="muted"
-                           IsVisible="{Binding ShowsWithout}"
-                           Text="{Binding Without}" />
-              </StackPanel>
-            </Button>
-          </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
-    </StackPanel>
-  </ScrollViewer>
+  <!-- The window scrolls the page (MainWindow.axaml). -->
+  <StackPanel Spacing="12">
+    <TextBlock Classes="h1" Text="{Binding Title}" />
+    <ItemsControl ItemsSource="{Binding Steps}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="pages:StepModel">
+          <!-- A step opens its page in one click; it starts no action. -->
+          <Button Classes="card"
+                  Command="{Binding Open}"
+                  HorizontalAlignment="Stretch"
+                  HorizontalContentAlignment="Stretch"
+                  Margin="0,0,0,8">
+            <StackPanel Spacing="4">
+              <DockPanel>
+                <TextBlock DockPanel.Dock="Right" Classes="muted" Text="{Binding State}" />
+                <TextBlock Classes="label" Text="{Binding Title}" />
+              </DockPanel>
+              <TextBlock TextWrapping="Wrap"
+                         Classes="muted"
+                         IsVisible="{Binding ShowsWithout}"
+                         Text="{Binding Without}" />
+            </StackPanel>
+          </Button>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </StackPanel>
 </UserControl>

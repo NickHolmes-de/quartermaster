@@ -5,8 +5,8 @@
         x:Class="MagsUI.MainWindow"
         x:DataType="ui:SettingsModel"
         Title="Mags Settings"
-        Width="780" Height="520"
-        MinWidth="560" MinHeight="380"
+        Width="860" Height="580"
+        MinWidth="620" MinHeight="420"
         WindowStartupLocation="CenterScreen">
   <!-- Each page is shown through the template of its model's type (ADR 0047 "The pages and their order"). -->
   <Window.DataTemplates>
@@ -56,8 +56,9 @@
         </ListBox>
       </DockPanel>
     </Border>
-    <DockPanel Grid.Column="1" Margin="40,24,40,20">
-      <Border DockPanel.Dock="Top" Classes="pill" Margin="0,0,0,20">
+    <!-- The right margin is the page's 40 less the 16 kept for the scroll bar below, so that the page lines up with the pill and the buttons. -->
+    <DockPanel Grid.Column="1" Margin="40,24,24,20">
+      <Border DockPanel.Dock="Top" Classes="pill" Margin="0,0,16,20">
         <!-- A DockPanel, not a horizontal StackPanel, so that a long sentence wraps. -->
         <DockPanel>
           <Ellipse DockPanel.Dock="Left" Classes="dot" Margin="0,0,8,0" VerticalAlignment="Center" />
@@ -69,12 +70,17 @@
                   Orientation="Horizontal"
                   HorizontalAlignment="Right"
                   Spacing="8"
-                  Margin="0,16,0,0"
+                  Margin="0,16,16,0"
                   IsVisible="{Binding ShowsWalk}">
         <Button Content="Skip" Command="{Binding Skip}" />
         <Button Classes="primary" Content="Next" Command="{Binding Next}" />
       </StackPanel>
-      <ContentControl Content="{Binding Current}" />
+      <!-- One scroll viewer for every page, so that a page longer than the window scrolls while "Next" and "Skip" stay in view.
+           The right margin keeps the page clear of the scroll bar, which Fluent draws over the content.
+           A page opens at its top (MainWindow.axaml.cs). -->
+      <ScrollViewer x:Name="PageScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <ContentControl x:Name="PageContent" Content="{Binding Current}" Margin="0,0,16,0" />
+      </ScrollViewer>
     </DockPanel>
   </Grid>
 </Window>
