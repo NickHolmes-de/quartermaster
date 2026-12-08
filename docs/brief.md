@@ -46,7 +46,7 @@ Carried over from the earlier project, a Stream Deck plugin for the game kept in
   - **Memory never grows over a session.** What is loaded stays loaded while it is needed, and is not loaded and freed again and again, so that the app's memory is flat however long it runs. This matters more than how small it is.
   - **Few garbage collections**: the code that runs throughout, such as reading the telemetry stream and tailing `Game.log`, allocates little, so that the collector seldom runs.
   - **Under 0.5 % of one core while recording**, with voice loaded.
-  - **Voice's memory is the app's**: its two models, about 720 MB, are loaded as the app starts and held until it exits, with no switch for voice (ADR 0030). This is a voice app, in and out, so this cost is accepted. A feature that adds to it says by how much in its ADR or document.
+  - **Voice's memory is the app's**: its two models, about 720 MB, are loaded as the app starts and held until it exits (ADR 0030). A part of voice the player switches off stays loaded until the next start, and one switched on loads once, so that nothing of voice is freed and loaded again within a run (ADR 0054). Which parts can be switched off is `docs/voice.md`'s. This is a voice app, in and out, so this cost is accepted. A feature that adds to it says by how much in its ADR or document.
   - **The UI process** runs only while one of its windows is shown (ADR 0043). With the overlay shown beside the game, it has targets of its own (ADR 0044): memory that does not grow once the overlay has settled, under 0.5 % of one core while its reading does not change, and a working set of at most 150 MB.
 
 ### The Ledger

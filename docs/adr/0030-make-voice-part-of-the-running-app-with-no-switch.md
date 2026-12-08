@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-03.
+Accepted, 2026-12-03. Its "No switch" point is superseded by 0054.
 
 ## Context
 
