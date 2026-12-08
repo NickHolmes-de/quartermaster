@@ -78,7 +78,7 @@ The reports:
 Values the game does not show, for the front ends and for speech:
 
 - This session's aUEC per hour, the current run's profit or loss, the last sale's result.
-- Minutes of hydrogen fuel left at the current burn rate, and seconds of boost left.
+- Minutes of hydrogen fuel left at the current burn rate.
 - The fuel a leg usually takes in this ship, from the legs flown before, against what is in the tank.
 - Others are added when a front end needs one, each passing the test above.
 

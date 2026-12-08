@@ -104,7 +104,7 @@ Each callout speaks a derived reading (`docs/brief.md` "Derived Readings") at a 
 
 ### What Is Not a Callout
 
-- **Seconds of boost left**, a derived reading for the overlay: the boost bar is on the HUD where the player's eyes are, and in the few seconds a boost lasts a spoken callout would come too late. It fails the test as a callout.
+- **Seconds of boost left**: the boost bar is on the HUD where the player's eyes are, and in the few seconds a boost lasts a spoken callout would come too late. It fails the test as a callout, and as an overlay panel (`docs/overlay.md` "Which Pass the Test").
 - **The hydrogen or quantum fuel as a share**, the countermeasures, the shields and the hull: the HUD shows each.
 - **The player's and the ship's state**, as `player_now`, `ship_now` and `warnings_now` hold it: the HUD shows each field, so it is said only when the player asks, or woven into the answer to a question it bears on (`docs/voice-llm-state-note.md` "The State Note"), and a band crossing a threshold plays nothing (`docs/voice-llm-readings.md` "The Game's Readings as Views").
 - **A run's result**: the debrief at a run's end says it (`docs/voice-debriefs.md` "The Debriefs").

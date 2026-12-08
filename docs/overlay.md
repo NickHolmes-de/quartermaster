@@ -161,7 +161,7 @@ The derived readings (`docs/brief.md` "Derived Readings") as panels. Each passes
 | This session's aUEC per hour | Passes: the game shows the balance, never a rate | Yes, the earnings panel |
 | The current run's costs so far | Passes: the game shows no run | Yes, the earnings panel |
 | The last run's result | Passes: the game shows no run's profit | Yes, the earnings panel |
-| Seconds of boost left | Fails, as recommended in #633: the HUD's boost bar shows the reserve where the eyes are, and in the few seconds a boost lasts a number elsewhere is a glance away | No, until #633 is answered |
+| Seconds of boost left | Fails: the HUD's boost bar shows the reserve where the eyes are, and in the few seconds a boost lasts a number elsewhere is a glance away | No, and dropped from the brief's readings |
 
 ### Hydrogen
 
