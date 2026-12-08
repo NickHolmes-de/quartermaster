@@ -16,7 +16,7 @@ The channel is a named pipe between the background app and the UI process, which
 
 ## The Settings Window's Actions
 
-From the milestone The Settings, the window starts actions that reach beyond the background app (ADR 0047): the downloads of voice's files, the store of places' update in a child process, the mute key sent to the voice chat, the clips and the test speech, and a pick of a push-to-talk button. The background app runs each, on a message any client of the pipe could send. A client that opens the pipe runs with the player's full rights and could do each of these itself (R1), so what the pipe must not do is lend them to a process with less, or take an input that reaches further than the action needs (T62, T63).
+From the milestone The Settings, the window starts actions that reach beyond the background app (ADR 0052): the downloads of voice's files, the store of places' update in a child process, the mute key sent to the voice chat, the clips and the test speech, and a pick of a push-to-talk button. The background app runs each, on a message any client of the pipe could send. A client that opens the pipe runs with the player's full rights and could do each of these itself (R1), so what the pipe must not do is lend them to a process with less, or take an input that reaches further than the action needs (T62, T63).
 
 - **Who opens it**: an app container, as a Store app or a browser's sandboxed renderer, is refused by an access list that names only the player's account, since its token passes only an entry for `ALL APPLICATION PACKAGES` or its own package; `PipeOptions.CurrentUserOnly` gives that list. A process of low integrity is kept from writing to it by the mandatory label Windows gives an object with none set, medium with no write up, so it can send no message and start no action. It can still open the pipe to read, which gives it nothing, since the app sends nothing before a client's hello, but holds the one connection until the hello's 5 seconds pass, again and again; that is accepted (R23).
 - **The mute key**: only one the settings hold, which `ChatMute.Problem` refuses when it is bound in the game or is a picked push-to-talk button, so that sending it is no action in the game and LOCAL-11 holds, and never holds a button that opens the microphone.
@@ -28,7 +28,7 @@ From the milestone The Settings, the window starts actions that reach beyond the
 
 ## The Links the UI Opens
 
-From The Settings, the About page opens the repository and its issues in the browser (ADR 0050 "About"). Windows opens an address in whatever handles its scheme, so an address the UI took from a message, a file or the notices it shows could start a program. The page asks for a link by name (`AboutLink`), never by address, and the addresses are constants of the UI's code (`AboutLinks`).
+From The Settings, the About page opens the repository and its issues in the browser (`docs/app.md` "The UI Executable"). Windows opens an address in whatever handles its scheme, so an address the UI took from a message, a file or the notices it shows could start a program. The page asks for a link by name (`AboutLink`), never by address, and the addresses are constants of the UI's code (`AboutLinks`).
 
 > **LOCAL-15** `[Overlay]` The UI process MUST open in the browser only the fixed HTTPS addresses it is built with, chosen by a link's name and never by an address, and MUST NOT open one from a message, a file, the notices it shows or anything the player types (T62).
 

@@ -194,7 +194,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private AppMessage.AppState? _appStateSent;
 
     // The setup's state as last sent to the UI, on the dispatcher, so that it is sent once at each change, and what it
-    // is worked out from (ADR 0047 "The pages and their order").
+    // is worked out from (docs/app-pipe.md "The Settings").
     private AppMessage.SetupState? _setupStateSent;
 
     // The store of places' state last sent to the connected UI, so that an unchanged one is not sent again; dispatcher.
@@ -1369,8 +1369,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
     /// <summary>
     /// On the dispatcher, once the pipe runs: opens the settings window by itself while the player has not seen it
-    /// (ADR 0047 "The first start"), as "Settings…" opens it, and without activating it while the game has the focus
-    /// (GAME-20).
+    /// (docs/app-pipe.md "The Settings"), as "Settings…" opens it, and without activating it while the game has the
+    /// focus (GAME-20).
     /// </summary>
     private void OpenForFirstStart()
     {
@@ -1659,7 +1659,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             _situation.Died(line.Time);
         }
 
-        // The setup's wait for the service's answer runs from the join, since it answers only once the player is loaded in (ADR 0051).
+        // The setup's wait for the service's answer runs from the join, since it answers only once the player is loaded in.
         if (line.Kind == GameLogKind.JoinedServer)
         {
             _telemetrySetup.JoinedServer();

@@ -5,7 +5,7 @@ using Mags.Protocol;
 namespace MagsUI.Pages;
 
 /// <summary>
-/// Audio (ADR 0050, docs/voice-listening.md "The Audio", docs/voice-speaking.md "The Clips" and "Where the App
+/// Audio (docs/voice-listening.md "The Audio", docs/voice-speaking.md "The Clips" and "Where the App
 /// Speaks"): the microphone push-to-talk opens and the playback device the app speaks on, each picked from the connected
 /// devices the app sent, or Windows' default; "Make clips", with the share made and "Cancel" while they are made, and
 /// "Test speech", with "Cancel" while it plays, each run by the app with the speaking voice it holds; whether every clip

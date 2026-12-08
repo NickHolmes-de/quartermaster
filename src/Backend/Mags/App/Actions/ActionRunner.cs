@@ -4,7 +4,7 @@ using Mags.Protocol;
 namespace Mags.App.Actions;
 
 /// <summary>
-/// Runs the settings window's actions in the background app, one at a time (ADR 0047 "Each action", docs/app-pipe.md
+/// Runs the settings window's actions in the background app, one at a time (ADR 0052, docs/app-pipe.md
 /// "The Actions"). An action asked for while one runs is refused. Each is given an ID as it starts, runs off the
 /// dispatcher, and has its progress kept and sent at most 4 times a second, so that progress never fills the pipe's
 /// outbox. Its end is sent with its outcome, and logged by its kind and outcome alone. Every member but

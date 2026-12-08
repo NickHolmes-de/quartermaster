@@ -4,8 +4,8 @@ using System.Text.Json.Serialization;
 namespace Mags.Protocol;
 
 /// <summary>
-/// Why a connection was refused (ADR 0049): a fixed set, written as a camelCase string, which the UI puts into words,
-/// so that no text crosses the pipe in a refusal.
+/// Why a connection was refused (docs/app-pipe.md "The Handshake"): a fixed set, written as a camelCase string, which
+/// the UI puts into words, so that no text crosses the pipe in a refusal.
 /// </summary>
 [JsonConverter(typeof(RefusalReasonConverter))]
 public enum RefusalReason

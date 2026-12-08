@@ -3,7 +3,7 @@ using Mags.Protocol;
 namespace Mags.App;
 
 /// <summary>
-/// Registers the overlay's hotkey with Windows, on the tray's window (ADR 0047 "The overlay's hotkey", DATA-27), so that
+/// Registers the overlay's hotkey with Windows, on the tray's window (ADR 0052, DATA-27), so that
 /// a test stands in for the window. It installs no hook and reads no key but the one registered. Any thread.
 /// </summary>
 internal interface IHotkeyRegistrar

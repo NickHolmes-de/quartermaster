@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace Mags.Protocol;
 
 /// <summary>
-/// An action the settings window asks the background app for (ADR 0047 "Each action"), one per action the ADR names,
+/// An action the settings window asks the background app for (ADR 0052), one per action the window offers,
 /// written as its camelCase name. A kind whose action is not built yet is never started.
 /// </summary>
 [JsonConverter(typeof(ActionKindConverter))]
@@ -36,8 +36,8 @@ public enum ActionKind
 }
 
 /// <summary>
-/// How an action ended (ADR 0047 "Each action"): a fixed set, of which each kind ends in only some, so that no text
-/// crosses the pipe in an outcome.
+/// How an action ended (docs/app-pipe.md "The Actions"): a fixed set, of which each kind ends in only some, so that
+/// no text crosses the pipe in an outcome.
 /// </summary>
 [JsonConverter(typeof(ActionOutcomeConverter))]
 public enum ActionOutcome

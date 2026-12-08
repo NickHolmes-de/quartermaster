@@ -86,8 +86,8 @@ internal sealed class TrayWindow(AppLog log) : ITray
     }
 
     /// <summary>
-    /// The settings window's page, and its section where it has them, a setup item of the menu opens (ADR 0047 "The
-    /// console commands' home", ADR 0050 "Key Bindings, one step in place of three"); null for an item that opens none.
+    /// The settings window's page, and its section where it has them, a setup item of the menu opens
+    /// (docs/app.md "The Tray Icon"); null for an item that opens none.
     /// </summary>
     internal static AppMessage.ShowPage? PageOf(MenuItem item) => item switch
     {

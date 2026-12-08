@@ -62,7 +62,7 @@ The crew member keeps what the player tells it, and what they want, so that it c
 
 ## Reading the Keyboard for the Settings Window
 
-From `[Overlay]`, the settings window picks a push-to-talk button and the overlay's hotkey (ADR 0047). The background app picks the button, through Raw Input, which reads every device whatever window is in front, on a message any client of the pipe could send; and it registers the hotkey, which a reader of the keyboard could see as well as any key (T65, T66).
+From `[Overlay]`, the settings window picks a push-to-talk button and the overlay's hotkey (ADR 0052). The background app picks the button, through Raw Input, which reads every device whatever window is in front, on a message any client of the pipe could send; and it registers the hotkey, which a reader of the keyboard could see as well as any key (T65, T66).
 
 > **DATA-26** `[Overlay]` A pick of a push-to-talk button started over the pipe MUST start only while a window of the connected client's process is the foreground window, MUST take a press only while one still is, dropping any other unkept, and MUST end at the first press it takes, at the client's going or after 10 seconds. The picked button's name MUST be sent only to the client that asked, and MUST NOT be logged (T66). So a pick never reads a key typed in another window, and can't be started during play.
 
@@ -92,6 +92,6 @@ From `[Voice]`, each cloud service is called with a key the player holds, which 
 
 > **DATA-22** `[Voice]` The command that sets a key MUST read it from the console without echoing it, never from a command-line argument, an environment variable or a file, so that no key is kept in the shell's history, which PowerShell keeps under the roaming profile (T24, T27). From `[Overlay]`, the settings window MAY set a key too, from a masked field, and MUST hand it straight to Credential Manager, never over the UI's channel (ADR 0043).
 
-From `[Overlay]`, the UI process holds a key from the moment the player types it until Credential Manager keeps it (ADR 0047, T64). Each setting but the key crosses the pipe, so the key is the one a mistake would most easily send along with them.
+From `[Overlay]`, the UI process holds a key from the moment the player types it until Credential Manager keeps it (ADR 0052, T64). Each setting but the key crosses the pipe, so the key is the one a mistake would most easily send along with them.
 
 > **DATA-25** `[Overlay]` The settings window's key field MUST be masked, with copying, cutting, undo and dragging its text out turned off, and MUST be cleared once the key is kept or refused, or the page is left. The UI MUST keep the key only through the code that keeps it under DATA-15, in a project of `src/Shared/` that both executables reference, and MUST NOT send the key or any part of it over the pipe, read a key back from Credential Manager, or write it to a file, a log or an exception's message. It MUST tell the background app only that a key changed, by the key's name, so that whether a key is set is the background app's to say (T64).

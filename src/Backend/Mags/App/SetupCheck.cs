@@ -6,7 +6,7 @@ using Mags.Voice.Speaking;
 namespace Mags.App;
 
 /// <summary>
-/// Works the setup's state out from what is in place, never from a flag (ADR 0047 "The pages and their order"), for
+/// Works the setup's state out from what is in place, never from a flag (docs/app-pipe.md "The Settings"), for
 /// the settings window's overview: the voice's model files in the app's folder, the push-to-talk buttons picked, a key
 /// set, as <c>key status</c> says it, without reading it, the store of places' state, the clips, and the overlay's
 /// hotkey, which the settings hold only once it is registered. Each check reads the disk, so it is made only for a

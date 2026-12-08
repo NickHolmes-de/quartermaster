@@ -4,7 +4,7 @@ using Mags.Protocol;
 namespace MagsUI.Pages;
 
 /// <summary>
-/// A page of the settings window (ADR 0050 "The pages, in order"), which the window shows through the data
+/// A page of the settings window (docs/app.md "The UI Executable"), which the window shows through the data
 /// template of its type, with compiled bindings.
 /// </summary>
 /// <param name="page">Which page it is.</param>
@@ -47,7 +47,7 @@ internal abstract class PageModel(SettingsPage page)
 }
 
 /// <summary>
-/// A section of Key Bindings (ADR 0050 "Key Bindings, one step in place of three"), which the page shows through the
+/// A section of Key Bindings (docs/app.md "The UI Executable"), which the page shows through the
 /// view of its type, under its title.
 /// </summary>
 /// <param name="section">Which section it is.</param>
@@ -61,7 +61,7 @@ internal abstract class SectionModel(KeySection section)
 }
 
 /// <summary>
-/// Key Bindings (ADR 0050 "Key Bindings, one step in place of three"): every key the app uses, in three sections, each
+/// Key Bindings (docs/app.md "The UI Executable"): every key the app uses, in three sections, each
 /// working as its own page did: the push-to-talk buttons, the chat's mute key, and the overlay's hotkey. A section asked
 /// for is brought into view by the page's view.
 /// </summary>

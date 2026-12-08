@@ -8,7 +8,7 @@
         Width="860" Height="580"
         MinWidth="620" MinHeight="420"
         WindowStartupLocation="CenterScreen">
-  <!-- Each page is shown through the template of its model's type (ADR 0047 "The pages and their order"). -->
+  <!-- Each page is shown through the template of its model's type, so that the window holds no page's code. -->
   <Window.DataTemplates>
     <DataTemplate DataType="pages:SettingUpModel">
       <pages:SettingUpPage />
@@ -61,7 +61,7 @@
     </Border>
     <!-- The right margin is the page's 40 less the 16 kept for the scroll bar below, so that the page lines up with the banner and the buttons. -->
     <DockPanel Grid.Column="1" Margin="40,24,24,20">
-      <!-- The link's banner, only while the window can't reach the background app, since every page is inert then (ADR 0050). -->
+      <!-- The link's banner, only while the window can't reach the background app, since every page is inert then. -->
       <Border DockPanel.Dock="Top" Classes="banner" Margin="0,0,16,20" IsVisible="{Binding Status.LinkDown}">
         <TextBlock TextWrapping="Wrap" Text="{Binding Status.Status}" />
       </Border>

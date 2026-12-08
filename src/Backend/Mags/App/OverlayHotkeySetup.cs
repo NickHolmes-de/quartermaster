@@ -7,7 +7,7 @@ using Mags.Protocol;
 namespace Mags.App;
 
 /// <summary>
-/// The overlay's hotkey (ADR 0047 "The overlay's hotkey", GAME-19, DATA-27): registered on the tray's window, picked on
+/// The overlay's hotkey (ADR 0052, GAME-19, DATA-27): registered on the tray's window, picked on
 /// Key Bindings, refused when an action in the game is bound to it or another program holds it, and kept in the
 /// settings only once registered. Each time the bindings are read, the one held is checked again, and one now bound in
 /// the game is let go, and the player told. Every member is called on the dispatcher.

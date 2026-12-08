@@ -94,7 +94,7 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
 
     /// <summary>
     /// Makes the stale clips with the voice the speaker holds, on its thread, one clip at a time with what is to be
-    /// said let in between, so that no second copy of the voice is loaded (ADR 0047 "Each action").
+    /// said let in between, so that no second copy of the voice is loaded (docs/voice-speaking.md "The Clips").
     /// <paramref name="progress"/> hears the share made after each clip. A cancel stops after the clip being made, and a
     /// press does not stop it, since nothing plays. The clips made are forgotten from the speaker's cache, so that each
     /// plays anew.

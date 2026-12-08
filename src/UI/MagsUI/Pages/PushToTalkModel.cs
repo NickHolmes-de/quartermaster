@@ -5,7 +5,7 @@ using Mags.Protocol;
 namespace MagsUI.Pages;
 
 /// <summary>
-/// Push-to-Talk, a section of Key Bindings: the two modes' buttons (ADR 0047 "Picking a push-to-talk button"). It
+/// Push-to-Talk, a section of Key Bindings: the two modes' buttons (docs/voice-listening.md "Picking a Button"). It
 /// shows each button's name as the app sent it, "Pick" asks the app to pick one, by a press within 10 seconds while
 /// this window is in front, and "Clear" forgets one. While a pick runs it says what to press and offers "Cancel"; its end says what was heard,
 /// a refusal or a key the game sees too.

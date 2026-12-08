@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace Mags.Protocol;
 
 /// <summary>
-/// A combination of keys, as the overlay's hotkey (ADR 0047 "The overlay's hotkey"): the <paramref name="Key"/>, as the
+/// A combination of keys, as the overlay's hotkey (ADR 0052): the <paramref name="Key"/>, as the
 /// game names it, by its place on the keyboard, and the modifiers held with it. Ctrl, Alt and Shift stand for either
 /// side's, as Windows' hotkeys take them.
 /// </summary>

@@ -86,15 +86,15 @@ internal sealed record Settings
     public string? UpdateFeed { get; init; }
 
     /// <summary>
-    /// Whether the player has seen the first start's settings window (ADR 0047 "The first start"): written once the
-    /// window opened while it was not seen closes, so that the app opens it by itself at each start until then and
+    /// Whether the player has seen the first start's settings window (docs/app-pipe.md "The Settings"): written once
+    /// the window opened while it was not seen closes, so that the app opens it by itself at each start until then and
     /// never after. False, the default, is not written, so that a file from before the setting writes back unchanged.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool SetupSeen { get; init; }
 
     /// <summary>
-    /// The overlay's hotkey (ADR 0047 "The overlay's hotkey"), written only once the app has registered it; null, the
+    /// The overlay's hotkey (ADR 0052), written only once the app has registered it; null, the
     /// default, for none, and then not written, so that a file from before the setting writes back unchanged.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

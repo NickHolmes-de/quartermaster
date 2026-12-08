@@ -6,7 +6,7 @@ using Mags.Protocol;
 namespace MagsUI.Pages;
 
 /// <summary>
-/// About (ADR 0050 "About", docs/app.md "The UI Executable"): the version as stamped, the copyright and the licence, the
+/// About (docs/app.md "The UI Executable"): the version as stamped, the copyright and the licence, the
 /// links to the repository and its issues, the open-source work the app uses with each one's licence, the game data's
 /// sources by name, and "Licences", which shows the notices file shipped beside the executable.
 /// </summary>

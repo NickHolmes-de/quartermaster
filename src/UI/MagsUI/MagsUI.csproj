@@ -33,7 +33,7 @@
   </ItemGroup>
 
   <!-- The third-party notices, kept at the repository's root, beside the executable in a build and a publish, so that
-       About shows them (ADR 0050 "About"). -->
+       About shows them (docs/app.md "The UI Executable"). -->
   <ItemGroup>
     <None Include="..\..\..\THIRD-PARTY-NOTICES.txt" Link="THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>

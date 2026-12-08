@@ -6,7 +6,7 @@ using Mags.Protocol;
 namespace Mags.App;
 
 /// <summary>
-/// The Game Telemetry step's action (ADR 0050 "Game Telemetry, the first step", docs/telemetry.md "The Setup Check"):
+/// The Game Telemetry step's action (docs/telemetry.md "The Setup Check"):
 /// on the player's click alone, the setup adds the lines <c>user.cfg</c> lacks and the user's variable (ADR 0003,
 /// GAME-4). With no game folder known it is refused. It runs to its end when the window goes, since it takes a moment
 /// and leaves its result in place. What it added is sent before its end, as a count and a flag, and a failure is an

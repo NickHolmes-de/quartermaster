@@ -114,7 +114,7 @@ From `[Public]`: the app handed to other players.
 
 From `[Overlay]`: the UI process, which holds the settings window, the report window and the overlay, takes what it shows from the background app over a named pipe and sends the settings' changes back over it (ADR 0043). The overlay draws its readings in a transparent window kept on top of the game. The settings window hands an API key straight to Credential Manager, never over the pipe (DATA-15).
 
-The settings window, built in the milestone The Settings before Phase 3 (ADR 0047), sets the app up in pages, opens by itself at the first start, and starts actions that reach beyond the background app, each run by the background app on a message from the window: the downloads of voice's files from the internet, the store of places' update in a child process, the mute key sent to the voice chat, the clips and the test speech, and a pick of a push-to-talk button, which reads every device through Raw Input. The background app registers the overlay's hotkey.
+The settings window, built in the milestone The Settings before Phase 3 (ADR 0052), sets the app up in pages, opens by itself at the first start, and starts actions that reach beyond the background app, each run by the background app on a message from the window: the downloads of voice's files from the internet, the store of places' update in a child process, the mute key sent to the voice chat, the clips and the test speech, and a pick of a push-to-talk button, which reads every device through Raw Input. The background app registers the overlay's hotkey.
 
 | ID | Threat | STRIDE | L | I | S | From | Mitigation |
 |---|---|---|---|---|---|---|---|

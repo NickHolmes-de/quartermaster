@@ -36,7 +36,7 @@ internal enum UnpackedFile
 internal sealed record KokoroUnpacked(IReadOnlyList<(PinnedFile File, UnpackedFile Outcome)> Files, string? Failure);
 
 /// <summary>
-/// Voice's downloads, as both <c>mags setup</c> and the settings window's Voice Files page run them (ADR 0016, ADR 0047,
+/// Voice's downloads, as both <c>mags setup</c> and the settings window's Voice Files page run them (ADR 0016, ADR 0052,
 /// CLOUD-12): which files are missing or fail their check, each fetched through <see cref="ModelDownloader"/>, the
 /// speech model moved into place, and Kokoro's archive unpacked with only its pinned files kept. Each file is kept only
 /// once it matches its pin, and every temporary file and folder is deleted, as a crash's are at the next run.

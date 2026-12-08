@@ -1,7 +1,7 @@
 namespace Mags.Protocol;
 
 /// <summary>
-/// The UI's end of a connection to the background app (ADR 0049, docs/app-pipe.md "The Messages"): it reads what the
+/// The UI's end of a connection to the background app (docs/app-pipe.md "The Messages"): it reads what the
 /// app sends and writes what the UI sends, so that a message sent the wrong way doesn't compile. It owns the
 /// connection's stream, which disposing it closes, and keeps two writes from ever interleaving.
 /// </summary>

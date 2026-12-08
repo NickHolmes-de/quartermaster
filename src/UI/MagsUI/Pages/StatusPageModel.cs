@@ -6,9 +6,10 @@ using MagsUI.Link;
 namespace MagsUI.Pages;
 
 /// <summary>
-/// Status (ADR 0050 "Status"): the link, the game, the telemetry service, what the build offers, voice, the ledger and
-/// how many steps that count are left, each from the app's typed messages and put into the UI's own words. It informs,
-/// and is not a step. Each part says it is not known while the app has not sent it since the window last connected.
+/// Status (docs/app.md "The UI Executable"): the link, the game, the telemetry service, what the build offers, voice,
+/// the ledger and how many steps that count are left, each from the app's typed messages and put into the UI's own
+/// words. It informs, and is not a step. Each part says it is not known while the app has not sent it since the window
+/// last connected.
 /// </summary>
 internal sealed class StatusPageModel : PageModel, INotifyPropertyChanged
 {

@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace Mags.Protocol;
 
 /// <summary>
-/// A message the background app sends the UI (ADR 0049, docs/app-pipe.md "The Messages"). A closed hierarchy, so that
+/// A message the background app sends the UI (docs/app-pipe.md "The Messages"). A closed hierarchy, so that
 /// a switch expression over it is checked for every case, and each case is named in the JSON by <c>type</c>, its name
 /// in camelCase, so that a case a build does not know, or one of the UI's, is refused rather than misread.
 /// </summary>
@@ -35,8 +35,8 @@ namespace Mags.Protocol;
 public closed record AppMessage
 {
     /// <summary>
-    /// The game's telemetry service and what the build offers, for the Status page (ADR 0050 "Status"): sent once a
-    /// client connects, and again when either changes.
+    /// The game's telemetry service and what the build offers, for the Status page (docs/app.md "The UI Executable"):
+    /// sent once a client connects, and again when either changes.
     /// </summary>
     /// <param name="Service">Whether the service is switched on or answers, as the setup check and the stream find it.</param>
     /// <param name="Offer">What the build offers, from the actions it listed in this game run and the check.</param>
@@ -64,7 +64,7 @@ public closed record AppMessage
     public sealed record VoiceState(VoiceCondition Condition, bool OffersTryAgain) : AppMessage;
 
     /// <summary>
-    /// The overlay's hotkey, for Key Bindings (ADR 0047 "The overlay's hotkey"): sent once a client connects, after
+    /// The overlay's hotkey, for Key Bindings (ADR 0052): sent once a client connects, after
     /// each <see cref="UiMessage.SetOverlayHotkey"/>, and when the app lets one go since it is now bound in the game
     /// (GAME-19).
     /// </summary>
@@ -210,7 +210,7 @@ public closed record AppMessage
     public sealed record CloseUi : AppMessage;
 
     /// <summary>
-    /// The setup's state, which the overview shows (ADR 0047 "The first start"): whether the player has
+    /// The setup's state, which the overview shows (docs/app-pipe.md "The Settings"): whether the player has
     /// <paramref name="Seen"/> the first start's window, and whether each step is done, worked out by the app from what
     /// is in place, never from a flag. The chat's mute key has no state, since the app can't see whether the chat mutes. Sent
     /// once a client connects and again when one of its parts changes.

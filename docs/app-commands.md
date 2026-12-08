@@ -3,7 +3,7 @@
 The part of the background app (`docs/app.md`) on its console commands.
 
 - **`report` and `label` are the player's** until the report window: the tray opens each in a terminal.
-- **The rest are the developer's**, for the scripts and the tests: `voice`, `setup`, `game-data` and `key` do what the settings window's pages do, through the same code, and the window is the player's way (ADR 0047 "The console commands' home"). They are not on the `PATH`, and no window, tray text or document for a player names them.
+- **The rest are the developer's**, for the scripts and the tests: `voice`, `setup`, `game-data` and `key` do what the settings window's pages do, through the same code, and the window is the player's way, so that a player sets the app up without a console. They are not on the `PATH`, and no window, tray text or document for a player names them.
 
 The commands, beside the developer's `telemetry-schema` and `telemetry-watch` (`docs/telemetry-recording.md` "Watching the Stream"), whose code is in `src/Backend/Mags/ConsoleCommands/Telemetry/`, and `send`, which sends one game action to try a binding (`docs/bindings.md` "Trying a Press"), so that the telemetry code holds no front end (ADR 0011). Each is a `System.CommandLine` command (ADR 0007), runs whether or not the background app runs, and exits with 0 for success, 1 for a failed result, and 2 for wrong arguments.
 

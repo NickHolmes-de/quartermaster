@@ -16,7 +16,7 @@ public sealed record ClientGone;
 public union ClientHandshake(ClientOpened, ClientRefused, ClientGone);
 
 /// <summary>
-/// The background app's end of a connection to the UI (ADR 0049, docs/app-pipe.md): it reads what the UI sends and
+/// The background app's end of a connection to the UI (docs/app-pipe.md): it reads what the UI sends and
 /// writes what the app sends, so that a message sent the wrong way doesn't compile, and keeps two writes from ever
 /// interleaving. It makes the server's half of the handshake and refuses a client, logging nothing. It does not own
 /// the stream, since the server keeps its one pipe instance across clients: disposing it leaves the stream open.

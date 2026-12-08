@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-07. Its "a case of `PipeMessage`" point is superseded by 0049, and its "The pages and their order" and "The walk" points by 0050.
+Superseded by 0052, 2026-12-08.
 
 ## Context
 

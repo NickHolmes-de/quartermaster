@@ -5,7 +5,7 @@ using Mags.Protocol;
 namespace MagsUI.Pages;
 
 /// <summary>
-/// Chat Mute Key, a section of Key Bindings: the chat's push-to-mute key (ADR 0047, docs/voice-listening.md "Muting the
+/// Chat Mute Key, a section of Key Bindings: the chat's push-to-mute key (docs/voice-listening.md "Muting the
 /// Chat"). It lists F13 to F24 with what makes each unusable, as the app sent them, and a usable one picked is sent to
 /// the app to keep. "Send key" and "Test" ask the app to send the key once, for the chat to record it, and to hold it,
 /// to see the chat mute; while either runs the section says what is happening and offers "Cancel". It says Discord's steps, and that the app

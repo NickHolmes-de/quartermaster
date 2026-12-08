@@ -9,7 +9,7 @@ using Mags.Protocol;
 namespace Mags.App;
 
 /// <summary>
-/// The Game Data page's action (ADR 0047 "Each action", docs/locations.md "The Command"): the store of places updated by
+/// The Game Data page's action (ADR 0052, docs/locations.md "The Command"): the store of places updated by
 /// <c>Mags.exe game-data update --game-folder &lt;folder&gt;</c> in a child process, so that the archive's code still
 /// runs only in a short-lived process. The folder is the one <see cref="GameFolders.Find"/> gives, whose setting
 /// <see cref="GameFolderCheck"/> passed (GAME-21); none found, or one that is not there, refuses it. It runs to its end

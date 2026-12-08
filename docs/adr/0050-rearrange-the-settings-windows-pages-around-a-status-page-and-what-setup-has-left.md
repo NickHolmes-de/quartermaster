@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-08. Its "2 minutes after that start" point, under "Game Telemetry, the first step", is superseded by 0051.
+Superseded by 0052, 2026-12-08.
 
 ## Context
 

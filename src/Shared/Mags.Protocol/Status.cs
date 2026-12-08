@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace Mags.Protocol;
 
 /// <summary>
-/// The game's telemetry service as the Status page shows it (ADR 0050 "Status", docs/telemetry.md "The Setup Check"),
+/// The game's telemetry service as the Status page shows it (docs/telemetry.md "The Setup Check"),
 /// written as its camelCase name.
 /// </summary>
 [JsonConverter(typeof(TelemetryServiceConverter))]
@@ -27,9 +27,9 @@ public enum TelemetryService
 internal sealed class TelemetryServiceConverter() : JsonStringEnumConverter<TelemetryService>(JsonNamingPolicy.CamelCase, allowIntegerValues: false);
 
 /// <summary>
-/// What the game's build offers through its telemetry service (ADR 0050 "Status"), from the actions it listed in this
-/// game run and the setup check, never from a build number: a closed hierarchy, so that a number of actions is
-/// carried only with commands.
+/// What the game's build offers through its telemetry service (docs/app.md "The UI Executable"), from the actions
+/// it listed in this game run and the setup check, never from a build number: a closed hierarchy, so that a number of
+/// actions is carried only with commands.
 /// </summary>
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(NotKnown), "notKnown")]

@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace Mags.Protocol;
 
 /// <summary>
-/// A message the UI sends the background app (ADR 0049, docs/app-pipe.md "The Messages"). A closed hierarchy, so that
+/// A message the UI sends the background app (docs/app-pipe.md "The Messages"). A closed hierarchy, so that
 /// a switch expression over it is checked for every case, and each case is named in the JSON by <c>type</c>, its name
 /// in camelCase, so that a case a build does not know, or one of the app's, is refused rather than misread.
 /// </summary>
@@ -182,7 +182,7 @@ public closed record UiMessage
 
     /// <summary>
     /// The window opened while the setup was not seen has closed, whether the player finished the walk or left it, so
-    /// that the app no longer opens it by itself at its start (ADR 0047 "The first start").
+    /// that the app no longer opens it by itself at its start (docs/app-pipe.md "The Settings").
     /// </summary>
     public sealed record SetupSeen : UiMessage;
 }

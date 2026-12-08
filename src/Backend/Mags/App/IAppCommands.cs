@@ -29,7 +29,7 @@ internal interface IAppCommands
 
     /// <summary>
     /// Whether telemetry's setup check finds a line of <c>user.cfg</c> or the variable missing, so that the menu offers
-    /// "Switch on telemetry", which opens the settings window at Game Telemetry (ADR 0050).
+    /// "Switch on telemetry", which opens the settings window at Game Telemetry.
     /// </summary>
     bool OffersTelemetry { get; }
 
@@ -55,8 +55,8 @@ internal interface IAppCommands
     void OpenSettings();
 
     /// <summary>
-    /// Opens the settings window at <paramref name="page"/>'s page and section, as the menu's setup items do (ADR 0047
-    /// "The console commands' home"), or shows it in the window open.
+    /// Opens the settings window at <paramref name="page"/>'s page and section, as the menu's setup items do
+    /// (docs/app.md "The Tray Icon"), or shows it in the window open.
     /// </summary>
     void OpenSettingsAt(AppMessage.ShowPage page);
 

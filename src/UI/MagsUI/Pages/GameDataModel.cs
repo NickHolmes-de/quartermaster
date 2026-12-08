@@ -5,7 +5,7 @@ using Mags.Protocol;
 namespace MagsUI.Pages;
 
 /// <summary>
-/// Game Data (ADR 0047, docs/locations.md "Knowing When to Update"): the store of places' build against the game's, as
+/// Game Data (docs/locations.md "Knowing When to Update"): the store of places' build against the game's, as
 /// the app sent them, and "Update game data", which asks the app to build the store again in a child process with the
 /// game's folder it finds. It runs to its end, with no progress and no cancelling, and the page says how it ended.
 /// </summary>

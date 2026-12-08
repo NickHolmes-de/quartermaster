@@ -7,7 +7,7 @@ namespace Mags.App;
 
 /// <summary>
 /// The fixed phrases whose action has no keyboard binding (docs/voice-commands.md "The First List"), worked out once
-/// for <c>voice check</c> and the Phrases page (ADR 0047), and sent to the page when it asks and again when the
+/// for <c>voice check</c> and the Phrases page, and sent to the page when it asks and again when the
 /// bindings change. Every member but <see cref="Unbound"/> is called on the dispatcher.
 /// </summary>
 /// <param name="phrases">The fixed phrases: <see cref="PhraseTable.Commands"/>.</param>

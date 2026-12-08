@@ -70,7 +70,7 @@ public sealed class TelemetrySetup
 
     /// <summary>
     /// How long after the first join of a server, in a run that follows an adding, the restart's words are said again if
-    /// the service has not answered, since the launcher may not have been quit (ADR 0051). It runs from the join, since
+    /// the service has not answered, since the launcher may not have been quit. It runs from the join, since
     /// the service answers only once the player is loaded in, so that a slow load asks for no needless restart.
     /// </summary>
     public static readonly TimeSpan AnswerWait = TimeSpan.FromMinutes(2);

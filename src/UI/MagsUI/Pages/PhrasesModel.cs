@@ -4,7 +4,7 @@ using Mags.Protocol;
 namespace MagsUI.Pages;
 
 /// <summary>
-/// Phrases (ADR 0047, docs/voice-commands.md "The First List"): the fixed phrases whose action has no keyboard binding,
+/// Phrases (docs/voice-commands.md "The First List"): the fixed phrases whose action has no keyboard binding,
 /// which do nothing until the player binds it in the game, as the app works them out with the player's bindings while
 /// the game runs and the defaults while it does not. It informs and is not a step. The page asks for the list each
 /// time it is opened, so that a binding changed in the game shows.

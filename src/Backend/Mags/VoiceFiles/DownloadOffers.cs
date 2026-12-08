@@ -6,7 +6,7 @@ using Mags.Voice.Recognition;
 namespace Mags.VoiceFiles;
 
 /// <summary>
-/// The Voice Files page's downloads in the background app (ADR 0047 "Each action", CLOUD-12, LOCAL-13): the window asks
+/// The Voice Files page's downloads in the background app (ADR 0052, CLOUD-12, LOCAL-13): the window asks
 /// for an offer, the app answers each missing file's name, size and host with an offer ID, and the player's consent
 /// names that ID. The app then downloads exactly what it offered, as an action that runs to its end when the window
 /// goes, or refuses an ID it did not give the window connected now, or an offer that no longer matches what is

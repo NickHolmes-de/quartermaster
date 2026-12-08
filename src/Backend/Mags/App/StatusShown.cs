@@ -6,8 +6,8 @@ using TelemetryCheck = Mags.Game.Telemetry.Setup.SetupCheck;
 namespace Mags.App;
 
 /// <summary>
-/// The states the settings window's Status page shows (ADR 0050 "Status"), worked out from the app's own as typed
-/// messages, so that no text of the tooltip crosses the pipe.
+/// The states the settings window's Status page shows (docs/app.md "The UI Executable"), worked out from the app's
+/// own as typed messages, so that no text of the tooltip crosses the pipe.
 /// </summary>
 internal static class StatusShown
 {

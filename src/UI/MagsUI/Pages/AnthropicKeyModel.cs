@@ -6,7 +6,7 @@ using Mags.Protocol;
 namespace MagsUI.Pages;
 
 /// <summary>
-/// Anthropic Key: the key the LLM's requests are sent with (ADR 0047 "The Anthropic key", DATA-25). The masked field's
+/// Anthropic Key: the key the LLM's requests are sent with (ADR 0052, DATA-25). The masked field's
 /// key is kept, or the key is removed, straight in Credential Manager through the store both executables share, never
 /// over the pipe, and the field is cleared once the key is kept or refused, or the page is left. The app is told only
 /// that the key changed, by its name, and says whether one is set in the setup's state, so that the window never reads

@@ -5,8 +5,8 @@ using Mags.Protocol;
 namespace MagsUI.Pages;
 
 /// <summary>
-/// Setting Up, the overview (ADR 0047 "The pages and their order", ADR 0050): each step with its state from the app's
-/// <see cref="AppMessage.SetupState"/>, and for each step not done what the app is without it, in ADR 0047's words.
+/// Setting Up, the overview (docs/app.md "The UI Executable"): each step with its state from the app's
+/// <see cref="AppMessage.SetupState"/>, and for each step not done what the app is without it.
 /// Key Bindings has a line for each of its sections, with its own state. Each line opens its page, at its section, in
 /// one click.
 /// </summary>
@@ -42,7 +42,7 @@ internal sealed class SettingUpModel : PageModel
     }
 
     /// <summary>
-    /// How many of the steps that count are not done (ADR 0050 "The opening page"): those without which part of the
+    /// How many of the steps that count are not done (docs/app.md "The UI Executable"): those without which part of the
     /// app does not work. The chat's mute key is never marked done, and the overlay's hotkey only adds a way the tray
     /// gives, so neither counts.
     /// </summary>

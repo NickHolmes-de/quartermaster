@@ -2,7 +2,8 @@ using Mags.Protocol;
 
 namespace Mags.App.Actions;
 
-/// <summary>What becomes of an action when the window that asked for it goes (ADR 0047 "Each action").</summary>
+/// <summary>What becomes of an action when the window that asked for it goes
+/// (docs/app-pipe.md "The Actions").</summary>
 internal enum WhenWindowGoes
 {
     /// <summary>Cancelled, since it needs the player at the window, as a pick of a button or the mute key's test.</summary>

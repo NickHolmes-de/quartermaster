@@ -166,7 +166,8 @@ internal sealed partial class App : Application
             return;
         }
 
-        // A window that opens takes the page asked for, or the one the setup's state chooses (ADR 0050 "The opening page").
+        // A window that opens takes the page asked for, or the one the setup's state chooses
+        // (docs/app.md "The UI Executable").
         _settings.Opening(page?.Page, page?.Section);
         _window = new MainWindow { DataContext = _settings, ShowActivated = activate };
         _window.Closed += (_, _) =>

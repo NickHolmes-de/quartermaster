@@ -7,7 +7,7 @@ using Mags.Voice.Speaking;
 namespace Mags.App;
 
 /// <summary>
-/// The Audio page's actions (ADR 0047 "Each action", docs/voice-speaking.md "The Clips"): the clips made and the test
+/// The Audio page's actions (docs/voice-speaking.md "The Clips"): the clips made and the test
 /// speech spoken on the speaker's thread, with the speaking voice it holds, so that no second copy of the voice is
 /// loaded, and on the device the app speaks on. Each is refused while the voice is not loaded. Called on the dispatcher.
 /// </summary>
