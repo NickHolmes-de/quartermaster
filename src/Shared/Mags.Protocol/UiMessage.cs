@@ -29,8 +29,16 @@ namespace Mags.Protocol;
 [JsonDerivedType(typeof(KeyChanged), "keyChanged")]
 [JsonDerivedType(typeof(UpdateGameData), "updateGameData")]
 [JsonDerivedType(typeof(ListPhrases), "listPhrases")]
+[JsonDerivedType(typeof(SetOverlayHotkey), "setOverlayHotkey")]
 public closed record UiMessage
 {
+    /// <summary>
+    /// The player picked <paramref name="Hotkey"/> as the overlay's hotkey, pressed in the page's own field, or cleared
+    /// it with null. The app keeps only a combination it registered, and answers with an
+    /// <see cref="AppMessage.OverlayHotkeyState"/> either way.
+    /// </summary>
+    public sealed record SetOverlayHotkey(Hotkey? Hotkey) : UiMessage;
+
     /// <summary>
     /// The Phrases page asks for the fixed phrases whose action has no keyboard binding; the app answers with an
     /// <see cref="AppMessage.Phrases"/>.

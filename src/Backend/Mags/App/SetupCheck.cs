@@ -8,8 +8,8 @@ namespace Mags.App;
 /// <summary>
 /// Works the setup's state out from what is in place, never from a flag (ADR 0047 "The pages and their order"), for
 /// the settings window's overview: the voice's model files in the app's folder, the push-to-talk buttons picked, a key
-/// set, as <c>key status</c> says it, without reading it, the store of places' state, and the clips. The overlay's
-/// hotkey is not yet a setting, so its step is never done. Each check reads the disk, so it is made only for a
+/// set, as <c>key status</c> says it, without reading it, the store of places' state, the clips, and the overlay's
+/// hotkey, which the settings hold only once it is registered. Each check reads the disk, so it is made only for a
 /// connected UI.
 /// </summary>
 /// <param name="folder">The app's folder, which holds the speech model, the speaking voice's folder and the clips.</param>
@@ -26,7 +26,7 @@ internal sealed class SetupCheck(string folder, IKeyStore keys)
         Speaking: ClipsMade(),
         AnthropicKey: KeySet(),
         GameData: placesDone,
-        Overlay: false);
+        Overlay: settings.OverlayHotkey is not null);
 
     /// <summary>
     /// Whether the files the downloads place are there: the speech model, and each of the speaking voice's model files.

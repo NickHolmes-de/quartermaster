@@ -33,7 +33,7 @@ namespace Mags.App;
 /// <summary>
 /// The tray icon, as far as the app needs it, so that a test stands in for the window.
 /// </summary>
-internal interface ITray
+internal interface ITray : IHotkeyRegistrar
 {
     /// <summary>
     /// Shows the icon and runs until <see cref="Close"/>, on the thread that calls it, handing the player's choices to
@@ -137,6 +137,10 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private readonly SpeakingActions _speakingActions;
     private readonly GameDataUpdate _gameDataUpdate;
     private readonly PhraseList _phraseList;
+    private readonly OverlayHotkeySetup _overlayHotkey;
+
+    // Set on the dispatcher once the tray's window exists, from when a hotkey the settings read name is registered.
+    private bool _trayReady;
     private readonly ModelDownloader _modelDownloader;
     private readonly DownloadOffers _downloadOffers;
 
@@ -564,6 +568,23 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             },
             message => _pipe?.Send(message));
 
+        // The overlay's hotkey, registered on the tray's window once it exists, and checked against the bindings again
+        // each time the state is shown, as when the game starts with the player's own file (GAME-19).
+        // Its state goes only to a window the dispatcher has seen connect, so that the tray's start, which may come as a
+        // window connects, never sends it before the settings a window is sent first.
+        _overlayHotkey = new OverlayHotkeySetup(
+            store,
+            () => bindings.Current,
+            tray,
+            message =>
+            {
+                if (_uiConnected)
+                {
+                    _pipe?.Send(message);
+                }
+            },
+            log);
+
         // The overview's step follows what the downloads and the clips left in place. After the downloads voice is tried
         // again, so that what they placed is taken up with no restart; after the clips the speaker checks them again, so
         // that its note on the tray follows.
@@ -955,8 +976,45 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         {
             _muteKeySetup.SendKeys(_settings);
             _phraseList.BindingsMayHaveChanged();
+
+            // The free combination the Overlay page offers is worked out from the bindings too.
+            _overlayHotkey.SendState();
         }
     }
+
+    /// <summary>
+    /// On the dispatcher: checks the overlay's hotkey held against the bindings now (GAME-19), and lets it go when the
+    /// game now uses it, as the player's own file read as the game starts may say.
+    /// </summary>
+    private void CheckOverlayHotkey()
+    {
+        if (_overlayHotkey.BindingsRead(_settings) is { } changed)
+        {
+            _settings = changed;
+            SendSetupState();
+        }
+    }
+
+    /// <summary>On the dispatcher: keeps the overlay's hotkey the Overlay page picked, or clears it for null.</summary>
+    private void SetOverlayHotkey(Hotkey? hotkey)
+    {
+        if (_overlayHotkey.Set(hotkey, _settings) is { } changed)
+        {
+            _settings = changed;
+        }
+
+        _tray.SetTooltip(Tooltip());
+        SendSetupState();
+    }
+
+    /// <inheritdoc/>
+    public void TrayReady() => PostUnlessStopped(() =>
+    {
+        _trayReady = true;
+        _settings = _overlayHotkey.Start(_settings);
+        _tray.SetTooltip(Tooltip());
+        SendSetupState();
+    });
 
     /// <summary>
     /// On the dispatcher: sends a connected window the playback devices with the one picked, when they changed. Listing
@@ -1257,6 +1315,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _muteKeySetup.Connected();
         _playbackChoice.Connected();
         _phraseList.Connected();
+        _overlayHotkey.Connected();
         SendSettings();
         SendPlaybackDevices();
         SendAppState();
@@ -1344,6 +1403,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             UiMessage.KeyChanged { Service: var service } => () => KeyChanged(service),
             UiMessage.UpdateGameData => _gameDataUpdate.Start,
             UiMessage.ListPhrases => _phraseList.Asked,
+            UiMessage.SetOverlayHotkey { Hotkey: var hotkey } => () => SetOverlayHotkey(hotkey),
 
             UiMessage.SetupSeen => MarkSetupSeen,
 
@@ -1535,6 +1595,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     /// </summary>
     private void ShowState()
     {
+        CheckOverlayHotkey();
         _tray.SetTooltip(Tooltip());
         SendAppState();
         SendSetupState();
@@ -1621,7 +1682,9 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     {
         var line = _pushToTalk.Status.Line(_answerKeySet, _llm.KeyRefused, _speaker.ClipsMissing, _speaker.VoiceMissing);
         var text = _places.Note is { } places ? $"{Status().Tooltip}\n{line}\n{places}" : $"{Status().Tooltip}\n{line}";
-        return _updateNote is { } update ? $"{text}\n{update}" : text;
+        // The hotkey's note last, so that Windows' cut of a long tooltip takes it before the update's.
+        text = _updateNote is { } update ? $"{text}\n{update}" : text;
+        return _overlayHotkey.Note is { } hotkey ? $"{text}\n{hotkey}" : text;
     }
 
     /// <summary>On the dispatcher: shows the update feed's note once a look has ended, when it changed.</summary>
@@ -1808,6 +1871,14 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             _settings = read;
             _settingsRetries = 0;
             CheckGameFolder();
+
+            // A hotkey the file names that differs from the one held, as after an edit, is taken up as at the start,
+            // and the one held checked against the bindings the folder set may have changed.
+            if (_trayReady)
+            {
+                _settings = _overlayHotkey.SettingsRead(_settings);
+                CheckOverlayHotkey();
+            }
             var shownNow = SettingsShown();
             if (shownNow != shown)
             {

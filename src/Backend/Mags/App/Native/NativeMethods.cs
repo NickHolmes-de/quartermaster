@@ -45,6 +45,37 @@ internal static partial class NativeMethods
     [LibraryImport("user32.dll", EntryPoint = "MessageBoxW", StringMarshalling = StringMarshalling.Utf16)]
     public static partial int MessageBox(nint owner, string text, string caption, uint type);
 
+    /// <summary>Registers a hotkey on a window of the calling thread, which receives <see cref="WM_HOTKEY"/> when it is pressed.</summary>
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool RegisterHotKey(nint window, int id, uint modifiers, uint virtualKey);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool UnregisterHotKey(nint window, int id);
+
+    /// <summary>
+    /// Sends a message to a window and waits for its procedure, run on the window's own thread, to return, for up to
+    /// <paramref name="timeout"/> milliseconds; 0 when it did not, as when the window is gone or its thread is busy.
+    /// </summary>
+    [LibraryImport("user32.dll", EntryPoint = "SendMessageTimeoutW")]
+    public static partial nint SendMessageTimeout(nint window, uint message, nuint wParam, nint lParam, uint flags, uint timeout, out nint result);
+
+    public const uint SMTO_ABORTIFHUNG = 0x2;
+
+    /// <summary>Maps a scan code to a virtual key on the keyboard's layout, with <see cref="MAPVK_VSC_TO_VK_EX"/>.</summary>
+    [LibraryImport("user32.dll", EntryPoint = "MapVirtualKeyW")]
+    public static partial uint MapVirtualKey(uint code, uint mapType);
+
+    public const uint MAPVK_VSC_TO_VK_EX = 3;
+    public const uint MOD_ALT = 0x1;
+    public const uint MOD_CONTROL = 0x2;
+    public const uint MOD_SHIFT = 0x4;
+    public const uint MOD_WIN = 0x8;
+    public const uint MOD_NOREPEAT = 0x4000;
+    public const int ERROR_HOTKEY_ALREADY_REGISTERED = 1409;
+    public const uint WM_HOTKEY = 0x0312;
+
     public const uint WM_DESTROY = 0x0002;
     public const uint WM_CLOSE = 0x0010;
     public const uint WM_QUERYENDSESSION = 0x0011;

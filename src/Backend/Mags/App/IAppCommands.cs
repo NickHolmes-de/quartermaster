@@ -58,8 +58,14 @@ internal interface IAppCommands
     /// <summary>Whether the overlay is shown, so that the menu's "Overlay" shows its check mark.</summary>
     bool OverlayShown { get; }
 
-    /// <summary>Shows the overlay, starting the UI executable for it when none is connected, or hides it.</summary>
+    /// <summary>
+    /// Shows the overlay, starting the UI executable for it when none is connected, or hides it, as the menu's item and
+    /// the overlay's hotkey ask.
+    /// </summary>
     void ToggleOverlay();
+
+    /// <summary>The tray's window exists, so that the overlay's hotkey the settings hold is registered on it.</summary>
+    void TrayReady();
 
     /// <summary>
     /// The version of the update downloaded, while the game isn't running and none is being applied, so that the menu

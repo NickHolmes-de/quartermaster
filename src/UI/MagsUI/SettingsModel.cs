@@ -42,7 +42,7 @@ internal sealed class SettingsModel : INotifyPropertyChanged
             Speaking,
             AnthropicKey,
             GameData,
-            new PlainPageModel(SettingsPage.Overlay),
+            Overlay,
             Phrases,
             General,
         ];
@@ -82,6 +82,9 @@ internal sealed class SettingsModel : INotifyPropertyChanged
 
     /// <summary>Game Data, whose store of places the player updates.</summary>
     public GameDataModel GameData { get; }
+
+    /// <summary>Overlay, whose hotkey the player picks.</summary>
+    public OverlayHotkeyModel Overlay { get; } = new();
 
     /// <summary>Phrases, the fixed phrases whose action has no key.</summary>
     public PhrasesModel Phrases { get; } = new();

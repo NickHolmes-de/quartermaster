@@ -1,7 +1,0 @@
-<UserControl xmlns="https://github.com/avaloniaui"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:pages="using:MagsUI.Pages"
-             x:Class="MagsUI.Pages.PlainPage"
-             x:DataType="pages:PlainPageModel">
-  <TextBlock Classes="h1" Text="{Binding Title}" />
-</UserControl>

@@ -105,6 +105,8 @@ internal sealed partial class App : Application
             _settings.GameData.UpdateRequested += () => _ = link.SendAsync(new UiMessage.UpdateGameData(), _token);
             link.PhrasesChanged += phrases => Dispatcher.UIThread.Post(() => _settings.Phrases.Show(phrases));
             _settings.Phrases.ListWanted += () => _ = link.SendAsync(new UiMessage.ListPhrases(), _token);
+            link.OverlayHotkeyChanged += state => Dispatcher.UIThread.Post(() => _settings.Overlay.Show(state));
+            _settings.Overlay.HotkeyRequested += hotkey => _ = RequestAsync(new UiMessage.SetOverlayHotkey(hotkey), _settings.Overlay.NotSent);
             _settings.Speaking.DeviceRequested += id => _ = RequestAsync(new UiMessage.SetPlaybackDevice(id), _settings.Speaking.PutDeviceBack);
             _model.CalloutsRequested += on => _ = RequestAsync(new UiMessage.SetCallouts(on), () => _model.PutCalloutsBack(!on));
             _model.DebriefsRequested += on => _ = RequestAsync(new UiMessage.SetDebriefs(on), () => _model.PutDebriefsBack(!on));
@@ -223,6 +225,7 @@ internal sealed partial class App : Application
             _settings.Speaking.ShowDevices(null);
             _settings.GameData.Show(null);
             _settings.Phrases.Show(null);
+            _settings.Overlay.Show(null);
             _settings.ShowSetup(null);
             _overlayModel.Show(null);
         }

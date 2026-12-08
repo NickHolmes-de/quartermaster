@@ -1106,6 +1106,7 @@ public sealed class BackgroundAppTests : IDisposable
 
         Assert.Equal(new AppMessage.SettingsState(Callouts: true, Debriefs: true, StartWithWindows: false, GameFolder: null, GameFolderProblem: null, PrivateButton: null, SharedButton: null), await ReadAsync(ui));
         Assert.Equal("f13", Assert.IsType<AppMessage.MuteKeys>(await ReadAsync(ui)).Current);
+        Assert.Null(Assert.IsType<AppMessage.OverlayHotkeyState>(await ReadAsync(ui)).Current);
         var devices = Assert.IsType<AppMessage.PlaybackDevices>(await ReadAsync(ui));
         Assert.Equal([new PlaybackOption("{speakers}", "Speakers", IsDefault: true), new PlaybackOption("{mixer}", "Mixer input", IsDefault: false)], devices.Devices);
         Assert.Null(devices.Picked);
@@ -1137,6 +1138,71 @@ public sealed class BackgroundAppTests : IDisposable
         Assert.False(Commands.OverlayShown);
 
         await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Pipe_SetOverlayHotkey_RegistersItAndAPressTogglesTheOverlay()
+    {
+        var store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
+        var hotkey = new Hotkey("o", Ctrl: true, Alt: false, Shift: true, Win: false);
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await using var ui = await OpenUiAsync();
+
+        await ui.WriteAsync(new UiMessage.SetOverlayHotkey(hotkey), TestContext.Current.CancellationToken);
+
+        Assert.Equal(hotkey, (await ReadUntilAsync<AppMessage.OverlayHotkeyState>(ui)).Current);
+        Assert.Equal(hotkey, _tray.Held);
+        Assert.Equal(hotkey, store.Load().OverlayHotkey);
+        Assert.True((await ReadUntilAsync<AppMessage.SetupState>(ui)).Overlay);
+
+        // The tray's window hands a press of the hotkey to the same command as the menu's "Overlay".
+        Commands.ToggleOverlay();
+        Assert.Equal(new AppMessage.OverlayState(Shown: true), await ReadUntilAsync<AppMessage.OverlayState>(ui));
+
+        await ui.WriteAsync(new UiMessage.SetOverlayHotkey(null), TestContext.Current.CancellationToken);
+        Assert.Null((await ReadUntilAsync<AppMessage.OverlayHotkeyState>(ui)).Current);
+        Assert.Null(_tray.Held);
+        Assert.Null(store.Load().OverlayHotkey);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task RunAsync_AHotkeyInTheSettings_RegistersItOnTheTraysWindow()
+    {
+        // Win is never held in a binding of the game's, so the defaults leave it free.
+        var hotkey = new Hotkey("o", Ctrl: false, Alt: false, Shift: false, Win: true);
+        var settings = new Settings { StartWithWindows = false, SetupSeen = true, OverlayHotkey = hotkey };
+        new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Save(settings);
+        using var app = Build(settings, $"Mags.Tests.{Guid.NewGuid():N}", events: null);
+
+        var run = app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        await Eventually(() => _tray.Held == hotkey);
+        await app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task RunAsync_AHotkeyAnotherProgramHolds_LetsItGoWithANote()
+    {
+        var hotkey = new Hotkey("o", Ctrl: false, Alt: false, Shift: false, Win: true);
+        var settings = new Settings { StartWithWindows = false, SetupSeen = true, OverlayHotkey = hotkey };
+        var store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
+        store.Save(settings);
+        _tray.Registration = _ => HotkeyRegistration.Taken;
+        using var app = Build(settings, $"Mags.Tests.{Guid.NewGuid():N}", events: null);
+
+        var run = app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        await Eventually(() => _tray.Tooltips[^1].Contains("Overlay hotkey: cleared, since Windows refused it", StringComparison.Ordinal));
+        Assert.Null(store.Load().OverlayHotkey);
+        await app.ShutdownAsync();
         await run;
     }
 
@@ -1758,11 +1824,11 @@ public sealed class BackgroundAppTests : IDisposable
         await run;
     }
 
-    /// <summary>Connects as the UI does, and reads the seven messages the app sends a UI that connects.</summary>
+    /// <summary>Connects as the UI does, and reads the eight messages the app sends a UI that connects.</summary>
     private async Task<UiEnd> OpenUiAsync()
     {
         var ui = await ConnectUiAsync();
-        for (var i = 0; i < 7; i++)
+        for (var i = 0; i < 8; i++)
         {
             await ReadAsync(ui);
         }
@@ -1873,9 +1939,29 @@ public sealed class BackgroundAppTests : IDisposable
 
             Commands = commands;
             SetTooltip(tooltip);
+            commands.TrayReady();
             _started.SetResult();
             _closed.Task.Wait();
         }
+
+        /// <summary>How a registration ends: as Windows would answer, made up.</summary>
+        public Func<Hotkey, HotkeyRegistration> Registration { get; set; } = _ => HotkeyRegistration.Registered;
+
+        /// <summary>The hotkey held, as a made-up Windows holds it.</summary>
+        public Hotkey? Held { get; private set; }
+
+        public HotkeyRegistration Register(Hotkey hotkey)
+        {
+            var registration = Registration(hotkey);
+            if (registration == HotkeyRegistration.Registered)
+            {
+                Held = hotkey;
+            }
+
+            return registration;
+        }
+
+        public void Unregister() => Held = null;
 
         public void SetTooltip(string text)
         {

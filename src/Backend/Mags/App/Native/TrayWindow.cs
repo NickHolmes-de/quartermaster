@@ -1,7 +1,9 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Mags.Game.Input;
 using Mags.Logging;
+using Mags.Protocol;
 
 namespace Mags.App.Native;
 
@@ -19,7 +21,17 @@ internal sealed class TrayWindow(AppLog log) : ITray
     private const uint IconId = 1;
     private const uint CallbackMessage = NativeMethods.WM_APP + 1;
     private const uint TooltipMessage = NativeMethods.WM_APP + 2;
+    private const uint RegisterHotkeyMessage = NativeMethods.WM_APP + 3;
+    private const uint UnregisterHotkeyMessage = NativeMethods.WM_APP + 4;
     private const uint StatusItemId = 100;
+
+    /// <summary>How long a registration waits for the window's thread, in milliseconds, as while it shows the menu.</summary>
+    private const uint HotkeyWait = 2000;
+
+    // What the window procedure answers a registration with; 0 is a window gone or a wait that ended.
+    private const nint HotkeyRegistered = 1;
+    private const nint HotkeyTaken = 2;
+    private const nint HotkeyFailed = 3;
 
     /// <summary>The characters of a status line copied onto the stack for the menu, its null character included.</summary>
     private const int StatusLineRoom = 512;
@@ -31,6 +43,18 @@ internal sealed class TrayWindow(AppLog log) : ITray
     private nint _window;
     private int _closing;
     private uint _taskbarCreated;
+
+    // The ID the hotkey held is registered under, 1 or 2, so that a new one is registered before the old is let go;
+    // 0 for none. Used on the UI thread alone.
+    private int _hotkeyId;
+
+    // The number of the request the app waits for. A request carries its number, and the window procedure carries out
+    // only the one awaited, so that one whose wait ended, which Windows still delivers, changes nothing.
+    private int _hotkeyRequest;
+
+    // Whether the app holds a hotkey, as its last request left it, so that a press of one an unanswered request was
+    // to let go toggles nothing.
+    private volatile bool _hotkeyWanted;
 
     // Kept in a field so that the delegate the window class points to is never collected.
     private NativeMethods.WindowProc? _procedure;
@@ -102,6 +126,9 @@ internal sealed class TrayWindow(AppLog log) : ITray
             }
 
             Notify(NativeMethods.NIM_ADD);
+
+            // The window exists, so that the app can register the overlay's hotkey on it.
+            commands.TrayReady();
             while (NativeMethods.GetMessage(out var message, 0, 0, 0) > 0)
             {
                 NativeMethods.DispatchMessage(in message);
@@ -142,6 +169,102 @@ internal sealed class TrayWindow(AppLog log) : ITray
     }
 
     /// <summary>
+    /// Registers the overlay's hotkey on the window, with <c>MOD_NOREPEAT</c>, on the window's own thread, as Windows
+    /// requires, by a message sent to it (DATA-27): its key's scan code, by its place on the keyboard, mapped to the
+    /// layout's virtual key. The one held before is let go only once the new one is registered.
+    /// </summary>
+    public HotkeyRegistration Register(Hotkey hotkey)
+    {
+        ArgumentNullException.ThrowIfNull(hotkey);
+        var window = Volatile.Read(ref _window);
+        if (window == 0 || GameKeys.Of(hotkey.Key) is not { } key)
+        {
+            return HotkeyRegistration.Failed;
+        }
+
+        var virtualKey = NativeMethods.MapVirtualKey(key.Code | (key.IsExtended ? 0xE000u : 0u), NativeMethods.MAPVK_VSC_TO_VK_EX);
+        if (virtualKey == 0)
+        {
+            return HotkeyRegistration.Failed;
+        }
+
+        var modifiers = NativeMethods.MOD_NOREPEAT
+            | (hotkey.Ctrl ? NativeMethods.MOD_CONTROL : 0)
+            | (hotkey.Alt ? NativeMethods.MOD_ALT : 0)
+            | (hotkey.Shift ? NativeMethods.MOD_SHIFT : 0)
+            | (hotkey.Win ? NativeMethods.MOD_WIN : 0);
+        // The virtual key is at most 0xFF, so that the request's number fits above it.
+        var registration = Send(window, RegisterHotkeyMessage, modifiers, (nint)(virtualKey & 0xFF)) switch
+        {
+            HotkeyRegistered => HotkeyRegistration.Registered,
+            HotkeyTaken => HotkeyRegistration.Taken,
+            _ => HotkeyRegistration.Failed,
+        };
+        if (registration == HotkeyRegistration.Registered)
+        {
+            _hotkeyWanted = true;
+        }
+
+        return registration;
+    }
+
+    /// <summary>Lets go of the overlay's hotkey, on the window's own thread.</summary>
+    public void Unregister()
+    {
+        _hotkeyWanted = false;
+        var window = Volatile.Read(ref _window);
+        if (window != 0)
+        {
+            Send(window, UnregisterHotkeyMessage, 0, 0);
+        }
+    }
+
+    /// <summary>
+    /// Sends a request to the window with its number above the low byte of <paramref name="lParam"/>, and waits for its
+    /// answer, for up to <see cref="HotkeyWait"/>; 0 when none came, and then the request is given up, so that the
+    /// window carries it out no later.
+    /// </summary>
+    private nint Send(nint window, uint message, nuint wParam, nint lParam)
+    {
+        var request = Interlocked.Increment(ref _hotkeyRequest) & 0xFFFF;
+        var answered = NativeMethods.SendMessageTimeout(window, message, wParam, lParam | ((nint)request << 8), NativeMethods.SMTO_ABORTIFHUNG, HotkeyWait, out var result);
+        if (answered == 0)
+        {
+            Interlocked.Increment(ref _hotkeyRequest);
+            return 0;
+        }
+
+        return result;
+    }
+
+    /// <summary>On the UI thread: whether <paramref name="lParam"/> carries the number of the request awaited.</summary>
+    private bool Awaited(nint lParam) => (int)((lParam >> 8) & 0xFFFF) == (Volatile.Read(ref _hotkeyRequest) & 0xFFFF);
+
+    /// <summary>On the UI thread: registers the hotkey under the ID not in use, then lets the old one go.</summary>
+    private nint RegisterOnThread(nint window, uint modifiers, uint virtualKey)
+    {
+        var id = _hotkeyId == 1 ? 2 : 1;
+        if (!NativeMethods.RegisterHotKey(window, id, modifiers, virtualKey))
+        {
+            return Marshal.GetLastPInvokeError() == NativeMethods.ERROR_HOTKEY_ALREADY_REGISTERED ? HotkeyTaken : HotkeyFailed;
+        }
+
+        UnregisterOnThread(window);
+        _hotkeyId = id;
+        return HotkeyRegistered;
+    }
+
+    /// <summary>On the UI thread: lets go of the hotkey held, if one is.</summary>
+    private void UnregisterOnThread(nint window)
+    {
+        if (_hotkeyId != 0)
+        {
+            NativeMethods.UnregisterHotKey(window, _hotkeyId);
+            _hotkeyId = 0;
+        }
+    }
+
+    /// <summary>
     /// Posts a message to the window; a failure is logged with the last error's code, so that a lost tooltip or close
     /// shows in the log.
     /// </summary>
@@ -176,6 +299,23 @@ internal sealed class TrayWindow(AppLog log) : ITray
                 case TooltipMessage:
                     Notify(NativeMethods.NIM_MODIFY);
                     return 0;
+                case RegisterHotkeyMessage:
+                    return Awaited(lParam) ? RegisterOnThread(window, (uint)wParam, (uint)(lParam & 0xFF)) : HotkeyFailed;
+                case UnregisterHotkeyMessage:
+                    if (Awaited(lParam))
+                    {
+                        UnregisterOnThread(window);
+                    }
+
+                    return 0;
+                case NativeMethods.WM_HOTKEY:
+                    // A press of the one combination registered: the hotkey toggles the overlay as the menu's item does.
+                    if (_hotkeyWanted && _hotkeyId != 0 && (int)wParam == _hotkeyId)
+                    {
+                        _commands?.ToggleOverlay();
+                    }
+
+                    return 0;
                 case NativeMethods.WM_QUERYENDSESSION:
                     return 1;
                 case NativeMethods.WM_ENDSESSION:
@@ -189,6 +329,7 @@ internal sealed class TrayWindow(AppLog log) : ITray
                     NativeMethods.DestroyWindow(window);
                     return 0;
                 case NativeMethods.WM_DESTROY:
+                    UnregisterOnThread(window);
                     Notify(NativeMethods.NIM_DELETE);
                     NativeMethods.PostQuitMessage(0);
                     return 0;

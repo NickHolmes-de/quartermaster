@@ -57,6 +57,11 @@ public sealed class PipeFramingTests
         { new AppMessage.ActionEnded(8, ActionKind.UpdateGameData, ActionOutcome.NoGameArchive), """{"type":"actionEnded","id":8,"kind":"updateGameData","outcome":"noGameArchive"}""" },
         { new AppMessage.ActionRefused(ActionKind.UpdateGameData, ActionRefusal.NoGameFolder), """{"type":"actionRefused","kind":"updateGameData","reason":"noGameFolder"}""" },
         { new AppMessage.GameDataState("LIVE", "13220821", null, NeedsUpdate: true), """{"type":"gameDataState","channel":"LIVE","storeBuild":"13220821","gameBuild":null,"needsUpdate":true}""" },
+        {
+            new AppMessage.OverlayHotkeyState(new Hotkey("o", Ctrl: true, Alt: true, Shift: false, Win: false), new Hotkey("f9", Ctrl: false, Alt: false, Shift: false, Win: false), HotkeyRefusal.BoundInGame, "Flight Ready"),
+            """{"type":"overlayHotkeyState","current":{"key":"o","ctrl":true,"alt":true,"shift":false,"win":false},"free":{"key":"f9","ctrl":false,"alt":false,"shift":false,"win":false},"refusal":"boundInGame","boundTo":"Flight Ready"}"""
+        },
+        { new AppMessage.OverlayHotkeyState(null, null, HotkeyRefusal.TakenByAnotherProgram, null), """{"type":"overlayHotkeyState","current":null,"free":null,"refusal":"takenByAnotherProgram","boundTo":null}""" },
     };
 
     /// <summary>Each case of the UI's messages, with its JSON.</summary>
@@ -85,6 +90,8 @@ public sealed class PipeFramingTests
         { new UiMessage.KeyChanged("anthropic"), """{"type":"keyChanged","service":"anthropic"}""" },
         { new UiMessage.UpdateGameData(), """{"type":"updateGameData"}""" },
         { new UiMessage.ListPhrases(), """{"type":"listPhrases"}""" },
+        { new UiMessage.SetOverlayHotkey(new Hotkey("1", Ctrl: false, Alt: false, Shift: false, Win: true)), """{"type":"setOverlayHotkey","hotkey":{"key":"1","ctrl":false,"alt":false,"shift":false,"win":true}}""" },
+        { new UiMessage.SetOverlayHotkey(null), """{"type":"setOverlayHotkey","hotkey":null}""" },
     };
 
     [Fact]

@@ -27,8 +27,20 @@ namespace Mags.Protocol;
 [JsonDerivedType(typeof(PlaybackDevices), "playbackDevices")]
 [JsonDerivedType(typeof(GameDataState), "gameDataState")]
 [JsonDerivedType(typeof(Phrases), "phrases")]
+[JsonDerivedType(typeof(OverlayHotkeyState), "overlayHotkeyState")]
 public closed record AppMessage
 {
+    /// <summary>
+    /// The overlay's hotkey, for the Overlay page (ADR 0047 "The overlay's hotkey"): sent once a client connects, after
+    /// each <see cref="UiMessage.SetOverlayHotkey"/>, and when the app lets one go since it is now bound in the game
+    /// (GAME-19).
+    /// </summary>
+    /// <param name="Current">The hotkey the app holds; null when none is set.</param>
+    /// <param name="Free">A combination nothing in the game's bindings uses, which the page offers; null when none of the app's is free.</param>
+    /// <param name="Refusal">Why the last one picked was not kept, or the one kept was let go; null when nothing was refused since.</param>
+    /// <param name="BoundTo">The game's action, cleaned, for <see cref="HotkeyRefusal.BoundInGame"/>; else null.</param>
+    public sealed record OverlayHotkeyState(Hotkey? Current, Hotkey? Free, HotkeyRefusal? Refusal, string? BoundTo) : AppMessage;
+
     /// <summary>
     /// The fixed phrases whose action has no keyboard binding, for the Phrases page, as <c>voice check</c> works them
     /// out: sent when the page asks (<see cref="UiMessage.ListPhrases"/>), and again when the bindings it was worked out

@@ -36,9 +36,6 @@ internal abstract class PageModel(SettingsPage page)
     };
 }
 
-/// <summary>A page whose task is not done yet: it shows its name and nothing else.</summary>
-internal sealed class PlainPageModel(SettingsPage page) : PageModel(page);
-
 /// <summary>
 /// General: Start with Windows, and the game's folder for when Windows refuses the process's path, picked with the
 /// folder dialog, which the view opens, or cleared. Debug logging and the update feed stay in the settings file alone.

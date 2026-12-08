@@ -1,0 +1,44 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:pages="using:MagsUI.Pages"
+             x:Class="MagsUI.Pages.OverlayHotkeyPage"
+             x:DataType="pages:OverlayHotkeyModel">
+  <StackPanel Spacing="20">
+    <TextBlock Classes="h1" Text="{Binding Title}" />
+    <TextBlock TextWrapping="Wrap"
+               Classes="muted"
+               Text="The hotkey shows or hides the overlay over the game, as the tray's &quot;Overlay&quot; does. Mags takes no combination the game uses, and has none until you pick one." />
+    <StackPanel Spacing="8">
+      <TextBlock Classes="section" Text="THE HOTKEY" />
+      <!-- The field reads its own key events alone, and only while it has the focus (DATA-27). -->
+      <Border x:Name="Field"
+              Classes="inset"
+              Focusable="True"
+              MinWidth="320"
+              HorizontalAlignment="Left"
+              Padding="10,6">
+        <TextBlock Text="{Binding FieldText}" />
+      </Border>
+      <!-- None of the buttons is a default button, so that a key meant for the game presses none (GAME-20). -->
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button Content="Pick" Command="{Binding Pick}" IsEnabled="{Binding Known}" IsVisible="{Binding !Picking}" />
+        <Button Content="Clear" Command="{Binding Clear}" IsEnabled="{Binding IsSet}" IsVisible="{Binding !Picking}" />
+        <Button Content="{Binding FreeText}"
+                Command="{Binding UseFree}"
+                IsVisible="{Binding FreeText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      </StackPanel>
+      <TextBlock TextWrapping="Wrap"
+                 Classes="muted"
+                 IsVisible="{Binding Picking}"
+                 Text="Hold Ctrl, Alt, Shift or Win and press a letter or a digit, or press F1 to F24. Escape stops." />
+      <TextBlock TextWrapping="Wrap"
+                 Classes="error"
+                 IsVisible="{Binding Note, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                 Text="{Binding Note}" />
+      <TextBlock TextWrapping="Wrap"
+                 Classes="error"
+                 IsVisible="{Binding RefusalText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                 Text="{Binding RefusalText}" />
+    </StackPanel>
+  </StackPanel>
+</UserControl>

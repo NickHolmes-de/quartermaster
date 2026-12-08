@@ -31,14 +31,14 @@
     <DataTemplate DataType="pages:GameDataModel">
       <pages:GameDataPage />
     </DataTemplate>
+    <DataTemplate DataType="pages:OverlayHotkeyModel">
+      <pages:OverlayHotkeyPage />
+    </DataTemplate>
     <DataTemplate DataType="pages:PhrasesModel">
       <pages:PhrasesPage />
     </DataTemplate>
     <DataTemplate DataType="pages:GeneralModel">
       <pages:GeneralPage />
-    </DataTemplate>
-    <DataTemplate DataType="pages:PlainPageModel">
-      <pages:PlainPage />
     </DataTemplate>
   </Window.DataTemplates>
   <Grid ColumnDefinitions="218,*">

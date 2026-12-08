@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Mags.Protocol;
 using Mags.Voice.Buttons;
 
 namespace Mags.App;
@@ -84,6 +85,13 @@ internal sealed record Settings
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool SetupSeen { get; init; }
+
+    /// <summary>
+    /// The overlay's hotkey (ADR 0047 "The overlay's hotkey"), written only once the app has registered it; null, the
+    /// default, for none, and then not written, so that a file from before the setting writes back unchanged.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Hotkey? OverlayHotkey { get; init; }
 
     /// <summary>The push-to-talk buttons picked.</summary>
     internal PushToTalkButtons Buttons => new(PrivateButton, SharedButton);
