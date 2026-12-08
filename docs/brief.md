@@ -93,6 +93,7 @@ From Phase 3, the app has a window of its own, with two faces:
 - **Never drawn inside the game**: nothing goes into the game's process, its window or its frames, since drawing into its frames means loading code into its process (`CLAUDE.md` "Ground Rules").
 - **Its own process**, the UI executable, which also holds the settings window, runs only while one of its windows is shown, and is started only by the background app, so that the background app keeps its targets and the player starts one thing (ADR 0043). It is a facade: it takes what it shows from the background app, and sends each change to it, over a named pipe that only the player's account can open. Its windows are Avalonia 12, with Direct2D and DirectWrite the overlay's fallback.
 - **It shows only what passes the test**, so that the overlay never repeats the HUD.
+- **A switch for the whole overlay**: off, the UI process doesn't run for it. On, the overlay starts and ends with the game, and shows only while the game is in front (`docs/overlay.md`).
 
 ### Voice
 
