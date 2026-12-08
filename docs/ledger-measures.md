@@ -29,6 +29,15 @@ The time the player pilots a ship and it is not landed: seated, with `role` `PIL
 - **The calendar** is worked out in one place, `LocalCalendar` in `Mags.Core`, so that the measures, the queries, the LLM's prompt and its number check agree on which day and month a moment falls in: `LocalDate` and `MonthOf` give a moment's local date and month, `InPeriod` says whether it falls in a period named as the measures name it (`all`, `2026-01` or `2026-01-31`), and `Days` cuts a span at the local midnights. It is in Core, not the ledger, since the voice project, which builds the prompt, references only Core.
 - **A figure's digits** are written once too: hours and shares to a given number of decimal places by `Decimals.Fixed` in Core, which rounds the decimal a value reads as, half away from zero, so that the console report and the voice's figures (`docs/voice-llm-views.md` "The Ledger's Views") agree in their last digit. Their precisions differ by design: the report's shares to 0.1%, the voice's to a whole percent.
 
+### This Session's Earnings
+
+The overlay's earnings panel (`docs/overlay.md` "Earnings"), worked out in code from the report's own derivation by `LedgerEarnings.Now`, which takes the report, the session the recorder is in and the time now:
+
+- **The session** is the one the recorder is in (`Recorder.Session`), so that a session cut short by a crash is never taken for the current one. With none going on, there is no figure.
+- **This session's aUEC per hour**: the session's watched entries so far, all but the spending kept apart (`docs/ledger-runs.md` "Kept Apart"), over its time in the universe so far, from `session.in_game`, less its gaps while the app was not watching (app stopped, or the stream down), so that a gap with no entries doesn't lower the rate. So running costs, open runs' costs, unplaced entries and income kept apart all count, since each moved the balance this session, and only spending the player marked as no activity's is left out. An unwatched change is left out, since when it was made is not known. It is given from 15 minutes in (`LedgerEarnings.RateFrom`), so that one early sale doesn't show as a wild rate, and rounded to 100 aUEC an hour, half away from zero. It is below 0 when the session is down.
+- **The open run**: the one started last of the report's open runs with an entry in this session, so that a run left open sessions ago doesn't show as current work, with its activity, its costs so far and its age from its first entry, as the report shows an open run.
+- **The last run**: the closed run whose work ended last in this session, with its activity and profit, below 0 for a loss.
+
 ### Running Costs Over Time
 
 - **For each ship**, by kind (fuel, ammunition, repair, claim, unknown), all time and each calendar month in the PC's local time, a cost in the month it was paid. `LedgerRunningCosts.Over` gives one period the same way, a day included, with no caller in the app (#440).

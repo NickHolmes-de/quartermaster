@@ -1,0 +1,24 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:overlay="using:MagsUI.Overlay"
+             x:Class="MagsUI.Overlay.EarningsPanel"
+             x:DataType="overlay:EarningsPanelModel">
+  <UserControl.Styles>
+    <Style Selector="TextBlock">
+      <Setter Property="Foreground" Value="#E6EDF3" />
+      <Setter Property="FontSize" Value="15" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+  </UserControl.Styles>
+  <!-- This session's rate, the open run and the last run, each only when it has a figure (docs/overlay.md "Earnings"). -->
+  <StackPanel MaxWidth="420" Spacing="2">
+    <TextBlock Text="Earnings: no figure yet this session" IsVisible="{Binding Empty}" />
+    <ItemsControl ItemsSource="{Binding Lines}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="x:String">
+          <TextBlock Text="{Binding}" />
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </StackPanel>
+</UserControl>

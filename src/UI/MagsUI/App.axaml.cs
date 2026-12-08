@@ -28,6 +28,7 @@ internal sealed partial class App : Application
     private readonly ConversationPanelModel _conversation = new();
     private readonly HydrogenPanelModel _hydrogen = new();
     private readonly TripFuelPanelModel _tripFuel = new();
+    private readonly EarningsPanelModel _earnings = new();
 
     // The panels' entries as the app holds them, by panel; a panel with none is at its default place and shown.
     private Dictionary<PanelName, PanelEntry> _entries = [];
@@ -145,6 +146,8 @@ internal sealed partial class App : Application
             link.TripFuelReadingChanged += reading => Dispatcher.UIThread.Post(() => _tripFuel.Show(reading));
             _hydrogen.ShowingChanged += ShowOverlay;
             _tripFuel.ShowingChanged += ShowOverlay;
+            link.EarningsReadingChanged += reading => Dispatcher.UIThread.Post(() => _earnings.Show(reading));
+            _earnings.ShowingChanged += ShowOverlay;
             link.OverlayHotkeyPressed += () => Dispatcher.UIThread.Post(HotkeyPressed);
             link.CloseAsked += () => Dispatcher.UIThread.Post(Close);
             link.SetupChanged += state => Dispatcher.UIThread.Post(() => _settings.ShowSetup(state));
@@ -316,6 +319,7 @@ internal sealed partial class App : Application
             _conversation.Clear();
             _hydrogen.Show(null);
             _tripFuel.Show(null);
+            _earnings.Show(null);
             ShowEntries([]);
         }
 
@@ -519,7 +523,7 @@ internal sealed partial class App : Application
             return made;
         }
 
-        var window = new PanelWindow(panel, new PanelModels(_status, _voice, _conversation, _hydrogen, _tripFuel));
+        var window = new PanelWindow(panel, new PanelModels(_status, _voice, _conversation, _hydrogen, _tripFuel, _earnings));
         window.ShowEntry(PlaceOf(panel), ShownOf(panel));
         // Each sends the other's latest choice too, so that a drop and a flip made before the app answers keep both.
         window.Dropped += (dropped, place) => _ = SetPanelAsync(dropped, place, dropped.WantedShown);
@@ -546,6 +550,7 @@ internal sealed partial class App : Application
         OverlayPanel.Conversation => false,
         OverlayPanel.Hydrogen => _hydrogen.Showing,
         OverlayPanel.TripFuel => _tripFuel.Showing,
+        OverlayPanel.Earnings => _earnings.Showing,
     };
 
     /// <summary>

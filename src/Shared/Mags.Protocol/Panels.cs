@@ -24,6 +24,9 @@ public enum PanelName
 
     /// <summary>The fuel the next leg usually takes, against the tank.</summary>
     TripFuel,
+
+    /// <summary>This session's aUEC per hour, the open run's costs and the last run's result.</summary>
+    Earnings,
 }
 
 /// <summary>The corner of the game's monitor a panel's place is held from, written as its camelCase name.</summary>

@@ -24,7 +24,7 @@ internal enum PanelModes
 internal closed record OverlayPanel
 {
     /// <summary>Every panel, in the order their windows are made.</summary>
-    public static IReadOnlyList<OverlayPanel> All { get; } = [new Status(), new Voice(), new Conversation(), new Hydrogen(), new TripFuel()];
+    public static IReadOnlyList<OverlayPanel> All { get; } = [new Status(), new Voice(), new Conversation(), new Hydrogen(), new TripFuel(), new Earnings()];
 
     /// <summary>
     /// The modes the panel shows in; in the always-on mode, each only while it has something to show, the status panel
@@ -32,7 +32,7 @@ internal closed record OverlayPanel
     /// </summary>
     public PanelModes Modes => this switch
     {
-        Status or Voice or Hydrogen or TripFuel => PanelModes.AlwaysOn | PanelModes.Interactive,
+        Status or Voice or Hydrogen or TripFuel or Earnings => PanelModes.AlwaysOn | PanelModes.Interactive,
         Conversation => PanelModes.Interactive,
     };
 
@@ -44,6 +44,7 @@ internal closed record OverlayPanel
         Conversation => PanelName.Conversation,
         Hydrogen => PanelName.Hydrogen,
         TripFuel => PanelName.TripFuel,
+        Earnings => PanelName.Earnings,
     };
 
     /// <summary>Whether the player can switch the panel off for the always-on mode: each that shows in it can.</summary>
@@ -57,6 +58,7 @@ internal closed record OverlayPanel
         Conversation => "Conversation",
         Hydrogen => "Hydrogen",
         TripFuel => "Trip fuel",
+        Earnings => "Earnings",
     };
 
     /// <summary>Where the panel is until the player moves it (docs/overlay.md "Placing a Panel").</summary>
@@ -74,9 +76,11 @@ internal closed record OverlayPanel
         Conversation => new PanelPlace(PanelCorner.TopLeft, X: 0.375, Y: 0.25),
 
         // The readings in a column at the top right, 24 pixels in on a 1920 by 1080 working area: hydrogen, one line,
-        // then trip fuel from 86 pixels down, up to two kinds of a warning and a line that wraps once, about 140 pixels.
+        // then trip fuel from 86 pixels down, up to two kinds of a warning and a line that wraps once, about 140 pixels,
+        // then earnings from 270 pixels down, below the trip fuel panel at its tallest.
         Hydrogen => new PanelPlace(PanelCorner.TopRight, X: 0.0125, Y: 0.0222),
         TripFuel => new PanelPlace(PanelCorner.TopRight, X: 0.0125, Y: 0.08),
+        Earnings => new PanelPlace(PanelCorner.TopRight, X: 0.0125, Y: 0.25),
     };
 
     /// <summary>The app's state, and in the interactive mode what the Status page shows (docs/overlay.md "The Status Panel").</summary>
@@ -96,4 +100,7 @@ internal closed record OverlayPanel
 
     /// <summary>The fuel the next leg usually takes, against the tank (docs/overlay.md "Trip Fuel").</summary>
     public sealed record TripFuel : OverlayPanel;
+
+    /// <summary>This session's aUEC per hour, the open run's costs and the last run's result (docs/overlay.md "Earnings").</summary>
+    public sealed record Earnings : OverlayPanel;
 }

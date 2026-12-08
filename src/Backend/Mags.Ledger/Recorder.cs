@@ -62,6 +62,12 @@ public sealed class Recorder
     private DateTimeOffset? _lastRunStart;
     private DateTimeOffset? _openSession;
 
+    /// <summary>
+    /// The start of the session the player is in now, as its <c>session.start</c> names it; null while in none, so that a
+    /// session the ledger holds cut short, as after a crash, is never taken for the one going on.
+    /// </summary>
+    public DateTimeOffset? Session => _session;
+
     /// <param name="scheduler">Runs the job that confirms a stop and a refill, which is on only while one waits to be confirmed.</param>
     /// <param name="log">The app's log, which is told only counts: how many contracts were accepted at one moment.</param>
     public Recorder(LedgerWriter writer, TimeProvider time, Scheduler scheduler, AppLog log)

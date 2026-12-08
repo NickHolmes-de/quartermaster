@@ -39,8 +39,20 @@ namespace Mags.Protocol;
 [JsonDerivedType(typeof(PanelsState), "panels")]
 [JsonDerivedType(typeof(HydrogenReading), "hydrogenReading")]
 [JsonDerivedType(typeof(TripFuelReading), "tripFuelReading")]
+[JsonDerivedType(typeof(EarningsReading), "earningsReading")]
 public closed record AppMessage
 {
+    /// <summary>
+    /// The earnings panel's reading (docs/overlay.md "Earnings"): this session's aUEC per hour, rounded to 100 and below 0
+    /// when the session is down, the open run started last, and the last run closed in this session, each null when it
+    /// has none. Sent only while a UI is connected with the overlay on.
+    /// </summary>
+    public sealed record EarningsReading(long? RatePerHour, OpenRunReading? Open, LastRunReading? Last) : AppMessage
+    {
+        /// <summary>No figure at all.</summary>
+        public static EarningsReading None { get; } = new(null, null, null);
+    }
+
     /// <summary>
     /// The hydrogen panel's reading (docs/overlay.md "Hydrogen"): the whole <paramref name="Minutes"/> of hydrogen left at
     /// this burn, or null while there is no reading. Sent only while a UI is connected with the overlay on.

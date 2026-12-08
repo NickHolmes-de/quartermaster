@@ -124,6 +124,9 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
     // The hydrogen and trip fuel panels' readings, from the callouts' input, on the dispatcher.
     private readonly OverlayReadings _readings;
+
+    // The earnings panel's reading, from the ledger's derivation, worked out only while an overlay shows it.
+    private readonly EarningsWatch _earnings;
     private readonly CollectionCounts _collections;
 
     // The store of places and whether it needs updating, on the dispatcher; the flag the tray's menu reads, from any thread.
@@ -501,6 +504,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             () => DebriefTriggers.Wanted(_settings.Debriefs, _callouts.Muted),
             log,
             _factions.Current);
+        _earnings = new EarningsWatch(ledgerRecords, () => _recorder.Session, TimeZoneInfo.Local, TimeProvider.System, scheduler, PostUnlessStopped, SendVoice, log, _factions.Current);
         var ownPhrases = new OwnPhrases(_callouts, _speaker.Say, _debriefs.Requested, log);
         _commands = new CommandRunner(
             new GameCommands(_queue, () => bindings.Current, () => _detection.IsRunning),
@@ -582,6 +586,9 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
         // A credit starts the 2 minutes after which a run's debrief may be due.
         _readingSubscriptions.Add(layer.SubscribeReading(GameReadings.Balance, _debriefs.Balance));
+
+        // A change of the balance works the earnings panel's reading out again (docs/overlay.md "Earnings").
+        _readingSubscriptions.Add(layer.SubscribeReading(GameReadings.Balance, _earnings.Balance));
 
         // The situation keeps what the layer does not: the last credit's time, and which fire warning is lit and when
         // the last went out (docs/voice-llm-state-note.md "The State Note").
@@ -1557,6 +1564,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     /// </summary>
     private void FollowGame()
     {
+        WatchEarnings();
         var state = OverlayStateNow();
         if (_uiConnected)
         {
@@ -1617,6 +1625,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _pipe?.Send(OverlayStateNow());
         _pipe?.Send(OverlayPanels.Message(_settings));
         SendStageNow();
+        WatchEarnings();
         SendReadingsNow();
         if (_pageAsked is { } page)
         {
@@ -1642,6 +1651,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private void UiDisconnected()
     {
         _uiConnected = false;
+        WatchEarnings();
         _windowActions.WindowGone();
         _downloadOffers.WindowGone();
         _buttonPicks.ConnectionChanged();
@@ -1907,8 +1917,15 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         {
             SendVoice(reading);
         }
+
+        SendVoice(_earnings.Now);
     }
 
+    /// <summary>
+    /// On the dispatcher: the earnings panel's reading is worked out while a UI is connected with the overlay on and the
+    /// game runs, so that the ledger is read for nobody otherwise (docs/overlay.md "Earnings").
+    /// </summary>
+    private void WatchEarnings() => _earnings.Watching = _uiConnected && _overlayOn && _detection.IsRunning;
 
     /// <summary>
     /// Hands an utterance no fixed phrase matched to the LLM, off the dispatcher, with the token the command runner ends

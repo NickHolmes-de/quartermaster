@@ -158,6 +158,22 @@ public sealed class PipeFramingTests
     }
 
     [Fact]
+    public async Task WriteAsync_EarningsReading_WritesItsJsonAndReadsBack()
+    {
+        var reading = new AppMessage.EarningsReading(-3_400, new OpenRunReading(ActivityName.Trade, 12_400, 25), new LastRunReading(ActivityName.Mining, 48_200));
+        using var stream = new MemoryStream();
+
+        await PipeFraming.WriteAsync(stream, reading, Token);
+        var bytes = stream.ToArray();
+        stream.Position = 0;
+
+        Assert.Equal(
+            """{"type":"earningsReading","ratePerHour":-3400,"open":{"activity":"trade","spent":12400,"minutes":25},"last":{"activity":"mining","profit":48200}}""",
+            Encoding.UTF8.GetString(bytes, 4, bytes.Length - 4));
+        Assert.Equal(reading, await PipeFraming.ReadAppMessageAsync(stream, Token));
+    }
+
+    [Fact]
     public async Task WriteAsync_PlaybackDevices_WritesItsJsonAndReadsBack()
     {
         var devices = new AppMessage.PlaybackDevices([new DeviceOption("{a}", "Speakers", IsDefault: true), new DeviceOption("{b}", "Mixer input", IsDefault: false)], "{b}");

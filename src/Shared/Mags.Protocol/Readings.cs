@@ -45,6 +45,25 @@ public sealed record TripFuelKind(FuelName Kind, int Legs, double UsualShare, do
         leftAfterUsual < 0 ? TripVerdict.NotEnough : leftAfterMost < 0 ? TripVerdict.Tight : TripVerdict.Enough;
 }
 
+/// <summary>A run's activity (docs/ledger-runs.md "The Activities"), written as its camelCase name.</summary>
+[JsonConverter(typeof(ActivityNameConverter))]
+public enum ActivityName
+{
+    Contract,
+    Trade,
+    Mining,
+    Salvage,
+}
+
+/// <summary>The open run started last: its activity, its costs so far in aUEC, and its age in whole minutes.</summary>
+public sealed record OpenRunReading(ActivityName Activity, long Spent, int Minutes);
+
+/// <summary>The last run closed in this session: its activity and its profit in aUEC, below 0 for a loss.</summary>
+public sealed record LastRunReading(ActivityName Activity, long Profit);
+
+/// <summary>Writes an <see cref="ActivityName"/> as its camelCase name, and reads no number.</summary>
+internal sealed class ActivityNameConverter() : JsonStringEnumConverter<ActivityName>(JsonNamingPolicy.CamelCase, allowIntegerValues: false);
+
 /// <summary>Writes a <see cref="FuelName"/> as its camelCase name, and reads no number.</summary>
 internal sealed class FuelNameConverter() : JsonStringEnumConverter<FuelName>(JsonNamingPolicy.CamelCase, allowIntegerValues: false);
 

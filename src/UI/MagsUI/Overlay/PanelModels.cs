@@ -6,4 +6,5 @@ internal sealed record PanelModels(
     VoicePanelModel Voice,
     ConversationPanelModel Conversation,
     HydrogenPanelModel Hydrogen,
-    TripFuelPanelModel TripFuel);
+    TripFuelPanelModel TripFuel,
+    EarningsPanelModel Earnings);
