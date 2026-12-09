@@ -63,7 +63,7 @@
        raised by hand when the next one starts. The SDK appends the git commit to the informational version,
        e.g. 0.4.0+<sha>, so that a log names the build it came from. -->
   <PropertyGroup>
-    <Version>0.4.1</Version>
+    <Version>0.5.0</Version>
   </PropertyGroup>
 
   <!-- A build from a working tree with uncommitted changes to tracked files
