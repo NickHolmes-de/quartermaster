@@ -8,6 +8,7 @@ Voice, both ways: push-to-talk, reading the buttons, capturing the microphone, s
 - `Commands/CommandRunner`: a matched phrase carried out.
 - `Llm/Answers`: an exchange with the LLM, through `Llm/MessagesClient` (ADR 0012).
 - `Speaking/Speaker`: the queue of what is said, and the work done with its voice on its thread: the clips made and the test speech.
+- `Native/RawInputReader`: the process's one Raw Input reader, which every reader of a device listens through, since Windows gives a device's input to one window per process.
 
 ## Folders
 

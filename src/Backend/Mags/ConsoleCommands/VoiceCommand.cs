@@ -44,9 +44,10 @@ internal static class VoiceCommand
         pick.SetAction((parse, cancellation) => session.RunAsync(parse, async () =>
         {
             using var log = ConsoleSession.Log(Console.Error);
+            using var rawInput = new RawInputReader(log);
             return await PickAsync(
                 Mode(parse.GetValue(pickMode)!),
-                new RawInputButtons(log),
+                new RawInputButtons(rawInput, log),
                 ConsoleSession.Settings(log),
                 PlayerBindings(log),
                 Console.In,

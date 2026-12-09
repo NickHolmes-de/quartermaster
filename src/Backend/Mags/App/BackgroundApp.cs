@@ -849,8 +849,10 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             startup.Apply(settings.StartWithWindows);
 
             // The tray is built first and gets the app's commands when it runs, so that neither needs the other to
-            // exist when it is built.
-            var buttons = new RawInputButtons(log);
+            // exist when it is built. Every reader of Raw Input listens through the one reader, since Windows gives a
+            // device's input to one window per process (docs/voice-listening.md "Reading the Button").
+            var rawInput = new RawInputReader(log);
+            var buttons = new RawInputButtons(rawInput, log);
             var app = new BackgroundApp(
                 log,
                 settings,

@@ -7,12 +7,14 @@ namespace Mags.Voice.Native;
 /// <summary>
 /// Reads the push-to-talk buttons with Raw Input while push-to-talk runs, and waits for the press that picks one
 /// (docs/voice-listening.md "Reading the Button", "Picking a Button"). What Raw Input reports goes through a
-/// <see cref="ButtonMatcher"/>, so that any key or button but a picked one is dropped at once (DATA-21).
+/// <see cref="ButtonMatcher"/>, so that any key or button but a picked one is dropped at once (DATA-21). Both listen
+/// through the process's one <see cref="RawInputReader"/>. <see cref="Start"/> and <see cref="StopReading"/> are called
+/// one at a time, as <see cref="PushToTalk"/> calls them under its lock.
 /// </summary>
-public sealed class RawInputButtons(AppLog log) : IButtonReader, IButtonPicker
+public sealed class RawInputButtons(RawInputReader reader, AppLog log) : IButtonReader, IButtonPicker
 {
     private readonly Lock _gate = new();
-    private RawInputWindow? _window;
+    private RawInputListener? _listener;
     private RawInputData? _data;
 
     /// <inheritdoc/>
@@ -58,10 +60,8 @@ public sealed class RawInputButtons(AppLog log) : IButtonReader, IButtonPicker
             Raise(matcher.Devices(data.Controllers));
         }
 
-        var window = new RawInputWindow(matcher.WatchesKeys, matcher.WatchesControllers, Input, DevicesChanged, log);
         lock (_gate)
         {
-            _window = window;
             _data = data;
         }
 
@@ -75,12 +75,18 @@ public sealed class RawInputButtons(AppLog log) : IButtonReader, IButtonPicker
                 Raise(matcher.Devices(data.Controllers));
             }
 
-            window.Start();
+            var devices = (matcher.WatchesKeys ? RawInputDevices.Keyboard : RawInputDevices.None)
+                | (matcher.WatchesControllers ? RawInputDevices.Controllers : RawInputDevices.None);
+            var listener = reader.Listen(devices, Input, DevicesChanged);
+            lock (_gate)
+            {
+                _listener = listener;
+            }
         }
         catch
         {
-            // A start that failed leaves nothing behind: the window's thread has ended, and the controllers' data,
-            // with its unmanaged memory, is freed, so that the next start doesn't overwrite it unfreed.
+            // A start that failed leaves nothing behind: nothing listens, and the controllers' data, with its unmanaged
+            // memory, is freed, so that the next start doesn't overwrite it unfreed.
             StopReading();
             throw;
         }
@@ -89,16 +95,16 @@ public sealed class RawInputButtons(AppLog log) : IButtonReader, IButtonPicker
     /// <inheritdoc/>
     public void StopReading()
     {
-        RawInputWindow? window;
+        RawInputListener? listener;
         RawInputData? data;
         lock (_gate)
         {
-            (window, data, _window, _data) = (_window, _data, null, null);
+            (listener, data, _listener, _data) = (_listener, _data, null, null);
         }
 
-        // The controllers' data is freed only once the thread that reads it has ended; one that did not end in time keeps
-        // it until the process ends, so that nothing reads freed memory.
-        if (window is null || window.Close())
+        // The controllers' data is freed only once nothing calls the listener that reads it; one whose call did not end
+        // in time keeps it until the process ends, so that nothing reads freed memory.
+        if (listener is null || listener.Leave())
         {
             data?.Dispose();
         }
@@ -112,7 +118,7 @@ public sealed class RawInputButtons(AppLog log) : IButtonReader, IButtonPicker
     public async Task<PickedButton?> PickAsync(TimeSpan wait, Func<bool> taking, CancellationToken cancellation)
     {
         var picked = new TaskCompletionSource<PickedButton?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var data = new RawInputData();
+        var data = new RawInputData();
         var heldBefore = new Dictionary<nint, ushort[]>();
 
         void Input(nint rawInput)
@@ -149,16 +155,28 @@ public sealed class RawInputButtons(AppLog log) : IButtonReader, IButtonPicker
             }
         }
 
-        data.Refresh();
-        using var window = new RawInputWindow(keyboard: true, controllers: true, Input, data.Refresh, log);
-        window.Start();
+        RawInputListener? listener = null;
         try
         {
+            data.Refresh();
+            listener = reader.Listen(RawInputDevices.Keyboard | RawInputDevices.Controllers, Input, data.Refresh);
             return await picked.Task.WaitAsync(wait, cancellation);
         }
         catch (TimeoutException)
         {
             return null;
+        }
+        finally
+        {
+            // As for the reading, the controllers' data is freed only once nothing calls the listener that reads it.
+            if (listener is null || listener.Leave())
+            {
+                data.Dispose();
+            }
+            else
+            {
+                log.Warning("The pick's reader did not end in time, and is left to end on its own");
+            }
         }
     }
 

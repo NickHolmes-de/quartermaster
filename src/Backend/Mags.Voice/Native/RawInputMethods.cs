@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 namespace Mags.Voice.Native;
 
 /// <summary>
-/// The calls into Windows that reading the push-to-talk buttons needs: a message-only window, Raw Input and the HID
+/// The calls into Windows that the Raw Input reader and the push-to-talk buttons need: a message-only window, Raw Input and the HID
 /// parser, source-generated with <c>LibraryImport</c> so that they need no reflection under NativeAOT
 /// (docs/voice-listening.md "Reading the Button"). No hook is ever installed (DATA-21).
 /// </summary>
@@ -13,6 +13,11 @@ internal static partial class RawInputMethods
     public const uint WM_DESTROY = 0x0002;
     public const uint WM_INPUT_DEVICE_CHANGE = 0x00FE;
     public const uint WM_INPUT = 0x00FF;
+    public const uint WM_APP = 0x8000;
+
+    public const uint SMTO_ABORTIFHUNG = 0x0002;
+    public const int ERROR_INVALID_WINDOW_HANDLE = 1400;
+    public const int ERROR_TIMEOUT = 1460;
 
     /// <summary>The parent that makes a window message-only.</summary>
     public const nint HWND_MESSAGE = -3;
@@ -141,6 +146,10 @@ internal static partial class RawInputMethods
     [LibraryImport("user32.dll", EntryPoint = "PostMessageW", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool PostMessage(nint window, uint message, nuint wParam, nint lParam);
+
+    /// <summary>Nonzero when the window answered within <paramref name="timeout"/> milliseconds, with its answer in <paramref name="result"/>.</summary>
+    [LibraryImport("user32.dll", EntryPoint = "SendMessageTimeoutW", SetLastError = true)]
+    public static partial nint SendMessageTimeout(nint window, uint message, nuint wParam, nint lParam, uint flags, uint timeout, out nint result);
 
     [LibraryImport("user32.dll")]
     public static partial void PostQuitMessage(int exitCode);
