@@ -146,6 +146,14 @@ public sealed class OverlayHotkeyModelTests
     }
 
     [Fact]
+    public void Show_ModifierBoundInGame_NamesTheAction()
+    {
+        _model.Show(new AppMessage.OverlayHotkeyState(null, null, HotkeyRefusal.ModifierBoundInGame, "Prone"));
+
+        Assert.StartsWith("The game uses a modifier of that combination on its own for Prone", _model.RefusalText, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Show_TakenByAnotherProgram_SaysSo()
     {
         _model.Show(new AppMessage.OverlayHotkeyState(null, null, HotkeyRefusal.TakenByAnotherProgram, null));

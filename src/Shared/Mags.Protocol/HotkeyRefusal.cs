@@ -16,6 +16,12 @@ public enum HotkeyRefusal
     /// <summary>An action in the game is bound to it, which would stop working while the app holds it.</summary>
     BoundInGame,
 
+    /// <summary>
+    /// A modifier it holds is bound alone in the game, whose action a press would set off, since the modifier goes down
+    /// first.
+    /// </summary>
+    ModifierBoundInGame,
+
     /// <summary>Another program holds it as a hotkey of its own.</summary>
     TakenByAnotherProgram,
 

@@ -1279,7 +1279,7 @@ public sealed class BackgroundAppTests : IDisposable
     public async Task Pipe_SetOverlayHotkey_SwitchOff_KeepsItUnregisteredUntilTheSwitchIsOn()
     {
         var store = new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log);
-        var hotkey = new Hotkey("o", Ctrl: true, Alt: false, Shift: true, Win: false);
+        var hotkey = new Hotkey("o", Ctrl: false, Alt: true, Shift: false, Win: false);
         var run = _app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         await using var ui = await OpenUiAsync();

@@ -95,6 +95,8 @@ internal sealed class OverlayHotkeyModel : SectionModel, INotifyPropertyChanged
     {
         { Refusal: HotkeyRefusal.BoundInGame, BoundTo: var action } =>
             $"The game uses that combination for {action}, so it can't be the hotkey: the game's action would stop working. Pick another.",
+        { Refusal: HotkeyRefusal.ModifierBoundInGame, BoundTo: var action } =>
+            $"The game uses a modifier of that combination on its own for {action}, so pressing it would set that off in play. Pick another.",
         { Refusal: HotkeyRefusal.TakenByAnotherProgram } => "Another program uses that combination as its own hotkey. Pick another.",
         { Refusal: HotkeyRefusal.NotAllowed } => "That combination can't be a hotkey. Pick another.",
         { Refusal: HotkeyRefusal.NotRegistered } => "Windows did not take that combination. Try again, or pick another.",

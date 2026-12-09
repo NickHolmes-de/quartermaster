@@ -12,6 +12,7 @@ public sealed class OverlayHotkeySetupTests : IDisposable
     private static readonly Hotkey CtrlShiftM = new("m", Ctrl: true, Alt: false, Shift: true, Win: false);
     private static readonly Hotkey AltShiftO = new("o", Ctrl: false, Alt: true, Shift: true, Win: false);
     private static readonly Hotkey F9 = new("f9", Ctrl: false, Alt: false, Shift: false, Win: false);
+    private static readonly Hotkey AltO = new("o", Ctrl: false, Alt: true, Shift: false, Win: false);
 
     private readonly string _folder = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
     private readonly StringWriter _logText = new();
@@ -55,7 +56,7 @@ public sealed class OverlayHotkeySetupTests : IDisposable
         Assert.Equal(CtrlShiftO, _store.Load().OverlayHotkey);
         Assert.Equal(CtrlShiftO, _registrar.Held);
         Assert.Equal(CtrlShiftO, _setup.Registered);
-        Assert.Equal(new AppMessage.OverlayHotkeyState(CtrlShiftO, CtrlShiftM, null, null), LastState);
+        Assert.Equal(new AppMessage.OverlayHotkeyState(CtrlShiftO, AltO, null, null), LastState);
     }
 
     [Fact]
@@ -80,6 +81,57 @@ public sealed class OverlayHotkeySetupTests : IDisposable
         Assert.NotNull(_setup.Set(CtrlShiftO, new Settings { Overlay = true }));
 
         Assert.Equal(CtrlShiftO, _registrar.Held);
+    }
+
+    [Fact]
+    public void Set_AModifierBoundAlone_RefusesNamingTheAction()
+    {
+        // Ctrl goes down first, and the game acts on it before the combination is whole.
+        _bindings = Bind(("v_flightready", "kb1_lctrl"));
+
+        Assert.Null(_setup.Set(CtrlShiftO, new Settings { Overlay = true }));
+
+        Assert.Equal(0, _registrar.Registrations);
+        Assert.Equal((HotkeyRefusal.ModifierBoundInGame, "Flight Ready"), (LastState.Refusal, LastState.BoundTo));
+    }
+
+    [Fact]
+    public void Set_AModifierNotHeldBoundAlone_IsFree()
+    {
+        _bindings = Bind(("v_flightready", "kb1_lalt"));
+
+        Assert.NotNull(_setup.Set(CtrlShiftO, new Settings { Overlay = true }));
+    }
+
+    [Fact]
+    public void Set_WithWinAndAModifierBoundAlone_Refuses()
+    {
+        _bindings = Bind(("v_flightready", "kb1_lctrl"));
+
+        Assert.Null(_setup.Set(new Hotkey("f9", Ctrl: true, Alt: false, Shift: false, Win: true), new Settings { Overlay = true }));
+
+        Assert.Equal(HotkeyRefusal.ModifierBoundInGame, LastState.Refusal);
+    }
+
+    [Fact]
+    public void Problem_TheGamesDefaults_PassEveryOfferedAndRefuseCtrlShiftO()
+    {
+        var defaults = ActionBindings.Merge(DefaultActions.All, new Dictionary<ActionId, PlayerRebind>(), _log);
+
+        Assert.All(OverlayHotkeySetup.Offered, hotkey => Assert.Null(OverlayHotkeySetup.Problem(defaults, hotkey)));
+        Assert.Equal(HotkeyRefusal.ModifierBoundInGame, OverlayHotkeySetup.Problem(defaults, CtrlShiftO)?.Refusal);
+    }
+
+    [Fact]
+    public void BindingsRead_AModifierNowBoundAlone_LetsGo()
+    {
+        var settings = _setup.Set(CtrlShiftO, new Settings { Overlay = true })!;
+        _bindings = Bind(("v_flightready", "kb1_lctrl"));
+
+        Assert.Null(_setup.BindingsRead(settings)?.OverlayHotkey);
+
+        Assert.Null(_registrar.Held);
+        Assert.Equal("Overlay hotkey: cleared, since the game uses one of its modifiers alone", _setup.Note);
     }
 
     [Fact]
@@ -137,7 +189,7 @@ public sealed class OverlayHotkeySetupTests : IDisposable
         Assert.Null(cleared?.OverlayHotkey);
         Assert.Null(_registrar.Held);
         Assert.Null(_store.Load().OverlayHotkey);
-        Assert.Equal(new AppMessage.OverlayHotkeyState(null, CtrlShiftO, null, null), LastState);
+        Assert.Equal(new AppMessage.OverlayHotkeyState(null, AltO, null, null), LastState);
     }
 
     [Fact]
@@ -244,7 +296,7 @@ public sealed class OverlayHotkeySetupTests : IDisposable
         _setup.SettingsRead(settings with { OverlayHotkey = null });
 
         Assert.Null(_registrar.Held);
-        Assert.Equal(new AppMessage.OverlayHotkeyState(null, CtrlShiftO, null, null), LastState);
+        Assert.Equal(new AppMessage.OverlayHotkeyState(null, AltO, null, null), LastState);
     }
 
     [Fact]
@@ -341,11 +393,11 @@ public sealed class OverlayHotkeySetupTests : IDisposable
     [Fact]
     public void SendState_TheFirstOfferedBound_OffersTheNext()
     {
-        _bindings = Bind(("v_flightready", "kb1_lctrl+lshift+o"));
+        _bindings = Bind(("v_flightready", "kb1_lalt+o"));
 
         _setup.SendState();
 
-        Assert.Equal(CtrlShiftM, LastState.Free);
+        Assert.Equal(new Hotkey("p", Ctrl: false, Alt: true, Shift: false, Win: false), LastState.Free);
     }
 
     [Fact]

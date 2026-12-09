@@ -142,13 +142,16 @@ public closed record AppMessage
 
     /// <summary>
     /// The overlay's hotkey, for Key Bindings (ADR 0052): sent once a client connects, after
-    /// each <see cref="UiMessage.SetOverlayHotkey"/>, and when the app lets one go since it is now bound in the game
-    /// (GAME-19).
+    /// each <see cref="UiMessage.SetOverlayHotkey"/>, and when the app lets one go since it, or a modifier it holds
+    /// alone, is now bound in the game (GAME-19).
     /// </summary>
     /// <param name="Current">The hotkey the app holds; null when none is set.</param>
-    /// <param name="Free">A combination nothing in the game's bindings uses, which the page offers; null when none of the app's is free.</param>
+    /// <param name="Free">A combination the game's bindings leave free, which the page offers; null when none of the app's is free.</param>
     /// <param name="Refusal">Why the last one picked was not kept, or the one kept was let go; null when nothing was refused since.</param>
-    /// <param name="BoundTo">The game's action, cleaned, for <see cref="HotkeyRefusal.BoundInGame"/>; else null.</param>
+    /// <param name="BoundTo">
+    /// The game's action, cleaned, for <see cref="HotkeyRefusal.BoundInGame"/> and
+    /// <see cref="HotkeyRefusal.ModifierBoundInGame"/>; else null.
+    /// </param>
     public sealed record OverlayHotkeyState(Hotkey? Current, Hotkey? Free, HotkeyRefusal? Refusal, string? BoundTo) : AppMessage;
 
     /// <summary>

@@ -8,8 +8,8 @@ namespace Mags.App;
 
 /// <summary>
 /// The overlay's hotkey (ADR 0052, GAME-19, DATA-27): registered on the tray's window only while the overlay's switch
-/// is on (docs/overlay.md "The Switch"), picked on Key Bindings, refused when an action in the game is bound to it or
-/// another program holds it, and kept in the settings only once registered. A pick while the switch is off is
+/// is on (docs/overlay.md "The Switch"), picked on Key Bindings, refused when an action in the game is bound to it or to a
+/// modifier it holds, alone, or another program holds it, and kept in the settings only once registered. A pick while the switch is off is
 /// registered, kept and let go at once, so that it is checked as any pick is. Each time the bindings are read, the one
 /// held is checked again, and one now bound in the game is let go, and the player told. Every member is called on the
 /// dispatcher.
@@ -23,13 +23,16 @@ internal sealed class OverlayHotkeySetup(
     Action<AppMessage> send,
     AppLog log)
 {
-    /// <summary>The combinations the page offers, in order, the first that nothing in the game's bindings uses.</summary>
+    /// <summary>
+    /// The combinations the page offers, in order, the first that nothing in the game's bindings uses. They are held
+    /// with Alt alone, since the game's defaults bind Ctrl and Shift alone, and Alt with none of these keys.
+    /// </summary>
     internal static readonly IReadOnlyList<Hotkey> Offered =
     [
-        new("o", Ctrl: true, Alt: false, Shift: true, Win: false),
-        new("m", Ctrl: true, Alt: false, Shift: true, Win: false),
-        new("o", Ctrl: false, Alt: true, Shift: true, Win: false),
-        new("f12", Ctrl: true, Alt: false, Shift: true, Win: false),
+        new("o", Ctrl: false, Alt: true, Shift: false, Win: false),
+        new("p", Ctrl: false, Alt: true, Shift: false, Win: false),
+        new("f12", Ctrl: false, Alt: true, Shift: false, Win: false),
+        new("f11", Ctrl: false, Alt: true, Shift: false, Win: false),
     ];
 
     // The combination kept, which Windows holds for the app while the switch is on.
@@ -55,8 +58,9 @@ internal sealed class OverlayHotkeySetup(
     public string? Note { get; private set; }
 
     /// <summary>
-    /// What makes <paramref name="hotkey"/> unusable, by the mute key's rule with modifiers: not a combination a hotkey
-    /// may be, or bound in the game, with the action named and cleaned; null when nothing does.
+    /// What makes <paramref name="hotkey"/> unusable: not a combination a hotkey may be, bound in the game by the mute
+    /// key's rule with modifiers, or held with a modifier the game binds alone, with the action named and cleaned; null
+    /// when nothing does.
     /// </summary>
     public static (HotkeyRefusal Refusal, string? BoundTo)? Problem(ActionBindings bindings, Hotkey hotkey)
     {
@@ -67,8 +71,15 @@ internal sealed class OverlayHotkeySetup(
         }
 
         // The game binds no combination with Win, so one held with it takes no binding of the game's.
-        return !hotkey.Win && GameKeys.BoundWith(bindings, hotkey.Key, hotkey.Ctrl, hotkey.Alt, hotkey.Shift) is { } bound
-            ? (HotkeyRefusal.BoundInGame, MuteKeyCommand.ActionName(bound))
+        if (!hotkey.Win && GameKeys.BoundWith(bindings, hotkey.Key, hotkey.Ctrl, hotkey.Alt, hotkey.Shift) is { } bound)
+        {
+            return (HotkeyRefusal.BoundInGame, MuteKeyCommand.ActionName(bound));
+        }
+
+        // A modifier goes down before the key, and the game sees it, so one it binds alone acts as the combination is
+        // pressed, with Win or without.
+        return GameKeys.BoundToModifier(bindings, hotkey.Ctrl, hotkey.Alt, hotkey.Shift) is { } modifier
+            ? (HotkeyRefusal.ModifierBoundInGame, MuteKeyCommand.ActionName(modifier))
             : null;
     }
 
@@ -299,9 +310,12 @@ internal sealed class OverlayHotkeySetup(
         registrar.Unregister();
         _held = null;
         (_refusal, _boundTo) = (refusal, boundTo);
-        Note = refusal == HotkeyRefusal.BoundInGame
-            ? "Overlay hotkey: cleared, since the game uses it"
-            : "Overlay hotkey: cleared, since Windows refused it";
+        Note = refusal switch
+        {
+            HotkeyRefusal.BoundInGame => "Overlay hotkey: cleared, since the game uses it",
+            HotkeyRefusal.ModifierBoundInGame => "Overlay hotkey: cleared, since the game uses one of its modifiers alone",
+            _ => "Overlay hotkey: cleared, since Windows refused it",
+        };
         _sent = null;
         log.Info($"The overlay's hotkey was let go, since {why}: it is {Said(refusal)}");
         var changed = Write(settings, null);
@@ -317,6 +331,7 @@ internal sealed class OverlayHotkeySetup(
     {
         HotkeyRefusal.NotAllowed => "not a combination a hotkey may be",
         HotkeyRefusal.BoundInGame => "bound in the game",
+        HotkeyRefusal.ModifierBoundInGame => "held with a modifier the game binds alone",
         HotkeyRefusal.TakenByAnotherProgram => "held by another program",
         _ => "refused by Windows",
     };
