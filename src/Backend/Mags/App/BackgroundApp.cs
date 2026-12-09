@@ -554,7 +554,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             (phrases, exchange) => PostUnlessStopped(() => _commands.Chosen(phrases, exchange)),
             TimeProvider.System,
             log,
-            store: _storeQueries);
+            store: _storeQueries,
+            transcribe: Transcript.For(log));
 
         // Fuel for the trip: a quantum target set at a named stop, seated as the pilot, is checked against the fuel its
         // route usually takes in this ship (docs/voice-callouts.md "Fuel for the Trip").

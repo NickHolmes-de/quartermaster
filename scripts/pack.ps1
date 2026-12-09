@@ -8,7 +8,8 @@ uncommitted changes to tracked files, so that every package is the code of one c
 the latest full package in artifacts/releases/, so that the feed's releases stay in order. The version is <Version>
 from Directory.Build.props, three parts with no build metadata. Restores vpk, the local tool .config/dotnet-tools.json
 pins, and checks its package, as NuGet restored it, against the SHA-256 pinned below before it runs it. Runs
-publish.ps1, with its privacy scan of each executable, then vpk pack into artifacts/releases/: the installer
+publish.ps1, without the transcript and with its privacy scan of each executable, refuses an executable whose version
+names the transcript (DEV-18), then runs vpk pack into artifacts/releases/: the installer
 (MagsApp-win-Setup.exe), the full package, a delta from the previous release when there is one, and the feed's files.
 No portable zip is made. Every file vpk pack wrote or changed is scanned with check-privacy.ps1 -Path, the installer
 among them, and each full package entry by entry with check-package.ps1. A release that fails a scan, or that vpk fails
@@ -21,7 +22,8 @@ Packs the committed code's version into artifacts/releases/.
 
 .NOTES
 Exits 0 when the release was packed and passed every scan, 1 when the tree is dirty, the version is not above the
-latest, vpk's package differs from its pin, the publish or the pack failed or warned, or a scan found something or
+latest, vpk's package differs from its pin, the publish or the pack failed or warned, an executable names the
+transcript, or a scan found something or
 could not run, and 2 when the C++ build tools are missing, as publish.ps1 says, or git or the .NET SDK can't be run.
 #>
 [CmdletBinding()]
@@ -112,6 +114,19 @@ try {
     if ($publishExit -ne 0) {
         $publish | ForEach-Object { Write-Host "  $_" }
         Fail 'the publish failed, so nothing was packed' $publishExit
+    }
+
+    # DEV-18: the publish above is without the transcript, and an executable whose version names it anyway is refused,
+    # so that no release writes the player's words to a file (DATA-30).
+    # A version that can't be read, or isn't this one's, fails too, so that the check never passes by default.
+    foreach ($exe in 'Mags.exe', 'MagsUI.exe') {
+        $productVersion = [string] (Get-Item (Join-Path $root "artifacts/publish/$exe")).VersionInfo.ProductVersion
+        if (-not $productVersion.StartsWith("$version+", [StringComparison]::Ordinal)) {
+            Fail "$exe's version is '$productVersion', not $version with its commit, so nothing was packed"
+        }
+        if ($productVersion -match '\.transcript|\+transcript') {
+            Fail "$exe was built with the transcript ($productVersion), so nothing was packed"
+        }
     }
 
     # What the folder held before, so that a release that fails keeps none of its files: the files it adds are deleted,

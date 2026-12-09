@@ -6,8 +6,8 @@ Publishes the app's two NativeAOT executables for win-x64, printing only what ne
 Serves CLAUDE.md "Build and Test", ADR 0001, ADR 0043 and the conventions' `publish` and `version-stamp` extras.
 Runs dotnet publish with NativeAOT on src/Backend/Mags, the background app, and on src/UI/MagsUI, the UI
 executable, into artifacts/publish/ (or -Output), which it empties first so that nothing of an earlier publish stays.
-The version is the one Directory.Build.props stamps on both: <Version> and the commit, with .dirty after it for
-uncommitted changes to tracked files. The documentation files stay out of the output (Directory.Build.props), and so
+The version is the one Directory.Build.props stamps on both: <Version> and the commit, with .transcript after it for
+a build with the transcript (-Transcript) and .dirty after that for uncommitted changes to tracked files. The documentation files stay out of the output (Directory.Build.props), and so
 do the symbols, so that the output is the two executables, Avalonia's native DLLs (Skia, HarfBuzz and ANGLE), the
 speech-to-text's, the voice's and SQLite's DLLs, the game's lexicon, and THIRD-PARTY-NOTICES.txt, the one
 documentation file shipped, which MagsUI.csproj publishes and the script checks is there
@@ -30,6 +30,11 @@ Publishes to artifacts/publish/.
 pwsh scripts/publish.ps1 -Output C:\Temp\mags
 Publishes to another folder, which is emptied first.
 
+.EXAMPLE
+pwsh scripts/publish.ps1 -Transcript
+Publishes the developer's build that writes the transcript of each exchange (docs/app-files.md "The Transcript",
+DATA-30): it defines TRANSCRIPT and stamps .transcript on the version, and scripts/pack.ps1 refuses it (DEV-18).
+
 .NOTES
 Exits 0 when both executables were published without a warning and passed the privacy scan, 1 when a publish
 failed or warned or the scan found something or could not run, 2 when the
@@ -37,7 +42,10 @@ C++ build tools NativeAOT links with are missing ("Desktop development with C++"
 #>
 param(
     # The folder to publish into, relative to the repository's root unless absolute. It is emptied first.
-    [string] $Output = 'artifacts/publish'
+    [string] $Output = 'artifacts/publish',
+
+    # Builds with the transcript (DATA-30): for the developer's own play, never for a release (DEV-18).
+    [switch] $Transcript
 )
 
 $ErrorActionPreference = 'Stop'
@@ -119,9 +127,11 @@ try {
     }
     if (Test-Path $folder) { Remove-Item $folder -Recurse -Force }
 
-    # Both into the one folder, so that the background app starts the UI executable from beside its own.
+    # Both into the one folder, so that the background app starts the UI executable from beside its own. Both are
+    # given the transcript's switch alike, so that their versions match.
+    $transcriptSwitch = if ($Transcript) { '-p:Transcript=true' } else { '-p:Transcript=false' }
     foreach ($project in $projects.Keys) {
-        $log = @(dotnet publish $project --configuration Release --runtime win-x64 --output $folder --nologo --verbosity quiet -tl:off -p:DebugType=none -p:DebugSymbols=false 2>&1 | ForEach-Object { "$_" })
+        $log = @(dotnet publish $project --configuration Release --runtime win-x64 --output $folder --nologo --verbosity quiet -tl:off -p:DebugType=none -p:DebugSymbols=false $transcriptSwitch 2>&1 | ForEach-Object { "$_" })
         $exit = $LASTEXITCODE
         $problems = @($log | Where-Object { $_ -match '(error|warning)( [A-Z]+\d+)?:' -or $_ -match '\b(error|warning) [A-Z]+\d+' } | Select-Object -Unique | ForEach-Object { Shorten $_ })
         $problems | ForEach-Object { Write-Host "  $_" }

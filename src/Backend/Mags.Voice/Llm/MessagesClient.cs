@@ -156,26 +156,36 @@ public sealed class MessagesClient : ILlmClient, IDisposable
                 json.WriteEndObject();
             }
 
-            json.WriteStartArray("messages"u8);
-            foreach (var message in request.Messages)
-            {
-                json.WriteStartObject();
-                json.WriteString("role"u8, message.Role);
-                json.WriteStartArray("content"u8);
-                foreach (var block in message.Content)
-                {
-                    WriteBlock(json, block);
-                }
+            json.WritePropertyName("messages"u8);
+            WriteMessages(json, request.Messages);
+            json.WriteEndObject();
+        }
 
-                json.WriteEndArray();
-                json.WriteEndObject();
+        return buffer.WrittenMemory;
+    }
+
+    /// <summary>
+    /// The messages as an array, each block as the request writes it, so that the transcript holds them as they were
+    /// sent (docs/app-files.md "The Transcript").
+    /// </summary>
+    internal static void WriteMessages(Utf8JsonWriter json, IEnumerable<LlmMessage> messages)
+    {
+        json.WriteStartArray();
+        foreach (var message in messages)
+        {
+            json.WriteStartObject();
+            json.WriteString("role"u8, message.Role);
+            json.WriteStartArray("content"u8);
+            foreach (var block in message.Content)
+            {
+                WriteBlock(json, block);
             }
 
             json.WriteEndArray();
             json.WriteEndObject();
         }
 
-        return buffer.WrittenMemory;
+        json.WriteEndArray();
     }
 
     private static void WriteBlock(Utf8JsonWriter json, LlmBlock block)

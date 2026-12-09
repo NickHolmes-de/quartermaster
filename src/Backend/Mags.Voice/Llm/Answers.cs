@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using Mags.Calendar;
 using Mags.Logging;
@@ -15,7 +17,8 @@ namespace Mags.Voice.Llm;
 /// back only the allow-list's records (DATA-13). The answer is spoken as the LLM wrote it, with no number check (ADR
 /// 0038): <c>measure-llm</c> checks it afterwards (<see cref="AnswerCheck"/>). Nothing of the exchange is kept beyond
 /// it (DATA-19): the log names the requests' times and token counts and the tools called, never the words, a
-/// parameter, a result or the answer.
+/// parameter, a result or the answer. Only a build published with the transcript hands each exchange's line to
+/// <c>transcribe</c> (DATA-30).
 /// </summary>
 /// <param name="say">Queues what the player hears: an answer's sentences and the clips.</param>
 /// <param name="carryOut">
@@ -31,6 +34,10 @@ namespace Mags.Voice.Llm;
 /// Runs <c>query</c>, the one tool that reads (ADR 0035): the app's over the crew member's store, <c>measure-llm</c>'s
 /// over a made-up one. Null, as where no test needs it, answers every query that there is no store.
 /// </param>
+/// <param name="transcribe">
+/// Takes each exchange's line of the transcript as it ends (docs/app-files.md "The Transcript", DATA-30): given only by
+/// a build published with the transcript, so that in any other nothing of an exchange is kept beyond it.
+/// </param>
 public sealed class Answers(
     LlmSender sender,
     IGameReadings readings,
@@ -41,7 +48,8 @@ public sealed class Answers(
     AppLog log,
     LlmThinking thinking = LlmThinking.Off,
     IStoreQueries? store = null,
-    Action<IReadOnlyList<string>>? namesSent = null)
+    Action<IReadOnlyList<string>>? namesSent = null,
+    Action<TranscriptLine>? transcribe = null)
 {
     public static readonly TimeSpan ExchangeTimeout = TimeSpan.FromSeconds(30);
 
@@ -198,6 +206,30 @@ public sealed class Answers(
     private async Task<ExchangeEnding> ExchangeAsync(string words, long releasedAt, bool typed, CancellationToken cancellation)
     {
         ArgumentNullException.ThrowIfNull(words);
+        var started = time.GetUtcNow();
+        var sent = new Sent(say, transcribing: transcribe is not null);
+        var ending = await ExchangeAsync(words, releasedAt, typed, sent, cancellation).ConfigureAwait(false);
+        if (transcribe is not null)
+        {
+            // A line that can't be built or written is dropped, logged by its type alone (DATA-6), so that the
+            // transcript never changes how the exchange ends.
+            try
+            {
+                transcribe(sent.Line(started, time.GetUtcNow(), typed, words, ending));
+            }
+            catch (Exception e)
+            {
+                log.Error("A line of the transcript could not be written", e);
+            }
+        }
+
+        return ending;
+    }
+
+    /// <param name="sent">The exchange's requests so far, and what it said, through <see cref="Sent.Say"/>.</param>
+    private async Task<ExchangeEnding> ExchangeAsync(string words, long releasedAt, bool typed, Sent sent, CancellationToken cancellation)
+    {
+        var speak = sent.Say;
         if (cancellation.IsCancellationRequested)
         {
             return Ended(new(ExchangeOutcome.NotStartedMovedOn));
@@ -205,27 +237,26 @@ public sealed class Answers(
 
         if (!sender.HasKey())
         {
-            say(new ClipSaying(ClipTable.NoKey));
+            speak(new ClipSaying(ClipTable.NoKey));
             return Ended(new(ExchangeOutcome.NotStartedNoKey));
         }
 
         var left = ExchangeTimeout - time.GetElapsedTime(releasedAt);
         if (left <= TimeSpan.Zero)
         {
-            say(new ClipSaying(ClipTable.NoAnswer));
+            speak(new ClipSaying(ClipTable.NoAnswer));
             return Ended(new(ExchangeOutcome.NotStartedTimedOut));
         }
 
         if (!budget.TryStart())
         {
-            say(new ClipSaying(ClipTable.AnswersPaused));
+            speak(new ClipSaying(ClipTable.AnswersPaused));
             return Ended(new(ExchangeOutcome.NotStartedPaused));
         }
 
         log.Info(typed ? "A typed exchange started" : "An exchange started");
         using var exchange = new CancellationTokenSource(left, time);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(exchange.Token, cancellation);
-        var sent = new Sent();
         try
         {
             return Ended(await RunAsync(words, typed, sent, linked.Token, cancellation).ConfigureAwait(false));
@@ -238,12 +269,12 @@ public sealed class Answers(
         }
         catch (OperationCanceledException)
         {
-            say(new ClipSaying(ClipTable.NoAnswer));
+            speak(new ClipSaying(ClipTable.NoAnswer));
             return Ended(new(ExchangeOutcome.TimedOut, sent.Requests));
         }
         catch (LlmException e)
         {
-            say(new ClipSaying(ClipTable.NoAnswer));
+            speak(new ClipSaying(ClipTable.NoAnswer));
             return Ended(new(ExchangeOutcome.RequestFailed, sent.Requests, Failure: e.Message));
         }
         catch (Exception e)
@@ -251,7 +282,7 @@ public sealed class Answers(
             // Any other failure, such as a query's computation that throws, ends the exchange as a failed request does,
             // so that the player always hears why there is no answer. The log names its type only (DATA-6).
             log.Error("The exchange ended: it failed", e);
-            say(new ClipSaying(ClipTable.NoAnswer));
+            speak(new ClipSaying(ClipTable.NoAnswer));
             return new(ExchangeOutcome.Failed, sent.Requests, Failure: e.GetType().Name);
         }
     }
@@ -269,6 +300,7 @@ public sealed class Answers(
     /// <param name="exchange">The player's token alone, handed on with the actions chosen.</param>
     private async Task<ExchangeEnding> RunAsync(string words, bool typed, Sent sent, CancellationToken cancellation, CancellationToken exchange)
     {
+        var speak = sent.Say;
         var today = LocalCalendar.LocalDate(time.GetUtcNow(), time.LocalTimeZone);
         var (note, situation) = await StateAsync(cancellation).ConfigureAwait(false);
         var opening = $"Today is {LocalCalendar.DayOf(today)}, in the month {LocalCalendar.MonthOf(today)}. {(note is null ? string.Empty : note + " ")}{(situation is null ? string.Empty : situation + " ")}The player {(typed ? "typed" : "said")}: {words}";
@@ -289,9 +321,11 @@ public sealed class Answers(
                 [.. messages],
                 ToolChoiceNone: last,
                 thinking);
-            var answer = new SpokenAnswer(say, speakAsItComes: last, exchange);
-            sent.Requests = round;
+            var answer = new SpokenAnswer(speak, speakAsItComes: last, exchange);
+            sent.Sending(round, request);
+            var sentAt = time.GetTimestamp();
             var response = await sender.SendAsync(request, answer.Take, cancellation).ConfigureAwait(false);
+            sent.Answered(response, time.GetElapsedTime(sentAt));
             var uses = response.Content.Select(b => b.Value).OfType<ToolUseBlock>().ToList();
             if (uses.Count == 0)
             {
@@ -300,7 +334,7 @@ public sealed class Answers(
                 // An answer with no sentence would leave the player in silence: they hear that none came, as for a timeout.
                 if (answer.Sentences == 0)
                 {
-                    say(new ClipSaying(ClipTable.NoAnswer));
+                    speak(new ClipSaying(ClipTable.NoAnswer));
                     return new(ExchangeOutcome.NoText, round);
                 }
 
@@ -317,7 +351,7 @@ public sealed class Answers(
             // action its model asks for, though it was offered none, is refused below and the exchange goes on.
             if (round == 1 && queries.Count == 0 && !typed)
             {
-                return CarryOut(actions, exchange) is var count and > 0
+                return CarryOut(actions, speak, exchange) is var count and > 0
                     ? new(ExchangeOutcome.ActionsHandedOn, round, count)
                     : new(ExchangeOutcome.NoActionFound, round);
             }
@@ -344,13 +378,13 @@ public sealed class Answers(
             if (actions.Count > 0 && !onItsOwn && !typed)
             {
                 onItsOwn = true;
-                say(new ClipSaying(ClipTable.CommandOnItsOwn));
+                speak(new ClipSaying(ClipTable.CommandOnItsOwn));
             }
 
             messages.Add(new LlmMessage("user", results));
         }
 
-        say(new ClipSaying(ClipTable.NoAnswer));
+        speak(new ClipSaying(ClipTable.NoAnswer));
         return new(ExchangeOutcome.NoAnswerAfterLastRequest, MostRequests);
     }
 
@@ -441,7 +475,7 @@ public sealed class Answers(
     /// Carries out the actions of the answer to the first request, each found among the phrase table's actions; one
     /// that is not is not sent, and with none left the player hears "Say again.". Returns how many were handed on.
     /// </summary>
-    private int CarryOut(List<ToolCall> actions, CancellationToken exchange)
+    private int CarryOut(List<ToolCall> actions, Action<Saying> speak, CancellationToken exchange)
     {
         var chosen = actions.Select(a => a.Value).OfType<GameActionCall>().Select(a => a.Phrase).ToList();
         foreach (var refused in actions.Select(a => a.Value).OfType<RefusedCall>())
@@ -451,7 +485,7 @@ public sealed class Answers(
 
         if (chosen.Count == 0)
         {
-            say(new ClipSaying(ClipTable.SayAgain));
+            speak(new ClipSaying(ClipTable.SayAgain));
             return 0;
         }
 
@@ -513,9 +547,109 @@ public sealed class Answers(
     private static string LogName(string name) =>
         LlmTools.All.Any(t => t.Name == name) ? name : "an unknown tool";
 
-    /// <summary>The requests an exchange has sent so far.</summary>
+    /// <summary>
+    /// The requests an exchange has sent so far, and, while the transcript is written, what its line holds: the last
+    /// request and its response, each request's counts and time, and what was said. Without the transcript it keeps
+    /// nothing but the count, so that nothing of the exchange outlives it (DATA-19).
+    /// </summary>
     private sealed class Sent
     {
-        public int Requests { get; set; }
+        private readonly List<TranscriptRequest>? _requests;
+        private readonly List<string>? _answer;
+        private readonly List<string>? _clips;
+        private LlmRequest? _lastRequest;
+        private LlmResponse? _lastResponse;
+
+        /// <param name="say">Queues what the player hears.</param>
+        /// <param name="transcribing">Whether the exchange's line of the transcript is to be written.</param>
+        public Sent(Action<Saying> say, bool transcribing)
+        {
+            if (!transcribing)
+            {
+                Say = say;
+                return;
+            }
+
+            (_requests, _answer, _clips) = ([], [], []);
+            Say = saying =>
+            {
+                switch (saying.Value)
+                {
+                    case TextSaying text:
+                        _answer.Add(text.Text);
+                        break;
+                    case ClipSaying clip:
+                        _clips.Add(clip.Clip);
+                        break;
+                }
+
+                say(saying);
+            };
+        }
+
+        public int Requests { get; private set; }
+
+        /// <summary>Queues what the player hears, and notes it for the transcript while it is written.</summary>
+        public Action<Saying> Say { get; }
+
+        /// <summary>The request of <paramref name="round"/> is being sent.</summary>
+        public void Sending(int round, LlmRequest request)
+        {
+            Requests = round;
+            if (_requests is not null)
+            {
+                (_lastRequest, _lastResponse) = (request, null);
+            }
+        }
+
+        /// <summary>The request sent last was answered with <paramref name="response"/> after <paramref name="took"/>.</summary>
+        public void Answered(LlmResponse response, TimeSpan took)
+        {
+            if (_requests is null)
+            {
+                return;
+            }
+
+            _lastResponse = response;
+            _requests.Add(new(
+                (long)took.TotalMilliseconds,
+                response.InputTokens,
+                response.CacheReadTokens,
+                response.CacheWriteTokens,
+                response.OutputTokens,
+                response.StopReason));
+        }
+
+        /// <summary>The exchange's line of the transcript; only called while it is written.</summary>
+        public TranscriptLine Line(DateTimeOffset started, DateTimeOffset ended, bool typed, string words, ExchangeEnding ending)
+        {
+            JsonElement? messages = null;
+            if (_lastRequest is not null)
+            {
+                IEnumerable<LlmMessage> all = _lastResponse is null
+                    ? _lastRequest.Messages
+                    : [.. _lastRequest.Messages, new LlmMessage("assistant", _lastResponse.Content)];
+                var buffer = new ArrayBufferWriter<byte>();
+                using (var json = new Utf8JsonWriter(buffer, new JsonWriterOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
+                {
+                    MessagesClient.WriteMessages(json, all);
+                }
+
+                using var document = JsonDocument.Parse(buffer.WrittenMemory);
+                messages = document.RootElement.Clone();
+            }
+
+            return new(
+                started,
+                ended,
+                typed ? "typed" : "spoken",
+                words,
+                _lastRequest?.Model,
+                messages,
+                _requests ?? [],
+                _answer ?? [],
+                _clips ?? [],
+                ending.Text);
+        }
     }
 }
