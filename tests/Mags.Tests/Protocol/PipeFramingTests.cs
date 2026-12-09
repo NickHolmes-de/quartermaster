@@ -120,6 +120,7 @@ public sealed class PipeFramingTests
         { new UiMessage.SetOverlayHotkey(null), """{"type":"setOverlayHotkey","hotkey":null}""" },
         { new UiMessage.HotkeyOutcome(ModeOutcome.FrontNotTaken), """{"type":"hotkeyOutcome","outcome":"frontNotTaken"}""" },
         { new UiMessage.HotkeyOutcome(ModeOutcome.OverlayNotShown), """{"type":"hotkeyOutcome","outcome":"overlayNotShown"}""" },
+        { new UiMessage.HotkeyOutcome(ModeOutcome.FrontNotWatched), """{"type":"hotkeyOutcome","outcome":"frontNotWatched"}""" },
         { new UiMessage.TryVoiceAgain(), """{"type":"tryVoiceAgain"}""" },
         { new UiMessage.SwitchOnTelemetry(), """{"type":"switchOnTelemetry"}""" },
         { new UiMessage.SetPanel(PanelName.Voice, Shown: false, PanelCorner.BottomRight, 0.25, 0.5), """{"type":"setPanel","panel":"voice","shown":false,"corner":"bottomRight","x":0.25,"y":0.5}""" },

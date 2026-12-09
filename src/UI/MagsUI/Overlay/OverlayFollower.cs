@@ -35,6 +35,10 @@ internal sealed class OverlayFollower(bool startedForOverlay)
     private bool _inFront;
     private bool _interactive;
 
+    // Whether the watch of the front could not be set for the game followed, so that the overlay shows nothing: without
+    // it, the UI can't know when another window comes to the front (GAME-14).
+    private bool _unwatched;
+
     // Whether one of the overlay's own windows has been in front since the mode opened, so that the game still in front
     // before the overlay's window is activated doesn't close the mode, but the game brought forward after it does.
     private bool _overlayHadFront;
@@ -53,6 +57,12 @@ internal sealed class OverlayFollower(bool startedForOverlay)
 
     /// <summary>Whether the interactive mode is open: the overlay takes the mouse and the keyboard (ADR 0053).</summary>
     public bool Interactive => _interactive;
+
+    /// <summary>
+    /// Whether the overlay follows a game whose front window could not be watched, so that a press that opens nothing
+    /// says why.
+    /// </summary>
+    public bool FrontUnwatched => Following && _unwatched;
 
     /// <summary>Whether the app asked the UI to close, so that no window opens again.</summary>
     public bool Closing => _closing;
@@ -96,6 +106,7 @@ internal sealed class OverlayFollower(bool startedForOverlay)
     /// </summary>
     public void FrontChanged(FrontWindow front)
     {
+        _unwatched = false;
         _inFront = front.GameOrOverlay;
         if (!_interactive)
         {
@@ -110,6 +121,18 @@ internal sealed class OverlayFollower(bool startedForOverlay)
         {
             _interactive = false;
         }
+    }
+
+    /// <summary>
+    /// The watch of the front window could not be set (docs/overlay.md "Being in Front"): the overlay is hidden, and its
+    /// interactive mode closed, until a watch is set and says the game or the overlay is in front, since without one the
+    /// UI can't hide it as another window comes to the front (GAME-14).
+    /// </summary>
+    public void WatchFailed()
+    {
+        _unwatched = true;
+        _inFront = false;
+        _interactive = false;
     }
 
     /// <summary>
@@ -159,6 +182,7 @@ internal sealed class OverlayFollower(bool startedForOverlay)
         {
             _inFront = false;
             _interactive = false;
+            _unwatched = false;
         }
 
         _gameProcess = gameProcess;

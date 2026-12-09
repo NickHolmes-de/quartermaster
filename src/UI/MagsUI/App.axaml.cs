@@ -46,6 +46,10 @@ internal sealed partial class App : Application
     private ForegroundWatch? _watch;
     private int? _watched;
     private nint? _gameMonitor;
+
+    // Ticks while a watch could not be set for the game followed, so that it is tried again even when nothing else
+    // redraws the overlay (docs/overlay.md "Being in Front").
+    private DispatcherTimer? _watchRetry;
     private BackgroundLink? _link;
 
     // The interactive mode's backdrop, made as the mode first opens; whether the mode is drawn open; the foreground
@@ -464,6 +468,9 @@ internal sealed partial class App : Application
     private void HotkeyPressed()
     {
         var change = _follower.HotkeyPressed();
+
+        // Read before the redraw, whose try of a watch that could not be set may change it.
+        var unwatched = _follower.FrontUnwatched;
         switch (change)
         {
             case ModeChange.Opened:
@@ -483,6 +490,7 @@ internal sealed partial class App : Application
         {
             ModeChange.Opened => refusal ?? ModeOutcome.Opened,
             ModeChange.Closed => ModeOutcome.Closed,
+            _ when unwatched => ModeOutcome.FrontNotWatched,
             _ => ModeOutcome.OverlayNotShown,
         };
         if (_link is { } link)
@@ -573,11 +581,13 @@ internal sealed partial class App : Application
 
     /// <summary>
     /// On the UI thread: starts watching the front window for the game the overlay follows, or stops watching as it
-    /// follows none, so that no hook runs between games.
+    /// follows none, so that no hook runs between games. A watch that could not be set hides the overlay and is tried
+    /// again at each redraw and every few seconds, so that the overlay never stays over another window (GAME-14) and
+    /// comes back once a watch is set.
     /// </summary>
     private void WatchTheFront()
     {
-        if (_follower.GameProcess == _watched)
+        if (_follower.GameProcess == _watched && (_watched is null || _watch is not null))
         {
             return;
         }
@@ -593,7 +603,31 @@ internal sealed partial class App : Application
                 TakeFront(front);
                 ShowOverlay();
             });
-            TakeFront(now);
+            if (_watch is null)
+            {
+                _follower.WatchFailed();
+            }
+            else
+            {
+                TakeFront(now);
+            }
+        }
+
+        RetryTheWatch(_watched is not null && _watch is null);
+    }
+
+    /// <summary>On the UI thread: starts or stops the timer that tries a watch that could not be set again.</summary>
+    private void RetryTheWatch(bool retry)
+    {
+        if (retry && _watchRetry is null)
+        {
+            _watchRetry = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+            _watchRetry.Tick += (_, _) => ShowOverlay();
+        }
+
+        if (_watchRetry is { } timer)
+        {
+            timer.IsEnabled = retry;
         }
     }
 

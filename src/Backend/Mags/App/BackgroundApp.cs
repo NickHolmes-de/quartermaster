@@ -1615,6 +1615,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         ModeOutcome.OverlayNotShown => "The overlay's hotkey was ignored by the UI, since the overlay is not shown",
         ModeOutcome.BackdropNotShown => "The overlay's interactive mode closed again at once, since its backdrop did not show",
         ModeOutcome.FrontNotTaken => "The overlay's interactive mode closed again at once, since Windows did not give the overlay the front",
+        ModeOutcome.FrontNotWatched => "The overlay's hotkey was ignored by the UI, since it could not watch which window is in front, so that the overlay is not shown",
         _ => "The UI sent an outcome of the overlay's hotkey that is not known",
     };
 

@@ -77,6 +77,64 @@ public sealed class OverlayFollowerTests
     }
 
     [Fact]
+    public void WatchFailed_TheGameInFront_HidesTheOverlayUntilAWatchSaysSo()
+    {
+        var follower = new OverlayFollower(startedForOverlay: false);
+        follower.AppSaid(Game);
+        follower.FrontChanged(GameFront);
+
+        follower.WatchFailed();
+
+        Assert.False(follower.Shown);
+        Assert.True(follower.FrontUnwatched);
+        Assert.Equal(ModeChange.None, follower.HotkeyPressed());
+
+        follower.FrontChanged(GameFront);
+
+        Assert.True(follower.Shown);
+        Assert.False(follower.FrontUnwatched);
+    }
+
+    [Fact]
+    public void WatchFailed_InTheMode_ClosesIt()
+    {
+        var follower = new OverlayFollower(startedForOverlay: false);
+        follower.AppSaid(Game);
+        follower.FrontChanged(GameFront);
+        follower.HotkeyPressed();
+
+        follower.WatchFailed();
+
+        Assert.False(follower.Interactive);
+        Assert.False(follower.Shown);
+    }
+
+    [Fact]
+    public void AppSaid_AnotherGameAfterWatchFailed_ForgetsTheFailure()
+    {
+        var follower = new OverlayFollower(startedForOverlay: false);
+        follower.AppSaid(Game);
+        follower.WatchFailed();
+
+        follower.AppSaid(new AppMessage.OverlayState(On: true, ProcessId: 4343));
+
+        Assert.False(follower.FrontUnwatched);
+    }
+
+    [Fact]
+    public void AppSaid_SwitchOffAndOnAfterWatchFailed_ForgetsTheFailure()
+    {
+        var follower = new OverlayFollower(startedForOverlay: false);
+        follower.AppSaid(Game);
+        follower.WatchFailed();
+
+        follower.AppSaid(new AppMessage.OverlayState(On: false, ProcessId: 4242));
+        follower.AppSaid(Game);
+
+        Assert.False(follower.FrontUnwatched);
+    }
+
+    [Fact]
     public void HotkeyPressed_WhileShown_OpensThenClosesTheMode()
     {
         var follower = new OverlayFollower(startedForOverlay: false);

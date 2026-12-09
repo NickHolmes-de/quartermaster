@@ -25,6 +25,9 @@ public enum ModeOutcome
 
     /// <summary>The mode closed again at once, since no window of the overlay took the front.</summary>
     FrontNotTaken,
+
+    /// <summary>The press was ignored, since the front window could not be watched, so that the overlay is not shown.</summary>
+    FrontNotWatched,
 }
 
 /// <summary>Writes a <see cref="ModeOutcome"/> as its camelCase name, and reads no number.</summary>
