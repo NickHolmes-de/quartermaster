@@ -48,16 +48,54 @@ public sealed class LlmMeasureTests : IDisposable
         Assert.Equal(
             ["set the coffee machine to stun", "what's the best ship in the verse", "what can you do"],
             set.Where(u => u.NeedsNoTool).Select(u => u.Words));
+        Assert.Equal(["what can you do"], set.Where(u => u.AboutItself).Select(u => u.Words));
     }
 
     [Fact]
     public void ReadSet_None_IsAQuestionNeedingNoTool_AndNoCommand()
     {
-        var utterance = Assert.Single(LlmMeasure.ReadSet(["question | none | what can you do"]));
+        var utterance = Assert.Single(LlmMeasure.ReadSet(["question | none | set the coffee machine to stun"]));
 
         Assert.Empty(utterance.Expected);
         Assert.True(utterance.NeedsNoTool);
+        Assert.False(utterance.AboutItself);
+        Assert.Equal(1, utterance.NoToolSentences);
+        Assert.True(utterance.ListsByCommas);
         Assert.Throws<FormatException>(() => LlmMeasure.ReadSet(["command | none | do nothing"]));
+    }
+
+    [Fact]
+    public void ReadSet_Self_IsAQuestionAboutMags_NeedingNoTool_InUpToThreeSentences_WithItsCommasNoList()
+    {
+        var utterance = Assert.Single(LlmMeasure.ReadSet(["question | self | what can you do"]));
+
+        Assert.Empty(utterance.Expected);
+        Assert.True(utterance.NeedsNoTool);
+        Assert.True(utterance.AboutItself);
+        Assert.Equal(3, utterance.NoToolSentences);
+        Assert.False(utterance.ListsByCommas);
+        Assert.Throws<FormatException>(() => LlmMeasure.ReadSet(["command | self | do nothing"]));
+    }
+
+    [Fact]
+    public async Task Run_AQuestionAboutMags_InThreeSentencesWithCommas_IsShort_AndNoList()
+    {
+        var set = LlmMeasure.ReadSet(
+        [
+            "question | self | what can you do",
+            "question | self | tell me about yourself",
+        ]);
+        _llm.Answer("I keep the books, the fuel, the charts, and the ship's systems. I watch how you and the ship are doing. I know ships and their parts.");
+        _llm.Answer("I've hauled, salvaged and flown escort. Now I keep your books. Don't make me regret it. I mean it.");
+
+        var results = await new LlmMeasure(_llm, _keys, TimeProvider.System, _output).RunAsync(set, TestContext.Current.CancellationToken);
+
+        Assert.Equal([true, false], results.Select(r => r.ShortWithNoTool));
+        Assert.Equal([null, null], results.Select(r => r.Lists));
+        var lines = _output.ToString().Split(Environment.NewLine);
+        Assert.EndsWith("\"what can you do\" -> ", lines[0], StringComparison.Ordinal);
+        Assert.EndsWith("\"tell me about yourself\" -> , 4 sentences", lines[1], StringComparison.Ordinal);
+        Assert.Contains("questions needing no tool answered with none, in one sentence or up to three about Mags, 1 of 2", _output.ToString(), StringComparison.Ordinal);
     }
 
     [Theory]
@@ -119,7 +157,7 @@ public sealed class LlmMeasureTests : IDisposable
         var results = await new LlmMeasure(_llm, _keys, TimeProvider.System, _output).RunAsync(set, TestContext.Current.CancellationToken);
 
         Assert.Equal([true, true, false], results.Select(r => r.Right));
-        Assert.Equal([true, false, false], results.Select(r => r.OneLineWithNoTool));
+        Assert.Equal([true, false, false], results.Select(r => r.ShortWithNoTool));
         Assert.Equal([null, "anything else", null], results.Select(r => r.Lists));
         Assert.Equal([null, null, "as we discussed"], results.Select(r => r.Recalls));
         var lines = _output.ToString().Split(Environment.NewLine);
@@ -131,7 +169,7 @@ public sealed class LlmMeasureTests : IDisposable
         Assert.StartsWith("  query, ", lines[4], StringComparison.Ordinal);
         Assert.Equal("  recalls: \"As we discussed, the one you fly.\"", lines[5]);
         var printed = _output.ToString();
-        Assert.Contains("answers with no list (a phrase in any answer, three commas where no tool is needed) 2 of 3, answers recalling no earlier exchange 2 of 3, answers the model opened with no speaker's label 3 of 3, questions needing no tool answered in one sentence with none 1 of 3", printed, StringComparison.Ordinal);
+        Assert.Contains("answers with no list (a phrase in any answer, three commas where no tool is needed but about Mags) 2 of 3, answers recalling no earlier exchange 2 of 3, answers the model opened with no speaker's label 3 of 3, questions needing no tool answered with none, in one sentence or up to three about Mags, 1 of 3", printed, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -395,6 +433,7 @@ public sealed class LlmMeasureTests : IDisposable
 
         Assert.Equal(10, set.Count);
         Assert.Equal(5, set.Count(u => u.Expected.Count == 0));
+        Assert.Equal(["what can you do", "tell me about yourself"], set.Where(u => u.AboutItself).Select(u => u.Words));
         var declined = Assert.Single(set, u => u.Expected.SequenceEqual([LlmTools.ShipBuild]));
         Assert.Empty(declined.ExpectedWords);
         var queried = set.Where(u => u.Expected.SequenceEqual([LlmTools.Query])).ToList();

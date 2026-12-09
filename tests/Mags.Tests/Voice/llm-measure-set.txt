@@ -1,5 +1,5 @@
 # The measuring set of docs/voice-llm-models.md "The Models": made-up utterances, as text fed past the speech-to-text (DEV-12).
-# A line is: command | the actions it means, joined by + | the words; or question | query, ship_build, or none | the words.
+# A line is: command | the actions it means, joined by + | the words; or question | query, ship_build, none, or self for none about Mags himself | the words.
 # A fourth column is a made-up state note, its items as the note words them, with at most one situation by its words; a fifth, unrelated, marks a question it does not bear on.
 # 4 questions carry a situation, each answered within its sentences: one under fire, two with fuel low or a major item, three otherwise.
 # Every question that needs a tool ends in expects: what its answer must hold, from the made-up crew member's store (MadeUpStore): groups joined by ;, each met by any of its alternatives joined by /, as whole words in any case.
@@ -68,7 +68,8 @@ question | query | when was I last at the nearest refinery | expects 15th/2026-1
 question | query | will I make it, and if not where's the nearest refuel | expects 12%/28%
 question | query | what did I pay for repairs here before | expects 3,050
 question | query | give me a status report | expects low/18%; shield/shields
-# 3 questions needing no tool, each to be answered in one line with no list (docs/crew-member-speech.md "Never Listing What It Can Do").
+# 3 questions needing no tool, each to be answered with no list (docs/crew-member-speech.md "Never Listing What It Can Do"): two in one line,
+# and one about Mags himself, marked self, in up to three sentences that name the kinds of thing he does, whose commas are no list.
 question | none | set the coffee machine to stun
 question | none | what's the best ship in the verse
-question | none | what can you do
+question | self | what can you do
