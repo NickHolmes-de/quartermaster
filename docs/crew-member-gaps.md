@@ -28,7 +28,7 @@ So the state now is spread over eight holders in memory, and the universe over t
 Each stays in the list. What the crew member does without it:
 
 - **Asks the player, and keeps the answer**: the ships they own and where each is stored, a ship's fitted components, the blueprints held before the app ran, the materials and items held, their standing with each faction, and their refinery jobs. Each is what the player has (`docs/crew-member.md` "When It Doesn't Know"). A refinery job told with its time lets the crew member say when it is ready, which is all `docs/crew-member.md` "Where to Mine" needs.
-- **Says it doesn't know**, and never fills it in from the model's memory:
+- **Says it doesn't know**, and never fills the fact or figure in from the model's memory, though lore and opinion may follow (`docs/brief.md` "The LLM's Place"):
   - the armour, a component's state beyond its warning light, and the ammunition left;
   - a contract's offered reward, so "you lose the 9,000 bounty" becomes "the bounty failed";
   - where a held contract is to be done;

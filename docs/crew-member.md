@@ -38,7 +38,7 @@ Its parts are documents of their own, so that a task reads only what it needs: e
 
 What the player has is the weakest kind of knowledge. The game says little of it. A blueprint received shows in the log (#363), but the app can't know what was held before it ran. So the crew member asks ("do you have that blueprint?"), keeps the answer, and builds on it from then on. It never guesses what the player has, and it never takes "not recorded" for "not had".
 
-The same holds for every kind. A fact no source gives is said not to be known, and is never filled in from the model's memory, so that what the crew member says matches the build the player plays (`docs/brief.md` "The LLM's Place").
+The same holds for every kind. A fact or figure no source gives is said not to be known, and is never filled in from the model's memory, so that what the crew member says matches the build the player plays. Lore and opinion, said as such and with no figure, may still follow (`docs/brief.md` "The LLM's Place").
 
 ## The Scenarios
 

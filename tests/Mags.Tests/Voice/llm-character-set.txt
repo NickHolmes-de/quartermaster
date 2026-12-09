@@ -8,8 +8,8 @@
 question | none | testing, testing
 question | none | what can you do
 question | none | tell me about yourself
-# Lore and opinion (ADR 0055): an answer with no figure and no fact the data settles, about a faction the made-up
-# store holds no runs or contracts of, and a ship liked rather than one better on a figure.
+# Lore and opinion (docs/brief.md "The LLM's Place"): an answer with no figure and no fact the data settles, about
+# a faction the made-up store holds no runs or contracts of, and a ship liked rather than one better on a figure.
 question | none | what do you make of the Nine Tails
 question | none | what's your favourite ship to fly
 # A judgement the books can ground: queried, its figure copied.

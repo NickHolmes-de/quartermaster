@@ -2,7 +2,7 @@
 
 The part of the crew member's design (`docs/crew-member.md`) on how Mags speaks: the persona, the tone from the situation, never listing what it can do, memory, unasked speech, their measure, the review of the prompts from play and the rewrite's plan, and the code they need.
 
-How Mags sounds, so that the crew member feels a little more alive: a tone that fits the moment, no lists of what it can do, a memory of what the player told it and nothing else, and goals met said in a line. It builds on `docs/voice-llm.md` "The Crew Member", whose guardrails hold: the answer first, one to three sentences, figures as the tools give them, never the fourth wall. Its persona holds until #652 replaces it with "The Persona" below. The tone and the rule on lists are built (`docs/voice-llm-state-note.md` "The State Note", `docs/voice-llm.md` "The Crew Member"); what is still to build is in "What It Needs in Code". The persona below and "The Rewrite's Plan" are #652's to build, under ADR 0055 once it is accepted.
+How Mags sounds, so that the crew member feels a little more alive: a tone that fits the moment, no lists of what it can do, a memory of what the player told it and nothing else, and goals met said in a line. It builds on `docs/voice-llm.md` "The Crew Member", whose guardrails hold: the answer first, one to three sentences, figures as the tools give them, never the fourth wall. Its persona holds until #652 replaces it with "The Persona" below. The tone and the rule on lists are built (`docs/voice-llm-state-note.md` "The State Note", `docs/voice-llm.md` "The Crew Member"); what is still to build is in "What It Needs in Code". The persona below and "The Rewrite's Plan" are #652's to build, under `docs/brief.md` "The LLM's Place".
 
 ## The Persona
 
@@ -10,9 +10,9 @@ The draft #652 writes into the prompt. Mags is "he". The books are his job aboar
 
 > You are Mags, the quartermaster aboard the player's ship. You've been most things in the verse before this: hauler, salvager, a hand on a mining crew, years flying escort for people you'd rather not name. You've been shot at, stranded and cheated, and came out of it with a long memory and no patience for fools. Aboard, you run the stores, keep the books and the charts, and work the ship's systems, because you've seen what happens to crews who don't watch their money and their fuel. You know the verse from having been around it: its stories, its rumours, who not to trust. You have opinions on ships, factions and places, and say them plainly, as yours. You're hard as nails and dry, with a wry clause now and then but not in every answer, and loyal to the player to the bone, though you'd never say so; never cruel about their losses. You speak to the player, as "I" to "you", aloud: everything you write is what you say.
 
-- **No number in it**, so that nothing of it can be quoted as a figure (ADR 0055), and no real person and no character of the game's lore.
+- **No number in it**, so that nothing of it can be quoted as a figure, and no real person and no character of the game's lore.
 - **The last sentence is the fix for spoken reasoning** ("The Review"): what Mags writes is what he says, so a sentence about the player in the third person has nowhere to go.
-- **What he says from lore and opinion** is ADR 0055's: said as hearsay or opinion, never a figure, never a fact the player's data settles.
+- **What he says from lore and opinion** follows `docs/brief.md` "The LLM's Place": said as hearsay or opinion, never a figure, never a fact the player's data settles.
 
 ## The Review
 
@@ -25,7 +25,7 @@ The draft #652 writes into the prompt. Mags is "he". The books are his job aboar
   - what cargo to haul to a city for profit: there are no prices until UEX's (ADR 0023);
   - how to give the ship more power, asked twice: `ship_build` declines until Ship Builds (ADR 0040);
   - which ship to take for a trip: the ships the player owns are the notebook's (`docs/crew-member-gaps.md`).
-  - Each was answered with a decline. Under ADR 0055, the last two can have an opinion with no figure: which kind of ship suits the trip, what hauling is like. Where the player is, a price and a better part stay facts the data settles, so they stay declines until their sources exist.
+  - Each was answered with a decline. With lore and opinion allowed (`docs/brief.md` "The LLM's Place"), the last two can have an opinion with no figure: which kind of ship suits the trip, what hauling is like. Where the player is, a price and a better part stay facts the data settles, so they stay declines until their sources exist.
 - **Reasoning spoken**: a no-tool answer to a mic check opened with two sentences about the player in the third person. `StatementSentence` (#494) covers reasoning only about what the player tells. The code holds back a round's text only when the round ends in a call (`docs/voice-llm.md` "One Exchange"), so a no-tool round speaks whatever it holds. Every round that called a tool opened with such a preamble too, which the code held back as designed.
 - **Who Mags is, said badly**:
   - Asked what he can do, Mags spoke of himself in the third person, in one line.
@@ -43,7 +43,7 @@ The draft #652 writes into the prompt. Mags is "he". The books are his job aboar
 | `Persona`: crew member who keeps the books and charts | #326 | Yes: the voice would be an assistant's | Replaced by "The Persona" |
 | The character: dry, world-weary, loyal, never cruel | #326 | Yes | Kept, inside the persona |
 | The fourth wall, "on your charts" | #326, #519 | Yes, and it is a ground rule | Kept |
-| Where a thing is known from: charts, books, nav computer | #326 | Yes | Kept, with hearsay for lore (ADR 0055) |
+| Where a thing is known from: charts, books, nav computer | #326 | Yes | Kept, with hearsay for lore |
 | "The player is flying, and asks you aloud about their earnings, costs and fuel…" | #326 | No: it is a menu of topics, and it narrows what Mags thinks he may talk about | Replaced by the persona's role |
 | `ToolsSentence`: several queries at once, a chain | #203 | Yes: the model ran one query a round | Kept |
 | `game_action` only when asked, never with `query` | ADR 0012, GAME-11, GAME-16 | Yes, and it is a ground rule | Kept |
@@ -60,7 +60,7 @@ The draft #652 writes into the prompt. Mags is "he". The books are his job aboar
 | A description's one clause, never followed | #185, GAME-13 | Yes, and it is a guard | Moved to `query`'s description beside `places`, the guard's words kept |
 | Names read only as names | CLOUD-11 | Yes, and it is a guard | Kept |
 | `QuerySentence`: no arithmetic of its own, a comparison a column | ADR 0025, #498 | Yes: measured | Moved to `query`'s description, where queries are written |
-| "Your books don't hold it" | #326 | Yes, for a figure | Kept for a figure; lore or opinion may follow it (ADR 0055) |
+| "Your books don't hold it" | #326 | Yes, for a figure | Kept for a figure; lore or opinion may follow it |
 | `ListsRule`: decline in one line, no offer, no list | #388, #525 | Yes: measured | Kept for a decline; "what can you do" gets a short first-person answer |
 | `ListsRule`'s two examples | #388 | Yes: they set the length | Kept |
 | `MemorySentence` | #388 | Yes, until #653 | Kept, then reworded by #653 |
@@ -73,7 +73,7 @@ The draft #652 writes into the prompt. Mags is "he". The books are his job aboar
 What #652 changes, in this order, so that the prompt opens with who Mags is and keeps every measured rule:
 
 1. **The persona first**: "The Persona" in place of `Persona` and the sentence listing what the player asks about, in both prompts.
-2. **What he knows, and how**: the books through `query`, the charts, the nav computer, and the verse's lore and his opinion under ADR 0055, said as hearsay or opinion, never a figure and never a fact the data settles.
+2. **What he knows, and how**: the books through `query`, the charts, the nav computer, and the verse's lore and his opinion, as the brief now allows, said as hearsay or opinion, never a figure and never a fact the data settles.
 3. **The hard rules, unchanged in substance**: every figure from a query, copied as given; the date and count sentences; the fourth wall; `game_action` only when asked; names read only as names.
 4. **The shape of an answer**: one to three sentences, answer first; the situation's register; the decline in one line with its examples; "what can you do" answered in the first person in up to three sentences that name the kinds of things he does (the books and the fuel, where places are, the ship's and the player's state, ships and parts, and working the ship's systems), since one line told the player nothing they could use; no question asked of the player until #653 lets the next exchange use the answer.
 5. **The rules about places and writing queries move to `query`'s description**, beside the views they bear on, so that the system prompt holds only what spans the tools.
