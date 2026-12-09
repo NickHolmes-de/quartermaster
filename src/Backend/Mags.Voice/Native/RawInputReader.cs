@@ -79,6 +79,40 @@ public sealed class RawInputReader : IDisposable
         return listener;
     }
 
+    /// <summary>
+    /// Starts reading the keyboard for a listener of keys alone, such as the overlay's hotkey (docs/app.md "The
+    /// Overlay's Hotkey"): <paramref name="key"/> takes each key's scan code, its <c>E0</c> flag and whether it went
+    /// down, on the reader's thread, and must drop at once a key not its own. The bytes Raw Input gave are cleared once
+    /// it returns (DATA-21). Returns once the keyboard is registered.
+    /// </summary>
+    /// <exception cref="System.ComponentModel.Win32Exception">The thread's window can't be created, or the keyboard registered.</exception>
+    public RawInputListener ListenToKeys(Action<ushort, bool, bool> key)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+
+        // Holds no controller's data, so that it has nothing to free.
+        var data = new RawInputData();
+
+        void Input(nint rawInput)
+        {
+            try
+            {
+                if (RawInputData.Header(rawInput) is (RawInputMethods.RIM_TYPEKEYBOARD, _)
+                    && data.Read(rawInput)
+                    && data.Key() is var (scanCode, extended, down))
+                {
+                    key(scanCode, extended, down);
+                }
+            }
+            finally
+            {
+                data.Forget();
+            }
+        }
+
+        return Listen(RawInputDevices.Keyboard, Input, static () => { });
+    }
+
     /// <summary>Takes the listener out, and lets go of the devices no other listener reads.</summary>
     internal bool Leave(RawInputListener listener)
     {

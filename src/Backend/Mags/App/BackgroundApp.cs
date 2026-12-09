@@ -859,7 +859,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                 store,
                 new WindowsGameProcess(log),
                 startup,
-                new TrayWindow(log),
+                new TrayWindow(log, rawInput),
                 Launcher.ForThisProcess(),
                 AppFolder.Path,
                 new VoiceParts(

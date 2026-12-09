@@ -70,11 +70,11 @@ From `[Overlay]`, the overlay shows what the player said and typed and what they
 
 ## Reading the Keyboard for the Settings Window
 
-From `[Overlay]`, the settings window picks a push-to-talk button and the overlay's hotkey (ADR 0052). The background app picks the button, through Raw Input, which reads every device whatever window is in front, on a message any client of the pipe could send; and it registers the hotkey, which a reader of the keyboard could see as well as any key (T65, T66).
+From `[Overlay]`, the settings window picks a push-to-talk button and the overlay's hotkey (ADR 0052). The background app picks the button, through Raw Input, which reads every device whatever window is in front, on a message any client of the pipe could send; and it registers the hotkey and reads its press through the same Raw Input reader, since the game blocks registered hotkeys while it has the focus, and that reader sees every key the player types (T65, T66).
 
 > **DATA-26** `[Overlay]` A pick of a push-to-talk button started over the pipe MUST start only while a window of the connected client's process is the foreground window, MUST take a press only while one still is, dropping any other unkept, and MUST end at the first press it takes, at the client's going or after 10 seconds. The picked button's name MUST be sent only to the client that asked, and MUST NOT be logged (T66). So a pick never reads a key typed in another window, and can't be started during play.
 
-> **DATA-27** `[Overlay]` The background app MUST see the overlay's hotkey only through `RegisterHotKey`, with no low-level hook and no Raw Input read for it, so that it sees no key but the combination it registered. The settings window MUST pick the combination from its own window's key events alone, while it holds the focus, and MUST keep nothing of them but the combination picked (T65).
+> **DATA-27** `[Overlay]` The background app MUST read the overlay's hotkey only through `RegisterHotKey` and the process's one Raw Input reader, with no low-level hook, and MUST read the keyboard for it only while the hotkey is registered. Of the keys Raw Input gives, it MUST keep only whether the combination's key is down and whether each of Ctrl, Alt, Shift and Win is held, MUST drop every other key at once without keeping, logging or passing it on, and MUST clear the bytes Raw Input gave once read. The settings window MUST pick the combination from its own window's key events alone, while it holds the focus, and MUST keep nothing of them but the combination picked (T65).
 
 ## What Leaves the PC
 

@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using Mags.Game.Input;
 using Mags.Logging;
 using Mags.Protocol;
+using Mags.Voice.Native;
 
 namespace Mags.App.Native;
 
@@ -13,9 +14,11 @@ namespace Mags.App.Native;
 /// <c>TaskbarCreated</c>, which tells it to add the icon again after Explorer restarts, and
 /// <c>WM_QUERYENDSESSION</c> and <c>WM_ENDSESSION</c>. <see cref="Run"/> blocks on the thread that calls it, the
 /// UI thread. It changes no state of the app: a click is handed to the app's commands, which post it to the
-/// dispatcher, and <see cref="SetTooltip"/> and <see cref="Close"/> may be called from any thread.
+/// dispatcher, and <see cref="SetTooltip"/> and <see cref="Close"/> may be called from any thread. The overlay's
+/// hotkey is registered on it, and a press read both from <c>WM_HOTKEY</c> and through the process's Raw Input reader,
+/// since the game blocks the first while it has the focus (docs/app.md "The Overlay's Hotkey").
 /// </summary>
-internal sealed class TrayWindow(AppLog log) : ITray
+internal sealed class TrayWindow(AppLog log, RawInputReader rawInput) : ITray
 {
     private const string ClassName = "Mags.TrayWindow";
     private const uint IconId = 1;
@@ -37,6 +40,17 @@ internal sealed class TrayWindow(AppLog log) : ITray
     private const int StatusLineRoom = 512;
 
     private readonly AppLog _log = log;
+    private readonly RawInputReader _rawInput = rawInput;
+
+    // Whether a key event or a WM_HOTKEY is a new press, so that one seen by both paths counts once.
+    private readonly HotkeyPresses _presses = new();
+
+    // The keyboard's listener while a hotkey is registered; used by Register and Unregister, which the dispatcher
+    // calls one at a time.
+    private RawInputListener? _keys;
+
+    // The combination registered, so that a refused one gives the matcher it back; used as _keys is.
+    private Hotkey? _hotkey;
 
     // Written by SetTooltip on any thread and read on the UI thread, so that the UI thread sees the newest text.
     private volatile string _tooltip = string.Empty;
@@ -207,7 +221,9 @@ internal sealed class TrayWindow(AppLog log) : ITray
             | (hotkey.Alt ? NativeMethods.MOD_ALT : 0)
             | (hotkey.Shift ? NativeMethods.MOD_SHIFT : 0)
             | (hotkey.Win ? NativeMethods.MOD_WIN : 0);
-        // The virtual key is at most 0xFF, so that the request's number fits above it.
+        // The matcher takes the combination first, so that a press as soon as Windows has it is counted, and gets the one
+        // held back when Windows refuses it. The virtual key is at most 0xFF, so that the request's number fits above it.
+        _presses.Set(hotkey);
         var registration = Send(window, RegisterHotkeyMessage, modifiers, (nint)(virtualKey & 0xFF)) switch
         {
             HotkeyRegistered => HotkeyRegistration.Registered,
@@ -217,19 +233,69 @@ internal sealed class TrayWindow(AppLog log) : ITray
         if (registration == HotkeyRegistration.Registered)
         {
             _hotkeyWanted = true;
+            _hotkey = hotkey;
+            ListenToKeys();
+        }
+        else
+        {
+            _presses.Set(_hotkey);
         }
 
         return registration;
     }
 
-    /// <summary>Lets go of the overlay's hotkey, on the window's own thread.</summary>
+    /// <summary>Lets go of the overlay's hotkey, on the window's own thread, and stops reading the keyboard for it.</summary>
     public void Unregister()
     {
         _hotkeyWanted = false;
+        _hotkey = null;
+        _presses.Clear();
+        if (_keys is { } keys)
+        {
+            _keys = null;
+            if (!keys.Leave())
+            {
+                _log.Warning("The overlay hotkey's reader did not end in time, and is left to end on its own");
+            }
+        }
+
         var window = Volatile.Read(ref _window);
         if (window != 0)
         {
             Send(window, UnregisterHotkeyMessage, 0, 0);
+        }
+    }
+
+    /// <summary>
+    /// Reads the keyboard through the process's Raw Input reader, unless it is read already, so that a press reaches the
+    /// app while the game, which blocks <c>WM_HOTKEY</c>, has the focus. Every key goes to <see cref="HotkeyPresses"/>,
+    /// which drops at once any key but the combination's and the modifiers' (DATA-27). A reader that can't start is
+    /// logged, and the hotkey still works outside the game.
+    /// </summary>
+    private void ListenToKeys()
+    {
+        if (_keys is not null)
+        {
+            return;
+        }
+
+        try
+        {
+            _keys = _rawInput.ListenToKeys((scanCode, extended, down) =>
+            {
+                if (_presses.Key(scanCode, extended, down))
+                {
+                    _commands?.OverlayHotkeyPressed();
+                }
+            });
+        }
+        catch (Win32Exception e)
+        {
+            _log.Warning($"The overlay's hotkey can't be read while the game has the focus, since Raw Input failed: error {e.NativeErrorCode}");
+        }
+        catch (ObjectDisposedException)
+        {
+            // The app is ending, and its reader with it.
         }
     }
 
@@ -323,8 +389,9 @@ internal sealed class TrayWindow(AppLog log) : ITray
 
                     return 0;
                 case NativeMethods.WM_HOTKEY:
-                    // A press of the one combination registered, which only the overlay takes.
-                    if (_hotkeyWanted && _hotkeyId != 0 && (int)wParam == _hotkeyId)
+                    // A press of the one combination registered, which only the overlay takes, unless Raw Input saw it
+                    // first.
+                    if (_hotkeyWanted && _hotkeyId != 0 && (int)wParam == _hotkeyId && _presses.Hotkey())
                     {
                         _commands?.OverlayHotkeyPressed();
                     }
