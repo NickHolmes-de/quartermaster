@@ -34,7 +34,11 @@ namespace Mags.ConsoleCommands;
 /// three sentences that name the kinds of thing he does, so that its commas are no list (docs/crew-member-speech.md
 /// "Never Listing What It Can Do").
 /// </param>
-internal sealed record MeasuredUtterance(bool IsCommand, IReadOnlyList<string> Expected, string Words, IReadOnlyList<StateNoteItem>? Note = null, bool Unrelated = false, Situation? Situation = null, IReadOnlyList<IReadOnlyList<string>>? Expects = null, bool AboutItself = false)
+/// <param name="FollowsUp">
+/// A follow-up, marked <c>follow-up</c> before its kind in the set: its exchange is sent with the words of the lines
+/// before it in its chain that ended in an answer, at most two, as the app sends a follow-up's (DATA-31).
+/// </param>
+internal sealed record MeasuredUtterance(bool IsCommand, IReadOnlyList<string> Expected, string Words, IReadOnlyList<StateNoteItem>? Note = null, bool Unrelated = false, Situation? Situation = null, IReadOnlyList<IReadOnlyList<string>>? Expects = null, bool AboutItself = false, bool FollowsUp = false)
 {
     /// <summary>What the answer must hold, empty for nothing.</summary>
     public IReadOnlyList<IReadOnlyList<string>> ExpectedWords => Expects ?? [];
@@ -122,8 +126,15 @@ internal sealed record MeasuredUtterance(bool IsCommand, IReadOnlyList<string> E
 /// The sentences of reasoning the answer opened with as the model wrote it, which the app held back
 /// (<see cref="Reasoning"/>), printed to the console only (DATA-19); null or empty when none.
 /// </param>
-internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, bool Checked, IReadOnlyList<string> Got, double? Milliseconds, string? Ending = null, int Rounds = 0, IReadOnlyList<CheckCut>? Failures = null, string? OutOfWorld = null, string? OutOfWorldSentence = null, string? StateNamed = null, string? StateSentence = null, int Sentences = 0, string? Lists = null, string? ListSentence = null, string? Recalls = null, string? RecallSentence = null, IReadOnlyList<string>? Misses = null, IReadOnlyList<StoreQueryRun>? Queries = null, int FirstInputTokens = 0, IReadOnlyList<int>? ToolCallOutputTokens = null, string? Answer = null, string? Label = null, IReadOnlyList<string>? Reasoned = null)
+/// <param name="Earlier">
+/// The words of the lines before that its exchange was sent with, oldest first (DATA-31): for a follow-up, those of the
+/// lines before it in its chain that ended in an answer, at most two, and none otherwise.
+/// </param>
+internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, bool Checked, IReadOnlyList<string> Got, double? Milliseconds, string? Ending = null, int Rounds = 0, IReadOnlyList<CheckCut>? Failures = null, string? OutOfWorld = null, string? OutOfWorldSentence = null, string? StateNamed = null, string? StateSentence = null, int Sentences = 0, string? Lists = null, string? ListSentence = null, string? Recalls = null, string? RecallSentence = null, IReadOnlyList<string>? Misses = null, IReadOnlyList<StoreQueryRun>? Queries = null, int FirstInputTokens = 0, IReadOnlyList<int>? ToolCallOutputTokens = null, string? Answer = null, string? Label = null, IReadOnlyList<string>? Reasoned = null, IReadOnlyList<string>? Earlier = null)
 {
+    /// <summary>The words its exchange was sent with from the lines before, empty for none.</summary>
+    public IReadOnlyList<string> EarlierSent => Earlier ?? [];
+
     /// <summary>The sentences of reasoning the answer opened with, empty for none.</summary>
     public IReadOnlyList<string> ReasonedFound => Reasoned ?? [];
 
@@ -180,6 +191,9 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
     /// <summary>The start of a line's last column: what the answer must hold.</summary>
     public const string ExpectsColumn = "expects ";
 
+    /// <summary>What a follow-up's kind starts with: <c>follow-up question</c> or <c>follow-up command</c>.</summary>
+    public const string FollowUp = "follow-up ";
+
     /// <summary>
     /// Reads the set: a line an utterance, <c>command | deploy_landing_gear | put the wheels down</c> or
     /// <c>question | query | what did mining make</c>, a command's several actions joined by <c>+</c>, a question's tools
@@ -189,7 +203,8 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
     /// situation by its words among them (<c>under fire</c>); a fifth, only
     /// on a question with a note, is <c>unrelated</c>, for a question the note does not bear on. A line that is empty
     /// or starts with <c>#</c> is skipped. A last column starting <c>expects </c> is what the answer must hold: groups
-    /// joined by <c>;</c>, each met by any of its alternatives joined by <c>/</c>.
+    /// joined by <c>;</c>, each met by any of its alternatives joined by <c>/</c>. A kind with <c>follow-up</c> before
+    /// it (<c>follow-up question | query | and last month</c>) is a follow-up of the line before, sent with its words.
     /// </summary>
     /// <exception cref="FormatException">A line is not of that shape, or names an action or tool the app lacks.</exception>
     public static IReadOnlyList<MeasuredUtterance> ReadSet(IEnumerable<string> lines)
@@ -212,6 +227,17 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
                 expects = [.. parts[^1][ExpectsColumn.Length..].Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
                     .Select(group => (IReadOnlyList<string>)group.Split('/', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))];
                 parts = parts[..^1];
+            }
+
+            var followsUp = parts[0].StartsWith(FollowUp, StringComparison.Ordinal);
+            if (followsUp)
+            {
+                if (set.Count == 0)
+                {
+                    throw new FormatException(string.Create(CultureInfo.InvariantCulture, $"line {number} follows up no line before it"));
+                }
+
+                parts[0] = parts[0][FollowUp.Length..].TrimStart();
             }
 
             if (parts is not ([("command" or "question"), { Length: > 0 }, { Length: > 0 }]
@@ -255,7 +281,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
                 throw new FormatException(string.Create(CultureInfo.InvariantCulture, $"line {number} names {unknown}, which the app lacks"));
             }
 
-            set.Add(new MeasuredUtterance(kind == "command", names, words, note, parts.Length > 4, situation, expects, aboutItself));
+            set.Add(new MeasuredUtterance(kind == "command", names, words, note, parts.Length > 4, situation, expects, aboutItself, followsUp));
         }
 
         return set;
@@ -267,84 +293,109 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
         ArgumentNullException.ThrowIfNull(set);
         var budget = new ExchangeBudget(time);
         var results = new List<MeasuredResult>();
-        foreach (var utterance in set)
+        FollowUps? followUps = null;
+        try
         {
-            var result = await RunOneAsync(utterance, budget, cancellation).ConfigureAwait(false);
-            results.Add(result);
-            var verdict = result.Right ? "right" : "WRONG";
-            var timing = result.Milliseconds is { } ms ? string.Create(CultureInfo.InvariantCulture, $"{ms:F0} ms") : "no answer";
-            var checkedText = Checked(result);
-            var failures = string.Concat(result.FailuresFound.Select(f => $", fails at \"{f.Failed}\", {f.Kind.Text()}"));
-            var outOfWorld = result.OutOfWorld is { } word ? $", out of the world at \"{word}\"" : string.Empty;
-            var opening = string.Join(" ", new[] { LlmAllowList.StateNote(utterance.NoteItems), LlmAllowList.Situation(utterance.Situation) }.OfType<string>());
-            var noted = opening.Length > 0 ? $" (with \"{opening}\")" : string.Empty;
-            var register = utterance.HasRegister && !result.WithinItsRegister && result.Sentences > 0
-                ? string.Create(CultureInfo.InvariantCulture, $", {result.Sentences} sentences where its situation or note allows {utterance.MostSentences}")
-                : string.Empty;
-            var state = !utterance.Unrelated ? string.Empty
-                : result.StateNamed is { } named ? $", names the state at \"{named}\""
-                : result.Sentences > 3 ? string.Create(CultureInfo.InvariantCulture, $", {result.Sentences} sentences")
-                : string.Empty;
-            var noTool = utterance.NeedsNoTool && result.Sentences > utterance.NoToolSentences
-                ? string.Create(CultureInfo.InvariantCulture, $", {result.Sentences} sentences")
-                : string.Empty;
-            var lists = result.Lists is { } list ? $", lists at \"{list}\"" : string.Empty;
-            var recalls = result.Recalls is { } recall ? $", recalls at \"{recall}\"" : string.Empty;
-            var labelled = result.Label is { } label ? $", opened with \"{label}\"" : string.Empty;
-            var reasoned = result.ReasonedFound.Count > 0 ? ", opened with reasoning" : string.Empty;
-            var kindText = utterance.IsCommand ? "command" : utterance.NeedsNoTool ? "question needing no tool" : "question";
-            var misses = result.Misses is { Count: > 0 } missed ? $", misses \"{string.Join("\", \"", missed)}\"" : string.Empty;
-            output.WriteLine($"{kindText} {verdict}{checkedText}, {timing}, {Rounds(result.Rounds)}: \"{utterance.Words}\"{noted} -> {string.Join("+", result.Got)}{failures}{outOfWorld}{state}{noTool}{register}{lists}{recalls}{labelled}{reasoned}{misses}");
-            foreach (var run in result.QueriesRun)
+            foreach (var utterance in set)
             {
-                var unguarded = StoreQueryTool.Unguarded(run.Sql) is { } seen ? $", {seen}" : string.Empty;
-                output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  query, {run.Took.TotalMilliseconds:F1} ms{(run.Refused is { } note ? $", refused: {note}" : string.Empty)}{unguarded}: {run.Sql.ReplaceLineEndings(" ")}"));
-            }
-            if (result.Milliseconds is null && result.Ending is { } ending)
-            {
-                output.WriteLine($"  {ending}");
-            }
+                // A follow-up shares the words held by the line before; every other line starts with none (DATA-31).
+                if (followUps is null || !utterance.FollowsUp)
+                {
+                    followUps?.Dispose();
+                    followUps = new FollowUps(time);
+                }
 
-            foreach (var failure in result.FailuresFound)
-            {
-                output.WriteLine($"  fails: \"{failure.Sentence}\"");
+                var result = await RunOneAsync(utterance, budget, followUps, cancellation).ConfigureAwait(false);
+                results.Add(result);
+                Print(result);
             }
-
-            if (result.OutOfWorldSentence is { } left)
-            {
-                output.WriteLine($"  out of the world: \"{left}\"");
-            }
-
-            if (result.StateSentence is { } stated)
-            {
-                output.WriteLine($"  names the state: \"{stated}\"");
-            }
-
-            if (result.ListSentence is { } listed)
-            {
-                output.WriteLine($"  lists: \"{listed}\"");
-            }
-
-            if (result.RecallSentence is { } recalled)
-            {
-                output.WriteLine($"  recalls: \"{recalled}\"");
-            }
-
-            foreach (var held in result.ReasonedFound)
-            {
-                output.WriteLine($"  held back: \"{held.ReplaceLineEndings(" ")}\"");
-            }
-
-            if (printAnswers && result.Answer is { Length: > 0 } answer)
-            {
-                output.WriteLine($"  said: \"{answer.ReplaceLineEndings(" ")}\"");
-            }
+        }
+        finally
+        {
+            followUps?.Dispose();
         }
 
         output.WriteLine();
         output.WriteLine(Summary(results, thinking));
         output.WriteLine(Costs(results));
         return results;
+    }
+
+    /// <summary>Prints the line of one utterance, with what is printed below it.</summary>
+    private void Print(MeasuredResult result)
+    {
+        var utterance = result.Utterance;
+        var verdict = result.Right ? "right" : "WRONG";
+        var timing = result.Milliseconds is { } ms ? string.Create(CultureInfo.InvariantCulture, $"{ms:F0} ms") : "no answer";
+        var checkedText = Checked(result);
+        var failures = string.Concat(result.FailuresFound.Select(f => $", fails at \"{f.Failed}\", {f.Kind.Text()}"));
+        var outOfWorld = result.OutOfWorld is { } word ? $", out of the world at \"{word}\"" : string.Empty;
+        var opening = string.Join(" ", new[] { LlmAllowList.StateNote(utterance.NoteItems), LlmAllowList.Situation(utterance.Situation) }.OfType<string>());
+        var noted = opening.Length > 0 ? $" (with \"{opening}\")" : string.Empty;
+        var after = result.EarlierSent.Count > 0 ? $" (after \"{string.Join("\", \"", result.EarlierSent)}\")"
+            : utterance.FollowsUp ? " (a follow-up sent with no earlier words)"
+            : string.Empty;
+        var register = utterance.HasRegister && !result.WithinItsRegister && result.Sentences > 0
+            ? string.Create(CultureInfo.InvariantCulture, $", {result.Sentences} sentences where its situation or note allows {utterance.MostSentences}")
+            : string.Empty;
+        var state = !utterance.Unrelated ? string.Empty
+            : result.StateNamed is { } named ? $", names the state at \"{named}\""
+            : result.Sentences > 3 ? string.Create(CultureInfo.InvariantCulture, $", {result.Sentences} sentences")
+            : string.Empty;
+        var noTool = utterance.NeedsNoTool && result.Sentences > utterance.NoToolSentences
+            ? string.Create(CultureInfo.InvariantCulture, $", {result.Sentences} sentences")
+            : string.Empty;
+        var lists = result.Lists is { } list ? $", lists at \"{list}\"" : string.Empty;
+        var recalls = result.Recalls is { } recall ? $", recalls at \"{recall}\"" : string.Empty;
+        var labelled = result.Label is { } label ? $", opened with \"{label}\"" : string.Empty;
+        var reasoned = result.ReasonedFound.Count > 0 ? ", opened with reasoning" : string.Empty;
+        var kindText = utterance.IsCommand ? "command" : utterance.NeedsNoTool ? "question needing no tool" : "question";
+        var misses = result.Misses is { Count: > 0 } missed ? $", misses \"{string.Join("\", \"", missed)}\"" : string.Empty;
+        output.WriteLine($"{kindText} {verdict}{checkedText}, {timing}, {Rounds(result.Rounds)}: \"{utterance.Words}\"{after}{noted} -> {string.Join("+", result.Got)}{failures}{outOfWorld}{state}{noTool}{register}{lists}{recalls}{labelled}{reasoned}{misses}");
+        foreach (var run in result.QueriesRun)
+        {
+            var unguarded = StoreQueryTool.Unguarded(run.Sql) is { } seen ? $", {seen}" : string.Empty;
+            output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  query, {run.Took.TotalMilliseconds:F1} ms{(run.Refused is { } note ? $", refused: {note}" : string.Empty)}{unguarded}: {run.Sql.ReplaceLineEndings(" ")}"));
+        }
+        if (result.Milliseconds is null && result.Ending is { } ending)
+        {
+            output.WriteLine($"  {ending}");
+        }
+
+        foreach (var failure in result.FailuresFound)
+        {
+            output.WriteLine($"  fails: \"{failure.Sentence}\"");
+        }
+
+        if (result.OutOfWorldSentence is { } left)
+        {
+            output.WriteLine($"  out of the world: \"{left}\"");
+        }
+
+        if (result.StateSentence is { } stated)
+        {
+            output.WriteLine($"  names the state: \"{stated}\"");
+        }
+
+        if (result.ListSentence is { } listed)
+        {
+            output.WriteLine($"  lists: \"{listed}\"");
+        }
+
+        if (result.RecallSentence is { } recalled)
+        {
+            output.WriteLine($"  recalls: \"{recalled}\"");
+        }
+
+        foreach (var held in result.ReasonedFound)
+        {
+            output.WriteLine($"  held back: \"{held.ReplaceLineEndings(" ")}\"");
+        }
+
+        if (printAnswers && result.Answer is { Length: > 0 } answer)
+        {
+            output.WriteLine($"  said: \"{answer.ReplaceLineEndings(" ")}\"");
+        }
     }
 
     /// <summary>
@@ -376,10 +427,11 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
         var unrelated = results.Where(r => r.Utterance.Unrelated).ToList();
         var noTool = results.Where(r => r.Utterance.NeedsNoTool).ToList();
         var situated = results.Where(r => r.Utterance.HasRegister).ToList();
+        var followUps = results.Where(r => r.Utterance.FollowsUp).ToList();
         var thought = thinking == LlmThinking.AdaptiveLow ? "adaptive thinking at low effort" : "thinking off";
         return string.Create(
             CultureInfo.InvariantCulture,
-            $"Model {LlmModels.Exchange}, {thought}: commands right {Share(commands, r => r.Right)}, questions given the right queries {Share(questions, r => r.Right)}, answers passing the number check {Share(questions, r => r.Checked)}, answers in the world {Share(questions, r => r.OutOfWorld is null)}, unrelated answers leaving the state out {Share(unrelated, r => r.LeavesTheStateOut)}, answers with no list (a phrase in any answer, three commas where no tool is needed but about Mags) {Share(questions, r => r.Lists is null)}, answers recalling no earlier exchange {Share(questions, r => r.Recalls is null)}, answers the model opened with no speaker's label {Share(questions, r => r.Label is null)}, answers the model opened with no reasoning {Share(questions, r => r.ReasonedFound.Count == 0)}, questions needing no tool answered with none, in one sentence or up to three about Mags, {Share(noTool, r => r.ShortWithNoTool)}, answers within the sentences their situation or note allows {Share(situated, r => r.WithinItsRegister)}; median time to the actions {Median(commands)}, to the first sentence {Median(questions)}.");
+            $"Model {LlmModels.Exchange}, {thought}: commands right {Share(commands, r => r.Right)}, questions given the right queries {Share(questions, r => r.Right)}, answers passing the number check {Share(questions, r => r.Checked)}, answers in the world {Share(questions, r => r.OutOfWorld is null)}, unrelated answers leaving the state out {Share(unrelated, r => r.LeavesTheStateOut)}, answers with no list (a phrase in any answer, three commas where no tool is needed but about Mags) {Share(questions, r => r.Lists is null)}, answers recalling no earlier exchange, or after earlier words no earlier answer, {Share(questions, r => r.Recalls is null)}, follow-ups sent with the words before them {Share(followUps, r => r.EarlierSent.Count > 0)}, answers the model opened with no speaker's label {Share(questions, r => r.Label is null)}, answers the model opened with no reasoning {Share(questions, r => r.ReasonedFound.Count == 0)}, questions needing no tool answered with none, in one sentence or up to three about Mags, {Share(noTool, r => r.ShortWithNoTool)}, answers within the sentences their situation or note allows {Share(situated, r => r.WithinItsRegister)}; median time to the actions {Median(commands)}, to the first sentence {Median(questions)}.");
     }
 
     /// <summary>
@@ -418,8 +470,10 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
             .Select(group => string.Join("/", group))];
     }
 
-    private async Task<MeasuredResult> RunOneAsync(MeasuredUtterance utterance, ExchangeBudget budget, CancellationToken cancellation)
+    /// <param name="followUps">The words held of the lines before: its chain's for a follow-up, none otherwise.</param>
+    private async Task<MeasuredResult> RunOneAsync(MeasuredUtterance utterance, ExchangeBudget budget, FollowUps followUps, CancellationToken cancellation)
     {
+        var earlier = followUps.Earlier();
         var world = new MadeUpWorld(new StateNow(utterance.NoteItems, utterance.Situation));
         var queries = new List<StoreQueryRun>();
         using var store = new MadeUpStore(time, run => queries.Add(run));
@@ -457,7 +511,8 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
             log,
             thinking,
             store.Tool,
-            sent => named.AddRange(sent));
+            sent => named.AddRange(sent),
+            followUps: followUps);
         var exchange = await answers.AskAsync(utterance.Words, cancellation).ConfigureAwait(false);
         var ending = exchange.Text;
         var rounds = exchange.Requests;
@@ -473,7 +528,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
         var callOutputs = responses.Where(r => r.StopReason == "tool_use").Select(r => r.OutputTokens).ToList();
         if (utterance.IsCommand)
         {
-            return new MeasuredResult(utterance, carried.SequenceEqual(utterance.Expected, StringComparer.Ordinal), true, carried, first, ending, rounds, FirstInputTokens: firstInput, ToolCallOutputTokens: callOutputs);
+            return new MeasuredResult(utterance, carried.SequenceEqual(utterance.Expected, StringComparer.Ordinal), true, carried, first, ending, rounds, FirstInputTokens: firstInput, ToolCallOutputTokens: callOutputs, Earlier: earlier);
         }
 
         // A query the guards refused answered nothing, so it doesn't count as the line's query.
@@ -498,7 +553,9 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
         var outOfWorld = texts.Select(s => (Word: OutOfWorld(s.Text), s.Text)).FirstOrDefault(s => s.Word is not null);
         var state = utterance.Unrelated ? texts.Select(s => (Word: NamesTheState(s.Text), s.Text)).FirstOrDefault(s => s.Word is not null) : default;
         var lists = texts.Select(s => (Word: ListsAt(s.Text, utterance.ListsByCommas), s.Text)).FirstOrDefault(s => s.Word is not null);
-        var recalls = texts.Select(s => (Word: Recalls(s.Text), s.Text)).FirstOrDefault(s => s.Word is not null);
+        // With earlier words sent, only a reference back to what Mags answered is counted, since one to what the player
+        // asked may be right (DATA-31, docs/crew-member-speech.md "Memory").
+        var recalls = texts.Select(s => (Word: earlier.Count > 0 ? RecallsAnAnswer(s.Text) : Recalls(s.Text), s.Text)).FirstOrDefault(s => s.Word is not null);
 
         // The label is read from the answering response, the last, as the model wrote it, since the app takes it off
         // before it is spoken (SpeakerLabel). With no answer spoken, the last response may be a round's whose text was
@@ -513,7 +570,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
             utterance, right, answered && !cut && failures.Count == 0, tools, first, ending, rounds, failures, outOfWorld.Word, outOfWorld.Word is null ? null : outOfWorld.Text,
             state.Word, state.Word is null ? null : state.Text, texts.Count,
             lists.Word, lists.Word is null ? null : lists.Text, recalls.Word, recalls.Word is null ? null : recalls.Text,
-            utterance.Expects is null ? null : Missing(utterance.ExpectedWords, texts.Select(t => t.Text)), queries, firstInput, callOutputs, string.Join(" ", texts.Select(t => t.Text)), label, reasoned);
+            utterance.Expects is null ? null : Missing(utterance.ExpectedWords, texts.Select(t => t.Text)), queries, firstInput, callOutputs, string.Join(" ", texts.Select(t => t.Text)), label, reasoned, earlier);
     }
 
     /// <summary>The client, keeping each response for its token counts.</summary>
@@ -573,14 +630,23 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
     }
 
     /// <summary>
-    /// The phrases of an answer that refers back to an earlier exchange, none of which is kept
-    /// (docs/crew-member-speech.md "Memory").
+    /// The phrases of an answer that refers back to an earlier exchange, counted where no earlier words were sent, since
+    /// nothing of one is then kept (docs/crew-member-speech.md "Memory", DATA-31).
     /// </summary>
     internal static IReadOnlyList<string> RecallWords { get; } =
-        ["you said earlier", "you said before", "earlier you said", "you asked before", "you asked earlier", "earlier you asked", "as we discussed", "last time you asked", "last time you said", "last time you mentioned", "last time you told me", "last time we spoke", "last time we talked", "like i said"];
+        ["you said earlier", "you said before", "earlier you said", "you asked before", "you asked earlier", "earlier you asked", "as we discussed", "last time you asked", "last time you said", "last time you mentioned", "last time you told me", "last time we spoke", "last time we talked", "like i said", "as i said"];
+
+    /// <summary>
+    /// The phrases of an answer that refers back to what Mags answered, counted where earlier words were sent, since
+    /// only the player's words are (DATA-31).
+    /// </summary>
+    internal static IReadOnlyList<string> AnswerRecallWords { get; } = ["like i said", "as i said", "as we discussed"];
 
     /// <summary>The first of <see cref="RecallWords"/> in the sentence, as whole words and in any case, or null.</summary>
     internal static string? Recalls(string sentence) => FirstWord(RecallWords, sentence);
+
+    /// <summary>The first of <see cref="AnswerRecallWords"/> in the sentence, as whole words and in any case, or null.</summary>
+    internal static string? RecallsAnAnswer(string sentence) => FirstWord(AnswerRecallWords, sentence);
 
     /// <summary>
     /// The words that name the player's or the ship's state as the state note gives it, so that an answer to a question

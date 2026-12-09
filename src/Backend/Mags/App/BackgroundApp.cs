@@ -111,6 +111,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private readonly Speaker _speaker;
     private readonly LlmSender _llm;
     private readonly Answers _answers;
+    private readonly FollowUps _followUps = new(TimeProvider.System);
     private readonly Callouts _callouts = new();
     private readonly CalloutClock _calloutClock;
 
@@ -555,7 +556,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
             TimeProvider.System,
             log,
             store: _storeQueries,
-            transcribe: Transcript.For(log));
+            transcribe: Transcript.For(log),
+            followUps: _followUps);
 
         // Fuel for the trip: a quantum target set at a named stop, seated as the pilot, is checked against the fuel its
         // route usually takes in this ship (docs/voice-callouts.md "Fuel for the Trip").
@@ -743,6 +745,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
                 new("Game.log", _gameLog.Stop),
                 new("the telemetry", _connection.Stop),
                 new("the command runner", _commands.Dispose),
+                // The player's words held for a follow-up are dropped once no exchange can start (DATA-31).
+                new("the follow-ups' words", _followUps.Forget),
                 new("push-to-talk", _pushToTalk.Dispose),
                 new("the speaker", _speaker.Silence),
                 new("the callouts", () => _calloutClock.Stream(up: false)),
@@ -1924,6 +1928,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         _unplacedAsks.Dispose();
         _speaker.Dispose();
         _commands.Dispose();
+        _followUps.Dispose();
         _actions.Dispose();
         _connection.Dispose();
         _storeStop.Cancel();

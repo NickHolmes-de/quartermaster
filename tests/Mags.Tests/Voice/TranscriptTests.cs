@@ -207,6 +207,31 @@ public sealed class TranscriptTests : IDisposable
         Assert.False(File.Exists(FilePath));
     }
 
+    [Fact]
+    public async Task Ask_AFollowUpsMarkers_ReachNoLogAndNoFile()
+    {
+        using var followUps = new FollowUps(_time);
+        var answers = new Answers(
+            new LlmSender(_llm, _keys, _time, _log),
+            new FakeGameReadings(),
+            new ExchangeBudget(TimeProvider.System),
+            saying => _said.Add(saying.Value!),
+            (_, _) => { },
+            _time,
+            _log,
+            store: _store,
+            followUps: followUps);
+        _llm.Answer("Mining made 41,000 aUEC, MARKERANSWER.");
+        _llm.Answer("Salvage made 14,000 aUEC.");
+
+        await answers.AskAsync("what did MARKERQUESTION make", TestContext.Current.CancellationToken);
+        await answers.AskAsync("and MARKERFOLLOWUP", TestContext.Current.CancellationToken);
+
+        Assert.Contains("MARKERQUESTION", System.Text.Encoding.UTF8.GetString(MessagesClient.Write(_llm.Requests[1]).Span), StringComparison.Ordinal);
+        Assert.DoesNotContain("MARKER", _logText.ToString(), StringComparison.Ordinal);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_folder));
+    }
+
     private static List<JsonElement> Content(JsonElement message) => [.. message.GetProperty("content").EnumerateArray()];
 
     private static TranscriptLine Line(string words) =>

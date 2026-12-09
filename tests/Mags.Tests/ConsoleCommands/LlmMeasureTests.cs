@@ -43,13 +43,83 @@ public sealed class LlmMeasureTests : IDisposable
                 "will I make it: UnderFire, 1",
                 "where do I earn the most: InPort, 3",
                 "how's my ship: UnderFire, 1",
+                "pop flares: UnderFire, 1",
             ],
             set.Where(u => u.Situation is not null).Select(u => $"{u.Words}: {u.Situation}, {u.MostSentences}"));
+        Assert.Equal(
+            [
+                "what did mining make this month, then and last month",
+                "where do I earn the most, then when was I last there",
+                "how's my ship, then pop flares",
+            ],
+            set.Select((u, i) => (u, i)).Where(p => p.u.FollowsUp).Select(p => $"{set[p.i - 1].Words}, then {p.u.Words}"));
+        Assert.Equal([false, false, true], set.Where(u => u.FollowsUp).Select(u => u.IsCommand));
         Assert.Equal(
             ["set the coffee machine to stun", "what's the best ship in the verse", "what can you do"],
             set.Where(u => u.NeedsNoTool).Select(u => u.Words));
         Assert.Equal(["what can you do"], set.Where(u => u.AboutItself).Select(u => u.Words));
     }
+
+    [Fact]
+    public void ReadSet_FollowUp_MarksAQuestionOrACommand_AfterALine()
+    {
+        var set = LlmMeasure.ReadSet(
+        [
+            "question | query | what did mining make this month | expects 41,000",
+            "follow-up question | query | and last month | expects 14,000",
+            "follow-up command | launch_decoys | pop flares | under fire",
+        ]);
+
+        Assert.Equal([false, true, true], set.Select(u => u.FollowsUp));
+        Assert.Equal([false, false, true], set.Select(u => u.IsCommand));
+        Assert.Equal([["14,000"]], set[1].ExpectedWords);
+        Assert.Throws<FormatException>(() => LlmMeasure.ReadSet(["follow-up question | query | and last month | expects 14,000"]));
+        Assert.Throws<FormatException>(() => LlmMeasure.ReadSet(["question | none | hello", "follow-up answer | none | and you"]));
+    }
+
+    [Fact]
+    public async Task Run_AFollowUp_IsSentWithTheLinesBefore_AndOnlyARecallOfAnAnswerIsCounted()
+    {
+        var set = LlmMeasure.ReadSet(
+        [
+            "question | none | what's the best ship in the verse",
+            "follow-up question | none | and the worst",
+            "follow-up question | none | and the slowest",
+            "question | none | and the fastest",
+        ]);
+        _llm.Answer("The Cutlass.");
+        _llm.Answer("Earlier you asked about the best; the worst is the Aurora.");
+        _llm.Answer("Like I said, the Aurora.");
+        _llm.Answer("Earlier you asked about the best; the Razor.");
+
+        var results = await new LlmMeasure(_llm, _keys, TimeProvider.System, _output).RunAsync(set, TestContext.Current.CancellationToken);
+
+        Assert.Equal([0, 1, 2, 0], results.Select(r => r.EarlierSent.Count));
+        Assert.Contains("Asked before: \"what's the best ship in the verse\".", Opening(1), StringComparison.Ordinal);
+        Assert.Contains("Asked before: \"what's the best ship in the verse\"; then \"and the worst\".", Opening(2), StringComparison.Ordinal);
+        Assert.DoesNotContain(Answers.EarlierLine, Opening(3), StringComparison.Ordinal);
+        Assert.Equal([null, null, "like i said", "earlier you asked"], results.Select(r => r.Recalls));
+        var lines = _output.ToString().Split(Environment.NewLine);
+        Assert.Contains("\"and the worst\" (after \"what's the best ship in the verse\") -> ", lines[1], StringComparison.Ordinal);
+        Assert.Contains("follow-ups sent with the words before them 2 of 2", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Run_AFollowUpAfterALineWithNoAnswer_IsSentWithNoEarlierWords()
+    {
+        var set = LlmMeasure.ReadSet(["command | lights_on | lights please", "follow-up command | lights_off | and off again"]);
+        _llm.Call(("game_action", """{"action": "lights_on"}"""));
+        _llm.Call(("game_action", """{"action": "lights_off"}"""));
+
+        var results = await new LlmMeasure(_llm, _keys, TimeProvider.System, _output).RunAsync(set, TestContext.Current.CancellationToken);
+
+        Assert.Equal([true, true], results.Select(r => r.Right));
+        Assert.Empty(results[1].EarlierSent);
+        Assert.Contains("\"and off again\" (a follow-up sent with no earlier words)", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>The text of the first message of request <paramref name="request"/>.</summary>
+    private string Opening(int request) => Assert.IsType<TextBlock>(_llm.Requests[request].Messages[0].Content[0].Value).Text;
 
     [Fact]
     public void ReadSet_None_IsAQuestionNeedingNoTool_AndNoCommand()
@@ -169,7 +239,7 @@ public sealed class LlmMeasureTests : IDisposable
         Assert.StartsWith("  query, ", lines[4], StringComparison.Ordinal);
         Assert.Equal("  recalls: \"As we discussed, the one you fly.\"", lines[5]);
         var printed = _output.ToString();
-        Assert.Contains("answers with no list (a phrase in any answer, three commas where no tool is needed but about Mags) 2 of 3, answers recalling no earlier exchange 2 of 3, answers the model opened with no speaker's label 3 of 3, answers the model opened with no reasoning 3 of 3, questions needing no tool answered with none, in one sentence or up to three about Mags, 1 of 3", printed, StringComparison.Ordinal);
+        Assert.Contains("answers with no list (a phrase in any answer, three commas where no tool is needed but about Mags) 2 of 3, answers recalling no earlier exchange, or after earlier words no earlier answer, 2 of 3, follow-ups sent with the words before them -, answers the model opened with no speaker's label 3 of 3, answers the model opened with no reasoning 3 of 3, questions needing no tool answered with none, in one sentence or up to three about Mags, 1 of 3", printed, StringComparison.Ordinal);
     }
 
     [Fact]

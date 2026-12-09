@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Mags.Logging;
 using Mags.Voice.Llm;
 using Mags.Voice.Phrases;
@@ -544,7 +545,7 @@ public sealed class AnswersTests : IDisposable
     [Fact]
     public void SystemPrompt_AsksNoQuestion_AndSaysWhatMagsDoes_InUpToThreeSentences()
     {
-        Assert.Contains("End no answer with an offer, and ask the player nothing, since nothing of this exchange reaches the next.", Answers.ListsRule, StringComparison.Ordinal);
+        Assert.Contains("End no answer with an offer, and ask the player nothing but the one line below for a question you can't place, since nothing you say reaches the next exchange.", Answers.ListsRule, StringComparison.Ordinal);
         Assert.Contains("Asked what you do or who you are, answer as yourself in up to three sentences that name the kinds of thing you do aboard", Answers.ListsRule, StringComparison.Ordinal);
         Assert.DoesNotContain("ask a question only when", Answers.SystemPrompt, StringComparison.Ordinal);
     }
@@ -557,9 +558,15 @@ public sealed class AnswersTests : IDisposable
     }
 
     [Fact]
-    public void SystemPrompt_ForbidsReferringBackToAnEarlierExchange()
+    public void SystemPrompt_AllowsReferringBackOnlyToWhatThePlayerAskedInTheLineAskedBefore()
     {
         Assert.EndsWith(Answers.MemorySentence, Answers.SystemPrompt, StringComparison.Ordinal);
+        Assert.EndsWith(Answers.MemorySentence, Answers.TypedSystemPrompt, StringComparison.Ordinal);
+        Assert.Contains("A line Asked before in the first message", Answers.MemorySentence, StringComparison.Ordinal);
+        Assert.StartsWith("Asked before", Answers.EarlierLine, StringComparison.Ordinal);
+        Assert.Contains("You may refer back to what the player asked in them, and to nothing else", Answers.MemorySentence, StringComparison.Ordinal);
+        Assert.Contains("query again for its figures", Answers.MemorySentence, StringComparison.Ordinal);
+        Assert.Contains("\"Last month of what?\"", Answers.MemorySentence, StringComparison.Ordinal);
         foreach (var phrase in new[] { "you said earlier", "as we discussed", "last time you asked" })
         {
             Assert.Contains(phrase, Answers.MemorySentence, StringComparison.Ordinal);
@@ -1198,6 +1205,162 @@ public sealed class AnswersTests : IDisposable
             Assert.DoesNotContain($"\"{field}\"", request, StringComparison.Ordinal);
         }
     }
+
+    [Fact]
+    public async Task Ask_AFollowUp_IsSentWithThePlayersWordsOfTheTwoExchangesBefore_OldestFirst()
+    {
+        using var followUps = new FollowUps(_time);
+        var answers = Following(followUps);
+        string[] asked = ["what did mining make this month", "and salvage", "and last month"];
+        foreach (var words in asked)
+        {
+            _llm.Answer("Done.");
+            await answers.AskAsync(words, TestContext.Current.CancellationToken);
+        }
+
+        _llm.Answer("Done.");
+        await answers.AskTypedAsync("and the month before", TestContext.Current.CancellationToken);
+
+        Assert.Matches(@"^Today is \d{4}-\d{2}-\d{2}, in the month \d{4}-\d{2}\. The player said: what did mining make this month$", Opening(0));
+        Assert.EndsWith("Asked before: \"what did mining make this month\". The player said: and salvage", Opening(1), StringComparison.Ordinal);
+        Assert.EndsWith("Asked before: \"what did mining make this month\"; then \"and salvage\". The player said: and last month", Opening(2), StringComparison.Ordinal);
+        Assert.EndsWith("Asked before: \"and salvage\"; then \"and last month\". The player typed: and the month before", Opening(3), StringComparison.Ordinal);
+        Assert.Equal(3, Regex.Count(_logText.ToString(), Answers.FollowUpLine));
+    }
+
+    [Fact]
+    public async Task Ask_AFollowUp_SendsTheNamesItsEarlierWordsHold()
+    {
+        _store.Held = new UniverseNames([new("Tempest", "components", "PowerPlant")]);
+        using var followUps = new FollowUps(_time);
+        var answers = Following(followUps);
+        _llm.Answer("Done.");
+        await answers.AskAsync("how much power does the Tempest put out", TestContext.Current.CancellationToken);
+        _llm.Answer("Done.");
+        await answers.AskAsync("and how hot does it run", TestContext.Current.CancellationToken);
+
+        var opening = _llm.Requests[1].Messages[0].Content;
+        Assert.Equal(2, opening.Count);
+        Assert.Equal("Names the books hold: \"Tempest\" is a PowerPlant in components.", Assert.IsType<TextBlock>(opening[1].Value).Text);
+    }
+
+    [Fact]
+    public async Task Ask_FiveQuietMinutesAfterTheLastExchange_SendsNoEarlierWords()
+    {
+        using var followUps = new FollowUps(_time);
+        var answers = Following(followUps);
+        _llm.Answer("Done.");
+        await answers.AskAsync("what did mining make this month", TestContext.Current.CancellationToken);
+        _time.Advance(FollowUps.Quiet - TimeSpan.FromSeconds(1));
+        _llm.Answer("Done.");
+        await answers.AskAsync("and last month", TestContext.Current.CancellationToken);
+        _time.Advance(FollowUps.Quiet);
+        _llm.Answer("Done.");
+        await answers.AskAsync("and salvage", TestContext.Current.CancellationToken);
+
+        Assert.Contains(Answers.EarlierLine, Opening(1), StringComparison.Ordinal);
+        Assert.DoesNotContain(Answers.EarlierLine, Opening(2), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Ask_TheTimerFiveMinutesAfterTheLastExchange_DropsTheWords()
+    {
+        using var followUps = new FollowUps(_time);
+        var answers = Following(followUps);
+        _llm.Answer("Done.");
+        await answers.AskAsync("what did mining make this month", TestContext.Current.CancellationToken);
+
+        Assert.Equal(FollowUps.Quiet, _time.LastDue);
+        _time.FireAll();
+
+        Assert.Empty(followUps.Earlier());
+        _llm.Answer("Done.");
+        await answers.AskAsync("and last month", TestContext.Current.CancellationToken);
+        Assert.DoesNotContain(Answers.EarlierLine, Opening(1), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Ask_AfterTheShutdownForgets_SendsAndHoldsNoEarlierWords()
+    {
+        using var followUps = new FollowUps(_time);
+        var answers = Following(followUps);
+        _llm.Answer("Done.");
+        await answers.AskAsync("what did mining make this month", TestContext.Current.CancellationToken);
+
+        followUps.Forget();
+        _llm.Answer("Done.");
+        await answers.AskAsync("and last month", TestContext.Current.CancellationToken);
+
+        Assert.DoesNotContain(Answers.EarlierLine, Opening(1), StringComparison.Ordinal);
+        Assert.Empty(followUps.Earlier());
+    }
+
+    [Fact]
+    public async Task Ask_AnExchangeThatEndedInNoAnswer_IsNotCarried()
+    {
+        using var followUps = new FollowUps(_time);
+        var answers = Following(followUps);
+        _llm.Call(("game_action", """{"action": "deploy_landing_gear"}"""));
+        await answers.AskAsync("put the wheels down", TestContext.Current.CancellationToken);
+        _llm.Responses.Enqueue((_, _, _) => throw new LlmException("refused"));
+        await answers.AskAsync("what did mining make this month", TestContext.Current.CancellationToken);
+        _llm.Answer("Done.");
+        await answers.AskAsync("and last month", TestContext.Current.CancellationToken);
+
+        Assert.DoesNotContain(Answers.EarlierLine, Opening(2), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Ask_ACommandAfterAQuestion_IsStillCarriedOut()
+    {
+        using var followUps = new FollowUps(_time);
+        var answers = Following(followUps);
+        _llm.Call(Query());
+        _llm.Answer("Mining made 41,000 aUEC this month.");
+        await answers.AskAsync("what did mining make this month", TestContext.Current.CancellationToken);
+        _llm.Call(("game_action", """{"action": "deploy_landing_gear"}"""));
+
+        var ending = await answers.AskAsync("put the wheels down", TestContext.Current.CancellationToken);
+
+        Assert.Equal(ExchangeOutcome.ActionsHandedOn, ending.Outcome);
+        Assert.Equal("deploy_landing_gear", Assert.Single(Assert.Single(_carried)).Name);
+        Assert.Contains(Answers.EarlierLine, Opening(2), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Ask_MarkersInAnEarlierExchangesQueryResultAndAnswer_ReachNoLaterRequest()
+    {
+        using var followUps = new FollowUps(_time);
+        var answers = Following(followUps);
+        (_store.Columns, _store.Rows, _store.Names) = (["faction", "profit_auec"], [["MARKERFACTION", "41,000"]], ["MARKERFACTION"]);
+        _llm.Call(Query("SELECT faction, sum(profit_auec) AS profit_auec FROM runs WHERE faction = 'MARKERSQL' GROUP BY faction"));
+        _llm.Answer("MARKERFACTION paid 41,000 aUEC, MARKERANSWER.");
+        await answers.AskAsync("what did MARKERQUESTION pay", TestContext.Current.CancellationToken);
+        var first = _llm.Requests.Count;
+
+        (_store.Columns, _store.Rows, _store.Names) = (["profit_auec"], [["14,000"]], []);
+        _llm.Call(Query());
+        _llm.Answer("They paid 14,000 aUEC.");
+        await answers.AskAsync("and last month", TestContext.Current.CancellationToken);
+
+        var later = _llm.Requests.Skip(first).Select(r => System.Text.Encoding.UTF8.GetString(MessagesClient.Write(r).Span)).ToList();
+        Assert.Equal(2, later.Count);
+        Assert.All(later, request =>
+        {
+            Assert.Contains("MARKERQUESTION", request, StringComparison.Ordinal);
+            Assert.DoesNotContain("MARKERSQL", request, StringComparison.Ordinal);
+            Assert.DoesNotContain("MARKERFACTION", request, StringComparison.Ordinal);
+            Assert.DoesNotContain("MARKERANSWER", request, StringComparison.Ordinal);
+        });
+        Assert.DoesNotContain("MARKER", _logText.ToString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>An exchange whose follow-ups <paramref name="followUps"/> holds.</summary>
+    private Answers Following(FollowUps followUps) =>
+        new(_sender, _readings, new ExchangeBudget(TimeProvider.System), Say, (phrases, exchange) => { _carried.Add(phrases); _carriedWith.Add(exchange); }, _time, _log, store: _store, followUps: followUps);
+
+    /// <summary>The text of the first message of request <paramref name="request"/>.</summary>
+    private string Opening(int request) => Assert.IsType<TextBlock>(_llm.Requests[request].Messages[0].Content[0].Value).Text;
 
     private void Say(Saying saying)
     {
