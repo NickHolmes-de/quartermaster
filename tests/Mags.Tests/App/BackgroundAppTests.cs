@@ -1390,7 +1390,51 @@ public sealed class BackgroundAppTests : IDisposable
 
         await app.ShutdownAsync();
         await run;
-        Assert.DoesNotContain("MARKER", _logText.ToString(), StringComparison.Ordinal);
+        AssertNoMarkerInTheLogOrAFile();
+    }
+
+    [Fact]
+    public async Task AskTyped_MarkersInTheQuestionAndTheAnswer_ReachThePanelsAndNoLogNorFile()
+    {
+        // DATA-29: the typed question goes from the conversation panel's field over the pipe, the answer comes back
+        // as a line and in the history, both panels show them, and neither the log nor a file the app wrote holds a
+        // marker. The UI process keeps no log and writes no file of its own.
+        var settings = new Settings { StartWithWindows = false, SetupSeen = true, Overlay = true, SharedButton = PushToTalkButton.Key(0x1D, extended: true) };
+        new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Save(settings);
+        _llm.Answer("MARKER-ANSWER made twelve.");
+        using var app = Build(settings, _pipeName, events: null);
+        var run = app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await Eventually(() => app.VoiceReady);
+        await using var ui = await ConnectUiAsync();
+        await ReadUntilAsync<AppMessage.OverlayState>(ui);
+
+        var conversation = new global::MagsUI.Overlay.ConversationPanelModel();
+        var voice = new global::MagsUI.Overlay.VoicePanelModel(new TimerTime(), work => work());
+        string? asked = null;
+        conversation.AskRequested += question => asked = question;
+        conversation.Field = "what did MARKER-TYPED make";
+        Assert.True(conversation.Send());
+        await ui.WriteAsync(new UiMessage.AskTyped(Assert.IsType<string>(asked)), TestContext.Current.CancellationToken);
+
+        var typed = await ReadUntilAsync<AppMessage.ConversationLine>(ui);
+        var answer = await ReadUntilAsync<AppMessage.ConversationLine>(ui);
+        Assert.Equal((ConversationKind.Answer, "MARKER-ANSWER made twelve."), (answer.Kind, answer.Text));
+        foreach (var line in new[] { typed, answer })
+        {
+            conversation.Add(line);
+            voice.Add(line);
+        }
+
+        await ui.WriteAsync(new UiMessage.ListConversation(), TestContext.Current.CancellationToken);
+        conversation.Show(await ReadUntilAsync<AppMessage.Conversation>(ui));
+        string[] shown = ["“what did MARKER-TYPED make”", "MARKER-ANSWER made twelve."];
+        Assert.Equal(shown, conversation.Lines.Select(line => line.Text));
+        Assert.Equal(shown, voice.Lines.Select(line => line.Text));
+
+        await app.ShutdownAsync();
+        await run;
+        AssertNoMarkerInTheLogOrAFile();
     }
 
     [Fact]
@@ -1427,7 +1471,28 @@ public sealed class BackgroundAppTests : IDisposable
         var log = _logText.ToString();
         Assert.Contains("A typed question was refused, since it is longer than 500 characters", log, StringComparison.Ordinal);
         Assert.Contains("A typed question was refused, since it is empty", log, StringComparison.Ordinal);
-        Assert.DoesNotContain("MARKER", log, StringComparison.Ordinal);
+        AssertNoMarkerInTheLogOrAFile();
+    }
+
+    /// <summary>
+    /// DATA-29: no marker in the app's log, nor in any file under the app's folder, the ledger and the settings among
+    /// them, so that what was said, typed or answered is kept in memory alone (DATA-19). The list of words spelled out
+    /// is DATA-19's exception: a marker word may be in it, alone with its count, never with a word beside it.
+    /// </summary>
+    private void AssertNoMarkerInTheLogOrAFile()
+    {
+        Assert.DoesNotContain("MARKER", _logText.ToString(), StringComparison.OrdinalIgnoreCase);
+        foreach (var file in Directory.EnumerateFiles(_folder, "*", SearchOption.AllDirectories))
+        {
+            var text = File.ReadAllText(file);
+            if (Path.GetFileName(file) is Mags.Voice.Speaking.SpelledWords.FileName or $"{Mags.Voice.Speaking.SpelledWords.FileName}.tmp")
+            {
+                Assert.All(text.Split('\n', StringSplitOptions.RemoveEmptyEntries), line => Assert.Matches(@"^[^\s]+\t\d+$", line));
+                continue;
+            }
+
+            Assert.False(text.Contains("MARKER", StringComparison.OrdinalIgnoreCase), $"A marker is in {Path.GetFileName(file)}.");
+        }
     }
 
     [Theory]

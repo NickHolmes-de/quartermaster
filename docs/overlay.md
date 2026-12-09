@@ -1,6 +1,6 @@
 # The Overlay
 
-The overlay Phase 3 builds: its switch, its two modes, its panels and what each shows, typed questions, the readings, the report window, and the pipe's messages they need (`docs/brief.md` "The Overlay"). It is the design the milestone builds from, so that each build task follows written decisions. Each build task brings the part it built in line with what it built, and moves what is built into the documents of the code it changed (`docs/app.md`, `docs/app-pipe.md`, `docs/app-files.md`, `docs/voice.md`). What is not built yet is marked so in each section.
+The overlay as Phase 3 built it: its switch, its two modes, its panels and what each shows, typed questions, the readings, the report window, and the pipe's messages they use (`docs/brief.md` "The Overlay"). It says what the overlay does and why; the documents of its code say how (`docs/app.md`, `docs/app-pipe.md`, `docs/app-files.md`, `docs/voice.md`), and each section names the types that do its part.
 
 Decided elsewhere, and not repeated here:
 
@@ -9,13 +9,13 @@ Decided elsewhere, and not repeated here:
 - **ADR 0053**: the interactive mode, opened and closed by the overlay's hotkey; a typed question offered no action; what the overlay may do with the game's window; and what it shows of an exchange held in memory only.
 - **ADR 0054**: each part of voice loaded once a run, with the switches in the documents. The silent mode is `docs/voice.md` "The Silent Mode".
 - **The scope's questions**: #165, a silent mode; #614, the derived readings and the report window stay in this milestone; #615, the interactive mode is a toggle, for now.
-- **The requirements**, from the threats this design was scored against (`docs/security/threats-by-boundary.md` "B10"): GAME-14 (the overlay's windows and the game's process), GAME-23 (the watch of the front window), GAME-24 (the interactive mode), GAME-22 (text cleaned before it is shown), GAME-20 (the report window's activation), GAME-19 and DATA-27 (the hotkey), LOCAL-11 (the pipe takes no action to the game), LOCAL-14 (the UI's start), LOCAL-16 (the messages checked), LOCAL-17 (typed questions), DATA-19 (nothing said is written), and DATA-28 and DATA-29 (the history's bound and its test).
+- **The requirements**, from the threats the overlay was scored against (`docs/security/threats-by-boundary.md` "B10"): GAME-14 (the overlay's windows and the game's process), GAME-23 (the watch of the front window), GAME-24 (the interactive mode), GAME-22 (text cleaned before it is shown), GAME-20 (the report window's activation), GAME-19 and DATA-27 (the hotkey), LOCAL-11 (the pipe takes no action to the game), LOCAL-14 (the UI's start), LOCAL-16 (the messages checked), LOCAL-17 (typed questions), DATA-19 (nothing said is written), and DATA-28 and DATA-29 (the history's bound and its test).
 
 The examples here are made up.
 
 ## The Switch
 
-One setting switches the whole overlay, so that a player who doesn't want it pays nothing for it. Built: `docs/app.md` "The UI Executable" and "The Overlay's Hotkey" and `docs/app-pipe.md` "The Overlay" describe it as it is.
+One setting switches the whole overlay, so that a player who doesn't want it pays nothing for it. Its code: `docs/app.md` "The UI Executable" and "The Overlay's Hotkey", and `docs/app-pipe.md` "The Overlay".
 
 - **The setting** is `overlay` in `settings.json`, off by default and not written then (`docs/app-files.md` "The Settings"). It is off by default, so that nothing is drawn over the game until the player asks for it, as the hotkey is none by default (GAME-19).
 - **Where the player sets it**: the tray's "Overlay" item, with a check mark, and a switch on the settings window's General page, kept in step through the background app as "Start with Windows" is (`docs/app-pipe.md` "The Settings"). The tray's item switches the setting, in place of today's show and hide, which is held only while the app runs (`docs/app-pipe.md` "The Overlay"). One switch needs no page of its own; the panels are placed in the overlay itself ("Placing a Panel").
@@ -28,7 +28,7 @@ One setting switches the whole overlay, so that a player who doesn't want it pay
 
 ## Being in Front
 
-The overlay shows only while the game, or the overlay itself, is in front, so that it never draws over another window the player switched to, such as a browser on the same monitor. Built: `ForegroundWatch`, `docs/app.md` "The UI Executable".
+The overlay shows only while the game, or the overlay itself, is in front, so that it never draws over another window the player switched to, such as a browser on the same monitor. Its code: `ForegroundWatch` (`docs/app.md` "The UI Executable").
 
 - **How the UI learns it**: through `SetWinEventHook` for `EVENT_SYSTEM_FOREGROUND` with `WINEVENT_OUTOFCONTEXT` (GAME-23), which loads nothing into any process. The hook is for every process, since one for the game's alone would say when it comes to the front but not when it leaves. The hook runs only while the overlay follows a game. At each event, and once as the hook is set with `GetForegroundWindow`, the UI compares the foreground window with the overlay's own windows by their handles, and asks `GetWindowThreadProcessId` for its process, which it compares with the game's process ID the background app sent. It reads nothing else of the foreground window, its title and program included, and logs nothing of it (GAME-23). No handle to the game's process is opened by the UI (GAME-14).
 - **The game's window** is the foreground window whose process is the game's. Its monitor (`MonitorFromWindow`) is the monitor the panels are placed on ("Placing a Panel"), read again each time the game comes to the front, and its working area (`GetMonitorInfo`) read again as the displays change (Avalonia's `Screens.Changed`), since the UI has no window of its own that takes `WM_DISPLAYCHANGE`.
@@ -37,7 +37,7 @@ The overlay shows only while the game, or the overlay itself, is in front, so th
 
 ## The Modes
 
-Two modes, as ADR 0053 bounds them. Built: `OverlayFollower` owns the mode, `PanelWindow` and `BackdropWindow` draw it (`docs/app.md` "The UI Executable"), with each frame's switch and dragging ("Placing a Panel").
+Two modes, as ADR 0053 bounds them. `OverlayFollower` owns the mode, `PanelWindow` and `BackdropWindow` draw it (`docs/app.md` "The UI Executable"), with each frame's switch and dragging ("Placing a Panel").
 
 ### Always On
 
@@ -52,7 +52,7 @@ Two modes, as ADR 0053 bounds them. Built: `OverlayFollower` owns the mode, `Pan
 - **A mode that can't take the front closes at once**, as when the UI outlived an earlier run of the background app with its window open and so was passed no right, or no screen is known for the backdrop, so that a backdrop never takes the clicks while the game keeps the keyboard. The press then does nothing the player sees.
 - **Each press is logged at the step where it stopped**, with no detail of the game or the PC (DATA-5), so that a press that opened nothing in play says why: in the background app, the press dropped and why (the switch off, no UI connected, the game not seen running), or the foreground passed or not and why (the UI not started by this run of the app, or Windows' error code from `AllowSetForegroundWindow`); then, since the UI keeps no log, what the UI did, sent back as a `hotkeyOutcome` and logged by the app: the mode opened or closed, the press ignored as the overlay isn't shown, or the mode closed again at once as its backdrop didn't show or no window of the overlay took the front (`docs/app-pipe.md` "The Overlay").
 - **The backdrop**: a window over the whole of the game's monitor, dimmed a little, under the panels, which are raised above it as it shows. It takes every click not on a panel, so that a click beside a panel never reaches the game, which would take the focus back with the mode still open. It never takes the focus itself (`WS_EX_NOACTIVATE`), so that a click on it leaves the focus with the panel that has it and doesn't raise it over the panels. It shows, at its top, the hotkey that closes the mode, by its name ("Alt+O closes"), so that the player always sees the way back.
-- **What it shows**: every always-on panel the player chose, framed, each with its title and a switch for whether it shows in the always-on mode; the panels the player hid, dimmed, so that they can be shown again; and the interactive panels, the conversation and the status ("The Panels"). Each can be dragged by its frame ("Placing a Panel"). Built: every panel framed with its title, whether or not it has something to show, the conversation panel among them, with its switch, labelled "Always on", on each panel that shows in the always-on mode, the status, voice and readings' panels; a panel switched off has its view at 40 % opacity (`PanelWindow.DimmedOpacity`).
+- **What it shows**: every panel, framed with its title, whether or not it has something to show, the conversation and status panels among them ("The Panels"). Each panel that shows in the always-on mode, the status, voice and readings' panels, has a switch, labelled "Always on", for whether it shows there; one the player switched off has its view at 40 % opacity (`PanelWindow.DimmedOpacity`), so that it can be switched on again. Each can be dragged by its frame ("Placing a Panel").
 - **Closing by the hotkey**: the UI hides the backdrop and the interactive panels, puts the always-on styles back, and makes the window it kept the foreground window again (`SetForegroundWindow`), if it still exists (GAME-24). It may, since its own window is in front at that moment.
 - **Closing because another window took the front**, as on Alt+Tab or the Windows key: the mode closes, its styles go back, and the focus is left where the player put it, so that the overlay never pulls the game forward over a window the player chose. The overlay then hides, since the game is not in front ("Being in Front"). The game's own window counts as another once one of the overlay's windows has had the front, so that Alt+Tab back to the game closes the mode too, but the game still in front in the moment before the overlay's window is activated does not.
 - **Closing as the game stops**, with the overlay, and **as the link to the background app ends**, since the overlay shows only while it is connected (GAME-24).
@@ -63,7 +63,7 @@ Two modes, as ADR 0053 bounds them. Built: `OverlayFollower` owns the mode, `Pan
 
 A panel is a block of the overlay with one job, drawn in a window of its own. Each panel kind is a case of a closed hierarchy in the UI (`OverlayPanel`), so that a new one fails the build until it has its view, its modes and its default place.
 
-- **A window per panel**, not one window over the monitor holding them all, so that a change redraws only that panel's small surface, and a panel's place is its window's place. Built (`OverlayPanel`, `PanelWindow`, `docs/app.md` "The UI Executable"). What a window each costs, measured as it was built, on the published UI shown over another window with the status panel: one panel window, a working set of 78.5 MB; six, 80.9 MB, about 0.5 MB each, with private bytes 28 MB higher, which the working set target does not judge. So a window each stays far inside ADR 0044's 150 MB, and the panels keep a window each.
+- **A window per panel**, not one window over the monitor holding them all, so that a change redraws only that panel's small surface, and a panel's place is its window's place (`OverlayPanel`, `PanelWindow`, `docs/app.md` "The UI Executable"). What a window each costs, measured as it was built, on the published UI shown over another window with the status panel: one panel window, a working set of 78.5 MB; six, 80.9 MB, about 0.5 MB each, with private bytes 28 MB higher, which the working set target does not judge. So a window each stays far inside ADR 0044's 150 MB, and the panels keep a window each.
 - **What a panel holds**: its kind, the modes it shows in, whether the player chose it for the always-on mode, and its place.
 - **Which mode shows each**:
 
@@ -78,21 +78,21 @@ A panel is a block of the overlay with one job, drawn in a window of its own. Ea
 
 - **Chosen by the player**: each always-on panel can be switched off for the always-on mode from its frame in the interactive mode. All are chosen by default, since each shows only while it has something to say. The conversation and status panels always show in the interactive mode, since that is what the mode is for.
 - **The notebook's and goals' panels** come in their own milestone, as panels of this system.
-- **The text a panel shows from the game or the LLM is cleaned** (GAME-22): GAME-13's characters are replaced, through one function both executables reach in `src/Shared/` (`UnsafeCharacters.Replace` in `Mags.Protocol`), since the UI references nothing of the backend's (`docs/app-wiring.md` "The Projects"). Built.
+- **The text a panel shows from the game or the LLM is cleaned** (GAME-22): GAME-13's characters are replaced, through one function both executables reach in `src/Shared/` (`UnsafeCharacters.Replace` in `Mags.Protocol`), since the UI references nothing of the backend's (`docs/app-wiring.md` "The Projects").
 - **The look**: the placeholder's dark, translucent background and Mags Dark's text colours, with no frame in the always-on mode, so that a panel reads as a note over the game and not as a window (`docs/app.md` "The UI Executable").
 - **At rest a panel draws nothing**: no timer or animation runs while what it shows doesn't change, so that the UI's CPU target holds (ADR 0044). The voice panel's sign and a fade run only while they are needed.
 
 ### Placing a Panel
 
 - **A place is held relative to the game's monitor**, so that it survives a change of resolution or of monitor: the corner of the monitor nearest the panel (`topLeft`, `topRight`, `bottomLeft`, `bottomRight`), and the panel's distance from that corner as a share of the monitor's width and of its height. A panel placed against the right edge at 1920 pixels stays against it at 2560.
-- **A panel is never off the monitor**: as it is placed, it is moved in until it lies wholly on the game's monitor, so that a smaller monitor can't hide one. One larger than the monitor is at its top-left corner. Built (`PanelPlace`).
-- **Moved by dragging** it in the interactive mode, by a left press anywhere on it but its switch, and on the conversation panel anywhere but its own view, so that its history scrolls and its field takes clicks. The window follows the pointer. A press that moves the panel less than 4 pixels each way is a click, which sends nothing, so that the panel keeps following its default place. A drag that ends without a release, as when the capture is lost or the mode closes, puts the panel back. As the drag ends, the UI works out the corner nearest the window's centre and the shares, each from 0 to 1 (`PanelPlace.Of`), and sends a `setPanel` with the panel's switch as the player last flipped it; the background app checks it (LOCAL-16), writes it and sends back the panels as it holds them, as for any setting (`docs/app-pipe.md` "The Settings"). A panel shows where the app says, never where it was dropped, so that a write that failed puts it back; one that could not be sent goes back at once. A flip of the switch sends a `setPanel` with the place the panel was last dropped at, so that a drop and a flip made before the app answers keep both. Built.
-- **The settings** hold `overlayPanels`, one entry for each panel the player moved or switched off: its `panel`, `shown`, `corner`, `x` and `y`. A panel with no entry is at its default place and chosen, and none is written until the player changes one, so that a later build can move a default. Built (`docs/app-files.md` "The Settings").
+- **A panel is never off the monitor**: as it is placed, it is moved in until it lies wholly on the game's monitor, so that a smaller monitor can't hide one. One larger than the monitor is at its top-left corner (`PanelPlace`).
+- **Moved by dragging** it in the interactive mode, by a left press anywhere on it but its switch, and on the conversation panel anywhere but its own view, so that its history scrolls and its field takes clicks. The window follows the pointer. A press that moves the panel less than 4 pixels each way is a click, which sends nothing, so that the panel keeps following its default place. A drag that ends without a release, as when the capture is lost or the mode closes, puts the panel back. As the drag ends, the UI works out the corner nearest the window's centre and the shares, each from 0 to 1 (`PanelPlace.Of`), and sends a `setPanel` with the panel's switch as the player last flipped it; the background app checks it (LOCAL-16), writes it and sends back the panels as it holds them, as for any setting (`docs/app-pipe.md` "The Settings"). A panel shows where the app says, never where it was dropped, so that a write that failed puts it back; one that could not be sent goes back at once. A flip of the switch sends a `setPanel` with the place the panel was last dropped at, so that a drop and a flip made before the app answers keep both.
+- **The settings** hold `overlayPanels`, one entry for each panel the player moved or switched off: its `panel`, `shown`, `corner`, `x` and `y`. A panel with no entry is at its default place and chosen, and none is written until the player changes one, so that a later build can move a default (`docs/app-files.md` "The Settings").
 - **The default places**, to be tried in play: the voice panel on the left, halfway down, below the status panel with room for its every line in the interactive mode at up to 150 % scaling; the readings in a column at the top right, hydrogen, then trip fuel, then earnings; the status panel at the top left, 24 pixels in on a 1920 by 1080 working area, where the placeholder was; the conversation panel in the middle.
 
 ## The Voice Panel
 
-What the player said and what the app answered, as it happens, so that the player sees what was heard and never wonders whether the app works. In the silent mode it is where everything voice would say is shown (`docs/voice.md` "The Silent Mode"). Built: `VoicePanel` over `VoicePanelModel` (`docs/app.md` "The UI Executable"), from what the background app sends (`docs/app-pipe.md` "The Overlay"), in both modes and in the silent mode.
+What the player said and what the app answered, as it happens, so that the player sees what was heard and never wonders whether the app works. In the silent mode it is where everything voice would say is shown (`docs/voice.md` "The Silent Mode"). Its code: `VoicePanel` over `VoicePanelModel` (`docs/app.md` "The UI Executable"), from what the background app sends (`docs/app-pipe.md` "The Overlay"), in both modes and in the silent mode.
 
 - **The stages it shows**, each from the background app as it happens ("The Pipe's Messages"):
   - **Listening**, while a push-to-talk button is held: "Listening", with "chat muted" in private mode once the mute key went down, or "chat open" in shared mode, so that the player sees whether their chat hears them (`docs/voice-listening.md` "The Two Modes"). A private press whose mute key was refused shows "chat not muted".
@@ -111,7 +111,7 @@ What the player said and what the app answered, as it happens, so that the playe
 
 ## The Conversation Panel and Typed Questions
 
-A lasting record of what was said, to scroll back through, and a field to type a question, in the interactive mode only. Built: the history (`ConversationHistory`) and typed questions in the background app (`docs/app-pipe.md` "The Overlay", `docs/voice-llm.md` "When It Is Called"), and the panel, `ConversationPanel` over `ConversationPanelModel`, in the UI (`docs/app.md` "The UI Executable").
+A lasting record of what was said, to scroll back through, and a field to type a question, in the interactive mode only. Its code: the history (`ConversationHistory`) and typed questions in the background app (`docs/app-pipe.md` "The Overlay", `docs/voice-llm.md` "When It Is Called"), and the panel, `ConversationPanel` over `ConversationPanelModel`, in the UI (`docs/app.md` "The UI Executable").
 
 ### The Panel
 
@@ -142,7 +142,7 @@ A lasting record of what was said, to scroll back through, and a field to type a
 
 What the settings window's Status page shows, in the interactive mode, so that the player sees the app's state without leaving the game.
 
-Built: `StatusPanel` over `StatusPanelModel` (`docs/app.md` "The UI Executable").
+Its code: `StatusPanel` over `StatusPanelModel` (`docs/app.md` "The UI Executable").
 
 - **Its lines**, in the interactive mode, from the messages the Status page reads already (`appState`, `telemetryState`, `voiceState`), in the page's same words, which both take from one place (`StatusWords`), so that the two never say it apart: the game and its build, telemetry, what the build offers, voice with its notes, and the ledger, each under its name. The game's channel and build are cleaned (GAME-22). The link to the background app is not a line: the overlay shows only while it is connected. Nor are the steps left: the settings window is where they are done.
 - **No actions**: "Switch on", "Try voice again" and the steps stay on the settings window and the tray, so that the overlay's mode is for reading and asking, and an action never starts from a window over the game (ADR 0052).
@@ -151,7 +151,7 @@ Built: `StatusPanel` over `StatusPanelModel` (`docs/app.md` "The UI Executable")
 
 ## The Readings
 
-The derived readings (`docs/brief.md` "Derived Readings") as panels. Each passes the test for a feature (`docs/brief.md` "The Test for a Feature") or is not shown. Each is worked out in the background app, where its sources are, and sent to the UI only when its shown value changes, so that the UI only draws (ADR 0043) and does nothing while nothing changes (ADR 0044). Each is sent only while a UI is connected with the overlay on, and as a UI connects with its value now, none included, since the UI starts afresh with each game. Built: `OverlayReadings` and `EarningsWatch` in the background app (`docs/app-pipe.md` "The Overlay"), and `HydrogenPanel`, `TripFuelPanel` and `EarningsPanel` over their models in the UI. In the interactive mode each shows whole, and says so when it has no reading.
+The derived readings (`docs/brief.md` "Derived Readings") as panels. Each passes the test for a feature (`docs/brief.md` "The Test for a Feature") or is not shown. Each is worked out in the background app, where its sources are, and sent to the UI only when its shown value changes, so that the UI only draws (ADR 0043) and does nothing while nothing changes (ADR 0044). Each is sent only while a UI is connected with the overlay on, and as a UI connects with its value now, none included, since the UI starts afresh with each game. Its code: `OverlayReadings` and `EarningsWatch` in the background app (`docs/app-pipe.md` "The Overlay"), and `HydrogenPanel`, `TripFuelPanel` and `EarningsPanel` over their models in the UI. In the interactive mode each shows whole, and says so when it has no reading.
 
 ### Which Pass the Test
 
@@ -179,7 +179,7 @@ The derived readings (`docs/brief.md` "Derived Readings") as panels. Each passes
 
 ### Earnings
 
-One panel of up to three lines, each shown only when it has a figure. Built: `EarningsWatch` and `LedgerEarnings` in the background app (`docs/app-pipe.md` "The Overlay", `docs/ledger-measures.md` "This Session's Earnings"), and `EarningsPanel` over `EarningsPanelModel` in the UI.
+One panel of up to three lines, each shown only when it has a figure. Its code: `EarningsWatch` and `LedgerEarnings` in the background app (`docs/app-pipe.md` "The Overlay", `docs/ledger-measures.md` "This Session's Earnings"), and `EarningsPanel` over `EarningsPanelModel` in the UI.
 
 - **This session's aUEC per hour**: the session's watched entries so far, all but the spending kept apart (`docs/ledger-runs.md` "Kept Apart"), over its time in the universe so far, less the gaps while the app was not watching. Shown from 15 minutes into the session, so that one early sale doesn't show as a wild rate. Rounded to 100 aUEC an hour, and sent when the rounded figure changes, which the passing time does alone. "This session: 61,300 aUEC an hour."
 - **The current run's costs so far**: the open run's activity, its costs so far and its age, as the report shows an open run (`docs/ledger-runs.md` "How a Run Is Made"). Only a run with an entry in this session; with more than one, the one started last. "Trading: 12,400 aUEC spent, 25 min", and past an hour "2 h 15 min".
@@ -189,7 +189,7 @@ One panel of up to three lines, each shown only when it has a figure. Built: `Ea
 
 ## The Report Window
 
-A normal window of the UI process, read away from play, in place of `mags report` in a terminal (`docs/brief.md` "The Overlay"). It works with the overlay switched off, so that the overlay can be turned off at once without losing the report (#32). Built: `ReportWindow` over `ReportModel` and `UnplacedPageModel` in the UI, and `ReportAsks`, `ReportPages` and `UnplacedAsks` in the background app.
+A normal window of the UI process, read away from play, in place of `mags report` in a terminal (`docs/brief.md` "The Overlay"). It works with the overlay switched off, so that the overlay can be turned off at once without losing the report (#32). Its code: `ReportWindow` over `ReportModel` and `UnplacedPageModel` in the UI, and `ReportAsks`, `ReportPages` and `UnplacedAsks` in the background app.
 
 - **Opened** by the tray's "Report": a connected UI is sent `showReport`, and otherwise the UI is started with `--report`, which opens the report window in place of the settings window (`docs/app.md` "The UI Executable"), and sent `showReport` as it connects, since a UI already running but not connected opens its settings window for that second start. It is a window like the settings window, with a frame, in the taskbar, and takes the focus as any window does, since the player clicked the tray to open it. It is activated only by that click, never as the game has the focus (GAME-20). `mags report` stays, for the developer.
 - **Its pages**, listed beside the page shown: Earnings (aUEC per hour by activity, ship, faction and difficulty, with the spread, and the runs behind the figures), Running costs (by ship and kind, with the hours flown), Losses (by ship), and Fuel between stops (by ship and route, the unnamed legs and the spoiled ones), each with the rows `mags report` prints (`ReportWriter`'s, `docs/ledger-measures.md`), and the unplaced entries. A table's columns are each as wide as their widest cell, and a column empty in every row is left out, as the console leaves it out. A wide table scrolls sideways.
@@ -201,38 +201,38 @@ A normal window of the UI process, read away from play, in place of `mags report
 
 ## The Pipe's Messages
 
-What the design adds to the pipe (`docs/app-pipe.md` "The Messages"), by direction. Each is added by the task that builds its part, which raises the protocol's version and moves its line into `docs/app-pipe.md`. No message carries an action to the game (LOCAL-11).
+The pipe's messages the overlay and the report window use, by direction, in short; each is described in full in `docs/app-pipe.md` "The Messages". No message carries an action to the game (LOCAL-11).
 
 **From the app:**
 
-- **`overlayState`**, changed: whether the switch is `on`, and the game's `processId` while it runs and the switch is on, or null. It replaces `shown`, since the UI works out from the two and the foreground window whether the overlay shows. Built.
-- **`overlayHotkeyPressed`**, with nothing more: a press of the hotkey, for the interactive mode. Built.
-- **`panels`**: each panel's entry as the settings hold it (`panel`, `shown`, `corner`, `x`, `y`), sent as a UI connects and after each `setPanel`. Built.
-- **`voiceStage`**: the voice panel's passing stage: `listening` with the `mode` and `chatMuted` (`muted`, `open` or `notMuted`), `waiting`, `speaking`, or `idle`. Built.
-- **`conversationLine`**: a line added to the history, with its `id`, `kind` (`heard`, `typed`, `sent`, `answer`, `clip`, `callout`, `debrief`), its `time` of day and its `text`, sent as it is spoken or shown. The voice panel and the conversation panel both read it. Built.
-- **`conversation`**: the whole history, the lines as above, in answer to `listConversation`. Built.
-- **`hydrogenReading`**: the `minutes`, or null. Built.
-- **`tripFuelReading`**: each kind's `kind`, `legs`, `usualShare`, `leftAfterUsual`, `mostShare`, `leftAfterMost` and `verdict` (`enough`, `tight` or `notEnough`), or null. Built.
-- **`earningsReading`**: the session's `ratePerHour`, the open run's `activity`, `spent` and `minutes`, and the last run's `activity` and `profit`, each or null. Built.
-- **`showReport`**, with `unplaced`: the tray's "Report", or "Label entries" at the unplaced entries' page, for a connected UI. Built.
-- **`reportPeriods`**: the `months` offered, as `yyyy-MM`, newest first. Built.
-- **`reportPage`**: the `period`, the `page` (`earnings`, `runningCosts`, `losses` or `fuel`), its `notes`, its `tables`, each with its `title` and its `rows` of cells, and the `rowsLeftOut`. Built.
-- **`unplacedEntries`**: the `listing`'s number, the `kinds`, each with its `id`, whether it is a `credit`, its `words`, its `count` and its `entries`, each with its `id` and `text`, the `stops`, each with its `words` and its `charges`, and the `leftOut`. Built.
+- **`overlayState`**, changed: whether the switch is `on`, and the game's `processId` while it runs and the switch is on, or null. It replaces `shown`, since the UI works out from the two and the foreground window whether the overlay shows.
+- **`overlayHotkeyPressed`**, with nothing more: a press of the hotkey, for the interactive mode.
+- **`panels`**: each panel's entry as the settings hold it (`panel`, `shown`, `corner`, `x`, `y`), sent as a UI connects and after each `setPanel`.
+- **`voiceStage`**: the voice panel's passing stage: `listening` with the `mode` and `chatMuted` (`muted`, `open` or `notMuted`), `waiting`, `speaking`, or `idle`.
+- **`conversationLine`**: a line added to the history, with its `id`, `kind` (`heard`, `typed`, `sent`, `answer`, `clip`, `callout`, `debrief`), its `time` of day and its `text`, sent as it is spoken or shown. The voice panel and the conversation panel both read it.
+- **`conversation`**: the whole history, the lines as above, in answer to `listConversation`.
+- **`hydrogenReading`**: the `minutes`, or null.
+- **`tripFuelReading`**: each kind's `kind`, `legs`, `usualShare`, `leftAfterUsual`, `mostShare`, `leftAfterMost` and `verdict` (`enough`, `tight` or `notEnough`), or null.
+- **`earningsReading`**: the session's `ratePerHour`, the open run's `activity`, `spent` and `minutes`, and the last run's `activity` and `profit`, each or null.
+- **`showReport`**, with `unplaced`: the tray's "Report", or "Label entries" at the unplaced entries' page, for a connected UI.
+- **`reportPeriods`**: the `months` offered, as `yyyy-MM`, newest first.
+- **`reportPage`**: the `period`, the `page` (`earnings`, `runningCosts`, `losses` or `fuel`), its `notes`, its `tables`, each with its `title` and its `rows` of cells, and the `rowsLeftOut`.
+- **`unplacedEntries`**: the `listing`'s number, the `kinds`, each with its `id`, whether it is a `credit`, its `words`, its `count` and its `entries`, each with its `id` and `text`, the `stops`, each with its `words` and its `charges`, and the `leftOut`.
 
 **From the UI:**
 
-- **`setOverlay`**, with `on`, from the General page's switch. Built.
-- **`hotkeyOutcome`**, with the `outcome` of a press of the hotkey, for the app's log ("Interactive"). Built.
-- **`setPanel`**, with a panel's `panel`, `shown`, `corner`, `x` and `y`. Built.
-- **`listConversation`**, with nothing more. Built.
-- **`askTyped`**, with the `text`, at most 500 characters. Built.
-- **`setSilentMode`**, with `on` (`docs/voice.md` "The Silent Mode"). Built.
-- **`askReport`**, with the `period`: `all` or a month as `yyyy-MM`. Built.
-- **`listUnplaced`**, with nothing more. Built.
-- **`setLabel`**, with the `listing`, the `id` of the kind, entry or charge, and the `choice` (`contractEarning` to `spendingApart`, `LabelChoice`), so that no text crosses for an answer. Built.
+- **`setOverlay`**, with `on`, from the General page's switch.
+- **`hotkeyOutcome`**, with the `outcome` of a press of the hotkey, for the app's log ("Interactive").
+- **`setPanel`**, with a panel's `panel`, `shown`, `corner`, `x` and `y`.
+- **`listConversation`**, with nothing more.
+- **`askTyped`**, with the `text`, at most 500 characters.
+- **`setSilentMode`**, with `on` (`docs/voice.md` "The Silent Mode").
+- **`askReport`**, with the `period`: `all` or a month as `yyyy-MM`.
+- **`listUnplaced`**, with nothing more.
+- **`setLabel`**, with the `listing`, the `id` of the kind, entry or charge, and the `choice` (`contractEarning` to `spendingApart`, `LabelChoice`), so that no text crosses for an answer.
 
 - **The bound holds for each**: the history is bounded by its `conversation` message's size, and a report page is cut to fit.
-- **The outbox holds 32** (`PipeServer.OutboxLength`, "The Messages" in `docs/app-pipe.md`), raised before the burst grew, so that no task that adds to it has to count. Built. The burst as a UI connects is 12 messages today, `panels` among them, and 14 with an action running; the three readings bring it to 17. A typed answer's sentences come as fast as they are checked, at most three, and the report window's pages come together as it asks for a period. 32 still bounds what a client that reads nothing can hold.
+- **The outbox holds 32** (`PipeServer.OutboxLength`, "The Messages" in `docs/app-pipe.md`), so that a message added to the burst needs no count of its own. The burst as a UI connects is 12 messages, `panels` among them, and 14 with an action running; the three readings bring it to 17. A typed answer's sentences come as fast as they are checked, at most three, and the report window's pages come together as it asks for a period. 32 still bounds what a client that reads nothing can hold.
 
 ## Its Memory and CPU
 

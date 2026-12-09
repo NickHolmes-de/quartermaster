@@ -20,7 +20,7 @@ Each threat is scored by likelihood and impact, each from 1 to 5, and its score 
 
 The driving threats are those scoring 12 or more, and every threat of impact 5 whose likelihood is 2 or more, since a critical outcome is not made acceptable by being unlikely. Under each boundary (`docs/security/threats-by-boundary.md`), a STRIDE letter with no line was considered and found nothing beyond the lines given. Repudiation has no line anywhere: the app has one user, who is also the only one who could deny an entry.
 
-Threats that begin in `[Ledger]`, `[Voice]`, `[Crew]` and `[Install]`, and those of `[Overlay]`, the settings window's (T62 to T67) and the overlay's as `docs/overlay.md` designs it (T33, T34, T65, T67 to T73), are scored in full. Those of later phases are a line each, scored so that their rank is known, and are written in full when their phase is planned (`docs/security/README.md` "How a Requirement Is Written").
+Threats that begin in `[Ledger]`, `[Voice]`, `[Crew]` and `[Install]`, and those of `[Overlay]`, the settings window's (T62 to T67) and the overlay's as `docs/overlay.md` describes it (T33, T34, T65, T67 to T73), are scored in full. Those of later phases are a line each, scored so that their rank is known, and are written in full when their phase is planned (`docs/security/README.md` "How a Requirement Is Written").
 
 ## Assets
 
