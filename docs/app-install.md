@@ -82,6 +82,7 @@ A copy the developer runs from `artifacts/publish/`, or a build's output, beside
 - **They share the data folder**, `%LOCALAPPDATA%\Mags`, and so the ledger, the settings and the log.
 - **They share the single instance**, `Local\Mags.BackgroundApp`: only one runs at a time. Starting the other while one runs opens the running one's settings window and exits (`docs/app.md` "The Process"). To switch, quit the one that runs first.
 - **The Run key names whichever started last** with "Start with Windows" on, since each start with the choice on writes the key again when it names another path. Uninstalling the installed copy deletes the key only when it names the install, and leaves one that names the other copy.
+- **A copy published with `-Transcript`** writes `transcript.jsonl` in the shared folder (`docs/app-files.md` "The Transcript", which #649 builds); the installed copy never does, since no release is packed with it (DEV-18).
 - **Only the installed copy looks for updates and applies them** ("Updates"). The other finds no install, and Velopack does nothing in it.
 - **Uninstalling stops only the installed copy**, since Velopack force-stops the processes running from the install folder.
 - **On Windows before 11 24H2**, the copy from `artifacts/publish/` shows the console window of #39, which the installer's minimum Windows keeps from an installed copy.

@@ -7,7 +7,7 @@ Read only what a task names or needs.
 - [The Install and Its Updates](app-install.md): building a release with `scripts/pack.ps1` and what `artifacts/releases/` holds, installing with `Setup.exe` and how the app takes part (its install folder, Velopack's start, the locator and the folders' guard), updates (pointing `updateFeed` at a feed, when the app looks, the checks, and applying an update at the start or from the tray), uninstalling and where the data stays, and a copy run beside an install.
 - [The Wiring and the Projects](app-wiring.md): how the app's parts are built and wired, and the projects the code is split into and what each references.
 - [The Pipe to the UI](app-pipe.md): the named pipe the UI process talks to, who can open it, its messages and their bound, the version handshake, what is posted to the dispatcher, the settings the window shows and changes, the overlay's state and reading, the settings window's actions, and what is logged.
-- [The App's Files](app-files.md): where its files live and how the ledger's file is shared, the settings, and the app's log.
+- [The App's Files](app-files.md): where its files live and how the ledger's file is shared, the settings, the developer's transcript of exchanges, and the app's log.
 - [Measuring](app-measuring.md): how the app is measured against the brief's targets, with voice loaded.
 - [The Console Commands](app-commands.md): the player's console commands, `report` and `label` among them.
 - [The Ledger](ledger.md): the principles of the record, its file and how its format changes, the raw events and the context each carries, what is never kept, the sessions and entries derived from them, crashes and gaps, and where its parts are.

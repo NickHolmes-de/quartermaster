@@ -1,6 +1,6 @@
 # The App's Files
 
-The part of the background app (`docs/app.md`) on the files it writes: where they live, how the ledger's file is shared, the settings and the app's log.
+The part of the background app (`docs/app.md`) on the files it writes: where they live, how the ledger's file is shared, the settings, the transcript and the app's log.
 
 ## Where Its Files Live
 
@@ -15,6 +15,7 @@ Every file the app writes is in its folder under the player's local application 
 | `cache\` | The telemetry definitions per channel (`docs/telemetry-signals.md` "The Definitions") | Any part that loads them |
 | `clips\` | The prerecorded clips, with `clips.txt` naming each one's words and voice (`docs/voice-speaking.md` "The Clips") | `mags voice clips` |
 | `spelled-words.txt` | Each word the speaking voice has spelled out, with its count, and its temporary file while it is written (`docs/voice-speaking.md` "The Speaking Voice") | The background app, once voice has loaded |
+| `transcript.jsonl` | Each exchange as it was heard, sent, answered and spoken, one JSON object a line ("The Transcript") | The background app, only in a build published with `-Transcript` |
 | `universe\<CHANNEL>.db` | The universe's file for a channel, a SQLite database built from the player's own `Data.p4k` (`docs/universe-store.md` "The Universe's File"), and its temporary file `<CHANNEL>.db.<random>.tmp` while it is written | `mags game-data update` |
 - **SQLite's DLL is not here**: `sqlite3.dll`, sqlite.org's prebuilt 3.54.1 for Windows x64, ships beside the executable, as the speech-to-text's DLLs do (ADR 0031). `scripts/publish.ps1` copies it there through `scripts/get-sqlite.ps1`, which downloads and checks it into `artifacts/tools/`, and `Mags.Store`'s build copies it from there into the build's output, so that the tests load it as the app does; a build without it fails, naming the script. `SqliteLibrary` checks its SHA-256 before it first loads it, by its full path (DEV-13).
 - **The folder is created with `Directory.CreateDirectory`**, and takes the access Windows gives a new folder there. The app sets no access list on it or its files (DATA-2).
@@ -54,12 +55,22 @@ The background app writes the ledger while the game runs, and the console comman
 - **A file that can't be read for now** (`IOException`, `UnauthorizedAccessException`), as while an antivirus or backup tool holds it, is logged by the exception's type and never replaced: at the start the defaults are used; a change reads it once more after 100 ms, and when it still can't be read, writes nothing and is not kept, as a file that can't be written is not; and loading voice keeps the settings the app already holds. So a passing lock never costs the picked buttons, the mute key or the game's folder.
 - **No secret is ever a setting** (DATA-15, from Phase 2).
 
+## The Transcript
+
+The developer's record of what Mags actually heard, did and said, so that a failed answer can be read rather than guessed at. The app's log can't show it, since it holds no words or values (DATA-5, DATA-19). #649 builds it.
+
+- **Only in a build of the developer's own** (DATA-30): `pwsh scripts/publish.ps1 -Transcript` defines the constant `TRANSCRIPT` and stamps `.transcript` after the commit in the informational version (`0.5.0+<sha>.transcript`), so that the log's first line shows which build ran. The developer runs it from `artifacts/publish/` beside the install (`docs/app-install.md` "A Copy Beside an Install"). A build without the constant writes nothing and offers no switch, and `scripts/pack.ps1` publishes without it and refuses a build that names it (DEV-18), so that no release writes one. A NativeAOT build is used rather than Debug, so that play runs on the code a release runs.
+- **One file, always appended to**, by the background app as each exchange ends, spoken or typed, with no bound and no rotation. When its lines no longer match what the app sends, after a change of the prompt or the tools, the developer deletes or archives it by hand.
+- **One line an exchange**: when it started and ended, whether it was spoken or typed, the words as recognised or typed, each request's messages as sent (the opening with its date, state note, situation and names' line, then each round's tool calls with their input, the SQL included, and each result or refusal as sent back), the model, each request's token counts and time, the answer as spoken, sentence by sentence, the clips said, and how the exchange ended, in the log's words. The system prompt and the tools are left out, since they are the build's and the same in every line.
+- **Never in the log**: no line of it reaches `mags.log` (DATA-30).
+- **Read by the developer**: a Claude session can't read the app's folder (DEV-8). The developer pastes what they choose to review into a session, a decision of theirs under R5 (`docs/security/threat-model.md` "Accepted Risks"), and nothing of it goes into the repo, an issue or a commit. `mags voice measure-llm` replays its questions over the player's own store (#650), run by the developer for the same reason.
+
 ## The App's Log
 
 The background app logs to `mags.log` through `AppLog` (`src/Backend/Mags.Core/Logging/AppLog.cs`), which keeps the previous run's and writes the profile folder as `%USERPROFILE%`. It stays on `AppLog` rather than `Microsoft.Extensions.Logging` (#35), since the app is not on the Generic Host ("The Wiring" in `docs/app-wiring.md`), no package is needed, and it already meets the ground rules.
 
 - **What happened, and no values** (DATA-5): kinds, counts and durations, never an amount, a name, an ID, a location, or a frame or line. An exception that may carry input is logged by its type and the method that raised it (DATA-6). `AppLog.Describe` gives that text, with the method taken from the stack trace's first line up to its parameters, and the same for the exception within it. `AppLog.Error` writes an exception only through it, and no call logs an exception's message.
-- **The first line names the version**, `0.4.0+<sha>`, with `.dirty` for a build from uncommitted changes, as `Directory.Build.props` stamps it. The app reads it from `BuildVersion.Informational`, a constant the project's `WriteBuildVersion` target generates after the SDK has stamped the informational version, so that nothing reads an attribute at run time. A test checks the constant against the assembly's informational version.
+- **The first line names the version**, `0.5.0+<sha>`, with `.dirty` for a build from uncommitted changes, as `Directory.Build.props` stamps it, and `.transcript` for a build that writes the transcript ("The Transcript"), before any `.dirty`. The app reads it from `BuildVersion.Informational`, a constant the project's `WriteBuildVersion` target generates after the SDK has stamped the informational version, so that nothing reads an attribute at run time. A test checks the constant against the assembly's informational version.
 - **The garbage collections** of each generation since the app started are written as the app starts, every 5 minutes and at the shutdown's first step (`CollectionCounts`), as `Garbage collections: gen 0 N, gen 1 N, gen 2 N`, so that "Measuring" in `docs/app-measuring.md` can read them.
 - **A line is put together once**: the time, formatted into it, the level and the message are copied into one buffer on the stack, or a rented one for a long line, and written in one call, since the writer flushes at each, so that a line makes no string of its own.
 - **A line after the log is closed** is dropped: `Dispose` sets a flag under the writer's lock, and a later line does nothing, so that a thread that logs late, such as the telemetry connection's while the app shuts down, never throws.

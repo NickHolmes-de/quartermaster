@@ -55,6 +55,10 @@ From `[Install]`, `scripts/pack.ps1` packs what `scripts/publish.ps1` publishes 
 
 > **DEV-17** `[Install]` `vpk` MUST be a local tool, pinned to its version in `.config/dotnet-tools.json` and restored from nuget.org alone under package source mapping, and `scripts/pack.ps1` MUST check its package as NuGet restored it against a SHA-256 the script pins before it runs it, as DEV-10 says of a tool a script downloads (T25). `vpk` and the `Velopack` package stay at the same version.
 
+From `[Voice]`, a build the developer publishes with the transcript writes the player's words and their data to a file (DATA-30), so it is theirs alone, and the pack is where a release could take it by mistake.
+
+> **DEV-18** `[Voice]` `scripts/pack.ps1` MUST publish without the transcript (DATA-30), and MUST refuse a published executable whose informational version holds `.transcript` anywhere, so that no release carries the player's words to a file (T37).
+
 ## Secrets
 
 The keys are kept by Windows (DATA-15), so the secret scan is the check that one never reached a commit (T24).
