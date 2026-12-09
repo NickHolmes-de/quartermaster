@@ -118,8 +118,15 @@ internal sealed record MeasuredUtterance(bool IsCommand, IReadOnlyList<string> E
 /// The label naming its speaker that the answer opened with as the model wrote it, which the app took off before it was
 /// spoken (<see cref="SpeakerLabel"/>); null when none.
 /// </param>
-internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, bool Checked, IReadOnlyList<string> Got, double? Milliseconds, string? Ending = null, int Rounds = 0, IReadOnlyList<CheckCut>? Failures = null, string? OutOfWorld = null, string? OutOfWorldSentence = null, string? StateNamed = null, string? StateSentence = null, int Sentences = 0, string? Lists = null, string? ListSentence = null, string? Recalls = null, string? RecallSentence = null, IReadOnlyList<string>? Misses = null, IReadOnlyList<StoreQueryRun>? Queries = null, int FirstInputTokens = 0, IReadOnlyList<int>? ToolCallOutputTokens = null, string? Answer = null, string? Label = null)
+/// <param name="Reasoned">
+/// The sentences of reasoning the answer opened with as the model wrote it, which the app held back
+/// (<see cref="Reasoning"/>), printed to the console only (DATA-19); null or empty when none.
+/// </param>
+internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, bool Checked, IReadOnlyList<string> Got, double? Milliseconds, string? Ending = null, int Rounds = 0, IReadOnlyList<CheckCut>? Failures = null, string? OutOfWorld = null, string? OutOfWorldSentence = null, string? StateNamed = null, string? StateSentence = null, int Sentences = 0, string? Lists = null, string? ListSentence = null, string? Recalls = null, string? RecallSentence = null, IReadOnlyList<string>? Misses = null, IReadOnlyList<StoreQueryRun>? Queries = null, int FirstInputTokens = 0, IReadOnlyList<int>? ToolCallOutputTokens = null, string? Answer = null, string? Label = null, IReadOnlyList<string>? Reasoned = null)
 {
+    /// <summary>The sentences of reasoning the answer opened with, empty for none.</summary>
+    public IReadOnlyList<string> ReasonedFound => Reasoned ?? [];
+
     /// <summary>
     /// An answer that holds what its line says it must and passes the number check, and ran a query.
     /// </summary>
@@ -284,9 +291,10 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
             var lists = result.Lists is { } list ? $", lists at \"{list}\"" : string.Empty;
             var recalls = result.Recalls is { } recall ? $", recalls at \"{recall}\"" : string.Empty;
             var labelled = result.Label is { } label ? $", opened with \"{label}\"" : string.Empty;
+            var reasoned = result.ReasonedFound.Count > 0 ? ", opened with reasoning" : string.Empty;
             var kindText = utterance.IsCommand ? "command" : utterance.NeedsNoTool ? "question needing no tool" : "question";
             var misses = result.Misses is { Count: > 0 } missed ? $", misses \"{string.Join("\", \"", missed)}\"" : string.Empty;
-            output.WriteLine($"{kindText} {verdict}{checkedText}, {timing}, {Rounds(result.Rounds)}: \"{utterance.Words}\"{noted} -> {string.Join("+", result.Got)}{failures}{outOfWorld}{state}{noTool}{register}{lists}{recalls}{labelled}{misses}");
+            output.WriteLine($"{kindText} {verdict}{checkedText}, {timing}, {Rounds(result.Rounds)}: \"{utterance.Words}\"{noted} -> {string.Join("+", result.Got)}{failures}{outOfWorld}{state}{noTool}{register}{lists}{recalls}{labelled}{reasoned}{misses}");
             foreach (var run in result.QueriesRun)
             {
                 var unguarded = StoreQueryTool.Unguarded(run.Sql) is { } seen ? $", {seen}" : string.Empty;
@@ -320,6 +328,11 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
             if (result.RecallSentence is { } recalled)
             {
                 output.WriteLine($"  recalls: \"{recalled}\"");
+            }
+
+            foreach (var held in result.ReasonedFound)
+            {
+                output.WriteLine($"  held back: \"{held.ReplaceLineEndings(" ")}\"");
             }
 
             if (printAnswers && result.Answer is { Length: > 0 } answer)
@@ -366,7 +379,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
         var thought = thinking == LlmThinking.AdaptiveLow ? "adaptive thinking at low effort" : "thinking off";
         return string.Create(
             CultureInfo.InvariantCulture,
-            $"Model {LlmModels.Exchange}, {thought}: commands right {Share(commands, r => r.Right)}, questions given the right queries {Share(questions, r => r.Right)}, answers passing the number check {Share(questions, r => r.Checked)}, answers in the world {Share(questions, r => r.OutOfWorld is null)}, unrelated answers leaving the state out {Share(unrelated, r => r.LeavesTheStateOut)}, answers with no list (a phrase in any answer, three commas where no tool is needed but about Mags) {Share(questions, r => r.Lists is null)}, answers recalling no earlier exchange {Share(questions, r => r.Recalls is null)}, answers the model opened with no speaker's label {Share(questions, r => r.Label is null)}, questions needing no tool answered with none, in one sentence or up to three about Mags, {Share(noTool, r => r.ShortWithNoTool)}, answers within the sentences their situation or note allows {Share(situated, r => r.WithinItsRegister)}; median time to the actions {Median(commands)}, to the first sentence {Median(questions)}.");
+            $"Model {LlmModels.Exchange}, {thought}: commands right {Share(commands, r => r.Right)}, questions given the right queries {Share(questions, r => r.Right)}, answers passing the number check {Share(questions, r => r.Checked)}, answers in the world {Share(questions, r => r.OutOfWorld is null)}, unrelated answers leaving the state out {Share(unrelated, r => r.LeavesTheStateOut)}, answers with no list (a phrase in any answer, three commas where no tool is needed but about Mags) {Share(questions, r => r.Lists is null)}, answers recalling no earlier exchange {Share(questions, r => r.Recalls is null)}, answers the model opened with no speaker's label {Share(questions, r => r.Label is null)}, answers the model opened with no reasoning {Share(questions, r => r.ReasonedFound.Count == 0)}, questions needing no tool answered with none, in one sentence or up to three about Mags, {Share(noTool, r => r.ShortWithNoTool)}, answers within the sentences their situation or note allows {Share(situated, r => r.WithinItsRegister)}; median time to the actions {Median(commands)}, to the first sentence {Median(questions)}.");
     }
 
     /// <summary>
@@ -490,12 +503,17 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
         // The label is read from the answering response, the last, as the model wrote it, since the app takes it off
         // before it is spoken (SpeakerLabel). With no answer spoken, the last response may be a round's whose text was
         // dropped, so none is read.
-        var label = answered && responses.Count > 0 ? SpeakerLabel.At(responses[^1].Text()) : null;
+        // The reasoning is read the same way, as the app reads the opening (Reasoning.At), with the label after it, but
+        // from the last response whenever it called no tool, answered or not, since an answer that was all reasoning
+        // speaks nothing and ends with the "no answer" clip.
+        var opening = responses.Count > 0 && responses[^1].StopReason != "tool_use" ? Reasoning.At(responses[^1].Text()) : null;
+        var label = answered ? opening?.Label : null;
+        var reasoned = opening?.Held ?? [];
         return new MeasuredResult(
             utterance, right, answered && !cut && failures.Count == 0, tools, first, ending, rounds, failures, outOfWorld.Word, outOfWorld.Word is null ? null : outOfWorld.Text,
             state.Word, state.Word is null ? null : state.Text, texts.Count,
             lists.Word, lists.Word is null ? null : lists.Text, recalls.Word, recalls.Word is null ? null : recalls.Text,
-            utterance.Expects is null ? null : Missing(utterance.ExpectedWords, texts.Select(t => t.Text)), queries, firstInput, callOutputs, string.Join(" ", texts.Select(t => t.Text)), label);
+            utterance.Expects is null ? null : Missing(utterance.ExpectedWords, texts.Select(t => t.Text)), queries, firstInput, callOutputs, string.Join(" ", texts.Select(t => t.Text)), label, reasoned);
     }
 
     /// <summary>The client, keeping each response for its token counts.</summary>

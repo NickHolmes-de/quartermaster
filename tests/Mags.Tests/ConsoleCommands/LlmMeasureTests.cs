@@ -169,7 +169,7 @@ public sealed class LlmMeasureTests : IDisposable
         Assert.StartsWith("  query, ", lines[4], StringComparison.Ordinal);
         Assert.Equal("  recalls: \"As we discussed, the one you fly.\"", lines[5]);
         var printed = _output.ToString();
-        Assert.Contains("answers with no list (a phrase in any answer, three commas where no tool is needed but about Mags) 2 of 3, answers recalling no earlier exchange 2 of 3, answers the model opened with no speaker's label 3 of 3, questions needing no tool answered with none, in one sentence or up to three about Mags, 1 of 3", printed, StringComparison.Ordinal);
+        Assert.Contains("answers with no list (a phrase in any answer, three commas where no tool is needed but about Mags) 2 of 3, answers recalling no earlier exchange 2 of 3, answers the model opened with no speaker's label 3 of 3, answers the model opened with no reasoning 3 of 3, questions needing no tool answered with none, in one sentence or up to three about Mags, 1 of 3", printed, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -190,6 +190,32 @@ public sealed class LlmMeasureTests : IDisposable
         Assert.EndsWith("\"set the coffee machine to stun\" -> , opened with \"Mags:\"", lines[0], StringComparison.Ordinal);
         Assert.Equal("  said: \"It makes coffee, and only coffee.\"", lines[1]);
         Assert.Contains("answers the model opened with no speaker's label 1 of 2", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Run_CountsTheReasoningTheModelOpenedWith_AndPrintsItAsHeldBack()
+    {
+        var set = LlmMeasure.ReadSet(
+        [
+            "question | none | what's your favourite ship to fly",
+            "question | none | testing, testing",
+            "question | none | what can you do",
+        ]);
+        _llm.Answer("This is opinion, so no query is needed. Mags: The Cutlass, every time.");
+        _llm.Answer("The player is checking the mic.");
+        _llm.Answer("I keep the books and the charts.");
+
+        var results = await new LlmMeasure(_llm, _keys, TimeProvider.System, _output, printAnswers: true).RunAsync(set, TestContext.Current.CancellationToken);
+
+        Assert.Equal(["This is opinion, so no query is needed."], results[0].ReasonedFound);
+        Assert.Equal(["The player is checking the mic."], results[1].ReasonedFound);
+        Assert.Empty(results[2].ReasonedFound);
+        var lines = _output.ToString().Split(Environment.NewLine);
+        Assert.EndsWith("\"what's your favourite ship to fly\" -> , opened with \"Mags:\", opened with reasoning", lines[0], StringComparison.Ordinal);
+        Assert.Equal("  held back: \"This is opinion, so no query is needed.\"", lines[1]);
+        Assert.Equal("  said: \"The Cutlass, every time.\"", lines[2]);
+        Assert.Contains("\"testing, testing\" -> , opened with reasoning", lines[3], StringComparison.Ordinal);
+        Assert.Contains("answers the model opened with no reasoning 1 of 3", _output.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

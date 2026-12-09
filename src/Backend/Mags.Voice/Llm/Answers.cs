@@ -344,6 +344,10 @@ public sealed class Answers(
             if (uses.Count == 0)
             {
                 answer.Finish();
+                if (answer.HeldBack > 0)
+                {
+                    log.Info(ReasoningLine);
+                }
 
                 // An answer with no sentence would leave the player in silence: they hear that none came, as for a timeout.
                 if (answer.Sentences == 0)
@@ -401,6 +405,12 @@ public sealed class Answers(
         speak(new ClipSaying(ClipTable.NoAnswer));
         return new(ExchangeOutcome.NoAnswerAfterLastRequest, MostRequests);
     }
+
+    /// <summary>
+    /// The line of the app's log that says the answer opened with reasoning, held back (<see cref="Reasoning"/>), never
+    /// its words (DATA-19), so that the developer sees in play how often it comes.
+    /// </summary>
+    public const string ReasoningLine = "The answer opened with reasoning, which was held back";
 
     /// <summary>The line of the app's log that says the first request carries a state note, never what it holds (DATA-19).</summary>
     public const string StateNoteLine = "The first request carries a state note";

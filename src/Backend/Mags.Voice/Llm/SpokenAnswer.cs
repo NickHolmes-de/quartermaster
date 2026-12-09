@@ -7,7 +7,8 @@ namespace Mags.Voice.Llm;
 /// <summary>
 /// An exchange's answer as it streams in, split into sentences, each queued to be spoken unchecked (ADR 0038). In a
 /// round that may yet call a tool, the sentences wait for the response's end, so that no preamble is spoken; in the
-/// last round, which can call none, each is spoken as it is complete.
+/// last round, which can call none, each is spoken as it is complete. A speaker's label and the reasoning the answer
+/// opens with are not spoken (<see cref="SpeakerLabel"/>, <see cref="Reasoning"/>).
 /// </summary>
 /// <param name="say">Queues what the player hears.</param>
 /// <param name="exchange">
@@ -28,6 +29,9 @@ internal sealed class SpokenAnswer(Action<Saying> say, bool speakAsItComes, Canc
 
     /// <summary>The sentences spoken.</summary>
     public int Sentences { get; private set; }
+
+    /// <summary>The sentences of reasoning the answer opened with, held back.</summary>
+    public int HeldBack { get; private set; }
 
     /// <summary>Takes a piece of the text as it streams in.</summary>
     public void Take(string piece)
@@ -71,15 +75,25 @@ internal sealed class SpokenAnswer(Action<Saying> say, bool speakAsItComes, Canc
     private void Speak(string sentence)
     {
         // The answer never names its speaker: a label it opens with is taken off, and a sentence that was only the
-        // label is not spoken (SpeakerLabel). Only the opening is read, as measure-llm reads it.
+        // label is not spoken (SpeakerLabel). Nor does it speak the model's reasoning: each sentence of it the answer
+        // opens with is held back (Reasoning). The sentence after either is read as the opening again, since the model
+        // often labels what it says after its reasoning. Only the opening is read, as measure-llm reads it
+        // (Reasoning.At).
         if (_opening)
         {
-            _opening = false;
-            sentence = SpeakerLabel.Off(sentence);
+            sentence = SpeakerLabel.Off(sentence).Trim();
             if (sentence.Length == 0)
             {
                 return;
             }
+
+            if (Reasoning.Is(sentence))
+            {
+                HeldBack++;
+                return;
+            }
+
+            _opening = false;
         }
 
         Sentences++;

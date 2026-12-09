@@ -86,7 +86,8 @@ public sealed class AnswersTests : IDisposable
     [InlineData(new[] { "**Mags:** Mining made 41,000 aUEC." }, new[] { "Mining made 41,000 aUEC." })]
     [InlineData(new[] { "Mags here. Mining made 41,000 aUEC." }, new[] { "Mining made 41,000 aUEC." })]
     [InlineData(new[] { "Mining made 41,000 aUEC. Mags: that's all." }, new[] { "Mining made 41,000 aUEC.", "Mags: that's all." })]
-    [InlineData(new[] { "This is Mags. Mags here, the books are open." }, new[] { "Mags here, the books are open." })]
+    [InlineData(new[] { "This is Mags. Mags here, the books are open." }, new[] { "the books are open." })]
+    [InlineData(new[] { "Mining made 41,000 aUEC. This is Mags." }, new[] { "Mining made 41,000 aUEC.", "This is Mags." })]
     public async Task Ask_AnAnswerOpeningWithASpeakersLabel_IsSpokenWithout(string[] pieces, string[] sentences)
     {
         _llm.Call(Query());
@@ -110,6 +111,62 @@ public sealed class AnswersTests : IDisposable
         await _answers.AskAsync("how is my ledger", TestContext.Current.CancellationToken);
 
         Assert.Equal(["Mining made 41,000 aUEC.", "That is 16,400 an hour."], Texts());
+    }
+
+    [Theory]
+    [InlineData(new[] { "This is opinion, so no query is needed. Mags: The Cutlass, every time." }, new[] { "The Cutlass, every time." })]
+    [InlineData(new[] { "The player is checking", " the mic. No query needed. Loud and clear." }, new[] { "Loud and clear." })]
+    [InlineData(new[] { "Mags here. The player is checking the mic. Loud and clear." }, new[] { "Loud and clear." })]
+    [InlineData(new[] { "Mags: The query found 41,000 aUEC. That's mining." }, new[] { "The query found 41,000 aUEC.", "That's mining." })]
+    [InlineData(new[] { "Loud and clear. No query needed for that." }, new[] { "Loud and clear.", "No query needed for that." })]
+    public async Task Ask_AnAnswerOpeningWithReasoning_IsSpokenWithout(string[] pieces, string[] sentences)
+    {
+        _llm.AnswerInPieces(pieces);
+
+        await _answers.AskAsync("what's your favourite ship to fly", TestContext.Current.CancellationToken);
+
+        Assert.Equal(sentences, Texts());
+    }
+
+    [Fact]
+    public async Task Ask_AnAnswerOpeningWithReasoning_LogsThatItWasHeldBack_WithNoWordOfIt()
+    {
+        _llm.Answer("This is opinion, so no query is needed. The Cutlass, every time.");
+        _llm.Answer("The Cutlass, every time.");
+
+        await _answers.AskAsync("what's your favourite ship to fly", TestContext.Current.CancellationToken);
+        await _answers.AskAsync("what's your favourite ship to fly", TestContext.Current.CancellationToken);
+
+        var log = _logText.ToString();
+        Assert.Equal(2, log.Split(Answers.ReasoningLine).Length);
+        Assert.DoesNotContain("opinion", log, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Ask_TheLastRoundOpeningWithReasoning_SpeaksItsSentencesWithout()
+    {
+        for (var i = 0; i < 3; i++)
+        {
+            _llm.Call(Query());
+        }
+
+        _llm.AnswerInPieces(["I'll answer from the queries", " above. Mining made ", "41,000 aUEC."]);
+
+        await _answers.AskAsync("how is my ledger", TestContext.Current.CancellationToken);
+
+        Assert.Equal(["Mining made 41,000 aUEC."], Texts());
+    }
+
+    [Fact]
+    public async Task Ask_AnAnswerThatIsOnlyReasoning_SpeaksTheNoAnswerClip()
+    {
+        _llm.Answer("The player wants an opinion, so no query is needed.");
+
+        var ending = await _answers.AskAsync("what's your favourite ship to fly", TestContext.Current.CancellationToken);
+
+        Assert.Empty(Texts());
+        Assert.Equal(ClipTable.NoAnswer, Assert.IsType<ClipSaying>(Assert.Single(_said)).Clip);
+        Assert.Equal(ExchangeOutcome.NoText, ending.Outcome);
     }
 
     [Fact]
