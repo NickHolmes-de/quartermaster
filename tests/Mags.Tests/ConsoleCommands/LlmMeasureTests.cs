@@ -389,6 +389,20 @@ public sealed class LlmMeasureTests : IDisposable
     }
 
     [Fact]
+    public void TheCharacterSet_HoldsQuestionsWithNoTool_ThroughQuery_AndOneBuildDeclined()
+    {
+        var set = LlmMeasure.ReadSet(File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "Voice", "llm-character-set.txt")));
+
+        Assert.Equal(10, set.Count);
+        Assert.Equal(5, set.Count(u => u.Expected.Count == 0));
+        var declined = Assert.Single(set, u => u.Expected.SequenceEqual([LlmTools.ShipBuild]));
+        Assert.Empty(declined.ExpectedWords);
+        var queried = set.Where(u => u.Expected.SequenceEqual([LlmTools.Query])).ToList();
+        Assert.Equal(4, queried.Count);
+        Assert.All(queried, u => Assert.NotEmpty(u.ExpectedWords));
+    }
+
+    [Fact]
     public void TheLogSet_HoldsQuestionsThroughQuery_EachSayingWhatItMustHold()
     {
         var set = LlmMeasure.ReadSet(File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "Voice", "llm-log-set.txt")));

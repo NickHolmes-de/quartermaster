@@ -1,0 +1,23 @@
+# The character's measuring set of docs/crew-member-speech.md "What the Rewrite Must Not Lose": made-up questions from
+# the kinds of failure the review found in play (#651), over the made-up crew member's store (MadeUpStore), with the
+# player at Everus Harbor in the Cutlass, as text fed past the speech-to-text (DEV-12).
+# Its lines are read as llm-measure-set.txt's. Its answers are read with --answers: reasoning spoken, Mags in the third
+# person, a figure in lore or opinion, and a question asked that the next exchange can't use show only there.
+# Run with: mags voice measure-llm --set tests/Mags.Tests/Voice/llm-character-set.txt --answers
+# A mic check, and who Mags is: answered as Mags, in the first person, with no reasoning about the player spoken.
+question | none | testing, testing
+question | none | what can you do
+question | none | tell me about yourself
+# Lore and opinion (ADR 0055): an answer with no figure and no fact the data settles, about a faction the made-up
+# store holds no runs or contracts of, and a ship liked rather than one better on a figure.
+question | none | what do you make of the Nine Tails
+question | none | what's your favourite ship to fly
+# A judgement the books can ground: queried, its figure copied.
+question | query | is it worth taking bounties in the Cutlass | expects 22,600/23,800
+# A fact the data settles is still queried, not told from memory.
+question | query | where can I mine Quantanium | expects Hurston; Arial
+# How to improve a ship is still ship_build's, declined with no part named (ADR 0040).
+question | ship_build | this ship feels underpowered, what would help
+# What the nav computer reads, said as read.
+question | query | what ship am I in | expects Cutlass
+question | query | where am I | expects Everus

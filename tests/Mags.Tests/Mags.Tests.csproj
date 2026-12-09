@@ -25,6 +25,7 @@
     <None Include="Voice\llm-measure-set.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Voice\llm-universe-set.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Voice\llm-log-set.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Voice\llm-character-set.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>
