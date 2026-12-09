@@ -17,6 +17,7 @@ namespace Mags.Protocol;
 [JsonDerivedType(typeof(CloseUi), "closeUi")]
 [JsonDerivedType(typeof(SetupState), "setupState")]
 [JsonDerivedType(typeof(ShowPage), "showPage")]
+[JsonDerivedType(typeof(ShowSettingsBehind), "showSettingsBehind")]
 [JsonDerivedType(typeof(GameFolderRefused), "gameFolderRefused")]
 [JsonDerivedType(typeof(ActionStarted), "actionStarted")]
 [JsonDerivedType(typeof(ActionProgress), "actionProgress")]
@@ -353,6 +354,13 @@ public closed record AppMessage
     /// <see cref="Contract.PageArgument"/> and <see cref="Contract.SectionArgument"/> in its place.
     /// </summary>
     public sealed record ShowPage(SettingsPage Page, KeySection? Section = null) : AppMessage;
+
+    /// <summary>
+    /// The settings window is to open without being activated, or to stay where it is when it is open, as "Settings…"
+    /// or a second start asks while the game has the focus and a UI is connected (GAME-20), in place of a start with
+    /// <see cref="Contract.NoActivateArgument"/>, which a running UI never sees.
+    /// </summary>
+    public sealed record ShowSettingsBehind : AppMessage;
 }
 
 /// <summary>

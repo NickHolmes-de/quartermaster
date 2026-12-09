@@ -201,6 +201,22 @@ public sealed class BackgroundLinkTests : IDisposable
     }
 
     [Fact]
+    public async Task RunAsync_AppAsksForTheSettingsBehind_RaisesIt()
+    {
+        var stream = new MemoryStream();
+        await PipeFraming.WriteAsync(stream, new AppMessage.ShowSettingsBehind(), TestContext.Current.CancellationToken);
+        stream.Position = 0;
+        _outcomes.Enqueue(() => new HandshakeOpened(new UiEnd(stream)));
+        var link = Link();
+        var asked = 0;
+        link.SettingsAskedBehind += () => asked++;
+
+        await link.RunAsync(_stop.Token);
+
+        Assert.Equal(1, asked);
+    }
+
+    [Fact]
     public async Task RunAsync_AppSendsTheActions_RaisesEach()
     {
         AppMessage[] sent =

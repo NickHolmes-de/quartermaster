@@ -365,6 +365,7 @@ public sealed class BackgroundAppTests : IDisposable
     [Fact]
     public async Task Event_Show_StartsTheUiExecutable()
     {
+        _keyboard.HasFocus = false;
         var run = _app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
@@ -372,6 +373,22 @@ public sealed class BackgroundAppTests : IDisposable
         await Eventually(() => _commands.Count == 1);
 
         Assert.Equal(UiStarted, _commands[0]);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Event_ShowWhileTheGameHasTheFocus_StartsTheUiBehindIt()
+    {
+        _keyboard.HasFocus = true;
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.True(AppEvents.AskToShow(_showEvent));
+        await Eventually(() => _commands.Count == 1);
+
+        Assert.Equal(UiStarted + " behind", _commands[0]);
 
         await _app.ShutdownAsync();
         await run;
@@ -456,8 +473,70 @@ public sealed class BackgroundAppTests : IDisposable
     [Fact]
     public async Task Command_Settings_StartsTheUiExecutable()
     {
+        _keyboard.HasFocus = false;
         var run = _app.RunAsync();
         await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Commands.OpenSettings();
+        await Eventually(() => _commands.Count == 1);
+
+        Assert.Equal(UiStarted, _commands[0]);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Command_SettingsWhileTheGameHasTheFocus_StartsTheUiBehindItAndAsksTheUiThatConnects()
+    {
+        _keyboard.HasFocus = true;
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Commands.OpenSettings();
+        await Eventually(() => _logText.ToString().Contains("The UI was started to open the settings window without the focus, since the game has it", StringComparison.Ordinal));
+
+        Assert.Equal(UiStarted + " behind", Assert.Single(_commands));
+
+        // A UI already running but not connected took no start with --no-activate, so it is asked as it connects, once.
+        await using (var ui = await OpenUiAsync())
+        {
+            Assert.Equal(new AppMessage.ShowSettingsBehind(), await ReadAsync(ui));
+        }
+
+        await using var again = await OpenUiAsync();
+        Commands.ToggleOverlay();
+        Assert.Equal(new AppMessage.OverlayState(On: true, ProcessId: null), await ReadUntilAsync<AppMessage.OverlayState>(again));
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Command_SettingsWhileTheGameHasTheFocusAndAUiConnected_AsksItToOpenTheWindowBehind()
+    {
+        _keyboard.HasFocus = true;
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await using var ui = await OpenUiAsync();
+
+        Commands.OpenSettings();
+
+        Assert.Equal(new AppMessage.ShowSettingsBehind(), await ReadAsync(ui));
+        await Eventually(() => _logText.ToString().Contains("The UI was asked to open the settings window without the focus, since the game has it", StringComparison.Ordinal));
+        Assert.Empty(_commands);
+
+        await _app.ShutdownAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Command_SettingsAUiConnected_StartsTheUiAsASecondStart()
+    {
+        _keyboard.HasFocus = false;
+        var run = _app.RunAsync();
+        await _tray.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await using var ui = await OpenUiAsync();
 
         Commands.OpenSettings();
         await Eventually(() => _commands.Count == 1);
@@ -493,8 +572,12 @@ public sealed class BackgroundAppTests : IDisposable
         using var app = Build(unseen, _pipeName, events: null);
         var run = app.RunAsync();
 
-        await Eventually(() => _commands.Contains(UiStarted + " behind"));
-        Assert.Contains("The settings window was opened for the first start, without the focus, since the game has it", _logText.ToString(), StringComparison.Ordinal);
+        await Eventually(() => _logText.ToString().Contains("The settings window was opened for the first start, without the focus, since the game has it", StringComparison.Ordinal));
+        Assert.Contains(UiStarted + " behind", _commands);
+
+        // A UI already running but not connected took no start with --no-activate, so it is asked as it connects.
+        await using var ui = await ConnectUiAsync();
+        Assert.Equal(new AppMessage.ShowSettingsBehind(), await ReadUntilAsync<AppMessage.ShowSettingsBehind>(ui));
 
         await app.ShutdownAsync();
         await run;
@@ -536,6 +619,7 @@ public sealed class BackgroundAppTests : IDisposable
     [Fact]
     public async Task Pipe_SetupSeen_WritesItAndSendsTheNewState()
     {
+        _keyboard.HasFocus = false;
         var unseen = new Settings { StartWithWindows = false };
         new SettingsStore(Path.Combine(_folder, SettingsStore.FileName), _log).Save(unseen);
         using var app = Build(unseen, _pipeName, events: null);

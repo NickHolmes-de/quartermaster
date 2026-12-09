@@ -160,6 +160,7 @@ internal sealed partial class App : Application
             link.CloseAsked += () => Dispatcher.UIThread.Post(Close);
             link.SetupChanged += state => Dispatcher.UIThread.Post(() => _settings.ShowSetup(state));
             link.PageAsked += page => Dispatcher.UIThread.Post(() => OpenWindow(page));
+            link.SettingsAskedBehind += () => Dispatcher.UIThread.Post(() => OpenWindow(activate: false));
             link.ActionChanged += message => Dispatcher.UIThread.Post(() => _settings.Actions.Show(message));
             _settings.Actions.CancelRequested += id => _ = link.SendAsync(new UiMessage.CancelAction(id), _token);
             link.DownloadOffered += offer => Dispatcher.UIThread.Post(() => _settings.VoiceFiles.Show(offer));
@@ -216,7 +217,8 @@ internal sealed partial class App : Application
 
     /// <summary>
     /// On the UI thread: opens the settings window at <paramref name="page"/>'s page and section, when given, activated
-    /// unless not <paramref name="activate"/>, or brings it forward at that page when it is open.
+    /// unless not <paramref name="activate"/>, or brings it forward at that page when it is open, or leaves it where it
+    /// is when not <paramref name="activate"/>, so that it never takes the focus from the game (GAME-20).
     /// </summary>
     private void OpenWindow(AppMessage.ShowPage? page = null, bool activate = true)
     {
@@ -233,7 +235,11 @@ internal sealed partial class App : Application
                 _settings.Show(shown.Page, shown.Section);
             }
 
-            _window.BringForward();
+            if (activate)
+            {
+                _window.BringForward();
+            }
+
             return;
         }
 

@@ -63,7 +63,7 @@ public sealed class PipeClient(string name, TimeSpan? connectWait = null, TimeSp
                 AppMessage.Hello { Version: var other } => new HandshakeRefused(RefusalReason.VersionDiffers, other),
                 AppMessage.Refused { Reason: var reason, Version: var version } => new HandshakeRefused(reason, version),
                 AppMessage.SettingsState or AppMessage.AppState or AppMessage.OverlayState or AppMessage.OverlayHotkeyPressed or AppMessage.CloseUi
-                    or AppMessage.SetupState or AppMessage.ShowPage or AppMessage.GameFolderRefused or AppMessage.ActionStarted
+                    or AppMessage.SetupState or AppMessage.ShowPage or AppMessage.ShowSettingsBehind or AppMessage.GameFolderRefused or AppMessage.ActionStarted
                     or AppMessage.ActionProgress or AppMessage.ActionEnded or AppMessage.ActionRefused or AppMessage.DownloadOffer or AppMessage.ButtonHeard
                     or AppMessage.MuteKeys or AppMessage.PlaybackDevices or AppMessage.Microphones or AppMessage.GameDataState or AppMessage.Phrases
                     or AppMessage.OverlayHotkeyState or AppMessage.TelemetryState or AppMessage.VoiceState or AppMessage.TelemetryAdded

@@ -52,6 +52,12 @@ internal sealed class BackgroundLink(Func<CancellationToken, Task<PipeHandshake>
     /// <summary>Raised on the loop's thread when the app asks the window to show a page, at its section where one is named.</summary>
     public event Action<AppMessage.ShowPage>? PageAsked;
 
+    /// <summary>
+    /// Raised on the loop's thread when the app asks the window to open without being activated, since the game has
+    /// the focus (GAME-20).
+    /// </summary>
+    public event Action? SettingsAskedBehind;
+
     /// <summary>Raised on the loop's thread when the app did not keep the game's folder picked, with why.</summary>
     public event Action<GameFolderProblem>? GameFolderRefused;
 
@@ -230,6 +236,7 @@ internal sealed class BackgroundLink(Func<CancellationToken, Task<PipeHandshake>
                     AppMessage.CloseUi => Raised(CloseAsked),
                     AppMessage.SetupState state => Raised(SetupChanged, state),
                     AppMessage.ShowPage page => Raised(PageAsked, page),
+                    AppMessage.ShowSettingsBehind => Raised(SettingsAskedBehind),
                     AppMessage.GameFolderRefused { Problem: var problem } => Raised(GameFolderRefused, problem),
                     AppMessage.ActionStarted or AppMessage.ActionProgress or AppMessage.ActionEnded or AppMessage.ActionRefused => Raised(ActionChanged, message),
                     AppMessage.DownloadOffer offer => Raised(DownloadOffered, offer),

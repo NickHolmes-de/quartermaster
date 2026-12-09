@@ -236,13 +236,17 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private AppMessage.ShowPage? _pageAsked;
     private AppMessage.ShowReport? _reportAsked;
 
+    // Whether the settings window was asked for while the game had the focus and no UI was connected, which sends
+    // showSettingsBehind to the next UI that connects, since a UI already running takes no start with --no-activate.
+    private bool _behindAsked;
+
     // The game's folder in the settings as last checked (GAME-21), on the dispatcher: the install the game's parts take,
     // read from their own threads, and why none is; and why, as last logged, so that each problem is logged once in turn.
     private volatile GameInstall? _settingFolder;
     private GameFolderProblem? _gameFolderProblem;
     private GameFolderProblem? _gameFolderNoted;
 
-    // Says whether the game has the focus, so that the first start's window does not take it (GAME-20).
+    // Says whether the game has the focus, so that a settings window the app opens does not take it (GAME-20).
     private readonly IGameKeyboard _keyboard;
 
     // Whether the overlay's switch is on, as the settings hold it: changed on the dispatcher, read by the tray's menu
@@ -1465,8 +1469,53 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     /// <inheritdoc/>
     public bool PlacesNeedUpdate => _placesNeedUpdate;
 
-    /// <inheritdoc/>
-    public void OpenSettings() => PostUnlessStopped(() => OpenUi(overlay: false));
+    /// <summary>
+    /// Opens the settings window, as the tray's "Settings…" and the named event of a second start ask, without
+    /// activating it while the game has the focus (GAME-20), since a second start may come while the game is in front, as
+    /// from a shortcut's own Windows hotkey.
+    /// </summary>
+    public void OpenSettings() => PostUnlessStopped(() =>
+    {
+        if (OpenSettingsWindow() is { } behind)
+        {
+            _log.Info(behind);
+        }
+    });
+
+    /// <summary>
+    /// On the dispatcher: opens the settings window, activated unless the game has the focus (GAME-20). Then a connected
+    /// UI is sent <c>showSettingsBehind</c>, since a start with <c>--no-activate</c> never reaches a running UI, and
+    /// none is started with it and sent <c>showSettingsBehind</c> as one connects, in case one was running but not
+    /// connected. Nothing is opened while an update is applied. Says what was done while the game has the focus, for
+    /// the log, else null.
+    /// </summary>
+    private string? OpenSettingsWindow()
+    {
+        if (!_keyboard.GameHasFocus())
+        {
+            _ = OpenUi(overlay: false);
+            return null;
+        }
+
+        if (_applyingUpdate)
+        {
+            return null;
+        }
+
+        if (_uiConnected && _pipe is { } pipe)
+        {
+            pipe.Send(new AppMessage.ShowSettingsBehind());
+            return "The UI was asked to open the settings window without the focus, since the game has it";
+        }
+
+        if (!OpenUi(overlay: false, page: null, activate: false))
+        {
+            return null;
+        }
+
+        _behindAsked = true;
+        return "The UI was started to open the settings window without the focus, since the game has it";
+    }
 
     /// <summary>
     /// Opens the settings window at <paramref name="page"/>: a connected UI is sent the <c>showPage</c>, and none is
@@ -1502,6 +1551,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         var activate = !_keyboard.GameHasFocus();
         if (OpenUi(overlay: false, page: null, activate))
         {
+            _behindAsked = !activate;
             _log.Info(activate ? "The settings window was opened for the first start" : "The settings window was opened for the first start, without the focus, since the game has it");
         }
     }
@@ -1680,6 +1730,12 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
         {
             _pageAsked = null;
             _pipe?.Send(page);
+        }
+
+        if (_behindAsked)
+        {
+            _behindAsked = false;
+            _pipe?.Send(new AppMessage.ShowSettingsBehind());
         }
 
         if (_reportAsked is { } report)
