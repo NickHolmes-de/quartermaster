@@ -69,7 +69,7 @@ The developer's record of what Mags actually heard, did and said, so that a fail
   - `answer`, the sentences as spoken, `clips`, the clips said by name, and `ending`, how the exchange ended in the log's words.
   - The system prompt and the tools are left out, since they are the build's and the same in every line.
 - **Never in the log**: no line of it reaches `mags.log` (DATA-30). `TranscriptTests` feeds markers in the words, the SQL, a result and the answer through a spoken and a typed exchange with the file written, and checks that they reach the file and not the log.
-- **Read by the developer**: a Claude session can't read the app's folder (DEV-8). The developer pastes what they choose to review into a session, a decision of theirs under R5 (`docs/security/threat-model.md` "Accepted Risks"), and nothing of it goes into the repo, an issue or a commit. `mags voice measure-llm` replays its questions over the player's own store (#650), run by the developer for the same reason.
+- **Read by the developer**: a Claude session can't read the app's folder (DEV-8). The developer pastes what they choose to review into a session, a decision of theirs under R5 (`docs/security/threat-model.md` "Accepted Risks"), and nothing of it goes into the repo, an issue or a commit. Nothing replays it: a change of the prompt is tried by the developer asking questions live and reacting to the answers, and what must not be lost becomes a line of `measure-llm`'s made-up set (`docs/voice-llm-models.md` "The Models"), since a saved question replayed later meets another date, other data and the model's own sampling.
 
 ## The App's Log
 
