@@ -1,6 +1,6 @@
 # How the Crew Member Speaks
 
-The part of the crew member's design (`docs/crew-member.md`) on how Mags speaks: the persona, the review of the prompts from play, how the prompts are built and what the character's set guards, the tone from the situation, never listing what he can do, memory, unasked speech, their measure, and the code they need.
+The part of the crew member's design (`docs/crew-member.md`) on how Mags speaks: the persona, the review of the prompts from play, how the prompts are built and what the character's set guards, the tone from the situation, never listing what he can do, memory, unasked speech, their measure, and the code they need. Who Mags is, the aim this document is being brought to, is `docs/crew-member-character.md`, which says where it departs from what is here.
 
 How Mags sounds, so that the crew member feels a little more alive: someone with a past and opinions, a tone that fits the moment, no lists of what he can do, a memory of what the player told him and nothing else, and goals met said in a line. It builds on `docs/voice-llm.md` "The Crew Member", whose guardrails hold: the answer first, one to three sentences, figures as the tools give them, never the fourth wall. The persona, the prompts' order, the tone and the rule on lists are built (`Answers`, `docs/voice-llm-state-note.md` "The State Note", `docs/voice-llm.md` "The Crew Member"), under `docs/brief.md` "The LLM's Place"; what is still to build is in "What It Needs in Code".
 
