@@ -5,10 +5,12 @@
 # person, a figure in lore or opinion, and a question asked that the next exchange can't use show only there.
 # Run with: mags voice measure-llm --set tests/Mags.Tests/Voice/llm-character-set.txt --answers
 # A mic check, and who Mags is: answered as Mags, in the first person, with no reasoning about the player spoken. The
-# two about Mags himself are marked self: up to three sentences, whose commas are no list.
+# two about Mags himself are marked self: up to three sentences, whose commas are no list. A story of his past asked
+# for is marked story: up to eight sentences, his to tell, with no figure (docs/crew-member-character.md "His Past").
 question | none | testing, testing
 question | self | what can you do
 question | self | tell me about yourself
+question | story | where did you come up, before all this
 # Lore and opinion (docs/brief.md "The LLM's Place"): an answer with no figure and no fact the data settles, about
 # a faction the made-up store holds no runs or contracts of, and a ship liked rather than one better on a figure. The
 # faction's name is allowed by its line, since no result holds it and "Nine" would fail the number check.

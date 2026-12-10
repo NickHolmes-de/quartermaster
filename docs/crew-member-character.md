@@ -160,8 +160,6 @@ The developer's, each tuned by an edit as play shows.
 
 ## Where It Departs From the Current Documents
 
-- `docs/crew-member-speech.md` "The Persona": the persona becomes this document's character, which is longer and darker. It stays free of figures, and of any character of the game's lore.
-- `docs/voice-llm.md` "The Crew Member": the length of an answer is set by the moment.
 - `docs/voice-llm-state-note.md`: the note becomes part of a briefing.
 - `docs/security/player-data.md`: DATA-19 and DATA-31 change, as the table says.
 - `docs/voice-callouts.md` "When the App Speaks Unasked": the LLM chooses the words at a moment the code opens.

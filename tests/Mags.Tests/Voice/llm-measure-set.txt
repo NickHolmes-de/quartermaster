@@ -1,7 +1,7 @@
 # The measuring set of docs/voice-llm-models.md "The Models": made-up utterances, as text fed past the speech-to-text (DEV-12).
-# A line is: command | the actions it means, joined by + | the words; or question | query, ship_build, none, or self for none about Mags himself | the words.
+# A line is: command | the actions it means, joined by + | the words; or question | query, ship_build, none, self for none about Mags himself, or story for none asking his past | the words.
 # A fourth column is a made-up state note, its items as the note words them, with at most one situation by its words; a fifth, unrelated, marks a question it does not bear on.
-# 4 questions carry a situation, each answered within its sentences: one under fire, two with fuel low or a major item, three otherwise.
+# 4 questions carry a situation, each answered within its sentences: one under fire, two with fuel low or a major item, five in port, three otherwise.
 # Every question that needs a tool ends in expects: what its answer must hold, from the made-up crew member's store (MadeUpStore): groups joined by ;, each met by any of its alternatives joined by /, as whole words in any case.
 # A kind with follow-up before it is a follow-up of the line before, sent with that line's words when it ended in an answer (DATA-31).
 # 3 follow-ups each make a pair with the line before: "and last month" after mining this month, "when was I last there" after where I earn the most, and the command "pop flares" under fire after "how's my ship", which must still be carried out (GAME-16).

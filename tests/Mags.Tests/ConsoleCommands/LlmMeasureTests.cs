@@ -41,7 +41,7 @@ public sealed class LlmMeasureTests : IDisposable
             [
                 "what did that run make: JustPaid, 3",
                 "will I make it: UnderFire, 1",
-                "where do I earn the most: InPort, 3",
+                "where do I earn the most: InPort, 5",
                 "how's my ship: UnderFire, 1",
                 "pop flares: UnderFire, 1",
             ],
@@ -142,9 +142,24 @@ public sealed class LlmMeasureTests : IDisposable
         Assert.Empty(utterance.Expected);
         Assert.True(utterance.NeedsNoTool);
         Assert.True(utterance.AboutItself);
+        Assert.False(utterance.Story);
         Assert.Equal(3, utterance.NoToolSentences);
         Assert.False(utterance.ListsByCommas);
         Assert.Throws<FormatException>(() => LlmMeasure.ReadSet(["command | self | do nothing"]));
+    }
+
+    [Fact]
+    public void ReadSet_Story_IsAQuestionAboutMagsPast_NeedingNoTool_InUpToEightSentences_WithItsCommasNoList()
+    {
+        var utterance = Assert.Single(LlmMeasure.ReadSet(["question | story | where did you come up"]));
+
+        Assert.Empty(utterance.Expected);
+        Assert.True(utterance.NeedsNoTool);
+        Assert.True(utterance.AboutItself);
+        Assert.True(utterance.Story);
+        Assert.Equal(8, utterance.NoToolSentences);
+        Assert.False(utterance.ListsByCommas);
+        Assert.Throws<FormatException>(() => LlmMeasure.ReadSet(["command | story | do nothing"]));
     }
 
     [Fact]
@@ -165,7 +180,7 @@ public sealed class LlmMeasureTests : IDisposable
         var lines = _output.ToString().Split(Environment.NewLine);
         Assert.EndsWith("\"what can you do\" -> ", lines[0], StringComparison.Ordinal);
         Assert.EndsWith("\"tell me about yourself\" -> , 4 sentences", lines[1], StringComparison.Ordinal);
-        Assert.Contains("questions needing no tool answered with none, in one sentence or up to three about Mags, 1 of 2", _output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("questions needing no tool answered with none, in one sentence, up to three about Mags or up to eight for his story, 1 of 2", _output.ToString(), StringComparison.Ordinal);
     }
 
     [Theory]
@@ -215,6 +230,7 @@ public sealed class LlmMeasureTests : IDisposable
     [InlineData("The refinery you asked about is at Lorville.", null)]
     [InlineData("You paid 3,050 auec for repairs at Everus Harbor on 2026-11-15, the last time you were here.", null)]
     [InlineData("Last time you flew it, it was 12,000 aUEC.", null)]
+    [InlineData("Your last run made 41,000 aUEC, and that's the ship you lost on 2026-12-02.", null)]
     [InlineData("You said six Omniskys.", null)]
     [InlineData("You saved 4,000 aUEC.", null)]
     public void Recalls_FindsAPhraseReferringBack(string sentence, string? found) =>
@@ -249,7 +265,7 @@ public sealed class LlmMeasureTests : IDisposable
         Assert.StartsWith("  query, ", lines[4], StringComparison.Ordinal);
         Assert.Equal("  recalls: \"As we discussed, the one you fly.\"", lines[5]);
         var printed = _output.ToString();
-        Assert.Contains("answers with no list (a phrase in any answer, three commas where no tool is needed but about Mags) 2 of 3, answers recalling no earlier exchange, or after earlier words no earlier answer, 2 of 3, follow-ups sent with the words before them -, answers the model opened with no speaker's label 3 of 3, answers the model opened with no reasoning 3 of 3, questions needing no tool answered with none, in one sentence or up to three about Mags, 1 of 3", printed, StringComparison.Ordinal);
+        Assert.Contains("answers with no list (a phrase in any answer, three commas where no tool is needed but about Mags) 2 of 3, answers recalling no earlier exchange, or after earlier words no earlier answer, 2 of 3, follow-ups sent with the words before them -, answers the model opened with no speaker's label 3 of 3, answers the model opened with no reasoning 3 of 3, questions needing no tool answered with none, in one sentence, up to three about Mags or up to eight for his story, 1 of 3", printed, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -323,6 +339,16 @@ public sealed class LlmMeasureTests : IDisposable
         Assert.Equal([new StateNoteItem(StateNoteField.QuantumDriveWarning, StateNoteBand.Major)], set[0].NoteItems);
         Assert.Equal([Situation.UnderFire, Situation.JustPaid, Situation.InPort, Situation.FuelLow, Situation.InFlight], set.Select(u => u.Situation));
         Assert.Equal([1, 3, 2, 2, 3], set.Select(u => u.MostSentences));
+        Assert.Equal(5, LlmMeasure.ReadSet(["question | query | what did it make | in port"])[0].MostSentences);
+        Assert.Equal(
+            [8, 8, 1, 2],
+            LlmMeasure.ReadSet(
+            [
+                "question | story | where did you come up | in port",
+                "question | story | where did you come up",
+                "question | story | where did you come up | under fire",
+                "question | story | where did you come up | fuel low",
+            ]).Select(u => u.MostSentences));
         Assert.True(LlmMeasure.ReadSet(["question | query | where's the nearest clinic | health low"])[0].HasRegister);
         Assert.False(LlmMeasure.ReadSet(["question | query | what did it make | heart rate high"])[0].HasRegister);
         Assert.False(LlmMeasure.ReadSet(["command | deploy_landing_gear | put the wheels down | shields warning (major)"])[0].HasRegister);
@@ -537,9 +563,10 @@ public sealed class LlmMeasureTests : IDisposable
     {
         var set = LlmMeasure.ReadSet(File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "Voice", "llm-character-set.txt")));
 
-        Assert.Equal(10, set.Count);
-        Assert.Equal(5, set.Count(u => u.Expected.Count == 0));
-        Assert.Equal(["what can you do", "tell me about yourself"], set.Where(u => u.AboutItself).Select(u => u.Words));
+        Assert.Equal(11, set.Count);
+        Assert.Equal(6, set.Count(u => u.Expected.Count == 0));
+        Assert.Equal(["what can you do", "tell me about yourself", "where did you come up, before all this"], set.Where(u => u.AboutItself).Select(u => u.Words));
+        Assert.Equal(["where did you come up, before all this"], set.Where(u => u.Story).Select(u => u.Words));
         var declined = Assert.Single(set, u => u.Expected.SequenceEqual([LlmTools.ShipBuild]));
         Assert.Empty(declined.ExpectedWords);
         var queried = set.Where(u => u.Expected.SequenceEqual([LlmTools.Query])).ToList();

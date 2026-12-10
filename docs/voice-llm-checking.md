@@ -21,7 +21,7 @@ The part of voice (`docs/voice.md`) on how the LLM's answer is spoken and bounde
 - **The fix chosen** (#273, done in #276): the made-up ledger fills every field the real queries fill, and `fuel_routes`' description says to give a spread as from the lower to the upper quartile, never as a share of the legs. The check stays as it is, so that "about half the tank" still fails where a tool gave 48%. The description's sentence did not stop "half": in #156's run all three `fuel_routes` answers failed there. So `measure-llm` prints the cut sentence, which showed "the middle half of the legs", and a `query` result that holds a quartile now gives its spread in words, holding "half" (`middle_half`, ADR 0037, #432).
 - **The check stays strict** (#327): its false alarms in the measuring ("half", a description's age, a month that disagreed with today's date) were each removed at their source (#322, #326, #331), not by allowing more in the check, so that a worked-out figure still can't pass.
 - **The text is spoken as plain text** (CLOUD-11), with the characters GAME-13 replaces taken out, through #141.
-- **An answer that would run long** is cut by the output cap (CLOUD-6), and the system prompt asks for one to three sentences, since it is heard in flight.
+- **An answer that would run long** is cut by the output cap (CLOUD-6), and the system prompt asks for a length set by the moment, three sentences with no situation and up to eight for a story asked for, since it is heard in play (`docs/voice-llm.md` "The Crew Member").
 
 ## The Limits
 

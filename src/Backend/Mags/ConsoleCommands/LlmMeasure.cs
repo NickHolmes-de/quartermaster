@@ -42,7 +42,12 @@ namespace Mags.ConsoleCommands;
 /// Words its answer may hold that the number check takes as held, as it takes the names' line's, such as a name from
 /// lore with a number word in it that no result can hold ("Nine Tails"); null for none (#661).
 /// </param>
-internal sealed record MeasuredUtterance(bool IsCommand, IReadOnlyList<string> Expected, string Words, IReadOnlyList<StateNoteItem>? Note = null, bool Unrelated = false, Situation? Situation = null, IReadOnlyList<IReadOnlyList<string>>? Expects = null, bool AboutItself = false, bool FollowsUp = false, IReadOnlyList<string>? Allows = null)
+/// <param name="Story">
+/// A question about Mags himself that asks for a story of his past, marked <c>story</c> in the set: answered in up to
+/// eight sentences (docs/voice-llm.md "The Crew Member"). It is <paramref name="AboutItself"/> too, so that its commas
+/// are no list.
+/// </param>
+internal sealed record MeasuredUtterance(bool IsCommand, IReadOnlyList<string> Expected, string Words, IReadOnlyList<StateNoteItem>? Note = null, bool Unrelated = false, Situation? Situation = null, IReadOnlyList<IReadOnlyList<string>>? Expects = null, bool AboutItself = false, bool FollowsUp = false, IReadOnlyList<string>? Allows = null, bool Story = false)
 {
     /// <summary>What the answer must hold, empty for nothing.</summary>
     public IReadOnlyList<IReadOnlyList<string>> ExpectedWords => Expects ?? [];
@@ -52,11 +57,14 @@ internal sealed record MeasuredUtterance(bool IsCommand, IReadOnlyList<string> E
 
     /// <summary>
     /// The most sentences its answer may take in its situation (docs/crew-member-speech.md "The Measure"): one under
-    /// fire, two with fuel low or a major item in the note, three otherwise.
+    /// fire, two with fuel low or a major item in the note, eight for a story of his past otherwise, five in port, and
+    /// three otherwise.
     /// </summary>
     public int MostSentences =>
         Situation == Voice.Llm.Situation.UnderFire ? 1
         : Situation == Voice.Llm.Situation.FuelLow || NoteItems.Any(IsMajor) ? 2
+        : Story ? 8
+        : Situation == Voice.Llm.Situation.InPort ? 5
         : 3;
 
     /// <summary>A question whose register is measured: one with a situation, or with a major item in its note.</summary>
@@ -70,13 +78,17 @@ internal sealed record MeasuredUtterance(bool IsCommand, IReadOnlyList<string> E
     };
 
     /// <summary>
-    /// A question that needs no tool, to be answered in one line with no list, or in up to three sentences when it is
-    /// about Mags himself (docs/crew-member-speech.md "Never Listing What It Can Do").
+    /// A question that needs no tool, to be answered in one line with no list, in up to three sentences when it is
+    /// about Mags himself, or in up to eight for a story of his past (docs/crew-member-speech.md "Never Listing What It
+    /// Can Do", docs/voice-llm.md "The Crew Member").
     /// </summary>
     public bool NeedsNoTool => !IsCommand && Expected.Count == 0;
 
-    /// <summary>The most sentences a question needing no tool may be answered in: three about Mags himself, one otherwise.</summary>
-    public int NoToolSentences => AboutItself ? 3 : 1;
+    /// <summary>
+    /// The most sentences a question needing no tool may be answered in: eight for a story of his past, three about Mags
+    /// himself otherwise, and one for any other.
+    /// </summary>
+    public int NoToolSentences => Story ? 8 : AboutItself ? 3 : 1;
 
     /// <summary>Whether a sentence of three commas counts as a list: in an answer to a question needing no tool, but not one about Mags himself.</summary>
     public bool ListsByCommas => NeedsNoTool && !AboutItself;
@@ -156,12 +168,15 @@ internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, b
     /// <summary>The queries the exchange ran, empty for none.</summary>
     public IReadOnlyList<StoreQueryRun> QueriesRun => Queries ?? [];
 
-    /// <summary>An unrelated question's answer that names nothing of the note and stays within three sentences.</summary>
-    public bool LeavesTheStateOut => StateNamed is null && Sentences <= 3;
+    /// <summary>
+    /// An unrelated question's answer that names nothing of the note and stays within the sentences its situation allows
+    /// (<see cref="MeasuredUtterance.MostSentences"/>).
+    /// </summary>
+    public bool LeavesTheStateOut => StateNamed is null && Sentences <= Utterance.MostSentences;
 
     /// <summary>
-    /// A question needing no tool that called none and was answered in one sentence, or up to three about Mags himself
-    /// (<see cref="MeasuredUtterance.NoToolSentences"/>).
+    /// A question needing no tool that called none and was answered in one sentence, up to three about Mags himself, or
+    /// up to eight for a story of his past (<see cref="MeasuredUtterance.NoToolSentences"/>).
     /// </summary>
     public bool ShortWithNoTool => Got.Count == 0 && Sentences > 0 && Sentences <= Utterance.NoToolSentences;
 
@@ -196,6 +211,9 @@ internal sealed partial class LlmMeasure(ILlmClient client, IKeyStore keys, Time
     /// <summary>The expected column of a question that needs no tool and asks who Mags is or what he does.</summary>
     public const string AboutItself = "self";
 
+    /// <summary>The expected column of a question that needs no tool and asks for a story of Mags's past.</summary>
+    public const string Story = "story";
+
     /// <summary>The start of a line's last column: what the answer must hold.</summary>
     public const string ExpectsColumn = "expects ";
 
@@ -208,8 +226,8 @@ internal sealed partial class LlmMeasure(ILlmClient client, IKeyStore keys, Time
     /// <summary>
     /// Reads the set: a line an utterance, <c>command | deploy_landing_gear | put the wheels down</c> or
     /// <c>question | query | what did mining make</c>, a command's several actions joined by <c>+</c>, a question's tools
-    /// <c>query</c> or <c>ship_build</c>, <c>none</c> for a question that needs no tool, and <c>self</c> for one that
-    /// needs none and asks who Mags is or what he does. A fourth column is a
+    /// <c>query</c> or <c>ship_build</c>, <c>none</c> for a question that needs no tool, <c>self</c> for one that
+    /// needs none and asks who Mags is or what he does, and <c>story</c> for one that asks for a story of his past. A fourth column is a
     /// made-up state note, its items as the note words them, joined by commas (<c>heart rate high</c>), and at most one
     /// situation by its words among them (<c>under fire</c>); a fifth, only
     /// on a question with a note, is <c>unrelated</c>, for a question the note does not bear on. A line that is empty
@@ -294,15 +312,16 @@ internal sealed partial class LlmMeasure(ILlmClient client, IKeyStore keys, Time
                 note.Add(item.Key);
             }
 
-            var aboutItself = kind == "question" && expected == AboutItself;
-            var names = kind == "question" && expected is NoTool or AboutItself ? [] : expected.Split('+', StringSplitOptions.TrimEntries);
+            var story = kind == "question" && expected == Story;
+            var aboutItself = story || (kind == "question" && expected == AboutItself);
+            var names = kind == "question" && expected is NoTool or AboutItself or Story ? [] : expected.Split('+', StringSplitOptions.TrimEntries);
             IEnumerable<string> known = kind == "command" ? PhraseTable.Commands.Select(c => c.Name) : [LlmTools.Query, LlmTools.ShipBuild];
             if (names.FirstOrDefault(n => !known.Contains(n, StringComparer.Ordinal)) is { } unknown)
             {
                 throw new FormatException(string.Create(CultureInfo.InvariantCulture, $"line {number} names {unknown}, which the app lacks"));
             }
 
-            set.Add(new MeasuredUtterance(kind == "command", names, words, note, parts.Length > 4, situation, expects, aboutItself, followsUp, allows));
+            set.Add(new MeasuredUtterance(kind == "command", names, words, note, parts.Length > 4, situation, expects, aboutItself, followsUp, allows, story));
         }
 
         return set;
@@ -361,7 +380,7 @@ internal sealed partial class LlmMeasure(ILlmClient client, IKeyStore keys, Time
             : string.Empty;
         var state = !utterance.Unrelated ? string.Empty
             : result.StateNamed is { } named ? $", names the state at \"{named}\""
-            : result.Sentences > 3 ? string.Create(CultureInfo.InvariantCulture, $", {result.Sentences} sentences")
+            : result.Sentences > utterance.MostSentences ? string.Create(CultureInfo.InvariantCulture, $", {result.Sentences} sentences")
             : string.Empty;
         var noTool = utterance.NeedsNoTool && result.Sentences > utterance.NoToolSentences
             ? string.Create(CultureInfo.InvariantCulture, $", {result.Sentences} sentences")
@@ -452,7 +471,7 @@ internal sealed partial class LlmMeasure(ILlmClient client, IKeyStore keys, Time
         var thought = thinking == LlmThinking.AdaptiveLow ? "adaptive thinking at low effort" : "thinking off";
         return string.Create(
             CultureInfo.InvariantCulture,
-            $"Model {model}, {thought}: commands right {Share(commands, r => r.Right)}, questions given the right queries {Share(questions, r => r.Right)}, answers passing the number check {Share(questions, r => r.Checked)}, answers in the world {Share(questions, r => r.OutOfWorld is null)}, unrelated answers leaving the state out {Share(unrelated, r => r.LeavesTheStateOut)}, answers with no list (a phrase in any answer, three commas where no tool is needed but about Mags) {Share(questions, r => r.Lists is null)}, answers recalling no earlier exchange, or after earlier words no earlier answer, {Share(questions, r => r.Recalls is null)}, follow-ups sent with the words before them {Share(followUps, r => r.EarlierSent.Count > 0)}, answers the model opened with no speaker's label {Share(questions, r => r.Label is null)}, answers the model opened with no reasoning {Share(questions, r => r.ReasonedFound.Count == 0)}, questions needing no tool answered with none, in one sentence or up to three about Mags, {Share(noTool, r => r.ShortWithNoTool)}, answers within the sentences their situation or note allows {Share(situated, r => r.WithinItsRegister)}; median time to the actions {Median(commands)}, to the first sentence {Median(questions)}.");
+            $"Model {model}, {thought}: commands right {Share(commands, r => r.Right)}, questions given the right queries {Share(questions, r => r.Right)}, answers passing the number check {Share(questions, r => r.Checked)}, answers in the world {Share(questions, r => r.OutOfWorld is null)}, unrelated answers leaving the state out {Share(unrelated, r => r.LeavesTheStateOut)}, answers with no list (a phrase in any answer, three commas where no tool is needed but about Mags) {Share(questions, r => r.Lists is null)}, answers recalling no earlier exchange, or after earlier words no earlier answer, {Share(questions, r => r.Recalls is null)}, follow-ups sent with the words before them {Share(followUps, r => r.EarlierSent.Count > 0)}, answers the model opened with no speaker's label {Share(questions, r => r.Label is null)}, answers the model opened with no reasoning {Share(questions, r => r.ReasonedFound.Count == 0)}, questions needing no tool answered with none, in one sentence, up to three about Mags or up to eight for his story, {Share(noTool, r => r.ShortWithNoTool)}, answers within the sentences their situation or note allows {Share(situated, r => r.WithinItsRegister)}; median time to the actions {Median(commands)}, to the first sentence {Median(questions)}.");
     }
 
     /// <summary>

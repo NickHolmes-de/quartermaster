@@ -112,7 +112,8 @@ From Phase 3, the app has a window of its own, with two faces:
 
 - **Where language is the problem**: spoken commands, questions about the ledger and about where a place is, and debriefs.
 - **Its facts and figures are only what the app gives it.** A fact the player's game data settles, such as a price, a stat, where a thing is sold or mined, which part or ship is better on a figure, or where a place is, comes from that data, which the code reads (ADR 0018), never from the model's memory, so that it matches the build they play.
-- **Lore and opinion are the crew member's own.** He may speak from the verse's history, its factions and what a place, ship or trade is like, and give his own opinion, said as hearsay or opinion and never with a figure, so that he is worth talking to where no data answers (`docs/crew-member-speech.md` "The Persona"). Where a view holds the answer, he queries it.
+- **Lore and opinion are the crew member's own.** He may speak from the verse's history, its factions and what a place, ship or trade is like, and give his own opinion, said as hearsay or opinion and never with a figure, so that he is worth talking to where no data answers (`docs/crew-member-speech.md` "The Persona"). The verse's facts come from the game's text or are said as rumour. Where a view holds the answer, he queries it.
+- **His own past is his to tell**, within `docs/crew-member-character.md` "His Past", never with a figure, since his stories are the character.
 - **It never does the arithmetic.** It calls the ledger's queries as tools, and the code computes every figure it gives the LLM, which is asked to say each as given. Its answer is not checked in the app; `measure-llm` reports a figure no result held (ADR 0038).
 - **Never on the path of an urgent callout**, since its round trip takes seconds.
 - **Everything else works without it**, offline or without a key.
