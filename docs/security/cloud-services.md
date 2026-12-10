@@ -20,7 +20,7 @@ What a cloud service costs, and how long the player waits, are bounded in the co
 
 > **CLOUD-5** `[Voice]` One exchange MUST make at most one speech-to-text request, at most four requests to the LLM, its rounds of tool use included, and at most one text-to-speech request for each answer it speaks (T29, T41). A command takes one round, a question two (a query, then the answer), a question across reports three; the fourth bounds a model that keeps calling tools.
 
-> **CLOUD-6** `[Voice]` Each request to the LLM MUST cap its output at 1,024 tokens (T29). A spoken answer or debrief is under 200 words, about 300 tokens, the longest a story of Mags's past the player asked for, at most eight sentences (`docs/voice-llm.md` "The Crew Member"), so the cap bounds only a runaway answer's cost and length.
+> **CLOUD-6** `[Voice]` Each request to the LLM MUST cap its output at 1,024 tokens (T29). A spoken answer or debrief is under 200 words, about 300 tokens, the longest a story of Mags's past the player asked for, at most eight sentences (`docs/crew-member-speech.md` "How the Prompts Are Built"), so the cap bounds only a runaway answer's cost and length.
 
 > **CLOUD-7** `[Voice]` The app MUST start at most 60 exchanges with cloud services in any 60 minutes. Once the count is reached, the player hears a fixed clip saying so, the fixed phrases go on working on the PC, and the count falls as the hour rolls on (T29). One exchange a minute, held for an hour, is far above the pace of commands no fixed phrase matches; a count that reaches it is a loop.
 

@@ -44,8 +44,8 @@ namespace Mags.ConsoleCommands;
 /// </param>
 /// <param name="Story">
 /// A question about Mags himself that asks for a story of his past, marked <c>story</c> in the set: answered in up to
-/// eight sentences (docs/voice-llm.md "The Crew Member"). It is <paramref name="AboutItself"/> too, so that its commas
-/// are no list.
+/// eight sentences (docs/crew-member-speech.md "How the Prompts Are Built"). It is <paramref name="AboutItself"/> too,
+/// so that its commas are no list.
 /// </param>
 internal sealed record MeasuredUtterance(bool IsCommand, IReadOnlyList<string> Expected, string Words, IReadOnlyList<StateNoteItem>? Note = null, bool Unrelated = false, Situation? Situation = null, IReadOnlyList<IReadOnlyList<string>>? Expects = null, bool AboutItself = false, bool FollowsUp = false, IReadOnlyList<string>? Allows = null, bool Story = false)
 {
@@ -80,7 +80,7 @@ internal sealed record MeasuredUtterance(bool IsCommand, IReadOnlyList<string> E
     /// <summary>
     /// A question that needs no tool, to be answered in one line with no list, in up to three sentences when it is
     /// about Mags himself, or in up to eight for a story of his past (docs/crew-member-speech.md "Never Listing What It
-    /// Can Do", docs/voice-llm.md "The Crew Member").
+    /// Can Do", "How the Prompts Are Built").
     /// </summary>
     public bool NeedsNoTool => !IsCommand && Expected.Count == 0;
 
