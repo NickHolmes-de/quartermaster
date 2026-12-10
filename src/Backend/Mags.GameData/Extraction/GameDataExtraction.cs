@@ -5,7 +5,7 @@ using Mags.GameData.DataForge;
 namespace Mags.GameData.Extraction;
 
 /// <summary>
-/// Builds a channel's game data from its own <c>Data.p4k</c> (ADR 0018, docs/universe-store.md "How the Extraction
+/// Builds a channel's game data from its own <c>Data.p4k</c> (docs/universe-store.md "How the Extraction
 /// Writes It"): one pass over the archive's directory, the DataForge database and the English text read once, then the
 /// places (<see cref="PlacesExtraction"/>), the ships (<see cref="ShipsExtraction"/>), the items
 /// (<see cref="ItemsExtraction"/>), the blueprints (<see cref="BlueprintsExtraction"/>), the contracts

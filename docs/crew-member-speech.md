@@ -38,7 +38,7 @@ The opening of both prompts, `Answers.Persona`, which the debriefs' prompt opens
 
 - **No data behind the question**, the most common kind:
   - where the player is, asked before any quantum jump in the session, so `now` has no place (4.10's limit, #58, #348);
-  - what cargo to haul to a city for profit: there are no prices until UEX's (ADR 0023);
+  - what cargo to haul to a city for profit: there are no prices until UEX's (`docs/security/cloud-services.md` "The Price Download");
   - how to give the ship more power, asked twice: `ship_build` declines until Ship Builds (ADR 0040);
   - which ship to take for a trip: the ships the player owns are the notebook's (`docs/crew-member-gaps.md`).
   - Each was answered with a decline. With lore and opinion allowed (`docs/brief.md` "The LLM's Place"), the last two can have an opinion with no figure: which kind of ship suits the trip, what hauling is like. Where the player is, a price and a better part stay facts the data settles, so they stay declines until their sources exist.

@@ -1,8 +1,8 @@
 # The Game's Data
 
-What the game's archive, `Data.p4k`, holds about ships, their components and items, blueprints, contracts with their factions and reputation, mining and refining, so that the crew member's store (#367) is designed from what the archive gives, and a community service is asked only for what it lacks (ADR 0023). The places are in `docs/locations.md`.
+What the game's archive, `Data.p4k`, holds about ships, their components and items, blueprints, contracts with their factions and reputation, mining and refining, so that the crew member's store (#367) is designed from what the archive gives, and a community service is asked only for what it lacks (`docs/security/cloud-services.md` "The Price Download"). The places are in `docs/locations.md`.
 
-These are #372's and #373's probes of LIVE 4.10 (`sc-alpha-4.10.0`, 4.10.201.48085, build 13220821), the build #167 probed for the places. They read the archive with the repo's own readers (`P4kArchive`, `DataForgeDatabase`, `GlobalIni`), from throwaway code that is not committed. What they found stays as ADR 0018 has the places: read on the player's PC, never committed, never shipped. Names below are a few examples of the game's own. Where the developer's logs were checked against the archive, the probe only counted the lines, and read out none.
+These are #372's and #373's probes of LIVE 4.10 (`sc-alpha-4.10.0`, 4.10.201.48085, build 13220821), the build #167 probed for the places. They read the archive with the repo's own readers (`P4kArchive`, `DataForgeDatabase`, `GlobalIni`), from throwaway code that is not committed. What they found stays as the places are (`docs/locations.md` "The Store"): read on the player's PC, never committed, never shipped. Names below are a few examples of the game's own. Where the developer's logs were checked against the archive, the probe only counted the lines, and read out none.
 
 ## What the Probe Showed
 
@@ -10,7 +10,7 @@ These are #372's and #373's probes of LIVE 4.10 (`sc-alpha-4.10.0`, 4.10.201.480
 - **An item** is a record with `SAttachableComponentParams`: 26,901 of them, from ships to helmets, doors and food.
 - **A ship or vehicle** is a record with `VehicleComponentParams` as well: 1,111 of them (1,064 under `entities/spaceships/`, 7 under `salvagable/`, 40 under `groundvehicles/`).
 - **The stock loadout, every component's stats, the cargo grids and the fuel tanks are in the database**, unencrypted. The display names, and an item's class, are in `global.ini`.
-- **Prices, what a shop sells, and a port's largest size are not readable**: shops are set by the game's servers, and the files that might hold the rest are encrypted, which the app never reads (ADR 0024, "What Is Not There").
+- **Prices, what a shop sells, and a port's largest size are not readable**: shops are set by the game's servers, and the files that might hold the rest are encrypted, which the app never reads (GAME-18, "What Is Not There").
 - **A blueprint's recipe is in the database**: its materials in SCU, their least quality and the time it takes. 694 of the 1,635 blueprints are a contract's reward, and the contract names its faction, the standings it is offered at and where ("Blueprints").
 - **Contracts, factions and reputation are in the database**: each contract's faction, the standings it needs, the reputation it gives, and the area where it is offered, as the store of places' own records. Each standing's name and the reputation it needs are there too ("Contracts, Factions and Reputation").
 - **Where a resource is found is partly there**: which rocks each planet, moon, belt and Lagrange field may hold, and what each rock is made of. How likely a rock is can be compared within a place but not across places, and what spawns is the game's servers' ("Mining").
@@ -257,7 +257,7 @@ Only raw Quantanium decays: its `ResourceType` has a `ResourceTypeVolatility` wi
 ## Refining
 
 - **The methods**: 9 `RefiningProcess` records, each a `refiningSpeed` and a `refiningQuality` (enums, such as `Slow` and `Careful`) and a `processName` key: "Dinyx Solventation", "Ferron Exchange", "Cormack Method" and the rest. The details key gives the game's own words, such as "High Yield // Low Cost // Slowest".
-- **No figures**: no yield, time or cost for a method, an ore or a refinery is in the database. `CraftingProcess_Refining` and its `refinedOutput` are defined but have no instance. No other source is taken for them, so the crew member says it doesn't know (ADR 0023).
+- **No figures**: no yield, time or cost for a method, an ore or a refinery is in the database. `CraftingProcess_Refining` and its `refinedOutput` are defined but have no instance. No other source is taken for them, so the crew member says it doesn't know (`docs/security/cloud-services.md` "The Price Download").
 
 ## How the Game's Names Join
 
@@ -275,11 +275,13 @@ Only raw Quantanium decays: its `ResourceType` has a `ResourceTypeVolatility` wi
 
 ## What Is Not There
 
+The app reads only the archive's open entries, never decrypting one or holding a key to one (GAME-18): CIG chose to encrypt them, which says "not this", the open entries give every fact the scenarios need but a port's largest size, and the shop inventories would give no live prices. With no key in the code, neither the secret scan nor a reader of the repo has one to weigh. A patch that moves a needed fact into an encrypted entry takes it away; the probes of a new build find that. So a fact found only in an encrypted entry is among these.
+
 Each stays "not given" or "partial" in `docs/crew-member-facts.md` "The Facts and Their Sources", or goes to another source:
 
-- **Prices, and which shop sells an item**: set by the game's servers. `Data\Scripts\ShopInventories\` holds 120 files named for shops, Port Olisar's among them, which left the game years ago, and they are encrypted. They come from UEX (ADR 0023).
+- **Prices, and which shop sells an item**: set by the game's servers. `Data\Scripts\ShopInventories\` holds 120 files named for shops, Port Olisar's among them, which left the game years ago, and they are encrypted. They come from UEX (`docs/security/cloud-services.md` "The Price Download").
 - **The claim's price**: only the multiplier is there. The ledger may give it, as the debit after a claim, once `Game.log`'s claim line is read (#370).
-- **A port's largest size**, and so what else fits: in each ship's `Data\Scripts\Entities\Vehicles\Implementations\Xml\<ship>.xml`, which is encrypted. The app reads no encrypted entry (ADR 0024), so it stays not given.
+- **A port's largest size**, and so what else fits: in each ship's `Data\Scripts\Entities\Vehicles\Implementations\Xml\<ship>.xml`, which is encrypted. The app reads no encrypted entry (GAME-18), so it stays not given.
 - **The quantum fuel a jump takes**: the drive's fields are there, but their units and how they turn into fuel over a distance are not stated. The fuel a leg takes stays the ledger's (`docs/ledger-measures.md` "The Fuel a Leg Usually Takes"), which has quantum fuel only from 5.0's stream (#376).
 - **Heat as one figure**: the archive gives the temperatures and the rate of change per state, not a single "runs hotter" number. Which of them a comparison uses is #376.
 - **Which record is the player's version of a ship**, when asked by name ("Which Record Is the Player's Ship").
@@ -288,7 +290,7 @@ Each stays "not given" or "partial" in `docs/crew-member-facts.md` "The Facts an
 - **What the contract board offers now**: the archive says what may be offered, at which standings and where, not what is offered at a moment.
 - **Where an in-person giver stands**: only as text ("Where a Contract Is Offered").
 - **How long a resource lasts in the hold, and where it is most likely found across places** (#378).
-- **A refining method's yield, time and cost**: only its name and a line of text ("Refining"). No source is taken for them (ADR 0023).
+- **A refining method's yield, time and cost**: only its name and a line of text ("Refining"). No source is taken for them (`docs/security/cloud-services.md` "The Price Download").
 
 ## A Measure of the Whole
 

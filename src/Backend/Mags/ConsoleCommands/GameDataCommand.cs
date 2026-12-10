@@ -12,7 +12,7 @@ namespace Mags.ConsoleCommands;
 
 /// <summary>
 /// <c>Mags.exe game-data update</c> builds the universe's file for one channel from its own <c>Data.p4k</c>,
-/// and <c>game-data status</c> says each file's build and whether it matches the game's (ADR 0018, docs/locations.md
+/// and <c>game-data status</c> says each file's build and whether it matches the game's (docs/locations.md
 /// "The Command", docs/universe-store.md "How the Extraction Writes It"). It reads the game's folder only, and writes
 /// only the file. It prints counts, never a place.
 /// </summary>

@@ -5,7 +5,7 @@ namespace Mags.GameData.DataForge;
 
 /// <summary>
 /// The game's DataForge database, <c>Data\Game2.dcb</c>, read from its bytes: its definitions, its records and
-/// their instances, its value arrays and its two string tables (ADR 0018, docs/locations.md "The DataForge Database").
+/// their instances, its value arrays and its two string tables (docs/locations.md "The DataForge Database").
 /// Only version 8 is read, and the data section must end at the file's end, so that a patch that changes the
 /// format fails with a message rather than giving wrong places.
 /// </summary>

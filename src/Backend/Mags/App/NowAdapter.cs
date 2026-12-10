@@ -20,7 +20,7 @@ internal static class NowAdapter
     /// <param name="readings">The player's and the ship's readings; null for none read, and then none of their rows.</param>
     /// <param name="chartsDated">
     /// Whether the store of places is from another build than the game's (<see cref="PlacesStatus.ChartsDated"/>), so that an answer about
-    /// a place says the charts may be out of date (ADR 0018).
+    /// a place says the charts may be out of date (docs/locations.md "The Store").
     /// </param>
     /// <param name="contracts">The contracts held in this run of the game (<see cref="ContractsNow"/>); null for none.</param>
     /// <param name="factions">The universe's files' factions of contracts (docs/ledger-runs.md "A Contract's Faction"); null for none.</param>

@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-03.
+Folded into docs/security/the-game.md "Nothing Touches the Game" and docs/game-data.md "What Is Not There", 2026-12-10.
 
 ## Context
 

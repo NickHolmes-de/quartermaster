@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-11-30.
+Folded into docs/locations.md "The Store" and docs/brief.md "Decided", 2026-12-10.
 
 ## Context
 

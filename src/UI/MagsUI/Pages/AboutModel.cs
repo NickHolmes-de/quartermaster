@@ -49,7 +49,7 @@ internal sealed class AboutModel(string version, Func<string?> readNotices) : Pa
     /// <summary>The copyright and the licence.</summary>
     public static string Copyright => "© NickHolmes-de. Mags is free software under the MIT licence.";
 
-    /// <summary>Who the game data's sources are, credited by name with no licence claimed, since none was found (ADR 0023).</summary>
+    /// <summary>Who the game data's sources are, credited by name with no licence claimed, since none was found (docs/security/cloud-services.md "UEX's Terms").</summary>
     public static string GameData => "The game data comes from UEX and scunpacked-data, with thanks. No licence was found for either, so none is claimed.";
 
     public ICommand OpenRepository => field ??= new RelayCommand(() => LinkRequested?.Invoke(AboutLink.Repository));

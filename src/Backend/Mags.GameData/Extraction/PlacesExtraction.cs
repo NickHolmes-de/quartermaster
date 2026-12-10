@@ -6,7 +6,7 @@ using Mags.Places;
 namespace Mags.GameData.Extraction;
 
 /// <summary>
-/// Builds a channel's store of places from its own <c>Data.p4k</c> (ADR 0018, docs/locations.md "The Extraction"):
+/// Builds a channel's store of places from its own <c>Data.p4k</c> (docs/locations.md "The Extraction"):
 /// the starmap's records and the amenity types from the DataForge database, the names from <c>global.ini</c>, and
 /// the positions and entity names from the systems' object containers. <see cref="GameDataExtraction"/> opens the
 /// archive and runs it.

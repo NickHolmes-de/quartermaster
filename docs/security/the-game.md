@@ -16,7 +16,7 @@ What they allow: nothing named. Nothing in them approves a tool, and the one exc
 
 What it means for the app:
 
-- **Reading the game** (Phase 1): the app reads only what the game writes for the player (`Game.log`) or serves on the player's own PC once they switch it on (the telemetry), reads the telemetry definitions, the default bindings and, on the player's command, the places (ADR 0018) out of the game's files as data, and never reads its memory (GAME-2), changes its files (GAME-4) or reads an entry of the archive that CIG encrypted (GAME-18). The developer decided on #150 to go on, for their own use, without CIG's approval in writing, since the app does nothing the EULA names as its example and reads only what the game gives the player.
+- **Reading the game** (Phase 1): the app reads only what the game writes for the player (`Game.log`) or serves on the player's own PC once they switch it on (the telemetry), reads the telemetry definitions, the default bindings and, on the player's command, the places (`docs/locations.md` "The Store") out of the game's files as data, and never reads its memory (GAME-2), changes its files (GAME-4) or reads an entry of the archive that CIG encrypted (GAME-18). The developer decided on #150 to go on, for their own use, without CIG's approval in writing, since the app does nothing the EULA names as its example and reads only what the game gives the player.
 - **Sending actions** (Phase 2): spoken commands send key presses, which the ban on macro software may cover. The developer decided on #149 to go on, for their own use, with each command mapped one to one to a game action (GAME-15), so that the app never plays many inputs for one, which is what "macro" most plausibly means. One utterance may hold several commands, as "deploy the gear and enable VTOL" holds two, each carried out as its own.
 - **Callouts, debriefs and answers** only speak to the player and send nothing to the game, so the terms do not bear on them.
 - **A window over the game** (Phase 3): see "A Window Over the Game" below.
@@ -47,7 +47,7 @@ The overlay's interactive mode (ADR 0053) takes the focus only while the player 
 
 > **GAME-4** `[Ledger]` The app MUST NOT write into the game's installation folder or its user folder, with one exception: on the player's command, it MAY append the telemetry lines that are missing to the channel's `user.cfg`, creating the file when it is missing, and MUST NOT change or remove a line already there (T5, T6). `user.cfg` is the player's own file, which the game reads at its start and which is the documented way to switch the service on.
 
-> **GAME-18** `[Ledger]` The archive reader MUST refuse to read an entry of the game's archive that is marked as encrypted, and the app MUST NOT hold a key that decrypts one or read one by any other means (T6, ADR 0024). CIG chose to encrypt those entries, which says "not this".
+> **GAME-18** `[Ledger]` The archive reader MUST refuse to read an entry of the game's archive that is marked as encrypted, and the app MUST NOT hold a key that decrypts one or read one by any other means (T6). CIG chose to encrypt those entries, which says "not this".
 
 ## The Game's Folder
 

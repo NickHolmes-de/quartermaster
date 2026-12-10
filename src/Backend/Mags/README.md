@@ -22,7 +22,7 @@ The background executable: one NativeAOT program that is both the background app
 ## Dependencies
 
 - **References**: `Mags.Core`, `Mags.Game.Telemetry`, `Mags.Game.GameLog`, `Mags.Ledger`, `Mags.Voice`, `Mags.Places` and `Mags.GameData`, and `Mags.Store` through `Mags.Voice`; the package `Velopack` (ADR 0045).
-- **Must not be referenced** by any project but the tests: it is the top layer (`docs/app-wiring.md` "The Projects"). `Mags.GameData` runs only in a command's process, never in the background app (ADR 0018).
+- **Must not be referenced** by any project but the tests: it is the top layer (`docs/app-wiring.md` "The Projects"). `Mags.GameData` runs only in a command's process, never in the background app (`docs/locations.md` "The Store").
 
 ## Tests
 

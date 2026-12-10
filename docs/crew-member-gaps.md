@@ -35,12 +35,12 @@ Each stays in the list. What the crew member does without it:
   - the contracts a faction offers now, beyond those offered to the player;
   - the ship that destroyed the player's: the line names only the killer, who may be another player, so neither is said;
   - a cargo hold's contents;
-  - a refining method's yield and time, which no source the app takes gives (ADR 0023);
+  - a refining method's yield and time, which no source the app takes gives (`docs/security/cloud-services.md` "The Price Download");
   - prices and shops, when the player has given no UEX token;
-  - a port's largest size, which only the archive's encrypted entries hold (ADR 0024), so "would a bigger one fit" is answered only for the size the ship comes with.
+  - a port's largest size, which only the archive's encrypted entries hold (GAME-18, `docs/game-data.md` "What Is Not There"), so "would a bigger one fit" is answered only for the size the ship comes with.
 - **The scenario waits**:
   - for the parsing of the log's purchase, blueprint, ship destroyed, claim, crime stat and wound lines, which #370 took and the milestone What the Log Tells builds;
-  - for UEX's prices and shops (ADR 0023), once UEX says what it keeps of a request (#398), in a milestone of its own after The Notebook and Goals;
+  - for UEX's prices and shops (`docs/security/cloud-services.md` "The Price Download"), once UEX says what it keeps of a request (#398), in a milestone of its own after The Notebook and Goals;
   - for #378, on how long Quantanium lasts in the hold and where a resource is best found;
   - for 5.0, on the quantum fuel, the hull, the shields' level and the location by name.
 - **Never**: friends online. No source gives it, and whether another player is online is their personal data, not the player's. So `docs/crew-member.md` "Something Is Wrong" ends without it ("try calling for a pick-up").
@@ -49,8 +49,8 @@ Each stays in the list. What the crew member does without it:
 ## Sources Worth Adding
 
 - **`Game.log`'s purchase, blueprint, ship destroyed, claim, crime stat and wound lines**: taken by #370, with what of each is kept (`docs/game-log.md` "The Crew Member's Lines"). The values are to be kept as the ledger's raw events, and read through the store's `has` and `history` tables (`docs/crew-member-store.md` "The Store and Its Queries").
-- **Community data for prices and shops**: UEX, with the player's token, once UEX says what it keeps of a request (ADR 0023, #398).
-- **Probes of `Data.p4k`**, as #167 probed it for the places. They showed what the archive lacks, and so what ADR 0023 takes from UEX, and come before #367's design of the store and #369's milestones:
+- **Community data for prices and shops**: UEX, with the player's token, once UEX says what it keeps of a request (`docs/security/cloud-services.md` "The Price Download", #398).
+- **Probes of `Data.p4k`**, as #167 probed it for the places. They showed what the archive lacks, and so what UEX is taken for (`docs/security/cloud-services.md` "The Price Download"), and come before #367's design of the store and #369's milestones:
   - ships with their cargo, fuel and stock loadouts, components with their stats, and items with their grade and class, probed by #372 (`docs/game-data.md`);
   - blueprints and their recipes, contracts with their factions, standings and reputation, where a contract is offered, mining, decay and refining, probed by #373 (`docs/game-data.md`).
 - **The 5.0 stream**: the "Star Citizen 5.0" milestone confirms which of S5's facts it sends. Reputation is not in the 5.0 definitions.

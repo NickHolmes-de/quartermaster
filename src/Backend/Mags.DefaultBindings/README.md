@@ -14,7 +14,7 @@ The developer's tool that extracts the game's default bindings from its archive 
 
 ## Dependencies
 
-- **References**: `Mags.GameData`, for the archive and CryXmlB (ADR 0018).
+- **References**: `Mags.GameData`, for the archive and CryXmlB (`docs/locations.md` "The Code").
 - **Must not be referenced** by any project of the app's, since it is not shipped; only the tests reference it.
 
 ## Tests

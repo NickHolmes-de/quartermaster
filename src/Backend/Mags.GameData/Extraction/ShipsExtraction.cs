@@ -8,7 +8,7 @@ namespace Mags.GameData.Extraction;
 /// "Ships", docs/universe-store.md "Ships"): each with its names, its crew, and its cargo, ore hold, tanks, shields,
 /// power and cooling summed over its flattened stock loadout, its quantum drive's speed, and the loadout's components,
 /// ship's guns and missiles. An entry naming a record the database lacks, or a loadout in an encrypted file, is left out
-/// and counted, never read (ADR 0024).
+/// and counted, never read (GAME-18).
 /// </summary>
 public static class ShipsExtraction
 {

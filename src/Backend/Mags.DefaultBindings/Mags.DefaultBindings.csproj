@@ -2,7 +2,7 @@
 
   <!-- The extraction tool, run by scripts/extract-default-bindings.ps1 on the developer's PC
        (docs/bindings.md "The Tool"). It is not shipped, so it is an ordinary JIT executable, and no project of
-       the app's references it. It reads the archive through Mags.GameData (ADR 0018). -->
+       the app's references it. It reads the archive through Mags.GameData (docs/locations.md "The Code"). -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <!-- The project is named after its namespace. -->

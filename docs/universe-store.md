@@ -1,8 +1,8 @@
 # The Universe's Store
 
-The part of the crew member's store (`docs/crew-member-store.md`) that holds the game's own data: the `universe` schema, kept as one database file for each channel, which the extraction builds from the player's own `Data.p4k` once per patch and the app reads whole into memory (ADR 0026, ADR 0018).
+The part of the crew member's store (`docs/crew-member-store.md`) that holds the game's own data: the `universe` schema, kept as one database file for each channel, which the extraction builds from the player's own `Data.p4k` once per patch and the app reads whole into memory (ADR 0026, `docs/locations.md` "The Store").
 
-The extraction writes the file, with the places, the ships, the items, the blueprints, the contracts and the mining in it, and the app reads its places from it (`docs/locations.md` "The Store") and copies every table into memory. The rest is a design: #483 and #484 add the views over the tables (`docs/crew-member-query.md` "The Views"). UEX's prices and shops are a second file (ADR 0023), outside the milestone The Universe.
+The extraction writes the file, with the places, the ships, the items, the blueprints, the contracts and the mining in it, and the app reads its places from it (`docs/locations.md` "The Store") and copies every table into memory. The rest is a design: #483 and #484 add the views over the tables (`docs/crew-member-query.md` "The Views"). UEX's prices and shops are a second file (`docs/security/cloud-services.md` "The Price Download"), outside the milestone The Universe.
 
 ## The Universe's File
 
@@ -10,7 +10,7 @@ The extraction writes the file, with the places, the ships, the items, the bluep
 
 - **One file per channel**: `%LOCALAPPDATA%\Mags\universe\<CHANNEL>.db`, since LIVE and PTU differ. The channel is upper case (`docs/app-files.md` "Where Its Files Live").
 - **A SQLite database** of the format SQLite writes by default, rollback journal and 4,096-byte pages, so that the copy in memory reads it as it is (`SqliteConnection.Deserialize`, given the schema to deserialize into).
-- **Never committed, never shipped**, and with no personal data: it holds only the game's data (ADR 0018). The tests build made-up files (DEV-7).
+- **Never committed, never shipped**, and with no personal data: it holds only the game's data (`docs/brief.md` "Decided"). The tests build made-up files (DEV-7).
 - **No JSON store is left**: the update deletes the channel's `places\<CHANNEL>.json`, the store the app read before the file, once it has written the file, and the `places\` folder once it is empty, so that no stale store is left in the player's folder.
 
 ### Its Header
@@ -116,7 +116,7 @@ The tables of the game's own data beside the places, each a table of the `univer
 | `times` | a ratio a query works out | one decimal place | 2.1 | #483 |
 
 - **Nothing a view works out is text** (`docs/crew-member-query.md` "The Query"). So every `yes` or `no` a view shows is a table's column, and where a view would name one of two things it shows both columns, one of them null.
-- **What is left out is counted**: a reference to a record the database lacks, a loadout in an encrypted file (ADR 0024), and a place the places' table lacks. The command's line gives each count and names none.
+- **What is left out is counted**: a reference to a record the database lacks, a loadout in an encrypted file (GAME-18, `docs/game-data.md` "What Is Not There"), and a place the places' table lacks. The command's line gives each count and names none.
 
 ### Ships
 
@@ -167,7 +167,7 @@ Built by #478, with the sums of the components' stats by #479.
 | `item` | key | The item's class, its record's name without its struct |
 
 - **Not the whole loadout**: its 37,347 rows are mostly mounts, screens and seats, which no scenario asks about.
-- **No port's name**: what a port takes is not readable (ADR 0024), and the scenarios ask what a ship carries, not where.
+- **No port's name**: what a port takes is not readable (GAME-18, `docs/game-data.md` "What Is Not There"), and the scenarios ask what a ship carries, not where.
 
 ### Items and Components
 
@@ -316,7 +316,7 @@ Built by #482. `MiningExtraction` builds the five tables.
 
 ### What Is Not Known
 
-Each is said as not known, in `query`'s description (#483, #484), and #485 measured heat and where a resource is best (`docs/crew-member-views-measured.md` "The Universe's Views Measured"; where it is best was held once `resource_sites` left out `rock_share`, #495): heat and a quantum drive's fuel use (#376); decay and where a resource is best found across places (#378); prices and which shop sells an item (UEX's, ADR 0023); what a port takes (ADR 0024); a calculated reward and what the board offers now; how a blueprint no released contract gives is got, unless it is a default one; and a refining method's figures.
+Each is said as not known, in `query`'s description (#483, #484), and #485 measured heat and where a resource is best (`docs/crew-member-views-measured.md` "The Universe's Views Measured"; where it is best was held once `resource_sites` left out `rock_share`, #495): heat and a quantum drive's fuel use (#376); decay and where a resource is best found across places (#378); prices and which shop sells an item (UEX's, `docs/security/cloud-services.md` "The Price Download"); what a port takes (GAME-18, `docs/game-data.md` "What Is Not There"); a calculated reward and what the board offers now; how a blueprint no released contract gives is got, unless it is a default one; and a refining method's figures.
 
 ### Its Size
 
