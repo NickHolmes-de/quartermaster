@@ -106,16 +106,21 @@ public sealed class AppEndTests
         await refusing.WaitAsync(AppEnd.RefusedWait / 2, Token);
     }
 
-    /// <summary>The app's end of one connection, answering its hello within <paramref name="helloWait"/>.</summary>
+    /// <summary>
+    /// The app's end of one connection, answering its hello within <paramref name="helloWait"/>. Its wait for the client
+    /// begins before this returns, so that a client that connects and closes at once is seen as gone, never as a
+    /// client closed before the wait (<see cref="Mags.Pipe.PipeServer.WaitForClientAsync"/>).
+    /// </summary>
     private Task<ClientHandshake> AnswerOnceAsync(TimeSpan helloWait)
     {
         var server = Server();
+        var connecting = server.WaitForConnectionAsync(Token);
         return Task.Run(
             async () =>
             {
                 await using (server)
                 {
-                    await server.WaitForConnectionAsync(Token);
+                    await connecting;
                     using var end = new AppEnd(server);
                     return await end.AnswerHelloAsync(helloWait, Token);
                 }

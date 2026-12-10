@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Threading.Channels;
@@ -34,6 +35,9 @@ public sealed partial class PipeServer(string name, Action<Action> post, AppLog 
 
     /// <summary>How long a client that goes is given to read what its outbox holds, before a refusal or the close.</summary>
     private static readonly TimeSpan OutboxWait = TimeSpan.FromSeconds(1);
+
+    // ERROR_NO_DATA as an HRESULT: "The pipe is being closed."
+    private const int ErrorNoData = unchecked((int)0x800700E8);
 
     private readonly TimeSpan _helloWait = helloWait ?? HelloWait;
     private readonly CancellationTokenSource _stop = new();
@@ -140,13 +144,46 @@ public sealed partial class PipeServer(string name, Action<Action> post, AppLog 
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool GetNamedPipeClientProcessId(SafePipeHandle pipe, out uint processId);
 
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool DisconnectNamedPipe(SafePipeHandle pipe);
+
+    /// <summary>
+    /// Waits for a client to connect; false when one connected and closed before the wait began, after freeing the
+    /// instance for the next. Windows keeps such a client on the instance, failing every wait with
+    /// <c>ERROR_NO_DATA</c> until it is disconnected, and <see cref="NamedPipeServerStream.Disconnect"/> refuses a
+    /// pipe it never saw connect. So Windows' own call frees it, which keeps the one instance and with it the pipe's name.
+    /// </summary>
+    /// <exception cref="Win32Exception">The instance could not be freed.</exception>
+    internal static async Task<bool> WaitForClientAsync(NamedPipeServerStream stream, CancellationToken token)
+    {
+        try
+        {
+            await stream.WaitForConnectionAsync(token);
+            return true;
+        }
+        catch (IOException e) when (e.HResult == ErrorNoData)
+        {
+            if (!DisconnectNamedPipe(stream.SafePipeHandle))
+            {
+                throw new Win32Exception(Marshal.GetLastPInvokeError());
+            }
+
+            return false;
+        }
+    }
+
     private async Task ServeAsync(NamedPipeServerStream stream, CancellationToken token)
     {
         while (!token.IsCancellationRequested)
         {
             try
             {
-                await stream.WaitForConnectionAsync(token);
+                if (!await WaitForClientAsync(stream, token))
+                {
+                    continue;
+                }
+
                 await ConnectionAsync(stream, token);
                 Disconnect(stream);
             }

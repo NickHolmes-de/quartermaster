@@ -39,6 +39,7 @@ The part of the background app (`docs/app.md`) that the UI process talks to: one
 
 - **Every event is posted to the dispatcher**: a client connected after its `hello`, each message it sends after that, and its going (`PipeServer.Connected`, `Received`, `Disconnected`). So state stays on the dispatcher (`docs/app.md` "The Tray Icon").
 - **One message at a time**: the next message is read only once the dispatcher has handled the last, so that a client that sends faster than the app handles waits on its own write, and can't make the dispatcher's queue grow without limit.
+- **A client that connects and closes before the app waits for it** is let go without a log, and the app waits for the next (`PipeServer.WaitForClientAsync`). Windows fails each wait on the one instance until it is disconnected; without this, one such client would end the pipe.
 - **A failure of the pipe itself** is logged where it happens, and the app goes on without the pipe.
 - **They are posted through `PostUnlessStopped`**, so that a message that arrives during the shutdown does nothing.
 - **Every message the UI sends is handled**, by `BackgroundApp.PipeReceived`'s switch expression over `UiMessage`. A `hello` after the handshake asks for nothing and is ignored.

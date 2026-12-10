@@ -185,6 +185,21 @@ public sealed class PipeServerTests : IDisposable
     }
 
     [Fact]
+    public async Task WaitForClientAsync_ClientClosedBeforeTheWait_FreesTheInstanceForTheNext()
+    {
+        await using var stream = new NamedPipeServerStream(_name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        var gone = await ConnectAsync();
+        await gone.DisposeAsync();
+
+        var first = await PipeServer.WaitForClientAsync(stream, Token);
+
+        var waiting = PipeServer.WaitForClientAsync(stream, Token);
+        await using var next = await ConnectAsync();
+        Assert.False(first);
+        Assert.True(await waiting.WaitAsync(Wait, Token));
+    }
+
+    [Fact]
     public void Start_NameAlreadyServed_Throws()
     {
         _server.Start();
