@@ -7,7 +7,29 @@
   "permissions": {
     "deny": [
       "Read(~/AppData/Local/Mags/**)",
-      "Read(~/AppData/Local/Quartermaster/**)"
+      "Read(~/AppData/Local/Quartermaster/**)",
+      "Bash(*AppData*Local*Mag*)",
+      "Bash(*appdata*local*mag*)",
+      "Bash(*APPDATA*LOCAL*MAG*)",
+      "Bash(*LOCALAPPDATA*Mag*)",
+      "Bash(*LocalAppData*Mag*)",
+      "Bash(*localappdata*mag*)",
+      "Bash(*LocalApplicationData*Mag*)",
+      "Bash(*AppData*Local*Quartermaster*)",
+      "Bash(*LOCALAPPDATA*Quartermaster*)",
+      "Bash(*LocalAppData*Quartermaster*)",
+      "Bash(*LocalApplicationData*Quartermaster*)",
+      "PowerShell(*AppData*Local*Mag*)",
+      "PowerShell(*appdata*local*mag*)",
+      "PowerShell(*APPDATA*LOCAL*MAG*)",
+      "PowerShell(*LOCALAPPDATA*Mag*)",
+      "PowerShell(*LocalAppData*Mag*)",
+      "PowerShell(*localappdata*mag*)",
+      "PowerShell(*LocalApplicationData*Mag*)",
+      "PowerShell(*AppData*Local*Quartermaster*)",
+      "PowerShell(*LOCALAPPDATA*Quartermaster*)",
+      "PowerShell(*LocalAppData*Quartermaster*)",
+      "PowerShell(*LocalApplicationData*Quartermaster*)"
     ]
   }
 }
