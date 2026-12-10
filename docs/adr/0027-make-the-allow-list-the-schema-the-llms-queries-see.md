@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-03. Its "The authorizer" and "DATA-17's test" points are superseded by 0032 in what they say of a read of no column and of a common table expression, and its "Never in a view" point by 0034 in what it says of an entry's amount and by 0035 in what it says of the vitals and the crime stat.
+Accepted, 2026-12-03. Three of its points are superseded in part by ADRs since folded, and a document governs each: its "The authorizer" and "DATA-17's test" points by 0032 in what they say of a read of no column and of a common table expression (`docs/crew-member-query.md` "The Query"), and its "Never in a view" point by 0034 in what it says of an entry's amount (`docs/crew-member-query.md` "The Views") and by 0035 in what it says of the vitals and the crime stat (`docs/voice-llm-views.md` "The Store's Query").
 
 ## Context
 

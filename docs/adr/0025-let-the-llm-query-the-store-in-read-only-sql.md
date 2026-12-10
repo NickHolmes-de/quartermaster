@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-03. Its "an authorizer" point is superseded by 0032, its "One tool, `query`" point by 0035 in what it says of the fixed tools that stay, its "The result is a tool's result" point by 0036 in what it says of a computed column holding text, its "the median and the quantiles are SQLite's own" point by 0037 in what it says of the quantiles and the least count for a spread, its "The number check reads the result as it reads a tool's" point by 0038, which takes the check out of the app, and its "the app registers only the measures the ledger defines itself" point by 0042 in what it says of `pooled_rate(profit, hours)`.
+Accepted, 2026-12-03. Six of its points are superseded by ADRs since folded, and a document governs each: its "an authorizer" point by 0032 (`docs/crew-member-query.md` "The Query"), its "One tool, `query`" point by 0035 in what it says of the fixed tools that stay (`docs/voice-llm-views.md` "The Store's Query"), its "The result is a tool's result" point by 0036 in what it says of a computed column holding text (`docs/voice-llm-views.md` "The Places' Views and Functions", `docs/crew-member-query.md` "The Query"), its "the median and the quantiles are SQLite's own" point by 0037 in what it says of the quantiles and the least count for a spread (`docs/ledger-measures.md` "The Measures", `docs/crew-member-query.md` "The Query"), its "The number check reads the result as it reads a tool's" point by 0038, which takes the check out of the app (`docs/voice-llm-checking.md` "Checking the Answer"), and its "the app registers only the measures the ledger defines itself" point by 0042 in what it says of `pooled_rate(profit, hours)` (`docs/crew-member-query.md` "The Views").
 
 ## Context
 

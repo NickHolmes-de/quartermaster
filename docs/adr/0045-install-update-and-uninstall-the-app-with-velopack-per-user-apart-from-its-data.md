@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-07. Its "The uninstall hook sets `Local\Mags.Quit`, then waits" point is superseded by 0046.
+Accepted, 2026-12-07. Its "The uninstall hook sets `Local\Mags.Quit`, then waits" point is superseded by 0046, since folded; `docs/app-install.md` "Uninstalling" governs it.
 
 ## Context
 

@@ -11,7 +11,7 @@ namespace Mags.Voice.Speaking;
 /// press stops what plays at once and drops it. A callout that waited 30 seconds, or whose condition is gone, is
 /// dropped. Dynamic text is made ready (<see cref="SpokenText"/>), checked word by word against the voice's lexicons,
 /// and spoken sentence by sentence as the voice makes it. The voice is loaded on a worker thread as the queue starts,
-/// and freed only at the exit, since freeing it gives back none of its memory (ADR 0017). A clip that is missing has a
+/// and freed only at the exit, since freeing it gives back none of its memory (docs/voice-speaking.md). A clip that is missing has a
 /// Windows system sound stand in for it, and text the voice can't speak is not spoken. In the silent mode nothing plays:
 /// each saying raises its lines and is held for their reading time, and the voice is not loaded (docs/voice.md "The
 /// Silent Mode"). The log names clips and counts, never a word of the text (DATA-19).
