@@ -49,6 +49,9 @@ CLOUD-5 to CLOUD-7 bound the worst hour at 240 requests to the LLM. A request is
 |---|---|---|---|
 | Haiku 5.5 for every request | 3.93 M tokens: $0.39 | 0.25 M tokens: $0.12 | **$0.52** |
 | Haiku 5.5 for the first of each exchange, Sonnet 5.5 for the rest | Haiku $0.10, Sonnet $5.90 | Haiku $0.03, Sonnet $1.84 | **$7.87** |
+| Sonnet 5.5 for every request, as `measure-llm --model sonnet` runs (`docs/voice-llm-models.md` "What Thinking and a Larger Model Showed") | 3.93 M tokens: $7.86 | 0.25 M tokens: $2.46 | **$10.32** |
+
+Thinking at `low` effort leaves the worst hour as it is, since its thinking counts within each request's 1,024 output tokens, and the thinking blocks sent back with a tool's result count within the request's 48 KiB, which bounds the input.
 
 A usual exchange, a command or a question of two requests of about 9,000 input tokens and 150 output tokens each on Haiku 5.5, costs at most about a quarter of a cent, when both write the prefix to the cache, and less when they read it. The worst hour is a loop that the hourly bound ends, and the service's spending limit bounds the month (CLOUD-8).
 

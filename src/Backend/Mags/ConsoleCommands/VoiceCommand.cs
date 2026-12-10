@@ -143,11 +143,14 @@ internal static class VoiceCommand
         var setOption = new Option<string>("--set") { HelpName = "file", Description = "A measuring set: tests/Mags.Tests/Voice/llm-measure-set.txt, or llm-universe-set.txt or llm-log-set.txt beside it.", Required = true };
         var thinkingOption = new Option<string>("--thinking") { HelpName = "off|low", Description = "off, as the app sends its requests, or low for adaptive thinking at low effort, to compare the two. The app's own setting doesn't change.", DefaultValueFactory = _ => "off" };
         thinkingOption.AcceptOnlyFromAmong("off", "low");
+        var llmModelOption = new Option<string>("--model") { HelpName = "haiku|sonnet", Description = "haiku, the model the app sends an exchange to, or sonnet, the larger, to compare the two: a set costs a few cents on haiku and a dollar or two on sonnet. The app's own model doesn't change.", DefaultValueFactory = _ => "haiku" };
+        llmModelOption.AcceptOnlyFromAmong("haiku", "sonnet");
         var answersOption = new Option<bool>("--answers") { Description = "Print each question's answer below its line. The answers are of the made-up store, and are shown here only." };
-        var measureLlm = new Command("measure-llm", "Run the made-up commands and questions against the real API with your key and a made-up store of the ledger, the places and the readings, and print how many came out right (docs/voice-llm-models.md \"The Models\"). Each costs a fraction of a cent.")
+        var measureLlm = new Command("measure-llm", "Run the made-up commands and questions against the real API with your key and a made-up store of the ledger, the places and the readings, and print how many came out right (docs/voice-llm-models.md \"The Models\"). Each costs a fraction of a cent, or a few cents with --model sonnet.")
         {
             setOption,
             thinkingOption,
+            llmModelOption,
             answersOption,
             session.KeepOpen,
         };
@@ -155,6 +158,7 @@ internal static class VoiceCommand
             parse.GetValue(setOption)!,
             parse.GetValue(thinkingOption) == "low" ? LlmThinking.AdaptiveLow : LlmThinking.Off,
             parse.GetValue(answersOption),
+            parse.GetValue(llmModelOption) == "sonnet" ? LlmModels.Sonnet : LlmModels.Exchange,
             cancellation)));
 
         var deviceArgument = new Argument<string?>("device") { Description = "The number of a device in the list, or \"default\" for Windows' default. Without one, the devices are listed.", Arity = ArgumentArity.ZeroOrOne };
@@ -255,7 +259,7 @@ internal static class VoiceCommand
     /// Runs <see cref="LlmMeasure"/> on the set's file with the player's key. Exits 0 when it ran, 1 without a key or
     /// when the set can't be read or holds a question that needs a query and says not what its answer must hold.
     /// </summary>
-    private static async Task<int> MeasureLlmAsync(string setFile, LlmThinking thinking, bool printAnswers, CancellationToken cancellation)
+    private static async Task<int> MeasureLlmAsync(string setFile, LlmThinking thinking, bool printAnswers, string model, CancellationToken cancellation)
     {
         IReadOnlyList<MeasuredUtterance> set;
         try
@@ -289,7 +293,7 @@ internal static class VoiceCommand
         }
 
         using var client = new MessagesClient();
-        await new LlmMeasure(client, keys, TimeProvider.System, Console.Out, thinking, printAnswers).RunAsync(set, cancellation);
+        await new LlmMeasure(client, keys, TimeProvider.System, Console.Out, thinking, printAnswers, model).RunAsync(set, cancellation);
         return 0;
     }
 

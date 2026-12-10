@@ -604,6 +604,33 @@ public sealed class LlmMeasureTests : IDisposable
         Assert.Contains("adaptive thinking at low effort", _output.ToString(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Run_WithAnotherModel_SendsEveryRequestToIt()
+    {
+        var set = LlmMeasure.ReadSet(["question | query | will I make it"]);
+        _llm.Call(HydrogenCall);
+        _llm.Answer("You have 40% of your hydrogen.");
+
+        await new LlmMeasure(_llm, _keys, TimeProvider.System, _output, model: LlmModels.Sonnet).RunAsync(set, TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, _llm.Requests.Count);
+        Assert.All(_llm.Requests, r => Assert.Equal(LlmModels.Sonnet, r.Model));
+        Assert.Contains($"Model {LlmModels.Sonnet}, thinking off", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Run_WithNoModelNamed_SendsToTheExchangesModel()
+    {
+        var set = LlmMeasure.ReadSet(["question | query | will I make it"]);
+        _llm.Call(HydrogenCall);
+        _llm.Answer("You have 40% of your hydrogen.");
+
+        await new LlmMeasure(_llm, _keys, TimeProvider.System, _output).RunAsync(set, TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, _llm.Requests.Count);
+        Assert.All(_llm.Requests, r => Assert.Equal(LlmModels.Exchange, r.Model));
+    }
+
     [Theory]
     [InlineData("command | fire_all_weapons | shoot everything")]
     [InlineData("question | where_am_i | where am I")]

@@ -28,6 +28,7 @@ namespace Mags.Voice.Llm;
 /// It is given the token <c>AskAsync</c> was, so that the dispatcher drops them once the player has moved on.
 /// </param>
 /// <param name="thinking">How the requests ask the model to think: off in the app; <c>measure-llm</c> may ask otherwise.</param>
+/// <param name="model">The model every request is sent to: <see cref="LlmModels.Exchange"/> in the app; <c>measure-llm</c> may name another.</param>
 /// <param name="readings">
 /// Reads the state note and the situation as an exchange starts (docs/voice-llm-state-note.md "The State Note").
 /// </param>
@@ -56,7 +57,8 @@ public sealed class Answers(
     IStoreQueries? store = null,
     Action<IReadOnlyList<string>>? namesSent = null,
     Action<TranscriptLine>? transcribe = null,
-    FollowUps? followUps = null)
+    FollowUps? followUps = null,
+    string model = LlmModels.Exchange)
 {
     public static readonly TimeSpan ExchangeTimeout = TimeSpan.FromSeconds(30);
 
@@ -374,7 +376,7 @@ public sealed class Answers(
             // response ends, so that a preamble before a call is never spoken.
             var last = round == MostRequests;
             var request = new LlmRequest(
-                LlmModels.Exchange,
+                model,
                 MaxTokens,
                 typed ? TypedSystemPrompt : SystemPrompt,
                 typed ? LlmTools.Typed : LlmTools.All,

@@ -181,13 +181,14 @@ internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, b
 /// its kind, with each sentence on a line below, and, for an answer that names the game, the app or a patch, the word, with its sentence
 /// on the line below (docs/voice-llm.md "The Crew Member"); the summary says how many answers stayed in the world.
 /// <paramref name="thinking"/> runs it with thinking off, as the app does, or adaptive at low effort, to compare the
-/// two. <c>query</c> runs over a made-up store (<see cref="MadeUpStore"/>), the one tool that reads as in the app: each
-/// line gives its queries, their time, any refusal and what the guards can't see in them (<see
+/// two, and <paramref name="model"/> sends every request to the exchange's model, as the app does, or to another, to
+/// compare them. <c>query</c> runs over a made-up store (<see cref="MadeUpStore"/>), the one tool that reads as in the
+/// app: each line gives its queries, their time, any refusal and what the guards can't see in them (<see
 /// cref="StoreQueryTool.Unguarded"/>), and a second summary line the answers that hold what they must, the queries
 /// refused and so named, and the tokens. <paramref name="printAnswers"/> prints each question's answer below its line
 /// (<c>said:</c>), so that what a figure's line can't check, such as an answer saying what is not known, is read.
 /// </summary>
-internal sealed partial class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider time, TextWriter output, LlmThinking thinking = LlmThinking.Off, bool printAnswers = false)
+internal sealed partial class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider time, TextWriter output, LlmThinking thinking = LlmThinking.Off, bool printAnswers = false, string model = LlmModels.Exchange)
 {
     /// <summary>The expected column of a question that needs no tool.</summary>
     public const string NoTool = "none";
@@ -336,7 +337,7 @@ internal sealed partial class LlmMeasure(ILlmClient client, IKeyStore keys, Time
         }
 
         output.WriteLine();
-        output.WriteLine(Summary(results, thinking));
+        output.WriteLine(Summary(results, thinking, model));
         output.WriteLine(Costs(results));
         return results;
     }
@@ -440,7 +441,7 @@ internal sealed partial class LlmMeasure(ILlmClient client, IKeyStore keys, Time
     };
 
     /// <summary>The summary line: the shares right and checked, and the median times.</summary>
-    internal static string Summary(IReadOnlyList<MeasuredResult> results, LlmThinking thinking = LlmThinking.Off)
+    internal static string Summary(IReadOnlyList<MeasuredResult> results, LlmThinking thinking = LlmThinking.Off, string model = LlmModels.Exchange)
     {
         var commands = results.Where(r => r.Utterance.IsCommand).ToList();
         var questions = results.Where(r => !r.Utterance.IsCommand).ToList();
@@ -451,7 +452,7 @@ internal sealed partial class LlmMeasure(ILlmClient client, IKeyStore keys, Time
         var thought = thinking == LlmThinking.AdaptiveLow ? "adaptive thinking at low effort" : "thinking off";
         return string.Create(
             CultureInfo.InvariantCulture,
-            $"Model {LlmModels.Exchange}, {thought}: commands right {Share(commands, r => r.Right)}, questions given the right queries {Share(questions, r => r.Right)}, answers passing the number check {Share(questions, r => r.Checked)}, answers in the world {Share(questions, r => r.OutOfWorld is null)}, unrelated answers leaving the state out {Share(unrelated, r => r.LeavesTheStateOut)}, answers with no list (a phrase in any answer, three commas where no tool is needed but about Mags) {Share(questions, r => r.Lists is null)}, answers recalling no earlier exchange, or after earlier words no earlier answer, {Share(questions, r => r.Recalls is null)}, follow-ups sent with the words before them {Share(followUps, r => r.EarlierSent.Count > 0)}, answers the model opened with no speaker's label {Share(questions, r => r.Label is null)}, answers the model opened with no reasoning {Share(questions, r => r.ReasonedFound.Count == 0)}, questions needing no tool answered with none, in one sentence or up to three about Mags, {Share(noTool, r => r.ShortWithNoTool)}, answers within the sentences their situation or note allows {Share(situated, r => r.WithinItsRegister)}; median time to the actions {Median(commands)}, to the first sentence {Median(questions)}.");
+            $"Model {model}, {thought}: commands right {Share(commands, r => r.Right)}, questions given the right queries {Share(questions, r => r.Right)}, answers passing the number check {Share(questions, r => r.Checked)}, answers in the world {Share(questions, r => r.OutOfWorld is null)}, unrelated answers leaving the state out {Share(unrelated, r => r.LeavesTheStateOut)}, answers with no list (a phrase in any answer, three commas where no tool is needed but about Mags) {Share(questions, r => r.Lists is null)}, answers recalling no earlier exchange, or after earlier words no earlier answer, {Share(questions, r => r.Recalls is null)}, follow-ups sent with the words before them {Share(followUps, r => r.EarlierSent.Count > 0)}, answers the model opened with no speaker's label {Share(questions, r => r.Label is null)}, answers the model opened with no reasoning {Share(questions, r => r.ReasonedFound.Count == 0)}, questions needing no tool answered with none, in one sentence or up to three about Mags, {Share(noTool, r => r.ShortWithNoTool)}, answers within the sentences their situation or note allows {Share(situated, r => r.WithinItsRegister)}; median time to the actions {Median(commands)}, to the first sentence {Median(questions)}.");
     }
 
     /// <summary>
@@ -532,7 +533,8 @@ internal sealed partial class LlmMeasure(ILlmClient client, IKeyStore keys, Time
             thinking,
             store.Tool,
             sent => named.AddRange(sent),
-            followUps: followUps);
+            followUps: followUps,
+            model: model);
         var exchange = await answers.AskAsync(utterance.Words, cancellation).ConfigureAwait(false);
         var ending = exchange.Text;
         var rounds = exchange.Requests;

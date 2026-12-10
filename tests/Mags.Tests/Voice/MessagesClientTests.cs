@@ -52,11 +52,12 @@ public sealed class MessagesClientTests
     }
 
     [Theory]
-    [InlineData(LlmThinking.Off, "disabled", null)]
-    [InlineData(LlmThinking.AdaptiveLow, "adaptive", "low")]
-    public void Write_SendsTheThinkingAsked(LlmThinking thinking, string type, string? effort)
+    [InlineData(LlmModels.Haiku, LlmThinking.Off, "disabled", null)]
+    [InlineData(LlmModels.Haiku, LlmThinking.AdaptiveLow, "adaptive", "low")]
+    [InlineData(LlmModels.Sonnet, LlmThinking.Off, "between_tools", null)]
+    public void Write_SendsTheThinkingAsked(string model, LlmThinking thinking, string type, string? effort)
     {
-        var request = new LlmRequest(LlmModels.Exchange, 1024, "system", LlmTools.All, [new("user", [new TextBlock("will I make it")])], ToolChoiceNone: false, thinking);
+        var request = new LlmRequest(model, 1024, "system", LlmTools.All, [new("user", [new TextBlock("will I make it")])], ToolChoiceNone: false, thinking);
 
         using var json = JsonDocument.Parse(MessagesClient.Write(request));
         var root = json.RootElement;
