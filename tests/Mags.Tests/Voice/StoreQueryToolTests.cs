@@ -197,6 +197,44 @@ public sealed class StoreQueryToolTests : IDisposable
         Assert.Empty(run.Names);
     }
 
+    [Theory]
+    [InlineData("SELECT place, price_auec FROM purchases WHERE place LIKE '%Lorville%'")]
+    [InlineData("SELECT p.place FROM purchases p JOIN purchases q ON q.day = p.day")]
+    [InlineData("SELECT day, runs, place FROM \"purchases\" WHERE shop = 'from runs, ships' -- from legs")]
+    [InlineData("SELECT place FROM temp.purchases AS p WHERE p.day > '2026-11-01'")]
+    public void AMissingColumn_InAQueryOfOneView_NamesThatViewsColumns(string sql)
+    {
+        var run = _store.Tool.Run(sql);
+
+        Assert.EndsWith(
+            "; purchases has day, month, stop, body, shop, item, item_class, item_count, price_auec",
+            run.Refused,
+            StringComparison.Ordinal);
+        Assert.StartsWith("no such column: ", run.Refused, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("SELECT place FROM purchases JOIN runs ON runs.day = purchases.day", "no such column: place")]
+    [InlineData("SELECT place FROM purchases, runs", "no such column: place")]
+    [InlineData("SELECT place FROM purchases p, runs AS r WHERE r.day = p.day", "no such column: place")]
+    [InlineData("WITH t AS (SELECT ship FROM runs) SELECT profit_auec FROM t", "no such column: profit_auec")]
+    [InlineData("SELECT x FROM (SELECT ship FROM runs)", "no such column: x")]
+    [InlineData("SELEC ship FROM runs", "near \"SELEC\": syntax error")]
+    [InlineData("SELECT ship FROM nowhere", "no such table: nowhere")]
+    public void AnyOtherError_AndAMissingColumnOfTwoViews_IsAsSqliteGivesIt(string sql, string error) =>
+        Assert.Equal(error, _store.Tool.Run(sql).Refused);
+
+    [Fact]
+    public void ViewColumns_AreEachViewsColumnsAsSqliteGivesThem()
+    {
+        foreach (var view in QueryViews.Names)
+        {
+            var rows = _store.Connection.Run($"SELECT * FROM {view} LIMIT 0", 1);
+
+            Assert.Equal(rows.Columns.Select(c => c.Name), QueryViews.ViewColumns[view]);
+        }
+    }
+
     [Fact]
     public void AResult_HoldsAtMostTwentyRows_AndCountsThemAll()
     {

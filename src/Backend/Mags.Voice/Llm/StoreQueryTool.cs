@@ -146,12 +146,58 @@ public sealed partial class StoreQueryTool(QueryConnection connection, Action<St
         }
         catch (QueryRefusedException e)
         {
-            result = Error(sql, e.Message, Stopwatch.GetElapsedTime(started));
+            result = Error(sql, WithViewsColumns(sql, e.Message), Stopwatch.GetElapsedTime(started));
         }
 
         ran?.Invoke(result);
         return result;
     }
+
+    /// <summary>
+    /// SQLite's error for a missing column with the columns of the one view the query reads, in the view's order, so
+    /// that the model writes the query again rather than give up on the question (#656). Any other error is as it is,
+    /// and so is one of a query that reads several views, or has a common table expression or a subquery, since the
+    /// column can't then be put down to one view. The tables are read from the <c>FROM</c>s and <c>JOIN</c>s, outside
+    /// strings and comments. The columns are the code's own (<see cref="QueryViews.ViewColumns"/>), never text from the game.
+    /// </summary>
+    internal static string WithViewsColumns(string sql, string error)
+    {
+        if (!error.StartsWith("no such column:", StringComparison.Ordinal))
+        {
+            return error;
+        }
+
+        var code = StringOrComment().Replace(sql, " ");
+        if (WithOrSubquery().IsMatch(code))
+        {
+            return error;
+        }
+
+        var read = Sources().Matches(code)
+            .SelectMany(m => m.Groups["view"].Captures)
+            .Select(c => c.Value)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        return read is [var view] && QueryViews.ViewColumns.TryGetValue(view, out var columns)
+            ? $"{error}; {view.ToLowerInvariant()} has {string.Join(", ", columns)}"
+            : error;
+    }
+
+    // A string literal or a comment, a block comment left open to the end included.
+    [GeneratedRegex(@"'(?:[^']|'')*'|--[^\n]*|/\*.*?(?:\*/|$)", RegexOptions.Singleline | RegexOptions.CultureInvariant)]
+    private static partial Regex StringOrComment();
+
+    // A WITH at the start, or a bracket that opens a SELECT.
+    [GeneratedRegex(@"^\s*WITH\b|\(\s*SELECT\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex WithOrSubquery();
+
+    // The tables of a FROM or a JOIN, each with its schema, its quotes and its alias, those after commas among them.
+    [GeneratedRegex(
+        """
+        \b(?:FROM|JOIN)\s+(?:\w+\.)?["\[`]?(?<view>\w+)["\]`]?(?:\s+(?:AS\s+)?(?!(?:WHERE|GROUP|ORDER|LIMIT|HAVING|WINDOW|ON|USING|JOIN|LEFT|INNER|CROSS|NATURAL|FULL|RIGHT|OUTER)\b)\w+)?(?:\s*,\s*(?:\w+\.)?["\[`]?(?<view>\w+)["\]`]?(?:\s+(?:AS\s+)?(?!(?:WHERE|GROUP|ORDER|LIMIT|HAVING|WINDOW|ON|USING|JOIN|LEFT|INNER|CROSS|NATURAL|FULL|RIGHT|OUTER)\b)\w+)?)*
+        """,
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Sources();
 
     private static StoreQueryRun Error(string sql, string note, TimeSpan took) =>
         new(sql, JsonSerializer.SerializeToUtf8Bytes(new ToolError(note), LlmJson.Default.ToolError), [], [], note, took);

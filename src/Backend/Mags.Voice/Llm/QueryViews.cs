@@ -283,6 +283,72 @@ public static class QueryViews
     public static IReadOnlyList<string> Names { get; } = ["runs", "legs", "stops", "running_costs", "purchases", "losses", "ship_months", "routes", "open_runs", "books", "places", "now", "trip_fuel", "player_now", "ship_now", "warnings_now", "contracts_now", "ships", "stock_loadouts", "components", "items", "blueprints", "recipe_parts", "blueprint_sources", "contracts", "standings", "resource_sites", "refining_methods"];
 
     /// <summary>
+    /// Each view's columns by its name, in the view's order, read from its SQL in <see cref="All"/>, so that a query's
+    /// error for a missing column can name the columns its view has (<c>StoreQueryTool</c>, #656). Built at its first
+    /// read, so that a view the parse can't read fails only that error, never the views.
+    /// </summary>
+    public static IReadOnlyDictionary<string, IReadOnlyList<string>> ViewColumns =>
+        _viewColumns ??= All.ToDictionary(ViewName, SelectedColumns, StringComparer.OrdinalIgnoreCase);
+
+    private static Dictionary<string, IReadOnlyList<string>>? _viewColumns;
+
+    /// <summary>The view's name in its <c>CREATE TEMP VIEW</c>.</summary>
+    private static string ViewName(string sql)
+    {
+        const string Create = "CREATE TEMP VIEW ";
+        return sql[Create.Length..sql.IndexOf(" AS SELECT ", StringComparison.Ordinal)];
+    }
+
+    /// <summary>
+    /// The names of a view's columns: its select's columns, split at the commas outside brackets up to the first
+    /// <c>FROM</c> outside them, each named by its alias, or by the table's column it reads where it has none.
+    /// </summary>
+    private static IReadOnlyList<string> SelectedColumns(string sql)
+    {
+        const string Select = " AS SELECT ";
+        const string Distinct = "DISTINCT ";
+        const string From = " FROM ";
+        var start = sql.IndexOf(Select, StringComparison.Ordinal) + Select.Length;
+        if (sql.AsSpan(start).StartsWith(Distinct, StringComparison.Ordinal))
+        {
+            start += Distinct.Length;
+        }
+
+        var columns = new List<string>();
+        var depth = 0;
+        var from = start;
+        for (var i = start; i < sql.Length; i++)
+        {
+            switch (sql[i])
+            {
+                case '(':
+                    depth++;
+                    break;
+                case ')':
+                    depth--;
+                    break;
+                case ',' when depth == 0:
+                    columns.Add(ColumnName(sql[from..i]));
+                    from = i + 1;
+                    break;
+                case ' ' when depth == 0 && sql.AsSpan(i).StartsWith(From, StringComparison.Ordinal):
+                    columns.Add(ColumnName(sql[from..i]));
+                    return columns;
+            }
+        }
+
+        throw new InvalidOperationException("A view's SQL has no FROM.");
+    }
+
+    // A column's alias after its last AS, or the column a qualified name reads.
+    private static string ColumnName(string column)
+    {
+        var text = column.Trim();
+        var alias = text.LastIndexOf(" AS ", StringComparison.Ordinal);
+        return alias >= 0 ? text[(alias + 4)..] : text[(text.LastIndexOf('.') + 1)..];
+    }
+
+    /// <summary>
     /// Every table's column the views read, as <c>schema.table.column</c>, each with its kind in
     /// <see cref="StoreTables.Kinds"/>: the only columns the query's authorizer lets a view read (ADR 0032). Each is a
     /// column a view shows, or a key of the universe's that a view joins on: a place's number or a game's record. A query can read such a key through a
