@@ -4,7 +4,7 @@ using Mags.GameData.DataForge;
 namespace Mags.GameData.Extraction;
 
 /// <summary>
-/// Reads what the extraction keeps of an item's record, each record once (docs/game-data.md "Items and Components"):
+/// Reads what the extraction keeps of an item's record, each record once (docs/universe-store.md "Items and Components"):
 /// its <c>AttachDef</c>, its cargo grid's cells, its resource container, and a component's stats. A field the
 /// record lacks is null; a field of another type than the reader takes throws <see cref="InvalidDataException"/>.
 /// </summary>

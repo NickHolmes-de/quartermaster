@@ -131,7 +131,7 @@ Each change is made by an edit to the documents it names, security requirements 
 
 The party the player is in is part of his crew. What the app can know of it:
 
-- **On 4.10, neither source gives it.** `Game.log` shows only that a quantum jump went to a party member's marker (`PartyMemberMarker_…`, `docs/locations.md` "What the Probe Showed"), so a party exists then. It gives no members and no names, and the app doesn't parse it.
+- **On 4.10, neither source gives it.** `Game.log` shows only that a quantum jump went to a party member's marker (`PartyMemberMarker_…`, `docs/locations.md` "Where the Player Is"), so a party exists then. It gives no members and no names, and the app doesn't parse it.
 - **On 5.0, other players' names are expected in what the app reads** (`docs/security/the-game.md` "Text From the Game"), but whether the stream gives the party is not known until a 5.0 build starts the telemetry service.
 - **A name would still not reach him.** The recorder never keeps another player's name (DATA-4), and none is sent to a cloud service (DATA-13). Those rules protect people who never agreed to the app. So he could know that there is a party and how many are in it, and speak of "your mates" or "the other ship", but not name them. Naming them would change DATA-13, which is the developer's choice.
 

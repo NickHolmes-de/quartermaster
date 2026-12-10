@@ -7,7 +7,7 @@ namespace Mags.Tests.GameData.Extraction;
 
 /// <summary>
 /// A made-up DataForge database of contract generators, factions, standing scopes, localities and the places they name,
-/// laid out as the game's are (docs/game-data.md "Contracts, Factions and Reputation"), beside <see cref="TestShips"/>'
+/// laid out as the game's are (docs/universe-store.md "Contracts, Factions and Standings"), beside <see cref="TestShips"/>'
 /// records, with no bytes from the game (DEV-7).
 /// </summary>
 internal sealed class TestContracts

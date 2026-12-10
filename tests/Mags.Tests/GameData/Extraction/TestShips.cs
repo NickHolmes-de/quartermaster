@@ -8,7 +8,7 @@ namespace Mags.Tests.GameData.Extraction;
 
 /// <summary>
 /// A made-up DataForge database of vehicle, item, blueprint, resource and pool records, laid out as the game's are
-/// (docs/game-data.md "Ships", "Items and Components", "Blueprints"), and the English text that names them, with no
+/// (docs/universe-store.md "Ships", "Items and Components", "Blueprints"), and the English text that names them, with no
 /// bytes from the game (DEV-7).
 /// </summary>
 internal sealed class TestShips

@@ -6,6 +6,8 @@ namespace Mags.GameData.DataForge;
 /// <summary>
 /// The game's DataForge database, <c>Data\Game2.dcb</c>, read from its bytes: its definitions, its records and
 /// their instances, its value arrays and its two string tables (docs/locations.md "The DataForge Database").
+/// The layout is this reader's: the header's 26 counts in the order the constructor reads them, after an
+/// <c>int32</c> 0, the version and 8 bytes, and each table's entry length in the constants below.
 /// Only version 8 is read, and the data section must end at the file's end, so that a patch that changes the
 /// format fails with a message rather than giving wrong places.
 /// </summary>

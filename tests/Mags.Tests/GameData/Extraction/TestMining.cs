@@ -7,7 +7,7 @@ namespace Mags.Tests.GameData.Extraction;
 
 /// <summary>
 /// A made-up DataForge database of mining providers, the rocks their groups hold, the rocks' parts and the refining
-/// methods, laid out as the game's are (docs/game-data.md "Mining" and "Refining"), beside <see cref="TestShips"/>'
+/// methods, laid out as the game's are (docs/universe-store.md "Mining and Refining"), beside <see cref="TestShips"/>'
 /// records, with no bytes from the game (DEV-7).
 /// </summary>
 internal sealed class TestMining
