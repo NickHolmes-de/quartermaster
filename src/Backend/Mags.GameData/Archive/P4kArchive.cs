@@ -7,7 +7,7 @@ namespace Mags.GameData.Archive;
 
 /// <summary>
 /// Reads files out of the game's <c>Data.p4k</c>, a ZIP64 archive whose entries are mostly ZStandard-compressed,
-/// one entry at a time, so that a reader never unpacks the whole archive (ADR 0006, ADR 0018, docs/bindings.md "The Archive").
+/// one entry at a time, so that a reader never unpacks the whole archive (ADR 0018, docs/bindings.md "The Tool" and "The Archive").
 /// It opens the archive for reading only.
 /// </summary>
 public sealed class P4kArchive : IDisposable

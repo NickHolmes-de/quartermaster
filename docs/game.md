@@ -1,21 +1,21 @@
 # The Game
 
-How the app finds the game's folder and channel, and what its game-state layer holds. The decisions are ADR 0005 (the game found from its running process) and ADR 0003 (the telemetry first, through one game-state layer). The code that finds the game, the game-state layer, and the bindings and input code are in `src/Backend/Mags.Core/` (`Game/` and `GameState/`), the telemetry that feeds it in `src/Backend/Mags.Game.Telemetry/`, and `Game.log`'s code in `src/Backend/Mags.Game.GameLog/` (`docs/app-wiring.md` "The Projects").
+How the app finds the game's folder and channel, and what its game-state layer holds: the game found from its running process ("Finding the Running Game"), and the telemetry first, through one game-state layer ("The Game-State Layer"). Both are carried over from the earlier project (`docs/brief.md` "Decided"). The code that finds the game, the game-state layer, and the bindings and input code are in `src/Backend/Mags.Core/` (`Game/` and `GameState/`), the telemetry that feeds it in `src/Backend/Mags.Game.Telemetry/`, and `Game.log`'s code in `src/Backend/Mags.Game.GameLog/` (`docs/app-wiring.md` "The Projects").
 
 ## Finding the Running Game
 
-`GameDetection` learns when the game starts and stops by watching for its process (ADR 0005). It runs on the dispatcher, through a job of the scheduler.
+`GameDetection` learns when the game starts and stops by watching for its process, and finds the game's folder and channel from the process's path, with a folder in the settings as an override ("The Folder and the Channel"). So the usual case needs no setup, and the app follows whichever channel the player starts. The RSI Launcher's files are not read, since their format is undocumented and changes with the launcher. No other application tells the app when the game starts, so the app works whether or not a front end is connected. It runs on the dispatcher, through a job of the scheduler.
 
 - **Checking**: once `Start()` is called, the job runs at once and then every 5 seconds (`GameDetection.CheckInterval`), so that a game that runs already is found. It asks `IGameProcess.Find()` for the process, which only reads the process list. Nothing else runs while the game is absent (`docs/brief.md` "Runs on Its Own").
 - **When the process appears**: it reads the install from the process's path (`GameInstall.FromExecutable`), sets `IsRunning`, `StartedAt` (the process's start time, or the time the app noticed it) and `ProcessId` (from the list of processes, for the overlay, `docs/overlay.md` "Being in Front"), starts the game in the game-state layer, publishes `game_status` as `running` and raises `Changed`.
 - **When the process is gone**: it stops the game in the layer, publishes `not_running` and raises `Changed`.
 - **A relaunch**: each check compares the process's start time with `StartedAt`. A process that started later is a new run, as when the game crashed and was started again within one interval, so the process was never seen absent. It is a stop followed by a start, each raising `Changed`, so that the recorder ends the old session before the new one begins. A process whose start time is unknown is taken for a relaunch only when its process ID differs from the one seen, so that the overlay follows the process that runs.
-- **`Install`** is the running game's folder and channel. It stays as the last one seen after the stop, and when the path cannot be read, so that the parts that need the folder work between runs. It is null until a path has been read. It is held in memory only, until the app has settings.
+- **`Install`** is the running game's folder and channel. It stays as the last one seen after the stop, and when the path cannot be read, so that the parts that need the folder work between runs. It is null until a path has been read. The last folder seen is to be kept in the settings, so that the parts that need the folder work before the game has run; it is not yet, and is held in memory only (#695).
 - **`IGameProcess`** has one member, `Find()`, so that a test drives the detection with a fake. `WindowsGameProcess` is the real one.
 
 ## Reading the Process
 
-The check never touches the game's memory (ADR 0005), so that Easy Anti-Cheat has nothing to object to:
+The check never touches the game's memory (CLAUDE.md "Ground Rules"), so that Easy Anti-Cheat has nothing to object to:
 
 - `Process.GetProcessesByName` lists the processes from the system's snapshot, which opens no handle to any of them.
 - `OpenProcess` asks only for `PROCESS_QUERY_LIMITED_INFORMATION`. On that handle, `QueryFullProcessImageName` gives the path and `GetProcessTimes` the start time. The calls are source-generated with `LibraryImport`, so that they need no reflection under NativeAOT.
@@ -38,7 +38,12 @@ The game runs from `<install>\StarCitizen\<channel>\Bin64\StarCitizen.exe`. The 
 
 ## The Game-State Layer
 
-One layer holds what the app knows of the game, whichever source it came from (ADR 0003).
+One layer holds what the app knows of the game, whichever source it came from.
+
+- **Telemetry first**: the game's local telemetry service is the most trusted source, since it streams the player's and the ship's state many times a second, with the balance and the fuel the ledger needs, which `Game.log` doesn't hold. While the stream runs, the telemetry source claims each signal it reports, and releases them when the stream stops. The claim is per signal, so that a signal telemetry doesn't report stays with `Game.log` or assumed state.
+- **`Game.log` for what the stream lacks**: the game's phase, the zones, quantum travel's target and arrival, and a respawn, which no stream field shows, and everything while the stream is off.
+- **Without the service**, because it is switched off, missing from a build, or not answering, the app falls back to `Game.log` and assumed state without an error, so that a patch that removes the service stops nothing. The service is unofficial and any patch can change or remove it, so `docs/telemetry.md` is checked after each patch.
+- **Switched on only on the player's click**: the service is off by default. The app checks the channel's `user.cfg` and the player's environment variable, reports what is missing, and adds it only on the player's click, never on its own (`docs/telemetry.md` "The Setup Check"). `user.cfg` is the player's file, not the game's process, so writing it keeps the ground rule.
 
 - **A signal** (`Signal`) is a named piece of state, such as `landing_gear`: the states it can take, its state at the game's start, the state counted as on, and the moving states it passes through. `GameSignals` lists them, written by hand, with the actions that change them.
 - **A reading** (`Reading`) is a number, such as the fuel or the speed, with its unit and the smallest change that counts. It has no states and no assumed state. `GameReadings` lists them, and `TelemetryReadings.Table` gives the field each comes from.

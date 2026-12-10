@@ -41,7 +41,7 @@ public sealed record SetupCheck(GameInstall Install, IReadOnlyList<SetupLine> Mi
 
 /// <summary>
 /// Checks whether the game's telemetry service is switched on, and adds what is missing at the player's click,
-/// never on its own (ADR 0003, docs/telemetry.md "The Setup Check"): the lines in the channel's
+/// never on its own (docs/telemetry.md "The Setup Check"): the lines in the channel's
 /// <c>user.cfg</c>, and the user's environment variable <c>GRPC_CLIENT_SERVER_ENABLED</c>. It runs on the
 /// dispatcher, but for the adding, which runs off it.
 /// </summary>

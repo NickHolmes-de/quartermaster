@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-11-28. Its "One game-state layer" point is superseded by 0010.
+Accepted, 2026-11-28. Its "One game-state layer" point is superseded by 0010. Folded into docs/game.md "The Game-State Layer", 2026-12-10.
 
 ## Context
 

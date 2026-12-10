@@ -110,7 +110,7 @@ public closed record UiMessage
 
     /// <summary>
     /// The player clicked "Switch on" on Game Telemetry or Status: the app adds what telemetry needs, as an action, on
-    /// this click alone (ADR 0003, GAME-4).
+    /// this click alone (docs/telemetry.md "The Setup Check", GAME-4).
     /// </summary>
     public sealed record SwitchOnTelemetry : UiMessage;
 

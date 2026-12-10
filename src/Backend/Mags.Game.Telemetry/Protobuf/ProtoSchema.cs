@@ -4,7 +4,7 @@ namespace Mags.Game.Telemetry.Protobuf;
 /// The messages, enums and services of a set of decoded <c>.proto</c> files, looked up by their full name
 /// (<c>sc.game.telemetry.v1.TelemetryStreamResponse</c>) and by field name. A message, field, enum or
 /// service the files lack is missing, given as null, never an error, so that a patch that removes one
-/// costs only the signal that needed it (ADR 0003, ADR 0004).
+/// costs only the signal that needed it (ADR 0004, docs/game.md "The Game-State Layer").
 /// </summary>
 public sealed class ProtoSchema
 {

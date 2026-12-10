@@ -3,7 +3,7 @@ using System.Text;
 using Mags.DefaultBindings;
 
 // Extracts the default bindings from a channel's Data.p4k and writes the app's actions table
-// (ADR 0006, docs/bindings.md "The Tool"). Usage: <channel folder> <table file>.
+// (docs/bindings.md "The Tool"). Usage: <channel folder> <table file>.
 if (args.Length != 2)
 {
     Console.Error.WriteLine("Usage: Mags.DefaultBindings <channel folder> <table file>");

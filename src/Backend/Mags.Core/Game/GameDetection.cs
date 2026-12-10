@@ -7,7 +7,7 @@ namespace Mags.Game;
 
 /// <summary>
 /// Learns when the game starts and stops by watching for its process, and finds its folder and channel from
-/// the process's path (ADR 0005, docs/game.md "Finding the Running Game"). It publishes <c>game_status</c>,
+/// the process's path (docs/game.md "Finding the Running Game"). It publishes <c>game_status</c>,
 /// which it claims, and starts and stops the game in the game-state layer. Everything here runs on the
 /// dispatcher.
 /// </summary>

@@ -45,7 +45,7 @@ public sealed class TelemetryDefinitions
     /// <summary>
     /// The schema, from the cache when it is the exe's, else from the exe, which is then cached. An exe
     /// that is missing or holds no descriptor gives an empty schema, in which every field is missing, so
-    /// that telemetry's signals fall back to the other sources (ADR 0003).
+    /// that telemetry's signals fall back to the other sources (docs/game.md "The Game-State Layer").
     /// </summary>
     internal TelemetryLoad Load(GameInstall install, CancellationToken cancellationToken)
     {

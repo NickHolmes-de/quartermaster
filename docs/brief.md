@@ -26,14 +26,14 @@ A feature shows or says something the game does not, or saves the player a step 
 
 ## Decided
 
-Carried over from the earlier project, a Stream Deck plugin for the game kept in a private repo ("Starting Point"), each restated as an ADR here that names its origin:
+Carried over from the earlier project, a Stream Deck plugin for the game kept in a private repo ("Starting Point"), each restated here where it is named, with its origin:
 
-- **C# on .NET with NativeAOT**: native executables, so that it uses little memory, starts fast, needs no runtime installed, and calls Windows directly (from its ADR 0001). The app is one background executable, with one UI executable beside it that only the background app starts (ADR 0043).
-- **Nothing touches the game's process**: no injection, no reading its memory, so that Easy Anti-Cheat has nothing to object to.
-- **The game's local telemetry service first**, with `Game.log` and assumed state for what it lacks, through one game-state layer (from its ADR 0008).
-- **gRPC without a package**, with the telemetry definitions read out of the game's executable (from its ADR 0009).
-- **The game found from its running process** (from its ADR 0005). This app watches the process itself, since no Stream Deck app tells it when the game starts and stops.
-- **The default bindings extracted from the game's archive** (from its ADR 0004), for sending actions as scan codes where telemetry takes none.
+- **C# on .NET with NativeAOT**: native executables, so that it uses little memory, starts fast, needs no runtime installed, and calls Windows directly (from its ADR 0001; ADR 0001 here). The app is one background executable, with one UI executable beside it that only the background app starts (ADR 0043).
+- **Nothing touches the game's process**: no injection, no reading its memory, so that Easy Anti-Cheat has nothing to object to (CLAUDE.md "Ground Rules").
+- **The game's local telemetry service first**, with `Game.log` and assumed state for what it lacks, through one game-state layer (from its ADR 0008; `docs/game.md` "The Game-State Layer").
+- **gRPC without a package**, with the telemetry definitions read out of the game's executable (from its ADR 0009; ADR 0004 here).
+- **The game found from its running process** (from its ADR 0005; `docs/game.md` "Finding the Running Game"). This app watches the process itself, since no Stream Deck app tells it when the game starts and stops.
+- **The default bindings extracted from the game's archive** (from its ADR 0004; `docs/bindings.md` "The Tool"), for sending actions as scan codes where telemetry takes none.
 
 ## Requirements
 

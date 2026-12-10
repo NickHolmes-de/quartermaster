@@ -1,15 +1,15 @@
 # Decisions
 
-ADRs are append-only. A changed decision gets a new ADR that supersedes the old one; the old one's status says which ADR replaced it, and its content is never rewritten.
+ADRs are append-only. A changed decision gets a new ADR that supersedes the old one; the old one's status says which ADR replaced it, and its content is never rewritten. An ADR that never earned one is folded: its points go into the document its status names, which governs from then on, and nothing else in it changes.
 
 | ADR | Decision | Status |
 |---|---|---|
 | [0001](0001-use-csharp-and-dotnet.md) | Write the project in C# on .NET, built with one pinned SDK. | Accepted |
 | [0002](0002-plan-work-in-github-milestones-and-issues.md) | Plan work as GitHub milestones and issues, sized for one session each. | Accepted |
-| [0003](0003-build-on-the-games-local-telemetry-first.md) | Build on the game's local telemetry first, with `Game.log` and assumed state for what it lacks, through one game-state layer. | Accepted; "One game-state layer" superseded by 0010 |
+| [0003](0003-build-on-the-games-local-telemetry-first.md) | Build on the game's local telemetry first, with `Game.log` and assumed state for what it lacks, through one game-state layer. | Folded into `docs/game.md` "The Game-State Layer"; "One game-state layer" superseded by 0010 |
 | [0004](0004-speak-grpc-without-a-package.md) | Speak gRPC with .NET's own `HttpClient` and a small protobuf reader, with the schema read from the game's executable. | Accepted |
-| [0005](0005-find-the-game-from-its-running-process.md) | Watch for the game's process and find its folder and channel from its path. | Accepted |
-| [0006](0006-extract-the-default-bindings-from-the-game-archive.md) | Extract the default bindings from the game's archive with a tool in the repo, for sending actions as scan codes. | Accepted |
+| [0005](0005-find-the-game-from-its-running-process.md) | Watch for the game's process and find its folder and channel from its path. | Folded into `docs/game.md` "Finding the Running Game" |
+| [0006](0006-extract-the-default-bindings-from-the-game-archive.md) | Extract the default bindings from the game's archive with a tool in the repo, for sending actions as scan codes. | Folded into `docs/bindings.md` "The Tool" |
 | [0007](0007-handle-the-command-line-with-system-commandline.md) | Define the commands, options and arguments with `System.CommandLine`, kept NativeAOT-clean. | Accepted |
 | [0008](0008-read-the-report-in-the-console-until-the-overlay.md) | Read the report in the console in Phase 1, and from Phase 3 in a window of the app's own beside an overlay, in a process of its own. | Accepted; "The overlay's process is fed by the background app" superseded by 0043 |
 | [0009](0009-keep-the-ledger-as-an-append-only-file-of-json-lines.md) | Keep the ledger as one append-only file of JSON lines, written with source-generated `System.Text.Json` and loaded whole. | Accepted |

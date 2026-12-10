@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-11-28.
+Folded into docs/game.md "Finding the Running Game", 2026-12-10.
 
 ## Context
 

@@ -7,7 +7,7 @@ namespace MagsUI.Pages;
 /// <summary>
 /// Game Telemetry, the first step (docs/telemetry.md "Switching It On"): the
 /// service's state as the setup check and the stream find it, "Switch on", which asks the app to add what is missing on
-/// this click alone (ADR 0003, GAME-4), the restart's words while they are needed, and how the last adding ended. With
+/// this click alone (docs/telemetry.md "The Setup Check", GAME-4), the restart's words while they are needed, and how the last adding ended. With
 /// no game folder known it says so and opens General. Status offers the same "Switch on" and words through it.
 /// </summary>
 internal sealed class GameTelemetryModel : PageModel, INotifyPropertyChanged

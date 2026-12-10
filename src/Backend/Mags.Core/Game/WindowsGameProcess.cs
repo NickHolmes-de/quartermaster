@@ -9,7 +9,7 @@ namespace Mags.Game;
 
 /// <summary>
 /// Finds <c>StarCitizen.exe</c> among the processes, and reads its path and start time on a handle opened
-/// for limited query only, which reads none of the game's memory (ADR 0005, CLAUDE.md "Ground Rules").
+/// for limited query only, which reads none of the game's memory (docs/game.md "Reading the Process", CLAUDE.md "Ground Rules").
 /// </summary>
 public sealed partial class WindowsGameProcess : IGameProcess
 {

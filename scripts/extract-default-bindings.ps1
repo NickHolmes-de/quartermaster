@@ -3,7 +3,7 @@
 Extracts the game's default bindings from Data.p4k and writes the app's actions table.
 
 .DESCRIPTION
-Serves docs/bindings.md "The Tool" (ADR 0006). Runs src/Backend/Mags.DefaultBindings, which reads
+Serves docs/bindings.md "The Tool". Runs src/Backend/Mags.DefaultBindings, which reads
 defaultProfile.xml and the English text out of the channel's Data.p4k, without unpacking the
 archive and without writing to the game's folder, and writes
 src/Backend/Mags.Core/Game/Bindings/DefaultActions.g.cs. Run it after a patch that changes bindings,

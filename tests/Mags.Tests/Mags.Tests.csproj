@@ -13,7 +13,7 @@
     <ProjectReference Include="..\..\src\Shared\Mags.Keys\Mags.Keys.csproj" />
     <ProjectReference Include="..\..\src\Shared\Mags.Protocol\Mags.Protocol.csproj" />
     <ProjectReference Include="..\..\src\UI\MagsUI\MagsUI.csproj" />
-    <!-- The extraction tool of ADR 0006, which no project of the app's references. -->
+    <!-- The extraction tool of docs/bindings.md "The Tool", which no project of the app's references. -->
     <ProjectReference Include="..\..\src\Backend\Mags.DefaultBindings\Mags.DefaultBindings.csproj" />
   </ItemGroup>
 

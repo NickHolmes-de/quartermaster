@@ -7,7 +7,7 @@ The layer every other project builds on: logging, scheduling, the game-state lay
 - `Logging/AppLog`: the app's log (`docs/app-files.md` "The App's Log").
 - `Scheduling/Dispatcher` and `Scheduling/Scheduler`: the one thread the app's state changes on, and its timers.
 - `GameState/GameStateLayer`: the signals and readings the sources publish into (`docs/game.md`).
-- `Game/GameDetection`: finding the game's process, folder and channel (ADR 0005).
+- `Game/GameDetection`: finding the game's process, folder and channel (`docs/game.md` "Finding the Running Game").
 - `Game/Input/InputQueue`: sending an action to the game, with `Game/Bindings/BindingStore` for its keys (`docs/bindings.md`).
 
 ## Folders

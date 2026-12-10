@@ -8,7 +8,7 @@ namespace Mags.Game.Input;
 /// <summary>
 /// The one queue every game action goes through, in the order of the presses, with its waits off the
 /// dispatcher (docs/bindings.md "Sending"). An action the game's telemetry service takes now is run through
-/// it; any other is sent as scan codes (ADR 0003). Any thread may add to it.
+/// it; any other is sent as scan codes. Any thread may add to it.
 /// </summary>
 public sealed class InputQueue
 {
@@ -199,7 +199,7 @@ public sealed class InputQueue
     /// <summary>
     /// Runs the action through the telemetry service; true when the game took it (docs/telemetry-signals.md "Actions").
     /// An action the game refused, or a call that failed, is logged and not sent again as scan codes, so that
-    /// one press never acts twice (ADR 0003).
+    /// one press never acts twice (docs/bindings.md "Sending").
     /// </summary>
     private async Task<bool> TriggerAsync(ActionId action, TimeSpan? hold, CancellationToken cancellationToken)
     {
