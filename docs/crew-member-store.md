@@ -87,12 +87,3 @@ The notebook: what the player tells the crew member, and what they want, kept as
 - **It reaches the LLM only through the views** (`docs/crew-member-query.md` "The Views"), and never leaves the PC whole.
 
 The conversation is still never kept, so "and last month?" on its own is still not understood (`docs/crew-member-speech.md` "Memory"); what the crew member may refer back to is in `docs/crew-member-speech.md` "Memory".
-
-## What Changes Elsewhere
-
-What the store's design, the query and its views change in the other documents, as each part is built:
-
-- `docs/voice.md` and its parts: the `query` tool is there, the only tool that reads, with the places and the readings as its views and functions (`docs/voice-llm-views.md` "The Ledger's Views", "The Places' Views and Functions", `docs/voice-llm-readings.md` "The Game's Readings as Views", `docs/voice-llm-checking.md` "The Limits", `docs/voice-llm-models.md` "The Models"); the typed actions, and `docs/voice-callouts.md` "When the App Speaks Unasked" with the goals' watch, are still to come.
-- `docs/security/player-data.md`: DATA-23 lets the vitals leave in `query`'s result alone, beside the state note's bands (`docs/voice-llm-views.md` "The Store's Query").
-- `docs/locations.md` "The Store": the places moved into the universe's file.
-- `docs/app-wiring.md`: the queries' connection is there ("The Wiring"); the files beside the executable and in the app's folder are still to come.

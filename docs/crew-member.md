@@ -2,7 +2,7 @@
 
 What the crew member is for. It is the aim that the milestone Interactions and Knowledge designs from, so that the design starts from what play needs and not from what the sources happen to send. It describes the aim and the design of the store, not the code. The crew member speaks as Mags today (`docs/voice-llm.md` "The Crew Member"). This document is about what Mags knows and does, and, in `docs/crew-member-speech.md` "How the Crew Member Speaks", how Mags sounds.
 
-Its parts are documents of their own, so that a task reads only what it needs: every fact the scenarios need, with its kind, sources, freshness and personal data, in `docs/crew-member-facts.md`; what the app knows now, what no source gives and the sources worth adding in `docs/crew-member-gaps.md`; the store, its tables, the typed actions, watching, what is kept and what changes elsewhere in `docs/crew-member-store.md`; the LLM's read-only SQL and the views in `docs/crew-member-query.md`; and how the crew member speaks in `docs/crew-member-speech.md`.
+Its parts are documents of their own, so that a task reads only what it needs; `docs/README.md` lists them.
 
 ## The Purpose
 
@@ -28,7 +28,7 @@ Its parts are documents of their own, so that a task reads only what it needs: e
 
 ## The Three Abilities
 
-- **Asking questions across all five kinds.** One question can join several kinds. "What do I still need for the power plant" is the recipe (the universe) minus what the player has, and the answer is "need minus have". The LLM writes the question as a query, and the app runs it, so that every figure comes from the app and none from the model's own arithmetic ("Where It Departs From the Current Documents").
+- **Asking questions across all five kinds.** One question can join several kinds. "What do I still need for the power plant" is the recipe (the universe) minus what the player has, and the answer is "need minus have". The LLM writes the question as a query, and the app runs it, so that every figure comes from the app and none from the model's own arithmetic (`docs/crew-member-query.md` "The Query").
 - **Changing the player's own data** through typed actions, such as adding to a list, setting a goal or recording what the player says they have. These never touch the game. Acting in the game is unchanged: only on the player's command, and each command one game action. One utterance may hold up to three commands, each carried out as its own, so that it is never a macro (`docs/brief.md` "Voice", GAME-15, GAME-17).
 - **Watching the player's goals** against the live state, so that it speaks unasked when one is met. Examples: "you can now craft it", "the refinery job is done", "you've reached Senior Contractor". The code checks the condition as events arrive, not the LLM, so that rules still decide when the app speaks (`docs/voice-callouts.md` "When the App Speaks Unasked").
 
@@ -245,16 +245,3 @@ The crew member turns down what it can't do in character, without listing what i
 > **Player:** What should I do next time?
 >
 > **Crew member:** Bounties paid best tonight, but the Agricium is at Hurston, and you have two hauling contracts there waiting.
-
-## Where It Departs From the Current Documents
-
-The aim departs from what is built in these places. This document doesn't change them. Each change is left to the task that designs it:
-
-- **The crew member's role** (`docs/voice-llm.md` "The Crew Member"): today Mags words answers and debriefs, and hands a command in free phrasing to `game_action`, all in one tone. Here the crew member also keeps the player's data, watches their goals and takes its tone from the situation (`docs/crew-member-store.md` "The Store and Its Queries", `docs/crew-member-speech.md` "How the Crew Member Speaks").
-- **Nothing of an exchange is kept** (DATA-19, `docs/security/player-data.md`; `docs/voice-llm.md` "When It Is Called") but the player's words of the last two, in memory for five minutes, so that a follow-up is understood (DATA-31). The crew member keeps the player's goals, their lists and what they told it. "Now let's craft the XYZ power plant", said later, gets its answer from the goal kept, not from the earlier exchange. What the player told it is kept as typed records, never as their words, under an exception to DATA-19 (`docs/crew-member-store.md` "What Is Kept"). What it may refer back to is in `docs/crew-member-speech.md` "Memory".
-- **No parameter is free text** (`docs/voice-llm-views.md` "The Ledger's Views"): a query the LLM writes is free text by nature. The rule becomes "no query reaches a value the views don't hold", and the typed actions keep the old one (`docs/crew-member-query.md` "The Views", `docs/crew-member-store.md` "The Typed Actions").
-- **The fixed tools** (`docs/voice-llm-views.md` "The Ledger's Views"): each answered one question. Each has left for `query` and the views (`docs/voice-llm-views.md` "The Store's Query"), and every voice request of Phase 2 stays ("The Three Abilities").
-- **The code computes every figure** (`CLAUDE.md` "Ground Rules"): today the code's own queries do the arithmetic. A query the LLM writes is run by the code, but the LLM chooses what it adds up, so a wrong join or column would give a wrong figure the app worked out. How such a query is guarded, and how the rule reads for it, is `docs/crew-member-query.md` "The Query".
-- **Unasked speech** (`docs/voice-callouts.md` "When the App Speaks Unasked"): a goal met is a new kind of it. How it is watched is in `docs/crew-member-store.md` "Watching", and how it is spoken in `docs/crew-member-speech.md` "Unasked Speech".
-
-The other ground rules hold as they are: nothing touches the game's process, the app acts in the game only on the player's command, and the player's data stays on the PC, reaching the LLM only as the allow-list names it (`CLAUDE.md` "Ground Rules").

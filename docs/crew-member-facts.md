@@ -6,14 +6,14 @@ Every fact the scenarios need, so that the store is designed from what play need
 
 ## The Sources
 
-- **S4, the stream on 4.10** (`docs/telemetry-stream.md` "What the Stream Holds"), as seen on LIVE.
-- **S5, the stream on 5.0**: the 5.0 definitions, not yet seen in a stream. So an S5 fact is a hope until the "Star Citizen 5.0" milestone confirms it.
-- **L, `Game.log`** (`docs/game-log.md` and its parts): the lines the app parses, the contract lines (`docs/game-log-travel.md` "Contracts"), the purchase, blueprint, claim, ship destroyed, crime stat and wound lines that #370 took ("The Crew Member's Lines"), and the lines found but not parsed ("Lines Found, Not Parsed").
-- **P, the game's files** (`Data.p4k`). The places are read from it already (`docs/locations.md`), and the bindings are too (`docs/bindings.md`). Its ships, components and items, blueprints, contracts with their factions and reputation, mining and refining have been probed (`docs/game-data.md`). A fact still marked "to probe" is one a source likely holds and no one has looked for yet.
-- **C, community data**: UEX (`uexcorp.space`, API 2.0 at `api.uexcorp.uk`) alone, for prices and which shop sells an item, and nothing the archive holds (`docs/security/cloud-services.md` "The Price Download"). Its commodity and item prices by terminal come from players' reports and trade logs. The player registers an app at UEX and gives the crew member its token, and the whole tables are downloaded at most once a day. Its terms allow this (#398), but UEX is not called until it says what it keeps of a request (CLOUD-2, `docs/security/cloud-services.md` "UEX's Terms"). The Star Citizen Wiki API, Regolith and `scunpacked-data` were weighed and not taken.
-- **T, the player telling** the crew member, kept as they said it until they correct it (`docs/crew-member.md` "When It Doesn't Know").
+- **S4**, the stream on 4.10 (`docs/telemetry-stream.md` "What the Stream Holds").
+- **S5**, the stream on 5.0, a hope until the "Star Citizen 5.0" milestone confirms it.
+- **L**, `Game.log` (`docs/game-log.md` and its parts), the lines found but not parsed included ("Lines Found, Not Parsed").
+- **P**, the game's files, `Data.p4k` (`docs/game-data.md`, `docs/locations.md`, `docs/bindings.md`).
+- **C**, community data: UEX alone (`docs/security/cloud-services.md` "The Price Download"). It is not called until UEX says what it keeps of a request (CLOUD-2). The Star Citizen Wiki API, Regolith and `scunpacked-data` were weighed and not taken.
+- **T**, the player telling the crew member (`docs/crew-member.md` "When It Doesn't Know").
 
-In the tables, a source is marked **given**, **partial** (with what is missing), **not given** (where it was looked at and lacks the fact) or **to probe**. A source not named gives nothing of the fact.
+In the tables, a source is marked **given**, **partial** (with what is missing), **not given** (where it was looked at and lacks the fact) or **to probe** (a source likely holds it and no one has looked yet). A source not named gives nothing of the fact.
 
 **Freshness** is one of these:
 

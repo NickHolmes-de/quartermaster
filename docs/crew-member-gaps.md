@@ -1,27 +1,6 @@
-# What the App Knows and What It Lacks
+# What No Source Gives
 
-The part of the crew member's design (`docs/crew-member.md`) on what the app holds now, what no source gives, and the sources worth adding.
-
-## What the App Knows Now
-
-Everything the app holds, by holder, so that it can be seen whole. Each is in memory and on the dispatcher, unless marked otherwise.
-
-| Holder | What it holds | Fed by | Forgotten |
-|---|---|---|---|
-| The game-state layer (`docs/game.md` "The Game-State Layer") | The signals: `game_status` (running, loading, menu, in game), `armistice`, `monitored_space`, `quantum_drive` (targeted, idle), the ship's (`landing_gear`, `vtol`, `power`, `power_shields`, `power_thrusters`, `power_weapons`, `lights`, `gimbals`, `decoupled`, and on 5.0 `master_mode`), `seat`, on 5.0 `operator_mode`, the ten `warning_<key>` and `breathable`. The readings: the hydrogen and quantum fuel, the balance, the boost's reserves, the speed, the radar altitude, health, oxygen, hunger, thirst, heart rate, body and outside temperature, decoys and noise, and on 5.0 the hull, the shields and the crime stat | The process, `Game.log`, the stream and the actions sent, by trust | At the game's stop; the ship's at leaving the seat, a ship called or a respawn |
-| `TelemetryFeed.LastFrame` | The time of the last frame, so that a stall shows | The stream | Kept past the stream's end |
-| `CurrentTrip` (`docs/ledger-measures.md` "The Fuel a Leg Usually Takes") | The ship's class while seated, whether as pilot, whether landed, the stop (the last arrival's destination), the quantum target, the hydrogen and quantum fuel and whether each has been above 0, the jurisdiction, and the route line's start | The recorder's input (`docs/ledger.md` "The Raw Events") | At a join, a leave, the game's start or stop; the ship's at the stream's end |
-| `LogContext` (`docs/ledger.md` "The Context") | The armistice and monitored zones, the jurisdiction, the last target's destination and the last route line | `Game.log` | At a join or the session's end |
-| `ContractsNow` (`docs/crew-member-store.md` "The Tables") | The contracts taken and not ended in this run of the game: each one's ID, definition and its ID, and time taken; and the game's channel. A contract taken in an earlier run of the game is not known until the game announces it again, and one whose end line gives no valid ID stays held until the game stops | The recorder's input from `Game.log`, the lines it skips after a restart included | At the game's start or stop |
-| `LogMomentsNow` (`docs/crew-member-store.md` "The Tables") | When the crime stat last rose in this session, and the last `bleeding` or `downed` notice with its time | `Game.log`'s lines, and the recorder's input for the session's ends | Both at a join, a leave, a quit, the game's start or stop; the wound at a death or a spawn |
-| The recorder's own state (`docs/ledger-recorder.md` "What the Recorder Takes From the Game") | The landing held for 2 s, each fuel's refill watch, a target waiting for its route line, and each contract's definition | Its input | At the game's stop |
-| The game's detection (`docs/game.md` "Finding the Running Game") | The install's folder and channel, whether the game runs, and when it started | The process | At the game's stop |
-| The telemetry setup (`docs/telemetry.md` "The Setup Check") | Whether telemetry is switched on and answering | `user.cfg`, the user's environment and the stream | Checked again at the game's start |
-| The ledger (`docs/ledger.md`) | The history: every raw event, and the sessions, entries, runs, legs, contracts and labels derived from them | The recorder | On disk; never |
-| The store of places (`docs/locations.md`) | The places of the build it was made from | `Data.p4k`, on the player's command | On disk; at the next update |
-| The bindings (`docs/bindings.md`) | The game's actions with their default keys, and the player's own bindings | `Data.p4k`, extracted into the code, and the player's `actionmaps.xml` | In the code and on disk; the player's read when needed |
-
-So the state now is spread over eight holders in memory, and the universe over the store of places and the bindings, in the code and on disk. Nothing holds what the player has or wants, which only the player can give today.
+The part of the crew member's design (`docs/crew-member.md`) on what no source gives, and the sources worth adding. What the app holds now is in each holder's own document: the game-state layer and the game's detection (`docs/game.md`), the telemetry setup (`docs/telemetry.md`), the recorder's state and the trip (`docs/ledger-recorder.md`, `docs/ledger-measures.md`), the ledger (`docs/ledger.md`), the places (`docs/locations.md`), the bindings (`docs/bindings.md`) and the store's tables (`docs/crew-member-store.md` "The Tables").
 
 ## What No Source Gives
 
