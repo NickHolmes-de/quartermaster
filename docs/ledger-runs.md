@@ -86,7 +86,7 @@ A label for one entry comes first, so that the player can place an entry the rul
 
 ### The Rules
 
-The rules place only what the context shows. They are built from the first data ("What the First Data Showed" in `docs/ledger-recorder.md`). Everything else is the player's to answer.
+The rules place only what the context shows. They are built from the first recorded session (#15). Everything else is the player's to answer.
 
 | Rule | Places | As |
 |---|---|---|
@@ -134,7 +134,7 @@ What it costs to refuel, rearm, repair and claim a ship: fuel, ammunition, repai
 - **Kept against the ship** in its context, but a claim against the ship it is for ("The Claim's Debit"). A running cost paid on foot goes to the last ship the player piloted in that session, and with none to "no ship".
 - **Counted against the run it falls in**, so that a run's profit is net of what it cost the ship:
   - the runs at work at its time, shared equally between them when there are several, as time two runs share is ("A Run's Hours" in `docs/ledger-measures.md`, #49). The shares are whole aUEC: each run takes the whole part of the equal share, and the aUEC left over go one each to the first runs in time order, so that 100 aUEC over three runs is 34, 33 and 33, the shares add back to the cost exactly, and the split is the same at every load (`LedgerMeasures.Share`);
-  - else the run whose work ended last, when the cost is paid at the first stop after that end: while landed at the next landing, before the next departure, in the same session. So the rearm and refuel at the return from a contract count against it, as in the first data;
+  - else the run whose work ended last, when the cost is paid at the first stop after that end: while landed at the next landing, before the next departure, in the same session. So the rearm and refuel at the return from a contract count against it, as in the first recorded session (#15);
   - else it falls between runs: it is kept against the ship only, and shown in the report as running costs outside runs.
 
 ## The Question

@@ -1,6 +1,6 @@
 # Mags.Voice
 
-Voice, both ways: push-to-talk, reading the buttons, capturing the microphone, speech-to-text with `whisper.cpp`, the fixed phrases and carrying out a command, the LLM with its `query` tool over the store, and what the app says with Kokoro through sherpa-onnx. It holds voice's native interop, so that it stays out of the ledger and the game's sources. Where each part lives is `docs/voice.md` "Where the Code Lives".
+Voice, both ways: push-to-talk, reading the buttons, capturing the microphone, speech-to-text with `whisper.cpp`, the fixed phrases and carrying out a command, the LLM with its `query` tool over the store, and what the app says with Kokoro through sherpa-onnx. It holds voice's native interop, so that it stays out of the ledger and the game's sources. Its folders are below, and the rules of where a part lives `docs/voice.md` "Where the Code Lives".
 
 ## Entry Points
 

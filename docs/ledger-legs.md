@@ -25,7 +25,7 @@ A leg is travel from one stop to the next, with the fuel of each kind it used, s
 A stop is where the ship's travel pauses: it has an arrival and a departure, and the fuel at each.
 
 - **A landed stop** runs from a `landing` record with `landed` true to the next with `landed` false, in the same session and ship.
-- **A stop in space** runs from a `quantum` record with `arrived` to the next `quantum` record with `targeted`, when the ship stays: the next target comes 2 minutes or more after the arrival, with no landing between. So a contract done at its location without landing, as in the first data, is a stop.
+- **A stop in space** runs from a `quantum` record with `arrived` to the next `quantum` record with `targeted`, when the ship stays: the next target comes 2 minutes or more after the arrival, with no landing between. So a contract done at its location without landing, as in the first recorded session (#15), is a stop.
 - **A waypoint is no stop**: a quantum arrival left by a new target within 2 minutes, with no landing between, as in a jump made in two parts. The leg goes on through it.
 - **An arrival left by landing**: a quantum arrival followed by a landing, before any new target, is no stop either. The leg goes on to the landing, so that a jump to a station and the approach to its pad are one leg and not two.
 - **The fuel used while at a stop**, landed or in space, counts in no leg, so that a fight at a contract's location or a long wait on a pad doesn't swell the legs either side of it.

@@ -2,7 +2,7 @@
 
 The record of what play earns, what it costs and what it uses (`docs/brief.md` "The Ledger"): the raw events the recorder keeps, how they are stored and how their format changes, the sessions and entries derived from them, and crashes and gaps. Why they are kept as JSON lines is "The File". The code is in `src/Backend/Mags.Ledger/`, a project that references only `Mags.Core` and no source of the game's (`docs/app-wiring.md` "The Projects"). Where the file lives and how it is shared is `docs/app-files.md` "Where Its Files Live" and "The Ledger's File".
 
-Its parts are documents of their own, so that a task reads only what it needs: the ship's fuel, the stops and the legs between them in `docs/ledger-legs.md`; a contract, the runs, a contract's faction, running costs, the question and spending kept apart in `docs/ledger-runs.md`; the reports' measures and recomputing in `docs/ledger-measures.md`; and what the recorder takes from the game, with what the first data showed, in `docs/ledger-recorder.md`.
+Its parts are documents of their own, so that a task reads only what it needs: the ship's fuel, the stops and the legs between them in `docs/ledger-legs.md`; a contract, the runs, a contract's faction, running costs, the question and spending kept apart in `docs/ledger-runs.md`; the reports' measures and recomputing in `docs/ledger-measures.md`; and what the recorder takes from the game in `docs/ledger-recorder.md`.
 
 ## The Principles
 
