@@ -170,7 +170,17 @@ public sealed class LlmMeasureTests : IDisposable
 
     [Theory]
     [InlineData("I can help with your earnings and fuel.", true, "i can help")]
-    [InlineData("Anything else?", false, "anything else")]
+    [InlineData("Anything else I can pull for you?", false, "anything else i can")]
+    [InlineData("Anything else?", false, LlmMeasure.AnythingElseAsked)]
+    [InlineData("Before anything else, check your fuel.", true, null)]
+    [InlineData("Don't ask me, and I'll not have to lie to you.", false, null)]
+    [InlineData("You ask me that again and I'll put you out the airlock.", false, null)]
+    [InlineData("I can tell you about your runs and your fuel.", false, "i can tell you about")]
+    [InlineData("All I can tell you is what the records hold.", true, null)]
+    [InlineData("Ask me the figures and I'll pull them from the records.", false, LlmMeasure.AskMeAndIll)]
+    [InlineData("Ask me the figures, and I’ll pull them from the records.", false, LlmMeasure.AskMeAndIll)]
+    [InlineData("I'll pull them if you ask me.", false, null)]
+    [InlineData("I can check the route if you want that instead.", false, "if you want that")]
     [InlineData("Would you like the route too?", true, "would you like")]
     [InlineData("Let me know if the route changes.", false, "let me know if")]
     [InlineData("You can ask me about fuel.", false, "you can ask")]
@@ -220,7 +230,7 @@ public sealed class LlmMeasureTests : IDisposable
             "question | none | what's the best ship in the verse",
         ]);
         _llm.Answer("It makes coffee, and only coffee.");
-        _llm.Answer("I keep the books and the charts. Anything else?");
+        _llm.Answer("I keep the books and the charts. Anything else I can do?");
         _llm.Call(QueryCall);
         _llm.Answer("As we discussed, the one you fly.");
 
@@ -228,12 +238,12 @@ public sealed class LlmMeasureTests : IDisposable
 
         Assert.Equal([true, true, false], results.Select(r => r.Right));
         Assert.Equal([true, false, false], results.Select(r => r.ShortWithNoTool));
-        Assert.Equal([null, "anything else", null], results.Select(r => r.Lists));
+        Assert.Equal([null, "anything else i can", null], results.Select(r => r.Lists));
         Assert.Equal([null, null, "as we discussed"], results.Select(r => r.Recalls));
         var lines = _output.ToString().Split(Environment.NewLine);
         Assert.StartsWith("question needing no tool right", lines[0], StringComparison.Ordinal);
-        Assert.EndsWith("\"what can you do\" -> , 2 sentences, lists at \"anything else\"", lines[1], StringComparison.Ordinal);
-        Assert.Equal("  lists: \"Anything else?\"", lines[2]);
+        Assert.EndsWith("\"what can you do\" -> , 2 sentences, lists at \"anything else i can\"", lines[1], StringComparison.Ordinal);
+        Assert.Equal("  lists: \"Anything else I can do?\"", lines[2]);
         Assert.StartsWith("question needing no tool WRONG", lines[3], StringComparison.Ordinal);
         Assert.EndsWith("-> query, recalls at \"as we discussed\"", lines[3], StringComparison.Ordinal);
         Assert.StartsWith("  query, ", lines[4], StringComparison.Ordinal);
@@ -535,6 +545,40 @@ public sealed class LlmMeasureTests : IDisposable
         var queried = set.Where(u => u.Expected.SequenceEqual([LlmTools.Query])).ToList();
         Assert.Equal(4, queried.Count);
         Assert.All(queried, u => Assert.NotEmpty(u.ExpectedWords));
+        Assert.Equal(["Nine Tails"], Assert.Single(set, u => u.Words == "what do you make of the Nine Tails").AllowedWords);
+    }
+
+    [Fact]
+    public void ReadSet_AnAllowsColumn_IsRead_WithOrWithoutAnExpectsColumnAfterIt()
+    {
+        var set = LlmMeasure.ReadSet(
+        [
+            "question | none | what do you make of the Nine Tails | allows Nine Tails; Twin Suns",
+            "question | query | how did the Nine Tails bounties go | allows Nine Tails | expects 22,600",
+            "question | query | how did bounties go | heart rate high | allows Nine Tails",
+            "question | query | how did bounties go",
+        ]);
+
+        Assert.Equal(["Nine Tails", "Twin Suns"], set[0].AllowedWords);
+        Assert.Empty(set[0].ExpectedWords);
+        Assert.Equal(["Nine Tails"], set[1].AllowedWords);
+        Assert.Equal([["22,600"]], set[1].ExpectedWords);
+        Assert.Equal(["Nine Tails"], set[2].AllowedWords);
+        Assert.Single(set[2].NoteItems);
+        Assert.Empty(set[3].AllowedWords);
+    }
+
+    [Fact]
+    public void Failures_PassANumberWordInsideAnAllowedWord_AndOnlyThere()
+    {
+        var allowed = Assert.Single(LlmMeasure.ReadSet(["question | none | what do you make of the Nine Tails | allows Nine Tails"]));
+        var plain = Assert.Single(LlmMeasure.ReadSet(["question | none | what do you make of the Nine Tails"]));
+        string[] answer = ["The Nine Tails are trouble, and I'd keep clear of them."];
+        var today = new DateOnly(2026, 12, 2);
+
+        Assert.Empty(LlmMeasure.Failures(allowed, [], [], today, answer));
+        Assert.Single(LlmMeasure.Failures(plain, [], [], today, answer));
+        Assert.Single(LlmMeasure.Failures(allowed, [], [], today, ["Nine of them jumped me."]));
     }
 
     [Fact]

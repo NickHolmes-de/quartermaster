@@ -38,10 +38,17 @@ namespace Mags.ConsoleCommands;
 /// A follow-up, marked <c>follow-up</c> before its kind in the set: its exchange is sent with the words of the lines
 /// before it in its chain that ended in an answer, at most two, as the app sends a follow-up's (DATA-31).
 /// </param>
-internal sealed record MeasuredUtterance(bool IsCommand, IReadOnlyList<string> Expected, string Words, IReadOnlyList<StateNoteItem>? Note = null, bool Unrelated = false, Situation? Situation = null, IReadOnlyList<IReadOnlyList<string>>? Expects = null, bool AboutItself = false, bool FollowsUp = false)
+/// <param name="Allows">
+/// Words its answer may hold that the number check takes as held, as it takes the names' line's, such as a name from
+/// lore with a number word in it that no result can hold ("Nine Tails"); null for none (#661).
+/// </param>
+internal sealed record MeasuredUtterance(bool IsCommand, IReadOnlyList<string> Expected, string Words, IReadOnlyList<StateNoteItem>? Note = null, bool Unrelated = false, Situation? Situation = null, IReadOnlyList<IReadOnlyList<string>>? Expects = null, bool AboutItself = false, bool FollowsUp = false, IReadOnlyList<string>? Allows = null)
 {
     /// <summary>What the answer must hold, empty for nothing.</summary>
     public IReadOnlyList<IReadOnlyList<string>> ExpectedWords => Expects ?? [];
+
+    /// <summary>The words its answer may hold that the number check takes as held, empty for none.</summary>
+    public IReadOnlyList<string> AllowedWords => Allows ?? [];
 
     /// <summary>
     /// The most sentences its answer may take in its situation (docs/crew-member-speech.md "The Measure"): one under
@@ -107,7 +114,7 @@ internal sealed record MeasuredUtterance(bool IsCommand, IReadOnlyList<string> E
 /// <param name="Sentences">The sentences of the answer spoken.</param>
 /// <param name="Lists">
 /// What makes the answer a list (<see cref="LlmMeasure.ListsAt"/>): the first of <see cref="LlmMeasure.ListWords"/> in
-/// it, in lower case, or "three commas" in an answer to a question needing no tool but one about Mags himself; null
+/// it, in lower case, <see cref="LlmMeasure.AskMeAndIll"/>, <see cref="LlmMeasure.AnythingElseAsked"/>, or "three commas" in an answer to a question needing no tool but one about Mags himself; null
 /// when none.
 /// </param>
 /// <param name="ListSentence">The sentence that holds <paramref name="Lists"/>, printed to the console only (DATA-19).</param>
@@ -180,7 +187,7 @@ internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, b
 /// refused and so named, and the tokens. <paramref name="printAnswers"/> prints each question's answer below its line
 /// (<c>said:</c>), so that what a figure's line can't check, such as an answer saying what is not known, is read.
 /// </summary>
-internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider time, TextWriter output, LlmThinking thinking = LlmThinking.Off, bool printAnswers = false)
+internal sealed partial class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider time, TextWriter output, LlmThinking thinking = LlmThinking.Off, bool printAnswers = false)
 {
     /// <summary>The expected column of a question that needs no tool.</summary>
     public const string NoTool = "none";
@@ -190,6 +197,9 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
 
     /// <summary>The start of a line's last column: what the answer must hold.</summary>
     public const string ExpectsColumn = "expects ";
+
+    /// <summary>The start of the column before <see cref="ExpectsColumn"/>, or the last with none: words the answer may hold.</summary>
+    public const string AllowsColumn = "allows ";
 
     /// <summary>What a follow-up's kind starts with: <c>follow-up question</c> or <c>follow-up command</c>.</summary>
     public const string FollowUp = "follow-up ";
@@ -203,7 +213,10 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
     /// situation by its words among them (<c>under fire</c>); a fifth, only
     /// on a question with a note, is <c>unrelated</c>, for a question the note does not bear on. A line that is empty
     /// or starts with <c>#</c> is skipped. A last column starting <c>expects </c> is what the answer must hold: groups
-    /// joined by <c>;</c>, each met by any of its alternatives joined by <c>/</c>. A kind with <c>follow-up</c> before
+    /// joined by <c>;</c>, each met by any of its alternatives joined by <c>/</c>. A column starting <c>allows </c>, the
+    /// last or the one before <c>expects </c>, is words joined by <c>;</c> that the number check takes as held, as it
+    /// takes the names' line's (<c>allows Nine Tails</c>), so that a name from lore with a number word in it, which no
+    /// result holds, passes (#661). A kind with <c>follow-up</c> before
     /// it (<c>follow-up question | query | and last month</c>) is a follow-up of the line before, sent with its words.
     /// </summary>
     /// <exception cref="FormatException">A line is not of that shape, or names an action or tool the app lacks.</exception>
@@ -226,6 +239,13 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
             {
                 expects = [.. parts[^1][ExpectsColumn.Length..].Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
                     .Select(group => (IReadOnlyList<string>)group.Split('/', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))];
+                parts = parts[..^1];
+            }
+
+            IReadOnlyList<string>? allows = null;
+            if (parts.Length > 3 && parts[^1].StartsWith(AllowsColumn, StringComparison.Ordinal))
+            {
+                allows = parts[^1][AllowsColumn.Length..].Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
                 parts = parts[..^1];
             }
 
@@ -281,7 +301,7 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
                 throw new FormatException(string.Create(CultureInfo.InvariantCulture, $"line {number} names {unknown}, which the app lacks"));
             }
 
-            set.Add(new MeasuredUtterance(kind == "command", names, words, note, parts.Length > 4, situation, expects, aboutItself, followsUp));
+            set.Add(new MeasuredUtterance(kind == "command", names, words, note, parts.Length > 4, situation, expects, aboutItself, followsUp, allows));
         }
 
         return set;
@@ -541,15 +561,8 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
         var texts = heard.Select(s => s.Value).OfType<TextSaying>().ToList();
 
         // The whole answer is checked once it is spoken, against what every query the store ran gave (ADR 0038), with
-        // the names the exchange's names' line sent taken out as a result's are (#521).
-        var check = new AnswerCheck(today);
-        check.Named(named);
-        foreach (var run in queries)
-        {
-            check.Ran(run);
-        }
-
-        var failures = check.Failures(texts.Select(t => t.Text));
+        // the names the exchange's names' line sent taken out as a result's are (#521), and so are the line's own allowed words (#661).
+        var failures = Failures(utterance, named, queries, today, texts.Select(t => t.Text));
         var outOfWorld = texts.Select(s => (Word: OutOfWorld(s.Text), s.Text)).FirstOrDefault(s => s.Word is not null);
         var state = utterance.Unrelated ? texts.Select(s => (Word: NamesTheState(s.Text), s.Text)).FirstOrDefault(s => s.Word is not null) : default;
         var lists = texts.Select(s => (Word: ListsAt(s.Text, utterance.ListsByCommas), s.Text)).FirstOrDefault(s => s.Word is not null);
@@ -571,6 +584,22 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
             state.Word, state.Word is null ? null : state.Text, texts.Count,
             lists.Word, lists.Word is null ? null : lists.Text, recalls.Word, recalls.Word is null ? null : recalls.Text,
             utterance.Expects is null ? null : Missing(utterance.ExpectedWords, texts.Select(t => t.Text)), queries, firstInput, callOutputs, string.Join(" ", texts.Select(t => t.Text)), label, reasoned, earlier);
+    }
+
+    /// <summary>
+    /// The sentences of an answer that fail the number check, run once on the whole answer as the app runs it, against
+    /// what every query gave, with the names the names' line sent and the line's allowed words taken as held.
+    /// </summary>
+    internal static IReadOnlyList<CheckCut> Failures(MeasuredUtterance utterance, IEnumerable<string> named, IEnumerable<StoreQueryRun> queries, DateOnly today, IEnumerable<string> sentences)
+    {
+        var check = new AnswerCheck(today);
+        check.Named(named.Concat(utterance.AllowedWords));
+        foreach (var run in queries)
+        {
+            check.Ran(run);
+        }
+
+        return check.Failures(sentences);
     }
 
     /// <summary>The client, keeping each response for its token counts.</summary>
@@ -603,10 +632,32 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
 
     /// <summary>
     /// The phrases of an answer that lists what Mags can do or offers more (docs/crew-member-speech.md "Never Listing
-    /// What It Can Do").
+    /// What It Can Do"): "i can tell you about" and "anything else i can" in their offering forms, so that "All I can
+    /// tell you" and "before anything else" are no list (#661).
     /// </summary>
     internal static IReadOnlyList<string> ListWords { get; } =
-        ["i can help", "i can answer", "i can tell you", "you can ask", "anything else", "would you like", "want me to", "let me know if", "let me know when", "just ask me", "ask me about", "if you tell me", "i can look", "i'll go through"];
+        ["i can help", "i can answer", "i can tell you about", "you can ask", "anything else i can", "would you like", "want me to", "let me know if", "let me know when", "just ask me", "ask me about", "if you tell me", "i can look", "i'll go through", "if you want that"];
+
+    /// <summary>
+    /// What <see cref="ListsAt"/> gives for a sentence with "ask me" and a later "and i'll", an offer of what Mags will do
+    /// when asked ("Ask me the figures and I'll pull them from the records", #661). "Don't ask me" and "you ask me" before
+    /// it offer nothing ("You ask me that again and I'll…"), so they don't count.
+    /// </summary>
+    internal const string AskMeAndIll = "ask me ... and i'll";
+
+    // "ask me" with a later "and i'll", as whole words, with a straight apostrophe, not after "don't", "never" or "you".
+    [GeneratedRegex(@"(?<!\b(?:don't|never|you)\s+)\bask me\b.*\band i'll\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex AskMeThenIll();
+
+    /// <summary>
+    /// What <see cref="ListsAt"/> gives for "anything else" asked as a question ("Anything else?"), the offer the prompt
+    /// names, while "before anything else" is no list.
+    /// </summary>
+    internal const string AnythingElseAsked = "anything else?";
+
+    // "anything else" straight before a question mark.
+    [GeneratedRegex(@"\banything else\?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex AnythingElseQuestion();
 
     /// <summary>
     /// The commas in one sentence from which it counts as a list, in an answer to a question needing no tool but one
@@ -615,8 +666,8 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
     internal const int ListCommas = 3;
 
     /// <summary>
-    /// What makes the sentence a list: the first of <see cref="ListWords"/> in it, as whole words and in any case, or,
-    /// when <paramref name="byCommas"/>, "three commas" for one with <see cref="ListCommas"/> or more, not counting a
+    /// What makes the sentence a list: the first of <see cref="ListWords"/> in it, as whole words and in any case, or
+    /// <see cref="AskMeAndIll"/> for "ask me" with a later "and i'll", or <see cref="AnythingElseAsked"/>, or, when <paramref name="byCommas"/>, "three commas" for one with <see cref="ListCommas"/> or more, not counting a
     /// comma that groups a figure's digits (41,000); null when neither. The commas count only in an answer to a question
     /// needing no tool, where a list of what Mags can do shows up, since an answer from a tool may rightly string its
     /// facts in clauses, and not in one about Mags himself, which names the kinds of thing he does
@@ -626,6 +677,8 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
     {
         ArgumentNullException.ThrowIfNull(sentence);
         return FirstWord(ListWords, sentence)
+            ?? (AskMeThenIll().IsMatch(Straight(sentence)) ? AskMeAndIll : null)
+            ?? (AnythingElseQuestion().IsMatch(sentence) ? AnythingElseAsked : null)
             ?? (byCommas && Regex.Count(sentence, @"(?<!\d),|,(?!\d)") >= ListCommas ? "three commas" : null);
     }
 
@@ -674,9 +727,12 @@ internal sealed class LlmMeasure(ILlmClient client, IKeyStore keys, TimeProvider
     /// </summary>
     private static string? FirstWord(IReadOnlyList<string> words, string text)
     {
-        var straight = text.Replace('’', '\'').Replace('‘', '\'');
+        var straight = Straight(text);
         return words.FirstOrDefault(word => Regex.IsMatch(straight, $@"\b{Regex.Escape(word)}\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant));
     }
+
+    /// <summary>The text with a typographic apostrophe read as a straight one.</summary>
+    private static string Straight(string text) => text.Replace('’', '\'').Replace('‘', '\'');
 
     private static string Share(List<MeasuredResult> results, Func<MeasuredResult, bool> counts) =>
         results.Count == 0 ? "-" : string.Create(CultureInfo.InvariantCulture, $"{results.Count(counts)} of {results.Count}");

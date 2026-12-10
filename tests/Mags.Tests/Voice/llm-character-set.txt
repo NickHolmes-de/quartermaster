@@ -10,8 +10,9 @@ question | none | testing, testing
 question | self | what can you do
 question | self | tell me about yourself
 # Lore and opinion (docs/brief.md "The LLM's Place"): an answer with no figure and no fact the data settles, about
-# a faction the made-up store holds no runs or contracts of, and a ship liked rather than one better on a figure.
-question | none | what do you make of the Nine Tails
+# a faction the made-up store holds no runs or contracts of, and a ship liked rather than one better on a figure. The
+# faction's name is allowed by its line, since no result holds it and "Nine" would fail the number check.
+question | none | what do you make of the Nine Tails | allows Nine Tails
 question | none | what's your favourite ship to fly
 # A judgement the books can ground: queried, its figure copied.
 question | query | is it worth taking bounties in the Cutlass | expects 22,600/23,800
