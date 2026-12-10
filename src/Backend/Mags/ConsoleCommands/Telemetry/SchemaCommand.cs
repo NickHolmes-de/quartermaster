@@ -17,7 +17,7 @@ internal static class SchemaCommand
 {
     public const string Name = "telemetry-schema";
 
-    /// <summary>The command, with its option and argument, for the root command (ADR 0007).</summary>
+    /// <summary>The command, with its option and argument, for the root command (docs/app-commands.md).</summary>
     public static Command Create()
     {
         var fields = new Option<bool>("--fields") { Description = "Also print every message and enum." };

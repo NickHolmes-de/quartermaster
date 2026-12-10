@@ -89,7 +89,7 @@ internal sealed class FrameTally
 
     /// <summary>
     /// The summary, one line per path: path, type, frames present, changes, values. The paths, types and values come
-    /// from the game, so each is cleaned for the terminal (ADR 0008).
+    /// from the game, so each is cleaned for the terminal (GAME-13).
     /// </summary>
     /// <param name="withText">Whether a string's values are shown, which may be personal data; else only their count.</param>
     public string Summary(bool withText)

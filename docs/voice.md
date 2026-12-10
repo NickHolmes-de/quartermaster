@@ -94,7 +94,7 @@ What voice hears and says goes to the overlay's voice panel as it happens, over 
 
 ## Where the Code Lives
 
-- **`Mags.Voice`**, a new project in `src/Backend/Mags.Voice/` that references only `Mags.Core`, holds push-to-talk, the capture, the speech-to-text's interop, the phrase table and the matching, so that voice's native interop stays out of the ledger and the game's sources (ADR 0011, `docs/app-wiring.md` "The Projects"):
+- **`Mags.Voice`**, a new project in `src/Backend/Mags.Voice/` that references only `Mags.Core`, holds push-to-talk, the capture, the speech-to-text's interop, the phrase table and the matching, so that voice's native interop stays out of the ledger and the game's sources (`docs/app-wiring.md` "The Projects"):
   - **`PushToTalk`** starts as voice loads (`Start`, again for a retry or new buttons, keeping the model), stops at the exit (`Dispose`), and runs each press: the mute key, the microphone, the 15-second limit, the buffer (`Audio/ClipBuffer`) and the hand-over to the recogniser, with the devices behind `IButtonReader`, `IMicrophone` and `IChatMute`, and the recogniser behind `IClipRecogniser`.
   - **`Buttons/`**: the buttons as the settings keep them (`PushToTalkButton`), and `ButtonMatcher`, which turns what Raw Input reports into the picked buttons' presses and drops the rest.
   - **`Phrases/`**: the phrase table, the whole phrases and the prompt (`PhraseTable`), and `PhraseMatcher`.

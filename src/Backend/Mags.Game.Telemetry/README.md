@@ -19,7 +19,7 @@ The game's local telemetry service: switching it on, the connection, the gRPC an
 ## Dependencies
 
 - **References**: `Mags.Core`.
-- **Must not reference**: `Mags.Game.GameLog`, `Mags.Ledger` or `Mags.Voice`, so that the 5.0 change stays inside it (ADR 0011). Its console commands live in the executable.
+- **Must not reference**: `Mags.Game.GameLog`, `Mags.Ledger` or `Mags.Voice`, so that the 5.0 change stays inside it (`docs/app-wiring.md` "The Projects"). Its console commands live in the executable.
 
 ## Tests
 

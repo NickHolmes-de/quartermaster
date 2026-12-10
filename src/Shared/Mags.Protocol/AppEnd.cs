@@ -34,7 +34,7 @@ public sealed class AppEnd : IDisposable
     /// <summary>
     /// The app's end of the connection on <paramref name="stream"/>, which the caller keeps and closes. Public, unlike
     /// <see cref="UiEnd"/>'s, since the server is in <c>Mags.Core</c> and no project but the tests sees this one's
-    /// internals (ADR 0011).
+    /// internals (docs/app-wiring.md "The Projects").
     /// </summary>
     public AppEnd(Stream stream) => _stream = stream;
 

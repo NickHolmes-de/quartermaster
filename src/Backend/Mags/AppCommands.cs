@@ -5,7 +5,7 @@ using Mags.ConsoleCommands.Telemetry;
 namespace Mags;
 
 /// <summary>
-/// The executable's command line (ADR 0007): a root command, which will start the background app, and the
+/// The executable's command line (docs/app-commands.md): a root command, which will start the background app, and the
 /// developer's commands under it. Usage, <c>--help</c> and the parse errors come from System.CommandLine.
 /// </summary>
 internal static class AppCommands

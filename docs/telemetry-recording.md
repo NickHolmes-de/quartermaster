@@ -4,7 +4,7 @@ The part of the game's telemetry (`docs/telemetry.md`) on the developer's comman
 
 ## Watching the Stream
 
-Two commands of the executable are for the developer. They write to the console, never to the app's log. The code is `SchemaCommand`, `WatchCommand`, `FrameFields` and `FrameTally` in `src/Backend/Mags/ConsoleCommands/Telemetry/`, with the root command in `AppCommands` (ADR 0007). `Mags.exe --help` lists the commands, and `--help` after a command gives its usage:
+Two commands of the executable are for the developer. They write to the console, never to the app's log. The code is `SchemaCommand`, `WatchCommand`, `FrameFields` and `FrameTally` in `src/Backend/Mags/ConsoleCommands/Telemetry/`, with the root command in `AppCommands` (`docs/app-commands.md`). `Mags.exe --help` lists the commands, and `--help` after a command gives its usage:
 
 ```text
 Mags telemetry-schema [<folder>] [options]

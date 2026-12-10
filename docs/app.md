@@ -1,12 +1,12 @@
 # The Background App
 
-How the app runs on its own: one process with a tray icon, started with Windows, that waits for the game and records while it runs (`docs/brief.md` "Runs on Its Own"). It covers one executable as both the app and the console commands, the UI executable it starts, the process, the tray icon, its states, and how it shuts down. The report is read in the console until the overlay's phase (ADR 0008). The code is in `src/Backend/Mags/`, on the layers beneath it in the other projects ("The Projects" in `docs/app-wiring.md`). The records themselves, what the recorder subscribes to and what it writes, are `docs/ledger.md`.
+How the app runs on its own: one process with a tray icon, started with Windows, that waits for the game and records while it runs (`docs/brief.md` "Runs on Its Own"). It covers one executable as both the app and the console commands, the UI executable it starts, the process, the tray icon, its states, and how it shuts down. The report is read in the UI's report window, and by the developer in the console (`docs/overlay.md` "The Report Window", `docs/app-commands.md`). The code is in `src/Backend/Mags/`, on the layers beneath it in the other projects ("The Projects" in `docs/app-wiring.md`). The records themselves, what the recorder subscribes to and what it writes, are `docs/ledger.md`.
 
 The app's windows are a second executable, which only the background app starts ("The UI Executable"). Its parts are documents of their own, so that a task reads only what it needs: how its parts are wired and the projects the code is split into in `docs/app-wiring.md`; the pipe the UI process talks to in `docs/app-pipe.md`; where its files live, the ledger's file, the settings and the app's log in `docs/app-files.md`; how it is measured in `docs/app-measuring.md`; the console commands in `docs/app-commands.md`; and how it is built into a release, installed, updated and uninstalled in `docs/app-install.md`.
 
 ## One Executable, Two Faces
 
-The background executable (ADR 0001), `Mags.exe`, is both the background app and the console commands (ADR 0007). Running it with no command starts the background app. Running it with a command, such as `report`, runs that command and exits.
+The background executable (ADR 0001), `Mags.exe`, is both the background app and the console commands (`docs/app-commands.md`). Running it with no command starts the background app. Running it with a command, such as `report`, runs that command and exits.
 
 - **A console program** (`OutputType` `Exe`), so that a command typed in a terminal prints in that terminal and the shell waits for it to end.
 - **Its manifest sets the console allocation policy to `detached`** (`consoleAllocationPolicy` in the application manifest), so that Windows gives it no console when it starts from Explorer or the Run key, and the background app shows no window. A command typed in a terminal still inherits that terminal's console.

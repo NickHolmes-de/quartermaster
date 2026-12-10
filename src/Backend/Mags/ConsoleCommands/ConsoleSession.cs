@@ -62,7 +62,7 @@ internal sealed partial class ConsoleSession
     }
 
     /// <summary>
-    /// Runs <paramref name="command"/>; one that throws has its error printed, cleaned (ADR 0008), and exits 1, and the
+    /// Runs <paramref name="command"/>; one that throws has its error printed, cleaned (GAME-13), and exits 1, and the
     /// wait for Enter comes after it, so that a window the tray opened stays until the player has read the error.
     /// </summary>
     internal async Task<int> RunAsync(ParseResult parse, Func<Task<int>> command, TextReader input, TextWriter output, TextWriter error)

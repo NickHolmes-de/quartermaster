@@ -11,7 +11,7 @@
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
 
-  <!-- Only the tests see its internals (ADR 0011). -->
+  <!-- Only the tests see its internals (docs/app-wiring.md "The Projects"). -->
   <ItemGroup>
     <InternalsVisibleTo Include="Mags.Tests" />
   </ItemGroup>

@@ -1,6 +1,6 @@
 # Mags.Core
 
-The layer every other project builds on: logging, scheduling, the game-state layer, the local calendar, text helpers, and finding the game and pressing its keys, without the game's sources. Its root namespace is `Mags`, so that its folders name its layers (ADR 0011, `docs/app-wiring.md` "The Projects").
+The layer every other project builds on: logging, scheduling, the game-state layer, the local calendar, text helpers, and finding the game and pressing its keys, without the game's sources. Its root namespace is `Mags`, so that its folders name its layers (`docs/app-wiring.md` "The Projects").
 
 ## Entry Points
 

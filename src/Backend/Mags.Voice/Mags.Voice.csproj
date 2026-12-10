@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Voice: push-to-talk, the microphone's capture, the speech-to-text, the speaking and, later, the LLM (ADR 0011,
-       docs/voice.md "Where the Code Lives"), so that voice's native interop stays out of the ledger and the game's sources. -->
+  <!-- Voice: push-to-talk, the microphone's capture, the speech-to-text, the speaking and, later, the LLM
+       (docs/app-wiring.md "The Projects", docs/voice.md "Where the Code Lives"), so that voice's native interop stays out of the ledger and the game's sources. -->
   <PropertyGroup>
     <!-- The AOT and trim analysers run on it, as PublishAot runs them on the executable. -->
     <IsAotCompatible>true</IsAotCompatible>

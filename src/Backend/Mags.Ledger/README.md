@@ -16,7 +16,7 @@ None: its files sit at its root.
 ## Dependencies
 
 - **References**: `Mags.Core`.
-- **Must not reference**: any source of the game's (`Mags.Game.Telemetry`, `Mags.Game.GameLog`) or `Mags.Voice`, so that the Phase 3 report window can reference it without them (ADR 0011).
+- **Must not reference**: any source of the game's (`Mags.Game.Telemetry`, `Mags.Game.GameLog`) or `Mags.Voice`, so that a source can change without touching it (`docs/app-wiring.md` "The Projects").
 
 ## Tests
 

@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- The game's Game.log: tailing it, parsing its lines and publishing what they say into the game-state layer
-       (ADR 0011, docs/app-wiring.md "The Projects"). It never references the telemetry project. -->
+       (docs/app-wiring.md "The Projects"). It never references the telemetry project. -->
   <PropertyGroup>
     <!-- The project is named after its namespace, so that the move changed no namespace. -->
     <RootNamespace>Mags.Game.GameLog</RootNamespace>

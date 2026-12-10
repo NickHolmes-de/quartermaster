@@ -6,7 +6,7 @@ Analyses the scripts, builds the solution and runs its tests, printing only what
 Serves CLAUDE.md "Build and Test" and languages/powershell.md "Build and Test Command".
 Runs PSScriptAnalyzer over the tracked scripts with PSScriptAnalyzerSettings.psd1, then
 checks that every InternalsVisibleTo, in a project file or the code, names only
-Mags.Tests (ADR 0011) and that a project under src/UI/ references only projects under
+Mags.Tests (docs/app-wiring.md "The Projects") and that a project under src/UI/ references only projects under
 src/Shared/ and one under src/Shared/ none, then fetches SQLite's pinned DLL with get-sqlite.ps1 (ADR 0031)
 if absent and checks it, then builds Mags.slnx, then runs its tests. Prints
 each finding, each wrong InternalsVisibleTo and each build error or warning once, with its
@@ -116,8 +116,9 @@ try {
     }
     Write-Host ("analysis ok: {0} scripts ({1:F0} s)" -f $files.Count, $watch.Elapsed.TotalSeconds) -ForegroundColor Green
 
-    # The boundaries between the app's projects (ADR 0011): InternalsVisibleTo names only the test project, in a
-    # project file or as an assembly attribute in the code, so that no project of the app's reaches into another.
+    # The boundaries between the app's projects (docs/app-wiring.md "The Projects"): InternalsVisibleTo names only
+    # the test project, in a project file or as an assembly attribute in the code, so that no project of the app's
+    # reaches into another.
     $watch.Restart()
     $projects = @(git ls-files '*.csproj')
     $grants = @()

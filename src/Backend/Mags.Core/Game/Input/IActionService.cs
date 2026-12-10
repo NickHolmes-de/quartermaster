@@ -2,7 +2,8 @@ namespace Mags.Game.Input;
 
 /// <summary>
 /// The game's telemetry service as the input queue sends through it (docs/bindings.md "Sending"). Any thread
-/// may call it. The telemetry code implements it, so that this layer knows no source (ADR 0011).
+/// may call it. The telemetry code implements it, so that this layer knows no source
+/// (docs/app-wiring.md "The Projects").
 /// </summary>
 public interface IActionService
 {

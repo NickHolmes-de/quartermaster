@@ -17,7 +17,7 @@ internal static class SendCommand
 
     private static readonly TimeSpan Countdown = TimeSpan.FromSeconds(5);
 
-    /// <summary>The command, with its two arguments, for the root command (ADR 0007).</summary>
+    /// <summary>The command, with its two arguments, for the root command (docs/app-commands.md).</summary>
     public static Command Create()
     {
         var action = new Argument<string>("action") { Description = "The action map and action: spaceship_movement/v_toggle_landing_system." };

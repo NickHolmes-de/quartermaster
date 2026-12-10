@@ -23,7 +23,7 @@ internal static class WatchCommand
 {
     public const string Name = "telemetry-watch";
 
-    /// <summary>The command, with its options and argument, for the root command (ADR 0007).</summary>
+    /// <summary>The command, with its options and argument, for the root command (docs/app-commands.md).</summary>
     public static Command Create()
     {
         var seconds = new Option<int?>("--seconds")
@@ -189,7 +189,7 @@ internal static class WatchCommand
 
     /// <summary>
     /// A field's line as the watch prints it, with the time; its path and value come from the game, so both are cleaned
-    /// for the terminal (ADR 0008).
+    /// for the terminal (GAME-13).
     /// </summary>
     internal static string Line(TimeSpan elapsed, string path, FieldKind kind, string? value)
     {

@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-11-28. Its "The overlay's process is fed by the background app" point is superseded by 0043.
+Accepted, 2026-11-28. Its "The overlay's process is fed by the background app" point is superseded by 0043. Folded into docs/brief.md "Phases" and docs/overlay.md "The Report Window", 2026-12-10.
 
 ## Context
 

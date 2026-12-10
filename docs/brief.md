@@ -8,7 +8,7 @@ A feature shows or says something the game does not, or saves the player a step 
 
 ## Phases
 
-- **Phase 1: the ledger.** Every session recorded: each change of the player's balance, each ship's fuel at its stops, and the contracts taken, each kept with what was happening at the time. From that record, reports of what earned money per hour (by activity, ship and the faction that issued a contract), what each ship costs to run over time (refuelling, rearming and repairing), and how much fuel each ship uses between locations. Each report goes as far as the game's data allows, and is read in the console. On 4.10 LIVE first, richer on 5.0.
+- **Phase 1: the ledger.** Every session recorded: each change of the player's balance, each ship's fuel at its stops, and the contracts taken, each kept with what was happening at the time. From that record, reports of what earned money per hour (by activity, ship and the faction that issued a contract), what each ship costs to run over time (refuelling, rearming and repairing), and how much fuel each ship uses between locations. Each report goes as far as the game's data allows, and is read in the console, so that the first phase opens no endpoint, which every process and web page on the PC could try to reach, and adds no UI framework; labelling an entry the rules can't place is a dialogue of questions and typed answers. On 4.10 LIVE first, richer on 5.0.
 - **Phase 2: voice.** Spoken commands that the app carries out, spoken questions about the ledger, and spoken callouts and debriefs.
 - **The crew member.** What the LLM speaks as, designed in `docs/crew-member.md` and built in four milestones, before the UI's milestones and Phase 3, with prices and shops after them once UEX says what it keeps of a request (#398):
   - the store the LLM queries, over the ledger, the places and the state now;
@@ -19,7 +19,7 @@ A feature shows or says something the game does not, or saves the player a step 
   - choosing the UI: the technology for the app's windows, proven by a placeholder settings window and a placeholder overlay;
   - package and install: an installer that puts the app on the PC and keeps it current, and nothing the player sets;
   - the settings: the app's configuration in its own windows, in place of the console commands.
-- **Phase 3: the overlay.** The app's own window: the report, read away from play, and derived readings drawn over the game in a window of its own, never inside the game.
+- **Phase 3: the overlay.** The app's own window: the report, read away from play in a normal window that takes all input, the labels included, and derived readings drawn over the game in a window of its own, never inside the game, its window or its frames, since that means loading code into its process (GAME-14). Its process is ADR 0043's.
 - **Phase 4: front ends.** The Stream Deck, showing derived readings and the voice controls.
 - **Phase 5: extending capabilities.** Plans across places, worked out in code from the crew member's store: a route that gathers a shopping or collecting list, with the fuel stops it needs.
 - **Publishing**, to other players, is decided once the developer has checked the report against their own sessions (#25) and judges the ledger worth it, and after CIG's support has been asked about the app in writing (#149, #150).

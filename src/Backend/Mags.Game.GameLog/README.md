@@ -15,7 +15,7 @@ None: its files sit at its root.
 ## Dependencies
 
 - **References**: `Mags.Core`.
-- **Must not reference**: `Mags.Game.Telemetry`, `Mags.Ledger` or `Mags.Voice` (ADR 0011). The executable's adapters turn its events into the ledger's input (ADR 0010).
+- **Must not reference**: `Mags.Game.Telemetry`, `Mags.Ledger` or `Mags.Voice` (`docs/app-wiring.md` "The Projects"). The executable's adapters turn its events into the ledger's input (ADR 0010).
 
 ## Tests
 

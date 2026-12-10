@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-11-28.
+Folded into docs/app-commands.md "The Console Commands", 2026-12-10.
 
 ## Context
 

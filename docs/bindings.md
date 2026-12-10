@@ -2,7 +2,7 @@
 
 Where the app's key bindings come from, and how it sends a game action. The game's defaults are extracted from its `Data.p4k` by a tool in the repo, into a table the app compiles in ("The Tool"). The app reads the player's own `actionmaps.xml` and merges it over them, so that each action resolves to the key the player uses. The input queue sends an action through the telemetry service where the service takes it, and otherwise sends the key as scan codes, with the timings the game's activation modes expect, and only while the game has the focus.
 
-The bindings and the input code are in `src/Backend/Mags.Core/` (`Game/Bindings/` and `Game/Input/`), and the list of actions the telemetry service takes in `src/Backend/Mags.Game.Telemetry/` (`TelemetryActions`), so that the input code knows no source (ADR 0011, `docs/app-wiring.md` "The Projects"). Nothing in the background app sends an action yet: only the developer's `send` command does ("Trying a Press"), until spoken commands use the queue (`docs/brief.md` "Voice").
+The bindings and the input code are in `src/Backend/Mags.Core/` (`Game/Bindings/` and `Game/Input/`), and the list of actions the telemetry service takes in `src/Backend/Mags.Game.Telemetry/` (`TelemetryActions`), so that the input code knows no source (`docs/app-wiring.md` "The Projects"). Nothing in the background app sends an action yet: only the developer's `send` command does ("Trying a Press"), until spoken commands use the queue (`docs/brief.md` "Voice").
 
 ## The Tool
 
@@ -19,7 +19,7 @@ The player's `actionmaps.xml` holds only the bindings they changed, so the key o
 - **It only reads the game's folder**: the archive is opened for reading, shared with a running game, and a table path inside the game's folder is refused.
 - **It reads two entries**, not the archive: one pass over the archive's directory until both are found, then each entry's bytes. On the LIVE archive (161 GB, 1,399,137 entries) a run takes under a second.
 - **The decoder is .NET's own** `ZstandardStream` (`System.IO.Compression`), so that the repo adds no package for it.
-- **It is not shipped.** It is an ordinary JIT executable, and no project of the app's references it. It shares the table's shape with the app: the namespace and the `DefaultAction` record it writes against. Its tests are in `tests/Mags.Tests/DefaultBindings/`, in the one test project (ADR 0011), which references it.
+- **It is not shipped.** It is an ordinary JIT executable, and no project of the app's references it. It shares the table's shape with the app: the namespace and the `DefaultAction` record it writes against. Its tests are in `tests/Mags.Tests/DefaultBindings/`, in the one test project (`docs/app-wiring.md` "The Projects"), which references it.
 - **It reads the archive through `Mags.GameData`**, the library that also builds the store of places (ADR 0018, `docs/locations.md` "The Code"). That library ships in the executable, but runs only in a command's process. Its `Archive/` folder holds the archive's directory and entries (`P4kArchive`), and CryXmlB, the engine's binary XML (`CryXml`). Their tests are in `tests/Mags.Tests/GameData/`.
 
 The tool's folders:

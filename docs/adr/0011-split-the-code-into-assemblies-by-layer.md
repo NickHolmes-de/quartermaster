@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-11-29.
+Folded into docs/app-wiring.md "The Projects", 2026-12-10.
 
 ## Context
 

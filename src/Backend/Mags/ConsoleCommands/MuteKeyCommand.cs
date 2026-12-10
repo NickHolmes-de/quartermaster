@@ -118,7 +118,7 @@ internal static class MuteKeyCommand
 
     /// <summary>
     /// The action bound to the key, as the player knows it from the game's options, cleaned for the terminal, since it
-    /// comes from the game's files (ADR 0008).
+    /// comes from the game's files (GAME-13).
     /// </summary>
     internal static string ActionName(BoundAction bound) =>
         ConsoleText.Clean(bound.Action.DisplayName is { Length: > 0 } shown ? shown : $"{bound.Action.ActionMap}/{bound.Action.Name}");

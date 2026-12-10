@@ -46,7 +46,7 @@ The report is not derived by the background app in Phase 1: the console commands
 
 ## The Projects
 
-The code is split into projects by layer, each referencing only those below it (ADR 0011, ADR 0043). A `using` that crosses a layer is then a build error, not a matter of care. They are in three folders under `src/`, so that the UI can't reach the backend's code:
+The code is split into projects by layer, each referencing only those below it, linked into the one background executable, with the UI's own (ADR 0043). A `using` that crosses a layer is then a build error, not a matter of care, so that a change such as the 5.0 telemetry API's lands in its project and its adapter in `App` alone. A test that read the code's `using` lines or compiled types was not chosen: it misses fully qualified names or needs a package, and checks only when the tests run, where a project reference fails the build. They are in three folders under `src/`, so that the UI can't reach the backend's code:
 
 - **`src/Backend/`**: the background executable and the layers linked into it, with the developer's bindings tool, which is built on `Mags.GameData`.
 - **`src/UI/`**: the UI executable, `MagsUI`, an executable of its own.
@@ -75,4 +75,6 @@ A project under `src/UI/` references only projects under `src/Shared/`, and a pr
 - **No sideways references**: the telemetry, `Game.log`, ledger and voice projects never reference each other, so that a source can change without touching another, and the ledger knows no source (ADR 0010). The adapters in `App` join them. `Mags.Core` holds several layers, so its root namespace is `Mags`, and its folders name the rest.
 - **Only what another project calls is `public`**; the rest is `internal`. A type no other project names stays `public` only where a public member's signature reaches it, such as a case of a public union or the event of a public interface. `InternalsVisibleTo` names only `Mags.Tests`, so that no project of the app's reaches into another. `scripts/check.ps1` fails on any other, in a project file or as an attribute in the code, so that the rule can't drift.
 - **A library sets `IsAotCompatible`**, so that the AOT and trim analysers run on it as `PublishAot` runs them on the executables. Only the two executables publish.
+- **One test project**, `tests/Mags.Tests`, references every project, so that `InternalsVisibleTo` names one assembly.
+- **No finer split** than a layer: code only one project uses, such as the telemetry's `Grpc/` and `Protobuf/`, stays in it, since a boundary there would guard nothing at risk.
 - **The settings the projects share** are in `Directory.Build.props`, and the packages in `Directory.Packages.props`.

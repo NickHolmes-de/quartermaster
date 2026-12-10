@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- The layer every other project builds on: logging, scheduling, the game-state layer, and finding the game
-       and pressing its keys, without its sources (ADR 0011, docs/app-wiring.md "The Projects"). -->
+       and pressing its keys, without its sources (docs/app-wiring.md "The Projects"). -->
   <PropertyGroup>
     <!-- The root namespace is the executable's, so that the namespaces stay as they were before the split. -->
     <RootNamespace>Mags</RootNamespace>
