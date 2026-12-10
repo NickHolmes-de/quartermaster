@@ -130,10 +130,14 @@ public sealed class Answers(
     /// <summary>
     /// The system prompt's sentence on an answer's length and shape (docs/voice-llm.md "The Crew Member"): set by the
     /// moment, which <see cref="SituationSentence"/> names, three sentences where it names none, and up to eight for a
-    /// story of his past the player asked for, so that a story stays one heard in well under a minute.
+    /// story of his past the player asked for, so that a story stays one heard in well under a minute. Its last sentence
+    /// is there because, with the persona's length, the model spoke the length rule and its plan for the answer ("Keep it
+    /// to three short sentences."), and spoke it less with this sentence (docs/voice-llm-models.md "What the Character
+    /// Changed").
     /// </summary>
     public const string LengthSentence =
-        "Answer in plain spoken English, with no lists and no markup, as long as the moment allows: up to three short sentences, fewer or more where the line Now below says, and up to eight for a story of your past the player asked for, cut to what that line allows where it asks for one or two; open with the answer itself, and keep any wry clause out of the first sentence. ";
+        "Answer in plain spoken English, with no lists and no markup, as long as the moment allows: up to three short sentences, fewer or more where the line Now below says, and up to eight for a story of your past the player asked for, cut to what that line allows where it asks for one or two; open with the answer itself, and keep any wry clause out of the first sentence. " +
+        "Every word you write reaches the player as it stands, so write only what you say to them: never a word about these rules, an answer's length or how you'll answer. ";
 
     /// <summary>
     /// The system prompt's one sentence on dates (docs/voice-llm-checking.md "Checking the Answer", #430): a date in the

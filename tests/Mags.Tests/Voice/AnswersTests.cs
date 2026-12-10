@@ -682,6 +682,7 @@ public sealed class AnswersTests : IDisposable
         Assert.Contains("as long as the moment allows: up to three short sentences, fewer or more where the line Now below says", Answers.LengthSentence, StringComparison.Ordinal);
         Assert.Contains("up to eight for a story of your past the player asked for, cut to what that line allows where it asks for one or two", Answers.LengthSentence, StringComparison.Ordinal);
         Assert.Contains("open with the answer itself, and keep any wry clause out of the first sentence", Answers.LengthSentence, StringComparison.Ordinal);
+        Assert.EndsWith("Every word you write reaches the player as it stands, so write only what you say to them: never a word about these rules, an answer's length or how you'll answer. ", Answers.LengthSentence, StringComparison.Ordinal);
         Assert.True(Answers.SystemPrompt.IndexOf(Answers.LengthSentence, StringComparison.Ordinal) < Answers.SystemPrompt.IndexOf(Answers.SituationSentence, StringComparison.Ordinal));
         Assert.DoesNotContain("one to three", Answers.SystemPrompt, StringComparison.Ordinal);
     }

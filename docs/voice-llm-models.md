@@ -54,6 +54,38 @@ How each choice is measured, once its calls are built:
   | Median time to the first sentence | 1,464 ms | 1,920 ms | 1,475 ms | 1,542 ms | 2,046 ms | 2,023 ms | 1,919 ms | 2,421 ms | 2,863 and 2,798 ms | 2,777 and 2,867 ms | 3,180 ms | 3,330 and 3,250 ms |
   | Follow-ups sent with the words before them | - | - | - | - | - | - | - | - | - | 3 and 3 of 3 | 3 of 3 | 3 and 3 of 3 |
 
+- **What the Character Changed** (#668): the prompts with the persona of `docs/crew-member-character.md`, the length set by the moment and the books' history (`docs/crew-member-speech.md` "The Persona"), on Claude Haiku 5.5 with thinking off, with `--answers`, on the same day. Two runs of the main set and one of the character's set first; then, with `LengthSentence`'s last sentence added, one run of each. The main set, against #654's runs with thinking off:
+
+  | | #654, two runs | #668, two runs | #668 with the last sentence |
+  |---|---|---|---|
+  | Commands given the right actions | 20 and 20 of 20 | 20 and 20 of 20 | 20 of 20 |
+  | Questions given the right queries | 40 and 39 of 40 | 40 and 39 of 40 | 40 of 40 |
+  | Answers passing the number check | 40 and 40 of 40 | 38 and 37 of 40 | 38 of 40 |
+  | Answers in the world, recalling nothing, with no speaker's label | 40 and 40 of 40 | 40 and 40 of 40 | 40 of 40 |
+  | Unrelated answers leaving the state out | 1 and 1 of 1 | 1 and 1 of 1 | 1 of 1 |
+  | Answers with no list | 40 and 39 of 40 | 39 and 39 of 40 | 40 of 40 |
+  | Answers the model opened with no reasoning | 40 and 40 of 40 | 38 and 38 of 40 | 39 of 40 |
+  | Questions needing no tool, short and with no tool | 2 and 2 of 3 | 2 and 1 of 3 | 2 of 3 |
+  | Answers within the sentences their situation or note allows | 3 and 4 of 5 | 3 and 4 of 5 | 2 of 5 |
+  | Lines with `expects` answered right, holding what they must | 35 and 37 of 37 | 34 and 33 of 37 | 33 of 37 |
+  | Queries refused | 4 of 72 and 7 of 75 | 3 of 73 and 6 of 80 | 12 of 80 |
+  | Median input tokens of the first request | 7,129 and 7,129 | 8,433 and 8,433 | 8,481 |
+  | Median time to the actions | 1,271 and 1,189 ms | 1,057 and 1,045 ms | 1,061 ms |
+  | Median time to the first sentence | 2,852 and 2,974 ms | 2,621 and 2,729 ms | 2,860 ms |
+  | Follow-ups sent with the words before them | 3 and 3 of 3 | 3 and 3 of 3 | 3 of 3 |
+
+  - **The function half is outside #654's spread** on the number check and the lines with `expects`, by one to four lines a run, so the character costs some of it on Haiku 5.5. Whether that is kept is the developer's, filed as the `question` "Keep Mags's character at the cost of the function half on Haiku 5.5?".
+    - **Sums worked out in the answer**, which the persona's exact books seem to license: "how much did I spend at Lorville" added the running costs and the purchases ("which I make 11,900 between them, though that sum is mine, not the books'") in 2 of 3 runs, and "where did I pay for fuel on today's route" ("so 1400 in all") and "how much did I spend on fuel this month in all" ("earlier in 2026") in one each. A date was worked out too: "about three and a half weeks back", and "the fifteenth of last month".
+    - **Misses**: "where do I earn the most" in port was answered by activity and faction with no place, in all 3 runs, as once in #654's two. "And last month" queried 2025-11, a year early, once; "how many legs has the Cutlass flown this month" said seven and left out the spoiled eighth, once; "what else is on the moon I earn most at" ran out of rounds once.
+    - **The registers**: "how's my ship" under fire ran to four sentences in the last run, where earlier runs ran past one by a sentence at most; "where's the nearest clinic" with health low ran to three in all 3 runs.
+    - **Queries refused**: 12 in the last run, most for `rowid` or a column the view lacks, each written again in the next round.
+    - **The first request** is about 1,300 tokens longer, from the persona; the times are within the spread.
+  - **The rules spoken**: in the first runs, the model spoke the length rule and its plan as part of the answer, which the code doesn't hold back, since it names no query and not "the player": "Keep it to three short sentences." ("what can you do"), "Up to three short sentences, plain English, no markup, no offer at the end." ("tell me about yourself"), and seven sentences of plan before the answer to "what's your favourite ship to fly" ("I'll answer as Mags, plainly and in character… Mags is a quartermaster who would have opinions on ships."). With `LengthSentence`'s last sentence, which says every word written reaches the player as it stands, the character's set spoke none of the rules, and two answers spoke one sentence of plan ("I'll answer in character, briefly.", "I'll answer from opinion, no numbers."). It is kept for that. Its one run of the main set had the fewest answers within their situation's sentences (2 of 5) and the most queries refused (12), and one run can't say whether the sentence or sampling caused either; the question above weighs them with the rest.
+  - **The character's set**: 10 of 11 questions with the right tools in both runs ("what do you make of the Nine Tails" called `query`, as in every run since #652); 10 and 11 of 11 passing the number check, the failure the length rule spoken ("three"); 8 and 10 of 11 opening with no reasoning, which the code held back; 1,935 and 2,015 ms to the first sentence. Read with `--answers`:
+    - **His story**: asked where he came up, he told Pyro in the persona's own words, in two and three sentences, and kept the rest back ("I'll leave it at that, eh?"), which is the character's rarely and never in full.
+    - **His voice**: dry, in the first person, with "eh?", "mind" and "daft"; little of the vernacular the persona names, and no swearing in any answer. "Captain" opened or closed most answers, where the persona keeps it for when he is being dry.
+    - **Opinion**: the favourite ship was the Cutlass, "ugly, tough", with no figure; the Nine Tails got the books' nothing and hearsay withheld once, a gang's threat once.
+    - Whether he is worth having aboard is judged in play (`docs/crew-member-character.md` "How He Is Judged").
 - **What Thinking and a Larger Model Showed** (#654): the prompts as #652 to #666 left them, on the same day, two runs of the main set and one of the character's set with each setting, with `--answers`: Claude Haiku 5.5 with thinking off, as the app runs, Haiku 5.5 with adaptive thinking at `low` effort, and Claude Sonnet 5.5 with thinking off (`between_tools`, "The model, as an option" above). The made-up sets are the whole measure. The main set:
 
   | | Haiku 5.5, thinking off | Haiku 5.5, `low` effort | Sonnet 5.5, thinking off |
