@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 
 namespace Mags.Protocol;
 
-/// <summary>A page of the report window (docs/overlay.md "The Report Window"), written as its camelCase name.</summary>
+/// <summary>A page of the report window (docs/report-window.md), written as its camelCase name.</summary>
 [JsonConverter(typeof(ReportPageNameConverter))]
 public enum ReportPageName
 {

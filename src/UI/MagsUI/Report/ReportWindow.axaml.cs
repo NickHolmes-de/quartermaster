@@ -4,7 +4,7 @@ using Avalonia.Controls;
 namespace MagsUI.Report;
 
 /// <summary>
-/// The report window (docs/overlay.md "The Report Window"): a normal window of the UI process, read away from play, with
+/// The report window (docs/report-window.md): a normal window of the UI process, read away from play, with
 /// the periods and the pages beside the page shown (<see cref="ReportModel"/>). A page opens at its top. The model
 /// outlives the window, so the window's handler on it is taken off as it closes, so that a closed window is freed.
 /// </summary>

@@ -6,7 +6,7 @@ using Mags.Protocol.Text;
 namespace MagsUI.Report;
 
 /// <summary>
-/// What the report window shows (docs/overlay.md "The Report Window"): the period picked, all time or one month, and a
+/// What the report window shows (docs/report-window.md): the period picked, all time or one month, and a
 /// page for each of the report's pages, as the background app sent them for that period. Picking a period asks for it
 /// (<see cref="PeriodAsked"/>), and each page waits until its own answer comes, so that a page never shows one period's
 /// figures under another's name. The unplaced entries' page follows the report's pages, over no period

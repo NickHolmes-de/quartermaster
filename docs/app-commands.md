@@ -2,7 +2,7 @@
 
 The part of the background app (`docs/app.md`) on its console commands.
 
-- **`report` and `label` stay for the developer**, since the tray's "Report" and "Label entries" open the report window, at its report and at its unplaced entries (`docs/overlay.md` "The Report Window").
+- **`report` and `label` stay for the developer**, since the tray's "Report" and "Label entries" open the report window, at its report and at its unplaced entries (`docs/report-window.md`).
 - **The rest are the developer's**, for the scripts and the tests: `voice`, `setup`, `game-data` and `key` do what the settings window's pages do, through the same code, and the window is the player's way, so that a player sets the app up without a console. They are not on the `PATH`, and no window, tray text or document for a player names them.
 - **They are defined with `System.CommandLine`**, the parser the .NET team maintains, so that a new command is a few lines and every command's usage, `--help` and errors agree, with no usage text of a command's own. Each is a `Command` with typed `Option<T>` and `Argument<T>` objects and nothing bound by reflection, so that it stays NativeAOT-clean; the root command is `AppCommands`. A parse error exits 2, set by the app and not by the library's default. The package is watched for updates and AOT warnings like the others, and replacing it is the developer's decision, as every package is: no data or boundary rests on it.
 

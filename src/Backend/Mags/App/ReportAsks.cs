@@ -7,7 +7,7 @@ using Mags.Reports;
 namespace Mags.App;
 
 /// <summary>
-/// Answers the report window's <see cref="UiMessage.AskReport"/> (docs/overlay.md "The Report Window"): checks the period
+/// Answers the report window's <see cref="UiMessage.AskReport"/> (docs/report-window.md): checks the period
 /// (LOCAL-16), then works the report out off the dispatcher, from the ledger's records as the debriefs read them, one at a
 /// time, and sends the months it offers and a page for each of its pages. An ask made while another is worked out follows
 /// it, the latest only, so that a player clicking through the months reads the ledger once at a time. It needs no

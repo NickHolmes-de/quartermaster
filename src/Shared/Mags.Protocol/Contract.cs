@@ -54,13 +54,13 @@ public static class Contract
 
     /// <summary>
     /// The UI executable's argument that opens the report window in place of the settings window, as the tray's "Report"
-    /// starts the UI when none is connected (docs/overlay.md "The Report Window").
+    /// starts the UI when none is connected (docs/report-window.md).
     /// </summary>
     public const string ReportArgument = "--report";
 
     /// <summary>
     /// The UI executable's argument that opens the report window at its unplaced entries' page, as the tray's "Label
-    /// entries" starts the UI when none is connected (docs/overlay.md "The Report Window").
+    /// entries" starts the UI when none is connected (docs/report-window.md).
     /// </summary>
     public const string UnplacedArgument = "--unplaced";
 }

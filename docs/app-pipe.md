@@ -84,7 +84,7 @@ The background app holds the overlay's switch, a setting (`overlay`, `docs/app-f
 
 ## The Report Window
 
-What the report window asks for and is sent is `docs/overlay.md` "The Report Window". None of it depends on the overlay's switch, so that the report is there with the overlay off. What the pipe adds:
+What the report window asks for and is sent is `docs/report-window.md`. None of it depends on the overlay's switch, so that the report is there with the overlay off. What the pipe adds:
 
 - **`askReport`** is answered by `ReportAsks`, and **`listUnplaced` and `setLabel`** by `UnplacedAsks`, each off the dispatcher, one piece of work at a time, so that clicking through the months reads the ledger at most twice at once. A refusal (LOCAL-16) is logged by which check it failed, with no part of the message, and a failure by its type, with no figure. The shutdown cancels both (`ReportAsks.Stop`, `UnplacedAsks.Stop`).
 - **The answer's burst**, a `reportPeriods` and a `reportPage` for each of the four pages, is well within the outbox's 32.

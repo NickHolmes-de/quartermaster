@@ -4,7 +4,7 @@ using Mags.Reports;
 
 namespace Mags.Tests.Reports;
 
-/// <summary>The report window's pages (docs/overlay.md "The Report Window").</summary>
+/// <summary>The report window's pages (docs/report-window.md).</summary>
 public sealed class ReportPagesTests
 {
     private static readonly DateTimeOffset November = new(2026, 11, 30, 12, 0, 0, TimeSpan.Zero);

@@ -6,11 +6,11 @@ using Mags.Protocol;
 namespace Mags.App;
 
 /// <summary>
-/// Answers the report window's unplaced entries' page (docs/overlay.md "The Report Window"): lists the entries the rules
-/// can't place on <see cref="UiMessage.ListUnplaced"/>, and on <see cref="UiMessage.SetLabel"/> checks the answer against
-/// the last list sent (LOCAL-16), appends the label to the ledger as a later record (DATA-10), as <c>mags label</c> does,
-/// and sends the list again. The work runs off the dispatcher, one piece at a time, in the order asked. It needs no
-/// overlay. The shutdown stops it (<see cref="Stop"/>).
+/// Answers the report window's unplaced entries' page (docs/report-window.md "Labelling the Unplaced Entries"):
+/// lists the entries the rules can't place on <see cref="UiMessage.ListUnplaced"/>, and on
+/// <see cref="UiMessage.SetLabel"/> checks the answer against the last list sent (LOCAL-16), appends the label to the
+/// ledger as a later record (DATA-10), as <c>mags label</c> does, and sends the list again. The work runs off the
+/// dispatcher, one piece at a time, in the order asked. It needs no overlay. The shutdown stops it (<see cref="Stop"/>).
 /// </summary>
 internal sealed class UnplacedAsks : IDisposable
 {

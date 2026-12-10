@@ -1791,7 +1791,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
     /// <summary>
     /// On the dispatcher: opens the report window at the page <paramref name="show"/> asks for, with the overlay on or off
-    /// (docs/overlay.md "The Report Window"). A connected UI is sent the <c>showReport</c>; none is started with the
+    /// (docs/report-window.md). A connected UI is sent the <c>showReport</c>; none is started with the
     /// report window, and sent the <c>showReport</c> as it connects, since a UI already running but not connected opens
     /// its settings window for the second start.
     /// </summary>

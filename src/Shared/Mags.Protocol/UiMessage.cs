@@ -51,7 +51,7 @@ public closed record UiMessage
     public sealed record HotkeyOutcome(ModeOutcome Outcome) : UiMessage;
 
     /// <summary>
-    /// The report window asks for the report over one period (docs/overlay.md "The Report Window"):
+    /// The report window asks for the report over one period (docs/report-window.md):
     /// <see cref="ReportPeriod.AllTime"/>, or a month as <c>yyyy-MM</c>. The app answers with an
     /// <see cref="AppMessage.ReportPeriods"/> and an <see cref="AppMessage.ReportPage"/> for each page; a period not
     /// well formed is refused (LOCAL-16), and a month with no figure gives pages with nothing in them.
@@ -60,7 +60,7 @@ public closed record UiMessage
 
     /// <summary>
     /// The report window asks for the entries the rules can't place; the app answers with an
-    /// <see cref="AppMessage.UnplacedEntries"/> (docs/overlay.md "The Report Window").
+    /// <see cref="AppMessage.UnplacedEntries"/> (docs/report-window.md).
     /// </summary>
     public sealed record ListUnplaced : UiMessage;
 

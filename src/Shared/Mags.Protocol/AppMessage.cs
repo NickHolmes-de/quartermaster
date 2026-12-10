@@ -49,7 +49,7 @@ public closed record AppMessage
 {
     /// <summary>
     /// The UI is to open the report window, or bring it forward, as the tray's "Report" asks, and at its unplaced entries'
-    /// page when <paramref name="Unplaced"/>, as "Label entries" asks (docs/overlay.md "The Report Window").
+    /// page when <paramref name="Unplaced"/>, as "Label entries" asks (docs/report-window.md).
     /// </summary>
     public sealed record ShowReport(bool Unplaced) : AppMessage;
 
@@ -73,7 +73,7 @@ public closed record AppMessage
     public sealed record ReportPeriods(IReadOnlyList<string> Months) : AppMessage;
 
     /// <summary>
-    /// One page of the report for one period (docs/overlay.md "The Report Window"), in answer to
+    /// One page of the report for one period (docs/report-window.md), in answer to
     /// <see cref="UiMessage.AskReport"/>: its notes and its tables, each figure worked out and worded by the app, as
     /// <c>mags report</c> prints them. A page that would pass the pipe's bound is cut at its last rows, and says how many
     /// it left out.

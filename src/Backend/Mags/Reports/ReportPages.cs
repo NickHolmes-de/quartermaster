@@ -5,7 +5,7 @@ using Mags.Protocol;
 namespace Mags.Reports;
 
 /// <summary>
-/// The report window's pages (docs/overlay.md "The Report Window"): what <c>mags report</c> prints, by page and for one
+/// The report window's pages (docs/report-window.md): what <c>mags report</c> prints, by page and for one
 /// period, with the same rows <see cref="ReportWriter"/> lays out, so that the window and the console never word a figure
 /// differently. The figures are the ones <see cref="LedgerMeasures"/> and <see cref="LedgerLegs"/> worked out; nothing is
 /// added up here. A page that would pass the pipe's bound is cut at its last rows (<see cref="Fit"/>).

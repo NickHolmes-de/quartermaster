@@ -261,7 +261,7 @@ internal sealed partial class App : Application
 
     /// <summary>
     /// On the UI thread: opens the report window, or brings it forward, as the tray's "Report" asks, at its unplaced
-    /// entries' page when <paramref name="unplaced"/>, as "Label entries" asks (docs/overlay.md "The Report Window"). It
+    /// entries' page when <paramref name="unplaced"/>, as "Label entries" asks (docs/report-window.md). It
     /// opens at the period last picked, asked for again so that its figures are of now.
     /// </summary>
     private void OpenReport(bool unplaced)

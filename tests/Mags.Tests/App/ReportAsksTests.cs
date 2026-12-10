@@ -5,7 +5,7 @@ using Mags.Protocol;
 
 namespace Mags.Tests.App;
 
-/// <summary>The report window's asks (docs/overlay.md "The Report Window").</summary>
+/// <summary>The report window's asks (docs/report-window.md).</summary>
 public sealed class ReportAsksTests : IDisposable
 {
     private static readonly DateTimeOffset T0 = new(2026, 11, 30, 12, 0, 0, TimeSpan.Zero);

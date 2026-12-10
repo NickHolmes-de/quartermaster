@@ -14,10 +14,10 @@ internal abstract class ReportWindowPage(string title)
 }
 
 /// <summary>
-/// The report window's unplaced entries' page (docs/overlay.md "The Report Window"), in place of <c>mags label</c>: each
-/// kind of entry the rules can't place, with its entries and the question <c>mags label</c> asks with its answers as
-/// buttons, then the running costs of unknown kind by stop, each charge with its own (docs/ledger-runs.md "The
-/// Question"). An answer is sent (<see cref="Answered"/>) and the page waits, its buttons off, until the app sends the
+/// The report window's unplaced entries' page (docs/report-window.md "Labelling the Unplaced Entries"), in place of
+/// <c>mags label</c>: each kind of entry the rules can't place, with its entries and the question <c>mags label</c>
+/// asks with its answers as buttons, then the running costs of unknown kind by stop, each charge with its own
+/// (docs/ledger-runs.md "The Question"). An answer is sent (<see cref="Answered"/>) and the page waits, its buttons off, until the app sends the
 /// list again, so that no second answer names a list since replaced. Every text from the app is cleaned (GAME-22).
 /// </summary>
 internal sealed class UnplacedPageModel() : ReportWindowPage("Unplaced entries"), INotifyPropertyChanged

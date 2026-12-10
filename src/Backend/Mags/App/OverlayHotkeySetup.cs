@@ -8,7 +8,7 @@ namespace Mags.App;
 
 /// <summary>
 /// The overlay's hotkey (ADR 0052, GAME-19, DATA-27): registered on the tray's window only while the overlay's switch
-/// is on (docs/overlay.md "The Switch"), picked on Key Bindings, refused when an action in the game is bound to it or to a
+/// is on (docs/app-hotkey.md), picked on Key Bindings, refused when an action in the game is bound to it or to a
 /// modifier it holds, alone, or another program holds it, and kept in the settings only once registered. A pick while the switch is off is
 /// registered, kept and let go at once, so that it is checked as any pick is. Each time the bindings are read, the one
 /// held is checked again, and one now bound in the game is let go, and the player told. Every member is called on the
