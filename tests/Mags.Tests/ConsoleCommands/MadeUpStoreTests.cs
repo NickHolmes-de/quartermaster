@@ -143,6 +143,24 @@ public sealed class MadeUpStoreTests : IDisposable
     }
 
     [Fact]
+    public void AViewsColumn_BesideAnAggregateWithNoGroupBy_IsRefused()
+    {
+        // #663's query: net_auec folded the thirteen runs into one, 234,000 in all, beside the first run's columns.
+        var run = _store.Tool.Run("SELECT run, activity, ship, faction, difficulty, day, month, stop, body, net_auec(profit_auec, outcome) AS profit_auec, hours, net_outcome(profit_auec, outcome) AS outcome FROM runs ORDER BY run DESC LIMIT 3");
+
+        Assert.Equal(StoreQueryTool.BareColumnNote("run"), run.Refused);
+        Assert.Empty(run.Allowed);
+    }
+
+    [Fact]
+    public void TheSameColumns_WithNoAggregate_GiveTheLastThreeRuns()
+    {
+        Assert.Equal(
+            "13 | 12,400 | profit | 12 | 25,000 | profit | 11 | 16,000 | profit",
+            Rows("SELECT run, profit_auec, outcome FROM runs ORDER BY run DESC LIMIT 3"));
+    }
+
+    [Fact]
     public void TheStore_HoldsTheMadeUpWorldsPlaces_AndThePlayerWhereItIs()
     {
         var places = _store.Tool.Run("SELECT DISTINCT place FROM places ORDER BY place");

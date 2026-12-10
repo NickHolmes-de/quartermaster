@@ -17,7 +17,8 @@ namespace Mags.Voice.Llm;
 /// (<see cref="QueryViews.UnitOf"/>), but for one that is one call of a function giving a store's name, such as
 /// <c>place_named</c>, which leaves as a name (ADR 0036, <see cref="QueryColumns"/>). Any other computed column that
 /// holds text, or whose name has no unit, or a plain column of no kind, gives an error instead, so that every value
-/// leaves with its kind. A computed value equal to a number the
+/// leaves with its kind; so does a view's column beside an aggregate with no <c>GROUP BY</c>, which would be any one
+/// row's of those folded (<see cref="QueryColumns.BareColumnBesideFold"/>, #663). A computed value equal to a number the
 /// query wrote (<see cref="QueryNumbers"/>) is sent, but not allowed by the result, so that the model can't pass off a
 /// figure of its own as the store's, a number of the outer <c>ORDER BY</c> among them unless every row is sent and the
 /// outer select has no <c>LIMIT</c> (#552); a plain column's values come from the store, and are allowed whatever the query
@@ -240,10 +241,25 @@ public sealed partial class StoreQueryTool(QueryConnection connection, Action<St
     [GeneratedRegex(@"(?<![\w.])(?:\w+\.)?(?<column>name|component|item)\s+LIKE\s+'(?<pattern>(?:[^']|'')*)'(?!\s*ESCAPE\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex NameLike();
 
+    /// <summary>
+    /// The note of a query that selects a view's column beside an aggregate with no <c>GROUP BY</c>, which folds every
+    /// row into one, the column's value from any one of them (#663). It names the column as the query wrote it.
+    /// </summary>
+    internal static string BareColumnNote(string column) =>
+        $"not allowed: an aggregate with no GROUP BY folds every row into one, and {column} beside it would be any one row's: GROUP BY {column}, or select each row's own columns with no aggregate";
+
     /// <param name="elsewhere">The note of a result with no row, worked out only once its columns have passed.</param>
     private static StoreQueryRun Written(string sql, QueryRows rows, IReadOnlySet<string> nameFunctions, Func<string?>? elsewhere, long started)
     {
         var took = Stopwatch.GetElapsedTime(started);
+
+        // A view's column beside an aggregate with no GROUP BY comes from any one row of those folded, and reads as one
+        // run's beside the figure of them all, so it is refused (#663).
+        if (QueryColumns.BareColumnBesideFold(sql, QueryViews.Aggregates) is { } bare)
+        {
+            return Error(sql, BareColumnNote(bare), took);
+        }
+
         // A computed column that is one call of a function giving a store's name leaves as a name (ADR 0036). The
         // calls are read from the SQL, and count only where its columns are the result's, one for one.
         var calls = QueryColumns.NameCalls(sql, nameFunctions);

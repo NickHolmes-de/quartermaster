@@ -366,7 +366,15 @@ public static class QueryViews
     /// (ADR 0025, <c>QueryConnection</c>).
     /// </summary>
     public static IReadOnlyList<string> Functions { get; } =
-        ["count", "sum", "total", "min", "max", "avg", "median", "percentile_cont", "pooled_rate", "net_auec", "net_outcome", "coalesce", "ifnull", "lower", "upper", "like", "abs", "date"];
+        [.. AggregateNames, "coalesce", "ifnull", "lower", "upper", "like", "abs", "date"];
+
+    /// <summary>
+    /// The aggregates of <see cref="Functions"/>, which fold a query's rows into one with no <c>GROUP BY</c>
+    /// (<c>StoreQueryTool</c>, #663); <c>min</c> and <c>max</c> only with one argument. Every other function is a scalar.
+    /// </summary>
+    public static IReadOnlySet<string> Aggregates { get; } = new HashSet<string>(AggregateNames, StringComparer.OrdinalIgnoreCase);
+
+    private static string[] AggregateNames => ["count", "sum", "total", "min", "max", "avg", "median", "percentile_cont", "pooled_rate", "net_auec", "net_outcome"];
 
     /// <summary>
     /// The functions that give a fixed word, so that a computed column that is one call of one leaves as a word and not
