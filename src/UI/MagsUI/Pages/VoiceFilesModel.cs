@@ -6,7 +6,7 @@ using Mags.Protocol;
 namespace MagsUI.Pages;
 
 /// <summary>
-/// Voice Files: voice's downloads (ADR 0016, docs/voice.md "Setting Voice Up"). The page shows the app's offer, each
+/// Voice Files: voice's downloads (docs/voice.md "Setting Voice Up"). The page shows the app's offer, each
 /// missing file's name, size and host and the total, and "Download" sends the player's consent to that offer by its ID.
 /// While the downloads run it shows their share and "Cancel"; their end is said; and the offer is asked for again, so
 /// that the page shows what is now in place. With nothing to fetch, it says every file is in place, or that Kokoro's

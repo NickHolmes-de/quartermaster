@@ -2726,7 +2726,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     /// <summary>
     /// Opens the crew member's store, on the dispatcher as the app starts, before the universe's file is loaded into it;
     /// its history is built off the dispatcher once the file is loaded, so that it is loaded as the app starts (ADR 0026,
-    /// ADR 0030). A failure is logged by its type, and the app goes on without the store.
+    /// docs/voice.md "Loading Voice"). A failure is logged by its type, and the app goes on without the store.
     /// </summary>
     private void OpenStore()
     {

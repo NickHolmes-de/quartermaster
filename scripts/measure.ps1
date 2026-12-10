@@ -7,7 +7,7 @@ one summary line.
 Serves docs/app-measuring.md "Measuring" and docs/brief.md "Runs on Its Own". Samples the running published app,
 artifacts/publish/Mags.exe (or -Executable), for -Minutes minutes: its working set and private bytes at each
 sample, and its processor time at the first and the last. Reports the peak and the average working set, with no target,
-since voice's models load with the app (ADR 0030), and the CPU as a share of one core over the whole time, against its
+since voice's models load with the app (docs/voice.md "Loading Voice"), and the CPU as a share of one core over the whole time, against its
 target: under 0.5 % of one core. The memory's growth is the other target.
 
 Growth: the samples after the first -WarmupMinutes are cut into quarters, and the memory grows when the last quarter's
@@ -218,7 +218,7 @@ else {
         }
         $logLength = if (Test-Path -LiteralPath $logPath) { (Get-Item -LiteralPath $logPath).Length } else { 0 }
         $launched = Start-Process -FilePath $path -PassThru -WindowStyle Hidden
-        # Voice's models load with the app (ADR 0030): the first sample waits for the log to say voice is ready or
+        # Voice's models load with the app (docs/voice.md "Loading Voice"): the first sample waits for the log to say voice is ready or
         # failed, for at most 2 minutes, then 5 seconds more, so that the start-up burst is not counted.
         $loadWatch = [Diagnostics.Stopwatch]::StartNew()
         while ($loadWatch.Elapsed.TotalMinutes -lt 2 -and -not (Test-VoiceLoaded $logLength)) {

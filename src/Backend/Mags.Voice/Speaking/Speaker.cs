@@ -6,7 +6,7 @@ namespace Mags.Voice.Speaking;
 
 /// <summary>
 /// The one queue everything the app says goes through, on a thread of its own from voice's load to the app's exit
-/// (docs/voice-callouts.md "The Rules", ADR 0015). One thing plays at a time: an answer first, then a callout, then a
+/// (docs/voice-callouts.md "The Rules", docs/voice-speaking.md "The Speaking Voice"). One thing plays at a time: an answer first, then a callout, then a
 /// debrief, which lets the others in between its sentences. Nothing starts while a push-to-talk button is held, and a
 /// press stops what plays at once and drops it. A callout that waited 30 seconds, or whose condition is gone, is
 /// dropped. Dynamic text is made ready (<see cref="SpokenText"/>), checked word by word against the voice's lexicons,
@@ -266,7 +266,7 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
     /// <summary>
     /// Switches the silent mode (docs/voice.md "The Silent Mode"): nothing plays from the next saying, and each is shown
     /// for its reading time instead. Set before <see cref="Start"/>, so that the voice is not loaded while it is on.
-    /// Switched on while the queue runs, a voice loaded stays loaded until the exit (ADR 0054); switched off, the voice
+    /// Switched on while the queue runs, a voice loaded stays loaded until the exit (docs/voice.md "Loading Voice"); switched off, the voice
     /// is looked for and loaded then, unless it is loaded or loading. Nothing after the exit.
     /// </summary>
     public void SetSilent(bool silent)
@@ -333,7 +333,7 @@ public sealed class Speaker(IAudioOutput output, ISynthesisLoader voiceLoader, C
     /// downloads ask, so that what was placed while the app runs is taken up with no restart (docs/voice.md "Loading
     /// Voice"): it reads <c>clips.txt</c> again, forgets the clips it holds so that one made meanwhile plays, and
     /// starts loading the voice when its files have appeared and none is loaded or loading. A voice already loaded is
-    /// never freed or loaded again (ADR 0054). In the silent mode it checks only the clips, so that nothing loads the
+    /// never freed or loaded again (docs/voice.md "Loading Voice"). In the silent mode it checks only the clips, so that nothing loads the
     /// memory the mode saves. Nothing before the start or after the exit.
     /// </summary>
     public void CheckAgain()

@@ -23,7 +23,7 @@
     <ProjectReference Include="..\..\Shared\Mags.Keys\Mags.Keys.csproj" />
   </ItemGroup>
 
-  <!-- The game's own lexicon, in Kokoro's symbols, ships beside the executable (ADR 0015). -->
+  <!-- The game's own lexicon, in Kokoro's symbols, ships beside the executable (docs/voice-speaking.md "The Speaking Voice"). -->
   <ItemGroup>
     <None Update="Speaking\game-lexicon.txt" Link="game-lexicon.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>

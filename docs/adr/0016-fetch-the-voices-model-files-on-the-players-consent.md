@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-11-30.
+Folded into docs/voice.md "Setting Voice Up" and docs/security/cloud-services.md "The Model Downloads", 2026-12-10.
 
 ## Context
 

@@ -24,7 +24,7 @@ internal enum DownloadOutcome
 internal sealed record Download(DownloadOutcome Outcome, string? Path, string? Why = null);
 
 /// <summary>
-/// Fetches a pinned file on the player's consent (ADR 0016, CLOUD-12): over HTTPS from the address the code names,
+/// Fetches a pinned file on the player's consent (docs/voice.md "Setting Voice Up", CLOUD-12): over HTTPS from the address the code names,
 /// with Windows' certificate checks on and redirects followed, since the pin and not the host vouches for the file and
 /// no key or data of the player's goes with the request. The file is written to a temporary file in the folder given,
 /// never more than its pinned size, hashed as it is written, and kept only when it matches its pin. The network is

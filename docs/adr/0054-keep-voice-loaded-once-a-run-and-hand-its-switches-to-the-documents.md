@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-08.
+Folded into docs/voice.md "Loading Voice", 2026-12-10.
 
 ## Context
 

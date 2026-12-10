@@ -3,8 +3,8 @@ using Mags.Voice.Recognition;
 namespace Mags.Voice.Speaking;
 
 /// <summary>
-/// The voice's files, each pinned to its version and SHA-256 and checked before the first is loaded (DEV-13, ADR
-/// 0015): sherpa-onnx's DLLs from release <see cref="Release"/>, which ship beside the executable, and Kokoro v1.0's
+/// The voice's files, each pinned to its version and SHA-256 and checked before the first is loaded (DEV-13,
+/// docs/voice-speaking.md "The Speaking Voice"): sherpa-onnx's DLLs from release <see cref="Release"/>, which ship beside the executable, and Kokoro v1.0's
 /// files, which the player places in <see cref="FolderName"/> in the app's folder. The game's lexicon ships beside the
 /// executable as <see cref="GameLexicon"/>.
 /// </summary>

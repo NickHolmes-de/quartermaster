@@ -73,7 +73,7 @@ Quit the game; leave the app running.
 The recording ends with the game's stop. Copy the game's `Game.log` out of the channel's folder now, before Part 4 starts the game again, and summarise it with the capture into a new file in your folder of recorded sessions, outside the repo (`docs/telemetry-recording.md` "Recording a Session"). Keep step 47's notes beside it, and name both by file name only in a comment on #353.
 
 50. **No game** [#139] `log`: a command is refused with "The game isn't running.". ☐
-51. **The load idle** [#146] `yours`: with the app idle, `pwsh scripts/measure.ps1 -Minutes 5` gives its working set with both models loaded (about 720 MB, ADR 0030) and a CPU under 0.5 % of one core. ☐
+51. **The load idle** [#146] `yours`: with the app idle, `pwsh scripts/measure.ps1 -Minutes 5` gives its working set with both models loaded (about 720 MB, `docs/voice.md` "Loading Voice") and a CPU under 0.5 % of one core. ☐
 52. **This month** [#142] `log`: "what did I make this month" is answered aloud in one to three sentences. The figures against `mags report` are `yours`. ☐
 53. **The last run** [#142] `log`: "what was my last run" names its activity, ship and profit. The figures against the report are `yours`. ☐
 54. **What the log keeps** [#142] `log`: the log names the tools called and each request's time and tokens. That it holds nothing of the question or the answer is `yours`: read the log. ☐
@@ -81,7 +81,7 @@ The recording ends with the game's stop. Copy the game's `Game.log` out of the c
 56. **Offline** [#142, #145] `log`: with the network off, a question gets "No answer came.", and "debrief" gives the plainer fallback. Switch the network on again. ☐
 57. **No key** [#140, #142] `log`: `mags key remove anthropic`, then quit the app from the tray and start it again: the tray's voice line says answers are off, and a question gets "No key for answers.". Set the key again with `mags key set anthropic`. ☐
 58. **No speaking voice** [#141] `log`: move `kokoro\` out of the app's folder, quit the app from the tray and start it again: the tray's voice line says "no speaking voice", and the clips still play (say "eject", then "cancel"). Move `kokoro\` back, and quit the app from the tray and start it again. ☐
-59. **Voice off** [#144, #146]: withdrawn under ADR 0030, since voice has no switch and there is nothing left to measure with it off. The number is kept, so that the steps after it keep theirs. ☐
+59. **Voice off** [#144, #146]: withdrawn, since voice has no switch (`docs/voice.md` "Loading Voice") and there is nothing left to measure with it off. The number is kept, so that the steps after it keep theirs. ☐
 60. **The store of places** [#174] `yours`: move `universe\LIVE.db` out of the app's folder: the tray shows "Game data: not built yet" on a line of its own, and its menu offers "Update game data". Do step 61 now, then choose it: the settings window opens at Game Data, whose "Update game data" builds the file, and once it is written the note and the menu item go. After the next patch, at the game's first start, the tray shows "Game data: update after the patch" until the update has run. Delete the file moved out. ☐
 61. **No place data** [#175] `yours`: still with the store moved out, "where is Lorville" is answered that there is no place data. ☐
 62. **The distance between two places** [#182] `log`: with the store back, "how far is Orbituary from Shepherd's Rest" names both and says they are both at Bloom, with no distance; "how far is Lorville from Orison" gives a distance said as "about". ☐

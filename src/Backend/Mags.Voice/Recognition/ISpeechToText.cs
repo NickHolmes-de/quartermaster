@@ -1,7 +1,7 @@
 namespace Mags.Voice.Recognition;
 
 /// <summary>
-/// The speech-to-text, loaded with the app (ADR 0030), so that a test feeds made-up text in its place. Disposing
+/// The speech-to-text, loaded with the app (docs/voice.md "Loading Voice"), so that a test feeds made-up text in its place. Disposing
 /// it frees the model.
 /// </summary>
 public interface ISpeechToText : IDisposable

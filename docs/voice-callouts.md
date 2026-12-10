@@ -4,7 +4,7 @@ The part of voice (`docs/voice.md`) on what the player hears: the answers and th
 
 ## What the Player Hears
 
-Quiet by default (`docs/brief.md` "Voice"): a command that was sent gets a short tone, since the game shows the result, and a command that was not sent gets a spoken clip saying why. The clips are prerecorded in the Kokoro voice (ADR 0015), so that they play at once (`docs/voice-speaking.md` "The Clips"). The callouts' clips are in "The Callouts", and the app's own phrases' in "The App's Own Phrases".
+Quiet by default (`docs/brief.md` "Voice"): a command that was sent gets a short tone, since the game shows the result, and a command that was not sent gets a spoken clip saying why. The clips are prerecorded in the Kokoro voice, so that they play at once (`docs/voice-speaking.md` "The Clips"). The callouts' clips are in "The Callouts", and the app's own phrases' in "The App's Own Phrases".
 
 | When | What plays |
 |---|---|

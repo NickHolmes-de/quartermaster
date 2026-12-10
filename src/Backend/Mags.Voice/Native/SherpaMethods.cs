@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 namespace Mags.Voice.Native;
 
 /// <summary>
-/// The calls into sherpa-onnx's C API, release 2.0.3 (ADR 0015), source-generated with <c>LibraryImport</c> so that
+/// The calls into sherpa-onnx's C API, release 2.0.3 (docs/voice-speaking.md "The Speaking Voice"), source-generated with <c>LibraryImport</c> so that
 /// they need no reflection under NativeAOT, and bound by <see cref="NativeLibraries"/> to the DLLs beside the
 /// executable once their pins are checked. The structs are the header's <c>c-api.h</c>, field for field, so that they
 /// can be passed by pointer; a test checks their sizes and the offsets of the fields set. Every string is UTF-8.

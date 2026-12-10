@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-11-29. Its "Loaded only when it can be needed" point is superseded by 0017. Its "No word is skipped silently" point was superseded by 0020, which 0021 superseded, so it holds again.
+Accepted, 2026-11-29. Its "Loaded only when it can be needed" point is superseded by 0017. Its "No word is skipped silently" point was superseded by 0020, which 0021 superseded, so it holds again. Folded into docs/voice-speaking.md "The Speaking Voice", 2026-12-10.
 
 ## Context
 

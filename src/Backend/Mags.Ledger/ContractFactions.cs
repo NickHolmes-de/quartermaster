@@ -32,7 +32,7 @@ public sealed class ContractFactions
         }
     }
 
-    /// <summary>The names of every faction the stores give, each once, for the voice's list of words (ADR 0021).</summary>
+    /// <summary>The names of every faction the stores give, each once, for the voice's list of words (docs/voice-speaking.md "The Speaking Voice").</summary>
     public IEnumerable<string> Names =>
         _stores.SelectMany(store => store.Contracts.ById.Values).OfType<string>().Distinct(StringComparer.Ordinal);
 

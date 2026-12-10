@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-03. Its "No switch" point is superseded by 0054.
+Accepted, 2026-12-03. Its "No switch" point is superseded by 0054. Folded into docs/voice.md "Loading Voice", 2026-12-10.
 
 ## Context
 

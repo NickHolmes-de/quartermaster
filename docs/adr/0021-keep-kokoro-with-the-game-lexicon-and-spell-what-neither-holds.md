@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-01.
+Folded into docs/voice-speaking.md "The Speaking Voice", 2026-12-10.
 
 ## Context
 

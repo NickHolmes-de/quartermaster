@@ -7,7 +7,7 @@ using Mags.Text;
 namespace Mags.Voice.Speaking;
 
 /// <summary>
-/// Text made ready for the voice (docs/voice-debriefs.md "Text From the Game Spoken", ADR 0015): the characters GAME-13
+/// Text made ready for the voice (docs/voice-debriefs.md "Text From the Game Spoken" and docs/voice-speaking.md "The Speaking Voice"): the characters GAME-13
 /// names taken out, every figure written in words, and nothing left but words and the punctuation that ends or splits a
 /// sentence, so that the voice reads plain text and nothing can change how it is spoken (CLOUD-11).
 /// </summary>

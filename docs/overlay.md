@@ -7,7 +7,7 @@ Decided elsewhere, and not repeated here:
 - **ADR 0043**: the overlay is a window of the UI process, which only the background app starts, and which shows what the app sends over the pipe and does nothing substantive itself.
 - **ADR 0044**: the UI's targets beside the game: memory that does not grow once the overlay has settled, under 0.5 % of one core while nothing it shows changes, and a working set of at most 150 MB.
 - **ADR 0053**: the interactive mode, opened and closed by the overlay's hotkey; a typed question offered no action; what the overlay may do with the game's window; and what it shows of an exchange held in memory only.
-- **ADR 0054**: each part of voice loaded once a run, with the switches in the documents. The silent mode is `docs/voice.md` "The Silent Mode".
+- **`docs/voice.md` "Loading Voice"**: each part of voice loaded once a run; the one part the player can switch off is the silent mode, `docs/voice.md` "The Silent Mode".
 - **The scope's questions**: #165, a silent mode; #614, the derived readings and the report window stay in this milestone; #615, the interactive mode is a toggle, for now.
 - **The requirements**, from the threats the overlay was scored against (`docs/security/threats-by-boundary.md` "B10"): GAME-14 (the overlay's windows and the game's process), GAME-23 (the watch of the front window), GAME-24 (the interactive mode), GAME-22 (text cleaned before it is shown), GAME-20 (the report window's activation), GAME-19 and DATA-27 (the hotkey), LOCAL-11 (the pipe takes no action to the game), LOCAL-14 (the UI's start), LOCAL-16 (the messages checked), LOCAL-17 (typed questions), DATA-19 (nothing said is written), and DATA-28 and DATA-29 (the history's bound and its test).
 

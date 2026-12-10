@@ -4,7 +4,7 @@ using Mags.Voice.Speaking;
 namespace Mags.Voice.Native;
 
 /// <summary>
-/// Loads Kokoro v1.0 through sherpa-onnx, after checking every file against its pin (DEV-13, ADR 0015). The DLLs and
+/// Loads Kokoro v1.0 through sherpa-onnx, after checking every file against its pin (DEV-13, docs/voice-speaking.md "The Speaking Voice"). The DLLs and
 /// the game's lexicon are beside the executable, and Kokoro's files in the folder the player placed them in.
 /// </summary>
 /// <param name="libraryFolder">The executable's folder, where the DLLs and the game's lexicon ship.</param>

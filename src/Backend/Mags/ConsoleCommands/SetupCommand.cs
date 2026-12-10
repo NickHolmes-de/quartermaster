@@ -9,7 +9,7 @@ namespace Mags.ConsoleCommands;
 
 /// <summary>
 /// <c>Mags.exe setup [--keep-open]</c>: fetches voice's model files that are missing or fail their check, on
-/// the player's consent (ADR 0016, docs/voice-listening.md "The Speech Model" and docs/voice-speaking.md "The Speaking
+/// the player's consent (docs/voice.md "Setting Voice Up", docs/voice-listening.md "The Speech Model" and docs/voice-speaking.md "The Speaking
 /// Voice"). It shows each download with its size and host and asks once; a file is kept only once it matches its pin.
 /// Then it checks what is in place, and offers to make the clips and play the test speech. Nothing is fetched without
 /// the player's yes, and nothing of it reaches the app's log. The downloads are <see cref="VoiceDownloads"/>, which

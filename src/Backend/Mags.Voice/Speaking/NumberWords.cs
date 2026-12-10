@@ -6,8 +6,8 @@ using System.Text.RegularExpressions;
 namespace Mags.Voice.Speaking;
 
 /// <summary>
-/// Writes figures out in words before they are spoken, since the voice skips digits (ADR 0015 "Numbers reach the
-/// voice in words"): <c>12,400</c> is "twelve thousand four hundred", <c>0.6</c> "zero point six", <c>3rd</c>
+/// Writes figures out in words before they are spoken, since the voice skips digits (docs/voice-speaking.md "The
+/// Speaking Voice"): <c>12,400</c> is "twelve thousand four hundred", <c>0.6</c> "zero point six", <c>3rd</c>
 /// "third", and <c>45%</c> "forty five percent". British English, with "and" after the hundreds. The words of a figure
 /// are written apart, never hyphenated, so that each is a word of the voice's lexicon.
 /// </summary>

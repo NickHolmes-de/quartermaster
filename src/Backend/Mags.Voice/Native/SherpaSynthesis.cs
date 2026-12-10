@@ -5,7 +5,7 @@ using Mags.Voice.Speaking;
 namespace Mags.Voice.Native;
 
 /// <summary>
-/// Kokoro v1.0 in fp32 with the <c>bf_isabella</c> voice, through sherpa-onnx on the CPU, as ADR 0015 decides: four
+/// Kokoro v1.0 in fp32 with the <c>bf_isabella</c> voice, through sherpa-onnx on the CPU, as docs/voice-speaking.md "The Speaking Voice" has it: four
 /// threads, Kokoro's British English lexicon with the game's beside it, and one sentence at a time. Its debug output is
 /// off, and every word is looked up before it is handed over (<see cref="Lexicon.Prepare"/>), so that the library has
 /// no word to name on its standard error (R14).

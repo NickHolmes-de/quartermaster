@@ -16,7 +16,7 @@ included, since a warning there means an executable may not run. Copies whisper.
 0013): whisper.dll, ggml.dll, ggml-base.dll and the ggml-cpu-*.dll variants of the release pinned below,
 downloaded into artifacts/tools/ if absent and verified by the zip's SHA-256 (DEV-10); the app checks each DLL
 against its own pin before it loads one (DEV-13). Copies sherpa-onnx's sherpa-onnx-c-api.dll and onnxruntime.dll
-the same way (ADR 0015), from the release's win-x64-shared-MT-Release archive, verified by its SHA-256. Copies
+the same way (docs/voice-speaking.md "The Speaking Voice"), from the release's win-x64-shared-MT-Release archive, verified by its SHA-256. Copies
 SQLite's sqlite3.dll (ADR 0031), which get-sqlite.ps1 downloads and checks by the zip's and the DLL's SHA-256. Then scans
 each executable with check-privacy.ps1 -Path, and fails when the scan finds a detail of the developer's or can't run,
 so that a published executable is one that passed it (DEV-6). Prints one summary line when it passes. Changes only
@@ -64,7 +64,7 @@ $folder = [IO.Path]::GetFullPath($Output, $root)
 $whisperRelease = 'b5907'
 $whisperSha256 = 'ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b'
 
-# sherpa-onnx's release, as src/Backend/Mags.Voice/Speaking/ISpeechSynthesis.cs (SynthesisFiles) pins it (ADR 0015).
+# sherpa-onnx's release, as src/Backend/Mags.Voice/Speaking/SynthesisFiles.cs pins it (docs/voice-speaking.md "The Speaking Voice").
 # To move to a newer one, take its win-x64-shared-MT-Release archive's SHA-256 and each DLL's into that file too.
 $sherpaRelease = '2.0.3'
 $sherpaSha256 = '1d2414ac8921f718ba3188782f80475f525a3d82eeb59cef75ceb9360fbf8182'

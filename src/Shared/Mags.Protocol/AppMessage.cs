@@ -213,7 +213,7 @@ public closed record AppMessage
     public sealed record ActionRefused(ActionKind Kind, ActionRefusal Reason) : AppMessage;
 
     /// <summary>
-    /// The downloads voice's files need, answering <see cref="UiMessage.OfferDownloads"/> (ADR 0016, CLOUD-12): each
+    /// The downloads voice's files need, answering <see cref="UiMessage.OfferDownloads"/> (docs/voice.md "Setting Voice Up", CLOUD-12): each
     /// missing file's name, size and host, and the <paramref name="TotalBytes"/>, with the <paramref name="OfferId"/>
     /// the player's consent names. With none, every file is in place, unless <paramref name="KokoroByHand"/> says that
     /// Kokoro's files are missing on a PC that can't unpack them, so that they must be placed by hand.

@@ -1,7 +1,7 @@
 namespace Mags.Voice.Speaking;
 
 /// <summary>
-/// The voice that speaks dynamic text, Kokoro through sherpa-onnx (ADR 0015), so that a test stands in for it.
+/// The voice that speaks dynamic text, Kokoro through sherpa-onnx (docs/voice-speaking.md "The Speaking Voice"), so that a test stands in for it.
 /// Disposing it frees the model.
 /// </summary>
 public interface ISpeechSynthesis : IDisposable

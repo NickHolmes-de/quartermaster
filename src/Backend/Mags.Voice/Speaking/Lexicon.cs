@@ -4,10 +4,10 @@ using System.Text.RegularExpressions;
 namespace Mags.Voice.Speaking;
 
 /// <summary>
-/// The words the voice knows: Kokoro's British English lexicon and the game's own (ADR 0015). The voice skips a word
+/// The words the voice knows: Kokoro's British English lexicon and the game's own (docs/voice-speaking.md "The Speaking Voice"). The voice skips a word
 /// in neither without a sound, and names it on its standard error, so each word is looked up here first, and one in
 /// neither is spelled out letter by letter. The count of words spelled is logged, never a word, since it can be text
-/// from the game (ADR 0015 "No word is skipped silently").
+/// from the game (docs/voice-speaking.md "The Speaking Voice").
 /// </summary>
 public sealed partial class Lexicon
 {

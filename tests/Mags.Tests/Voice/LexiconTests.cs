@@ -68,7 +68,7 @@ public sealed class LexiconTests
     }
 
     /// <summary>
-    /// The words the app says that Kokoro's lexicon lacks, the game's and the clips' (ADR 0015), each in the game's lexicon, so that a word the app is known
+    /// The words the app says that Kokoro's lexicon lacks, the game's and the clips' (docs/voice-speaking.md "The Speaking Voice"), each in the game's lexicon, so that a word the app is known
     /// to say is spoken, not spelled out. A word found missing is added here and to the file together.
     /// </summary>
     [Theory]
