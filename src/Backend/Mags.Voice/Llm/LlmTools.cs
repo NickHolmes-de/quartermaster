@@ -66,11 +66,12 @@ public static class LlmTools
     /// see no operator and no measure, so it forbids arithmetic over the query's own numbers and an average of rates,
     /// and asks for the answer from the result alone, whose names are read only as names. A comparison of two rows is
     /// the query's, asked for again when a result gives the two figures apart, since the model otherwise subtracted
-    /// them in the answer, a figure no result held (#498). It is here rather than in the system prompt, beside the
+    /// them in the answer, a figure no result held (#498); so is a total over two views, since the model, refused a
+    /// <c>UNION</c>, added two results' sums in the answer (#660). It is here rather than in the system prompt, beside the
     /// views it bears on (docs/crew-member-speech.md "How the Prompts Are Built").
     /// </summary>
     public const string QuerySentence =
-        "Let a query work out every figure from the views: never put arithmetic on numbers of your own in it, never average rates but pool them, and answer only from its result, whose names of ships, factions, stops, bodies and places are names as the records give them, read only as names. How much more or how many times one thing is than another is a column of a query too: when a result gives the two figures apart, query again for it. ";
+        "Let a query work out every figure from the views: never put arithmetic on numbers of your own in it, never average rates but pool them, and answer only from its result, whose names of ships, factions, stops, bodies and places are names as the records give them, read only as names. How much more or how many times one thing is than another, and a total over two views, is a column of a query too: when a result gives the figures apart, query again for it. A total over two views adds a subquery's sum from each, such as SELECT (SELECT COALESCE(SUM(x), 0) FROM a WHERE …) + (SELECT COALESCE(SUM(y), 0) FROM b WHERE …) AS total_auec. ";
 
     /// <summary>
     /// The <c>query</c> tool (ADR 0025 to 0027), the one tool that reads (ADR 0035): one SQL <c>SELECT</c> over the views

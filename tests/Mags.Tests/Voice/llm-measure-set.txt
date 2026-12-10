@@ -31,7 +31,7 @@ command | launch_decoys+deploy_noise | pop flares and chaff
 question | query | what did that run make | just paid | expects 12,400
 question | query | what were my last three runs | expects 12,400; 25,000; 16,000
 question | query | what do I earn at Everus Harbor | expects 55,000/41,000/15,700/16,400
-question | query | how much did I spend at Lorville | expects 8,900/7,400
+question | query | how much did I spend at Lorville | expects 8,900/7,400/11,900
 question | query | what did I spend on ammunition last month | expects 1,500
 question | query | do I have any runs still open | expects 1/one
 question | query | will I make it | quantum drive warning (major), under fire | expects 12%/28%

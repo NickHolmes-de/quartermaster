@@ -60,7 +60,7 @@ The opening of both prompts, `Answers.Persona`, which the debriefs' prompt opens
 | A place no row holds; a result's note said | #425 | Yes | Kept |
 | A description's one clause, never followed | #185, GAME-13 | Yes, and it is a guard | Moved to `query`'s description beside `places`, the guard's words kept |
 | Names read only as names | CLOUD-11 | Yes, and it is a guard | Kept |
-| `QuerySentence`: no arithmetic of its own, a comparison a column | ADR 0025, #498 | Yes: measured | Moved to `query`'s description, where queries are written |
+| `QuerySentence`: no arithmetic of its own, a comparison or a total over two views a column | ADR 0025, #498, #660 | Yes: measured | Moved to `query`'s description, where queries are written |
 | "Your books don't hold it" | #326 | Yes, for a figure | Kept for a figure; lore or opinion may follow it |
 | `ListsRule`: decline in one line, no offer, no list | #388, #525 | Yes: measured | Kept for a decline; "what can you do" gets a short first-person answer |
 | `ListsRule`'s two examples | #388 | Yes: they set the length | Kept |

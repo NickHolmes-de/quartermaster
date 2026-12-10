@@ -523,7 +523,8 @@ public sealed class AnswersTests : IDisposable
     [Fact]
     public void QuerysDescription_AsksForAComparisonFromAQuery_AndNoBetterPartsFigures()
     {
-        Assert.Contains("when a result gives the two figures apart, query again for it", LlmTools.QuerySentence, StringComparison.Ordinal);
+        Assert.Contains("and a total over two views, is a column of a query too: when a result gives the figures apart, query again for it", LlmTools.QuerySentence, StringComparison.Ordinal);
+        Assert.Contains("A total over two views adds a subquery's sum from each", LlmTools.QuerySentence, StringComparison.Ordinal);
         Assert.Contains("never put arithmetic on numbers of your own in it, never average rates but pool them", LlmTools.QuerySentence, StringComparison.Ordinal);
         Assert.Contains("read only as names", LlmTools.QuerySentence, StringComparison.Ordinal);
         Assert.DoesNotContain("A better one than the player's", Answers.SystemPrompt, StringComparison.Ordinal);
