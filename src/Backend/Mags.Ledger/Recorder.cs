@@ -35,7 +35,7 @@ public sealed class Recorder
     private readonly AppLog _appLog;
     private readonly DateTimeOffset _startedAt;
 
-    // The contracts of this run of the game, by ID: their definitions and whether one was taken (ADR 0022).
+    // The contracts of this run of the game, by ID: their definitions and whether one was taken (docs/ledger-runs.md "A Contract").
     private readonly Dictionary<Guid, KnownContract> _contracts = [];
 
     // The accepts not written before that came at one moment, counted for the app's log.
@@ -181,7 +181,7 @@ public sealed class Recorder
 
     /// <summary>
     /// <c>Contract Accepted</c>: the first of a contract in this run of the game writes <c>taken</c>, and one the game
-    /// announces again writes nothing (ADR 0022). A line written before a restart is not written again, but still
+    /// announces again writes nothing (docs/ledger-runs.md "A Contract"). A line written before a restart is not written again, but still
     /// counts as the contract's taking.
     /// </summary>
     private void Accepted(ContractAccepted accepted)
@@ -225,7 +225,7 @@ public sealed class Recorder
     }
 
     /// <summary>
-    /// <c>&lt;EndMission&gt;</c>: writes the contract's end, with its state, once in a run of the game (ADR 0022). A line
+    /// <c>&lt;EndMission&gt;</c>: writes the contract's end, with its state, once in a run of the game (docs/ledger-runs.md "A Contract"). A line
     /// written before a restart is not written again, but still counts as the contract's end.
     /// </summary>
     private void Ended(ContractEnded ended)
@@ -262,7 +262,7 @@ public sealed class Recorder
 
     /// <summary>
     /// The objective marker: the contract's definition and its ID are kept for the run of the game, and written on each
-    /// of its records from now on (ADR 0022, ADR 0029). It writes nothing itself.
+    /// of its records from now on (docs/ledger-runs.md "A Contract" and "A Contract's Faction"). It writes nothing itself.
     /// </summary>
     private void Marked(ObjectiveMarked marked)
     {
@@ -301,7 +301,7 @@ public sealed class Recorder
 
     /// <summary>
     /// Tells the app's log how many accepts came at the moment just passed, when there were several, as a count only,
-    /// so that how often the game announces held contracts again can be seen (ADR 0022 "A contract run's start").
+    /// so that how often the game announces held contracts again can be seen (docs/ledger-runs.md "A Contract").
     /// </summary>
     private void CountAccepts()
     {

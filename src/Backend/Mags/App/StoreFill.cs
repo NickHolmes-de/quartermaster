@@ -21,7 +21,7 @@ namespace Mags.App;
 /// <param name="readings">The player's and the ship's readings now, read on the dispatcher; null for none.</param>
 /// <param name="chartsDated">Whether the store of places is from another build than the game's (<see cref="PlacesStatus.ChartsDated"/>), read on the dispatcher with the store; null for never.</param>
 /// <param name="time">The clock an open run's age is told by; the system's by default. History is built again each hour, so that an age is never an hour out of date.</param>
-/// <param name="factions">The universe's files' factions of contracts now (ADR 0029), read off the dispatcher; none by default. History is built again when they change.</param>
+/// <param name="factions">The universe's files' factions of contracts now (docs/ledger-runs.md "A Contract's Faction"), read off the dispatcher; none by default. History is built again when they change.</param>
 /// <param name="contracts">The contracts held in this run of the game (<see cref="ContractsNow"/>), read on the dispatcher; none by default.</param>
 /// <param name="post">Posts to the dispatcher. An item it drops, as after the dispatcher completes, leaves a wait to its cancellation.</param>
 internal sealed class StoreFill(

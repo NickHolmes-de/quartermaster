@@ -259,7 +259,7 @@ Built by #481, with the legacy contracts by #535. `ContractsExtraction` builds t
 
 **Which contracts**: those of a `ContractGenerator`'s handlers in the fields that hold a `Contract` or a `CareerContract` (`contracts`, `introContracts`, `serviceBeaconContracts` and `PVPBountyContract`), where neither the contract nor its handler is `notForRelease`. On LIVE 4.10 that keeps 1,874 of the 2,587 these fields hold: 352 are not for release themselves, and 361 more are in a handler that is not. The handler's flag is kept since none of the 346 contract definitions in the developer's logs named a contract only such a handler holds. A legacy handler's 419 `ContractLegacy` records, of another struct, are read as "The legacy contracts" below gives.
 
-**The legacy contracts**: a `ContractGeneratorHandler_Legacy`'s `legacyContracts`, read through the `MissionBrokerEntry` each names, since the record holds little of its own (`docs/game-data.md` "A Legacy Contract"). Each is a row of `contracts` and its areas, as a contract's are, so that the ledger's join by ID (ADR 0029), the views and the allow-list need no change. Its columns come from:
+**The legacy contracts**: a `ContractGeneratorHandler_Legacy`'s `legacyContracts`, read through the `MissionBrokerEntry` each names, since the record holds little of its own (`docs/game-data.md` "A Legacy Contract"). Each is a row of `contracts` and its areas, as a contract's are, so that the ledger's join by ID (`docs/ledger-runs.md` "A Contract's Faction"), the views and the allow-list need no change. Its columns come from:
 
 | Column | From |
 |---|---|

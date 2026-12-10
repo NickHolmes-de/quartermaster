@@ -5,7 +5,7 @@ namespace Mags.App;
 
 /// <summary>
 /// The contracts' factions of every universe's file in the app's folder, LIVE's first and then by channel, as the report
-/// reads the places' stores (ADR 0029 "Which store"). The ledger's load reads them itself, so that the report and the
+/// reads the places' stores (docs/ledger-runs.md "A Contract's Faction"). The ledger's load reads them itself, so that the report and the
 /// store name the same faction whether voice is on or not. A file that is missing, refused or unreadable is left out,
 /// and with no SQLite every file is.
 /// </summary>

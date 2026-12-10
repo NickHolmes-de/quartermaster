@@ -169,7 +169,7 @@ Contracts are generated from 113 `ContractGenerator` records, such as `InterSec_
 
 | What | Where | Example (`InterSec_Bounty_Nyx_Hard`) |
 |---|---|---|
-| Its name | the contract's `debugName`, ADR 0022's definition | `InterSec_Bounty_Nyx_Hard` |
+| Its name | the contract's `debugName`, the ledger's `definition` (`docs/ledger-runs.md` "A Contract") | `InterSec_Bounty_Nyx_Hard` |
 | Its ID | `id`, a GUID | |
 | Its faction | the handler's `factionReputation`, a `FactionReputation` record | InterSec Defense Solutions |
 | Its standing scope | the handler's `reputationScope`, an `SReputationScopeParams` | `FactionReputationScope` |
@@ -265,7 +265,7 @@ Only raw Quantanium decays: its `ResourceType` has a `ResourceTypeVolatility` wi
 - **`vehicle.state.class_name`** (`docs/telemetry-stream.md`) is the ship's class, the same form of name as the purchase line's ships. It was not checked against the stream, which only the ledger holds.
 - **`Game.log`'s blueprint line** (`Received Blueprint: <item>`, `docs/game-log.md` "The Crew Member's Lines") names the item's display name. Matched to the items blueprints make, by the `global.ini` text of their name keys, 1,609 of the 1,620 names name one item; 11 name variants of one. In the 29 logs of this build on the PC at the probe, each of the 34 lines named one item, and so one blueprint. (The survey in `docs/game-log.md` counted fewer logs.)
 - **`Game.log`'s contract marker** (`docs/game-log-travel.md` "Contracts") names `contract [<definition>]`, a contract's `debugName`; `contractDefinitionId[…]`, its `id`; and `generator name […]`, its `ContractGenerator` record's name. In the logs of this build, 13 of the 14 definitions seen named exactly one contract, its ID matched each time, and every generator name was a record's. The 2,587 contracts hold 2,565 names: 15 names stand for two contracts each, such as `Refueling_Decoy_Nyx`, and 7 contracts have none, so the ID is the exact key. A legacy contract is named the same way: in all the developer's logs, 54 IDs were a `ContractLegacy`'s `id`, each with its `debugName` as the definition ("A Legacy Contract"). Some definitions keep their name and change their ID between builds, so an ID from an older build's log may find nothing (#545).
-- **A contract to its faction**: through its handler's `factionReputation` ("A Contract"), not the definition's first part. The ledger takes it from there, by the definition's ID, with the first part as a fallback (ADR 0029).
+- **A contract to its faction**: through its handler's `factionReputation` ("A Contract"), not the definition's first part. The ledger takes it from there, by the definition's ID, with the first part as a fallback (`docs/ledger-runs.md` "A Contract's Faction").
 - **A blueprint to a contract**: blueprint → the pools that hold it → the contracts whose results give those pools → each one's faction, standings and area.
 - **A recipe to where its materials are mined**: a recipe names refined resources; an ore's `refinedVersion` names its refined resource; a `MineableElement` names its ore; and so on up to the provider and its place ("Where a Resource Is Found").
 - **A contract's area to the places**: `MissionLocality` and `StarMapObject` records, the store of places' keys ("Where a Contract Is Offered").

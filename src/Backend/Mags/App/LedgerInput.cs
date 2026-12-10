@@ -29,7 +29,7 @@ internal static class LedgerInput
         QuantumTargetedLine target => new QuantumTargeted(target.Time, target.Destination),
         RouteCalculatedLine route => new RouteCalculated(route.Time, route.Start),
 
-        // The title is left behind, so that it can't reach the ledger (ADR 0022).
+        // The title is left behind, so that it can't reach the ledger (docs/ledger-runs.md "A Contract").
         ContractAcceptedLine accepted => new ContractAccepted(accepted.Time, accepted.Contract),
         ContractEndedLine ended => new ContractEnded(ended.Time, ended.Contract, Ending(ended.End)),
         ObjectiveMarkedLine marked => new ObjectiveMarked(marked.Time, marked.Contract, marked.Definition, marked.DefinitionId),

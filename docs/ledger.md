@@ -161,7 +161,7 @@ The recorder keeps, of the stream and the log, only the fields named on this pag
 - of a ship destroyed, its instance name, its entity ID, the level, the owner, the driver or the killer, by ID or by name;
 - of a purchase, the player's ID, the shop's or the kiosk's ID or the item's GUID.
 
-A contract's ID, where the log gives one, is kept to pair the records of one contract, and its definition's ID to name its faction ("A Contract" in `docs/ledger-runs.md`, ADR 0022, ADR 0029). Each names what the game defines, not the player. The IDs never kept are the player's, the server's and the entities' (the ship's, the handle's and the player's in `<EndMission>` and `<CommsNotifications>` among them), and a contract's title is never kept from the log.
+A contract's ID, where the log gives one, is kept to pair the records of one contract, and its definition's ID to name its faction ("A Contract" and "A Contract's Faction" in `docs/ledger-runs.md`). Each names what the game defines, not the player. The IDs never kept are the player's, the server's and the entities' (the ship's, the handle's and the player's in `<EndMission>` and `<CommsNotifications>` among them), and a contract's title is never kept from the log.
 
 ## A Session
 

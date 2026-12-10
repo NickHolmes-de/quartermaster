@@ -77,7 +77,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     // What the game shows now for the next trip, from the recorder's own input (docs/ledger-measures.md "The Fuel a Leg Usually Takes").
     private readonly CurrentTrip _trip = new();
 
-    // The contracts the player is on in this run of the game, from the recorder's own input, those it skips included (ADR 0022).
+    // The contracts the player is on in this run of the game, from the recorder's own input, those it skips included (docs/crew-member-store.md "The Tables").
     private readonly ContractsNow _contracts = new();
     private readonly LogMomentsNow _moments = new();
     private readonly TelemetryConnection _connection;
@@ -137,7 +137,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private readonly FileSystemWatcher? _placesWatcher;
     private volatile bool _placesNeedUpdate;
 
-    // The contracts' factions of the universe's files, which the ledger's load reads itself (ADR 0029).
+    // The contracts' factions of the universe's files, which the ledger's load reads itself (docs/ledger-runs.md "A Contract's Faction").
     private readonly ContractFactionFiles _factions;
 
     // The crew member's store, opened on the dispatcher as the app starts and held until it exits (ADR 0026); null until

@@ -255,7 +255,7 @@ public class LedgerRunsTests
     private const string IdA = "0b9e6f3a-1c2d-4e5f-8a9b-0c1d2e3f4a5b";
     private const string IdB = "2d3e4f5a-6b7c-4d8e-9f0a-1b2c3d4e5f6a";
 
-    /// <summary>A <c>contract</c> record from the log, as the recorder writes it (ADR 0022).</summary>
+    /// <summary>A <c>contract</c> record from the log, as the recorder writes it (docs/ledger-runs.md "A Contract").</summary>
     private static LedgerRecord FromLog(DateTimeOffset time, string state, string id = IdA, string? definition = "Example_Bounty_Hard", DateTimeOffset? session = null) =>
         new()
         {

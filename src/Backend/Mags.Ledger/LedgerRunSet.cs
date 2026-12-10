@@ -7,7 +7,7 @@ namespace Mags.Ledger;
 /// <param name="Unplaced">The entries no rule or label places.</param>
 /// <param name="Unwatched">The changes made while the app was not watching.</param>
 /// <param name="LabelsNotFound">How many labels for one entry match no entry, by its time and amount.</param>
-/// <param name="EndedUnwatched">How many contracts ended within an unwatched entry, and so are in no run (ADR 0022).</param>
+/// <param name="EndedUnwatched">How many contracts ended within an unwatched entry, and so are in no run (docs/ledger-runs.md "A Contract").</param>
 /// <param name="Claims">Each <c>claim</c> record, in time order, with its loss and its fee (docs/ledger-runs.md "The Claim's Debit").</param>
 /// <param name="Entries">Every entry the records give, in time order, so that a caller needs no second derivation of them.</param>
 public sealed record LedgerRunSet(

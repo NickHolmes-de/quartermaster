@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-03.
+Folded into docs/ledger-runs.md "A Contract's Faction", 2026-12-10.
 
 ## Context
 

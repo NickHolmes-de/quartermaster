@@ -1,7 +1,7 @@
 namespace Mags.Ledger;
 
 /// <summary>
-/// The contracts the player is on in this run of the game (ADR 0022 "Where the state of play lives"): each taken and not
+/// The contracts the player is on in this run of the game (docs/crew-member-store.md "The Tables"): each taken and not
 /// yet ended, with its ID, its definition and when it was taken. It takes the same inputs as the recorder, those the
 /// recorder skips as already written after a restart included, so that a restart rebuilds it from the log read again and
 /// history and the state of play never disagree. A contract taken in an earlier run of the game is not known until the
@@ -65,7 +65,7 @@ public sealed class ContractsNow
     }
 }
 
-/// <summary>The contracts held in this run of the game, and the game's channel, which tells the store their factions are found in first (ADR 0029).</summary>
+/// <summary>The contracts held in this run of the game, and the game's channel, which tells the store their factions are found in first (docs/ledger-runs.md "A Contract's Faction").</summary>
 public sealed record HeldContracts(string? Channel, IReadOnlyList<HeldContract> Contracts);
 
 /// <summary>A contract held: its ID, its definition and the definition's ID (null until a marker names them), and when it was taken.</summary>

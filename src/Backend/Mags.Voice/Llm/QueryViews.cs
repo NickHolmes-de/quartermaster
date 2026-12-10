@@ -142,7 +142,7 @@ public static class QueryViews
 
     /// <summary>
     /// Each contract the player is on, as this run of the game shows it: its faction, its difficulty and the minutes since
-    /// it was taken (ADR 0022 "What the LLM's tools gain"). A contract taken in an earlier run of the game is not in it.
+    /// it was taken (docs/crew-member-query.md "The Views"). A contract taken in an earlier run of the game is not in it.
     /// </summary>
     public const string ContractsNow = "CREATE TEMP VIEW contracts_now AS SELECT faction, difficulty, minutes_since_taken FROM now.contracts";
 

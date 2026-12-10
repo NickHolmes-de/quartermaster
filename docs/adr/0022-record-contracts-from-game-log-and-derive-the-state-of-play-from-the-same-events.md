@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-03. Its "A run's faction" point is superseded by 0029.
+Accepted, 2026-12-03. Its "A run's faction" point is superseded by 0029. Folded into docs/ledger-runs.md "A Contract" and docs/game-log-travel.md "Contracts", 2026-12-10.
 
 ## Context
 

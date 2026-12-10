@@ -6,7 +6,7 @@ using Mags.Voice.Llm;
 namespace Mags.Tests.App;
 
 /// <summary>
-/// A contract run's faction and difficulty in the store's <c>runs</c> view (ADR 0029), from a made-up ledger of the log's
+/// A contract run's faction and difficulty in the store's <c>runs</c> view (docs/ledger-runs.md "A Contract's Faction"), from a made-up ledger of the log's
 /// contract records and a made-up store of contracts.
 /// </summary>
 public sealed class HistoryContractsTests : IDisposable

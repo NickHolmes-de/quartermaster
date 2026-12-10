@@ -11,7 +11,7 @@ namespace Mags.Ledger;
 /// <param name="Issuer">The faction that issued the contract, where the records name it.</param>
 /// <param name="Definition">The contract's definition, where the log's records name it.</param>
 /// <param name="DefinitionId">The definition's ID, where the log's records name it.</param>
-/// <param name="StoreFaction">The contract's faction as the universe's store names it, where one knows the contract (ADR 0029).</param>
+/// <param name="StoreFaction">The contract's faction as the universe's store names it, where one knows the contract (docs/ledger-runs.md "A Contract's Faction").</param>
 public sealed record LedgerRun(
     RunActivity Activity,
     IReadOnlyList<InRun> Entries,
@@ -27,15 +27,15 @@ public sealed record LedgerRun(
     string? DefinitionId = null,
     string? StoreFaction = null)
 {
-    /// <summary>The giver, derived from the definition's first part (ADR 0022); null without a definition.</summary>
+    /// <summary>The giver, derived from the definition's first part (docs/ledger-runs.md "A Contract's Faction"); null without a definition.</summary>
     public string? Giver => ContractDefinition.Giver(Definition);
 
-    /// <summary>The difficulty as its fixed word, derived from the definition (ADR 0022); null when no part names one.</summary>
+    /// <summary>The difficulty as its fixed word, derived from the definition (docs/ledger-runs.md "A Contract's Faction"); null when no part names one.</summary>
     public string? Difficulty => ContractDefinition.Difficulty(Definition);
 
     /// <summary>
-    /// The contract's faction, as the report groups it (ADR 0029): the universe's store's, else the issuer a source
-    /// names, else the giver (ADR 0022); null for none.
+    /// The contract's faction, as the report groups it (docs/ledger-runs.md "A Contract's Faction"): the universe's store's, else the issuer a source
+    /// names, else the giver; null for none.
     /// </summary>
     public string? Faction => StoreFaction ?? Issuer ?? Giver;
 

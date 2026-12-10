@@ -9,7 +9,7 @@ public static class LedgerRuns
     /// <summary>A reward within this long after a contract's completion is that contract's.</summary>
     public static readonly TimeSpan RewardWindow = TimeSpan.FromSeconds(10);
 
-    /// <param name="factions">The universe's stores' factions of contracts, which name a contract run's faction first (ADR 0029); none by default.</param>
+    /// <param name="factions">The universe's stores' factions of contracts, which name a contract run's faction first (docs/ledger-runs.md "A Contract's Faction"); none by default.</param>
     public static LedgerRunSet Derive(IReadOnlyList<LedgerRecord> records, ContractFactions? factions = null)
     {
         var entries = LedgerEntries.Derive(records);
@@ -120,7 +120,7 @@ public static class LedgerRuns
     /// The rules, which place only what the context shows (docs/ledger-runs.md "The Rules"): a credit just after a
     /// contract's completion, a credit in flight, a claim's debit, and a debit while landed in an armistice zone. A credit after
     /// completions goes to the one it follows most closely that has no reward yet, so that two contracts ending together
-    /// take one credit each (ADR 0022 "How a reward pairs with its contract"). Once every completion it follows has its
+    /// take one credit each (docs/ledger-runs.md "The Rules"). Once every completion it follows has its
     /// reward, it goes to the closest, so that a reward paid in two credits stays with its contract.
     /// </summary>
     /// <param name="completions">The marks that complete a contract, in time order.</param>
@@ -217,7 +217,7 @@ public static class LedgerRuns
     /// <summary>
     /// The <c>contract</c> records as marks, in time order. Only a contract's first <c>taken</c> is kept, so that the
     /// game's announcing it again is no new taking. An end in a gap of its session, while the app was not watching, is
-    /// left out, so that the contract is in no run, and counted when an unwatched entry spans it (ADR 0022).
+    /// left out, so that the contract is in no run, and counted when an unwatched entry spans it (docs/ledger-runs.md "A Contract").
     /// </summary>
     private static (List<Mark> Marks, int EndedUnwatched) ContractMarks(
         IReadOnlyList<LedgerRecord> records,
@@ -372,8 +372,8 @@ public static class LedgerRuns
 
     /// <summary>
     /// A contract run's start from its first <c>taken</c> record (the log): the later of the taking and its implied start in the session of
-    /// its end, so that a contract held across sessions, or idle during other work, doesn't take their hours (ADR 0022 "A
-    /// contract run's start"). It is implied when the implied start is the later.
+    /// its end, so that a contract held across sessions, or idle during other work, doesn't take their hours (docs/ledger-runs.md
+    /// "How a Run Is Made"). It is implied when the implied start is the later.
     /// </summary>
     private static (DateTimeOffset Start, bool Implied) StartFrom(
         DateTimeOffset taken,

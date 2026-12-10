@@ -23,7 +23,7 @@ internal static class NowAdapter
     /// a place says the charts may be out of date (ADR 0018).
     /// </param>
     /// <param name="contracts">The contracts held in this run of the game (<see cref="ContractsNow"/>); null for none.</param>
-    /// <param name="factions">The universe's files' factions of contracts (ADR 0029); null for none.</param>
+    /// <param name="factions">The universe's files' factions of contracts (docs/ledger-runs.md "A Contract's Faction"); null for none.</param>
     /// <param name="time">The moment the minutes since a contract was taken, and since the log's moments, are told to; needed only with them.</param>
     /// <returns>
     /// The state's one row, or none when nothing is known: no place, no ship, no target, no jurisdiction and charts not
@@ -55,10 +55,10 @@ internal static class NowAdapter
 
     /// <summary>
     /// Each contract held, oldest taken first: its faction, from the universe's store of the game's channel first, else the
-    /// giver its definition names (ADR 0029; <see cref="ContractsNow"/> holds no issuer, so where a run's entries name
+    /// giver its definition names (docs/ledger-runs.md "A Contract's Faction"; <see cref="ContractsNow"/> holds no issuer, so where a run's entries name
     /// one, <c>open_runs</c> may give it and this the giver), else "faction unknown" as history has it; its
     /// difficulty's fixed word, null for none; and the minutes since it was taken, never below 0. Never its ID or its
-    /// definition (ADR 0022 "What the LLM's tools gain").
+    /// definition (docs/crew-member-query.md "The Views").
     /// </summary>
     private static void Contracts(StoreRows rows, HeldContracts? contracts, ContractFactions factions, DateTimeOffset time)
     {

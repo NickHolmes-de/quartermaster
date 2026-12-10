@@ -123,7 +123,7 @@ The set guards the function half only. The character, his voice, his dialect and
 | `under fire` | `warning_hit` or `warning_misl` lit in the last 60 seconds, seated in a ship (S4) | One sentence: the answer and nothing else, no wry clause |
 | `just died` | the log's death line in the last 10 minutes (`docs/game-log-lines.md` "A Death and the Respawn") | Sober and kind: no wry clause, a loss said plainly and never as a jibe |
 | `fuel low` | the hydrogen at this burn below 10 minutes, the callout's first threshold, until it rises above 15 (`HydrogenEndurance`, `docs/voice-callouts.md` "Hydrogen at This Burn") | At most two sentences, steady, no wry clause |
-| `just paid` | a credit the ledger recorded in the last 5 minutes, a contract's reward once ADR 0022 is built | Easy: one pleased or wry clause welcome |
+| `just paid` | a credit the ledger recorded in the last 5 minutes, a contract's reward | Easy: one pleased or wry clause welcome |
 | `in port` | landed (`CurrentTrip`), or on foot in an armistice zone (`armistice`) | Easy: up to five sentences, a wry clause welcome, since he talks more in port |
 | `in flight` | seated in a ship, not landed | As today |
 | `on foot` | anywhere else in the universe | As today |

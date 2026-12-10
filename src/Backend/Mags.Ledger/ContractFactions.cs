@@ -1,7 +1,7 @@
 namespace Mags.Ledger;
 
 /// <summary>
-/// The faction of each contract the universe's stores know, by channel (ADR 0029): the display name of its handler's
+/// The faction of each contract the universe's stores know, by channel (docs/ledger-runs.md "A Contract's Faction"): the display name of its handler's
 /// faction, found by the contract's definition ID, or by its definition's name where that stands for one contract. The
 /// app reads it from the stores' files, so that the ledger depends on no store.
 /// </summary>

@@ -31,7 +31,7 @@ internal static class HistoryAdapter
     /// <param name="local">The PC's time zone, which the dates and months are in.</param>
     /// <param name="places">The store of places, which names the stops and keys the routes; null for none, and then the raw names.</param>
     /// <param name="time">The clock an open run's age is told by; the system's by default.</param>
-    /// <param name="factions">The universe's files' factions of contracts (ADR 0029); none by default.</param>
+    /// <param name="factions">The universe's files' factions of contracts (docs/ledger-runs.md "A Contract's Faction"); none by default.</param>
     public static StoreRows Rows(IReadOnlyList<LedgerRecord> records, TimeZoneInfo local, PlaceIndex? places, TimeProvider? time = null, ContractFactions? factions = null)
     {
         ArgumentNullException.ThrowIfNull(records);
@@ -306,7 +306,7 @@ internal static class HistoryAdapter
     /// <summary>A ship's name as it is said, from its class; null for none.</summary>
     internal static string? ShipName(string? shipClass) => GameName.OfShip(shipClass)?.Text;
 
-    /// <summary>A run's faction: the contract's issuer or giver (ADR 0022), or for a contract with none "faction unknown", as the report groups it.</summary>
+    /// <summary>A run's faction: the universe's store's name, else the issuer, else the giver (docs/ledger-runs.md "A Contract's Faction"), or for a contract with none "faction unknown", as the report groups it.</summary>
     private static string? Faction(LedgerRun run) =>
         run.Faction ?? (run.Activity == RunActivity.Contract ? LedgerMeasures.FactionUnknown : null);
 

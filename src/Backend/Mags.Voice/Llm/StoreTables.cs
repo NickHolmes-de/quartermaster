@@ -173,8 +173,8 @@ public static class StoreTables
     public static StoreTable Warnings { get; } = Table(Now, "warnings", ("light", Word), ("level", Word));
 
     /// <summary>
-    /// Each contract the player is on in this run of the game (ADR 0022 "Where the state of play lives"): its faction, by
-    /// ADR 0029's order, its difficulty as a fixed word, null for none, and the minutes since it was taken. Never its ID
+    /// Each contract the player is on in this run of the game (docs/crew-member-store.md "The Tables"): its faction, by
+    /// the order of docs/ledger-runs.md "A Contract's Faction", its difficulty as a fixed word, null for none, and the minutes since it was taken. Never its ID
     /// or its definition.
     /// </summary>
     public static StoreTable ContractsHeld { get; } = Table(Now, "contracts", ("faction", Name), ("difficulty", Word), ("minutes_since_taken", Minutes));

@@ -468,7 +468,7 @@ public sealed class GameLogParser
 
     /// <summary>
     /// A name the game defines, as a contract's definition or an item's class name: only letters, digits and <c>_</c>, and
-    /// <c>-</c> where <paramref name="hyphen"/> allows it, at most 80 characters (ADR 0022).
+    /// <c>-</c> where <paramref name="hyphen"/> allows it, at most 80 characters (docs/game-log.md "Personal Data").
     /// </summary>
     private static string? Identifier(ReadOnlySpan<char> text, bool hyphen = false)
     {
@@ -700,7 +700,7 @@ public sealed class GameLogParser
     /// wounds, the last three as moments with nothing of their text. Only <c>Added notification</c> counts, never
     /// <c>UpdateNotificationItem</c>, which repeats each one as it fades. The other contract notifications
     /// (<c>Contract Complete</c>, <c>Contract Failed</c>, <c>Contract Shared</c>, <c>Contract Available</c>) are not
-    /// parsed: <c>&lt;EndMission&gt;</c> says the end, and the rest are offers (ADR 0022).
+    /// parsed: <c>&lt;EndMission&gt;</c> says the end, and the rest are offers (docs/game-log-travel.md "Contracts").
     /// </summary>
     private static GameLogKind? Notification(ReadOnlySpan<char> message)
     {

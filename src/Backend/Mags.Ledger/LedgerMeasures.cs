@@ -23,7 +23,7 @@ public static class LedgerMeasures
     /// <summary>
     /// The report for the ledger's records. <paramref name="local"/> says which calendar months the runs fall in.
     /// </summary>
-    /// <param name="factions">The universe's stores' factions of contracts (ADR 0029); none by default.</param>
+    /// <param name="factions">The universe's stores' factions of contracts (docs/ledger-runs.md "A Contract's Faction"); none by default.</param>
     public static MoneyReport Report(IReadOnlyList<LedgerRecord> records, TimeZoneInfo local, ContractFactions? factions = null)
     {
         var set = LedgerRuns.Derive(records, factions);

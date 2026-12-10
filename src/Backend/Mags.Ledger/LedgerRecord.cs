@@ -145,12 +145,12 @@ public sealed record LedgerRecord
 
     /// <summary>
     /// <c>contract</c> from the log: the contract's definition, such as <c>InterSec_Bounty_Nyx_Hard</c>, from which its
-    /// giver and difficulty are derived at load (ADR 0022).
+    /// giver and difficulty are derived at load (docs/ledger-runs.md "A Contract's Faction").
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Definition { get; init; }
 
-    /// <summary><c>contract</c> from the log: the definition's ID, which names its faction in the universe's store (ADR 0029).</summary>
+    /// <summary><c>contract</c> from the log: the definition's ID, which names its faction in the universe's store (docs/ledger-runs.md "A Contract's Faction").</summary>
     [JsonPropertyName("definition_id")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? DefinitionId { get; init; }

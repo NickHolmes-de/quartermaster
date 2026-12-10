@@ -20,7 +20,7 @@ namespace Mags.App;
 /// <param name="load">Reads the ledger's records: <see cref="LedgerRecords.FromFile"/>.</param>
 /// <param name="post">Posts to the dispatcher, where the waits end.</param>
 /// <param name="wanted">Whether a debrief may be given unasked: <see cref="Wanted"/> of the app's state now.</param>
-/// <param name="factions">The universe's files' factions of contracts now, which name a run's faction (ADR 0029); none by default.</param>
+/// <param name="factions">The universe's files' factions of contracts now, which name a run's faction (docs/ledger-runs.md "A Contract's Faction"); none by default.</param>
 internal sealed class DebriefTriggers(
     Func<CancellationToken, Task<IReadOnlyList<LedgerRecord>>> load,
     Debriefs debriefs,

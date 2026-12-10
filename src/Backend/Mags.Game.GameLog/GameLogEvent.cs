@@ -7,7 +7,7 @@ namespace Mags.Game.GameLog;
 /// (docs/game-log-lines.md "Lines Worth Parsing", docs/game-log-travel.md, docs/game-log.md "The Crew Member's Lines")
 /// are a case each, naming their values; every other kind is a
 /// <see cref="MarkerLine"/>, which carries none. A value is never a player's ID or name (DATA-4); the only IDs are a
-/// contract's and its definition's, which name what the game defines and not the player (ADR 0022, ADR 0029).
+/// contract's and its definition's, which name what the game defines and not the player (docs/ledger-runs.md "A Contract" and "A Contract's Faction").
 /// </summary>
 public union GameLogEvent(
     MarkerLine,
@@ -107,7 +107,7 @@ public sealed record RouteCalculatedLine(DateTimeOffset Time, string? Start);
 /// The notification <c>Contract Accepted</c> (docs/game-log-travel.md "Contracts"): the player takes a contract, or the
 /// game announces one already held. <paramref name="Contract"/> is the contract's ID, null when it is no GUID or the
 /// empty one. <paramref name="Title"/> is the notification's title, null when it is no name, and is only for matching
-/// 5.0's tracked contract in memory (ADR 0022 "How 5.0 fits"): it is never written, logged or sent, so that the
+/// 5.0's tracked contract in memory (docs/ledger-runs.md "A Contract"): it is never written, logged or sent, so that the
 /// record's text leaves it out.
 /// </summary>
 public sealed record ContractAcceptedLine(DateTimeOffset Time, Guid? Contract, string? Title)
@@ -127,7 +127,7 @@ public sealed record ContractEndedLine(DateTimeOffset Time, Guid? Contract, Cont
 /// <summary>
 /// <c>&lt;CLocalMissionPhaseMarker::CreateMarker&gt;</c>: an objective's marker. <paramref name="Contract"/> is the
 /// contract's ID, <paramref name="Definition"/> the name of its definition (letters, digits and <c>_</c>, at most 80
-/// characters), and <paramref name="DefinitionId"/> the definition's ID (ADR 0029), each null when it is not what it
+/// characters), and <paramref name="DefinitionId"/> the definition's ID (docs/ledger-runs.md "A Contract's Faction"), each null when it is not what it
 /// should be. No other value in the line is read.
 /// </summary>
 public sealed record ObjectiveMarkedLine(DateTimeOffset Time, Guid? Contract, string? Definition, Guid? DefinitionId);

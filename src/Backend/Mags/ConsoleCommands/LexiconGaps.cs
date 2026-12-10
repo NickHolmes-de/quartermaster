@@ -23,7 +23,7 @@ internal static class LexiconGaps
     /// <summary>
     /// The places, ships and factions, and the app's own text, each split into the words the lexicon lacks. The ships
     /// and factions are each context's ship and each contract's issuer and giver in the ledger, and every faction the
-    /// game's data names for a contract (ADR 0029).
+    /// game's data names for a contract (docs/ledger-runs.md "A Contract's Faction").
     /// </summary>
     /// <param name="storeFactions">The game's data's factions of contracts; none by default.</param>
     public static IReadOnlyList<GapSource> Count(Lexicon lexicon, IReadOnlyList<PlaceStore> stores, IReadOnlyList<LedgerRecord> records, ContractFactions? storeFactions = null)

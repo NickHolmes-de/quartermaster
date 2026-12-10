@@ -7,8 +7,8 @@ using Mags.Voice.Llm;
 namespace Mags.Tests.App;
 
 /// <summary>
-/// The view <c>contracts_now</c> over the table <see cref="NowAdapter"/> writes from the contracts held (ADR 0022 "What
-/// the LLM's tools gain"): each one's faction by ADR 0029's order, its difficulty and the minutes since it was taken.
+/// The view <c>contracts_now</c> over the table <see cref="NowAdapter"/> writes from the contracts held (docs/crew-member-query.md
+/// "The Views"): each one's faction by the order of docs/ledger-runs.md "A Contract's Faction", its difficulty and the minutes since it was taken.
 /// </summary>
 public sealed class NowContractsTests : IDisposable
 {

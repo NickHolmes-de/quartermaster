@@ -111,18 +111,18 @@ public readonly record struct BalanceRead(Sample? Value);
 public readonly record struct FuelRead(FuelKind Fuel, Sample? Value);
 
 /// <summary>
-/// The game says a contract is accepted: the player takes it, or the game announces again one already held (ADR 0022).
+/// The game says a contract is accepted: the player takes it, or the game announces again one already held (docs/ledger-runs.md "A Contract").
 /// The title is not carried, so that it can't be written.
 /// </summary>
 /// <param name="Contract">The contract's ID; null when the line gives no valid one.</param>
 public readonly record struct ContractAccepted(DateTimeOffset Time, Guid? Contract);
 
-/// <summary>A contract ended, and how (ADR 0022).</summary>
+/// <summary>A contract ended, and how (docs/ledger-runs.md "A Contract").</summary>
 /// <param name="Contract">The contract's ID; null when the line gives no valid one.</param>
 public readonly record struct ContractEnded(DateTimeOffset Time, Guid? Contract, ContractEnding End);
 
 /// <summary>
-/// An objective's marker names a contract's definition and the definition's ID (ADR 0022, ADR 0029). Each value is
+/// An objective's marker names a contract's definition and the definition's ID (docs/ledger-runs.md "A Contract" and "A Contract's Faction"). Each value is
 /// null when the line gives no valid one.
 /// </summary>
 public readonly record struct ObjectiveMarked(DateTimeOffset Time, Guid? Contract, string? Definition, Guid? DefinitionId);

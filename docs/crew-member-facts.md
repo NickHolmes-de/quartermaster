@@ -8,7 +8,7 @@ Every fact the scenarios need, so that the store is designed from what play need
 
 - **S4, the stream on 4.10** (`docs/telemetry-stream.md` "What the Stream Holds"), as seen on LIVE.
 - **S5, the stream on 5.0**: the 5.0 definitions, not yet seen in a stream. So an S5 fact is a hope until the "Star Citizen 5.0" milestone confirms it.
-- **L, `Game.log`** (`docs/game-log.md` and its parts): the lines the app parses, ADR 0022's contract lines, the purchase, blueprint, claim, ship destroyed, crime stat and wound lines that #370 took ("The Crew Member's Lines"), and the lines found but not parsed ("Lines Found, Not Parsed").
+- **L, `Game.log`** (`docs/game-log.md` and its parts): the lines the app parses, the contract lines (`docs/game-log-travel.md` "Contracts"), the purchase, blueprint, claim, ship destroyed, crime stat and wound lines that #370 took ("The Crew Member's Lines"), and the lines found but not parsed ("Lines Found, Not Parsed").
 - **P, the game's files** (`Data.p4k`). The places are read from it already (`docs/locations.md`), and the bindings are too (`docs/bindings.md`). Its ships, components and items, blueprints, contracts with their factions and reputation, mining and refining have been probed (`docs/game-data.md`). A fact still marked "to probe" is one a source likely holds and no one has looked for yet.
 - **C, community data**: UEX (`uexcorp.space`, API 2.0 at `api.uexcorp.uk`) alone, for prices and which shop sells an item, and nothing the archive holds (ADR 0023). Its commodity and item prices by terminal come from players' reports and trade logs. The player registers an app at UEX and gives the crew member its token, and the whole tables are downloaded at most once a day. Its terms allow this (#398), but UEX is not called until it says what it keeps of a request (CLOUD-2, `docs/security/cloud-services.md` "UEX's Terms"). The Star Citizen Wiki API, Regolith and `scunpacked-data` were weighed and not taken.
 - **T, the player telling** the crew member, kept as they said it until they correct it (`docs/crew-member.md` "When It Doesn't Know").
@@ -106,7 +106,7 @@ In the tables, a source is marked **given**, **partial** (with what is missing),
 | The player's ship destroyed, and why | L partial (`<Vehicle Destroyed>`, for every ship near; the player's own only by its owner's ID, #370) | live | the player's | Combat Loop, Something Wrong |
 | A ship the player destroyed, by its class | L partial (`<Vehicle Destroyed>` whose killer is the player, compared in memory; never its owner or pilot, #370) | live | the player's | Combat Loop |
 | The ship that destroyed the player's | none: the line names the killer, never the killer's ship | — | another player's when the killer is a player | Combat Loop |
-| The contracts the player is on, with their giver and difficulty | L given (ADR 0022: this run of the game only); S5 partial (the tracked one, with its objectives) | live | the player's | End of Session, Combat Loop |
+| The contracts the player is on, with their giver and difficulty | L given (`docs/ledger-runs.md` "A Contract": this run of the game only); S5 partial (the tracked one, with its objectives) | live | the player's | End of Session, Combat Loop |
 | A contract's offered reward | none: no line names it, and the stream gives only the balance once it pays | — | the player's | Combat Loop |
 | Where a held contract is to be done | none | — | the player's | End of Session |
 | The contracts a faction offers now | L partial (`Contract Available`, only those offered to the player) | live | none | Empty Run |
@@ -120,7 +120,7 @@ In the tables, a source is marked **given**, **partial** (with what is missing),
 |---|---|---|---|---|
 | What a run earned, its hours and its rate, by activity, ship and faction | the ledger given (`docs/ledger-runs.md` "The Runs", `docs/ledger-measures.md` "aUEC per Hour"), from S4 and L | at each load | the player's | Empty Run, Combat Loop, End of Session |
 | The player's average for a kind of run | the ledger given | at each load | the player's | Empty Run |
-| A contract's reward, its giver, how it ended and how long it took | the ledger given, once ADR 0022 is built | at each load | the player's | Empty Run, Combat Loop |
+| A contract's reward, its giver, how it ended and how long it took | the ledger given (`docs/ledger-runs.md` "A Contract") | at each load | the player's | Empty Run, Combat Loop |
 | The fuel a leg used, and usually uses | the ledger given for hydrogen; quantum only from S5 | at each load | the player's | Empty Run, Getting Around, Running Low |
 | The cost of a refill, as a share of the tank | the ledger partial (a refill's debit beside its fuel record, when the player labels it as fuel) | at each load | the player's | Empty Run |
 | The running costs of a ship, and where they were paid | the ledger given | at each load | the player's | Combat Loop |

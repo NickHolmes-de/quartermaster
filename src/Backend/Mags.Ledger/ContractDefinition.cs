@@ -2,8 +2,8 @@ namespace Mags.Ledger;
 
 /// <summary>
 /// What a contract's definition, such as <c>InterSec_Bounty_Nyx_Hard</c>, says of its giver and its difficulty, derived
-/// at each load and never written, so that a better rule recomputes the whole history (ADR 0022 "Which lines become which
-/// records", DATA-10).
+/// at each load and never written, so that a better rule recomputes the whole history (docs/ledger-runs.md
+/// "A Contract's Faction", DATA-10).
 /// </summary>
 public static class ContractDefinition
 {

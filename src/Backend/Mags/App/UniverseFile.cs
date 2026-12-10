@@ -285,7 +285,7 @@ internal static class UniverseFile
 
     /// <summary>
     /// The channel of the file at <paramref name="path"/> and its contracts, each with its ID, its definition's name and
-    /// its faction's name, for a contract run's faction (ADR 0029): the header read first, then <c>contracts</c> and
+    /// its faction's name, for a contract run's faction (docs/ledger-runs.md "A Contract's Faction"): the header read first, then <c>contracts</c> and
     /// <c>factions</c>, each checked as a table. A contract with no ID or name is left out.
     /// </summary>
     /// <exception cref="FileNotFoundException">There is no file.</exception>
