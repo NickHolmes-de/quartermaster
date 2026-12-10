@@ -1,6 +1,6 @@
 # Mags
 
-The background executable: one NativeAOT program that is both the background app and the console commands (ADR 0001, `docs/app-commands.md`). It joins the layers below it: the adapters from the game's sources into the ledger (ADR 0010) and the store, the wiring, the tray, the settings, and the reports. How it runs is `docs/app.md`, and how it is installed and updated `docs/app-install.md`.
+The background executable: one NativeAOT program that is both the background app and the console commands (ADR 0001, `docs/app-commands.md`). It joins the layers below it: the adapters from the game's sources into the ledger (`docs/ledger.md` "The Raw Events") and the store, the wiring, the tray, the settings, and the reports. How it runs is `docs/app.md`, and how it is installed and updated `docs/app-install.md`.
 
 ## Entry Points
 

@@ -6,7 +6,7 @@ namespace Mags.Ledger;
 
 /// <summary>
 /// The ledger's file, <c>ledger.jsonl</c>: one JSON object a line, only appended to and read whole, by one process
-/// at a time (ADR 0009, docs/app-files.md "The Ledger's File").
+/// at a time (docs/ledger.md "The File", docs/app-files.md "The Ledger's File").
 /// </summary>
 public static class LedgerFile
 {

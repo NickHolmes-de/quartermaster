@@ -4,9 +4,9 @@ The ledger: its input, the recorder, the append-only file with its source-genera
 
 ## Entry Points
 
-- `GameEvent`: the ledger-owned input every source is translated into (ADR 0010).
+- `GameEvent`: the ledger-owned input every source is translated into (`docs/ledger.md` "The Raw Events").
 - `Recorder`: turns the input into records, written by `LedgerWriter`.
-- `LedgerFile`: loads the file whole (ADR 0009).
+- `LedgerFile`: loads the file whole (`docs/ledger.md` "The File").
 - `LedgerSessions`, `LedgerEntries`, `LedgerPurchases`, `LedgerStops`, `LedgerLegs`, `LedgerRuns`, `LedgerRunningCosts`, `LedgerMeasures`, `LedgerDebriefs`, `LedgerEarnings` and `CurrentTrip`: what the reports, the store, voice and the overlay read.
 
 ## Folders

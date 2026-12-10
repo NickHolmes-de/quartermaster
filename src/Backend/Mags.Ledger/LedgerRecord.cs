@@ -322,7 +322,7 @@ internal static class QuantumStates
 }
 
 /// <summary>
-/// The ledger's JSON, generated at build time so that no reflection is needed under NativeAOT (ADR 0009).
+/// The ledger's JSON, generated at build time so that no reflection is needed under NativeAOT (docs/ledger.md "The File").
 /// </summary>
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(LedgerRecord))]

@@ -1,6 +1,6 @@
 # The Ledger
 
-The record of what play earns, what it costs and what it uses (`docs/brief.md` "The Ledger"): the raw events the recorder keeps, how they are stored and how their format changes, the sessions and entries derived from them, and crashes and gaps. The decision to keep them as JSON lines is ADR 0009. The code is in `src/Backend/Mags.Ledger/`, a project that references only `Mags.Core` and no source of the game's (`docs/app-wiring.md` "The Projects"). Where the file lives and how it is shared is `docs/app-files.md` "Where Its Files Live" and "The Ledger's File".
+The record of what play earns, what it costs and what it uses (`docs/brief.md` "The Ledger"): the raw events the recorder keeps, how they are stored and how their format changes, the sessions and entries derived from them, and crashes and gaps. Why they are kept as JSON lines is "The File". The code is in `src/Backend/Mags.Ledger/`, a project that references only `Mags.Core` and no source of the game's (`docs/app-wiring.md` "The Projects"). Where the file lives and how it is shared is `docs/app-files.md` "Where Its Files Live" and "The Ledger's File".
 
 Its parts are documents of their own, so that a task reads only what it needs: the ship's fuel, the stops and the legs between them in `docs/ledger-legs.md`; a contract, the runs, a contract's faction, running costs, the question and spending kept apart in `docs/ledger-runs.md`; the reports' measures and recomputing in `docs/ledger-measures.md`; and what the recorder takes from the game, with what the first data showed, in `docs/ledger-recorder.md`.
 
@@ -15,7 +15,7 @@ Its parts are documents of their own, so that a task reads only what it needs: t
 
 ## The File
 
-`ledger.jsonl` in the app's folder: one JSON object a line, in UTF-8, each line ending with a line break. It is only appended to and read whole (ADR 0009, `docs/app-files.md` "The Ledger's File").
+`ledger.jsonl` in the app's folder: one JSON object a line, in UTF-8, each line ending with a line break. It is only appended to and read whole (`docs/app-files.md` "The Ledger's File").
 
 - **The order written** is the file's order, and not quite the order of time: a `landing` or `fuel` record is written seconds after its time, once it has been confirmed ("The Ship's Fuel" in `docs/ledger-legs.md`). The file stays as it was written.
 - **The load puts the records in time order**, once, with records of one time in the order written (`LedgerFile.Parse`), so that every derivation walks them in the same order and none sorts them again.
@@ -42,7 +42,8 @@ A made-up record:
 - **An enum** from the stream is written as the game names it, without its prefix (`SEATED` for `ACTOR_LOCOMOTION_STATE_SEATED`), so that a state the app doesn't name yet is kept and not lost. A state from `Game.log` is the app's own word (`inside`, `outside`).
 - **Numbers**: aUEC as a whole number, a fuel level as a fraction of the tank to three places.
 - **Written by source-generated `System.Text.Json`**, one type per format, holding the own fields of every kind, with no reflection. The loader reads `kind` and `format` first and then the line with that type, so that a kind it doesn't know is set aside without being parsed.
-- **Size**: about 400 bytes a record and under 200 records a session, so a year of daily play is a few tens of megabytes, which loads in well under a second.
+- **Size**: about 400 bytes a record and under 200 records a session, so a year of daily play is a few tens of megabytes, which loads in well under a second. Fuel is kept at stops and refills, not at every change of the reading, so that the file stays small enough to load whole ("The Ship's Fuel" in `docs/ledger-legs.md`).
+- **JSON lines, not a database**, so that the file needs nothing .NET lacks, the player can read it in any editor, and a torn last line after a crash loses only itself (DATA-9). At its size, loading it whole costs less than a database's queries would save. A database is reconsidered only once loading takes noticeable time or the rate the game's data is written calls for one; a move would migrate the file, which "How the Format Changes" forbids, so it would get an ADR of its own.
 
 ## How the Format Changes
 
@@ -55,6 +56,12 @@ The file is never migrated: every record stays as it was written, and the loader
 - **A changed rule** changes no record: the derived entries, sessions, runs and reports are worked out again at each load, so the whole history follows the new rule at once.
 
 ## The Raw Events
+
+The recorder takes the game only through its own input, `GameEvent`, a C# union in the ledger's own types, so that `Ledger` depends on no source, and a source that changes, as telemetry will on 5.0, changes only its adapter in `App` (`docs/app-wiring.md` "The Wiring"). Its cases are `docs/ledger-recorder.md` "What the Recorder Takes From the Game".
+
+- **The readings come through it too**: the adapter subscribes to the game-state layer's balance and fuels and passes them on as cases, so that `Ledger` uses only its own types.
+- **The recorder's `switch` over it is exhaustive**, so that a new case is a compile error until the recorder handles it. Its tests feed it cases, with no log, feed or detection.
+- **Events and named facts are not put in the game-state layer**, whose trust rules are made for signals that several sources report and fit one-off events badly (`docs/game.md` "The Game-State Layer", "State only").
 
 The kinds, with when the recorder writes each and what it holds besides the fields every record has. A kind whose name says what changed (`seat`, `landing`, `power`) holds the new value in its `at`.
 

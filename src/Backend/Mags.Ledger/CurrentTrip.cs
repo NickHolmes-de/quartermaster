@@ -3,8 +3,8 @@ using Mags.GameState;
 namespace Mags.Ledger;
 
 /// <summary>
-/// Follows what the recorder takes (ADR 0010) to know what the game shows now for the next trip (docs/ledger-measures.md "The
-/// Fuel a Leg Usually Takes"): the ship the player sits in, whether as its pilot and landed, the stop it is at, the quantum target's destination and the
+/// Follows what the recorder takes (docs/ledger.md "The Raw Events") to know what the game shows now for the next
+/// trip (docs/ledger-measures.md "The Fuel a Leg Usually Takes"): the ship the player sits in, whether as its pilot and landed, the stop it is at, the quantum target's destination and the
 /// fuel in the tank, the jurisdiction last entered (docs/voice-llm-views.md "The Places' Views and Functions"), and the
 /// start of the last route since the last arrival (docs/locations.md "Where the Player Is"). The game-state layer holds
 /// only states and numbers, never a name (docs/game.md "The Game-State Layer"), so the names come from the same input

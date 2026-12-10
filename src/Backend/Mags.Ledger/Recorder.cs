@@ -6,7 +6,7 @@ namespace Mags.Ledger;
 
 /// <summary>
 /// Turns what the game does into the ledger's raw records, and queues them for the writer (docs/ledger.md "The
-/// Raw Events"). It takes the game only as <see cref="GameEvent"/>s (ADR 0010), so that it knows no source. It holds
+/// Raw Events"). It takes the game only as <see cref="GameEvent"/>s, so that it knows no source. It holds
 /// the run and the session, and hands the rest to its parts: <see cref="LogContext"/> for the zones and the
 /// destination, <see cref="LandingDebounce"/> for the stops, and a <see cref="RefillWatch"/> for each fuel.
 /// Everything here runs on the dispatcher.

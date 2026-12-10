@@ -6,7 +6,7 @@ using Mags.Scheduling;
 namespace Mags.Tests.Ledger;
 
 /// <summary>
-/// The recorder is fed cases of its input, with no log, feed or detection (ADR 0010). The events are made up.
+/// The recorder is fed cases of its input, with no log, feed or detection (docs/ledger.md "The Raw Events"). The events are made up.
 /// </summary>
 public sealed class RecorderTests : IDisposable
 {
