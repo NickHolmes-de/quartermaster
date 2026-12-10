@@ -112,8 +112,7 @@ public static class QueryViews
     /// three legs), what is in the tank, whether the fuel is <c>enough</c> as a word, and after each what would be left or,
     /// where the tank would run dry, what it would be short by, so that no figure is below 0% (docs/voice-llm-readings.md
     /// "A Reading Whose Sign Matters"). With no fuel's leg, one row whose <c>reason</c> says why there is none. A row per
-    /// fuel, so that a fuel with no figure is never a row of nulls the model reasons over
-    /// (docs/crew-member-views-measured.md "One fuel read for the note").
+    /// fuel, so that a fuel with no figure is never a row of nulls the model reasons over (#517).
     /// </summary>
     public const string TripFuel =
         "CREATE TEMP VIEW trip_fuel AS SELECT ship, from_stop, to_stop, fuel, reason, enough, legs AS leg_count, usual AS usual_share, " +

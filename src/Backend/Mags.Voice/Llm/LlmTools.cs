@@ -20,7 +20,7 @@ public static class LlmTools
     /// takes no input and its result is <see cref="ShipBuildNote"/>, so that a request to improve a ship, or for a
     /// better part than one fitted, is declined with no part named. It is a tool rather than a sentence of the system
     /// prompt, since the model, told to query nothing, reasoned aloud over whether to, and stopped short in other
-    /// questions' chains of queries (docs/crew-member-views-measured.md "The Universe's Views Measured").
+    /// questions' chains of queries (#514).
     /// </summary>
     public static ToolDefinition ShipBuildTool { get; } = new(
         ShipBuild,

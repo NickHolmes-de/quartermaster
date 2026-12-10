@@ -147,9 +147,8 @@ public sealed class Answers(
         "A date or month is a figure too: copy it as a tool gives it, in the form YYYY-MM-DD or YYYY-MM, or say today or this month where it is today's; never write a day of the month or a month's name. ";
 
     /// <summary>
-    /// The system prompt's sentence on a count or a total (docs/crew-member-views-measured.md "What the Views Measured",
-    /// #258, #436): one a result gives is said, and a count the model makes of some of a result's rows is one no result
-    /// holds.
+    /// The system prompt's sentence on a count or a total (#258, #436): one a result gives is said, and a count the
+    /// model makes of some of a result's rows is one no result holds.
     /// </summary>
     public const string CountSentence =
         "Where a result gives a count or a total, say it; never count or add up rows yourself, not even some of them, such as those at one stop or those left out: say each row where there are few, or let a query count them with count(*). ";
