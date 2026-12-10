@@ -6,7 +6,7 @@ using Mags.Voice.Llm;
 namespace Mags.App;
 
 /// <summary>
-/// Maps what the game shows now into the store's <c>now</c> table (ADR 0026): where the player is, the ship and whether
+/// Maps what the game shows now into the store's <c>now</c> table (docs/crew-member-store.md "The Tables"): where the player is, the ship and whether
 /// they pilot it, its fuels as shares, the quantum target and whether it has landed, from <see cref="CurrentTrip"/>, the
 /// one owner of the seat, the ship and the landing (docs/app-wiring.md "The Wiring"), whose fuels are the game-state layer's as
 /// the recorder takes them; and the player's and the ship's readings, the vitals among them, which leave only in a

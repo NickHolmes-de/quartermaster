@@ -10,7 +10,7 @@ using Mags.Voice.Llm;
 namespace Mags.Tests.App;
 
 /// <summary>
-/// The crew member's store as the app fills it (ADR 0026): <c>history</c> from a made-up ledger, <c>now</c> from a
+/// The crew member's store as the app fills it (docs/crew-member-store.md "The Tables"): <c>history</c> from a made-up ledger, <c>now</c> from a
 /// made-up trip, and the places from a made-up store of places, each read back through a connection of its own, as the
 /// queries' will read them; and the store built again when the ledger or the store of places changes.
 /// </summary>

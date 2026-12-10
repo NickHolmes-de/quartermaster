@@ -44,7 +44,7 @@ The report is printed in the console, and the player labels an entry the rules c
 
 ## B5: The App and Its Files
 
-The app keeps the ledger, its log and its settings on the PC (`docs/brief.md` "Personal Data"), and the crew member's notebook beside the ledger (ADR 0028). The notebook is kept as the ledger is (DATA-24), so that what answers T15, T18 and T19 for the ledger answers them for it too.
+The app keeps the ledger, its log and its settings on the PC (`docs/brief.md` "Personal Data"), and the crew member's notebook beside the ledger (`docs/crew-member-store.md` "What Is Kept"). The notebook is kept as the ledger is (DATA-24), so that what answers T15, T18 and T19 for the ledger answers them for it too.
 
 | ID | Threat | STRIDE | L | I | S | From | Mitigation |
 |---|---|---|---|---|---|---|---|

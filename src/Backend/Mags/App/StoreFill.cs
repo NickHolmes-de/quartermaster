@@ -4,7 +4,7 @@ using Mags.Places;
 namespace Mags.App;
 
 /// <summary>
-/// When the crew member's store is filled (ADR 0026, docs/crew-member-store.md "The Tables"): <c>history</c> is built
+/// When the crew member's store is filled (docs/crew-member-store.md "The Tables"): <c>history</c> is built
 /// again when the ledger's file, the store of places or the contracts' factions have changed since its last build,
 /// before a query reads it; and
 /// <c>now</c> is written just before a query runs, and never kept. The places are not its to write: the universe's file

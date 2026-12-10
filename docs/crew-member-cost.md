@@ -33,7 +33,7 @@ The spike of #391 ran `measure-llm` on Claude Haiku 5.5 with thinking off, with 
 - **A computed column with text**: `max(day)` holds a date and is refused under ADR 0025's rule. The description says to take the latest row by `ORDER BY ... DESC LIMIT 1`, and no query of the runs needed `max()` of a date.
 - **The cost**: a query's call took about 65 output tokens more than a fixed tool's, about a third of a second at Haiku's pace, within what "The Cost and the Latency" allows. The first request was about half the fixed tools', since 15 tools left; `query`'s description is about 3,600 characters. A query ran in under 4 ms.
 
-The recommendation (#406): accept ADRs 0025 to 0027, with one change to ADR 0025 and two to the plan. ADRs 0025 to 0027 are accepted, with that change as ADR 0032.
+The recommendation (#406): accept the store's design, ADRs 0025 and 0027 and the store's shape (now `docs/crew-member-store.md` "The Tables"), with one change to ADR 0025 and two to the plan. ADRs 0025 and 0027 are accepted, with that change as ADR 0032, and the store's shape is that section's.
 
 - **ADR 0025's authorizer** allows a read of no column of a table the views read, as above, since SQLite gives `count(*)` over a view no other way, and checks each column read against the views' columns (ADR 0032).
 - **A measure the code defines is a view, never composed by the model**: the spike showed that the questions whose figure is such a measure (the usual fuel to the target, profit after the costs outside runs) are not composed by the model from the views, so they became views of their own (`trip_fuel`, `ship_months`) before the ledger's fixed tools left (#424). The place tools are the likeliest to leave first.
@@ -42,7 +42,7 @@ The recommendation (#406): accept ADRs 0025 to 0027, with one change to ADR 0025
 
 ## What One Read Tool Measured
 
-ADR 0035, proposed, has the LLM answer every question through `query` alone. #416 measured it over the made-up store before it is decided, as #391 measured ADRs 0025 to 0027. The spike's views, functions and description of `query` were `measure-llm`'s; the app builds each of them as its own (`docs/crew-member-views-measured.md` "What the Views Measured").
+ADR 0035, proposed, has the LLM answer every question through `query` alone. #416 measured it over the made-up store before it is decided, as #391 measured ADRs 0025 and 0027 and the store's shape. The spike's views, functions and description of `query` were `measure-llm`'s; the app builds each of them as its own (`docs/crew-member-views-measured.md` "What the Views Measured").
 
 - **What it offered**: `query` and `game_action`, nothing else (`--withhold reads`). `query` read the app's six views and eight of the spike's, each over a table the measuring code works out as it writes the made-up store:
   - **`ship_months`**: each ship's month, with its runs, profit, running costs in all and outside runs, the profit after them, and hours flown (invented: a fifth more than the runs' hours);

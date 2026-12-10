@@ -1,6 +1,6 @@
 namespace Mags.Voice.Llm;
 
-/// <summary>One table of the store, in its schema's own database (ADR 0026).</summary>
+/// <summary>One table of the store, in its schema's own database (docs/crew-member-store.md "The Tables").</summary>
 public sealed record StoreTable(string Schema, string Name, IReadOnlyList<StoreTableColumn> Columns)
 {
     /// <summary>The SQL that creates it in its schema's database.</summary>

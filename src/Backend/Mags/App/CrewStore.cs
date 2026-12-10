@@ -5,7 +5,7 @@ using Mags.Voice.Llm;
 namespace Mags.App;
 
 /// <summary>
-/// The crew member's store as the app writes it (ADR 0026): one SQLite <c>memdb</c> database for each of
+/// The crew member's store as the app writes it (docs/crew-member-store.md "The Tables"): one SQLite <c>memdb</c> database for each of
 /// <see cref="StoreTables.Schemas"/>, with its tables, held open through a writer's connection of its own, since a
 /// <c>memdb</c> database lives only while a connection to it is open. The LLM's queries read the same databases through
 /// a read-only connection of their own (ADR 0025), by <see cref="Databases"/>. Nothing of it is ever on the disk: the

@@ -140,7 +140,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     // The contracts' factions of the universe's files, which the ledger's load reads itself (docs/ledger-runs.md "A Contract's Faction").
     private readonly ContractFactionFiles _factions;
 
-    // The crew member's store, opened on the dispatcher as the app starts and held until it exits (ADR 0026); null until
+    // The crew member's store, opened on the dispatcher as the app starts and held until it exits (docs/crew-member-store.md "The Tables"); null until
     // then, or when SQLite failed to open it. Read from any thread.
     private volatile StoreFill? _storeFill;
     private readonly Func<CancellationToken, Task<IReadOnlyList<LedgerRecord>>> _ledgerRecords;
@@ -2725,8 +2725,8 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
 
     /// <summary>
     /// Opens the crew member's store, on the dispatcher as the app starts, before the universe's file is loaded into it;
-    /// its history is built off the dispatcher once the file is loaded, so that it is loaded as the app starts (ADR 0026,
-    /// docs/voice.md "Loading Voice"). A failure is logged by its type, and the app goes on without the store.
+    /// its history is built off the dispatcher once the file is loaded, so that it is loaded as the app starts
+    /// (docs/crew-member-store.md "The Tables", docs/voice.md "Loading Voice"). A failure is logged by its type, and the app goes on without the store.
     /// </summary>
     private void OpenStore()
     {

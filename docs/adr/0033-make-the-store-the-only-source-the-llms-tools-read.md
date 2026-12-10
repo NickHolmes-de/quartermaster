@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-04. Its "The live readings" point is superseded by 0035 in what it says of the vitals leaving only through `player_status`.
+Accepted, 2026-12-04. Its "The live readings" point is superseded by 0035 in what it says of the vitals leaving only through `player_status`. Folded into docs/crew-member-store.md's opening, 2026-12-10.
 
 ## Context
 

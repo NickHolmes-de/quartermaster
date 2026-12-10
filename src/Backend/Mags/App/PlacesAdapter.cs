@@ -5,8 +5,8 @@ using Mags.Voice.Llm;
 namespace Mags.App;
 
 /// <summary>
-/// Maps the store of places to the <c>universe</c> tables of places, their services, positions and entity names (ADR
-/// 0026), and those tables back to a store of places (docs/universe-store.md "The Places in It"): one mapping each way,
+/// Maps the store of places to the <c>universe</c> tables of places, their services, positions and entity names
+/// (docs/crew-member-store.md "The Tables"), and those tables back to a store of places (docs/universe-store.md "The Places in It"): one mapping each way,
 /// which the extraction's command writes into the universe's file (<see cref="UniverseFile"/>), the app into the crew
 /// member's store, and <c>measure-llm</c> into its made-up store. <c>query</c>'s <c>place_named</c> matches against the
 /// store of places itself, and its <c>distance_km</c> reads the positions (<see cref="PlaceFunctions"/>).

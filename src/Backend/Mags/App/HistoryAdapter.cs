@@ -8,10 +8,9 @@ using Mags.Voice.Llm;
 namespace Mags.App;
 
 /// <summary>
-/// Maps the model the ledger derives into the store's <c>history</c> tables (ADR 0026, docs/crew-member-store.md "The
-/// Tables"): the sessions, the closed and open runs, the entries, the legs, the stops' arrivals, the running costs, the
-/// purchases and the losses,
-/// worked out by the ledger's own code, so that the tables and the console report agree. It holds no logic of the
+/// Maps the model the ledger derives into the store's <c>history</c> tables (docs/crew-member-store.md "The Tables"):
+/// the sessions, the closed and open runs, the entries, the legs, the stops' arrivals, the running costs, the
+/// purchases and the losses, worked out by the ledger's own code, so that the tables and the console report agree. It holds no logic of the
 /// store's or the ledger's: it numbers the rows, gives each its local date and month, names each stop through the store
 /// of places (<see cref="StopNames"/>), and each ship by its name beside its class.
 /// </summary>

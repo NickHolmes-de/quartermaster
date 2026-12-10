@@ -1,7 +1,7 @@
 namespace Mags.Voice.Llm;
 
 /// <summary>
-/// The store's tables the app fills (ADR 0026, docs/crew-member-store.md "The Tables"): <c>history</c> from the
+/// The store's tables the app fills (docs/crew-member-store.md "The Tables"): <c>history</c> from the
 /// ledger's derived model, <c>now</c> from what the game shows now, and the game's own data in <c>universe</c>, each column with
 /// its kind (ADR 0027), so that a value read through a view is cleaned and rounded by the table's column. Every name,
 /// word and date is written here by its adapter, a stop's name chosen through the store of places, so that a view works

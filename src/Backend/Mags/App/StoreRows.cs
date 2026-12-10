@@ -3,7 +3,7 @@ using Mags.Voice.Llm;
 namespace Mags.App;
 
 /// <summary>
-/// The rows an adapter maps its source into, for the store's tables of one schema (ADR 0026): each row its columns'
+/// The rows an adapter maps its source into, for the store's tables of one schema (docs/crew-member-store.md "The Tables"): each row its columns'
 /// values in the table's order, each a <see cref="long"/>, a <see cref="double"/>, a <see cref="string"/> or null. A table
 /// of the schema with no row is still in it, so that writing the rows empties it.
 /// </summary>

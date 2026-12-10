@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-03.
+Folded into docs/crew-member-store.md "The Typed Actions" and "What Is Kept" and docs/security/player-data.md (DATA-19's exception, DATA-24), 2026-12-10.
 
 ## Context
 

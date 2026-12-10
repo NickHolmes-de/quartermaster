@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-03.
+Folded into docs/crew-member-store.md "The Tables", 2026-12-10.
 
 ## Context
 
