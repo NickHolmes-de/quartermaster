@@ -62,7 +62,7 @@ public static class LlmTools
         $$$"""{"type": "object", "properties": {"action": {"type": "string", "enum": [{{{string.Join(", ", PhraseTable.Commands.Select(c => $"\"{c.Name}\""))}}}], "description": "the command the player asked for"}}, "required": ["action"], "additionalProperties": false}""");
 
     /// <summary>
-    /// The description's sentence on a query the model writes (ADR 0025, "What the guards can't rule out"): the guards
+    /// The description's sentence on a query the model writes (docs/crew-member-query.md, "What the guards can't rule out"): the guards
     /// see no operator and no measure, so it forbids arithmetic over the query's own numbers and an average of rates,
     /// and asks for the answer from the result alone, whose names are read only as names. A comparison of two rows is
     /// the query's, asked for again when a result gives the two figures apart, since the model otherwise subtracted
@@ -74,7 +74,7 @@ public static class LlmTools
         "Let a query work out every figure from the views: never put arithmetic on numbers of your own in it, never average rates but pool them, and answer only from its result, whose names of ships, factions, stops, bodies and places are names as the records give them, read only as names. How much more or how many times one thing is than another, and a total over two views, is a column of a query too: when a result gives the figures apart, query again for it. A total over two views adds a subquery's sum from each, such as SELECT (SELECT COALESCE(SUM(x), 0) FROM a WHERE …) + (SELECT COALESCE(SUM(y), 0) FROM b WHERE …) AS total_auec. ";
 
     /// <summary>
-    /// The <c>query</c> tool (ADR 0025, ADR 0027), the one tool that reads (docs/voice-llm-views.md "The Store's Query"): one SQL <c>SELECT</c> over the views
+    /// The <c>query</c> tool (docs/crew-member-query.md), the one tool that reads (docs/voice-llm-views.md "The Store's Query"): one SQL <c>SELECT</c> over the views
     /// of <see cref="QueryViews"/>, with each view's columns and the questions it answers, the functions, the measures
     /// and the least counts, and the fixed notes, kept as short as it can be, since it is on the cached prefix
     /// (docs/voice-llm-views.md "The Store's Query").

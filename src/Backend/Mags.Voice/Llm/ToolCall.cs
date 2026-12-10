@@ -2,7 +2,7 @@ using Mags.Voice.Phrases;
 
 namespace Mags.Voice.Llm;
 
-/// <param name="Sql">The LLM's SQL, at most <see cref="StoreQueryTool.MostSqlCharacters"/> characters, run on the guarded connection alone (ADR 0025).</param>
+/// <param name="Sql">The LLM's SQL, at most <see cref="StoreQueryTool.MostSqlCharacters"/> characters, run on the guarded connection alone (docs/crew-member-query.md).</param>
 internal sealed record SqlQueryCall(string Id, string Sql) : CheckedCall(Id, LlmTools.Query);
 
 /// <summary>A game action the LLM chose, found among the phrase table's actions (GAME-11).</summary>

@@ -1,6 +1,6 @@
 namespace Mags.Voice.Llm;
 
-/// <summary>What a table's column holds, which decides how a value of it is cleaned or rounded in a query's result (ADR 0027).</summary>
+/// <summary>What a table's column holds, which decides how a value of it is cleaned or rounded in a query's result (docs/crew-member-query.md "The Views").</summary>
 public enum StoreKind
 {
     /// <summary>A name from the game, cleaned and cut as a <see cref="GameName"/> is.</summary>

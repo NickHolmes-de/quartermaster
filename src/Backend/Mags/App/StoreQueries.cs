@@ -5,7 +5,7 @@ using Mags.Voice.Llm;
 namespace Mags.App;
 
 /// <summary>
-/// The LLM's <c>query</c> over the crew member's store (ADR 0025, docs/crew-member-query.md "The Query"): before each
+/// The LLM's <c>query</c> over the crew member's store (docs/crew-member-query.md "The Query"): before each
 /// query the store is made fresh (<see cref="StoreFill.BeforeQueryAsync"/>), and the query runs on the guarded
 /// read-only connection, which attaches the store's databases (<see cref="StoreFill.Databases"/>) with the views over
 /// them (<see cref="QueryViews.Open"/>) and the places' functions over the store of places the app holds (<see

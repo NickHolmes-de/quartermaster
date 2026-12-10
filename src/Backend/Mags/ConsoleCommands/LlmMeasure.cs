@@ -477,7 +477,7 @@ internal sealed partial class LlmMeasure(ILlmClient client, IKeyStore keys, Time
     /// <summary>
     /// The second summary line, of <c>query</c>'s measures: the answers right of the lines that say what they must
     /// hold, holding it and passing the number check; the queries refused; the queries with arithmetic on a number they
-    /// wrote and with an average of rates, which the guards can't see (ADR 0025); a query's median run time; the first
+    /// wrote and with an average of rates, which the guards can't see (docs/crew-member-query.md); a query's median run time; the first
     /// request's median input tokens; and the median output tokens of a request that called a tool.
     /// </summary>
     internal static string Costs(IReadOnlyList<MeasuredResult> results)

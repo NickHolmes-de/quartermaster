@@ -3,7 +3,7 @@ using Mags.Store.Queries;
 namespace Mags.Voice.Llm;
 
 /// <summary>
-/// The allow-list for the LLM's queries (ADR 0027, DATA-13, docs/voice-llm-allow-list.md "The Allow-List"): the views a
+/// The allow-list for the LLM's queries (docs/crew-member-query.md "The Views", DATA-13, docs/voice-llm-allow-list.md "The Allow-List"): the views a
 /// query may read, over the store's tables (<see cref="StoreTables"/>), and the tables' columns they read, so that no
 /// query reaches a value the views don't hold. Each view is joined already where a question usually joins, works out
 /// only figures, each named with its unit's ending, and takes every name, word and date from a table's column, written
@@ -429,7 +429,7 @@ public static class QueryViews
     /// <summary>
     /// The functions a query may call: the aggregates and a few of SQLite's own for filtering, with the median SQLite's
     /// own, and <c>pooled_rate</c> and <c>percentile_cont</c>, which gives null under four values, the connection's
-    /// (ADR 0025, <c>QueryConnection</c>).
+    /// (docs/crew-member-query.md, <c>QueryConnection</c>).
     /// </summary>
     public static IReadOnlyList<string> Functions { get; } =
         [.. AggregateNames, "coalesce", "ifnull", "lower", "upper", "like", "abs", "date"];
@@ -457,7 +457,7 @@ public static class QueryViews
     /// <summary>
     /// The endings of a computed column's name and the unit each gives, an ending before any that ends it
     /// (<c>points_per_second</c> before <c>points</c>), so that a computed figure is
-    /// rounded by its name (ADR 0025); a name that is only the ending, such as <c>count</c>, counts too.
+    /// rounded by its name (docs/crew-member-query.md); a name that is only the ending, such as <c>count</c>, counts too.
     /// </summary>
     public static IReadOnlyList<(string Ending, StoreUnit Unit)> Endings { get; } =
     [

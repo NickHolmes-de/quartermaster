@@ -5,7 +5,7 @@ using Mags.Store.Sqlite;
 namespace Mags.Store.Queries;
 
 /// <summary>
-/// The connection the LLM's queries run on (ADR 0025, ADR 0027 and docs/crew-member-query.md "The Query"), guarded by SQLite's own means so that a
+/// The connection the LLM's queries run on (docs/crew-member-query.md "The Query" and "The Views"), guarded by SQLite's own means so that a
 /// query reads only the views and can't write, reach a file or run for long:
 /// <list type="bullet">
 /// <item>opened read-only on the store's databases, which the app writes through connections of its own, with
@@ -63,7 +63,7 @@ public sealed unsafe class QueryConnection : IDisposable
 
     /// <summary>
     /// The functions a query may never call, whatever list it is opened with: <c>percentile</c>, whose percentage from 0
-    /// to 100 a model could mistake for a fraction, and <c>percentile_disc</c> (ADR 0025); the table-valued
+    /// to 100 a model could mistake for a fraction, and <c>percentile_disc</c> (docs/crew-member-query.md); the table-valued
     /// <c>json_each</c> and <c>json_tree</c>; <c>load_extension</c>; and, by <see cref="NeverPrefix"/>, the
     /// <c>pragma_</c> functions.
     /// </summary>

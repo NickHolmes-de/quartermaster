@@ -36,7 +36,7 @@ Why each that stays does:
 - **`earnings_by_place`**: "where do I earn the most this month" called `earnings` twice and named no place; the others were right, 0.6 s later.
 - **`day_route`**: every answer right, but 0.6 s later; and one query counted the legs with `spoiled IS NOT 1`, which keeps a spoiled leg too, right only because the question was a count (#414).
 - **`last_visit`**: "when was I last at Green Glade Station" called three other tools and said the player had never been; "when was I last on Arial" read the day a run ended there, not an arrival. 1.2 s later.
-- **`ledger_status`**: the views hold no open runs, kept-apart entries or labels (ADR 0027 left them out), so both questions were answered from `recent_runs` and `running_costs`, wrongly.
+- **`ledger_status`**: the views hold no open runs, kept-apart entries or labels (the first views left them out), so both questions were answered from `recent_runs` and `running_costs`, wrongly.
 - **`usual_fuel`**: no answer worked the usual leg out from `now` and `legs`: each called `hydrogen_at_this_burn`, with `ship_status` or `fuel_routes` beside it, and none `query`.
 - **`fuel_routes`**: "how much fuel does Miller's Rest to Everus Harbor take", two legs and so a least count, went to `where_is` and was cut; "which of my routes burns the most hydrogen" filtered on `spoiled = 0`, which drops every leg (#414), and took four rounds.
 - **`earnings`**: the spread of three mining runs kept the least count (too few for a spread) but said "four" and was cut; "what did the Cutlass make after its running costs" left out the costs outside runs, as in the spike.

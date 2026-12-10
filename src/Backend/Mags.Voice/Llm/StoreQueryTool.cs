@@ -10,7 +10,7 @@ using Mags.Voice.Speaking;
 namespace Mags.Voice.Llm;
 
 /// <summary>
-/// The <c>query</c> tool's runner (ADR 0025): runs the LLM's SQL on the guarded connection, and gives its result as a
+/// The <c>query</c> tool's runner (docs/crew-member-query.md): runs the LLM's SQL on the guarded connection, and gives its result as a
 /// tool's result, at most <see cref="MostRows"/> rows and <see cref="MostBytes"/>, with the count of all its rows. Each
 /// value is cleaned or rounded by its column's kind: a plain column by the kind of the table's column it is read from
 /// (<see cref="StoreTables.Kinds"/>), and a computed one as a figure whose unit its name's ending gives
@@ -102,7 +102,7 @@ public sealed partial class StoreQueryTool(QueryConnection connection, Action<St
     public const string AverageOfRates = "an average of rates";
 
     /// <summary>
-    /// What a query does that the guards can't see (ADR 0025, "What the guards can't rule out"), for
+    /// What a query does that the guards can't see (docs/crew-member-query.md, "What the guards can't rule out"), for
     /// <c>measure-llm</c> to name and nothing to refuse: an arithmetic operator beside a number it wrote
     /// (<c>SELECT 49999 + 1 AS profit_auec</c>, or <c>hydrogen_share * 100</c>), or <c>avg()</c> over a rate, where a
     /// group's rate is pooled. Null for neither, and the first when both. It reads the text, not the query's meaning,

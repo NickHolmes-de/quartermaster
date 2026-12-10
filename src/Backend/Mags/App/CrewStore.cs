@@ -8,7 +8,7 @@ namespace Mags.App;
 /// The crew member's store as the app writes it (docs/crew-member-store.md "The Tables"): one SQLite <c>memdb</c> database for each of
 /// <see cref="StoreTables.Schemas"/>, with its tables, held open through a writer's connection of its own, since a
 /// <c>memdb</c> database lives only while a connection to it is open. The LLM's queries read the same databases through
-/// a read-only connection of their own (ADR 0025), by <see cref="Databases"/>. Nothing of it is ever on the disk: the
+/// a read-only connection of their own (docs/crew-member-query.md), by <see cref="Databases"/>. Nothing of it is ever on the disk: the
 /// databases are in memory, and so is SQLite's temporary storage. Written on the dispatcher only.
 /// </summary>
 internal sealed class CrewStore : IDisposable

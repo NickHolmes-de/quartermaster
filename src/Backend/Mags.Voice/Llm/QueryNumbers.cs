@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 namespace Mags.Voice.Llm;
 
 /// <summary>
-/// The numbers a query's SQL writes itself (ADR 0025), so that a computed column's value equal to one is not
+/// The numbers a query's SQL writes itself (docs/crew-member-query.md), so that a computed column's value equal to one is not
 /// allowed by its result in <c>measure-llm</c>'s number check (docs/voice-llm-checking.md "Checking the Answer"): <c>SELECT 50000 AS profit_auec</c> passes
 /// no figure the model worked out. A small reader, not a parser: it skips the comments and the bare names (<c>t1</c>), and reads every number literal, decimal with its
 /// fraction, exponent and digit separators (<c>50_000</c>, <c>5e4</c>) or hexadecimal (<c>0xC350</c>), and every number
@@ -32,7 +32,7 @@ internal static partial class QueryNumbers
     /// <summary>The numbers a query writes, by size, and whether it joins text, which withholds every computed value.</summary>
     /// <param name="Arithmetic">
     /// Whether an arithmetic operator (<c>+</c>, <c>-</c>, <c>*</c>, <c>/</c>, <c>%</c>) stands beside a number the query
-    /// wrote, outside its strings and comments: arithmetic the guards can't see (ADR 0025), which <c>measure-llm</c>
+    /// wrote, outside its strings and comments: arithmetic the guards can't see (docs/crew-member-query.md), which <c>measure-llm</c>
     /// names, and nothing refuses. A minus before a number with no value before it is its sign, not arithmetic.
     /// </param>
     /// <param name="Bounds">The literals straight after the outer select's <c>LIMIT</c> or <c>OFFSET</c>, left out of <paramref name="Sizes"/>.</param>

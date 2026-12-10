@@ -1,6 +1,6 @@
 namespace Mags.Voice.Llm;
 
-/// <summary>One column of a table of the store, with its kind (ADR 0027), kept with the table and not a view's.</summary>
+/// <summary>One column of a table of the store, with its kind (docs/crew-member-query.md "The Views"), kept with the table and not a view's.</summary>
 public sealed record StoreTableColumn(string Name, StoreColumn Kind)
 {
     /// <summary>

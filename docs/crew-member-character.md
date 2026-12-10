@@ -110,7 +110,7 @@ Each rule that shapes his speech now, and what becomes of it.
 
 | Rule | Where | Becomes | Why |
 |---|---|---|---|
-| The code computes every figure | `CLAUDE.md` "Ground Rules", ADR 0025 | Keep | It is his integrity: the books never lie |
+| The code computes every figure | `CLAUDE.md` "Ground Rules", `docs/crew-member-query.md` "The Query" | Keep | It is his integrity: the books never lie |
 | Never break the fourth wall | `Answers.Persona` | Keep | He lives in the verse |
 | Acts in the game only on the player's command | `CLAUDE.md` "Ground Rules" | Keep | He may argue, but the player is the captain |
 | One to three sentences | `docs/voice-llm.md` "The Crew Member" | Change: set by the moment, one under fire and up to five in port, longer for a story asked for | Restraint should come from the moment, not a fixed cap |

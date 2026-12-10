@@ -19,7 +19,7 @@ Voice, both ways: push-to-talk, reading the buttons, capturing the microphone, s
 
 ## Dependencies
 
-- **References**: `Mags.Core`, `Mags.Store` for the LLM's queries (ADR 0025, ADR 0031), and `Mags.Keys` for the API keys, which the UI shares (DATA-25).
+- **References**: `Mags.Core`, `Mags.Store` for the LLM's queries (`docs/crew-member-query.md`, ADR 0031), and `Mags.Keys` for the API keys, which the UI shares (DATA-25).
 - **Must not reference**: `Mags.Ledger`, `Mags.Places` or the game's sources (`docs/app-wiring.md` "The Projects"). The executable hands it the ledger's figures and the readings through interfaces such as `Llm/IStoreQueries` and `Llm/IGameReadings`.
 
 ## Tests

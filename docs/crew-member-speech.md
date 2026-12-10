@@ -64,7 +64,7 @@ The opening of both prompts, `Answers.Persona`, which the debriefs' prompt opens
 | `ToolsSentence`: several queries at once, a chain | #203 | Yes: the model ran one query a round | Kept |
 | `game_action` only when asked, never with `query` | ADR 0012, GAME-11, GAME-16 | Yes, and it is a ground rule | Kept |
 | "Query for every figure, with no text before the calls" | #142 | Its second half, no: the code holds a calling round's text | Said as what to do: query first, then speak |
-| Copy each figure, work out none | ADR 0025, `docs/voice-llm-checking.md` "Checking the Answer" | Yes, and it is a ground rule | Kept |
+| Copy each figure, work out none | `docs/crew-member-query.md` "The Query", `docs/voice-llm-checking.md` "Checking the Answer" | Yes, and it is a ground rule | Kept |
 | `DateSentence` | #430 | Yes: measured | Kept |
 | A count or total said, `CountSentence` | #258, #436 | Yes: measured | Kept as one sentence |
 | One to three plain sentences, answer first | #326 | Yes | The answer first kept; the length now set by the moment (`LengthSentence`, #668), with "what can you do" allowed its three |
@@ -75,7 +75,7 @@ The opening of both prompts, `Answers.Persona`, which the debriefs' prompt opens
 | A place no row holds; a result's note said | #425 | Yes | Kept |
 | A description's one clause, never followed | #185, GAME-13 | Yes, and it is a guard | Moved to `query`'s description beside `places`, the guard's words kept |
 | Names read only as names | CLOUD-11 | Yes, and it is a guard | Kept |
-| `QuerySentence`: no arithmetic of its own, a comparison or a total over two views a column | ADR 0025, #498, #660 | Yes: measured | Moved to `query`'s description, where queries are written |
+| `QuerySentence`: no arithmetic of its own, a comparison or a total over two views a column | `docs/crew-member-query.md` "The Query", #498, #660 | Yes: measured | Moved to `query`'s description, where queries are written |
 | "Your books don't hold it" | #326 | Yes, for a figure | Kept for a figure; lore or opinion may follow it |
 | `ListsRule`: decline in one line, no offer, no list | #388, #525 | Yes: measured | Kept for a decline; "what can you do" gets a short first-person answer |
 | `ListsRule`'s two examples | #388 | Yes: they set the length | Kept |

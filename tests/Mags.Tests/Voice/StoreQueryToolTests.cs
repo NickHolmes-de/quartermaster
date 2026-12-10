@@ -11,7 +11,7 @@ using Mags.Voice.Speaking;
 namespace Mags.Tests.Voice;
 
 /// <summary>
-/// A query's result shaped as a tool's result (ADR 0025): each value cleaned or rounded by its kind, the bounds, and the
+/// A query's result shaped as a tool's result (docs/crew-member-query.md): each value cleaned or rounded by its kind, the bounds, and the
 /// rule on the query's own numbers, over the made-up store.
 /// </summary>
 public sealed class StoreQueryToolTests : IDisposable
